@@ -1621,6 +1621,44 @@ export class FilesService {
 		return null
 	}
 
+	/**
+	 * T-008: a team-thread attachment opens for whoever may see that team thread now (the
+	 * customer, a firm sub_org_admin or secretary included, and current team staff), by
+	 * `canAccessConversation` with the current DB role. Only team threads; only an attachment
+	 * actually posted there (the URL's last path segment is the file id).
+	 */
+	async canOpenAsTeamThreadParticipant(fileId: string, userId: string): Promise<boolean> {
+		if (!fileId || !userId) return false
+		const [file] = await db
+			.select({ id: fileObjects.id })
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+		if (!file) return false
+		const hits = await db
+			.select({
+				kind: dmConversations.kind,
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+				customerUserId: dmConversations.customerUserId,
+				mergedIntoConversationId: dmConversations.mergedIntoConversationId,
+				fileUrl: dmMessages.fileUrl,
+			})
+			.from(dmMessages)
+			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+			.where(
+				and(
+					eq(dmConversations.kind, "team"),
+					like(dmMessages.fileUrl, `%/files/${escapeLikePattern(fileId)}%`)
+				)
+			)
+			.limit(50)
+		const posted = hits.filter(hit => dmFileUrlObjectId(hit.fileUrl) === fileId)
+		if (posted.length === 0) return false
+		const platformRole = await loadPlatformRole(userId)
+		return posted.some(hit => canAccessConversation({ userId, platformRole }, hit))
+	}
+
 	async userCanAccessFile(fileId: string, ctx: QlegalSessionContext): Promise<boolean> {
 		return (await this.getActiveRecordForUser(fileId, ctx)) !== null
 	}
@@ -2074,5 +2112,22 @@ export class FilesService {
 		if (updated.length === 0) {
 			throw new NotFoundException()
 		}
+	}
+}
+
+/** Makes `%`, `_` and backslash match literally in a LIKE pattern. */
+function escapeLikePattern(value: string): string {
+	return value.replace(/[\\%_]/g, char => `\\${char}`)
+}
+
+/** The file id a QChat attachment URL points at: the segment after `/files/`, if any. */
+function dmFileUrlObjectId(fileUrl: string | null): string | null {
+	if (!fileUrl) return null
+	const match = fileUrl.split(/[?#]/)[0]!.match(/\/files\/([^/]+)\/?$/)
+	if (!match?.[1]) return null
+	try {
+		return decodeURIComponent(match[1])
+	} catch {
+		return null
 	}
 }
