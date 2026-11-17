@@ -137,6 +137,7 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
+import { useClientNotarizationCompleteToast } from "@/features/appointments/lib/use-client-notarization-complete-toast"
 import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
@@ -392,6 +393,9 @@ export function AppointmentMeetingContent({
 	const isRenSessionMode = apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"
 	const notarizedPdfEndSessionGate = useMeetingNotarizedPdfEndSessionGate(appointmentId, {
 		enabled: Boolean(isEnp && !isConsultation && isRenSessionMode && payload?.sessionRoomId),
+	})
+	useClientNotarizationCompleteToast(appointmentId, {
+		enabled: Boolean(isClient && !isConsultation),
 	})
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
