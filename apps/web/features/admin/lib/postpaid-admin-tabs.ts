@@ -4,12 +4,22 @@ export type PostpaidAdminTab = (typeof POSTPAID_ADMIN_TABS)[number]
 
 export const DEFAULT_POSTPAID_ADMIN_TAB: PostpaidAdminTab = "waive"
 
-/** `?tab=` value → tab; missing or unknown values fall back to Waive requests. */
+/** Operations Admin sees Waive requests and Statements only (T-008 design §7). */
+export const OPERATIONS_ADMIN_POSTPAID_TABS = [
+	"waive",
+	"statements",
+] as const satisfies readonly PostpaidAdminTab[]
+
+/**
+ * `?tab=` value → tab; missing, unknown or not-allowed values (e.g. `reload` for Operations Admin)
+ * fall back to Waive requests.
+ */
 export function parsePostpaidAdminTab(
-	value: string | string[] | null | undefined
+	value: string | string[] | null | undefined,
+	allowed: readonly PostpaidAdminTab[] = POSTPAID_ADMIN_TABS
 ): PostpaidAdminTab {
 	const raw = Array.isArray(value) ? value[0] : value
-	return (POSTPAID_ADMIN_TABS as readonly string[]).includes(raw ?? "")
+	return (allowed as readonly string[]).includes(raw ?? "")
 		? (raw as PostpaidAdminTab)
 		: DEFAULT_POSTPAID_ADMIN_TAB
 }

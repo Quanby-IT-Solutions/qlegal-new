@@ -1,6 +1,9 @@
 import type { users } from "@repo/db/schema"
 
-import { resolveSupportPeerDisplayName } from "./support-peer-display"
+import {
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
+	resolveSupportPeerDisplayName,
+} from "./support-peer-display"
 
 type PlatformRole = (typeof users.$inferSelect)["platformRole"]
 
@@ -34,6 +37,9 @@ const DESK_ROLE_BY_ALIAS = new Map<string, DeskRole>(
 
 /** The desk alias for a platform role, or null when the role isn't a desk. */
 export function deskAliasForRole(role: PlatformRole | null | undefined): DeskAliasId | null {
+	// T-008 §6.2: the Operations Admin answers clients as the same "QLegal Tech Team" as super
+	// admins (it isn't a desk of its own, so the alias still resolves back to super_admin).
+	if (role === "maxwell") return QLEGAL_TEAM_PEER_ID
 	if (!role || !Object.prototype.hasOwnProperty.call(DESK_ALIAS_BY_ROLE, role)) return null
 	return DESK_ALIAS_BY_ROLE[role as DeskRole]
 }
@@ -66,9 +72,9 @@ export function isStaffPlatformRole(role: PlatformRole | null | undefined): bool
 	return Boolean(role) && role !== "none"
 }
 
-/** Super admins answer as one team toward non-staff viewers. */
+/** Super admins and Operations Admins answer as one team toward non-staff viewers (T-008). */
 export function isTeamPlatformRole(role: PlatformRole | null | undefined): boolean {
-	return role === "super_admin"
+	return role === "super_admin" || role === "maxwell"
 }
 
 /**
@@ -79,6 +85,11 @@ export type DmViewerProjection = {
 	viewerIsStaff: boolean
 	/** Desk account user id -> its desk alias id (non-staff viewers only). */
 	aliasByUserId: ReadonlyMap<string, DeskAliasId>
+	/**
+	 * T-008 (Ken): set for a customer-side viewer of a team thread. Everyone else in the thread is
+	 * the team side and shows the team name, whatever their current role.
+	 */
+	teamThreadCustomerUserId?: string | null
 }
 
 export const STAFF_VIEW: DmViewerProjection = { viewerIsStaff: true, aliasByUserId: new Map() }
@@ -90,17 +101,77 @@ export const STAFF_VIEW: DmViewerProjection = { viewerIsStaff: true, aliasByUser
  */
 export const CLIENT_VIEW: DmViewerProjection = { viewerIsStaff: false, aliasByUserId: new Map() }
 
+/** The fields of a conversation that decide a team thread's audiences (T-008). */
+export type DmAudienceConversation = {
+	kind?: "direct" | "team" | null
+	customerUserId?: string | null
+}
+
+/**
+ * T-008 (Ken, 2026-11-17): in a team thread only current team staff (super_admin, Operations
+ * Admin) on the team side see the staff view. Everyone else, including a firm `sub_org_admin` or
+ * `secretary` customer, sees exactly what any client sees. Direct threads keep T-009 M1.
+ */
+export function isTeamThreadStaffViewer(
+	viewerUserId: string,
+	role: PlatformRole | null | undefined,
+	conv: DmAudienceConversation
+): boolean {
+	return viewerUserId !== conv.customerUserId && isTeamPlatformRole(role)
+}
+
+/** Whether `viewerUserId` gets the staff view of `conv` (no conversation: T-009 M1 rule). */
+export function isDmStaffAudience(
+	viewerUserId: string,
+	role: PlatformRole | null | undefined,
+	conv?: DmAudienceConversation
+): boolean {
+	return conv?.kind === "team"
+		? isTeamThreadStaffViewer(viewerUserId, role, conv)
+		: isStaffPlatformRole(role)
+}
+
 export function buildDmViewerProjection(
 	viewerUserId: string,
-	rolesByUserId: ReadonlyMap<string, PlatformRole | null | undefined>
+	rolesByUserId: ReadonlyMap<string, PlatformRole | null | undefined>,
+	conv?: DmAudienceConversation
 ): DmViewerProjection {
-	if (isStaffPlatformRole(rolesByUserId.get(viewerUserId))) return STAFF_VIEW
+	if (isDmStaffAudience(viewerUserId, rolesByUserId.get(viewerUserId), conv)) return STAFF_VIEW
 	const aliasByUserId = new Map<string, DeskAliasId>()
 	for (const [id, role] of rolesByUserId) {
-		const alias = deskAliasForRole(role)
+		// T-008 (Ken): in a team thread every team-side id is the team, whatever its current role
+		// (a demoted or non-desk teammate included).
+		const alias =
+			conv?.kind === "team" && id !== conv.customerUserId
+				? QLEGAL_TEAM_PEER_ID
+				: deskAliasForRole(role)
 		if (id !== viewerUserId && alias) aliasByUserId.set(id, alias)
 	}
-	return { viewerIsStaff: false, aliasByUserId }
+	return conv?.kind === "team"
+		? { viewerIsStaff: false, aliasByUserId, teamThreadCustomerUserId: conv.customerUserId ?? null }
+		: { viewerIsStaff: false, aliasByUserId }
+}
+
+/** Whether `id` is a team-side sender for this customer-side team-thread viewer (T-008). */
+export function isTeamSideForCustomerView(
+	id: string | null | undefined,
+	projection: DmViewerProjection
+): boolean {
+	return (
+		!projection.viewerIsStaff &&
+		projection.teamThreadCustomerUserId !== undefined &&
+		Boolean(id) &&
+		id !== projection.teamThreadCustomerUserId
+	)
+}
+
+/** A display name for one viewer: a team-side sender in a team thread is always the team. */
+export function projectDmDisplayName(
+	id: string | null | undefined,
+	name: string,
+	projection: DmViewerProjection
+): string {
+	return isTeamSideForCustomerView(id, projection) ? QUANBY_TECH_SUPPORT_DISPLAY_NAME : name
 }
 
 export function projectDmUserId(id: string, projection: DmViewerProjection): string {
@@ -131,16 +202,27 @@ export function projectDmSenderName(
 	return resolveSupportPeerDisplayName(senderRole, rawName?.trim() || fallback)
 }
 
-type MessageLike = { senderId: string; replyTo?: { senderId: string } | null }
+type MessageLike = {
+	senderId: string
+	senderName?: string
+	replyTo?: { senderId: string; senderName?: string } | null
+}
 
-/** Re-labels sender ids in a message DTO (and its reply quote) for one viewer. */
+/**
+ * Re-labels sender ids in a message DTO (and its reply quote) for one viewer. In a team thread a
+ * customer-side viewer also sees every team-side sender under the team name (T-008).
+ */
 export function projectDmMessage<T extends MessageLike>(dto: T, projection: DmViewerProjection): T {
 	if (projection.viewerIsStaff) return dto
+	const named = <N extends { senderId: string; senderName?: string }>(item: N): N =>
+		item.senderName === undefined
+			? item
+			: { ...item, senderName: projectDmDisplayName(item.senderId, item.senderName, projection) }
 	return {
-		...dto,
+		...named(dto),
 		senderId: projectDmUserId(dto.senderId, projection),
 		replyTo: dto.replyTo
-			? { ...dto.replyTo, senderId: projectDmUserId(dto.replyTo.senderId, projection) }
+			? { ...named(dto.replyTo), senderId: projectDmUserId(dto.replyTo.senderId, projection) }
 			: (dto.replyTo ?? null),
 	}
 }

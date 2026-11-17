@@ -8,6 +8,8 @@ import { NextResponse, type NextRequest } from "next/server"
 import { detectUnsupportedBrowser, type UnsupportedBrowser } from "@/core/lib/browser-support"
 import { renderUnsupportedBrowserHtml } from "@/core/lib/unsupported-browser-html"
 
+import { forwardAdminPathname } from "./proxy-admin-path"
+
 const NEXT_ROUTER_VARY_HEADERS = [
 	"RSC",
 	"Next-Router-State-Tree",
@@ -97,7 +99,7 @@ export async function proxy(req: NextRequest) {
 		// Lazy-load env-dependent gates so a validation/import failure cannot
 		// block the unsupported-browser short-circuit above.
 		const { runAppProxyGates } = await import("./proxy-app-gates")
-		return hardenNextRouteResponse(req, await runAppProxyGates(req))
+		return hardenNextRouteResponse(req, forwardAdminPathname(req, await runAppProxyGates(req)))
 	} catch (error) {
 		console.error("[proxy] unhandled error", error)
 		// Caught errors never reach instrumentation's onRequestError, so report here.
@@ -110,12 +112,16 @@ export async function proxy(req: NextRequest) {
 		}
 		const unsupported = detectUnsupportedBrowser(ua)
 		if (unsupported) return unsupportedBrowserResponse(unsupported)
-		return hardenNextRouteResponse(req, NextResponse.next())
+		return hardenNextRouteResponse(req, forwardAdminPathname(req, NextResponse.next()))
 	}
 }
 
 export const config = {
 	matcher: [
 		"/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|map|txt|woff|woff2|ttf)$).*)",
+		// T-008 review LOW 2: every /admin path, even one ending in a static extension, so the
+		// admin-path header is always set or stripped here and never passed through from a client.
+		"/admin",
+		"/admin/:path*",
 	],
 }

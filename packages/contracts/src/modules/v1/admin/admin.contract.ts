@@ -27,6 +27,14 @@ import {
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
+	AdminGetProfessionalInputSchema,
+	AdminListProfessionalsInputSchema,
+	AdminListProfessionalsResultSchema,
+	AdminProfessionalDocumentAccessInputSchema,
+	AdminProfessionalDocumentAccessResultSchema,
+	ProfessionalDossierSchema,
+} from "./admin-professionals.schema.js"
+import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
@@ -290,7 +298,7 @@ export const adminContract = {
 			method: "PUT",
 			path: "/admin/users/role",
 			summary:
-				"Update user role. Only a super admin grants or removes admin/super_admin; nobody changes their own role; the last active super admin stays. A stale expectedCurrentRole is CONFLICT { currentRole }.",
+				"Update user role. Only a super admin grants or removes admin, super_admin or Operations Admin; Operations Admin and admin may set Sub-org Admin or remove a sub-org admin role; nobody changes their own role; the last active super admin stays. A stale expectedCurrentRole is CONFLICT { currentRole }.",
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateUserRoleSchema)
@@ -346,6 +354,37 @@ export const adminContract = {
 		})
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ created: z.boolean() })),
+
+	/** T-008 §3.5: professionals dossier (Super Admin, Operations Admin). */
+	listProfessionals: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals",
+			summary: "List lawyers and ENPs with credential completeness (no credential numbers)",
+			tags: ["Admin"],
+		})
+		.input(AdminListProfessionalsInputSchema)
+		.output(AdminListProfessionalsResultSchema),
+
+	getProfessional: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals/{userId}",
+			summary: "A professional's dossier (each view is audited before it is returned)",
+			tags: ["Admin"],
+		})
+		.input(AdminGetProfessionalInputSchema)
+		.output(ProfessionalDossierSchema),
+
+	getProfessionalDocumentAccess: oc
+		.route({
+			method: "POST",
+			path: "/admin/professionals/{userId}/documents/access",
+			summary: "A 60-second signed link to one of a professional's documents (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminProfessionalDocumentAccessInputSchema)
+		.output(AdminProfessionalDocumentAccessResultSchema),
 
 	listEnpCommissionCertificates: oc
 		.route({

@@ -395,7 +395,7 @@ function NpnPanel({
 			return (
 				<PanelBox icon={Clock01Icon} title="Too many checks">
 					<p className={muted}>
-						You can check again in {waitSeconds} seconds. Superadmins can run 10 checks a minute.
+						You can check again in {waitSeconds} seconds. You can run 10 checks a minute.
 					</p>
 				</PanelBox>
 			)

@@ -132,7 +132,7 @@ export function RevokeCertificateDialog({
 					}
 					if (code === "FORBIDDEN") {
 						toast.error("You can't revoke certificates", {
-							description: "Only superadmins can do this. Ask a superadmin for help.",
+							description: "You can't do this. Ask a super admin for help.",
 						})
 						onClose()
 						return

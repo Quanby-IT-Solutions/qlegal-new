@@ -5,6 +5,7 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
@@ -50,7 +51,10 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Message")
-			return runOrpcHandler(() => this.service.sendMessage(userId, input))
+			const fileAccessCtx = (
+				req as Request & { qlegalSessionContext?: QlegalSessionContext | null }
+			).qlegalSessionContext
+			return runOrpcHandler(() => this.service.sendMessage(userId, input, fileAccessCtx))
 		})
 	}
 

@@ -1,4 +1,4 @@
-import type { AccountRoleBadge } from "@repo/contracts"
+import { isConsultationOnly, type AccountRoleBadge } from "@repo/contracts"
 
 /** Short UI label for the Client / Lawyer / ENP account badge. */
 export function accountRoleBadgeLabel(badge: AccountRoleBadge): string {
@@ -54,7 +54,10 @@ export function resolveProfileAccountRoleBadge(profile: {
 	return "enp"
 }
 
-/** Lawyer accounts stay on the ENP shell but are consultation-only. */
+/**
+ * Label check ("is this account shown as Lawyer?"). Don't use it for gating: T-008 §3.7 moved
+ * consultation-only gating to `isConsultationOnlyAccount` (capability, not label).
+ */
 export function isLawyerAccount(
 	profile:
 		| {
@@ -70,6 +73,30 @@ export function isLawyerAccount(
 ): boolean {
 	if (!profile) return false
 	return resolveProfileAccountRoleBadge(profile) === "lawyer"
+}
+
+/**
+ * T-008 §3.7: ENP portal gating. Has an ENP profile but can't notarize right now, so the portal
+ * offers consultations only. Reads the server-computed `notarization` capability; a stale cached
+ * payload without it falls back to the old label rule.
+ */
+export function isConsultationOnlyAccount(
+	profile:
+		| {
+				accountRoleBadge?: AccountRoleBadge
+				role?: string
+				hasEnpProfile?: boolean
+				rollNumber?: string | null
+				commissionNumber?: string | null
+				commissionValidation?: { blocked?: boolean } | null
+				notarization?: { available: boolean } | null
+		  }
+		| null
+		| undefined
+): boolean {
+	if (!profile) return false
+	if (!profile.notarization) return isLawyerAccount(profile)
+	return isConsultationOnly(profile)
 }
 
 export function isConsultationOnlyPurpose(

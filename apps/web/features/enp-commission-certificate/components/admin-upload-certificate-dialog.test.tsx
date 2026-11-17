@@ -165,7 +165,7 @@ describe("AdminUploadCertificateDialog (T-007 upload on behalf)", () => {
 		)
 		expect(screen.getByText("Approve a new certificate for a revoked ENP?")).toBeInTheDocument()
 		expect(screen.getByTestId("admin-upload-revoked-confirm")).toHaveTextContent(
-			"Atty. Lito Reyes's certificate was revoked 12 Nov 2026, 2:30 PM (PHT). The new file is approved right away and the revocation is cleared, like a superadmin re-approval. The revocation stays in history."
+			"Atty. Lito Reyes's certificate was revoked 12 Nov 2026, 2:30 PM (PHT). The new file is approved right away and the revocation is cleared, like a re-approval. The revocation stays in history."
 		)
 		expect(screen.queryByTestId("admin-upload-replace-confirm")).not.toBeInTheDocument()
 		choose(pdf())

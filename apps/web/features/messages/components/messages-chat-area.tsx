@@ -778,6 +778,12 @@ function MessageBubble({
 			/>
 			<div className="group relative space-y-0.5">
 				{messageActions}
+				{/* T-008 §10: staff see which teammate replied in a team thread. */}
+				{!isMe && isFirst && message.staffSender ? (
+					<p className="text-muted-foreground px-1 text-xs">
+						{message.staffSender.name} · {message.staffSender.roleLabel}
+					</p>
+				) : null}
 				{message.replyTo ? (
 					<DmReplyQuote
 						replyTo={message.replyTo}
@@ -820,6 +826,11 @@ function MessageBubble({
 							variant={variant}
 						/>
 					</Chat.BubbleMessage>
+				) : null}
+				{message.fileUrl && message.customerFileName ? (
+					<p className="text-muted-foreground px-1 text-xs">
+						Client sees: {message.customerFileName}
+					</p>
 				) : null}
 				{!message.fileUrl &&
 				!showCaption &&

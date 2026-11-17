@@ -167,6 +167,14 @@ export type AuthLifecycleHandlers = {
 	onMfaChallengeRequired?: (payload: { userId: string; sessionId: string }) => void | Promise<void>
 	/** Google authentication, using the current OAuth request's ID token. Backend skips completed provisioning. */
 	onGoogleSignUp?: (payload: AuthGoogleSignUpPayload) => void | Promise<void>
+	/**
+	 * Fired after a successful `/change-password` (T-008 §4A.3: `account_password_changed` audit).
+	 * Awaited so the audit row exists when the response returns; the handler must not throw.
+	 */
+	onPasswordChanged?: (payload: {
+		userId: string
+		revokedOtherSessions: boolean
+	}) => void | Promise<void>
 }
 
 /** Request header the web client sets when a sign-up started from a partner link. */
@@ -678,6 +686,38 @@ function passwordPolicyPlugin() {
 	}
 }
 
+function passwordChangedAuditPlugin() {
+	return {
+		id: "password-changed-audit",
+		hooks: {
+			after: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/change-password"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const handler = authLifecycleHandlers.onPasswordChanged
+						if (!handler) return
+						if (ctx.context.returned instanceof APIError) return
+						const userId = ctx.context.session?.user.id ?? ctx.context.newSession?.user.id
+						if (!userId) return
+						const body = ctx.body as { revokeOtherSessions?: unknown } | undefined
+						try {
+							await handler({ userId, revokedOtherSessions: body?.revokeOtherSessions === true })
+						} catch (error) {
+							// The password already changed; an audit failure must not turn it into an error.
+							// Logged without the message or payload (no secrets), T-008 review.
+							console.error(
+								`[auth] password-change audit handler failed for user ${userId} (${error instanceof Error ? error.name : "unknown"})`
+							)
+						}
+					}),
+				},
+			],
+		},
+	}
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -967,6 +1007,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		plugins: [
 			authCookieCleanupPlugin(),
 			passwordPolicyPlugin(),
+			passwordChangedAuditPlugin(),
 			emailSignUpHandoffPlugin(),
 			{
 				id: "google-sign-up-provisioning",
