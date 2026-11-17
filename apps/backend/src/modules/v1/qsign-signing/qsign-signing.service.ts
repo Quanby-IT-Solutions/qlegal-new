@@ -128,6 +128,8 @@ import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
 const SIGNED_URL_SECONDS = 300
 const backdropLog = new Logger("QsignNotarialBackdrop")
 const DECLINED_CONFLICT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
+const MEETING_SIGNING_REQUIRES_SESSION_MESSAGE =
+	"Join the live session before signing this document in Notario.PH by Qlegal."
 
 type SignerRef = {
 	id: string
@@ -463,6 +465,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertMeetingInSessionForSigning(tx, input.scope)
 			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
@@ -597,6 +600,7 @@ export class QsignSigningService {
 			signedRows = []
 			skippedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await this.assertMeetingInSessionForSigning(tx, input.scope)
 			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
@@ -1412,6 +1416,22 @@ export class QsignSigningService {
 			message: NOTARY_NOT_PRESENT_MESSAGE,
 			data: NotaryNotPresentErrorDataSchema.parse({ code: "NOTARY_NOT_PRESENT" }),
 		})
+	}
+
+	/**
+	 * Meeting REN/IEN: ink may only be applied after the booking is live.
+	 * Field placement / confirmation stay open while confirmed (pre-session).
+	 * Standalone QuickSign projects are unchanged.
+	 */
+	private async assertMeetingInSessionForSigning(tx: SigningTx, scope: SigningScope) {
+		if (scope.kind !== "meeting") return
+		const [appointment] = await tx
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, scope.appointmentId))
+			.limit(1)
+		if (appointment?.status === "in_session") return
+		throw new ORPCError("CONFLICT", { message: MEETING_SIGNING_REQUIRES_SESSION_MESSAGE })
 	}
 
 	/**

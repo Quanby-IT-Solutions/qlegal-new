@@ -226,7 +226,8 @@ function PreSessionDocumentRow({
 					currentUserId={currentUserId}
 					currentUserEmail={currentUserEmail}
 					onSignClick={() => {
-						toast.message("You sign the notarial seal in the live session.")
+						// Sign Document is hidden while plotReturnTo=appointment; keep a safe fallback.
+						toast.message("Join the session to sign the notarial seal.")
 					}}
 					isLocallySigned={() => false}
 					isSigningThisDocument={false}

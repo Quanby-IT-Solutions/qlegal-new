@@ -170,6 +170,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 	plotReturnTo?: QsignPlotReturnTo
 }) {
 	const canManageSigning = canManageSigningProp ?? isEnp
+	// Appointment details / secretary prep keep Plot + Edit fields; Sign Document
+	// is only for the live meeting (plotReturnTo defaults to "meeting").
+	const allowSignDocument = plotReturnTo === "meeting"
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
@@ -382,7 +385,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	// Mixed pre_signed: live to-sign parties and the ENP both get Sign on their turn.
 	// Live qsign still waits for field confirmation before anyone but the plotter can sign.
+	// Pre-session cards never offer Sign — join the session first.
 	const showSignDocument =
+		allowSignDocument &&
 		!declined &&
 		isUsersTurnToSign &&
 		!allSignersDone &&
@@ -497,6 +502,16 @@ export const DocumentActions = React.memo(function DocumentActions({
 			return "A recipient declined this document. It is not signed. Restart signing to create a new project, then plot fields again — new signing links are sent after plotting."
 		}
 		if (allSignersDone || signersStatusLoading) return null
+		// Pre-session: after fields are placed, point ENP/secretary at the live session to sign.
+		if (
+			!allowSignDocument &&
+			plotCompleted &&
+			canManageSigning &&
+			!allSignersDone &&
+			hasDoconchainProject
+		) {
+			return "Fields are ready. Sign the notarial seal after you join the session."
+		}
 		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
 			if (!plotCompleted) {
 				return mixedNeedsLiveSigners
@@ -556,6 +571,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	}, [
 		allSignersDone,
 		allRosterSigned,
+		allowSignDocument,
 		canManageSigning,
 		currentUserSigned,
 		declined,

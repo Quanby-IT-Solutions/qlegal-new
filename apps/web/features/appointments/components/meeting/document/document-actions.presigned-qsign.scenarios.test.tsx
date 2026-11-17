@@ -128,6 +128,7 @@ function renderPresigned(options?: {
 	presignedEnpDoconchain?: boolean
 	hasDoconchainProject?: boolean
 	isEnp?: boolean
+	plotReturnTo?: "meeting" | "appointment" | "secretary"
 }) {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -152,6 +153,7 @@ function renderPresigned(options?: {
 				documentName="Sample_MOA_2_Signatories_1_EnP.pdf"
 				isPreSigned
 				presignedEnpDoconchain={options?.presignedEnpDoconchain ?? true}
+				plotReturnTo={options?.plotReturnTo}
 			/>
 		</QueryClientProvider>
 	)
@@ -207,6 +209,13 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 		renderPresigned()
 		expect(screen.getByRole("button", { name: /sign document/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+	})
+
+	it("Scenario D2 — pre-session appointment prep: Edit fields yes, Sign Document no", () => {
+		signersState.plotCompletedAt = "2026-11-16T06:00:00.000Z"
+		renderPresigned({ plotReturnTo: "appointment" })
+		expect(screen.queryByRole("button", { name: /sign document/i })).toBeNull()
+		expect(screen.getByText(/sign the notarial seal after you join the session/i)).toBeInTheDocument()
 	})
 
 	it("Scenario E — Sign opens qsign sign tab for notary", async () => {
