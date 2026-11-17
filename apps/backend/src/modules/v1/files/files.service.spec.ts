@@ -666,7 +666,9 @@ describe("FilesService", () => {
 				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "race-id" })
 				mockConditionalUpdate([])
 				const deleteWhere = jest.fn(() => ({
-					returning: jest.fn(async () => [{ bucket: "qlegal-documents", s3Key: "k/race.pdf" }]),
+					returning: jest.fn(async () => [
+						{ bucket: "qlegal-documents", s3Key: "k/race.pdf", subOrgId: "enp-sub-org" },
+					]),
 				}))
 				;(db as unknown as { delete: jest.Mock }).delete.mockReturnValue({ where: deleteWhere })
 
@@ -683,8 +685,16 @@ describe("FilesService", () => {
 				).rejects.toThrow(/status changed while you were uploading/)
 				// The stored file is discarded: its row and the object (and any `.original`).
 				expect(deleteWhere).toHaveBeenCalledTimes(1)
-				expect(storage.deleteObject).toHaveBeenCalledWith("qlegal-documents", "k/race.pdf")
-				expect(storage.deleteObject).toHaveBeenCalledWith("qlegal-documents", "k/race.pdf.original")
+				expect(storage.deleteObject).toHaveBeenCalledWith({
+					bucket: "qlegal-documents",
+					key: "k/race.pdf",
+					subOrgId: "enp-sub-org",
+				})
+				expect(storage.deleteObject).toHaveBeenCalledWith({
+					bucket: "qlegal-documents",
+					key: "k/race.pdf.original",
+					subOrgId: "enp-sub-org",
+				})
 				expect(existsSync(tempPath)).toBe(false)
 			} finally {
 				await unlink(tempPath).catch(() => undefined)

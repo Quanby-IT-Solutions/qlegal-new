@@ -55,6 +55,13 @@ export interface FileStorageGetSignedUrlParams {
 	responseContentType?: string
 }
 
+export interface FileStorageDeleteParams {
+	bucket: QlegalFileBucket
+	/** Must be tenant-owned for `subOrgId` (same rule as puts and copies). */
+	key: string
+	subOrgId: string
+}
+
 export interface FileStorageOpenStreamResult {
 	stream: Readable
 	contentType: string
@@ -67,8 +74,8 @@ export interface FileStorageAdapter {
 	copyObject(params: FileStorageCopyParams): Promise<void>
 	getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string>
 	openReadStream(bucket: QlegalFileBucket, key: string): Promise<FileStorageOpenStreamResult>
-	/** Removes an object (and nothing else). A missing object is not an error. */
-	deleteObject(bucket: QlegalFileBucket, key: string): Promise<void>
+	/** Removes a tenant-owned object (and nothing else). A missing object is not an error. */
+	deleteObject(params: FileStorageDeleteParams): Promise<void>
 }
 
 function assertTenantKeyPrefix(key: string, subOrgId: string): void {
@@ -196,8 +203,9 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 		}
 	}
 
-	async deleteObject(bucket: QlegalFileBucket, key: string): Promise<void> {
-		const location = this.locate(bucket, key)
+	async deleteObject(params: FileStorageDeleteParams): Promise<void> {
+		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const location = this.locate(params.bucket, params.key)
 		try {
 			await this.client.send(
 				new DeleteObjectCommand({ Bucket: location.bucket, Key: location.key })
@@ -303,8 +311,9 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 		}
 	}
 
-	async deleteObject(bucket: QlegalFileBucket, key: string): Promise<void> {
-		const dest = this.objectPath(bucket, key)
+	async deleteObject(params: FileStorageDeleteParams): Promise<void> {
+		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const dest = this.objectPath(params.bucket, params.key)
 		await fs.rm(dest, { force: true })
 		await fs.rm(`${dest}.meta.json`, { force: true })
 	}

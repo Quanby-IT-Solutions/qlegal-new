@@ -299,7 +299,7 @@ export async function rejectEnpCommissionCertificate(
 	userId: string,
 	reason: string,
 	actorUserId: string,
-	options: { expectedRevision?: string } = {}
+	options: { expectedRevision: string }
 ): Promise<AdminEnpCommissionCertificate> {
 	const now = new Date()
 	const trimmed = reason.trim()
@@ -348,7 +348,7 @@ export async function rejectEnpCommissionCertificate(
 			targetId: userId,
 			payload: {
 				fileObjectId: current.fileObjectId ?? null,
-				reason,
+				reason: trimmed,
 				actorId: actorUserId,
 				oldStatus: current.status,
 				newStatus: "rejected",

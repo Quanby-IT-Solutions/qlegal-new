@@ -180,11 +180,43 @@ describe("DiskFileStorageAdapter.deleteObject", () => {
 				contentType: "application/pdf",
 			})
 			expect(await readdir(join(root, "qlegal-documents", "sub_1", "certs"))).toHaveLength(2)
-			await adapter.deleteObject("qlegal-documents", "sub_1/certs/a.pdf")
+			const target = {
+				bucket: "qlegal-documents",
+				key: "sub_1/certs/a.pdf",
+				subOrgId: "sub_1",
+			} as const
+			await adapter.deleteObject(target)
 			expect(await readdir(join(root, "qlegal-documents", "sub_1", "certs"))).toHaveLength(0)
+			await expect(adapter.deleteObject(target)).resolves.toBeUndefined()
+		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
+
+	it("refuses a key outside the caller's tenant and leaves the object in place", async () => {
+		const { mkdtemp, writeFile, readdir, rm } = await import("node:fs/promises")
+		const { tmpdir } = await import("node:os")
+		const { join } = await import("node:path")
+		const root = await mkdtemp(join(tmpdir(), "t007-disk-"))
+		try {
+			const source = join(root, "source.pdf")
+			await writeFile(source, "%PDF-1.4 test")
+			const adapter = new DiskFileStorageAdapter(root)
+			await adapter.putObjectFromFile({
+				bucket: "qlegal-documents",
+				key: "sub_1/certs/a.pdf",
+				subOrgId: "sub_1",
+				filePath: source,
+				contentType: "application/pdf",
+			})
 			await expect(
-				adapter.deleteObject("qlegal-documents", "sub_1/certs/a.pdf")
-			).resolves.toBeUndefined()
+				adapter.deleteObject({
+					bucket: "qlegal-documents",
+					key: "sub_1/certs/a.pdf",
+					subOrgId: "sub_2",
+				})
+			).rejects.toThrow(/tenant-owned/)
+			expect(await readdir(join(root, "qlegal-documents", "sub_1", "certs"))).toHaveLength(2)
 		} finally {
 			await rm(root, { recursive: true, force: true })
 		}

@@ -106,7 +106,7 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 		}
 		const noop = new Proxy({}, { get: () => () => undefined })
 		const storage = {
-			deleteObject: async (bucket: string, key: string) => {
+			deleteObject: async ({ bucket, key }: { bucket: string; key: string }) => {
 				deletedObjects.push(`${bucket}/${key}`)
 			},
 		}

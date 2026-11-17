@@ -718,14 +718,16 @@ export class FilesService {
 	 */
 	private async discardStoredUpload(fileObjectId: string): Promise<void> {
 		try {
-			const [row] = await db
-				.delete(fileObjects)
-				.where(eq(fileObjects.id, fileObjectId))
-				.returning({ bucket: fileObjects.bucket, s3Key: fileObjects.s3Key })
+			const [row] = await db.delete(fileObjects).where(eq(fileObjects.id, fileObjectId)).returning({
+				bucket: fileObjects.bucket,
+				s3Key: fileObjects.s3Key,
+				subOrgId: fileObjects.subOrgId,
+			})
 			if (!row) return
 			const bucket = row.bucket as QlegalFileBucket
-			await this.storage.deleteObject(bucket, row.s3Key)
-			await this.storage.deleteObject(bucket, `${row.s3Key}.original`)
+			const { subOrgId } = row
+			await this.storage.deleteObject({ bucket, key: row.s3Key, subOrgId })
+			await this.storage.deleteObject({ bucket, key: `${row.s3Key}.original`, subOrgId })
 		} catch (error) {
 			this.logger.warn(
 				`discard stored upload ${fileObjectId} failed: ${error instanceof Error ? error.name : "unknown"}`

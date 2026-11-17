@@ -2231,7 +2231,7 @@ export class AdminService {
 		userId: string,
 		reason: string,
 		actorUserId: string,
-		options: { expectedRevision?: string } = {}
+		options: { expectedRevision: string }
 	) {
 		// The rejection and its audit row commit in one transaction in the lib (T-007 review).
 		return rejectEnpCommissionCertificate(userId, reason, actorUserId, options)

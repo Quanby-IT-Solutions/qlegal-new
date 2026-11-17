@@ -137,9 +137,9 @@ suite("T-007 approve/reject: status and audit in one transaction (local test dat
 		})
 	})
 
-	it("reject writes the status and its audit row together", async () => {
+	it("reject writes the status and its trimmed reason to the audit row together", async () => {
 		await pending(4)
-		await lib.rejectEnpCommissionCertificate(IDS.enp, "Blurry scan", IDS.admin, {
+		await lib.rejectEnpCommissionCertificate(IDS.enp, "  Blurry scan \n", IDS.admin, {
 			expectedRevision: "4",
 		})
 		expect(await state()).toMatchObject({ status: "rejected", revision: 5 })
@@ -156,7 +156,9 @@ suite("T-007 approve/reject: status and audit in one transaction (local test dat
 				const run =
 					action === "approve"
 						? lib.approveEnpCommissionCertificate(IDS.enp, IDS.admin)
-						: lib.rejectEnpCommissionCertificate(IDS.enp, "Blurry scan", IDS.admin)
+						: lib.rejectEnpCommissionCertificate(IDS.enp, "Blurry scan", IDS.admin, {
+								expectedRevision: "6",
+							})
 				await expect(run).rejects.toThrow(/injected audit failure|Failed query/)
 			} finally {
 				await dropTrigger()
