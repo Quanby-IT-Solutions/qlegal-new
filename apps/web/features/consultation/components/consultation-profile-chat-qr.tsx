@@ -9,6 +9,7 @@ import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
 import { profileChatAuthPath } from "@/features/messages/lib/profile-chat-link"
+import { publicProfilePath } from "@/features/public-profile/lib/public-profile-links"
 
 interface ConsultationProfileChatQrProps {
 	userId: string
@@ -35,10 +36,11 @@ export function ConsultationProfileChatQr({
 	const router = useRouter()
 	const { data: session } = authClient.useSession()
 	const [src, setSrc] = React.useState<string | null>(null)
+	const profilePath = publicProfilePath(userId)
 	const authPath = profileChatAuthPath(userId, purpose)
 
 	React.useEffect(() => {
-		const url = `${window.location.origin}${authPath}`
+		const url = `${window.location.origin}${profilePath}`
 		let cancelled = false
 		void QRCode.toDataURL(url, {
 			margin: 1,
@@ -50,7 +52,7 @@ export function ConsultationProfileChatQr({
 		return () => {
 			cancelled = true
 		}
-	}, [authPath])
+	}, [profilePath])
 
 	/**
 	 * Signed in, the chat opens over the directory — nobody loses the card they
@@ -77,7 +79,7 @@ export function ConsultationProfileChatQr({
 				<div className="bg-background ring-border/70 size-24 overflow-hidden rounded-xl p-1 ring-1 sm:size-28">
 					{src ? (
 						// Data URL from the QR encoder; next/image does not accept this source.
-						<img src={src} alt={`QR code to message ${name} on QChat`} className="size-full" />
+						<img src={src} alt={`QR code to open ${name}'s public profile`} className="size-full" />
 					) : null}
 				</div>
 				<span className="text-muted-foreground text-[0.65rem] font-medium tracking-wide uppercase">
