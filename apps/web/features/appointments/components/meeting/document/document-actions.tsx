@@ -637,7 +637,18 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{showAssignedList ? (
-				<AssignedSignerList signers={rosterSigners} compact={allSignersDone} />
+				<AssignedSignerList
+					signers={rosterSigners}
+					compact={allSignersDone}
+					// Only the ENP or a secretary acting for them may correct an address
+					// (QUA-716); the server enforces the same rule.
+					correction={{
+						canCorrect: canManageSigning,
+						quicksignProjectId: signersResult?.quicksignProjectId ?? null,
+						notarizationStatus: signersResult?.notarizationStatus ?? null,
+					}}
+					meeting={{ meetingId, documentId }}
+				/>
 			) : null}
 
 			{fieldReviewMessage ? (

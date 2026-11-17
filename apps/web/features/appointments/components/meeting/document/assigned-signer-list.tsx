@@ -5,7 +5,15 @@ import * as React from "react"
 import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { CorrectSignerEmailDialog } from "@/features/qsign-signing/components/correct-signer-email-dialog"
+import {
+	signerEmailCorrectionBlock,
+	SIGNER_EMAIL_CORRECTION_BLOCK_REASON,
+	type RosterSigner,
+	type SignerEmailCorrectionContext,
+} from "@/features/qsign-signing/lib/signer-email-correction"
 
 function statusBadgeVariant(
 	status: ListMeetingDocumentSignersResult["signers"][number]["status"]
@@ -37,12 +45,64 @@ function roleLabel(role: string): string {
 	return "Principal"
 }
 
+/**
+ * The ENP's "Correct email" control for one roster row (QUA-716).
+ *
+ * Absent when the caller could never use it, and disabled with the reason when
+ * the signer or the session has moved past the point where a correction is
+ * allowed. The server re-checks either way, so a stale tab only earns a 409.
+ */
+function CorrectSignerEmailAction({
+	signer,
+	context,
+	meeting,
+}: {
+	signer: RosterSigner
+	context: SignerEmailCorrectionContext
+	meeting?: { meetingId: string; documentId: string }
+}) {
+	const [open, setOpen] = React.useState(false)
+	const block = signerEmailCorrectionBlock(signer, context)
+	if (block === "not-permitted" || block === "notary" || block === "no-slot") return null
+
+	return (
+		<>
+			<Button
+				type="button"
+				size="sm"
+				variant="ghost"
+				className="h-7 shrink-0 px-2 text-[0.625rem]"
+				disabled={block !== null}
+				title={block ? SIGNER_EMAIL_CORRECTION_BLOCK_REASON[block] : undefined}
+				data-testid={`correct-signer-email-${signer.userId}`}
+				onClick={() => setOpen(true)}
+			>
+				Correct email
+			</Button>
+			{context.quicksignProjectId && open ? (
+				<CorrectSignerEmailDialog
+					open={open}
+					onOpenChange={setOpen}
+					signer={signer}
+					quicksignProjectId={context.quicksignProjectId}
+					meeting={meeting}
+				/>
+			) : null}
+		</>
+	)
+}
+
 export const AssignedSignerList = React.memo(function AssignedSignerList({
 	signers,
 	compact = false,
+	correction,
+	meeting,
 }: {
 	signers: ListMeetingDocumentSignersResult["signers"]
 	compact?: boolean
+	/** Omitted on surfaces that only display the roster (QUA-716). */
+	correction?: SignerEmailCorrectionContext
+	meeting?: { meetingId: string; documentId: string }
 }) {
 	if (!signers.length) return null
 
@@ -92,12 +152,17 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 								{appearanceLabel(s.appearanceMode) ? ` · ${appearanceLabel(s.appearanceMode)}` : ""}
 							</p>
 						</div>
-						<Badge
-							variant={statusBadgeVariant(s.status)}
-							className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
-						>
-							{statusLabel(s)}
-						</Badge>
+						<div className="flex shrink-0 items-center gap-1">
+							{correction ? (
+								<CorrectSignerEmailAction signer={s} context={correction} meeting={meeting} />
+							) : null}
+							<Badge
+								variant={statusBadgeVariant(s.status)}
+								className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
+							>
+								{statusLabel(s)}
+							</Badge>
+						</div>
 					</li>
 				))}
 			</ul>

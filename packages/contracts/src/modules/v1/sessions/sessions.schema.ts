@@ -593,6 +593,13 @@ export const MeetingDocumentSignerStatusSchema = z.object({
 	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
 	/** Pre-signed party added as a document viewer (no required signature). */
 	isViewer: z.boolean().optional(),
+	/**
+	 * The `quicksign_signers` slot this meeting signer stands for, when the
+	 * document has a linked QuickSign project. The signer email correction
+	 * (QUA-711) addresses the slot, not the meeting row, so the ENP UI needs it
+	 * to call the API. Null for rows with no linked slot.
+	 */
+	quicksignSignerId: z.string().nullable().optional(),
 })
 
 export const InitiateMeetingSigningInputSchema = z
@@ -653,6 +660,8 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	signers: z.array(MeetingDocumentSignerStatusSchema),
 	/** Rows stored in QuickSign signer table for this document’s project */
 	persistedSignerCount: z.number().int().nonnegative(),
+	/** Linked QuickSign project, when this document has one (QUA-716). */
+	quicksignProjectId: z.string().nullable().optional(),
 	signedCount: z.number().int().nonnegative(),
 	totalCount: z.number().int().nonnegative(),
 	completed: z.boolean(),

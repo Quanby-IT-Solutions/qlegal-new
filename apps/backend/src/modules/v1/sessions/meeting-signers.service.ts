@@ -1188,6 +1188,18 @@ export class MeetingSignersService {
 		])
 
 		const currentSignerIds = new Set(currentMeetingRosterTurnIds(rows))
+		// The signer email correction (QUA-711) addresses the quicksign_signers slot,
+		// so the roster carries the slot id the ENP UI needs to call it (QUA-716).
+		const slotIdByUserId = new Map<string, string>()
+		if (qs?.id) {
+			const slots = await db
+				.select({ id: quicksignSigners.id, userId: quicksignSigners.userId })
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, qs.id))
+			for (const slot of slots) {
+				if (slot.userId) slotIdByUserId.set(slot.userId, slot.id)
+			}
+		}
 		const signers = rows.map(r => {
 			let status: "signed" | "current" | "waiting" = "waiting"
 			if (r.status === "signed") status = "signed"
@@ -1212,6 +1224,7 @@ export class MeetingSignersService {
 						? r.appearanceMode
 						: null,
 				isViewer: isPreSigned && role !== "notary" && !listedToSignUserIds.has(r.signerUserId),
+				quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
 			}
 		})
 
@@ -1291,6 +1304,7 @@ export class MeetingSignersService {
 		return {
 			signers,
 			persistedSignerCount: qsSignerCount,
+			quicksignProjectId: qs?.id ?? null,
 			signedCount,
 			totalCount,
 			completed,
