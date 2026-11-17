@@ -49,10 +49,10 @@ export function documentHasDoconchainProjectForNotarizedPdf(doc: RenNotarizedPdf
 }
 
 function documentIsQsignForNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
+	// Do not infer qsign from notarizedPdfReady — that flag can be true for DocOnChain
+	// or (historically) from project status alone without sealed bytes.
 	return (
-		doc.attachmentHasQsignProject === true ||
-		doc.signers?.signingProvider === "qsign" ||
-		doc.signers?.notarizedPdfReady === true
+		doc.attachmentHasQsignProject === true || doc.signers?.signingProvider === "qsign"
 	)
 }
 
@@ -94,11 +94,17 @@ export function documentNotarizedPdfFetchable(doc: RenNotarizedPdfGateDoc): bool
 
 /**
  * Still waiting on store and/or client fetch before View would work.
- * Prefetch hard-errors do not keep End Session blocked forever.
+ * Prefetch hard-errors do not keep End Session blocked forever once sealed bytes
+ * exist (or for pre-signed archive paths). Without stored bytes, keep waiting —
+ * status-only "ready" must not unblock via a failed fetch.
  */
 export function documentAwaitingNotarizedPdfView(doc: RenNotarizedPdfGateDoc): boolean {
 	if (!documentExpectsNotarizedPdf(doc)) return false
-	if (doc.prefetchError) return false
+	const sealedStored = doc.signers?.notarizedStoredInDb === true
+	if (doc.prefetchError) {
+		if (sealedStored || documentIsPreSignedForNotarizedPdf(doc)) return false
+		return true
+	}
 	if (!documentNotarizedPdfFetchable(doc)) return true
 	return doc.prefetchReady !== true
 }
