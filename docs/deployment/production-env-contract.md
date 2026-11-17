@@ -36,6 +36,8 @@ degradation.
 - `COMPLIANCE_EXPORT_SIGNING_KEY` — HMAC key for compliance export manifests
 - `DATA_ENCRYPTION_KEY` — envelope-encryption key for stored integration secrets (base64/hex/raw
   32 bytes — see `apps/backend/src/common/security/envelope-encryption.ts`)
+- `SC_NPN_LOOKUP_HASH_SECRET` — HMAC key (32+ characters) for the NPN/Roll pair hash in
+  "Verify NPN with Supreme Court" audit rows (T-007)
 
 `BETTER_AUTH_URL` is enforced the same way but by `packages/auth/src/config.ts`
 (`assertProductionOAuthConfig`) rather than the zod schema — required, must be `https://`.
