@@ -540,6 +540,12 @@ export const env = createEnv({
 
 		/** G1: POST /verify/document — max requests per client IP per minute. */
 		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
+		/**
+		 * Shared per-minute budget for the superadmin "Verify NPN with Supreme Court" lookup across
+		 * all admins (T-007). Set it to the SC operator's confirmed allowance; the default is
+		 * deliberately low until that is known.
+		 */
+		SC_NPN_LOOKUP_UPSTREAM_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(30),
 
 		/**
 		 * `GET /public-profile/{id}` (the `/u/{userId}` page and its share card): max requests per client
