@@ -9,6 +9,11 @@ export function buildGuestMeetingPath(appointmentId: string, guestInviteToken: s
 	return `/appointments/${appointmentId}/meeting?${q.toString()}`
 }
 
+/** New invitees create an account first; the auth screen also offers sign-in. */
+export function buildGuestSignupPath(appointmentId: string, guestInviteToken: string): string {
+	return `/register?redirect=${encodeURIComponent(buildGuestMeetingPath(appointmentId, guestInviteToken))}`
+}
+
 /** Legacy lobby URLs redirect to the meeting; kept for callers that still use the name. */
 export function buildGuestLobbyPath(appointmentId: string, guestInviteToken: string): string {
 	return buildGuestMeetingPath(appointmentId, guestInviteToken)

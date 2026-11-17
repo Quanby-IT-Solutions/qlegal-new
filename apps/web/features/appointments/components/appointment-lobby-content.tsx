@@ -57,7 +57,10 @@ import {
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
-import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import {
+	buildGuestMeetingPath,
+	buildGuestSignupPath,
+} from "@/features/appointments/lib/guest-session-url"
 import {
 	renSessionAttestationRequired,
 	roleNeedsRenAttestation,
@@ -573,7 +576,11 @@ export function AppointmentLobbyContent({
 				? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
 				: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
-		const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}` as Route
+		const loginUrl = (
+			isGuestInvite && guestInviteToken?.trim()
+				? buildGuestSignupPath(appointmentId, guestInviteToken.trim())
+				: `/login?redirect=${encodeURIComponent(returnPath)}`
+		) as Route
 		router.replace(loginUrl)
 	}, [isGuestInvite, sessionPending, session?.user?.id, appointmentId, guestInviteToken, router])
 
@@ -982,9 +989,7 @@ export function AppointmentLobbyContent({
 				try {
 					const join = (await issueGuestJoin.mutateAsync({
 						appointmentId,
-						...(guestInviteToken?.trim()
-							? { guestInviteToken: guestInviteToken.trim() }
-							: {}),
+						...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 					})) as JoinTokenPayload
 					storeJoinPayload(appointmentId, join)
 					router.push(`/appointments/${appointmentId}/meeting` as Route)
