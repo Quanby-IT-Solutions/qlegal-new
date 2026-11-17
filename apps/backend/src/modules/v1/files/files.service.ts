@@ -68,7 +68,7 @@ import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-pur
 import { type AiCompressionReport } from "./ai-compression-agent"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { loadPlatformRole } from "../messages/lib/dm-pair-projection"
-import { isStaffPlatformRole } from "../messages/lib/staff-projection"
+import { isDmStaffAudience, isStaffPlatformRole } from "../messages/lib/staff-projection"
 import { canAccessConversation } from "../messages/lib/team-thread"
 
 import {
@@ -1652,7 +1652,7 @@ export class FilesService {
 
 	/** T-009 M2: non-staff caller + staff-owned file → stream, never a signed URL or key. */
 	private async mustStreamForViewer(
-		row: { ownerUserId: string | null },
+		row: { id: string; ownerUserId: string | null },
 		ctx: Pick<QlegalSessionContext, "userId">
 	): Promise<boolean> {
 		if (!row.ownerUserId || row.ownerUserId === ctx.userId) return false
@@ -1668,8 +1668,39 @@ export class FilesService {
 				.where(eq(users.id, row.ownerUserId))
 				.limit(1),
 		])
-		return (
-			!isStaffPlatformRole(viewer[0]?.platformRole) && isStaffPlatformRole(owner[0]?.platformRole)
+		if (!isStaffPlatformRole(owner[0]?.platformRole)) return false
+		if (!isStaffPlatformRole(viewer[0]?.platformRole)) return true
+		return this.seesFileAsTeamThreadCustomer(row.id, ctx.userId, viewer[0]?.platformRole)
+	}
+
+	/**
+	 * T-008 (Ken): a firm `sub_org_admin` or `secretary` is staff by T-009 M1, but in a team thread
+	 * they are the customer audience, so a file attached there is streamed to them too. Direct
+	 * threads are unchanged.
+	 */
+	private async seesFileAsTeamThreadCustomer(
+		fileId: string,
+		userId: string,
+		platformRole: (typeof users.$inferSelect)["platformRole"] | null | undefined
+	): Promise<boolean> {
+		const hits = await db
+			.select({
+				kind: dmConversations.kind,
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+				customerUserId: dmConversations.customerUserId,
+				mergedIntoConversationId: dmConversations.mergedIntoConversationId,
+			})
+			.from(dmMessages)
+			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+			.where(
+				and(eq(dmConversations.kind, "team"), like(dmMessages.fileUrl, `%/v1/files/${fileId}%`))
+			)
+			.limit(50)
+		return hits.some(
+			hit =>
+				canAccessConversation({ userId, platformRole }, hit) &&
+				!isDmStaffAudience(userId, platformRole, hit)
 		)
 	}
 

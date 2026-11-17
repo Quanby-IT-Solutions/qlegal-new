@@ -2038,10 +2038,11 @@ export class MessagesService {
 			})
 		}
 
-		// The sender's own copy: a client's own message never names or ids staff either way.
-		const [senderAudience] = (await loadDmAudiences(conv)).filter(
-			audience => audience.viewerUserId === senderUserId
-		)
+		// The sender's own copy: a client's own message never names or ids staff either way. The
+		// quoted sender is loaded too, so a quoted teammate outside the pair is aliased (T-008).
+		const [senderAudience] = (
+			await loadDmAudiences(conv, replyTo?.senderId ? [replyTo.senderId] : [])
+		).filter(audience => audience.viewerUserId === senderUserId)
 		if (!senderAudience) {
 			return { ...dto, replyTo: projectReplyTo(replyTo, true), ...projectTeamMessageFields(m, true) }
 		}

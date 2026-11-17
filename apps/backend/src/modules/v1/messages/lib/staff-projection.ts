@@ -131,7 +131,12 @@ export function buildDmViewerProjection(
 	if (isDmStaffAudience(viewerUserId, rolesByUserId.get(viewerUserId), conv)) return STAFF_VIEW
 	const aliasByUserId = new Map<string, DeskAliasId>()
 	for (const [id, role] of rolesByUserId) {
-		const alias = deskAliasForRole(role)
+		// T-008 (Ken): in a team thread every team-side id is the team, whatever its current role
+		// (a demoted or non-desk teammate included).
+		const alias =
+			conv?.kind === "team" && id !== conv.customerUserId
+				? QLEGAL_TEAM_PEER_ID
+				: deskAliasForRole(role)
 		if (id !== viewerUserId && alias) aliasByUserId.set(id, alias)
 	}
 	return { viewerIsStaff: false, aliasByUserId }
