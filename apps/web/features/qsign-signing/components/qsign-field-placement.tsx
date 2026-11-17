@@ -61,6 +61,7 @@ type QsignFieldPlacementProps = {
 	onDone?: () => void
 	doneLabel?: string
 	isSaving?: boolean
+	requireSignaturesToComplete?: boolean
 }
 
 export function QsignFieldPlacement({
@@ -76,6 +77,7 @@ export function QsignFieldPlacement({
 	onDone,
 	doneLabel = "Done",
 	isSaving = false,
+	requireSignaturesToComplete = false,
 }: QsignFieldPlacementProps) {
 	const documentId =
 		scope.kind === "quicksign" ? scope.quicksignProjectId : scope.documentFileObjectId
@@ -86,6 +88,7 @@ export function QsignFieldPlacement({
 	// Kept apart from the backdrop: a dropped preview does not change what sealing leaves off.
 	const [frameSkips, setFrameSkips] = React.useState<FrameSkip[]>([])
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
+	const [workingFields, setWorkingFields] = React.useState<DocumentField[] | null>(null)
 	const [frozen, setFrozen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
@@ -178,6 +181,14 @@ export function QsignFieldPlacement({
 	)
 	const recipients = React.useMemo(() => toRecipients(placeableSigners), [placeableSigners])
 	const existingFields = React.useMemo(() => toExistingFields(fields), [fields])
+	const signaturesComplete =
+		placeableSigners.length > 0 &&
+		placeableSigners.every(signer =>
+			(workingFields ?? existingFields).some(
+				field => field.type === "SIGNATURE" && field.recipientId === signer.id
+			)
+		)
+	const completionDisabled = requireSignaturesToComplete && !signaturesComplete
 
 	return (
 		<div
@@ -235,6 +246,10 @@ export function QsignFieldPlacement({
 						workerSrc={QSIGN_PDF_WORKER_SRC}
 						recipients={recipients}
 						existingFields={existingFields}
+						initialFieldType={null}
+						onFieldsChange={setWorkingFields}
+						doneDisabled={completionDisabled}
+						doneDisabledReason="Finish plotting signature fields for the ENP and every client who still needs to sign."
 						signersFixed
 						fieldablePageCount={backdrop?.contentPageCount}
 						dataSource={dataSource}

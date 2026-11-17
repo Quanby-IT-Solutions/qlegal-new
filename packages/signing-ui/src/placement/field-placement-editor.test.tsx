@@ -81,6 +81,50 @@ function source(): SigningUiDataSource & { saveFields: ReturnType<typeof vi.fn> 
 }
 
 describe("FieldPlacementEditor", () => {
+	it("starts without a highlighted field type when the host requests it", async () => {
+		const user = userEvent.setup()
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient]}
+				dataSource={source()}
+				initialFieldType={null}
+			/>
+		)
+		const signature = screen.getByRole("button", { name: /^signature$/i })
+		expect(signature.className).not.toContain("border-2")
+		await user.click(signature)
+		expect(signature.className).toContain("border-2")
+	})
+
+	it("disables completion and explains the missing signatures until the host enables it", async () => {
+		const user = userEvent.setup()
+		const onDone = vi.fn()
+		const dataSource = source()
+		const props = {
+			documentId: "doc-1",
+			documentUrl: "https://files.test/doc.pdf",
+			recipients: [recipient],
+			dataSource,
+			onDone,
+			doneLabel: "Complete plotting",
+		}
+		const reason = "Finish plotting signatures for the ENP and all clients."
+		const { rerender } = render(
+			<FieldPlacementEditor {...props} doneDisabled doneDisabledReason={reason} />
+		)
+		const complete = screen.getByRole("button", { name: "Complete plotting" })
+		expect(complete).toBeDisabled()
+		await user.hover(complete.parentElement!)
+		expect(screen.getByRole("tooltip", { hidden: true })).toHaveTextContent(reason)
+		await user.click(complete)
+		expect(onDone).not.toHaveBeenCalled()
+		rerender(<FieldPlacementEditor {...props} doneDisabled={false} />)
+		await user.click(screen.getByRole("button", { name: "Complete plotting" }))
+		await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1))
+	})
+
 	beforeEach(() => {
 		Object.defineProperty(window, "innerWidth", { value: 1440, writable: true, configurable: true })
 		window.matchMedia = vi.fn().mockImplementation((query: string) => ({

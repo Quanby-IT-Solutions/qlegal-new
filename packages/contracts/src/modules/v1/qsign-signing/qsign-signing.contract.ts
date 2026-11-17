@@ -73,6 +73,16 @@ export const qsignSigningContract = {
 		.input(SigningScopeSchema)
 		.output(FieldPlacementStatusSchema),
 
+	completeFieldPlacement: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/fields/complete",
+			summary: "Finish plotting and open signing",
+			tags: ["Qsign signing"],
+		})
+		.input(SigningScopeSchema)
+		.output(FieldPlacementStatusSchema),
+
 	confirmSigningFields: oc
 		.route({
 			method: "POST",

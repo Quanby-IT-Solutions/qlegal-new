@@ -2,6 +2,7 @@ import {
 	fieldsConfirmationRequired,
 	placementAccess,
 	placementWindowMessage,
+	signatureFieldsComplete,
 } from "./qsign-signing.placement"
 
 const signers = [
@@ -107,5 +108,34 @@ describe("qsign pre-session field placement rules", () => {
 				confirmedAt: new Date("2026-11-15T02:00:00.000Z"),
 			})
 		).toBe(true)
+	})
+})
+
+describe("signature plotting coverage", () => {
+	const scope = { kind: "meeting" as const, appointmentId: "a", documentFileObjectId: "d" }
+	const parties = [
+		{ id: "client", userId: "c", role: "principal" },
+		{ id: "enp", userId: "e", role: "notary" },
+	]
+	const client = {
+		type: "signature",
+		signerUserId: "c",
+		quicksignSignerId: null,
+		role: "principal",
+	}
+	const enp = { type: "signature", signerUserId: "e", quicksignSignerId: null, role: "notary" }
+	it.each([[], [client], [enp], [{ ...client, type: "text" }, enp]])(
+		"rejects missing signatures: %j",
+		(...fields) => {
+			expect(signatureFieldsComplete(parties, fields as (typeof client)[], new Set(), scope)).toBe(
+				false
+			)
+		}
+	)
+	it("accepts signatures for both client and ENP", () => {
+		expect(signatureFieldsComplete(parties, [client, enp], new Set(), scope)).toBe(true)
+	})
+	it("exempts parties already signed on upload", () => {
+		expect(signatureFieldsComplete(parties, [enp], new Set(["client"]), scope)).toBe(true)
 	})
 })

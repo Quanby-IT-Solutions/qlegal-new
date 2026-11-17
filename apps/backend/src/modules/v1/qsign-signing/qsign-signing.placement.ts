@@ -10,6 +10,38 @@ type SignerRef = {
 
 const PAGE_EDGE_EPSILON = 0.01
 
+export const PLOTTING_INCOMPLETE_MESSAGE =
+	"Finish plotting signature fields for the ENP and every client who still needs to sign."
+export const PLOTTING_SENT_MESSAGE =
+	"Signature fields have been sent for signing and can no longer be edited."
+
+export function signatureFieldsComplete(
+	signers: readonly { id: string; userId: string | null; role: string }[],
+	fields: readonly {
+		type: string
+		signerUserId: string | null
+		quicksignSignerId: string | null
+		role: string
+	}[],
+	preSignedSignerIds: ReadonlySet<string>,
+	scope: SigningScope
+): boolean {
+	const required = signers.filter(signer => !preSignedSignerIds.has(signer.id))
+	return (
+		required.length > 0 &&
+		required.every(signer =>
+			fields.some(
+				field =>
+					field.type === "signature" &&
+					field.role === signer.role &&
+					(scope.kind === "meeting"
+						? field.signerUserId === signer.userId
+						: field.quicksignSignerId === signer.id)
+			)
+		)
+	)
+}
+
 /**
  * Who may place signer fields on a document.
  * - `ok`: the document's ENP.

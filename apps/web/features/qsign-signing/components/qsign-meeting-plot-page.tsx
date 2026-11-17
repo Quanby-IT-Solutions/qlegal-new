@@ -14,6 +14,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpcClient } from "@/services/orpc/client"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
@@ -76,11 +77,17 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 		window.location.assign(`/login?next=${encodeURIComponent(next)}`)
 	}, [meetingId, searchParams, session?.user, sessionPending])
 
-	async function finish() {
+	async function finish(complete = false) {
 		if (closing) return
 		setClosing(true)
 		try {
 			await flushRef.current?.()
+			if (complete && isEnp)
+				await (
+					orpcClient as {
+						qsignSigning: { completeFieldPlacement: (scope: SigningScope) => Promise<unknown> }
+					}
+				).qsignSigning.completeFieldPlacement(scope)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not save fields before closing."))
 			setClosing(false)
@@ -238,11 +245,11 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 						disabled={closing}
 						onClick={() => void finish()}
 					>
-						{closing ? "Saving…" : preSession ? "Save and close" : "Complete plotting"}
+						{closing ? "Saving…" : preSession ? "Save and close" : "Return to session"}
 					</Button>
 				</div>
 			</header>
-			<div className="flex min-h-0 flex-1 flex-col max-md:p-0 px-3 pt-2 sm:px-4 md:pb-4">
+			<div className="flex min-h-0 flex-1 flex-col px-3 pt-2 max-md:p-0 sm:px-4 md:pb-4">
 				<QsignFieldPlacement
 					scope={scope}
 					signers={signers}
@@ -250,11 +257,12 @@ export function QsignMeetingPlotPage({ meetingId }: { meetingId: string }) {
 					fill
 					doneLabel={preSession ? "Save and close" : "Complete plotting"}
 					isSaving={closing}
+					requireSignaturesToComplete={!preSession && isEnp}
 					onSaved={() => {
 						void queryClient.invalidateQueries({ queryKey: fieldPlacementStatusKey(scope) })
 					}}
 					onDone={() => {
-						void finish()
+						void finish(!preSession && isEnp)
 					}}
 					onRegisterFlush={flush => {
 						flushRef.current = flush
