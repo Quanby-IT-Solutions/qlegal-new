@@ -419,7 +419,12 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		// T-009 Fix A: each participant gets their own copy; a client sees the team id, not
 		// which staff member is typing.
 		const [conv] = await db
-			.select({ lowUserId: dmConversations.lowUserId, highUserId: dmConversations.highUserId })
+			.select({
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+				kind: dmConversations.kind,
+				customerUserId: dmConversations.customerUserId,
+			})
 			.from(dmConversations)
 			.where(eq(dmConversations.id, parsed.data.conversationId))
 			.limit(1)

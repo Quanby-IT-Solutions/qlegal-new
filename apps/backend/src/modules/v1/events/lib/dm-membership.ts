@@ -5,7 +5,7 @@ import { dmConversations } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 
 import { loadPlatformRole } from "../../messages/lib/dm-pair-projection"
-import { isStaffPlatformRole } from "../../messages/lib/staff-projection"
+import { isDmStaffAudience } from "../../messages/lib/staff-projection"
 import { canAccessConversation } from "../../messages/lib/team-thread"
 
 /**
@@ -32,7 +32,9 @@ export async function loadDmSocketAccess(
 	const platformRole = await loadPlatformRole(userId)
 	return {
 		allowed: canAccessConversation({ userId, platformRole }, row),
-		viewerIsStaff: isStaffPlatformRole(platformRole),
+		// T-008 (Ken): in a team thread only team staff join the staff room; a firm sub_org_admin
+		// or secretary customer joins the customer room like any client.
+		viewerIsStaff: isDmStaffAudience(userId, platformRole, row),
 	}
 }
 

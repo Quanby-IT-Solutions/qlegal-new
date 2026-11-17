@@ -4,7 +4,11 @@ import { users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import { buildDmViewerProjection, type DmViewerProjection } from "./staff-projection"
+import {
+	buildDmViewerProjection,
+	type DmAudienceConversation,
+	type DmViewerProjection,
+} from "./staff-projection"
 
 /** Each participant of a 1:1 conversation with the projection their own copy must use. */
 export type DmAudience = {
@@ -21,7 +25,7 @@ export async function loadDmAudiences(
 	conv: {
 		lowUserId: string
 		highUserId: string
-	},
+	} & DmAudienceConversation,
 	/**
 	 * T-008 §6.2: other users whose ids appear in the frame (a team thread's staff sender or
 	 * reader who isn't one of the pair), so each audience's projection aliases them too.
@@ -39,14 +43,16 @@ export async function loadDmAudiences(
 	].map(([viewerUserId, otherUserId]) => ({
 		viewerUserId: viewerUserId!,
 		otherUserId: otherUserId!,
-		projection: buildDmViewerProjection(viewerUserId!, roles),
+		projection: buildDmViewerProjection(viewerUserId!, roles, conv),
 	}))
 }
 
 /** Who `viewerUserId` is, and which of `otherUserIds` are super admins. */
 export async function loadDmViewerProjection(
 	viewerUserId: string,
-	otherUserIds: string[]
+	otherUserIds: string[],
+	/** A team thread narrows the staff view to team staff (T-008). */
+	conv?: DmAudienceConversation
 ): Promise<DmViewerProjection> {
 	const ids = [...new Set([viewerUserId, ...otherUserIds])]
 	const rows = await db
@@ -55,7 +61,8 @@ export async function loadDmViewerProjection(
 		.where(inArray(users.id, ids))
 	return buildDmViewerProjection(
 		viewerUserId,
-		new Map(rows.map(row => [row.id, row.platformRole] as const))
+		new Map(rows.map(row => [row.id, row.platformRole] as const)),
+		conv
 	)
 }
 

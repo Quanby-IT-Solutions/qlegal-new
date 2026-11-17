@@ -93,11 +93,42 @@ export const STAFF_VIEW: DmViewerProjection = { viewerIsStaff: true, aliasByUser
  */
 export const CLIENT_VIEW: DmViewerProjection = { viewerIsStaff: false, aliasByUserId: new Map() }
 
+/** The fields of a conversation that decide a team thread's audiences (T-008). */
+export type DmAudienceConversation = {
+	kind?: "direct" | "team" | null
+	customerUserId?: string | null
+}
+
+/**
+ * T-008 (Ken, 2026-11-17): in a team thread only current team staff (super_admin, Operations
+ * Admin) on the team side see the staff view. Everyone else, including a firm `sub_org_admin` or
+ * `secretary` customer, sees exactly what any client sees. Direct threads keep T-009 M1.
+ */
+export function isTeamThreadStaffViewer(
+	viewerUserId: string,
+	role: PlatformRole | null | undefined,
+	conv: DmAudienceConversation
+): boolean {
+	return viewerUserId !== conv.customerUserId && isTeamPlatformRole(role)
+}
+
+/** Whether `viewerUserId` gets the staff view of `conv` (no conversation: T-009 M1 rule). */
+export function isDmStaffAudience(
+	viewerUserId: string,
+	role: PlatformRole | null | undefined,
+	conv?: DmAudienceConversation
+): boolean {
+	return conv?.kind === "team"
+		? isTeamThreadStaffViewer(viewerUserId, role, conv)
+		: isStaffPlatformRole(role)
+}
+
 export function buildDmViewerProjection(
 	viewerUserId: string,
-	rolesByUserId: ReadonlyMap<string, PlatformRole | null | undefined>
+	rolesByUserId: ReadonlyMap<string, PlatformRole | null | undefined>,
+	conv?: DmAudienceConversation
 ): DmViewerProjection {
-	if (isStaffPlatformRole(rolesByUserId.get(viewerUserId))) return STAFF_VIEW
+	if (isDmStaffAudience(viewerUserId, rolesByUserId.get(viewerUserId), conv)) return STAFF_VIEW
 	const aliasByUserId = new Map<string, DeskAliasId>()
 	for (const [id, role] of rolesByUserId) {
 		const alias = deskAliasForRole(role)

@@ -79,6 +79,7 @@ import {
 	projectDmSenderName,
 	projectDmUserId,
 	type DeskRole,
+	type DmAudienceConversation,
 	type DmViewerProjection,
 } from "./lib/staff-projection"
 import {
@@ -826,8 +827,8 @@ export class MessagesService {
 		const projection =
 			rolesByUserId &&
 			[viewerUserId, conv.lowUserId, conv.highUserId].every(id => rolesByUserId.has(id))
-				? buildDmViewerProjection(viewerUserId, rolesByUserId)
-				: await loadDmViewerProjection(viewerUserId, [conv.lowUserId, conv.highUserId])
+				? buildDmViewerProjection(viewerUserId, rolesByUserId, conv)
+				: await loadDmViewerProjection(viewerUserId, [conv.lowUserId, conv.highUserId], conv)
 		const [unreadCounts, hiddenMessageIds] = await Promise.all([
 			this.unreadCountsFor([conv.id], viewerUserId),
 			this.hiddenMessageIdsFor(viewerUserId),
@@ -939,9 +940,10 @@ export class MessagesService {
 	/** Who `viewerUserId` is, and which of `otherUserIds` are super admins (T-009 Fix A). */
 	private dmProjectionFor(
 		viewerUserId: string,
-		otherUserIds: string[]
+		otherUserIds: string[],
+		conv?: DmAudienceConversation
 	): Promise<DmViewerProjection> {
-		return loadDmViewerProjection(viewerUserId, otherUserIds)
+		return loadDmViewerProjection(viewerUserId, otherUserIds, conv)
 	}
 
 	async listConversations(viewerUserId: string) {
@@ -1027,7 +1029,8 @@ export class MessagesService {
 				kindsByUserId,
 				unreadCounts.get(row.id) ?? 0,
 				lastMessages.get(row.id) ?? null,
-				projection
+				// T-008 (Ken): a team thread's audience is decided per thread.
+				row.kind === "team" ? buildDmViewerProjection(viewerUserId, rolesByUserId, row) : projection
 			)
 		)
 		return projection.viewerIsStaff ? mapped : groupConversationsByDeskAlias(mapped, viewerUserId)
@@ -1145,12 +1148,16 @@ export class MessagesService {
 		)
 
 		// Every id in the page is projected, including team-thread staff outside the pair (§6.2).
-		const projection = await this.dmProjectionFor(viewerUserId, [
-			conv.lowUserId,
-			conv.highUserId,
-			...senderIds,
-			...[...replyToMap.values()].flatMap(reply => (reply?.senderId ? [reply.senderId] : [])),
-		])
+		const projection = await this.dmProjectionFor(
+			viewerUserId,
+			[
+				conv.lowUserId,
+				conv.highUserId,
+				...senderIds,
+				...[...replyToMap.values()].flatMap(reply => (reply?.senderId ? [reply.senderId] : [])),
+			],
+			conv
+		)
 		const items = chronological.map(m => ({
 			id: m.id,
 			conversationId,
@@ -2051,7 +2058,7 @@ export class MessagesService {
 
 	/** One `dm:message` copy per participant, each in that participant's projection. */
 	private async emitDmMessagePerAudience(
-		conv: { id: string; lowUserId: string; highUserId: string },
+		conv: { id: string; lowUserId: string; highUserId: string } & DmAudienceConversation,
 		dto: {
 			senderId: string
 			content: string
