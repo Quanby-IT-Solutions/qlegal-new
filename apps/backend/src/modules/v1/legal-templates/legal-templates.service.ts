@@ -580,7 +580,8 @@ export class LegalTemplatesService {
 
 		const signed = await this.filesService.getSignedDownloadUrlById(
 			row.fileObjectId,
-			UPLOAD_ACCESS_EXPIRES_SECONDS
+			UPLOAD_ACCESS_EXPIRES_SECONDS,
+			{ viewerUserId: userId }
 		)
 		return {
 			uploadId: row.uploadId,

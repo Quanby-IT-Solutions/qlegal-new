@@ -11,11 +11,57 @@ type PlatformRole = (typeof users.$inferSelect)["platformRole"]
  */
 export const QLEGAL_TEAM_PEER_ID = "qlegal-tech-team"
 
+/**
+ * T-009 M3 (Ken): every desk answers non-staff viewers under one stable alias id, the same for
+ * every client, exactly like "QLegal Tech Team". Desk accounts are the platform roles that have
+ * a support-desk presentation (`supportPeerPresentation`): super_admin, admin (ENA), sales,
+ * accounting and warehouse. Display names stay the desk labels; desks never show an email.
+ */
+export const DESK_ALIAS_BY_ROLE = {
+	super_admin: QLEGAL_TEAM_PEER_ID,
+	admin: "qlegal-ena-desk",
+	sales: "qlegal-sales-desk",
+	accounting: "qlegal-accounting-desk",
+	warehouse: "qlegal-warehouse-desk",
+} as const satisfies Partial<Record<NonNullable<PlatformRole>, string>>
+
+export type DeskRole = keyof typeof DESK_ALIAS_BY_ROLE
+export type DeskAliasId = (typeof DESK_ALIAS_BY_ROLE)[DeskRole]
+
+const DESK_ROLE_BY_ALIAS = new Map<string, DeskRole>(
+	(Object.entries(DESK_ALIAS_BY_ROLE) as [DeskRole, string][]).map(([role, id]) => [id, role])
+)
+
+/** The desk alias for a platform role, or null when the role isn't a desk. */
+export function deskAliasForRole(role: PlatformRole | null | undefined): DeskAliasId | null {
+	if (!role || !Object.prototype.hasOwnProperty.call(DESK_ALIAS_BY_ROLE, role)) return null
+	return DESK_ALIAS_BY_ROLE[role as DeskRole]
+}
+
+/** The desk role behind an alias id, or null when `id` isn't a desk alias. */
+export function deskRoleForAlias(id: string | null | undefined): DeskRole | null {
+	return id ? (DESK_ROLE_BY_ALIAS.get(id) ?? null) : null
+}
+
+export function isDeskAliasId(id: string | null | undefined): boolean {
+	return deskRoleForAlias(id) !== null
+}
+
+export function isDeskPlatformRole(role: PlatformRole | null | undefined): boolean {
+	return deskAliasForRole(role) !== null
+}
+
 export function isQlegalTeamPeerId(id: string | null | undefined): boolean {
 	return id === QLEGAL_TEAM_PEER_ID
 }
 
-/** Any platform role (operators, desks) is staff; ENPs, lawyers and clients are not. */
+/**
+ * Any platform role (operators, desks) is staff; ENPs, lawyers and clients are not.
+ *
+ * T-009 M1 (Ken, 2026-11-17): `sub_org_admin` and `secretary` stay staff and keep the full
+ * (unprojected) view. Don't narrow this without a new decision; `staff-projection.spec.ts` pins
+ * it.
+ */
 export function isStaffPlatformRole(role: PlatformRole | null | undefined): boolean {
 	return Boolean(role) && role !== "none"
 }
@@ -27,41 +73,53 @@ export function isTeamPlatformRole(role: PlatformRole | null | undefined): boole
 
 /**
  * What one viewer may see of the users in a conversation. Staff viewers see everything as
- * stored; non-staff viewers get the team id for super admins and no staff email.
+ * stored; non-staff viewers get a desk alias id for every desk account and no staff email.
  */
 export type DmViewerProjection = {
 	viewerIsStaff: boolean
-	/** Super admin user ids among the users this projection was built for. */
-	teamUserIds: ReadonlySet<string>
+	/** Desk account user id -> its desk alias id (non-staff viewers only). */
+	aliasByUserId: ReadonlyMap<string, DeskAliasId>
 }
 
-export const STAFF_VIEW: DmViewerProjection = { viewerIsStaff: true, teamUserIds: new Set() }
+export const STAFF_VIEW: DmViewerProjection = { viewerIsStaff: true, aliasByUserId: new Map() }
+
+/**
+ * T-009 L1: the fail-closed default. A caller that doesn't say who is looking gets the client
+ * view (never the staff view). It knows no roles, so it aliases nothing by itself; callers that
+ * map user ids must build a real projection (`buildDmViewerProjection`).
+ */
+export const CLIENT_VIEW: DmViewerProjection = { viewerIsStaff: false, aliasByUserId: new Map() }
 
 export function buildDmViewerProjection(
 	viewerUserId: string,
 	rolesByUserId: ReadonlyMap<string, PlatformRole | null | undefined>
 ): DmViewerProjection {
 	if (isStaffPlatformRole(rolesByUserId.get(viewerUserId))) return STAFF_VIEW
-	const teamUserIds = new Set<string>()
+	const aliasByUserId = new Map<string, DeskAliasId>()
 	for (const [id, role] of rolesByUserId) {
-		if (id !== viewerUserId && isTeamPlatformRole(role)) teamUserIds.add(id)
+		const alias = deskAliasForRole(role)
+		if (id !== viewerUserId && alias) aliasByUserId.set(id, alias)
 	}
-	return { viewerIsStaff: false, teamUserIds }
+	return { viewerIsStaff: false, aliasByUserId }
 }
 
 export function projectDmUserId(id: string, projection: DmViewerProjection): string {
 	if (projection.viewerIsStaff) return id
-	return projection.teamUserIds.has(id) ? QLEGAL_TEAM_PEER_ID : id
+	return projection.aliasByUserId.get(id) ?? id
 }
 
-/** A staff member's email is never shown to a non-staff viewer. */
+/**
+ * A staff member's email is never shown to a non-staff viewer. Fails closed (T-009): a non-staff
+ * viewer gets the email only when the peer's platform role is exactly `"none"`; any staff role,
+ * an unknown role, null or undefined returns null.
+ */
 export function projectDmPeerEmail(
 	email: string,
 	peerRole: PlatformRole | null | undefined,
 	projection: DmViewerProjection
 ): string | null {
 	if (projection.viewerIsStaff) return email
-	return isStaffPlatformRole(peerRole) ? null : email
+	return peerRole === "none" ? email : null
 }
 
 /** The name a non-staff viewer sees for a sender: desks by their desk name, never a person. */
@@ -85,4 +143,57 @@ export function projectDmMessage<T extends MessageLike>(dto: T, projection: DmVi
 			? { ...dto.replyTo, senderId: projectDmUserId(dto.replyTo.senderId, projection) }
 			: (dto.replyTo ?? null),
 	}
+}
+
+/**
+ * T-009 L2: what a real desk id from a non-staff viewer resolves to. No user has this id, so
+ * every later step behaves exactly as for any unknown id.
+ */
+export const UNKNOWN_PEER_USER_ID = "unknown-peer"
+
+type ConversationLike = {
+	id: string
+	participantIds: string[]
+	unreadCount: number
+	lastMessageAt: string | null
+}
+
+/**
+ * T-009 L3: a non-staff viewer may have threads with several accounts of one desk (e.g. two
+ * super admins). They all show as the same alias, so the list returns ONE conversation per desk,
+ * carrying the unread total of the group, at the position of the desk's most recent thread.
+ * Non-desk conversations pass through untouched.
+ *
+ * T-009 L-b: nothing is marked read unseen. The row opens the most recent desk thread that still
+ * has unread messages (else the most recent one), so after reading it the next unread desk thread
+ * comes up; older threads' messages are never hidden behind a cleared badge.
+ */
+export function groupConversationsByDeskAlias<T extends ConversationLike>(
+	conversations: T[],
+	viewerUserId: string
+): T[] {
+	const at = (conv: T) => (conv.lastMessageAt ? Date.parse(conv.lastMessageAt) : 0)
+	const slots: (T | { alias: string })[] = []
+	const groups = new Map<string, T[]>()
+	for (const conv of conversations) {
+		const peerId = conv.participantIds.find(id => id !== viewerUserId) ?? null
+		if (!peerId || !isDeskAliasId(peerId)) {
+			slots.push(conv)
+			continue
+		}
+		const group = groups.get(peerId)
+		if (group) {
+			group.push(conv)
+			continue
+		}
+		groups.set(peerId, [conv])
+		slots.push({ alias: peerId })
+	}
+	return slots.map(slot => {
+		if (!("alias" in slot)) return slot
+		const group = [...groups.get(slot.alias)!].sort((a, b) => at(b) - at(a))
+		const representative = group.find(conv => conv.unreadCount > 0) ?? group[0]!
+		const unreadCount = group.reduce((sum, conv) => sum + conv.unreadCount, 0)
+		return { ...representative, unreadCount }
+	})
 }

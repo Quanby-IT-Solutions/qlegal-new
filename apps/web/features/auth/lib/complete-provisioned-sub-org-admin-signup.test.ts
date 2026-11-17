@@ -47,11 +47,13 @@ describe("completeProvisionedSubOrgAdminSignup", () => {
 			email: "maria@firm.ph",
 			password: "password1",
 			name: "Maria",
+			inviteToken: "invite-token-1",
 			signUpError: { message: "User already exists. Use another email." },
 		})
 
 		expect(ok).toBe(true)
 		expect(mocks.completeSignup).toHaveBeenCalledWith({
+			token: "invite-token-1",
 			email: "maria@firm.ph",
 			password: "password1",
 			name: "Maria",
@@ -68,9 +70,22 @@ describe("completeProvisionedSubOrgAdminSignup", () => {
 			email: "other@example.com",
 			password: "password1",
 			name: "Other",
+			inviteToken: "invite-token-1",
 			signUpError: { code: "USER_ALREADY_EXISTS" },
 		})
 		expect(ok).toBe(false)
+		expect(mocks.signInEmail).not.toHaveBeenCalled()
+	})
+
+	it("T-009 M-A: never calls completeSignup without the emailed invite token", async () => {
+		const ok = await completeProvisionedSubOrgAdminSignup({
+			email: "maria@firm.ph",
+			password: "password1",
+			name: "Maria",
+			signUpError: { code: "USER_ALREADY_EXISTS" },
+		})
+		expect(ok).toBe(false)
+		expect(mocks.completeSignup).not.toHaveBeenCalled()
 		expect(mocks.signInEmail).not.toHaveBeenCalled()
 	})
 })

@@ -4,8 +4,8 @@ import { brand } from "@/core/brand/brand"
 import { SubOrgAdminInviteJoinContent } from "@/features/sub-org-admin-invite/components/sub-org-admin-invite-join-content"
 
 export const metadata: Metadata = {
-	title: "Set sub-org admin password",
-	description: `Accept a ${brand.shortName} sub-organization admin invite and set your password.`,
+	title: "Firm admin invite",
+	description: `Accept a ${brand.shortName} firm admin invite and set your password.`,
 	robots: { index: false, follow: false },
 }
 

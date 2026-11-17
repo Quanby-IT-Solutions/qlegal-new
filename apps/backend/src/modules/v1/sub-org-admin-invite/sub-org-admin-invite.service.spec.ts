@@ -52,6 +52,13 @@ function mockSelectSequence(results: unknown[][]) {
 	}
 }
 
+/** A tx `update…where` that can be awaited or `.returning()`'d (the invite is spent with a CAS). */
+function spentWhere(rows: unknown[] = [{ id: "invite-1" }]) {
+	return Object.assign(Promise.resolve(undefined), {
+		returning: jest.fn().mockResolvedValue(rows),
+	})
+}
+
 describe("SubOrgAdminInviteService", () => {
 	const service = new SubOrgAdminInviteService()
 
@@ -96,7 +103,7 @@ describe("SubOrgAdminInviteService", () => {
 			}),
 			update: jest.fn().mockReturnValue({
 				set: jest.fn().mockReturnValue({
-					where: jest.fn().mockResolvedValue(undefined),
+					where: jest.fn().mockImplementation(() => spentWhere()),
 				}),
 			}),
 		}
@@ -132,7 +139,7 @@ describe("SubOrgAdminInviteService", () => {
 			}),
 			update: jest.fn().mockReturnValue({
 				set: jest.fn().mockReturnValue({
-					where: jest.fn().mockResolvedValue(undefined),
+					where: jest.fn().mockImplementation(() => spentWhere()),
 				}),
 			}),
 		}
@@ -149,24 +156,21 @@ describe("SubOrgAdminInviteService", () => {
 		})
 	})
 
-	it("rejects accept when a credential account already exists", async () => {
+	it("rejects accept when an account already exists, leaving the invite pending (no writes)", async () => {
 		mockSelectSequence([[inviteRow({ userId: "admin-user-1" })], [{ userId: "admin-user-1" }]])
-		const updateWhere = jest.fn().mockResolvedValue(undefined)
-		dbMock.update.mockReturnValue({
-			set: jest.fn().mockReturnValue({ where: updateWhere }),
-		})
 		await expect(
 			service.accept({ token: "valid-token-value", password: "password1" })
 		).rejects.toBeInstanceOf(BadRequestException)
-		expect(updateWhere).toHaveBeenCalled()
+		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(dbMock.insert).not.toHaveBeenCalled()
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 
-	it("completes signup for a provisioned sub-org admin without credentials", async () => {
+	it("completes signup for a provisioned sub-org admin with the emailed invite token", async () => {
 		mockSelectSequence([
+			[inviteRow({ userId: "admin-user-1" })],
 			[{ id: "admin-user-1", platformRole: "sub_org_admin", deletedAt: null }],
 			[{ id: "firm-org-1" }],
-			[{ id: "invite-1", acceptedAt: null }],
 			[],
 		])
 		const inserted: Record<string, unknown>[] = []
@@ -179,13 +183,14 @@ describe("SubOrgAdminInviteService", () => {
 			}),
 			update: jest.fn().mockReturnValue({
 				set: jest.fn().mockReturnValue({
-					where: jest.fn().mockResolvedValue(undefined),
+					where: jest.fn().mockImplementation(() => spentWhere()),
 				}),
 			}),
 		}
 		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
 
 		const result = await service.completeSignup({
+			token: "valid-token-value",
 			email: "maria@firm.ph",
 			password: "password1",
 			name: "Maria Santos",
@@ -201,10 +206,27 @@ describe("SubOrgAdminInviteService", () => {
 		expect(tx.update).toHaveBeenCalled()
 	})
 
-	it("rejects completeSignup when the email is not a pending sub-org admin", async () => {
+	it("rejects completeSignup without a valid invite token", async () => {
 		mockSelectSequence([[]])
 		await expect(
-			service.completeSignup({ email: "other@example.com", password: "password1" })
+			service.completeSignup({
+				token: "missing-token",
+				email: "maria@firm.ph",
+				password: "password1",
+			})
 		).rejects.toBeInstanceOf(NotFoundException)
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it("rejects completeSignup when the token's invite is for another email", async () => {
+		mockSelectSequence([[inviteRow()]])
+		await expect(
+			service.completeSignup({
+				token: "valid-token-value",
+				email: "other@example.com",
+				password: "password1",
+			})
+		).rejects.toBeInstanceOf(NotFoundException)
+		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 })

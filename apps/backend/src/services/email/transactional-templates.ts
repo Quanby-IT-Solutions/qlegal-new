@@ -403,7 +403,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
 	const subject =
 		subjectFallback ??
-		`Create your ${brandForRender(vars).shortName} sub-organization admin account`
+		`Your ${brandForRender(vars).shortName} firm admin invite`
 	const text = [
 		`Hello ${name},`,
 		"",

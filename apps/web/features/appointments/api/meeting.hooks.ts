@@ -115,6 +115,7 @@ export function usePauseMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
 			}>,
 	})
 }
@@ -128,6 +129,7 @@ export function useResumeMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
 			}>,
 	})
 }

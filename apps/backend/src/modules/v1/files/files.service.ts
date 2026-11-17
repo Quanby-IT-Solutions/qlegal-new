@@ -66,7 +66,14 @@ import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-pur
 
 import { type AiCompressionReport } from "./ai-compression-agent"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
-import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
+import { isStaffPlatformRole } from "../messages/lib/staff-projection"
+
+import {
+	buildDocumentStorageKey,
+	neutralStaffStorageFileName,
+	safeOriginalFileName,
+	STAFF_STORAGE_LABELS,
+} from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
 	assertFileSizeForPurpose,
@@ -146,6 +153,9 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 	return mime.startsWith("video/")
 }
 
+/** T-009 L-d: a non-staff viewer asked for a signed URL to a staff-owned file. */
+export const STAFF_FILE_NO_SIGNED_URL_MESSAGE = "This file can't be opened here."
+
 @Injectable()
 export class FilesService {
 	private readonly logger = new Logger(FilesService.name)
@@ -173,6 +183,11 @@ export class FilesService {
 		 * Defaults to `userId` (file owner).
 		 */
 		storagePersonUserId?: string
+		/**
+		 * T-009 M2: fixed folder labels and a neutral file name in the storage key (staff DM
+		 * uploads), so the key never carries a person's name. The original name is still stored.
+		 */
+		neutralStorageKey?: boolean
 	}): Promise<FileUploadResult> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
@@ -242,16 +257,20 @@ export class FilesService {
 
 		const sha256 = await sha256File(uploadPath)
 		const objectId = randomUUID()
-		const labels = await resolveDocumentStorageLabels({
-			subOrgId: args.subOrgId,
-			preferredUserId: args.storagePersonUserId ?? args.userId,
-		})
+		const labels = args.neutralStorageKey
+			? STAFF_STORAGE_LABELS
+			: await resolveDocumentStorageLabels({
+					subOrgId: args.subOrgId,
+					preferredUserId: args.storagePersonUserId ?? args.userId,
+				})
 		const s3Key = buildDocumentStorageKey({
 			orgName: labels.orgName,
 			personName: labels.personName,
 			subOrgId: args.subOrgId,
 			objectId,
-			originalName: uploadOriginalName,
+			originalName: args.neutralStorageKey
+				? neutralStaffStorageFileName(uploadOriginalName)
+				: uploadOriginalName,
 		})
 
 		try {
@@ -501,12 +520,19 @@ export class FilesService {
 		}
 
 		const subOrgId = await this.resolveUploaderSubOrgId(args.userId)
+		const [uploader] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, args.userId))
+			.limit(1)
 		return this.uploadMultipart({
 			subOrgId,
 			userId: args.userId,
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "dm_attachment",
+			// T-009 M2: a staff upload's storage key never carries the staff member's name.
+			neutralStorageKey: isStaffPlatformRole(uploader?.platformRole),
 		})
 	}
 
@@ -1574,11 +1600,19 @@ export class FilesService {
 		return (await this.getActiveRecordForUser(fileId, ctx)) !== null
 	}
 
+	/**
+	 * Signed storage URL for a file, or `null` when the caller must stream it instead.
+	 *
+	 * T-009 M2: a storage key (and so a signed URL) can contain the uploader's name. A non-staff
+	 * caller never gets a signed URL for a staff member's file; the controller streams it, and
+	 * the response carries no key.
+	 */
 	async getSignedDownloadUrl(fileId: string, ctx: QlegalSessionContext, expiresSeconds: number) {
 		const row = await this.getActiveRecordForUser(fileId, ctx)
 		if (!row) {
 			throw new NotFoundException()
 		}
+		if (await this.mustStreamForViewer(row, ctx)) return null
 		if (row.purpose === "session_recording") {
 			await this.assertSessionRecordingAccessNotExpired(fileId)
 		}
@@ -1589,6 +1623,29 @@ export class FilesService {
 			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	/** T-009 M2: non-staff caller + staff-owned file → stream, never a signed URL or key. */
+	private async mustStreamForViewer(
+		row: { ownerUserId: string | null },
+		ctx: Pick<QlegalSessionContext, "userId">
+	): Promise<boolean> {
+		if (!row.ownerUserId || row.ownerUserId === ctx.userId) return false
+		const [viewer, owner] = await Promise.all([
+			db
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, ctx.userId))
+				.limit(1),
+			db
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, row.ownerUserId))
+				.limit(1),
+		])
+		return (
+			!isStaffPlatformRole(viewer[0]?.platformRole) && isStaffPlatformRole(owner[0]?.platformRole)
+		)
 	}
 
 	async getSignedDownloadUrlForTenant(fileId: string, subOrgIds: string[], expiresSeconds: number) {
@@ -1605,7 +1662,17 @@ export class FilesService {
 		return { url, expiresInSeconds: expiresSeconds }
 	}
 
-	async getSignedDownloadUrlById(fileId: string, expiresSeconds: number) {
+	/**
+	 * T-009 L-d: pass `viewerUserId` from every caller a non-staff user can reach. A staff-owned
+	 * file's storage key can carry staff names, so such a viewer gets no signed URL for it
+	 * (same rule as `GET /files/:id?variant=signed`). Callers without it are internal or only
+	 * sign a file whose owner is pinned to the person it shows (KYC ID images).
+	 */
+	async getSignedDownloadUrlById(
+		fileId: string,
+		expiresSeconds: number,
+		opts: { viewerUserId?: string } = {}
+	) {
 		const [row] = await db
 			.select()
 			.from(fileObjects)
@@ -1613,6 +1680,9 @@ export class FilesService {
 			.limit(1)
 		if (!row) {
 			throw new NotFoundException()
+		}
+		if (opts.viewerUserId && (await this.mustStreamForViewer(row, { userId: opts.viewerUserId }))) {
+			throw new ForbiddenException(STAFF_FILE_NO_SIGNED_URL_MESSAGE)
 		}
 		const url = await this.storage.getSignedGetUrl({
 			bucket: row.bucket as QlegalFileBucket,

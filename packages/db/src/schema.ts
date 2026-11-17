@@ -6408,7 +6408,11 @@ export const sessionRooms = createTable(
 		 * billing adds this to the current segment so every segment of every run is counted once.
 		 */
 		recordingPriorEgressMinutes: t.integer("recording_prior_egress_minutes").notNull().default(0),
-		/** Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running. */
+		/**
+		 * Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running.
+		 * While set, the "Time left" countdown freezes; on resume `meetingEndsAt` is
+		 * extended by the pause duration so unused time is restored.
+		 */
 		meetingPausedAt: t.timestamp("meeting_paused_at"),
 		meetingPausedByUserId: t.text("meeting_paused_by_user_id").references(() => users.id, {
 			onDelete: "set null",

@@ -170,7 +170,7 @@ export class ComplianceAuditController {
 				targetType: "file_object",
 				targetId: input.id,
 			})
-			return this.service.getAvRecordingUrl(input.id)
+			return this.service.getAvRecordingUrl(input.id, actor.actorUserId)
 		})
 	}
 
