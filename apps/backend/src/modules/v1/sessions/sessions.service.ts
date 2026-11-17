@@ -1563,25 +1563,9 @@ export class SessionsService {
 			})
 		}
 
-		if (existing.inviteeUserId) {
-			const [joined] = await db
-				.select({ userId: sessionRoomGuests.userId })
-				.from(sessionRoomGuests)
-				.where(
-					and(
-						eq(sessionRoomGuests.sessionRoomId, room.id),
-						eq(sessionRoomGuests.userId, existing.inviteeUserId)
-					)
-				)
-				.limit(1)
-			if (joined) {
-				throw new ORPCError("CONFLICT", {
-					message:
-						"This guest already has access to the session. Remove them from the meeting before correcting the invite email.",
-				})
-			}
-		}
-
+		// Account-linked invites get a session_room_guests row at invite time so the
+		// person can open the lobby — that is not "joined". Detach the old seat when
+		// correcting; deliverGuestInvite re-provisions the new address.
 		const conflicting = await this.findGuestInviteForEmail(room.id, newEmail)
 		if (conflicting && conflicting.id !== existing.id) {
 			throw new ORPCError("CONFLICT", {
@@ -1595,6 +1579,16 @@ export class SessionsService {
 			.where(sql`lower(${users.email}) = ${newEmail}`)
 			.limit(1)
 		const now = new Date()
+		if (existing.inviteeUserId && existing.inviteeUserId !== newUser?.id) {
+			await db
+				.delete(sessionRoomGuests)
+				.where(
+					and(
+						eq(sessionRoomGuests.sessionRoomId, room.id),
+						eq(sessionRoomGuests.userId, existing.inviteeUserId)
+					)
+				)
+		}
 		await db
 			.update(sessionRoomGuestInvites)
 			.set({
