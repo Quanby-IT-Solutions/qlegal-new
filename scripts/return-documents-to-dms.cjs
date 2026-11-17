@@ -3,6 +3,7 @@
  * Uses the existing durable outbox, immutable snapshots, bearer authentication and receipts.
  */
 const path = require("node:path")
+const { completedProjectJoin } = require("./dms-completed-project.cjs")
 const { createRequire } = require("node:module")
 const { setTimeout: delay } = require("node:timers/promises")
 
@@ -113,8 +114,7 @@ async function completedHandoffs(pool, handoffId) {
 		from partner_document_handoffs h
 		join document_review_request_files f on f.review_request_id=h.review_request_id
 		  and (f.file_object_id=h.file_object_id or f.document_key=h.file_object_id)
-		join quicksign_projects q on q.id=f.quicksign_project_id
-		  or (f.quicksign_project_id is null and q.document_file_object_id=h.file_object_id)
+		${completedProjectJoin}
 		where h.rms_details is not null and q.status='completed' and q.completed_at is not null
 		  and (q.notarized_file_object_id is not null or
 		    (q.signing_mode='pre_signed' and (nullif(trim(q.doconchain_project_uuid),'') is null or q.plot_completed_at is null)))
