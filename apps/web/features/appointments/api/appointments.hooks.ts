@@ -45,6 +45,11 @@ import {
 	rollbackIenCancellation,
 	settleIenCancellation,
 } from "@/features/quicksign/lib/refresh-after-ien-cancel"
+import {
+	appointmentListNeedsStartWindowPoll,
+	appointmentNeedsStartWindowPoll,
+	appointmentStartWindowRefetchInterval,
+} from "@/features/appointments/lib/appointment-start-window-poll"
 import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
 import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 
@@ -79,10 +84,13 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 			staleTime: 5 * 1000,
 			refetchOnWindowFocus: true,
 		}),
-		refetchInterval: () => {
-			if (socketConnected) return false
+		refetchInterval: query => {
 			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
-			return 12 * 1000
+			const items = selectAppointmentList(query.state.data)?.items
+			return appointmentStartWindowRefetchInterval(
+				appointmentListNeedsStartWindowPoll(items),
+				socketConnected
+			)
 		},
 		refetchIntervalInBackground: false,
 	})
@@ -123,9 +131,15 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 		}),
 		enabled: Boolean(appointmentId),
 		staleTime: 15 * 1000,
-		// Socket events are the primary refresh path. Poll only while disconnected so
-		// a client does not remain stale after an ENP starts a REN offline/reconnecting.
-		refetchInterval: socketConnected ? false : 12_000,
+		// Socket events are the primary refresh path. Poll while disconnected so a
+		// client does not remain stale after an ENP starts a REN offline, and also
+		// while confirmed + !canStart because the start window is time-based and
+		// does not emit appointments:updated.
+		refetchInterval: query =>
+			appointmentStartWindowRefetchInterval(
+				appointmentNeedsStartWindowPoll(query.state.data as Appointment | undefined),
+				socketConnected
+			),
 		refetchIntervalInBackground: false,
 	})
 }

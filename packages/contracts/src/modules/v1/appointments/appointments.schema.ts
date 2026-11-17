@@ -794,6 +794,11 @@ export const MeetingPaymentStatusSchema = z.object({
 	extensionBlockMinutes: z.number().int().positive().optional(),
 	/** Client PHP charged for one extension block (REN ₱50 or consultation quote fee). */
 	extensionFeePerBlockPhp: z.number().int().nonnegative().optional(),
+	/**
+	 * ENP rejected the client's cash choice for extra time. The client should
+	 * pick Pay cash or Pay externally again. Cleared once a new method is open.
+	 */
+	extensionCashRejected: z.boolean().optional(),
 	/** Every succeeded session payment, including a later extension checkout. */
 	sessionPayments: z
 		.array(

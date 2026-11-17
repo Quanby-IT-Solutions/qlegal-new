@@ -536,6 +536,16 @@ export const appointmentsContract = {
 		.input(ConfirmExternalQuotePaymentSchema)
 		.output(MeetingPaymentStatusSchema),
 
+	rejectRenExtensionCashPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-cash-payment/reject",
+			summary: "ENP rejects the client's cash choice for extra meeting time",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
 	createRenExtensionExternalPayment: oc
 		.route({
 			method: "POST",

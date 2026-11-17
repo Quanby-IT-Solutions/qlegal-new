@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+
 import { ClientAppointmentCard } from "./client-appointment-card"
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
@@ -97,6 +99,23 @@ describe("ClientAppointmentCard", () => {
 		expect(
 			screen.getByText(format(parseISO("2026-08-11T12:00:00.000Z"), "MMM d, yyyy · h:mm a"))
 		).toBeVisible()
+	})
+
+	it("never disables Start REN for missing eDST details once the session window is open", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({ canStart: true })}
+				kycVerified
+				layout="grid"
+			/>
+		)
+
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
+		expect(screen.queryByText(EDST_SESSION_START_BLOCKED_TITLE)).not.toBeInTheDocument()
 	})
 
 	it("stacks the disabled start tooltip title above the body copy", async () => {

@@ -2,7 +2,11 @@ import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { NotaryDirectoryEntry } from "@repo/contracts"
+import {
+	CONSULTATION_DURATION_STEP_MINUTES,
+	CONSULTATION_RATE_PHP_PER_STEP,
+	type NotaryDirectoryEntry,
+} from "@repo/contracts"
 
 import { ConsultationDirectoryContent } from "./consultation-directory-content"
 
@@ -80,6 +84,9 @@ describe("notarization directory", () => {
 
 	it("only renders ENPs and removes the switch to lawyers", () => {
 		render(<ConsultationDirectoryContent isLoggedIn={false} purpose="notarization" />)
+		expect(
+			screen.getByRole("heading", { name: "Find an ENP in the Philippines" })
+		).toBeInTheDocument()
 		expect(screen.getByText("Notary")).toBeInTheDocument()
 		expect(screen.queryByText("Lawyer 1")).not.toBeInTheDocument()
 		expect(screen.queryByText("Unclassified")).not.toBeInTheDocument()
@@ -114,6 +121,19 @@ describe("notarization directory", () => {
 describe("lawyer directory pagination", () => {
 	beforeEach(() => {
 		queryState.pending = false
+	})
+
+	it("shows the consultation booking heading and platform-fee copy", () => {
+		render(<ConsultationDirectoryContent isLoggedIn={false} />)
+
+		expect(
+			screen.getByRole("heading", { name: "Book a Consultation with a Philippine Lawyer" })
+		).toBeInTheDocument()
+		expect(
+			screen.getByText(
+				`Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`
+			)
+		).toBeInTheDocument()
 	})
 
 	it("lists lawyers and commissioned ENPs together, with no way to sort them apart", () => {

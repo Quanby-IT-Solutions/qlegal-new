@@ -133,12 +133,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	)
 	const profileQ = useAuthProfileMeQuery()
 	const appointmentPreview = appointmentQ.data
+	const profile = profileQ.data as UserProfile | undefined
+	const viewerIsAssignedEnp = Boolean(
+		profile?.id && appointmentPreview?.enpId === profile.id
+	)
 	const sessionStartable =
 		appointmentPreview?.status === "confirmed" || appointmentPreview?.status === "in_session"
 	const edstBlocksStartRen = useSessionStartBlockedByEdst(
 		"appointment",
 		appointmentId,
 		Boolean(
+			viewerIsAssignedEnp &&
 			sessionStartable &&
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
@@ -146,10 +151,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		)
 	)
 	// SE-1: a hybrid session carries an IEN leg, so starting it requires View Details saved.
+	// This is an ENP obligation — clients must not be blocked by unsaved View Details / eDST.
 	const detailsBlockStartHybrid = useSessionStartBlockedByUnreviewedDetails(
 		"appointment",
 		appointmentId,
 		Boolean(
+			viewerIsAssignedEnp &&
 			sessionStartable &&
 			appointmentPreview &&
 			(appointmentPreview.appointmentPurpose ?? "notarization") !== "consultation" &&
@@ -157,7 +164,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		),
 		appointmentPreview?.detailsReviewedAt
 	)
-	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const [quoteReviewOpen, setQuoteReviewOpen] = React.useState(false)
 	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)

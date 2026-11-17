@@ -87,15 +87,18 @@ function renderBar(appointments: Appointment[] = []) {
 describe("client transaction cards keep the flat accent shell and the current copy", () => {
 	it("drops the thick rails and keeps the legal copy word for word", () => {
 		renderBar()
+		expect(screen.getByText("Payment Policy")).toBeVisible()
 		expect(
-			screen.getByText("Prepaid accounts pay before a notarization is scheduled.")
+			screen.getByText(
+				"Full payment is required before any notarization or online legal consultation can be scheduled or confirmed. For approved ENP Send Bill arrangements or Company Enterprise Account transactions, please coordinate with your ENP or company representative before your scheduled session."
+			)
 		).toBeVisible()
-		expect(screen.getByText(/Only Qredits already/)).toBeVisible()
-		expect(screen.getByText("consumed")).toBeVisible()
 		expect(screen.getByText("Cancellation Policy")).toBeVisible()
-		expect(screen.getAllByText(/platform fee and EDST are non-refundable/i).length).toBeGreaterThan(
-			0
-		)
+		expect(
+			screen.getAllByText(
+				"Once payment has been made, the platform fee and applicable eDST fees are non-refundable. Notarial service fees are also non-refundable; however, you may reschedule your appointment or choose another service offered by your ENP and apply your payment toward the new booking. Check the Payment Instructions & Policy of the ENP when you Review Quote."
+			).length
+		).toBeGreaterThan(0)
 		expect(
 			screen.queryByText(/first cancellation you make during a notarization session is free/i)
 		).not.toBeInTheDocument()

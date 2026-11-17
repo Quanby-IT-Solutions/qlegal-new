@@ -39,6 +39,7 @@ import {
 	reconcileSigningDetailsForMode,
 	REN_DEFAULT_DURATION_MINUTES,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -6054,7 +6055,10 @@ export class DocumentReviewRequestsService {
 	): DocumentSigningDetails | null {
 		const signing = this.resolveReplacementSigning(target, statuses)
 		if (signing && signing.mode !== (target.clientSigningMode ?? target.signingMode)) {
-			throw new ORPCError("BAD_REQUEST", { message: REPLACEMENT_CHANGES_SESSION_SIGNERS })
+			throw new ORPCError("BAD_REQUEST", {
+				message: REPLACEMENT_CHANGES_SESSION_SIGNERS,
+				data: { code: REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE },
+			})
 		}
 		return signing
 	}

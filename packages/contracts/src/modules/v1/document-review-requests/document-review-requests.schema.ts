@@ -787,8 +787,19 @@ export const ReplacementSignerStatusSchema = z.object({
 export type ReplacementSignerStatus = z.infer<typeof ReplacementSignerStatusSchema>
 
 /** QUA-266: after payment a new version cannot change the quoted signing mode. */
+export const REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE = "REPLACEMENT_CHANGES_SESSION_SIGNERS"
 export const REPLACEMENT_CHANGES_SESSION_SIGNERS =
 	"This change affects who signs during the session. Ask your notary to send an updated quote."
+export const REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP =
+	"This change affects who signs during the session. Update the quote first, then replace the document."
+
+export function replacementChangesSessionSignersMessage(
+	viewer: "client" | "assigned-enp"
+): string {
+	return viewer === "assigned-enp"
+		? REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP
+		: REPLACEMENT_CHANGES_SESSION_SIGNERS
+}
 
 export const REPLACEMENT_SIGNER_STATUS_REQUIRED =
 	"Confirm whether each signer has already signed the new document."
