@@ -67,7 +67,9 @@ import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-pur
 
 import { type AiCompressionReport } from "./ai-compression-agent"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
+import { loadPlatformRole } from "../messages/lib/dm-pair-projection"
 import { isStaffPlatformRole } from "../messages/lib/staff-projection"
+import { canAccessConversation } from "../messages/lib/team-thread"
 
 import {
 	buildDocumentStorageKey,
@@ -509,8 +511,11 @@ export class FilesService {
 	}): Promise<{ fileObjectId: string }> {
 		const [conv] = await db
 			.select({
+				kind: dmConversations.kind,
 				lowUserId: dmConversations.lowUserId,
 				highUserId: dmConversations.highUserId,
+				customerUserId: dmConversations.customerUserId,
+				mergedIntoConversationId: dmConversations.mergedIntoConversationId,
 			})
 			.from(dmConversations)
 			.where(eq(dmConversations.id, args.conversationId))
@@ -518,7 +523,10 @@ export class FilesService {
 		if (!conv) {
 			throw new BadRequestException("Conversation not found")
 		}
-		if (conv.lowUserId !== args.userId && conv.highUserId !== args.userId) {
+		// T-008 §6.1 (review M3): team threads admit every current team staff member; the DB role
+		// is read per request, so a demoted staff member is refused at once.
+		const platformRole = conv.kind === "team" ? await loadPlatformRole(args.userId) : null
+		if (!canAccessConversation({ userId: args.userId, platformRole }, conv)) {
 			throw new BadRequestException("You are not a participant in this conversation")
 		}
 		if (args.file.size > DM_ATTACHMENT_MAX_BYTES) {
@@ -1587,19 +1595,27 @@ export class FilesService {
 			}
 		}
 
-		const [dmHit] = await db
-			.select({ id: dmMessages.id })
+		// T-008 §6.1 (review M3): the conversation's own access rule, so team staff can open a
+		// team thread's files and a demoted staff participant cannot (DB role, per request).
+		const dmHits = await db
+			.select({
+				kind: dmConversations.kind,
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+				customerUserId: dmConversations.customerUserId,
+				mergedIntoConversationId: dmConversations.mergedIntoConversationId,
+			})
 			.from(dmMessages)
 			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
-			.where(
-				and(
-					like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
-					or(eq(dmConversations.lowUserId, ctx.userId), eq(dmConversations.highUserId, ctx.userId))
-				)
-			)
-			.limit(1)
-		if (dmHit) {
-			return row
+			.where(like(dmMessages.fileUrl, `%/v1/files/${fileId}%`))
+			.limit(50)
+		if (dmHits.length > 0) {
+			const platformRole = dmHits.some(hit => hit.kind === "team")
+				? await loadPlatformRole(ctx.userId)
+				: null
+			if (dmHits.some(hit => canAccessConversation({ userId: ctx.userId, platformRole }, hit))) {
+				return row
+			}
 		}
 
 		return null
