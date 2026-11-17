@@ -197,6 +197,20 @@ function isAdminPath(pathname: string): boolean {
 }
 
 /**
+ * T-008 QA (B): `/dashboard` sends Operations Admin to the QChat inbox. The page's own
+ * `redirect()` runs inside a streamed render, so a hard load stuck on "Loading your workspace";
+ * redirecting here, before any rendering, avoids that. The page keeps its redirect as a fallback.
+ */
+function isDashboardPath(pathname: string): boolean {
+	return pathname === "/dashboard" || pathname === "/dashboard/"
+}
+
+/** Paths whose gate depends on the role, so the cached role must be fresh (≤ 15 s). */
+function isRoleGatedPath(pathname: string): boolean {
+	return isAdminPath(pathname) || isDashboardPath(pathname)
+}
+
+/**
  * T-008 review M4 (plan RB3): every `/admin` request, including RSC fetches and prefetches,
  * from an account the server reports as Operations Admin (`adminAllowList`, from its DB role)
  * is redirected to the QChat inbox unless the path is on the shared allow-list.
@@ -206,8 +220,10 @@ function operationsAdminRedirect(
 	status: EmailMfaStatusBody
 ): NextResponse | null {
 	const { pathname } = req.nextUrl
-	if (!isAdminPath(pathname) || status.adminAllowList !== true) return null
-	if (isOperationsAdminPathAllowed(pathname)) return null
+	if (status.adminAllowList !== true) return null
+	if (!isDashboardPath(pathname)) {
+		if (!isAdminPath(pathname) || isOperationsAdminPathAllowed(pathname)) return null
+	}
 	const next = req.nextUrl.clone()
 	next.pathname = OPERATIONS_ADMIN_HOME
 	next.search = ""
@@ -265,7 +281,7 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 	if (!hasLikelyAuthCookie(req)) return NextResponse.next()
 
 	const cacheKey = sessionCookieCacheKey(req)
-	const maxAgeMs = isAdminPath(pathname) ? ADMIN_ROLE_TTL_MS : undefined
+	const maxAgeMs = isRoleGatedPath(pathname) ? ADMIN_ROLE_TTL_MS : undefined
 	const cached = readCachedMfaStatus(cacheKey, maxAgeMs)
 	if (cached) return gateForStatus(req, cached)
 
