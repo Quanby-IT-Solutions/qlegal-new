@@ -80,9 +80,11 @@ function SecretarySigningDocumentCard({
 	})
 	// Before any signer rows exist the signers listing cannot report a provider, so fall
 	// back to the attachment's own qsign project (set by Set up signing).
+	// quicksignProjectId alone is enough — signingProvider can be null on older/partial rows.
 	const isQsignDocument =
 		(signersQ.data as ListMeetingDocumentSignersResult | undefined)?.signingProvider === "qsign" ||
-		(attachment.signingProvider === "qsign" && Boolean(attachment.quicksignProjectId?.trim()))
+		attachment.signingProvider === "qsign" ||
+		Boolean(attachment.quicksignProjectId?.trim())
 	const isPreSigned = attachment.signingMode === "pre_signed"
 	const showCreateProject = needsSigningProject(attachment) && !isQsignDocument
 	const feeSet =
@@ -164,6 +166,7 @@ function SecretarySigningDocumentCard({
 						isPlottingPending={Boolean(documentPlotting.plottingDocumentId)}
 						isPreSigned={isPreSigned}
 						presignedEnpDoconchain={isPreSigned && (hasDcProject || isQsignDocument)}
+						treatAsQsign={isQsignDocument}
 						sessionMode={sessionMode}
 						clientUserId={clientUserId}
 						expectedSessionSignerCount={expectedSessionSignerCount}
