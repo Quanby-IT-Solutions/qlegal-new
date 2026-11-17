@@ -3171,6 +3171,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: resolvedDurationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 		await this.tokens.assertSufficientSessionQredits({
@@ -4095,6 +4096,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: quoteDurationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 
@@ -4746,6 +4748,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: input.durationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
