@@ -358,6 +358,26 @@ export const DeleteSavedSignatureResultSchema = z.object({
 	deleted: z.number().int().nonnegative(),
 })
 
+/**
+ * Correcting a mistyped signer address (QUA-711). The slot is kept and the
+ * previous recipient revoked; the HTTP procedure that takes this is FEAT-006.
+ * The reply never carries the raw invite secret — only whether one was issued.
+ */
+export const ReassignSignerEmailSchema = z.object({
+	quicksignProjectId: z.string().min(1),
+	recipientId: z.string().min(1),
+	newEmail: z.string().trim().toLowerCase().min(3).max(254),
+	reason: z.string().trim().max(500).optional(),
+})
+
+export const ReassignSignerEmailResultSchema = z.object({
+	recipientId: z.string(),
+	oldEmail: z.string(),
+	newEmail: z.string(),
+	accessGeneration: z.number().int().positive(),
+	inviteIssued: z.boolean(),
+})
+
 export type SigningScope = z.infer<typeof SigningScopeSchema>
 export type SigningFieldInput = z.infer<typeof SigningFieldInputSchema>
 export type SigningField = z.infer<typeof SigningFieldSchema>
@@ -385,3 +405,5 @@ export type SavedSignatures = z.infer<typeof SavedSignaturesSchema>
 export type SaveSavedSignatureInput = z.infer<typeof SaveSavedSignatureSchema>
 export type DeleteSavedSignatureInput = z.infer<typeof DeleteSavedSignatureSchema>
 export type DeleteSavedSignatureResult = z.infer<typeof DeleteSavedSignatureResultSchema>
+export type ReassignSignerEmailInput = z.infer<typeof ReassignSignerEmailSchema>
+export type ReassignSignerEmailResult = z.infer<typeof ReassignSignerEmailResultSchema>

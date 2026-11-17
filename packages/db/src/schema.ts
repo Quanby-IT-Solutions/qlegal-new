@@ -4601,6 +4601,19 @@ export const quicksignSigners = createTable(
 		 */
 		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
 		signedAt: t.timestamp("signed_at"),
+		/**
+		 * Bumped every time this slot is reassigned to a different email (QUA-711).
+		 * Ceremony access is only ever granted on the current generation: an invite
+		 * token minted for an earlier one can never verify again, because the stored
+		 * hash binds the generation (see `lib/signer-invite-token.ts`).
+		 */
+		accessGeneration: t.integer("access_generation").notNull().default(1),
+		/**
+		 * Hash of the current invite secret, never the secret itself. Null for slots
+		 * that have not been issued a token. Compared with a constant-time helper.
+		 */
+		inviteTokenHash: t.text("invite_token_hash"),
+		inviteTokenIssuedAt: t.timestamp("invite_token_issued_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -4888,6 +4901,8 @@ export const signingAuditEvents = createTable(
 				| "notarized"
 				| "sealed"
 				| "fields_confirmed"
+				/** A mistyped signer address was corrected and the old recipient revoked (QUA-711). */
+				| "signer_email_corrected"
 			>(),
 		assentVersionId: t.text("assent_version_id"),
 		clientTimezone: t.text("client_timezone"),
@@ -4901,7 +4916,7 @@ export const signingAuditEvents = createTable(
 		index("signing_audit_events_created_at_idx").on(t.createdAt),
 		check(
 			"signing_audit_events_event_chk",
-			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed')`
+			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed', 'signer_email_corrected')`
 		),
 		check(
 			"signing_audit_events_scope_chk",
