@@ -1,6 +1,7 @@
 /** Certificate sidecar transport. Signed documents and their delivery manifests stay unchanged. */
 const fs = require("node:fs/promises")
 const path = require("node:path")
+const { completedProjectJoin } = require("./dms-completed-project.cjs")
 const { createHash, randomUUID } = require("node:crypto")
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
 
@@ -63,8 +64,11 @@ function createCertificateSender({
 						return { deliveryId: row.id, certificateStatus: "awaiting_certificate" }
 					}
 					if (bytes.length > 30 * 1024 * 1024) throw Error("Certificate exceeds limit")
-					const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
-					if (pdf.isEncrypted || pdf.getPageCount() < 1) throw Error("Invalid certificate PDF")
+					const pdf = await PDFDocument.load(bytes, {
+						updateMetadata: false,
+						ignoreEncryption: true,
+					})
+					if (pdf.getPageCount() < 1) throw Error("Invalid certificate PDF")
 					const temp = pdfPath + "." + randomUUID() + ".tmp"
 					await fs.writeFile(temp, bytes, { mode: 0o600 })
 					await fs.rename(temp, pdfPath)
@@ -125,7 +129,7 @@ function createCertificateSender({
    from partner_document_returns d
    join partner_document_handoffs h on h.id=d.handoff_id
    join document_review_request_files f on f.review_request_id=h.review_request_id and (f.file_object_id=h.file_object_id or f.document_key=h.file_object_id)
-   join quicksign_projects q on q.id=f.quicksign_project_id or (f.quicksign_project_id is null and q.document_file_object_id=h.file_object_id)
+   ${completedProjectJoin}
    join users u on u.id=q.enp_user_id
    where d.status='imported' and q.status='completed' and q.notarized_file_object_id=d.source_file_object_id
     and ($1::text is null or h.id=$1)

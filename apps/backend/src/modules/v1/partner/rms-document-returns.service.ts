@@ -315,10 +315,11 @@ export class RmsDocumentReturnsService {
 			const bytes = await this.sourceBytes(row.sourceFileObjectId)
 			this.assertIntegrity(bytes, metadata)
 			try {
-				const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
-				if (pdf.isEncrypted || pdf.getPageCount() < 1) throw new Error("Invalid PDF")
+				// Inspect the page tree only; never decrypt or re-save a digitally signed export.
+				const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })
+				if (pdf.getPageCount() < 1) throw new Error("Invalid PDF")
 			} catch {
-				throw new ReturnFailure("Final artifact is not a supported unencrypted PDF")
+				throw new ReturnFailure("Final artifact is not a readable PDF")
 			}
 			await writeFile(path, bytes)
 			await this.storage.putObjectFromFile({

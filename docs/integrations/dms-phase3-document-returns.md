@@ -2,6 +2,33 @@
 
 Implementation date: November 14, 2026. NPH branch: `dev`.
 
+## Completed-project recovery (November 17, 2026)
+
+A real completed handoff exposed two issues: the review pointed to a placeholder
+project while another completed project in the same appointment owned the signed
+PDF, and the return validators rejected the provider's encrypted signed export.
+The standalone PDF/certificate senders now share a resolver limited to the same
+source document, ENP and appointment. It prefers a completed project with a stored
+final artifact and never substitutes a project from another appointment.
+
+PDF validation now inspects the page tree with encryption ignored, without
+decrypting, re-saving or altering the bytes. DMS retains its size, checksum and
+page-count checks. Certificate transport uses the same preservation rule. An
+encrypted PDF may still require its original password for viewing or OCR.
+
+The actual record `b8882e62-a166-4e0d-bd1b-1ac1112921d5` was recovered through the
+corrected local DMS receiver connected to its existing database/storage. It now
+has signed PDF version 2 (`9c3f9ee1-1e65-4b6f-a984-4918280e0146`), with version 1
+preserved. NPH received the committed receipt through the hosted endpoint on
+replay. Download verification matched all 634,470 bytes by SHA-256 and confirmed
+that encryption and the signature byte range were preserved.
+
+The certificate API returned no PDF using either ENP or organization credentials;
+certificate delivery remains pending. Deploy the updated NPH scripts/backend and
+DMS receiver to make these fixes permanent for future returns. The deployed DMS
+receiver rejected the first new encrypted upload with HTTP 400; successful
+recovery/replay does not establish that the hosted code has been upgraded.
+
 ## Standalone sender (November 16, 2026)
 
 The sender is isolated from NPH's signing/completion implementation. No new
