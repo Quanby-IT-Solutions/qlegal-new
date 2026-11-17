@@ -15,6 +15,7 @@ export type QsignWorkTabMessage = {
 	documentId: string
 	kind: QsignWorkTabKind
 	at: string
+	event?: "opened" | "done"
 }
 
 export const QSIGN_WORK_POPUP_BLOCKED =
@@ -54,7 +55,7 @@ export function openQsignWorkTab(href: string, name: string): Window | null {
 	return window.open(href, name)
 }
 
-export function notifyQsignWorkDone(message: Omit<QsignWorkTabMessage, "at">): void {
+function notifyQsignWork(message: Omit<QsignWorkTabMessage, "at">): void {
 	if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return
 	const channel = new BroadcastChannel(QSIGN_WORK_TAB_CHANNEL)
 	const payload: QsignWorkTabMessage = {
@@ -63,6 +64,28 @@ export function notifyQsignWorkDone(message: Omit<QsignWorkTabMessage, "at">): v
 	}
 	channel.postMessage(payload)
 	channel.close()
+}
+
+export function notifyQsignWorkOpened(message: Omit<QsignWorkTabMessage, "at" | "event">): void {
+	notifyQsignWork({ ...message, event: "opened" })
+}
+
+export function notifyQsignWorkDone(message: Omit<QsignWorkTabMessage, "at" | "event">): void {
+	notifyQsignWork({ ...message, event: "done" })
+}
+
+export function watchQsignWorkTab(tab: Window, onClosed: () => void): () => void {
+	let stopped = false
+	const interval = window.setInterval(() => {
+		if (stopped || !tab.closed) return
+		stopped = true
+		window.clearInterval(interval)
+		onClosed()
+	}, 250)
+	return () => {
+		stopped = true
+		window.clearInterval(interval)
+	}
 }
 
 /**
@@ -106,7 +129,7 @@ export function subscribeQsignWorkDone(
 	const channel = new BroadcastChannel(QSIGN_WORK_TAB_CHANNEL)
 	const handler = (event: MessageEvent<QsignWorkTabMessage>) => {
 		const data = event.data
-		if (!data || data.meetingId !== meetingId) return
+		if (!data || data.event === "opened" || data.meetingId !== meetingId) return
 		onMessage(data)
 	}
 	channel.addEventListener("message", handler)
