@@ -5,6 +5,11 @@
  *   controller streams it instead), so no key reaches them. Staff and owners are unchanged.
  * Disposable loopback `*_test` database (QA_PG_URL); storage is mocked.
  */
+// The pure suite imports files.controller, which reaches @repo/auth's env schema, and turbo's
+// test task forwards only DATABASE_URL. Existing values win, so the DATABASE_URL juggling below
+// is unaffected.
+import "@/test-support/signing-spec-env"
+
 import { randomBytes } from "node:crypto"
 import { Client } from "pg"
 
