@@ -33,6 +33,8 @@ const IDS = {
 	org: `${P}_org`,
 	notarization: `${P}_apt_n`,
 	consultation: `${P}_apt_c`,
+	reviewN: `${P}_drr_n`,
+	reviewC: `${P}_drr_c`,
 }
 
 type Lib = typeof import("./enp-commission-certificates")
@@ -112,7 +114,12 @@ suite("T-007 commission certificate revocation (local test database)", () => {
 	})
 
 	async function wipe() {
-		const users = Object.values(IDS).filter(id => !id.includes("_apt_") && id !== IDS.org)
+		const users = Object.values(IDS).filter(
+			id => !id.includes("_apt_") && !id.includes("_drr_") && id !== IDS.org
+		)
+		await pg.query(`delete from document_review_requests where id = any($1)`, [
+			[IDS.reviewN, IDS.reviewC],
+		])
 		await pg.query(`delete from audit_events where target_id = any($1)`, [users])
 		await pg.query(`delete from session_rooms where appointment_id = any($1)`, [
 			[IDS.notarization, IDS.consultation],
@@ -212,6 +219,46 @@ suite("T-007 commission certificate revocation (local test database)", () => {
 
 	describe("revoke transition, audit and conflicts", () => {
 		beforeEach(() => resetApproved())
+
+		it("withdraws the ENP's active offers on notarial reviews in the same transaction, not consultations", async () => {
+			for (const [id, purpose] of [
+				[IDS.reviewN, "notarization"],
+				[IDS.reviewC, "consultation"],
+			] as const) {
+				await pg.query(
+					`insert into document_review_requests(id,client_user_id,title,status,appointment_purpose)
+					 values($1,$2,'T007 offer','open',$3)`,
+					[id, IDS.client, purpose]
+				)
+				await pg.query(
+					`insert into document_review_offers(id,review_request_id,enp_user_id,status,payload_json)
+					 values($1,$1,$2,'active','{}'::jsonb)`,
+					[id, IDS.enp]
+				)
+			}
+			try {
+				await lib.revokeEnpCommissionCertificate({
+					userId: IDS.enp,
+					reason: "Does not match the SC record",
+					expectedRevision: "4",
+					actorUserId: IDS.superAdmin,
+				})
+				const { rows } = await pg.query(
+					`select id, status from document_review_offers where id = any($1) order by id`,
+					[[IDS.reviewC, IDS.reviewN]]
+				)
+				expect(Object.fromEntries(rows.map(r => [r.id, r.status]))).toEqual({
+					[IDS.reviewN]: "withdrawn",
+					[IDS.reviewC]: "active",
+				})
+				const [audit] = await revokeAudits()
+				expect(audit.payload.withdrawnOfferIds).toEqual([IDS.reviewN])
+			} finally {
+				await pg.query(`delete from document_review_requests where id = any($1)`, [
+					[IDS.reviewN, IDS.reviewC],
+				])
+			}
+		})
 
 		it("moves approved → revoked with actor, reason and time, and writes one audit row", async () => {
 			const result = await lib.revokeEnpCommissionCertificate({

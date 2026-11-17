@@ -2816,6 +2816,12 @@ export class DocumentReviewRequestsService {
 				message: "This upload is no longer open for marketplace offers",
 			})
 		}
+		if (isNotarialAppointment(row)) {
+			// T-007 re-review: check the offering ENP before the claim below writes anything, so a
+			// revoked or pending ENP's offer can't leave the review stuck `pending` on them.
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: offer.enpUserId })
+			await assertEnpCanNotarize(offer.enpUserId)
+		}
 
 		const now = new Date()
 		const [claimed] = await db
@@ -3991,6 +3997,13 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.status === "approved") {
+			if (isNotarialAppointment(row)) {
+				// T-007 re-review: an approved re-entry still schedules, links documents and starts
+				// QuickSign/DocOnChain, so it gets the same live checks before any of that.
+				const assignedEnpUserId = requireAssignedEnpUserId(row)
+				await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+				await assertEnpCanNotarize(assignedEnpUserId)
+			}
 			await this.ensureInstantScheduleOnApprovedQuote(row)
 			const [refreshed] = await db
 				.select()

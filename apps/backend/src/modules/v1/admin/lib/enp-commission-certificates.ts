@@ -18,7 +18,14 @@ import {
 	type AdminRevokeEnpCommissionCertificateConflict,
 	type EnpCommissionCertificateStatus,
 } from "@repo/contracts"
-import { auditEvents, enpProfiles, fileObjects, users } from "@repo/db/schema"
+import {
+	auditEvents,
+	documentReviewOffers,
+	documentReviewRequests,
+	enpProfiles,
+	fileObjects,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -434,6 +441,28 @@ export async function revokeEnpCommissionCertificate(args: {
 			.returning({ userId: enpProfiles.userId })
 		if (!updated) conflict()
 
+		// T-007 re-review: the ENP's open marketplace offers on notarial reviews are withdrawn with
+		// the revoke, so a client can't pick one. Consultation offers stay (no commission needed).
+		const withdrawnOffers = await tx
+			.update(documentReviewOffers)
+			.set({ status: "withdrawn", updatedAt: now })
+			.where(
+				and(
+					eq(documentReviewOffers.enpUserId, args.userId),
+					eq(documentReviewOffers.status, "active"),
+					inArray(
+						documentReviewOffers.reviewRequestId,
+						tx
+							.select({ id: documentReviewRequests.id })
+							.from(documentReviewRequests)
+							.where(
+								sql`coalesce(${documentReviewRequests.appointmentPurpose}, 'notarization') <> 'consultation'`
+							)
+					)
+				)
+			)
+			.returning({ id: documentReviewOffers.id })
+
 		await tx.insert(auditEvents).values({
 			actorUserId: args.actorUserId,
 			subOrgId: null,
@@ -451,6 +480,7 @@ export async function revokeEnpCommissionCertificate(args: {
 				approvedAt: iso(current.reviewedAt),
 				approvedByUserId: current.reviewedByUserId ?? null,
 				revokedAt: now.toISOString(),
+				withdrawnOfferIds: withdrawnOffers.map(offer => offer.id),
 			},
 		})
 		return { revision: nextRevision }
