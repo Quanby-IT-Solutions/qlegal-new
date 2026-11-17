@@ -15,6 +15,8 @@ import type {
 	ExternalQuotePaymentProofUrl,
 	GetMyEnpAvailabilityResult,
 	ListAppointmentsInput,
+	ListEnpBusyHoldsInput,
+	ListEnpBusyHoldsResult,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
 	ListMyEnpBusyHoldsInput,
@@ -265,6 +267,52 @@ export function useMyEnpBusyHoldsQuery(input: {
 			return (orpcClient as any).appointment.listMyEnpBusyHolds(
 				payload
 			) as Promise<ListMyEnpBusyHoldsResult>
+		},
+	})
+}
+
+/** Client QR invite: busy/hold windows for the invited ENP on one Manila day. */
+export function useEnpBusyHoldsQuery(input: {
+	enpId: string | null | undefined
+	inviteToken: string | null | undefined
+	date: string | null | undefined
+	sessionMode?: ListEnpBusyHoldsInput["sessionMode"]
+	enabled?: boolean
+	/** When true (dialog open), poll so concurrent bookings appear without a refresh. */
+	live?: boolean
+}) {
+	const enpId = input.enpId?.trim() || ""
+	const inviteToken = input.inviteToken?.trim() || ""
+	const date = input.date?.trim() || ""
+	const sessionMode = input.sessionMode
+	const live = input.live ?? false
+	return useQuery<ListEnpBusyHoldsResult>({
+		queryKey: [
+			"appointments",
+			"enp-busy-holds",
+			enpId,
+			inviteToken,
+			date,
+			sessionMode ?? null,
+		],
+		enabled: Boolean(enpId && inviteToken && date) && (input.enabled ?? true),
+		staleTime: live ? 0 : 15_000,
+		gcTime: 60_000,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: true,
+		refetchInterval: live ? 5_000 : false,
+		refetchIntervalInBackground: false,
+		retry: 1,
+		queryFn: async () => {
+			const payload: ListEnpBusyHoldsInput = {
+				enpId,
+				inviteToken,
+				date,
+				...(sessionMode ? { sessionMode } : {}),
+			}
+			return (orpcClient as any).appointment.listEnpBusyHolds(
+				payload
+			) as Promise<ListEnpBusyHoldsResult>
 		},
 	})
 }

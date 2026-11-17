@@ -10,6 +10,7 @@ import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
 import {
+	CONSULTATION_SLOT_TAKEN_MESSAGE,
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	isConsultationDurationMinutes,
 	isRenSessionDurationMinutes,
@@ -1131,7 +1132,11 @@ export function PrincipalUploadDocumentForm({
 				onUploadLocationVerificationRequired()
 				return
 			}
-			toast.error(mutationErrorMessage(error))
+			const message = mutationErrorMessage(error)
+			if (message === CONSULTATION_SLOT_TAKEN_MESSAGE) {
+				setScheduleError(CONSULTATION_SLOT_TAKEN_MESSAGE)
+			}
+			toast.error(message)
 		}
 	}
 
@@ -1696,15 +1701,30 @@ export function PrincipalUploadDocumentForm({
 						</section>
 						<NotarizationAppointmentCard
 							scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
-							onScheduleChange={scheduledNotarizationAt =>
+							onScheduleChange={scheduledNotarizationAt => {
+								setScheduleError(null)
 								setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
-							}
+							}}
 							disabled={createMutation.isPending}
 							showErrors={detailsAttempted}
+							scheduleError={scheduleError}
+							enpId={lockedEnp?.inviteToken ? lockedEnp.id : null}
+							inviteToken={lockedEnp?.inviteToken ?? null}
+							sessionMode={
+								requestSessionMode === "remote" ||
+								requestSessionMode === "in_person" ||
+								requestSessionMode === "hybrid"
+									? requestSessionMode
+									: null
+							}
+							holdMinutes={sessionDurationMinutes}
 						/>
 						<SessionDurationPicker
 							value={sessionDurationMinutes}
-							onChange={setSessionDurationMinutes}
+							onChange={mins => {
+								setScheduleError(null)
+								setSessionDurationMinutes(mins)
+							}}
 							documentCount={uploadedDocs.length}
 							disabled={createMutation.isPending}
 						/>
