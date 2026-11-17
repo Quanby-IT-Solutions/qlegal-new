@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
@@ -15,6 +17,7 @@ import {
 	ConsultationScheduleGrid,
 } from "@/features/consultation/components/consultation-schedule-grid"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
+import { NOTARIZATION_WITHDRAWN_MESSAGE } from "@/features/consultation/lib/notarization-availability"
 
 import {
 	offeredPurposes,
@@ -27,6 +30,7 @@ import { usePublicProfileIntent } from "./public-profile-intent-provider"
 export const SLOT_TAKEN_MESSAGE = "That time was just taken. Please pick another."
 export const SLOT_CHECK_FAILED_MESSAGE = "We couldn't check that time. Please pick a time again."
 export const FIRM_CLIENT_MESSAGE = "This professional can't be booked from your account."
+export { NOTARIZATION_WITHDRAWN_MESSAGE }
 
 /** The server refuses a signed-in client whose firm context does not pair with this professional. */
 function isFirmPairingRefusal(error: unknown): boolean {
@@ -60,10 +64,27 @@ export function PublicProfileBooking({
 	isLoggedIn: boolean
 	isOwner: boolean
 }) {
-	const purposes = offeredPurposes(profile.offers)
+	// Set when the dialog's re-check finds notarization gone before the page itself refreshes.
+	const [notarizationGone, setNotarizationGone] = React.useState(false)
+	const purposes = offeredPurposes(
+		notarizationGone ? { ...profile.offers, notarization: false } : profile.offers
+	)
 	const [purpose, setPurpose] = React.useState<BookingPurpose>(initialPurpose)
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
 	const { intent, consumeIntent } = usePublicProfileIntent()
+	const [notarizationWithdrawn, setNotarizationWithdrawn] = React.useState(false)
+
+	// A refreshed page (`PublicProfileFreshness`) can drop a purpose that is open on screen, e.g.
+	// after a certificate revoke (T-007). Fall back to what is still offered, drop any half-chosen
+	// slot, and say why once.
+	const purposesKey = purposes.join("|")
+	React.useEffect(() => {
+		if (purposes.length === 0 || purposes.includes(purpose)) return
+		setSelection(null)
+		if (purpose === "notarization") setNotarizationWithdrawn(true)
+		setPurpose(purposes[0]!)
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the offered list
+	}, [purposesKey, purpose])
 
 	// ---- Back from sign-in with `?action=book&purpose=…&slot=…` ----------------------------
 	const bookIntent = intent?.action === "book" ? intent : null
@@ -164,6 +185,19 @@ export function PublicProfileBooking({
 				) : null}
 			</CardHeader>
 			<CardContent className="space-y-3">
+				{notarizationWithdrawn ? (
+					<p
+						role="status"
+						className="bg-muted/60 text-foreground flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+					>
+						<HugeiconsIcon
+							icon={InformationCircleIcon}
+							className="mt-0.5 size-4 shrink-0"
+							strokeWidth={1.8}
+						/>
+						{NOTARIZATION_WITHDRAWN_MESSAGE}
+					</p>
+				) : null}
 				{isOwner ? (
 					<p className="text-muted-foreground text-sm">
 						This is how clients see your schedule. You can&apos;t book yourself.
@@ -203,6 +237,7 @@ export function PublicProfileBooking({
 					onOpenChange={open => {
 						if (!open) setSelection(null)
 					}}
+					onNotarizationWithdrawn={() => setNotarizationGone(true)}
 				/>
 			)}
 		</Card>

@@ -174,7 +174,7 @@ export function scAddressFromProfile(row: {
  * Cognito USER_PASSWORD_AUTH → ID Token (ENF(P) Guide).
  * Falls back to AccessToken if IdToken is absent.
  */
-export async function getSupremeCourtAccessToken(): Promise<string> {
+export async function getSupremeCourtAccessToken(opts?: { signal?: AbortSignal }): Promise<string> {
 	const authUrl = env.SUPREME_COURT_AUTH_URL?.trim()
 	const clientId = env.SUPREME_COURT_CLIENT_ID?.trim()
 	const username = env.SUPREME_COURT_USERNAME?.trim()
@@ -199,7 +199,10 @@ export async function getSupremeCourtAccessToken(): Promise<string> {
 			ClientId: clientId,
 			AuthParameters: { USERNAME: username, PASSWORD: password },
 		}),
-		signal: scFetchTimeoutSignal(),
+		// A caller with its own deadline (the admin NPN lookup) can stop the auth call too.
+		signal: opts?.signal
+			? AbortSignal.any([scFetchTimeoutSignal(), opts.signal])
+			: scFetchTimeoutSignal(),
 	})
 
 	const raw = await res.text()

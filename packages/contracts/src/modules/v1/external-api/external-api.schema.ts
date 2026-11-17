@@ -22,6 +22,18 @@ export const IntegrationSubOrgKindEnum = z.enum(["personal", "firm"])
 export const IntegrationEnpReviewStatusEnum = z.enum(["none", "pending", "approved", "rejected"])
 
 /**
+ * Commission certificate status for integrations. Split from the shared review enum (T-007) so
+ * `revoked` reaches integrations without widening `lawyerVerificationStatus`.
+ */
+export const IntegrationCommissionCertificateStatusEnum = z.enum([
+	"none",
+	"pending",
+	"approved",
+	"rejected",
+	"revoked",
+])
+
+/**
  * Firm the account belongs to.
  * Resolved from `firm_sub_org_id`, or from `sub_org_id` when that org is itself a firm.
  */
@@ -104,7 +116,7 @@ export const IntegrationEnpProfileSchema = z.object({
 	/** Client, lawyer, or ENP classification for billing. */
 	accountRoleBadge: AccountRoleBadgeEnum,
 	/** Superadmin review of the commission certificate. */
-	commissionCertificateStatus: IntegrationEnpReviewStatusEnum,
+	commissionCertificateStatus: IntegrationCommissionCertificateStatusEnum,
 	/** Superadmin review of lawyer credentials. */
 	lawyerVerificationStatus: IntegrationEnpReviewStatusEnum,
 	/** Admin-assigned account tier. */
@@ -372,6 +384,9 @@ export const IntegrationQreditUsageSummaryResultSchema = z.object({
 export type IntegrationEnpProfile = z.infer<typeof IntegrationEnpProfileSchema>
 export type IntegrationFirmSubOrg = z.infer<typeof IntegrationFirmSubOrgSchema>
 export type IntegrationEnpReviewStatus = z.infer<typeof IntegrationEnpReviewStatusEnum>
+export type IntegrationCommissionCertificateStatus = z.infer<
+	typeof IntegrationCommissionCertificateStatusEnum
+>
 export type ListIntegrationEnpsInput = z.infer<typeof ListIntegrationEnpsInputSchema>
 export type ListIntegrationEnpsResult = z.infer<typeof ListIntegrationEnpsResultSchema>
 export type GetIntegrationEnpInput = z.infer<typeof GetIntegrationEnpInputSchema>

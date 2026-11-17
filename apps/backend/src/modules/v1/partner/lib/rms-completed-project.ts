@@ -4,7 +4,7 @@
  * Never borrow an artifact from another appointment or another notary.
  * SQL aliases h (handoff) and f (review file) must exist at the call site.
  */
-const completedProjectJoin = `
+export const completedProjectJoin = `
  join quicksign_projects linked on linked.id=f.quicksign_project_id
    or (f.quicksign_project_id is null and linked.document_file_object_id=h.file_object_id)
  join lateral (
@@ -19,4 +19,3 @@ const completedProjectJoin = `
   limit 1
  ) q on true
 `
-module.exports = { completedProjectJoin }

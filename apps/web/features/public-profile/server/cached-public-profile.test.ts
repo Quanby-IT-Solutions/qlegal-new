@@ -64,7 +64,8 @@ describe("loadPublicProfile caching", () => {
 		expect(call.keyParts).toEqual(["public-profile", "http://backend.test/api/v1", "enp_1"])
 		expect(call.options.revalidate).toBe(PUBLIC_PROFILE_REVALIDATE_SECONDS)
 		expect(PUBLIC_PROFILE_REVALIDATE_SECONDS).toBeLessThanOrEqual(60)
-		expect(call.options.tags).toBeUndefined()
+		// One tag per id, so a certificate revoke can drop exactly this profile (T-007).
+		expect(call.options.tags).toEqual(["public-profile:enp_1"])
 	})
 
 	it("never stores online status: the cached profile always says offline", async () => {

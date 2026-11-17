@@ -4,6 +4,7 @@ import { PUBLIC_PROFILE_ID_PATTERN, type PublicProfile } from "@repo/contracts"
 
 import { fetchPublicProfile, type PublicProfileLoad } from "./fetch-public-profile"
 import { publicApiBase } from "./public-api-base"
+import { publicProfileCacheTag } from "./public-profile-cache-tag"
 
 /** How long a profile is served from the data cache before the backend is asked again. */
 export const PUBLIC_PROFILE_REVALIDATE_SECONDS = 60
@@ -40,7 +41,8 @@ export async function loadPublicProfileCached(
 				return { status: "ok", profile: { ...loaded.profile, isOnline: false } }
 			},
 			["public-profile", base, id],
-			{ revalidate: PUBLIC_PROFILE_REVALIDATE_SECONDS }
+			// Tagged so a certificate revoke/re-approval can drop it at once (`refresh-public-profile`).
+			{ revalidate: PUBLIC_PROFILE_REVALIDATE_SECONDS, tags: [publicProfileCacheTag(id)] }
 		)()
 	} catch (error) {
 		if (error instanceof NotCached) return error.load
