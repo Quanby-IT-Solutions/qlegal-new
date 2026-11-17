@@ -27,6 +27,14 @@ import {
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
+	AdminGetProfessionalInputSchema,
+	AdminListProfessionalsInputSchema,
+	AdminListProfessionalsResultSchema,
+	AdminProfessionalDocumentAccessInputSchema,
+	AdminProfessionalDocumentAccessResultSchema,
+	ProfessionalDossierSchema,
+} from "./admin-professionals.schema.js"
+import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
@@ -144,15 +152,6 @@ import {
 	ChatbotKnowledgeItemSchema,
 	ChatbotOcrUploadSchema,
 } from "./admin.schema.js"
-
-import {
-	AdminGetProfessionalInputSchema,
-	AdminListProfessionalsInputSchema,
-	AdminListProfessionalsResultSchema,
-	AdminProfessionalDocumentAccessInputSchema,
-	AdminProfessionalDocumentAccessResultSchema,
-	ProfessionalDossierSchema,
-} from "./admin-professionals.schema.js"
 
 export const adminContract = {
 	dashboard: oc
