@@ -17,6 +17,7 @@ describe("qsign History signing event labels", () => {
 			"completed",
 			"notarized",
 			"sealed",
+			"signer_email_corrected",
 		]) {
 			expect(SIGNING_EVENT_LABELS[event]).toEqual(expect.any(String))
 			expect(signingEventLabel(event)).not.toBe(event)
@@ -50,5 +51,53 @@ describe("qsign History signing event labels", () => {
 		expect(signingEventActorRole(null, { actorRole: "secretary" })).toBe("secretary")
 		expect(signingEventActorRole("principal", { actorRole: "secretary" })).toBe("principal")
 		expect(signingEventActorRole(null, {})).toBeNull()
+	})
+
+	it("reads the correction event's own actor spelling, so a secretary is still named", () => {
+		// QUA-711 writes `actor`; field placement writes `actorRole`.
+		expect(signingEventActorRole(null, { actor: "secretary" })).toBe("secretary")
+		expect(signingEventActorRole(null, { actor: "enp" })).toBe("enp")
+		expect(signingEventActorRole(null, { actor: "someone" })).toBeNull()
+	})
+
+	describe("signer email corrected (QUA-714)", () => {
+		const metadata = {
+			recipientId: "slot-1",
+			oldEmail: "principal1@example.com",
+			newEmail: "principal@example.com",
+			role: "principal",
+			accessGeneration: 2,
+			actor: "enp",
+		}
+
+		it("shows which address replaced which", () => {
+			expect(signingEventLabel("signer_email_corrected", metadata)).toBe(
+				"Signer email corrected: principal1@example.com -> principal@example.com"
+			)
+		})
+
+		it("appends the reason when the ENP gave one", () => {
+			expect(signingEventLabel("signer_email_corrected", { ...metadata, reason: "Typo" })).toBe(
+				"Signer email corrected: principal1@example.com -> principal@example.com (reason: Typo)"
+			)
+			// A blank reason is not a reason.
+			expect(signingEventLabel("signer_email_corrected", { ...metadata, reason: "   " })).toBe(
+				"Signer email corrected: principal1@example.com -> principal@example.com"
+			)
+		})
+
+		it("falls back to the plain label when a row carries no addresses", () => {
+			expect(signingEventLabel("signer_email_corrected", {})).toBe("Signer email corrected")
+			expect(signingEventLabel("signer_email_corrected")).toBe("Signer email corrected")
+			expect(signingEventLabel("signer_email_corrected", { oldEmail: "a@b.co" })).toBe(
+				"Signer email corrected"
+			)
+		})
+
+		it("uses an ASCII arrow, because the certificate font has no glyph for the real one", () => {
+			const label = signingEventLabel("signer_email_corrected", metadata)
+			expect(label).not.toContain("\u2192")
+			expect(label).toContain("->")
+		})
 	})
 })
