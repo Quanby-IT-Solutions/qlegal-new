@@ -74,7 +74,13 @@ vi.mock("@repo/signing-ui", () => ({
 		recipients,
 		fieldablePageCount,
 		onDocumentUnavailable,
+		doneDisabled,
+		doneDisabledReason,
+		initialFieldType,
 	}: {
+		doneDisabled?: boolean
+		doneDisabledReason?: string
+		initialFieldType?: string | null
 		onDocumentUnavailable?: () => void
 		dataSource: {
 			saveFields: (id: string, fields: unknown[]) => Promise<void>
@@ -90,6 +96,9 @@ vi.mock("@repo/signing-ui", () => ({
 			data-worker={workerSrc}
 			data-url={documentUrl}
 			data-fieldable={fieldablePageCount ?? ""}
+			data-done-disabled={String(doneDisabled)}
+			data-done-reason={doneDisabledReason}
+			data-initial-type={initialFieldType === null ? "none" : initialFieldType}
 		>
 			<span>{recipients.map(recipient => recipient.name).join(", ")}</span>
 			<button type="button" onClick={() => onDocumentUnavailable?.()}>
@@ -144,6 +153,48 @@ function renderPlacement() {
 }
 
 describe("QsignFieldPlacement", () => {
+	it.each([
+		["empty document", [], true],
+		["only ENP signature", ["enp"], true],
+		["only client signature", ["signer-1"], true],
+		["ENP and client signatures", ["enp", "signer-1"], false],
+	])("gates completion for %s", async (_name, signerIds, disabled) => {
+		listSigningFields.mockResolvedValue(
+			signerIds.map(id => ({
+				id: `field-${id}`,
+				role: id === "enp" ? "notary" : "principal",
+				type: "signature",
+				quicksignSignerId: id,
+				signerUserId: null,
+				page: 1,
+				x: 12,
+				y: 24,
+				width: 160,
+				height: 48,
+				rotation: 0,
+				signed: false,
+			}))
+		)
+		render(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={[
+					...signers,
+					{ id: "enp", name: "Notary", email: "enp@example.com", role: "notary" },
+				]}
+				documentName="Affidavit.pdf"
+				requireSignaturesToComplete
+			/>
+		)
+		const editor = await screen.findByTestId("field-placement-editor")
+		expect(editor).toHaveAttribute("data-done-disabled", String(disabled))
+		expect(editor).toHaveAttribute("data-initial-type", "none")
+		expect(editor).toHaveAttribute(
+			"data-done-reason",
+			expect.stringContaining("ENP and every client")
+		)
+	})
+
 	beforeEach(() => {
 		getSigningDocument.mockReset()
 		listSigningFields.mockReset()

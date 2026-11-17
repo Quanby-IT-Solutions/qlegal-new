@@ -9,10 +9,9 @@ import { v1 } from "@/config/api-versions.config"
 import { publicAppUrl } from "@/config/env.config"
 
 import { signerInviteUrl } from "./lib/signer-invite-url"
-import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-notices.service"
-
 import { QsignSavedSignatureService } from "./qsign-saved-signature.service"
 import { QsignSigningService } from "./qsign-signing.service"
+import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-notices.service"
 
 function resolveUserId(context: unknown, session: UserSession, req: Request): string {
 	const qlegal =
@@ -164,6 +163,13 @@ export class QsignSigningController {
 					input
 				)
 			}
+		)
+	}
+
+	@Implement(v1.qsignSigning.completeFieldPlacement)
+	completeFieldPlacement(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.completeFieldPlacement).handler(async ({ input, context }) =>
+			this.qsignSigningService.completeFieldPlacement(resolveUserId(context, session, req), input)
 		)
 	}
 

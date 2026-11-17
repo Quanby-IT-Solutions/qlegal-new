@@ -215,11 +215,8 @@ describe("DocumentActions QSIGN turn gating", () => {
 		expect(screen.queryByText(/wait for earlier signers/i)).toBeNull()
 		expect(screen.queryByText("Prepare signing")).toBeNull()
 		expect(signControls()).toHaveLength(0)
-		// No sign or start control. The ENP can still adjust the placed fields until a
-		// signer signs (#1004), so "Edit fields" is the only button.
-		expect(screen.queryAllByRole("button").map(button => button.textContent?.trim())).toEqual([
-			"Edit fields",
-		])
+		// Sent fields are locked even before the principal signs.
+		expect(screen.queryAllByRole("button")).toEqual([])
 	})
 
 	it("shows the notary the button on their own step", () => {

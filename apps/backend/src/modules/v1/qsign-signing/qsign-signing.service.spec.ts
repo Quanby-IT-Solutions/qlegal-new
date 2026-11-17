@@ -577,7 +577,7 @@ describe("qsign signing placement", () => {
 		expect(state.deletes).toEqual([])
 	})
 
-	it("keeps meeting audit rows on the appointment document and stamps the linked project's plot completion", async () => {
+	it("keeps meeting audit rows on the appointment document without sending the draft", async () => {
 		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
 		state.project = {
 			id: "project-meeting",
@@ -605,9 +605,9 @@ describe("qsign signing placement", () => {
 		])
 		const stamp = state.updates.find(update => update.table === "quicksign_projects")
 		const stampedAt = (stamp?.values as { plotCompletedAt?: Date } | undefined)?.plotCompletedAt
-		expect(stampedAt).toEqual(expect.any(Date))
-		expect(stamp?.values).toEqual({ plotCompletedAt: stampedAt, updatedAt: stampedAt })
-		expect(result.plotCompletedAt).toBe(stampedAt?.toISOString())
+		expect(stampedAt).toBeUndefined()
+		expect(stamp).toBeUndefined()
+		expect(result.plotCompletedAt).toBeNull()
 		expect(state.inserts.find(insert => insert.table === "signing_audit_events")?.values).toEqual([
 			expect.objectContaining({
 				event: "field_placed",
@@ -684,10 +684,9 @@ describe("qsign signing placement", () => {
 		const meetingStamp = state.updates.find(update => update.table === "quicksign_projects")
 		const meetingAt = (meetingStamp?.values as { plotCompletedAt?: Date } | undefined)
 			?.plotCompletedAt
-		expect(meetingAt).toEqual(expect.any(Date))
-		expect(meetingStamp?.values).toEqual({ plotCompletedAt: meetingAt, updatedAt: meetingAt })
-		expect(meeting.plotCompletedAt).toBe(meetingAt?.toISOString())
-		expect(meeting.plotCompletedAt).not.toBeNull()
+		expect(meetingAt).toBeUndefined()
+		expect(meetingStamp).toBeUndefined()
+		expect(meeting.plotCompletedAt).toBeNull()
 	})
 
 	it("locks an unlinked ENP file project after the appointment and before the plot stamp", async () => {
@@ -727,7 +726,7 @@ describe("qsign signing placement", () => {
 			[{ ...field, quicksignSignerId: null, signerUserId: "principal-1" }]
 		)
 		expect(state.locks).toEqual(["appt-1", "project-fallback"])
-		expect(result.plotCompletedAt).toEqual(expect.any(String))
+		expect(result.plotCompletedAt).toBeNull()
 	})
 
 	it("refuses a cancelled ENP-file fallback after the lock and writes nothing", async () => {
@@ -860,6 +859,7 @@ describe("qsign signing placement", () => {
 	}
 
 	it("captures the trusted-hop IP and the allowed session check on a meeting field_signed row (QUA-707)", async () => {
+		state.project = { id: "project-1", signingProvider: "qsign", plotCompletedAt: new Date() }
 		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
 		state.requests = [
 			{
@@ -871,7 +871,9 @@ describe("qsign signing placement", () => {
 			},
 		]
 		state.user = { email: "ada@example.com" }
-		state.audits = [{ ...recordedAssent("principal-1"), quicksignProjectId: null, appointmentId: "appt-1" }]
+		state.audits = [
+			{ ...recordedAssent("principal-1"), quicksignProjectId: null, appointmentId: "appt-1" },
+		]
 		state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
 		state.locationAudits = [
 			{ payload: { allowed: false, details: { formattedAddress: "Refused Place" } } },
@@ -1029,6 +1031,7 @@ describe("qsign signing placement", () => {
 	})
 
 	it("stamps the capture on every auto-filled field_signed row, beside autoFilledFrom (QUA-707)", async () => {
+		state.project = { id: "project-1", signingProvider: "qsign", plotCompletedAt: new Date() }
 		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
 		state.requests = [
 			{
@@ -1414,6 +1417,7 @@ describe("qsign signing placement", () => {
 	})
 
 	it("keeps the IEN schedule gate on meeting_signature_requests.scheduled_at", async () => {
+		state.project = { id: "project-1", signingProvider: "qsign", plotCompletedAt: new Date() }
 		// in_session so the live-session gate passes and the schedule gate is the one that rejects
 		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
 		state.requests = [
@@ -1982,6 +1986,78 @@ describe("qsign signing placement", () => {
 			]
 		}
 
+		it("autosaves meeting drafts without opening signing", async () => {
+			meeting("in_session")
+			state.user = { email: "enp@example.com" }
+			const result = await service().replaceSigningFields("enp-1", meetingScope, [meetingField])
+			expect(result.plotCompletedAt).toBeNull()
+			expect(state.updates.filter(update => update.table === "quicksign_projects")).toEqual([])
+		})
+		it("rejects completing plotting without every required signature", async () => {
+			meeting("in_session")
+			state.user = { email: "enp@example.com" }
+			await expect(service().completeFieldPlacement("enp-1", meetingScope)).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+			})
+			expect(state.updates).toEqual([])
+		})
+
+		it("sends only a complete client and ENP signature set", async () => {
+			meeting("in_session")
+			state.user = { email: "enp@example.com" }
+			state.project = { id: "project-1", signingProvider: "qsign", status: "pending_signatures" }
+			state.requests.push({
+				id: "req-enp",
+				signerUserId: "enp-1",
+				signerRole: "notary",
+				signingProvider: "qsign",
+			})
+			state.fields = [
+				signedField({ quicksignSignerId: null, signerUserId: "principal-1" }),
+				signedField({
+					id: "notary",
+					quicksignSignerId: null,
+					signerUserId: "enp-1",
+					role: "notary",
+				}),
+			]
+			await service().completeFieldPlacement("enp-1", meetingScope)
+			expect(state.updates).toContainEqual({
+				table: "quicksign_projects",
+				values: { plotCompletedAt: expect.any(Date), updatedAt: expect.any(Date) },
+			})
+		})
+		it("refuses signing an autosaved draft before Complete plotting", async () => {
+			meeting("in_session")
+			state.user = { email: "ada@example.com" }
+			state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+			await expect(
+				service().signSigningField("principal-1", {
+					scope: meetingScope,
+					fieldId: "field-1",
+					signatureType: "typed",
+					signatureValue: "Ada Lovelace",
+				})
+			).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: expect.stringContaining("Finish plotting"),
+			})
+			expect(state.updates).toEqual([])
+		})
+		it("rejects field edits after sending before any party signs", async () => {
+			meeting("in_session")
+			state.user = { email: "enp@example.com" }
+			state.project = {
+				id: "project-1",
+				signingProvider: "qsign",
+				plotCompletedAt: new Date(),
+				status: "pending_signatures",
+			}
+			await expect(
+				service().replaceSigningFields("enp-1", meetingScope, [meetingField])
+			).rejects.toMatchObject({ code: "CONFLICT" })
+			expect(state.deletes).toEqual([])
+		})
 		it("lets the assigned secretary place fields on a confirmed booking and opens the ENP review", async () => {
 			meeting("confirmed")
 			state.user = { email: "sec@example.com" }

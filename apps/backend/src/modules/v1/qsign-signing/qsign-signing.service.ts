@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import type { Readable } from "node:stream"
-import type { Request } from "express"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm"
+import type { Request } from "express"
 import { PDFDocument } from "pdf-lib"
 
 import {
@@ -116,6 +116,9 @@ import {
 	offPageMessage,
 	placementAccess,
 	placementWindowMessage,
+	PLOTTING_INCOMPLETE_MESSAGE,
+	PLOTTING_SENT_MESSAGE,
+	signatureFieldsComplete,
 	signerBindingMessage,
 } from "./qsign-signing.placement"
 import {
@@ -360,20 +363,9 @@ export class QsignSigningService {
 			if (audits.length > 0) {
 				await tx.insert(signingAuditEvents).values(audits)
 			}
-			// Saving/autosaving fields must not complete a QuickSign plot. The ENP can
-			// close the editor with X and continue later; only the explicit plot
-			// confirmation action may advance the project to the signing-session step.
-			// Meeting documents retain their existing project marker behavior.
-			if (projectId && scope.kind === "meeting") {
-				await tx
-					.update(quicksignProjects)
-					.set({ plotCompletedAt: placedAt, updatedAt: placedAt })
-					.where(eq(quicksignProjects.id, projectId))
-				plotCompletedAt = placedAt.toISOString()
-			}
-			// A meeting with no linked quicksign project leaves plotCompletedAt null.
-			// The meeting screen reads that column on the project row, so there is
-			// nothing else to stamp and Sign Document stays gated.
+			// Saving/autosaving fields never completes a plot. The ENP can close the
+			// editor with X and continue later; only explicit Complete plotting may
+			// advance the project to the signing-session step.
 
 			// A secretary edit (re)opens the ENP review: signing stays closed until
 			// the ENP confirms. An ENP edit leaves the review state as it is.
@@ -1093,6 +1085,8 @@ export class QsignSigningService {
 		actor: PlacementActor
 	): Promise<string | null> {
 		if (scope.kind !== "meeting") return null
+		if (await this.placementSent(tx, scope))
+			throw new ORPCError("CONFLICT", { message: PLOTTING_SENT_MESSAGE })
 		const [appointment] = await tx
 			.select({ status: appointments.status })
 			.from(appointments)
@@ -1105,13 +1099,75 @@ export class QsignSigningService {
 		return status
 	}
 
+	private async placementSent(
+		reader: Pick<typeof db, "select">,
+		scope: SigningScope
+	): Promise<boolean> {
+		if (scope.kind !== "meeting") return false
+		const [appointment] = await reader
+			.select({ enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, scope.appointmentId))
+			.limit(1)
+		if (!appointment) return false
+		const projectId = await linkedMeetingProjectId(reader, scope, appointment.enpUserId)
+		if (!projectId) return false
+		const [project] = await reader
+			.select({ plotCompletedAt: quicksignProjects.plotCompletedAt })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		return Boolean(project?.plotCompletedAt)
+	}
+
+	async completeFieldPlacement(userId: string, scope: SigningScope): Promise<FieldPlacementStatus> {
+		const document = await this.authorize(userId, scope)
+		if (scope.kind !== "meeting" || document.actor !== "enp") {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the ENP can send meeting fields for signing.",
+			})
+		}
+		const preSigned = await this.preSignedPartySignerIds(scope)
+		const result = await runSigningTransaction(scope, undefined, async tx => {
+			await this.assertCeremonyOpen(tx, scope)
+			await this.assertPlacementWindow(tx, scope, document.actor)
+			const fields = await tx.select().from(signingDocumentFields).where(scopeFilter(scope))
+			const requiredSigners = document.signers.some(signer => signer.role === "notary")
+				? document.signers
+				: [
+						...document.signers,
+						{ id: document.enpUserId, userId: document.enpUserId, role: "notary" as const },
+					]
+			if (!signatureFieldsComplete(requiredSigners, fields, preSigned, scope)) {
+				throw new ORPCError("BAD_REQUEST", { message: PLOTTING_INCOMPLETE_MESSAGE })
+			}
+			await this.assertFieldsConfirmed(tx, scope, true)
+			const projectId = await linkedMeetingProjectId(tx, scope, document.enpUserId)
+			if (!projectId)
+				throw new ORPCError("CONFLICT", {
+					message: "Set up this document's signing project first.",
+				})
+			await lockProjectsAfterCeremony(tx, scope, [projectId])
+			const now = new Date()
+			await tx
+				.update(quicksignProjects)
+				.set({ plotCompletedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, projectId))
+			return this.placementStatusFor(tx, scope, document.actor)
+		})
+		await this.notifySigningUpdated(scope)
+		return result
+	}
+
 	/** Signers cannot sign a meeting document while secretary-placed fields await the ENP. */
-	private async assertFieldsConfirmed(tx: SigningTx, scope: SigningScope) {
+	private async assertFieldsConfirmed(tx: SigningTx, scope: SigningScope, allowDraft = false) {
 		if (scope.kind !== "meeting") return
 		const review = await readFieldReview(tx, scope)
 		if (review && fieldsConfirmationRequired(review)) {
 			throw new ORPCError("CONFLICT", { message: FIELDS_CONFIRMATION_REQUIRED_MESSAGE })
 		}
+		if (!allowDraft && !(await this.placementSent(tx, scope)))
+			throw new ORPCError("CONFLICT", { message: PLOTTING_INCOMPLETE_MESSAGE })
 	}
 
 	/**
@@ -1190,7 +1246,8 @@ export class QsignSigningService {
 			.from(signingDocumentFields)
 			.where(signedFieldFilter(scope))
 			.limit(1)
-		const locked = Boolean(signed)
+		const sent = await this.placementSent(reader, scope)
+		const locked = Boolean(signed) || sent
 		const fieldCount = await countPlacedFields(reader, scope)
 		let appointmentStatus: string | null = null
 		let review: FieldReviewRow = emptyFieldReview()
@@ -1207,7 +1264,7 @@ export class QsignSigningService {
 		if (!actor) {
 			blockedReason = "Only the ENP or their assigned secretary can place signature fields."
 		} else if (locked) {
-			blockedReason = FIELDS_LOCKED_MESSAGE
+			blockedReason = sent ? PLOTTING_SENT_MESSAGE : FIELDS_LOCKED_MESSAGE
 		} else if (scope.kind === "meeting") {
 			const closed =
 				appointmentStatus === "ended" ||
@@ -1563,10 +1620,7 @@ export class QsignSigningService {
 											eq(signingDocumentFields.quicksignProjectId, project.id),
 											and(
 												eq(signingDocumentFields.appointmentId, project.appointmentId),
-												eq(
-													signingDocumentFields.documentFileObjectId,
-													project.documentFileObjectId
-												)
+												eq(signingDocumentFields.documentFileObjectId, project.documentFileObjectId)
 											)
 										)
 									: eq(signingDocumentFields.quicksignProjectId, project.id)
@@ -1593,10 +1647,7 @@ export class QsignSigningService {
 						.where(
 							and(
 								eq(meetingSignatureRequests.appointmentId, project.appointmentId),
-								eq(
-									meetingSignatureRequests.documentFileObjectId,
-									project.documentFileObjectId
-								),
+								eq(meetingSignatureRequests.documentFileObjectId, project.documentFileObjectId),
 								eq(meetingSignatureRequests.signerUserId, recipient.userId)
 							)
 						)
@@ -1610,9 +1661,7 @@ export class QsignSigningService {
 				recipient,
 				meetingSigned,
 				hasSignedFields: signedFields.length > 0,
-				otherEmails: slots
-					.filter(slot => slot.id !== input.recipientId)
-					.map(slot => slot.email),
+				otherEmails: slots.filter(slot => slot.id !== input.recipientId).map(slot => slot.email),
 				newEmail: input.newEmail,
 				actor: { isOwningEnp, isAssignedSecretary },
 			})
@@ -1662,10 +1711,7 @@ export class QsignSigningService {
 					.where(
 						and(
 							eq(signingDocumentFields.appointmentId, project.appointmentId),
-							eq(
-								signingDocumentFields.documentFileObjectId,
-								project.documentFileObjectId
-							),
+							eq(signingDocumentFields.documentFileObjectId, project.documentFileObjectId),
 							eq(signingDocumentFields.signerUserId, slot.userId),
 							isNull(signingDocumentFields.signedAt)
 						)
@@ -1677,10 +1723,7 @@ export class QsignSigningService {
 					.where(
 						and(
 							eq(meetingSignatureRequests.appointmentId, project.appointmentId),
-							eq(
-								meetingSignatureRequests.documentFileObjectId,
-								project.documentFileObjectId
-							),
+							eq(meetingSignatureRequests.documentFileObjectId, project.documentFileObjectId),
 							eq(meetingSignatureRequests.signerUserId, slot.userId),
 							eq(meetingSignatureRequests.status, "pending")
 						)
@@ -2472,7 +2515,7 @@ export class QsignSigningService {
 }
 
 async function linkedMeetingProjectId(
-	tx: SigningTx,
+	tx: Pick<typeof db, "select">,
 	scope: Extract<SigningScope, { kind: "meeting" }>,
 	enpUserId: string
 ): Promise<string | null> {
