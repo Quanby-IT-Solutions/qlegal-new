@@ -5,6 +5,7 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
 	capabilitiesFor,
+	evaluateNotarizationEligibility,
 	formatEnpTin,
 	normalizeEnpServices,
 	normalizeLegalSpecializations,
@@ -859,6 +860,16 @@ export class AuthProfileService {
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
+		// T-008 §3.7: capability, computed separately from the label (never derived from it).
+		const notarization = evaluateNotarizationEligibility({
+			hasEnpProfile,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+		})
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const [
 			commissionApplicationsModuleEnabled,
@@ -910,6 +921,7 @@ export class AuthProfileService {
 				lastName: accountName.lastName,
 				role,
 				accountRoleBadge,
+				notarization,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: enpRow.phoneE164 ?? null,
@@ -1021,6 +1033,7 @@ export class AuthProfileService {
 				nameSuffix: accountName.suffix,
 				role,
 				accountRoleBadge,
+				notarization,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: clientRow.phoneE164 ?? null,
@@ -1127,6 +1140,7 @@ export class AuthProfileService {
 			lastName: accountName.lastName,
 			role,
 			accountRoleBadge,
+			notarization,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: userRow.phoneE164 ?? null,
@@ -1218,6 +1232,7 @@ export class AuthProfileService {
 				roleLabel: roleLabel("client"),
 				capabilities: [],
 				accountRoleBadge: "client",
+				notarization: { available: false, reason: "not_enp" },
 				avatarUrl: loadedUser.image ?? null,
 				termsAcceptedAt: dateToIsoOrNull(loadedUser.termsAcceptedAt ?? undefined),
 				hasEnpProfile: false,
@@ -1314,6 +1329,16 @@ export class AuthProfileService {
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
+		// T-008 §3.7: capability, computed separately from the label (never derived from it).
+		const notarization = evaluateNotarizationEligibility({
+			hasEnpProfile,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
 		const firmBranding =
@@ -1339,6 +1364,7 @@ export class AuthProfileService {
 			roleLabel: roleLabel(role),
 			capabilities: capabilitiesFor(role),
 			accountRoleBadge,
+			notarization,
 			secretaryKind,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),

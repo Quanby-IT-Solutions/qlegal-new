@@ -48,3 +48,22 @@ describe("AuthProfileService.bootstrapRole ENP Qredits", () => {
 		expect(method).toMatch(/ensurePersonalSignupBonus/)
 	})
 })
+
+describe("T-008 §3.7 notarization capability on profile and bootstrap", () => {
+	it("computes notarization separately from the label and returns it from both", () => {
+		const source = readFileSync(join(__dirname, "auth-profile.service.ts"), "utf8")
+		const profile = source.slice(
+			source.indexOf("async getProfile("),
+			source.indexOf("async getBootstrap(")
+		)
+		const bootstrap = source.slice(
+			source.indexOf("async getBootstrap("),
+			source.indexOf("async switchWorkspace(")
+		)
+		for (const method of [profile, bootstrap]) {
+			expect(method).toMatch(/const notarization = evaluateNotarizationEligibility\(\{/)
+			expect(method).toMatch(/\n\t+notarization,\n/)
+			expect(method).not.toMatch(/evaluateNotarizationEligibility\(\{[^}]*accountRoleBadge/)
+		}
+	})
+})
