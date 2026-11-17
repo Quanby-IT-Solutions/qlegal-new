@@ -997,6 +997,96 @@ describe("qsign signing placement", () => {
 		})
 	})
 
+	it("stamps the capture on every sign-all field_signed row, beside batchId (QUA-707)", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField({ id: "sig-1" }), signedField({ id: "sig-2" })]
+		const result = await service().signAllSigningFields(
+			"principal-1",
+			"session-1",
+			{
+				scope: quicksignScope,
+				assentVersionId: "policy-v3",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			},
+			undefined,
+			signingRequest({
+				"x-forwarded-for": "203.0.113.99, 203.0.113.7",
+				"cf-ipcountry": "PH",
+				"cf-ipcity": "Legazpi",
+			})
+		)
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Array<{ event: string; metadata: Record<string, unknown> }>
+		const captured = { clientIp: "203.0.113.7", location: "Legazpi, PH" as const }
+		expect(audits.filter(row => row.event === "field_signed").map(row => row.metadata)).toEqual([
+			{
+				fieldId: "sig-1",
+				role: "principal",
+				type: "signature",
+				batchId: result.batchId,
+				...captured,
+				locationSource: "edge_headers",
+			},
+			{
+				fieldId: "sig-2",
+				role: "principal",
+				type: "signature",
+				batchId: result.batchId,
+				...captured,
+				locationSource: "edge_headers",
+			},
+		])
+	})
+
+	it("stamps the capture on every auto-filled field_signed row, beside autoFilledFrom (QUA-707)", async () => {
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+				scheduledAt: null,
+			},
+		]
+		state.user = { email: "ada@example.com" }
+		state.audits = [
+			{ ...recordedAssent("principal-1"), quicksignProjectId: null, appointmentId: "appt-1" },
+		]
+		state.fields = [
+			signedField({ id: "sig-1", quicksignSignerId: null, signerUserId: "principal-1" }),
+			signedField({ id: "sig-2", quicksignSignerId: null, signerUserId: "principal-1" }),
+		]
+		state.locationAudits = [
+			{ payload: { allowed: true, details: { formattedAddress: "Rizal St, Legazpi City" } } },
+		]
+		await service().autoFillSigningFields(
+			"principal-1",
+			{
+				scope: { kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+				fieldId: "sig-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			},
+			undefined,
+			signingRequest({ "x-forwarded-for": "203.0.113.7" })
+		)
+		const audits = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Array<{ event: string; metadata: Record<string, unknown> }>
+		// The session check wins over edge headers on every row the auto-fill wrote.
+		for (const row of audits) {
+			expect(row.metadata).toMatchObject({
+				clientIp: "203.0.113.7",
+				location: "Rizal St, Legazpi City",
+				locationSource: "session_location_verify",
+			})
+		}
+		expect(audits).toHaveLength(2)
+		expect(audits[1]?.metadata).toMatchObject({ autoFilledFrom: "sig-1" })
+	})
+
 	it("auto-fills a principal's other unsigned signature fields from their first signature only", async () => {
 		ownerProject()
 		state.user = { email: "ada@example.com" }
