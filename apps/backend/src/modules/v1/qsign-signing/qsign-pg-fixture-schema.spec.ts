@@ -158,7 +158,8 @@ function accessNullabilityColumns(schemaBlock: string) {
 }
 
 describe("qsign Postgres fixture schema drift", () => {
-	const schema = readFileSync(SCHEMA_PATH, "utf8")
+	// Normalize CRLF so Windows checkouts still match LF needles in the helpers.
+	const schema = readFileSync(SCHEMA_PATH, "utf8").replace(/\r\n/g, "\n")
 	const appointments = appointmentsBlock(schema)
 	const access = documentAccessBlock(schema)
 	const sessionMigration = migrationSql(APPOINTMENTS_SESSION_MODE_MIGRATION)
@@ -265,10 +266,12 @@ describe("qsign Postgres fixture schema drift", () => {
 	})
 
 	it("fails when enp_profiles.first_name loses NOT NULL in the seal fixture", () => {
-		const fixture = readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8").replace(
-			"prefix text,\n\tfirst_name text NOT NULL,\n\tlast_name text NOT NULL,",
-			"prefix text,\n\tfirst_name text,\n\tlast_name text NOT NULL,"
-		)
+		const fixture = readFileSync(join(SPEC_DIR, SEAL_SPEC), "utf8")
+			.replace(/\r\n/g, "\n")
+			.replace(
+				"prefix text,\n\tfirst_name text NOT NULL,\n\tlast_name text NOT NULL,",
+				"prefix text,\n\tfirst_name text,\n\tlast_name text NOT NULL,"
+			)
 		expect(() => assertWidenedFixture(schema, fixture)).toThrow(/first_name nullability drifted/)
 	})
 
