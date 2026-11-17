@@ -33,7 +33,7 @@ The standalone worker also retrieves the Certificate of Completion PDF from
 the completed project's existing DocOnChain certificate API, using the ENP
 account and the configured organization fallback. It posts the certificate to
 `POST /api/v1/integrations/notario/document-returns/certificate`, signed with the
-same HMAC and dedicated receive credential. The certificate references the
+same HMAC and existing DMS_API_KEY credential. The certificate references the
 committed signed-PDF delivery ID. It is stored as a separate file on the same
 DMS record, visible through the existing record files/download interface.
 Neither PDF is merged, re-saved or substituted for the other. The final
@@ -66,6 +66,15 @@ project linked to the submitted review file and its stored notarized artifact.
 The PDF is copied byte-for-byte to a private immutable return snapshot; parsing
 validates the PDF without saving, decrypting, stamping, or recompressing it.
 
+## Shared DMS credential (November 17, 2026)
+
+Both signed-PDF and certificate returns now use the existing `DMS_API_KEY`.
+The receiver requires `records:edit` and accepts the existing records CRUD key.
+A separate `DMS_NOTARIO_RETURN_API_KEY` is no longer used. HMAC signing remains
+required. Record/submission identity, linked-account checks and duplicate
+protection are unchanged. The record ID, not the key name, selects the destination.
+The November 16 receive-only key setup below is historical and superseded.
+
 ## Frozen wire contract
 
 `POST /api/v1/integrations/notario/document-returns` on the configured DMS host.
@@ -90,7 +99,7 @@ The timestamp is the completed project's `completedAt`, not the polling time.
 Headers:
 
 ```text
-Authorization: Bearer <dedicated DMS credential>
+Authorization: Bearer <DMS_API_KEY>
 X-Notario-Timestamp: <epoch seconds>
 X-Notario-Signature: sha256=<lowercase HMAC-SHA256 hex>
 X-Notario-Key-Id: v1
@@ -101,7 +110,7 @@ separate return secret. DMS verifies the signature in constant time, permits
 at most 300 seconds skew, and verifies the received file's size and SHA-256.
 Do not parse/reserialize metadata before checking the signature. A retry keeps
 its delivery ID and metadata but signs a fresh timestamp. The receiver credential
-must have only `integrations:notario:receive`. NPH emits the optional configurable
+must include `records:edit`; additional records permissions are allowed. NPH emits the optional configurable
 `X-Notario-Key-Id` header, but the current DMS receiver ignores it. DMS supports
 rotation by checking `NPH_RETURN_SIGNING_SECRET` and the optional
 `NPH_RETURN_PREVIOUS_SIGNING_SECRET`; there is no receiver key-ID configuration
@@ -178,9 +187,9 @@ preparation resumes preparation; failed delivery reuses its ready snapshot.
 1. Review/apply `packages/db/src/migrations/20261114090000_partner_document_returns.sql`
    through the environment's schema rollout. It only adds the two Phase 3 tables.
 2. Configure NPH `DMS_NOTARIO_RETURN_URL`, `DMS_NOTARIO_RETURN_SECRET`,
-   `DMS_NOTARIO_RETURN_API_KEY`, and optional `DMS_NOTARIO_RETURN_KEY_ID` (default `v1`).
+   `DMS_API_KEY`, and optional `DMS_NOTARIO_RETURN_KEY_ID` (default `v1`).
    The secret equals DMS `NPH_RETURN_SIGNING_SECRET`. Credentials remain server-only.
-3. Configure the DMS receiver and dedicated receive scope. Missing sender
+3. Configure the DMS receiver to accept the existing records API key. Missing sender
    configuration leaves prepared deliveries queued and sends no HTTP request.
 4. Restart the backend, then perform an authorized completed-document walkthrough.
    Confirm the exact SHA-256, one new uploaded PDF version, preserved original,

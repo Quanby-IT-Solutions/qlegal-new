@@ -13,11 +13,7 @@ let runtime
 function initialize({ local = false } = {}) {
 	if (runtime) return runtime
 	fromBackend("dotenv").config({ path: path.join(backend, ".env"), quiet: true })
-	for (const name of [
-		"DMS_NOTARIO_RETURN_URL",
-		"DMS_NOTARIO_RETURN_SECRET",
-		"DMS_NOTARIO_RETURN_API_KEY",
-	])
+	for (const name of ["DMS_NOTARIO_RETURN_URL", "DMS_NOTARIO_RETURN_SECRET", "DMS_API_KEY"])
 		if (!process.env[name]) throw new Error(`Missing ${name}`)
 	const url = new URL(process.env.DMS_NOTARIO_RETURN_URL)
 	if (local) {
@@ -59,7 +55,7 @@ function initialize({ local = false } = {}) {
 	const certificates = createCertificateSender({
 		pool: dbPool,
 		endpoint: url.href,
-		key: process.env.DMS_NOTARIO_RETURN_API_KEY,
+		key: process.env.DMS_API_KEY,
 		secret: process.env.DMS_NOTARIO_RETURN_SECRET,
 		stateDirectory: path.resolve(__dirname, "../.cache/dms-certificates"),
 		metadataSchema: NotarioCertificateMetadataSchema,

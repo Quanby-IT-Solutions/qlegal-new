@@ -81,7 +81,7 @@ async function boundedBytes(stream: Readable): Promise<Buffer> {
 function returnConfiguration() {
 	const target = env.DMS_NOTARIO_RETURN_URL
 	const secret = env.DMS_NOTARIO_RETURN_SECRET
-	const key = env.DMS_NOTARIO_RETURN_API_KEY
+	const key = env.DMS_API_KEY
 	if (!target || !secret || !key) return null
 	const url = new URL(target)
 	if (
