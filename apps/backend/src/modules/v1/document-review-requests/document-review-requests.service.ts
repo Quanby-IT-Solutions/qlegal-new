@@ -137,6 +137,10 @@ import {
 	updateReviewRequestDocumentEdst,
 } from "../appointments/lib/appointment-edst-documents"
 import { assertEnpCanNotarize } from "../appointments/lib/assert-enp-can-notarize"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isNotarialAppointment,
+} from "../auth-profile/lib/assert-notarization-not-frozen"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertNotarizationSlotsOpen } from "../appointments/lib/consultation-slot-holds"
@@ -4054,6 +4058,13 @@ export class DocumentReviewRequestsService {
 				message:
 					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
+		}
+		if (isNotarialAppointment(row)) {
+			// T-007: accepting a notarization quote is checked live against the assigned ENP, before
+			// any side effect: the freeze first (its message never says why), then the ENP rule.
+			const assignedEnpUserId = requireAssignedEnpUserId(row)
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+			await assertEnpCanNotarize(assignedEnpUserId)
 		}
 		if (stampHybridConfirmed) {
 			await this.stampHybridSetupConfirmed(row.id)

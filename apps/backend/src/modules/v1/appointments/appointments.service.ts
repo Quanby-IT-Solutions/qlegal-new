@@ -175,7 +175,10 @@ import {
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
-import { assertAppointmentNotarizationNotFrozen } from "../auth-profile/lib/assert-notarization-not-frozen"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isNotarialAppointment,
+} from "../auth-profile/lib/assert-notarization-not-frozen"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { ClientBillingService } from "../client-billing/client-billing.service"
@@ -5688,6 +5691,9 @@ export class AppointmentsService {
 					message: "Only ENP-cancelled appointments can be reassigned",
 				})
 			}
+			// T-007: the replacement ENP is re-checked live, so notarization never moves to an ENP
+			// who can't notarize right now (e.g. revoked since the proposal was made).
+			if (isNotarialAppointment(source)) await assertEnpCanNotarize(proposal.proposedEnpUserId)
 
 			const now = new Date()
 
@@ -8290,6 +8296,8 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "client")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		if (policy.extensionPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -8310,6 +8318,8 @@ export class AppointmentsService {
 		appointmentId: string
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "enp")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		const [intent] = await db
 			.select()
@@ -8355,6 +8365,8 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "client")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		if (policy.extensionPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -8387,6 +8399,8 @@ export class AppointmentsService {
 		input: SubmitExternalQuotePayment
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, input.id, "client")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
 		if (!open || !isRenMeetingExtensionPayment(open.metadata)) {
@@ -8422,6 +8436,8 @@ export class AppointmentsService {
 		appointmentId: string
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "enp")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const intent = assertCanConfirmExternalPayment(
 			await this.quoteExternalPayment.latestOpenIntent(row.id)
 		)

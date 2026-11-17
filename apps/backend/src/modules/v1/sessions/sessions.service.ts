@@ -43,6 +43,7 @@ import {
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import {
+	assertAppointmentNotarizationNotFrozen,
 	isAppointmentNotarizationFrozen,
 	NOTARIZATION_UNAVAILABLE_MESSAGE,
 } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
@@ -755,7 +756,9 @@ export class SessionsService {
 		ctx: QlegalSessionContext | null,
 		sessionRoomId: string
 	): Promise<StartServerRecordingResult> {
-		await this.assertSessionChatAccess(ctx, sessionRoomId)
+		const apt = await this.assertSessionChatAccess(ctx, sessionRoomId)
+		// T-007: recording a notarial session is notarial work; consultations stay exempt.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		// A caller (guests included) may hit this repeatedly and each call can poll LiveKit for
 		// up to ~8s. The client's own finalizing retry is 5 tries 3s apart, so this limit is far
 		// above normal use and only stops abuse. It is keyed on the caller's own identity (the
@@ -2615,7 +2618,11 @@ export class SessionsService {
 		if (!ok) throw new ORPCError("FORBIDDEN", { message: "You cannot access this session" })
 	}
 
-	private async assertSessionChatAccess(ctx: QlegalSessionContext | null, sessionRoomId: string) {
+	/** Returns the room's appointment once the caller is allowed in. */
+	private async assertSessionChatAccess(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<typeof appointments.$inferSelect> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
@@ -2633,7 +2640,7 @@ export class SessionsService {
 		}
 
 		const isParty = ctx.userId === row.apt.clientUserId || ctx.userId === row.apt.enpUserId
-		if (isParty) return
+		if (isParty) return row.apt
 
 		const [guest] = await db
 			.select({ one: sessionRoomGuests.userId })
@@ -2647,6 +2654,7 @@ export class SessionsService {
 			.limit(1)
 
 		if (!guest) throw new ORPCError("FORBIDDEN", { message: "You cannot access this session chat" })
+		return row.apt
 	}
 
 	private async loadDisplayName(userId: string): Promise<string> {
