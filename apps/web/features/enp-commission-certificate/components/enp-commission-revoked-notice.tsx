@@ -73,6 +73,7 @@ export function EnpCommissionRevokedNotice({
 							className="text-foreground underline underline-offset-3"
 						>
 							contact support
+							<span className="sr-only"> (opens in a new tab)</span>
 						</a>{" "}
 						about them.
 					</p>
@@ -143,6 +144,7 @@ export function NotarizationUnavailableLine() {
 				className="underline underline-offset-3"
 			>
 				contact support
+				<span className="sr-only"> (opens in a new tab)</span>
 			</a>
 			.
 		</p>

@@ -43,10 +43,9 @@ describe("EnpCommissionRevokedNotice", () => {
 		expect(
 			within(region).getByRole("button", { name: /Submit replacement certificate/ })
 		).toHaveAttribute("href", "/profile?focus=commission-certificate")
-		expect(within(region).getByRole("link", { name: "contact support" })).toHaveAttribute(
-			"href",
-			"https://support.notario.ph/"
-		)
+		expect(
+			within(region).getByRole("link", { name: /^contact support\s*\(opens in a new tab\)$/ })
+		).toHaveAttribute("href", "https://support.notario.ph/")
 		// A link styled as a button (Base UI `nativeButton={false}`).
 		// Never names who revoked it, and there is no dismiss control.
 		expect(within(region).queryByRole("button", { name: /dismiss|close/i })).toBeNull()
@@ -112,7 +111,10 @@ describe("isEnpNotarizationRowFrozen", () => {
 	it("renders the plan's copy", () => {
 		render(<NotarizationUnavailableLine />)
 		expect(screen.getByText(/Notarization unavailable;/)).toHaveTextContent(
-			"Notarization unavailable; contact support."
+			"Notarization unavailable; contact support (opens in a new tab)."
 		)
+		expect(
+			screen.getByRole("link", { name: /^contact support\s*\(opens in a new tab\)$/ })
+		).toHaveAttribute("target", "_blank")
 	})
 })

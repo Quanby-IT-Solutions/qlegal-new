@@ -249,6 +249,7 @@ export function RevokeCertificateDialog({
 						)}
 						<p
 							id={counterId}
+							aria-live="polite"
 							className={cn(
 								"shrink-0 tabular-nums",
 								tooLong ? "font-semibold text-red-700 dark:text-red-300" : "text-muted-foreground"
