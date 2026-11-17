@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { isOperationsAdminPathAllowed } from "@repo/contracts"
 
+import { OPERATIONS_ADMIN_HOME } from "@/features/admin/lib/operations-admin-path"
 import { env } from "@/env"
 
 function nestApiBase(): string {
@@ -190,9 +191,6 @@ function hasLikelyAuthCookie(req: NextRequest): boolean {
 	}
 	return false
 }
-
-/** The QChat inbox, where the Operations Admin lands (design §4). */
-const OPERATIONS_ADMIN_HOME = "/admin/messages"
 
 function isAdminPath(pathname: string): boolean {
 	return isExactPathOrSubpath(pathname, "/admin")

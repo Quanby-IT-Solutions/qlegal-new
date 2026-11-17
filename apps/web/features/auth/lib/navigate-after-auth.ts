@@ -7,7 +7,7 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
-import { isAdminRole } from "./admin-role"
+import { homeHrefForRole, isAdminRole } from "./admin-role"
 import {
 	consumePostLoginRedirect,
 	isProfileChatReturn,
@@ -141,7 +141,8 @@ export async function navigateAfterAuth(
 	let nextPath: Route = "/dashboard"
 	if (me) {
 		if (isAdminRole(me.role)) {
-			nextPath = "/admin"
+			// "/admin", or the Operations Admin's landing page (T-008).
+			nextPath = homeHrefForRole(me.role)
 		} else if (me.role === "secretary") {
 			nextPath = "/secretary"
 		} else if (me.role === "warehouse") {
