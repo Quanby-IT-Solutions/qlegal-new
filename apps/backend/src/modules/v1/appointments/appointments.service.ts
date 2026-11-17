@@ -6541,6 +6541,8 @@ export class AppointmentsService {
 	 * Remote consultations are included: their booked end time is saved on the room.
 	 * Notarization meetings are listed only when ENB signing is already completed — unfinished
 	 * notarizations stay open past the clock so the ENP can extend or finish signing.
+	 * Meetings paused because the ENP left mid-session are skipped until they rejoin (the
+	 * countdown is frozen and `meeting_ends_at` is extended on resume).
 	 * In-person sessions have no end time and are never listed.
 	 */
 	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
@@ -6558,6 +6560,7 @@ export class AppointmentsService {
 				and(
 					eq(appointments.status, "in_session"),
 					isNull(sessionRooms.endedAt),
+					isNull(sessionRooms.meetingPausedAt),
 					isNull(sessionRooms.extensionRequestedAt),
 					lte(sessionRooms.meetingEndsAt, endBefore)
 				)
