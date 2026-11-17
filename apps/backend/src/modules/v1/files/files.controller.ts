@@ -581,8 +581,11 @@ export class FilesController {
 		const q = req.qlegalSessionContext!
 		if (variant === "signed") {
 			const payload = await this.filesService.getSignedDownloadUrl(id, q, 3600)
-			res.status(200).json(payload)
-			return
+			// T-009 M2: null = stream it (no signed URL or storage key for this caller).
+			if (payload) {
+				res.status(200).json(payload)
+				return
+			}
 		}
 		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(id, q)
 		res.setHeader("Content-Type", contentType)
