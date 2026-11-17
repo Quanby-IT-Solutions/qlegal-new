@@ -128,11 +128,14 @@ export class FilesController {
 		if (typeof rawNotaryId !== "string" || rawNotaryId.trim().length === 0) {
 			throw new BadRequestException("Form field `notary_id` is required")
 		}
+		const rawPurpose = body["purpose"] ?? req.query["purpose"]
 		return this.filesService.uploadAppointmentAttachmentForNotary({
 			notaryUserId: rawNotaryId.trim(),
 			userId: q.userId,
 			file,
 			clientActiveContext: q.activeContext,
+			appointmentPurpose:
+				rawPurpose === "notarization" || rawPurpose === "consultation" ? rawPurpose : undefined,
 		})
 	}
 

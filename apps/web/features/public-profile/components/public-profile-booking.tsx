@@ -17,6 +17,7 @@ import {
 	ConsultationScheduleGrid,
 } from "@/features/consultation/components/consultation-schedule-grid"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
+import { NOTARIZATION_WITHDRAWN_MESSAGE } from "@/features/consultation/lib/notarization-availability"
 
 import {
 	offeredPurposes,
@@ -29,8 +30,7 @@ import { usePublicProfileIntent } from "./public-profile-intent-provider"
 export const SLOT_TAKEN_MESSAGE = "That time was just taken. Please pick another."
 export const SLOT_CHECK_FAILED_MESSAGE = "We couldn't check that time. Please pick a time again."
 export const FIRM_CLIENT_MESSAGE = "This professional can't be booked from your account."
-export const NOTARIZATION_WITHDRAWN_MESSAGE =
-	"Notarization isn't available with this professional right now. Showing consultation times."
+export { NOTARIZATION_WITHDRAWN_MESSAGE }
 
 /** The server refuses a signed-in client whose firm context does not pair with this professional. */
 function isFirmPairingRefusal(error: unknown): boolean {
@@ -64,7 +64,11 @@ export function PublicProfileBooking({
 	isLoggedIn: boolean
 	isOwner: boolean
 }) {
-	const purposes = offeredPurposes(profile.offers)
+	// Set when the dialog's re-check finds notarization gone before the page itself refreshes.
+	const [notarizationGone, setNotarizationGone] = React.useState(false)
+	const purposes = offeredPurposes(
+		notarizationGone ? { ...profile.offers, notarization: false } : profile.offers
+	)
 	const [purpose, setPurpose] = React.useState<BookingPurpose>(initialPurpose)
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
 	const { intent, consumeIntent } = usePublicProfileIntent()
@@ -233,6 +237,7 @@ export function PublicProfileBooking({
 					onOpenChange={open => {
 						if (!open) setSelection(null)
 					}}
+					onNotarizationWithdrawn={() => setNotarizationGone(true)}
 				/>
 			)}
 		</Card>

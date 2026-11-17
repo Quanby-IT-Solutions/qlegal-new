@@ -52,6 +52,7 @@ import { RenRecordingPreferenceCheckbox } from "@/features/appointments/componen
 import { renRecordingAvailable } from "@/features/appointments/lib/ren-recording-availability"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
+import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
@@ -198,7 +199,10 @@ function groupAutofillOverwrites(overwrites: readonly AutofillOverwriteRow[]) {
 }
 
 function mutationErrorMessage(error: unknown): string {
-	return getOrpcMutationErrorMessage(error, "Could not submit your upload. Try again.")
+	// T-007 §9: a revoked or unapproved ENP reads the same here as on the booking card.
+	return notarizationRefusalMessage(
+		getOrpcMutationErrorMessage(error, "Could not submit your upload. Try again.")
+	)
 }
 
 interface PrincipalUploadDocumentFormProps {
@@ -1313,6 +1317,7 @@ export function PrincipalUploadDocumentForm({
 								) : (
 									<DocumentsUploadStep
 										notaryId={targetEnpId}
+										notaryUploadPurpose={isConsultation ? "consultation" : "notarization"}
 										uploaded={uploadedDocs}
 										onChange={setUploadedDocs}
 										onUploadingChange={setDocsUploading}
