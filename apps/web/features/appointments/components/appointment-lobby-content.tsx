@@ -1123,6 +1123,24 @@ export function AppointmentLobbyContent({
 							</p>
 							<p className="mt-1 text-sm font-medium">{enpLabel}</p>
 						</div>
+						{(meetingApt?.sessionSignerSlots ?? [])
+							.filter(slot => slot.role === "witness")
+							.map((slot, index, witnesses) => (
+								<div
+									key={`witness-slot-${index}-${slot.scheduledAt}`}
+									className="bg-muted/40 rounded-lg px-3 py-2.5"
+								>
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+										{witnesses.length > 1 ? `Witness ${index + 1}` : "Witness"}
+									</p>
+									<p className="mt-1 text-sm font-medium">Expected in session</p>
+									{slot.scheduledAt ? (
+										<p className="text-muted-foreground mt-0.5 text-xs">
+											{new Date(slot.scheduledAt).toLocaleString()}
+										</p>
+									) : null}
+								</div>
+							))}
 					</CardContent>
 				</Card>
 
