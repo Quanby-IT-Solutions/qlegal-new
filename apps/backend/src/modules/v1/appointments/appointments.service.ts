@@ -77,6 +77,8 @@ import {
 	type ListAppointmentsInput,
 	type ListEnpOpenSlotsInput,
 	type ListEnpOpenSlotsResult,
+	type ListEnpBusyHoldsInput,
+	type ListEnpBusyHoldsResult,
 	type ListMyEnpBusyHoldsInput,
 	type ListMyEnpBusyHoldsResult,
 	type ListPendingPrincipalIenQuicksignResponse,
@@ -1082,29 +1084,98 @@ export class AppointmentsService {
 		}
 
 		const enpId = ctx.userId
-		const fromIso = new Date(window.fromMs).toISOString()
-		const toIso = new Date(window.toMs).toISOString()
-
-		const [[enpRow], calendarBusy, booked] = await Promise.all([
-			db
-				.select({ userId: enpProfiles.userId })
-				.from(enpProfiles)
-				.where(eq(enpProfiles.userId, enpId))
-				.limit(1),
-			this.googleCalendar
-				.getBusyPeriodsForUser(enpId, fromIso, toIso)
-				.catch(() => ({ timeZone: null as string | null, busy: [] as BusyPeriod[] })),
-			loadBookedHoldsForOpenSlots(enpId, window.fromMs, window.toMs, input.excludeReviewId),
-		])
+		const [enpRow] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpId))
+			.limit(1)
 
 		if (!enpRow) {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can view their busy holds" })
 		}
 
+		return this.buildBusyHoldsForDay({
+			enpId,
+			date: input.date,
+			window,
+			sessionMode: input.sessionMode,
+			excludeReviewId: input.excludeReviewId,
+		})
+	}
+
+	/**
+	 * Client QR/invite booking: opaque busy holds for the invited ENP on one Manila day.
+	 * Requires a valid client-join or personal-client-join invite token for that ENP.
+	 */
+	async listEnpBusyHolds(
+		ctx: QlegalSessionContext | null,
+		input: ListEnpBusyHoldsInput
+	): Promise<ListEnpBusyHoldsResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		const enpId = input.enpId.trim()
+		const inviteToken = input.inviteToken.trim()
+		if (!enpId || !inviteToken) {
+			throw new ORPCError("BAD_REQUEST", { message: "enpId and inviteToken are required" })
+		}
+
+		const window = manilaDateKeyWindowMs(input.date)
+		if (!window) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid date" })
+		}
+
+		const [matchingInvite] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(
+				and(
+					eq(enpProfiles.userId, enpId),
+					or(
+						eq(enpProfiles.clientJoinToken, inviteToken),
+						eq(enpProfiles.personalClientJoinToken, inviteToken)
+					)
+				)
+			)
+			.limit(1)
+		if (!matchingInvite) {
+			throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
+		}
+
+		return this.buildBusyHoldsForDay({
+			enpId,
+			date: input.date,
+			window,
+			sessionMode: input.sessionMode,
+		})
+	}
+
+	private async buildBusyHoldsForDay(input: {
+		enpId: string
+		date: string
+		window: { fromMs: number; toMs: number }
+		sessionMode?: ListMyEnpBusyHoldsInput["sessionMode"]
+		excludeReviewId?: string
+	}): Promise<ListMyEnpBusyHoldsResult> {
+		const fromIso = new Date(input.window.fromMs).toISOString()
+		const toIso = new Date(input.window.toMs).toISOString()
+		const [calendarBusy, booked] = await Promise.all([
+			this.googleCalendar
+				.getBusyPeriodsForUser(input.enpId, fromIso, toIso)
+				.catch(() => ({ timeZone: null as string | null, busy: [] as BusyPeriod[] })),
+			loadBookedHoldsForOpenSlots(
+				input.enpId,
+				input.window.fromMs,
+				input.window.toMs,
+				input.excludeReviewId
+			),
+		])
+
 		const timeZone = defaultBusyHoldsTimeZone(calendarBusy.timeZone)
 		const holds = buildEnpBusyHoldIntervals({
-			fromMs: window.fromMs,
-			toMs: window.toMs,
+			fromMs: input.window.fromMs,
+			toMs: input.window.toMs,
 			bookedHolds: booked.holds,
 			googleBusy: calendarBusy.busy,
 			sessionMode: input.sessionMode,
