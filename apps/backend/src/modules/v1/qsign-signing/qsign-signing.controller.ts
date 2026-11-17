@@ -6,6 +6,9 @@ import type { Request } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
+import { publicAppUrl } from "@/config/env.config"
+
+import { signerInviteUrl } from "./lib/signer-invite-url"
 
 import { QsignSavedSignatureService } from "./qsign-saved-signature.service"
 import { QsignSigningService } from "./qsign-signing.service"
@@ -40,6 +43,47 @@ export class QsignSigningController {
 		private readonly qsignSigningService: QsignSigningService,
 		private readonly savedSignatureService: QsignSavedSignatureService
 	) {}
+
+	/**
+	 * Correct one unsigned signer's email (QUA-713).
+	 *
+	 * Authorization is the domain's, not a second copy of it: the service checks
+	 * owning ENP or assigned secretary under the same row locks that do the
+	 * revocation, so this cannot drift from the transaction's own rule. An
+	 * unauthenticated call never reaches it — `resolveUserId` raises 401 first.
+	 *
+	 * The reply carries the fresh invite link, which holds the new secret. It
+	 * goes to the actor who made the correction and is never logged; delivery to
+	 * the signer is FEAT-007's job.
+	 */
+	@Implement(v1.qsignSigning.reassignSignerEmail)
+	reassignSignerEmail(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.qsignSigning.reassignSignerEmail).handler(async ({ input, context }) => {
+			const result = await this.qsignSigningService.reassignSignerEmail(
+				{
+					quicksignProjectId: input.quicksignProjectId,
+					recipientId: input.recipientId,
+					newEmail: input.newEmail,
+					reason: input.reason ?? null,
+				},
+				resolveUserId(context, session, req)
+			)
+			return {
+				recipientId: result.recipientId,
+				oldEmail: result.oldEmail,
+				newEmail: result.newEmail,
+				accessGeneration: result.accessGeneration,
+				inviteUrl: signerInviteUrl({
+					appBaseUrl: publicAppUrl(),
+					appointmentId: result.appointmentId,
+					quicksignProjectId: input.quicksignProjectId,
+					documentFileObjectId: result.documentFileObjectId,
+					recipientId: result.recipientId,
+					inviteToken: result.inviteToken,
+				}),
+			}
+		})
+	}
 
 	@Implement(v1.qsignSigning.getSavedSignatures)
 	getSavedSignatures(@Session() session: UserSession, @Req() req: Request) {

@@ -375,7 +375,12 @@ export const ReassignSignerEmailResultSchema = z.object({
 	oldEmail: z.string(),
 	newEmail: z.string(),
 	accessGeneration: z.number().int().positive(),
-	inviteIssued: z.boolean(),
+	/**
+	 * The corrected signer's fresh invite link, returned once to the ENP (or their
+	 * assigned secretary) who made the correction. It carries the new invite
+	 * secret, so it is never logged and never sent to anyone else on the roster.
+	 */
+	inviteUrl: z.string(),
 })
 
 export type SigningScope = z.infer<typeof SigningScopeSchema>

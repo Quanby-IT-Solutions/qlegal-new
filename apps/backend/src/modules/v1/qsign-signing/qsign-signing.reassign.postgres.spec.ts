@@ -15,6 +15,7 @@ import { Client } from "pg"
 import type { SigningScope } from "@repo/contracts"
 
 import type * as inviteToken from "./lib/signer-invite-token"
+import { signerInviteUrl } from "./lib/signer-invite-url"
 import {
 	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 	QUICKSIGN_SIGNERS_INVITE_COLUMNS,
@@ -43,6 +44,8 @@ type SigningApi = {
 		newEmail: string
 		accessGeneration: number
 		inviteToken: string
+		appointmentId: string | null
+		documentFileObjectId: string
 	}>
 	listSigningFields(userId: string, scope: SigningScope): Promise<unknown>
 	signSigningField(
@@ -284,6 +287,7 @@ suite("QSIGN signer email correction on Postgres", () => {
 				('wrong-user', $1, 'Someone Else'),
 				('right-user', $2, 'Ada Lovelace'),
 				('secretary-1', 'secretary@example.com', 'Assigned Secretary'),
+				('other-secretary', 'other.secretary@example.com', 'Unassigned Secretary'),
 				('stranger', 'stranger@example.com', 'Stranger')`,
 			[WRONG_EMAIL, RIGHT_EMAIL]
 		)
@@ -622,6 +626,134 @@ suite("QSIGN signer email correction on Postgres", () => {
 			"enp-1"
 		)
 		expect(calls).toEqual([])
+	})
+
+	it("refuses every actor who is not the owning ENP or an assigned secretary (QUA-713)", async () => {
+		// The mistaken signer, the corrected signer, an unrelated account and a
+		// secretary who does not cover this ENP all get the same 403.
+		for (const actor of ["wrong-user", "right-user", "stranger", "other-secretary"]) {
+			const failure = await failureOf(() =>
+				service().reassignSignerEmail(
+					{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: RIGHT_EMAIL },
+					actor
+				)
+			)
+			expect(failure).toMatchObject({ code: "FORBIDDEN", data: { code: "NOT_AUTHORIZED" } })
+		}
+		const slot = await client.query(
+			`SELECT email, user_id, access_generation FROM quicksign_signers WHERE id = 'slot-wrong'`
+		)
+		expect(slot.rows[0]).toMatchObject({
+			email: WRONG_EMAIL,
+			user_id: "wrong-user",
+			access_generation: 1,
+		})
+	})
+
+	it("maps each eligibility failure to a stable code the API can return (QUA-713)", async () => {
+		const expectations: Array<{ code: string; status: string; run: () => Promise<unknown> }> = [
+			{
+				code: "EMAIL_INVALID",
+				status: "BAD_REQUEST",
+				run: () =>
+					service().reassignSignerEmail(
+						{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: "nope" },
+						"enp-1"
+					),
+			},
+			{
+				code: "EMAIL_UNCHANGED",
+				status: "BAD_REQUEST",
+				run: () =>
+					service().reassignSignerEmail(
+						{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: WRONG_EMAIL },
+						"enp-1"
+					),
+			},
+			{
+				code: "EMAIL_IN_USE",
+				status: "BAD_REQUEST",
+				run: () =>
+					service().reassignSignerEmail(
+						{
+							quicksignProjectId: "project-free",
+							recipientId: "slot-wrong",
+							newEmail: "witness@example.com",
+						},
+						"enp-1"
+					),
+			},
+			{
+				code: "RECIPIENT_NOT_FOUND",
+				status: "CONFLICT",
+				run: () =>
+					service().reassignSignerEmail(
+						{ quicksignProjectId: "project-free", recipientId: "slot-gone", newEmail: RIGHT_EMAIL },
+						"enp-1"
+					),
+			},
+			{
+				code: "ROLE_NOT_REASSIGNABLE",
+				status: "CONFLICT",
+				run: () =>
+					service().reassignSignerEmail(
+						{ quicksignProjectId: "project-free", recipientId: "slot-notary", newEmail: RIGHT_EMAIL },
+						"enp-1"
+					),
+			},
+		]
+		for (const expectation of expectations) {
+			const failure = await failureOf(expectation.run)
+			expect({ code: expectation.code, orpc: failure.code }).toEqual({
+				code: expectation.code,
+				orpc: expectation.status,
+			})
+			expect(failure.data?.code).toBe(expectation.code)
+			// Every refusal names the product the same way, and none of them say
+			// whether the old address belongs to a registered account.
+			expect(failure.message ?? "").not.toContain("wrong-user")
+			expect(failure.message ?? "").not.toContain("registered")
+		}
+	})
+
+	it("returns the slot and a usable invite link for the actor (QUA-713)", async () => {
+		const result = await service().reassignSignerEmail(
+			{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: RIGHT_EMAIL },
+			"enp-1"
+		)
+		// What the controller needs to build the link it hands back.
+		expect(result).toMatchObject({
+			recipientId: "slot-wrong",
+			newEmail: RIGHT_EMAIL,
+			appointmentId: null,
+			documentFileObjectId: "file-1",
+		})
+		const url = signerInviteUrl({
+			appBaseUrl: "https://app.example",
+			appointmentId: result.appointmentId,
+			quicksignProjectId: "project-free",
+			documentFileObjectId: result.documentFileObjectId,
+			recipientId: result.recipientId,
+			inviteToken: result.inviteToken,
+		})
+		const presented = new URL(url).searchParams.get("inviteToken")
+		expect(presented).toBe(result.inviteToken)
+		// The link really does carry the slot's current invite.
+		const slot = await client.query(
+			`SELECT email, access_generation, invite_token_hash FROM quicksign_signers WHERE id = 'slot-wrong'`
+		)
+		expect(
+			tokenLib!.signerInviteTokenMatches(
+				{
+					recipientId: "slot-wrong",
+					projectId: "project-free",
+					email: slot.rows[0].email as string,
+					accessGeneration: slot.rows[0].access_generation as number,
+				},
+				presented,
+				slot.rows[0].invite_token_hash
+			)
+		).toBe(true)
 	})
 
 	it("refuses an address another slot on the project already uses", async () => {

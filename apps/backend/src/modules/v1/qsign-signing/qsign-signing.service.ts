@@ -1484,7 +1484,10 @@ export class QsignSigningService {
 		oldEmail: string
 		newEmail: string
 		accessGeneration: number
+		/** Returned once, to the caller that made the correction. Never log this. */
 		inviteToken: string
+		appointmentId: string | null
+		documentFileObjectId: string
 	}> {
 		const scope: SigningScope = {
 			kind: "quicksign",
@@ -1689,6 +1692,7 @@ export class QsignSigningService {
 				inviteToken: invite.token,
 				revokedUserId: slot.userId,
 				appointmentId: project.appointmentId,
+				documentFileObjectId: project.documentFileObjectId,
 			}
 		})
 
@@ -1720,6 +1724,8 @@ export class QsignSigningService {
 			newEmail: committed.newEmail,
 			accessGeneration: committed.accessGeneration,
 			inviteToken: committed.inviteToken,
+			appointmentId: committed.appointmentId,
+			documentFileObjectId: committed.documentFileObjectId,
 		}
 	}
 

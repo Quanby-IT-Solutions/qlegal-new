@@ -10,6 +10,8 @@ import {
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,
+	ReassignSignerEmailResultSchema,
+	ReassignSignerEmailSchema,
 	RotateSigningFieldSchema,
 	SignAllSigningFieldsSchema,
 } from "./qsign-signing.schema.js"
@@ -182,5 +184,55 @@ describe("RotateSigningField", () => {
 
 	it("is its own procedure", () => {
 		expect(qsignSigningContract.rotateSigningField).toBeDefined()
+	})
+})
+
+describe("ReassignSignerEmail (QUA-713)", () => {
+	it("is a POST on the qsign-signing contract, not the legacy QuickSign finalize path", () => {
+		const route = qsignSigningContract.reassignSignerEmail["~orpc"].route
+		expect(route.method).toBe("POST")
+		expect(route.path).toBe("/qsign-signing/signers/reassign-email")
+	})
+
+	it("normalizes the new address the same way the domain stores it", () => {
+		const parsed = ReassignSignerEmailSchema.parse({
+			quicksignProjectId: "project-1",
+			recipientId: "slot-1",
+			newEmail: "  Principal@Example.COM ",
+			reason: "  mistyped  ",
+		})
+		expect(parsed.newEmail).toBe("principal@example.com")
+		expect(parsed.reason).toBe("mistyped")
+	})
+
+	it("requires the project, the recipient and an address, and keeps the reason optional", () => {
+		expect(
+			ReassignSignerEmailSchema.safeParse({
+				quicksignProjectId: "project-1",
+				recipientId: "slot-1",
+				newEmail: "principal@example.com",
+			}).success
+		).toBe(true)
+		for (const bad of [
+			{ recipientId: "slot-1", newEmail: "principal@example.com" },
+			{ quicksignProjectId: "project-1", newEmail: "principal@example.com" },
+			{ quicksignProjectId: "project-1", recipientId: "slot-1" },
+			{ quicksignProjectId: "", recipientId: "slot-1", newEmail: "principal@example.com" },
+			{ quicksignProjectId: "project-1", recipientId: "slot-1", newEmail: "no" },
+		]) {
+			expect(ReassignSignerEmailSchema.safeParse(bad).success).toBe(false)
+		}
+	})
+
+	it("returns the slot and one invite link, and never a bare token field", () => {
+		const parsed = ReassignSignerEmailResultSchema.parse({
+			recipientId: "slot-1",
+			oldEmail: "principal1@example.com",
+			newEmail: "principal@example.com",
+			accessGeneration: 2,
+			inviteUrl: "https://app.example/quicksign?recipientId=slot-1&inviteToken=x",
+		})
+		expect(parsed.recipientId).toBe("slot-1")
+		expect(Object.keys(ReassignSignerEmailResultSchema.shape)).not.toContain("inviteToken")
 	})
 })
