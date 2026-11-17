@@ -67,17 +67,15 @@ describe("sanitizePdfForSigning (QUA-629)", () => {
 		for (const name of WORKABLE) expect(onDisk.has(name), name).toBe(true)
 	})
 
-	it("reproduces the exact failure on the raw fixture", () => {
-		expect(() =>
-			resolvePlaceholder()({
-				pdfBuffer: Buffer.from(fixture("pages-xref-points-at-info-byterange-text")),
-				reason: "r",
-				contactInfo: "",
-				name: "n",
-				location: "",
-				signatureLength: 64,
-			})
-		).toThrow(/Expected xref at \d+ but found other content/)
+	it("refuses the raw fixture that sanitizing makes workable", () => {
+		// Deliberately not pinned to the thrown message. It is
+		// @signpdf/placeholder-plain's own, and this fixture reaches its xref
+		// reader on some installs ("Expected xref at N but found other content")
+		// and its object lookup on others ("Failed to locate object"), which has
+		// blocked pre-push twice. What the fixture exists to show is the
+		// contrast: unrepaired it cannot take a placeholder, and the WORKABLE
+		// case below proves the sanitized bytes can.
+		expect(placeholderCanExtend(fixture("pages-xref-points-at-info-byterange-text"))).toBe(false)
 	})
 
 	for (const name of WORKABLE) {
