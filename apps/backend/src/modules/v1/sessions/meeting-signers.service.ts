@@ -1191,14 +1191,47 @@ export class MeetingSignersService {
 		// The signer email correction (QUA-711) addresses the quicksign_signers slot,
 		// so the roster carries the slot id the ENP UI needs to call it (QUA-716).
 		const slotIdByUserId = new Map<string, string>()
+		// Slots nobody has joined from. A mistyped address usually belongs to no
+		// account at all, so it never produces a meeting_signature_requests row and
+		// would otherwise be invisible to the ENP — the one roster entry they most
+		// need to correct (QUA-716 follow-up).
+		const unlinkedSigners: Array<{
+			quicksignSignerId: string
+			email: string
+			displayName: string
+			role: "notary" | "principal" | "witness"
+			sequence: number
+		}> = []
 		if (qs?.id) {
 			const slots = await db
-				.select({ id: quicksignSigners.id, userId: quicksignSigners.userId })
+				.select({
+					id: quicksignSigners.id,
+					userId: quicksignSigners.userId,
+					email: quicksignSigners.email,
+					firstName: quicksignSigners.firstName,
+					lastName: quicksignSigners.lastName,
+					role: quicksignSigners.role,
+					sequenceOrder: quicksignSigners.sequenceOrder,
+					signedAt: quicksignSigners.signedAt,
+				})
 				.from(quicksignSigners)
 				.where(eq(quicksignSigners.projectId, qs.id))
+			const rosterUserIds = new Set(rows.map(r => r.signerUserId))
 			for (const slot of slots) {
-				if (slot.userId) slotIdByUserId.set(slot.userId, slot.id)
+				if (slot.userId) {
+					slotIdByUserId.set(slot.userId, slot.id)
+					if (rosterUserIds.has(slot.userId)) continue
+				}
+				if (slot.role === "notary" || slot.signedAt) continue
+				unlinkedSigners.push({
+					quicksignSignerId: slot.id,
+					email: slot.email,
+					displayName: `${slot.firstName} ${slot.lastName}`.trim() || slot.email,
+					role: slot.role === "witness" ? "witness" : "principal",
+					sequence: slot.sequenceOrder,
+				})
 			}
+			unlinkedSigners.sort((left, right) => left.sequence - right.sequence)
 		}
 		const signers = rows.map(r => {
 			let status: "signed" | "current" | "waiting" = "waiting"
@@ -1305,6 +1338,8 @@ export class MeetingSignersService {
 			signers,
 			persistedSignerCount: qsSignerCount,
 			quicksignProjectId: qs?.id ?? null,
+			// Display-only: not part of signedCount / totalCount / turn order.
+			unlinkedSigners,
 			signedCount,
 			totalCount,
 			completed,

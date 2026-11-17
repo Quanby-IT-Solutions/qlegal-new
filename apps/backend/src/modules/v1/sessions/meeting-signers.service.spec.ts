@@ -21,6 +21,25 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(listMethod).toMatch(/scheduleMeetingDocumentCompletionJobs/)
 	})
 
+	it("surfaces invited slots that no account has joined from, so a typo is correctable", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async listMeetingDocumentSigners(")
+		const end = source.indexOf("private async syncMeetingSignaturesFromDoconchain(")
+		const listMethod = source.slice(start, end)
+
+		// meeting_signature_requests.signer_user_id is NOT NULL, so a mistyped
+		// address with no account behind it never lands there. The ENP still has
+		// to see it to fix it, so the slots are read straight off the project.
+		expect(listMethod).toMatch(/unlinkedSigners/)
+		expect(listMethod).toMatch(/rosterUserIds/)
+		// Signed slots and the notary's own slot are never offered for correction.
+		expect(listMethod).toMatch(/slot\.role === "notary" \|\| slot\.signedAt/)
+		// Display-only: it must not feed the counts or the turn order.
+		expect(listMethod).not.toMatch(/signedCount\s*\+\s*unlinkedSigners/)
+		expect(listMethod).not.toMatch(/totalCount\s*\+\s*unlinkedSigners/)
+		expect(listMethod).not.toMatch(/currentMeetingRosterTurnIds\([^)]*unlinked/)
+	})
+
 	it("marks plotting complete when DocOnChain says the project was already sent", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("private async runGenerateMeetingDocumentPlotLink(")
