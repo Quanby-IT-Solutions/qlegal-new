@@ -13,6 +13,7 @@ import { PaymentsModule } from "../payments/payments.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { AdminController } from "./admin.controller"
 import { AdminService } from "./admin.service"
+import { NpnCommissionVerificationService } from "./lib/npn-commission-verification.service"
 
 @Module({
 	imports: [
@@ -27,6 +28,6 @@ import { AdminService } from "./admin.service"
 		OnboardingModule,
 	],
 	controllers: [AdminController],
-	providers: [AdminService, emailAdapterProvider],
+	providers: [AdminService, NpnCommissionVerificationService, emailAdapterProvider],
 })
 export class AdminModule {}

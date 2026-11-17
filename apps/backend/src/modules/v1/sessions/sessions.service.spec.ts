@@ -97,6 +97,15 @@ jest.mock("@repo/contracts", () => ({
 	areSignerSchedulesShared: () => true,
 }))
 
+// The T-007 freeze reads the ENP's certificate from the db; these lobby tests mock db rows for
+// other reads, so keep the freeze out of the way (the revocation integration spec covers it).
+jest.mock("@/modules/v1/auth-profile/lib/assert-notarization-not-frozen", () => ({
+	NOTARIZATION_UNAVAILABLE_MESSAGE:
+		"Notarization is unavailable for this appointment right now. Contact support.",
+	isAppointmentNotarizationFrozen: jest.fn().mockResolvedValue(false),
+	assertAppointmentNotarizationNotFrozen: jest.fn().mockResolvedValue(undefined),
+}))
+
 jest.mock("./lib/is-review-managed-appointment", () => ({
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE:
 		"Participants are set on the quote and can no longer be changed.",

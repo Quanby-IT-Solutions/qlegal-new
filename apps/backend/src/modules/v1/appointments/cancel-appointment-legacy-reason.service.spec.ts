@@ -157,7 +157,7 @@ describe("cancelAppointment legacy ENP reasons", () => {
 
 		expect(kyc).toHaveBeenCalled()
 		expect(governmentId).toHaveBeenCalled()
-		expect(commission).toHaveBeenCalled()
+		expect(commission).not.toHaveBeenCalled()
 	})
 
 	it("still requires the request-detail triad and rejects a blank or mismatched reason", async () => {

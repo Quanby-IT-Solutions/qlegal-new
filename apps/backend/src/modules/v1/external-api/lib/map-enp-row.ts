@@ -59,7 +59,7 @@ export type EnpJoinRow = {
 	subOrgParentId: string | null
 	subOrgStatus: "active" | "suspended" | "archived"
 	accountTier: "normal" | "enterprise"
-	commissionCertificateStatus: "none" | "pending" | "approved" | "rejected"
+	commissionCertificateStatus: "none" | "pending" | "approved" | "rejected" | "revoked"
 	lawyerVerificationStatus: "none" | "pending" | "approved" | "rejected"
 	/** `enp_profiles.firm_sub_org_id`. Null means try the legacy firm on `subOrgId`. */
 	firmSubOrgId: string | null

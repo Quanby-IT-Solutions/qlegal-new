@@ -292,6 +292,37 @@ export interface DoconchainParentOrgSyncResult {
 	organizationId: string | null
 }
 
+/**
+ * The active certificate revocation as the ENP sees it (T-007): when and why, never who. Stays
+ * set through a pending or rejected replacement; a superadmin re-approval clears it.
+ */
+function applicantCommissionRevocation(enp: {
+	commissionCertificateRevokedAt: Date | null
+	commissionCertificateRevocationReason: string | null
+}): { revokedAt: string; reason: string } | null {
+	if (!enp.commissionCertificateRevokedAt) return null
+	return {
+		revokedAt: enp.commissionCertificateRevokedAt.toISOString(),
+		reason: enp.commissionCertificateRevocationReason ?? "",
+	}
+}
+
+/**
+ * When a superadmin uploaded (and so approved) the current certificate for this user (T-007 upload
+ * on behalf). Never says which admin.
+ */
+function applicantCommissionUploadedForYouAt(
+	userId: string,
+	enp: {
+		commissionCertificateUploadedByUserId: string | null
+		commissionCertificateReviewedAt: Date | null
+	}
+): string | null {
+	const by = enp.commissionCertificateUploadedByUserId
+	if (!by || by === userId || !enp.commissionCertificateReviewedAt) return null
+	return enp.commissionCertificateReviewedAt.toISOString()
+}
+
 @Injectable()
 export class AuthProfileService {
 	private readonly log = new Logger(AuthProfileService.name)
@@ -930,6 +961,8 @@ export class AuthProfileService {
 					noticeDismissedAt: dateToIsoOrNull(
 						enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 					),
+					revocation: applicantCommissionRevocation(enpRow),
+					uploadedForYouAt: applicantCommissionUploadedForYouAt(userId, enpRow),
 				},
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
@@ -1040,6 +1073,8 @@ export class AuthProfileService {
 							noticeDismissedAt: dateToIsoOrNull(
 								enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 							),
+							revocation: applicantCommissionRevocation(enpRow),
+							uploadedForYouAt: applicantCommissionUploadedForYouAt(userId, enpRow),
 						}
 					: null,
 				lawyerVerification:
