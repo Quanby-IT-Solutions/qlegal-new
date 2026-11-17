@@ -146,7 +146,7 @@ const STATUS_LABEL: Record<"active" | "deleted", string> = {
 }
 
 type DatePreset = "all" | "today" | "7d" | "30d"
-type AccountStatusFilter = "active" | "all"
+type AccountStatusFilter = "active" | "deactivated" | "all"
 
 const DATE_PRESET_LABELS: Record<DatePreset, string> = {
 	"all": "All time",
@@ -157,6 +157,7 @@ const DATE_PRESET_LABELS: Record<DatePreset, string> = {
 
 const ACCOUNT_STATUS_LABELS: Record<AccountStatusFilter, string> = {
 	active: "Active Only",
+	deactivated: "Deactivated Only",
 	all: "All Accounts",
 }
 
@@ -228,7 +229,8 @@ export function AdminUsersContent() {
 	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
 	const [accountTierFilter, setAccountTierFilter] = React.useState<AccountTier | "all">("all")
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
-	const [showDeleted, setShowDeleted] = React.useState(false)
+	const [accountStatusFilter, setAccountStatusFilter] =
+		React.useState<AccountStatusFilter>("active")
 	const [page, setPage] = React.useState(0)
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
 	React.useEffect(() => {
@@ -255,6 +257,7 @@ export function AdminUsersContent() {
 				createdAtPreset: "all",
 				certificateFilter: "all",
 				includeDeleted: true,
+				accountStatus: "all",
 			}) satisfies AdminListUsersInput,
 		[]
 	)
@@ -265,7 +268,8 @@ export function AdminUsersContent() {
 				limit: USERS_PAGE_SIZE,
 				createdAtPreset: datePreset,
 				certificateFilter: "all",
-				includeDeleted: showDeleted,
+				includeDeleted: accountStatusFilter !== "active",
+				accountStatus: accountStatusFilter,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
 				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
@@ -279,7 +283,7 @@ export function AdminUsersContent() {
 			partnerFilter,
 			showPartnerFilter,
 			datePreset,
-			showDeleted,
+			accountStatusFilter,
 		]
 	)
 	const {
@@ -294,12 +298,11 @@ export function AdminUsersContent() {
 	const visibleUsers = tableData?.items ?? []
 	const total = tableData?.total ?? 0
 	const summary = summaryData?.summary
-	const visibleClientCount = visibleUsers.filter(user => user.role === "client").length
 	const kpis = {
 		enps: summary?.enps ?? 0,
 		lawyers: summary?.lawyers ?? 0,
-		clients: Math.max(summary?.clients ?? 0, visibleClientCount),
-		qlearnCertificates: summary?.qlearnCertificates ?? 0,
+		clients: summary?.clients ?? 0,
+		deactivated: summary?.deactivated ?? 0,
 	}
 	const pageOffset = page * USERS_PAGE_SIZE
 	const rangeStart = total > 0 ? pageOffset + 1 : 0
@@ -307,7 +310,7 @@ export function AdminUsersContent() {
 
 	React.useEffect(() => {
 		setPage(0)
-	}, [roleFilter, accountTierFilter, partnerFilter, datePreset, showDeleted])
+	}, [roleFilter, accountTierFilter, partnerFilter, datePreset, accountStatusFilter])
 
 	React.useEffect(() => {
 		if (showPartnerFilter) return
@@ -326,7 +329,7 @@ export function AdminUsersContent() {
 		setAccountTierFilter("all")
 		setPartnerFilter("all")
 		setDatePreset("all")
-		setShowDeleted(false)
+		setAccountStatusFilter("active")
 		setPage(0)
 	}
 
@@ -351,10 +354,10 @@ export function AdminUsersContent() {
 			roleFilter,
 			datePresetLabel: DATE_PRESET_LABELS[datePreset],
 			certificateFilterLabel: "All certificates",
-			showDeactivated: showDeleted,
+			showDeactivated: accountStatusFilter !== "active",
 			partnerFilterLabel: showPartnerFilter ? selectedPartnerLabel : "N/A",
 		}),
-		[search, roleFilter, datePreset, showDeleted, showPartnerFilter, selectedPartnerLabel]
+		[search, roleFilter, datePreset, accountStatusFilter, showPartnerFilter, selectedPartnerLabel]
 	)
 
 	async function handleExportCsv() {
@@ -367,7 +370,8 @@ export function AdminUsersContent() {
 			const allUsers = await fetchAllAdminUsers(queryClient, {
 				createdAtPreset: datePreset,
 				certificateFilter: "all",
-				includeDeleted: showDeleted,
+				includeDeleted: accountStatusFilter !== "active",
+				accountStatus: accountStatusFilter,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
 				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
@@ -408,13 +412,6 @@ export function AdminUsersContent() {
 		<div className="space-y-6">
 			<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<KpiTile
-					label="QLearn Certs"
-					value={kpis.qlearnCertificates}
-					helper="Issued"
-					icon={Certificate01Icon}
-					tone="warning"
-				/>
-				<KpiTile
 					label="ENPs"
 					value={kpis.enps}
 					helper="Approved commission certificate"
@@ -434,6 +431,13 @@ export function AdminUsersContent() {
 					helper="Client accounts"
 					icon={AiUserIcon}
 					tone="primary"
+				/>
+				<KpiTile
+					label="Deactivated Accounts"
+					value={kpis.deactivated}
+					helper="Blocked from platform use"
+					icon={AiUserIcon}
+					tone="muted"
 				/>
 			</div>
 
@@ -540,15 +544,18 @@ export function AdminUsersContent() {
 						</AdminUsersFilterSelect>
 						<AdminUsersFilterSelect
 							label="Account Status"
-							value={showDeleted ? "all" : "active"}
-							displayValue={ACCOUNT_STATUS_LABELS[showDeleted ? "all" : "active"]}
-							statusDot={showDeleted ? "muted" : "success"}
+							value={accountStatusFilter}
+							displayValue={ACCOUNT_STATUS_LABELS[accountStatusFilter]}
+							statusDot={accountStatusFilter === "active" ? "success" : "muted"}
 							onValueChange={value => {
-								setShowDeleted((value as AccountStatusFilter) === "all")
+								setAccountStatusFilter(value as AccountStatusFilter)
 								setPage(0)
 							}}
 						>
 							<AdminUsersFilterSelectItem value="active">Active Only</AdminUsersFilterSelectItem>
+							<AdminUsersFilterSelectItem value="deactivated">
+								Deactivated Only
+							</AdminUsersFilterSelectItem>
 							<AdminUsersFilterSelectItem value="all">All Accounts</AdminUsersFilterSelectItem>
 						</AdminUsersFilterSelect>
 						<div className="flex items-center justify-end px-2 lg:pl-3">
