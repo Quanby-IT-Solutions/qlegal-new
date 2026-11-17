@@ -35,6 +35,7 @@ const AdminAssignableUserRoleEnum = z.enum([
 	"client",
 	"admin",
 	"super_admin",
+	"maxwell",
 	"sub_org_admin",
 ])
 

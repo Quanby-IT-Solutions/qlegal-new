@@ -713,6 +713,39 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export { resolveAccountRoleBadge } from "./modules/v1/auth-profile/resolve-account-role-badge.js"
+export {
+	PLATFORM_ROLES,
+	ROLE_LABEL,
+	ROLE_LABEL_LONG,
+	ROLE_URL_SLUG,
+	roleFromUrlSlug,
+	roleLabel,
+	type DisplayRole,
+	type PlatformRole,
+} from "./modules/v1/shared/role-labels.js"
+export {
+	CAPABILITIES,
+	CAPABILITIES_BY_ROLE,
+	OPERATIONS_ADMIN_PATH_PREFIXES,
+	QCHAT_STAFF_ROLES,
+	can,
+	capabilitiesFor,
+	isOperationsAdminPathAllowed,
+	isQchatStaffRole,
+	type Capability,
+} from "./modules/v1/shared/capabilities.js"
+export {
+	SC_BLOCKED_STATUSES,
+	endOfManilaDay,
+	evaluateNotarizationEligibility,
+	isApprovedEnp,
+	isConsultationOnly,
+	resolveAccountRole,
+	type AccountRole,
+	type EnpSignals,
+	type NotarizationEligibility,
+	type NotarizationPausedReason,
+} from "./modules/v1/shared/account-role.js"
 export type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
