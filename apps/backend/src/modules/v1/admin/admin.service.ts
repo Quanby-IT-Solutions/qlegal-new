@@ -307,6 +307,11 @@ export const ROLE_CHANGE_FORBIDDEN_MESSAGE = "You don't have permission to make 
 export const ROLE_CHANGE_CONFLICT_MESSAGE =
 	"This user's role changed since you opened it. Refresh and try again."
 export const LAST_SUPER_ADMIN_MESSAGE = "There must be at least one Super Admin."
+/** T-009 H1: platform roles the sub-org create flow may turn into `sub_org_admin`. */
+export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set(["none", "sub_org_admin"])
+/** Neutral: doesn't say what role the existing account has. */
+export const SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE =
+	"An account with this email can't be made a sub-org admin. Use a different email for the sub-org admin."
 
 @Injectable()
 export class AdminService {
@@ -3902,7 +3907,18 @@ export class AdminService {
 			.limit(1)
 
 		let promoteExistingUserId: string | null = null
+		let promoteBeforePlatformRole: "none" | "sub_org_admin" | null = null
 		if (existingUser && !existingUser.deletedAt) {
+			// T-009 H1: this flow may only turn a no-role or sub-org-admin account into a sub-org
+			// admin (same rule as claim-pending-sub-org-admin and the sub-org admin invite). It never
+			// demotes staff (admin, super_admin, …) and never touches the caller's own account.
+			if (
+				existingUser.id === actorUserId ||
+				!SUB_ORG_ADMIN_PROMOTABLE_ROLES.has(existingUser.platformRole ?? "none")
+			) {
+				throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+			}
+			promoteBeforePlatformRole = existingUser.platformRole as "none" | "sub_org_admin"
 			const [activeOwnedFirm] = await db
 				.select({ id: subOrgs.id })
 				.from(subOrgs)
@@ -3997,7 +4013,8 @@ export class AdminService {
 
 		const provisioned = await db.transaction(async tx => {
 			if (promoteExistingUserId) {
-				await tx
+				// Compare-and-swap: the role must still be one this flow may change.
+				const [promoted] = await tx
 					.update(users)
 					.set({
 						name: adminName,
@@ -4006,7 +4023,33 @@ export class AdminService {
 						deletedAt: null,
 						updatedAt: now,
 					})
-					.where(eq(users.id, promoteExistingUserId))
+					.where(
+						and(
+							eq(users.id, promoteExistingUserId),
+							inArray(users.platformRole, [...SUB_ORG_ADMIN_PROMOTABLE_ROLES] as (
+								| "none"
+								| "sub_org_admin"
+							)[])
+						)
+					)
+					.returning({ id: users.id })
+				if (!promoted) throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+				if (promoteBeforePlatformRole !== "sub_org_admin") {
+					await tx.insert(auditEvents).values({
+						actorUserId,
+						subOrgId: null,
+						eventType: "admin_user_role_updated",
+						targetTable: "users",
+						targetId: promoteExistingUserId,
+						payload: {
+							source: "doconchain_sub_org_create",
+							actorId: actorUserId,
+							targetId: promoteExistingUserId,
+							before: { platformRole: promoteBeforePlatformRole ?? "none" },
+							after: { platformRole: "sub_org_admin" },
+						},
+					})
+				}
 			}
 
 			const [firm] = await tx
