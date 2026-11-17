@@ -218,6 +218,20 @@ suite("QSIGN signer email correction on Postgres", () => {
 		return new SigningService!(files as never)
 	}
 
+	/**
+	 * The force-out port sits last on the constructor, after attestation (QUA-712).
+	 * Passing it positionally keeps the spec honest about the wiring the module does.
+	 */
+	function serviceWithForceOut(notifier: {
+		emitSignerAccessRevoked: (args: Record<string, unknown>) => Promise<void>
+	}): SigningApi {
+		return new SigningService!(
+			files as never,
+			...(Array.from({ length: 10 }, () => undefined) as unknown[]),
+			notifier
+		)
+	}
+
 	async function seed() {
 		await client.query(`DELETE FROM signing_audit_events`)
 		await client.query(`DELETE FROM signing_document_fields`)
@@ -541,6 +555,73 @@ suite("QSIGN signer email correction on Postgres", () => {
 		)
 		expect(audit.rows[0].actor_user_id).toBe("secretary-1")
 		expect(audit.rows[0].metadata).toMatchObject({ actor: "secretary" })
+	})
+
+	it("emits the force-out for the revoked account only after the row is committed (QUA-712)", async () => {
+		const calls: Array<Record<string, unknown>> = []
+		const notifier = {
+			emitSignerAccessRevoked: async (args: Record<string, unknown>) => {
+				// Read through a separate connection: if this ran inside the transaction
+				// it would not see the new address yet.
+				const seen = await client.query(
+					`SELECT email, user_id, access_generation FROM quicksign_signers WHERE id = 'slot-wrong'`
+				)
+				calls.push({ ...args, committed: seen.rows[0] })
+			},
+		}
+		const result = await serviceWithForceOut(notifier).reassignSignerEmail(
+			{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: RIGHT_EMAIL },
+			"enp-1"
+		)
+		expect(calls).toHaveLength(1)
+		expect(calls[0]).toMatchObject({
+			revokedUserId: "wrong-user",
+			recipientId: "slot-wrong",
+			quicksignProjectId: "project-free",
+			appointmentId: null,
+			accessGeneration: 2,
+			committed: { email: RIGHT_EMAIL, user_id: null, access_generation: 2 },
+		})
+		// No secret rides along on the event.
+		expect(JSON.stringify(calls[0])).not.toContain(result.inviteToken)
+	})
+
+	it("keeps the correction when the force-out cannot be delivered (QUA-712)", async () => {
+		const notifier = {
+			emitSignerAccessRevoked: async () => {
+				throw new Error("socket gateway unavailable")
+			},
+		}
+		// Best effort: a push that cannot be sent must not roll back the revocation,
+		// because the refused refetch still locks the old recipient out.
+		const result = await serviceWithForceOut(notifier).reassignSignerEmail(
+			{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: RIGHT_EMAIL },
+			"enp-1"
+		)
+		expect(result.newEmail).toBe(RIGHT_EMAIL)
+		const slot = await client.query(
+			`SELECT email, user_id, access_generation FROM quicksign_signers WHERE id = 'slot-wrong'`
+		)
+		expect(slot.rows[0]).toMatchObject({
+			email: RIGHT_EMAIL,
+			user_id: null,
+			access_generation: 2,
+		})
+	})
+
+	it("does not emit a force-out when the slot had no linked account (QUA-712)", async () => {
+		const calls: unknown[] = []
+		const notifier = {
+			emitSignerAccessRevoked: async (args: Record<string, unknown>) => {
+				calls.push(args)
+			},
+		}
+		// slot-witness has user_id NULL: there is no account to kick.
+		await serviceWithForceOut(notifier).reassignSignerEmail(
+			{ quicksignProjectId: "project-free", recipientId: "slot-witness", newEmail: RIGHT_EMAIL },
+			"enp-1"
+		)
+		expect(calls).toEqual([])
 	})
 
 	it("refuses an address another slot on the project already uses", async () => {

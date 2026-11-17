@@ -109,6 +109,31 @@ export type QsignSigningUpdatedNotifier = {
 }
 
 /**
+ * Live force-out after a signer's email is corrected (QUA-712).
+ *
+ * QUA-711 already revokes server access, so the old recipient's next call is
+ * refused. This is the push that does not wait for that next call: an open
+ * ceremony tab is told to drop the document instead of keeping a rendered PDF
+ * and cached fields on screen.
+ *
+ * Emitted after the reassignment commits, never inside the transaction, and
+ * carries no invite secret. Best effort: a missed socket still lands on the
+ * refused refetch.
+ */
+export const QSIGN_SIGNER_ACCESS_REVOKED = Symbol("QSIGN_SIGNER_ACCESS_REVOKED")
+
+export type QsignSignerAccessRevokedNotifier = {
+	emitSignerAccessRevoked(args: {
+		/** The account that lost access. Only this user's room is told to leave. */
+		revokedUserId: string
+		recipientId: string
+		quicksignProjectId: string
+		appointmentId: string | null
+		accessGeneration: number
+	}): Promise<void>
+}
+
+/**
  * IEN notarial attestation before a meeting party signs in qsign (parity with the
  * legacy DocOnChain / DocuSign sign-link mint path).
  */
