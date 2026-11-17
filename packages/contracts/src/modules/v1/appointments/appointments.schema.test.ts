@@ -8,6 +8,8 @@ import {
 	DirectorySearchSchema,
 	LinkMeetingDocumentInputSchema,
 	ListAppointmentsInputSchema,
+	ListEnpBusyHoldsInputSchema,
+	ListEnpBusyHoldsResultSchema,
 	ListMyEnpBusyHoldsInputSchema,
 	ListMyEnpBusyHoldsResultSchema,
 	UpdateMeetingDocumentFeeInputSchema,
@@ -35,6 +37,55 @@ describe("ListMyEnpBusyHolds schemas", () => {
 	it("accepts opaque hold intervals only", () => {
 		expect(
 			ListMyEnpBusyHoldsResultSchema.parse({
+				date: "2026-11-17",
+				timeZone: "Asia/Manila",
+				holds: [
+					{
+						start: "2026-11-16T17:00:00.000Z",
+						end: "2026-11-16T18:00:00.000Z",
+					},
+				],
+			}).holds
+		).toHaveLength(1)
+	})
+})
+
+describe("ListEnpBusyHolds schemas", () => {
+	it("requires enpId, date, and inviteToken", () => {
+		expect(
+			ListEnpBusyHoldsInputSchema.parse({
+				enpId: "enp_1",
+				date: "2026-11-17",
+				inviteToken: "invite-token",
+				sessionMode: "remote",
+			})
+		).toEqual({
+			enpId: "enp_1",
+			date: "2026-11-17",
+			inviteToken: "invite-token",
+			sessionMode: "remote",
+		})
+		expect(
+			ListEnpBusyHoldsInputSchema.safeParse({
+				enpId: "enp_1",
+				date: "2026-11-17",
+			}).success
+		).toBe(false)
+	})
+
+	it("rejects an invalid date key", () => {
+		expect(
+			ListEnpBusyHoldsInputSchema.safeParse({
+				enpId: "enp_1",
+				date: "11/17/2026",
+				inviteToken: "invite-token",
+			}).success
+		).toBe(false)
+	})
+
+	it("reuses the opaque hold result shape", () => {
+		expect(
+			ListEnpBusyHoldsResultSchema.parse({
 				date: "2026-11-17",
 				timeZone: "Asia/Manila",
 				holds: [
