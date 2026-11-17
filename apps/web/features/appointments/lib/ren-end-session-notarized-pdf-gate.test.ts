@@ -177,4 +177,27 @@ describe("renEndSessionNotarizedPdfGate", () => {
 		expect(documentNotarizedPdfFetchable(doc)).toBe(false)
 		expect(renEndSessionNotarizedPdfGate([doc])).toEqual({ blocked: true, awaitingCount: 1 })
 	})
+
+	it("keeps End Session blocked when status-only ready has no sealed bytes yet", () => {
+		const doc = liveDoc({
+			attachmentHasDoconchainProject: false,
+			signers: {
+				completed: true,
+				signingMode: "live",
+				signingProvider: "qsign",
+				doconchainProjectUuid: null,
+				notarizedStoredInDb: false,
+				// Historically true when project.status === completed without a file object.
+				notarizedPdfReady: true,
+			},
+			prefetchReady: false,
+			prefetchError: "Could not load the notarized PDF.",
+		})
+		expect(documentExpectsNotarizedPdf(doc)).toBe(true)
+		// Fetchable via qsignReady, but without stored bytes a hard prefetch error must not
+		// clear the gate — treat as still awaiting until notarizedStoredInDb.
+		expect(documentNotarizedPdfFetchable(doc)).toBe(true)
+		expect(documentAwaitingNotarizedPdfView(doc)).toBe(true)
+		expect(renEndSessionNotarizedPdfGate([doc])).toEqual({ blocked: true, awaitingCount: 1 })
+	})
 })
