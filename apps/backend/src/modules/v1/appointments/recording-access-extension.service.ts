@@ -286,7 +286,8 @@ export class RecordingAccessExtensionService {
 			.limit(1)
 		const { url } = await this.files.getSignedDownloadUrlById(
 			proofFileObjectId,
-			PROOF_URL_TTL_SECONDS
+			PROOF_URL_TTL_SECONDS,
+			{ viewerUserId: user.userId }
 		)
 		return { url, mimeType: file?.mime ?? null }
 	}

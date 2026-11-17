@@ -64,7 +64,7 @@ function MessagesPageHeader({ showDirectory = false }: { showDirectory?: boolean
 			<div className="min-w-0 flex-1">
 				<h1 className="text-primary text-2xl font-semibold tracking-tight">QChat</h1>
 				<p className="text-muted-foreground truncate text-sm sm:whitespace-normal">
-					Message your ENP, lawyers, and support team.
+					Message your notary, lawyers, and support team.
 				</p>
 			</div>
 			<div className="flex shrink-0 items-center gap-2">

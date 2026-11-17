@@ -41,6 +41,15 @@ export class EventsService {
 	}
 
 	/**
+	 * Emit to the sockets in a DM room except those of `exceptUserId`. A DM room only ever holds
+	 * its two participants, so this reaches exactly the other participant's open chats; used to
+	 * send each participant their own projection of a frame (T-009 Fix A).
+	 */
+	emitToDmExcept(conversationId: string, exceptUserId: string, event: string, data: unknown): void {
+		this.server?.to(dmRoom(conversationId)).except(userRoom(exceptUserId)).emit(event, data)
+	}
+
+	/**
 	 * Push to every tab where the target user has an authenticated connection.
 	 *
 	 * SE-5: object payloads are stamped with `eventId` (unique per emit call) and

@@ -27,6 +27,8 @@ import { db } from "@/common/database/database.client"
 import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
+import { loadDmAudiences } from "../messages/lib/dm-pair-projection"
+import { projectDmUserId } from "../messages/lib/staff-projection"
 import { EnpPresenceService } from "./enp-presence.service"
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
@@ -403,11 +405,26 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			return
 		}
 
-		this.eventsService.emitToDm(parsed.data.conversationId, "dm:typing", {
-			conversationId: parsed.data.conversationId,
-			senderUserId: userId,
-			isTyping: parsed.data.isTyping,
-		})
+		// T-009 Fix A: each participant gets their own copy; a client sees the team id, not
+		// which staff member is typing.
+		const [conv] = await db
+			.select({ lowUserId: dmConversations.lowUserId, highUserId: dmConversations.highUserId })
+			.from(dmConversations)
+			.where(eq(dmConversations.id, parsed.data.conversationId))
+			.limit(1)
+		if (!conv) return
+		for (const audience of await loadDmAudiences(conv)) {
+			this.eventsService.emitToDmExcept(
+				parsed.data.conversationId,
+				audience.otherUserId,
+				"dm:typing",
+				{
+					conversationId: parsed.data.conversationId,
+					senderUserId: projectDmUserId(userId, audience.projection),
+					isTyping: parsed.data.isTyping,
+				}
+			)
+		}
 	}
 }
 

@@ -136,9 +136,11 @@ export const ResolveDmPeerByEmailSchema = z.object({
 })
 
 export const DmPeerSchema = z.object({
+	/** For a non-staff viewer every super admin is the alias id `qlegal-tech-team` (T-009). */
 	id: z.string(),
 	name: z.string(),
-	email: z.string().email(),
+	/** Null when a non-staff viewer looks at a staff member (T-009). */
+	email: z.string().email().nullable(),
 	isVerified: z.boolean(),
 	existingConversationId: z.string().nullable(),
 	/** e.g. Tech issues or Legal / notarial issues */
@@ -152,7 +154,8 @@ export const DmPeerIdSchema = z.object({
 export const DmPeerProfileSchema = z.object({
 	id: z.string(),
 	name: z.string(),
-	email: z.string().email(),
+	/** Null when a non-staff viewer looks at a staff member (T-009). */
+	email: z.string().email().nullable(),
 	image: z.string().nullable(),
 	role: z.enum(["ENP", "Client", "Admin", "Sales", "Accounting", "Warehouse", "User", "System"]),
 	/** e.g. Tech issues, Legal / notarial, or Sales & enterprise */
