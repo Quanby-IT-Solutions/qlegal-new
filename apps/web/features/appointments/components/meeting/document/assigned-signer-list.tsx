@@ -46,11 +46,8 @@ function roleLabel(role: string): string {
 }
 
 /**
- * The ENP's "Correct email" control for one roster row (QUA-716).
- *
- * Absent when the caller could never use it, and disabled with the reason when
- * the signer or the session has moved past the point where a correction is
- * allowed. The server re-checks either way, so a stale tab only earns a 409.
+ * Edit email for an invited address that has not joined yet (pending/unlinked
+ * invite rows). Joined meeting signers on the main roster are not editable here.
  */
 function CorrectSignerEmailAction({
 	signer,
@@ -215,10 +212,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 								</p>
 							) : null}
 						</div>
-						<div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
-							{correction ? (
-								<CorrectSignerEmailAction signer={s} context={correction} meeting={meeting} />
-							) : null}
+						<div className="flex shrink-0 items-center gap-1">
 							<Badge
 								variant={statusBadgeVariant(s.status)}
 								className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
@@ -229,8 +223,13 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 					</li>
 				))}
 			</ul>
-			{correction ? (
-				<PendingInviteRows invites={invites} correction={correction} meeting={meeting} />
+			{correction && invites.length > 0 ? (
+				<>
+					<p className="text-muted-foreground pt-1 text-[0.625rem] font-medium tracking-wide uppercase">
+						Invited (not joined)
+					</p>
+					<PendingInviteRows invites={invites} correction={correction} meeting={meeting} />
+				</>
 			) : null}
 		</div>
 	)
