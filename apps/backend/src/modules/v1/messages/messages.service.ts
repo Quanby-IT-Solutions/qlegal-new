@@ -2070,8 +2070,10 @@ export class MessagesService {
 	}
 
 	/**
-	 * T-009 L3: the list shows a non-staff viewer one conversation per desk (with the group's
-	 * unread total), so reading it reads the viewer's other threads with that desk too.
+	 * Marks only this conversation read for the viewer. T-009 L-b: a non-staff viewer's other
+	 * threads with the same desk are NOT marked read here; the grouped desk row
+	 * (`groupConversationsByDeskAlias`) keeps their unread in its total and next opens the most
+	 * recent desk thread that still has unread messages.
 	 */
 	async markRead(viewerUserId: string, conversationId: string) {
 		const [conv] = await db
