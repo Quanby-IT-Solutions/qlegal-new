@@ -64,6 +64,7 @@ import { RevokeCertificateDialog } from "@/features/enp-commission-certificate/c
 import {
 	formatManilaAdminDate,
 	formatManilaAdminDateTime,
+	formatManilaDay,
 } from "@/features/enp-commission-certificate/lib/format-manila"
 import { isCertificateChangedError } from "@/features/enp-commission-certificate/lib/orpc-error-info"
 
@@ -107,7 +108,7 @@ function formatDate(value: string | null): string {
 }
 
 function formatShortDate(value: string | null): string {
-	return value ? new Date(value).toLocaleDateString("en-PH") : "Missing"
+	return value ? formatManilaDay(value) : "Missing"
 }
 
 /**
@@ -478,7 +479,7 @@ export function AdminEnpCommissionCertificatesContent({
 																		"font-medium",
 																		paused
 																			? "text-amber-700 dark:text-amber-400"
-																			: "text-emerald-700 dark:text-emerald-400"
+																			: "text-emerald-700 dark:text-emerald-300"
 																	)}
 																>
 																	{paused ?? "Credentials complete"}
@@ -503,7 +504,7 @@ export function AdminEnpCommissionCertificatesContent({
 												) : row.servicesProvided.length ? (
 													<div className="flex flex-wrap gap-1">
 														{row.servicesProvided.map(service => (
-															<Badge key={service} variant="outline" className="text-[11px]">
+															<Badge key={service} variant="outline" className="text-xs">
 																{service}
 															</Badge>
 														))}

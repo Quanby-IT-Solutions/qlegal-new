@@ -134,7 +134,7 @@ export function EnpCommissionCertificateCard({
 						{certificate?.submittedAt
 							? ` on ${formatManilaDateTimePht(certificate.submittedAt)}`
 							: ""}
-						. It is pending Superadmin review.
+						. It is pending superadmin review.
 					</p>
 				) : null}
 				{status === "approved" && certificate?.uploadedForYouAt ? (
@@ -168,7 +168,7 @@ export function EnpCommissionCertificateCard({
 						<p className="text-muted-foreground text-xs">PDF, PNG, JPG, or WEBP up to 10MB.</p>
 					</div>
 				) : null}
-				{error ? <p className="text-destructive text-sm">{error}</p> : null}
+				{error ? <p className="text-red-700 dark:text-red-300 text-sm">{error}</p> : null}
 				<div className="flex flex-wrap items-center justify-end gap-3">
 					{certificate?.fileObjectId ? (
 						<EnpCommissionCertificateFileActions fileObjectId={certificate.fileObjectId} />

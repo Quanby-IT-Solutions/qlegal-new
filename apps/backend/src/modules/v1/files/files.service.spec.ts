@@ -8,6 +8,7 @@ import { Readable } from "node:stream"
 import type { Express } from "express"
 
 import { db } from "@/common/database/database.client"
+import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -60,6 +61,11 @@ jest.mock("@repo/contracts", () => {
 		canAccessRenSessionRecording: ren.canAccessRenSessionRecording,
 	}
 })
+
+jest.mock("@/modules/v1/appointments/lib/assert-enp-can-notarize", () => ({
+	...jest.requireActual("@/modules/v1/appointments/lib/assert-enp-can-notarize"),
+	assertEnpCanNotarize: jest.fn().mockResolvedValue(undefined),
+}))
 
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
@@ -536,6 +542,70 @@ describe("FilesService", () => {
 			})
 			expect(mockAssert).toHaveBeenCalledWith("client", "firm-enp", undefined)
 		})
+	})
+
+	describe("uploadAppointmentAttachmentForNotary: ENP check before storing (T-007)", () => {
+		const mockCanNotarize = assertEnpCanNotarize as jest.MockedFunction<typeof assertEnpCanNotarize>
+		const file = { originalname: "doc.pdf" } as Express.Multer.File
+
+		beforeEach(() => {
+			mockCanNotarize.mockReset()
+			mockCanNotarize.mockResolvedValue(undefined)
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ subOrgId: "enp-personal-org", certificateStatus: "certified" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValue({ from: jest.fn().mockReturnValue({ innerJoin }) })
+			jest
+				.spyOn(service, "uploadMultipart")
+				.mockResolvedValue({ fileObjectId: "file-object-id" } as never)
+		})
+
+		it("refuses a notarization upload for an ENP who can't notarize, and stores nothing", async () => {
+			const { ORPCError } = await import("@orpc/server")
+			const { ENP_CANNOT_NOTARIZE_MESSAGE } = jest.requireActual<
+				typeof import("@/modules/v1/appointments/lib/assert-enp-can-notarize")
+			>("@/modules/v1/appointments/lib/assert-enp-can-notarize")
+			mockCanNotarize.mockRejectedValueOnce(
+				new ORPCError("BAD_REQUEST", { message: ENP_CANNOT_NOTARIZE_MESSAGE })
+			)
+			await expect(
+				service.uploadAppointmentAttachmentForNotary({
+					notaryUserId: "revoked-enp",
+					userId: "client",
+					file,
+					appointmentPurpose: "notarization",
+				})
+			).rejects.toMatchObject({ code: "BAD_REQUEST", message: ENP_CANNOT_NOTARIZE_MESSAGE })
+			expect(mockCanNotarize).toHaveBeenCalledWith("revoked-enp")
+			expect(service.uploadMultipart).not.toHaveBeenCalled()
+		})
+
+		it("uploads a notarization file once the ENP check passes", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "enp",
+				userId: "client",
+				file,
+				appointmentPurpose: "notarization",
+			})
+			expect(mockCanNotarize).toHaveBeenCalledWith("enp")
+			expect(service.uploadMultipart).toHaveBeenCalled()
+		})
+
+		it.each([["consultation" as const], [undefined]])(
+			"does not apply the ENP check to a %s upload (lawyers take consultations)",
+			async appointmentPurpose => {
+				await service.uploadAppointmentAttachmentForNotary({
+					notaryUserId: "lawyer",
+					userId: "client",
+					file,
+					appointmentPurpose,
+				})
+				expect(mockCanNotarize).not.toHaveBeenCalled()
+				expect(service.uploadMultipart).toHaveBeenCalled()
+			}
+		)
 	})
 
 	describe("uploadAppointmentAttachmentForNotaryOnBehalf firm pairing", () => {

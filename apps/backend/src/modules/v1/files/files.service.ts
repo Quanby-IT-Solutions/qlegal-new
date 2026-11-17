@@ -55,6 +55,7 @@ import {
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
+import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -356,7 +357,14 @@ export class FilesService {
 		 * personal practice (QUA-294); firm context keeps strict firm pairing.
 		 */
 		clientActiveContext?: "personal" | "firm" | null
+		/**
+		 * T-007: for a notarization upload the ENP is checked before anything is stored, with the
+		 * same refusal as the review create (`assertEnpCanNotarize`), so a revoked or unapproved
+		 * ENP never leaves an orphaned attachment behind. Consultation uploads (lawyers too) skip it.
+		 */
+		appointmentPurpose?: "notarization" | "consultation"
 	}): Promise<FileUploadResult> {
+		if (args.appointmentPurpose === "notarization") await assertEnpCanNotarize(args.notaryUserId)
 		const [notary] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
