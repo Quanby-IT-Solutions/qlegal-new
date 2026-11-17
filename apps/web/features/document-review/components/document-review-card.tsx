@@ -19,6 +19,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	documentNotarizationModeLabel,
 	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
 	type BookingQuotePaymentStatus,
@@ -64,14 +65,16 @@ import {
 	subscribePrincipalReviewAttention,
 } from "../lib/principal-review-approved-signal"
 import { downloadReviewFile } from "../lib/review-file-actions"
-import { enpReviewSigningFields, signingPanelApplies } from "../lib/signing-party-status"
+import { enpReviewSigningFields } from "../lib/signing-party-status"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
-import { SigningPartyStatusList } from "./signing-party-status-list"
+import { shouldShowSessionRecord } from "../lib/session-record"
+import { ReviewFileSignerSummary } from "./review-file-signer-summary"
+import { SessionRecord } from "./session-record"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -283,7 +286,7 @@ function ReviewFileGroup({
 			) : null}
 			<ul
 				id={listId}
-				className={cn("grid gap-2", reviewFilesGridClass(group.files.length, stacked))}
+				className={cn("grid items-start gap-2", reviewFilesGridClass(group.files.length, stacked))}
 			>
 				{visibleFiles.map(f => {
 					const removedReason = f.removedReason?.trim() || ""
@@ -294,113 +297,127 @@ function ReviewFileGroup({
 					const fileNotarizationMode = removedReason
 						? null
 						: (f.clientSigningDetails?.notarizationMode ?? null)
-					const showPartyStatuses = signingPanelApplies(fileParties, fileNotarizationMode)
 					const signingStatusLabel = fileSigningStatusLabel(f, signingMode)
 					const showQuote =
 						!removedReason && isQuoted && typeof f.feePhp === "number" && f.feePhp > 0
+					const modeLabel = documentNotarizationModeLabel(fileNotarizationMode)
 					return (
 						<li
 							key={f.fileObjectId}
 							className={cn(
-								"border-border flex items-center gap-2.5 rounded-lg border px-2.5 text-sm",
-								removedReason ? "bg-muted/40 text-muted-foreground opacity-70" : "bg-background",
-								compact ? "py-2" : "py-2.5"
+								"border-border flex min-w-0 flex-col overflow-hidden rounded-lg border text-sm",
+								removedReason ? "bg-muted/40 text-muted-foreground opacity-70" : "bg-background"
 							)}
 						>
-							<span
-								className="flex size-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400"
-								aria-hidden
-							>
-								<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
-							</span>
-							<div className="min-w-0 flex-1">
-								<div className="flex min-w-0 items-center gap-1.5">
-									<p
-										className={cn("min-w-0 truncate font-medium", removedReason && "line-through")}
-										title={f.displayName ?? "Document"}
+							<div className={cn("min-w-0", compact ? "p-2" : "p-2.5")}>
+								<div className="flex min-w-0 items-start gap-2.5">
+									<span
+										className="flex size-9 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-600 dark:text-red-400"
+										aria-hidden
 									>
-										{f.displayName ?? "Document"}
-									</p>
-									{!removedReason ? (
-										<Badge
-											variant={signingStatusLabel === "Unsigned" ? "secondary" : "outline"}
-											className="h-5 shrink-0 px-1.5 text-[0.625rem] font-normal"
-										>
-											{signingStatusLabel}
-										</Badge>
-									) : null}
-								</div>
-								{removedReason ? (
-									<p className="text-muted-foreground text-xs">Removed — {removedReason}</p>
-								) : null}
-								<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-									<span>{formatBytes(f.sizeBytes)}</span>
-									{showQuote && f.notarizationType ? (
-										<>
-											<span aria-hidden>·</span>
-											<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-normal">
-												{notarizationLabel(f.notarizationType)}
-											</Badge>
-											<span aria-hidden>·</span>
-											<span className="text-foreground font-medium">{formatPhp(f.feePhp!)}</span>
-										</>
-									) : null}
-								</div>
-								{showPartyStatuses ? (
-									<div className="mt-1.5">
-										<SigningPartyStatusList
-											heading={null}
-											parties={fileParties}
-											notarizationMode={fileNotarizationMode}
-											showStatusBadges={fileParties.length > 1}
-											signingMode={f.clientSigningMode ?? f.signingMode ?? signingMode ?? "live"}
-										/>
+										<HugeiconsIcon icon={Pdf01Icon} className="size-5" strokeWidth={1.8} />
+									</span>
+									<div className="min-w-0 flex-1">
+										<div className="flex min-w-0 items-center gap-1.5">
+											<p
+												className={cn(
+													"min-w-0 flex-1 truncate font-medium",
+													removedReason && "line-through"
+												)}
+												title={f.displayName ?? "Document"}
+											>
+												{f.displayName ?? "Document"}
+											</p>
+											{!removedReason ? (
+												<Badge
+													variant={signingStatusLabel === "Unsigned" ? "secondary" : "outline"}
+													className="h-5 shrink-0 px-1.5 text-[0.625rem] font-normal"
+												>
+													{signingStatusLabel}
+												</Badge>
+											) : null}
+											{!removedReason && replaceRequest ? (
+												<ReplaceReviewFileButton
+													request={replaceRequest}
+													fileObjectId={f.fileObjectId}
+													displayName={f.displayName}
+													disabled={anyBusy}
+												/>
+											) : null}
+											{!removedReason && onDownload ? (
+												<Button
+													type="button"
+													size="icon"
+													variant="ghost"
+													onClick={() => onDownload(f.fileObjectId, f.displayName)}
+													disabled={anyBusy}
+													aria-label={`Download ${f.displayName ?? "document"}`}
+													title="Download"
+												>
+													<HugeiconsIcon
+														icon={Download04FreeIcons}
+														className="size-4"
+														strokeWidth={2}
+													/>
+												</Button>
+											) : null}
+											<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
+										</div>
+										{removedReason ? (
+											<p className="text-muted-foreground text-xs">Removed — {removedReason}</p>
+										) : (
+											<div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5">
+												{f.notarizationType ? (
+													<Badge
+														variant="outline"
+														className="h-5 px-1.5 text-[0.625rem] font-normal"
+													>
+														{notarizationLabel(f.notarizationType)}
+													</Badge>
+												) : null}
+												{modeLabel ? (
+													<Badge
+														variant="secondary"
+														className="h-5 px-1.5 text-[0.625rem] font-normal"
+													>
+														{modeLabel}
+													</Badge>
+												) : null}
+												{showQuote ? (
+													<span className="text-foreground text-xs font-medium">
+														{formatPhp(f.feePhp!)}
+													</span>
+												) : null}
+												<span className="text-muted-foreground text-xs">
+													{formatBytes(f.sizeBytes)}
+												</span>
+											</div>
+										)}
 									</div>
+								</div>
+								{!removedReason && fileParties.length > 0 ? (
+									<ReviewFileSignerSummary
+										className="mt-2.5"
+										parties={fileParties}
+										signingMode={f.clientSigningMode ?? f.signingMode ?? signingMode ?? "live"}
+									/>
 								) : null}
 							</div>
-							{removedReason ? null : (
-								<div className="flex shrink-0 items-center gap-1">
-									{onView ? (
-										<Button
-											type="button"
-											size="default"
-											variant="outline"
-											className="h-8 px-3.5 text-sm"
-											onClick={() => onView(f.fileObjectId, f.displayName)}
-											disabled={anyBusy}
-											aria-label={`Review ${f.displayName ?? "document"}`}
-										>
-											{isViewBusy ? "Opening…" : "Review"}
-										</Button>
-									) : null}
-									{replaceRequest ? (
-										<ReplaceReviewFileButton
-											request={replaceRequest}
-											fileObjectId={f.fileObjectId}
-											displayName={f.displayName}
-											disabled={anyBusy}
-										/>
-									) : null}
-									{onDownload ? (
-										<Button
-											type="button"
-											size="icon"
-											variant="ghost"
-											onClick={() => onDownload(f.fileObjectId, f.displayName)}
-											disabled={anyBusy}
-											aria-label={`Download ${f.displayName ?? "document"}`}
-											title="Download"
-										>
-											<HugeiconsIcon
-												icon={Download04FreeIcons}
-												className="size-4"
-												strokeWidth={2}
-											/>
-										</Button>
-									) : null}
-									<span className="sr-only">{isDownloadBusy ? "Saving…" : ""}</span>
+							{!removedReason && onView ? (
+								<div className={cn("border-border border-t", compact ? "p-2" : "px-2.5 py-2.5")}>
+									<Button
+										type="button"
+										size="default"
+										variant="outline"
+										className="h-8 w-full px-3.5 text-sm"
+										onClick={() => onView(f.fileObjectId, f.displayName)}
+										disabled={anyBusy}
+										aria-label={`Review ${f.displayName ?? "document"}`}
+									>
+										{isViewBusy ? "Opening…" : "Review"}
+									</Button>
 								</div>
-							)}
+							) : null}
 						</li>
 					)
 				})}
@@ -1045,6 +1062,16 @@ export function DocumentReviewCard({
 								<p className="text-muted-foreground mt-1.5 text-xs">
 									{r.quicksignQueue.totalDocuments} documents notarized.
 								</p>
+							) : null}
+							{shouldShowSessionRecord({
+								notarizationComplete: isNotarizationComplete,
+								appointmentPurpose: r.appointmentPurpose,
+								entries: r.participantsTimeline,
+							}) ? (
+								<SessionRecord
+									entries={r.participantsTimeline ?? []}
+									className="mt-2.5"
+								/>
 							) : null}
 						</ReviewCallout>
 					) : null}

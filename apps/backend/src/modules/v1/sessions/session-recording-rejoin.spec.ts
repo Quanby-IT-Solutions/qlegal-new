@@ -85,6 +85,14 @@ jest.mock("@/config/env.config", () => ({
 	publicAppUrl: () => "http://localhost:3000",
 }))
 
+// The T-007 freeze reads the ENP's certificate; start-server-recording-freeze.spec.ts covers it.
+jest.mock("@/modules/v1/auth-profile/lib/assert-notarization-not-frozen", () => ({
+	NOTARIZATION_UNAVAILABLE_MESSAGE:
+		"Notarization is unavailable for this appointment right now. Contact support.",
+	isAppointmentNotarizationFrozen: jest.fn().mockResolvedValue(false),
+	assertAppointmentNotarizationNotFrozen: jest.fn().mockResolvedValue(undefined),
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),

@@ -7,6 +7,11 @@ import { appointments, enpProfiles, paymentIntents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { formatExtensionBlockDurationPhrase } from "@/modules/v1/appointments/lib/meeting-time-extension"
+import {
+	applyCashExtensionRejection,
+	cashExtensionRejectionIsAwaitingNewMethod,
+	isPendingCashExtensionIntent,
+} from "@/modules/v1/appointments/lib/ren-extension-cash-payment"
 import { isRenMeetingExtensionPayment } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 
@@ -272,6 +277,71 @@ export class QuoteExternalPaymentService {
 			})
 		}
 		return intent
+	}
+
+	/** ENP declined cash; cancel the open cash extension so the client can choose again. */
+	async rejectCashExtensionPayment(
+		appointmentId: string,
+		rejectedByUserId: string
+	): Promise<PaymentIntentRow> {
+		const open = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.provider, "cash"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+		const intent = open.find(row => isPendingCashExtensionIntent(row)) ?? null
+		const next = applyCashExtensionRejection(intent, new Date(), rejectedByUserId)
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({ status: next.status, metadata: next.metadata, updatedAt: new Date() })
+			.where(eq(paymentIntents.id, intent!.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not reject the cash meeting-time payment",
+			})
+		}
+		return updated
+	}
+
+	/** True when the ENP just rejected cash and the client has not chosen a new method yet. */
+	async hasRejectedCashExtensionAwaitingNewMethod(appointmentId: string): Promise<boolean> {
+		const [cancelled] = await db
+			.select({ metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.provider, "cash"),
+					eq(paymentIntents.status, "cancelled")
+				)
+			)
+			.orderBy(desc(paymentIntents.updatedAt))
+			.limit(1)
+		if (!cancelled) return false
+		const open = await db
+			.select({ metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+		const hasOpenExtensionIntent = open.some(row => isRenMeetingExtensionPayment(row.metadata))
+		return cashExtensionRejectionIsAwaitingNewMethod({
+			latestCancelledCashMetadata: cancelled.metadata,
+			hasOpenExtensionIntent,
+		})
 	}
 
 	/** Appointments whose quote payment window is frozen while the ENP reviews proof. */

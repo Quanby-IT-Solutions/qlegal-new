@@ -1,10 +1,12 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
 	Logger,
 	NotFoundException,
+	Optional,
 } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
@@ -12,10 +14,14 @@ import { readFile, stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
-import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm"
 import type { Express, Response } from "express"
 
-import { canAccessRenSessionRecording } from "@repo/contracts"
+import {
+	canAccessRenSessionRecording,
+	type AdminUploadEnpCommissionCertificateFields,
+	type AdminUploadEnpCommissionCertificateResult,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -38,6 +44,7 @@ import {
 } from "@repo/db/schema"
 import { PdfSanitizeError } from "@repo/signing"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -50,6 +57,7 @@ import {
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
+import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -61,7 +69,14 @@ import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-pur
 
 import { type AiCompressionReport } from "./ai-compression-agent"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
-import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
+import { isStaffPlatformRole } from "../messages/lib/staff-projection"
+
+import {
+	buildDocumentStorageKey,
+	neutralStaffStorageFileName,
+	safeOriginalFileName,
+	STAFF_STORAGE_LABELS,
+} from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
 	assertFileSizeForPurpose,
@@ -75,6 +90,7 @@ import {
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+import { withSniffedCommissionCertificateMime } from "./sniff-upload-mime"
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -114,6 +130,12 @@ function profilePhotoIdFromUrl(url: string | null | undefined): string | null {
 	return PROFILE_PHOTO_URL_PATTERN.exec(url)?.[1] ?? null
 }
 
+/** Deletes the multer temp file; it may already be gone (`uploadMultipart` removes it). */
+export async function discardTempUpload(file: Express.Multer.File | undefined): Promise<void> {
+	if (!file?.path) return
+	await unlink(file.path).catch(() => undefined)
+}
+
 function parseBucket(v: unknown): QlegalFileBucket {
 	if (typeof v !== "string" || !BUCKET_SET.has(v)) {
 		throw new BadRequestException("Invalid bucket")
@@ -134,6 +156,9 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 	return mime.startsWith("video/")
 }
 
+/** T-009 L-d: a non-staff viewer asked for a signed URL to a staff-owned file. */
+export const STAFF_FILE_NO_SIGNED_URL_MESSAGE = "This file can't be opened here."
+
 @Injectable()
 export class FilesService {
 	private readonly logger = new Logger(FilesService.name)
@@ -142,7 +167,10 @@ export class FilesService {
 		@Inject(FILE_STORAGE_ADAPTER)
 		private readonly storage: FileStorageAdapter,
 		private readonly compressionAgent: AiCompressionAgentService,
-		private readonly quoteExternalPayment: QuoteExternalPaymentService
+		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		@Optional()
+		@Inject(EMAIL_ADAPTER)
+		private readonly email?: EmailAdapter
 	) {}
 
 	async uploadMultipart(args: {
@@ -158,6 +186,11 @@ export class FilesService {
 		 * Defaults to `userId` (file owner).
 		 */
 		storagePersonUserId?: string
+		/**
+		 * T-009 M2: fixed folder labels and a neutral file name in the storage key (staff DM
+		 * uploads), so the key never carries a person's name. The original name is still stored.
+		 */
+		neutralStorageKey?: boolean
 	}): Promise<FileUploadResult> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
@@ -244,16 +277,20 @@ export class FilesService {
 
 		const sha256 = await sha256File(uploadPath)
 		const objectId = randomUUID()
-		const labels = await resolveDocumentStorageLabels({
-			subOrgId: args.subOrgId,
-			preferredUserId: args.storagePersonUserId ?? args.userId,
-		})
+		const labels = args.neutralStorageKey
+			? STAFF_STORAGE_LABELS
+			: await resolveDocumentStorageLabels({
+					subOrgId: args.subOrgId,
+					preferredUserId: args.storagePersonUserId ?? args.userId,
+				})
 		const s3Key = buildDocumentStorageKey({
 			orgName: labels.orgName,
 			personName: labels.personName,
 			subOrgId: args.subOrgId,
 			objectId,
-			originalName: uploadOriginalName,
+			originalName: args.neutralStorageKey
+				? neutralStaffStorageFileName(uploadOriginalName)
+				: uploadOriginalName,
 		})
 
 		try {
@@ -339,7 +376,14 @@ export class FilesService {
 		 * personal practice (QUA-294); firm context keeps strict firm pairing.
 		 */
 		clientActiveContext?: "personal" | "firm" | null
+		/**
+		 * T-007: for a notarization upload the ENP is checked before anything is stored, with the
+		 * same refusal as the review create (`assertEnpCanNotarize`), so a revoked or unapproved
+		 * ENP never leaves an orphaned attachment behind. Consultation uploads (lawyers too) skip it.
+		 */
+		appointmentPurpose?: "notarization" | "consultation"
 	}): Promise<FileUploadResult> {
+		if (args.appointmentPurpose === "notarization") await assertEnpCanNotarize(args.notaryUserId)
 		const [notary] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
@@ -503,12 +547,19 @@ export class FilesService {
 		}
 
 		const subOrgId = await this.resolveUploaderSubOrgId(args.userId)
+		const [uploader] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, args.userId))
+			.limit(1)
 		return this.uploadMultipart({
 			subOrgId,
 			userId: args.userId,
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "dm_attachment",
+			// T-009 M2: a staff upload's storage key never carries the staff member's name.
+			neutralStorageKey: isStaffPlatformRole(uploader?.platformRole),
 		})
 	}
 
@@ -538,11 +589,28 @@ export class FilesService {
 
 	/**
 	 * Applicant / ENP uploads a Supreme Court commission status certificate.
-	 * - none / rejected / pending → queues Superadmin review (`pending`)
+	 * - none / rejected / pending / revoked → queues Superadmin review (`pending`)
 	 * - approved → replaces the on-file bytes and keeps `approved` (no demotion; used when
 	 *   storage objects are missing or the ENP needs to refresh the file)
+	 *
+	 * A revoked certificate's replacement goes to `pending` and is never approved here; the active
+	 * revocation marker stays until a superadmin re-approves (T-007). The write is conditional on
+	 * the revision read first, so an upload racing a revoke can not clear or overwrite it: the
+	 * loser gets a conflict and tries again against the current state.
 	 */
 	async uploadEnpCommissionCertificate(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
+		try {
+			return await this.storeEnpCommissionCertificate(args)
+		} finally {
+			// A refusal before storage leaves the multer temp file behind otherwise.
+			await discardTempUpload(args.file)
+		}
+	}
+
+	private async storeEnpCommissionCertificate(args: {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
@@ -551,6 +619,7 @@ export class FilesService {
 				subOrgId: enpProfiles.subOrgId,
 				courseCompletedAt: enpProfiles.courseCompletedAt,
 				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
 			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, args.userId))
@@ -560,18 +629,20 @@ export class FilesService {
 			throw new BadRequestException("Start the ENP application before uploading a certificate")
 		}
 
+		const file = await withSniffedCommissionCertificateMime(args.file)
 		const { fileObjectId } = await this.uploadMultipart({
 			subOrgId: enp.subOrgId,
 			userId: args.userId,
-			file: args.file,
+			file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "enp_commission_certificate",
 		})
 
 		const now = new Date()
 		const keepApproved = enp.status === "approved"
+		const nextRevision = sql`${enpProfiles.commissionCertificateRevision} + 1`
 
-		await db
+		const [updated] = await db
 			.update(enpProfiles)
 			.set(
 				keepApproved
@@ -579,6 +650,8 @@ export class FilesService {
 							commissionCertificateFileObjectId: fileObjectId,
 							commissionCertificateSubmittedAt: now,
 							commissionCertificateNoticeDismissedAt: now,
+							commissionCertificateUploadedByUserId: null,
+							commissionCertificateRevision: nextRevision,
 							updatedAt: now,
 						}
 					: {
@@ -589,12 +662,130 @@ export class FilesService {
 							commissionCertificateReviewedByUserId: null,
 							commissionCertificateRejectionReason: null,
 							commissionCertificateNoticeDismissedAt: now,
+							commissionCertificateUploadedByUserId: null,
+							commissionCertificateRevision: nextRevision,
 							updatedAt: now,
 						}
 			)
-			.where(eq(enpProfiles.userId, args.userId))
+			.where(
+				and(
+					eq(enpProfiles.userId, args.userId),
+					eq(enpProfiles.commissionCertificateStatus, enp.status),
+					eq(enpProfiles.commissionCertificateRevision, enp.revision ?? 0)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			await this.discardStoredUpload(fileObjectId)
+			throw new ConflictException(
+				"Your certificate status changed while you were uploading. Refresh the page and upload it again."
+			)
+		}
 
 		return { fileObjectId, status: keepApproved ? "approved" : "pending" }
+	}
+
+	/**
+	 * A superadmin uploads a commission certificate for a lawyer or client user (T-007 scope
+	 * addition); it is approved at once. The target and the replace rule are checked before any
+	 * bytes are stored; the file goes through the same `enp_commission_certificate` storage and
+	 * type/size validation as the user's own upload, owned by the target user. The approval and its
+	 * audit row then commit together, and the one notice email follows.
+	 */
+	async adminUploadEnpCommissionCertificateForUser(args: {
+		actorUserId: string
+		file: Express.Multer.File
+		fields: AdminUploadEnpCommissionCertificateFields
+	}): Promise<AdminUploadEnpCommissionCertificateResult> {
+		try {
+			return await this.storeAdminEnpCommissionCertificate(args)
+		} finally {
+			// Refusals before storage (target, flags, type) must not leave the temp file behind.
+			await discardTempUpload(args.file)
+		}
+	}
+
+	private async storeAdminEnpCommissionCertificate(args: {
+		actorUserId: string
+		file: Express.Multer.File
+		fields: AdminUploadEnpCommissionCertificateFields
+	}): Promise<AdminUploadEnpCommissionCertificateResult> {
+		const { userId, replace, clearRevocation, expectedRevision } = args.fields
+		// Loaded on use: the admin lib builds table aliases at import time, which specs that mock
+		// the schema for the rest of this service can not provide.
+		const {
+			approveCommissionCertificateUploadedForUser,
+			getEnpCommissionCertificate,
+			loadAdminCertificateUploadTarget,
+		} = await import("@/modules/v1/admin/lib/enp-commission-certificates")
+		const { deliverEnpCommissionAdminUploadNotice } =
+			await import("@/modules/v1/admin/lib/enp-commission-admin-upload-notice")
+		const target = await loadAdminCertificateUploadTarget(userId, {
+			replace,
+			clearRevocation,
+			expectedRevision,
+		})
+
+		const file = await withSniffedCommissionCertificateMime(args.file)
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: target.subOrgId,
+			userId,
+			file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "enp_commission_certificate",
+		})
+
+		let result: Awaited<ReturnType<typeof approveCommissionCertificateUploadedForUser>>
+		try {
+			result = await approveCommissionCertificateUploadedForUser({
+				userId,
+				actorUserId: args.actorUserId,
+				fileObjectId,
+				replace,
+				clearRevocation,
+				expectedRevision,
+				checkedRevision: target.revision,
+			})
+		} catch (error) {
+			// The approval transaction failed (a 409 or a failed audit) after the bytes were stored:
+			// nothing points at the file. Only this call is wrapped: once it returns the approval has
+			// committed and the profile points at the file, so it must never be discarded after that.
+			await this.discardStoredUpload(fileObjectId)
+			throw error
+		}
+		const certificate = await getEnpCommissionCertificate(userId)
+		await deliverEnpCommissionAdminUploadNotice({
+			email: this.email,
+			log: this.logger,
+			userId,
+			approvedAt: result.approvedAt,
+			certificate,
+		})
+		return { certificate, replaced: result.replaced }
+	}
+
+	/**
+	 * Removes a just-stored upload that nothing will point at (T-007 review): its `file_objects`
+	 * row (scan jobs cascade) and the stored object, plus a compression `.original` sidecar if
+	 * one was written. Best effort: a failure is logged, never thrown over the caller's error.
+	 */
+	private async discardStoredUpload(fileObjectId: string): Promise<void> {
+		try {
+			const [row] = await db.delete(fileObjects).where(eq(fileObjects.id, fileObjectId)).returning({
+				bucket: fileObjects.bucket,
+				s3Key: fileObjects.s3Key,
+				subOrgId: fileObjects.subOrgId,
+			})
+			if (!row) return
+			const bucket = row.bucket as QlegalFileBucket
+			const { subOrgId } = row
+			await this.storage.deleteObject({ bucket, key: row.s3Key, subOrgId })
+			await this.storage.deleteObject({ bucket, key: `${row.s3Key}.original`, subOrgId })
+		} catch (error) {
+			this.logger.warn(
+				`discard stored upload ${fileObjectId} failed: ${error instanceof Error ? error.name : "unknown"}`
+			)
+		}
 	}
 
 	async uploadLawyerVerificationDocument(args: {
@@ -1436,11 +1627,19 @@ export class FilesService {
 		return (await this.getActiveRecordForUser(fileId, ctx)) !== null
 	}
 
+	/**
+	 * Signed storage URL for a file, or `null` when the caller must stream it instead.
+	 *
+	 * T-009 M2: a storage key (and so a signed URL) can contain the uploader's name. A non-staff
+	 * caller never gets a signed URL for a staff member's file; the controller streams it, and
+	 * the response carries no key.
+	 */
 	async getSignedDownloadUrl(fileId: string, ctx: QlegalSessionContext, expiresSeconds: number) {
 		const row = await this.getActiveRecordForUser(fileId, ctx)
 		if (!row) {
 			throw new NotFoundException()
 		}
+		if (await this.mustStreamForViewer(row, ctx)) return null
 		if (row.purpose === "session_recording") {
 			await this.assertSessionRecordingAccessNotExpired(fileId)
 		}
@@ -1451,6 +1650,29 @@ export class FilesService {
 			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
+	}
+
+	/** T-009 M2: non-staff caller + staff-owned file → stream, never a signed URL or key. */
+	private async mustStreamForViewer(
+		row: { ownerUserId: string | null },
+		ctx: Pick<QlegalSessionContext, "userId">
+	): Promise<boolean> {
+		if (!row.ownerUserId || row.ownerUserId === ctx.userId) return false
+		const [viewer, owner] = await Promise.all([
+			db
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, ctx.userId))
+				.limit(1),
+			db
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, row.ownerUserId))
+				.limit(1),
+		])
+		return (
+			!isStaffPlatformRole(viewer[0]?.platformRole) && isStaffPlatformRole(owner[0]?.platformRole)
+		)
 	}
 
 	async getSignedDownloadUrlForTenant(fileId: string, subOrgIds: string[], expiresSeconds: number) {
@@ -1467,7 +1689,17 @@ export class FilesService {
 		return { url, expiresInSeconds: expiresSeconds }
 	}
 
-	async getSignedDownloadUrlById(fileId: string, expiresSeconds: number) {
+	/**
+	 * T-009 L-d: pass `viewerUserId` from every caller a non-staff user can reach. A staff-owned
+	 * file's storage key can carry staff names, so such a viewer gets no signed URL for it
+	 * (same rule as `GET /files/:id?variant=signed`). Callers without it are internal or only
+	 * sign a file whose owner is pinned to the person it shows (KYC ID images).
+	 */
+	async getSignedDownloadUrlById(
+		fileId: string,
+		expiresSeconds: number,
+		opts: { viewerUserId?: string } = {}
+	) {
 		const [row] = await db
 			.select()
 			.from(fileObjects)
@@ -1475,6 +1707,9 @@ export class FilesService {
 			.limit(1)
 		if (!row) {
 			throw new NotFoundException()
+		}
+		if (opts.viewerUserId && (await this.mustStreamForViewer(row, { userId: opts.viewerUserId }))) {
+			throw new ForbiddenException(STAFF_FILE_NO_SIGNED_URL_MESSAGE)
 		}
 		const url = await this.storage.getSignedGetUrl({
 			bucket: row.bucket as QlegalFileBucket,

@@ -38,11 +38,15 @@ import {
 	type QsignPlotReturnTo,
 } from "@/features/qsign-signing/lib/field-placement-access"
 import {
+	notifyQsignWorkDone,
+	notifyQsignWorkOpened,
 	openQsignWorkTab,
 	QSIGN_WORK_POPUP_BLOCKED,
 	qsignPlotHref,
 	qsignSignHref,
 	subscribeQsignWorkDone,
+	watchQsignWorkTab,
+	type QsignWorkTabKind,
 } from "@/features/qsign-signing/lib/qsign-work-tab"
 import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
 
@@ -216,6 +220,30 @@ export const DocumentActions = React.memo(function DocumentActions({
 		}
 	}, [qsignWorkTabOpen, refreshMeetingSigners])
 
+	const qsignWorkTabWatchStopRef = React.useRef<(() => void) | null>(null)
+
+	React.useEffect(() => {
+		return () => {
+			qsignWorkTabWatchStopRef.current?.()
+			qsignWorkTabWatchStopRef.current = null
+		}
+	}, [])
+
+	const trackOpenedQsignWorkTab = React.useCallback(
+		(tab: Window, kind: QsignWorkTabKind) => {
+			qsignWorkTabWatchStopRef.current?.()
+			notifyQsignWorkOpened({ meetingId, documentId, kind })
+			setQsignWorkTabOpen(true)
+			qsignWorkTabWatchStopRef.current = watchQsignWorkTab(tab, () => {
+				qsignWorkTabWatchStopRef.current = null
+				notifyQsignWorkDone({ meetingId, documentId, kind })
+				setQsignWorkTabOpen(false)
+			})
+			tab.focus()
+		},
+		[documentId, meetingId]
+	)
+
 	const openQsignPlotTab = React.useCallback(() => {
 		const href = qsignPlotHref({
 			meetingId,
@@ -228,9 +256,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 			toast.error(QSIGN_WORK_POPUP_BLOCKED)
 			return
 		}
-		setQsignWorkTabOpen(true)
-		tab.focus()
-	}, [documentId, documentName, meetingId, plotReturnTo])
+		trackOpenedQsignWorkTab(tab, "plot")
+	}, [documentId, documentName, meetingId, plotReturnTo, trackOpenedQsignWorkTab])
 
 	const openQsignSignTab = React.useCallback(
 		(role: "enp" | "principal" | "witness") => {
@@ -244,10 +271,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 				toast.error(QSIGN_WORK_POPUP_BLOCKED)
 				return
 			}
-			setQsignWorkTabOpen(true)
-			tab.focus()
+			trackOpenedQsignWorkTab(tab, "sign")
 		},
-		[documentId, meetingId]
+		[documentId, meetingId, trackOpenedQsignWorkTab]
 	)
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
@@ -498,6 +524,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const pendingInvites = signersResult?.unlinkedSigners ?? []
 	const showAssignedList =
 		(signerUserIds.length > 0 && rosterSigners.length > 0) || pendingInvites.length > 0
+	const invitedGuestParticipants = React.useMemo(
+		() => participantsForAssignment.filter(p => p.role === "guest_signer"),
+		[participantsForAssignment]
+	)
 
 	const signLoading = isSigningThisDocument
 	const plotLoading = isPlottingThisDocument
@@ -654,6 +684,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 					}}
 					meeting={{ meetingId, documentId }}
 					pendingInvites={pendingInvites}
+					bookingClientUserId={clientUserId}
+					invitedGuestUserIds={invitedGuestParticipants.map(p => p.userId)}
+					invitedGuestEmails={invitedGuestParticipants.map(p => p.email)}
 				/>
 			) : null}
 

@@ -158,8 +158,8 @@ export function MeetingPausedOverlay({
 			<div className="bg-card max-w-md space-y-2 rounded-lg border px-5 py-4 text-center shadow-sm">
 				<p className="text-sm font-semibold">Meeting paused</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					The Notary Public has left temporarily. Please wait — recording for this session continues
-					in the background, and the meeting will resume when they return.
+					The Notary Public has left temporarily. Please wait — the session timer is frozen,
+					recording continues in the background, and the meeting will resume when they return.
 				</p>
 			</div>
 		</div>

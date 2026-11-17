@@ -46,11 +46,9 @@ function roleLabel(role: string): string {
 }
 
 /**
- * The ENP's "Correct email" control for one roster row (QUA-716).
- *
- * Absent when the caller could never use it, and disabled with the reason when
- * the signer or the session has moved past the point where a correction is
- * allowed. The server re-checks either way, so a stale tab only earns a 409.
+ * Edit email for invited guest addresses (not the booking client, not the notary).
+ * An invited person may already appear on the roster once an account matches the
+ * invite email, even before they open the invite / join the room.
  */
 function CorrectSignerEmailAction({
 	signer,
@@ -88,6 +86,14 @@ function CorrectSignerEmailAction({
 			) : null}
 		</>
 	)
+}
+
+function isInvitedGuestSigner(
+	signer: RosterSigner,
+	invited: { userIds: ReadonlySet<string>; emails: ReadonlySet<string> }
+): boolean {
+	const email = signer.email.trim().toLowerCase()
+	return invited.userIds.has(signer.userId) || (email.length > 0 && invited.emails.has(email))
 }
 
 /**
@@ -152,6 +158,9 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 	correction,
 	meeting,
 	pendingInvites,
+	bookingClientUserId,
+	invitedGuestUserIds,
+	invitedGuestEmails,
 }: {
 	signers: ListMeetingDocumentSignersResult["signers"]
 	compact?: boolean
@@ -160,8 +169,21 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 	meeting?: { meetingId: string; documentId: string }
 	/** Invited slots with no account behind them yet. */
 	pendingInvites?: ListMeetingDocumentSignersResult["unlinkedSigners"]
+	/** Booking client — never offered Edit email on the roster. */
+	bookingClientUserId?: string | null
+	/** Session guest_signer participant user ids (invited, not the booking client). */
+	invitedGuestUserIds?: readonly string[]
+	/** Session guest_signer emails (normalized comparison is case-insensitive). */
+	invitedGuestEmails?: readonly string[]
 }) {
 	const invites = pendingInvites ?? []
+	const invited = React.useMemo(() => {
+		const userIds = new Set(invitedGuestUserIds ?? [])
+		const emails = new Set(
+			(invitedGuestEmails ?? []).map(email => email.trim().toLowerCase()).filter(Boolean)
+		)
+		return { userIds, emails }
+	}, [invitedGuestEmails, invitedGuestUserIds])
 	if (!signers.length && !invites.length) return null
 
 	if (compact) {
@@ -198,39 +220,64 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 				Signers
 			</p>
 			<ul className="space-y-1.5">
-				{signers.map(s => (
-					<li
-						key={s.userId ?? `${s.email}-${s.sequence}`}
-						className="bg-background flex items-center justify-between gap-2 rounded border px-2.5 py-2"
-					>
-						<div className="min-w-0 flex-1">
-							<p className="truncate text-xs font-medium">{s.displayName}</p>
-							<p className="text-muted-foreground truncate text-[0.625rem]">
-								#{s.sequence} · {roleLabel(s.role)}
-								{appearanceLabel(s.appearanceMode) ? ` · ${appearanceLabel(s.appearanceMode)}` : ""}
-							</p>
-							{s.email ? (
-								<p className="text-foreground/80 truncate text-[0.625rem]" title={s.email}>
-									{s.email}
+				{signers.map(s => {
+					// Prefer guest_signer matches from the session invite list. If that
+					// list has not loaded yet, still offer Edit for anyone who is not
+					// the booking client or the notary (invited guests like Ricardo).
+					const invitedKnown = invited.userIds.size > 0 || invited.emails.size > 0
+					const showEditEmail =
+						Boolean(correction) &&
+						s.role !== "notary" &&
+						s.userId !== bookingClientUserId &&
+						(!invitedKnown || isInvitedGuestSigner(s, invited))
+					return (
+						<li
+							key={s.userId ?? `${s.email}-${s.sequence}`}
+							className="bg-background flex items-center justify-between gap-2 rounded border px-2.5 py-2"
+						>
+							<div className="min-w-0 flex-1">
+								<p className="truncate text-xs font-medium">{s.displayName}</p>
+								<p className="text-muted-foreground truncate text-[0.625rem]">
+									#{s.sequence} · {roleLabel(s.role)}
+									{appearanceLabel(s.appearanceMode)
+										? ` · ${appearanceLabel(s.appearanceMode)}`
+										: ""}
 								</p>
-							) : null}
-						</div>
-						<div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
-							{correction ? (
-								<CorrectSignerEmailAction signer={s} context={correction} meeting={meeting} />
-							) : null}
-							<Badge
-								variant={statusBadgeVariant(s.status)}
-								className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
-							>
-								{statusLabel(s)}
-							</Badge>
-						</div>
-					</li>
-				))}
+								{s.email ? (
+									<p className="text-foreground/80 truncate text-[0.625rem]" title={s.email}>
+										{s.email}
+									</p>
+								) : null}
+							</div>
+							<div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
+								{showEditEmail && correction ? (
+									<CorrectSignerEmailAction
+										signer={s}
+										context={correction}
+										meeting={meeting}
+									/>
+								) : null}
+								<Badge
+									variant={statusBadgeVariant(s.status)}
+									className={cn(
+										"shrink-0 text-[0.625rem]",
+										s.status === "signed" && "bg-green-600"
+									)}
+								>
+									{statusLabel(s)}
+								</Badge>
+							</div>
+						</li>
+					)
+				})}
 			</ul>
-			{correction ? (
-				<PendingInviteRows invites={invites} correction={correction} meeting={meeting} />
+			{correction && invites.length > 0 ? (
+				<>
+					<p className="text-muted-foreground pt-1 text-[0.625rem] font-medium tracking-wide uppercase">
+						Invited (no account yet)
+					</p>
+					<PendingInviteRows invites={invites} correction={correction} meeting={meeting} />
+				</>
 			) : null}
 		</div>
 	)

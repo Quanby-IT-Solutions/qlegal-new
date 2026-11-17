@@ -58,13 +58,13 @@ describe("requestPurposes", () => {
 describe("joinEnpRemarks", () => {
 	it("prints the remark chosen on a zero-fee quote", () => {
 		expect(joinEnpRemarks("-", 0, "Re-notarization after the notary's own error")).toBe(
-			"Re-notarization after the notary's own error"
+			"Re-notarization"
 		)
 	})
 
 	it("puts the zero-fee remark before a not-completed note", () => {
 		expect(joinEnpRemarks("Incomplete", 0, "Re-notarization after the notary's own error")).toBe(
-			"Re-notarization after the notary's own error. Incomplete"
+			"Re-notarization. Incomplete"
 		)
 	})
 
@@ -132,6 +132,7 @@ describe("Electronic Notarial Book ENP remarks", () => {
 			feeRemarks: "Re-notarization after the notary's own error",
 		})
 		expect(text).toContain("Re-notarization")
+		expect(text).not.toContain("after the notary")
 		expect(text).not.toContain("Completed")
 	})
 

@@ -4,6 +4,11 @@ import {
 	documentReviewRequests,
 } from "@repo/db/schema"
 
+import {
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
+} from "@repo/contracts"
+
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 const writes: Array<{ kind: string; table: unknown }> = []
@@ -117,16 +122,24 @@ describe("DocumentReviewRequestsService.uploadFileVersion signer statuses (QUA-2
 	it("rejects a paid pre-signed document answered all-Unsigned and writes nothing", async () => {
 		const { service, internals } = makeService()
 
-		await expect(
-			service.uploadFileVersion({ userId: "client-1" } as never, {
+		const err = await service
+			.uploadFileVersion({ userId: "client-1" } as never, {
 				id: "rev-1",
 				documentKey: "doc-1",
 				fileObjectId: "file-new",
 				signerStatuses: [{ partyIndex: 0, signingStatus: "to_sign" }],
 			})
-		).rejects.toThrow(
-			"This change affects who signs during the session. Ask your notary to send an updated quote."
-		)
+			.then(
+				() => {
+					throw new Error("expected uploadFileVersion to reject")
+				},
+				error => error
+			)
+		expect(err).toBeInstanceOf(Error)
+		expect(err).toMatchObject({
+			message: REPLACEMENT_CHANGES_SESSION_SIGNERS,
+			data: { code: REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE },
+		})
 		expect(writes).toHaveLength(0)
 		expect(internals.findSigningCopiesOfReviewFile).not.toHaveBeenCalled()
 	})

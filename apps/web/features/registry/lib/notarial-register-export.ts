@@ -2,6 +2,7 @@ import {
 	enbFacilityNameForBrand,
 	enpRemarksForNotarialBook,
 	formatPartyGovernmentIdEvidence,
+	notarialFeeReasonDisplay,
 	manilaBookYearKey,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	notarialBookDocumentStatusLines,
@@ -288,10 +289,10 @@ function locationCell(act: RegistryAct): string {
 
 function remarksCell(act: RegistryAct): string {
 	const note = notarialBookRemarks(act)
-	const zeroFeeRemark = act.fee === 0 ? act.feeRemarks?.trim() || "" : ""
+	const zeroFeeRemark = act.fee === 0 ? notarialFeeReasonDisplay(act.feeRemarks) : ""
 	const parts = [note, zeroFeeRemark].filter(Boolean)
 	const status = notarialBookStatusLabel(act)
-	const explicit = act.feeRemarks?.trim() || ""
+	const explicit = notarialFeeReasonDisplay(act.feeRemarks)
 	// A notarized row with no status reason still keeps an explicit ENP note.
 	const remark = parts.length > 0 ? parts.join("\n") : status === "notarized" ? explicit : ""
 	const resolved = enpRemarksForNotarialBook({

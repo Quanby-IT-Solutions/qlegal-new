@@ -30,5 +30,12 @@ describe("assertNotarizationSlotsOpen wiring", () => {
 		expect(appointmentsSource).toContain("sessionMode: input.sessionMode")
 		expect(appointmentsSource).toContain("filterBookedForNotarizationLane")
 		expect(CONSULTATION_SLOT_TAKEN_MESSAGE).toContain("no longer available")
+		// sendQuote / acceptQuote / createRenMeetingFromReview must ignore the quote shell
+		// so cash confirm does not self-conflict on the same scheduledAt.
+		expect(reviewSource).toContain("excludeAppointmentId: row.quoteAppointmentId ?? undefined")
+		expect(
+			reviewSource.match(/excludeAppointmentId: row\.quoteAppointmentId \?\? undefined/g)?.length
+		).toBeGreaterThanOrEqual(3)
+		expect(holdsSource).toContain("excludeAppointmentId")
 	})
 })

@@ -17,29 +17,53 @@ describe("enb-signing-ux", () => {
 		expect(enbActShortName("acknowledgment")).toBe("Acknowledgment")
 	})
 
-	it("tells the client to sign before the session can finish", () => {
+	it("tells the client to sign the ENB before the session can finish", () => {
 		expect(clientPendingEnbBannerCopy({ notarizationType: "jurat" })).toEqual({
-			title: "Jurat signature required",
-			body: "Sign the Jurat (notarial book entry) before this session can be completed. Use Sign Jurat now.",
-			actionLabel: "Sign Jurat",
+			title: "ENB signature required",
+			body: "Please sign your ENB entry before this session can be completed. Use Sign ENB now.",
+			actionLabel: "Sign ENB",
+			requestToast: "Please sign your ENB entry.",
+		})
+		expect(
+			clientPendingEnbBannerCopy({
+				notarizationType: "acknowledgment",
+				documentTitle: "Affidavit of Loss",
+			})
+		).toEqual({
+			title: "ENB signature required",
+			body: "Please sign your ENB entry for Affidavit of Loss before this session can be completed. Use Sign ENB now.",
+			actionLabel: "Sign ENB",
+			requestToast: "Please sign your ENB entry for Affidavit of Loss.",
 		})
 	})
 
-	it("tells the ENP they cannot end while the client Jurat is pending", () => {
+	it("tells the ENP they cannot end while the client ENB signature is pending", () => {
 		expect(enpWaitingForClientEnbMessage({ notarizationType: "jurat" })).toBe(
-			"Cannot end session. Waiting for the Client to sign the Jurat."
+			"Cannot end session. Waiting for the client to sign their ENB entry."
 		)
 	})
 
 	it("confirms next steps after the client signs", () => {
 		expect(
 			clientEnbSignedConfirmation({ notarizationType: "jurat", remainingPendingCount: 0 })
-		).toBe(
-			"Jurat signed. The notary can finish and end the session once everything else is complete."
-		)
+		).toBe("Your ENB entry has been signed.")
+		expect(
+			clientEnbSignedConfirmation({
+				notarizationType: "acknowledgment",
+				remainingPendingCount: 0,
+				documentTitle: "Deed of Sale",
+			})
+		).toBe("Your ENB entry for Deed of Sale has been signed.")
 		expect(
 			clientEnbSignedConfirmation({ notarizationType: "jurat", remainingPendingCount: 2 })
-		).toBe("Jurat entry signed. Please sign the remaining notarial book entries.")
+		).toBe("Your ENB entry has been signed. Please sign the remaining ENB entries.")
+		expect(
+			clientEnbSignedConfirmation({
+				notarizationType: "jurat",
+				remainingPendingCount: 1,
+				documentTitle: "Affidavit",
+			})
+		).toBe("Your ENB entry for Affidavit has been signed. Please sign the remaining ENB entry.")
 	})
 
 	it("prompts the client only while pad signatures are pending", () => {

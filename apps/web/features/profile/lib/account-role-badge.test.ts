@@ -78,3 +78,17 @@ describe("isLawyerAccount", () => {
 		expect(isLawyerAccount({ accountRoleBadge: "enp" })).toBe(false)
 	})
 })
+
+describe("resolveProfileAccountRoleBadge with a revoked certificate (T-007)", () => {
+	it("reads Lawyer, never ENP, even with complete credentials", () => {
+		expect(
+			resolveProfileAccountRoleBadge({
+				hasEnpProfile: true,
+				courseCompletedAt: "2026-01-01T00:00:00.000Z",
+				commissionCertificateStatus: "revoked",
+				rollNumber: "12345",
+				commissionNumber: "NPN-2025-012345",
+			})
+		).toBe("lawyer")
+	})
+})

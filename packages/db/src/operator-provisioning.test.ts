@@ -61,6 +61,16 @@ class FakeOperatorDb {
 		if (!existing) throw new Error(`Missing account ${userId}`)
 		this.accounts.set(`credential:${userId}`, { ...existing, ...patch })
 	}
+
+	readonly audits: { eventType: string; targetId: string; payload: Record<string, unknown> }[] = []
+	async insertAuditEvent(row: {
+		eventType: string
+		targetTable: string
+		targetId: string
+		payload: Record<string, unknown>
+	}): Promise<void> {
+		this.audits.push(row)
+	}
 }
 
 describe("provisionOperator", () => {
@@ -190,6 +200,85 @@ describe("provisionOperator", () => {
 		assert.equal(user?.deletedAt, null)
 		assert.equal(user?.image, "https://example.com/avatar.png")
 		assert.equal(user?.phoneE164, "+639181234567")
+	})
+})
+
+describe("provisionOperator role safety (T-009 L4)", () => {
+	function seedSuperAdmin(db: FakeOperatorDb) {
+		const now = new Date("2026-10-14T00:00:00.000Z")
+		db.users.set("real-super", {
+			id: "real-super",
+			name: "Real Super",
+			email: "admin@qlegal.local",
+			emailVerified: true,
+			image: null,
+			platformRole: "super_admin",
+			deletedAt: null,
+			createdAt: now,
+			updatedAt: now,
+		})
+	}
+
+	it("createOnly (app boot) leaves an existing account's role and credentials untouched", async () => {
+		const db = new FakeOperatorDb()
+		seedSuperAdmin(db)
+		const result = await provisionOperator(db, {
+			role: "admin",
+			email: "admin@qlegal.local",
+			password: "dev-password",
+			rotatePassword: false,
+			existingUser: "createOnly",
+		})
+		assert.equal(result.skippedExisting, true)
+		assert.equal(result.userCreated, false)
+		assert.equal(result.credentialCreated, false)
+		assert.equal(db.users.get("real-super")?.platformRole, "super_admin")
+		assert.equal(db.users.get("real-super")?.name, "Real Super")
+		assert.equal(db.accounts.size, 0)
+		assert.equal(db.audits.length, 0)
+	})
+
+	it("createOnly still creates a missing operator account", async () => {
+		const db = new FakeOperatorDb()
+		const result = await provisionOperator(db, {
+			role: "sales",
+			email: "sales@qlegal.local",
+			password: "dev-password",
+			existingUser: "createOnly",
+		})
+		assert.equal(result.userCreated, true)
+		assert.equal(result.skippedExisting, false)
+		assert.equal(db.users.get(result.userId)?.platformRole, "sales")
+	})
+
+	it("sync (explicit CLI) audits a role change with before/after", async () => {
+		const db = new FakeOperatorDb()
+		seedSuperAdmin(db)
+		const result = await provisionOperator(db, {
+			role: "admin",
+			email: "admin@qlegal.local",
+			password: "dev-password",
+		})
+		assert.equal(result.previousRole, "super_admin")
+		assert.equal(db.audits.length, 1)
+		assert.equal(db.audits[0]?.eventType, "admin_user_role_updated")
+		assert.deepEqual(db.audits[0]?.payload, {
+			source: "operator_provision",
+			targetId: "real-super",
+			before: { platformRole: "super_admin" },
+			after: { platformRole: "admin" },
+		})
+	})
+
+	it("sync with the same role writes no role audit", async () => {
+		const db = new FakeOperatorDb()
+		seedSuperAdmin(db)
+		await provisionOperator(db, {
+			role: "super_admin",
+			email: "admin@qlegal.local",
+			password: "dev-password",
+		})
+		assert.equal(db.audits.length, 0)
 	})
 })
 

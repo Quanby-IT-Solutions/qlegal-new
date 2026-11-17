@@ -99,6 +99,15 @@ jest.mock("@repo/contracts", () => ({
 	areSignerSchedulesShared: () => true,
 }))
 
+// The T-007 freeze reads the ENP's certificate from the db; these lobby tests mock db rows for
+// other reads, so keep the freeze out of the way (the revocation integration spec covers it).
+jest.mock("@/modules/v1/auth-profile/lib/assert-notarization-not-frozen", () => ({
+	NOTARIZATION_UNAVAILABLE_MESSAGE:
+		"Notarization is unavailable for this appointment right now. Contact support.",
+	isAppointmentNotarizationFrozen: jest.fn().mockResolvedValue(false),
+	assertAppointmentNotarizationNotFrozen: jest.fn().mockResolvedValue(undefined),
+}))
+
 jest.mock("./lib/is-review-managed-appointment", () => ({
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE:
 		"Participants are set on the quote and can no longer be changed.",
@@ -117,6 +126,7 @@ const mockDb = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
+	delete: jest.Mock
 }
 
 function mockSelectLimitOnce(rows: unknown[]) {
@@ -294,6 +304,19 @@ describe("SessionsService video-room eligibility", () => {
 		expect(timerSetup).toContain("roomMeta.durationMinutes")
 		expect(timerSetup).toContain("REN_DEFAULT_DURATION_MINUTES")
 		expect(timerSetup).not.toContain(": REN_MEETING_BLOCK_MS")
+	})
+
+	it("extends meetingEndsAt by the pause duration when the ENP rejoins", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async resumeMeeting(")
+		const end = source.indexOf("private async finalizeActiveEgressRecording(", start)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("meetingEndsAtAfterPauseResume")
+		expect(method).toContain("meetingEndsAt,")
+		expect(method).toContain("meetingPausedAt: null")
 	})
 
 	it("reopens an ended session room so leftover duration can start a new timer", () => {
@@ -760,6 +783,65 @@ describe("SessionsService correctSessionGuestInviteEmail", () => {
 				sendEmail: true,
 			})
 		)
+	})
+
+	it("corrects an account-linked invite that never opened the link (guest seat from invite)", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				clientUserId: "client-1",
+				title: "Affidavit",
+			},
+		])
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1" })
+		;(service as unknown as { findGuestInviteForEmail: jest.Mock }).findGuestInviteForEmail = jest
+			.fn()
+			.mockResolvedValueOnce({
+				id: "invite-1",
+				inviteeUserId: "guest-user-1",
+				intendedRole: "principal",
+				appearanceMode: "remote",
+			})
+			.mockResolvedValueOnce(null)
+		mockSelectLimitOnce([]) // new email has no account yet
+		mockDb.delete = jest.fn().mockReturnValue({
+			where: () => Promise.resolve([]),
+		})
+		mockDb.update.mockReturnValue({
+			set: () => ({
+				where: () => Promise.resolve([]),
+			}),
+		})
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = jest
+			.fn()
+			.mockResolvedValue({
+				guestInviteToken: "tok-2",
+				expiresAt: "2030-01-01T00:00:00.000Z",
+				joinMeetingUrl: "http://localhost/join",
+				inviteKind: "meeting",
+			})
+
+		const result = await service.correctSessionGuestInviteEmail(ctx, {
+			appointmentId: "apt-1",
+			currentEmail: "ricardo@example.com",
+			newEmail: "ricardo.correct@example.com",
+			sendEmail: true,
+		})
+
+		expect(result).toMatchObject({
+			previousEmail: "ricardo@example.com",
+			newEmail: "ricardo.correct@example.com",
+		})
+		expect(mockDb.delete).toHaveBeenCalled()
+		expect(
+			(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite
+		).toHaveBeenCalled()
 	})
 })
 

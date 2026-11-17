@@ -140,19 +140,21 @@ export type QlegalServerToClientEvents = {
 	"session:chat": (payload: SessionChatMessage) => void
 	/** LiveKit session room: ENP started or stopped local session recording */
 	"session:recording-notice": (payload: SessionRecordingNotice) => void
-	/** Live session: ENP left — meeting paused (egress keeps running) */
+	/** Live session: ENP left — meeting paused; Time left freezes (egress keeps running) */
 	"session:meeting-paused": (payload: {
 		sessionRoomId: string
 		paused: boolean
 		pausedAt?: string | null
 		pausedByUserId?: string | null
+		meetingEndsAt?: string | null
 	}) => void
-	/** Live session: ENP rejoined — meeting resumed */
+	/** Live session: ENP rejoined — meeting resumed; paused time added back to meetingEndsAt */
 	"session:meeting-resumed": (payload: {
 		sessionRoomId: string
 		paused: boolean
 		pausedAt?: string | null
 		pausedByUserId?: string | null
+		meetingEndsAt?: string | null
 	}) => void
 	/** Live session: ENP ended (or system closed) the meeting — all participants should leave */
 	"session:ended": (payload: {

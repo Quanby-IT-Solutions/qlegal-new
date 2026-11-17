@@ -27,6 +27,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
@@ -227,6 +228,8 @@ export class MeetingEnbSigningService {
 				message: "Complete notarization is not available for consultation sessions.",
 			})
 		}
+		// T-007: a revoked (or not re-approved) assigned ENP freezes notarial execution.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		if (!this.enbOperationsAllowed(apt)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: this.isIenQuicksignAppointment(apt)
@@ -378,6 +381,8 @@ export class MeetingEnbSigningService {
 		let apt = await this.loadAppointmentForMeeting(ctx, input.meetingId)
 		this.assertAuthenticated(ctx)
 		await this.assertCanParticipateInMeeting(ctx, apt)
+		// T-007: a revoked (or not re-approved) assigned ENP freezes notarial execution.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		if (!this.enbOperationsAllowed(apt)) {
 			throw new ORPCError("BAD_REQUEST", { message: "Session is no longer active" })
 		}

@@ -21,8 +21,12 @@ export const SubOrgAdminInviteAcceptResultSchema = z.object({
 	message: z.string(),
 })
 
-/** Completes a provisioned sub-org admin via normal sign-up (email already reserved, no password yet). */
+/**
+ * Completes a provisioned sub-org admin via normal sign-up (email already reserved, no password yet).
+ * T-009 M-A: needs the invite token from the emailed link; it is bound to that email and single-use.
+ */
 export const SubOrgAdminInviteCompleteSignupSchema = z.object({
+	token: z.string().min(8).max(200),
 	email: z.string().email().max(255),
 	password: z.string().min(8).max(128),
 	name: z.string().trim().min(1).max(255).optional(),

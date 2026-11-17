@@ -164,6 +164,8 @@ export function lobbyCheckErrorMessage(result: LobbyCheckResult | undefined): st
 			return "This invite link is invalid. Ask the notary for a new link."
 		case "guest_invite_expired":
 			return "This invite link has expired. Ask the notary for a new link."
+		case "notarization_unavailable":
+			return result.detail
 		default:
 			return "Unable to join this session."
 	}

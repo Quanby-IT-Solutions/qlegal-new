@@ -675,18 +675,12 @@ export const DeleteMeetingRecordingInputSchema = z
 
 export const UpdateMeetingDocumentFeeInputSchema = MeetingDocumentFileInputSchema.extend({
 	feePhp: z.number().int().nonnegative(),
-	/** Required when `feePhp` is 0. Shown on the notarial book. */
+	/** Required rate or reason shown on the notarial book. */
 	feeRemarks: z.string().trim().max(500).optional(),
 })
 	.strict()
 	.superRefine((data, ctx) => {
-		if (data.feePhp !== 0) return
-		if (normalizeFeeRemarks(data.feeRemarks)) return
-		ctx.addIssue({
-			code: "custom",
-			message: FEE_REMARKS_REQUIRED_MESSAGE,
-			path: ["feeRemarks"],
-		})
+		addNotarialFeeRemarksIssue(data.feeRemarks, ctx)
 	})
 
 export const DeleteMeetingDocumentResultSchema = z.object({
@@ -824,6 +818,11 @@ export const MeetingPaymentStatusSchema = z.object({
 	extensionBlockMinutes: z.number().int().positive().optional(),
 	/** Client PHP charged for one extension block (REN ₱50 or consultation quote fee). */
 	extensionFeePerBlockPhp: z.number().int().nonnegative().optional(),
+	/**
+	 * ENP rejected the client's cash choice for extra time. The client should
+	 * pick Pay cash or Pay externally again. Cleared once a new method is open.
+	 */
+	extensionCashRejected: z.boolean().optional(),
 	/** Every succeeded session payment, including a later extension checkout. */
 	sessionPayments: z
 		.array(
@@ -936,7 +935,12 @@ export const ClientRescheduleResultSchema = z.object({
 	message: z.string(),
 })
 
-export const FEE_REMARKS_REQUIRED_MESSAGE = "Enter remarks when the fee is ₱0."
+export const FEE_REASON_REQUIRED_MESSAGE = "Choose a rate or reason."
+
+export const FEE_OTHER_REMARKS_REQUIRED_MESSAGE = "Please add remarks for Other."
+
+/** Missing rate or reason on a notarial quote line. */
+export const FEE_REMARKS_REQUIRED_MESSAGE = FEE_REASON_REQUIRED_MESSAGE
 
 export const FEE_REMARKS_MAX_LENGTH = 500
 
@@ -944,12 +948,82 @@ export const FEE_REMARKS_MAX_LENGTH = 500
 export const NOTARIAL_FEE_RETAINER_REMARK =
 	"Included in a retainer with no separate notarial charge"
 
-/** Preset notarial-book remarks when the ENP waives the fee (₱0 lines only). */
+/**
+ * Stored value for the renamed Re-notarization option.
+ * Keep this string unchanged so existing notarial-book rows still match.
+ */
+export const NOTARIAL_FEE_RENOTARIZATION_REASON = "Re-notarization after the notary’s own error"
+
+/** UI-only option. Custom remarks are stored instead of this label. */
+export const NOTARIAL_FEE_REASON_OTHER = "Other"
+
+export const NOTARIAL_FEE_REASON_PRESETS = [
+	"Standard Rate",
+	"Discounted Rate",
+	"Pro bono or legal aid",
+	"Professional or family courtesy",
+	NOTARIAL_FEE_RENOTARIZATION_REASON,
+] as const
+
+export type NotarialFeeReasonPreset = (typeof NOTARIAL_FEE_REASON_PRESETS)[number]
+
+/** Rate or reason options shown on the ENP quote form. */
+export const NOTARIAL_FEE_REASON_OPTIONS = [
+	{ value: "Standard Rate", label: "Standard Rate" },
+	{ value: "Discounted Rate", label: "Discounted Rate" },
+	{ value: "Pro bono or legal aid", label: "Pro bono or legal aid" },
+	{ value: "Professional or family courtesy", label: "Professional or family courtesy" },
+	{ value: NOTARIAL_FEE_RENOTARIZATION_REASON, label: "Re-notarization" },
+	{ value: NOTARIAL_FEE_REASON_OTHER, label: "Other" },
+] as const
+
+/** Historical ₱0 waiver presets. Stored values are unchanged. */
 export const NOTARIAL_FEE_WAIVER_REASONS = [
 	"Pro bono or legal aid",
 	"Professional or family courtesy",
-	"Re-notarization after the notary’s own error",
+	NOTARIAL_FEE_RENOTARIZATION_REASON,
 ] as const
+
+function canonicalizeFeeReasonKey(value: string): string {
+	return value.trim().replace(/[\u2018\u2019\u201B]/g, "'")
+}
+
+const PRESET_BY_CANONICAL = new Map(
+	NOTARIAL_FEE_REASON_PRESETS.map(preset => [canonicalizeFeeReasonKey(preset), preset])
+)
+
+export function matchNotarialFeeReasonPreset(
+	value: string | null | undefined
+): NotarialFeeReasonPreset | null {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed) return null
+	return PRESET_BY_CANONICAL.get(canonicalizeFeeReasonKey(trimmed)) ?? null
+}
+
+export function isBareOtherFeeRemarks(value: string | null | undefined): boolean {
+	return canonicalizeFeeReasonKey(value ?? "") === NOTARIAL_FEE_REASON_OTHER
+}
+
+/** Display label for a stored fee remark, including the renamed Re-notarization key. */
+export function notarialFeeReasonDisplay(value: string | null | undefined): string {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed || isBareOtherFeeRemarks(trimmed)) return ""
+	const preset = matchNotarialFeeReasonPreset(trimmed)
+	if (preset === NOTARIAL_FEE_RENOTARIZATION_REASON) return "Re-notarization"
+	return preset ?? trimmed
+}
+
+export function parseStoredNotarialFeeRemarks(value: string | null | undefined): {
+	reason: NotarialFeeReasonPreset | typeof NOTARIAL_FEE_REASON_OTHER | ""
+	remarks: string
+} {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed) return { reason: "", remarks: "" }
+	if (isBareOtherFeeRemarks(trimmed)) return { reason: NOTARIAL_FEE_REASON_OTHER, remarks: "" }
+	const preset = matchNotarialFeeReasonPreset(trimmed)
+	if (preset) return { reason: preset, remarks: "" }
+	return { reason: NOTARIAL_FEE_REASON_OTHER, remarks: trimmed }
+}
 
 /** Blank remarks are stored as null. */
 export function normalizeFeeRemarks(value: string | null | undefined): string | null {
@@ -960,7 +1034,7 @@ export function normalizeFeeRemarks(value: string | null | undefined): string | 
 /**
  * Remarks stored on a new notarization quote line.
  * Both ₱0 and charged lines keep a trimmed remark when the ENP provided one.
- * Consultation quotes use the same normalize-only behavior.
+ * The bare "Other" token is not persisted; consultation quotes still normalize only.
  */
 export function persistedNotarialQuoteFeeRemarks(input: {
 	feePhp: number
@@ -969,14 +1043,41 @@ export function persistedNotarialQuoteFeeRemarks(input: {
 }): string | null {
 	void input.feePhp
 	void input.isConsultation
-	return normalizeFeeRemarks(input.feeRemarks)
+	const trimmed = normalizeFeeRemarks(input.feeRemarks)
+	if (!trimmed || isBareOtherFeeRemarks(trimmed)) return null
+	return matchNotarialFeeReasonPreset(trimmed) ?? trimmed
+}
+
+/** Validation message for a required notarial rate or reason. Consultations skip this. */
+export function validateNotarialFeeRemarks(input: {
+	feeRemarks?: string | null
+	isConsultation?: boolean
+}): string | null {
+	if (input.isConsultation) return null
+	const trimmed = input.feeRemarks?.trim() ?? ""
+	if (!trimmed) return FEE_REASON_REQUIRED_MESSAGE
+	if (isBareOtherFeeRemarks(trimmed)) return FEE_OTHER_REMARKS_REQUIRED_MESSAGE
+	return null
+}
+
+function addNotarialFeeRemarksIssue(
+	feeRemarks: string | null | undefined,
+	ctx: z.RefinementCtx
+) {
+	const message = validateNotarialFeeRemarks({ feeRemarks })
+	if (!message) return
+	ctx.addIssue({
+		code: "custom",
+		message,
+		path: ["feeRemarks"],
+	})
 }
 
 const BookingQuoteLineItemBaseSchema = z.object({
 	fileObjectId: z.string().min(1),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	feePhp: z.number().int().nonnegative(),
-	/** Shown on every notarial book row. Required when this line's fee is ₱0. */
+	/** Rate or reason shown on every notarial book row. Required for notarization quotes. */
 	feeRemarks: z.string().trim().max(FEE_REMARKS_MAX_LENGTH).optional(),
 	enpDocumentTypeId: z.string().min(1).optional(),
 	/** ENP sets per document: live = unsigned, pre_signed = signed. */
@@ -1118,23 +1219,17 @@ const refineQuoteFeeRemarks = (
 	data: z.infer<typeof BookingQuoteLineItemBaseSchema>,
 	ctx: z.RefinementCtx
 ) => {
-	if (data.feePhp !== 0) return
-	if (normalizeFeeRemarks(data.feeRemarks)) return
-	ctx.addIssue({
-		code: "custom",
-		message: FEE_REMARKS_REQUIRED_MESSAGE,
-		path: ["feeRemarks"],
-	})
+	addNotarialFeeRemarksIssue(data.feeRemarks, ctx)
 }
 
-/** Notarization booking/review lines — ₱0 requires notarial-book fee remarks. */
+/** Notarization booking/review lines — a rate or reason is always required. */
 export const BookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine((data, ctx) =>
 	refineBookingQuoteLineItem(data, ctx, true)
 ).superRefine(refineQuoteFeeRemarks)
 
 /**
  * Booking send path: purpose is known only from the appointment row.
- * Remarks for ₱0 notarization are enforced in AppointmentsService.sendBookingQuote;
+ * A rate or reason for notarization is enforced in AppointmentsService.sendBookingQuote;
  * consultation quotes never require notarization remarks.
  */
 export const SendBookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine(
@@ -1471,6 +1566,26 @@ export const ListMyEnpBusyHoldsResultSchema = z.object({
 	holds: z.array(EnpBusyHoldIntervalSchema),
 })
 
+/**
+ * Signed-in client via ENP QR/invite: opaque busy/hold windows for one Manila day.
+ * Times only — no client names or document titles.
+ */
+export const ListEnpBusyHoldsInputSchema = z.object({
+	enpId: z.string().min(1),
+	/** Manila calendar day (`YYYY-MM-DD`). */
+	date: EnpAvailabilityDateKeySchema,
+	/** ENP client-join or personal-client-join invite token from the QR link. */
+	inviteToken: z.string().min(1),
+	/**
+	 * Notarization lane filter. When set, same-lane holds (+ consultation) are returned.
+	 * Omit to include every QLegal hold on the day.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
+})
+
+/** Same opaque result shape as the ENP-self busy-holds route. */
+export const ListEnpBusyHoldsResultSchema = ListMyEnpBusyHoldsResultSchema
+
 /** 24h clock `HH:mm` on a 30-minute grid. */
 export const EnpAvailabilityTimeSchema = z
 	.string()
@@ -1698,6 +1813,8 @@ export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
 export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
 export type ListMyEnpBusyHoldsInput = z.infer<typeof ListMyEnpBusyHoldsInputSchema>
 export type ListMyEnpBusyHoldsResult = z.infer<typeof ListMyEnpBusyHoldsResultSchema>
+export type ListEnpBusyHoldsInput = z.infer<typeof ListEnpBusyHoldsInputSchema>
+export type ListEnpBusyHoldsResult = z.infer<typeof ListEnpBusyHoldsResultSchema>
 export type EnpBusyHoldInterval = z.infer<typeof EnpBusyHoldIntervalSchema>
 export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
 export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>

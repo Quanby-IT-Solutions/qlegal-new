@@ -184,12 +184,18 @@ export async function uploadMeetingRecordingFile(args: {
 export async function uploadDocumentReviewFile(args: {
 	file: File
 	notaryId: string
+	/**
+	 * `notarization` has the server check the ENP before storing the file (T-007): a revoked or
+	 * unapproved ENP is refused up front, so nothing is left behind if the request can't be made.
+	 */
+	purpose?: "notarization" | "consultation"
 }): Promise<AppointmentUploadResult> {
 	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
 	form.append("file", file)
 	form.append("notary_id", args.notaryId)
+	if (args.purpose) form.append("purpose", args.purpose)
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const url = `${base}/v1/files/for-notary`

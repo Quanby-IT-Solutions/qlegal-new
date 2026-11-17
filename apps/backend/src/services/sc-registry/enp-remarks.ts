@@ -1,10 +1,12 @@
+import { notarialFeeReasonDisplay } from "@repo/contracts"
+
 /** ENP remarks: the saved quote remark, then any not-completed note. */
 export function joinEnpRemarks(
 	note: string,
 	feePhp: number | null | undefined,
 	feeRemarks: string | null | undefined
 ): string {
-	const remark = feeRemarks?.trim() || ""
+	const remark = notarialFeeReasonDisplay(feeRemarks)
 	const trimmed = note.trim()
 	const hasNote = trimmed.length > 0 && trimmed !== "-"
 	if (remark && hasNote) return `${remark}. ${trimmed}`

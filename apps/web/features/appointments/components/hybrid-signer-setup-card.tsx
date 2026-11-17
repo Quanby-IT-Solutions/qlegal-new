@@ -22,6 +22,8 @@ import {
 	useHybridSignerSetupQuery,
 	useSaveHybridSignerSetupMutation,
 } from "@/features/appointments/api/session-guest.hooks"
+import { CorrectEmailButton } from "@/features/appointments/components/correct-email-button"
+import { CorrectGuestInviteEmailDialog } from "@/features/appointments/components/correct-guest-invite-email-dialog"
 
 interface DraftRow {
 	role: HybridSignerSetupSlot["role"]
@@ -133,6 +135,7 @@ export function HybridSignerSetupCard({
 	const setupQ = useHybridSignerSetupQuery(appointmentId)
 	const saveMut = useSaveHybridSignerSetupMutation()
 	const [rows, setRows] = React.useState<DraftRow[]>([])
+	const [correctEmail, setCorrectEmail] = React.useState<string | null>(null)
 
 	const setupData = setupQ.data
 	React.useEffect(() => {
@@ -150,6 +153,9 @@ export function HybridSignerSetupCard({
 	// Quote participants were invited at payment and are locked; only the booking client's mode moves.
 	const reviewManaged = setup.reviewManaged
 	const disabled = !editable || busy
+	// When the email field is locked (plotted / session started / quote-locked), ENP still
+	// corrects a mistyped invite via the same Correct email dialog as remote bookings.
+	const showCorrectEmailForLockedGuests = isEnpViewer && (disabled || reviewManaged)
 	// The notary decides IEN or REN for every invited signer before anything is saved or started.
 	const missingModeCount =
 		isEnpViewer && !reviewManaged
@@ -245,9 +251,18 @@ export function HybridSignerSetupCard({
 											: "No invite needed — use this page."}
 									</p>
 								) : reviewManaged ? (
-									<p className="text-muted-foreground self-center text-xs break-all">
-										{row.email || "No participant set on the quote."}
-									</p>
+									<span className="flex flex-wrap items-center gap-2 self-center">
+										<p className="text-muted-foreground text-xs break-all">
+											{row.email || "No participant set on the quote."}
+										</p>
+										{showCorrectEmailForLockedGuests && row.email.trim() ? (
+											<CorrectEmailButton
+												data-testid={`correct-hybrid-guest-${row.email}`}
+												title={`Edit email for ${row.email}`}
+												onClick={() => setCorrectEmail(row.email.trim())}
+											/>
+										) : null}
+									</span>
 								) : !isEnpViewer ? (
 									<p className="text-muted-foreground self-center text-xs">
 										{row.email
@@ -255,19 +270,28 @@ export function HybridSignerSetupCard({
 											: "Your notary invites this signer."}
 									</p>
 								) : (
-									<div className="space-y-1">
-										<Label htmlFor={emailId} className="sr-only">
-											{label} email
-										</Label>
-										<Input
-											id={emailId}
-											type="email"
-											value={row.email}
-											onChange={e => updateRow(index, { email: e.target.value })}
-											placeholder="signer@example.com"
-											autoComplete="off"
-											disabled={disabled}
-										/>
+									<div className="flex flex-wrap items-end gap-2">
+										<div className="min-w-0 flex-1 space-y-1">
+											<Label htmlFor={emailId} className="sr-only">
+												{label} email
+											</Label>
+											<Input
+												id={emailId}
+												type="email"
+												value={row.email}
+												onChange={e => updateRow(index, { email: e.target.value })}
+												placeholder="signer@example.com"
+												autoComplete="off"
+												disabled={disabled}
+											/>
+										</div>
+										{showCorrectEmailForLockedGuests && row.email.trim() ? (
+											<CorrectEmailButton
+												data-testid={`correct-hybrid-guest-${row.email}`}
+												title={`Edit email for ${row.email}`}
+												onClick={() => setCorrectEmail(row.email.trim())}
+											/>
+										) : null}
 									</div>
 								)}
 								{showSelect ? (
@@ -319,6 +343,18 @@ export function HybridSignerSetupCard({
 						: "Signer setup is locked because the session has started."}
 				</p>
 			)}
+
+			{correctEmail ? (
+				<CorrectGuestInviteEmailDialog
+					open
+					onOpenChange={open => {
+						if (!open) setCorrectEmail(null)
+					}}
+					appointmentId={appointmentId}
+					currentEmail={correctEmail}
+					roleLabel="Signer"
+				/>
+			) : null}
 		</div>
 	)
 }

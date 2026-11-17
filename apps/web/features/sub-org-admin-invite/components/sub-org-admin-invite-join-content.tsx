@@ -77,7 +77,7 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 			/>
 			<header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
 				<Logo size="sm" href={"/" as Route} />
-				<p className="text-muted-foreground hidden text-sm sm:block">Admin invite</p>
+				<p className="text-muted-foreground hidden text-sm sm:block">Firm admin invite</p>
 			</header>
 			<main className="relative z-10 flex flex-1 items-center justify-center px-4 pt-4 pb-16">
 				<motion.div
@@ -93,7 +93,7 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 					>
 						<div className="from-primary/12 via-primary/5 space-y-1.5 bg-linear-to-b to-transparent px-6 pt-8 pb-2 text-center sm:px-8">
 							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
-								Sub-organization admin
+								Firm admin invite
 							</p>
 							<h1 className="font-montserrat text-foreground text-2xl font-semibold tracking-tight">
 								{invite?.orgName ?? "Set your password"}
@@ -107,7 +107,7 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 						</div>
 						<div className="space-y-5 px-6 py-7 sm:px-8">
 							{resolveQ.isError ? (
-								<p className="text-destructive bg-destructive/10 rounded-xl px-3 py-2.5 text-sm">
+								<p className="text-red-700 dark:text-red-300 bg-destructive/10 rounded-xl px-3 py-2.5 text-sm">
 									{resolveQ.error instanceof Error
 										? resolveQ.error.message
 										: "This invite link is invalid or has expired."}

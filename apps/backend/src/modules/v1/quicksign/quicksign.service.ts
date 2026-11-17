@@ -3299,6 +3299,31 @@ export class QuicksignService {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
+		// `creator_as_viewer=false` normally enrolls the ENP during project creation.
+		// Older/staging projects can nevertheless be missing that recipient. Reconcile
+		// it before adding guests so the plotter and the completion check see the same
+		// complete roster. The lookup makes this idempotent and avoids a duplicate ME.
+		const details = await this.dc.getProjectDetails({
+			token,
+			projectUuid,
+			bypassCache: true,
+		})
+		const enpEmailNorm = enp.email.trim().toLowerCase()
+		if (!(details?.signers ?? []).some(s => s.email.trim().toLowerCase() === enpEmailNorm)) {
+			await this.dc.addSigner({
+				token,
+				projectUuid,
+				email: enp.email,
+				firstName: enp.firstName,
+				lastName: enp.lastName,
+				sequence: 1,
+				signerType: "ME",
+				allowMock: false,
+			})
+			this.log.warn(
+				`DC restored missing ENP recipient before quicksign plot project=…${projectUuid.slice(-8)} email=${enp.email}`
+			)
+		}
 		/** Same signing group for all parties; IEN invite order is enforced in-app (principal → witness → ENP). */
 		const signingGroup = 1
 
@@ -4907,7 +4932,8 @@ export class QuicksignService {
 		signers: SignerRow[],
 		clientUserId: string,
 		enpUserId: string,
-		enpEmail: string
+		enpEmail: string,
+		isPreSigned = false
 	): Promise<
 		{
 			userId: string
@@ -4948,21 +4974,37 @@ export class QuicksignService {
 			// The first principal is the booking client even when the row still has an old email
 			// (QUA-657). Later principals are added only when the email resolves.
 			const userId = resolved ?? matchedClient ?? (index === 0 ? clientUserId : null)
+			if (!userId && !isPreSigned) {
+				throwQuicksign(
+					"SIGNER_NOT_REGISTERED",
+					`No registered client account found for ${principal.email}. The signer must create an account with this email before you can send signing links.`
+				)
+			}
 			add(userId, "principal", principal.id)
 		}
 
 		for (const witness of this.getWitnessSigners(signers)) {
-			add(
-				await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email),
-				"witness",
-				witness.id
-			)
+			const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email)
+			if (!userId && !isPreSigned) {
+				throwQuicksign(
+					"SIGNER_NOT_REGISTERED",
+					`No registered account found for ${witness.email}. The signer must create an account with this email before you can send signing links.`
+				)
+			}
+			add(userId, "witness", witness.id)
 		}
 
 		for (const notary of signers.filter(
 			s => s.role === "notary" && s.email.trim().toLowerCase() !== enpEmailNorm
 		)) {
-			add(await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email), "notary", notary.id)
+			const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email)
+			if (!userId && !isPreSigned) {
+				throwQuicksign(
+					"SIGNER_NOT_REGISTERED",
+					`No registered ENP or client account found for ${notary.email}. The signer must create an account with this email before you can send signing links.`
+				)
+			}
+			add(userId, "notary", notary.id)
 		}
 
 		add(
@@ -5031,7 +5073,8 @@ export class QuicksignService {
 			signers,
 			clientUserId,
 			ctx.userId,
-			enpEmail
+			enpEmail,
+		_isPreSigned
 		)
 		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
