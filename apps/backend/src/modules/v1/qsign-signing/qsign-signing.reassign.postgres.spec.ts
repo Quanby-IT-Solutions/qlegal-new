@@ -125,6 +125,7 @@ CREATE TABLE quicksign_projects (
 	enp_user_id text NOT NULL REFERENCES users (id),
 	document_file_object_id text NOT NULL REFERENCES file_objects (id),
 	appointment_id text,
+	title text NOT NULL DEFAULT '',
 	signing_provider text,
 	${QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN},
 	status text,
@@ -138,6 +139,8 @@ CREATE TABLE quicksign_signers (
 	project_id text NOT NULL REFERENCES quicksign_projects (id) ON DELETE CASCADE,
 	role text NOT NULL,
 	email text NOT NULL,
+	first_name text NOT NULL DEFAULT '',
+	last_name text NOT NULL DEFAULT '',
 	sequence_order integer NOT NULL DEFAULT 1,
 	user_id text REFERENCES users (id) ON DELETE SET NULL,
 	signed_at timestamp,
@@ -244,17 +247,17 @@ suite("QSIGN signer email correction on Postgres", () => {
 		await client.query(`DELETE FROM appointment_documents`)
 		await client.query(
 			`INSERT INTO quicksign_projects (
-				id, enp_user_id, document_file_object_id, appointment_id, signing_provider, status
+				id, enp_user_id, document_file_object_id, appointment_id, title, signing_provider, status
 			) VALUES
-				('project-free', 'enp-1', 'file-1', NULL, 'qsign', 'pending_signatures'),
-				('project-linked', 'enp-1', 'file-2', 'appt-1', 'qsign', 'pending_signatures')`
+				('project-free', 'enp-1', 'file-1', NULL, 'Special Power of Attorney', 'qsign', 'pending_signatures'),
+				('project-linked', 'enp-1', 'file-2', 'appt-1', 'Deed of Sale', 'qsign', 'pending_signatures')`
 		)
 		await client.query(
-			`INSERT INTO quicksign_signers (id, project_id, role, email, sequence_order, user_id, updated_at)
+			`INSERT INTO quicksign_signers (id, project_id, role, email, first_name, last_name, sequence_order, user_id, updated_at)
 			 VALUES
-				('slot-wrong', 'project-free', 'principal', $1, 1, 'wrong-user', '2026-11-17T00:00:00.000Z'),
-				('slot-witness', 'project-free', 'witness', 'witness@example.com', 2, NULL, '2026-11-17T00:00:00.000Z'),
-				('slot-notary', 'project-free', 'notary', 'enp@example.com', 3, 'enp-1', '2026-11-17T00:00:00.000Z')`,
+				('slot-wrong', 'project-free', 'principal', $1, 'Ada', 'Lovelace', 1, 'wrong-user', '2026-11-17T00:00:00.000Z'),
+				('slot-witness', 'project-free', 'witness', 'witness@example.com', 'Grace', 'Hopper', 2, NULL, '2026-11-17T00:00:00.000Z'),
+				('slot-notary', 'project-free', 'notary', 'enp@example.com', 'Nora', 'Reyes', 3, 'enp-1', '2026-11-17T00:00:00.000Z')`,
 			[WRONG_EMAIL]
 		)
 		await client.query(
@@ -754,6 +757,22 @@ suite("QSIGN signer email correction on Postgres", () => {
 				slot.rows[0].invite_token_hash
 			)
 		).toBe(true)
+	})
+
+	it("leaves no trace of the old address for a later turn invite to reach (QUA-715)", async () => {
+		await service().reassignSignerEmail(
+			{ quicksignProjectId: "project-free", recipientId: "slot-wrong", newEmail: RIGHT_EMAIL },
+			"enp-1"
+		)
+		// Turn invites address `quicksign_signers.email` read at send time, so the
+		// guarantee that no further ceremony mail reaches the mistyped address is
+		// that the address is simply gone from the roster.
+		const roster = await client.query(
+			`SELECT email FROM quicksign_signers WHERE project_id = 'project-free' ORDER BY sequence_order`
+		)
+		const addresses = roster.rows.map(row => row.email as string)
+		expect(addresses).toContain(RIGHT_EMAIL)
+		expect(addresses).not.toContain(WRONG_EMAIL)
 	})
 
 	it("refuses an address another slot on the project already uses", async () => {

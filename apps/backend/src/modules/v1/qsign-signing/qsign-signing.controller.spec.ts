@@ -34,12 +34,12 @@ describe("QsignSigningController reassignSignerEmail (QUA-713)", () => {
 	})
 
 	it("returns the invite link, and the reply itself carries no bare token field", () => {
-		expect(method).toContain("inviteUrl: signerInviteUrl(")
+		expect(method).toContain("signerInviteUrl(")
 		// The secret only ever appears as an argument to the URL builder, never as a
 		// key of the object handed back to the caller.
 		const reply = method.slice(method.indexOf("return {"))
-		const builderArgs = reply.slice(reply.indexOf("signerInviteUrl("))
-		expect(reply.replace(builderArgs, "")).not.toContain("inviteToken")
+		expect(reply).toContain("inviteUrl")
+		expect(reply).not.toContain("inviteToken")
 	})
 
 	it("never logs, and reads the raw token exactly once, to build the link", () => {

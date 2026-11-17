@@ -9,6 +9,7 @@ import { v1 } from "@/config/api-versions.config"
 import { publicAppUrl } from "@/config/env.config"
 
 import { signerInviteUrl } from "./lib/signer-invite-url"
+import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-notices.service"
 
 import { QsignSavedSignatureService } from "./qsign-saved-signature.service"
 import { QsignSigningService } from "./qsign-signing.service"
@@ -41,7 +42,8 @@ function resolveSessionId(context: unknown, session: UserSession, req: Request):
 export class QsignSigningController {
 	constructor(
 		private readonly qsignSigningService: QsignSigningService,
-		private readonly savedSignatureService: QsignSavedSignatureService
+		private readonly savedSignatureService: QsignSavedSignatureService,
+		private readonly notices: SignerEmailCorrectionNoticesService
 	) {}
 
 	/**
@@ -68,19 +70,33 @@ export class QsignSigningController {
 				},
 				resolveUserId(context, session, req)
 			)
+			const inviteUrl = signerInviteUrl({
+				appBaseUrl: publicAppUrl(),
+				appointmentId: result.appointmentId,
+				quicksignProjectId: input.quicksignProjectId,
+				documentFileObjectId: result.documentFileObjectId,
+				recipientId: result.recipientId,
+				inviteToken: result.inviteToken,
+			})
+			// After the commit, and never a reason to undo it: access is already
+			// revoked, so a mail outage must not put the mistyped address back on the
+			// document (QUA-715). The reply says whether the notices went out so the
+			// ENP can resend rather than silently assuming delivery.
+			const noticesSent = await this.notices.sendSignerEmailCorrectionNotices({
+				oldEmail: result.oldEmail,
+				newEmail: result.newEmail,
+				recipientName: result.recipientName,
+				enpName: result.enpName,
+				documentTitle: result.documentTitle,
+				inviteUrl,
+			})
 			return {
 				recipientId: result.recipientId,
 				oldEmail: result.oldEmail,
 				newEmail: result.newEmail,
 				accessGeneration: result.accessGeneration,
-				inviteUrl: signerInviteUrl({
-					appBaseUrl: publicAppUrl(),
-					appointmentId: result.appointmentId,
-					quicksignProjectId: input.quicksignProjectId,
-					documentFileObjectId: result.documentFileObjectId,
-					recipientId: result.recipientId,
-					inviteToken: result.inviteToken,
-				}),
+				inviteUrl,
+				noticesSent,
 			}
 		})
 	}

@@ -33,6 +33,7 @@ import {
 	type QsignAttestationGate,
 } from "./qsign-signing.ports"
 import { QsignSigningService } from "./qsign-signing.service"
+import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-notices.service"
 
 @Module({
 	imports: [
@@ -48,6 +49,7 @@ import { QsignSigningService } from "./qsign-signing.service"
 	providers: [
 		QsignSigningService,
 		QsignSavedSignatureService,
+		SignerEmailCorrectionNoticesService,
 		QsignNotarizedPackageBuilder,
 		HypervergeKycLogsService,
 		QsignNotarizeSealService,

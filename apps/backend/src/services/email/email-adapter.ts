@@ -75,6 +75,16 @@ export interface EmailAdapter {
 		payload: { subject: string; html: string; text: string }
 	): Promise<void>
 
+	/**
+	 * The corrected-signer invite and the withdrawal notice that follow a signer
+	 * email correction (QUA-715). Its own method so a withdrawal is not logged
+	 * or reported as a QuickSign invite.
+	 */
+	sendSignerEmailCorrectionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	): Promise<void>
+
 	/** HTML invite to sign electronic notarial book (ENB) entries after notarization. */
 	sendEnbSigningInvite(
 		to: string,

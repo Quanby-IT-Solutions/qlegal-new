@@ -231,8 +231,11 @@ describe("ReassignSignerEmail (QUA-713)", () => {
 			newEmail: "principal@example.com",
 			accessGeneration: 2,
 			inviteUrl: "https://app.example/quicksign?recipientId=slot-1&inviteToken=x",
+			noticesSent: true,
 		})
 		expect(parsed.recipientId).toBe("slot-1")
+		// QUA-715: the caller learns whether the two notices actually went out.
+		expect(parsed.noticesSent).toBe(true)
 		expect(Object.keys(ReassignSignerEmailResultSchema.shape)).not.toContain("inviteToken")
 	})
 })
