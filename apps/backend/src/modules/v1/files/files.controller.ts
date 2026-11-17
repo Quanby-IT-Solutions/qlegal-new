@@ -14,6 +14,7 @@ import {
 	UseInterceptors,
 } from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
+import { ORPCError } from "@orpc/server"
 import { randomUUID } from "node:crypto"
 import * as os from "node:os"
 import * as path from "node:path"
@@ -129,14 +130,23 @@ export class FilesController {
 			throw new BadRequestException("Form field `notary_id` is required")
 		}
 		const rawPurpose = body["purpose"] ?? req.query["purpose"]
-		return this.filesService.uploadAppointmentAttachmentForNotary({
-			notaryUserId: rawNotaryId.trim(),
-			userId: q.userId,
-			file,
-			clientActiveContext: q.activeContext,
-			appointmentPurpose:
-				rawPurpose === "notarization" || rawPurpose === "consultation" ? rawPurpose : undefined,
-		})
+		try {
+			return await this.filesService.uploadAppointmentAttachmentForNotary({
+				notaryUserId: rawNotaryId.trim(),
+				userId: q.userId,
+				file,
+				clientActiveContext: q.activeContext,
+				appointmentPurpose:
+					rawPurpose === "notarization" || rawPurpose === "consultation" ? rawPurpose : undefined,
+			})
+		} catch (e) {
+			// T-007 QA: `assertEnpCanNotarize` throws an oRPC BAD_REQUEST, which this REST route
+			// would surface as a 500. Keep its message (the web maps the §9 copy by message).
+			if (e instanceof ORPCError && e.code === "BAD_REQUEST") {
+				throw new BadRequestException(e.message)
+			}
+			throw e
+		}
 	}
 
 	/**
