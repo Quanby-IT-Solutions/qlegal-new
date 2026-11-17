@@ -39,6 +39,10 @@ import { NotarialAttestationDialog } from "@/features/appointments/components/me
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import {
+	clientEnbSignedConfirmation,
+	ENB_SIGN_ERROR_TOAST,
+} from "@/features/appointments/lib/enb-signing-ux"
 import { PRESIGNED_ENB_SIGN_BUTTON_LABEL } from "@/features/appointments/lib/labels"
 
 import type { NotarizationType } from "../lib/fixtures"
@@ -311,12 +315,24 @@ export function QuicksignEnbSigningSection({
 			void enbRequestsQ.refetch()
 			if (result.status.pendingCount === 0) {
 				setEnbModalOpen(false)
-				toast.success("All notarial book entries are signed.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType,
+						remainingPendingCount: 0,
+						documentTitle,
+					})
+				)
 			} else {
-				toast.success("Entry signed.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType,
+						remainingPendingCount: result.status.pendingCount,
+						documentTitle,
+					})
+				)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+			toast.error(getOrpcMutationErrorMessage(e, ENB_SIGN_ERROR_TOAST))
 		} finally {
 			setSigningEnbRequestId(null)
 		}

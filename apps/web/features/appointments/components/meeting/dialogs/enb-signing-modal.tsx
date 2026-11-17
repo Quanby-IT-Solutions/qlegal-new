@@ -47,7 +47,7 @@ function EnbBookAckPrompt({
 	return (
 		<div className="bg-card border-border space-y-2.5 rounded-xl border p-3 shadow-xs">
 			<div className="space-y-0.5">
-				<p className="text-sm font-medium">Notarial book entry ({roleLabel})</p>
+				<p className="text-sm font-medium">ENB entry ({roleLabel})</p>
 				<p className="text-muted-foreground text-xs">
 					Document: <span className="text-foreground font-medium">{documentTitle}</span>
 				</p>
@@ -149,11 +149,11 @@ export function EnbSigningModal({
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
 							? coversAllDocs
-								? `Confirm once — this records your Blockchain signature on all ${remainingEntries} notarial book entries for documents you signed.`
-								: `Confirm the notarial book entry below — we will record the signature you already used on the document.`
+								? `Confirm once — this records your Blockchain signature on all ${remainingEntries} ENB entries for documents you signed.`
+								: `Confirm the ENB entry below — we will record the signature you already used on the document.`
 							: coversAllDocs
-								? `Sign once — your signature applies to all ${remainingEntries} notarial book entries.`
-								: `Review the notarial book entry, then draw or attach your signature.`}
+								? `Sign once — your signature applies to all ${remainingEntries} ENB entries.`
+								: `Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -182,7 +182,7 @@ export function EnbSigningModal({
 					<div className="space-y-4">
 						{enbPrompt}
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Your document signature from Blockchain will be saved on this notarial book entry and
+							Your document signature from Blockchain will be saved on this ENB entry and
 							shown in the registry.
 						</p>
 					</div>
@@ -199,7 +199,7 @@ export function EnbSigningModal({
 								{(
 									[
 										["draw", "Draw signature"],
-										["attach", "Attach signature"],
+										["attach", "Upload signature"],
 									] as const
 								).map(([value, label]) => (
 									<Button
@@ -229,20 +229,20 @@ export function EnbSigningModal({
 							) : (
 								<div className="space-y-2">
 									<p className="text-muted-foreground text-sm">
-										Attach an image of your signature (PNG, JPEG, or WebP)
+										Upload an image of your signature (PNG, JPEG, or WebP)
 									</p>
 									{attached ? (
 										<div className="flex h-[180px] items-center justify-center rounded-md border bg-white p-3">
 											{/* eslint-disable-next-line @next/next/no-img-element -- data URL */}
 											<img
 												src={attached}
-												alt="Attached signature preview"
+												alt="Uploaded signature preview"
 												className="max-h-full max-w-full object-contain"
 											/>
 										</div>
 									) : (
 										<div className="text-muted-foreground flex h-[180px] items-center justify-center rounded-md border border-dashed text-sm">
-											No signature image attached
+											No signature image uploaded
 										</div>
 									)}
 									<div className="flex justify-end gap-2">
@@ -316,7 +316,7 @@ export function EnbSigningModal({
 							if (!signatureImageData) {
 								setSignatureError(
 									method === "attach"
-										? "Please attach an image of your signature."
+										? "Please upload an image of your signature."
 										: "Please draw your signature in the pad."
 								)
 								return

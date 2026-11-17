@@ -2366,6 +2366,35 @@ export const partnerDocumentReturns = createTable(
 	]
 )
 
+
+/** Certificate snapshots and receipts survive backend restarts and replica changes. */
+export const partnerDocumentCertificateReturns = createTable(
+	"partner_document_certificate_returns",
+	t => ({
+		deliveryId: t
+			.text("delivery_id")
+			.primaryKey()
+			.references(() => partnerDocumentReturns.id, { onDelete: "restrict" }),
+		projectId: t
+			.text("project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "restrict" }),
+		status: t.text("status").notNull().default("pending"),
+		snapshotKey: t.text("snapshot_key"),
+		checksumSha256: t.text("checksum_sha256"),
+		byteSize: t.integer("byte_size"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at", { withTimezone: true }).defaultNow(),
+		leaseToken: t.text("lease_token"),
+		leaseExpiresAt: t.timestamp("lease_expires_at", { withTimezone: true }),
+		lastError: t.text("last_error"),
+		receipt: t.jsonb("receipt").$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	}),
+	t => [index("partner_certificate_returns_due_idx").on(t.status, t.nextAttemptAt)]
+)
+
 export const partnerDocumentReturnAttempts = createTable(
 	"partner_document_return_attempts",
 	t => ({
@@ -7337,6 +7366,7 @@ export const relations = defineRelations(
 		partnerDocumentStatusEvents,
 		partnerDocumentReturns,
 		partnerDocumentReturnAttempts,
+		partnerDocumentCertificateReturns,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,
@@ -8761,6 +8791,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		partnerDocumentStatusEvents,
 		partnerDocumentReturns,
 		partnerDocumentReturnAttempts,
+		partnerDocumentCertificateReturns,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,

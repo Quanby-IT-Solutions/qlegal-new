@@ -69,6 +69,7 @@ const requestFixture: DocumentReviewRequest = {
 	activeQuicksignProjectId: null,
 	quicksignQueue: null,
 	notarizationComplete: false,
+	participantsTimeline: [],
 	expectedSessionSignerCount: 2,
 	sessionSignerRoles: ["enp", "principal"],
 	sessionSignerSlots: [],
@@ -1546,6 +1547,50 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("shows a Session record on a completed notarization detail page", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			notarizationComplete: true,
+			participantsTimeline: [
+				{
+					userId: "enp_123",
+					email: "enp@example.com",
+					partyIndex: null,
+					name: "Atty. Reyes",
+					role: "notary",
+					mode: "remote",
+					joinedAt: "2026-11-16T05:30:00.000Z",
+					geolocationAt: null,
+					signedAt: "2026-11-16T05:58:00.000Z",
+					documents: [],
+				},
+				{
+					userId: "client_123",
+					email: "maya@example.com",
+					partyIndex: 0,
+					name: "Maya Cruz",
+					role: "principal",
+					mode: "remote",
+					joinedAt: "2026-11-16T05:41:00.000Z",
+					geolocationAt: null,
+					signedAt: "2026-11-16T05:52:00.000Z",
+					documents: [],
+				},
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Session record")).toBeInTheDocument()
+		expect(
+			screen.getByText("Joined Nov 16, 2026, 1:41 PM \u00B7 Signed 1:52 PM")
+		).toBeInTheDocument()
+		expect(screen.getByText("Principal \u00B7 REN")).toBeInTheDocument()
 	})
 
 	it("badges the client's QChat button with unread messages from the assigned ENP", () => {

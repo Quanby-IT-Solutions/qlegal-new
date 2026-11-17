@@ -7,7 +7,7 @@ Implementation date: November 14, 2026. NPH branch: `dev`.
 A real completed handoff exposed two issues: the review pointed to a placeholder
 project while another completed project in the same appointment owned the signed
 PDF, and the return validators rejected the provider's encrypted signed export.
-The standalone PDF/certificate senders now share a resolver limited to the same
+The backend PDF/certificate jobs share a resolver limited to the same
 source document, ENP and appointment. It prefers a completed project with a stored
 final artifact and never substitutes a project from another appointment.
 
@@ -24,68 +24,46 @@ replay. Download verification matched all 634,470 bytes by SHA-256 and confirmed
 that encryption and the signature byte range were preserved.
 
 The certificate API returned no PDF using either ENP or organization credentials;
-certificate delivery remains pending. Deploy the updated NPH scripts/backend and
+certificate delivery remains pending. Deploy the updated NPH backend and
 DMS receiver to make these fixes permanent for future returns. The deployed DMS
 receiver rejected the first new encrypted upload with HTTP 400; successful
 recovery/replay does not establish that the hosted code has been upgraded.
 
-## Standalone sender (November 16, 2026)
+## Built-in backend scheduler (November 17, 2026)
 
-The sender is isolated from NPH's signing/completion implementation. No new
-signing callbacks, confirmation screens, or archive hooks are required. Build
-the backend once after updating this checkout, then run from the repository root:
+The existing PartnerDocumentsCron runs independent status, signed-PDF and
+certificate jobs every ten seconds inside the normal NPH backend. No additional
+port, process, command or confirmation screen is needed. The standalone sender
+scripts and dms:return command have been removed. Signing callbacks,
+notarization and the legacy partner return job remain unchanged.
 
-```powershell
-pnpm --filter @repo/backend build
-pnpm dms:return --local --watch
-```
+The signed PDF becomes eligible once its completed project has a stored final
+artifact. Its existing durable queue handles snapshots, delivery and retries.
+Status JSON uses the existing status outbox and receiver. Certificate delivery
+starts after DMS acknowledges the signed PDF and uses the same DMS_API_KEY.
+The certificate is a separate attachment on the original DMS record; the signed
+PDF remains the current source version. Neither PDF is re-saved.
 
-Watch mode checks for completed, stored final artifacts every two seconds and
-uses the existing durable return queue. It never marks a project completed or
-changes the notarization process. Sending begins after final bytes are available;
-there is no user confirmation. Keep this separate worker running for automatic
-returns. The existing minute cron remains unchanged.
+Certificate retries and receipts are stored in partner_document_certificate_returns.
+Exact certificate snapshots use existing private file storage, not a local cache.
+Database leases prevent competing workers from owning a job. DMS receipt replay
+makes retries after restart idempotent. An unavailable provider certificate
+retries after one minute; delivery failures back off up to thirty minutes.
+No substitute certificate is generated. Conflicting deliveries are held.
 
-To send one completed handoff, use `pnpm dms:return --local --handoff <UUID>`.
-The script also exports `sendCompletedDocument(handoffId, { local: true })` and
-`close()` for a separate integration process. Repeated delivery is idempotent.
-`--local` permits HTTP only for a loopback receiver and changes NODE_ENV only in
-the script process; it does not modify the NPH application's runtime mode.
-For an HTTPS receiver, omit `--local`. Secrets are loaded from the existing
-backend environment and never passed as command arguments.
+Apply the additive migration
+packages/db/src/migrations/20261117120000_partner_certificate_returns.sql to
+each target NPH database before deploying this backend build. It has already
+been applied to the database configured in this checkout. Normal NPH database,
+storage and signing-provider settings remain required. No extra integration key
+or scheduler environment setting is required. This session has not deployed the
+new scheduler to the hosted backend.
 
-### Certificate of Completion attachment
-
-The standalone worker also retrieves the Certificate of Completion PDF from
-the completed project's existing DocOnChain certificate API, using the ENP
-account and the configured organization fallback. It posts the certificate to
-`POST /api/v1/integrations/notario/document-returns/certificate`, signed with the
-same existing DMS_API_KEY bearer credential. The certificate references the
-committed signed-PDF delivery ID. It is stored as a separate file on the same
-DMS record, visible through the existing record files/download interface.
-Neither PDF is merged, re-saved or substituted for the other. The final
-ENP-signed PDF remains the current source version.
-
-The signed PDF is sent immediately when ready. A certificate that is not yet
-available is retried every minute without confirmation. Projects without a
-DocOnChain certificate remain `awaiting_certificate`; no substitute certificate
-is generated. This does not add support for certificates from other providers.
-
-Keep `.cache/dms-certificates` on persistent private storage: it contains exact
-certificate snapshots, retry deadlines and verified receipts. A restart reuses
-the saved PDF; a lost receipt replays the same attachment. DMS serializes imports
-per record, rejects changed certificate bytes for an existing delivery, and
-never creates a new source version for a certificate. The scoped DMS read policy
-in `20261116090000_notario_certificate/migration.sql` is needed on installations
-using the existing RLS helpers; it is a no-op where those helpers are absent.
-
-Local verification used a clearly marked sample certificate on the existing
-verification record. Both PDFs downloaded from DMS matched their expected
-checksums; version 2 remained current. Missing-certificate retry, duplicate
-delivery and lost-receipt replay succeeded. Invalid signatures, wrong checksums,
-changed content and wrong record associations were rejected (401/400/409).
-Actual provider certificate retrieval after a genuine notarization is still
-unverified. No automated test suite was run.
+Manual verification registered the actual Nest cron jobs with no NPH HTTP listener.
+The jobs delivered a marked sample PDF and sample certificate to DMS. Certificate
+snapshot recovery after restart and duplicate receipt replay succeeded. The
+provider certificate response was substituted with a marked sample for this check;
+real provider issuance remains unverified. No automated test suite was run.
 
 This extends Phase 2 `/partner/documents/rms` submissions. The legacy partner
 return format remains separate. Final PDF detection uses the completed QuickSign
@@ -113,8 +91,7 @@ DMS_NOTARIO_RETURN_URL=https://digiplus.quanbyit.com/api/v1/integrations/notario
 DMS_API_KEY=<existing-DMS-records-key>
 ```
 
-Deploy the updated RMS receiver and NPH build together before starting
-`pnpm dms:return --watch` against the hosted endpoint. The old receiver requires
+Deploy the updated RMS receiver and NPH build together. Normal backend startup automatically registers the jobs. The old receiver requires
 HMAC headers and will reject this updated bearer-only sender. No production
 deployment was performed as part of the local verification.
 
@@ -129,10 +106,7 @@ No real notarization or provider-issued certificate was generated in this check.
 
 ## Automatic status JSON
 
-The same standalone watcher calls the existing status service every polling cycle
-(two seconds, plus delivery time). It observes NPH's review/handoff state and
-queues JSON only when status changes. The existing backend minute cron also
-continues to work. No signing or notarization callbacks are modified.
+The backend scheduler calls the existing status service every ten seconds. It observes NPH's review/handoff state and queues JSON only when status changes. No signing or notarization callbacks are modified.
 
 The status endpoint is derived from DMS_API_BASE_URL as
 /integrations/notario/status-events. The payload contains the record,
@@ -285,7 +259,7 @@ ID `3d186c7e-6b92-4976-8678-8f5b617468af` and version ID
 its separate OCR job failed. OCR is not required for storing or returning the PDF.
 No genuine signing/notarization ceremony was performed or verified.
 
-The local receiver and standalone watcher were started as hidden processes.
+Historical verification used a local receiver and standalone watcher. The watcher is now replaced by the built-in scheduler.
 Their PIDs are in `.cache/dms-return-server.pid` and `.cache/return-worker.pid`;
 logs are alongside them. These processes do not automatically survive a reboot.
 Restart the watcher with the command above. Production activation and a genuine
