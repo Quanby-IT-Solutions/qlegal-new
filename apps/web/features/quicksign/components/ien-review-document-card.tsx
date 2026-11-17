@@ -91,7 +91,12 @@ import {
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
-import { formatIenReviewPartySummary, savedIenReviewSignerCounts } from "../lib/ien-review-add-signers"
+import {
+	formatIenReviewPartySummary,
+	resolveIenReviewPartyEmail,
+	savedIenReviewSignerCounts,
+	splitIenReviewPartyName,
+} from "../lib/ien-review-add-signers"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -548,18 +553,47 @@ export function IenReviewDocumentCard({
 		const fromMeetingAdditionalPrincipals = meetingPrincipals.slice(1).map(payloadFromMeetingSigner)
 		const fromMeetingWitnesses = meetingWitnesses.map(payloadFromMeetingSigner)
 		const fromMeetingAdditionalEnps = meetingAdditionalEnps.map(payloadFromMeetingSigner)
+		// Before the IEN appointment is prepared, meeting signers do not exist yet.
+		// Hydrate the ENP's confirmation form from the identities already captured in
+		// the accepted quote instead of asking the ENP to enter them again.
+		const fromQuoteAdditionalPrincipals = reviewParties
+			.filter(party => party.partyIndex > 0 && party.role !== "witness")
+			.map(party => {
+				const names = splitIenReviewPartyName(party)
+				return {
+					email: resolveIenReviewPartyEmail(party),
+					firstName: names.firstName,
+					lastName: names.lastName,
+				}
+			})
+		const fromQuoteWitnesses = reviewParties
+			.filter(party => party.partyIndex > 0 && party.role === "witness")
+			.map(party => {
+				const names = splitIenReviewPartyName(party)
+				return {
+					email: resolveIenReviewPartyEmail(party),
+					firstName: names.firstName,
+					lastName: names.lastName,
+				}
+			})
 		const fromFinalizeWitnesses =
 			finalizeResult?.witnessSignerStatuses?.map(payloadFromFinalizeWitnessStatus) ?? []
 
 		const nextWitnesses = pickQuoteSignerPayloads(
 			fromProjectWitnesses,
-			fromMeetingWitnesses.length > 0 ? fromMeetingWitnesses : fromFinalizeWitnesses,
+			fromMeetingWitnesses.length > 0
+				? fromMeetingWitnesses
+				: fromFinalizeWitnesses.length > 0
+					? fromFinalizeWitnesses
+					: fromQuoteWitnesses,
 			snapshot?.witnesses,
 			slots.witnessCount
 		)
 		const nextAdditionalPrincipals = pickQuoteSignerPayloads(
 			fromProjectAdditionalPrincipals,
-			fromMeetingAdditionalPrincipals,
+			fromMeetingAdditionalPrincipals.length > 0
+				? fromMeetingAdditionalPrincipals
+				: fromQuoteAdditionalPrincipals,
 			snapshot?.additionalPrincipals,
 			slots.additionalPrincipalCount
 		)
@@ -605,6 +639,7 @@ export function IenReviewDocumentCard({
 		meetingAdditionalEnps,
 		meetingPrincipals,
 		meetingWitnesses,
+		reviewParties,
 		project,
 		quoteSignersDirty,
 		quoteSignersPersisted,
