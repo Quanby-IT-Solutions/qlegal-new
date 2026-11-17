@@ -3,9 +3,9 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
 import { Spinner } from "@/core/components/ui/spinner"
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { QsignMeetingSignPage } from "@/features/qsign-signing/components/qsign-meeting-sign-page"
-import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
 export const metadata: Metadata = {
 	title: "Sign document",
@@ -32,7 +32,8 @@ export default async function AppointmentQsignSignPage({
 
 	const auth = await resolveProtectedSession()
 	if (auth.kind === "unauthenticated") {
-		redirect(`/login?next=${encodeURIComponent(nextPath)}`)
+		const invited = Boolean(qs.get("recipientId") && qs.get("inviteToken"))
+		redirect(`/${invited ? "register" : "login"}?redirect=${encodeURIComponent(nextPath)}`)
 	}
 
 	const content = (

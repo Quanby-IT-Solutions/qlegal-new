@@ -6,10 +6,7 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
-import type {
-	ListIenAttestationsResponse,
-	ListMeetingDocumentSignersResult,
-} from "@repo/contracts"
+import type { ListIenAttestationsResponse, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -109,7 +106,10 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 		if (session?.user) return
 		const next = `/appointments/${meetingId}/qsign-sign?${searchParams.toString()}`
 		savePostLoginRedirect(next)
-		window.location.assign(`/login?next=${encodeURIComponent(next)}`)
+		const invited = Boolean(searchParams.get("recipientId") && searchParams.get("inviteToken"))
+		window.location.assign(
+			`/${invited ? "register" : "login"}?redirect=${encodeURIComponent(next)}`
+		)
 	}, [meetingId, searchParams, session?.user, sessionPending])
 
 	React.useEffect(() => {
@@ -246,9 +246,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 					notaryAbsent={notaryAbsent}
 					signerNames={signerNames}
 					peerRefreshKey={peerRefreshKey}
-					waitingForText={
-						attestationWaitingText ?? waitingForSignersText(roster, userId) ?? null
-					}
+					waitingForText={attestationWaitingText ?? waitingForSignersText(roster, userId) ?? null}
 					fill
 					onPoll={() => {
 						void signersQ.refetch()

@@ -43,9 +43,12 @@ const BOOKING_PATH =
 	"/transactions?enpId=enp-1&enpName=Atty.+Test&upload=1&schedule=2026-10-26T09:30"
 
 describe("navigateToMfa", () => {
-	it("returns a newly registered invitee to the exact session link after MFA", async () => {
+	it.each([
+		"/appointments/appointment-1/meeting?guest=invite%2Bopaque%2Ftoken%3D",
+		"/appointments/appointment-1/qsign-sign?recipientId=slot-2&inviteToken=invite%2Bopaque%2Ftoken%3D&documentFileId=document-1",
+		"/quicksign?recipientId=slot-2&inviteToken=invite%2Bopaque%2Ftoken%3D&projectId=project-1",
+	])("returns a newly registered invitee to the exact invitation after MFA: %s", async path => {
 		clearStoredRedirect()
-		const path = "/appointments/appointment-1/meeting?guest=invite%2Bopaque%2Ftoken%3D"
 		const router = makeRouter()
 		mocks.emailMfaStatus.mockResolvedValue({ mfaVerified: false })
 		await navigateToMfa(router, path)
