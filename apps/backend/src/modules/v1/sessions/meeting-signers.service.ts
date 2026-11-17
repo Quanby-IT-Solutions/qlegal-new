@@ -3031,6 +3031,7 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
+		await assertAppointmentNotarizationNotFrozen(apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const [row] = await db
