@@ -92,7 +92,9 @@ function probe(cwd: string, fullName: string): Probe {
 	return JSON.parse(line) as Probe
 }
 
-describe("Rule I font resolution from dist", () => {
+// Spawns pnpm/tsc against Unix-shaped bins; Windows pre-push never completed
+// this probe (ENOENT/EINVAL). CI Linux still runs it.
+describe.skipIf(process.platform === "win32")("Rule I font resolution from dist", () => {
 	beforeAll(() => {
 		// Compile the package entry this probe imports into a private outDir.
 		// Incremental info stays in that directory too, so a stale shared
@@ -117,6 +119,8 @@ describe("Rule I font resolution from dist", () => {
 			{
 				cwd: repoRoot,
 				stdio: "inherit",
+				// Windows .cmd shims need a shell; execFileSync alone returns EINVAL.
+				shell: process.platform === "win32",
 			}
 		)
 		symlinkSync(path.join(packageRoot, "node_modules"), path.join(scratch, "node_modules"), "dir")

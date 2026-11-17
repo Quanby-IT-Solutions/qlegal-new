@@ -94,11 +94,15 @@ function probe(cwd: string, entry: string, kind: "bundle" | "nest"): Probe {
 	return JSON.parse(line) as Probe
 }
 
-describe("inlined notarial assets", () => {
+// Spawns pnpm/tsc/esbuild/nest against Unix-shaped bins; Windows pre-push never
+// completed these probes (ENOENT/EINVAL). CI Linux still runs them.
+describe.skipIf(process.platform === "win32")("inlined notarial assets", () => {
 	beforeAll(() => {
 		execFileSync(pnpm, ["exec", "tsc", "-p", packageRoot], {
 			cwd: repoRoot,
 			stdio: "inherit",
+			// Windows .cmd shims need a shell; execFileSync alone returns EINVAL.
+			shell: process.platform === "win32",
 		})
 		if (!readFileSync(distAssets, "utf8").includes("NOTARIO_PH_LOGO_PNG_BASE64")) {
 			throw new Error("dist/assets.js does not contain the inlined logo")
@@ -112,6 +116,7 @@ describe("inlined notarial assets", () => {
 		execFileSync(pnpm, ["exec", "nest", "build"], {
 			cwd: backendDir,
 			stdio: "inherit",
+			shell: process.platform === "win32",
 		})
 		const adapter = readFileSync(
 			path.join(backendDir, "dist", "common", "notarial", "qlegal-notarial-render-adapter.js"),
