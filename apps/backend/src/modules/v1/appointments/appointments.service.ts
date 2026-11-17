@@ -246,6 +246,7 @@ import {
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
 import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"
+import { assertEnpCanNotarize } from "./lib/assert-enp-can-notarize"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
@@ -4708,6 +4709,9 @@ export class AppointmentsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+
+		// A lawyer (or any non-ENP) can take a consultation, never a notarization.
+		if (!isConsultation) await assertEnpCanNotarize(input.enpId)
 
 		if (!isConsultation) {
 			await assertNotarizationSlotsOpen({

@@ -135,6 +135,7 @@ import {
 	listReviewRequestEdstDocuments,
 	updateReviewRequestDocumentEdst,
 } from "../appointments/lib/appointment-edst-documents"
+import { assertEnpCanNotarize } from "../appointments/lib/assert-enp-can-notarize"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertNotarizationSlotsOpen } from "../appointments/lib/consultation-slot-holds"
@@ -1346,6 +1347,10 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		// A lawyer (or any non-ENP) can take a consultation, never a notarization.
+		if (targetEnpId && appointmentPurpose === "notarization") {
+			await assertEnpCanNotarize(targetEnpId)
+		}
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
@@ -1699,6 +1704,7 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (appointmentPurpose === "notarization") await assertEnpCanNotarize(enpId)
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
