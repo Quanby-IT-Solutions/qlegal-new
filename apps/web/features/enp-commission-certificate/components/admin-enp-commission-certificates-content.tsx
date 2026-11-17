@@ -16,6 +16,7 @@ import { toast } from "sonner"
 import {
 	commissionNotarizationGaps,
 	formatCannotNotarizeReason,
+	roleLabel,
 	type AdminEnpCommissionCertificate,
 	type AdminListEnpCommissionCertificatesInput,
 	type AdminUploadEnpCommissionCertificateResult,
@@ -68,8 +69,36 @@ import {
 } from "@/features/enp-commission-certificate/lib/format-manila"
 import { isCertificateChangedError } from "@/features/enp-commission-certificate/lib/orpc-error-info"
 
-/** What the signed-in reviewer may do on this page; computed on the server from the session role. */
-export type CommissionCertificateCapabilities = { superAdmin: boolean }
+/**
+ * What the signed-in reviewer may do on this page, from the bootstrap capabilities (T-008 §6).
+ * Super Admin and Operations Admin get all four; Admin reviews pending certificates only.
+ */
+export type CommissionCertificateCapabilities = {
+	revoke: boolean
+	reapproveRevoked: boolean
+	npnLookup: boolean
+	/** Upload on behalf approves and clears a revocation, so it rides on re-approval. */
+	uploadOnBehalf: boolean
+}
+
+export const NO_CERTIFICATE_CAPABILITIES: CommissionCertificateCapabilities = {
+	revoke: false,
+	reapproveRevoked: false,
+	npnLookup: false,
+	uploadOnBehalf: false,
+}
+
+export function certificateCapabilitiesFrom(
+	capabilities: readonly string[] | null | undefined
+): CommissionCertificateCapabilities {
+	const has = (c: string) => Boolean(capabilities?.includes(c))
+	return {
+		revoke: has("certificates.revoke"),
+		reapproveRevoked: has("certificates.reapproveRevoked"),
+		npnLookup: has("certificates.npnLookup"),
+		uploadOnBehalf: has("certificates.reapproveRevoked"),
+	}
+}
 
 type StatusFilter = Exclude<NonNullable<AdminListEnpCommissionCertificatesInput["status"]>, "all">
 
@@ -178,7 +207,7 @@ const CERTIFICATE_CHANGED_MESSAGE =
 	"This certificate changed since you opened it. Refresh and review it again."
 
 export function AdminEnpCommissionCertificatesContent({
-	capabilities = { superAdmin: false },
+	capabilities = NO_CERTIFICATE_CAPABILITIES,
 }: {
 	capabilities?: CommissionCertificateCapabilities
 }) {
@@ -368,7 +397,7 @@ export function AdminEnpCommissionCertificatesContent({
 				<MetricCard
 					label="Revoked"
 					value={summary.revoked}
-					detail="Approval removed by superadmin"
+					detail="Approval removed after review"
 					icon={UserBlock01Icon}
 					iconClassName="bg-red-500/10 text-red-700 dark:text-red-300"
 				/>
@@ -401,7 +430,7 @@ export function AdminEnpCommissionCertificatesContent({
 								className="h-10 rounded-xl pl-9"
 							/>
 						</div>
-						{capabilities.superAdmin ? <NpnVerifyTool /> : null}
+						{capabilities.npnLookup ? <NpnVerifyTool /> : null}
 						<div className="flex items-center gap-2">
 							<Label
 								htmlFor="certificate-status-filter"
@@ -560,7 +589,8 @@ export function AdminEnpCommissionCertificatesContent({
 												) : row.revokedLineage ? (
 													<div className="text-muted-foreground mt-1 max-w-56 text-xs">
 														Replacement for a certificate revoked{" "}
-														{formatManilaAdminDate(row.revokedAt)}. Re-approval needs a superadmin.
+														{formatManilaAdminDate(row.revokedAt)}. Re-approval needs a{" "}
+														{roleLabel("super_admin")} or {roleLabel("maxwell")}.
 													</div>
 												) : null}
 											</TableCell>
@@ -600,7 +630,7 @@ export function AdminEnpCommissionCertificatesContent({
 													>
 														View
 													</Button>
-													{row.status === "approved" && capabilities.superAdmin ? (
+													{row.status === "approved" && capabilities.revoke ? (
 														<Button
 															size="sm"
 															variant="destructive"
@@ -612,12 +642,12 @@ export function AdminEnpCommissionCertificatesContent({
 														</Button>
 													) : null}
 													{(row.status === "pending" || row.status === "rejected") &&
-													(!row.revokedLineage || capabilities.superAdmin) ? (
+													(!row.revokedLineage || capabilities.reapproveRevoked) ? (
 														<Button size="sm" disabled={busy} onClick={() => onApprove(row)}>
 															{row.revokedLineage ? "Re-approve" : "Approve"}
 														</Button>
 													) : null}
-													{capabilities.superAdmin ? (
+													{capabilities.uploadOnBehalf ? (
 														<Button
 															size="sm"
 															variant="outline"
@@ -649,9 +679,9 @@ export function AdminEnpCommissionCertificatesContent({
 												</div>
 												{(row.status === "pending" || row.status === "rejected") &&
 												row.revokedLineage &&
-												!capabilities.superAdmin ? (
+												!capabilities.reapproveRevoked ? (
 													<p className="text-muted-foreground mt-1 text-right text-xs">
-														Re-approval: superadmin only
+														Re-approval isn&apos;t available for your role
 													</p>
 												) : null}
 											</TableCell>

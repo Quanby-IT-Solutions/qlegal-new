@@ -66,9 +66,9 @@ export function EnpCommissionCertificateCard({
 	const revocation = certificate?.revocation ?? null
 	const revokedDescription =
 		status === "revoked"
-			? `Your platform approval was revoked on ${formatManilaDay(revocation?.revokedAt ?? null)}. Upload a replacement certificate for superadmin review.`
+			? `Your platform approval was revoked on ${formatManilaDay(revocation?.revokedAt ?? null)}. Upload a replacement certificate for review by the QLegal team.`
 			: status === "pending" && revocation
-				? "Your earlier approval was revoked. Your replacement is waiting for superadmin review."
+				? "Your earlier approval was revoked. Your replacement is waiting for review by the QLegal team."
 				: null
 
 	const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -134,12 +134,12 @@ export function EnpCommissionCertificateCard({
 						{certificate?.submittedAt
 							? ` on ${formatManilaDateTimePht(certificate.submittedAt)}`
 							: ""}
-						. It is pending superadmin review.
+						. It is pending review by the QLegal team.
 					</p>
 				) : null}
 				{status === "approved" && certificate?.uploadedForYouAt ? (
 					<p data-testid="certificate-uploaded-for-you" className="text-muted-foreground text-sm">
-						A superadmin uploaded and approved this certificate for you on{" "}
+						The QLegal team uploaded and approved this certificate for you on{" "}
 						{formatManilaDateTimePht(certificate.uploadedForYouAt)}.
 					</p>
 				) : null}

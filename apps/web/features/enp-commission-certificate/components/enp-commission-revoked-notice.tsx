@@ -61,7 +61,7 @@ export function EnpCommissionRevokedNotice({
 					</div>
 					<p className="text-sm">
 						Notarization is unavailable. You may continue consultations and submit a replacement
-						certificate for superadmin review.
+						certificate for review by the QLegal team.
 					</p>
 					<p className="text-muted-foreground text-sm">
 						Existing records are kept. Bookings aren&apos;t cancelled or refunded automatically;
@@ -81,11 +81,11 @@ export function EnpCommissionRevokedNotice({
 						<div className="space-y-2">
 							<Badge variant="secondary">
 								<HugeiconsIcon icon={Clock01Icon} data-icon="inline-start" strokeWidth={1.8} />
-								Pending superadmin review
+								Pending review
 							</Badge>
 							<p className="text-sm">
 								Replacement submitted {formatManilaDateTimePht(certificate.submittedAt)}.
-								Notarization stays unavailable until a superadmin approves it.
+								Notarization stays unavailable until the QLegal team approves it.
 							</p>
 							{placement === "dashboard" ? (
 								<Button

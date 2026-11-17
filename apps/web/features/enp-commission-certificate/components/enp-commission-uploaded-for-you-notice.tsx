@@ -54,8 +54,8 @@ export function EnpCommissionUploadedForYouNotice({ profile }: { profile: UserPr
 						</p>
 					</div>
 					<p className="text-sm">
-						A superadmin uploaded and approved your commission status certificate, so you don&apos;t
-						need to upload it yourself.
+						The QLegal team uploaded and approved your commission status certificate, so you
+						don&apos;t need to upload it yourself.
 					</p>
 					<p className="text-sm">
 						Notarization stays paused until you add: {missing.join(", ")}. Consultations are

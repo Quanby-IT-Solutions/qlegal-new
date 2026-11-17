@@ -35,7 +35,7 @@ describe("EnpCommissionCertificateCard with a revocation (T-007)", () => {
 		expect(screen.getByText("Revoked")).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"Your platform approval was revoked on 17 Nov 2026. Upload a replacement certificate for superadmin review."
+				"Your platform approval was revoked on 17 Nov 2026. Upload a replacement certificate for review by the QLegal team."
 			)
 		).toBeInTheDocument()
 		expect(screen.getByLabelText("Replacement commission status certificate")).toBeInTheDocument()
@@ -61,7 +61,7 @@ describe("EnpCommissionCertificateCard with a revocation (T-007)", () => {
 		)
 		expect(
 			screen.getByText(
-				"Your earlier approval was revoked. Your replacement is waiting for superadmin review."
+				"Your earlier approval was revoked. Your replacement is waiting for review by the QLegal team."
 			)
 		).toBeInTheDocument()
 		expect(screen.getByText(/on 18 Nov 2026, 8:00 AM \(PHT\)/)).toBeInTheDocument()
@@ -91,7 +91,7 @@ describe("EnpCommissionCertificateCard after a superadmin upload (T-007)", () =>
 			/>
 		)
 		expect(screen.getByTestId("certificate-uploaded-for-you")).toHaveTextContent(
-			"A superadmin uploaded and approved this certificate for you on 17 Nov 2026, 12:10 PM (PHT)."
+			"The QLegal team uploaded and approved this certificate for you on 17 Nov 2026, 12:10 PM (PHT)."
 		)
 	})
 })
