@@ -1727,7 +1727,9 @@ export function IenReviewDocumentCard({
 									Signed
 								</Badge>
 							</div>
-						) : isQsignSigningProvider(project?.signingProvider) && plotDone && !enpSigned ? (
+						) : isQsignSigningProvider(project?.signingProvider) &&
+						  plotDone &&
+						  enpReadyToSign ? (
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
 								<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
