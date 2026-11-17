@@ -4,11 +4,13 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
+	capabilitiesFor,
 	formatEnpTin,
 	normalizeEnpServices,
 	normalizeLegalSpecializations,
 	normalizeNotarialActRates,
 	resolveAccountRoleBadge,
+	roleLabel,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -1213,6 +1215,8 @@ export class AuthProfileService {
 				email: loadedUser.email,
 				name: loadedUser.name,
 				role: "client",
+				roleLabel: roleLabel("client"),
+				capabilities: [],
 				accountRoleBadge: "client",
 				avatarUrl: loadedUser.image ?? null,
 				termsAcceptedAt: dateToIsoOrNull(loadedUser.termsAcceptedAt ?? undefined),
@@ -1332,6 +1336,8 @@ export class AuthProfileService {
 			email: userRow.email,
 			name: accountDisplayName,
 			role,
+			roleLabel: roleLabel(role),
+			capabilities: capabilitiesFor(role),
 			accountRoleBadge,
 			secretaryKind,
 			avatarUrl: userRow.image ?? null,

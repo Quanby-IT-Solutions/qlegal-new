@@ -3,6 +3,7 @@ import { z } from "zod"
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import { LawyerVerificationSchema } from "../lawyer-verification/lawyer-verification.schema.js"
+import { CAPABILITIES } from "../shared/capabilities.js"
 import {
 	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
@@ -439,6 +440,13 @@ export const SessionBootstrapSchema = z.object({
 	email: z.string().email(),
 	name: z.string(),
 	role: UserRoleEnum,
+	/**
+	 * T-008 §3.1: display label for `role` from the shared role-label map. Render this, never the
+	 * raw `role` (the internal Operations Admin value is never shown).
+	 */
+	roleLabel: z.string().optional(),
+	/** T-008 §3.2: server-computed capabilities; nav, page guards and buttons read these. */
+	capabilities: z.array(z.enum(CAPABILITIES)).optional(),
 	/**
 	 * Display badge: Client | Lawyer | ENP.
 	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).

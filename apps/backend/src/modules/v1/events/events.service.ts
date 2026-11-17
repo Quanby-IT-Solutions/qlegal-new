@@ -8,7 +8,7 @@ import {
 } from "@/modules/v1/partner-webhooks/partner-webhook-sink"
 
 import { EventsWsMetricsService } from "./events-ws.metrics"
-import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
+import { dmRoom, isStaffDmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
 
 /**
  * Server-side emit helpers for feature modules (sessions, DMs, notifications).
@@ -60,6 +60,22 @@ export class EventsService {
 		const payload = stampRealtimeEvent(data)
 		this.server?.to(userRoom(targetUserId)).emit(event, payload)
 		this.partnerWebhooks?.enqueueUserEvent(targetUserId, event, payload)
+	}
+
+	/**
+	 * T-008 §4: after a role change, tell the user's tabs to refetch bootstrap (`role:changed`
+	 * carries the display label only, never the raw role) and drop their sockets from every
+	 * staff-only DM room. Re-joining goes through the membership check again.
+	 */
+	async onUserRoleChanged(userId: string, data: { roleLabel: string }): Promise<void> {
+		this.emitToUser(userId, "role:changed", { roleLabel: data.roleLabel })
+		if (!this.server) return
+		const sockets = await this.server.in(userRoom(userId)).fetchSockets()
+		for (const socket of sockets) {
+			for (const room of socket.rooms) {
+				if (isStaffDmRoom(room)) socket.leave(room)
+			}
+		}
 	}
 
 	/**

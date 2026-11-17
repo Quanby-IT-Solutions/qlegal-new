@@ -846,7 +846,11 @@ export type {
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
-export type { AdminUserRole } from "./modules/v1/admin/admin.schema.js"
+export type {
+	AdminRoleEdit,
+	AdminRoleOption,
+	AdminUserRole,
+} from "./modules/v1/admin/admin.schema.js"
 export {
 	AdminGrantFreeQreditsWorkspaceEnum,
 	AdminUserRoleEnum,
@@ -1660,6 +1664,8 @@ export {
 	type AdminListPostpaidStatementsInput,
 	type AdminListPostpaidStatementsResult,
 	type AdminPostpaidBankProof,
+	type AdminMarkPostpaidStatementPaidInput,
+	type AdminPostpaidConflict,
 	type AdminPostpaidStatement,
 	type AdminSetPostpaidCreditLimitInput,
 	type AdminSetPostpaidCreditLimitResult,

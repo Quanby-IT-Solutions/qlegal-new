@@ -1426,7 +1426,8 @@ export class FilesService {
 			return row
 		}
 
-		if (ctx.role === "admin" || ctx.role === "super_admin") {
+		// T-008: Operations Admin reviews certificates and opens professional documents.
+		if (ctx.role === "admin" || ctx.role === "super_admin" || ctx.role === "maxwell") {
 			const [enpCert] = await db
 				.select({ userId: enpProfiles.userId })
 				.from(enpProfiles)
@@ -1522,7 +1523,7 @@ export class FilesService {
 				if (application.applicantUserId === ctx.userId) {
 					return row
 				}
-				if (ctx.role === "admin" || ctx.role === "super_admin") {
+				if (ctx.role === "admin" || ctx.role === "super_admin" || ctx.role === "maxwell") {
 					return row
 				}
 				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {

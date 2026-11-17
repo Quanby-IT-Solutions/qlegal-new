@@ -46,7 +46,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("admin", "super_admin")
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.listUsers)
 	async listUsers(@Req() req: Request) {
 		return implement(v1.admin.listUsers).handler(async ({ input }) => {
@@ -187,6 +187,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.updateUserRole)
 	async updateUserRole(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateUserRole).handler(async ({ input }) => {
@@ -253,6 +254,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.listEnpCommissionCertificates)
 	listEnpCommissionCertificates() {
 		return implement(v1.admin.listEnpCommissionCertificates).handler(async ({ input }) =>
@@ -264,6 +266,7 @@ export class AdminController {
 	 * Admin and super_admin, as before. Re-approving a revoked certificate's replacement needs
 	 * super_admin; the service checks that against the role from the authenticated session.
 	 */
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.approveEnpCommissionCertificate)
 	approveEnpCommissionCertificate(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.approveEnpCommissionCertificate).handler(async ({ input }) => {
@@ -276,6 +279,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.rejectEnpCommissionCertificate)
 	rejectEnpCommissionCertificate(@Session() session: UserSession) {
 		return implement(v1.admin.rejectEnpCommissionCertificate).handler(async ({ input }) => {
@@ -287,7 +291,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles("super_admin", "maxwell")
 	@Implement(v1.admin.revokeEnpCommissionCertificate)
 	async revokeEnpCommissionCertificate(@Session() session: UserSession) {
 		return implement(v1.admin.revokeEnpCommissionCertificate).handler(async ({ input }) => {
@@ -297,7 +301,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("super_admin")
+	@Roles("super_admin", "maxwell")
 	@Implement(v1.admin.verifyNpnCommission)
 	async verifyNpnCommission(@Session() session: UserSession) {
 		return implement(v1.admin.verifyNpnCommission).handler(async ({ input }) => {
@@ -402,6 +406,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.listUserAudits)
 	async listUserAudits() {
 		return implement(v1.admin.listUserAudits).handler(async ({ input }) => {

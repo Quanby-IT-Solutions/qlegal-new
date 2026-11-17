@@ -395,12 +395,12 @@ export class FilesController {
 	 * revocation), optional `expectedRevision`. A missing `replace` or `clearRevocation`, or a stale
 	 * revision, is a `409` whose `error.details.code` says which.
 	 *
-	 * Operations Admin can't use it yet: that role arrives with T-008.
+	 * Super admin and Operations Admin (T-008, Ken: Operations Admin gets upload on behalf).
 	 */
 	@Post("admin/enp-commission-certificate-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@UseGuards(RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "maxwell")
 	async adminUploadEnpCommissionCertificate(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Body() body: Record<string, unknown>,

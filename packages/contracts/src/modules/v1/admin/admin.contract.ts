@@ -290,7 +290,7 @@ export const adminContract = {
 			method: "PUT",
 			path: "/admin/users/role",
 			summary:
-				"Update user role. Only a super admin grants or removes admin/super_admin; nobody changes their own role; the last active super admin stays. A stale expectedCurrentRole is CONFLICT { currentRole }.",
+				"Update user role. Only a super admin grants or removes admin, super_admin or Operations Admin; Operations Admin and admin may set Sub-org Admin or remove a sub-org admin role; nobody changes their own role; the last active super admin stays. A stale expectedCurrentRole is CONFLICT { currentRole }.",
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateUserRoleSchema)
