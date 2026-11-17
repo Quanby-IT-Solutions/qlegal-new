@@ -329,12 +329,13 @@ export function ClientTransactionsContent({
 				<PolicyCard
 					icon={CreditCardIcon}
 					tone="navy"
-					title="Prepaid accounts pay before a notarization is scheduled."
+					title="Payment Policy"
 					body={
 						<>
-							Postpaid accounts are billed on their plan instead of paying before the appointment.
-							Only Qredits already <strong>consumed</strong> in a transaction are non-refundable,
-							except where Philippine law requires a refund. Unused Qredits stay on your account.
+							Full payment is required before any notarization or online legal consultation can be
+							scheduled or confirmed. For approved ENP Send Bill arrangements or Company Enterprise
+							Account transactions, please coordinate with your ENP or company representative before
+							your scheduled session.
 						</>
 					}
 				/>
@@ -344,8 +345,11 @@ export function ClientTransactionsContent({
 					title="Cancellation Policy"
 					body={
 						<>
-							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
-							between you and the ENP. The platform does not decide or issue that refund.
+							Once payment has been made, the platform fee and applicable eDST fees are
+							non-refundable. Notarial service fees are also non-refundable; however, you may
+							reschedule your appointment or choose another service offered by your ENP and apply
+							your payment toward the new booking. Check the Payment Instructions &amp; Policy of
+							the ENP when you Review Quote.
 						</>
 					}
 				/>
@@ -629,8 +633,11 @@ export function ClientTransactionsContent({
 					</DialogHeader>
 					<div className="space-y-3 text-sm">
 						<p>
-							The platform fee and EDST are non-refundable. Any refund of the notarial act fee is
-							between you and the ENP. The platform does not decide or issue that refund.
+							Once payment has been made, the platform fee and applicable eDST fees are
+							non-refundable. Notarial service fees are also non-refundable; however, you may
+							reschedule your appointment or choose another service offered by your ENP and apply
+							your payment toward the new booking. Check the Payment Instructions &amp; Policy of
+							the ENP when you Review Quote.
 						</p>
 						<p>
 							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted

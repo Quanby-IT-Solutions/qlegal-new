@@ -1,7 +1,7 @@
 /** Certificate sidecar transport. Signed documents and their delivery manifests stay unchanged. */
 const fs = require("node:fs/promises")
 const path = require("node:path")
-const { createHash, createHmac, randomUUID } = require("node:crypto")
+const { createHash, randomUUID } = require("node:crypto")
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
 
 function createCertificateSender({
@@ -9,7 +9,6 @@ function createCertificateSender({
 	fetchCertificate,
 	endpoint,
 	key,
-	secret,
 	stateDirectory,
 	metadataSchema,
 	receiptSchema,
@@ -79,8 +78,7 @@ function createCertificateSender({
 					byteSize: bytes.length,
 					fileName: "certificate-of-completion.pdf",
 				})
-				const body = JSON.stringify(metadata),
-					timestamp = String(Math.floor(Date.now() / 1000))
+				const body = JSON.stringify(metadata)
 				const form = new FormData()
 				form.append("metadata", body)
 				form.append("file", new Blob([bytes], { type: "application/pdf" }), metadata.fileName)
@@ -90,13 +88,7 @@ function createCertificateSender({
 					redirect: "error",
 					signal: AbortSignal.timeout(60000),
 					headers: {
-						"Authorization": "Bearer " + key,
-						"X-Notario-Timestamp": timestamp,
-						"X-Notario-Signature":
-							"sha256=" +
-							createHmac("sha256", secret)
-								.update(timestamp + "." + body)
-								.digest("hex"),
+						Authorization: "Bearer " + key,
 					},
 				})
 				try {

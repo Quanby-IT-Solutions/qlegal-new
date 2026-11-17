@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+
 import { AppointmentDetailPageContent } from "./appointment-detail-page-content"
 
 const edstGate = vi.hoisted(() => ({
@@ -427,6 +429,32 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByText("Waiting for ENP to start")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Back to appointment list" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
+	})
+
+	it("does not disable Start REN for the client when eDST receipts are incomplete", () => {
+		edstGate.appointment = true
+		edstGate.lastEdstEnabled = undefined
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 60,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(false)
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
+		expect(screen.queryByText(EDST_SESSION_START_BLOCKED_TITLE)).not.toBeInTheDocument()
 	})
 
 	it("keeps Start REN disabled until saved eDST details when stamps were added", () => {

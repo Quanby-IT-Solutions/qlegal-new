@@ -1242,12 +1242,17 @@ export class AppointmentsService {
 					toMs: input.toMs,
 				})
 			: { starts: input.bookedStarts, holds: input.bookedHolds }
+		/**
+		 * IEN may overlap REN (and REN Google Calendar events). Free/busy would
+		 * re-introduce that cross-lane block, so IEN open slots ignore Google busy.
+		 */
+		const busy = notarizationLane === "in_person" ? [] : input.busy
 		/** Always pass a map so unset days stay closed (never generator Mon–Fri defaults). */
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
 			timeZone: resolvedTimeZone,
-			busy: input.busy,
+			busy,
 			bookedStarts: booked.starts,
 			bookedHolds: booked.holds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
@@ -7206,12 +7211,14 @@ export class AppointmentsService {
 		extensionPhpPerBlock: number
 		extensionBlockMinutes: number
 		extensionTokensPerBlock: number
+		extensionCashRejected: boolean
 	}> {
 		const policy = await this.resolveExtensionPolicyForAppointment(appointmentId)
-		const [state, collectedOnlinePhp, ledgerOwedPhp] = await Promise.all([
+		const [state, collectedOnlinePhp, ledgerOwedPhp, extensionCashRejected] = await Promise.all([
 			this.renExtensionBillState(appointmentId),
 			this.sumSucceededMeetingSessionPhp(appointmentId),
 			this.renExtensionFeeOwedPhp(appointmentId, policy.extensionPhp),
+			this.quoteExternalPayment.hasRejectedCashExtensionAwaitingNewMethod(appointmentId),
 		])
 		/** Cash/billed bookings settle the extension with the notary in person — Docs does not gate on it. */
 		const settlesOutside = bookingSettlesOutsidePlatform(bookingPaymentMethod)
@@ -7231,6 +7238,7 @@ export class AppointmentsService {
 			extensionPhpPerBlock: policy.extensionPhp,
 			extensionBlockMinutes: policy.blockMinutes,
 			extensionTokensPerBlock: policy.tokens,
+			extensionCashRejected,
 		}
 	}
 
@@ -7503,9 +7511,10 @@ export class AppointmentsService {
 	private emitMeetingPaymentRefresh(
 		appointmentId: string,
 		clientUserId: string,
-		enpUserId: string
+		enpUserId: string,
+		status: "refresh" | "extension_cash_rejected" = "refresh"
 	) {
-		const payloadEvent = { appointmentId, status: "refresh" as const }
+		const payloadEvent = { appointmentId, status }
 		this.events.emitToUser(clientUserId, "appointments:payment-updated", payloadEvent)
 		if (enpUserId !== clientUserId) {
 			this.events.emitToUser(enpUserId, "appointments:payment-updated", payloadEvent)
@@ -8031,6 +8040,7 @@ export class AppointmentsService {
 						extensionFeeOwedPhp: extension.extensionFeeOwedPhp,
 						extensionBlockMinutes: extension.extensionBlockMinutes,
 						extensionFeePerBlockPhp: extension.extensionPhpPerBlock,
+						extensionCashRejected: extension.extensionCashRejected,
 						sessionPayments,
 					},
 					row
@@ -8391,6 +8401,22 @@ export class AppointmentsService {
 			})
 		}
 		await this.markMeetingPaymentIntentSucceeded(intent, row.clientUserId, row.enpUserId)
+		return this.getMeetingPaymentStatus(ctx, row.id)
+	}
+
+	/** ENP declines the client's cash choice; the client can pick cash or external again. */
+	async rejectRenExtensionCashPayment(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string
+	): Promise<MeetingPaymentStatus> {
+		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "enp")
+		await this.quoteExternalPayment.rejectCashExtensionPayment(row.id, ctx!.userId)
+		this.emitMeetingPaymentRefresh(
+			row.id,
+			row.clientUserId,
+			row.enpUserId,
+			"extension_cash_rejected"
+		)
 		return this.getMeetingPaymentStatus(ctx, row.id)
 	}
 
@@ -9184,6 +9210,7 @@ export class AppointmentsService {
 				extensionFeeOwedPhp: extension.extensionFeeOwedPhp,
 				extensionBlockMinutes: extension.extensionBlockMinutes,
 				extensionFeePerBlockPhp: extension.extensionPhpPerBlock,
+				extensionCashRejected: extension.extensionCashRejected,
 			}
 			if (
 				status.paid &&

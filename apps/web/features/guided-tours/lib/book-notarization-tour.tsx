@@ -30,7 +30,7 @@ export const bookNotarizationTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.document,
-			title: "Upload a document",
+			title: "Upload Document",
 			content: `Click here to start a new upload. A certified notary can review your file and contact you through ${brand.shortName}.`,
 			selector: `#${tourAnchors.uploadDocument}`,
 			side: "bottom",

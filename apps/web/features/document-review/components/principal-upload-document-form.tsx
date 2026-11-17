@@ -314,6 +314,15 @@ export function PrincipalUploadDocumentForm({
 	const seededHandoffIsoRef = React.useRef<string | null>(
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
 	)
+	const [notarizationRequest, setNotarizationRequest] = React.useState<NotarizationRequestDetails>(
+		() => {
+			const initial = createInitialNotarizationRequestDetails()
+			const preferred = initialScheduledAtIso?.trim()
+				? isoToManilaDateTimeLocal(initialScheduledAtIso.trim())
+				: null
+			return preferred ? { ...initial, scheduledNotarizationAt: preferred } : initial
+		}
+	)
 
 	React.useEffect(() => {
 		const next = initialScheduledAtIso?.trim() || null
@@ -402,6 +411,7 @@ export function PrincipalUploadDocumentForm({
 	const [rmsImporting, setRmsImporting] = React.useState(false)
 	const [rmsRetry, setRmsRetry] = React.useState(0)
 	const importedRmsId = React.useRef<string | null>(null)
+	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	React.useEffect(() => {
 		if (!rmsHandoffToken) return
 		let active = true
@@ -463,7 +473,6 @@ export function PrincipalUploadDocumentForm({
 			active = false
 		}
 	}, [rmsHandoffToken, kycVerified, requiresNotaryPick, targetEnpId, rmsRetry, router])
-	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [manualDocsUploading, setDocsUploading] = React.useState(false)
 	const docsUploading = manualDocsUploading || rmsImporting
 	React.useEffect(() => {
@@ -483,15 +492,6 @@ export function PrincipalUploadDocumentForm({
 	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
 	const detailsScrollRef = React.useRef<HTMLDivElement>(null)
 	const [draftByFile, setDraftByFile] = React.useState<Record<string, UploadDocumentDraft>>({})
-	const [notarizationRequest, setNotarizationRequest] = React.useState<NotarizationRequestDetails>(
-		() => {
-			const initial = createInitialNotarizationRequestDetails()
-			const preferred = initialScheduledAtIso?.trim()
-				? isoToManilaDateTimeLocal(initialScheduledAtIso.trim())
-				: null
-			return preferred ? { ...initial, scheduledNotarizationAt: preferred } : initial
-		}
-	)
 	const [notarizationByFile, setNotarizationByFile] = React.useState<
 		Record<string, NotarizationDocumentDetails>
 	>({})
@@ -836,7 +836,7 @@ export function PrincipalUploadDocumentForm({
 	const wizardSteps = isConsultation
 		? [{ key: "request" as const, label: "Request details" }]
 		: [
-				{ key: "request" as const, label: "Upload a document" },
+				{ key: "request" as const, label: "Upload Document" },
 				{ key: "details" as const, label: "Document details" },
 			]
 	const activeWizardIndex = Math.max(
@@ -1495,6 +1495,7 @@ export function PrincipalUploadDocumentForm({
 									enpId={notary.id}
 									selectedSlotIso={scheduledSlotIso}
 									onSelectSlot={setScheduledSlotIso}
+									sessionMode={requestSessionMode}
 								/>
 							</div>
 						) : null}
