@@ -33,6 +33,7 @@ import {
 import { env } from "@/env"
 
 import { PasswordUnlockedPdfPreview } from "./password-unlocked-pdf-preview"
+import { PdfPreviewZoomControls, usePdfPreviewZoom } from "./pdf-preview-zoom-controls"
 
 export type DocumentPreviewKycImage = {
 	url: string
@@ -311,6 +312,7 @@ export function DocumentPreviewWithKycPanel({
 	const [unlockPassword, setUnlockPassword] = React.useState<string | null>(null)
 	const [pdfLoading, setPdfLoading] = React.useState(false)
 	const [pdfError, setPdfError] = React.useState<string | null>(null)
+	const [iframeZoom, setIframeZoom] = usePdfPreviewZoom(1)
 
 	const showKyc = Boolean(kyc)
 	const title = displayName.trim() || "Document"
@@ -318,6 +320,10 @@ export function DocumentPreviewWithKycPanel({
 	const canLoadPdf = Boolean(notarizedUrl) || Boolean(fileObjectId)
 	const loadKey = notarizedUrl ?? fileObjectId ?? null
 	const propPassword = documentPassword?.trim() || null
+
+	React.useEffect(() => {
+		setIframeZoom(1)
+	}, [loadKey, active, setIframeZoom])
 
 	React.useEffect(() => {
 		if (!active || !canLoadPdf) {
@@ -500,11 +506,23 @@ export function DocumentPreviewWithKycPanel({
 						onUnlock={handleSealedPasswordUnlock}
 					/>
 				) : pdfUrl ? (
-					<iframe
-						title={`Document preview: ${title}`}
-						src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
-						className="size-full min-h-[50vh] border-0"
-					/>
+					<div className="relative size-full min-h-[50vh] overflow-auto">
+						<div
+							className="origin-top-left"
+							style={{
+								transform: `scale(${iframeZoom})`,
+								width: `${100 / iframeZoom}%`,
+								height: `${100 / iframeZoom}%`,
+							}}
+						>
+							<iframe
+								title={`Document preview: ${title}`}
+								src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
+								className="size-full min-h-[50vh] border-0"
+							/>
+						</div>
+						<PdfPreviewZoomControls scale={iframeZoom} onScaleChange={setIframeZoom} />
+					</div>
 				) : null}
 			</div>
 

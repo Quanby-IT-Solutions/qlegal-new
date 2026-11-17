@@ -6,6 +6,8 @@ import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
+import { PdfPreviewZoomControls, usePdfPreviewZoom } from "./pdf-preview-zoom-controls"
+
 /**
  * Renders a DocOnChain sealed (password-protected) PDF in-app using pdf.js.
  * Download still serves the encrypted bytes; this is view-only and does not re-save the file.
@@ -29,6 +31,8 @@ export function PasswordUnlockedPdfPreview({
 	const containerRef = React.useRef<HTMLDivElement>(null)
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
+	const [pageCount, setPageCount] = React.useState<number | null>(null)
+	const [zoom, setZoom] = usePdfPreviewZoom(1)
 
 	React.useEffect(() => {
 		let cancelled = false
@@ -57,6 +61,7 @@ export function PasswordUnlockedPdfPreview({
 					await loadingTask.destroy()
 					return
 				}
+				setPageCount(doc.numPages)
 				onPageCount?.(doc.numPages)
 
 				for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
@@ -64,12 +69,12 @@ export function PasswordUnlockedPdfPreview({
 					const page = await doc.getPage(pageNumber)
 					const baseViewport = page.getViewport({ scale: 1 })
 					const width = container.clientWidth || baseViewport.width
-					const scale = Math.max(1, width / baseViewport.width)
-					const viewport = page.getViewport({ scale })
+					const fitScale = Math.max(1, width / baseViewport.width)
+					const viewport = page.getViewport({ scale: fitScale * zoom })
 					const canvas = document.createElement("canvas")
 					canvas.width = Math.floor(viewport.width)
 					canvas.height = Math.floor(viewport.height)
-					canvas.className = "bg-background mx-auto mb-3 block max-w-full shadow-sm"
+					canvas.className = "bg-background mx-auto mb-3 block max-w-none shadow-sm"
 					canvas.setAttribute("aria-label", `${title} page ${pageNumber}`)
 					const context = canvas.getContext("2d")
 					if (!context) throw new Error("Could not render the PDF preview.")
@@ -95,7 +100,7 @@ export function PasswordUnlockedPdfPreview({
 			cancelled = true
 			containerRef.current?.replaceChildren()
 		}
-	}, [blob, onPageCount, password, title])
+	}, [blob, onPageCount, password, title, zoom])
 
 	return (
 		<div className={cn("relative size-full min-h-[50vh] overflow-auto", className)}>
@@ -117,9 +122,12 @@ export function PasswordUnlockedPdfPreview({
 			{/* Keep the canvas host mounted even while loading so the ref is always available. */}
 			<div
 				ref={containerRef}
-				className={cn("min-h-full p-3", error ? "hidden" : undefined)}
+				className={cn("min-h-full p-3 pb-16", error ? "hidden" : undefined)}
 				aria-hidden={Boolean(error)}
 			/>
+			{!error ? (
+				<PdfPreviewZoomControls scale={zoom} onScaleChange={setZoom} pageCount={pageCount} />
+			) : null}
 		</div>
 	)
 }
