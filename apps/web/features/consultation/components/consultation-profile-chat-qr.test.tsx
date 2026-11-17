@@ -1,10 +1,11 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ConsultationProfileChatQr } from "./consultation-profile-chat-qr"
 
 const push = vi.fn()
+const toDataURL = vi.fn(() => Promise.resolve("data:image/png;base64,qr"))
 const sessionState = vi.hoisted(() => ({ user: null as { id: string } | null }))
 
 vi.mock("next/navigation", () => ({
@@ -18,13 +19,25 @@ vi.mock("@/services/better-auth/auth-client", () => ({
 }))
 
 vi.mock("qrcode", () => ({
-	default: { toDataURL: () => Promise.resolve("data:image/png;base64,qr") },
+	default: { toDataURL: (...args: unknown[]) => toDataURL(...args) },
 }))
 
 describe("ConsultationProfileChatQr", () => {
 	beforeEach(() => {
 		push.mockReset()
+		toDataURL.mockClear()
 		sessionState.user = null
+	})
+
+	it("encodes the public profile URL in the QR (not the chat login redirect)", async () => {
+		render(<ConsultationProfileChatQr userId="enp_1" name="Atty. Cruz" purpose="notarization" />)
+
+		await waitFor(() => {
+			expect(toDataURL).toHaveBeenCalledWith(
+				`${window.location.origin}/u/enp_1`,
+				expect.objectContaining({ margin: 1, width: 160 })
+			)
+		})
 	})
 
 	it("sends a guest to sign-in and back to this professional's card", async () => {
