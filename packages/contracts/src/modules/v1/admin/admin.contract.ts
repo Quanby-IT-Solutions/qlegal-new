@@ -8,6 +8,9 @@ import {
 	AdminEnpCommissionCertificatesPageSchema,
 	AdminListEnpCommissionCertificatesInputSchema,
 	AdminRejectEnpCommissionCertificateSchema,
+	AdminRevokeEnpCommissionCertificateSchema,
+	AdminVerifyNpnCommissionResultSchema,
+	AdminVerifyNpnCommissionSchema,
 } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
 	GetIntegrationEnpInputSchema,
@@ -373,6 +376,28 @@ export const adminContract = {
 		})
 		.input(AdminRejectEnpCommissionCertificateSchema)
 		.output(AdminEnpCommissionCertificateSchema),
+
+	revokeEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/revoke",
+			summary:
+				"Revoke an approved commission certificate with a reason the ENP sees (super_admin). CONFLICT with { currentStatus, currentRevision } when it is no longer the approved revision",
+			tags: ["Admin"],
+		})
+		.input(AdminRevokeEnpCommissionCertificateSchema)
+		.output(AdminEnpCommissionCertificateSchema),
+
+	verifyNpnCommission: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/verify-npn",
+			summary:
+				"Read-only Supreme Court commission status for an NPN + Roll pair; status and checked time only (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminVerifyNpnCommissionSchema)
+		.output(AdminVerifyNpnCommissionResultSchema),
 
 	listLawyerVerifications: oc
 		.route({
