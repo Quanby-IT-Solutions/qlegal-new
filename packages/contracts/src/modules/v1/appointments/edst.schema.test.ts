@@ -193,16 +193,19 @@ describe("BookingQuoteLineItemSchema edst", () => {
 		expect(result.success).toBe(false)
 	})
 
-	it("accepts a positive fee without remarks", () => {
-		const result = BookingQuoteLineItemSchema.parse({
+	it("requires a rate or reason on a positive fee too", () => {
+		const line = {
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 500,
 			edstCount: 1,
 			edstAmountPhp: 30,
 			edstAtcCode: "DS200",
-		})
-		expect(result.feeRemarks).toBeUndefined()
+		}
+		expect(BookingQuoteLineItemSchema.safeParse(line).success).toBe(false)
+
+		const result = BookingQuoteLineItemSchema.parse({ ...line, feeRemarks: "Standard Rate" })
+		expect(result.feeRemarks).toBe("Standard Rate")
 	})
 
 	it("requires at least one stamp for acknowledgment and jurat", () => {
@@ -230,6 +233,7 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "oath_affirmation",
 			feePhp: 1500,
+			feeRemarks: "Standard Rate",
 		})
 		expect(otherAct.edstCount).toBe(0)
 	})
@@ -247,6 +251,7 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 1580,
+			feeRemarks: "Standard Rate",
 			edstCount: 2,
 			edstAmountPhp: 80,
 			edstAtcCode: "ds200",
@@ -261,6 +266,7 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			fileObjectId: "file-1",
 			notarizationType: "acknowledgment",
 			feePhp: 30,
+			feeRemarks: "Standard Rate",
 			signingMode: "pre_signed",
 			expectedSessionSignerCount: 1,
 			sessionSignerRoles: ["enp"],
