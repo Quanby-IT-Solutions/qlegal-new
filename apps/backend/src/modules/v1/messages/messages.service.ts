@@ -64,19 +64,21 @@ import {
 } from "./lib/guest-invite-qchat"
 import {
 	buildDmViewerProjection,
-	isQlegalTeamPeerId,
+	CLIENT_VIEW,
+	deskAliasForRole,
+	groupConversationsByDeskAlias,
+	UNKNOWN_PEER_USER_ID,
+	deskRoleForAlias,
+	isDeskPlatformRole,
 	isStaffPlatformRole,
-	isTeamPlatformRole,
 	projectDmMessage,
 	projectDmPeerEmail,
 	projectDmSenderName,
 	projectDmUserId,
-	QLEGAL_TEAM_PEER_ID,
-	STAFF_VIEW,
+	type DeskRole,
 	type DmViewerProjection,
 } from "./lib/staff-projection"
 import {
-	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
 	resolveSupportPeerDisplayName,
 	resolveSupportPeerTag,
 } from "./lib/support-peer-display"
@@ -669,7 +671,8 @@ export class MessagesService {
 		kindsByUserId: Map<string, DmParticipantKind>,
 		unreadCount: number,
 		lastVisibleMessage: { content: string; createdAt: Date } | null,
-		projection: DmViewerProjection = STAFF_VIEW
+		// T-009 L1: fail closed. Without an explicit projection this is the client view.
+		projection: DmViewerProjection = CLIENT_VIEW
 	): {
 		id: string
 		participantIds: string[]
@@ -722,8 +725,15 @@ export class MessagesService {
 		verifiedByUserId: Map<string, boolean>,
 		supportTagsByUserId: Map<string, string | null>,
 		kindsByUserId: Map<string, DmParticipantKind>,
-		rolesByUserId: Map<string, (typeof users.$inferSelect)["platformRole"] | null> = new Map()
+		rolesByUserId?: Map<string, (typeof users.$inferSelect)["platformRole"] | null>
 	) {
+		// T-009 L1: fail closed. Without roles from the caller, load them so desk ids are aliased
+		// and an unknown viewer gets the client view, never the staff view.
+		const projection =
+			rolesByUserId &&
+			[viewerUserId, conv.lowUserId, conv.highUserId].every(id => rolesByUserId.has(id))
+				? buildDmViewerProjection(viewerUserId, rolesByUserId)
+				: await loadDmViewerProjection(viewerUserId, [conv.lowUserId, conv.highUserId])
 		const [unreadCounts, hiddenMessageIds] = await Promise.all([
 			this.unreadCountsFor([conv.id], viewerUserId),
 			this.hiddenMessageIdsFor(viewerUserId),
@@ -737,7 +747,7 @@ export class MessagesService {
 			kindsByUserId,
 			unreadCounts.get(conv.id) ?? 0,
 			lastMessages.get(conv.id) ?? null,
-			buildDmViewerProjection(viewerUserId, rolesByUserId)
+			projection
 		)
 	}
 
@@ -751,11 +761,13 @@ export class MessagesService {
 			enpIdentityStatus: string | null
 		},
 		existingConversationId: string | null,
-		projection: DmViewerProjection = STAFF_VIEW
+		// T-009 L1: fail closed. Without an explicit projection this is the client view.
+		projection: DmViewerProjection = CLIENT_VIEW
 	) {
-		const isTeamForViewer = !projection.viewerIsStaff && isTeamPlatformRole(peer.platformRole)
+		// T-009 M3: a non-staff viewer sees every desk account under its desk alias id.
+		const deskAlias = projection.viewerIsStaff ? null : deskAliasForRole(peer.platformRole)
 		return {
-			id: isTeamForViewer ? QLEGAL_TEAM_PEER_ID : peer.id,
+			id: deskAlias ?? peer.id,
 			name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
 			email: projectDmPeerEmail(peer.email, peer.platformRole, projection),
 			isVerified: Boolean(
@@ -907,7 +919,7 @@ export class MessagesService {
 		])
 		const lastMessages = await this.lastVisibleMessagesFor(conversationIds, hiddenMessageIds)
 
-		return allowedRows.map(row =>
+		const mapped = allowedRows.map(row =>
 			this.mapConversation(
 				row,
 				namesByUserId,
@@ -919,6 +931,7 @@ export class MessagesService {
 				projection
 			)
 		)
+		return projection.viewerIsStaff ? mapped : groupConversationsByDeskAlias(mapped, viewerUserId)
 	}
 
 	async getMessages(
@@ -1087,10 +1100,9 @@ export class MessagesService {
 	}
 
 	async openConversation(viewerUserId: string, requestedPeerUserId: string, source?: "profile_qr") {
-		// T-009 Fix A: clients open "QLegal Tech Team" by its alias id, never a staff id.
-		const peerUserId = isQlegalTeamPeerId(requestedPeerUserId)
-			? await this.resolveTeamPeerFor(viewerUserId)
-			: requestedPeerUserId
+		// T-009 Fix A / M3: clients open a desk by its alias id, never a staff id. A real desk id
+		// from a non-staff viewer is treated exactly like an unknown id (L2).
+		const peerUserId = await this.resolveRequestedPeerId(viewerUserId, requestedPeerUserId)
 		if (viewerUserId === peerUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Cannot open a conversation with yourself" })
 		}
@@ -1174,10 +1186,37 @@ export class MessagesService {
 	}
 
 	/**
-	 * The super admin behind "QLegal Tech Team" for this viewer: the one they last talked to,
-	 * else the first active super admin (the same order the support list uses).
+	 * T-009 L2/M3: the real user id behind what a viewer asked for.
+	 * - A desk alias resolves to that desk's account for this viewer.
+	 * - For a non-staff viewer, a real desk account id resolves to an id no user has, so every
+	 *   later step behaves exactly as for an unknown id (doesn't confirm the id is staff).
+	 * - Anything else is returned as is.
 	 */
-	private async resolveTeamPeerFor(viewerUserId: string): Promise<string> {
+	private async resolveRequestedPeerId(
+		viewerUserId: string,
+		requestedPeerUserId: string
+	): Promise<string> {
+		const deskRole = deskRoleForAlias(requestedPeerUserId)
+		if (deskRole) return this.resolveDeskPeerFor(viewerUserId, deskRole)
+		const [rows, viewerRole] = await Promise.all([
+			db
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, requestedPeerUserId))
+				.limit(1),
+			loadPlatformRole(viewerUserId),
+		])
+		if (!isStaffPlatformRole(viewerRole) && isDeskPlatformRole(rows[0]?.platformRole)) {
+			return UNKNOWN_PEER_USER_ID
+		}
+		return requestedPeerUserId
+	}
+
+	/**
+	 * The account behind a desk alias for this viewer: the one they last talked to, else the
+	 * first active account of that desk (the same order the support list uses).
+	 */
+	private async resolveDeskPeerFor(viewerUserId: string, deskRole: DeskRole): Promise<string> {
 		const conversations = await db
 			.select()
 			.from(dmConversations)
@@ -1200,7 +1239,7 @@ export class MessagesService {
 						.where(
 							and(
 								inArray(users.id, peerIds),
-								eq(users.platformRole, "super_admin"),
+								eq(users.platformRole, deskRole),
 								isNull(users.deletedAt)
 							)
 						)
@@ -1212,7 +1251,7 @@ export class MessagesService {
 			.from(users)
 			.where(
 				and(
-					eq(users.platformRole, "super_admin"),
+					eq(users.platformRole, deskRole),
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID)
@@ -1220,7 +1259,11 @@ export class MessagesService {
 			)
 			.orderBy(users.name, users.id)
 			.limit(1)
-		if (!first) throw new NotFoundException("QLegal Tech Team is not available right now")
+		if (!first) {
+			throw new NotFoundException(
+				`${resolveSupportPeerDisplayName(deskRole, "This desk")} is not available right now`
+			)
+		}
 		return first.id
 	}
 
@@ -1278,6 +1321,9 @@ export class MessagesService {
 	async searchPeers(viewerUserId: string, query: string) {
 		const pattern = memberSearchPattern(query)
 		if (!pattern) return []
+		// T-009 Fix A / L7: non-staff viewers reach staff through the support list, not by search.
+		// The staff filter runs in SQL, before the LIMIT, so staff rows can't crowd out results.
+		const projection = await this.dmProjectionFor(viewerUserId, [])
 
 		const peers = await db
 			.selectDistinct({
@@ -1300,15 +1346,14 @@ export class MessagesService {
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
-					or(ilike(users.name, pattern), ilike(users.email, pattern))
+					or(ilike(users.name, pattern), ilike(users.email, pattern)),
+					projection.viewerIsStaff ? undefined : eq(users.platformRole, "none")
 				)
 			)
 			.orderBy(users.name)
 			.limit(8)
 
 		if (peers.length === 0) return []
-		// T-009 Fix A: non-staff viewers reach staff through the support list, not by search.
-		const projection = await this.dmProjectionFor(viewerUserId, [])
 		const searchable = projection.viewerIsStaff
 			? peers
 			: peers.filter(peer => !isStaffPlatformRole(peer.platformRole))
@@ -1399,8 +1444,8 @@ export class MessagesService {
 		)
 		if (projection.viewerIsStaff) return result
 
-		// T-009 Fix A: one "QLegal Tech Team" entry instead of each super admin, pointing at the
-		// conversation the viewer last used with any of them.
+		// T-009 Fix A / M3: one entry per desk (alias id) instead of each desk account, pointing at
+		// the conversation the viewer last used with any account of that desk.
 		const lastAtById = new Map(
 			existingConversations.length === 0
 				? []
@@ -1416,38 +1461,47 @@ export class MessagesService {
 							)
 					).map(row => [row.id, row.lastMessageAt?.getTime() ?? 0] as const)
 		)
-		const team = result.filter(peer => isQlegalTeamPeerId(peer.id))
-		if (team.length === 0) return result
-		const latestTeamConversation =
-			team
-				.map(peer => peer.existingConversationId)
-				.filter((id): id is string => id !== null)
-				.sort((a, b) => (lastAtById.get(b) ?? 0) - (lastAtById.get(a) ?? 0))[0] ?? null
-		const teamEntry = { ...team[0]!, existingConversationId: latestTeamConversation }
-		return [teamEntry, ...result.filter(peer => !isQlegalTeamPeerId(peer.id))]
+		const grouped: typeof result = []
+		const indexById = new Map<string, number>()
+		for (const peer of result) {
+			const at = indexById.get(peer.id)
+			if (at === undefined) {
+				indexById.set(peer.id, grouped.length)
+				grouped.push(peer)
+				continue
+			}
+			const kept = grouped[at]!
+			const keptAt = kept.existingConversationId ? (lastAtById.get(kept.existingConversationId) ?? 0) : -1
+			const peerAt = peer.existingConversationId ? (lastAtById.get(peer.existingConversationId) ?? 0) : -1
+			if (peerAt > keptAt) grouped[at] = { ...kept, existingConversationId: peer.existingConversationId }
+		}
+		return grouped
 	}
 
 	async getPeerProfile(viewerUserId: string, requestedPeerUserId: string) {
 		const projection = await this.dmProjectionFor(viewerUserId, [])
-		const peerUserId = isQlegalTeamPeerId(requestedPeerUserId)
-			? await this.resolveTeamPeerFor(viewerUserId).catch(() => null)
-			: requestedPeerUserId
+		// T-009 L2: a real desk id from a non-staff viewer behaves exactly like an unknown id.
+		const peerUserId = await this.resolveRequestedPeerId(viewerUserId, requestedPeerUserId).catch(
+			() => null
+		)
 		if (!peerUserId) return null
 		const profile = await this.loadPeerProfile(viewerUserId, peerUserId)
 		if (!profile || projection.viewerIsStaff) return profile
-		// T-009 Fix A: a non-staff viewer sees "QLegal Tech Team" (alias id) for any super admin,
-		// and no staff member's email or photo.
+		// T-009 Fix A / M3: a non-staff viewer sees a desk's alias id and desk name for any desk
+		// account, and no staff member's email or photo.
 		const [peerRole] = await db
 			.select({ platformRole: users.platformRole })
 			.from(users)
 			.where(eq(users.id, peerUserId))
 			.limit(1)
 		if (!isStaffPlatformRole(peerRole?.platformRole)) return profile
-		const isTeam = isTeamPlatformRole(peerRole?.platformRole)
+		const deskAlias = deskAliasForRole(peerRole?.platformRole)
 		return {
 			...profile,
-			id: isTeam ? QLEGAL_TEAM_PEER_ID : profile.id,
-			name: isTeam ? QUANBY_TECH_SUPPORT_DISPLAY_NAME : profile.name,
+			id: deskAlias ?? profile.id,
+			name: deskAlias
+				? resolveSupportPeerDisplayName(peerRole?.platformRole, profile.name)
+				: profile.name,
 			email: null,
 			image: null,
 		}
@@ -2015,6 +2069,41 @@ export class MessagesService {
 		return { ok: true as const, archived }
 	}
 
+	/**
+	 * T-009 L3: the list shows a non-staff viewer one conversation per desk (with the group's
+	 * unread total), so reading it reads the viewer's other threads with that desk too.
+	 */
+	private async markDeskSiblingsRead(
+		viewerUserId: string,
+		conv: typeof dmConversations.$inferSelect,
+		now: Date
+	): Promise<void> {
+		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
+		const [viewerRole, peerRole] = await Promise.all([
+			loadPlatformRole(viewerUserId),
+			loadPlatformRole(peerId),
+		])
+		if (isStaffPlatformRole(viewerRole) || !isDeskPlatformRole(peerRole) || !peerRole) return
+		const deskPeers = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(eq(users.platformRole, peerRole), ne(users.id, peerId)))
+		if (deskPeers.length === 0) return
+		const keys = deskPeers.map(row => convKeyFor(viewerUserId, row.id))
+		await db
+			.update(dmConversations)
+			.set({ lowUserLastReadAt: now, updatedAt: now })
+			.where(
+				and(inArray(dmConversations.convKey, keys), eq(dmConversations.lowUserId, viewerUserId))
+			)
+		await db
+			.update(dmConversations)
+			.set({ highUserLastReadAt: now, updatedAt: now })
+			.where(
+				and(inArray(dmConversations.convKey, keys), eq(dmConversations.highUserId, viewerUserId))
+			)
+	}
+
 	async markRead(viewerUserId: string, conversationId: string) {
 		const [conv] = await db
 			.select()
@@ -2031,6 +2120,7 @@ export class MessagesService {
 				? { lowUserLastReadAt: now, updatedAt: now }
 				: { highUserLastReadAt: now, updatedAt: now }
 		await db.update(dmConversations).set(patch).where(eq(dmConversations.id, conversationId))
+		await this.markDeskSiblingsRead(viewerUserId, conv, now)
 
 		// Per audience: a client learns "the team read it", never which staff member (T-009).
 		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
