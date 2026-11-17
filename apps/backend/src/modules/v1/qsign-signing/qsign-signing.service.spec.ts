@@ -1201,7 +1201,8 @@ describe("qsign signing placement", () => {
 	})
 
 	it("keeps the IEN schedule gate on meeting_signature_requests.scheduled_at", async () => {
-		state.appointment = { id: "appt-1", enpUserId: "enp-1" }
+		// in_session so the live-session gate passes and the schedule gate is the one that rejects
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
 		state.requests = [
 			{
 				id: "req-1",
@@ -1221,6 +1222,33 @@ describe("qsign signing placement", () => {
 				signatureValue: "Ada Lovelace",
 			})
 		).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("Available at") })
+		expect(state.updates).toEqual([])
+	})
+
+	it("blocks meeting ink before the appointment is in_session", async () => {
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "confirmed" }
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+				scheduledAt: null,
+			},
+		]
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+		await expect(
+			service().signSigningField("principal-1", {
+				scope: { kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			})
+		).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: expect.stringContaining("Join the live session"),
+		})
 		expect(state.updates).toEqual([])
 	})
 
