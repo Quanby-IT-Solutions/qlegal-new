@@ -29,6 +29,10 @@ const IDS = {
 	admin: `${P}_adm`,
 	plain: `${P}_non`,
 	subAdmin: `${P}_soa`,
+	orphanStaff: `${P}_osa`,
+	orphanNone: `${P}_ono`,
+	deleted: `${P}_del`,
+	sales: `${P}_sal`,
 }
 const USERS = Object.values(IDS)
 const ROLES: Record<string, string> = {
@@ -38,7 +42,13 @@ const ROLES: Record<string, string> = {
 	[IDS.admin]: "admin",
 	[IDS.plain]: "none",
 	[IDS.subAdmin]: "sub_org_admin",
+	[IDS.orphanStaff]: "super_admin",
+	[IDS.orphanNone]: "none",
+	[IDS.deleted]: "none",
+	[IDS.sales]: "sales",
 }
+/** No login (credential) row: the "legacy orphan" path. */
+const NO_ACCOUNT = new Set([IDS.orphanStaff, IDS.orphanNone])
 
 type Service = {
 	createDoconchainSubOrg: (
@@ -109,11 +119,13 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 				`insert into users(id,name,email,platform_role) values($1,$1,$1||'@example.invalid',$2)`,
 				[id, ROLES[id]]
 			)
+			if (NO_ACCOUNT.has(id)) continue
 			await pg.query(
 				`insert into accounts(id,account_id,provider_id,user_id) values($1,$1,'credential',$1)`,
 				[id]
 			)
 		}
+		await pg.query(`update users set deleted_at=now() where id=$1`, [IDS.deleted])
 	})
 
 	async function wipe() {
@@ -154,6 +166,9 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 		["a super_admin", IDS.superA, "super_admin"],
 		["an admin", IDS.admin, "admin"],
 		["the caller (self)", IDS.actor, "admin"],
+		["a sales desk account", IDS.sales, "sales"],
+		["a super_admin with no login (orphan path)", IDS.orphanStaff, "super_admin"],
+		["an already deleted account", IDS.deleted, "none"],
 	])("refuses %s target and leaves the role unchanged", async (_label, target, role) => {
 		await expect(create(target)).rejects.toMatchObject({
 			message: expect.stringContaining("can't be made a sub-org admin"),
@@ -197,5 +212,23 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 			[IDS.subAdmin]
 		)
 		expect(rows[0].n).toBe(0)
+	})
+
+	it("orphan path: frees a no-login, no-role account's email and audits it", async () => {
+		await create(IDS.orphanNone)
+		const { rows } = await pg.query(`select platform_role, deleted_at from users where id=$1`, [
+			IDS.orphanNone,
+		])
+		expect(rows[0].platform_role).toBe("none")
+		expect(rows[0].deleted_at).not.toBeNull()
+		const audits = await pg.query(
+			`select payload from audit_events where event_type='admin_user_role_updated' and target_id=$1`,
+			[IDS.orphanNone]
+		)
+		expect(audits.rows[0]?.payload).toMatchObject({
+			source: "doconchain_sub_org_create_free_email",
+			before: { platformRole: "none", deleted: false },
+			after: { platformRole: "none", deleted: true },
+		})
 	})
 })

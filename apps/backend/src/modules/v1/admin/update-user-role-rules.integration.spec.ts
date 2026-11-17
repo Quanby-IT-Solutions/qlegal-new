@@ -223,4 +223,19 @@ suite("T-009 updateUserRole rules (local test database)", () => {
 		)
 		expect(rows[0].n).toBe(1)
 	})
+
+	it("QA FAIL 4: refuses at the service level when the actor isn't an active admin/super admin", async () => {
+		for (const actor of [IDS.target, IDS.secretary]) {
+			await expect(
+				service.updateUserRole(IDS.superB, "client", actor, "super_admin")
+			).rejects.toMatchObject({ code: "FORBIDDEN" })
+		}
+		await pg.query(`update users set deleted_at=now() where id=$1`, [IDS.admin])
+		await expect(
+			service.updateUserRole(IDS.target, "sub_org_admin", IDS.admin, "client")
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(await roleOf(IDS.target)).toBe("none")
+		expect(await roleOf(IDS.superB)).toBe("super_admin")
+	})
 })
+

@@ -1893,6 +1893,22 @@ export class AdminService {
 		return { ok: true as const }
 	}
 
+	/** T-009: one `admin_user_role_updated` row for role changes made outside `updateUserRole`. */
+	private async insertRoleChangeAudit(
+		actorUserId: string,
+		targetId: string,
+		change: { source: string; before: Record<string, unknown>; after: Record<string, unknown> }
+	): Promise<void> {
+		await db.insert(auditEvents).values({
+			actorUserId,
+			subOrgId: null,
+			eventType: "admin_user_role_updated",
+			targetTable: "users",
+			targetId,
+			payload: { actorId: actorUserId, targetId, ...change },
+		})
+	}
+
 	async updateUserRole(
 		userId: string,
 		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
@@ -1920,10 +1936,19 @@ export class AdminService {
 				.orderBy(users.id)
 				.for("update")
 			const [actor] = await tx
-				.select({ platformRole: users.platformRole })
+				.select({ platformRole: users.platformRole, deletedAt: users.deletedAt })
 				.from(users)
 				.where(eq(users.id, actorUserId))
 				.limit(1)
+			// T-009 (QA FAIL 4): defense in depth. Only an active admin or super admin may change
+			// roles, whatever the route guard let through.
+			if (
+				!actor ||
+				actor.deletedAt !== null ||
+				(actor.platformRole !== "admin" && actor.platformRole !== "super_admin")
+			) {
+				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
+			}
 			const [u] = await tx.select().from(users).where(eq(users.id, userId)).for("update").limit(1)
 			if (!u) throw new NotFoundException(`User ${userId} not found`)
 			const [enpBefore] = await tx
@@ -3908,6 +3933,10 @@ export class AdminService {
 
 		let promoteExistingUserId: string | null = null
 		let promoteBeforePlatformRole: "none" | "sub_org_admin" | null = null
+		// T-009 H1 (QA FAIL 3): a deleted account's email is never reused by this flow.
+		if (existingUser?.deletedAt) {
+			throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+		}
 		if (existingUser && !existingUser.deletedAt) {
 			// T-009 H1: this flow may only turn a no-role or sub-org-admin account into a sub-org
 			// admin (same rule as claim-pending-sub-org-admin and the sub-org admin invite). It never
@@ -3956,7 +3985,20 @@ export class AdminService {
 						deletedAt: freedAt,
 						updatedAt: freedAt,
 					})
-					.where(eq(users.id, existingUser.id))
+					.where(
+						and(
+							eq(users.id, existingUser.id),
+							inArray(users.platformRole, [...SUB_ORG_ADMIN_PROMOTABLE_ROLES] as (
+								| "none"
+								| "sub_org_admin"
+							)[])
+						)
+					)
+				await this.insertRoleChangeAudit(actorUserId, existingUser.id, {
+					source: "doconchain_sub_org_create_free_email",
+					before: { platformRole: existingUser.platformRole ?? "none", deleted: false },
+					after: { platformRole: "none", deleted: true },
+				})
 			}
 		}
 		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
