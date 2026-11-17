@@ -31,6 +31,7 @@ import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
 import { rawPdfBlocked, type QsignBackdropFailure } from "../lib/backdrop-failure"
@@ -42,6 +43,11 @@ import {
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
+import {
+	isAccessWithdrawnError,
+	revokesOpenCeremony,
+	SIGNER_ACCESS_WITHDRAWN_MESSAGE,
+} from "../lib/signer-access-revoked"
 import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	frameSkipsFromCompleteResult,
@@ -196,6 +202,10 @@ export function QsignSignerCeremony({
 		[fieldOwnerId, signer.role]
 	)
 	const [documentUrl, setDocumentUrl] = useState<string | null>(null)
+	// The ENP corrected this slot's email, so this account is no longer its
+	// recipient (QUA-712). Once set, the viewer, the fields and the signature
+	// controls all go away: nothing of the document stays on screen.
+	const [accessWithdrawn, setAccessWithdrawn] = useState(false)
 	// Which file Complete could not seal, and why. Cleared when Complete is tried again.
 	const [sealFailure, setSealFailure] = useState<QsignSealFailure | null>(null)
 	// Set when the composed preview could not be built: the original pages are shown and signing goes on.
@@ -223,15 +233,49 @@ export function QsignSignerCeremony({
 		if (isQsignNotaryNotPresent(error)) onPollRef.current?.()
 	}, [])
 
+	/** Drop every trace of the document this tab had loaded. */
+	const withdrawAccess = useCallback(() => {
+		setAccessWithdrawn(true)
+		setDocumentUrl(null)
+		setFields([])
+		setPeerFields([])
+		backdropRef.current = null
+		setFrameSkips([])
+	}, [setFields, setPeerFields])
+
+	// The live force-out. A tab that misses it (offline, asleep) falls back to the
+	// refused refetch below, which lands on the same message.
+	useEffect(() => {
+		const off = subscribeQlegalEvent("session:signer-access-revoked", event => {
+			if (revokesOpenCeremony(scopeRef.current, event)) withdrawAccess()
+		})
+		return off
+	}, [withdrawAccess])
+
+	const failOnAccessWithdrawn = useCallback(
+		(error: unknown) => {
+			if (isAccessWithdrawnError(error)) withdrawAccess()
+		},
+		[withdrawAccess]
+	)
+
 	const dataSource = useMemo<SigningUiDataSource>(() => {
 		const signing = client.qsignSigning
 		return {
 			loadDocument: async () => {
-				const document = await signing.getSigningDocument(scopeRef.current)
+				const document = await signing
+					.getSigningDocument(scopeRef.current)
+					.catch(error => {
+						failOnAccessWithdrawn(error)
+						throw error
+					})
 				return { url: document.url }
 			},
 			listFields: async () => {
-				const rows = await signing.listSigningFields(scopeRef.current)
+				const rows = await signing.listSigningFields(scopeRef.current).catch(error => {
+					failOnAccessWithdrawn(error)
+					throw error
+				})
 				return toCeremonyFields(
 					fieldsForCeremony(rows, { fieldOwnerId, role: signer.role }),
 					signer.name
@@ -253,6 +297,7 @@ export function QsignSignerCeremony({
 					})
 					.catch(error => {
 						refreshOnNotaryAbsent(error)
+						failOnAccessWithdrawn(error)
 						throw error
 					})
 				try {
@@ -282,6 +327,7 @@ export function QsignSignerCeremony({
 					})
 					.catch(error => {
 						refreshOnNotaryAbsent(error)
+						failOnAccessWithdrawn(error)
 						throw error
 					})
 				// The ENP's seal reports every frame part the package went out without. The dialog
@@ -296,7 +342,15 @@ export function QsignSignerCeremony({
 				return result
 			},
 		}
-	}, [client, fieldOwnerId, refreshOnNotaryAbsent, showPeerFields, signer.name, signer.role])
+	}, [
+		client,
+		failOnAccessWithdrawn,
+		fieldOwnerId,
+		refreshOnNotaryAbsent,
+		showPeerFields,
+		signer.name,
+		signer.role,
+	])
 
 	useEffect(() => {
 		let cancelled = false
@@ -430,7 +484,15 @@ export function QsignSignerCeremony({
 			<QsignSealFailureNotice failure={sealFailure} className="mb-2" />
 			<QsignBackdropFailureNotice failure={backdropFailure} className="mb-2" />
 			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
-			{unviewable ? (
+			{accessWithdrawn ? (
+				// Nothing of the document is left to show, and retrying this URL cannot
+				// restore it: the server refuses every ceremony call for this account now.
+				<QsignDocumentUnavailable
+					message={SIGNER_ACCESS_WITHDRAWN_MESSAGE}
+					onClose={onClose}
+					closeLabel="Close"
+				/>
+			) : unviewable ? (
 				// Signing this document is not offered: no viewer, no signature controls, no Complete.
 				<QsignDocumentUnavailable
 					message="Signing is unavailable for this document until it is replaced with a copy that can be opened."

@@ -123,12 +123,14 @@ import {
 	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
+	QSIGN_SIGNER_ACCESS_REVOKED,
 	QSIGN_SIGNING_UPDATED,
 	QSIGN_STEP_UP,
 	type QsignAttestationGate,
 	type QsignEnbSync,
 	type QsignEnpHandoff,
 	type QsignNextTurnNotifier,
+	type QsignSignerAccessRevokedNotifier,
 	type QsignSigningUpdatedNotifier,
 	type QsignStepUp,
 } from "./qsign-signing.ports"
@@ -136,6 +138,7 @@ import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
 
 const SIGNED_URL_SECONDS = 300
 const backdropLog = new Logger("QsignNotarialBackdrop")
+const reassignLog = new Logger("QsignSignerEmailCorrection")
 const DECLINED_CONFLICT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
 const MEETING_SIGNING_REQUIRES_SESSION_MESSAGE =
 	"Join the live session before signing this document in Notario.PH by Qlegal."
@@ -189,7 +192,10 @@ export class QsignSigningService {
 		@Optional()
 		@Inject(QSIGN_SIGNING_UPDATED)
 		private readonly signingUpdated?: QsignSigningUpdatedNotifier,
-		@Optional() @Inject(QSIGN_ATTESTATION) private readonly attestation?: QsignAttestationGate
+		@Optional() @Inject(QSIGN_ATTESTATION) private readonly attestation?: QsignAttestationGate,
+		@Optional()
+		@Inject(QSIGN_SIGNER_ACCESS_REVOKED)
+		private readonly accessRevoked?: QsignSignerAccessRevokedNotifier
 	) {}
 
 	/** IEN notarial attestation before ink/complete on meeting documents. */
@@ -1485,7 +1491,7 @@ export class QsignSigningService {
 			quicksignProjectId: input.quicksignProjectId,
 		}
 		const now = new Date()
-		return runSigningTransaction(scope, options, async tx => {
+		const committed = await runSigningTransaction(scope, options, async tx => {
 			const [project] = await tx
 				.select({
 					id: quicksignProjects.id,
@@ -1681,8 +1687,40 @@ export class QsignSigningService {
 				newEmail,
 				accessGeneration,
 				inviteToken: invite.token,
+				revokedUserId: slot.userId,
+				appointmentId: project.appointmentId,
 			}
 		})
+
+		// After the commit, never inside it (SE-5): an open ceremony tab belonging to
+		// the account that just lost the slot is told to drop the document now rather
+		// than on its next click. Best effort — a push that does not arrive still
+		// lands on a refused refetch — so a failure here must not undo the correction.
+		if (committed.revokedUserId && this.accessRevoked) {
+			try {
+				await this.accessRevoked.emitSignerAccessRevoked({
+					revokedUserId: committed.revokedUserId,
+					recipientId: committed.recipientId,
+					quicksignProjectId: input.quicksignProjectId,
+					appointmentId: committed.appointmentId,
+					accessGeneration: committed.accessGeneration,
+				})
+			} catch (error) {
+				reassignLog.warn(
+					`Signer email corrected, but the force-out for ${committed.recipientId} could not be emitted: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+
+		return {
+			recipientId: committed.recipientId,
+			oldEmail: committed.oldEmail,
+			newEmail: committed.newEmail,
+			accessGeneration: committed.accessGeneration,
+			inviteToken: committed.inviteToken,
+		}
 	}
 
 	/**

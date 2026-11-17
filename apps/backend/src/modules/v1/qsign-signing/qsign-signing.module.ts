@@ -27,6 +27,7 @@ import {
 	QSIGN_ENB_SYNC,
 	QSIGN_ENP_HANDOFF,
 	QSIGN_NEXT_TURN,
+	QSIGN_SIGNER_ACCESS_REVOKED,
 	QSIGN_SIGNING_UPDATED,
 	QSIGN_STEP_UP,
 	type QsignAttestationGate,
@@ -55,6 +56,7 @@ import { QsignSigningService } from "./qsign-signing.service"
 		{ provide: QSIGN_ENP_HANDOFF, useExisting: QsignNotarizeSealService },
 		{ provide: QSIGN_ENB_SYNC, useExisting: MeetingEnbSigningService },
 		{ provide: QSIGN_SIGNING_UPDATED, useExisting: MeetingSignersService },
+		{ provide: QSIGN_SIGNER_ACCESS_REVOKED, useExisting: MeetingSignersService },
 		{
 			provide: QSIGN_ATTESTATION,
 			useFactory: (attestation: IenAttestationService): QsignAttestationGate => ({

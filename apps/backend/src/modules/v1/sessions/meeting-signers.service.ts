@@ -3508,6 +3508,42 @@ export class MeetingSignersService {
 			})
 	}
 
+	/**
+	 * Tell one account that it no longer has access to a signing ceremony (QUA-712).
+	 *
+	 * Scoped to the revoked user's own room, plus the session room when the
+	 * appointment has one so a tab that joined only the room still hears it. The
+	 * other parties are told through `session:meeting-signing-updated` instead:
+	 * they refresh their signer list, they are not kicked. The payload carries no
+	 * invite secret, and this never signs the user out of the rest of the product.
+	 */
+	async emitSignerAccessRevoked(args: {
+		revokedUserId: string
+		recipientId: string
+		quicksignProjectId: string
+		appointmentId: string | null
+		accessGeneration: number
+	}) {
+		const payload = {
+			recipientId: args.recipientId,
+			quicksignProjectId: args.quicksignProjectId,
+			appointmentId: args.appointmentId,
+			accessGeneration: args.accessGeneration,
+		}
+		this.events.emitToUser(args.revokedUserId, "session:signer-access-revoked", payload)
+		if (!args.appointmentId) return
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, args.appointmentId))
+			.limit(1)
+		if (room) {
+			this.events.emitToSession(room.id, "session:signer-access-revoked", payload)
+		}
+		// The remaining parties re-read the roster so the corrected address shows.
+		await this.emitMeetingSigningUpdated(args.appointmentId)
+	}
+
 	async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
 		const payload = {
 			appointmentId,
