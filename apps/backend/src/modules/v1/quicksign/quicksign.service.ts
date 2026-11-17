@@ -5868,7 +5868,7 @@ export class QuicksignService {
 					prepareOnly: input.prepareOnly,
 				})
 			}
-			if (!row.doconchainProjectUuid?.trim()) {
+			if (row.signingProvider !== "qsign" && !row.doconchainProjectUuid?.trim()) {
 				throwQuicksign("INVALID_STATE", "E-sign project is not ready yet")
 			}
 			if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
@@ -5917,7 +5917,7 @@ export class QuicksignService {
 			const title = input.title?.trim() || row.title
 			const description =
 				[row.description, input.notes?.trim()].filter(Boolean).join("\n\n") || null
-			const projectUuid = row.doconchainProjectUuid.trim()
+			const projectUuid = row.doconchainProjectUuid?.trim() ?? ""
 
 			await this.tokens.assertNoTokenDebt(ctx.userId)
 
