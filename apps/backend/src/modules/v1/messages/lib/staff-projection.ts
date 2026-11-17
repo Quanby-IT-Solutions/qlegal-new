@@ -1,6 +1,9 @@
 import type { users } from "@repo/db/schema"
 
-import { resolveSupportPeerDisplayName } from "./support-peer-display"
+import {
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
+	resolveSupportPeerDisplayName,
+} from "./support-peer-display"
 
 type PlatformRole = (typeof users.$inferSelect)["platformRole"]
 
@@ -82,6 +85,11 @@ export type DmViewerProjection = {
 	viewerIsStaff: boolean
 	/** Desk account user id -> its desk alias id (non-staff viewers only). */
 	aliasByUserId: ReadonlyMap<string, DeskAliasId>
+	/**
+	 * T-008 (Ken): set for a customer-side viewer of a team thread. Everyone else in the thread is
+	 * the team side and shows the team name, whatever their current role.
+	 */
+	teamThreadCustomerUserId?: string | null
 }
 
 export const STAFF_VIEW: DmViewerProjection = { viewerIsStaff: true, aliasByUserId: new Map() }
@@ -139,7 +147,31 @@ export function buildDmViewerProjection(
 				: deskAliasForRole(role)
 		if (id !== viewerUserId && alias) aliasByUserId.set(id, alias)
 	}
-	return { viewerIsStaff: false, aliasByUserId }
+	return conv?.kind === "team"
+		? { viewerIsStaff: false, aliasByUserId, teamThreadCustomerUserId: conv.customerUserId ?? null }
+		: { viewerIsStaff: false, aliasByUserId }
+}
+
+/** Whether `id` is a team-side sender for this customer-side team-thread viewer (T-008). */
+export function isTeamSideForCustomerView(
+	id: string | null | undefined,
+	projection: DmViewerProjection
+): boolean {
+	return (
+		!projection.viewerIsStaff &&
+		projection.teamThreadCustomerUserId !== undefined &&
+		Boolean(id) &&
+		id !== projection.teamThreadCustomerUserId
+	)
+}
+
+/** A display name for one viewer: a team-side sender in a team thread is always the team. */
+export function projectDmDisplayName(
+	id: string | null | undefined,
+	name: string,
+	projection: DmViewerProjection
+): string {
+	return isTeamSideForCustomerView(id, projection) ? QUANBY_TECH_SUPPORT_DISPLAY_NAME : name
 }
 
 export function projectDmUserId(id: string, projection: DmViewerProjection): string {
@@ -170,16 +202,27 @@ export function projectDmSenderName(
 	return resolveSupportPeerDisplayName(senderRole, rawName?.trim() || fallback)
 }
 
-type MessageLike = { senderId: string; replyTo?: { senderId: string } | null }
+type MessageLike = {
+	senderId: string
+	senderName?: string
+	replyTo?: { senderId: string; senderName?: string } | null
+}
 
-/** Re-labels sender ids in a message DTO (and its reply quote) for one viewer. */
+/**
+ * Re-labels sender ids in a message DTO (and its reply quote) for one viewer. In a team thread a
+ * customer-side viewer also sees every team-side sender under the team name (T-008).
+ */
 export function projectDmMessage<T extends MessageLike>(dto: T, projection: DmViewerProjection): T {
 	if (projection.viewerIsStaff) return dto
+	const named = <N extends { senderId: string; senderName?: string }>(item: N): N =>
+		item.senderName === undefined
+			? item
+			: { ...item, senderName: projectDmDisplayName(item.senderId, item.senderName, projection) }
 	return {
-		...dto,
+		...named(dto),
 		senderId: projectDmUserId(dto.senderId, projection),
 		replyTo: dto.replyTo
-			? { ...dto.replyTo, senderId: projectDmUserId(dto.replyTo.senderId, projection) }
+			? { ...named(dto.replyTo), senderId: projectDmUserId(dto.replyTo.senderId, projection) }
 			: (dto.replyTo ?? null),
 	}
 }

@@ -6,6 +6,7 @@ import { db } from "@/common/database/database.client"
 
 import {
 	buildDmViewerProjection,
+	STAFF_VIEW,
 	type DmAudienceConversation,
 	type DmViewerProjection,
 } from "./staff-projection"
@@ -43,7 +44,12 @@ export async function loadDmAudiences(
 	].map(([viewerUserId, otherUserId]) => ({
 		viewerUserId: viewerUserId!,
 		otherUserId: otherUserId!,
-		projection: buildDmViewerProjection(viewerUserId!, roles, conv),
+		// T-008: in a team thread the team side's copy is the staff-room copy, even when the pair's
+		// staff member has since lost their team role (so the customer room never gets their id).
+		projection:
+			conv.kind === "team" && viewerUserId !== conv.customerUserId
+				? STAFF_VIEW
+				: buildDmViewerProjection(viewerUserId!, roles, conv),
 	}))
 }
 

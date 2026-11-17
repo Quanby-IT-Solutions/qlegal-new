@@ -73,16 +73,21 @@ import {
 	UNKNOWN_PEER_USER_ID,
 	deskRoleForAlias,
 	isDeskPlatformRole,
+	isDmStaffAudience,
+	isQlegalTeamPeerId,
 	isStaffPlatformRole,
+	projectDmDisplayName,
 	projectDmMessage,
 	projectDmPeerEmail,
 	projectDmSenderName,
 	projectDmUserId,
+	QLEGAL_TEAM_PEER_ID,
 	type DeskRole,
 	type DmAudienceConversation,
 	type DmViewerProjection,
 } from "./lib/staff-projection"
 import {
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
 	resolveSupportPeerDisplayName,
 	resolveSupportPeerTag,
 } from "./lib/support-peer-display"
@@ -782,7 +787,11 @@ export class MessagesService {
 				projectDmUserId(conv.lowUserId, projection),
 				projectDmUserId(conv.highUserId, projection),
 			],
-			participantNames: [names.get(conv.lowUserId) ?? "User", names.get(conv.highUserId) ?? "User"],
+			// T-008 (Ken): a team thread's team side is the team for a customer-side viewer.
+			participantNames: [
+				projectDmDisplayName(conv.lowUserId, names.get(conv.lowUserId) ?? "User", projection),
+				projectDmDisplayName(conv.highUserId, names.get(conv.highUserId) ?? "User", projection),
+			],
 			participantSupportTags: [
 				supportTagsByUserId.get(conv.lowUserId) ?? null,
 				supportTagsByUserId.get(conv.highUserId) ?? null,
@@ -1602,7 +1611,27 @@ export class MessagesService {
 		)
 		if (!peerUserId) return null
 		const profile = await this.loadPeerProfile(viewerUserId, peerUserId)
-		if (!profile || projection.viewerIsStaff) return profile
+		if (!profile) return profile
+		// T-008 (Ken): the customer side of a team thread (a firm sub_org_admin or secretary
+		// included) gets the team profile, never the staff member's own.
+		if (await this.isTeamThreadPeerForCustomer(viewerUserId, requestedPeerUserId, peerUserId)) {
+			return {
+				...profile,
+				id: QLEGAL_TEAM_PEER_ID,
+				name: QUANBY_TECH_SUPPORT_DISPLAY_NAME,
+				email: null,
+				image: null,
+				role: "Admin" as const,
+				supportTag: resolveSupportPeerTag("super_admin"),
+				bio: "Chat here for platform and technical issues (login, bugs, app access).",
+				location: null,
+				isOnline: false,
+				legalSpecializations: [],
+				scAccredited: false,
+				commissionNo: null,
+			}
+		}
+		if (projection.viewerIsStaff) return profile
 		// T-009 Fix A / M3: a non-staff viewer sees a desk's alias id and desk name for any desk
 		// account, and no staff member's email or photo.
 		const [peerRole] = await db
@@ -1621,6 +1650,37 @@ export class MessagesService {
 			email: null,
 			image: null,
 		}
+	}
+
+	/**
+	 * T-008: whether `peerUserId` is the team side of a team thread in which the viewer is the
+	 * customer audience (asked for by the team alias, or by the pair's own id).
+	 */
+	private async isTeamThreadPeerForCustomer(
+		viewerUserId: string,
+		requestedPeerUserId: string,
+		peerUserId: string
+	): Promise<boolean> {
+		const threads = await db
+			.select({
+				kind: dmConversations.kind,
+				customerUserId: dmConversations.customerUserId,
+			})
+			.from(dmConversations)
+			.where(
+				and(
+					eq(dmConversations.kind, "team"),
+					eq(dmConversations.customerUserId, viewerUserId),
+					isNull(dmConversations.mergedIntoConversationId),
+					isQlegalTeamPeerId(requestedPeerUserId)
+						? undefined
+						: eq(dmConversations.convKey, convKeyFor(viewerUserId, peerUserId))
+				)
+			)
+			.limit(1)
+		if (threads.length === 0) return false
+		const viewerRole = await loadPlatformRole(viewerUserId)
+		return threads.some(conv => !isDmStaffAudience(viewerUserId, viewerRole, conv))
 	}
 
 	private async loadPeerProfile(viewerUserId: string, peerUserId: string) {
