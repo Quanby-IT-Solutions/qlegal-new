@@ -1130,6 +1130,45 @@ describe("QuicksignService", () => {
 	})
 
 	describe("syncQuicksignPlotSigners (pre-signed Viewer)", () => {
+		it("restores the ENP when a legacy project is missing the owner recipient", async () => {
+			const { service, dc } = createService()
+
+			await (service as any).syncQuicksignPlotSigners(
+				"enp-1",
+				"dc-live-legacy",
+				[
+					{
+						id: "signer-1",
+						projectId: "qs-1",
+						email: "client@example.com",
+						firstName: "Priya",
+						lastName: "Client",
+						role: "principal",
+						sequenceOrder: 1,
+						signedAt: null,
+						createdAt: new Date(),
+						updatedAt: new Date(),
+					},
+				],
+			)
+
+			expect(dc.addSigner).toHaveBeenNthCalledWith(
+				1,
+				expect.objectContaining({
+					projectUuid: "dc-live-legacy",
+					email: "enp@example.com",
+					signerType: "ME",
+				}),
+			)
+			expect(dc.addSigner).toHaveBeenNthCalledWith(
+				2,
+				expect.objectContaining({
+					email: "client@example.com",
+					signerType: "GUEST",
+				}),
+			)
+		})
+
 		it("replaces stamp-enrolled Signers with Viewers via ensureGuestParticipantRole", async () => {
 			const { service, dc } = createService()
 			dc.getProjectDetails.mockResolvedValue({
