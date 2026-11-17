@@ -1488,6 +1488,9 @@ export class QsignSigningService {
 		inviteToken: string
 		appointmentId: string | null
 		documentFileObjectId: string
+		documentTitle: string
+		recipientName: string
+		enpName: string
 	}> {
 		const scope: SigningScope = {
 			kind: "quicksign",
@@ -1503,6 +1506,7 @@ export class QsignSigningService {
 					signingProvider: quicksignProjects.signingProvider,
 					appointmentId: quicksignProjects.appointmentId,
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
+					title: quicksignProjects.title,
 				})
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.id, input.quicksignProjectId))
@@ -1518,6 +1522,8 @@ export class QsignSigningService {
 					role: quicksignSigners.role,
 					email: quicksignSigners.email,
 					userId: quicksignSigners.userId,
+					firstName: quicksignSigners.firstName,
+					lastName: quicksignSigners.lastName,
 					signedAt: quicksignSigners.signedAt,
 					accessGeneration: quicksignSigners.accessGeneration,
 				})
@@ -1608,6 +1614,13 @@ export class QsignSigningService {
 			// `signerEmailReassignRefusal` returned null, so the slot exists and is unsigned.
 			const slot = recipient!
 
+			const [enp] = await tx
+				.select({ name: users.name })
+				.from(users)
+				.where(eq(users.id, project.enpUserId))
+				.limit(1)
+			const enpName = enp?.name
+
 			const newEmail = normalizeSignerEmail(input.newEmail)
 			const accessGeneration = slot.accessGeneration + 1
 			const invite = mintSignerInviteToken(
@@ -1693,6 +1706,11 @@ export class QsignSigningService {
 				revokedUserId: slot.userId,
 				appointmentId: project.appointmentId,
 				documentFileObjectId: project.documentFileObjectId,
+				// What the two notices need to address the reader (QUA-715). The name is
+				// the one the ENP typed onto the slot, which both addresses already know.
+				documentTitle: project.title,
+				recipientName: `${slot.firstName} ${slot.lastName}`.trim() || newEmail,
+				enpName: enpName?.trim() || "Your notary public",
 			}
 		})
 
@@ -1726,6 +1744,9 @@ export class QsignSigningService {
 			inviteToken: committed.inviteToken,
 			appointmentId: committed.appointmentId,
 			documentFileObjectId: committed.documentFileObjectId,
+			documentTitle: committed.documentTitle,
+			recipientName: committed.recipientName,
+			enpName: committed.enpName,
 		}
 	}
 

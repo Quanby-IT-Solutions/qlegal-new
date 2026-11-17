@@ -26,6 +26,14 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		this.log.debug(payload.text)
 	}
 
+	async sendSignerEmailCorrectionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string }
+	) {
+		this.log.log(`[email:signer_email_correction] to=${to} subject=${payload.subject}`)
+		this.log.debug(payload.text)
+	}
+
 	async sendEnbSigningInvite(to: string, payload: { subject: string; html: string; text: string }) {
 		this.log.log(`[email:enb_signing_invite] to=${to} subject=${payload.subject}`)
 		this.log.debug(payload.text)

@@ -381,6 +381,12 @@ export const ReassignSignerEmailResultSchema = z.object({
 	 * secret, so it is never logged and never sent to anyone else on the roster.
 	 */
 	inviteUrl: z.string(),
+	/**
+	 * Whether both notices reached the mail transport (QUA-715). False means the
+	 * correction still stands — access is revoked either way — but the ENP should
+	 * pass the link on themselves or retry.
+	 */
+	noticesSent: z.boolean(),
 })
 
 export type SigningScope = z.infer<typeof SigningScopeSchema>
