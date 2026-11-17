@@ -33,13 +33,15 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
+import { db, dbPool } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import {
 	FILE_STORAGE_ADAPTER,
 	type FileStorageAdapter,
 } from "@/modules/v1/files/file-storage.adapter"
 import { FilesService } from "@/modules/v1/files/files.service"
+
+import { completedProjectJoin } from "./lib/rms-completed-project"
 
 type Delivery = typeof partnerDocumentReturns.$inferSelect
 type Handoff = typeof partnerDocumentHandoffs.$inferSelect
@@ -78,7 +80,7 @@ async function boundedBytes(stream: Readable): Promise<Buffer> {
 }
 
 /** Server configuration only; never follow a response Location or a submitted callback URL. */
-function returnConfiguration() {
+export function returnConfiguration() {
 	const target = env.DMS_NOTARIO_RETURN_URL
 	const key = env.DMS_API_KEY
 	if (!target || !key) return null
@@ -119,8 +121,9 @@ export class RmsDocumentReturnsService {
 		@Inject(FILE_STORAGE_ADAPTER) private readonly storage: FileStorageAdapter
 	) {}
 
-	/** Optional scope lets the standalone sender process only the requested DMS handoff. */
+	/** Optional scope limits maintenance and verification to one DMS handoff. */
 	async process(handoffId?: string) {
+		await this.captureCompleted(handoffId)
 		await this.captureMissing(handoffId)
 		// PostgreSQL leases are authoritative even without Redis and survive worker restarts.
 		for (let i = 0; i < 5; i++) {
@@ -134,6 +137,44 @@ export class RmsDocumentReturnsService {
 			if (!row) break
 			await this.deliver(row)
 		}
+	}
+
+	private async captureCompleted(handoffId?: string) {
+		const { rows } = await dbPool.query(
+			`
+		select distinct on (h.id) h.id, h.notarized_file_object_id as previous_file_id,
+		  q.completed_at,
+		  coalesce(q.notarized_file_object_id, q.document_file_object_id) as final_file_id
+		from partner_document_handoffs h
+		join document_review_request_files f on f.review_request_id=h.review_request_id
+		  and (f.file_object_id=h.file_object_id or f.document_key=h.file_object_id)
+		${completedProjectJoin}
+		where h.rms_details is not null and q.status='completed' and q.completed_at is not null
+		  and (q.notarized_file_object_id is not null or
+		    (q.signing_mode='pre_signed' and (nullif(trim(q.doconchain_project_uuid),'') is null or q.plot_completed_at is null)))
+		  and ($1::text is null or h.id=$1)
+		  and ($1::text is not null or
+		    h.notarized_file_object_id is distinct from coalesce(q.notarized_file_object_id,q.document_file_object_id)
+		    or h.notarized_at is null or
+		    (h.return_status in ('not_ready','pending','not_configured') and (h.next_return_at is null or h.next_return_at<=now())))
+		order by h.id,q.completed_at desc limit 25
+	`,
+			[handoffId ?? null]
+		)
+		for (const row of rows) {
+			await dbPool.query(
+				`update partner_document_handoffs
+    set notarized_file_object_id=$2, notarized_at=$3, return_status='pending',next_return_at=now(),updated_at=now()
+    where id=$1 and notarized_file_object_id is not distinct from $4
+    and (notarized_file_object_id is distinct from $2 or notarized_at is null)`,
+				[row.id, row.final_file_id, row.completed_at, row.previous_file_id]
+			)
+		}
+	}
+
+	/** Shared authorization for PDF and certificate delivery. */
+	async assertActiveHandoff(handoffId: string) {
+		await this.activeHandoff(handoffId)
 	}
 
 	private async captureMissing(handoffId?: string) {
