@@ -114,12 +114,24 @@ export function GuestMeetingPrejoinChecks({
 	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
 		useRenLobbyAttestationState(appointmentId, attestationRole, attestationNeeded)
 	const attestationOk = !attestationNeeded || attestationAcknowledged
+	const [attestPersisted, setAttestPersisted] = React.useState(false)
 
 	const documentSigningMode = React.useMemo(() => {
 		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
 		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
 		return "live" as const
 	}, [attachmentsQ.data])
+	const attestationDocumentIds = React.useMemo(
+		() =>
+			(
+				(attachmentsQ.data as
+					| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
+					| undefined) ?? []
+			)
+				.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
+				.map(a => a.fileObjectId),
+		[attachmentsQ.data]
+	)
 
 	const refetchLobby = lobbyQ.refetch
 	const refreshLobby = React.useCallback(() => {
@@ -135,21 +147,22 @@ export function GuestMeetingPrejoinChecks({
 
 	/** Persist lobby ack to ienNotarialAttestations so ENP pre_signed signing is not blocked. */
 	React.useEffect(() => {
-		if (!attestationNeeded || !attestationAcknowledged || persistedAttestRef.current) return
-		const documentIds = (
-			(attachmentsQ.data as
-				| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
-				| undefined) ?? []
-		)
-			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
-			.map(a => a.fileObjectId)
-		if (!documentIds.length) return
+		if (!attestationNeeded) {
+			setAttestPersisted(true)
+			return
+		}
+		if (!attestationAcknowledged) {
+			setAttestPersisted(false)
+			return
+		}
+		if (persistedAttestRef.current || !attestationDocumentIds.length) return
 
 		persistedAttestRef.current = true
+		setAttestPersisted(false)
 		setAttestPersistErr(null)
 		void (async () => {
 			try {
-				for (const documentFileId of documentIds) {
+				for (const documentFileId of attestationDocumentIds) {
 					await recordAttestation.mutateAsync({
 						id: appointmentId,
 						documentFileId,
@@ -157,8 +170,10 @@ export function GuestMeetingPrejoinChecks({
 						acknowledged: true,
 					})
 				}
+				setAttestPersisted(true)
 			} catch (e) {
 				persistedAttestRef.current = false
+				setAttestPersisted(false)
 				setAttestPersistErr(
 					getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment.")
 				)
@@ -166,7 +181,7 @@ export function GuestMeetingPrejoinChecks({
 		})()
 	}, [
 		appointmentId,
-		attachmentsQ.data,
+		attestationDocumentIds,
 		attestationAcknowledged,
 		attestationNeeded,
 		attestationRole,
@@ -186,12 +201,18 @@ export function GuestMeetingPrejoinChecks({
 				geoOk &&
 				attestationOk &&
 				mediaOk &&
+				(!attestationNeeded ||
+					(!attachmentsQ.isLoading && (!attestationDocumentIds.length || attestPersisted))) &&
 				!attestPersistErr
 		)
 	}, [
 		attestPersistErr,
 		attestationOk,
 		geoOk,
+		attestationDocumentIds.length,
+		attestationNeeded,
+		attestPersisted,
+			attachmentsQ.isLoading,
 		kycComplete,
 		livenessOk,
 		locationVerified,
