@@ -1,13 +1,17 @@
+import type { Route } from "next"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { operationsAdminRedirectFor } from "@/features/admin/lib/operations-admin-path"
 import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { AdminSidebarShell } from "@/features/navigation/components/admin-sidebar-shell"
 import type { SiteRole } from "@/features/navigation/nav-config"
+import { ADMIN_PATHNAME_HEADER } from "@/proxy-admin-path"
 
 function adminSiteRole(
 	role: NonNullable<Awaited<ReturnType<typeof loadSessionBootstrap>>>["role"]
@@ -74,6 +78,13 @@ export default async function AdminLayout({
 			redirect("/sales")
 		}
 		return <AdminForbidden />
+	}
+
+	// T-008 review M4 (plan RB3): the Operations Admin allow-list is enforced here on the server,
+	// not only by the sidebar. The pathname comes from the proxy (ADMIN_PATHNAME_HEADER).
+	if (profile.role === "maxwell") {
+		const target = operationsAdminRedirectFor((await headers()).get(ADMIN_PATHNAME_HEADER))
+		if (target) redirect(target as Route)
 	}
 
 	return (
