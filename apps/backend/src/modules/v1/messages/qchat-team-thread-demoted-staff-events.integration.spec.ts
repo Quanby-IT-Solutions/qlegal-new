@@ -112,6 +112,23 @@ suite("T-008 demoted pair staff get no team-thread previews or receipts", () => 
 		await pg.query(`delete from users where id = any($1)`, [USERS])
 	}
 
+	it("treats a failed access re-check as no access, logged, never thrown (hardening)", async () => {
+		const warn = jest.spyOn(service.logger, "warn").mockImplementation(() => undefined)
+		const [conv] = (await pg.query(`select * from dm_conversations where id=$1`, [CONV])).rows
+		// A NUL byte makes Postgres reject the role lookup: a real DB error.
+		await expect(
+			service.stillHasAccess("bad\u0000id", {
+				kind: conv.kind,
+				lowUserId: conv.low_user_id,
+				highUserId: conv.high_user_id,
+				customerUserId: conv.customer_user_id,
+				mergedIntoConversationId: conv.merged_into_conversation_id,
+			})
+		).resolves.toBe(false)
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("access re-check failed"))
+		warn.mockRestore()
+	})
+
 	it("sends the pair's staff member both while they are still staff (control)", async () => {
 		await service.sendMessage(CUS.id, { conversationId: CONV, content: "Hello" })
 		expect(toUser(SA1.id, "dm:conversation-updated")).not.toHaveLength(0)

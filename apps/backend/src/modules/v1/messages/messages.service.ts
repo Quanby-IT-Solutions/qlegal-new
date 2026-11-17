@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException, Optional } from "@nestjs/common"
+import { ForbiddenException, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
@@ -170,6 +170,8 @@ function profileLocation(cityProvince: string | null | undefined): string {
 
 @Injectable()
 export class MessagesService {
+	private readonly logger = new Logger(MessagesService.name)
+
 	constructor(
 		private readonly events: EventsService,
 		private readonly contentFilter: ContentFilterService,
@@ -294,7 +296,18 @@ export class MessagesService {
 		conv: Parameters<typeof canAccessConversation>[1]
 	): Promise<boolean> {
 		if (conv.kind !== "team") return true
-		return canAccessConversation({ userId, platformRole: await loadPlatformRole(userId) }, conv)
+		// Runs after the message is stored: a lookup failure means "no access" (fail closed), logged,
+		// never an error for the sender.
+		try {
+			return canAccessConversation({ userId, platformRole: await loadPlatformRole(userId) }, conv)
+		} catch (error) {
+			this.logger.warn(
+				`QChat access re-check failed for ${userId}; skipping their team-thread event: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+			return false
+		}
 	}
 
 	private async teamStaffUserIds(): Promise<string[]> {
