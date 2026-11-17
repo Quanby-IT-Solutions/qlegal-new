@@ -126,6 +126,29 @@ describe("staff projection (T-009 Fix A)", () => {
 		expect(buildDmViewerProjection("ghost", roles).viewerIsStaff).toBe(false)
 	})
 
+	it("projectDmPeerEmail fails closed: a non-staff viewer sees the email only for role none", () => {
+		const p = buildDmViewerProjection("client", roles)
+		expect(projectDmPeerEmail("x@y.z", "none", p)).toBe("x@y.z")
+		for (const role of [
+			"super_admin",
+			"admin",
+			"sales",
+			"accounting",
+			"warehouse",
+			"secretary",
+			"sub_org_admin",
+		] as const) {
+			expect(projectDmPeerEmail("x@y.z", role, p)).toBeNull()
+		}
+		// A role this code does not know yet (e.g. a new staff role) and a missing role stay hidden.
+		type PeerRole = Parameters<typeof projectDmPeerEmail>[1]
+		expect(projectDmPeerEmail("x@y.z", "maxwell" as unknown as PeerRole, p)).toBeNull()
+		expect(projectDmPeerEmail("x@y.z", "" as unknown as PeerRole, p)).toBeNull()
+		expect(projectDmPeerEmail("x@y.z", undefined, p)).toBeNull()
+		expect(projectDmPeerEmail("x@y.z", null, p)).toBeNull()
+		expect(projectDmPeerEmail("x@y.z", undefined, CLIENT_VIEW)).toBeNull()
+	})
+
 	it("L3: one conversation per desk alias, most recent kept, unread summed", () => {
 		const list = [
 			{ id: "c2", participantIds: ["client", "qlegal-tech-team"], unreadCount: 1, lastMessageAt: "2026-11-17T08:00:00.000Z" },

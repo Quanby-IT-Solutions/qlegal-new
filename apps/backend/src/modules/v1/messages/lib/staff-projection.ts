@@ -108,14 +108,18 @@ export function projectDmUserId(id: string, projection: DmViewerProjection): str
 	return projection.aliasByUserId.get(id) ?? id
 }
 
-/** A staff member's email is never shown to a non-staff viewer. */
+/**
+ * A staff member's email is never shown to a non-staff viewer. Fails closed (T-009): a non-staff
+ * viewer gets the email only when the peer's platform role is exactly `"none"`; any staff role,
+ * an unknown role, null or undefined returns null.
+ */
 export function projectDmPeerEmail(
 	email: string,
 	peerRole: PlatformRole | null | undefined,
 	projection: DmViewerProjection
 ): string | null {
 	if (projection.viewerIsStaff) return email
-	return isStaffPlatformRole(peerRole) ? null : email
+	return peerRole === "none" ? email : null
 }
 
 /** The name a non-staff viewer sees for a sender: desks by their desk name, never a person. */

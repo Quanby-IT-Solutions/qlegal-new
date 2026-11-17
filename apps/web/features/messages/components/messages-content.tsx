@@ -240,7 +240,9 @@ function ConversationRow({
 			)}
 		>
 			<Avatar size="sm">
-				<AvatarFallback className={cn(isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}>
+				<AvatarFallback
+					className={cn(isQuanbyLegal && "bg-primary font-semibold text-primary-foreground")}
+				>
 					{isQuanbyLegal ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(peer)}
 				</AvatarFallback>
 			</Avatar>
