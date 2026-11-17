@@ -17,13 +17,17 @@ import {
 	AdminPostpaidReloadRequestsPanel,
 	RELOAD_REQUESTS_QUERY_KEY,
 } from "@/features/admin/components/admin-postpaid-reload-requests-card"
-import { AdminPostpaidStatementsContent } from "@/features/admin/components/admin-postpaid-statements-content"
+import {
+	AdminPostpaidStatementsContent,
+	type AdminPostpaidStatementsActions,
+} from "@/features/admin/components/admin-postpaid-statements-content"
 import {
 	AdminPostpaidWaiveRequestsPanel,
 	WAIVE_REQUESTS_QUERY_KEY,
 } from "@/features/admin/components/admin-postpaid-waive-requests-card"
 import {
 	parsePostpaidAdminTab,
+	POSTPAID_ADMIN_TABS,
 	type PostpaidAdminTab,
 } from "@/features/admin/lib/postpaid-admin-tabs"
 
@@ -50,18 +54,28 @@ function PendingCount({ count }: { count: number | undefined }) {
 }
 
 /** Waive requests / Reload requests / Statements, with the tab kept in `?tab=`. */
-export function AdminPostpaidStatementsTabs({ initialTab }: { initialTab: PostpaidAdminTab }) {
+export function AdminPostpaidStatementsTabs({
+	initialTab,
+	tabs = POSTPAID_ADMIN_TABS,
+	statementActions,
+}: {
+	initialTab: PostpaidAdminTab
+	/** Tabs to show (T-008: Operations Admin has no Reload requests). */
+	tabs?: readonly PostpaidAdminTab[]
+	statementActions?: AdminPostpaidStatementsActions
+}) {
 	const [tab, setTab] = React.useState<PostpaidAdminTab>(initialTab)
+	const showReload = tabs.includes("reload")
 
 	React.useEffect(() => {
 		const onPop = () =>
-			setTab(parsePostpaidAdminTab(new URLSearchParams(window.location.search).get("tab")))
+			setTab(parsePostpaidAdminTab(new URLSearchParams(window.location.search).get("tab"), tabs))
 		window.addEventListener("popstate", onPop)
 		return () => window.removeEventListener("popstate", onPop)
-	}, [])
+	}, [tabs])
 
 	const changeTab = (value: unknown) => {
-		const next = parsePostpaidAdminTab(typeof value === "string" ? value : null)
+		const next = parsePostpaidAdminTab(typeof value === "string" ? value : null, tabs)
 		setTab(next)
 		const url = new URL(window.location.href)
 		url.searchParams.set("tab", next)
@@ -82,6 +96,7 @@ export function AdminPostpaidStatementsTabs({ initialTab }: { initialTab: Postpa
 	})
 	const reloadPendingQ = useQuery({
 		queryKey: [...RELOAD_REQUESTS_QUERY_KEY, "pending-count"],
+		enabled: showReload,
 		staleTime: 15_000,
 		queryFn: () =>
 			client.tokens.adminListPostpaidReloadRequests({ status: "pending", limit: 1, offset: 0 }),
@@ -94,20 +109,24 @@ export function AdminPostpaidStatementsTabs({ initialTab }: { initialTab: Postpa
 					Waive requests
 					<PendingCount count={waivePendingQ.data?.total} />
 				</TabsTrigger>
-				<TabsTrigger value="reload">
-					Reload requests
-					<PendingCount count={reloadPendingQ.data?.total} />
-				</TabsTrigger>
+				{showReload ? (
+					<TabsTrigger value="reload">
+						Reload requests
+						<PendingCount count={reloadPendingQ.data?.total} />
+					</TabsTrigger>
+				) : null}
 				<TabsTrigger value="statements">Statements</TabsTrigger>
 			</TabsList>
 			<TabsContent value="waive">
 				<AdminPostpaidWaiveRequestsPanel />
 			</TabsContent>
-			<TabsContent value="reload">
-				<AdminPostpaidReloadRequestsPanel />
-			</TabsContent>
+			{showReload ? (
+				<TabsContent value="reload">
+					<AdminPostpaidReloadRequestsPanel />
+				</TabsContent>
+			) : null}
 			<TabsContent value="statements">
-				<AdminPostpaidStatementsContent />
+				<AdminPostpaidStatementsContent actions={statementActions} />
 			</TabsContent>
 		</Tabs>
 	)
