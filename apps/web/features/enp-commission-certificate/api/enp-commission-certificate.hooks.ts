@@ -6,13 +6,18 @@ import type {
 	AdminListEnpCommissionCertificatesInput,
 	AdminRejectEnpCommissionCertificateInput,
 	AdminRevokeEnpCommissionCertificateInput,
+	AdminUploadEnpCommissionCertificateResult,
 	AdminVerifyNpnCommissionInput,
 	AdminVerifyNpnCommissionResult,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
+import {
+	adminUploadEnpCommissionCertificate,
+	uploadEnpCommissionCertificate,
+	type AdminCertificateUploadError,
+} from "@/features/enp-commission-certificate/lib/upload-enp-commission-certificate"
 import { refreshPublicProfile } from "@/features/public-profile/server/refresh-public-profile"
-import { uploadEnpCommissionCertificate } from "@/features/enp-commission-certificate/lib/upload-enp-commission-certificate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches other feature hooks
 const api = orpc as any
@@ -104,6 +109,27 @@ export function useRevokeEnpCommissionCertificateMutation() {
 			onSettled: () => invalidate(),
 		})
 	)
+}
+
+/**
+ * Superadmin upload on behalf, approved at once (T-007 scope addition). One request per click; the
+ * list and metrics refresh on success and on error (a 409 shows the current state), and the
+ * user's public profile cache is dropped on success.
+ */
+export function useAdminUploadEnpCommissionCertificateMutation() {
+	const invalidate = useInvalidateCertificates()
+	return useMutation<
+		AdminUploadEnpCommissionCertificateResult,
+		AdminCertificateUploadError | Error,
+		{ userId: string; file: File; replace: boolean; expectedRevision?: string }
+	>({
+		mutationFn: input => adminUploadEnpCommissionCertificate(input),
+		retry: false,
+		onSuccess: result => {
+			void refreshPublicProfile(result.certificate.userId).catch(() => undefined)
+		},
+		onSettled: () => invalidate(),
+	})
 }
 
 /**

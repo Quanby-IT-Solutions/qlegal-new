@@ -79,3 +79,19 @@ describe("EnpCommissionCertificateCard with a revocation (T-007)", () => {
 		expect(line).not.toHaveClass("text-destructive")
 	})
 })
+
+describe("EnpCommissionCertificateCard after a superadmin upload (T-007)", () => {
+	it("says the certificate was uploaded and approved for them, in PHT", () => {
+		render(
+			<EnpCommissionCertificateCard
+				profile={profile(
+					{ status: "approved", uploadedForYouAt: "2026-11-17T04:10:00.000Z" },
+					"enp"
+				)}
+			/>
+		)
+		expect(screen.getByTestId("certificate-uploaded-for-you")).toHaveTextContent(
+			"A superadmin uploaded and approved this certificate for you on 17 Nov 2026, 12:10 PM (PHT)."
+		)
+	})
+})

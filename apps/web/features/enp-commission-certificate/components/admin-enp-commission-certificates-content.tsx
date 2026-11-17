@@ -7,14 +7,18 @@ import {
 	Clock01Icon,
 	FileEditIcon,
 	Search01Icon,
+	Upload04Icon,
 	UserBlock01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type {
-	AdminEnpCommissionCertificate,
-	AdminListEnpCommissionCertificatesInput,
+import {
+	commissionNotarizationGaps,
+	formatCannotNotarizeReason,
+	type AdminEnpCommissionCertificate,
+	type AdminListEnpCommissionCertificatesInput,
+	type AdminUploadEnpCommissionCertificateResult,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -54,6 +58,7 @@ import {
 	useApproveEnpCommissionCertificateMutation,
 	useRejectEnpCommissionCertificateMutation,
 } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
+import { AdminUploadCertificateDialog } from "@/features/enp-commission-certificate/components/admin-upload-certificate-dialog"
 import { NpnVerifyTool } from "@/features/enp-commission-certificate/components/npn-verify-tool"
 import { RevokeCertificateDialog } from "@/features/enp-commission-certificate/components/revoke-certificate-dialog"
 import {
@@ -71,6 +76,7 @@ const STATUS_FILTERS: readonly StatusFilter[] = [
 	"approved",
 	"rejected",
 	"revoked",
+	"none",
 	"missing_credentials",
 ]
 
@@ -79,6 +85,7 @@ const STATUS_FILTER_LABELS: Record<StatusFilter, string> = {
 	approved: "Approved",
 	rejected: "Rejected",
 	revoked: "Revoked",
+	none: "No certificate",
 	missing_credentials: "Missing credentials",
 }
 
@@ -102,12 +109,12 @@ function formatShortDate(value: string | null): string {
 	return value ? new Date(value).toLocaleDateString("en-PH") : "Missing"
 }
 
-function missingCredentialLabels(row: AdminEnpCommissionCertificate): string[] {
-	const missing: string[] = []
-	if (!row.rollNo?.trim()) missing.push("Roll number")
-	if (!row.npnCommissionNo?.trim()) missing.push("NPN number")
-	if (!row.commissionValidUntil) missing.push("Validity date")
-	return missing
+/**
+ * `Can't notarize: missing Roll number, NPN number; …` for an approved row, or null. Display only;
+ * the server's strict notarial guard decides (T-007 upload on behalf).
+ */
+function cannotNotarizeReason(row: AdminEnpCommissionCertificate): string | null {
+	return formatCannotNotarizeReason(commissionNotarizationGaps(row))
 }
 
 type MetricCardProps = {
@@ -177,6 +184,7 @@ export function AdminEnpCommissionCertificatesContent({
 	const [rejecting, setRejecting] = React.useState<AdminEnpCommissionCertificate | null>(null)
 	const [reason, setReason] = React.useState("")
 	const [revoking, setRevoking] = React.useState<AdminEnpCommissionCertificate | null>(null)
+	const [uploadingFor, setUploadingFor] = React.useState<AdminEnpCommissionCertificate | null>(null)
 
 	React.useEffect(() => {
 		const timer = window.setTimeout(() => {
@@ -269,7 +277,7 @@ export function AdminEnpCommissionCertificatesContent({
 	const rows = listQ.data?.items ?? []
 	const total = listQ.data?.total ?? 0
 	const totalPages = Math.max(1, Math.ceil(total / 10))
-	const busy = approve.isPending || reject.isPending || revoking !== null
+	const busy = approve.isPending || reject.isPending || revoking !== null || uploadingFor !== null
 	const summary = {
 		pending: pendingQ.data?.total ?? 0,
 		approved: approvedQ.data?.total ?? 0,
@@ -288,6 +296,18 @@ export function AdminEnpCommissionCertificatesContent({
 					setPage(1)
 				},
 			},
+		})
+	}
+	const uploadingRow = uploadingFor
+		? (rows.find(r => r.userId === uploadingFor.userId) ?? uploadingFor)
+		: null
+	const onUploaded = ({ certificate }: AdminUploadEnpCommissionCertificateResult) => {
+		setUploadingFor(null)
+		const paused = cannotNotarizeReason(certificate)
+		toast.success("Certificate uploaded and approved", {
+			description: paused
+				? `${certificate.fullName} is approved. ${paused}.`
+				: `${certificate.fullName} is approved. They'll get an email and a dashboard notice.`,
 		})
 	}
 	React.useEffect(() => {
@@ -385,6 +405,7 @@ export function AdminEnpCommissionCertificatesContent({
 									<SelectItem value="approved">Approved</SelectItem>
 									<SelectItem value="rejected">Rejected</SelectItem>
 									<SelectItem value="revoked">Revoked</SelectItem>
+									<SelectItem value="none">No certificate</SelectItem>
 									<SelectItem value="missing_credentials">Missing credentials</SelectItem>
 								</SelectContent>
 							</Select>
@@ -427,20 +448,18 @@ export function AdminEnpCommissionCertificatesContent({
 											<TableCell className="min-w-52 align-top">
 												{row.status === "approved" ? (
 													(() => {
-														const missing = missingCredentialLabels(row)
+														const paused = cannotNotarizeReason(row)
 														return (
 															<div className="space-y-1 text-xs">
 																<div
 																	className={cn(
 																		"font-medium",
-																		missing.length
+																		paused
 																			? "text-amber-700 dark:text-amber-400"
 																			: "text-emerald-700 dark:text-emerald-400"
 																	)}
 																>
-																	{missing.length
-																		? `Missing: ${missing.join(", ")}`
-																		: "Credentials complete"}
+																	{paused ?? "Credentials complete"}
 																</div>
 																<div className="text-muted-foreground">
 																	Valid until: {formatShortDate(row.commissionValidUntil)}
@@ -494,6 +513,11 @@ export function AdminEnpCommissionCertificatesContent({
 														</Badge>
 													) : null}
 												</div>
+												{row.uploadedByEmail && row.status === "approved" ? (
+													<div className="text-muted-foreground mt-1 text-xs">
+														Uploaded for them by {row.uploadedByEmail}
+													</div>
+												) : null}
 												{row.status === "rejected" && row.rejectionReason ? (
 													<div className="text-muted-foreground mt-1 max-w-56 text-xs">
 														{row.rejectionReason}
@@ -570,6 +594,22 @@ export function AdminEnpCommissionCertificatesContent({
 															{row.revokedLineage ? "Re-approve" : "Approve"}
 														</Button>
 													) : null}
+													{capabilities.superAdmin ? (
+														<Button
+															size="sm"
+															variant="outline"
+															disabled={busy}
+															aria-label={`Upload certificate for ${row.fullName}`}
+															onClick={() => setUploadingFor(row)}
+														>
+															<HugeiconsIcon
+																icon={Upload04Icon}
+																data-icon="inline-start"
+																strokeWidth={1.8}
+															/>
+															Upload
+														</Button>
+													) : null}
 													{row.status === "pending" ? (
 														<Button
 															size="sm"
@@ -628,6 +668,15 @@ export function AdminEnpCommissionCertificatesContent({
 					</div>
 				</CardContent>
 			</Card>
+
+			{uploadingRow ? (
+				<AdminUploadCertificateDialog
+					key={uploadingRow.userId}
+					row={uploadingRow}
+					onClose={() => setUploadingFor(null)}
+					onUploaded={onUploaded}
+				/>
+			) : null}
 
 			{revokingRow ? (
 				<RevokeCertificateDialog

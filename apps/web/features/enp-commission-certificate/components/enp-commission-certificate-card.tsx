@@ -22,13 +22,13 @@ import { useUploadEnpCommissionCertificateMutation } from "@/features/enp-commis
 import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions"
 import { EnpCommissionRevokedNotice } from "@/features/enp-commission-certificate/components/enp-commission-revoked-notice"
 import {
-	ENP_COMMISSION_CERTIFICATE_ACCEPT,
-	validateEnpCommissionCertificateFile,
-} from "@/features/enp-commission-certificate/lib/upload-enp-commission-certificate"
-import {
 	formatManilaDateTimePht,
 	formatManilaDay,
 } from "@/features/enp-commission-certificate/lib/format-manila"
+import {
+	ENP_COMMISSION_CERTIFICATE_ACCEPT,
+	validateEnpCommissionCertificateFile,
+} from "@/features/enp-commission-certificate/lib/upload-enp-commission-certificate"
 
 const STATUS_BADGE = {
 	pending: { label: "Pending review", variant: "secondary" },
@@ -135,6 +135,12 @@ export function EnpCommissionCertificateCard({
 							? ` on ${formatManilaDateTimePht(certificate.submittedAt)}`
 							: ""}
 						. It is pending Superadmin review.
+					</p>
+				) : null}
+				{status === "approved" && certificate?.uploadedForYouAt ? (
+					<p data-testid="certificate-uploaded-for-you" className="text-muted-foreground text-sm">
+						A superadmin uploaded and approved this certificate for you on{" "}
+						{formatManilaDateTimePht(certificate.uploadedForYouAt)}.
 					</p>
 				) : null}
 				{status === "rejected" && certificate?.rejectionReason ? (

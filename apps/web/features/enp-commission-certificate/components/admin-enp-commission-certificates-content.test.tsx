@@ -35,6 +35,7 @@ vi.mock("@/features/enp-commission-certificate/api/enp-commission-certificate.ho
 	useRejectEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useRevokeEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useVerifyNpnCommissionMutation: () => ({ mutate: vi.fn() }),
+	useAdminUploadEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 vi.mock("@/features/enp-commission-application/lib/commission-application-file-actions", () => ({
 	openCommissionApplicationFile: vi.fn(async () => undefined),
@@ -175,5 +176,52 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 		const line = screen.getByText("Could not load certificates")
 		expect(line).toHaveClass("text-red-700", "dark:text-red-300")
 		expect(line).not.toHaveClass("text-destructive")
+	})
+
+	describe("upload on behalf (T-007 scope addition)", () => {
+		it("offers Upload for a user to a superadmin only, and opens the dialog", () => {
+			state.rows = [row({ status: "none", fileObjectId: null })]
+			const { unmount } = render(<AdminEnpCommissionCertificatesContent />)
+			expect(
+				screen.queryByRole("button", { name: "Upload certificate for Atty. Ana Cruz" })
+			).not.toBeInTheDocument()
+			unmount()
+			render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+			fireEvent.click(screen.getByRole("button", { name: "Upload certificate for Atty. Ana Cruz" }))
+			expect(screen.getByText("Upload certificate for Atty. Ana Cruz")).toBeInTheDocument()
+			expect(screen.getByLabelText("Commission status certificate")).toBeInTheDocument()
+		})
+
+		it("says exactly why an approved certificate can't notarize", () => {
+			state.rows = [
+				row({ rollNo: null, npnCommissionNo: "", commissionValidUntil: null }),
+				row({
+					userId: "enp_2",
+					commissionValidUntil: "2020-01-01",
+					scCommissionStatus: "suspended",
+				}),
+				row({ userId: "enp_3" }),
+			]
+			render(<AdminEnpCommissionCertificatesContent />)
+			expect(
+				screen.getByText("Can't notarize: missing Roll number, NPN number, Validity date")
+			).toBeInTheDocument()
+			expect(
+				screen.getByText("Can't notarize: validity expired; SC status suspended")
+			).toBeInTheDocument()
+			expect(screen.getByText("Credentials complete")).toBeInTheDocument()
+		})
+
+		it("marks a certificate a superadmin uploaded for the user", () => {
+			state.rows = [row({ uploadedByEmail: "sa@example.test" })]
+			render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+			expect(screen.getByText("Uploaded for them by sa@example.test")).toBeInTheDocument()
+		})
+
+		it("has a No certificate choice in the status filter", () => {
+			render(<AdminEnpCommissionCertificatesContent />)
+			fireEvent.click(screen.getByRole("combobox"))
+			expect(screen.getByRole("option", { name: "No certificate" })).toBeInTheDocument()
+		})
 	})
 })
