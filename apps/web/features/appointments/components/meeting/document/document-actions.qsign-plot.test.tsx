@@ -17,6 +17,7 @@ const { onPlotClick, onSignClick, signersState, openQsignWorkTab, workTabMessage
 			signersState: {
 				signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
 				plotCompletedAt: null as string | null,
+				signersConfirmedAt: null as string | null,
 				subscribe(listener: () => void) {
 					listeners.add(listener)
 					return () => {
@@ -112,6 +113,7 @@ vi.mock("../../../api/meeting.hooks", async () => {
 					totalCount: 1,
 					completed: false,
 					plotCompletedAt: signersState.plotCompletedAt,
+					signersConfirmedAt: signersState.signersConfirmedAt,
 					doconchainProjectUuid: "dc-1",
 					notarizedDocumentUrl: null,
 					notarizationStatus: "draft",
@@ -166,6 +168,7 @@ describe("DocumentActions qsign plotting", () => {
 		openQsignWorkTab.mockImplementation(() => ({ focus: vi.fn() }))
 		signersState.signingProvider = "qsign"
 		signersState.plotCompletedAt = null
+		signersState.signersConfirmedAt = null
 	})
 
 	afterEach(() => {
@@ -188,6 +191,7 @@ describe("DocumentActions qsign plotting", () => {
 
 	it("keeps Plot for pre-signed qsign without a DocOnChain UUID once signers are assigned", async () => {
 		const user = userEvent.setup()
+		signersState.signersConfirmedAt = "2026-11-16T05:00:00.000Z"
 		const queryClient = new QueryClient({
 			defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 		})

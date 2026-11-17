@@ -18,6 +18,7 @@ const { onPlotClick, onSignClick, openQsignWorkTab, signersState } = vi.hoisted(
 		signersState: {
 			signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
 			plotCompletedAt: null as string | null,
+			signersConfirmedAt: null as string | null,
 			enpSigned: false,
 			subscribe(listener: () => void) {
 				listeners.add(listener)
@@ -103,6 +104,7 @@ vi.mock("../../../api/meeting.hooks", async () => {
 					totalCount: 1,
 					completed: signersState.enpSigned,
 					plotCompletedAt: signersState.plotCompletedAt,
+					signersConfirmedAt: signersState.signersConfirmedAt,
 					doconchainProjectUuid: null,
 					notarizedDocumentUrl: null,
 					notarizationStatus: "draft",
@@ -163,6 +165,7 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 		openQsignWorkTab.mockImplementation(() => ({ focus: vi.fn() }))
 		signersState.signingProvider = "qsign"
 		signersState.plotCompletedAt = null
+		signersState.signersConfirmedAt = null
 		signersState.enpSigned = false
 	})
 
@@ -171,6 +174,7 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 	})
 
 	it("Scenario A — after initiate (qsign, no DC UUID): Plot is visible for ENP", () => {
+		signersState.signersConfirmedAt = "2026-11-16T05:00:00.000Z"
 		renderPresigned({ presignedEnpDoconchain: true, hasDoconchainProject: true })
 		expect(screen.getByRole("button", { name: /plot signature fields/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /sign document/i })).toBeNull()
@@ -188,6 +192,7 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 
 	it("Scenario C — Plot opens in-app qsign tab, not legacy DocOnChain pop-up", async () => {
 		const user = userEvent.setup()
+		signersState.signersConfirmedAt = "2026-11-16T05:00:00.000Z"
 		renderPresigned()
 		await user.click(screen.getByRole("button", { name: /plot signature fields/i }))
 		expect(openQsignWorkTab).toHaveBeenCalledWith(
