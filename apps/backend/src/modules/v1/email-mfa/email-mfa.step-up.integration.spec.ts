@@ -156,4 +156,50 @@ suite("T-008 email MFA step-up (local test database)", () => {
 			service.setPreference({ userId: OPS, enabled: false, role: "maxwell", sessionId: SESSION })
 		).resolves.toEqual({ enabled: false })
 	})
+
+	it("keys the step-up on the DB role, not the role the caller passes (T-008 review)", async () => {
+		await verifiedAgo(null)
+		await expect(
+			service.setPreference({ userId: OPS, enabled: false, role: "admin", sessionId: SESSION })
+		).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+		await expect(
+			service.setPreference({ userId: OPS, enabled: false, role: null, sessionId: SESSION })
+		).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+		await expect(
+			service.setPreference({ userId: ADMIN, enabled: false, role: "maxwell", sessionId: null })
+		).resolves.toEqual({ enabled: false })
+		expect(await enabled(OPS)).toBe(true)
+	})
+
+	it("invalidates the challenge after 5 wrong codes; a new code works (T-008 review)", async () => {
+		await verifiedAgo(null)
+		await service.requestStepUpOtp({ userId: OPS, sessionId: SESSION, requestIp: null })
+		const code = sentCodes.at(-1)!
+		const wrong = code === "000000" ? "111111" : "000000"
+		for (let i = 1; i <= 4; i++) {
+			await expect(
+				service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: wrong })
+			).rejects.toMatchObject({ code: "BAD_REQUEST", data: undefined })
+		}
+		await expect(
+			service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: wrong })
+		).rejects.toMatchObject({ code: "BAD_REQUEST", data: { reason: "too_many_attempts" } })
+		// The right code no longer works once the challenge is spent.
+		await expect(
+			service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: code })
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		const { rows } = await pg.query(
+			`select failed_attempts, consumed_at from email_verification_otps where user_id=$1 and purpose='mfa_step_up'`,
+			[OPS]
+		)
+		expect(rows).toHaveLength(1)
+		expect(rows[0].failed_attempts).toBe(5)
+		expect(rows[0].consumed_at).not.toBeNull()
+
+		await service.requestStepUpOtp({ userId: OPS, sessionId: SESSION, requestIp: null })
+		const fresh = sentCodes.at(-1)!
+		await expect(
+			service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: fresh })
+		).resolves.toEqual({ ok: true })
+	})
 })

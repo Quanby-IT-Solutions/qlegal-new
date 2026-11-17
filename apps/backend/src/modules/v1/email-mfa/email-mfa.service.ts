@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import { notifyAuthenticatedAccess } from "@repo/auth"
 import {
@@ -27,6 +27,8 @@ const OTP_RESEND_COOLDOWN_MS = 60_000
 /** T-008 §4A.2: Operations Admin needs a fresh code to turn two-step verification off. */
 const MFA_DISABLE_STEP_UP_ROLES: ReadonlySet<string> = new Set(["maxwell"])
 const MFA_DISABLE_STEP_UP_WINDOW_MS = 10 * 60_000
+/** T-008 review: the 5th wrong step-up code invalidates the challenge; a new code is needed. */
+export const STEP_UP_MAX_FAILED_ATTEMPTS = 5
 
 function nowPlus(ms: number): Date {
 	return new Date(Date.now() + ms)
@@ -175,15 +177,29 @@ export class EmailMfaService {
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
 		const submitted = opts.otp.trim()
-		if (
-			!row ||
-			now > row.expiresAt ||
-			!/^\d{6}$/.test(submitted) ||
-			otpHash(opts.userId, submitted) !== row.codeHash
-		) {
-			throw new ORPCError("BAD_REQUEST", {
+		const wrongOrExpired = () =>
+			new ORPCError("BAD_REQUEST", {
 				message: "That code is wrong or expired. Check the latest email or send a new code.",
 			})
+		if (!row || now > row.expiresAt) throw wrongOrExpired()
+		if (!/^\d{6}$/.test(submitted) || otpHash(opts.userId, submitted) !== row.codeHash) {
+			// Count the miss atomically; the cap-th miss consumes the challenge (no further guesses).
+			const [counted] = await db
+				.update(emailVerificationOtps)
+				.set({
+					failedAttempts: sql`${emailVerificationOtps.failedAttempts} + 1`,
+					consumedAt: sql`case when ${emailVerificationOtps.failedAttempts} + 1 >= ${STEP_UP_MAX_FAILED_ATTEMPTS} then ${now.toISOString()}::timestamp else ${emailVerificationOtps.consumedAt} end`,
+					updatedAt: now,
+				})
+				.where(and(eq(emailVerificationOtps.id, row.id), isNull(emailVerificationOtps.consumedAt)))
+				.returning({ failedAttempts: emailVerificationOtps.failedAttempts })
+			if (!counted || counted.failedAttempts >= STEP_UP_MAX_FAILED_ATTEMPTS) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Too many wrong codes. Send a new code to try again.",
+					data: { reason: "too_many_attempts" },
+				})
+			}
+			throw wrongOrExpired()
 		}
 		await db.transaction(async tx => {
 			await tx
@@ -452,12 +468,19 @@ export class EmailMfaService {
 	async setPreference(opts: {
 		userId: string
 		enabled: boolean
-		role?: string | null
 		sessionId?: string | null
 	}): Promise<{ enabled: boolean }> {
 		const now = new Date()
-		if (!opts.enabled && opts.role && MFA_DISABLE_STEP_UP_ROLES.has(opts.role)) {
-			await this.assertRecentlyVerified(opts.userId, opts.sessionId ?? null, now)
+		if (!opts.enabled) {
+			// T-008 review: keyed on the committed DB role, never a cached session/context role.
+			const [account] = await db
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, opts.userId))
+				.limit(1)
+			if (account?.platformRole && MFA_DISABLE_STEP_UP_ROLES.has(account.platformRole)) {
+				await this.assertRecentlyVerified(opts.userId, opts.sessionId ?? null, now)
+			}
 		}
 		const [row] = await db
 			.update(users)

@@ -110,8 +110,7 @@ export class EmailMfaController {
 			return this.service.setPreference({
 				userId,
 				enabled: input.enabled,
-				// T-008 §4A.2: step-up for turning two-step verification off.
-				role: qlegal?.role ?? null,
+				// T-008 §4A.2: step-up for turning two-step verification off (DB role, in the service).
 				sessionId: qlegal?.sessionId ?? session.session?.id ?? null,
 			})
 		})

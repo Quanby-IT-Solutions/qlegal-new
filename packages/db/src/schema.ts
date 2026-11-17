@@ -246,6 +246,8 @@ export const emailVerificationOtps = createTable(
 		/** Next time a resend is allowed (5 min window to match frontend timer). */
 		resendAvailableAt: t.timestamp("resend_available_at").notNull(),
 		sendCount: t.integer("send_count").notNull().default(1),
+		/** Wrong codes entered for this challenge (T-008 review: step-up attempt cap). */
+		failedAttempts: t.integer("failed_attempts").notNull().default(0),
 		requestIp: t.text("request_ip"),
 		/** Purpose of the OTP (email verification vs login MFA). */
 		purpose: t
