@@ -139,6 +139,9 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 	return mime.startsWith("video/")
 }
 
+/** T-009 L-d: a non-staff viewer asked for a signed URL to a staff-owned file. */
+export const STAFF_FILE_NO_SIGNED_URL_MESSAGE = "This file can't be opened here."
+
 @Injectable()
 export class FilesService {
 	private readonly logger = new Logger(FilesService.name)
@@ -1468,7 +1471,7 @@ export class FilesService {
 	/** T-009 M2: non-staff caller + staff-owned file → stream, never a signed URL or key. */
 	private async mustStreamForViewer(
 		row: { ownerUserId: string | null },
-		ctx: QlegalSessionContext
+		ctx: Pick<QlegalSessionContext, "userId">
 	): Promise<boolean> {
 		if (!row.ownerUserId || row.ownerUserId === ctx.userId) return false
 		const [viewer, owner] = await Promise.all([
@@ -1502,7 +1505,17 @@ export class FilesService {
 		return { url, expiresInSeconds: expiresSeconds }
 	}
 
-	async getSignedDownloadUrlById(fileId: string, expiresSeconds: number) {
+	/**
+	 * T-009 L-d: pass `viewerUserId` from every caller a non-staff user can reach. A staff-owned
+	 * file's storage key can carry staff names, so such a viewer gets no signed URL for it
+	 * (same rule as `GET /files/:id?variant=signed`). Callers without it are internal or only
+	 * sign a file whose owner is pinned to the person it shows (KYC ID images).
+	 */
+	async getSignedDownloadUrlById(
+		fileId: string,
+		expiresSeconds: number,
+		opts: { viewerUserId?: string } = {}
+	) {
 		const [row] = await db
 			.select()
 			.from(fileObjects)
@@ -1510,6 +1523,9 @@ export class FilesService {
 			.limit(1)
 		if (!row) {
 			throw new NotFoundException()
+		}
+		if (opts.viewerUserId && (await this.mustStreamForViewer(row, { userId: opts.viewerUserId }))) {
+			throw new ForbiddenException(STAFF_FILE_NO_SIGNED_URL_MESSAGE)
 		}
 		const url = await this.storage.getSignedGetUrl({
 			bucket: row.bucket as QlegalFileBucket,

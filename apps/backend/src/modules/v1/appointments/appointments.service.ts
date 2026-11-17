@@ -8768,7 +8768,9 @@ export class AppointmentsService {
 			.from(fileObjects)
 			.where(eq(fileObjects.id, proofFileObjectId))
 			.limit(1)
-		const { url } = await this.files.getSignedDownloadUrlById(proofFileObjectId, 300)
+		const { url } = await this.files.getSignedDownloadUrlById(proofFileObjectId, 300, {
+			viewerUserId: ctx?.userId,
+		})
 		return { url, mimeType: file?.mime ?? null }
 	}
 

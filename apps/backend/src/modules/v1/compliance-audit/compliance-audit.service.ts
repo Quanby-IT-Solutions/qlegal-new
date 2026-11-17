@@ -555,11 +555,14 @@ export class ComplianceAuditService {
 		})
 	}
 
-	async getAvRecordingUrl(id: string): Promise<{ url: string; expiresAt: string }> {
+	async getAvRecordingUrl(
+		id: string,
+		viewerUserId?: string
+	): Promise<{ url: string; expiresAt: string }> {
 		await this.assertAvRecordingFile(id)
 
 		const expiresSeconds = 15 * 60
-		const { url } = await this.files.getSignedDownloadUrlById(id, expiresSeconds)
+		const { url } = await this.files.getSignedDownloadUrlById(id, expiresSeconds, { viewerUserId })
 		return { url, expiresAt: new Date(Date.now() + expiresSeconds * 1000).toISOString() }
 	}
 }

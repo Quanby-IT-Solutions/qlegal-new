@@ -49,32 +49,52 @@ describe("T-009 M2 neutral staff storage keys (pure)", () => {
 		expect(neutralStaffStorageFileName("no extension")).toBe("attachment")
 	})
 
-	it("controller streams (no JSON URL) when the service withholds the signed URL", async () => {
-		const { FilesController } = await import("./files.controller")
+	function controllerHarness(signed: { url: string } | null) {
 		const piped: unknown[] = []
+		const json = jest.fn()
 		const service = {
-			getSignedDownloadUrl: jest.fn(async () => null),
+			getSignedDownloadUrl: jest.fn(async () => signed),
 			openDownloadStream: jest.fn(async () => ({
 				stream: { pipe: (res: unknown) => piped.push(res) },
 				contentType: "image/png",
 				contentLength: 10,
 			})),
 		}
-		const controller = new FilesController(service as never, {} as never)
 		const res = {
 			headers: {} as Record<string, string>,
 			setHeader(k: string, v: string) {
 				this.headers[k] = v
 			},
-			status: jest.fn(() => ({ json: jest.fn() })),
+			status: jest.fn(() => ({ json })),
 		}
+		return { piped, json, service, res }
+	}
+
+	it("L-c: ?variant=signed answers JSON { url: null } (no stream) when the URL is withheld", async () => {
+		const { FilesController } = await import("./files.controller")
+		const { piped, json, service, res } = controllerHarness(null)
+		const controller = new FilesController(service as never, {} as never)
 		await controller.download(
 			"f1",
 			{ query: { variant: "signed" }, qlegalSessionContext: { userId: "u" } } as never,
 			res as never
 		)
-		expect(res.status).not.toHaveBeenCalled()
-		expect(service.openDownloadStream).toHaveBeenCalled()
+		expect(res.status).toHaveBeenCalledWith(200)
+		expect(json).toHaveBeenCalledWith({ url: null })
+		expect(service.openDownloadStream).not.toHaveBeenCalled()
+		expect(piped).toEqual([])
+	})
+
+	it("L-c: the plain download route still streams the file to that viewer", async () => {
+		const { FilesController } = await import("./files.controller")
+		const { piped, service, res } = controllerHarness(null)
+		const controller = new FilesController(service as never, {} as never)
+		await controller.download(
+			"f1",
+			{ query: {}, qlegalSessionContext: { userId: "u" } } as never,
+			res as never
+		)
+		expect(service.getSignedDownloadUrl).not.toHaveBeenCalled()
 		expect(piped).toEqual([res])
 		expect(JSON.stringify(res.headers)).not.toContain("QuanbyLegal")
 	})
@@ -91,6 +111,11 @@ suite("T-009 M2 staff file name leak (local test database)", () => {
 		uploadDmAttachment: (a: { conversationId: string; userId: string; file: unknown }) => Promise<unknown>
 		uploadMultipart: (a: Record<string, unknown>) => Promise<unknown>
 		resolveUploaderSubOrgId: (id: string) => Promise<string>
+		getSignedDownloadUrlById: (
+			id: string,
+			s: number,
+			opts?: { viewerUserId?: string }
+		) => Promise<{ url: string }>
 	}
 	let service: Svc
 
@@ -209,5 +234,40 @@ suite("T-009 M2 staff file name leak (local test database)", () => {
 		})
 		await pg.query(`delete from dm_conversations where id=$1`, [`${CONV}d`])
 		expect(calls[0]?.neutralStorageKey).toBe(neutral)
+	})
+
+	it("L-d: getSignedDownloadUrlById refuses a non-staff viewer a staff-owned file", async () => {
+		await expect(
+			service.getSignedDownloadUrlById(FILE, 300, { viewerUserId: IDS.client })
+		).rejects.toMatchObject({ status: 403, message: "This file can't be opened here." })
+		// Staff viewers, the owner, and a non-staff viewer of a non-staff file still get a URL.
+		for (const [file, viewer] of [
+			[FILE, IDS.desk],
+			[FILE, IDS.staff],
+			[CLIENT_FILE, IDS.client],
+			[CLIENT_FILE, IDS.desk],
+		] as const) {
+			const signed = await service.getSignedDownloadUrlById(file, 300, { viewerUserId: viewer })
+			expect(signed.url).toContain("storage.invalid")
+		}
+	})
+
+	it("L-d: every user-reachable caller passes the viewer (source check)", () => {
+		const { readFileSync } = require("node:fs") as typeof import("node:fs")
+		const { join } = require("node:path") as typeof import("node:path")
+		const root = join(__dirname, "..")
+		const callers = [
+			"compliance-audit/compliance-audit.service.ts",
+			"legal-templates/legal-templates.service.ts",
+			"tokens/external-token-purchase.service.ts",
+			"appointments/recording-access-extension.service.ts",
+			"appointments/appointments.service.ts",
+		]
+		for (const rel of callers) {
+			const src = readFileSync(join(root, rel), "utf8")
+			const calls = src.match(/getSignedDownloadUrlById\([^)]*\)/gs) ?? []
+			expect(calls.length).toBeGreaterThan(0)
+			for (const call of calls) expect(`${rel}: ${call}`).toMatch(/viewerUserId/)
+		}
 	})
 })
