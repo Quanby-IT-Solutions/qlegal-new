@@ -119,5 +119,9 @@ export async function proxy(req: NextRequest) {
 export const config = {
 	matcher: [
 		"/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|map|txt|woff|woff2|ttf)$).*)",
+		// T-008 review LOW 2: every /admin path, even one ending in a static extension, so the
+		// admin-path header is always set or stripped here and never passed through from a client.
+		"/admin",
+		"/admin/:path*",
 	],
 }

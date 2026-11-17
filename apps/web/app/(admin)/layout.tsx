@@ -80,8 +80,9 @@ export default async function AdminLayout({
 		return <AdminForbidden />
 	}
 
-	// T-008 review M4 (plan RB3): the Operations Admin allow-list is enforced here on the server,
-	// not only by the sidebar. The pathname comes from the proxy (ADMIN_PATHNAME_HEADER).
+	// T-008 review M4 (plan RB3): the proxy enforces the Operations Admin allow-list on every
+	// /admin request (RSC and prefetch included). This is defense-in-depth for full page loads
+	// if the proxy couldn't read the role; the pathname comes from the proxy (fails closed).
 	if (profile.role === "maxwell") {
 		const target = operationsAdminRedirectFor((await headers()).get(ADMIN_PATHNAME_HEADER))
 		if (target) redirect(target as Route)

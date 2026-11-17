@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { isOperationsAdminPathAllowed } from "@repo/contracts"
+
 import { env } from "@/env"
 
 function nestApiBase(): string {
@@ -81,7 +83,17 @@ const MFA_STATUS_TTL_MS = 15_000
 /** Nest stamps `sessions.mfaVerifiedAt` once, so a verified session cookie never reverts. */
 const MFA_VERIFIED_TTL_MS = 5 * 60_000
 const MFA_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 800 : 3000
-type MfaStatusCacheEntry = { enabled: boolean; mfaVerified: boolean; at: number }
+/**
+ * T-008 review M4: on `/admin` paths the Operations Admin flag must be this fresh, so a role
+ * change reaches the proxy within seconds even while the MFA status itself is cached longer.
+ */
+const ADMIN_ROLE_TTL_MS = 15_000
+type MfaStatusCacheEntry = {
+	enabled: boolean
+	mfaVerified: boolean
+	adminAllowList: boolean
+	at: number
+}
 const mfaStatusCache = new Map<string, MfaStatusCacheEntry>()
 
 function sessionCookieCacheKey(req: NextRequest): string | null {
@@ -104,21 +116,27 @@ function isPrefetchRequest(req: NextRequest): boolean {
 	return req.headers.get("next-router-prefetch") === "1"
 }
 
-type EmailMfaStatusBody = { enabled?: boolean; mfaVerified?: boolean }
+type EmailMfaStatusBody = { enabled?: boolean; mfaVerified?: boolean; adminAllowList?: boolean }
 
 function shouldRedirectToMfa(status: EmailMfaStatusBody): boolean {
 	return status.enabled === true && status.mfaVerified === false
 }
 
-function readCachedMfaStatus(cacheKey: string | null): MfaStatusCacheEntry | null {
+function readCachedMfaStatus(
+	cacheKey: string | null,
+	maxAgeMs = Number.POSITIVE_INFINITY
+): MfaStatusCacheEntry | null {
 	if (!cacheKey) return null
 	const cached = mfaStatusCache.get(cacheKey)
 	if (!cached) return null
 	const ttl = shouldRedirectToMfa(cached) ? MFA_STATUS_TTL_MS : MFA_VERIFIED_TTL_MS
-	if (Date.now() - cached.at >= ttl) {
+	const age = Date.now() - cached.at
+	if (age >= ttl) {
 		mfaStatusCache.delete(cacheKey)
 		return null
 	}
+	// Too old for this caller (an /admin role check), but still a valid stale fallback.
+	if (age >= maxAgeMs) return null
 	return cached
 }
 
@@ -127,6 +145,7 @@ function writeCachedMfaStatus(cacheKey: string | null, body: EmailMfaStatusBody)
 	mfaStatusCache.set(cacheKey, {
 		enabled: body.enabled,
 		mfaVerified: body.mfaVerified,
+		adminAllowList: body.adminAllowList === true,
 		at: Date.now(),
 	})
 }
@@ -170,6 +189,37 @@ function hasLikelyAuthCookie(req: NextRequest): boolean {
 		if (name.includes("session_token") || name.includes("session-token")) return true
 	}
 	return false
+}
+
+/** The QChat inbox, where the Operations Admin lands (design §4). */
+const OPERATIONS_ADMIN_HOME = "/admin/messages"
+
+function isAdminPath(pathname: string): boolean {
+	return isExactPathOrSubpath(pathname, "/admin")
+}
+
+/**
+ * T-008 review M4 (plan RB3): every `/admin` request, including RSC fetches and prefetches,
+ * from an account the server reports as Operations Admin (`adminAllowList`, from its DB role)
+ * is redirected to the QChat inbox unless the path is on the shared allow-list.
+ */
+function operationsAdminRedirect(
+	req: NextRequest,
+	status: EmailMfaStatusBody
+): NextResponse | null {
+	const { pathname } = req.nextUrl
+	if (!isAdminPath(pathname) || status.adminAllowList !== true) return null
+	if (isOperationsAdminPathAllowed(pathname)) return null
+	const next = req.nextUrl.clone()
+	next.pathname = OPERATIONS_ADMIN_HOME
+	next.search = ""
+	return NextResponse.redirect(next)
+}
+
+/** MFA first, then the Operations Admin allow-list. */
+function gateForStatus(req: NextRequest, status: EmailMfaStatusBody): NextResponse {
+	if (shouldRedirectToMfa(status)) return redirectToMfa(req)
+	return operationsAdminRedirect(req, status) ?? NextResponse.next()
 }
 
 function redirectToMfa(req: NextRequest): NextResponse {
@@ -217,14 +267,9 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 	if (!hasLikelyAuthCookie(req)) return NextResponse.next()
 
 	const cacheKey = sessionCookieCacheKey(req)
-	const cached = readCachedMfaStatus(cacheKey)
-	if (cached && shouldRedirectToMfa(cached)) {
-		return redirectToMfa(req)
-	}
-
-	if (cached) {
-		return NextResponse.next()
-	}
+	const maxAgeMs = isAdminPath(pathname) ? ADMIN_ROLE_TTL_MS : undefined
+	const cached = readCachedMfaStatus(cacheKey, maxAgeMs)
+	if (cached) return gateForStatus(req, cached)
 
 	try {
 		const data = await fetchEmailMfaStatus(req, {
@@ -232,11 +277,11 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 		})
 		if (data) {
 			writeCachedMfaStatus(cacheKey, data)
-			if (shouldRedirectToMfa(data)) return redirectToMfa(req)
+			return gateForStatus(req, data)
 		}
 	} catch {
 		const stale = readCachedMfaStatus(cacheKey)
-		if (stale && shouldRedirectToMfa(stale)) return redirectToMfa(req)
+		if (stale) return gateForStatus(req, stale)
 	}
 
 	return NextResponse.next()
