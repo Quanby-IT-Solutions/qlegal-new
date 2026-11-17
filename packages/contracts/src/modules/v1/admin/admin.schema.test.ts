@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	AdminGrantQreditsToEnpInputSchema,
+	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
 	AdminSubOrgUpdateSchema,
 	AdminUserSchema,
@@ -124,6 +125,14 @@ describe("AdminListUsersResultSchema", () => {
 		expect(parsed.items).toHaveLength(1)
 		expect(parsed.total).toBe(42)
 		expect(parsed.summary.enps).toBe(12)
+	})
+})
+
+describe("AdminListUsersInputSchema", () => {
+	it("accepts an explicit deactivated-account filter", () => {
+		expect(AdminListUsersInputSchema.parse({ accountStatus: "deactivated" })).toMatchObject({
+			accountStatus: "deactivated",
+		})
 	})
 })
 

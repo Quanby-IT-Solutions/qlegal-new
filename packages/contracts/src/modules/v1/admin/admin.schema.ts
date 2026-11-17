@@ -131,6 +131,7 @@ export const AdminListUsersCertificateFilterEnum = z.enum([
 	"issued_7d",
 	"issued_30d",
 ])
+export const AdminListUsersAccountStatusEnum = z.enum(["active", "deactivated", "all"])
 
 export const AdminListUsersInputSchema = z.object({
 	page: z.coerce.number().int().min(0).optional().default(0),
@@ -141,6 +142,8 @@ export const AdminListUsersInputSchema = z.object({
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
+	/** Explicit account status filter. `includeDeleted` remains supported for older callers. */
+	accountStatus: AdminListUsersAccountStatusEnum.optional(),
 	/** Filter ENPs by firm sub-organization. */
 	subOrgId: z.string().min(1).optional(),
 })
