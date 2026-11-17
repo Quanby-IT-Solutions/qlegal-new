@@ -42,6 +42,10 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import {
+	isAppointmentNotarizationFrozen,
+	NOTARIZATION_UNAVAILABLE_MESSAGE,
+} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
@@ -544,7 +548,18 @@ export class SessionsService {
 
 		const lobbyMeta = await this.loadLobbyAppointmentMeta(apt)
 
+		// T-007 freeze: a notarization meeting admits no one (ENP, client or guest) once the
+		// assigned ENP's certificate is no longer approved. Every join token is minted through
+		// here. Checked only after the caller is known to belong to the meeting, so a stranger
+		// still just gets `forbidden`. People already connected are not kicked; consultations
+		// are never frozen.
+		const notarizationUnavailable = {
+			kind: "notarization_unavailable" as const,
+			detail: NOTARIZATION_UNAVAILABLE_MESSAGE,
+		}
+
 		if (isEnp || isClient) {
+			if (await isAppointmentNotarizationFrozen(apt)) return notarizationUnavailable
 			const role = isEnp ? "enp" : "client"
 			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
 			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
@@ -616,6 +631,7 @@ export class SessionsService {
 			const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
 			if (!invited) return { kind: "forbidden" }
 		}
+		if (await isAppointmentNotarizationFrozen(apt)) return notarizationUnavailable
 
 		const guestKycComplete = await isGuestIdentityVerified(ctx.userId)
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {

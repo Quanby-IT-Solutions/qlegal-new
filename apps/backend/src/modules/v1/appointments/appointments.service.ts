@@ -175,6 +175,7 @@ import {
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import { assertAppointmentNotarizationNotFrozen } from "../auth-profile/lib/assert-notarization-not-frozen"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { ClientBillingService } from "../client-billing/client-billing.service"
@@ -5069,6 +5070,8 @@ export class AppointmentsService {
 					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
+		// T-007: the client accepting is checked against the assigned ENP, not the caller.
+		await assertAppointmentNotarizationNotFrozen(row)
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
@@ -8231,6 +8234,7 @@ export class AppointmentsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
 		}
+		await assertAppointmentNotarizationNotFrozen(row)
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		const [proof] = await db
 			.select({ id: fileObjects.id })
@@ -8720,6 +8724,7 @@ export class AppointmentsService {
 				message: "Payment is only available while a quote is open",
 			})
 		}
+		await assertAppointmentNotarizationNotFrozen(row)
 		// Hybrid review quotes: the client must confirm the signing setup before paying.
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		return row
