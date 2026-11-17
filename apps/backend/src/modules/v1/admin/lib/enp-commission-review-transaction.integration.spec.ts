@@ -177,7 +177,11 @@ suite("T-007 approve/reject: status and audit in one transaction (local test dat
 			code: "CONFLICT",
 			status: 409,
 			message: "This certificate changed since you opened it. Refresh and review it again.",
-			data: { currentStatus: "pending", currentRevision: "8" },
+			data: {
+				code: "commission_certificate_changed",
+				currentStatus: "pending",
+				currentRevision: "8",
+			},
 		})
 		expect(await state()).toMatchObject({ status: "pending", revision: 8 })
 		expect(await audits("admin_enp_commission_certificate_rejected")).toHaveLength(0)

@@ -65,6 +65,7 @@ import {
 	formatManilaAdminDate,
 	formatManilaAdminDateTime,
 } from "@/features/enp-commission-certificate/lib/format-manila"
+import { isCertificateChangedError } from "@/features/enp-commission-certificate/lib/orpc-error-info"
 
 /** What the signed-in reviewer may do on this page; computed on the server from the session role. */
 export type CommissionCertificateCapabilities = { superAdmin: boolean }
@@ -172,6 +173,9 @@ function SectionTitle({
 	)
 }
 
+const CERTIFICATE_CHANGED_MESSAGE =
+	"This certificate changed since you opened it. Refresh and review it again."
+
 export function AdminEnpCommissionCertificatesContent({
 	capabilities = { superAdmin: false },
 }: {
@@ -249,9 +253,19 @@ export function AdminEnpCommissionCertificatesContent({
 			{ userId: row.userId, expectedRevision: row.revision },
 			{
 				onSuccess: () => toast.success(`${row.fullName} is now an ENP`),
-				onError: e => toast.error(getOrpcMutationErrorMessage(e, "Could not approve certificate")),
+				onError: e => {
+					if (isCertificateChangedError(e)) return showCertificateChanged(e)
+					toast.error(getOrpcMutationErrorMessage(e, "Could not approve certificate"))
+				},
 			}
 		)
+	}
+
+	// A stale approve or reject, like a stale upload: the list is refreshed, show the changed message.
+	const showCertificateChanged = (e: unknown) => {
+		toast.error(getOrpcMutationErrorMessage(e, CERTIFICATE_CHANGED_MESSAGE), {
+			description: "The list has been refreshed.",
+		})
 	}
 
 	const onConfirmReject = () => {
@@ -269,7 +283,15 @@ export function AdminEnpCommissionCertificatesContent({
 					setRejecting(null)
 					setReason("")
 				},
-				onError: e => toast.error(getOrpcMutationErrorMessage(e, "Could not reject certificate")),
+				onError: e => {
+					if (isCertificateChangedError(e)) {
+						// The list refreshes on error (see the hook); the dialog's row is stale, so close it.
+						setRejecting(null)
+						setReason("")
+						return showCertificateChanged(e)
+					}
+					toast.error(getOrpcMutationErrorMessage(e, "Could not reject certificate"))
+				},
 			}
 		)
 	}

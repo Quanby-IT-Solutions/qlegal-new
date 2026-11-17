@@ -1,3 +1,5 @@
+import { ADMIN_CERTIFICATE_UPLOAD_CHANGED } from "@repo/contracts"
+
 /**
  * Reads the structured part of an oRPC error (`code` and `data`), whichever client shape it
  * arrived in. Messages still go through `getOrpcMutationErrorMessage`; this is for branching.
@@ -18,4 +20,13 @@ export function readOrpcErrorInfo(error: unknown): OrpcErrorInfo {
 		}
 	}
 	return {}
+}
+
+/**
+ * A stale approve or reject: `CONFLICT` with `data.code` `commission_certificate_changed`, the
+ * code a stale upload carries (T-007 re-review). The page refreshes and shows the changed message.
+ */
+export function isCertificateChangedError(error: unknown): boolean {
+	const { code, data } = readOrpcErrorInfo(error)
+	return code === "CONFLICT" && data?.code === ADMIN_CERTIFICATE_UPLOAD_CHANGED
 }

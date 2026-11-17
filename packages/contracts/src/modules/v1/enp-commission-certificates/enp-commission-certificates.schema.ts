@@ -119,6 +119,15 @@ export const AdminRevokeEnpCommissionCertificateConflictSchema = z.object({
 })
 
 /**
+ * `data` of a stale approve or reject `CONFLICT`: the current state plus
+ * `code: commission_certificate_changed`, the code a stale upload carries in `error.details.code`.
+ */
+export const AdminReviewEnpCommissionCertificateConflictSchema =
+	AdminRevokeEnpCommissionCertificateConflictSchema.extend({
+		code: z.literal("commission_certificate_changed"),
+	})
+
+/**
  * Superadmin upload on behalf (T-007 scope addition): `POST /v1/files/admin/enp-commission-certificate-upload`,
  * multipart. Only the file is required; `replace` must be `true` when the user already has a
  * pending or approved certificate, `clearRevocation` must be `true` while a revocation is active
@@ -207,6 +216,9 @@ export type AdminRevokeEnpCommissionCertificateInput = z.infer<
 >
 export type AdminRevokeEnpCommissionCertificateConflict = z.infer<
 	typeof AdminRevokeEnpCommissionCertificateConflictSchema
+>
+export type AdminReviewEnpCommissionCertificateConflict = z.infer<
+	typeof AdminReviewEnpCommissionCertificateConflictSchema
 >
 export type AdminVerifyNpnCommissionInput = z.infer<typeof AdminVerifyNpnCommissionSchema>
 export type AdminVerifyNpnCommissionResult = z.infer<typeof AdminVerifyNpnCommissionResultSchema>

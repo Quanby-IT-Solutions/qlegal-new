@@ -15,6 +15,7 @@ import {
 	type AdminEnpCommissionCertificate,
 	type AdminEnpCommissionCertificatesPage,
 	type AdminListEnpCommissionCertificatesInput,
+	type AdminReviewEnpCommissionCertificateConflict,
 	type AdminRevokeEnpCommissionCertificateConflict,
 	type EnpCommissionCertificateStatus,
 } from "@repo/contracts"
@@ -279,7 +280,11 @@ export async function approveEnpCommissionCertificate(
 	return getEnpCommissionCertificate(userId)
 }
 
-/** `CONFLICT` when the admin's view of the certificate is stale (approve and reject). */
+/**
+ * `CONFLICT` when the admin's view of the certificate is stale (approve and reject). Its `data`
+ * carries `code: commission_certificate_changed`, the code upload uses, so the page treats a stale
+ * approve, reject and upload the same way (T-007 re-review).
+ */
 function assertExpectedReviewRevision(
 	current: { status: EnpCommissionCertificateStatus; revision: number },
 	expectedRevision: string | undefined
@@ -288,9 +293,10 @@ function assertExpectedReviewRevision(
 		throw new ORPCError("CONFLICT", {
 			message: "This certificate changed since you opened it. Refresh and review it again.",
 			data: {
+				code: ADMIN_CERTIFICATE_UPLOAD_CHANGED,
 				currentStatus: current.status,
 				currentRevision: String(current.revision),
-			} satisfies AdminRevokeEnpCommissionCertificateConflict,
+			} satisfies AdminReviewEnpCommissionCertificateConflict,
 		})
 	}
 }

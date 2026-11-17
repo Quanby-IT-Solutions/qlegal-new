@@ -38,6 +38,8 @@ vi.mock("@/features/enp-commission-certificate/api/enp-commission-certificate.ho
 	useVerifyNpnCommissionMutation: () => ({ mutate: vi.fn() }),
 	useAdminUploadEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock("sonner", () => ({ toast: toastMock }))
 vi.mock("@/features/enp-commission-application/lib/commission-application-file-actions", () => ({
 	openCommissionApplicationFile: vi.fn(async () => undefined),
 }))
@@ -76,6 +78,53 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 		state.approve.mockReset()
 		state.reject.mockReset()
 		state.listError = null
+		toastMock.error.mockReset()
+	})
+
+	/** What the oRPC client throws for a stale approve or reject (T-007 re-review). */
+	const changedError = () =>
+		Object.assign(
+			new Error("This certificate changed since you opened it. Refresh and review it again."),
+			{
+				code: "CONFLICT",
+				status: 409,
+				data: {
+					code: "commission_certificate_changed",
+					currentStatus: "rejected",
+					currentRevision: "7",
+				},
+			}
+		)
+
+	it("treats a stale reject like a stale upload: closes the dialog and shows the changed message", () => {
+		state.rows = [row({ status: "pending", revision: "6" })]
+		state.reject.mockImplementation((_input, options: { onError: (e: unknown) => void }) =>
+			options.onError(changedError())
+		)
+		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		fireEvent.click(screen.getByRole("button", { name: "Reject" }))
+		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Blurry scan" } })
+		fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }))
+
+		expect(toastMock.error).toHaveBeenCalledWith(
+			"This certificate changed since you opened it. Refresh and review it again.",
+			{ description: "The list has been refreshed." }
+		)
+		expect(screen.queryByRole("dialog")).toBeNull()
+	})
+
+	it("shows the same changed message for a stale approve", () => {
+		state.rows = [row({ status: "pending", revision: "6" })]
+		vi.spyOn(window, "confirm").mockReturnValue(true)
+		state.approve.mockImplementation((_input, options: { onError: (e: unknown) => void }) =>
+			options.onError(changedError())
+		)
+		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
+		expect(toastMock.error).toHaveBeenCalledWith(
+			"This certificate changed since you opened it. Refresh and review it again.",
+			{ description: "The list has been refreshed." }
+		)
 	})
 
 	it("rejects with the revision the admin looked at (T-007 review)", () => {
