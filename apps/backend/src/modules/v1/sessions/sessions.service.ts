@@ -82,6 +82,7 @@ import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-en
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { activeSessionConflictMessage } from "./lib/active-session-guard"
+import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
@@ -1137,6 +1138,7 @@ export class SessionsService {
 		paused: boolean
 		pausedAt: string | null
 		pausedByUserId: string | null
+		meetingEndsAt: string | null
 	}> {
 		const { room, apt } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
 		const now = new Date()
@@ -1154,11 +1156,13 @@ export class SessionsService {
 				.where(eq(sessionRooms.id, room.id))
 		}
 
+		const meetingEndsAt = room.meetingEndsAt?.toISOString() ?? null
 		const payload = {
 			sessionRoomId: room.id,
 			paused: true as const,
 			pausedAt: pausedAt.toISOString(),
 			pausedByUserId,
+			meetingEndsAt,
 		}
 		this.events.emitToSession(room.id, "session:meeting-paused", payload)
 		this.events.emitToUser(apt.clientUserId, "session:meeting-paused", payload)
@@ -1168,6 +1172,7 @@ export class SessionsService {
 			paused: true,
 			pausedAt: pausedAt.toISOString(),
 			pausedByUserId,
+			meetingEndsAt,
 		}
 	}
 
@@ -1179,14 +1184,22 @@ export class SessionsService {
 		paused: boolean
 		pausedAt: string | null
 		pausedByUserId: string | null
+		meetingEndsAt: string | null
 	}> {
 		const { room, apt } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
 		const now = new Date()
+		let meetingEndsAt = room.meetingEndsAt
 
 		if (room.meetingPausedAt) {
+			meetingEndsAt = meetingEndsAtAfterPauseResume({
+				meetingEndsAt: room.meetingEndsAt,
+				pausedAt: room.meetingPausedAt,
+				resumedAt: now,
+			})
 			await db
 				.update(sessionRooms)
 				.set({
+					meetingEndsAt,
 					meetingPausedAt: null,
 					meetingPausedByUserId: null,
 					updatedAt: now,
@@ -1194,11 +1207,13 @@ export class SessionsService {
 				.where(eq(sessionRooms.id, room.id))
 		}
 
+		const meetingEndsAtIso = meetingEndsAt?.toISOString() ?? null
 		const payload = {
 			sessionRoomId: room.id,
 			paused: false as const,
 			pausedAt: null,
 			pausedByUserId: null,
+			meetingEndsAt: meetingEndsAtIso,
 		}
 		this.events.emitToSession(room.id, "session:meeting-resumed", payload)
 		this.events.emitToUser(apt.clientUserId, "session:meeting-resumed", payload)
@@ -1208,6 +1223,7 @@ export class SessionsService {
 			paused: false,
 			pausedAt: null,
 			pausedByUserId: null,
+			meetingEndsAt: meetingEndsAtIso,
 		}
 	}
 
@@ -1975,6 +1991,7 @@ export class SessionsService {
 				appointmentId: sessionRooms.appointmentId,
 				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
+				meetingPausedAt: sessionRooms.meetingPausedAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
 				durationMinutes: appointments.durationMinutes,
@@ -2084,6 +2101,11 @@ export class SessionsService {
 			meetingEndsAt: isTimedRemoteMeeting
 				? meetingEndsAt
 					? meetingEndsAt.toISOString()
+					: null
+				: null,
+			meetingPausedAt: isTimedRemoteMeeting
+				? roomMeta.meetingPausedAt
+					? roomMeta.meetingPausedAt.toISOString()
 					: null
 				: null,
 			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
