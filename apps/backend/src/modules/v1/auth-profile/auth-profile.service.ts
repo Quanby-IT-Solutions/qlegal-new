@@ -307,6 +307,22 @@ function applicantCommissionRevocation(enp: {
 	}
 }
 
+/**
+ * When a superadmin uploaded (and so approved) the current certificate for this user (T-007 upload
+ * on behalf). Never says which admin.
+ */
+function applicantCommissionUploadedForYouAt(
+	userId: string,
+	enp: {
+		commissionCertificateUploadedByUserId: string | null
+		commissionCertificateReviewedAt: Date | null
+	}
+): string | null {
+	const by = enp.commissionCertificateUploadedByUserId
+	if (!by || by === userId || !enp.commissionCertificateReviewedAt) return null
+	return enp.commissionCertificateReviewedAt.toISOString()
+}
+
 @Injectable()
 export class AuthProfileService {
 	private readonly log = new Logger(AuthProfileService.name)
@@ -946,6 +962,7 @@ export class AuthProfileService {
 						enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 					),
 					revocation: applicantCommissionRevocation(enpRow),
+					uploadedForYouAt: applicantCommissionUploadedForYouAt(userId, enpRow),
 				},
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
@@ -1057,6 +1074,7 @@ export class AuthProfileService {
 								enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 							),
 							revocation: applicantCommissionRevocation(enpRow),
+							uploadedForYouAt: applicantCommissionUploadedForYouAt(userId, enpRow),
 						}
 					: null,
 				lawyerVerification:

@@ -1349,8 +1349,7 @@ function renderEnpCommissionCertificateRevokedEmail(
 	const reason = vars.reason?.trim() || ""
 	const revokedAt = vars.revokedAtIso?.trim()
 	const profileUrl =
-		vars.profileUrl?.trim() ||
-		`${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
+		vars.profileUrl?.trim() || `${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
 
 	return renderNoticeEmail({
 		subject: subjectFallback ?? "Your ENP commission certificate approval was revoked",
@@ -1369,6 +1368,44 @@ function renderEnpCommissionCertificateRevokedEmail(
 		cta: { label: "Submit replacement certificate", url: profileUrl },
 		footerNote:
 			"This is a one-time notice. Your dashboard and Profile show this status until a superadmin approves a replacement.",
+	})
+}
+
+/**
+ * A superadmin uploaded the user's commission certificate for them and approved it (T-007 upload
+ * on behalf). Same notice style as the revocation email. `missing` lists what still pauses
+ * notarization (Roll number, NPN number, …), or is empty.
+ */
+function renderEnpCommissionCertificateUploadedForYouEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const approvedAt = vars.approvedAtIso?.trim()
+	const missing = vars.missing?.trim() || ""
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "Your ENP commission certificate was uploaded and approved",
+		heading: "Your commission certificate was uploaded and approved",
+		intro: `Hello ${name}, a superadmin uploaded your commission status certificate for you and approved it. You don't need to upload it yourself.`,
+		rows: [
+			{ label: "Approved", value: approvedAt ? formatAppointmentDateTime(approvedAt) : "" },
+			{
+				label: "Notarization",
+				value: missing
+					? `Paused until you add: ${missing}.`
+					: "Available once your other notarial credentials are complete.",
+			},
+			{ label: "Consultations", value: "Available as usual." },
+		],
+		cta: {
+			label: missing ? "Complete your credentials" : "Review your certificate",
+			url: profileUrl,
+		},
+		footerNote:
+			"This is a one-time notice. If you didn't expect this, contact support. Your Profile shows the certificate and what's still missing.",
 	})
 }
 
@@ -1566,6 +1603,10 @@ export function renderTransactionalEmail(
 
 	if (template === "enp_commission_certificate_revoked") {
 		return renderEnpCommissionCertificateRevokedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_commission_certificate_uploaded_for_you") {
+		return renderEnpCommissionCertificateUploadedForYouEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

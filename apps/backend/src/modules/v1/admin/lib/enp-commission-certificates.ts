@@ -1,12 +1,21 @@
+import {
+	BadRequestException,
+	ConflictException,
+	ForbiddenException,
+	NotFoundException,
+} from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 
-import type {
-	AdminEnpCommissionCertificate,
-	AdminEnpCommissionCertificatesPage,
-	AdminListEnpCommissionCertificatesInput,
-	AdminRevokeEnpCommissionCertificateConflict,
+import {
+	ADMIN_CERTIFICATE_UPLOAD_CHANGED,
+	ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
+	type AdminEnpCommissionCertificate,
+	type AdminEnpCommissionCertificatesPage,
+	type AdminListEnpCommissionCertificatesInput,
+	type AdminRevokeEnpCommissionCertificateConflict,
+	type EnpCommissionCertificateStatus,
 } from "@repo/contracts"
 import { auditEvents, enpProfiles, fileObjects, users } from "@repo/db/schema"
 
@@ -14,6 +23,7 @@ import { db } from "@/common/database/database.client"
 
 const reviewer = alias(users, "commission_certificate_reviewer")
 const revoker = alias(users, "commission_certificate_revoker")
+const uploader = alias(users, "commission_certificate_uploader")
 
 /** Only a superadmin may revoke, or re-approve a certificate whose approval was revoked. */
 export const REVOKED_LINEAGE_REAPPROVAL_MESSAGE =
@@ -49,12 +59,14 @@ function selectCertificateRows() {
 			revokedAt: enpProfiles.commissionCertificateRevokedAt,
 			revokedByEmail: revoker.email,
 			revocationReason: enpProfiles.commissionCertificateRevocationReason,
+			uploadedByEmail: uploader.email,
 		})
 		.from(enpProfiles)
 		.innerJoin(users, eq(users.id, enpProfiles.userId))
 		.leftJoin(fileObjects, eq(fileObjects.id, enpProfiles.commissionCertificateFileObjectId))
 		.leftJoin(reviewer, eq(reviewer.id, enpProfiles.commissionCertificateReviewedByUserId))
 		.leftJoin(revoker, eq(revoker.id, enpProfiles.commissionCertificateRevokedByUserId))
+		.leftJoin(uploader, eq(uploader.id, enpProfiles.commissionCertificateUploadedByUserId))
 }
 
 type CertificateRow = Awaited<ReturnType<typeof selectCertificateRows>>[number]
@@ -86,6 +98,7 @@ function toAdminCertificate(row: CertificateRow): AdminEnpCommissionCertificate 
 		revokedByEmail: row.revokedAt ? (row.revokedByEmail ?? null) : null,
 		revocationReason: row.revokedAt ? (row.revocationReason ?? null) : null,
 		revokedLineage: row.revokedAt != null,
+		uploadedByEmail: row.uploadedByEmail ?? null,
 	}
 }
 
@@ -379,5 +392,195 @@ export async function revokeEnpCommissionCertificate(args: {
 		certificate: await getEnpCommissionCertificate(args.userId),
 		revision: transition.revision,
 		revokedAt: now,
+	}
+}
+
+/** Refusals for a superadmin upload on behalf: they read as a plain admin error on the page. */
+export const ADMIN_UPLOAD_COPY = {
+	userNotFound: "That user wasn't found.",
+	noProfile:
+		"This account hasn't started an ENP application, so there's no certificate to attach. Ask them to start one from Profile first.",
+	staff: "Platform staff accounts can't hold a commission certificate.",
+	replaceRequired: (status: "pending" | "approved") =>
+		`This user already has ${status === "approved" ? "an approved" : "a pending"} certificate. Confirm you want to replace it.`,
+	changed: "This certificate changed since you opened it. Review the row again before uploading.",
+} as const
+
+type UploadState = { status: EnpCommissionCertificateStatus; revision: number }
+
+/**
+ * The replace and freshness rules for a superadmin upload on behalf. A pending or approved
+ * certificate is only replaced when `replace` is set; `expectedRevision`, when sent, must still be
+ * current. Both are `409`s with a machine-readable `code` the page reads.
+ */
+export function assertAdminCertificateUploadAllowed(
+	current: UploadState,
+	options: { replace: boolean; expectedRevision?: string }
+): void {
+	if (
+		options.expectedRevision !== undefined &&
+		options.expectedRevision !== String(current.revision)
+	) {
+		throw new ConflictException({
+			message: ADMIN_UPLOAD_COPY.changed,
+			code: ADMIN_CERTIFICATE_UPLOAD_CHANGED,
+			currentStatus: current.status,
+			currentRevision: String(current.revision),
+		})
+	}
+	if ((current.status === "pending" || current.status === "approved") && !options.replace) {
+		throw new ConflictException({
+			message: ADMIN_UPLOAD_COPY.replaceRequired(current.status),
+			code: ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
+			currentStatus: current.status,
+			currentRevision: String(current.revision),
+		})
+	}
+}
+
+/**
+ * Who the file is stored for, read before any bytes are stored so a refused upload leaves nothing
+ * behind. The target needs an ENP profile (lawyers, and clients who started the application);
+ * deleted accounts and platform staff are refused.
+ */
+export async function loadAdminCertificateUploadTarget(
+	userId: string,
+	options: { replace: boolean; expectedRevision?: string }
+): Promise<UploadState & { subOrgId: string }> {
+	const [row] = await db
+		.select({
+			deletedAt: users.deletedAt,
+			platformRole: users.platformRole,
+			subOrgId: enpProfiles.subOrgId,
+			status: enpProfiles.commissionCertificateStatus,
+			revision: enpProfiles.commissionCertificateRevision,
+		})
+		.from(users)
+		.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+		.where(eq(users.id, userId))
+		.limit(1)
+	if (!row || row.deletedAt) throw new NotFoundException(ADMIN_UPLOAD_COPY.userNotFound)
+	if (row.platformRole && row.platformRole !== "none") {
+		throw new ForbiddenException(ADMIN_UPLOAD_COPY.staff)
+	}
+	if (!row.subOrgId || !row.status) throw new BadRequestException(ADMIN_UPLOAD_COPY.noProfile)
+	const state = { status: row.status, revision: row.revision ?? 0 }
+	assertAdminCertificateUploadAllowed(state, options)
+	return { ...state, subOrgId: row.subOrgId }
+}
+
+export type AdminCertificateUploadResult = {
+	certificate: AdminEnpCommissionCertificate
+	replaced: boolean
+	approvedAt: Date
+	revision: number
+}
+
+/**
+ * A superadmin uploaded a certificate for this user (T-007 scope addition, Ken): it is approved at
+ * once. The approval and its audit row (actor, target user, file) commit in one transaction, on
+ * the row locked and re-checked against the state the upload was checked against, so a revoke,
+ * review or user upload that lands meanwhile wins and this one gets a `409`.
+ *
+ * Like a superadmin re-approval it ends an active revocation (history stays in the audit log).
+ * Roll, NPN, validity and SC status are left alone: without them the strict notarial guard keeps
+ * notarization paused, which is expected.
+ */
+export async function approveCommissionCertificateUploadedForUser(args: {
+	userId: string
+	actorUserId: string
+	fileObjectId: string
+	replace: boolean
+	expectedRevision?: string
+	/** The revision the upload was checked against before the file was stored. */
+	checkedRevision: number
+	now?: Date
+}): Promise<AdminCertificateUploadResult> {
+	const now = args.now ?? new Date()
+	const transition = await db.transaction(async tx => {
+		const [current] = await tx
+			.select({
+				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
+				fileObjectId: enpProfiles.commissionCertificateFileObjectId,
+				revokedAt: enpProfiles.commissionCertificateRevokedAt,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+			.for("update")
+		if (!current) throw new BadRequestException(ADMIN_UPLOAD_COPY.noProfile)
+		assertAdminCertificateUploadAllowed(current, {
+			replace: args.replace,
+			expectedRevision: args.expectedRevision ?? String(args.checkedRevision),
+		})
+
+		const nextRevision = current.revision + 1
+		const [updated] = await tx
+			.update(enpProfiles)
+			.set({
+				commissionCertificateFileObjectId: args.fileObjectId,
+				commissionCertificateStatus: "approved",
+				commissionCertificateSubmittedAt: now,
+				commissionCertificateReviewedAt: now,
+				commissionCertificateReviewedByUserId: args.actorUserId,
+				commissionCertificateRejectionReason: null,
+				commissionCertificateUploadedByUserId: args.actorUserId,
+				commissionCertificateNoticeDismissedAt: now,
+				commissionCertificateRevokedAt: null,
+				commissionCertificateRevokedByUserId: null,
+				commissionCertificateRevocationReason: null,
+				commissionCertificateRevocationNotifiedAt: null,
+				commissionCertificateRevision: nextRevision,
+				// Same as an approval: the course counts as complete and `certificate_status` stays
+				// `certified` for the notarial gates that still read it.
+				courseCompletedAt: sql`coalesce(${enpProfiles.courseCompletedAt}, ${now})`,
+				certificateStatus: "certified",
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(enpProfiles.userId, args.userId),
+					eq(enpProfiles.commissionCertificateStatus, current.status),
+					eq(enpProfiles.commissionCertificateRevision, current.revision)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			throw new ConflictException({
+				message: ADMIN_UPLOAD_COPY.changed,
+				code: ADMIN_CERTIFICATE_UPLOAD_CHANGED,
+			})
+		}
+
+		const replaced = current.status === "pending" || current.status === "approved"
+		await tx.insert(auditEvents).values({
+			actorUserId: args.actorUserId,
+			subOrgId: null,
+			eventType: "admin_enp_commission_certificate_uploaded_for_user",
+			targetTable: "enp_profiles",
+			targetId: args.userId,
+			payload: {
+				actorId: args.actorUserId,
+				targetUserId: args.userId,
+				fileObjectId: args.fileObjectId,
+				previousFileObjectId: current.fileObjectId ?? null,
+				oldStatus: current.status,
+				newStatus: "approved",
+				replaced,
+				revocationCleared: current.revokedAt != null,
+				previousRevision: current.revision,
+				revision: nextRevision,
+				approvedAt: now.toISOString(),
+			},
+		})
+		return { revision: nextRevision, replaced }
+	})
+
+	return {
+		certificate: await getEnpCommissionCertificate(args.userId),
+		replaced: transition.replaced,
+		approvedAt: now,
+		revision: transition.revision,
 	}
 }

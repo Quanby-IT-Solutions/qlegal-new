@@ -6,6 +6,7 @@ import {
 	Injectable,
 	Logger,
 	NotFoundException,
+	Optional,
 } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
@@ -16,7 +17,11 @@ import { finished, pipeline } from "node:stream/promises"
 import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm"
 import type { Express, Response } from "express"
 
-import { canAccessRenSessionRecording } from "@repo/contracts"
+import {
+	canAccessRenSessionRecording,
+	type AdminUploadEnpCommissionCertificateFields,
+	type AdminUploadEnpCommissionCertificateResult,
+} from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -38,9 +43,15 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { deliverEnpCommissionAdminUploadNotice } from "@/modules/v1/admin/lib/enp-commission-admin-upload-notice"
+import {
+	approveCommissionCertificateUploadedForUser,
+	loadAdminCertificateUploadTarget,
+} from "@/modules/v1/admin/lib/enp-commission-certificates"
 import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import {
 	appointmentAcceptsQuotePaymentProof,
@@ -141,7 +152,10 @@ export class FilesService {
 		@Inject(FILE_STORAGE_ADAPTER)
 		private readonly storage: FileStorageAdapter,
 		private readonly compressionAgent: AiCompressionAgentService,
-		private readonly quoteExternalPayment: QuoteExternalPaymentService
+		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		@Optional()
+		@Inject(EMAIL_ADAPTER)
+		private readonly email?: EmailAdapter
 	) {}
 
 	async uploadMultipart(args: {
@@ -568,6 +582,7 @@ export class FilesService {
 							commissionCertificateFileObjectId: fileObjectId,
 							commissionCertificateSubmittedAt: now,
 							commissionCertificateNoticeDismissedAt: now,
+							commissionCertificateUploadedByUserId: null,
 							commissionCertificateRevision: nextRevision,
 							updatedAt: now,
 						}
@@ -579,6 +594,7 @@ export class FilesService {
 							commissionCertificateReviewedByUserId: null,
 							commissionCertificateRejectionReason: null,
 							commissionCertificateNoticeDismissedAt: now,
+							commissionCertificateUploadedByUserId: null,
 							commissionCertificateRevision: nextRevision,
 							updatedAt: now,
 						}
@@ -598,6 +614,47 @@ export class FilesService {
 		}
 
 		return { fileObjectId, status: keepApproved ? "approved" : "pending" }
+	}
+
+	/**
+	 * A superadmin uploads a commission certificate for a lawyer or client user (T-007 scope
+	 * addition); it is approved at once. The target and the replace rule are checked before any
+	 * bytes are stored; the file goes through the same `enp_commission_certificate` storage and
+	 * type/size validation as the user's own upload, owned by the target user. The approval and its
+	 * audit row then commit together, and the one notice email follows.
+	 */
+	async adminUploadEnpCommissionCertificateForUser(args: {
+		actorUserId: string
+		file: Express.Multer.File
+		fields: AdminUploadEnpCommissionCertificateFields
+	}): Promise<AdminUploadEnpCommissionCertificateResult> {
+		const { userId, replace, expectedRevision } = args.fields
+		const target = await loadAdminCertificateUploadTarget(userId, { replace, expectedRevision })
+
+		const { fileObjectId } = await this.uploadMultipart({
+			subOrgId: target.subOrgId,
+			userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "enp_commission_certificate",
+		})
+
+		const result = await approveCommissionCertificateUploadedForUser({
+			userId,
+			actorUserId: args.actorUserId,
+			fileObjectId,
+			replace,
+			expectedRevision,
+			checkedRevision: target.revision,
+		})
+		await deliverEnpCommissionAdminUploadNotice({
+			email: this.email,
+			log: this.logger,
+			userId,
+			approvedAt: result.approvedAt,
+			certificate: result.certificate,
+		})
+		return { certificate: result.certificate, replaced: result.replaced }
 	}
 
 	async uploadLawyerVerificationDocument(args: {

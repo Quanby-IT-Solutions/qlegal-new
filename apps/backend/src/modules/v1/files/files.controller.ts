@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	Body,
 	Controller,
 	Delete,
 	Get,
@@ -18,6 +19,11 @@ import * as os from "node:os"
 import * as path from "node:path"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
+
+import {
+	AdminUploadEnpCommissionCertificateFieldsSchema,
+	type AdminUploadEnpCommissionCertificateResult,
+} from "@repo/contracts"
 
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
@@ -375,6 +381,46 @@ export class FilesController {
 		return this.filesService.uploadEnpCommissionCertificate({
 			userId: q.userId,
 			file,
+		})
+	}
+
+	/**
+	 * Superadmin uploads a commission certificate for a lawyer or client user; it is approved at
+	 * once (T-007 scope addition). Multipart: `file` (required), `userId`, `replace` (`true` to
+	 * replace a pending or approved certificate), optional `expectedRevision`. A missing `replace`
+	 * or a stale revision is a `409` whose `error.details.code` says which.
+	 *
+	 * Operations Admin can't use it yet: that role arrives with T-008.
+	 */
+	@Post("admin/enp-commission-certificate-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("super_admin")
+	async adminUploadEnpCommissionCertificate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Body() body: Record<string, unknown>,
+		@Req() req: Request
+	): Promise<AdminUploadEnpCommissionCertificateResult> {
+		if (!file) {
+			throw new BadRequestException("Choose the certificate file to upload.")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const fields = AdminUploadEnpCommissionCertificateFieldsSchema.safeParse(body ?? {})
+		if (!fields.success) {
+			throw new BadRequestException(fields.error.issues[0]?.message ?? "Invalid upload")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.adminUploadEnpCommissionCertificateForUser({
+			actorUserId: q.userId,
+			file,
+			fields: fields.data,
 		})
 	}
 

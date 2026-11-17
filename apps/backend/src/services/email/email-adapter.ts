@@ -48,6 +48,7 @@ export type TransactionalEmailTemplate =
 	| "notario_billing_invoice_reminder"
 	| "monthly_notarial_book_submitted"
 	| "enp_commission_certificate_revoked"
+	| "enp_commission_certificate_uploaded_for_you"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -160,6 +161,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	notario_billing_invoice_reminder: "Reminder: unpaid Notario Billing invoice",
 	monthly_notarial_book_submitted: "Your monthly notarial book was submitted",
 	enp_commission_certificate_revoked: "Your ENP commission certificate approval was revoked",
+	enp_commission_certificate_uploaded_for_you:
+		"Your ENP commission certificate was uploaded and approved",
 }
 
 /**
