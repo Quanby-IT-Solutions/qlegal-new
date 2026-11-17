@@ -18,7 +18,11 @@ export function sanitizePostLoginRedirect(value: string | null | undefined): str
 	const trimmed = value.trim()
 	// Invitation tokens are opaque. Decoding the entire local URL would turn
 	// an escaped '+' into query-string whitespace when the URL is opened again.
-	if (/^\/appointments\/[^/?#]+\/(meeting|lobby)\?/.test(trimmed) && !/[\\\r\n\t]/.test(trimmed)) {
+	if (
+		(/^\/appointments\/[^/?#]+\/(meeting|lobby|qsign-sign)\?/.test(trimmed) ||
+			trimmed.startsWith("/quicksign?")) &&
+		!/[\\\r\n\t]/.test(trimmed)
+	) {
 		return trimmed
 	}
 	const candidates = [trimmed]

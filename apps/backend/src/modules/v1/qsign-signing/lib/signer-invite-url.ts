@@ -24,10 +24,21 @@ export function signerInviteUrl(args: {
 		return `${base}/appointments/${encodeURIComponent(args.appointmentId)}/qsign-sign?${params.toString()}`
 	}
 	params.set("projectId", args.quicksignProjectId)
-	return `${base}/quicksign?${params.toString()}`
+	// The protected QuickSign layout runs before its page, so preserve the invite through signup.
+	return `${base}/register?redirect=${encodeURIComponent(`/quicksign?${params.toString()}`)}`
 }
 
 /** A log-safe form of an invite link: the secret is replaced, the rest stays readable. */
 export function redactInviteUrl(url: string): string {
+	try {
+		const parsed = new URL(url)
+		const nested = parsed.searchParams.get("redirect")
+		if (nested?.startsWith("/")) {
+			parsed.searchParams.set("redirect", nested.replace(/([?&]inviteToken=)[^&]*/i, "$1REDACTED"))
+			return parsed.toString()
+		}
+	} catch {
+		/* Direct link redaction below also works for relative URLs. */
+	}
 	return url.replace(/([?&]inviteToken=)[^&]*/i, "$1REDACTED")
 }
