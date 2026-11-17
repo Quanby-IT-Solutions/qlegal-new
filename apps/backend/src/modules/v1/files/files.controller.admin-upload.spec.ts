@@ -77,7 +77,7 @@ describe("FilesController admin certificate upload (T-007)", () => {
 			expect(service.adminUploadEnpCommissionCertificateForUser).toHaveBeenCalledWith({
 				actorUserId: "sa_1",
 				file,
-				fields: { userId: "law_1", replace: false },
+				fields: { userId: "law_1", replace: false, clearRevocation: false },
 			})
 		})
 
@@ -89,7 +89,16 @@ describe("FilesController admin certificate upload (T-007)", () => {
 			)
 			expect(service.adminUploadEnpCommissionCertificateForUser).toHaveBeenCalledWith(
 				expect.objectContaining({
-					fields: { userId: "law_1", replace: true, expectedRevision: "4" },
+					fields: { userId: "law_1", replace: true, clearRevocation: false, expectedRevision: "4" },
+				})
+			)
+		})
+
+		it("passes the clearRevocation flag through", async () => {
+			await controller[METHOD]!(file, { userId: "law_1", clearRevocation: "true" }, req)
+			expect(service.adminUploadEnpCommissionCertificateForUser).toHaveBeenCalledWith(
+				expect.objectContaining({
+					fields: { userId: "law_1", replace: false, clearRevocation: true },
 				})
 			)
 		})

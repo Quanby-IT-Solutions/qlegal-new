@@ -131,7 +131,13 @@ export function useAdminUploadEnpCommissionCertificateMutation() {
 	return useMutation<
 		AdminUploadEnpCommissionCertificateResult,
 		AdminCertificateUploadError | Error,
-		{ userId: string; file: File; replace: boolean; expectedRevision?: string }
+		{
+			userId: string
+			file: File
+			replace: boolean
+			clearRevocation?: boolean
+			expectedRevision?: string
+		}
 	>({
 		mutationFn: input => adminUploadEnpCommissionCertificate(input),
 		retry: false,

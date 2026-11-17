@@ -623,14 +623,18 @@ export class FilesService {
 		file: Express.Multer.File
 		fields: AdminUploadEnpCommissionCertificateFields
 	}): Promise<AdminUploadEnpCommissionCertificateResult> {
-		const { userId, replace, expectedRevision } = args.fields
+		const { userId, replace, clearRevocation, expectedRevision } = args.fields
 		// Loaded on use: the admin lib builds table aliases at import time, which specs that mock
 		// the schema for the rest of this service can not provide.
 		const { approveCommissionCertificateUploadedForUser, loadAdminCertificateUploadTarget } =
 			await import("@/modules/v1/admin/lib/enp-commission-certificates")
 		const { deliverEnpCommissionAdminUploadNotice } =
 			await import("@/modules/v1/admin/lib/enp-commission-admin-upload-notice")
-		const target = await loadAdminCertificateUploadTarget(userId, { replace, expectedRevision })
+		const target = await loadAdminCertificateUploadTarget(userId, {
+			replace,
+			clearRevocation,
+			expectedRevision,
+		})
 
 		const { fileObjectId } = await this.uploadMultipart({
 			subOrgId: target.subOrgId,
@@ -645,6 +649,7 @@ export class FilesService {
 			actorUserId: args.actorUserId,
 			fileObjectId,
 			replace,
+			clearRevocation,
 			expectedRevision,
 			checkedRevision: target.revision,
 		})

@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
 	ADMIN_CERTIFICATE_UPLOAD_CHANGED,
 	ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
+	ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED,
 	commissionNotarizationGaps,
 	formatCannotNotarizeReason,
 	type AdminEnpCommissionCertificate,
@@ -41,7 +42,9 @@ function replaceableStatus(row: AdminEnpCommissionCertificate): "pending" | "app
 /**
  * Superadmin uploads a commission certificate for a user; it is approved at once (T-007 scope
  * addition). Only the file is required. A pending or approved certificate is only replaced after
- * the admin ticks the replace confirm, and the request then carries `replace`. `row` is the live
+ * the admin ticks the replace confirm, and the request then carries `replace`. While a revocation
+ * is active the admin ticks the revocation confirm instead (Ken), and the request carries
+ * `clearRevocation` (plus `replace` for a pending replacement). `row` is the live
  * row from the refetched list, so after a `409` the dialog shows the current state.
  */
 export function AdminUploadCertificateDialog({
@@ -58,6 +61,7 @@ export function AdminUploadCertificateDialog({
 	const hintId = React.useId()
 	const errorId = React.useId()
 	const replaceLabelId = React.useId()
+	const clearLabelId = React.useId()
 	const [file, setFile] = React.useState<File | null>(null)
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [serverError, setServerError] = React.useState<string | null>(null)
@@ -65,7 +69,9 @@ export function AdminUploadCertificateDialog({
 	const submitting = React.useRef(false)
 
 	const replaceStatus = replaceableStatus(row)
-	const needsConfirm = replaceStatus !== null
+	const revoked = row.revokedLineage
+	// One confirm per upload: a revoked lineage's confirm also covers its pending replacement.
+	const needsConfirm = revoked || replaceStatus !== null
 	const stillCantNotarize = formatCannotNotarizeReason(commissionNotarizationGaps(row))
 	const canSubmit = file !== null && !fileError && (!needsConfirm || confirmReplace)
 
@@ -85,7 +91,8 @@ export function AdminUploadCertificateDialog({
 			{
 				userId: row.userId,
 				file,
-				replace: needsConfirm && confirmReplace,
+				replace: replaceStatus !== null && confirmReplace,
+				clearRevocation: revoked && confirmReplace,
 				expectedRevision: row.revision,
 			},
 			{
@@ -93,6 +100,9 @@ export function AdminUploadCertificateDialog({
 				onError: error => {
 					if (error instanceof AdminCertificateUploadError) {
 						if (error.code === ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED) setConfirmReplace(false)
+						if (error.code === ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED) {
+							setConfirmReplace(false)
+						}
 						if (error.code === ADMIN_CERTIFICATE_UPLOAD_CHANGED) setConfirmReplace(false)
 					}
 					setServerError(error.message || "Couldn't upload the certificate. Try again.")
@@ -143,7 +153,35 @@ export function AdminUploadCertificateDialog({
 						) : null}
 					</div>
 
-					{replaceStatus ? (
+					{revoked ? (
+						<div
+							data-testid="admin-upload-revoked-confirm"
+							className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
+						>
+							<p className="flex items-center gap-2 font-medium text-amber-800 dark:text-amber-200">
+								<HugeiconsIcon icon={Alert02Icon} className="size-4 shrink-0" strokeWidth={1.8} />
+								Approve a new certificate for a revoked ENP?
+							</p>
+							<p className="text-muted-foreground mt-1">
+								{row.fullName}&apos;s certificate was revoked
+								{row.revokedAt ? ` ${formatManilaDateTimePht(row.revokedAt)}` : ""}.
+								{replaceStatus === "pending"
+									? ` Uploading also replaces the pending replacement${row.submittedAt ? `, submitted ${formatManilaDateTimePht(row.submittedAt)}` : ""}.`
+									: ""}{" "}
+								The new file is approved right away and the revocation is cleared, like a superadmin
+								re-approval. The revocation stays in history.
+							</p>
+							<label className="mt-2 flex items-center gap-2">
+								<Checkbox
+									checked={confirmReplace}
+									onCheckedChange={checked => setConfirmReplace(checked === true)}
+									disabled={upload.isPending}
+									aria-labelledby={clearLabelId}
+								/>
+								<span id={clearLabelId}>I understand this clears the revocation</span>
+							</label>
+						</div>
+					) : replaceStatus ? (
 						<div
 							data-testid="admin-upload-replace-confirm"
 							className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm"
@@ -171,13 +209,6 @@ export function AdminUploadCertificateDialog({
 						</div>
 					) : null}
 
-					{row.revokedLineage ? (
-						<p className="text-muted-foreground text-sm">
-							This ends the active revocation, like a superadmin re-approval. The revocation stays
-							in history.
-						</p>
-					) : null}
-
 					{stillCantNotarize ? (
 						<p data-testid="admin-upload-still-paused" className="text-sm">
 							They&apos;ll show as approved but notarization stays paused.{" "}
@@ -201,7 +232,7 @@ export function AdminUploadCertificateDialog({
 							<HugeiconsIcon icon={Upload04Icon} data-icon="inline-start" strokeWidth={1.8} />
 							{upload.isPending
 								? "Uploading…"
-								: replaceStatus
+								: replaceStatus && !revoked
 									? "Replace and approve"
 									: "Upload and approve"}
 						</Button>

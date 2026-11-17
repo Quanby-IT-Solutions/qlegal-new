@@ -11,6 +11,7 @@ import { alias } from "drizzle-orm/pg-core"
 import {
 	ADMIN_CERTIFICATE_UPLOAD_CHANGED,
 	ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
+	ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED,
 	type AdminEnpCommissionCertificate,
 	type AdminEnpCommissionCertificatesPage,
 	type AdminListEnpCommissionCertificatesInput,
@@ -404,18 +405,28 @@ export const ADMIN_UPLOAD_COPY = {
 	replaceRequired: (status: "pending" | "approved") =>
 		`This user already has ${status === "approved" ? "an approved" : "a pending"} certificate. Confirm you want to replace it.`,
 	changed: "This certificate changed since you opened it. Review the row again before uploading.",
+	revocationClearRequired:
+		"This user's certificate is revoked. Confirm you understand the upload clears the revocation.",
 } as const
 
-type UploadState = { status: EnpCommissionCertificateStatus; revision: number }
+type UploadState = {
+	status: EnpCommissionCertificateStatus
+	revision: number
+	/** Non-null while a revocation is active (revoked, or a pending/rejected replacement). */
+	revokedAt: Date | null
+}
+
+type UploadOptions = { replace: boolean; clearRevocation: boolean; expectedRevision?: string }
 
 /**
  * The replace and freshness rules for a superadmin upload on behalf. A pending or approved
- * certificate is only replaced when `replace` is set; `expectedRevision`, when sent, must still be
- * current. Both are `409`s with a machine-readable `code` the page reads.
+ * certificate is only replaced when `replace` is set; while a revocation is active the upload,
+ * which clears it, needs `clearRevocation` (Ken); `expectedRevision`, when sent, must still be
+ * current. All are `409`s with a machine-readable `code` the page reads.
  */
 export function assertAdminCertificateUploadAllowed(
 	current: UploadState,
-	options: { replace: boolean; expectedRevision?: string }
+	options: UploadOptions
 ): void {
 	if (
 		options.expectedRevision !== undefined &&
@@ -424,6 +435,14 @@ export function assertAdminCertificateUploadAllowed(
 		throw new ConflictException({
 			message: ADMIN_UPLOAD_COPY.changed,
 			code: ADMIN_CERTIFICATE_UPLOAD_CHANGED,
+			currentStatus: current.status,
+			currentRevision: String(current.revision),
+		})
+	}
+	if ((current.status === "revoked" || current.revokedAt !== null) && !options.clearRevocation) {
+		throw new ConflictException({
+			message: ADMIN_UPLOAD_COPY.revocationClearRequired,
+			code: ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED,
 			currentStatus: current.status,
 			currentRevision: String(current.revision),
 		})
@@ -445,7 +464,7 @@ export function assertAdminCertificateUploadAllowed(
  */
 export async function loadAdminCertificateUploadTarget(
 	userId: string,
-	options: { replace: boolean; expectedRevision?: string }
+	options: UploadOptions
 ): Promise<UploadState & { subOrgId: string }> {
 	const [row] = await db
 		.select({
@@ -454,6 +473,7 @@ export async function loadAdminCertificateUploadTarget(
 			subOrgId: enpProfiles.subOrgId,
 			status: enpProfiles.commissionCertificateStatus,
 			revision: enpProfiles.commissionCertificateRevision,
+			revokedAt: enpProfiles.commissionCertificateRevokedAt,
 		})
 		.from(users)
 		.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
@@ -464,7 +484,7 @@ export async function loadAdminCertificateUploadTarget(
 		throw new ForbiddenException(ADMIN_UPLOAD_COPY.staff)
 	}
 	if (!row.subOrgId || !row.status) throw new BadRequestException(ADMIN_UPLOAD_COPY.noProfile)
-	const state = { status: row.status, revision: row.revision ?? 0 }
+	const state = { status: row.status, revision: row.revision ?? 0, revokedAt: row.revokedAt }
 	assertAdminCertificateUploadAllowed(state, options)
 	return { ...state, subOrgId: row.subOrgId }
 }
@@ -491,6 +511,7 @@ export async function approveCommissionCertificateUploadedForUser(args: {
 	actorUserId: string
 	fileObjectId: string
 	replace: boolean
+	clearRevocation: boolean
 	expectedRevision?: string
 	/** The revision the upload was checked against before the file was stored. */
 	checkedRevision: number
@@ -512,6 +533,7 @@ export async function approveCommissionCertificateUploadedForUser(args: {
 		if (!current) throw new BadRequestException(ADMIN_UPLOAD_COPY.noProfile)
 		assertAdminCertificateUploadAllowed(current, {
 			replace: args.replace,
+			clearRevocation: args.clearRevocation,
 			expectedRevision: args.expectedRevision ?? String(args.checkedRevision),
 		})
 

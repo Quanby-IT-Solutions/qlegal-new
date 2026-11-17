@@ -79,7 +79,13 @@ describe("AdminUploadCertificateDialog (T-007 upload on behalf)", () => {
 		expect(submit).toBeEnabled()
 		fireEvent.click(submit)
 		expect(state.mutate).toHaveBeenCalledWith(
-			{ userId: "law_1", file: expect.any(File), replace: false, expectedRevision: "0" },
+			{
+				userId: "law_1",
+				file: expect.any(File),
+				replace: false,
+				clearRevocation: false,
+				expectedRevision: "0",
+			},
 			expect.any(Object)
 		)
 	})
@@ -148,14 +154,81 @@ describe("AdminUploadCertificateDialog (T-007 upload on behalf)", () => {
 		expect(screen.getByRole("button", { name: "Replace and approve" })).toBeDisabled()
 	})
 
-	it("notes that it ends an active revocation", () => {
-		renderDialog(row({ status: "revoked", revokedLineage: true }))
-		expect(
-			screen.getByText(
-				"This ends the active revocation, like a superadmin re-approval. The revocation stays in history."
-			)
-		).toBeInTheDocument()
+	it("asks to confirm clearing the revocation and sends clearRevocation (Ken)", () => {
+		renderDialog(
+			row({
+				status: "revoked",
+				revision: "7",
+				revokedAt: "2026-11-12T06:30:00.000Z",
+				revokedLineage: true,
+			})
+		)
+		expect(screen.getByText("Approve a new certificate for a revoked ENP?")).toBeInTheDocument()
+		expect(screen.getByTestId("admin-upload-revoked-confirm")).toHaveTextContent(
+			"Atty. Lito Reyes's certificate was revoked 12 Nov 2026, 2:30 PM (PHT). The new file is approved right away and the revocation is cleared, like a superadmin re-approval. The revocation stays in history."
+		)
 		expect(screen.queryByTestId("admin-upload-replace-confirm")).not.toBeInTheDocument()
+		choose(pdf())
+		const submit = screen.getByRole("button", { name: "Upload and approve" })
+		expect(submit).toBeDisabled()
+		fireEvent.click(
+			screen.getByRole("checkbox", { name: "I understand this clears the revocation" })
+		)
+		expect(submit).toBeEnabled()
+		fireEvent.click(submit)
+		expect(state.mutate).toHaveBeenCalledWith(
+			expect.objectContaining({ replace: false, clearRevocation: true, expectedRevision: "7" }),
+			expect.any(Object)
+		)
+	})
+
+	it("covers a pending replacement under a revocation with the one confirm", () => {
+		renderDialog(
+			row({
+				status: "pending",
+				revision: "8",
+				submittedAt: "2026-11-13T01:00:00.000Z",
+				revokedAt: "2026-11-12T06:30:00.000Z",
+				revokedLineage: true,
+			})
+		)
+		expect(screen.getByTestId("admin-upload-revoked-confirm")).toHaveTextContent(
+			"Uploading also replaces the pending replacement, submitted 13 Nov 2026, 9:00 AM (PHT)."
+		)
+		choose(pdf())
+		fireEvent.click(
+			screen.getByRole("checkbox", { name: "I understand this clears the revocation" })
+		)
+		fireEvent.click(screen.getByRole("button", { name: "Upload and approve" }))
+		expect(state.mutate).toHaveBeenCalledWith(
+			expect.objectContaining({ replace: true, clearRevocation: true }),
+			expect.any(Object)
+		)
+	})
+
+	it("asks for the revocation confirm again after its 409", () => {
+		renderDialog(row({ status: "revoked", revision: "7", revokedLineage: true }))
+		choose(pdf())
+		const confirm = () =>
+			screen.getByRole("checkbox", { name: "I understand this clears the revocation" })
+		fireEvent.click(confirm())
+		fireEvent.click(screen.getByRole("button", { name: "Upload and approve" }))
+		const options = state.mutate.mock.calls[0]![1] as MutateOptions
+		act(() => {
+			options.onError?.(
+				new AdminCertificateUploadError(
+					"This user's certificate is revoked. Confirm you understand the upload clears the revocation.",
+					409,
+					"commission_certificate_revocation_clear_required"
+				)
+			)
+			options.onSettled?.()
+		})
+		expect(screen.getByRole("alert")).toHaveTextContent(
+			"This user's certificate is revoked. Confirm you understand the upload clears the revocation."
+		)
+		expect(confirm()).not.toBeChecked()
+		expect(screen.getByRole("button", { name: "Upload and approve" })).toBeDisabled()
 	})
 
 	it("hands the result to the page on success", () => {

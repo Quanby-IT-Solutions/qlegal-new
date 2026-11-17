@@ -5,6 +5,7 @@ import {
 	formatCannotNotarizeReason,
 } from "./commission-notarization-gaps.js"
 import {
+	ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED,
 	AdminListEnpCommissionCertificatesInputSchema,
 	AdminUploadEnpCommissionCertificateFieldsSchema,
 } from "./enp-commission-certificates.schema.js"
@@ -82,7 +83,30 @@ describe("upload on behalf fields", () => {
 		expect(AdminUploadEnpCommissionCertificateFieldsSchema.parse({ userId: "u1" })).toEqual({
 			userId: "u1",
 			replace: false,
+			clearRevocation: false,
 		})
+	})
+
+	it("reads the multipart clearRevocation flag", () => {
+		expect(
+			AdminUploadEnpCommissionCertificateFieldsSchema.parse({
+				userId: "u1",
+				clearRevocation: "true",
+			}).clearRevocation
+		).toBe(true)
+		expect(
+			AdminUploadEnpCommissionCertificateFieldsSchema.parse({ userId: "u1", clearRevocation: false })
+				.clearRevocation
+		).toBe(false)
+		expect(
+			AdminUploadEnpCommissionCertificateFieldsSchema.safeParse({
+				userId: "u1",
+				clearRevocation: "yes",
+			}).success
+		).toBe(false)
+		expect(ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED).toBe(
+			"commission_certificate_revocation_clear_required"
+		)
 	})
 
 	it("reads the multipart replace flag", () => {

@@ -75,13 +75,16 @@ export class AdminCertificateUploadError extends Error {
 /**
  * Superadmin uploads a commission certificate for a user; the server approves it at once (T-007
  * scope addition). Same file checks as the user's own upload. `replace` must be set to replace a
- * pending or approved certificate; a `409` carries `commission_certificate_replace_required` or
- * `commission_certificate_changed` as its `code`.
+ * pending or approved certificate, and `clearRevocation` while a revocation is active; a `409`
+ * carries `commission_certificate_replace_required`,
+ * `commission_certificate_revocation_clear_required` or `commission_certificate_changed` as its
+ * `code`.
  */
 export async function adminUploadEnpCommissionCertificate(args: {
 	userId: string
 	file: File
 	replace: boolean
+	clearRevocation?: boolean
 	expectedRevision?: string
 }): Promise<AdminUploadEnpCommissionCertificateResult> {
 	const err = validateEnpCommissionCertificateFile(args.file)
@@ -91,6 +94,7 @@ export async function adminUploadEnpCommissionCertificate(args: {
 	form.append("file", args.file)
 	form.append("userId", args.userId)
 	form.append("replace", args.replace ? "true" : "false")
+	form.append("clearRevocation", args.clearRevocation ? "true" : "false")
 	if (args.expectedRevision) form.append("expectedRevision", args.expectedRevision)
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")

@@ -41,7 +41,12 @@ type FilesServiceLike = {
 	adminUploadEnpCommissionCertificateForUser: (args: {
 		actorUserId: string
 		file: Express.Multer.File
-		fields: { userId: string; replace: boolean; expectedRevision?: string }
+		fields: {
+			userId: string
+			replace: boolean
+			clearRevocation: boolean
+			expectedRevision?: string
+		}
 	}) => Promise<{ certificate: Record<string, unknown>; replaced: boolean }>
 	uploadEnpCommissionCertificate: (args: {
 		userId: string
@@ -208,11 +213,18 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 		return rows
 	}
 
-	const upload = (fields: { userId?: string; replace?: boolean; expectedRevision?: string } = {}) =>
+	const upload = (
+		fields: {
+			userId?: string
+			replace?: boolean
+			clearRevocation?: boolean
+			expectedRevision?: string
+		} = {}
+	) =>
 		files.adminUploadEnpCommissionCertificateForUser({
 			actorUserId: IDS.superAdmin,
 			file,
-			fields: { userId: IDS.lawyer, replace: false, ...fields },
+			fields: { userId: IDS.lawyer, replace: false, clearRevocation: false, ...fields },
 		})
 
 	it("approves on upload, with the reviewer, the audit row and one notice email", async () => {
@@ -340,14 +352,49 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 		expect(sentEmails).toHaveLength(0)
 	})
 
-	it("ends an active revocation, like a superadmin re-approval", async () => {
-		await resetLawyer("revoked", 7)
+	async function revokeLawyer(status: string, revision: number) {
+		await resetLawyer(status, revision)
 		await pg.query(
 			`update enp_profiles set commission_certificate_revoked_at=now(), commission_certificate_revoked_by_user_id=$2,
 				commission_certificate_revocation_reason='x' where user_id=$1`,
 			[IDS.lawyer, IDS.superAdmin]
 		)
-		await upload()
+	}
+
+	it.each([
+		["revoked", {}],
+		["pending", { replace: true }],
+		["rejected", {}],
+	] as const)(
+		"refuses to clear an active revocation (%s) without clearRevocation, before storing anything",
+		async (status, flags) => {
+			await revokeLawyer(status, 7)
+			await expect(upload(flags)).rejects.toMatchObject({
+				status: 409,
+				response: expect.objectContaining({
+					code: "commission_certificate_revocation_clear_required",
+					currentStatus: status,
+					currentRevision: "7",
+				}),
+			})
+			expect(uploadSpy).not.toHaveBeenCalled()
+			expect(await row()).toMatchObject({ status, revision: 7 })
+			expect((await row()).revoked_at).toBeInstanceOf(Date)
+			expect(await audits()).toHaveLength(0)
+			expect(sentEmails).toHaveLength(0)
+		}
+	)
+
+	it("clears a revocation whose replacement is pending when both flags are set", async () => {
+		await revokeLawyer("pending", 7)
+		const result = await upload({ replace: true, clearRevocation: true })
+		expect(result.replaced).toBe(true)
+		expect(await row()).toMatchObject({ status: "approved", revision: 8, revoked_at: null })
+	})
+
+	it("ends an active revocation, like a superadmin re-approval", async () => {
+		await revokeLawyer("revoked", 7)
+		await upload({ clearRevocation: true })
 		expect(await row()).toMatchObject({ status: "approved", revision: 8, revoked_at: null })
 		const [audit] = await audits()
 		expect(audit.payload).toMatchObject({ oldStatus: "revoked", revocationCleared: true })

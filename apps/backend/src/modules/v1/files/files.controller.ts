@@ -387,8 +387,9 @@ export class FilesController {
 	/**
 	 * Superadmin uploads a commission certificate for a lawyer or client user; it is approved at
 	 * once (T-007 scope addition). Multipart: `file` (required), `userId`, `replace` (`true` to
-	 * replace a pending or approved certificate), optional `expectedRevision`. A missing `replace`
-	 * or a stale revision is a `409` whose `error.details.code` says which.
+	 * replace a pending or approved certificate), `clearRevocation` (`true` to clear an active
+	 * revocation), optional `expectedRevision`. A missing `replace` or `clearRevocation`, or a stale
+	 * revision, is a `409` whose `error.details.code` says which.
 	 *
 	 * Operations Admin can't use it yet: that role arrives with T-008.
 	 */

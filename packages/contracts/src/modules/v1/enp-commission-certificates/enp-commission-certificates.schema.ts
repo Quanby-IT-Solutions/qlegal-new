@@ -119,11 +119,16 @@ export const AdminRevokeEnpCommissionCertificateConflictSchema = z.object({
 /**
  * Superadmin upload on behalf (T-007 scope addition): `POST /v1/files/admin/enp-commission-certificate-upload`,
  * multipart. Only the file is required; `replace` must be `true` when the user already has a
- * pending or approved certificate, and `expectedRevision`, when sent, must still be current.
+ * pending or approved certificate, `clearRevocation` must be `true` while a revocation is active
+ * (the upload clears it), and `expectedRevision`, when sent, must still be current.
  */
 export const AdminUploadEnpCommissionCertificateFieldsSchema = z.object({
 	userId: z.string().trim().min(1, "Choose the user to upload for."),
 	replace: z
+		.union([z.boolean(), z.enum(["true", "false"])])
+		.optional()
+		.transform(value => value === true || value === "true"),
+	clearRevocation: z
 		.union([z.boolean(), z.enum(["true", "false"])])
 		.optional()
 		.transform(value => value === true || value === "true"),
@@ -132,6 +137,9 @@ export const AdminUploadEnpCommissionCertificateFieldsSchema = z.object({
 
 /** Error `code` (in `error.details.code`) when a pending or approved certificate needs `replace`. */
 export const ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED = "commission_certificate_replace_required"
+/** Error `code` when the target's certificate is revoked and the upload lacks `clearRevocation`. */
+export const ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED =
+	"commission_certificate_revocation_clear_required"
 /** Error `code` when the certificate changed after the admin opened it. */
 export const ADMIN_CERTIFICATE_UPLOAD_CHANGED = "commission_certificate_changed"
 
