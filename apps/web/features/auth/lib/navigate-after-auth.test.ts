@@ -135,4 +135,22 @@ describe("navigateAfterAuth", () => {
 
 		expect(router.replace).toHaveBeenCalledWith("/dashboard")
 	})
+
+	it("sends the Operations Admin to the QChat inbox after login, not /dashboard (T-008)", async () => {
+		mocks.authProfileMe.mockResolvedValue({ role: "maxwell" })
+		const router = makeRouter()
+
+		await navigateAfterAuth(router, null)
+
+		expect(router.replace).toHaveBeenCalledWith("/admin/messages")
+	})
+
+	it("still sends a super admin to the admin home", async () => {
+		mocks.authProfileMe.mockResolvedValue({ role: "super_admin" })
+		const router = makeRouter()
+
+		await navigateAfterAuth(router, null)
+
+		expect(router.replace).toHaveBeenCalledWith("/admin")
+	})
 })

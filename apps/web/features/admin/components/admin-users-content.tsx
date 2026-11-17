@@ -15,13 +15,15 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient, type UseMutationResult } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	AccountTier,
-	AdminGrantQreditsToEnpInput,
-	AdminListUsersInput,
-	AdminUser,
-	AdminUserRole,
-	AdminUserSummary,
+import {
+	roleLabel,
+	type AccountTier,
+	type AdminGrantQreditsToEnpInput,
+	type AdminListUsersInput,
+	type AdminRoleOption,
+	type AdminUser,
+	type AdminUserRole,
+	type AdminUserSummary,
 } from "@repo/contracts"
 
 import {
@@ -90,6 +92,8 @@ import {
 	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
+import { AdminUserRoleCell } from "@/features/admin/components/admin-user-role-cell"
+import { AdminUserRoleChangeDialog } from "@/features/admin/components/admin-user-role-change-dialog"
 import { adminCertificateViewHref } from "@/features/admin/lib/admin-certificate-view-url"
 import {
 	downloadAdminUsersCsv,
@@ -113,18 +117,20 @@ const SC_COMMISSION_STATUS_OPTIONS = [
 
 type ScCommissionStatusOption = (typeof SC_COMMISSION_STATUS_OPTIONS)[number]
 
-const ROLE_LABELS: Record<AdminUserRole, string> = {
-	admin: "Admin",
-	super_admin: "Super Admin",
-	enp: "ENP",
-	lawyer: "Lawyer",
-	client: "Client",
-	sub_org_admin: "Sub-org admin",
-	secretary: "Secretary",
-	warehouse: "Warehouse",
-	accounting: "Accounting",
-	sales: "Sales",
-}
+/** Filter order; labels come from the shared role-label map (T-008 §3.1, AC-21). */
+const ROLE_FILTER_ORDER: readonly AdminUserRole[] = [
+	"super_admin",
+	"maxwell",
+	"admin",
+	"sub_org_admin",
+	"enp",
+	"lawyer",
+	"client",
+	"secretary",
+	"warehouse",
+	"accounting",
+	"sales",
+]
 
 function hasBuiltInComplianceAccess(role: AdminUserRole): boolean {
 	return role === "admin" || role === "super_admin"
@@ -165,10 +171,10 @@ function roleFilterLabelWithCount(
 	role: AdminUserRole,
 	summary: Pick<AdminUserSummary, "enps" | "lawyers" | "clients">
 ): string {
-	if (role === "enp") return `${ROLE_LABELS[role]} (${summary.enps})`
-	if (role === "lawyer") return `${ROLE_LABELS[role]} (${summary.lawyers ?? 0})`
-	if (role === "client") return `${ROLE_LABELS[role]} (${summary.clients})`
-	return ROLE_LABELS[role]
+	if (role === "enp") return `${roleLabel(role)} (${summary.enps})`
+	if (role === "lawyer") return `${roleLabel(role)} (${summary.lawyers ?? 0})`
+	if (role === "client") return `${roleLabel(role)} (${summary.clients})`
+	return roleLabel(role)
 }
 
 function canManagePlatformAccess(user: AdminUser): boolean {
@@ -222,6 +228,10 @@ export function AdminUsersContent() {
 	const complianceAccess = useSetComplianceAccessMutation()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
 	const userEmailMfa = useSetUserEmailMfaMutation()
+	const [roleChange, setRoleChange] = React.useState<{
+		user: AdminUser
+		option: AdminRoleOption
+	} | null>(null)
 
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState("")
@@ -482,7 +492,7 @@ export function AdminUsersContent() {
 							}}
 						>
 							<AdminUsersFilterSelectItem value="all">All Roles</AdminUsersFilterSelectItem>
-							{(Object.keys(ROLE_LABELS) as AdminUserRole[]).map(role => (
+							{ROLE_FILTER_ORDER.map(role => (
 								<AdminUsersFilterSelectItem key={role} value={role}>
 									{roleFilterLabelWithCount(role, kpis)}
 								</AdminUsersFilterSelectItem>
@@ -679,9 +689,11 @@ export function AdminUsersContent() {
 												</div>
 											</TableCell>
 											<TableCell>
-												<Badge variant="secondary" className="font-normal">
-													{ROLE_LABELS[user.role]}
-												</Badge>
+												<AdminUserRoleCell
+													user={user}
+													viewerIsSuperAdmin={isSuperAdmin}
+													onPick={option => setRoleChange({ user, option })}
+												/>
 											</TableCell>
 											<TableCell>
 												{user.subOrgName ? (
@@ -825,6 +837,11 @@ export function AdminUsersContent() {
 					)}
 				</CardContent>
 			</Card>
+			<AdminUserRoleChangeDialog
+				user={roleChange?.user ?? null}
+				option={roleChange?.option ?? null}
+				onClose={() => setRoleChange(null)}
+			/>
 		</div>
 	)
 }

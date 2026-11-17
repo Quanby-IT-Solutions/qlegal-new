@@ -31,8 +31,15 @@ import { loadDmAudiences } from "../messages/lib/dm-pair-projection"
 import { projectDmUserId } from "../messages/lib/staff-projection"
 import { EnpPresenceService } from "./enp-presence.service"
 import { EventsWsMetricsService } from "./events-ws.metrics"
-import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
+import {
+	customerDmRoom,
+	dmAudienceRoom,
+	sessionRoom,
+	staffDmRoom,
+	userRoom,
+} from "./events-ws.rooms"
 import { EventsService } from "./events.service"
+import { loadDmSocketAccess, verifyDmMembership } from "./lib/dm-membership"
 import { ENP_PRESENCE_KEEPALIVE_MS } from "./lib/enp-presence"
 
 const joinRoomSchema = z.object({
@@ -358,15 +365,18 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
 		}
-		const allowed = await verifyDmMembership(userId, parsed.data.conversationId)
-		if (!allowed) {
+		const access = await loadDmSocketAccess(userId, parsed.data.conversationId)
+		if (!access.allowed) {
 			client.emit("ws:error", {
 				code: "dm_forbidden",
 				message: "You are not allowed to join this DM room",
 			})
 			return
 		}
-		await client.join(dmRoom(parsed.data.conversationId))
+		// T-008 review M2: one audience room per socket, from the DB role at join time.
+		await client.leave(staffDmRoom(parsed.data.conversationId))
+		await client.leave(customerDmRoom(parsed.data.conversationId))
+		await client.join(dmAudienceRoom(parsed.data.conversationId, access.viewerIsStaff))
 		client.emit("ws:joined", { kind: "dm", conversationId: parsed.data.conversationId })
 	}
 
@@ -376,7 +386,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		if (!parsed.success) {
 			return
 		}
-		await client.leave(dmRoom(parsed.data.conversationId))
+		await client.leave(staffDmRoom(parsed.data.conversationId))
+		await client.leave(customerDmRoom(parsed.data.conversationId))
 	}
 
 	@SubscribeMessage("dm:typing")
@@ -408,14 +419,21 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		// T-009 Fix A: each participant gets their own copy; a client sees the team id, not
 		// which staff member is typing.
 		const [conv] = await db
-			.select({ lowUserId: dmConversations.lowUserId, highUserId: dmConversations.highUserId })
+			.select({
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+				kind: dmConversations.kind,
+				customerUserId: dmConversations.customerUserId,
+			})
 			.from(dmConversations)
 			.where(eq(dmConversations.id, parsed.data.conversationId))
 			.limit(1)
 		if (!conv) return
-		for (const audience of await loadDmAudiences(conv)) {
-			this.eventsService.emitToDmExcept(
+		// T-008 §6.2: the typist may be team staff outside the pair; alias them for the customer.
+		for (const audience of await loadDmAudiences(conv, [userId])) {
+			this.eventsService.emitToDmAudience(
 				parsed.data.conversationId,
+				audience.projection.viewerIsStaff,
 				audience.otherUserId,
 				"dm:typing",
 				{
@@ -561,14 +579,4 @@ async function verifySessionRoomMembership(userId: string, roomId: string): Prom
 		.limit(1)
 
 	return !!hearingParticipant
-}
-
-async function verifyDmMembership(userId: string, conversationId: string): Promise<boolean> {
-	const [row] = await db
-		.select({ low: dmConversations.lowUserId, high: dmConversations.highUserId })
-		.from(dmConversations)
-		.where(eq(dmConversations.id, conversationId))
-		.limit(1)
-	if (!row) return false
-	return row.low === userId || row.high === userId
 }

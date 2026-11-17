@@ -5,6 +5,7 @@ import {
 	Injectable,
 	Logger,
 	NotFoundException,
+	Optional,
 } from "@nestjs/common"
 import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
@@ -30,7 +31,11 @@ import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	labelForCancelReasonCode,
+	can,
+	resolveAccountRole,
 	resolveCancelReasonCodeFromStored,
+	roleLabel,
+	type AccountRole,
 	type AccountTier,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
@@ -154,6 +159,7 @@ import {
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import { EventsService } from "@/modules/v1/events/events.service"
 import {
 	generateIntegrationApiKeyPlaintext,
 	generatePartnerWebhookSecret,
@@ -201,6 +207,7 @@ import {
 	rejectLawyerVerification,
 } from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
+import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
@@ -300,18 +307,13 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
 }
 
 /** T-009 Fix B: platform roles only a super admin may grant or remove. */
-const PRIVILEGED_PLATFORM_ROLES: ReadonlySet<string> = new Set(["admin", "super_admin"])
-/** Platform roles the Users & Roles screen can assign; others need a super admin to change. */
-const ASSIGNABLE_PLATFORM_ROLES: ReadonlySet<string> = new Set([
-	"none",
-	"admin",
-	"super_admin",
-	"sub_org_admin",
-])
+type PlatformRoleValue = (typeof users.$inferSelect)["platformRole"]
 export const ROLE_CHANGE_FORBIDDEN_MESSAGE = "You don't have permission to make this role change."
 export const ROLE_CHANGE_CONFLICT_MESSAGE =
 	"This user's role changed since you opened it. Refresh and try again."
 export const LAST_SUPER_ADMIN_MESSAGE = "There must be at least one Super Admin."
+export const SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE =
+	"Sub-org Admin needs a firm this user manages. Create or assign the firm first."
 /** T-009 H1: platform roles the sub-org create flow may turn into `sub_org_admin`. */
 const SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE =
 	"A user with this email already exists. Choose a unique work email for the sub-org admin."
@@ -335,7 +337,8 @@ export class AdminService {
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly doconchainInvites: DoconchainInviteService,
 		private readonly authProfile: AuthProfileService,
-		private readonly appointments: AppointmentsService
+		private readonly appointments: AppointmentsService,
+		@Optional() private readonly events?: EventsService
 	) {}
 
 	private async insertAudit(
@@ -1181,28 +1184,45 @@ export class AdminService {
 			| "none"
 			| "admin"
 			| "super_admin"
+			| "maxwell"
 			| "sub_org_admin"
 			| "secretary"
 			| "warehouse"
 			| "accounting"
 			| "sales",
 		enp:
-			| Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt">
+			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined,
-		hasClient: boolean
+		_hasClient: boolean
 	): AdminUserRole {
 		if (platformRole === "super_admin") return "super_admin"
+		if (platformRole === "maxwell") return "maxwell"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (platformRole === "secretary") return "secretary"
 		if (platformRole === "warehouse") return "warehouse"
 		if (platformRole === "accounting") return "accounting"
 		if (platformRole === "sales") return "sales"
-		if (enp?.commissionCertificateStatus === "approved") return "enp"
-		if (enp?.courseCompletedAt) return "lawyer"
-		if (hasClient) return "client"
-		return "client"
+		// T-008 §3.7: the non-staff label is the shared predicate (ENP = approved certificate).
+		return this.accountRoleOf(enp)
+	}
+
+	/** T-008 §3.7: the user's normal (non-staff) role, e.g. what "Remove staff role" saves. */
+	private accountRoleOf(
+		enp:
+			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
+			| null
+			| undefined
+	): AccountRole {
+		return resolveAccountRole({
+			hasEnpProfile: Boolean(enp),
+			commissionCertificateStatus: enp?.commissionCertificateStatus ?? null,
+			courseCompletedAt: enp?.courseCompletedAt ?? null,
+			lawyerVerificationStatus: enp?.lawyerVerificationStatus ?? null,
+		})
 	}
 
 	async getDashboardStats(ctx?: QlegalSessionContext | null) {
@@ -1545,8 +1565,27 @@ export class AdminService {
 			.limit(limit)
 			.offset(offset)
 
+		// `roleEdit` is per viewer; without one (internal callers) the rows carry no edit state.
+		const ownedFirms = ctx?.userId
+			? await this.ownedFirmNames(rows.map(row => row.user.id))
+			: new Map<string, string>()
 		return {
-			items: rows.map(row => this.toAdminUser(row)),
+			items: rows.map(row => {
+				const dto = this.toAdminUser(row)
+				if (!ctx?.userId) return dto
+				return {
+					...dto,
+					roleEdit: computeRoleEdit({
+						viewerId: ctx.userId,
+						viewerPlatformRole: ctx.role as PlatformRoleValue,
+						targetId: row.user.id,
+						targetPlatformRole: row.user.platformRole ?? "none",
+						targetAppRole: dto.role,
+						targetAccountRole: dto.accountRole ?? this.accountRoleOf(row.enp),
+						targetSubOrgName: ownedFirms.get(row.user.id) ?? null,
+					}),
+				}
+			}),
 			total: Number(countRow?.n ?? 0),
 			page,
 			limit,
@@ -1622,6 +1661,8 @@ export class AdminService {
 			name: u.name,
 			phone,
 			role,
+			roleLabel: roleLabel(role),
+			accountRole: this.accountRoleOf(enp),
 			complianceAuditAccess: u.complianceAuditAccess ?? false,
 			emailMfaEnabled: u.emailMfaEnabled,
 			kycBypass: u.kycBypass,
@@ -1917,9 +1958,38 @@ export class AdminService {
 		})
 	}
 
+	/** Oldest owned firm per user, for the Users & Roles `roleEdit` column. */
+	private async ownedFirmNames(userIds: string[]): Promise<Map<string, string>> {
+		const out = new Map<string, string>()
+		if (userIds.length === 0) return out
+		const rows = await db
+			.select({ ownerId: subOrgs.ownerId, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(inArray(subOrgs.ownerId, userIds), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.createdAt)
+		for (const row of rows) {
+			if (row.ownerId && !out.has(row.ownerId)) out.set(row.ownerId, row.name)
+		}
+		return out
+	}
+
+	/** The firm a user owns (Sub-org Admin needs one; plan §9 conflict b). */
+	private async ownedFirmName(
+		userId: string,
+		executor: Pick<typeof db, "select"> = db
+	): Promise<string | null> {
+		const [row] = await executor
+			.select({ name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.createdAt)
+			.limit(1)
+		return row?.name ?? null
+	}
+
 	async updateUserRole(
 		userId: string,
-		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
+		role: "enp" | "client" | "admin" | "super_admin" | "maxwell" | "sub_org_admin",
 		actorUserId: string,
 		expectedCurrentRole: AdminUserRole
 	) {
@@ -1928,10 +1998,16 @@ export class AdminService {
 			throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
 		}
 
-		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" = "none"
-		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
+		let platform: "none" | "admin" | "super_admin" | "maxwell" | "sub_org_admin" = "none"
+		if (
+			role === "admin" ||
+			role === "super_admin" ||
+			role === "maxwell" ||
+			role === "sub_org_admin"
+		) {
 			platform = role
 		}
+		let actorPlatformRole: PlatformRoleValue = "none"
 
 		await db.transaction(async tx => {
 			// Lock every super admin row first, in id order, so concurrent role changes serialize
@@ -1948,21 +2024,19 @@ export class AdminService {
 				.from(users)
 				.where(eq(users.id, actorUserId))
 				.limit(1)
-			// T-009 (QA FAIL 4): defense in depth. Only an active admin or super admin may change
-			// roles, whatever the route guard let through.
-			if (
-				!actor ||
-				actor.deletedAt !== null ||
-				(actor.platformRole !== "admin" && actor.platformRole !== "super_admin")
-			) {
+			// T-009 (QA FAIL 4): defense in depth. Only an active account with `users.changeRole`
+			// (super admin, Operations Admin, admin) may change roles, whatever the route let through.
+			if (!actor || actor.deletedAt !== null || !can(actor.platformRole, "users.changeRole")) {
 				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
 			}
+			actorPlatformRole = actor.platformRole ?? "none"
 			const [u] = await tx.select().from(users).where(eq(users.id, userId)).for("update").limit(1)
 			if (!u) throw new NotFoundException(`User ${userId} not found`)
 			const [enpBefore] = await tx
 				.select({
 					commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 					courseCompletedAt: enpProfiles.courseCompletedAt,
+					lawyerVerificationStatus: enpProfiles.lawyerVerificationStatus,
 				})
 				.from(enpProfiles)
 				.where(eq(enpProfiles.userId, userId))
@@ -1983,14 +2057,26 @@ export class AdminService {
 				})
 			}
 
-			const actorIsSuperAdmin = supers.some(row => row.id === actorUserId && row.deletedAt === null)
-			// Only a super admin grants or removes admin/super_admin, or edits a role this screen
-			// can't assign (secretary, warehouse, accounting, sales) so it isn't silently erased.
-			const needsSuperAdmin =
-				PRIVILEGED_PLATFORM_ROLES.has(beforePlatform) ||
-				PRIVILEGED_PLATFORM_ROLES.has(platform) ||
-				!ASSIGNABLE_PLATFORM_ROLES.has(beforePlatform)
-			if (needsSuperAdmin && !actorIsSuperAdmin) {
+			// T-008 §3.3 / plan §9: the same rules that build the role cell's options. Only a super
+			// admin grants, removes or edits super_admin / Operations Admin / admin and the legacy
+			// staff roles; Operations Admin and admin may set Sub-org Admin (firm owners only) or
+			// remove a sub-org admin role.
+			const decision = decideRoleChange(
+				{
+					viewerId: actorUserId,
+					viewerPlatformRole: actorPlatformRole,
+					targetId: userId,
+					targetPlatformRole: beforePlatform,
+					targetAppRole: beforeAppRole,
+					targetAccountRole: this.accountRoleOf(enpBefore),
+					targetSubOrgName: await this.ownedFirmName(userId, tx),
+				},
+				role
+			)
+			if (!decision.ok) {
+				if (decision.error === "NEEDS_SUB_ORG") {
+					throw new ORPCError("BAD_REQUEST", { message: SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE })
+				}
 				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
 			}
 
@@ -2043,6 +2129,23 @@ export class AdminService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
+		// T-008 §4: refetch bootstrap in the user's tabs and drop them from staff-only rooms.
+		// The role is DB-read per request, so the next request already sees the new role.
+		try {
+			await this.events?.onUserRoleChanged(userId, { roleLabel: roleLabel(r) })
+		} catch (e) {
+			this.log.warn(`role:changed notify failed user=${userId}: ${String(e)}`)
+		}
+		const accountRole = this.accountRoleOf(enp)
+		const roleEdit = computeRoleEdit({
+			viewerId: actorUserId,
+			viewerPlatformRole: actorPlatformRole,
+			targetId: userId,
+			targetPlatformRole: after!.platformRole ?? "none",
+			targetAppRole: r,
+			targetAccountRole: accountRole,
+			targetSubOrgName: await this.ownedFirmName(userId),
+		})
 
 		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
 			"unverified"
@@ -2070,6 +2173,9 @@ export class AdminService {
 			name: after!.name,
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
+			roleLabel: roleLabel(r),
+			roleEdit,
+			accountRole,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			accountTier:
 				after!.accountTier === "enterprise" ? ("enterprise" as const) : ("normal" as const),
@@ -2454,6 +2560,7 @@ export class AdminService {
 			name: after!.name,
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
+			roleLabel: roleLabel(r),
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			accountTier:
 				after!.accountTier === "enterprise" ? ("enterprise" as const) : ("normal" as const),
@@ -2564,7 +2671,11 @@ export class AdminService {
 	async softDeleteUser(targetUserId: string, actorUserId: string) {
 		const [u] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${targetUserId} not found`)
-		if (u.platformRole === "admin" || u.platformRole === "super_admin") {
+		if (
+			u.platformRole === "admin" ||
+			u.platformRole === "super_admin" ||
+			u.platformRole === "maxwell"
+		) {
 			throw new BadRequestException("Cannot deactivate platform operator accounts")
 		}
 		if (u.deletedAt) return { ok: true as const }

@@ -14,6 +14,7 @@ import {
 	AdminListPostpaidStatementsResultSchema,
 	AdminListPostpaidWaiveRequestsInputSchema,
 	AdminListPostpaidWaiveRequestsResultSchema,
+	AdminMarkPostpaidStatementPaidInputSchema,
 	AdminPostpaidStatementActionInputSchema,
 	AdminPostpaidWaiveRequestDetailSchema,
 	AdminRejectPostpaidReloadRequestInputSchema,
@@ -347,10 +348,10 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/admin/postpaid/statements/{statementId}/mark-paid",
-			summary: "Settle a postpaid statement paid offline (super_admin, accounting)",
+			summary: "Settle a postpaid statement paid offline (staff with post-paid settle access)",
 			tags: ["Tokens", "Admin"],
 		})
-		.input(AdminPostpaidStatementActionInputSchema)
+		.input(AdminMarkPostpaidStatementPaidInputSchema)
 		.output(PostpaidStatementSchema),
 
 	adminLiftPostpaidSuspension: oc

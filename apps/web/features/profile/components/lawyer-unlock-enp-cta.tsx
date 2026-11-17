@@ -14,7 +14,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
-import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
+import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 import { missingNotarialCredentialFields } from "@/features/profile/lib/notarial-credentials-complete"
 
 /** Soft path from Lawyer → full ENP once Roll / NPN / commission are in place. */
@@ -27,7 +27,7 @@ export function LawyerUnlockEnpCta({
 	onStartEditing: () => void
 	className?: string
 }) {
-	if (!isLawyerAccount(profile)) return null
+	if (!isConsultationOnlyAccount(profile)) return null
 
 	const missing = missingNotarialCredentialFields(profile)
 	const blocked = Boolean(profile.commissionValidation?.blocked)

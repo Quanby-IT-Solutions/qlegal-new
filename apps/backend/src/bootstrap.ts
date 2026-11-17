@@ -7,11 +7,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { setAuthLifecycleHandlers } from "@repo/auth"
+import { auditEvents } from "@repo/db/schema"
 
 import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { AppModule } from "@/app.module"
 import { brandForUser } from "@/common/brand/brand-account"
 import { createBrandContextMiddleware } from "@/common/brand/brand.middleware"
+import { db } from "@/common/database/database.client"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
@@ -52,6 +54,25 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 		}
 	}
 	setAuthLifecycleHandlers({
+		onPasswordChanged: async ({ userId, revokedOtherSessions }) => {
+			try {
+				await db.insert(auditEvents).values({
+					actorUserId: userId,
+					subOrgId: null,
+					eventType: "account_password_changed",
+					targetTable: "users",
+					targetId: userId,
+					payload: { revokedOtherSessions },
+				})
+			} catch (error) {
+				// T-008 review: logged, never rethrown (the password already changed). Only the error
+				// class and SQL state are logged, not the message, which can echo query parameters.
+				const code = (error as { code?: unknown } | null)?.code
+				logger.error(
+					`Password-change audit failed for user ${userId} (${error instanceof Error ? error.name : "unknown"}${typeof code === "string" ? ` ${code}` : ""})`
+				)
+			}
+		},
 		onUserCreated: async user => {
 			await flushPendingGuestInviteQchat(user.id, user.email)
 		},

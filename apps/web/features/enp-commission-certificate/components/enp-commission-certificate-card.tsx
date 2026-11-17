@@ -7,6 +7,7 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -66,9 +67,9 @@ export function EnpCommissionCertificateCard({
 	const revocation = certificate?.revocation ?? null
 	const revokedDescription =
 		status === "revoked"
-			? `Your platform approval was revoked on ${formatManilaDay(revocation?.revokedAt ?? null)}. Upload a replacement certificate for superadmin review.`
+			? `Your platform approval was revoked on ${formatManilaDay(revocation?.revokedAt ?? null)}. Upload a replacement certificate for review by the ${brand.shortName} team.`
 			: status === "pending" && revocation
-				? "Your earlier approval was revoked. Your replacement is waiting for superadmin review."
+				? `Your earlier approval was revoked. Your replacement is waiting for review by the ${brand.shortName} team.`
 				: null
 
 	const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -119,12 +120,12 @@ export function EnpCommissionCertificateCard({
 					{revokedDescription
 						? revokedDescription
 						: description && !isEnp
-						? description
-						: status === "approved"
-							? "Your Supreme Court ENP Commission Certificate is on file. View or download it below, or upload a replacement if the file needs to be refreshed."
-							: isEnp
-								? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
-								: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
+							? description
+							: status === "approved"
+								? "Your Supreme Court ENP Commission Certificate is on file. View or download it below, or upload a replacement if the file needs to be refreshed."
+								: isEnp
+									? "Your Supreme Court ENP Commission Certificate is on file. View or download it below."
+									: "Keep your current Supreme Court ENP Commission Certificate on file. You can view or download the certificate below, or upload a replacement when needed."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="grid gap-4">
@@ -134,12 +135,12 @@ export function EnpCommissionCertificateCard({
 						{certificate?.submittedAt
 							? ` on ${formatManilaDateTimePht(certificate.submittedAt)}`
 							: ""}
-						. It is pending superadmin review.
+						. It is pending review by the {brand.shortName} team.
 					</p>
 				) : null}
 				{status === "approved" && certificate?.uploadedForYouAt ? (
 					<p data-testid="certificate-uploaded-for-you" className="text-muted-foreground text-sm">
-						A superadmin uploaded and approved this certificate for you on{" "}
+						The {brand.shortName} team uploaded and approved this certificate for you on{" "}
 						{formatManilaDateTimePht(certificate.uploadedForYouAt)}.
 					</p>
 				) : null}
@@ -168,7 +169,7 @@ export function EnpCommissionCertificateCard({
 						<p className="text-muted-foreground text-xs">PDF, PNG, JPG, or WEBP up to 10MB.</p>
 					</div>
 				) : null}
-				{error ? <p className="text-red-700 dark:text-red-300 text-sm">{error}</p> : null}
+				{error ? <p className="text-sm text-red-700 dark:text-red-300">{error}</p> : null}
 				<div className="flex flex-wrap items-center justify-end gap-3">
 					{certificate?.fileObjectId ? (
 						<EnpCommissionCertificateFileActions fileObjectId={certificate.fileObjectId} />

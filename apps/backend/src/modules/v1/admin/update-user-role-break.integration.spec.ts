@@ -232,9 +232,10 @@ suite("T-009 updateUserRole break probes (local test database)", () => {
 	})
 
 	it("does not let case variants escalate, and a stale token conflicts", async () => {
+		// T-008: an unknown value is not one of the offered options, so it is refused outright.
 		await expect(
 			service.updateUserRole(IDS.target, "SUPER_ADMIN" as Role, IDS.superA, "client")
-		).resolves.toMatchObject({ role: "client" })
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
 		expect((await roleOf(IDS.target)).platform_role).toBe("none")
 		await expect(
 			service.updateUserRole(IDS.target, "admin", IDS.superA, "CLIENT" as "client")

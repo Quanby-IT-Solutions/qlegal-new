@@ -49,8 +49,8 @@ import {
 	transactionDayKey,
 } from "@/features/notary-directory/lib/transaction-calendar"
 import {
+	isConsultationOnlyAccount,
 	isConsultationOnlyPurpose,
-	isLawyerAccount,
 } from "@/features/profile/lib/account-role-badge"
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -107,7 +107,7 @@ export function EnpSharedCalendar({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const viewerId = profile?.id
-	const consultationsOnly = isLawyerAccount(profile)
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 
 	const scheduledQ = useAppointmentsQuery({ page: 1, limit: 100, excludeInPersonQuicksign: true })
