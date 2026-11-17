@@ -77,7 +77,7 @@ describe("sanitizePdfForSigning (QUA-629)", () => {
 				location: "",
 				signatureLength: 64,
 			})
-		).toThrow(/Failed to locate object/)
+		).toThrow(/Expected xref at \d+ but found other content/)
 	})
 
 	for (const name of WORKABLE) {
