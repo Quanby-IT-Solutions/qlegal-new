@@ -1773,8 +1773,9 @@ describe("QuicksignService resolveSubOrgIds source contract", () => {
 		)
 		expect(method).toMatch(/documentPassword\?\.trim\(\)/)
 		expect(method).toMatch(/Document open-password is missing/)
-		expect(method.indexOf("documentPassword?.trim()")).toBeLessThan(
-			method.indexOf("plotCompletedAt")
+		const doconchainBranch = method.slice(method.indexOf('if (row.appointmentId'))
+		expect(doconchainBranch.indexOf("documentPassword?.trim()")).toBeLessThan(
+			doconchainBranch.indexOf("plotCompletedAt")
 		)
 	})
 })

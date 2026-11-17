@@ -363,18 +363,9 @@ export class QsignSigningService {
 			if (audits.length > 0) {
 				await tx.insert(signingAuditEvents).values(audits)
 			}
-			// Meeting autosaves remain drafts until Complete plotting validates and sends.
-			// Preserve the standalone QuickSign save behavior.
-			if (projectId && scope.kind === "quicksign") {
-				await tx
-					.update(quicksignProjects)
-					.set({ plotCompletedAt: placedAt, updatedAt: placedAt })
-					.where(eq(quicksignProjects.id, projectId))
-				plotCompletedAt = placedAt.toISOString()
-			}
-			// A meeting with no linked quicksign project leaves plotCompletedAt null.
-			// The meeting screen reads that column on the project row, so there is
-			// nothing else to stamp and Sign Document stays gated.
+			// Saving/autosaving fields never completes a plot. The ENP can close the
+			// editor with X and continue later; only explicit Complete plotting may
+			// advance the project to the signing-session step.
 
 			// A secretary edit (re)opens the ENP review: signing stays closed until
 			// the ENP confirms. An ENP edit leaves the review state as it is.
@@ -1382,17 +1373,23 @@ export class QsignSigningService {
 				})
 				.from(quicksignSigners)
 				.where(eq(quicksignSigners.projectId, project.id))
+			const hasNotary = signers.some(signer => signer.role === "notary")
 			return {
 				scope,
 				fileObjectId: project.documentFileObjectId,
 				enpUserId: project.enpUserId,
 				signingProvider: project.signingProvider,
-				signers: signers.map(signer => ({
+				signers: [
+					...signers.map(signer => ({
 					id: signer.id,
 					role: signer.role,
 					email: signer.email,
 					userId: null,
-				})),
+					})),
+					...(hasNotary
+						? []
+						: [{ id: project.enpUserId, role: "notary" as const, email: null, userId: project.enpUserId }]),
+				],
 			}
 		}
 
@@ -2479,7 +2476,24 @@ export class QsignSigningService {
 			.from(quicksignSigners)
 			.where(and(eq(quicksignSigners.projectId, projectId), eq(quicksignSigners.role, "notary")))
 			.limit(1)
-		if (!notary) return null
+		if (!notary) {
+			const [project] = await db
+				.select({ enpUserId: quicksignProjects.enpUserId })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, projectId))
+				.limit(1)
+			if (!project) return null
+			return {
+				values: {
+					quicksignProjectId: projectId,
+					appointmentId: null,
+					documentFileObjectId: null,
+					quicksignSignerId: project.enpUserId,
+					signerUserId: null,
+				},
+				notaryName: null,
+			}
+		}
 		return {
 			values: {
 				quicksignProjectId: projectId,

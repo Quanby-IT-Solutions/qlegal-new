@@ -1122,6 +1122,25 @@ export class QuicksignService {
 			ownerName = enpRow ? formatEnpName(enpRow) : "ENP"
 			documentTypes = await this.loadProjectDocumentTypes(row.id)
 		}
+		const shapedSigners =
+			row.signingProvider === "qsign" && !signers.some(signer => signer.role === "notary")
+				? [
+						...signers,
+						{
+							id: row.enpUserId,
+							projectId: row.id,
+							firstName: ownerName,
+							lastName: "",
+							email: (await this.loadEnpRow(row.enpUserId))?.email ?? "",
+							role: "notary" as const,
+							sequenceOrder: 0,
+							signedAt: null,
+							userId: row.enpUserId,
+							createdAt: row.createdAt,
+							updatedAt: row.updatedAt,
+						},
+					]
+				: signers
 		return {
 			id: row.id,
 			title: row.title,
@@ -1142,7 +1161,7 @@ export class QuicksignService {
 			plotCompletedAt: row.plotCompletedAt?.toISOString() ?? null,
 			signersConfirmedAt: row.signersConfirmedAt?.toISOString() ?? null,
 			principalSigningInviteSentAt: row.principalSigningInviteSentAt?.toISOString() ?? null,
-			signatories: signers.map(s => ({
+			signatories: shapedSigners.map(s => ({
 				id: s.id,
 				name: `${s.firstName} ${s.lastName}`.trim(),
 				email: s.email,
@@ -3349,6 +3368,21 @@ export class QuicksignService {
 		await this.assertCommissionForNotarialActs(ctx)
 		const row = await this.loadProjectForEnp(id, ctx.userId)
 		const isPreSigned = row.signingMode === "pre_signed"
+		if (row.signingProvider === "qsign") {
+			if (row.plotCompletedAt) {
+				return { ok: true as const, plotCompletedAt: row.plotCompletedAt.toISOString() }
+			}
+			const signers = await this.loadSigners(row.id)
+			if (!signers.length && !isPreSigned) {
+				throwQuicksign("INVALID_STATE", "Add signers before confirming plotting")
+			}
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({ plotCompletedAt: now, status: "pending_signatures", updatedAt: now })
+				.where(eq(quicksignProjects.id, row.id))
+			return { ok: true as const, plotCompletedAt: now.toISOString() }
+		}
 		if (row.appointmentId && !isPreSigned) {
 			throwQuicksign(
 				"INVALID_STATE",

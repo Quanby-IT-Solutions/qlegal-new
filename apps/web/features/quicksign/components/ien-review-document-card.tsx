@@ -308,6 +308,7 @@ export function IenReviewDocumentCard({
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
 	const [qsignPlacementOpen, setQsignPlacementOpen] = React.useState(false)
+	const [qsignFieldsSaved, setQsignFieldsSaved] = React.useState(false)
 	const [qsignCeremonyOpen, setQsignCeremonyOpen] = React.useState(false)
 
 	const profileQ = useAuthProfileMeQuery()
@@ -1586,6 +1587,17 @@ export function IenReviewDocumentCard({
 								Plot signature
 							</Button>
 						) : null}
+						{isQsignSigningProvider(project?.signingProvider) && qsignFieldsSaved && !plotDone ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="sm:flex-1"
+								onClick={() => plotting.setPlotConfirmOpen(true)}
+							>
+								Complete plotting
+							</Button>
+						) : null}
 
 						{isPreSigned ? (
 							enpSigned ? (
@@ -1927,6 +1939,7 @@ export function IenReviewDocumentCard({
 					signers={placementSignersFromQuicksign(project?.signatories, { preSigned: isPreSigned })}
 					documentName={documentTitle}
 					onSaved={() => {
+						setQsignFieldsSaved(true)
 						void projectQ.refetch()
 						onStatusChange?.()
 					}}

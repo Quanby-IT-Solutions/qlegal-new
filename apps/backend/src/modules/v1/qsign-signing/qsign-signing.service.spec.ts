@@ -388,12 +388,12 @@ describe("qsign signing placement", () => {
 		).toBe("signer")
 	})
 
-	it("replaces a qsign project's fields, writes field_placed, and stamps plot_completed_at", async () => {
+	it("replaces a qsign project's fields without completing the plot", async () => {
 		ownerProject()
 		const result = await service().replaceSigningFields("enp-1", quicksignScope, [field])
 		expect(result.fields).toHaveLength(1)
 		expect(result.fields[0]?.signed).toBe(false)
-		expect(result.plotCompletedAt).toEqual(expect.any(String))
+		expect(result.plotCompletedAt).toBeNull()
 		expect(state.deletes).toEqual(["signing_document_fields"])
 		const fieldInsert = state.inserts.find(insert => insert.table === "signing_document_fields")
 		const auditInsert = state.inserts.find(insert => insert.table === "signing_audit_events")
@@ -414,15 +414,7 @@ describe("qsign signing placement", () => {
 				metadata: expect.objectContaining({ role: "principal", page: 1 }),
 			}),
 		])
-		expect(state.updates).toEqual([
-			{
-				table: "quicksign_projects",
-				values: {
-					plotCompletedAt: expect.any(Date),
-					updatedAt: expect.any(Date),
-				},
-			},
-		])
+		expect(state.updates).toEqual([])
 	})
 
 	it("leaves the set unchanged for a non-owner, a signer, another provider, a missing role, and an off-page field", async () => {
@@ -657,18 +649,14 @@ describe("qsign signing placement", () => {
 		])
 	})
 
-	it("does not submit empty meeting drafts while preserving standalone QuickSign saves", async () => {
+	it("does not complete a QuickSign plot while saving, but keeps meeting behavior", async () => {
 		files.openDownloadStreamById.mockImplementation(async () => ({
 			stream: Readable.from([Buffer.from(pdfBytes)]),
 		}))
 		ownerProject()
 		const quicksign = await service().replaceSigningFields("enp-1", quicksignScope, [])
-		const quicksignStamp = state.updates.find(update => update.table === "quicksign_projects")
-		const quicksignAt = (quicksignStamp?.values as { plotCompletedAt?: Date } | undefined)
-			?.plotCompletedAt
-		expect(quicksignAt).toEqual(expect.any(Date))
-		expect(quicksignStamp?.values).toEqual({ plotCompletedAt: quicksignAt, updatedAt: quicksignAt })
-		expect(quicksign.plotCompletedAt).toBe(quicksignAt?.toISOString())
+		expect(state.updates).toEqual([])
+		expect(quicksign.plotCompletedAt).toBeNull()
 		expect(quicksign.fields).toEqual([])
 
 		state.updates = []
