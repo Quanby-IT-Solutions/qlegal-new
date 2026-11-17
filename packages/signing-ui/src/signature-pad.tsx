@@ -5,7 +5,6 @@ import { PenTool, RotateCcw, Save, Type, Upload, User } from "lucide-react"
 import { toast } from "sonner"
 
 import { computeCanvasBackingSize } from "./canvas-size.js"
-import { cn } from "./cn.js"
 import { Button, Input, Label, Tabs, TabsContent, TabsList, TabsTrigger } from "./ui.js"
 
 /** The four ways a signature can be produced, in tab order. */
@@ -94,7 +93,6 @@ export function SignaturePad({
 	const signatureTextRef = useRef("")
 	const uploadedImageRef = useRef<string | null>(null)
 	const useDefaultInDrawRef = useRef(false)
-	const useDefaultInDefaultTabRef = useRef(false)
 
 	/**
 	 * The tab, derived rather than stored.
@@ -120,8 +118,6 @@ export function SignaturePad({
 
 	/** Whether the signer pressed "Use Default" while on the Draw tab. */
 	const [useDefaultInDraw, setUseDefaultInDraw] = useState(false)
-	/** Whether the signer confirmed the saved signature on the Default tab. */
-	const [useDefaultInDefaultTab, setUseDefaultInDefaultTab] = useState(false)
 	const [detectedSignature, setDetectedSignature] = useState(false)
 
 	/**
@@ -220,8 +216,6 @@ export function SignaturePad({
 				uploadedImageRef.current = null
 				setUseDefaultInDraw(false)
 				useDefaultInDrawRef.current = false
-				setUseDefaultInDefaultTab(false)
-				useDefaultInDefaultTabRef.current = false
 				notify(false)
 			},
 			isEmpty: () => !hasSignature,
@@ -288,15 +282,20 @@ export function SignaturePad({
 		notify(hasData)
 	}, [defaultSignature, notify])
 
-	// No effect re-runs `checkHasSignature` when the saved signature lands: the
-	// Default tab's readiness is derived in `hasSignature`, and the owner of the
-	// query re-reads the handle when `defaultSignature` changes. Pressing "Use
-	// Default" notifies from its own click handler.
+	// The saved mark is selected as soon as Default opens, including when the
+	// query resolves after mount. Notify after the imperative handle commits so
+	// the dialog can read the selected mark and enable Apply without another click.
+	useEffect(() => {
+		if (activeTab === "default") onSignatureChangeRef.current?.(Boolean(defaultSignature))
+	}, [activeTab, defaultSignature])
 
 	const startDrawing = (
 		event: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>
 	) => {
 		event.preventDefault()
+		// Drawing is an explicit choice too: a late saved-signature query must
+		// not switch away from ink the signer has just started entering.
+		setChosenTab("draw")
 		setIsDrawing(true)
 		useDefaultInDrawRef.current = false
 		setUseDefaultInDraw(false)
@@ -452,10 +451,8 @@ export function SignaturePad({
 			// being entered rather than the one being left.
 			activeTabRef.current = nextTab
 			useDefaultInDrawRef.current = false
-			useDefaultInDefaultTabRef.current = false
 			setChosenTab(nextTab)
 			setUseDefaultInDraw(false)
-			setUseDefaultInDefaultTab(false)
 			// After the panel has swapped, so the canvas being measured is the one
 			// now mounted.
 			setTimeout(() => checkHasSignature(), 0)
@@ -737,12 +734,7 @@ export function SignaturePad({
 				<TabsContent value="default" className="mt-3 space-y-3">
 					{defaultSignature ? (
 						<>
-							<div
-								className={cn(
-									"rounded-xl border p-4",
-									useDefaultInDefaultTab ? "border-emerald-500/40 bg-emerald-500/10" : "bg-muted/30"
-								)}
-							>
+							<div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
 								<div className="flex justify-center">
 									<img
 										src={defaultSignature}
@@ -750,28 +742,9 @@ export function SignaturePad({
 										className="max-h-28 max-w-full object-contain"
 									/>
 								</div>
-								{useDefaultInDefaultTab ? (
-									<p className="mt-2 text-center text-sm font-medium text-emerald-600 dark:text-emerald-400">
-										Default signature selected
-									</p>
-								) : null}
-							</div>
-							<div className="flex justify-center">
-								<Button
-									type="button"
-									variant={useDefaultInDefaultTab ? "default" : "outline"}
-									size="sm"
-									onClick={() => {
-										if (useDefaultInDefaultTab) return
-										useDefaultInDefaultTabRef.current = true
-										setUseDefaultInDefaultTab(true)
-										notify(true)
-									}}
-									className="h-10 gap-1 sm:h-8"
-								>
-									<User className="size-3" />
-									{useDefaultInDefaultTab ? "Using default" : "Use default"}
-								</Button>
+								<p className="mt-2 text-center text-sm font-medium text-emerald-600 dark:text-emerald-400">
+									Default signature selected
+								</p>
 							</div>
 						</>
 					) : isLoadingDefaultSignature ? (

@@ -29,6 +29,8 @@ function stubCanvas({ inkAlpha = 0 }: { inkAlpha?: number } = {}) {
 		moveTo: vi.fn(),
 		lineTo: vi.fn(),
 		stroke: vi.fn(),
+		arc: vi.fn(),
+		fill: vi.fn(),
 		closePath: vi.fn(),
 		save: vi.fn(),
 		restore: vi.fn(),
@@ -168,6 +170,17 @@ describe("SignaturePad typed signatures", () => {
 })
 
 describe("SignaturePad uploads", () => {
+	it("selects a successfully uploaded mark immediately", async () => {
+		stubImageDecode(true)
+		const user = userEvent.setup()
+		const { ref, onSignatureChange } = renderPad()
+		await user.click(tab("Upload"))
+		dropFile(new File(["image"], "signature.png", { type: "image/png" }))
+		await waitFor(() => expect(ref.current?.getSignatureType()).toBe("uploaded"))
+		expect(ref.current?.getSignatureData()).toBe(DRAWN_DATA_URL)
+		expect(onSignatureChange).toHaveBeenLastCalledWith(true)
+	})
+
 	/** `scaleImageToFit` goes through an `Image`, which jsdom never loads. */
 	function stubImageDecode(succeed: boolean) {
 		class StubImage {
@@ -230,6 +243,61 @@ describe("SignaturePad uploads", () => {
 })
 
 describe("SignaturePad saved default", () => {
+	it("notifies the host with a readable saved mark on mount", () => {
+		const ref = React.createRef<SignaturePadRef>()
+		const onSignatureChange = vi.fn((ready: boolean) => {
+			if (ready) expect(ref.current?.getSignatureType()).toBe("default")
+		})
+		render(
+			<SignaturePad
+				ref={ref}
+				defaultSignature={DEFAULT_SIGNATURE}
+				onSignatureChange={onSignatureChange}
+			/>
+		)
+		expect(onSignatureChange).toHaveBeenCalledWith(true)
+		expect(screen.getByText("Default signature selected")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /^use default$/i })).not.toBeInTheDocument()
+	})
+
+	it("notifies the host when a saved mark arrives asynchronously", () => {
+		const ref = React.createRef<SignaturePadRef>()
+		const onSignatureChange = vi.fn()
+		const { rerender } = render(<SignaturePad ref={ref} onSignatureChange={onSignatureChange} />)
+		rerender(
+			<SignaturePad
+				ref={ref}
+				defaultSignature={DEFAULT_SIGNATURE}
+				onSignatureChange={onSignatureChange}
+			/>
+		)
+		expect(onSignatureChange).toHaveBeenLastCalledWith(true)
+		expect(ref.current?.getSignatureData()).toBe(DEFAULT_SIGNATURE)
+	})
+
+	it("keeps a freshly drawn mark selected when a saved signature arrives later", () => {
+		stubCanvas({ inkAlpha: 255 })
+		const ref = React.createRef<SignaturePadRef>()
+		const onSignatureChange = vi.fn()
+		const { container, rerender } = render(
+			<SignaturePad ref={ref} onSignatureChange={onSignatureChange} />
+		)
+		const canvas = container.querySelector("canvas")!
+		fireEvent.mouseDown(canvas, { clientX: 10, clientY: 10 })
+		fireEvent.mouseUp(canvas)
+		expect(ref.current?.getSignatureType()).toBe("drawn")
+		expect(onSignatureChange).toHaveBeenLastCalledWith(true)
+		rerender(
+			<SignaturePad
+				ref={ref}
+				defaultSignature={DEFAULT_SIGNATURE}
+				onSignatureChange={onSignatureChange}
+			/>
+		)
+		expect(tab("Draw")).toHaveAttribute("aria-selected", "true")
+		expect(ref.current?.getSignatureData()).toBe(DRAWN_DATA_URL)
+	})
+
 	it("treats opening the Default tab as the choice, with no extra click", () => {
 		// Requiring a separate "Use Default" press cost two clicks per field, and
 		// the pad remounts per field so the choice never stuck.
