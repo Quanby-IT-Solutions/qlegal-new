@@ -286,7 +286,8 @@ export const adminContract = {
 		.route({
 			method: "PUT",
 			path: "/admin/users/role",
-			summary: "Update user role",
+			summary:
+				"Update user role. Only a super admin grants or removes admin/super_admin; nobody changes their own role; the last active super admin stays. A stale expectedCurrentRole is CONFLICT { currentRole }.",
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateUserRoleSchema)

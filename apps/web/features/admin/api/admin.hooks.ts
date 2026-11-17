@@ -344,18 +344,27 @@ export function useSyncEnpScCommissionFromScMutation() {
 	})
 }
 
+type UpdateUserRoleInput = {
+	userId: string
+	role: UserRole
+	/** The target's `AdminUser.role` as shown; a stale value is a 409 CONFLICT (T-009). */
+	expectedCurrentRole: AdminUser["role"]
+}
+
 export function useUpdateUserRoleMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { userId: string; role: UserRole }) =>
+		mutationFn: async (input: UpdateUserRoleInput) =>
 			(
 				orpcClient as {
 					admin: {
-						updateUserRole: (input: { userId: string; role: UserRole }) => Promise<unknown>
+						updateUserRole: (input: UpdateUserRoleInput) => Promise<unknown>
 					}
 				}
 			).admin.updateUserRole(input),
-		onSuccess: async () => {
+		// A conflict or refusal is final; refresh the list either way so the row shows the truth.
+		retry: false,
+		onSettled: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
 	})

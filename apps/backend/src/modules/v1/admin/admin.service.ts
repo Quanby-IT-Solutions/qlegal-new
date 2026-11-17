@@ -294,6 +294,20 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
 	return { firstName, lastName }
 }
 
+/** T-009 Fix B: platform roles only a super admin may grant or remove. */
+const PRIVILEGED_PLATFORM_ROLES: ReadonlySet<string> = new Set(["admin", "super_admin"])
+/** Platform roles the Users & Roles screen can assign; others need a super admin to change. */
+const ASSIGNABLE_PLATFORM_ROLES: ReadonlySet<string> = new Set([
+	"none",
+	"admin",
+	"super_admin",
+	"sub_org_admin",
+])
+export const ROLE_CHANGE_FORBIDDEN_MESSAGE = "You don't have permission to make this role change."
+export const ROLE_CHANGE_CONFLICT_MESSAGE =
+	"This user's role changed since you opened it. Refresh and try again."
+export const LAST_SUPER_ADMIN_MESSAGE = "There must be at least one Super Admin."
+
 @Injectable()
 export class AdminService {
 	private readonly log = new Logger(AdminService.name)
@@ -1877,22 +1891,111 @@ export class AdminService {
 	async updateUserRole(
 		userId: string,
 		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
-		actorUserId: string
+		actorUserId: string,
+		expectedCurrentRole: AdminUserRole
 	) {
-		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
-		if (!u) throw new NotFoundException(`User ${userId} not found`)
+		// T-009 Fix B: nobody changes their own role.
+		if (userId === actorUserId) {
+			throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
+		}
 
 		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" = "none"
 		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
 			platform = role
 		}
 
-		await db
-			.update(users)
-			.set({ platformRole: platform, updatedAt: new Date() })
-			.where(eq(users.id, userId))
+		await db.transaction(async tx => {
+			// Lock every super admin row first, in id order, so concurrent role changes serialize
+			// (two super admins demoting each other can't both pass the last-super-admin check)
+			// and the actor's own role is read fresh.
+			const supers = await tx
+				.select({ id: users.id, deletedAt: users.deletedAt })
+				.from(users)
+				.where(eq(users.platformRole, "super_admin"))
+				.orderBy(users.id)
+				.for("update")
+			const [actor] = await tx
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, actorUserId))
+				.limit(1)
+			const [u] = await tx.select().from(users).where(eq(users.id, userId)).for("update").limit(1)
+			if (!u) throw new NotFoundException(`User ${userId} not found`)
+			const [enpBefore] = await tx
+				.select({
+					commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
+					courseCompletedAt: enpProfiles.courseCompletedAt,
+				})
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, userId))
+				.limit(1)
+			const [clientBefore] = await tx
+				.select({ userId: clientProfiles.userId })
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+			const beforePlatform = u.platformRole ?? "none"
+			const beforeAppRole = this.deriveAppRole(beforePlatform, enpBefore, Boolean(clientBefore))
 
-		await this.insertAudit(actorUserId, "admin_user_role_updated", "users", userId, { role })
+			// Compare-and-swap on what the caller saw.
+			if (beforeAppRole !== expectedCurrentRole) {
+				throw new ORPCError("CONFLICT", {
+					message: ROLE_CHANGE_CONFLICT_MESSAGE,
+					data: { currentRole: beforeAppRole },
+				})
+			}
+
+			const actorIsSuperAdmin = supers.some(row => row.id === actorUserId && row.deletedAt === null)
+			// Only a super admin grants or removes admin/super_admin, or edits a role this screen
+			// can't assign (secretary, warehouse, accounting, sales) so it isn't silently erased.
+			const needsSuperAdmin =
+				PRIVILEGED_PLATFORM_ROLES.has(beforePlatform) ||
+				PRIVILEGED_PLATFORM_ROLES.has(platform) ||
+				!ASSIGNABLE_PLATFORM_ROLES.has(beforePlatform)
+			if (needsSuperAdmin && !actorIsSuperAdmin) {
+				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
+			}
+
+			// The last active super admin can't be demoted (rows locked above).
+			if (beforePlatform === "super_admin" && platform !== "super_admin") {
+				const othersActive = supers.filter(row => row.id !== userId && row.deletedAt === null)
+				if (othersActive.length === 0) {
+					throw new ORPCError("PRECONDITION_FAILED", {
+						message: LAST_SUPER_ADMIN_MESSAGE,
+						data: { reason: "last_super_admin" },
+					})
+				}
+			}
+
+			const [updated] = await tx
+				.update(users)
+				.set({ platformRole: platform, updatedAt: new Date() })
+				.where(and(eq(users.id, userId), eq(users.platformRole, beforePlatform)))
+				.returning({ id: users.id })
+			if (!updated) {
+				throw new ORPCError("CONFLICT", {
+					message: ROLE_CHANGE_CONFLICT_MESSAGE,
+					data: { currentRole: beforeAppRole },
+				})
+			}
+
+			const afterAppRole = this.deriveAppRole(platform, enpBefore, Boolean(clientBefore))
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_user_role_updated",
+				targetTable: "users",
+				targetId: userId,
+				payload: {
+					role,
+					actorId: actorUserId,
+					actorRole: actor?.platformRole ?? "none",
+					targetId: userId,
+					before: { platformRole: beforePlatform, appRole: beforeAppRole },
+					after: { platformRole: platform, appRole: afterAppRole },
+				},
+			})
+		})
 
 		const [after] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
