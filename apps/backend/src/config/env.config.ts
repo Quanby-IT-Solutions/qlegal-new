@@ -540,6 +540,40 @@ export const env = createEnv({
 
 		/** G1: POST /verify/document — max requests per client IP per minute. */
 		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
+		/**
+		 * Shared per-minute budget for the superadmin "Verify NPN with Supreme Court" lookup across
+		 * all admins (T-007). Set it to the SC operator's confirmed allowance; the default is
+		 * deliberately low until that is known.
+		 */
+		SC_NPN_LOOKUP_UPSTREAM_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(30),
+		/**
+		 * HMAC key for the NPN/Roll `pairHash` in "Verify NPN with Supreme Court" audit rows.
+		 * Required in production (32+ characters) so boot fails fast without it; optional in
+		 * development and test, where unset means the audit row carries no pair hash.
+		 */
+		SC_NPN_LOOKUP_HASH_SECRET: z
+			.preprocess(
+				value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+				z.string().optional()
+			)
+			.superRefine((value, ctx) => {
+				if (process.env.NODE_ENV === "production") {
+					if (!value || value.length < 32) {
+						ctx.addIssue({
+							code: "custom",
+							message:
+								"SC_NPN_LOOKUP_HASH_SECRET is required in production and must be at least 32 characters",
+						})
+					}
+					return
+				}
+				if (value !== undefined && value.length < 16) {
+					ctx.addIssue({
+						code: "custom",
+						message: "SC_NPN_LOOKUP_HASH_SECRET must be at least 16 characters when set",
+					})
+				}
+			}),
 
 		/**
 		 * `GET /public-profile/{id}` (the `/u/{userId}` page and its share card): max requests per client

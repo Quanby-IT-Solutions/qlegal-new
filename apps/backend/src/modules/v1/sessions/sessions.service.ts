@@ -42,6 +42,11 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isAppointmentNotarizationFrozen,
+	NOTARIZATION_UNAVAILABLE_MESSAGE,
+} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
@@ -544,7 +549,18 @@ export class SessionsService {
 
 		const lobbyMeta = await this.loadLobbyAppointmentMeta(apt)
 
+		// T-007 freeze: a notarization meeting admits no one (ENP, client or guest) once the
+		// assigned ENP's certificate is no longer approved. Every join token is minted through
+		// here. Checked only after the caller is known to belong to the meeting, so a stranger
+		// still just gets `forbidden`. People already connected are not kicked; consultations
+		// are never frozen.
+		const notarizationUnavailable = {
+			kind: "notarization_unavailable" as const,
+			detail: NOTARIZATION_UNAVAILABLE_MESSAGE,
+		}
+
 		if (isEnp || isClient) {
+			if (await isAppointmentNotarizationFrozen(apt)) return notarizationUnavailable
 			const role = isEnp ? "enp" : "client"
 			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
 			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
@@ -616,6 +632,7 @@ export class SessionsService {
 			const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
 			if (!invited) return { kind: "forbidden" }
 		}
+		if (await isAppointmentNotarizationFrozen(apt)) return notarizationUnavailable
 
 		const guestKycComplete = await isGuestIdentityVerified(ctx.userId)
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
@@ -739,7 +756,9 @@ export class SessionsService {
 		ctx: QlegalSessionContext | null,
 		sessionRoomId: string
 	): Promise<StartServerRecordingResult> {
-		await this.assertSessionChatAccess(ctx, sessionRoomId)
+		const apt = await this.assertSessionChatAccess(ctx, sessionRoomId)
+		// T-007: recording a notarial session is notarial work; consultations stay exempt.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		// A caller (guests included) may hit this repeatedly and each call can poll LiveKit for
 		// up to ~8s. The client's own finalizing retry is 5 tries 3s apart, so this limit is far
 		// above normal use and only stops abuse. It is keyed on the caller's own identity (the
@@ -2599,7 +2618,11 @@ export class SessionsService {
 		if (!ok) throw new ORPCError("FORBIDDEN", { message: "You cannot access this session" })
 	}
 
-	private async assertSessionChatAccess(ctx: QlegalSessionContext | null, sessionRoomId: string) {
+	/** Returns the room's appointment once the caller is allowed in. */
+	private async assertSessionChatAccess(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<typeof appointments.$inferSelect> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
@@ -2617,7 +2640,7 @@ export class SessionsService {
 		}
 
 		const isParty = ctx.userId === row.apt.clientUserId || ctx.userId === row.apt.enpUserId
-		if (isParty) return
+		if (isParty) return row.apt
 
 		const [guest] = await db
 			.select({ one: sessionRoomGuests.userId })
@@ -2631,6 +2654,7 @@ export class SessionsService {
 			.limit(1)
 
 		if (!guest) throw new ORPCError("FORBIDDEN", { message: "You cannot access this session chat" })
+		return row.apt
 	}
 
 	private async loadDisplayName(userId: string): Promise<string> {

@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
@@ -27,6 +29,8 @@ import { usePublicProfileIntent } from "./public-profile-intent-provider"
 export const SLOT_TAKEN_MESSAGE = "That time was just taken. Please pick another."
 export const SLOT_CHECK_FAILED_MESSAGE = "We couldn't check that time. Please pick a time again."
 export const FIRM_CLIENT_MESSAGE = "This professional can't be booked from your account."
+export const NOTARIZATION_WITHDRAWN_MESSAGE =
+	"Notarization isn't available with this professional right now. Showing consultation times."
 
 /** The server refuses a signed-in client whose firm context does not pair with this professional. */
 function isFirmPairingRefusal(error: unknown): boolean {
@@ -64,6 +68,19 @@ export function PublicProfileBooking({
 	const [purpose, setPurpose] = React.useState<BookingPurpose>(initialPurpose)
 	const [selection, setSelection] = React.useState<ConsultationBookingSelection | null>(null)
 	const { intent, consumeIntent } = usePublicProfileIntent()
+	const [notarizationWithdrawn, setNotarizationWithdrawn] = React.useState(false)
+
+	// A refreshed page (`PublicProfileFreshness`) can drop a purpose that is open on screen, e.g.
+	// after a certificate revoke (T-007). Fall back to what is still offered, drop any half-chosen
+	// slot, and say why once.
+	const purposesKey = purposes.join("|")
+	React.useEffect(() => {
+		if (purposes.length === 0 || purposes.includes(purpose)) return
+		setSelection(null)
+		if (purpose === "notarization") setNotarizationWithdrawn(true)
+		setPurpose(purposes[0]!)
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the offered list
+	}, [purposesKey, purpose])
 
 	// ---- Back from sign-in with `?action=book&purpose=…&slot=…` ----------------------------
 	const bookIntent = intent?.action === "book" ? intent : null
@@ -164,6 +181,19 @@ export function PublicProfileBooking({
 				) : null}
 			</CardHeader>
 			<CardContent className="space-y-3">
+				{notarizationWithdrawn ? (
+					<p
+						role="status"
+						className="bg-muted/60 text-foreground flex items-start gap-2 rounded-lg px-3 py-2 text-sm"
+					>
+						<HugeiconsIcon
+							icon={InformationCircleIcon}
+							className="mt-0.5 size-4 shrink-0"
+							strokeWidth={1.8}
+						/>
+						{NOTARIZATION_WITHDRAWN_MESSAGE}
+					</p>
+				) : null}
 				{isOwner ? (
 					<p className="text-muted-foreground text-sm">
 						This is how clients see your schedule. You can&apos;t book yourself.

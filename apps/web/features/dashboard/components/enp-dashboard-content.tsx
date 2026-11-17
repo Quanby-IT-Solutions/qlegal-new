@@ -32,6 +32,8 @@ import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
+import { EnpCommissionRevokedNotice } from "@/features/enp-commission-certificate/components/enp-commission-revoked-notice"
+import { EnpCommissionUploadedForYouNotice } from "@/features/enp-commission-certificate/components/enp-commission-uploaded-for-you-notice"
 import {
 	downloadLmsCertificate,
 	inferQlearnCertificatePdfUrl,
@@ -324,6 +326,9 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 	return (
 		<div className="space-y-8">
+			<EnpCommissionRevokedNotice profile={profile} placement="dashboard" />
+			<EnpCommissionUploadedForYouNotice profile={profile} />
+
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>

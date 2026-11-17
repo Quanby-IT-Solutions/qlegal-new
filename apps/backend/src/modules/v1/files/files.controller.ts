@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	Body,
 	Controller,
 	Delete,
 	Get,
@@ -19,6 +20,12 @@ import * as path from "node:path"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
 
+import {
+	AdminUploadEnpCommissionCertificateFieldsSchema,
+	type AdminUploadEnpCommissionCertificateFields,
+	type AdminUploadEnpCommissionCertificateResult,
+} from "@repo/contracts"
+
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
 import { env } from "@/config/env.config"
@@ -31,7 +38,7 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
-import { FilesService, type FileUploadResult } from "./files.service"
+import { discardTempUpload, FilesService, type FileUploadResult } from "./files.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -375,6 +382,57 @@ export class FilesController {
 		return this.filesService.uploadEnpCommissionCertificate({
 			userId: q.userId,
 			file,
+		})
+	}
+
+	/**
+	 * Superadmin uploads a commission certificate for a lawyer or client user; it is approved at
+	 * once (T-007 scope addition). Multipart: `file` (required), `userId`, `replace` (`true` to
+	 * replace a pending or approved certificate), `clearRevocation` (`true` to clear an active
+	 * revocation), optional `expectedRevision`. A missing `replace` or `clearRevocation`, or a stale
+	 * revision, is a `409` whose `error.details.code` says which.
+	 *
+	 * Operations Admin can't use it yet: that role arrives with T-008.
+	 */
+	@Post("admin/enp-commission-certificate-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("super_admin")
+	async adminUploadEnpCommissionCertificate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Body() body: Record<string, unknown>,
+		@Req() req: Request
+	): Promise<AdminUploadEnpCommissionCertificateResult> {
+		if (!file) {
+			throw new BadRequestException("Choose the certificate file to upload.")
+		}
+		let actorUserId: string
+		let fields: AdminUploadEnpCommissionCertificateFields
+		try {
+			const q = req.qlegalSessionContext
+			if (!q?.userId) {
+				throw new BadRequestException("Missing session")
+			}
+			const parsed = AdminUploadEnpCommissionCertificateFieldsSchema.safeParse(body ?? {})
+			if (!parsed.success) {
+				throw new BadRequestException(parsed.error.issues[0]?.message ?? "Invalid upload")
+			}
+			await this.rateLimit.check(`file-upload:${q.userId}`, {
+				limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+				windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+				message: "File upload rate limit exceeded. Try again later.",
+			})
+			actorUserId = q.userId
+			fields = parsed.data
+		} catch (error) {
+			// Refused before the service: drop the multer temp file (T-007 review).
+			await discardTempUpload(file)
+			throw error
+		}
+		return this.filesService.adminUploadEnpCommissionCertificateForUser({
+			actorUserId,
+			file,
+			fields,
 		})
 	}
 

@@ -1973,13 +1973,42 @@ export const enpProfiles = createTable(
 			.text("commission_certificate_status")
 			.notNull()
 			.default("none")
-			.$type<"none" | "pending" | "approved" | "rejected">(),
+			.$type<"none" | "pending" | "approved" | "rejected" | "revoked">(),
 		commissionCertificateSubmittedAt: t.timestamp("commission_certificate_submitted_at"),
 		commissionCertificateReviewedAt: t.timestamp("commission_certificate_reviewed_at"),
 		commissionCertificateReviewedByUserId: t
 			.text("commission_certificate_reviewed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
+		/**
+		 * Bumped on every certificate transition (upload, approve, reject, revoke, commission grant).
+		 * Revoke compares it so a stale admin tab can not act on a newer review cycle.
+		 */
+		commissionCertificateRevision: t
+			.integer("commission_certificate_revision")
+			.notNull()
+			.default(0),
+		/**
+		 * Active superadmin revocation. Kept through a replacement upload and re-review; only a
+		 * superadmin re-approval clears it. History lives in `audit_events`.
+		 */
+		commissionCertificateRevokedAt: t.timestamp("commission_certificate_revoked_at"),
+		commissionCertificateRevokedByUserId: t
+			.text("commission_certificate_revoked_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Shown to the ENP; never on public pages. Separate from the ordinary rejection reason. */
+		commissionCertificateRevocationReason: t.text("commission_certificate_revocation_reason"),
+		/** Set once the one revocation email for the current revision has been sent. */
+		commissionCertificateRevocationNotifiedAt: t.timestamp(
+			"commission_certificate_revocation_notified_at"
+		),
+		/**
+		 * A superadmin who uploaded the current certificate file for this user (T-007 upload on
+		 * behalf), which approves it at once. Null when the user uploaded it themselves.
+		 */
+		commissionCertificateUploadedByUserId: t
+			.text("commission_certificate_uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		/** One-time advisory dismissal for course-complete Lawyer accounts. */
 		commissionCertificateNoticeDismissedAt: t.timestamp(
 			"commission_certificate_notice_dismissed_at"

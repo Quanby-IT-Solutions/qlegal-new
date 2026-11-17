@@ -88,6 +88,17 @@ jest.mock("../platform-modules/lib/payments-module", () => ({
 	assertPaymentsModuleEnabled: jest.fn(async () => undefined),
 }))
 
+// T-007: acceptQuote re-checks the assigned ENP; these fixtures don't model certificates
+// (covered in accept-quote-notarization-freeze.spec.ts).
+jest.mock("../auth-profile/lib/assert-notarization-not-frozen", () => ({
+	...jest.requireActual("../auth-profile/lib/assert-notarization-not-frozen"),
+	assertAppointmentNotarizationNotFrozen: jest.fn(async () => undefined),
+}))
+jest.mock("../appointments/lib/assert-enp-can-notarize", () => ({
+	...jest.requireActual("../appointments/lib/assert-enp-can-notarize"),
+	assertEnpCanNotarize: jest.fn(async () => undefined),
+}))
+
 const mockSecretaryCanAct = jest.fn()
 jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: (...args: unknown[]) => mockSecretaryCanAct(...args),

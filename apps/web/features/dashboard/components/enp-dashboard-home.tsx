@@ -45,6 +45,10 @@ import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lo
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions"
+import {
+	NotarizationUnavailableLine,
+	isEnpNotarizationRowFrozen,
+} from "@/features/enp-commission-certificate/components/enp-commission-revoked-notice"
 import { StartEnpDashboardTourButton } from "@/features/guided-tours/components/start-enp-dashboard-tour-button"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
@@ -514,6 +518,9 @@ export function EnpDashboardHome({
 													{sessionPlace(appointment)}
 												</span>
 											</p>
+											{isEnpNotarizationRowFrozen(profile, appointment) ? (
+												<NotarizationUnavailableLine />
+											) : null}
 										</div>
 										<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
 											{HIDE_SCHEDULE_TIMES ? null : (

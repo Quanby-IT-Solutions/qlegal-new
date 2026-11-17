@@ -63,6 +63,11 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),
 	z.object({ kind: z.literal("guest_invite_expired") }),
+	/**
+	 * Notarization meeting whose assigned ENP no longer has an approved commission certificate
+	 * (revoked or under re-review). No one is admitted; consultations never get this.
+	 */
+	z.object({ kind: z.literal("notarization_unavailable"), detail: z.string() }),
 	z.object({
 		kind: z.literal("ok"),
 		sessionRoomId: z.string(),
