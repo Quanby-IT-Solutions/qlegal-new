@@ -21,6 +21,18 @@ export function sessionStartBlockedByIncompleteEdst(
 	return documents.some(doc => !edstReceiptIsSaved(doc))
 }
 
+/**
+ * eDST receipt completion is the assigned ENP's responsibility.
+ * Clients must never see the start-block tooltip or a disabled Start/Join
+ * button because receipts are missing.
+ */
+export function sessionStartEdstBlockAppliesToViewer(args: {
+	viewerIsAssignedEnp: boolean
+	blockedByIncompleteEdst: boolean
+}): boolean {
+	return args.viewerIsAssignedEnp && args.blockedByIncompleteEdst
+}
+
 export const VIEW_DETAILS_REVIEW_REQUIRED_TITLE = "Review details and EDST in View Details first."
 
 /**

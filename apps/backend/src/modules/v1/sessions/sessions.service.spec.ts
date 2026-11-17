@@ -98,6 +98,15 @@ jest.mock("@repo/contracts", () => ({
 	areSignerSchedulesShared: () => true,
 }))
 
+// The T-007 freeze reads the ENP's certificate from the db; these lobby tests mock db rows for
+// other reads, so keep the freeze out of the way (the revocation integration spec covers it).
+jest.mock("@/modules/v1/auth-profile/lib/assert-notarization-not-frozen", () => ({
+	NOTARIZATION_UNAVAILABLE_MESSAGE:
+		"Notarization is unavailable for this appointment right now. Contact support.",
+	isAppointmentNotarizationFrozen: jest.fn().mockResolvedValue(false),
+	assertAppointmentNotarizationNotFrozen: jest.fn().mockResolvedValue(undefined),
+}))
+
 jest.mock("./lib/is-review-managed-appointment", () => ({
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE:
 		"Participants are set on the quote and can no longer be changed.",
@@ -293,6 +302,19 @@ describe("SessionsService video-room eligibility", () => {
 		expect(timerSetup).toContain("roomMeta.durationMinutes")
 		expect(timerSetup).toContain("REN_DEFAULT_DURATION_MINUTES")
 		expect(timerSetup).not.toContain(": REN_MEETING_BLOCK_MS")
+	})
+
+	it("extends meetingEndsAt by the pause duration when the ENP rejoins", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async resumeMeeting(")
+		const end = source.indexOf("private async finalizeActiveEgressRecording(", start)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("meetingEndsAtAfterPauseResume")
+		expect(method).toContain("meetingEndsAt,")
+		expect(method).toContain("meetingPausedAt: null")
 	})
 
 	it("reopens an ended session room so leftover duration can start a new timer", () => {

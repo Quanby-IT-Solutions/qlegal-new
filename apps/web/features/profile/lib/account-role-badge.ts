@@ -36,7 +36,7 @@ export function resolveProfileAccountRoleBadge(profile: {
 	rollNumber?: string | null
 	commissionNumber?: string | null
 	courseCompletedAt?: string | null
-	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | null
+	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | "revoked" | null
 	commissionValidation?: { blocked?: boolean } | null
 	commissionExpiry?: string | null
 	lawyerVerificationStatus?: "none" | "pending" | "approved" | "rejected" | null

@@ -80,6 +80,7 @@ import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/boo
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -441,6 +442,8 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanManageMeetingSigning(ctx, apt)
+		// T-007: a revoked (or not re-approved) assigned ENP freezes notarial execution.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const declineKey = `${apt.id}:${documentId}`
@@ -2143,6 +2146,8 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
+		// T-007: a revoked (or not re-approved) assigned ENP freezes notarial execution.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		this.assertMeetingDocumentSigningSession(apt, ctx.userId)
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
@@ -2297,6 +2302,8 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
+		// T-007: a revoked (or not re-approved) assigned ENP freezes notarial execution.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		this.assertMeetingDocumentSigningSession(apt, ctx.userId)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
@@ -2820,6 +2827,8 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanManageMeetingSigning(ctx, apt)
+		// T-007: a revoked (or not re-approved) assigned ENP freezes notarial execution.
+		await assertAppointmentNotarizationNotFrozen(apt)
 		if (
 			!(await canPrepareMeetingSigning({
 				appointmentStatus: apt.status,
@@ -3144,6 +3153,7 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
+		await assertAppointmentNotarizationNotFrozen(apt)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const [row] = await db

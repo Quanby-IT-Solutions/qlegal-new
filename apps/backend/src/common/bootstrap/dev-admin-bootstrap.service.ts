@@ -104,8 +104,11 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					password: account.password,
 					name: account.name,
 					rotatePassword: false,
+					// T-009 L4: boot only creates missing operator accounts. It never re-sets the
+					// role (or anything else) on an account that already exists.
+					existingUser: "createOnly",
 				})
-				this.logger.log(`Operator account synced (${account.email})`)
+				this.logger.log(`Operator account ensured (${account.email})`)
 			} catch (error: unknown) {
 				this.logger.warn(
 					`Operator bootstrap skipped for ${account.email}: ${(error as Error | undefined)?.message ?? String(error)}`

@@ -4,7 +4,7 @@ import * as React from "react"
 
 import {
 	notarialActRequiresUnsigned,
-	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	replacementChangesSessionSignersMessage,
 	type DocumentReviewRequestFile,
 	type ReplacementSignerStatus,
 } from "@repo/contracts"
@@ -146,9 +146,7 @@ export function ReplaceSignerStatusDialog({
 				{postPayment ? (
 					<p className="text-muted-foreground text-sm">
 						Your quote is already paid. Keep each signer as quoted.{" "}
-						{viewer === "assigned-enp"
-							? "This change affects who signs during the session. Update the quote if this signing arrangement needs to change."
-							: REPLACEMENT_CHANGES_SESSION_SIGNERS}
+						{replacementChangesSessionSignersMessage(viewer)}
 					</p>
 				) : null}
 				<div className="space-y-4">

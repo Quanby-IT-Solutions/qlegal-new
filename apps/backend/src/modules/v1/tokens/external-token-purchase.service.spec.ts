@@ -268,7 +268,9 @@ describe("ExternalTokenPurchaseService.getProofUrl", () => {
 			"pi-1"
 		)
 
-		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file-1", 300)
+		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file-1", 300, {
+			viewerUserId: "admin-1",
+		})
 		expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
 	})
 
@@ -281,7 +283,9 @@ describe("ExternalTokenPurchaseService.getProofUrl", () => {
 			"pi-1"
 		)
 
-		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file-1", 300)
+		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("file-1", 300, {
+			viewerUserId: "accounting-1",
+		})
 		expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
 	})
 

@@ -115,6 +115,7 @@ export function usePauseMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
 			}>,
 	})
 }
@@ -128,6 +129,7 @@ export function useResumeMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
 			}>,
 	})
 }
@@ -271,6 +273,12 @@ export function useCreateRenExtensionCashPaymentMutation(appointmentId: string) 
 export function useConfirmRenExtensionCashPaymentMutation(appointmentId: string) {
 	return useRenExtensionPaymentMutation(appointmentId, () =>
 		(orpcClient as any).appointment.confirmRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
+export function useRejectRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.rejectRenExtensionCashPayment({ id: appointmentId })
 	)
 }
 

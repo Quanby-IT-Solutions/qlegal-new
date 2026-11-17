@@ -319,6 +319,10 @@ export function AppointmentLobbyContent({
 	const aptHint = q.data as Appointment | undefined
 	const isLoggedInInvitee = !hasGuestToken && aptHint?.viewerIsGuestInvitee === true
 	const isGuestInvite = hasGuestToken || isLoggedInInvitee
+	const currentUserIdHint = session?.user?.id
+	const isEnpHint = Boolean(
+		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
+	)
 
 	React.useEffect(() => {
 		if (!isLoggedInInvitee) return
@@ -329,15 +333,11 @@ export function AppointmentLobbyContent({
 		"appointment",
 		appointmentId,
 		Boolean(
-			!isGuestInvite &&
+			isEnpHint &&
 			aptHint &&
 			aptHint.status === "confirmed" &&
 			(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
 		)
-	)
-	const currentUserIdHint = session?.user?.id
-	const isEnpHint = Boolean(
-		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
 	)
 	const queueQ = useSessionSignerQueueQuery(
 		appointmentId,
@@ -920,7 +920,9 @@ export function AppointmentLobbyContent({
 													: "This meeting is not open yet. Start activates at the scheduled time."
 												: !canEnterMeeting
 													? "You cannot enter this session from the lobby yet."
-													: edstBlocksStartRen && enterButtonLabel === "Start REN"
+													: isEnpForAppointment &&
+													  edstBlocksStartRen &&
+													  enterButtonLabel === "Start REN"
 														? EDST_SESSION_START_BLOCKED_TITLE
 														: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
@@ -954,7 +956,7 @@ export function AppointmentLobbyContent({
 	}
 
 	async function enterMeeting() {
-		if (edstBlocksStartRen && enterButtonLabel === "Start REN") {
+		if (isEnpForAppointment && edstBlocksStartRen && enterButtonLabel === "Start REN") {
 			setMeetErr(EDST_SESSION_START_BLOCKED_TITLE)
 			return
 		}

@@ -30,6 +30,10 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
+import {
+	clientEnbSignedConfirmation,
+	ENB_SIGN_ERROR_TOAST,
+} from "@/features/appointments/lib/enb-signing-ux"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId: string }) {
@@ -95,6 +99,8 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
+		const documentTitle =
+			myEnbPending.find(request => request.id === requestId)?.documentTitle ?? null
 		try {
 			const result = await signEnbEntry.mutateAsync({
 				requestId,
@@ -104,12 +110,24 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 			if (result.status.pendingCount === 0) {
 				setEnbModalOpen(false)
 				setDismissedForLater(false)
-				toast.success("Thank you — your notarial book entries are signed.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
+						remainingPendingCount: 0,
+						documentTitle,
+					})
+				)
 			} else {
-				toast.success("Entry signed. Please confirm the remaining entries.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
+						remainingPendingCount: result.status.pendingCount,
+						documentTitle,
+					})
+				)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+			toast.error(getOrpcMutationErrorMessage(e, ENB_SIGN_ERROR_TOAST))
 		} finally {
 			setSigningEnbRequestId(null)
 		}

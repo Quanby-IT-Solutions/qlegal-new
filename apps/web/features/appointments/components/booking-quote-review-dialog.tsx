@@ -4,7 +4,12 @@ import * as React from "react"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
-import { TOKEN_PHP_PER_TOKEN, type Appointment, type AppointmentAttachment } from "@repo/contracts"
+import {
+	TOKEN_PHP_PER_TOKEN,
+	notarialFeeReasonDisplay,
+	type Appointment,
+	type AppointmentAttachment,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -253,7 +258,9 @@ export function BookingQuoteReviewDialog({
 					externalPaidFeePhp === null &&
 					liveAppointment?.quotePaymentChannel === "waived" ? (
 						<WaivedNotarialFeeNotice
-							remarks={quotedLines.map(line => line.feeRemarks ?? "").filter(Boolean)}
+							remarks={quotedLines
+								.map(line => notarialFeeReasonDisplay(line.feeRemarks))
+								.filter(Boolean)}
 						/>
 					) : null}
 

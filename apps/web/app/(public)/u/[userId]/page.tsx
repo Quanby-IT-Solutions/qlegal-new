@@ -10,6 +10,7 @@ import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items
 import { Navbar } from "@/features/home/navbar"
 import { PublicProfileAbout } from "@/features/public-profile/components/public-profile-about"
 import { PublicProfileBooking } from "@/features/public-profile/components/public-profile-booking"
+import { PublicProfileFreshness } from "@/features/public-profile/components/public-profile-freshness"
 import { PublicProfileHeader } from "@/features/public-profile/components/public-profile-header"
 import { PublicProfileIntentProvider } from "@/features/public-profile/components/public-profile-intent-provider"
 import { PublicProfileRateLimited } from "@/features/public-profile/components/public-profile-rate-limited"
@@ -94,6 +95,7 @@ export default async function PublicProfilePage({ params, searchParams }: PagePr
 		<div className="bg-muted/30 min-h-dvh">
 			{navbar}
 			<main className="mx-auto w-full max-w-[1080px] space-y-5 px-4 pt-28 pb-16 sm:px-6">
+				<PublicProfileFreshness />
 				{isOwner ? (
 					<p
 						role="status"

@@ -47,6 +47,8 @@ export type TransactionalEmailTemplate =
 	| "notario_billing_invoice_issued"
 	| "notario_billing_invoice_reminder"
 	| "monthly_notarial_book_submitted"
+	| "enp_commission_certificate_revoked"
+	| "enp_commission_certificate_uploaded_for_you"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -132,7 +134,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	// `{brand}` is the product the recipient is in — QLegal, or NotarioPH under the white
 	// label (`SET-3`). Substituted by `transactionalSubject`; a subject that reached a user
 	// with the placeholder still in it would be worse than one naming the wrong brand, which
-	// is why the map is not exported for direct reads any more.
+	// is why the map is not exported for direct reads any more. `{brandShortName}` is the same
+	// brand's short name, matching the body copy that uses `brand.shortName`.
 	welcome: "Welcome to {brand}",
 	password_reset: "Reset your {brand} password",
 	login_mfa_otp: "Your {brand} Login Code",
@@ -148,7 +151,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	appointment_signing_slot_rescheduled: "Your signing time was changed",
 	document_voided: "A notarized document was voided",
 	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
-	sub_org_admin_invite: "Create your Quanby Legal sub-organization admin account",
+	sub_org_admin_invite: "Your {brandShortName} firm admin invite",
 	secretary_invite: "Create your Quanby Legal secretary account",
 	firm_client_invite: "Join your law firm on Quanby Legal",
 	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
@@ -177,6 +180,9 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	notario_billing_invoice_issued: "Your Notario Billing invoice is ready",
 	notario_billing_invoice_reminder: "Reminder: unpaid Notario Billing invoice",
 	monthly_notarial_book_submitted: "Your monthly notarial book was submitted",
+	enp_commission_certificate_revoked: "Your ENP commission certificate approval was revoked",
+	enp_commission_certificate_uploaded_for_you:
+		"Your ENP commission certificate was uploaded and approved",
 }
 
 /**
@@ -187,8 +193,11 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
  */
 export function transactionalSubject(
 	template: TransactionalEmailTemplate,
-	brand?: { name: string }
+	brand?: { name: string; shortName?: string }
 ): string {
 	const name = brand?.name?.trim() || currentBrand().name
-	return TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES[template].replaceAll("{brand}", name)
+	const shortName = brand?.shortName?.trim() || currentBrand().shortName
+	return TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES[template]
+		.replaceAll("{brandShortName}", shortName)
+		.replaceAll("{brand}", name)
 }

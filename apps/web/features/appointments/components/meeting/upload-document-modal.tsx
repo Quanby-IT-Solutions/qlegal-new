@@ -3,7 +3,7 @@
 import * as React from "react"
 
 import {
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	type Appointment,
 	type AppointmentBookedDocumentType,
 } from "@repo/contracts"
@@ -22,7 +22,10 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
+import {
+	FeeRemarksField,
+	ZERO_PLATFORM_FEE_HELPER,
+} from "@/features/appointments/components/external-paid-quote-statement"
 import {
 	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
@@ -223,8 +226,9 @@ export function UploadDocumentModal({
 				)
 				return
 			}
-			if (parsed === 0 && feeRemarks.trim().length === 0) {
-				setFeesError(FEE_REMARKS_REQUIRED_MESSAGE)
+			const remarksIssue = validateNotarialFeeRemarks({ feeRemarks })
+			if (remarksIssue) {
+				setFeesError(remarksIssue)
 				return
 			}
 			feePhp = parsed
@@ -245,7 +249,7 @@ export function UploadDocumentModal({
 	const requireFee = isEnp && !consultationMode
 	const parsedFee = parseFeePhpInput(fees)
 	const feePhpValid =
-		!requireFee || (parsedFee !== null && (parsedFee > 0 || feeRemarks.trim().length > 0))
+		!requireFee || (parsedFee !== null && !validateNotarialFeeRemarks({ feeRemarks }))
 	const nameValid = isEnp
 		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
 		: documentName.trim().length > 0
@@ -391,7 +395,7 @@ export function UploadDocumentModal({
 								id="meeting-doc-fee-remarks"
 								value={feeRemarks}
 								onChange={setFeeRemarks}
-								required={parsedFee === 0}
+								required
 								disabled={isSubmitting}
 							/>
 							{feesError ? (
@@ -400,8 +404,9 @@ export function UploadDocumentModal({
 								</p>
 							) : (
 								<p className="text-muted-foreground text-xs">
-									Required for the notarial book. Enter ₱0 only when you waive the fee and add
-									remarks.
+									{parsedFee === 0
+										? ZERO_PLATFORM_FEE_HELPER
+										: "Choose a rate or reason for the notarial book."}
 								</p>
 							)}
 						</div>

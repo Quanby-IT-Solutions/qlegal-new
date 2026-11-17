@@ -16,6 +16,7 @@
 		"test:cov": "node scripts/run-jest.cjs --coverage --coverageReporters=text --coverageReporters=lcov --coverageReporters=json --coverageReporters=json-summary",
 		"test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
 		"test:e2e": "jest --config ./test/jest-e2e.json",
+		"test:integration:commission": "node scripts/run-jest.cjs --runInBand --forceExit --testRegex \"(enp-commission-[a-z-]+|enp-reassignment-after-revoked-cancel)\\.integration\\.spec\\.ts$\"",
 		"esnapped:uat": "node --import tsx src/services/esnapped/uat/run-esnapped-uat.ts",
 		"sc:smoke": "node scripts/sc-enfp-smoke.mjs",
 		"email:resend:domain": "node scripts/resend-domain.mjs",

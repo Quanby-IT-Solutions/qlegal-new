@@ -6,15 +6,30 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 import { brand } from "@/core/brand/brand"
 import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
 
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
-const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: false }))
+const edstGate = vi.hoisted(() => ({
+	appointment: false,
+	documentReviewRequest: false,
+	lastEdstEnabled: undefined as boolean | undefined,
+}))
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
-	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
-		edstGate[source],
-	useSessionStartBlockedByUnreviewedDetails: (source: "appointment" | "documentReviewRequest") =>
-		edstGate[source],
+	useSessionStartBlockedByEdst: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => {
+		edstGate.lastEdstEnabled = enabled
+		return enabled ? edstGate[source] : false
+	},
+	useSessionStartBlockedByUnreviewedDetails: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => (enabled ? edstGate[source] : false),
 }))
 
 const routerPush = vi.hoisted(() => vi.fn())
@@ -54,6 +69,7 @@ const requestFixture: DocumentReviewRequest = {
 	activeQuicksignProjectId: null,
 	quicksignQueue: null,
 	notarizationComplete: false,
+	participantsTimeline: [],
 	expectedSessionSignerCount: 2,
 	sessionSignerRoles: ["enp", "principal"],
 	sessionSignerSlots: [],
@@ -492,6 +508,30 @@ describe("DocumentReviewDetailPageContent", () => {
 		)
 	})
 
+	it("keeps Start REN disabled for the ENP until saved eDST details when stamps were added", () => {
+		edstGate.appointment = true
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			sessionMode: "remote",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canStart: true,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(true)
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeDisabled()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
+	})
+
 	it("asks the ENP for eDST details on the upload after an IEN quote is paid", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -802,6 +842,35 @@ describe("DocumentReviewDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+	})
+
+	it("does not disable Start REN for the client when eDST receipts are incomplete", () => {
+		edstGate.appointment = true
+		edstGate.lastEdstEnabled = undefined
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: true,
+			clientId: "client_123",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(false)
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
+		expect(screen.queryByText(EDST_SESSION_START_BLOCKED_TITLE)).not.toBeInTheDocument()
 	})
 
 	it("hides the ENP meeting action after the appointment is cancelled", () => {
@@ -1478,6 +1547,50 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("shows a Session record on a completed notarization detail page", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			notarizationComplete: true,
+			participantsTimeline: [
+				{
+					userId: "enp_123",
+					email: "enp@example.com",
+					partyIndex: null,
+					name: "Atty. Reyes",
+					role: "notary",
+					mode: "remote",
+					joinedAt: "2026-11-16T05:30:00.000Z",
+					geolocationAt: null,
+					signedAt: "2026-11-16T05:58:00.000Z",
+					documents: [],
+				},
+				{
+					userId: "client_123",
+					email: "maya@example.com",
+					partyIndex: 0,
+					name: "Maya Cruz",
+					role: "principal",
+					mode: "remote",
+					joinedAt: "2026-11-16T05:41:00.000Z",
+					geolocationAt: null,
+					signedAt: "2026-11-16T05:52:00.000Z",
+					documents: [],
+				},
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Session record")).toBeInTheDocument()
+		expect(
+			screen.getByText("Joined Nov 16, 2026, 1:41 PM \u00B7 Signed 1:52 PM")
+		).toBeInTheDocument()
+		expect(screen.getByText("Principal \u00B7 REN")).toBeInTheDocument()
 	})
 
 	it("badges the client's QChat button with unread messages from the assigned ENP", () => {

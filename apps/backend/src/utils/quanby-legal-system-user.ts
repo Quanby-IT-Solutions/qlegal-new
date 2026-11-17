@@ -9,7 +9,7 @@ import { QUANBY_LEGAL_SYSTEM_SENDER } from "./quanby-legal-document-password-mes
 /** Stable id for the Quanby Legal automated messaging account. */
 export const QUANBY_LEGAL_SYSTEM_USER_ID = "quanby-legal-system"
 
-const QUANBY_LEGAL_SYSTEM_EMAIL = "quanby-legal-system@internal.quanby.local"
+export const QUANBY_LEGAL_SYSTEM_EMAIL = "quanby-legal-system@internal.quanby.local"
 
 export function isQuanbyLegalSystemUserId(userId: string | null | undefined): boolean {
 	return userId?.trim() === QUANBY_LEGAL_SYSTEM_USER_ID

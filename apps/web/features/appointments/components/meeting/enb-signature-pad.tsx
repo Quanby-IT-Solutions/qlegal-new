@@ -45,7 +45,7 @@ export const EnbSignaturePad = React.forwardRef<
 
 	return (
 		<div className={cn("space-y-2", className)}>
-			<p className="text-muted-foreground text-sm">Draw your signature below</p>
+			<p className="text-muted-foreground text-sm">Draw your signature in the box below.</p>
 			<div
 				className={cn(
 					"border-border w-full overflow-hidden rounded-md border bg-black",

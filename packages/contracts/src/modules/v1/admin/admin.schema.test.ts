@@ -130,6 +130,14 @@ describe("AdminListUsersResultSchema", () => {
 	})
 })
 
+describe("AdminListUsersInputSchema", () => {
+	it("accepts an explicit deactivated-account filter", () => {
+		expect(AdminListUsersInputSchema.parse({ accountStatus: "deactivated" })).toMatchObject({
+			accountStatus: "deactivated",
+		})
+	})
+})
+
 describe("AdminSubOrgUpdateSchema", () => {
 	it("accepts hex branding colors and a logo file id", () => {
 		const parsed = AdminSubOrgUpdateSchema.parse({

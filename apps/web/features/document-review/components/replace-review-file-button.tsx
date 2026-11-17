@@ -20,6 +20,11 @@ import {
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
 
+import {
+	isReplacementChangesSessionSignersError,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
+	replacementChangesSessionSignersToastMessage,
+} from "../lib/replacement-changes-session-signers"
 import { useReplaceDocumentReviewFileMutation } from "../api/document-review.hooks"
 import {
 	replacementRequiresUnsigned,
@@ -56,6 +61,7 @@ export function ReplaceReviewFileButton({
 	const replaceMutation = useReplaceDocumentReviewFileMutation()
 	const busy = uploading || replaceMutation.isPending
 
+	const inFlightRef = React.useRef(false)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const targetFile = (request.files ?? []).find(f => f.fileObjectId === fileObjectId)
 	const signers = React.useMemo(() => replacementSigners(targetFile), [targetFile])
@@ -75,6 +81,8 @@ export function ReplaceReviewFileButton({
 	}
 
 	async function submit(file: File, signerStatuses: ReplacementSignerStatus[]) {
+		if (inFlightRef.current) return
+		inFlightRef.current = true
 		setUploading(true)
 		try {
 			const pdf = await ensureMeetingDocumentPdf(file, bytesForUploadLimitMb(request.uploadLimitMb))
@@ -91,8 +99,20 @@ export function ReplaceReviewFileButton({
 			toast.success(`Replaced ${displayName ?? "document"} with ${pdf.name}`)
 			setPendingFile(null)
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not replace document")
+			toast.error(
+				replacementChangesSessionSignersToastMessage(
+					e,
+					"client",
+					"Could not replace document"
+				),
+				{
+					id: isReplacementChangesSessionSignersError(e)
+						? REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID
+						: `replace-review-file:${request.id}`,
+				}
+			)
 		} finally {
+			inFlightRef.current = false
 			setUploading(false)
 			resetInput()
 		}

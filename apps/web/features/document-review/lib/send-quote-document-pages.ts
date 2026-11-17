@@ -1,10 +1,9 @@
 import {
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	normalizeEdstAtcCode,
 	notarialActRequiresEdst,
 	parseEdstAmountPhp,
-	parseQuotedFeePhp,
 } from "@repo/contracts"
 
 export const QUOTE_DOCUMENT_TYPE_REQUIRED_MESSAGE =
@@ -205,8 +204,9 @@ export function findFirstInvalidQuoteLine(
 	}
 
 	for (const line of lines) {
-		if (parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0) {
-			return issue(line, "feeRemarks", FEE_REMARKS_REQUIRED_MESSAGE)
+		const remarksIssue = validateNotarialFeeRemarks({ feeRemarks: line.feeRemarks })
+		if (remarksIssue) {
+			return issue(line, "feeRemarks", remarksIssue)
 		}
 	}
 
@@ -249,7 +249,7 @@ export function quoteSubmitToastForIssue(
 		return `Confirm the document type and signing status for ${labels.join(", ")} before sending the quote.`
 	}
 	if (issue.field === "feeRemarks") {
-		return `${issue.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`
+		return `${issue.label}: ${issue.message}`
 	}
 	if (issue.field === "edstCount") {
 		return `${issue.label}: ${EDST_REQUIRED_FOR_ACT_MESSAGE}`

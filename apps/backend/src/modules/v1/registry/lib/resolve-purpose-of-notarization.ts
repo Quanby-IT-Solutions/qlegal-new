@@ -121,6 +121,13 @@ function resolveOne(
 		if (byName) return byName
 	}
 
+	// One review file is enough even when the appointment has several meeting docs
+	// (hash/name can miss after a sealed copy replaces the meeting file id).
+	if (files.length === 1) {
+		const only = purposeOf(files[0])
+		if (only) return only
+	}
+
 	const parentId = act.appointmentId
 		? (input.parentByAppointmentId.get(act.appointmentId) ?? null)
 		: null
@@ -180,6 +187,12 @@ function uniquePlaces(files: PurposeReviewFile[]): string[] {
 	return places
 }
 
+function fileHasSignedFacts(file: PurposeReviewFile): boolean {
+	return (file.signedFacts ?? []).some(
+		fact => Boolean(trimmed(fact.signedAt) || trimmed(fact.signedLocation))
+	)
+}
+
 function matchedReviewFiles(
 	act: PurposeActRef,
 	input: {
@@ -225,13 +238,21 @@ function matchedReviewFiles(
 		if (named.length === 1 || solePurpose(named)) return named
 	}
 
+	// Prefer a sole review file before requiring a single appointment document. Multi-doc
+	// sessions often leave the act on a sealed/copy id whose hash no longer matches upload,
+	// which used to drop invited pre-signed witness date/place from the ledger.
+	if (files.length === 1) return files
+
+	const withPlaces = files.filter(file => uniquePlaces([file]).length > 0)
+	if (withPlaces.length === 1) return withPlaces
+	const withFacts = files.filter(fileHasSignedFacts)
+	if (withFacts.length === 1) return withFacts
+
 	const parentId = act.appointmentId
 		? (input.parentByAppointmentId.get(act.appointmentId) ?? null)
 		: null
 	if (documentCount(act, parentId, input.appointmentDocuments) !== 1) return []
-	const withPlaces = files.filter(file => uniquePlaces([file]).length > 0)
-	if (withPlaces.length === 1) return withPlaces
-	return files.length === 1 ? files : []
+	return []
 }
 
 /**

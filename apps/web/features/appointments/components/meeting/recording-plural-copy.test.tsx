@@ -145,6 +145,6 @@ describe("SessionRecordingsPanel plural copy", () => {
 		)
 		expect(reviewDetail).not.toContain("access the session recording after")
 		expect(banner).not.toContain("the session recording keeps running")
-		expect(banner).toContain("recording for this session continues")
+		expect(banner).toContain("recording continues in the background")
 	})
 })

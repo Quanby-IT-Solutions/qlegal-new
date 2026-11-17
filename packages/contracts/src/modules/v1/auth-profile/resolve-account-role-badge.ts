@@ -51,8 +51,8 @@ export function resolveAccountRoleBadge(input: {
 	npnCommissionNo?: string | null
 	/** Course completion is required before an applicant can be shown as a lawyer. */
 	courseCompletedAt?: Date | string | null
-	/** Superadmin-reviewed commission certificate status. */
-	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | null
+	/** Superadmin-reviewed commission certificate status. Only `approved` can make an ENP. */
+	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | "revoked" | null
 	scCommissionStatus?: string | null
 	commissionValidUntil?: Date | string | null
 	/** `enp_profiles.lawyer_verification_status`. Starting ENP setup does not set this. */

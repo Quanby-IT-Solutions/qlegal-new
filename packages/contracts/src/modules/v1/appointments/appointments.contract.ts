@@ -49,6 +49,8 @@ import {
 	ListAppointmentsInputSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	ListEnpBusyHoldsInputSchema,
+	ListEnpBusyHoldsResultSchema,
 	ListMyEnpBusyHoldsInputSchema,
 	ListMyEnpBusyHoldsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
@@ -136,6 +138,16 @@ export const appointmentsContract = {
 		})
 		.input(ListMyEnpBusyHoldsInputSchema)
 		.output(ListMyEnpBusyHoldsResultSchema),
+
+	listEnpBusyHolds: oc
+		.route({
+			method: "GET",
+			path: "/appointments/enp-busy-holds",
+			summary: "List an ENP busy/hold windows for one day via a valid client QR invite",
+			tags: ["Appointments"],
+		})
+		.input(ListEnpBusyHoldsInputSchema)
+		.output(ListEnpBusyHoldsResultSchema),
 
 	getMyEnpAvailability: oc
 		.route({
@@ -543,6 +555,16 @@ export const appointmentsContract = {
 			method: "POST",
 			path: "/appointments/{id}/meeting/extension-cash-payment/confirm",
 			summary: "ENP confirms the client paid the extra ₱50 in cash",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
+	rejectRenExtensionCashPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-cash-payment/reject",
+			summary: "ENP rejects the client's cash choice for extra meeting time",
 			tags: ["Appointments"],
 		})
 		.input(ConfirmExternalQuotePaymentSchema)

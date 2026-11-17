@@ -3,7 +3,10 @@
 import type { AppointmentSessionMode } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
-import { useMyEnpBusyHoldsQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useEnpBusyHoldsQuery,
+	useMyEnpBusyHoldsQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import {
 	formatBusyHoldRange,
 	manilaDateKeyFromIso,
@@ -15,6 +18,8 @@ export function TakenSchedulesForDay({
 	scheduledAt,
 	sessionMode,
 	excludeReviewId,
+	enpId = null,
+	inviteToken = null,
 	enabled = true,
 	live = true,
 	holdMinutes = TAKEN_SCHEDULE_OVERLAP_HOLD_MINUTES,
@@ -24,19 +29,35 @@ export function TakenSchedulesForDay({
 	scheduledAt: string | null | undefined
 	sessionMode?: AppointmentSessionMode | null
 	excludeReviewId?: string | null
+	/**
+	 * Client QR invite mode: when both are set, fetch that ENP's holds via invite
+	 * instead of the signed-in ENP's own holds.
+	 */
+	enpId?: string | null
+	inviteToken?: string | null
 	enabled?: boolean
 	live?: boolean
 	holdMinutes?: number
 	className?: string
 }) {
 	const date = manilaDateKeyFromIso(scheduledAt)
-	const busyQ = useMyEnpBusyHoldsQuery({
+	const inviteMode = Boolean(enpId?.trim() && inviteToken?.trim())
+	const myBusyQ = useMyEnpBusyHoldsQuery({
 		date,
 		sessionMode: sessionMode ?? undefined,
 		excludeReviewId,
-		enabled: enabled && Boolean(date),
+		enabled: enabled && Boolean(date) && !inviteMode,
 		live,
 	})
+	const inviteBusyQ = useEnpBusyHoldsQuery({
+		enpId,
+		inviteToken,
+		date,
+		sessionMode: sessionMode ?? undefined,
+		enabled: enabled && Boolean(date) && inviteMode,
+		live,
+	})
+	const busyQ = inviteMode ? inviteBusyQ : myBusyQ
 
 	if (!enabled || !date) return null
 

@@ -15,6 +15,8 @@ import type {
 	ExternalQuotePaymentProofUrl,
 	GetMyEnpAvailabilityResult,
 	ListAppointmentsInput,
+	ListEnpBusyHoldsInput,
+	ListEnpBusyHoldsResult,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
 	ListMyEnpBusyHoldsInput,
@@ -47,6 +49,11 @@ import {
 	rollbackIenCancellation,
 	settleIenCancellation,
 } from "@/features/quicksign/lib/refresh-after-ien-cancel"
+import {
+	appointmentListNeedsStartWindowPoll,
+	appointmentNeedsStartWindowPoll,
+	appointmentStartWindowRefetchInterval,
+} from "@/features/appointments/lib/appointment-start-window-poll"
 import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
 import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 
@@ -81,10 +88,13 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 			staleTime: 5 * 1000,
 			refetchOnWindowFocus: true,
 		}),
-		refetchInterval: () => {
-			if (socketConnected) return false
+		refetchInterval: query => {
 			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
-			return 12 * 1000
+			const items = selectAppointmentList(query.state.data)?.items
+			return appointmentStartWindowRefetchInterval(
+				appointmentListNeedsStartWindowPoll(items),
+				socketConnected
+			)
 		},
 		refetchIntervalInBackground: false,
 	})
@@ -125,9 +135,15 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 		}),
 		enabled: Boolean(appointmentId),
 		staleTime: 15 * 1000,
-		// Socket events are the primary refresh path. Poll only while disconnected so
-		// a client does not remain stale after an ENP starts a REN offline/reconnecting.
-		refetchInterval: socketConnected ? false : 12_000,
+		// Socket events are the primary refresh path. Poll while disconnected so a
+		// client does not remain stale after an ENP starts a REN offline, and also
+		// while confirmed + !canStart because the start window is time-based and
+		// does not emit appointments:updated.
+		refetchInterval: query =>
+			appointmentStartWindowRefetchInterval(
+				appointmentNeedsStartWindowPoll(query.state.data as Appointment | undefined),
+				socketConnected
+			),
 		refetchIntervalInBackground: false,
 	})
 }
@@ -161,13 +177,19 @@ export function useEnpOpenSlotsQuery(
 		live?: boolean
 		/** Consultation bookings read the consultation week; notarization is the default. */
 		purpose?: "notarization" | "consultation"
+		/**
+		 * Notarization lane filter. IEN ignores REN holds; REN/hybrid ignore IEN holds.
+		 * Omit to use the API default (remote).
+		 */
+		sessionMode?: ListEnpOpenSlotsInput["sessionMode"]
 	}
 ) {
 	const id = enpId?.trim() || ""
 	const live = opts?.live ?? false
 	const purpose = opts?.purpose ?? "notarization"
+	const sessionMode = opts?.sessionMode
 	return useQuery<ListEnpOpenSlotsResult>({
-		queryKey: ["appointments", "enp-open-slots", id, purpose],
+		queryKey: ["appointments", "enp-open-slots", id, purpose, sessionMode ?? null],
 		enabled: Boolean(id) && (opts?.enabled ?? true),
 		staleTime: live ? 0 : 15 * 1000,
 		gcTime: 60 * 1000,
@@ -178,7 +200,11 @@ export function useEnpOpenSlotsQuery(
 		refetchIntervalInBackground: false,
 		retry: 1,
 		queryFn: async () => {
-			const input: ListEnpOpenSlotsInput = { enpId: id, purpose }
+			const input: ListEnpOpenSlotsInput = {
+				enpId: id,
+				purpose,
+				...(sessionMode ? { sessionMode } : {}),
+			}
 			return (orpcClient as any).appointment.listEnpOpenSlots(
 				input
 			) as Promise<ListEnpOpenSlotsResult>
@@ -241,6 +267,52 @@ export function useMyEnpBusyHoldsQuery(input: {
 			return (orpcClient as any).appointment.listMyEnpBusyHolds(
 				payload
 			) as Promise<ListMyEnpBusyHoldsResult>
+		},
+	})
+}
+
+/** Client QR invite: busy/hold windows for the invited ENP on one Manila day. */
+export function useEnpBusyHoldsQuery(input: {
+	enpId: string | null | undefined
+	inviteToken: string | null | undefined
+	date: string | null | undefined
+	sessionMode?: ListEnpBusyHoldsInput["sessionMode"]
+	enabled?: boolean
+	/** When true (dialog open), poll so concurrent bookings appear without a refresh. */
+	live?: boolean
+}) {
+	const enpId = input.enpId?.trim() || ""
+	const inviteToken = input.inviteToken?.trim() || ""
+	const date = input.date?.trim() || ""
+	const sessionMode = input.sessionMode
+	const live = input.live ?? false
+	return useQuery<ListEnpBusyHoldsResult>({
+		queryKey: [
+			"appointments",
+			"enp-busy-holds",
+			enpId,
+			inviteToken,
+			date,
+			sessionMode ?? null,
+		],
+		enabled: Boolean(enpId && inviteToken && date) && (input.enabled ?? true),
+		staleTime: live ? 0 : 15_000,
+		gcTime: 60_000,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: true,
+		refetchInterval: live ? 5_000 : false,
+		refetchIntervalInBackground: false,
+		retry: 1,
+		queryFn: async () => {
+			const payload: ListEnpBusyHoldsInput = {
+				enpId,
+				inviteToken,
+				date,
+				...(sessionMode ? { sessionMode } : {}),
+			}
+			return (orpcClient as any).appointment.listEnpBusyHolds(
+				payload
+			) as Promise<ListEnpBusyHoldsResult>
 		},
 	})
 }

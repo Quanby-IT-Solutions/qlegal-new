@@ -18,7 +18,7 @@ import {
 	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	formatQuotePaymentWindow,
 	isConsultationDurationMinutes,
 	isEnpAvailableDocumentsRole,
@@ -39,6 +39,7 @@ import {
 	reconcileSigningDetailsForMode,
 	REN_DEFAULT_DURATION_MINUTES,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -136,6 +137,10 @@ import {
 	updateReviewRequestDocumentEdst,
 } from "../appointments/lib/appointment-edst-documents"
 import { assertEnpCanNotarize } from "../appointments/lib/assert-enp-can-notarize"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isNotarialAppointment,
+} from "../auth-profile/lib/assert-notarization-not-frozen"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertNotarizationSlotsOpen } from "../appointments/lib/consultation-slot-holds"
@@ -208,6 +213,7 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
+import { loadParticipantsTimelineByReviewId } from "./lib/load-participants-timeline"
 import { loadPendingEnbSignAppointmentByReviewId } from "./lib/load-pending-enb-sign.js"
 import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
 import { assertPartySigningStatuses } from "./lib/party-signing-status"
@@ -320,13 +326,9 @@ function assertQuoteFeeRemarks(input: {
 }) {
 	if (input.isConsultation) return
 	for (const item of input.lineItems) {
-		const { feePhp } = resolveQuotedFeeAndEdst(
-			item.feePhp,
-			item.edstCount ?? 0,
-			item.edstAmountPhp ?? 0
-		)
-		if (feePhp === 0 && !normalizeFeeRemarks(item.feeRemarks)) {
-			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+		const remarksIssue = validateNotarialFeeRemarks({ feeRemarks: item.feeRemarks })
+		if (remarksIssue) {
+			throw new ORPCError("BAD_REQUEST", { message: remarksIssue })
 		}
 	}
 }
@@ -2811,6 +2813,12 @@ export class DocumentReviewRequestsService {
 				message: "This upload is no longer open for marketplace offers",
 			})
 		}
+		if (isNotarialAppointment(row)) {
+			// T-007 re-review: check the offering ENP before the claim below writes anything, so a
+			// revoked or pending ENP's offer can't leave the review stuck `pending` on them.
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: offer.enpUserId })
+			await assertEnpCanNotarize(offer.enpUserId)
+		}
 
 		const now = new Date()
 		const [claimed] = await db
@@ -3155,11 +3163,14 @@ export class DocumentReviewRequestsService {
 		const quoteEnpStarts = quoteSignerSlots
 			.filter((slot) => slot.role === "enp")
 			.map((slot) => slot.scheduledAt)
-		await this.googleCalendar.assertSlotsAvailable(
-			quoteEnpId,
-			quoteEnpStarts,
-			resolvedDurationMinutes
-		)
+		// IEN may overlap REN; REN sessions sync to Google and would falsely conflict.
+		if (row.sessionMode !== "in_person") {
+			await this.googleCalendar.assertSlotsAvailable(
+				quoteEnpId,
+				quoteEnpStarts,
+				resolvedDurationMinutes
+			)
+		}
 		if (!isConsultation && quoteEnpStarts.length > 0) {
 			await assertNotarizationSlotsOpen({
 				enpId: quoteEnpId,
@@ -3167,6 +3178,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: resolvedDurationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 		await this.tokens.assertSufficientSessionQredits({
@@ -3983,6 +3995,13 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.status === "approved") {
+			if (isNotarialAppointment(row)) {
+				// T-007 re-review: an approved re-entry still schedules, links documents and starts
+				// QuickSign/DocOnChain, so it gets the same live checks before any of that.
+				const assignedEnpUserId = requireAssignedEnpUserId(row)
+				await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+				await assertEnpCanNotarize(assignedEnpUserId)
+			}
 			await this.ensureInstantScheduleOnApprovedQuote(row)
 			const [refreshed] = await db
 				.select()
@@ -4051,6 +4070,13 @@ export class DocumentReviewRequestsService {
 					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
+		if (isNotarialAppointment(row)) {
+			// T-007: accepting a notarization quote is checked live against the assigned ENP, before
+			// any side effect: the freeze first (its message never says why), then the ENP rule.
+			const assignedEnpUserId = requireAssignedEnpUserId(row)
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+			await assertEnpCanNotarize(assignedEnpUserId)
+		}
 		if (stampHybridConfirmed) {
 			await this.stampHybridSetupConfirmed(row.id)
 			// The payment link was held back until now (see sendQuote).
@@ -4073,7 +4099,11 @@ export class DocumentReviewRequestsService {
 				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
 		const acceptedSlotIso = scheduledAt.toISOString()
-		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
+		if (
+			row.sessionMode !== "in_person" &&
+			!enpSubOrgId &&
+			normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0
+		) {
 			await this.googleCalendar.assertSlotsAvailable(
 				enpUserId,
 				[acceptedSlotIso],
@@ -4087,6 +4117,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: quoteDurationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 
@@ -4738,6 +4769,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: input.durationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
@@ -6118,7 +6150,10 @@ export class DocumentReviewRequestsService {
 	): DocumentSigningDetails | null {
 		const signing = this.resolveReplacementSigning(target, statuses)
 		if (signing && signing.mode !== (target.clientSigningMode ?? target.signingMode)) {
-			throw new ORPCError("BAD_REQUEST", { message: REPLACEMENT_CHANGES_SESSION_SIGNERS })
+			throw new ORPCError("BAD_REQUEST", {
+				message: REPLACEMENT_CHANGES_SESSION_SIGNERS,
+				data: { code: REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE },
+			})
 		}
 		return signing
 	}
@@ -8522,6 +8557,24 @@ export class DocumentReviewRequestsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
+		const participantsTimelineById = await loadParticipantsTimelineByReviewId({
+			rows: rows.map((row) => ({
+				id: row.id,
+				appointmentPurpose: row.appointmentPurpose ?? null,
+				sessionMode: row.sessionMode,
+				clientAppearanceMode: row.clientAppearanceMode ?? null,
+				hybridParticipants: row.hybridParticipants ?? [],
+				clientUserId: row.clientUserId,
+				enpUserId: row.enpUserId ?? null,
+				approvedAppointmentId: row.approvedAppointmentId ?? null,
+			})),
+			notarizationCompleteById,
+			filesByRequest,
+			childIdsByParent,
+			names,
+			clientEmails,
+		})
+
 		const reviewIds = rows.map((r) => r.id)
 		let offerRows: (typeof documentReviewOffers.$inferSelect)[] = []
 		if (reviewIds.length > 0) {
@@ -8659,6 +8712,7 @@ export class DocumentReviewRequestsService {
 				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
 				pendingEnbSignAppointmentId: pendingEnbSignAppointmentById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
+				participantsTimeline: participantsTimelineById.get(row.id) ?? [],
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				sessionSignerSlots: resolveReviewSessionSignerSlots({

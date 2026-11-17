@@ -277,7 +277,7 @@ function UploadDocumentDialogShell({
 											? "Book a Consultation"
 											: lockNotarizationRen
 												? "Upload for Notarization"
-												: "Upload a document"}
+												: "Upload Document"}
 									</DialogTitle>
 									{dialogDescription ? (
 										<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
@@ -384,7 +384,7 @@ export function UploadDocumentDialogTrigger() {
 		<>
 			<Button onClick={() => setOpen(true)}>
 				<HugeiconsIcon icon={Upload04Icon} className="size-4" />
-				Upload a document
+				Upload Document
 			</Button>
 			<UploadDocumentDialog open={open} onOpenChange={setOpen} />
 		</>

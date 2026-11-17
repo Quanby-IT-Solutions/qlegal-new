@@ -29,6 +29,7 @@ describe("FileScanWorker", () => {
 		putObjectFromFile: jest.fn(),
 		copyObject: jest.fn(),
 		getSignedGetUrl: jest.fn(),
+		deleteObject: jest.fn(),
 	}
 
 	beforeEach(() => {

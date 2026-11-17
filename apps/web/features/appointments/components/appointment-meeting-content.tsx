@@ -116,11 +116,13 @@ import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-u
 import {
 	clientEnbSignedConfirmation,
 	clientPendingEnbBannerCopy,
+	ENB_SIGN_ERROR_TOAST,
 	enpWaitingForClientEnbMessage,
 	shouldPromptClientForPendingEnb,
 	shouldPromptClientLeaveForPendingEnb,
 	shouldShowEnpWaitingForClientEnb,
 } from "@/features/appointments/lib/enb-signing-ux"
+import { EXTENSION_CASH_REJECTED_NOTICE } from "@/features/appointments/lib/extension-cash-rejection"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
@@ -135,6 +137,7 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
+import { useClientNotarizationCompleteToast } from "@/features/appointments/lib/use-client-notarization-complete-toast"
 import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
@@ -147,6 +150,10 @@ import {
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
+import {
+	joinPayloadAfterEnpResume,
+	resolveMeetingPausedAtForDisplay,
+} from "../lib/meeting-pause-display"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
@@ -388,6 +395,9 @@ export function AppointmentMeetingContent({
 	const notarizedPdfEndSessionGate = useMeetingNotarizedPdfEndSessionGate(appointmentId, {
 		enabled: Boolean(isEnp && !isConsultation && isRenSessionMode && payload?.sessionRoomId),
 	})
+	useClientNotarizationCompleteToast(appointmentId, {
+		enabled: Boolean(isClient && !isConsultation),
+	})
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
 	const currentUserId = session?.user?.id
@@ -413,6 +423,9 @@ export function AppointmentMeetingContent({
 	const grantEnpFaultExtension = useGrantEnpFaultMeetingExtensionMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
+	)
+	const [liveMeetingPausedAt, setLiveMeetingPausedAt] = React.useState<string | null>(
+		() => payload?.meetingPausedAt ?? null
 	)
 	const consultationEndsAtFallback = isConsultation
 		? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
@@ -467,8 +480,28 @@ export function AppointmentMeetingContent({
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
+		setLiveMeetingPausedAt(payload?.meetingPausedAt ?? null)
 		timeBlockNoticeKeyRef.current = null
-	}, [payload?.meetingEndsAt, appointmentId])
+	}, [payload?.meetingEndsAt, payload?.meetingPausedAt, appointmentId])
+
+	React.useEffect(() => {
+		const roomId = payload?.sessionRoomId
+		if (!roomId) return
+		const offPaused = subscribeQlegalEvent("session:meeting-paused", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(event.pausedAt ?? new Date().toISOString())
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		const offResumed = subscribeQlegalEvent("session:meeting-resumed", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(null)
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		return () => {
+			offPaused()
+			offResumed()
+		}
+	}, [payload?.sessionRoomId])
 
 	const showTimeBlockNotice = React.useCallback(
 		(input: {
@@ -813,6 +846,7 @@ export function AppointmentMeetingContent({
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const pendingEnbDocumentTitle = myEnbPending[0]?.documentTitle ?? null
 	const enbPendingCount = enbSigningData?.pendingCount ?? 0
 	const clientNoShowEligible = clientNoShowUiEligible({
 		sessionMode: apt?.sessionMode,
@@ -968,7 +1002,7 @@ export function AppointmentMeetingContent({
 			void aptQ.refetch()
 			if (event.status === "completed" && isEnp) {
 				toast.success(
-					"All signers finished notarial book signing. You can end the session once the notarized PDF is ready to view."
+					"All signers finished ENB signing. You can end the session once the notarized PDF is ready to view."
 				)
 			}
 			if (
@@ -981,11 +1015,12 @@ export function AppointmentMeetingContent({
 			) {
 				const copy = clientPendingEnbBannerCopy({
 					notarizationType: apt?.notarizationType ?? "acknowledgment",
+					documentTitle: pendingEnbDocumentTitle,
 				})
 				enbReadyNotifiedRef.current = `${event.appointmentId}:${event.status}:${event.pendingCount}`
 				setEnbPromptDismissed(false)
 				setEnbModalOpen(true)
-				toast.message(`${copy.title}. ${copy.body}`)
+				toast.message(copy.requestToast)
 			}
 		})
 		return () => off()
@@ -996,6 +1031,7 @@ export function AppointmentMeetingContent({
 		enbSigningQ,
 		hasPreSignedMeetingDocuments,
 		isEnp,
+		pendingEnbDocumentTitle,
 		payload?.sessionRoomId,
 	])
 
@@ -1346,9 +1382,19 @@ export function AppointmentMeetingContent({
 			if (p.status === "succeeded" && isGuestParticipant) {
 				toast.success("Session payment received. Notarized documents are now available.")
 			}
+			if (p.status === "extension_cash_rejected" && isClient) {
+				toast.message(EXTENSION_CASH_REJECTED_NOTICE)
+			}
 		})
 		return () => offPayment()
-	}, [appointmentId, paymentQ, unfinishedChoiceQ, payload?.participantRole, isGuestParticipant])
+	}, [
+		appointmentId,
+		paymentQ,
+		unfinishedChoiceQ,
+		payload?.participantRole,
+		isGuestParticipant,
+		isClient,
+	])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
@@ -1623,9 +1669,7 @@ export function AppointmentMeetingContent({
 	}
 
 	function startRecordingAfterConnect() {
-		if (!payload?.sessionRoomId || recordingStart.requestedRef.current) return
-		if (!apt) return
-		if (!recordingStart.claim()) return
+		if (!payload?.sessionRoomId || !apt) return
 		const roomId = payload.sessionRoomId
 		if (isQueuedAdmission && !isEnp) {
 			void confirmSignerConnected.mutateAsync({ appointmentId }).catch(() => undefined)
@@ -1637,48 +1681,62 @@ export function AppointmentMeetingContent({
 			clientRecordingRequested: apt.clientRecordingRequested,
 			enpRecordingRequested: apt.enpRecordingRequested,
 		})
-		void joinSessionRoom(roomId)
-			.catch(() => undefined)
-			.then(async () => {
+		void (async () => {
+			// Resume before joining the WS room so the gateway does not replay meeting-paused.
+			// Do not gate this on recording start — an aborted/null recording result must not
+			// leave the ENP stuck on a frozen countdown after rejoin.
+			if (isEnp) {
+				const resumed = await resumeMeeting.mutateAsync(roomId).catch(() => null)
+				setLiveMeetingPausedAt(null)
+				if (resumed?.meetingEndsAt) setLiveMeetingEndsAt(resumed.meetingEndsAt)
+				setPayload(prev => {
+					if (!prev) return prev
+					const next = joinPayloadAfterEnpResume(prev, resumed)
+					storeJoinPayload(appointmentId, next)
+					return next
+				})
+			}
+
+			if (recordingStart.requestedRef.current) return
+			if (!recordingStart.claim()) return
+			try {
+				await joinSessionRoom(roomId).catch(() => undefined)
 				if (!shouldRecord) {
 					setServerRecordingActive(false)
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
+					return
+				}
+				// "finalizing" = the previous recording part is still wrapping up: not a failure.
+				// start() waits and asks again (about every 3s, up to 5 tries) before failing, and
+				// gives the start slot back on any non-active end so a reconnect can try again.
+				const result = await recordingStart.start(roomId)
+				if (result === null) return
+				setLiveSessionRun(result.sessionRun ?? null)
+				if (result.recordingActive) {
+					setServerRecordingActive(true)
+					setRecordingStartFailed(false)
+					setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
 				} else {
-					// "finalizing" = the previous recording part is still wrapping up: not a failure.
-					// start() waits and asks again (about every 3s, up to 5 tries) before failing, and
-					// gives the start slot back on any non-active end so a reconnect can try again.
-					const result = await recordingStart.start(roomId)
-					if (result === null) return
-					setLiveSessionRun(result.sessionRun ?? null)
-					if (result.recordingActive) {
-						setServerRecordingActive(true)
-						setRecordingStartFailed(false)
-						setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
-					} else {
-						setServerRecordingActive(false)
-						setRecordingStartFailed(true)
-						const detail = result.message?.trim()
-						toast.error(
-							detail
-								? `Session recording did not start: ${detail}`
-								: "Session recording did not start."
-						)
-					}
+					setServerRecordingActive(false)
+					setRecordingStartFailed(true)
+					const detail = result.message?.trim()
+					toast.error(
+						detail
+							? `Session recording did not start: ${detail}`
+							: "Session recording did not start."
+					)
 				}
-				if (isEnp) {
-					await resumeMeeting.mutateAsync(roomId).catch(() => undefined)
-				}
-			})
-			.catch(e => {
+			} catch (e) {
 				recordingStart.release()
 				setRecordingStartFailed(true)
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
-			})
+			}
+		})()
 	}
 
 	React.useEffect(() => {
-		if (!apt || !payload?.sessionRoomId || recordingStart.requestedRef.current) return
+		if (!apt || !payload?.sessionRoomId) return
 		startRecordingAfterConnect()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
@@ -1858,6 +1916,10 @@ export function AppointmentMeetingContent({
 		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
+		const documentTitle =
+			enbModalPending.find(request => request.id === requestId)?.documentTitle ??
+			myEnbPending.find(request => request.id === requestId)?.documentTitle ??
+			null
 		try {
 			const result = await signEnbEntry.mutateAsync({
 				requestId,
@@ -1871,6 +1933,7 @@ export function AppointmentMeetingContent({
 					clientEnbSignedConfirmation({
 						notarizationType: apt?.notarizationType ?? "acknowledgment",
 						remainingPendingCount: 0,
+						documentTitle,
 					})
 				)
 			} else {
@@ -1878,11 +1941,12 @@ export function AppointmentMeetingContent({
 					clientEnbSignedConfirmation({
 						notarizationType: apt?.notarizationType ?? "acknowledgment",
 						remainingPendingCount: result.status.pendingCount,
+						documentTitle,
 					})
 				)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+			toast.error(getOrpcMutationErrorMessage(e, ENB_SIGN_ERROR_TOAST))
 		} finally {
 			setSigningEnbRequestId(null)
 		}
@@ -2242,6 +2306,9 @@ export function AppointmentMeetingContent({
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt ??
 		consultationEndsAtFallback
+	// Live pause only — never fall back to join payload (stale meetingPausedAt after resume
+	// would keep the badge on "Paused" until a full refresh remints the token).
+	const meetingPausedAt = resolveMeetingPausedAtForDisplay(liveMeetingPausedAt)
 	const meetingTimerVariant = isConsultation ? "consultation" : "ren"
 	const meetingWillRecord =
 		Boolean(apt) &&
@@ -2274,6 +2341,7 @@ export function AppointmentMeetingContent({
 	const clientEnbBanner = showEnbSignAction
 		? clientPendingEnbBannerCopy({
 				notarizationType: apt?.notarizationType ?? "acknowledgment",
+				documentTitle: pendingEnbDocumentTitle,
 			})
 		: null
 	const showEnpWaitingForClientEnbBanner = shouldShowEnpWaitingForClientEnb({
@@ -2789,12 +2857,14 @@ export function AppointmentMeetingContent({
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
 									<MeetingTimeWarningBanner
 										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
 										variant={meetingTimerVariant}
 									/>
 								</div>
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
 										variant={meetingTimerVariant}
 										onBlockExpired={
 											isEnp && isMeetingTimeBilling

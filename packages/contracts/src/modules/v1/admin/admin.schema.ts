@@ -88,7 +88,6 @@ export const AdminListUsersCertificateFilterEnum = z.enum([
 	"issued_7d",
 	"issued_30d",
 ])
-
 /** Query-string values for the users.deletedAt list filter. No default: omitted stays omitted. */
 export const AdminListUsersAccountStatusEnum = z.enum(["active", "deactivated", "all"])
 
@@ -101,6 +100,7 @@ export const AdminListUsersInputSchema = z.object({
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
+	/** Explicit account status filter. `includeDeleted` remains supported for older callers. */
 	accountStatus: AdminListUsersAccountStatusEnum.optional(),
 	/** Filter ENPs by firm sub-organization. */
 	subOrgId: z.string().min(1).optional(),
@@ -227,6 +227,11 @@ export const AdminScSyncStatusSchema = z.object({
 export const AdminUpdateUserRoleSchema = z.object({
 	userId: z.string(),
 	role: AdminAssignableUserRoleEnum,
+	/**
+	 * The target's role as the caller last saw it (`AdminUser.role`). A mismatch is a CONFLICT
+	 * whose data is `{ currentRole }` (T-009).
+	 */
+	expectedCurrentRole: AdminUserRoleEnum,
 })
 
 export const AdminSetComplianceAccessSchema = z.object({

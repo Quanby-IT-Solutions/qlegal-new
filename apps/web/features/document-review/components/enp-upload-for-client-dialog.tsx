@@ -196,6 +196,7 @@ export function buildDraftRequest(args: {
 		activeIenSigning: null,
 		pendingEnbSignAppointmentId: null,
 		notarizationComplete: false,
+		participantsTimeline: [],
 		expectedSessionSignerCount: requestSeats.expectedSessionSignerCount,
 		sessionSignerRoles: requestSeats.sessionSignerRoles,
 		sessionSignerSlots: [],
