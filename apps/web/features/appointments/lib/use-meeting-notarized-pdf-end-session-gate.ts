@@ -89,7 +89,7 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				signingMode: att.signingMode,
 				attachmentHasDoconchainProject: Boolean(att.doconchainProjectUuid?.trim()),
 				attachmentHasQsignProject:
-					Boolean(att.quicksignProjectId?.trim()) || att.signingProvider === "qsign",
+					Boolean(att.quicksignProjectId?.trim()) && att.signingProvider === "qsign",
 				signers: signers
 					? {
 							completed: signers.completed,

@@ -32,14 +32,18 @@ import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plot
 import { DocumentActions } from "@/features/appointments/components/meeting/document/document-actions"
 import type { SignerParticipant } from "@/features/appointments/components/meeting/document/meeting-signer-types"
 import { DynamicPlotConfirmDialog } from "@/features/appointments/components/meeting/meeting-dynamic-panels"
+import {
+	attachmentNeedsSigningProjectInitiation,
+	isInitiatedQsignAttachment,
+} from "@/features/appointments/lib/attachment-signing-project-gate"
 import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { appointmentStatusLabel } from "@/features/secretary/lib/secretary-requests-view"
 
-/** DocOnChain UUID is required before signers/plot — a QuickSign draft alone is not enough. */
+/** True until a DocOnChain UUID or a qsign-stamped project exists. */
 function needsSigningProject(att: AppointmentAttachment): boolean {
-	return !att.doconchainProjectUuid?.trim()
+	return attachmentNeedsSigningProjectInitiation(att)
 }
 
 function SecretarySigningDocumentCard({
@@ -78,15 +82,9 @@ function SecretarySigningDocumentCard({
 	const signersQ = useListMeetingDocumentSignersQuery(appointmentId, attachment.fileObjectId, {
 		pollWhileSigning: false,
 	})
-	// Before any signer rows exist the signers listing cannot report a provider, so fall
-	// back to the attachment's own qsign project (set by Set up signing).
-	// quicksignProjectId alone is enough — signingProvider can be null on older/partial rows.
-	const isQsignDocument =
-		(signersQ.data as ListMeetingDocumentSignersResult | undefined)?.signingProvider === "qsign" ||
-		attachment.signingProvider === "qsign" ||
-		Boolean(attachment.quicksignProjectId?.trim())
+	const isQsignDocument = isInitiatedQsignAttachment(attachment)
 	const isPreSigned = attachment.signingMode === "pre_signed"
-	const showCreateProject = needsSigningProject(attachment) && !isQsignDocument
+	const showCreateProject = needsSigningProject(attachment)
 	const feeSet =
 		attachment.feePhp !== null && attachment.feePhp !== undefined && attachment.feePhp >= 0
 

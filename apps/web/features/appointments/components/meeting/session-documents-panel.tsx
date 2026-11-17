@@ -60,6 +60,10 @@ import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
+import {
+	attachmentNeedsSigningProjectInitiation,
+	isInitiatedQsignAttachment,
+} from "@/features/appointments/lib/attachment-signing-project-gate"
 import { canUploadMeetingDocuments } from "@/features/appointments/lib/consultation-meeting-access"
 import {
 	canDownloadSessionChargesReceipt,
@@ -147,13 +151,6 @@ function parseFeePhpInput(raw: string): number | null {
 function feeDraftFromFeePhp(feePhp: number | null | undefined): string {
 	if (feePhp === null || feePhp === undefined || !Number.isFinite(feePhp) || feePhp < 0) return ""
 	return String(Math.floor(feePhp))
-}
-
-function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): boolean {
-	// A qsign project needs no DocOnChain envelope — the ceremony runs in-app.
-	// Prefer quicksignProjectId alone: some rows keep a null signingProvider after initiate.
-	if (att.quicksignProjectId?.trim()) return false
-	return !att.doconchainProjectUuid?.trim()
 }
 
 function resolveInitiationFeePhp(
@@ -570,20 +567,16 @@ function DocumentInstrumentCard({
 	const serverProjectUuid = attachment.doconchainProjectUuid?.trim() ?? null
 	const signerProjectUuid = signersResult?.doconchainProjectUuid?.trim() ?? null
 	const hasDoconchainProject = Boolean(serverProjectUuid || signerProjectUuid)
-	const hasSigningProject = hasDoconchainProject || Boolean(attachment.quicksignProjectId?.trim())
-	// Before any signer rows exist the signers listing cannot report a provider, so fall
-	// back to the attachment's own qsign project (set when signing is initiated).
-	// quicksignProjectId alone is enough — signingProvider can be null on older/partial rows.
-	const isQsignDocument =
-		signersResult?.signingProvider === "qsign" ||
-		attachment.signingProvider === "qsign" ||
-		Boolean(attachment.quicksignProjectId?.trim())
+	// Usable qsign = project id + signingProvider qsign. Bare quicksignProjectId can be an
+	// incomplete draft (provider null) that still needs Initiate to stamp qsign.
+	const isQsignDocument = isInitiatedQsignAttachment(attachment)
+	const hasSigningProject = hasDoconchainProject || isQsignDocument
 	const isPreSigned =
 		attachment.signingMode === "pre_signed" || signersResult?.signingMode === "pre_signed"
 	/** Pre-signed acknowledgment/oath: ENP plots and signs the notarial seal (qsign). */
 	const presignedNeedsEnpSeal = isPreSigned && (hasDoconchainProject || isQsignDocument)
 	const needsDcProjectInitiation =
-		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject && !isQsignDocument
+		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
 	const showDocumentActions = hasDoconchainProject || isQsignDocument
 	const signingComplete =
 		signersResult?.doconchainDeclined !== true &&

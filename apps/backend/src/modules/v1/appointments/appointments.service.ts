@@ -3315,13 +3315,34 @@ export class AppointmentsService {
 						desc(quicksignProjects.createdAt)
 					)
 
+				const qsignDefault = defaultSigningProviderForNewProjects() === "qsign"
 				for (const q of qsRows) {
 					if (!qsByFile.has(q.documentFileObjectId)) {
+						let signingProvider = q.signingProvider
+						// Incomplete draft (id, no provider, no DC uuid) blocks Initiate in the UI
+						// while leaving DocumentActions empty. Stamp qsign when that is the stack default.
+						if (
+							qsignDefault &&
+							!signingProvider &&
+							!q.doconchainProjectUuid?.trim()
+						) {
+							signingProvider = "qsign"
+							void db
+								.update(quicksignProjects)
+								.set({
+									signingProvider: "qsign",
+									status: "pending_signatures",
+									appointmentId: appointmentId,
+									updatedAt: new Date(),
+								})
+								.where(eq(quicksignProjects.id, q.id))
+								.catch(() => undefined)
+						}
 						qsByFile.set(q.documentFileObjectId, {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
 							signingMode: q.signingMode,
-							signingProvider: q.signingProvider,
+							signingProvider,
 							plotCompletedAt: q.plotCompletedAt,
 						})
 					}
