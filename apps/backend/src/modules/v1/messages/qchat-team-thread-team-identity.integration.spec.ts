@@ -139,7 +139,14 @@ suite("T-008 team-thread customers only meet the team (local test database)", ()
 				const profile = await service.getPeerProfile(V.id, requested)
 				// A normal client asking by a real desk id gets nothing at all (T-009 L2).
 				if (profile === null && V === CUS && requested === SA1.id) continue
-				expect(profile).toMatchObject({ id: TEAM_ID, name: TEAM_NAME, email: null, image: null })
+				expect(profile).toMatchObject({
+					id: TEAM_ID,
+					name: TEAM_NAME,
+					email: null,
+					image: null,
+					joinedAt: null,
+					isVerified: false,
+				})
 				expect(staffLeaks(profile)).toEqual([])
 			}
 			// Staff still see the real profile.

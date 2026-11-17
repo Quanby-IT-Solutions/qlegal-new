@@ -285,6 +285,18 @@ export class MessagesService {
 	}
 
 	/** Active super admins and Operations Admins (team-thread fan-out, T-008 §6.3). */
+	/**
+	 * T-008: whether `userId` may still see `conv` with their current DB role. Direct threads are
+	 * the pair's by definition; a team thread re-checks the role (a demoted staff member can't).
+	 */
+	private async stillHasAccess(
+		userId: string,
+		conv: Parameters<typeof canAccessConversation>[1]
+	): Promise<boolean> {
+		if (conv.kind !== "team") return true
+		return canAccessConversation({ userId, platformRole: await loadPlatformRole(userId) }, conv)
+	}
+
 	private async teamStaffUserIds(): Promise<string[]> {
 		const rows = await db
 			.select({ id: users.id })
@@ -1624,6 +1636,8 @@ export class MessagesService {
 				role: "Admin" as const,
 				supportTag: resolveSupportPeerTag("super_admin"),
 				bio: "Chat here for platform and technical issues (login, bugs, app access).",
+				joinedAt: null,
+				isVerified: false,
 				location: null,
 				isOnline: false,
 				legalSpecializations: [],
@@ -2066,7 +2080,14 @@ export class MessagesService {
 			lastMessageAt: now.toISOString(),
 		})
 		const isStaffRecipient = (userId: string) => isTeamSideViewer(userId, conv)
-		this.events.emitToUser(peerId, "dm:conversation-updated", updatedFor(isStaffRecipient(peerId)))
+		// T-008 (Guard MED): a pair staff member who has lost their team role gets nothing.
+		if (await this.stillHasAccess(peerId, conv)) {
+			this.events.emitToUser(
+				peerId,
+				"dm:conversation-updated",
+				updatedFor(isStaffRecipient(peerId))
+			)
+		}
 		this.events.emitToUser(
 			senderUserId,
 			"dm:conversation-updated",
@@ -2416,6 +2437,8 @@ export class MessagesService {
 
 		// Per audience: a client learns "the team read it", never which staff member (T-009).
 		const peerId = conversationPeerFor(viewerUserId, conv)
+		// T-008 (Guard MED): a pair staff member who has lost their team role gets no receipt.
+		const peerHasAccess = await this.stillHasAccess(peerId, conv)
 		for (const audience of await loadDmAudiences(conv, [viewerUserId])) {
 			const frame = {
 				conversationId,
@@ -2429,7 +2452,9 @@ export class MessagesService {
 				"dm:read",
 				frame
 			)
-			if (audience.viewerUserId === peerId) this.events.emitToUser(peerId, "dm:read", frame)
+			if (audience.viewerUserId === peerId && peerHasAccess) {
+				this.events.emitToUser(peerId, "dm:read", frame)
+			}
 		}
 
 		return { ok: true as const }

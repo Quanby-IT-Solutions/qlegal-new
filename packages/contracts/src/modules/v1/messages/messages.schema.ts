@@ -173,7 +173,8 @@ export const DmPeerProfileSchema = z.object({
 	supportTag: z.string().nullable().optional(),
 	isVerified: z.boolean(),
 	bio: z.string().nullable(),
-	joinedAt: z.string(),
+	/** Null for the team profile a team-thread customer sees (T-008). */
+	joinedAt: z.string().nullable(),
 	/** City and province, or a country fallback, for the profile-chat confirm card. */
 	location: z.string().nullable().optional(),
 	isOnline: z.boolean().optional(),
