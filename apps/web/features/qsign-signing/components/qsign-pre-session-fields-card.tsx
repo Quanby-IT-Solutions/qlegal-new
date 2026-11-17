@@ -145,7 +145,8 @@ function PreSessionDocumentRow({
 	// row stays on "Needs setup" and never offers Add Signers or Plot fields.
 	const isQsign =
 		isQsignSigningProvider(signers?.signingProvider) ||
-		(attachment.signingProvider === "qsign" && Boolean(attachment.quicksignProjectId?.trim()))
+		isQsignSigningProvider(attachment.signingProvider) ||
+		Boolean(attachment.quicksignProjectId?.trim())
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
 	const statusQ = useFieldPlacementStatusQuery(scope, { enabled: isQsign })
 	const status = statusQ.data
