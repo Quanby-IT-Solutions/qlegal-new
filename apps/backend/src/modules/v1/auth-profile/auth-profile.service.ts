@@ -292,6 +292,21 @@ export interface DoconchainParentOrgSyncResult {
 	organizationId: string | null
 }
 
+/**
+ * The active certificate revocation as the ENP sees it (T-007): when and why, never who. Stays
+ * set through a pending or rejected replacement; a superadmin re-approval clears it.
+ */
+function applicantCommissionRevocation(enp: {
+	commissionCertificateRevokedAt: Date | null
+	commissionCertificateRevocationReason: string | null
+}): { revokedAt: string; reason: string } | null {
+	if (!enp.commissionCertificateRevokedAt) return null
+	return {
+		revokedAt: enp.commissionCertificateRevokedAt.toISOString(),
+		reason: enp.commissionCertificateRevocationReason ?? "",
+	}
+}
+
 @Injectable()
 export class AuthProfileService {
 	private readonly log = new Logger(AuthProfileService.name)
@@ -930,6 +945,7 @@ export class AuthProfileService {
 					noticeDismissedAt: dateToIsoOrNull(
 						enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 					),
+					revocation: applicantCommissionRevocation(enpRow),
 				},
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
@@ -1040,6 +1056,7 @@ export class AuthProfileService {
 							noticeDismissedAt: dateToIsoOrNull(
 								enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 							),
+							revocation: applicantCommissionRevocation(enpRow),
 						}
 					: null,
 				lawyerVerification:

@@ -586,16 +586,88 @@ describe("FilesService", () => {
 		function mockEnpSelect(row: {
 			subOrgId: string | null
 			courseCompletedAt: Date | null
-			status: "none" | "pending" | "approved" | "rejected"
+			status: "none" | "pending" | "approved" | "rejected" | "revoked"
+			revision?: number
 		}) {
 			mockDb.select.mockReturnValue({
 				from: jest.fn().mockReturnValue({
 					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([row]),
+						limit: jest.fn().mockResolvedValue([{ revision: 3, ...row }]),
 					}),
 				}),
 			})
 		}
+
+		/** The conditional write: one row back means it won; none means a revoke/review beat it. */
+		function mockConditionalUpdate(rows: Array<{ userId: string }> = [{ userId: "enp-user-id" }]) {
+			const where = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue(rows) })
+			mockDb.update.mockReturnValue({ set: jest.fn().mockReturnValue({ where }) })
+			return where
+		}
+
+		beforeEach(() => {
+			mockConditionalUpdate()
+		})
+
+		it("queues a revoked certificate's replacement as pending and keeps the revocation", async () => {
+			const tempPath = await createTempFile("replacement.pdf", "pdf")
+			try {
+				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "revoked" })
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "replacement-id" })
+
+				const result = await service.uploadEnpCommissionCertificate({
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "replacement.pdf",
+					} as Express.Multer.File,
+				})
+
+				expect(result).toEqual({ fileObjectId: "replacement-id", status: "pending" })
+				const setArg = mockDb.update.mock.results[0]?.value.set.mock.calls[0]?.[0] as Record<
+					string,
+					unknown
+				>
+				expect(setArg).toMatchObject({ commissionCertificateStatus: "pending" })
+				// Never approved by an upload, and the active revocation marker is untouched.
+				expect(setArg.commissionCertificateStatus).not.toBe("approved")
+				for (const key of [
+					"commissionCertificateRevokedAt",
+					"commissionCertificateRevokedByUserId",
+					"commissionCertificateRevocationReason",
+				]) {
+					expect(setArg).not.toHaveProperty(key)
+				}
+				expect(setArg).toHaveProperty("commissionCertificateRevision")
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
+		})
+
+		it("refuses an upload that lost a race with a revoke (conditional on the revision read)", async () => {
+			const tempPath = await createTempFile("race.pdf", "pdf")
+			try {
+				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "approved" })
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "race-id" })
+				mockConditionalUpdate([])
+
+				await expect(
+					service.uploadEnpCommissionCertificate({
+						userId: "enp-user-id",
+						file: {
+							path: tempPath,
+							mimetype: "application/pdf",
+							size: 3,
+							originalname: "race.pdf",
+						} as Express.Multer.File,
+					})
+				).rejects.toThrow(/status changed while you were uploading/)
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
+		})
 
 		it("queues a new upload as pending for non-approved statuses", async () => {
 			const tempPath = await createTempFile("commission.pdf", "pdf")

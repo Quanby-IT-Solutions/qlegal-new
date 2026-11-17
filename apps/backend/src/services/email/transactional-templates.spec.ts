@@ -473,3 +473,34 @@ describe("quote lifecycle transactional emails", () => {
 		expect(mail.text).toContain("30 minutes from now")
 	})
 })
+
+describe("enp_commission_certificate_revoked transactional email (T-007)", () => {
+	const vars = {
+		name: "Ana Cruz",
+		revokedAtIso: "2026-11-17T01:41:00.000Z",
+		reason: 'Mismatch <script>alert("x")</script> & SC record',
+	}
+
+	it("renders the exact copy, PHT time, reason and replacement link", () => {
+		const mail = renderTransactionalEmail("enp_commission_certificate_revoked", vars)
+		expect(mail.subject).toBe("Your ENP commission certificate approval was revoked")
+		expect(mail.text).toContain("Your commission certificate approval was revoked")
+		expect(mail.text).toContain(
+			"Hello Ana, your platform approval for notarization was revoked. You can still hold consultations."
+		)
+		expect(mail.text).toContain("9:41 AM")
+		expect(mail.text).toContain("PHT")
+		expect(mail.text).toContain("Unavailable. No new notarial steps or room admission.")
+		expect(mail.text).toContain("Available as usual.")
+		expect(mail.text).toContain("Kept. Bookings are not cancelled or refunded automatically.")
+		expect(mail.text).toContain("Submit replacement certificate")
+		expect(mail.text).toContain("/profile?focus=commission-certificate")
+		expect(mail.text).toContain("This is a one-time notice.")
+	})
+
+	it("escapes the superadmin's reason", () => {
+		const mail = renderTransactionalEmail("enp_commission_certificate_revoked", vars)
+		expect(mail.html).not.toContain("<script>")
+		expect(mail.html).toContain("&lt;script&gt;")
+	})
+})

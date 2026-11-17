@@ -6,12 +6,18 @@ import type {
 	AdminEnpCommissionCertificate,
 	AdminEnpCommissionCertificatesPage,
 	AdminListEnpCommissionCertificatesInput,
+	AdminRevokeEnpCommissionCertificateConflict,
 } from "@repo/contracts"
-import { enpProfiles, fileObjects, users } from "@repo/db/schema"
+import { auditEvents, enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
 const reviewer = alias(users, "commission_certificate_reviewer")
+const revoker = alias(users, "commission_certificate_revoker")
+
+/** Only a superadmin may revoke, or re-approve a certificate whose approval was revoked. */
+export const REVOKED_LINEAGE_REAPPROVAL_MESSAGE =
+	"Re-approving a certificate whose approval was revoked needs a superadmin."
 
 function iso(d: Date | null | undefined): string | null {
 	return d ? d.toISOString() : null
@@ -39,11 +45,16 @@ function selectCertificateRows() {
 			reviewedAt: enpProfiles.commissionCertificateReviewedAt,
 			reviewedByEmail: reviewer.email,
 			rejectionReason: enpProfiles.commissionCertificateRejectionReason,
+			revision: enpProfiles.commissionCertificateRevision,
+			revokedAt: enpProfiles.commissionCertificateRevokedAt,
+			revokedByEmail: revoker.email,
+			revocationReason: enpProfiles.commissionCertificateRevocationReason,
 		})
 		.from(enpProfiles)
 		.innerJoin(users, eq(users.id, enpProfiles.userId))
 		.leftJoin(fileObjects, eq(fileObjects.id, enpProfiles.commissionCertificateFileObjectId))
 		.leftJoin(reviewer, eq(reviewer.id, enpProfiles.commissionCertificateReviewedByUserId))
+		.leftJoin(revoker, eq(revoker.id, enpProfiles.commissionCertificateRevokedByUserId))
 }
 
 type CertificateRow = Awaited<ReturnType<typeof selectCertificateRows>>[number]
@@ -70,6 +81,11 @@ function toAdminCertificate(row: CertificateRow): AdminEnpCommissionCertificate 
 		reviewedAt: iso(row.reviewedAt),
 		reviewedByEmail: row.reviewedByEmail ?? null,
 		rejectionReason: row.rejectionReason ?? null,
+		revision: String(row.revision ?? 0),
+		revokedAt: iso(row.revokedAt),
+		revokedByEmail: row.revokedAt ? (row.revokedByEmail ?? null) : null,
+		revocationReason: row.revokedAt ? (row.revocationReason ?? null) : null,
+		revokedLineage: row.revokedAt != null,
 	}
 }
 
@@ -142,7 +158,9 @@ export async function listEnpCommissionCertificates(
 	}
 }
 
-async function getEnpCommissionCertificate(userId: string): Promise<AdminEnpCommissionCertificate> {
+export async function getEnpCommissionCertificate(
+	userId: string
+): Promise<AdminEnpCommissionCertificate> {
 	const [row] = await selectCertificateRows().where(eq(enpProfiles.userId, userId)).limit(1)
 	if (!row) throw new ORPCError("NOT_FOUND", { message: "ENP application not found" })
 	return toAdminCertificate(row)
@@ -151,11 +169,47 @@ async function getEnpCommissionCertificate(userId: string): Promise<AdminEnpComm
 /**
  * Approval marks the certification course complete, so `isEnpOnboardingComplete` passes and the
  * applicant's effective role becomes `enp` without taking QLearn.
+ *
+ * A certificate whose approval was revoked (an active revocation marker, through a pending or
+ * rejected replacement) can only be re-approved by a superadmin; that re-approval clears the
+ * marker. The audit trail keeps the history. `revoked` itself is never approved directly: the
+ * ENP must upload a replacement first.
+ *
+ * `expectedRevision`, when sent, must still be current, so a delayed click can not approve a file
+ * that was replaced after the admin looked at it. The update is conditional on the revision read
+ * here either way, so a revoke or upload that lands in between wins.
  */
 export async function approveEnpCommissionCertificate(
 	userId: string,
-	actorUserId: string
+	actorUserId: string,
+	options: { actorRole?: string | null; expectedRevision?: string } = {}
 ): Promise<AdminEnpCommissionCertificate> {
+	const [current] = await db
+		.select({
+			status: enpProfiles.commissionCertificateStatus,
+			revision: enpProfiles.commissionCertificateRevision,
+			revokedAt: enpProfiles.commissionCertificateRevokedAt,
+		})
+		.from(enpProfiles)
+		.where(eq(enpProfiles.userId, userId))
+		.limit(1)
+	if (!current) throw new ORPCError("NOT_FOUND", { message: "ENP application not found" })
+	if (current.revokedAt && options.actorRole !== "super_admin") {
+		throw new ORPCError("FORBIDDEN", { message: REVOKED_LINEAGE_REAPPROVAL_MESSAGE })
+	}
+	if (
+		options.expectedRevision !== undefined &&
+		options.expectedRevision !== String(current.revision)
+	) {
+		throw new ORPCError("CONFLICT", {
+			message: "This certificate changed since you opened it. Refresh and review it again.",
+			data: {
+				currentStatus: current.status,
+				currentRevision: String(current.revision),
+			} satisfies AdminRevokeEnpCommissionCertificateConflict,
+		})
+	}
+
 	const now = new Date()
 	const [updated] = await db
 		.update(enpProfiles)
@@ -164,6 +218,12 @@ export async function approveEnpCommissionCertificate(
 			commissionCertificateReviewedAt: now,
 			commissionCertificateReviewedByUserId: actorUserId,
 			commissionCertificateRejectionReason: null,
+			// Re-approval by a superadmin ends the active revocation; history stays in the audit log.
+			commissionCertificateRevokedAt: null,
+			commissionCertificateRevokedByUserId: null,
+			commissionCertificateRevocationReason: null,
+			commissionCertificateRevocationNotifiedAt: null,
+			commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
 			// Keep the real QLearn completion date when there is one. `certificate_status` stays
 			// `certified` because many notarial gates still read it.
 			courseCompletedAt: sql`coalesce(${enpProfiles.courseCompletedAt}, ${now})`,
@@ -173,7 +233,8 @@ export async function approveEnpCommissionCertificate(
 		.where(
 			and(
 				eq(enpProfiles.userId, userId),
-				inArray(enpProfiles.commissionCertificateStatus, ["pending", "rejected"])
+				inArray(enpProfiles.commissionCertificateStatus, ["pending", "rejected"]),
+				eq(enpProfiles.commissionCertificateRevision, current.revision)
 			)
 		)
 		.returning({ userId: enpProfiles.userId })
@@ -198,6 +259,7 @@ export async function rejectEnpCommissionCertificate(
 			commissionCertificateReviewedAt: now,
 			commissionCertificateReviewedByUserId: actorUserId,
 			commissionCertificateRejectionReason: reason.trim(),
+			commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
 			updatedAt: now,
 		})
 		.where(
@@ -208,4 +270,114 @@ export async function rejectEnpCommissionCertificate(
 		throw new ORPCError("BAD_REQUEST", { message: "Only pending certificates can be rejected." })
 	}
 	return getEnpCommissionCertificate(userId)
+}
+
+export type RevokeEnpCommissionCertificateResult = {
+	certificate: AdminEnpCommissionCertificate
+	/** The revision the revocation created; the notice email is deduplicated on it. */
+	revision: number
+	revokedAt: Date
+}
+
+/**
+ * Approved → revoked, by a superadmin (T-007).
+ *
+ * - Compare-and-swap on `status = 'approved' AND revision = expectedRevision`, so a double click,
+ *   a second tab or a second superadmin produces one transition; the loser gets `CONFLICT` with
+ *   the current status and revision, and the reason is never rewritten.
+ * - The status write and its `admin_enp_commission_certificate_revoked` audit row commit in one
+ *   transaction: no unaudited revoke, and a failed audit leaves the certificate approved.
+ * - The file, the approval reviewer/time, QLearn completion, `certificate_status`, SC status and
+ *   every appointment are left alone. Notarization stops because every notarial gate requires
+ *   `approved`.
+ */
+export async function revokeEnpCommissionCertificate(args: {
+	userId: string
+	reason: string
+	expectedRevision: string
+	actorUserId: string
+}): Promise<RevokeEnpCommissionCertificateResult> {
+	const reason = args.reason.trim()
+	const now = new Date()
+
+	const transition = await db.transaction(async tx => {
+		const [current] = await tx
+			.select({
+				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
+				fileObjectId: enpProfiles.commissionCertificateFileObjectId,
+				reviewedAt: enpProfiles.commissionCertificateReviewedAt,
+				reviewedByUserId: enpProfiles.commissionCertificateReviewedByUserId,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+			.for("update")
+		if (!current) throw new ORPCError("NOT_FOUND", { message: "ENP application not found" })
+
+		const conflict = (): never => {
+			throw new ORPCError("CONFLICT", {
+				message:
+					current.status === "revoked"
+						? "This certificate was already revoked."
+						: "This certificate is no longer the approved version you opened.",
+				data: {
+					currentStatus: current.status,
+					currentRevision: String(current.revision),
+				} satisfies AdminRevokeEnpCommissionCertificateConflict,
+			})
+		}
+		if (current.status !== "approved" || String(current.revision) !== args.expectedRevision) {
+			conflict()
+		}
+
+		const nextRevision = current.revision + 1
+		const [updated] = await tx
+			.update(enpProfiles)
+			.set({
+				commissionCertificateStatus: "revoked",
+				commissionCertificateRevokedAt: now,
+				commissionCertificateRevokedByUserId: args.actorUserId,
+				commissionCertificateRevocationReason: reason,
+				commissionCertificateRevocationNotifiedAt: null,
+				commissionCertificateRevision: nextRevision,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(enpProfiles.userId, args.userId),
+					eq(enpProfiles.commissionCertificateStatus, "approved"),
+					eq(enpProfiles.commissionCertificateRevision, current.revision)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) conflict()
+
+		await tx.insert(auditEvents).values({
+			actorUserId: args.actorUserId,
+			subOrgId: null,
+			eventType: "admin_enp_commission_certificate_revoked",
+			targetTable: "enp_profiles",
+			targetId: args.userId,
+			payload: {
+				actorId: args.actorUserId,
+				oldStatus: "approved",
+				newStatus: "revoked",
+				fileObjectId: current.fileObjectId ?? null,
+				reason,
+				previousRevision: current.revision,
+				revision: nextRevision,
+				approvedAt: iso(current.reviewedAt),
+				approvedByUserId: current.reviewedByUserId ?? null,
+				revokedAt: now.toISOString(),
+			},
+		})
+		return { revision: nextRevision }
+	})
+
+	return {
+		certificate: await getEnpCommissionCertificate(args.userId),
+		revision: transition.revision,
+		revokedAt: now,
+	}
 }

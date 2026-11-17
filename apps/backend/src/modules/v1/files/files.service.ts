@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
@@ -12,7 +13,7 @@ import { stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
-import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm"
 import type { Express, Response } from "express"
 
 import { canAccessRenSessionRecording } from "@repo/contracts"
@@ -519,9 +520,14 @@ export class FilesService {
 
 	/**
 	 * Applicant / ENP uploads a Supreme Court commission status certificate.
-	 * - none / rejected / pending → queues Superadmin review (`pending`)
+	 * - none / rejected / pending / revoked → queues Superadmin review (`pending`)
 	 * - approved → replaces the on-file bytes and keeps `approved` (no demotion; used when
 	 *   storage objects are missing or the ENP needs to refresh the file)
+	 *
+	 * A revoked certificate's replacement goes to `pending` and is never approved here; the active
+	 * revocation marker stays until a superadmin re-approves (T-007). The write is conditional on
+	 * the revision read first, so an upload racing a revoke can not clear or overwrite it: the
+	 * loser gets a conflict and tries again against the current state.
 	 */
 	async uploadEnpCommissionCertificate(args: {
 		userId: string
@@ -532,6 +538,7 @@ export class FilesService {
 				subOrgId: enpProfiles.subOrgId,
 				courseCompletedAt: enpProfiles.courseCompletedAt,
 				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
 			})
 			.from(enpProfiles)
 			.where(eq(enpProfiles.userId, args.userId))
@@ -551,8 +558,9 @@ export class FilesService {
 
 		const now = new Date()
 		const keepApproved = enp.status === "approved"
+		const nextRevision = sql`${enpProfiles.commissionCertificateRevision} + 1`
 
-		await db
+		const [updated] = await db
 			.update(enpProfiles)
 			.set(
 				keepApproved
@@ -560,6 +568,7 @@ export class FilesService {
 							commissionCertificateFileObjectId: fileObjectId,
 							commissionCertificateSubmittedAt: now,
 							commissionCertificateNoticeDismissedAt: now,
+							commissionCertificateRevision: nextRevision,
 							updatedAt: now,
 						}
 					: {
@@ -570,10 +579,23 @@ export class FilesService {
 							commissionCertificateReviewedByUserId: null,
 							commissionCertificateRejectionReason: null,
 							commissionCertificateNoticeDismissedAt: now,
+							commissionCertificateRevision: nextRevision,
 							updatedAt: now,
 						}
 			)
-			.where(eq(enpProfiles.userId, args.userId))
+			.where(
+				and(
+					eq(enpProfiles.userId, args.userId),
+					eq(enpProfiles.commissionCertificateStatus, enp.status),
+					eq(enpProfiles.commissionCertificateRevision, enp.revision ?? 0)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			throw new ConflictException(
+				"Your certificate status changed while you were uploading. Refresh the page and upload it again."
+			)
+		}
 
 		return { fileObjectId, status: keepApproved ? "approved" : "pending" }
 	}

@@ -1337,6 +1337,41 @@ function renderMonthlyNotarialBookSubmittedEmail(
 	})
 }
 
+/**
+ * One notice per committed revocation (T-007). The reason is the superadmin's own words, so it is
+ * escaped like every value here; the revoker is never named. No attachment.
+ */
+function renderEnpCommissionCertificateRevokedEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const reason = vars.reason?.trim() || ""
+	const revokedAt = vars.revokedAtIso?.trim()
+	const profileUrl =
+		vars.profileUrl?.trim() ||
+		`${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "Your ENP commission certificate approval was revoked",
+		heading: "Your commission certificate approval was revoked",
+		intro: `Hello ${name}, your platform approval for notarization was revoked. You can still hold consultations. To notarize again, submit a replacement certificate from your Profile for superadmin review.`,
+		rows: [
+			{ label: "Effective", value: revokedAt ? formatAppointmentDateTime(revokedAt) : "" },
+			{ label: "Notarization", value: "Unavailable. No new notarial steps or room admission." },
+			{ label: "Consultations", value: "Available as usual." },
+			{
+				label: "Existing records",
+				value: "Kept. Bookings are not cancelled or refunded automatically.",
+			},
+		],
+		...(reason ? { callout: { label: "Reason", value: reason } } : {}),
+		cta: { label: "Submit replacement certificate", url: profileUrl },
+		footerNote:
+			"This is a one-time notice. Your dashboard and Profile show this status until a superadmin approves a replacement.",
+	})
+}
+
 function renderNotarioBillingInvoiceEmail(
 	template: "notario_billing_invoice_issued" | "notario_billing_invoice_reminder",
 	vars: Vars,
@@ -1527,6 +1562,10 @@ export function renderTransactionalEmail(
 
 	if (template === "monthly_notarial_book_submitted") {
 		return renderMonthlyNotarialBookSubmittedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_commission_certificate_revoked") {
+		return renderEnpCommissionCertificateRevokedEmail(vars, opts?.subjectFallback)
 	}
 
 	if (
