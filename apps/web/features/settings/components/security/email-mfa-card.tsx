@@ -213,7 +213,11 @@ export function EmailMfaCard({ email }: { email: string }) {
 								</InputOTPGroup>
 							</InputOTP>
 							{codeError ? (
-								<p id="security-mfa-code-error" className="text-xs text-red-700 dark:text-red-300">
+								<p
+									id="security-mfa-code-error"
+									aria-live="polite"
+									className="text-xs text-red-700 dark:text-red-300"
+								>
 									{codeError}
 								</p>
 							) : null}

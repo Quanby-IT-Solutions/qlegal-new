@@ -8,6 +8,7 @@ import { toast } from "sonner"
 
 import { getPasswordPolicyError } from "@repo/auth/password-policy"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
 import { PasswordInput } from "@/features/auth/components/password-input"
@@ -90,8 +91,8 @@ export function PasswordCard() {
 				<div className="text-sm">
 					<p className="font-medium">Your account signs in with Google.</p>
 					<p className="text-muted-foreground">
-						There&apos;s no QLegal password on this account, so there&apos;s nothing to change here.
-						Ask a super admin if you need email sign-in added.
+						There&apos;s no {brand.shortName} password on this account, so there&apos;s nothing to
+						change here. Ask a super admin if you need email sign-in added.
 					</p>
 				</div>
 			) : (

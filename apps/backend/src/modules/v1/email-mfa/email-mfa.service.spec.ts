@@ -284,7 +284,7 @@ describe("EmailMfaService.requestOtp", () => {
 				requestIp: null,
 				resend: true,
 			})
-		).rejects.toThrow("OTP resend is not available yet.")
+		).rejects.toThrow("You can send a new code in a moment.")
 		expect(sendTransactional).not.toHaveBeenCalled()
 	})
 

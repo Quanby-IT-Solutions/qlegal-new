@@ -296,13 +296,15 @@ export class EmailMfaService {
 			}
 			// An explicit resend must actually deliver a new code, subject to the cooldown.
 			if (now < latest.resendAvailableAt) {
-				throw new ORPCError("TOO_MANY_REQUESTS", { message: "OTP resend is not available yet." })
+				throw new ORPCError("TOO_MANY_REQUESTS", {
+					message: "You can send a new code in a moment.",
+				})
 			}
 			return this.resendOtp({ row: latest, user, now })
 		}
 
 		if (latest && now < latest.resendAvailableAt) {
-			throw new ORPCError("TOO_MANY_REQUESTS", { message: "OTP resend is not available yet." })
+			throw new ORPCError("TOO_MANY_REQUESTS", { message: "You can send a new code in a moment." })
 		}
 
 		const otp = generateOtp()

@@ -152,7 +152,7 @@ const NOTARIZATION_REASON: Record<
 	not_enp: null,
 	missing_roll: "Roll missing",
 	missing_npn: "NPN missing",
-	commission_expired: "commission expired",
+	commission_expired: "Commission expired",
 	sc_blocked: "SC status",
 }
 
