@@ -69,6 +69,8 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 	let pg: Client
 	let service: Service
 	let createCalls = 0
+	/** Runs inside the mocked DocOnChain create (to fail it, or change rows meanwhile). */
+	let onDocOnChainCreate: (() => Promise<void>) | null = null
 
 	beforeAll(async () => {
 		if (!qaUrl) return
@@ -86,6 +88,7 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 		const dc = {
 			createSubOrganization: async (input: { name: string }) => {
 				createCalls += 1
+				if (onDocOnChainCreate) await onDocOnChainCreate()
 				const uuid = `${P}-uuid-${createCalls}`
 				return { id: uuid, uuid, name: input.name }
 			},
@@ -114,6 +117,7 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 		if (!qaUrl) return
 		await wipe()
 		createCalls = 0
+		onDocOnChainCreate = null
 		for (const id of USERS) {
 			await pg.query(
 				`insert into users(id,name,email,platform_role) values($1,$1,$1||'@example.invalid',$2)`,
@@ -149,17 +153,26 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 		return rows[0]?.platform_role as string
 	}
 
-	function create(targetId: string) {
+	function create(targetId: string, adminEmail = `${targetId}@example.invalid`) {
 		return service.createDoconchainSubOrg(
 			{
 				name: `${P} Firm`,
 				address: "Manila",
 				subOrganizationTypeName: "Law Firm",
 				adminName: "Firm Admin",
-				adminEmail: `${targetId}@example.invalid`,
+				adminEmail,
 			},
 			IDS.actor
 		)
+	}
+
+	async function freeEmailAudits(id: string) {
+		const { rows } = await pg.query(
+			`select count(*)::int n from audit_events
+			 where event_type='admin_user_role_updated' and target_id=$1`,
+			[id]
+		)
+		return rows[0].n as number
 	}
 
 	it.each([
@@ -230,5 +243,56 @@ suite("T-009 H1 createDoconchainSubOrg role guard (local test database)", () => 
 			before: { platformRole: "none", deleted: false },
 			after: { platformRole: "none", deleted: true },
 		})
+	})
+
+	it("L-a: never frees or promotes the QChat system account", async () => {
+		const { QUANBY_LEGAL_SYSTEM_EMAIL } = await import("@/utils/quanby-legal-system-user")
+		await expect(create(IDS.plain, QUANBY_LEGAL_SYSTEM_EMAIL)).rejects.toMatchObject({
+			message: expect.stringContaining("can't be made a sub-org admin"),
+		})
+		await expect(
+			create(IDS.plain, QUANBY_LEGAL_SYSTEM_EMAIL.toUpperCase())
+		).rejects.toBeDefined()
+		expect(createCalls).toBe(0)
+	})
+
+	it("L-a: a failed DocOnChain create leaves the orphan row untouched and unaudited", async () => {
+		onDocOnChainCreate = async () => {
+			throw new Error("DocOnChain is down")
+		}
+		await expect(create(IDS.orphanNone)).rejects.toThrow("DocOnChain is down")
+		const { rows } = await pg.query(`select email, deleted_at from users where id=$1`, [
+			IDS.orphanNone,
+		])
+		expect(rows[0]).toEqual({ email: `${IDS.orphanNone}@example.invalid`, deleted_at: null })
+		expect(await freeEmailAudits(IDS.orphanNone)).toBe(0)
+	})
+
+	it("L-a: if the orphan row changed meanwhile, nothing is freed, audited or provisioned", async () => {
+		onDocOnChainCreate = async () => {
+			await pg.query(`update users set platform_role='admin' where id=$1`, [IDS.orphanNone])
+		}
+		await expect(create(IDS.orphanNone)).rejects.toMatchObject({
+			message: expect.stringContaining("can't be made a sub-org admin"),
+		})
+		const { rows } = await pg.query(`select platform_role, deleted_at from users where id=$1`, [
+			IDS.orphanNone,
+		])
+		expect(rows[0]).toEqual({ platform_role: "admin", deleted_at: null })
+		expect(await freeEmailAudits(IDS.orphanNone)).toBe(0)
+		const firms = await pg.query(`select count(*)::int n from sub_orgs where owner_id=$1`, [
+			IDS.actor,
+		])
+		expect(firms.rows[0].n).toBe(0)
+	})
+
+	it("LOW: two concurrent creates for one account give it only one firm", async () => {
+		const results = await Promise.allSettled([create(IDS.plain), create(IDS.plain)])
+		expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1)
+		const { rows } = await pg.query(
+			`select count(*)::int n from sub_orgs where owner_id=$1 and kind='firm' and deleted_at is null`,
+			[IDS.plain]
+		)
+		expect(rows[0].n).toBe(1)
 	})
 })
