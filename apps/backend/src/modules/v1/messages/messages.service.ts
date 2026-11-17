@@ -56,12 +56,30 @@ import {
 	resolveDmParticipantKinds,
 	type DmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
+import { loadDmAudiences, loadDmViewerProjection, loadPlatformRole } from "./lib/dm-pair-projection"
 import {
 	buildGuestInviteQchatContent,
 	guestInviteQchatDedupeKey,
 	normalizeInviteEmail,
 } from "./lib/guest-invite-qchat"
-import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
+import {
+	buildDmViewerProjection,
+	isQlegalTeamPeerId,
+	isStaffPlatformRole,
+	isTeamPlatformRole,
+	projectDmMessage,
+	projectDmPeerEmail,
+	projectDmSenderName,
+	projectDmUserId,
+	QLEGAL_TEAM_PEER_ID,
+	STAFF_VIEW,
+	type DmViewerProjection,
+} from "./lib/staff-projection"
+import {
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
+	resolveSupportPeerDisplayName,
+	resolveSupportPeerTag,
+} from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
@@ -650,7 +668,8 @@ export class MessagesService {
 		supportTagsByUserId: Map<string, string | null>,
 		kindsByUserId: Map<string, DmParticipantKind>,
 		unreadCount: number,
-		lastVisibleMessage: { content: string; createdAt: Date } | null
+		lastVisibleMessage: { content: string; createdAt: Date } | null,
+		projection: DmViewerProjection = STAFF_VIEW
 	): {
 		id: string
 		participantIds: string[]
@@ -668,7 +687,10 @@ export class MessagesService {
 	} {
 		return {
 			id: conv.id,
-			participantIds: [conv.lowUserId, conv.highUserId],
+			participantIds: [
+				projectDmUserId(conv.lowUserId, projection),
+				projectDmUserId(conv.highUserId, projection),
+			],
 			participantNames: [names.get(conv.lowUserId) ?? "User", names.get(conv.highUserId) ?? "User"],
 			participantSupportTags: [
 				supportTagsByUserId.get(conv.lowUserId) ?? null,
@@ -699,7 +721,8 @@ export class MessagesService {
 		names: Map<string, string>,
 		verifiedByUserId: Map<string, boolean>,
 		supportTagsByUserId: Map<string, string | null>,
-		kindsByUserId: Map<string, DmParticipantKind>
+		kindsByUserId: Map<string, DmParticipantKind>,
+		rolesByUserId: Map<string, (typeof users.$inferSelect)["platformRole"] | null> = new Map()
 	) {
 		const [unreadCounts, hiddenMessageIds] = await Promise.all([
 			this.unreadCountsFor([conv.id], viewerUserId),
@@ -713,7 +736,8 @@ export class MessagesService {
 			supportTagsByUserId,
 			kindsByUserId,
 			unreadCounts.get(conv.id) ?? 0,
-			lastMessages.get(conv.id) ?? null
+			lastMessages.get(conv.id) ?? null,
+			buildDmViewerProjection(viewerUserId, rolesByUserId)
 		)
 	}
 
@@ -726,12 +750,14 @@ export class MessagesService {
 			clientIdentityStatus: string | null
 			enpIdentityStatus: string | null
 		},
-		existingConversationId: string | null
+		existingConversationId: string | null,
+		projection: DmViewerProjection = STAFF_VIEW
 	) {
+		const isTeamForViewer = !projection.viewerIsStaff && isTeamPlatformRole(peer.platformRole)
 		return {
-			id: peer.id,
+			id: isTeamForViewer ? QLEGAL_TEAM_PEER_ID : peer.id,
 			name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
-			email: peer.email,
+			email: projectDmPeerEmail(peer.email, peer.platformRole, projection),
 			isVerified: Boolean(
 				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
 			),
@@ -747,6 +773,7 @@ export class MessagesService {
 				verifiedByUserId: new Map<string, boolean>(),
 				supportTagsByUserId: new Map<string, string | null>(),
 				kindsByUserId: new Map<string, DmParticipantKind>(),
+				rolesByUserId: new Map<string, (typeof users.$inferSelect)["platformRole"] | null>(),
 			}
 		}
 
@@ -796,7 +823,19 @@ export class MessagesService {
 			)
 		)
 
-		return { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId }
+		const rolesByUserId = new Map<string, (typeof users.$inferSelect)["platformRole"] | null>(
+			rows.map(row => [row.id, row.platformRole])
+		)
+
+		return { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId, rolesByUserId }
+	}
+
+	/** Who `viewerUserId` is, and which of `otherUserIds` are super admins (T-009 Fix A). */
+	private dmProjectionFor(
+		viewerUserId: string,
+		otherUserIds: string[]
+	): Promise<DmViewerProjection> {
+		return loadDmViewerProjection(viewerUserId, otherUserIds)
 	}
 
 	async listConversations(viewerUserId: string) {
@@ -856,8 +895,9 @@ export class MessagesService {
 		if ([...userIds].some(id => isQuanbyLegalSystemUserId(id))) {
 			await getOrCreateQuanbyLegalSystemUserId()
 		}
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
-			await this.getUsersMeta([...userIds])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId, rolesByUserId } =
+			await this.getUsersMeta([...userIds, viewerUserId])
+		const projection = buildDmViewerProjection(viewerUserId, rolesByUserId)
 
 		// Three batched lookups for the whole list — previously three queries per conversation.
 		const conversationIds = allowedRows.map(row => row.id)
@@ -875,7 +915,8 @@ export class MessagesService {
 				supportTagsByUserId,
 				kindsByUserId,
 				unreadCounts.get(row.id) ?? 0,
-				lastMessages.get(row.id) ?? null
+				lastMessages.get(row.id) ?? null,
+				projection
 			)
 		)
 	}
@@ -991,6 +1032,7 @@ export class MessagesService {
 			chronological.flatMap(m => (m.replyToMessageId ? [m.replyToMessageId] : []))
 		)
 
+		const projection = await this.dmProjectionFor(viewerUserId, [conv.lowUserId, conv.highUserId])
 		const items = chronological.map(m => ({
 			id: m.id,
 			conversationId,
@@ -1016,7 +1058,7 @@ export class MessagesService {
 		}))
 
 		return {
-			items,
+			items: items.map(item => projectDmMessage(item, projection)),
 			hasMore,
 			nextCursor: hasMore ? (pageRows[pageRows.length - 1]?.id ?? null) : null,
 		}
@@ -1044,7 +1086,11 @@ export class MessagesService {
 		await this.ensureConversationForUsers(viewerUserId, peerUserId)
 	}
 
-	async openConversation(viewerUserId: string, peerUserId: string, source?: "profile_qr") {
+	async openConversation(viewerUserId: string, requestedPeerUserId: string, source?: "profile_qr") {
+		// T-009 Fix A: clients open "QLegal Tech Team" by its alias id, never a staff id.
+		const peerUserId = isQlegalTeamPeerId(requestedPeerUserId)
+			? await this.resolveTeamPeerFor(viewerUserId)
+			: requestedPeerUserId
 		if (viewerUserId === peerUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "Cannot open a conversation with yourself" })
 		}
@@ -1059,15 +1105,15 @@ export class MessagesService {
 				content: QCHAT_GREETING,
 				dedupeKey: QCHAT_GREETING_DEDUPE_KEY,
 			})
-			const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
-				await this.getUsersMeta([conv.lowUserId, conv.highUserId])
+			const meta = await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 			return this.loadAndMapConversation(
 				conv,
 				viewerUserId,
-				namesByUserId,
-				verifiedByUserId,
-				supportTagsByUserId,
-				kindsByUserId
+				meta.namesByUserId,
+				meta.verifiedByUserId,
+				meta.supportTagsByUserId,
+				meta.kindsByUserId,
+				meta.rolesByUserId
 			)
 		}
 		if (source === "profile_qr") {
@@ -1104,7 +1150,7 @@ export class MessagesService {
 			conv = inserted!
 		}
 
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId } =
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId, rolesByUserId } =
 			await this.getUsersMeta([conv.lowUserId, conv.highUserId])
 		if (peer.platformRole === "super_admin") {
 			await this.postAutomatedQChatMessage({
@@ -1122,8 +1168,60 @@ export class MessagesService {
 			namesByUserId,
 			verifiedByUserId,
 			supportTagsByUserId,
-			kindsByUserId
+			kindsByUserId,
+			rolesByUserId
 		)
+	}
+
+	/**
+	 * The super admin behind "QLegal Tech Team" for this viewer: the one they last talked to,
+	 * else the first active super admin (the same order the support list uses).
+	 */
+	private async resolveTeamPeerFor(viewerUserId: string): Promise<string> {
+		const conversations = await db
+			.select()
+			.from(dmConversations)
+			.where(
+				or(
+					eq(dmConversations.lowUserId, viewerUserId),
+					eq(dmConversations.highUserId, viewerUserId)
+				)
+			)
+			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
+		const peerIds = conversations.map(row =>
+			row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
+		)
+		const teamPeers =
+			peerIds.length === 0
+				? []
+				: await db
+						.select({ id: users.id })
+						.from(users)
+						.where(
+							and(
+								inArray(users.id, peerIds),
+								eq(users.platformRole, "super_admin"),
+								isNull(users.deletedAt)
+							)
+						)
+		const teamIds = new Set(teamPeers.map(row => row.id))
+		const recent = peerIds.find(id => teamIds.has(id))
+		if (recent) return recent
+		const [first] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(
+				and(
+					eq(users.platformRole, "super_admin"),
+					isNull(users.deletedAt),
+					ne(users.id, viewerUserId),
+					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID)
+				)
+			)
+			.orderBy(users.name, users.id)
+			.limit(1)
+		if (!first) throw new NotFoundException("QLegal Tech Team is not available right now")
+		return first.id
 	}
 
 	async resolvePeerByEmail(viewerUserId: string, email: string) {
@@ -1158,6 +1256,9 @@ export class MessagesService {
 
 		if (!peer) return null
 		if (isQuanbyLegalSystemUserId(peer.id)) return null
+		// T-009 Fix A: a non-staff viewer can't look up (or confirm) a staff member's email.
+		const projection = await this.dmProjectionFor(viewerUserId, [peer.id])
+		if (!projection.viewerIsStaff && isStaffPlatformRole(peer.platformRole)) return null
 
 		try {
 			await this.assertDirectPeerAllowed(viewerUserId, peer.id)
@@ -1171,7 +1272,7 @@ export class MessagesService {
 			.where(eq(dmConversations.convKey, convKeyFor(viewerUserId, peer.id)))
 			.limit(1)
 
-		return this.mapDmPeer(peer, existingConversation?.id ?? null)
+		return this.mapDmPeer(peer, existingConversation?.id ?? null, projection)
 	}
 
 	async searchPeers(viewerUserId: string, query: string) {
@@ -1206,9 +1307,14 @@ export class MessagesService {
 			.limit(8)
 
 		if (peers.length === 0) return []
+		// T-009 Fix A: non-staff viewers reach staff through the support list, not by search.
+		const projection = await this.dmProjectionFor(viewerUserId, [])
+		const searchable = projection.viewerIsStaff
+			? peers
+			: peers.filter(peer => !isStaffPlatformRole(peer.platformRole))
 
 		const allowedPeers: typeof peers = []
-		for (const peer of peers) {
+		for (const peer of searchable) {
 			try {
 				await this.assertDirectPeerAllowed(viewerUserId, peer.id)
 				allowedPeers.push(peer)
@@ -1227,7 +1333,11 @@ export class MessagesService {
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
 		return allowedPeers.map(peer =>
-			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
+			this.mapDmPeer(
+				peer,
+				conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null,
+				projection
+			)
 		)
 	}
 
@@ -1278,14 +1388,72 @@ export class MessagesService {
 			: []
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
+		const projection = await this.dmProjectionFor(viewerUserId, [])
 
 		const result = ordered.map(peer =>
-			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
+			this.mapDmPeer(
+				peer,
+				conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null,
+				projection
+			)
 		)
-		return result
+		if (projection.viewerIsStaff) return result
+
+		// T-009 Fix A: one "QLegal Tech Team" entry instead of each super admin, pointing at the
+		// conversation the viewer last used with any of them.
+		const lastAtById = new Map(
+			existingConversations.length === 0
+				? []
+				: (
+						await db
+							.select({ id: dmConversations.id, lastMessageAt: dmConversations.lastMessageAt })
+							.from(dmConversations)
+							.where(
+								inArray(
+									dmConversations.id,
+									existingConversations.map(row => row.id)
+								)
+							)
+					).map(row => [row.id, row.lastMessageAt?.getTime() ?? 0] as const)
+		)
+		const team = result.filter(peer => isQlegalTeamPeerId(peer.id))
+		if (team.length === 0) return result
+		const latestTeamConversation =
+			team
+				.map(peer => peer.existingConversationId)
+				.filter((id): id is string => id !== null)
+				.sort((a, b) => (lastAtById.get(b) ?? 0) - (lastAtById.get(a) ?? 0))[0] ?? null
+		const teamEntry = { ...team[0]!, existingConversationId: latestTeamConversation }
+		return [teamEntry, ...result.filter(peer => !isQlegalTeamPeerId(peer.id))]
 	}
 
-	async getPeerProfile(viewerUserId: string, peerUserId: string) {
+	async getPeerProfile(viewerUserId: string, requestedPeerUserId: string) {
+		const projection = await this.dmProjectionFor(viewerUserId, [])
+		const peerUserId = isQlegalTeamPeerId(requestedPeerUserId)
+			? await this.resolveTeamPeerFor(viewerUserId).catch(() => null)
+			: requestedPeerUserId
+		if (!peerUserId) return null
+		const profile = await this.loadPeerProfile(viewerUserId, peerUserId)
+		if (!profile || projection.viewerIsStaff) return profile
+		// T-009 Fix A: a non-staff viewer sees "QLegal Tech Team" (alias id) for any super admin,
+		// and no staff member's email or photo.
+		const [peerRole] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, peerUserId))
+			.limit(1)
+		if (!isStaffPlatformRole(peerRole?.platformRole)) return profile
+		const isTeam = isTeamPlatformRole(peerRole?.platformRole)
+		return {
+			...profile,
+			id: isTeam ? QLEGAL_TEAM_PEER_ID : profile.id,
+			name: isTeam ? QUANBY_TECH_SUPPORT_DISPLAY_NAME : profile.name,
+			email: null,
+			image: null,
+		}
+	}
+
+	private async loadPeerProfile(viewerUserId: string, peerUserId: string) {
 		if (peerUserId === viewerUserId) return null
 
 		if (isQuanbyLegalSystemUserId(peerUserId)) {
@@ -1618,7 +1786,7 @@ export class MessagesService {
 			.where(eq(dmConversations.id, data.conversationId))
 
 		const [sender] = await db
-			.select({ name: users.name })
+			.select({ name: users.name, platformRole: users.platformRole })
 			.from(users)
 			.where(eq(users.id, senderUserId))
 			.limit(1)
@@ -1628,7 +1796,8 @@ export class MessagesService {
 			id: m.id,
 			conversationId: data.conversationId,
 			senderId: senderUserId,
-			senderName: sender?.name ?? "User",
+			// Desks by desk name, as in getMessages; never a staff member's own name (T-009).
+			senderName: projectDmSenderName(sender?.name, sender?.platformRole),
 			type: m.type,
 			content: m.content,
 			fileUrl: m.fileUrl ?? null,
@@ -1641,7 +1810,7 @@ export class MessagesService {
 			updatedAt: m.createdAt.toISOString(),
 		}
 
-		this.events.emitToDm(data.conversationId, "dm:message", dto)
+		await this.emitDmMessagePerAudience(conv, dto)
 		const peerId = senderUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
 		this.events.emitToUser(peerId, "dm:conversation-updated", {
 			conversationId: data.conversationId,
@@ -1671,7 +1840,26 @@ export class MessagesService {
 			})
 		}
 
-		return dto
+		// The sender's own copy: a client's own message never names or ids staff either way.
+		const [senderAudience] = (await loadDmAudiences(conv)).filter(
+			audience => audience.viewerUserId === senderUserId
+		)
+		return senderAudience ? projectDmMessage(dto, senderAudience.projection) : dto
+	}
+
+	/** One `dm:message` copy per participant, each in that participant's projection. */
+	private async emitDmMessagePerAudience(
+		conv: { id: string; lowUserId: string; highUserId: string },
+		dto: { senderId: string; replyTo?: { senderId: string } | null }
+	): Promise<void> {
+		for (const audience of await loadDmAudiences(conv)) {
+			this.events.emitToDmExcept(
+				conv.id,
+				audience.otherUserId,
+				"dm:message",
+				projectDmMessage(dto, audience.projection)
+			)
+		}
 	}
 
 	private async findAutomationPeer(peerUserId: string) {
@@ -1743,11 +1931,12 @@ export class MessagesService {
 			.set({ lastMessagePreview: preview, lastMessageAt: now, updatedAt: now })
 			.where(eq(dmConversations.id, conv.id))
 
+		const automationSenderRole = await loadPlatformRole(args.senderUserId)
 		const dto = {
 			id: inserted.id,
 			conversationId: conv.id,
 			senderId: args.senderUserId,
-			senderName: args.senderName,
+			senderName: projectDmSenderName(args.senderName, automationSenderRole),
 			type: inserted.type,
 			content: inserted.content,
 			fileUrl: null,
@@ -1759,7 +1948,7 @@ export class MessagesService {
 			createdAt: inserted.createdAt.toISOString(),
 			updatedAt: inserted.createdAt.toISOString(),
 		}
-		this.events.emitToDm(conv.id, "dm:message", dto)
+		await this.emitDmMessagePerAudience(conv, dto)
 		for (const participantId of [conv.lowUserId, conv.highUserId]) {
 			this.events.emitToUser(participantId, "dm:conversation-updated", {
 				conversationId: conv.id,
@@ -1843,17 +2032,17 @@ export class MessagesService {
 				: { highUserLastReadAt: now, updatedAt: now }
 		await db.update(dmConversations).set(patch).where(eq(dmConversations.id, conversationId))
 
-		this.events.emitToDm(conversationId, "dm:read", {
-			conversationId,
-			readerUserId: viewerUserId,
-			readAt: now.toISOString(),
-		})
+		// Per audience: a client learns "the team read it", never which staff member (T-009).
 		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
-		this.events.emitToUser(peerId, "dm:read", {
-			conversationId,
-			readerUserId: viewerUserId,
-			readAt: now.toISOString(),
-		})
+		for (const audience of await loadDmAudiences(conv)) {
+			const frame = {
+				conversationId,
+				readerUserId: projectDmUserId(viewerUserId, audience.projection),
+				readAt: now.toISOString(),
+			}
+			this.events.emitToDmExcept(conversationId, audience.otherUserId, "dm:read", frame)
+			if (audience.viewerUserId === peerId) this.events.emitToUser(peerId, "dm:read", frame)
+		}
 
 		return { ok: true as const }
 	}
