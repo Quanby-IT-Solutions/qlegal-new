@@ -3299,6 +3299,31 @@ export class QuicksignService {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
+		// `creator_as_viewer=false` normally enrolls the ENP during project creation.
+		// Older/staging projects can nevertheless be missing that recipient. Reconcile
+		// it before adding guests so the plotter and the completion check see the same
+		// complete roster. The lookup makes this idempotent and avoids a duplicate ME.
+		const details = await this.dc.getProjectDetails({
+			token,
+			projectUuid,
+			bypassCache: true,
+		})
+		const enpEmailNorm = enp.email.trim().toLowerCase()
+		if (!(details?.signers ?? []).some(s => s.email.trim().toLowerCase() === enpEmailNorm)) {
+			await this.dc.addSigner({
+				token,
+				projectUuid,
+				email: enp.email,
+				firstName: enp.firstName,
+				lastName: enp.lastName,
+				sequence: 1,
+				signerType: "ME",
+				allowMock: false,
+			})
+			this.log.warn(
+				`DC restored missing ENP recipient before quicksign plot project=…${projectUuid.slice(-8)} email=${enp.email}`
+			)
+		}
 		/** Same signing group for all parties; IEN invite order is enforced in-app (principal → witness → ENP). */
 		const signingGroup = 1
 
