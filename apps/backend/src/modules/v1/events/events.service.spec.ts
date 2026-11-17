@@ -20,7 +20,8 @@ describe("EventsService", () => {
 	const exceptMock = jest.fn().mockReturnThis()
 	const emitMock = jest.fn()
 	const fetchSockets = jest.fn()
-	const inMock = jest.fn(() => ({ fetchSockets }))
+	const disconnectSockets = jest.fn()
+	const inMock = jest.fn(() => ({ fetchSockets, disconnectSockets }))
 	const mockServer = { to: toMock, except: exceptMock, emit: emitMock, in: inMock }
 
 	beforeEach(async () => {
@@ -29,6 +30,7 @@ describe("EventsService", () => {
 		emitMock.mockClear()
 		inMock.mockClear()
 		fetchSockets.mockReset()
+		disconnectSockets.mockReset()
 		toMock.mockReturnThis()
 		exceptMock.mockReturnThis()
 
@@ -134,6 +136,23 @@ describe("EventsService", () => {
 				"role:changed",
 				expect.objectContaining({ roleLabel: "User" })
 			)
+			expect(disconnectSockets).not.toHaveBeenCalled()
+		})
+
+		it("disconnects the user's sockets when the room re-check fails (fail closed)", async () => {
+			const socket = {
+				rooms: new Set(["sock-1", "user:u1", "dm:team:staff"]),
+				leave: jest.fn(),
+				join: jest.fn(),
+			}
+			fetchSockets.mockResolvedValue([socket])
+			access.mockRejectedValue(new Error("db down"))
+
+			await expect(service.onUserRoleChanged("u1", { roleLabel: "User" })).resolves.toBeUndefined()
+
+			expect(inMock).toHaveBeenLastCalledWith("user:u1")
+			expect(disconnectSockets).toHaveBeenCalledWith(true)
+			expect(socket.join).not.toHaveBeenCalled()
 		})
 	})
 })

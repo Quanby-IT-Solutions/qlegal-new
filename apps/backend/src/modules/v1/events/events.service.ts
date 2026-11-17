@@ -1,4 +1,4 @@
-import { ForbiddenException, Inject, Injectable, Optional } from "@nestjs/common"
+import { ForbiddenException, Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import type { Server } from "socket.io"
 
@@ -25,6 +25,7 @@ import { loadDmSocketAccess } from "./lib/dm-membership"
 @Injectable()
 export class EventsService {
 	private server: Server | null = null
+	private readonly logger = new Logger(EventsService.name)
 
 	constructor(
 		private readonly metrics: EventsWsMetricsService,
@@ -90,6 +91,22 @@ export class EventsService {
 	 */
 	async onUserRoleChanged(userId: string, data: { roleLabel: string }): Promise<void> {
 		this.emitToUser(userId, "role:changed", { roleLabel: data.roleLabel })
+		if (!this.server) return
+		try {
+			await this.moveDmSocketsAfterRoleChange(userId)
+		} catch (error) {
+			// Fail closed: sockets that couldn't be re-checked are dropped, so none keeps a room it may
+			// have lost. Rejoining goes through `join-dm`, which re-checks access.
+			this.logger.warn(
+				`role-change room eviction failed user=${userId}; disconnecting their sockets: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+			this.server.in(userRoom(userId)).disconnectSockets(true)
+		}
+	}
+
+	private async moveDmSocketsAfterRoleChange(userId: string): Promise<void> {
 		if (!this.server) return
 		const sockets = await this.server.in(userRoom(userId)).fetchSockets()
 		const conversationIds = new Set<string>()
