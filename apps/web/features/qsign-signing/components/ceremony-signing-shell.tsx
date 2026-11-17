@@ -38,6 +38,11 @@ export type CeremonyShellApi = {
 	acceptAssent: (versionId: string) => void
 	waitingForSigners: boolean
 	/**
+	 * Optional status under the waiting-for-signers banner (e.g. pending party attestation).
+	 * Falls back to "Waiting for signers".
+	 */
+	waitingNotice?: string
+	/**
 	 * Set when it is not this signer's turn (QUA-627). The shell hides every Sign button and shows
 	 * this copy, for example "Waiting for Maria Santos to sign.", instead of disabled controls.
 	 */
@@ -200,9 +205,9 @@ export function CeremonySigningRail({
 					</Alert>
 				) : api.waitingForSigners ? (
 					<Alert>
-						<AlertTitle>Waiting for earlier signers</AlertTitle>
+						<AlertTitle>Waiting for parties</AlertTitle>
 						<AlertDescription>
-							<p role="status">Waiting for signers</p>
+							<p role="status">{api.waitingNotice ?? "Waiting for signers"}</p>
 							You can review the document, but signing stays off until they finish.
 						</AlertDescription>
 					</Alert>
@@ -341,7 +346,7 @@ export function CeremonySigningRail({
 					</p>
 				) : api.waitingForSigners ? (
 					<p className="text-center text-xs text-amber-700 dark:text-amber-400">
-						Waiting for earlier signers before you can complete.
+						{api.waitingNotice ?? "Waiting for earlier signers before you can complete."}
 					</p>
 				) : null}
 

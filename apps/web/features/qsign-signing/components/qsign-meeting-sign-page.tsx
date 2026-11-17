@@ -6,13 +6,17 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
-import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
+import type {
+	ListIenAttestationsResponse,
+	ListMeetingDocumentSignersResult,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { useListAppointmentIenAttestationsQuery } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { waitingForSignersText } from "@/features/appointments/components/meeting/document/signing-turn"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -57,8 +61,32 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const displayName =
 		self?.displayName?.trim() || session?.user?.name?.trim() || session?.user?.email || "Signer"
 
+	const isPreSigned = signersResult?.signingMode === "pre_signed"
+	const attestationsQ = useListAppointmentIenAttestationsQuery(meetingId, documentId || null, {
+		enabled: Boolean(documentId) && role === "enp" && isPreSigned && !signersQ.isPending,
+	})
+	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
+	const pendingPartyAttestations = (attestations?.partyAttestations ?? []).filter(p => !p.attested)
+	// Pre-signed: ENP ink waits until principals/witnesses have attested (joined + acknowledged).
+	// While the attestation list is still loading, keep Sign disabled so Apply cannot race the gate.
+	const partyAttestationsIncomplete =
+		role === "enp" &&
+		isPreSigned &&
+		(attestationsQ.isPending ||
+			attestations?.partyAttestationsComplete === false ||
+			pendingPartyAttestations.length > 0)
+	const attestationWaitingText =
+		partyAttestationsIncomplete && pendingPartyAttestations.length > 0
+			? `Waiting for attestation from ${pendingPartyAttestations
+					.map(p => `${p.name} (${p.role})`)
+					.join(", ")} before the notary can sign.`
+			: partyAttestationsIncomplete
+				? "Waiting for the principal to join and attest before the notary can sign."
+				: null
+
 	const otherSignersPending =
-		role === "enp" && roster.some(row => row.role !== "notary" && row.status !== "signed")
+		(role === "enp" && roster.some(row => row.role !== "notary" && row.status !== "signed")) ||
+		partyAttestationsIncomplete
 	const alreadySigned = self?.status === "signed"
 	// Labels the other parties' fields, and re-reads them when someone finishes.
 	const signerNames = React.useMemo(
@@ -218,10 +246,13 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 					notaryAbsent={notaryAbsent}
 					signerNames={signerNames}
 					peerRefreshKey={peerRefreshKey}
-					waitingForText={waitingForSignersText(roster, userId)}
+					waitingForText={
+						attestationWaitingText ?? waitingForSignersText(roster, userId) ?? null
+					}
 					fill
 					onPoll={() => {
 						void signersQ.refetch()
+						if (isPreSigned && role === "enp") void attestationsQ.refetch()
 					}}
 					onClose={finish}
 					onCompleted={() => {

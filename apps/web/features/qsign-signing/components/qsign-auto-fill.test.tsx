@@ -350,7 +350,7 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 	it("hides Redo while earlier signers are still pending", async () => {
 		rows = [field("f-1", "Notary signature", true)]
 		renderEnp(true)
-		await screen.findAllByText(/Waiting for earlier signers/)
+		await screen.findAllByText(/Waiting for parties|Waiting for signers/)
 		expect(screen.queryByRole("button", { name: /^Redo / })).toBeNull()
 	})
 

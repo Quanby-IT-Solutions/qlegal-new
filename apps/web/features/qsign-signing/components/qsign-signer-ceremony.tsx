@@ -472,6 +472,7 @@ export function QsignSignerCeremony({
 								onCompleteFailed={setSealFailure}
 								onClearField={readOnly ? undefined : clearField}
 								onRotateField={readOnly ? undefined : rotateField}
+								waitingForText={waitingForText}
 								turnNotice={
 									notaryGate
 										? NOTARY_NOT_PRESENT_MESSAGE
@@ -586,6 +587,7 @@ function CeremonyBody({
 	onClearField,
 	onRotateField,
 	turnNotice,
+	waitingForText,
 	recordAssent,
 }: {
 	api: {
@@ -616,6 +618,8 @@ function CeremonyBody({
 	onRotateField?: (current: readonly SigningUiField[], fieldId: string) => Promise<void>
 	/** Not this signer's turn: no Sign buttons, this copy instead. */
 	turnNotice?: string
+	/** Roster/attestation banner when ENP is waiting on parties (not turn-order). */
+	waitingForText?: string | null
 	recordAssent: () => Promise<void>
 }) {
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
@@ -628,6 +632,13 @@ function CeremonyBody({
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
 	const waiting = api.waitingForSigners || Boolean(turnNotice)
 	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
+
+	// Close an open mark dialog if parties/attestation become pending mid-apply.
+	useEffect(() => {
+		if (!waiting || !activeFieldId) return
+		setActiveFieldId(null)
+		setRedoing(false)
+	}, [waiting, activeFieldId])
 
 	function rotateField(fieldId: string) {
 		if (!onRotateField || rotatingFieldId) return
@@ -660,6 +671,9 @@ function CeremonyBody({
 	const shellApi = {
 		...api,
 		waitingForSigners: waiting,
+		// Prefer the roster/attestation banner copy when ENP is waiting on parties.
+		waitingNotice:
+			!turnNotice && api.waitingForSigners && waitingForText ? waitingForText : undefined,
 		rotateField: onRotateField ? rotateField : undefined,
 		rotatingFieldId,
 		turnNotice,
