@@ -5455,11 +5455,7 @@ export class AppointmentsService {
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-			const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
-			if (!isConsultation) {
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
-			}
+			// Cancelling is allowed without an approved commission certificate (Ken, T-007).
 
 			if (!canEnpCancelAppointment(row.status)) {
 				throw new ORPCError("BAD_REQUEST", {
