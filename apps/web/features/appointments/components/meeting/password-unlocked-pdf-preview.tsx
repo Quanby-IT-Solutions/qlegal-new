@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import { applyZoomScrollAnchor, useDocumentZoomGestures } from "@repo/signing-ui"
+
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
@@ -28,11 +30,43 @@ export function PasswordUnlockedPdfPreview({
 	/** Called when unlock fails so the parent can show the password form again. */
 	onRetry?: () => void
 }) {
-	const containerRef = React.useRef<HTMLDivElement>(null)
+	const scrollRef = React.useRef<HTMLDivElement>(null)
+	const pagesRef = React.useRef<HTMLDivElement>(null)
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
 	const [pageCount, setPageCount] = React.useState<number | null>(null)
 	const [zoom, setZoom] = usePdfPreviewZoom(1)
+	const zoomRef = React.useRef(zoom)
+
+	React.useEffect(() => {
+		zoomRef.current = zoom
+	}, [zoom])
+
+	const handleScaleChange = React.useCallback(
+		(next: number, anchorClient?: { x: number; y: number }) => {
+			const from = zoomRef.current
+			setZoom(next)
+			const scroll = scrollRef.current
+			if (!scroll || !anchorClient || Math.abs(next - from) < 1e-6) return
+			requestAnimationFrame(() => {
+				applyZoomScrollAnchor({
+					container: scroll,
+					fromScale: from,
+					toScale: next,
+					anchorClientX: anchorClient.x,
+					anchorClientY: anchorClient.y,
+				})
+			})
+		},
+		[setZoom]
+	)
+
+	useDocumentZoomGestures({
+		containerRef: scrollRef,
+		scale: zoom,
+		onScaleChange: handleScaleChange,
+		enabled: !error && !loading,
+	})
 
 	React.useEffect(() => {
 		let cancelled = false
@@ -46,7 +80,7 @@ export function PasswordUnlockedPdfPreview({
 				await new Promise<void>(resolve => {
 					requestAnimationFrame(() => resolve())
 				})
-				const container = containerRef.current
+				const container = pagesRef.current
 				if (!container) {
 					throw new Error("Could not render the PDF preview.")
 				}
@@ -64,11 +98,12 @@ export function PasswordUnlockedPdfPreview({
 				setPageCount(doc.numPages)
 				onPageCount?.(doc.numPages)
 
+				const scrollWidth = scrollRef.current?.clientWidth ?? 0
 				for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
 					if (cancelled) break
 					const page = await doc.getPage(pageNumber)
 					const baseViewport = page.getViewport({ scale: 1 })
-					const width = container.clientWidth || baseViewport.width
+					const width = scrollWidth || container.clientWidth || baseViewport.width
 					const fitScale = Math.max(1, width / baseViewport.width)
 					const viewport = page.getViewport({ scale: fitScale * zoom })
 					const canvas = document.createElement("canvas")
@@ -98,12 +133,12 @@ export function PasswordUnlockedPdfPreview({
 
 		return () => {
 			cancelled = true
-			containerRef.current?.replaceChildren()
+			pagesRef.current?.replaceChildren()
 		}
 	}, [blob, onPageCount, password, title, zoom])
 
 	return (
-		<div className={cn("relative size-full min-h-[50vh] overflow-auto", className)}>
+		<div className={cn("relative size-full min-h-[50vh] overflow-hidden", className)}>
 			{loading ? (
 				<div className="absolute inset-0 z-10 flex items-center justify-center bg-white/70">
 					<Spinner className="size-8" />
@@ -119,14 +154,23 @@ export function PasswordUnlockedPdfPreview({
 					) : null}
 				</div>
 			) : null}
-			{/* Keep the canvas host mounted even while loading so the ref is always available. */}
+			{/* Scroll pane is separate from the zoom chrome so the bar stays pinned. */}
 			<div
-				ref={containerRef}
-				className={cn("min-h-full p-3 pb-16", error ? "hidden" : undefined)}
+				ref={scrollRef}
+				className={cn(
+					"size-full overflow-auto overscroll-contain",
+					error ? "hidden" : undefined
+				)}
 				aria-hidden={Boolean(error)}
-			/>
+			>
+				<div ref={pagesRef} className="min-h-full p-3 pb-16" />
+			</div>
 			{!error ? (
-				<PdfPreviewZoomControls scale={zoom} onScaleChange={setZoom} pageCount={pageCount} />
+				<PdfPreviewZoomControls
+					scale={zoom}
+					onScaleChange={next => handleScaleChange(next)}
+					pageCount={pageCount}
+				/>
 			) : null}
 		</div>
 	)

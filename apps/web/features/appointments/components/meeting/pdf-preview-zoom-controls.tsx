@@ -30,10 +30,12 @@ export function PdfPreviewZoomControls({
 	const zoomIn = () => onScaleChange(clampDocumentZoom(scale + ZOOM_STEP))
 	const fit = () => onScaleChange(1)
 
+	// Must sit outside any overflow-auto scroll pane (sibling under a relative,
+	// overflow-hidden shell) so the bar stays pinned while the PDF scrolls.
 	return (
 		<div
 			className={cn(
-				"pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3",
+				"pointer-events-none absolute inset-x-0 bottom-3 z-20 flex justify-center px-3",
 				className
 			)}
 		>

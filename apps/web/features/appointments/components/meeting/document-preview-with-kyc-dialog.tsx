@@ -32,6 +32,8 @@ import {
 } from "@/features/appointments/lib/pdf-page-size"
 import { env } from "@/env"
 
+import { applyZoomScrollAnchor, useDocumentZoomGestures } from "@repo/signing-ui"
+
 import { PasswordUnlockedPdfPreview } from "./password-unlocked-pdf-preview"
 import { PdfPreviewZoomControls, usePdfPreviewZoom } from "./pdf-preview-zoom-controls"
 
@@ -313,6 +315,38 @@ export function DocumentPreviewWithKycPanel({
 	const [pdfLoading, setPdfLoading] = React.useState(false)
 	const [pdfError, setPdfError] = React.useState<string | null>(null)
 	const [iframeZoom, setIframeZoom] = usePdfPreviewZoom(1)
+	const iframeScrollRef = React.useRef<HTMLDivElement>(null)
+	const iframeZoomRef = React.useRef(iframeZoom)
+
+	React.useEffect(() => {
+		iframeZoomRef.current = iframeZoom
+	}, [iframeZoom])
+
+	const handleIframeScaleChange = React.useCallback(
+		(next: number, anchorClient?: { x: number; y: number }) => {
+			const from = iframeZoomRef.current
+			setIframeZoom(next)
+			const scroll = iframeScrollRef.current
+			if (!scroll || !anchorClient || Math.abs(next - from) < 1e-6) return
+			requestAnimationFrame(() => {
+				applyZoomScrollAnchor({
+					container: scroll,
+					fromScale: from,
+					toScale: next,
+					anchorClientX: anchorClient.x,
+					anchorClientY: anchorClient.y,
+				})
+			})
+		},
+		[setIframeZoom]
+	)
+
+	useDocumentZoomGestures({
+		containerRef: iframeScrollRef,
+		scale: iframeZoom,
+		onScaleChange: handleIframeScaleChange,
+		enabled: Boolean(pdfUrl) && !pdfLoading && !pdfError && !encryptedBlob,
+	})
 
 	const showKyc = Boolean(kyc)
 	const title = displayName.trim() || "Document"
@@ -506,22 +540,30 @@ export function DocumentPreviewWithKycPanel({
 						onUnlock={handleSealedPasswordUnlock}
 					/>
 				) : pdfUrl ? (
-					<div className="relative size-full min-h-[50vh] overflow-auto">
+					<div className="relative size-full min-h-[50vh] overflow-hidden">
 						<div
-							className="origin-top-left"
-							style={{
-								transform: `scale(${iframeZoom})`,
-								width: `${100 / iframeZoom}%`,
-								height: `${100 / iframeZoom}%`,
-							}}
+							ref={iframeScrollRef}
+							className="size-full overflow-auto overscroll-contain"
 						>
-							<iframe
-								title={`Document preview: ${title}`}
-								src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
-								className="size-full min-h-[50vh] border-0"
-							/>
+							<div
+								className="origin-top-left pb-16"
+								style={{
+									transform: `scale(${iframeZoom})`,
+									width: `${100 / iframeZoom}%`,
+									height: `${100 / iframeZoom}%`,
+								}}
+							>
+								<iframe
+									title={`Document preview: ${title}`}
+									src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
+									className="size-full min-h-[50vh] border-0"
+								/>
+							</div>
 						</div>
-						<PdfPreviewZoomControls scale={iframeZoom} onScaleChange={setIframeZoom} />
+						<PdfPreviewZoomControls
+							scale={iframeZoom}
+							onScaleChange={next => handleIframeScaleChange(next)}
+						/>
 					</div>
 				) : null}
 			</div>
