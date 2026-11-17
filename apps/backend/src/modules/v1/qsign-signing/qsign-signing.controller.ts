@@ -141,7 +141,12 @@ export class QsignSigningController {
 	@Implement(v1.qsignSigning.signSigningField)
 	signSigningField(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.qsignSigning.signSigningField).handler(async ({ input, context }) => {
-			return this.qsignSigningService.signSigningField(resolveUserId(context, session, req), input)
+			return this.qsignSigningService.signSigningField(
+				resolveUserId(context, session, req),
+				input,
+				undefined,
+				req
+			)
 		})
 	}
 
@@ -161,7 +166,9 @@ export class QsignSigningController {
 			return this.qsignSigningService.signAllSigningFields(
 				resolveUserId(context, session, req),
 				resolveSessionId(context, session, req),
-				input
+				input,
+				undefined,
+				req
 			)
 		})
 	}
@@ -171,7 +178,9 @@ export class QsignSigningController {
 		return implement(v1.qsignSigning.autoFillSigningFields).handler(async ({ input, context }) => {
 			return this.qsignSigningService.autoFillSigningFields(
 				resolveUserId(context, session, req),
-				input
+				input,
+				undefined,
+				req
 			)
 		})
 	}
@@ -189,7 +198,9 @@ export class QsignSigningController {
 			return this.qsignSigningService.completeSigning(
 				resolveUserId(context, session, req),
 				resolveSessionId(context, session, req),
-				input
+				input,
+				undefined,
+				req
 			)
 		})
 	}

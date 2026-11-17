@@ -99,6 +99,7 @@ const state: {
 	deletes: string[]
 	locks: string[] | null
 	audits: Row[]
+	locationAudits: Row[]
 } = {
 	project: null,
 	signers: [],
@@ -112,6 +113,7 @@ const state: {
 	deletes: [],
 	locks: null,
 	audits: [],
+	locationAudits: [],
 }
 
 function rowsFor(table: unknown): Row[] {
@@ -130,6 +132,8 @@ function rowsFor(table: unknown): Row[] {
 			return state.fields
 		case "signing_audit_events":
 			return state.audits
+		case "audit_events":
+			return state.locationAudits
 		case "appointment_documents":
 			return state.appointmentDocument ? [state.appointmentDocument] : []
 		default:
@@ -303,6 +307,7 @@ describe("qsign signing placement", () => {
 		state.deletes = []
 		state.locks = null
 		state.audits = [recordedAssent("principal-1"), recordedAssent("enp-1")]
+		state.locationAudits = []
 		canActForEnp.mockReset()
 		canActForEnp.mockResolvedValue(false)
 		database.select.mockImplementation(() => ({
@@ -860,6 +865,136 @@ describe("qsign signing placement", () => {
 				signatureValue: "data:image/png;base64,QQ==",
 			})
 		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+	})
+
+	function signingRequest(headers: Record<string, string>) {
+		return { headers, socket: {} } as never
+	}
+
+	it("captures the trusted-hop IP and the allowed session check on a meeting field_signed row (QUA-707)", async () => {
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
+		state.requests = [
+			{
+				id: "req-1",
+				signerUserId: "principal-1",
+				signerRole: "principal",
+				signingProvider: "qsign",
+				scheduledAt: null,
+			},
+		]
+		state.user = { email: "ada@example.com" }
+		state.audits = [{ ...recordedAssent("principal-1"), quicksignProjectId: null, appointmentId: "appt-1" }]
+		state.fields = [signedField({ quicksignSignerId: null, signerUserId: "principal-1" })]
+		state.locationAudits = [
+			{ payload: { allowed: false, details: { formattedAddress: "Refused Place" } } },
+			{ payload: { allowed: true, details: { formattedAddress: "Rizal St, Legazpi City" } } },
+		]
+		await service().signSigningField(
+			"principal-1",
+			{
+				scope: { kind: "meeting", appointmentId: "appt-1", documentFileObjectId: "file-1" },
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			},
+			undefined,
+			// The forged leftmost hop must lose to the edge-observed last hop.
+			signingRequest({ "x-forwarded-for": "203.0.113.99, 203.0.113.7" })
+		)
+		const audit = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Record<string, unknown>
+		expect(audit.metadata).toEqual({
+			fieldId: "field-1",
+			role: "principal",
+			type: "signature",
+			clientIp: "203.0.113.7",
+			location: "Rizal St, Legazpi City",
+			locationSource: "session_location_verify",
+		})
+	})
+
+	it("uses coarse edge headers on quicksign, never a session check, and omits absent facts (QUA-707)", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [signedField()]
+		// A session-check row exists, but quicksign has no appointment to read it for.
+		state.locationAudits = [
+			{ payload: { allowed: true, details: { formattedAddress: "Should Not Appear" } } },
+		]
+		await service().signSigningField(
+			"principal-1",
+			{
+				scope: quicksignScope,
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			},
+			undefined,
+			signingRequest({
+				"x-forwarded-for": "203.0.113.7",
+				"cf-ipcountry": "PH",
+				"cf-ipcity": "Legazpi",
+			})
+		)
+		const audit = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Record<string, unknown>
+		expect(audit.metadata).toEqual({
+			fieldId: "field-1",
+			role: "principal",
+			type: "signature",
+			clientIp: "203.0.113.7",
+			location: "Legazpi, PH",
+			locationSource: "edge_headers",
+		})
+
+		state.inserts = []
+		state.fields = [signedField()]
+		await service().signSigningField(
+			"principal-1",
+			{
+				scope: quicksignScope,
+				fieldId: "field-1",
+				signatureType: "typed",
+				signatureValue: "Ada Lovelace",
+			},
+			undefined,
+			signingRequest({})
+		)
+		const bare = state.inserts.find(insert => insert.table === "signing_audit_events")
+			?.values as Record<string, unknown>
+		// Nothing to capture: no placeholder keys, no "unknown" IP.
+		expect(bare.metadata).toEqual({ fieldId: "field-1", role: "principal", type: "signature" })
+	})
+
+	it("stamps the same minimized capture on the completed row (QUA-707)", async () => {
+		ownerProject()
+		state.user = { email: "ada@example.com" }
+		state.fields = [
+			signedField({
+				signedAt: new Date("2026-11-11T00:00:00.000Z"),
+				signatureValue: "Ada Lovelace",
+			}),
+		]
+		await service().completeSigning(
+			"principal-1",
+			"session-1",
+			{ scope: quicksignScope, assentVersionId: "policy-v3" },
+			undefined,
+			signingRequest({ "x-forwarded-for": "203.0.113.7", "cf-ipcountry": "PH" })
+		)
+		const completed = state.inserts
+			.filter(insert => insert.table === "signing_audit_events")
+			.flatMap(insert => (Array.isArray(insert.values) ? insert.values : [insert.values]))
+			.find(row => (row as Record<string, unknown>).event === "completed") as Record<
+			string,
+			unknown
+		>
+		expect(completed.metadata).toEqual({
+			role: "principal",
+			clientIp: "203.0.113.7",
+			location: "PH",
+			locationSource: "edge_headers",
+		})
 	})
 
 	it("auto-fills a principal's other unsigned signature fields from their first signature only", async () => {
