@@ -256,6 +256,25 @@ export class QsignSigningService {
 	}
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {
+		if (
+			scope.kind === "quicksign" &&
+			fields.some(field => field.role === "notary" && field.quicksignSignerId)
+		) {
+			const [project] = await db
+				.select({ enpUserId: quicksignProjects.enpUserId })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, scope.quicksignProjectId))
+				.limit(1)
+			if (project) {
+				const notaryId = await this.ensureQuicksignNotarySigner(
+					scope.quicksignProjectId,
+					project.enpUserId
+				)
+				fields = fields.map(field =>
+					field.role === "notary" ? { ...field, quicksignSignerId: notaryId } : field
+				)
+			}
+		}
 		const document = await this.authorize(userId, scope)
 		const preSignedSignerIds = await this.preSignedPartySignerIds(scope)
 		for (const field of fields) {
@@ -1370,26 +1389,21 @@ export class QsignSigningService {
 					id: quicksignSigners.id,
 					role: quicksignSigners.role,
 					email: quicksignSigners.email,
+					userId: quicksignSigners.userId,
 				})
 				.from(quicksignSigners)
 				.where(eq(quicksignSigners.projectId, project.id))
-			const hasNotary = signers.some(signer => signer.role === "notary")
 			return {
 				scope,
 				fileObjectId: project.documentFileObjectId,
 				enpUserId: project.enpUserId,
 				signingProvider: project.signingProvider,
-				signers: [
-					...signers.map(signer => ({
+				signers: signers.map(signer => ({
 					id: signer.id,
 					role: signer.role,
 					email: signer.email,
-					userId: null,
-					})),
-					...(hasNotary
-						? []
-						: [{ id: project.enpUserId, role: "notary" as const, email: null, userId: project.enpUserId }]),
-				],
+					userId: signer.userId ?? null,
+				})),
 			}
 		}
 
@@ -1430,6 +1444,41 @@ export class QsignSigningService {
 				userId: request.signerUserId,
 			})),
 		}
+	}
+
+	private async ensureQuicksignNotarySigner(projectId: string, enpUserId: string): Promise<string> {
+		const [existing] = await db
+			.select({ id: quicksignSigners.id })
+			.from(quicksignSigners)
+			.where(and(eq(quicksignSigners.projectId, projectId), eq(quicksignSigners.role, "notary")))
+			.limit(1)
+		if (existing) return existing.id
+
+		const [enp] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, enpUserId))
+			.limit(1)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required." })
+		}
+		const now = new Date()
+		const nameParts = enp.name?.trim().split(/\s+/).filter(Boolean) ?? []
+		const id = crypto.randomUUID()
+		await db.insert(quicksignSigners).values({
+			id,
+			projectId,
+			firstName: nameParts[0] ?? "ENP",
+			lastName: nameParts.slice(1).join(" "),
+			email: enp.email.trim(),
+			role: "notary",
+			sequenceOrder: 0,
+			userId: enpUserId,
+			signedAt: null,
+			createdAt: now,
+			updatedAt: now,
+		})
+		return id
 	}
 
 	private async loadParty(userId: string, scope: SigningScope): Promise<PartyDocument> {
