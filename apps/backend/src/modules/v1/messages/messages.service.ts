@@ -2073,37 +2073,6 @@ export class MessagesService {
 	 * T-009 L3: the list shows a non-staff viewer one conversation per desk (with the group's
 	 * unread total), so reading it reads the viewer's other threads with that desk too.
 	 */
-	private async markDeskSiblingsRead(
-		viewerUserId: string,
-		conv: typeof dmConversations.$inferSelect,
-		now: Date
-	): Promise<void> {
-		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
-		const [viewerRole, peerRole] = await Promise.all([
-			loadPlatformRole(viewerUserId),
-			loadPlatformRole(peerId),
-		])
-		if (isStaffPlatformRole(viewerRole) || !isDeskPlatformRole(peerRole) || !peerRole) return
-		const deskPeers = await db
-			.select({ id: users.id })
-			.from(users)
-			.where(and(eq(users.platformRole, peerRole), ne(users.id, peerId)))
-		if (deskPeers.length === 0) return
-		const keys = deskPeers.map(row => convKeyFor(viewerUserId, row.id))
-		await db
-			.update(dmConversations)
-			.set({ lowUserLastReadAt: now, updatedAt: now })
-			.where(
-				and(inArray(dmConversations.convKey, keys), eq(dmConversations.lowUserId, viewerUserId))
-			)
-		await db
-			.update(dmConversations)
-			.set({ highUserLastReadAt: now, updatedAt: now })
-			.where(
-				and(inArray(dmConversations.convKey, keys), eq(dmConversations.highUserId, viewerUserId))
-			)
-	}
-
 	async markRead(viewerUserId: string, conversationId: string) {
 		const [conv] = await db
 			.select()
@@ -2120,7 +2089,6 @@ export class MessagesService {
 				? { lowUserLastReadAt: now, updatedAt: now }
 				: { highUserLastReadAt: now, updatedAt: now }
 		await db.update(dmConversations).set(patch).where(eq(dmConversations.id, conversationId))
-		await this.markDeskSiblingsRead(viewerUserId, conv, now)
 
 		// Per audience: a client learns "the team read it", never which staff member (T-009).
 		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId

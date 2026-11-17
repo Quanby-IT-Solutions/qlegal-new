@@ -156,33 +156,40 @@ type ConversationLike = {
 
 /**
  * T-009 L3: a non-staff viewer may have threads with several accounts of one desk (e.g. two
- * super admins). They all show as the same alias, so the list returns ONE conversation per desk:
- * the most recently active one, carrying the unread total of the group. Input order (most recent
- * first) is kept. Non-desk conversations pass through untouched.
+ * super admins). They all show as the same alias, so the list returns ONE conversation per desk,
+ * carrying the unread total of the group, at the position of the desk's most recent thread.
+ * Non-desk conversations pass through untouched.
+ *
+ * T-009 L-b: nothing is marked read unseen. The row opens the most recent desk thread that still
+ * has unread messages (else the most recent one), so after reading it the next unread desk thread
+ * comes up; older threads' messages are never hidden behind a cleared badge.
  */
 export function groupConversationsByDeskAlias<T extends ConversationLike>(
 	conversations: T[],
 	viewerUserId: string
 ): T[] {
-	const out: T[] = []
-	const indexByAlias = new Map<string, number>()
+	const at = (conv: T) => (conv.lastMessageAt ? Date.parse(conv.lastMessageAt) : 0)
+	const slots: (T | { alias: string })[] = []
+	const groups = new Map<string, T[]>()
 	for (const conv of conversations) {
 		const peerId = conv.participantIds.find(id => id !== viewerUserId) ?? null
 		if (!peerId || !isDeskAliasId(peerId)) {
-			out.push(conv)
+			slots.push(conv)
 			continue
 		}
-		const at = indexByAlias.get(peerId)
-		if (at === undefined) {
-			indexByAlias.set(peerId, out.length)
-			out.push(conv)
+		const group = groups.get(peerId)
+		if (group) {
+			group.push(conv)
 			continue
 		}
-		const kept = out[at]!
-		const keptAt = kept.lastMessageAt ? Date.parse(kept.lastMessageAt) : 0
-		const convAt = conv.lastMessageAt ? Date.parse(conv.lastMessageAt) : 0
-		const unreadCount = kept.unreadCount + conv.unreadCount
-		out[at] = convAt > keptAt ? { ...conv, unreadCount } : { ...kept, unreadCount }
+		groups.set(peerId, [conv])
+		slots.push({ alias: peerId })
 	}
-	return out
+	return slots.map(slot => {
+		if (!("alias" in slot)) return slot
+		const group = [...groups.get(slot.alias)!].sort((a, b) => at(b) - at(a))
+		const representative = group.find(conv => conv.unreadCount > 0) ?? group[0]!
+		const unreadCount = group.reduce((sum, conv) => sum + conv.unreadCount, 0)
+		return { ...representative, unreadCount }
+	})
 }

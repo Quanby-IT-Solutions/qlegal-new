@@ -379,11 +379,20 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 		const team = list.filter((c: { participantIds: string[] }) => c.participantIds.includes(TEAM_ID))
 		expect(team).toHaveLength(1)
 		expect(team[0].unreadCount).toBeGreaterThanOrEqual(2)
+		const teamRow = async () =>
+			(await service.listConversations(CLIENT.id)).find((c: { participantIds: string[] }) =>
+				c.participantIds.includes(TEAM_ID)
+			)
+		// T-009 L-b: reading one desk thread never marks the other (unseen) one read. The row then
+		// opens the thread that still has unread messages, so nothing is hidden.
 		await service.markRead(CLIENT.id, team[0].id)
-		const after = await service.listConversations(CLIENT.id)
-		expect(
-			after.find((c: { participantIds: string[] }) => c.participantIds.includes(TEAM_ID)).unreadCount
-		).toBe(0)
+		const next = await teamRow()
+		expect(next.id).not.toBe(team[0].id)
+		expect(next.unreadCount).toBeGreaterThanOrEqual(1)
+		const older = await service.getMessages(CLIENT.id, next.id, {})
+		expect(JSON.stringify(older)).toContain("unread")
+		await service.markRead(CLIENT.id, next.id)
+		expect((await teamRow()).unreadCount).toBe(0)
 		expect(leaks(list)).toEqual([])
 	})
 

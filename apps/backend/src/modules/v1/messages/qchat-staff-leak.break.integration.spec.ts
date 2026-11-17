@@ -240,13 +240,15 @@ suite("T-009 QChat staff identity break probes (local test database)", () => {
 		// T-009 M3/L2 (FAIL 1 adjustment): a client reaches a desk by its alias; a raw desk id
 		// behaves like an unknown id.
 		const salesConv = await service.openConversation(CLIENT.id, deskAliasForRole("sales")!)
-		await service.sendMessage(SALES.id, { conversationId: salesConv.id, content: "Sales hello" })
+		// The alias may resolve to any active sales account (other suites seed some too).
+		const salesPeer = await teamPeerId(salesConv.id)
+		await service.sendMessage(salesPeer, { conversationId: salesConv.id, content: "Sales hello" })
 		await gateway.handleDmTyping(
 			{ data: { userId: teamPeer }, emit() {} },
 			{ conversationId: conv.id, isTyping: true }
 		)
 		await gateway.handleDmTyping(
-			{ data: { userId: SALES.id }, emit() {} },
+			{ data: { userId: salesPeer }, emit() {} },
 			{ conversationId: salesConv.id, isTyping: true }
 		)
 		const [low, high] = [CLIENT.id, SECRETARY.id].sort()

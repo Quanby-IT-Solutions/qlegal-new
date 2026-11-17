@@ -138,4 +138,21 @@ describe("staff projection (T-009 Fix A)", () => {
 		expect(grouped[0]).toMatchObject({ id: "c2", unreadCount: 3 })
 		expect(grouped[1]).toMatchObject({ id: "e1", unreadCount: 4 })
 	})
+
+	it("L-b: the desk row opens the thread that still has unread messages, never hiding it", () => {
+		const list = [
+			{ id: "c2", participantIds: ["client", "qlegal-tech-team"], unreadCount: 0, lastMessageAt: "2026-11-17T08:00:00.000Z" },
+			{ id: "e1", participantIds: ["client", "enp_1"], unreadCount: 0, lastMessageAt: "2026-11-17T07:00:00.000Z" },
+			{ id: "c1", participantIds: ["qlegal-tech-team", "client"], unreadCount: 2, lastMessageAt: "2026-11-16T08:00:00.000Z" },
+		]
+		const grouped = groupConversationsByDeskAlias(list, "client")
+		expect(grouped.map(c => c.id)).toEqual(["c1", "e1"])
+		expect(grouped[0]).toMatchObject({ id: "c1", unreadCount: 2 })
+		// All read: back to the most recent thread.
+		const read = groupConversationsByDeskAlias(
+			list.map(c => ({ ...c, unreadCount: 0 })),
+			"client"
+		)
+		expect(read[0]!.id).toBe("c2")
+	})
 })
