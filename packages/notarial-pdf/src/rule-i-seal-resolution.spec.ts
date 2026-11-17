@@ -24,6 +24,7 @@ import { planRuleISeal, ruleISealFont } from "./rule-i-seal.js"
 const packageRoot = path.resolve(__dirname, "..")
 const repoRoot = path.resolve(packageRoot, "../..")
 const backendDir = path.join(repoRoot, "apps", "backend")
+const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm"
 
 let scratch: string | undefined
 let probeIndex: string | undefined
@@ -100,7 +101,7 @@ describe("Rule I font resolution from dist", () => {
 		const outDir = path.join(scratch, "out")
 		mkdirSync(outDir)
 		execFileSync(
-			"pnpm",
+			pnpm,
 			[
 				"exec",
 				"tsc",

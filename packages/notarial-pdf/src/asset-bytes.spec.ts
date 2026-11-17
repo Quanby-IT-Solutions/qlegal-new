@@ -32,6 +32,8 @@ function sha256(bytes: Buffer | Uint8Array): string {
 	return createHash("sha256").update(bytes).digest("hex")
 }
 
+const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm"
+
 function esbuildBin(): string {
 	const webRequire = createRequire(path.join(repoRoot, "apps", "web", "package.json"))
 	const vitePkg = webRequire.resolve("vite/package.json")
@@ -94,7 +96,7 @@ function probe(cwd: string, entry: string, kind: "bundle" | "nest"): Probe {
 
 describe("inlined notarial assets", () => {
 	beforeAll(() => {
-		execFileSync("pnpm", ["exec", "tsc", "-p", packageRoot], {
+		execFileSync(pnpm, ["exec", "tsc", "-p", packageRoot], {
 			cwd: repoRoot,
 			stdio: "inherit",
 		})
@@ -107,7 +109,7 @@ describe("inlined notarial assets", () => {
 			[distAssets, "--bundle", "--format=esm", "--platform=node", `--outfile=${bundlePath}`],
 			{ cwd: packageRoot, stdio: "inherit" }
 		)
-		execFileSync("pnpm", ["exec", "nest", "build"], {
+		execFileSync(pnpm, ["exec", "nest", "build"], {
 			cwd: backendDir,
 			stdio: "inherit",
 		})
