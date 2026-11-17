@@ -144,6 +144,21 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 		)
 	})
 
+	/** Reviewer MED: an attachment must be the sender's own QChat upload, so record one. */
+	async function ownUpload(ownerId: string, fileId: string) {
+		await pg.query(
+			`insert into sub_orgs(id,owner_id,name,kind) values($1,$2,'docs','personal') on conflict (id) do nothing`,
+			[`${ownerId}_sub`, ownerId]
+		)
+		await pg.query(
+			`insert into file_objects(id,sub_org_id,owner_user_id,bucket,s3_key,mime,size_bytes,sha256,purpose)
+			 values($1,$2,$3,'qlegal-documents',$4,'application/pdf',10,'x','dm_attachment')
+			 on conflict (id) do nothing`,
+			[fileId, `${ownerId}_sub`, ownerId, `k/${fileId}`]
+		)
+		return `https://api.example.test/v1/files/${fileId}`
+	}
+
 	async function wipe() {
 		await pg.query(
 			`delete from dm_messages where conversation_id in (select id from dm_conversations where low_user_id = any($1) or high_user_id = any($1))`,
@@ -154,6 +169,8 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 			[USERS]
 		)
 		await pg.query(`delete from audit_events where actor_user_id = any($1)`, [USERS])
+		await pg.query(`delete from file_objects where owner_user_id = any($1)`, [USERS])
+		await pg.query(`delete from sub_orgs where owner_id = any($1)`, [USERS])
 		await pg.query(`delete from users where id = any($1)`, [USERS])
 	}
 
@@ -290,7 +307,7 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 		const sent = await service.sendMessage(OPS.id, {
 			conversationId: CONV,
 			content: RAW,
-			fileUrl: `https://api.example.test/v1/files/${P}-f1`,
+			fileUrl: await ownUpload(OPS.id, `${P}-f1`),
 		})
 		const { rows } = await pg.query(`select customer_file_name from dm_messages where id=$1`, [
 			sent.id,

@@ -14,7 +14,7 @@ import { stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
-import { and, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
 import type { Express, Response } from "express"
 
 import {
@@ -47,6 +47,7 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import {
 	appointmentAcceptsQuotePaymentProof,
@@ -55,7 +56,6 @@ import {
 import { enpCanUploadForClient } from "@/modules/v1/document-review-requests/lib/enp-clients"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { QuoteExternalPaymentService } from "@/modules/v1/quote-external-payment/quote-external-payment.service"
-import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
@@ -65,12 +65,11 @@ import {
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { isQuanbyBankTransfer } from "@/modules/v1/tokens/lib/external-token-purchase-state"
 
-import { type AiCompressionReport } from "./ai-compression-agent"
-import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import { loadPlatformRole } from "../messages/lib/dm-pair-projection"
 import { isDmStaffAudience, isStaffPlatformRole } from "../messages/lib/staff-projection"
 import { canAccessConversation } from "../messages/lib/team-thread"
-
+import { type AiCompressionReport } from "./ai-compression-agent"
+import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import {
 	buildDocumentStorageKey,
 	neutralStaffStorageFileName,
@@ -89,6 +88,7 @@ import {
 	type QlegalFilePurpose,
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 import { withSniffedCommissionCertificateMime } from "./sniff-upload-mime"
 
@@ -1597,18 +1597,9 @@ export class FilesService {
 
 		// T-008 §6.1 (review M3): the conversation's own access rule, so team staff can open a
 		// team thread's files and a demoted staff participant cannot (DB role, per request).
-		const dmHits = await db
-			.select({
-				kind: dmConversations.kind,
-				lowUserId: dmConversations.lowUserId,
-				highUserId: dmConversations.highUserId,
-				customerUserId: dmConversations.customerUserId,
-				mergedIntoConversationId: dmConversations.mergedIntoConversationId,
-			})
-			.from(dmMessages)
-			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
-			.where(like(dmMessages.fileUrl, `%/v1/files/${fileId}%`))
-			.limit(50)
+		// Reviewer MED: chat only ever grants a QChat upload, in a thread its uploader posted it to;
+		// a message naming a notarial, review or recording file grants nothing here.
+		const dmHits = await this.threadsWhereUploaderPostedIt(row)
 		if (dmHits.length > 0) {
 			const platformRole = dmHits.some(hit => hit.kind === "team")
 				? await loadPlatformRole(ctx.userId)
@@ -1624,39 +1615,56 @@ export class FilesService {
 	/**
 	 * T-008: a team-thread attachment opens for whoever may see that team thread now (the
 	 * customer, a firm sub_org_admin or secretary included, and current team staff), by
-	 * `canAccessConversation` with the current DB role. Only team threads; only an attachment
-	 * actually posted there (the URL's last path segment is the file id).
+	 * `canAccessConversation` with the current DB role. Only team threads, and (reviewer MED) only
+	 * a QChat upload its uploader posted there.
 	 */
 	async canOpenAsTeamThreadParticipant(fileId: string, userId: string): Promise<boolean> {
 		if (!fileId || !userId) return false
 		const [file] = await db
-			.select({ id: fileObjects.id })
+			.select({
+				id: fileObjects.id,
+				ownerUserId: fileObjects.ownerUserId,
+				purpose: fileObjects.purpose,
+			})
 			.from(fileObjects)
 			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
 			.limit(1)
 		if (!file) return false
-		const hits = await db
+		const posted = await this.threadsWhereUploaderPostedIt(file, { teamOnly: true })
+		if (posted.length === 0) return false
+		const platformRole = await loadPlatformRole(userId)
+		return posted.some(hit => canAccessConversation({ userId, platformRole }, hit))
+	}
+
+	/**
+	 * Reviewer MED (T-008): the threads through which chat may grant access to a file. Only a
+	 * `dm_attachment` upload, and only threads where a message from its own uploader references it
+	 * by its exact `/v1/files/<id>` segment (regex-escaped, never a loose LIKE). A notarial, review
+	 * or recording file referenced from a message, or someone else's upload, yields nothing.
+	 */
+	private async threadsWhereUploaderPostedIt(
+		file: { id: string; ownerUserId: string | null; purpose: string },
+		opts: { teamOnly?: boolean } = {}
+	) {
+		if (file.purpose !== "dm_attachment" || !file.ownerUserId) return []
+		return db
 			.select({
 				kind: dmConversations.kind,
 				lowUserId: dmConversations.lowUserId,
 				highUserId: dmConversations.highUserId,
 				customerUserId: dmConversations.customerUserId,
 				mergedIntoConversationId: dmConversations.mergedIntoConversationId,
-				fileUrl: dmMessages.fileUrl,
 			})
 			.from(dmMessages)
 			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
 			.where(
 				and(
-					eq(dmConversations.kind, "team"),
-					like(dmMessages.fileUrl, `%/files/${escapeLikePattern(fileId)}%`)
+					eq(dmMessages.senderUserId, file.ownerUserId),
+					sql`${dmMessages.fileUrl} ~ ${dmFileUrlSqlPattern(file.id)}`,
+					opts.teamOnly ? eq(dmConversations.kind, "team") : undefined
 				)
 			)
 			.limit(50)
-		const posted = hits.filter(hit => dmFileUrlObjectId(hit.fileUrl) === fileId)
-		if (posted.length === 0) return false
-		const platformRole = await loadPlatformRole(userId)
-		return posted.some(hit => canAccessConversation({ userId, platformRole }, hit))
 	}
 
 	async userCanAccessFile(fileId: string, ctx: QlegalSessionContext): Promise<boolean> {
@@ -1732,7 +1740,10 @@ export class FilesService {
 			.from(dmMessages)
 			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
 			.where(
-				and(eq(dmConversations.kind, "team"), like(dmMessages.fileUrl, `%/v1/files/${fileId}%`))
+				and(
+					eq(dmConversations.kind, "team"),
+					sql`${dmMessages.fileUrl} ~ ${dmFileUrlSqlPattern(fileId)}`
+				)
 			)
 			.limit(50)
 		return hits.some(
@@ -2098,10 +2109,19 @@ export class FilesService {
 			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
 	}
 
+	/**
+	 * Guard HIGH (T-008): being able to open a file (as a chat participant, an appointment party,
+	 * a secretary…) is not the right to delete it. Only its uploader, or a member of the
+	 * sub-organization that owns it (the tenancy scope), may. Both in-app callers delete the
+	 * ENP's own meeting upload or recording (appointments.service.ts), which the ENP owns.
+	 */
 	async softDelete(fileId: string, ctx: QlegalSessionContext): Promise<void> {
 		const row = await this.getActiveRecordForUser(fileId, ctx)
 		if (!row) {
 			throw new NotFoundException()
+		}
+		if (row.ownerUserId !== ctx.userId && !ctx.subOrgIds.includes(row.subOrgId)) {
+			throw new ForbiddenException("Only the person who uploaded this file can delete it.")
 		}
 		const updated = await db
 			.update(fileObjects)
@@ -2112,22 +2132,5 @@ export class FilesService {
 		if (updated.length === 0) {
 			throw new NotFoundException()
 		}
-	}
-}
-
-/** Makes `%`, `_` and backslash match literally in a LIKE pattern. */
-function escapeLikePattern(value: string): string {
-	return value.replace(/[\\%_]/g, char => `\\${char}`)
-}
-
-/** The file id a QChat attachment URL points at: the segment after `/files/`, if any. */
-function dmFileUrlObjectId(fileUrl: string | null): string | null {
-	if (!fileUrl) return null
-	const match = fileUrl.split(/[?#]/)[0]!.match(/\/files\/([^/]+)\/?$/)
-	if (!match?.[1]) return null
-	try {
-		return decodeURIComponent(match[1])
-	} catch {
-		return null
 	}
 }

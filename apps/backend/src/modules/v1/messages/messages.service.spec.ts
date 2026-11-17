@@ -476,6 +476,13 @@ describe("MessagesService ticket-linked messages", () => {
 	})
 
 	it("keeps file messages unlinked while preserving their file payload", async () => {
+		// Attachment ownership is covered by dm-attachment-ownership.integration.spec.ts.
+		const attachmentCheck = jest
+			.spyOn(
+				service as unknown as { assertAttachmentAllowed: () => Promise<void> },
+				"assertAttachmentAllowed"
+			)
+			.mockResolvedValue(undefined)
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
 		const insert = mockInsertReturningOnce([
 			{
@@ -508,6 +515,13 @@ describe("MessagesService ticket-linked messages", () => {
 			ticketId: null,
 			ticketCode: null,
 		})
+		expect(attachmentCheck).toHaveBeenCalledWith(
+			"admin-1",
+			"conv-1",
+			"https://files.example.test/evidence.pdf",
+			undefined
+		)
+		attachmentCheck.mockRestore()
 	})
 
 	it("returns null ticket metadata when a ticket lookup is absent or ON DELETE SET NULL cleared it", async () => {

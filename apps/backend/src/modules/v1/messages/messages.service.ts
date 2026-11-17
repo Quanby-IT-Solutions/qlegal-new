@@ -37,6 +37,10 @@ import { brandForUser, stampSignupBrand } from "@/common/brand/brand-account"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 import {
+	qlegalSessionFallback,
+	type QlegalSessionContext,
+} from "@/common/session/qlegal-session.types"
+import {
 	buildDocumentPasswordDmBody,
 	QUANBY_LEGAL_SYSTEM_SENDER,
 	type NotarizationModeLabel,
@@ -50,6 +54,8 @@ import {
 import { EnpPresenceService } from "../events/enp-presence.service"
 import { EventsService } from "../events/events.service"
 import { isOnlineInWorkspace } from "../events/lib/enp-presence"
+import { FilesService } from "../files/files.service"
+import { dmFileUrlObjectId, dmFileUrlSqlPattern } from "../files/lib/dm-file-url"
 import {
 	assertClientEnaDmAllowed,
 	assertClientEnaDmAllowedForKinds,
@@ -69,9 +75,8 @@ import {
 	buildDmViewerProjection,
 	CLIENT_VIEW,
 	deskAliasForRole,
-	groupConversationsByDeskAlias,
-	UNKNOWN_PEER_USER_ID,
 	deskRoleForAlias,
+	groupConversationsByDeskAlias,
 	isDeskPlatformRole,
 	isDmStaffAudience,
 	isQlegalTeamPeerId,
@@ -82,6 +87,7 @@ import {
 	projectDmSenderName,
 	projectDmUserId,
 	QLEGAL_TEAM_PEER_ID,
+	UNKNOWN_PEER_USER_ID,
 	type DeskRole,
 	type DmAudienceConversation,
 	type DmViewerProjection,
@@ -175,7 +181,9 @@ export class MessagesService {
 	constructor(
 		private readonly events: EventsService,
 		private readonly contentFilter: ContentFilterService,
-		@Optional() private readonly enpPresence?: EnpPresenceService
+		@Optional() private readonly enpPresence?: EnpPresenceService,
+		/** Shared-document attachments: whether the sender may open the file (reviewer MED). */
+		@Optional() private readonly files?: FilesService
 	) {}
 
 	getFilterTerms() {
@@ -230,9 +238,7 @@ export class MessagesService {
 	private async lastVisibleMessagesFor(
 		conversationIds: string[],
 		hiddenMessageIds: string[]
-	): Promise<
-		Map<string, { content: string; customerFileName: string | null; createdAt: Date }>
-	> {
+	): Promise<Map<string, { content: string; customerFileName: string | null; createdAt: Date }>> {
 		if (conversationIds.length === 0) return new Map()
 		const rows = await db
 			.selectDistinctOn([dmMessages.conversationId], {
@@ -388,6 +394,24 @@ export class MessagesService {
 	private async assertDirectPeerAllowed(viewerUserId: string, peerUserId: string): Promise<void> {
 		// Registered members can message each other. ENA and secretary limits still apply.
 		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
+	}
+
+	/**
+	 * T-008 QA: a team thread is gated by canAccessConversation (loadAccessibleConversation), so the
+	 * client/ENA pair rule doesn't apply there: it refused e.g. a maxwell with a client profile
+	 * posting to a firm sub_org_admin customer. The secretary limit still applies (unchanged from
+	 * dev). Direct threads keep the full pair rule.
+	 */
+	private async assertConversationPeerAllowed(
+		conv: { kind: string },
+		viewerUserId: string,
+		peerUserId: string
+	): Promise<void> {
+		if (conv.kind === "team") {
+			const kinds = await resolveDmParticipantKinds([viewerUserId, peerUserId])
+			if (kinds.get(viewerUserId) !== "secretary" && kinds.get(peerUserId) !== "secretary") return
+		}
+		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
 	}
 
 	async postDocumentPasswordSystemMessage(args: {
@@ -1014,6 +1038,8 @@ export class MessagesService {
 		const viewerKind = peerKindById.get(viewerUserId) ?? "other"
 		const visibleRows = rows.filter(row => {
 			if (isSuperAdmin && row.superAdminDeletedAt) return false
+			// T-008 QA: no client/ENA pair rule in team threads (canAccessConversation gates them).
+			if (row.kind === "team") return true
 			const peerId = conversationPeerFor(viewerUserId, row)
 			const peerKind = peerKindById.get(peerId) ?? "other"
 			return !isClientEnaDmPair(viewerKind, peerKind)
@@ -1021,6 +1047,15 @@ export class MessagesService {
 		const allowedRows: typeof rows = []
 		for (const row of visibleRows) {
 			const peerId = conversationPeerFor(viewerUserId, row)
+			// …but the secretary limit still applies there, as on dev.
+			if (
+				row.kind === "team" &&
+				viewerKind !== "secretary" &&
+				peerKindById.get(peerId) !== "secretary"
+			) {
+				allowedRows.push(row)
+				continue
+			}
 			try {
 				await assertClientEnaDmAllowedForKinds(
 					viewerKind,
@@ -1077,7 +1112,7 @@ export class MessagesService {
 	) {
 		const conv = await this.loadAccessibleConversation(viewerUserId, conversationId)
 		const peerUserId = conversationPeerFor(viewerUserId, conv)
-		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
+		await this.assertConversationPeerAllowed(conv, viewerUserId, peerUserId)
 
 		const limit = Math.min(options.limit ?? DM_MESSAGES_DEFAULT_PAGE_SIZE, 100)
 		let beforeCreatedAt: Date | null = null
@@ -1621,9 +1656,14 @@ export class MessagesService {
 				continue
 			}
 			const kept = grouped[at]!
-			const keptAt = kept.existingConversationId ? (lastAtById.get(kept.existingConversationId) ?? 0) : -1
-			const peerAt = peer.existingConversationId ? (lastAtById.get(peer.existingConversationId) ?? 0) : -1
-			if (peerAt > keptAt) grouped[at] = { ...kept, existingConversationId: peer.existingConversationId }
+			const keptAt = kept.existingConversationId
+				? (lastAtById.get(kept.existingConversationId) ?? 0)
+				: -1
+			const peerAt = peer.existingConversationId
+				? (lastAtById.get(peer.existingConversationId) ?? 0)
+				: -1
+			if (peerAt > keptAt)
+				grouped[at] = { ...kept, existingConversationId: peer.existingConversationId }
 		}
 		return grouped
 	}
@@ -1968,12 +2008,17 @@ export class MessagesService {
 			fileUrl?: string
 			ticketId?: number
 			replyToMessageId?: string
-		}
+		},
+		/** The sender's session (tenancy scope), for a shared-document attachment. */
+		fileAccessCtx?: QlegalSessionContext | null
 	) {
 		const conv = await this.loadAccessibleConversation(senderUserId, data.conversationId)
 		const peerUserId = conversationPeerFor(senderUserId, conv)
 		if (!isQuanbyLegalSystemUserId(peerUserId)) {
-			await this.assertDirectPeerAllowed(senderUserId, peerUserId)
+			await this.assertConversationPeerAllowed(conv, senderUserId, peerUserId)
+		}
+		if (data.fileUrl) {
+			await this.assertAttachmentAllowed(senderUserId, conv.id, data.fileUrl, fileAccessCtx)
 		}
 		// T-008 AC-20: no ticket linking in team threads, for any role.
 		if (conv.kind === "team" && data.ticketId !== undefined) {
@@ -2138,7 +2183,11 @@ export class MessagesService {
 			await loadDmAudiences(conv, replyTo?.senderId ? [replyTo.senderId] : [])
 		).filter(audience => audience.viewerUserId === senderUserId)
 		if (!senderAudience) {
-			return { ...dto, replyTo: projectReplyTo(replyTo, true), ...projectTeamMessageFields(m, true) }
+			return {
+				...dto,
+				replyTo: projectReplyTo(replyTo, true),
+				...projectTeamMessageFields(m, true),
+			}
 		}
 		const senderIsStaff = senderAudience.projection.viewerIsStaff
 		return projectDmMessage(
@@ -2387,6 +2436,75 @@ export class MessagesService {
 	}
 
 	/**
+	 * Reviewer MED (T-008): an attachment must be a file the sender may put in this thread, checked
+	 * before anything is stored.
+	 * - A QChat upload (`dm_attachment`): the sender uploaded it, and it hasn't been posted to
+	 *   another conversation (a legacy thread merged into this one counts as this one). Staff upload
+	 *   and post under their own user id, team threads included, so team-side uploads pass.
+	 * - Any other file (a secretary sharing a review, appointment or QuickSign document): the sender
+	 *   owns it or can already open it without chat. Chat never grants access to such a file.
+	 * A malformed link or a missing or deleted file is BAD_REQUEST; anything else is FORBIDDEN.
+	 */
+	private async assertAttachmentAllowed(
+		senderUserId: string,
+		conversationId: string,
+		fileUrl: string,
+		fileAccessCtx?: QlegalSessionContext | null
+	): Promise<void> {
+		const fileId = dmFileUrlObjectId(fileUrl)
+		if (!fileId) {
+			throw new ORPCError("BAD_REQUEST", { message: "This attachment link isn't valid." })
+		}
+		const [file] = await db
+			.select({
+				id: fileObjects.id,
+				ownerUserId: fileObjects.ownerUserId,
+				purpose: fileObjects.purpose,
+			})
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+		if (!file) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This attachment couldn't be found. Upload it again.",
+			})
+		}
+		if (file.purpose === "dm_attachment") {
+			if (file.ownerUserId !== senderUserId) {
+				throw new ORPCError("FORBIDDEN", { message: "You can only attach files you uploaded." })
+			}
+			const [elsewhere] = await db
+				.select({ id: dmMessages.id })
+				.from(dmMessages)
+				.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+				.where(
+					and(
+						sql`${dmMessages.fileUrl} ~ ${dmFileUrlSqlPattern(fileId)}`,
+						ne(dmMessages.conversationId, conversationId),
+						or(
+							isNull(dmConversations.mergedIntoConversationId),
+							ne(dmConversations.mergedIntoConversationId, conversationId)
+						)
+					)
+				)
+				.limit(1)
+			if (elsewhere) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "This file belongs to another conversation. Upload it again here.",
+				})
+			}
+			return
+		}
+		if (file.ownerUserId === senderUserId) return
+		const ctx =
+			fileAccessCtx?.userId === senderUserId
+				? fileAccessCtx
+				: qlegalSessionFallback({ userId: senderUserId })
+		if (this.files && (await this.files.getActiveRecordForUser(fileId, ctx))) return
+		throw new ORPCError("FORBIDDEN", { message: "You can't share this file here." })
+	}
+
+	/**
 	 * Rev 1 R5: the stored client-facing name of a team-side attachment, numbered per Manila day
 	 * in this thread. Only the file's MIME and extension are read, never its original name text.
 	 */
@@ -2396,7 +2514,7 @@ export class MessagesService {
 		caption: string,
 		at: Date
 	) {
-		const fileId = fileUrl.split("?")[0]!.split("/").filter(Boolean).pop() ?? ""
+		const fileId = dmFileUrlObjectId(fileUrl) ?? ""
 		const [file] = await db
 			.select({ mime: fileObjects.mime })
 			.from(fileObjects)
