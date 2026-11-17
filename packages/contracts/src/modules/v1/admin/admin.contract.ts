@@ -145,6 +145,15 @@ import {
 	ChatbotOcrUploadSchema,
 } from "./admin.schema.js"
 
+import {
+	AdminGetProfessionalInputSchema,
+	AdminListProfessionalsInputSchema,
+	AdminListProfessionalsResultSchema,
+	AdminProfessionalDocumentAccessInputSchema,
+	AdminProfessionalDocumentAccessResultSchema,
+	ProfessionalDossierSchema,
+} from "./admin-professionals.schema.js"
+
 export const adminContract = {
 	dashboard: oc
 		.route({
@@ -346,6 +355,37 @@ export const adminContract = {
 		})
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ created: z.boolean() })),
+
+	/** T-008 §3.5: professionals dossier (Super Admin, Operations Admin). */
+	listProfessionals: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals",
+			summary: "List lawyers and ENPs with credential completeness (no credential numbers)",
+			tags: ["Admin"],
+		})
+		.input(AdminListProfessionalsInputSchema)
+		.output(AdminListProfessionalsResultSchema),
+
+	getProfessional: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals/{userId}",
+			summary: "A professional's dossier (each view is audited before it is returned)",
+			tags: ["Admin"],
+		})
+		.input(AdminGetProfessionalInputSchema)
+		.output(ProfessionalDossierSchema),
+
+	getProfessionalDocumentAccess: oc
+		.route({
+			method: "POST",
+			path: "/admin/professionals/{userId}/documents/access",
+			summary: "A 60-second signed link to one of a professional's documents (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminProfessionalDocumentAccessInputSchema)
+		.output(AdminProfessionalDocumentAccessResultSchema),
 
 	listEnpCommissionCertificates: oc
 		.route({

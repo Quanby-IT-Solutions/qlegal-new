@@ -1737,3 +1737,26 @@ export * from "./modules/v1/partner/partner-linking.schema.js"
 
 export * from "./notario-phase2.js"
 export * from "./notario-phase3.js"
+
+export {
+	AdminGetProfessionalInputSchema,
+	AdminListProfessionalsInputSchema,
+	AdminListProfessionalsResultSchema,
+	AdminProfessionalDocumentAccessInputSchema,
+	AdminProfessionalDocumentAccessResultSchema,
+	PROFESSIONAL_CREDENTIALS,
+	PROFESSIONAL_DOCUMENT_SLOTS,
+	PROFESSIONAL_ROLES,
+	ProfessionalDossierSchema,
+	ProfessionalListItemSchema,
+	type AdminListProfessionalsInput,
+	type AdminListProfessionalsResult,
+	type AdminProfessionalDocumentAccessInput,
+	type AdminProfessionalDocumentAccessResult,
+	type ProfessionalCertificateStatus,
+	type ProfessionalDocumentSlot,
+	type ProfessionalDossier,
+	type ProfessionalListItem,
+	type ProfessionalRole,
+	type ProfessionalValidity,
+} from "./modules/v1/admin/admin-professionals.schema.js"
