@@ -121,6 +121,7 @@ import {
 	shouldPromptClientLeaveForPendingEnb,
 	shouldShowEnpWaitingForClientEnb,
 } from "@/features/appointments/lib/enb-signing-ux"
+import { EXTENSION_CASH_REJECTED_NOTICE } from "@/features/appointments/lib/extension-cash-rejection"
 import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
@@ -1345,9 +1346,19 @@ export function AppointmentMeetingContent({
 			if (p.status === "succeeded" && isGuestParticipant) {
 				toast.success("Session payment received. Notarized documents are now available.")
 			}
+			if (p.status === "extension_cash_rejected" && isClient) {
+				toast.message(EXTENSION_CASH_REJECTED_NOTICE)
+			}
 		})
 		return () => offPayment()
-	}, [appointmentId, paymentQ, unfinishedChoiceQ, payload?.participantRole, isGuestParticipant])
+	}, [
+		appointmentId,
+		paymentQ,
+		unfinishedChoiceQ,
+		payload?.participantRole,
+		isGuestParticipant,
+		isClient,
+	])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return

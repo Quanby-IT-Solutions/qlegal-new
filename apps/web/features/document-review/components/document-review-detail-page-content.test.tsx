@@ -6,15 +6,30 @@ import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 import { brand } from "@/core/brand/brand"
 import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
 
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
-const edstGate = vi.hoisted(() => ({ appointment: false, documentReviewRequest: false }))
+const edstGate = vi.hoisted(() => ({
+	appointment: false,
+	documentReviewRequest: false,
+	lastEdstEnabled: undefined as boolean | undefined,
+}))
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
-	useSessionStartBlockedByEdst: (source: "appointment" | "documentReviewRequest") =>
-		edstGate[source],
-	useSessionStartBlockedByUnreviewedDetails: (source: "appointment" | "documentReviewRequest") =>
-		edstGate[source],
+	useSessionStartBlockedByEdst: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => {
+		edstGate.lastEdstEnabled = enabled
+		return enabled ? edstGate[source] : false
+	},
+	useSessionStartBlockedByUnreviewedDetails: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => (enabled ? edstGate[source] : false),
 }))
 
 const routerPush = vi.hoisted(() => vi.fn())
@@ -492,6 +507,30 @@ describe("DocumentReviewDetailPageContent", () => {
 		)
 	})
 
+	it("keeps Start REN disabled for the ENP until saved eDST details when stamps were added", () => {
+		edstGate.appointment = true
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			sessionMode: "remote",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canStart: true,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(true)
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeDisabled()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
+	})
+
 	it("asks the ENP for eDST details on the upload after an IEN quote is paid", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -802,6 +841,35 @@ describe("DocumentReviewDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+	})
+
+	it("does not disable Start REN for the client when eDST receipts are incomplete", () => {
+		edstGate.appointment = true
+		edstGate.lastEdstEnabled = undefined
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: true,
+			clientId: "client_123",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(false)
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
+		expect(screen.queryByText(EDST_SESSION_START_BLOCKED_TITLE)).not.toBeInTheDocument()
 	})
 
 	it("hides the ENP meeting action after the appointment is cancelled", () => {

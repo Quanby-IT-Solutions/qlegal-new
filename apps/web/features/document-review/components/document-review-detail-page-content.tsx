@@ -276,11 +276,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	// Opened from a transaction: the back link returns to Transactions, not the notary's queue.
 	const cameFromTransactions = searchParams.get("from") === "transactions"
 	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
+	const profileQ = useAuthProfileMeQuery()
 	const requestPreview = requestQ.data
+	const profile = profileQ.data as UserProfile | undefined
+	const edstGateViewerIsAssignedEnp = Boolean(
+		profile?.id &&
+		requestPreview?.clientId !== profile.id &&
+		(profile.role === "enp" || requestPreview?.enpId === profile.id)
+	)
 	const edstBlocksStartRen = useSessionStartBlockedByEdst(
 		"appointment",
 		requestPreview?.approvedPath === "meeting" ? requestPreview.approvedAppointmentId : null,
 		Boolean(
+			edstGateViewerIsAssignedEnp &&
 			requestPreview &&
 			requestPreview.status === "approved" &&
 			requestPreview.approvedPath === "meeting" &&
@@ -292,6 +300,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		"documentReviewRequest",
 		requestPreview?.id,
 		Boolean(
+			edstGateViewerIsAssignedEnp &&
 			requestPreview &&
 			requestPreview.status === "approved" &&
 			requestPreview.approvedPath === "quicksign" &&
@@ -299,8 +308,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		),
 		requestPreview?.detailsReviewedAt
 	)
-	const profileQ = useAuthProfileMeQuery()
-	const profile = profileQ.data as UserProfile | undefined
 	const isRequestClient = Boolean(profile?.id && requestQ.data?.clientId === profile.id)
 	const isAssignedProvider = Boolean(profile?.id && requestQ.data?.enpId === profile.id)
 	// Provider UI: ENP role, or assigned lawyer/ENP even if bootstrap still says client.
@@ -964,6 +971,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							{showStartMeeting &&
 							approvedMeetingHref &&
 							startMeetingLabel === "Start REN" &&
+							isAssignedEnp &&
 							edstBlocksStartRen ? (
 								<TooltipProvider delay={150}>
 									<Tooltip>
@@ -982,7 +990,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							) : null}
 							{showStartMeeting &&
 							approvedMeetingHref &&
-							!(startMeetingLabel === "Start REN" && edstBlocksStartRen) ? (
+							!(startMeetingLabel === "Start REN" && isAssignedEnp && edstBlocksStartRen) ? (
 								<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
 									{startMeetingLabel}
 								</Link>
