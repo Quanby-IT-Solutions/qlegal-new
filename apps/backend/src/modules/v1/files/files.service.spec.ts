@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
+import { existsSync } from "node:fs"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -83,6 +84,7 @@ jest.mock("@/common/database/database.client", () => ({
 		insert: jest.fn(),
 		update: jest.fn(),
 		transaction: jest.fn(),
+		delete: jest.fn(),
 	},
 }))
 
@@ -111,6 +113,7 @@ describe("FilesService", () => {
 		copyObject: jest.fn(),
 		openReadStream: jest.fn(),
 		getSignedGetUrl: jest.fn(),
+		deleteObject: jest.fn(),
 	}
 	let service: FilesService
 	let insertedValues: Record<string, unknown> | undefined
@@ -610,7 +613,7 @@ describe("FilesService", () => {
 		})
 
 		it("queues a revoked certificate's replacement as pending and keeps the revocation", async () => {
-			const tempPath = await createTempFile("replacement.pdf", "pdf")
+			const tempPath = await createTempFile("replacement.pdf", "%PDF-1.4")
 			try {
 				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "revoked" })
 				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "replacement-id" })
@@ -647,11 +650,15 @@ describe("FilesService", () => {
 		})
 
 		it("refuses an upload that lost a race with a revoke (conditional on the revision read)", async () => {
-			const tempPath = await createTempFile("race.pdf", "pdf")
+			const tempPath = await createTempFile("race.pdf", "%PDF-1.4")
 			try {
 				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "approved" })
 				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "race-id" })
 				mockConditionalUpdate([])
+				const deleteWhere = jest.fn(() => ({
+					returning: jest.fn(async () => [{ bucket: "qlegal-documents", s3Key: "k/race.pdf" }]),
+				}))
+				;(db as unknown as { delete: jest.Mock }).delete.mockReturnValue({ where: deleteWhere })
 
 				await expect(
 					service.uploadEnpCommissionCertificate({
@@ -664,13 +671,18 @@ describe("FilesService", () => {
 						} as Express.Multer.File,
 					})
 				).rejects.toThrow(/status changed while you were uploading/)
+				// The stored file is discarded: its row and the object (and any `.original`).
+				expect(deleteWhere).toHaveBeenCalledTimes(1)
+				expect(storage.deleteObject).toHaveBeenCalledWith("qlegal-documents", "k/race.pdf")
+				expect(storage.deleteObject).toHaveBeenCalledWith("qlegal-documents", "k/race.pdf.original")
+				expect(existsSync(tempPath)).toBe(false)
 			} finally {
 				await unlink(tempPath).catch(() => undefined)
 			}
 		})
 
 		it("queues a new upload as pending for non-approved statuses", async () => {
-			const tempPath = await createTempFile("commission.pdf", "pdf")
+			const tempPath = await createTempFile("commission.pdf", "%PDF-1.4")
 			try {
 				mockEnpSelect({
 					subOrgId: "enp-sub-org",
@@ -710,7 +722,7 @@ describe("FilesService", () => {
 		})
 
 		it("replaces an approved certificate without changing status", async () => {
-			const tempPath = await createTempFile("commission-replace.pdf", "pdf")
+			const tempPath = await createTempFile("commission-replace.pdf", "%PDF-1.4")
 			try {
 				mockEnpSelect({
 					subOrgId: "enp-sub-org",

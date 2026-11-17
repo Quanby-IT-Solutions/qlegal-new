@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
-import { createHash, randomUUID } from "node:crypto"
+import { createHmac, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq, isNull, sql } from "drizzle-orm"
 
@@ -46,9 +46,15 @@ function rollDigits(value: string): string {
 		.replace(/^0+(?=\d)/, "")
 }
 
-/** One-way, short: identifies a pair in the audit log without storing it. */
-function maskedPairHash(npn: string, roll: string | null): string {
-	return createHash("sha256")
+/**
+ * Keyed and short: identifies a pair in the audit log without storing it. An HMAC with a
+ * server secret, because a plain hash of an NPN/Roll pair can be brute-forced from the small
+ * NPN and Roll spaces (T-007 review). Without `SC_NPN_LOOKUP_HASH_SECRET` no hash is written.
+ */
+export function maskedPairHash(npn: string, roll: string | null): string | null {
+	const secret = env.SC_NPN_LOOKUP_HASH_SECRET?.trim()
+	if (!secret) return null
+	return createHmac("sha256", secret)
 		.update(`${npn}|${roll ?? ""}`)
 		.digest("hex")
 		.slice(0, 16)

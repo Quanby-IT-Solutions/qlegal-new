@@ -9,6 +9,9 @@
  * provider is called.
  */
 import { randomBytes } from "node:crypto"
+import { existsSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { Client } from "pg"
 
 const qaUrl = process.env.QA_PG_URL
@@ -64,12 +67,20 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 	let assertGuard: (userId: string) => Promise<{ ok: boolean }>
 	let formatReason: (gaps: unknown) => string | null
 	let gapsOf: (input: unknown) => unknown
-	const file = {
-		path: "/tmp/never-read.pdf",
-		mimetype: "application/pdf",
-		size: 1024,
-		originalname: "certificate.pdf",
-	} as Express.Multer.File
+	let deletedObjects: string[] = []
+	let lastFile: Express.Multer.File | null = null
+	/** A real multer-style temp file: the service sniffs its bytes and deletes it afterwards. */
+	const freshFile = (content = "%PDF-1.4 certificate", mimetype = "application/pdf") => {
+		const path = join(tmpdir(), `t007u-${randomBytes(6).toString("hex")}.upload`)
+		writeFileSync(path, content)
+		lastFile = {
+			path,
+			mimetype,
+			size: 1024,
+			originalname: "certificate.pdf",
+		} as Express.Multer.File
+		return lastFile
+	}
 
 	beforeAll(async () => {
 		if (!qaUrl) return
@@ -94,8 +105,13 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 			},
 		}
 		const noop = new Proxy({}, { get: () => () => undefined })
+		const storage = {
+			deleteObject: async (bucket: string, key: string) => {
+				deletedObjects.push(`${bucket}/${key}`)
+			},
+		}
 		files = new FilesService(
-			noop as never,
+			storage as never,
 			noop as never,
 			noop as never,
 			email as never
@@ -138,6 +154,8 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 		sentEmails = []
 		failNextEmail = false
 		duringUpload = null
+		deletedObjects = []
+		lastFile = null
 		uploadSpy.mockClear()
 		await resetLawyer("none", 0)
 	})
@@ -219,7 +237,8 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 			replace?: boolean
 			clearRevocation?: boolean
 			expectedRevision?: string
-		} = {}
+		} = {},
+		file: Express.Multer.File = freshFile()
 	) =>
 		files.adminUploadEnpCommissionCertificateForUser({
 			actorUserId: IDS.superAdmin,
@@ -327,6 +346,38 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 		expect(await row()).toMatchObject({ status: "pending", revision: 1, uploaded_by: null })
 		expect(await audits()).toHaveLength(0)
 		expect(sentEmails).toHaveLength(0)
+		// The stored object and its file row are cleaned up; nothing points at them.
+		const { fileObjectId } = (await uploadSpy.mock.results[0]!.value) as { fileObjectId: string }
+		const { rows } = await pg.query(`select count(*)::int as n from file_objects where id = $1`, [
+			fileObjectId,
+		])
+		expect(rows[0].n).toBe(0)
+		expect(deletedObjects).toEqual([
+			expect.stringMatching(new RegExp(`^qlegal-documents/${P}/[0-9a-f]{8}$`)),
+			expect.stringMatching(/\.original$/),
+		])
+		expect(existsSync(lastFile!.path)).toBe(false)
+	})
+
+	it("deletes the temp file when it refuses before storing", async () => {
+		await revokeLawyer("revoked", 3)
+		const file = freshFile()
+		await expect(upload({}, file)).rejects.toMatchObject({ status: 409 })
+		expect(uploadSpy).not.toHaveBeenCalled()
+		expect(existsSync(file.path)).toBe(false)
+	})
+
+	it("refuses bytes that are not a PDF or image, whatever the client type says", async () => {
+		const file = freshFile("<html><script>alert(1)</script></html>", "application/pdf")
+		await expect(upload({}, file)).rejects.toMatchObject({ status: 400 })
+		expect(uploadSpy).not.toHaveBeenCalled()
+		expect(await row()).toMatchObject({ status: "none" })
+		expect(existsSync(file.path)).toBe(false)
+	})
+
+	it("stores the sniffed type, not the client's", async () => {
+		await upload({}, freshFile("%PDF-1.7 real pdf", "image/png"))
+		expect(uploadSpy.mock.calls[0]![0]).toMatchObject({ file: { mimetype: "application/pdf" } })
 	})
 
 	it("rolls the approval back when its audit row can't be written", async () => {
@@ -419,7 +470,7 @@ suite("T-007 superadmin upload on behalf (local test database)", () => {
 
 	it("forgets the uploader when the user uploads a replacement themselves", async () => {
 		await upload()
-		await files.uploadEnpCommissionCertificate({ userId: IDS.lawyer, file })
+		await files.uploadEnpCommissionCertificate({ userId: IDS.lawyer, file: freshFile() })
 		expect(await row()).toMatchObject({ status: "approved", uploaded_by: null })
 	})
 })

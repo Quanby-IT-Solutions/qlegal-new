@@ -22,6 +22,7 @@ import { diskStorage } from "multer"
 
 import {
 	AdminUploadEnpCommissionCertificateFieldsSchema,
+	type AdminUploadEnpCommissionCertificateFields,
 	type AdminUploadEnpCommissionCertificateResult,
 } from "@repo/contracts"
 
@@ -37,7 +38,7 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
-import { FilesService, type FileUploadResult } from "./files.service"
+import { discardTempUpload, FilesService, type FileUploadResult } from "./files.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -405,23 +406,33 @@ export class FilesController {
 		if (!file) {
 			throw new BadRequestException("Choose the certificate file to upload.")
 		}
-		const q = req.qlegalSessionContext
-		if (!q?.userId) {
-			throw new BadRequestException("Missing session")
+		let actorUserId: string
+		let fields: AdminUploadEnpCommissionCertificateFields
+		try {
+			const q = req.qlegalSessionContext
+			if (!q?.userId) {
+				throw new BadRequestException("Missing session")
+			}
+			const parsed = AdminUploadEnpCommissionCertificateFieldsSchema.safeParse(body ?? {})
+			if (!parsed.success) {
+				throw new BadRequestException(parsed.error.issues[0]?.message ?? "Invalid upload")
+			}
+			await this.rateLimit.check(`file-upload:${q.userId}`, {
+				limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+				windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+				message: "File upload rate limit exceeded. Try again later.",
+			})
+			actorUserId = q.userId
+			fields = parsed.data
+		} catch (error) {
+			// Refused before the service: drop the multer temp file (T-007 review).
+			await discardTempUpload(file)
+			throw error
 		}
-		const fields = AdminUploadEnpCommissionCertificateFieldsSchema.safeParse(body ?? {})
-		if (!fields.success) {
-			throw new BadRequestException(fields.error.issues[0]?.message ?? "Invalid upload")
-		}
-		await this.rateLimit.check(`file-upload:${q.userId}`, {
-			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
-			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
-			message: "File upload rate limit exceeded. Try again later.",
-		})
 		return this.filesService.adminUploadEnpCommissionCertificateForUser({
-			actorUserId: q.userId,
+			actorUserId,
 			file,
-			fields: fields.data,
+			fields,
 		})
 	}
 

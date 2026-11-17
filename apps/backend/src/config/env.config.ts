@@ -546,6 +546,14 @@ export const env = createEnv({
 		 * deliberately low until that is known.
 		 */
 		SC_NPN_LOOKUP_UPSTREAM_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(30),
+		/**
+		 * HMAC key for the NPN/Roll `pairHash` in "Verify NPN with Supreme Court" audit rows. When
+		 * unset the audit row carries no pair hash.
+		 */
+		SC_NPN_LOOKUP_HASH_SECRET: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(16).optional()
+		),
 
 		/**
 		 * `GET /public-profile/{id}` (the `/u/{userId}` page and its share card): max requests per client

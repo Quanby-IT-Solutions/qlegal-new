@@ -72,6 +72,25 @@ describe("FilesController admin certificate upload (T-007)", () => {
 			controller = new Controller(service, { check: jest.fn().mockResolvedValue(undefined) })
 		})
 
+		it.each([
+			["a missing session", { userId: "law_1" }, {}, null],
+			["invalid fields", {}, req, null],
+			["the rate limit", { userId: "law_1" }, req, new Error("File upload rate limit exceeded.")],
+		])("deletes the temp file when it refuses on %s", async (_, body, request, limitError) => {
+			const { existsSync, writeFileSync } = await import("node:fs")
+			const { tmpdir } = await import("node:os")
+			const { join } = await import("node:path")
+			const path = join(tmpdir(), `t007-ctl-${randomBytes(6).toString("hex")}`)
+			writeFileSync(path, "%PDF-1.4")
+			const check = limitError
+				? jest.fn().mockRejectedValue(limitError)
+				: jest.fn().mockResolvedValue(undefined)
+			controller = new Controller(service, { check })
+			await expect(controller[METHOD]!({ ...file, path }, body, request)).rejects.toBeDefined()
+			expect(existsSync(path)).toBe(false)
+			expect(service.adminUploadEnpCommissionCertificateForUser).not.toHaveBeenCalled()
+		})
+
 		it("needs only the file and the user; replace defaults to false", async () => {
 			await controller[METHOD]!(file, { userId: "law_1" }, req)
 			expect(service.adminUploadEnpCommissionCertificateForUser).toHaveBeenCalledWith({

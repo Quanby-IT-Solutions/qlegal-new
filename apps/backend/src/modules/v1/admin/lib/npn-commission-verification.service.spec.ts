@@ -1,8 +1,11 @@
+import { createHash, createHmac } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 
 import { ScLookupError } from "@/services/sc-registry/sc-npn-lookup"
+import { env } from "@/config/env.config"
 
 import {
+	maskedPairHash,
 	NpnCommissionVerificationService,
 	type NpnLookupDeps,
 } from "./npn-commission-verification.service"
@@ -15,7 +18,11 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 jest.mock("@/config/env.config", () => ({
-	env: { SC_NPN_LOOKUP_UPSTREAM_PER_MINUTE: 30, SUPREME_COURT_API_URL: "https://sc.test.invalid" },
+	env: {
+		SC_NPN_LOOKUP_UPSTREAM_PER_MINUTE: 30,
+		SUPREME_COURT_API_URL: "https://sc.test.invalid",
+		SC_NPN_LOOKUP_HASH_SECRET: "test-dummy-sc-npn-hash-secret",
+	},
 }))
 jest.mock("@/services/sc-registry/sc-npn-lookup", () => {
 	const actual = jest.requireActual("@/services/sc-registry/sc-npn-lookup")
@@ -205,5 +212,34 @@ describe("NpnCommissionVerificationService", () => {
 	it("fails the call when its audit row can not be written", async () => {
 		const { service } = build({ insertAudit: jest.fn(async () => Promise.reject(new Error("db"))) })
 		await expect(service.verify({ npn: "2019-12" }, "sa_1")).rejects.toThrow("db")
+	})
+
+	describe("pairHash", () => {
+		const mutableEnv = env as { SC_NPN_LOOKUP_HASH_SECRET?: string }
+		const secret = "test-dummy-sc-npn-hash-secret"
+		afterEach(() => {
+			mutableEnv.SC_NPN_LOOKUP_HASH_SECRET = secret
+		})
+
+		it("is an HMAC with the server secret, not a plain hash of the pair", () => {
+			const expected = createHmac("sha256", secret).update("NPN-1|RN-2").digest("hex").slice(0, 16)
+			const plain = createHash("sha256").update("NPN-1|RN-2").digest("hex").slice(0, 16)
+			expect(maskedPairHash("NPN-1", "RN-2")).toBe(expected)
+			expect(maskedPairHash("NPN-1", "RN-2")).not.toBe(plain)
+		})
+
+		it("changes with the secret", () => {
+			const first = maskedPairHash("NPN-1", null)
+			mutableEnv.SC_NPN_LOOKUP_HASH_SECRET = "another-dummy-secret-value"
+			expect(maskedPairHash("NPN-1", null)).not.toBe(first)
+		})
+
+		it("is left out when no secret is configured", async () => {
+			mutableEnv.SC_NPN_LOOKUP_HASH_SECRET = undefined
+			expect(maskedPairHash("NPN-1", "RN-2")).toBeNull()
+			const { service, audits } = build()
+			await service.verify({ npn: "NPN-2025-012345" }, "sa_1")
+			expect((audits[0]!.payload as Record<string, unknown>).pairHash).toBeNull()
+		})
 	})
 })

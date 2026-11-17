@@ -80,6 +80,7 @@ import {
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+import { withSniffedCommissionCertificateMime } from "./sniff-upload-mime"
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -117,6 +118,12 @@ const PROFILE_PHOTO_URL_PATTERN = /\/v1\/profile-photos\/([0-9a-f-]{36})(?:[/?#]
 function profilePhotoIdFromUrl(url: string | null | undefined): string | null {
 	if (!url) return null
 	return PROFILE_PHOTO_URL_PATTERN.exec(url)?.[1] ?? null
+}
+
+/** Deletes the multer temp file; it may already be gone (`uploadMultipart` removes it). */
+export async function discardTempUpload(file: Express.Multer.File | undefined): Promise<void> {
+	if (!file?.path) return
+	await unlink(file.path).catch(() => undefined)
 }
 
 function parseBucket(v: unknown): QlegalFileBucket {
@@ -542,6 +549,18 @@ export class FilesService {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
+		try {
+			return await this.storeEnpCommissionCertificate(args)
+		} finally {
+			// A refusal before storage leaves the multer temp file behind otherwise.
+			await discardTempUpload(args.file)
+		}
+	}
+
+	private async storeEnpCommissionCertificate(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
 		const [enp] = await db
 			.select({
 				subOrgId: enpProfiles.subOrgId,
@@ -557,10 +576,11 @@ export class FilesService {
 			throw new BadRequestException("Start the ENP application before uploading a certificate")
 		}
 
+		const file = await withSniffedCommissionCertificateMime(args.file)
 		const { fileObjectId } = await this.uploadMultipart({
 			subOrgId: enp.subOrgId,
 			userId: args.userId,
-			file: args.file,
+			file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "enp_commission_certificate",
 		})
@@ -603,6 +623,7 @@ export class FilesService {
 			)
 			.returning({ userId: enpProfiles.userId })
 		if (!updated) {
+			await this.discardStoredUpload(fileObjectId)
 			throw new ConflictException(
 				"Your certificate status changed while you were uploading. Refresh the page and upload it again."
 			)
@@ -623,6 +644,19 @@ export class FilesService {
 		file: Express.Multer.File
 		fields: AdminUploadEnpCommissionCertificateFields
 	}): Promise<AdminUploadEnpCommissionCertificateResult> {
+		try {
+			return await this.storeAdminEnpCommissionCertificate(args)
+		} finally {
+			// Refusals before storage (target, flags, type) must not leave the temp file behind.
+			await discardTempUpload(args.file)
+		}
+	}
+
+	private async storeAdminEnpCommissionCertificate(args: {
+		actorUserId: string
+		file: Express.Multer.File
+		fields: AdminUploadEnpCommissionCertificateFields
+	}): Promise<AdminUploadEnpCommissionCertificateResult> {
 		const { userId, replace, clearRevocation, expectedRevision } = args.fields
 		// Loaded on use: the admin lib builds table aliases at import time, which specs that mock
 		// the schema for the rest of this service can not provide.
@@ -636,23 +670,31 @@ export class FilesService {
 			expectedRevision,
 		})
 
+		const file = await withSniffedCommissionCertificateMime(args.file)
 		const { fileObjectId } = await this.uploadMultipart({
 			subOrgId: target.subOrgId,
 			userId,
-			file: args.file,
+			file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "enp_commission_certificate",
 		})
 
-		const result = await approveCommissionCertificateUploadedForUser({
-			userId,
-			actorUserId: args.actorUserId,
-			fileObjectId,
-			replace,
-			clearRevocation,
-			expectedRevision,
-			checkedRevision: target.revision,
-		})
+		let result: Awaited<ReturnType<typeof approveCommissionCertificateUploadedForUser>>
+		try {
+			result = await approveCommissionCertificateUploadedForUser({
+				userId,
+				actorUserId: args.actorUserId,
+				fileObjectId,
+				replace,
+				clearRevocation,
+				expectedRevision,
+				checkedRevision: target.revision,
+			})
+		} catch (error) {
+			// A 409 (or a failed audit) after the bytes were stored: nothing points at the file.
+			await this.discardStoredUpload(fileObjectId)
+			throw error
+		}
 		await deliverEnpCommissionAdminUploadNotice({
 			email: this.email,
 			log: this.logger,
@@ -661,6 +703,28 @@ export class FilesService {
 			certificate: result.certificate,
 		})
 		return { certificate: result.certificate, replaced: result.replaced }
+	}
+
+	/**
+	 * Removes a just-stored upload that nothing will point at (T-007 review): its `file_objects`
+	 * row (scan jobs cascade) and the stored object, plus a compression `.original` sidecar if
+	 * one was written. Best effort: a failure is logged, never thrown over the caller's error.
+	 */
+	private async discardStoredUpload(fileObjectId: string): Promise<void> {
+		try {
+			const [row] = await db
+				.delete(fileObjects)
+				.where(eq(fileObjects.id, fileObjectId))
+				.returning({ bucket: fileObjects.bucket, s3Key: fileObjects.s3Key })
+			if (!row) return
+			const bucket = row.bucket as QlegalFileBucket
+			await this.storage.deleteObject(bucket, row.s3Key)
+			await this.storage.deleteObject(bucket, `${row.s3Key}.original`)
+		} catch (error) {
+			this.logger.warn(
+				`discard stored upload ${fileObjectId} failed: ${error instanceof Error ? error.name : "unknown"}`
+			)
+		}
 	}
 
 	async uploadLawyerVerificationDocument(args: {
