@@ -65,6 +65,12 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		isPending: false,
 		error: null,
 	}),
+	useMyEnpBusyHoldsQuery: () => ({
+		data: { date: "2026-11-17", timeZone: "Asia/Manila", holds: [] },
+		isPending: false,
+		isError: false,
+		refetch: () => Promise.resolve(),
+	}),
 }))
 
 vi.mock("@/features/appointments/api/meeting.hooks", () => ({
