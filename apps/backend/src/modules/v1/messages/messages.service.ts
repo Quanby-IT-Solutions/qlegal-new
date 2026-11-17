@@ -2253,14 +2253,23 @@ export class MessagesService {
 		}
 		const now = new Date()
 		await db.transaction(async tx => {
-			await tx
+			// T-008 review: only a live (unmerged) team thread; nothing is audited otherwise.
+			const [updated] = await tx
 				.update(dmConversations)
 				.set({
 					teamArchivedAt: archived ? now : null,
 					teamArchivedByUserId: archived ? viewerUserId : null,
 					updatedAt: now,
 				})
-				.where(eq(dmConversations.id, conversationId))
+				.where(
+					and(
+						eq(dmConversations.id, conversationId),
+						eq(dmConversations.kind, "team"),
+						isNull(dmConversations.mergedIntoConversationId)
+					)
+				)
+				.returning({ id: dmConversations.id })
+			if (!updated) throw new NotFoundException(`Conversation ${conversationId} not found`)
 			await tx.insert(auditEvents).values({
 				actorUserId: viewerUserId,
 				eventType: archived ? "qchat_team_thread_archived" : "qchat_team_thread_restored",

@@ -704,8 +704,12 @@ function passwordChangedAuditPlugin() {
 						const body = ctx.body as { revokeOtherSessions?: unknown } | undefined
 						try {
 							await handler({ userId, revokedOtherSessions: body?.revokeOtherSessions === true })
-						} catch {
+						} catch (error) {
 							// The password already changed; an audit failure must not turn it into an error.
+							// Logged without the message or payload (no secrets), T-008 review.
+							console.error(
+								`[auth] password-change audit handler failed for user ${userId} (${error instanceof Error ? error.name : "unknown"})`
+							)
 						}
 					}),
 				},

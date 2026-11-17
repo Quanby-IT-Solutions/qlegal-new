@@ -269,6 +269,15 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 		expect(after.rows[0].team_archived_at).toBeNull()
 	})
 
+	it("won't archive or audit a merged team thread (T-008 review)", async () => {
+		await pg.query(`update dm_conversations set merged_into_conversation_id=$1 where id=$1`, [CONV])
+		await expect(service.setConversationArchive(OPS.id, CONV, true)).rejects.toThrow(/not found/)
+		const audit = await pg.query(`select 1 from audit_events where target_id=$1`, [CONV])
+		expect(audit.rows).toEqual([])
+		const row = await pg.query(`select team_archived_at from dm_conversations where id=$1`, [CONV])
+		expect(row.rows[0].team_archived_at).toBeNull()
+	})
+
 	it("refuses ticket links in team threads (AC-20)", async () => {
 		await expect(
 			service.sendMessage(SA1.id, { conversationId: CONV, content: "See ticket", ticketId: 1 })

@@ -29,6 +29,7 @@ import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "../files/file-sto
 import {
 	commissionValidity,
 	credentialCompleteness,
+	documentResponseHeaders,
 	EXPIRING_WINDOW_DAYS,
 	looksLikeCredentialNumber,
 	normaliseCredentialNumber,
@@ -560,8 +561,12 @@ export class AdminProfessionalsService {
 			bucket: file.object.bucket,
 			key: file.object.s3Key,
 			expiresSeconds: DOCUMENT_LINK_TTL_SECONDS,
-			responseContentType: file.object.mime,
-			responseContentDisposition: `${input.disposition}; filename="${file.fileName}"`,
+			// T-008 review: html/svg/unknown types are never inline and never their own type.
+			...documentResponseHeaders({
+				mime: file.object.mime,
+				fileName: file.fileName,
+				disposition: input.disposition,
+			}),
 			responseCacheControl: "no-store",
 		})
 		return {

@@ -1,6 +1,7 @@
 import {
 	commissionValidity,
 	credentialCompleteness,
+	documentResponseHeaders,
 	looksLikeCredentialNumber,
 	normaliseCredentialNumber,
 	professionalRole,
@@ -54,5 +55,43 @@ describe("professionals classification (T-008 §3.5)", () => {
 		expect(safeDocumentFileName("application_documents", 0, "x/unknown", "good_moral")).toBe(
 			"Application-document-good-moral"
 		)
+	})
+})
+
+describe("documentResponseHeaders (T-008 review)", () => {
+	it("serves safe types inline with their own type when asked", () => {
+		expect(
+			documentResponseHeaders({
+				mime: "application/pdf",
+				fileName: "Doc.pdf",
+				disposition: "inline",
+			})
+		).toEqual({
+			responseContentType: "application/pdf",
+			responseContentDisposition: 'inline; filename="Doc.pdf"',
+		})
+		expect(
+			documentResponseHeaders({ mime: "IMAGE/PNG", fileName: "a.png", disposition: "attachment" })
+		).toEqual({
+			responseContentType: "image/png",
+			responseContentDisposition: 'attachment; filename="a.png"',
+		})
+	})
+
+	it.each(["text/html", "image/svg+xml", "application/xhtml+xml", "text/xml", "", null])(
+		"forces %s to a neutral download",
+		mime => {
+			expect(documentResponseHeaders({ mime, fileName: "x", disposition: "inline" })).toEqual({
+				responseContentType: "application/octet-stream",
+				responseContentDisposition: 'attachment; filename="x"',
+			})
+		}
+	)
+
+	it("keeps quotes and non-ASCII out of the header", () => {
+		expect(
+			documentResponseHeaders({ mime: "image/png", fileName: 'a"b\\é.png', disposition: "inline" })
+				.responseContentDisposition
+		).toBe('inline; filename="a_b__.png"')
 	})
 })

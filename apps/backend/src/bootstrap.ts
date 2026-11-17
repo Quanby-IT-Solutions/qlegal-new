@@ -65,8 +65,11 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 					payload: { revokedOtherSessions },
 				})
 			} catch (error) {
+				// T-008 review: logged, never rethrown (the password already changed). Only the error
+				// class and SQL state are logged, not the message, which can echo query parameters.
+				const code = (error as { code?: unknown } | null)?.code
 				logger.error(
-					`Password-change audit failed for user ${userId}: ${error instanceof Error ? error.message : String(error)}`
+					`Password-change audit failed for user ${userId} (${error instanceof Error ? error.name : "unknown"}${typeof code === "string" ? ` ${code}` : ""})`
 				)
 			}
 		},

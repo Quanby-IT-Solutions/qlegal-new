@@ -137,3 +137,32 @@ export function safeDocumentFileName(
 	const n = index > 0 && !detail ? `-${index + 1}` : ""
 	return `${DOCUMENT_SLOT_FILE_LABEL[slot]}${tag}${n}${ext ? `.${ext}` : ""}`
 }
+
+/** Types a browser renders without running script; only these are ever served inline. */
+const INLINE_SAFE_DOCUMENT_MIME: ReadonlySet<string> = new Set([
+	"application/pdf",
+	"image/png",
+	"image/jpeg",
+	"image/gif",
+	"image/webp",
+])
+
+/**
+ * T-008 review: response headers baked into a dossier document's signed link. Anything that is
+ * not a known-safe type (HTML, SVG, XML, unknown) is served as an `attachment` with a neutral
+ * `application/octet-stream` type, so a stored file can never run script on the storage origin.
+ */
+export function documentResponseHeaders(args: {
+	mime: string | null | undefined
+	fileName: string
+	disposition: "inline" | "attachment"
+}): { responseContentType: string; responseContentDisposition: string } {
+	const mime = (args.mime ?? "").split(";")[0]!.trim().toLowerCase()
+	const inlineSafe = INLINE_SAFE_DOCUMENT_MIME.has(mime)
+	const disposition = args.disposition === "inline" && inlineSafe ? "inline" : "attachment"
+	const asciiName = args.fileName.replace(/[^\x20-\x7e]|["\\]/g, "_")
+	return {
+		responseContentType: inlineSafe ? mime : "application/octet-stream",
+		responseContentDisposition: `${disposition}; filename="${asciiName}"`,
+	}
+}
