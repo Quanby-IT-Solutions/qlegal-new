@@ -4,8 +4,21 @@ import { PUBLIC_PROFILE_NOT_FOUND_MESSAGE, PublicProfileSchema } from "@repo/con
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 
 import { PublicProfileService } from "./public-profile.service"
+
+/**
+ * The database client loads the real env module, which requires four variables at import.
+ * Turbo forwards DATABASE_URL only. Fill the other three with fake defaults when they are
+ * absent, then load the real module so this suite still uses the forwarded database URL.
+ */
+jest.mock("@/config/env.config", () => {
+	process.env.CORS_ORIGINS ??= "http://test.invalid"
+	process.env.BETTER_AUTH_TRUSTED_ORIGINS ??= "http://test.invalid"
+	process.env.BETTER_AUTH_SECRET ??= "test-only-not-a-secret"
+	return jest.requireActual("@/config/env.config")
+})
 
 /**
  * Seeds real rows, including a unique email and fee, and reads them back through the anonymous
@@ -59,6 +72,17 @@ async function wipe() {
 }
 
 beforeAll(async () => {
+	const databaseUrl = new URL(env.DATABASE_URL)
+	const databaseName = databaseUrl.pathname.replace(/^\//, "")
+	const local =
+		databaseUrl.hostname === "127.0.0.1" ||
+		databaseUrl.hostname === "localhost" ||
+		databaseUrl.hostname === "::1"
+	if (!local || !databaseName.endsWith("_test")) {
+		throw new Error(
+			`Sentinel suite requires a local throwaway database, got ${databaseUrl.hostname}/${databaseName}`
+		)
+	}
 	await wipe()
 	await db.insert(users).values(
 		USER_IDS.map(id => ({

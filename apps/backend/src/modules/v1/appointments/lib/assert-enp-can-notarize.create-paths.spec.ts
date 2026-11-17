@@ -28,6 +28,13 @@ function selectChain() {
 	return node
 }
 
+jest.mock("@/config/env.config", () => {
+	const exports = { __esModule: true, env: new Proxy({}, { get: () => undefined }) }
+	return new Proxy(exports, {
+		get: (target, key) => (key in target ? target[key as keyof typeof target] : jest.fn(() => "")),
+	})
+})
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(() => selectChain()),
