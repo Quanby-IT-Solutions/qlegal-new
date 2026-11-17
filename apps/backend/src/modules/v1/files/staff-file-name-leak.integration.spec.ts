@@ -13,6 +13,10 @@ import { qlegalSessionFallback } from "@/common/session/qlegal-session.types"
 import { buildDocumentStorageKey, neutralStaffStorageFileName, STAFF_STORAGE_LABELS } from "./document-storage-key"
 
 const qaUrl = process.env.QA_PG_URL
+// The pure suite below imports the controller (and so the db client) before the DB suite's
+// beforeAll runs, so the service must point at the test database from the start; otherwise it
+// reads an ambient DATABASE_URL while the fixture is written to QA_PG_URL.
+if (qaUrl) process.env.DATABASE_URL = qaUrl
 jest.setTimeout(240_000)
 const suite = qaUrl ? describe : describe.skip
 
