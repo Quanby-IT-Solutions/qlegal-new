@@ -10,13 +10,20 @@ export const SIGNING_EVENT_LABELS: Record<string, string> = {
 	completed: "Completed signing",
 	notarized: "Notarized by the ENP",
 	sealed: "Sealed",
+	signer_email_corrected: "Signer email corrected",
 }
 
 type SigningEventMetadata = Record<string, unknown> | null | undefined
 
 function actorRoleOf(metadata: SigningEventMetadata): string | null {
-	const role = metadata?.actorRole
+	// `actorRole` is the field-placement spelling; `actor` is the one a signer
+	// email correction writes (QUA-711). Both name the same two roles.
+	const role = metadata?.actorRole ?? metadata?.actor
 	return role === "enp" || role === "secretary" ? role : null
+}
+
+function trimmed(value: unknown): string | null {
+	return typeof value === "string" && value.trim() ? value.trim() : null
 }
 
 /** Field-save audit rows say whether the field was added, moved or removed (older rows: placed). */
@@ -43,7 +50,26 @@ export function signingEventLabel(event: string, metadata?: SigningEventMetadata
 		const base = (change && FIELD_CHANGE_LABELS[change]) || SIGNING_EVENT_LABELS[event]!
 		return bySecretary ? `${base} by the ENP's secretary` : base
 	}
+	if (event === "signer_email_corrected") return signerEmailCorrectedLabel(metadata)
 	return SIGNING_EVENT_LABELS[event] ?? event
+}
+
+/**
+ * The reader has to be able to tell which address was replaced by which, so the
+ * label carries both (QUA-714). Who did it and when are already the Actor and
+ * Time columns beside it, and an ASCII arrow is used because the certificate's
+ * WinAnsi font would draw "→" as "?".
+ *
+ * A row written without the addresses still gets the plain label rather than a
+ * half-built sentence.
+ */
+function signerEmailCorrectedLabel(metadata: SigningEventMetadata): string {
+	const base = SIGNING_EVENT_LABELS.signer_email_corrected!
+	const oldEmail = trimmed(metadata?.oldEmail)
+	const newEmail = trimmed(metadata?.newEmail)
+	const reason = trimmed(metadata?.reason)
+	const change = oldEmail && newEmail ? `${base}: ${oldEmail} -> ${newEmail}` : base
+	return reason ? `${change} (reason: ${reason})` : change
 }
 
 /**

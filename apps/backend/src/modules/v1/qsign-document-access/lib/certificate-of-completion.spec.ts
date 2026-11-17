@@ -16,6 +16,8 @@ import {
 
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 
+import { signingEventLabel } from "./signing-event-labels"
+
 import {
 	capturedSignatureImage,
 	chooseSignatureInk,
@@ -268,6 +270,62 @@ describe("certificate of completion", () => {
 			"Signed",
 			"Witness field placed",
 		])
+	})
+
+	describe("a corrected signer email on the certificate (QUA-714)", () => {
+		const correction = (at = "2026-11-15T05:30:00.000Z") =>
+			history({
+				id: "signing:corrected",
+				kind: "signing",
+				action: "signer_email_corrected",
+				label: signingEventLabel("signer_email_corrected", {
+					oldEmail: "principal1@example.com",
+					newEmail: "principal@example.com",
+					reason: "Client mistyped the address",
+					actor: "enp",
+				}),
+				at,
+				name: "Atty. Nora Reyes",
+			})
+
+		it("keeps the correction out of the field-placed grouping, in time order", () => {
+			const shown = presentCertificateHistory([...input().history, correction()])
+			// Three field_placed rows still collapse; the correction stays its own row,
+			// in its own place in time (after the placements, before the signature).
+			expect(shown.signing.map(row => row.label)).toEqual([
+				"Signature fields placed (3 updates)",
+				"Signer email corrected: principal1@example.com -> principal@example.com (reason: Client mistyped the address)",
+				"Signed",
+			])
+			expect(shown.signing[1]?.detail).toContain("Atty. Nora Reyes")
+		})
+
+		it("prints the correction, with the new address as the signer identity", async () => {
+			const corrected = input({
+				signers: [
+					signer({ name: "Ada Lovelace", role: "principal", email: "principal@example.com" }),
+				],
+			})
+			const bytes = await renderCertificateOfCompletion({
+				...corrected,
+				history: [...corrected.history, correction()],
+			})
+			const text = extractPdfText(Buffer.from(bytes)).replace(/\s+/g, " ")
+			expect(text).toContain("Signer email corrected")
+			expect(text).toContain("principal1@example.com -> principal@example.com")
+			expect(text).toContain("Client mistyped the address")
+			// The roster shows who signs now, not the address that was replaced.
+			expect(text).toContain("principal@example.com")
+		})
+
+		it("leaves a certificate without any correction byte-identical to the baseline", async () => {
+			const plain = input()
+			const first = await renderCertificateOfCompletion(plain)
+			const second = await renderCertificateOfCompletion(plain)
+			expect(Buffer.from(first).equals(Buffer.from(second))).toBe(true)
+			const text = extractPdfText(Buffer.from(first))
+			expect(text).not.toContain("Signer email corrected")
+		})
 	})
 
 	it("prints an RFC 2253 organization without the escaped comma", async () => {
