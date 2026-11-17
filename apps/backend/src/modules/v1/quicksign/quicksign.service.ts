@@ -4932,7 +4932,8 @@ export class QuicksignService {
 		signers: SignerRow[],
 		clientUserId: string,
 		enpUserId: string,
-		enpEmail: string
+		enpEmail: string,
+		isPreSigned = false
 	): Promise<
 		{
 			userId: string
@@ -4973,21 +4974,37 @@ export class QuicksignService {
 			// The first principal is the booking client even when the row still has an old email
 			// (QUA-657). Later principals are added only when the email resolves.
 			const userId = resolved ?? matchedClient ?? (index === 0 ? clientUserId : null)
+			if (!userId && !isPreSigned) {
+				throwQuicksign(
+					"SIGNER_NOT_REGISTERED",
+					`No registered client account found for ${principal.email}. The signer must create an account with this email before you can send signing links.`
+				)
+			}
 			add(userId, "principal", principal.id)
 		}
 
 		for (const witness of this.getWitnessSigners(signers)) {
-			add(
-				await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email),
-				"witness",
-				witness.id
-			)
+			const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(witness.email)
+			if (!userId && !isPreSigned) {
+				throwQuicksign(
+					"SIGNER_NOT_REGISTERED",
+					`No registered account found for ${witness.email}. The signer must create an account with this email before you can send signing links.`
+				)
+			}
+			add(userId, "witness", witness.id)
 		}
 
 		for (const notary of signers.filter(
 			s => s.role === "notary" && s.email.trim().toLowerCase() !== enpEmailNorm
 		)) {
-			add(await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email), "notary", notary.id)
+			const userId = await this.resolveOptionalPlatformUserIdForWitnessEmail(notary.email)
+			if (!userId && !isPreSigned) {
+				throwQuicksign(
+					"SIGNER_NOT_REGISTERED",
+					`No registered ENP or client account found for ${notary.email}. The signer must create an account with this email before you can send signing links.`
+				)
+			}
+			add(userId, "notary", notary.id)
 		}
 
 		add(
@@ -5056,7 +5073,8 @@ export class QuicksignService {
 			signers,
 			clientUserId,
 			ctx.userId,
-			enpEmail
+			enpEmail,
+		_isPreSigned
 		)
 		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)

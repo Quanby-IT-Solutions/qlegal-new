@@ -1496,7 +1496,11 @@ describe("QuicksignService", () => {
 			jest
 				.spyOn(service as any, "resolveOptionalPlatformUserIdForWitnessEmail")
 				.mockImplementation(async (email: unknown) =>
-					email === "witness@example.com" ? "witness-user" : null
+					email === "witness@example.com"
+					? "witness-user"
+					: email === "not-a-user@example.com"
+						? "registered-after-invite-user"
+						: null
 				)
 
 			await (service as any).applyMeetingSignersForFinalize(
@@ -1526,6 +1530,7 @@ describe("QuicksignService", () => {
 			expect(assignments).toEqual([
 				{ userId: "client-1", role: "principal" },
 				{ userId: "witness-user", role: "witness" },
+				{ userId: "registered-after-invite-user", role: "witness" },
 				{ userId: "enp-1", role: "notary" },
 			])
 			const byEmail = new Map<string, string | null>(
@@ -1534,9 +1539,35 @@ describe("QuicksignService", () => {
 			// The principal row maps to the booking client although its email is not theirs.
 			expect(byEmail.get("client-old-address@example.com")).toBe("client-1")
 			expect(byEmail.get("witness@example.com")).toBe("witness-user")
+			expect(byEmail.get("not-a-user@example.com")).toBe("registered-after-invite-user")
 			expect(byEmail.get("enp@example.com")).toBe("enp-1")
-			// A signer that did not resolve to an account gets no link.
-			expect(byEmail.get("not-a-user@example.com")).toBeNull()
+			expect(byEmail.get("not-a-user@example.com")).toBe("registered-after-invite-user")
+		})
+
+		it("blocks live session preparation when an additional signer has no account", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "ensureWitnessSessionParticipants").mockResolvedValue(undefined)
+			jest
+				.spyOn(service as any, "resolveOptionalPlatformUserIdForWitnessEmail")
+				.mockResolvedValue(null)
+
+			await expect(
+				(service as any).applyMeetingSignersForFinalize(
+					ctx,
+					"appt-1",
+					"file-1",
+					[
+						signer("s-principal", "principal", "client@example.com"),
+						signer("s-witness", "witness", "pending@example.com"),
+					],
+					"client-1",
+					false,
+					false,
+					"enp@example.com"
+				)
+			).rejects.toMatchObject({
+				message: expect.stringContaining("pending@example.com"),
+			})
 		})
 	})
 
