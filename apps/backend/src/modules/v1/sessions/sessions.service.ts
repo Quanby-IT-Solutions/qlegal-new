@@ -14,8 +14,8 @@ import {
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
-	type ExternalPaymentDetails,
 	type CorrectSessionGuestInviteEmailInput,
+	type ExternalPaymentDetails,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
 	type LobbyCheckResult,
@@ -95,6 +95,7 @@ import {
 	egressHasEndedAt,
 	priorEgressMinutesAfterClosingSegment,
 } from "./lib/recording-egress-minutes"
+import { relinkMeetingSignerEmail } from "./lib/relink-meeting-signer-email"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 import { SessionSignerQueueService } from "./session-signer-queue.service"
 
@@ -1581,7 +1582,8 @@ export class SessionsService {
 		}
 		if (apt.status !== "confirmed" && apt.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Guest invites can only be corrected while the appointment is confirmed or in session",
+				message:
+					"Guest invites can only be corrected while the appointment is confirmed or in session",
 			})
 		}
 		if (!sessionUsesVideoMeeting(apt.sessionMode)) {
@@ -1614,6 +1616,7 @@ export class SessionsService {
 			.where(sql`lower(${users.email}) = ${newEmail}`)
 			.limit(1)
 		const now = new Date()
+		await relinkMeetingSignerEmail(apt.id, undefined, { oldEmail: currentEmail, newEmail })
 		if (existing.inviteeUserId && existing.inviteeUserId !== newUser?.id) {
 			await db
 				.delete(sessionRoomGuests)

@@ -484,6 +484,15 @@ export function FieldPlacementCanvas({
 	)
 	const [draggedField, setDraggedField] = useState<DocumentField | null>(null)
 	const [isPlacingField, setIsPlacingField] = useState(false)
+	const selectRecipient = (recipientId: string) => {
+		setSelectedRecipient(recipientId)
+		if (recipientId !== selectedRecipient && initialFieldType === null) {
+			// Hosts that require an explicit tool choice require it for each signer.
+			// Do not carry the previous signer's highlighted tool or armed placement.
+			setSelectedFieldType("")
+			setIsPlacingField(false)
+		}
+	}
 	const [isDragging, setIsDragging] = useState(false)
 	const [isResizing, setIsResizing] = useState(false)
 	/**
@@ -1732,11 +1741,11 @@ export function FieldPlacementCanvas({
 																}
 															: undefined
 												}
-												onClick={() => setSelectedRecipient(recipient.id)}
+												onClick={() => selectRecipient(recipient.id)}
 												onKeyDown={event => {
 													if (event.key === "Enter" || event.key === " ") {
 														event.preventDefault()
-														setSelectedRecipient(recipient.id)
+														selectRecipient(recipient.id)
 													}
 												}}
 											>
@@ -1813,7 +1822,7 @@ export function FieldPlacementCanvas({
 															}
 														: undefined
 											}
-											onClick={() => setSelectedRecipient(recipient.id)}
+											onClick={() => selectRecipient(recipient.id)}
 										>
 											{recipient.isNotary ? (
 												<Stamp
