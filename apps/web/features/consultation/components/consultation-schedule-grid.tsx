@@ -50,6 +50,30 @@ function formatInZone(date: Date, timeZone: string, options: Intl.DateTimeFormat
 	return new Intl.DateTimeFormat("en-PH", { timeZone, ...options }).format(date)
 }
 
+/**
+ * The selection the grid hands to the booking dialog for one slot. Pure, so a page that reopens
+ * the dialog after sign-in builds exactly the same labels from the same open-slots data.
+ */
+export function buildConsultationSlotSelection(input: {
+	iso: string
+	timeZone: string
+	durationMinutes: number
+}): ConsultationSlotSelection {
+	const { iso, timeZone, durationMinutes } = input
+	const holdMinutes = consultationBookingHoldMinutes(durationMinutes)
+	const date = new Date(iso)
+	return {
+		scheduledAtIso: iso,
+		dateLabel: formatInZone(date, timeZone, { weekday: "long", month: "long", day: "numeric" }),
+		timeLabel: formatInZone(date, timeZone, { hour: "numeric", minute: "2-digit" }),
+		durationMinutes,
+		holdUntilLabel: formatInZone(new Date(date.getTime() + holdMinutes * 60_000), timeZone, {
+			hour: "numeric",
+			minute: "2-digit",
+		}),
+	}
+}
+
 function zoneOffsetLabel(timeZone: string, at: Date) {
 	const part = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" })
 		.formatToParts(at)
@@ -75,7 +99,6 @@ export function ConsultationScheduleGrid({
 
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const durationMinutes = slotsQ.data?.slotDurationMinutes ?? 30
-	const holdMinutes = consultationBookingHoldMinutes(durationMinutes)
 	const sessionLabel = purpose === "notarization" ? "online notarization" : "online consultation"
 	const days = React.useMemo<ScheduleDay[]>(() => {
 		const slotsByDay = new Map<string, string[]>()
@@ -116,19 +139,8 @@ export function ConsultationScheduleGrid({
 		setExpanded(false)
 	}
 
-	const buildSelection = (iso: string): ConsultationSlotSelection => {
-		const date = new Date(iso)
-		return {
-			scheduledAtIso: iso,
-			dateLabel: formatInZone(date, timeZone, { weekday: "long", month: "long", day: "numeric" }),
-			timeLabel: formatInZone(date, timeZone, { hour: "numeric", minute: "2-digit" }),
-			durationMinutes,
-			holdUntilLabel: formatInZone(new Date(date.getTime() + holdMinutes * 60_000), timeZone, {
-				hour: "numeric",
-				minute: "2-digit",
-			}),
-		}
-	}
+	const buildSelection = (iso: string): ConsultationSlotSelection =>
+		buildConsultationSlotSelection({ iso, timeZone, durationMinutes })
 
 	if (slotsQ.isPending) {
 		return (
@@ -236,7 +248,7 @@ export function ConsultationScheduleGrid({
 								<span
 									className={cn(
 										"text-xs",
-										isActive ? "text-primary-foreground/85" : "text-muted-foreground"
+										isActive ? "text-primary-foreground" : "text-muted-foreground"
 									)}
 								>
 									{formatInZone(day.date, timeZone, { weekday: "short" })}
@@ -248,9 +260,9 @@ export function ConsultationScheduleGrid({
 									className={cn(
 										"truncate text-[0.7rem] font-medium",
 										isActive
-											? "text-primary-foreground/90"
+											? "text-primary-foreground"
 											: hasSlots
-												? "text-emerald-600"
+												? "text-emerald-700 dark:text-emerald-300"
 												: "text-muted-foreground"
 									)}
 								>
@@ -308,7 +320,7 @@ export function ConsultationScheduleGrid({
 										"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
 										isSelected
 											? "bg-primary text-primary-foreground shadow-sm"
-											: "bg-primary/8 text-primary hover:bg-primary/15"
+											: "bg-primary/8 text-foreground hover:bg-primary/15"
 									)}
 								>
 									{formatInZone(new Date(iso), timeZone, { hour: "numeric", minute: "2-digit" })}

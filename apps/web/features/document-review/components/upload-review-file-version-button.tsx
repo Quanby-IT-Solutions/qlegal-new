@@ -28,6 +28,11 @@ import {
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
 
+import {
+	isReplacementChangesSessionSignersError,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID,
+	replacementChangesSessionSignersToastMessage,
+} from "../lib/replacement-changes-session-signers"
 import { useUploadDocumentReviewFileVersionMutation } from "../api/document-review.hooks"
 import {
 	replacementRequiresUnsigned,
@@ -67,6 +72,7 @@ export function UploadReviewFileVersionButton({
 	const mutation = useUploadDocumentReviewFileVersionMutation()
 	const busy = uploading || mutation.isPending
 
+	const inFlightRef = React.useRef(false)
 	const [pending, setPending] = React.useState<{
 		file: File
 		target: { documentKey: string; displayName: string | null }
@@ -98,6 +104,8 @@ export function UploadReviewFileVersionButton({
 		target: { documentKey: string; displayName: string | null },
 		signerStatuses: ReplacementSignerStatus[]
 	) {
+		if (inFlightRef.current) return
+		inFlightRef.current = true
 		setUploading(true)
 		try {
 			const pdf = await ensureMeetingDocumentPdf(file, bytesForUploadLimitMb(request.uploadLimitMb))
@@ -120,8 +128,20 @@ export function UploadReviewFileVersionButton({
 			)
 			setPending(null)
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not upload the new version")
+			toast.error(
+				replacementChangesSessionSignersToastMessage(
+					e,
+					viewer,
+					"Could not upload the new version"
+				),
+				{
+					id: isReplacementChangesSessionSignersError(e)
+						? REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID
+						: `replace-review-file:${request.id}`,
+				}
+			)
 		} finally {
+			inFlightRef.current = false
 			setUploading(false)
 			resetInput()
 		}

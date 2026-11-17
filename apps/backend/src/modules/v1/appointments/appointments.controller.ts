@@ -492,6 +492,17 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.rejectRenExtensionCashPayment)
+	async rejectRenExtensionCashPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.rejectRenExtensionCashPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rejectRenExtensionCashPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
 	@Implement(v1.appointment.createRenExtensionExternalPayment)
 	async createRenExtensionExternalPayment(@Session() session: UserSession) {
 		return implement(v1.appointment.createRenExtensionExternalPayment).handler(

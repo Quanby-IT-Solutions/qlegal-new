@@ -130,6 +130,30 @@ describe("buildEnpBusyHoldIntervals", () => {
 		])
 	})
 
+	it("ignores Google busy for IEN so REN calendar events do not block", () => {
+		const holds = buildEnpBusyHoldIntervals({
+			fromMs: dayA.fromMs,
+			toMs: dayA.toMs,
+			bookedHolds: [
+				{
+					start: "2026-11-16T17:00:00.000Z",
+					holdMinutes: 60,
+					sessionMode: "in_person",
+				},
+			],
+			googleBusy: [
+				{
+					start: "2026-11-16T17:00:00.000Z",
+					end: "2026-11-16T18:00:00.000Z",
+				},
+			],
+			sessionMode: "in_person",
+		})
+		expect(holds).toEqual([
+			{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" },
+		])
+	})
+
 	it("clips holds that start before the day and spill into it", () => {
 		const holds = buildEnpBusyHoldIntervals({
 			fromMs: dayA.fromMs,

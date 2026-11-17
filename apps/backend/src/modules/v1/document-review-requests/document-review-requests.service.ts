@@ -39,6 +39,7 @@ import {
 	reconcileSigningDetailsForMode,
 	REN_DEFAULT_DURATION_MINUTES,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
@@ -135,6 +136,7 @@ import {
 	listReviewRequestEdstDocuments,
 	updateReviewRequestDocumentEdst,
 } from "../appointments/lib/appointment-edst-documents"
+import { assertEnpCanNotarize } from "../appointments/lib/assert-enp-can-notarize"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertNotarizationSlotsOpen } from "../appointments/lib/consultation-slot-holds"
@@ -1346,6 +1348,10 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		// A lawyer (or any non-ENP) can take a consultation, never a notarization.
+		if (targetEnpId && appointmentPurpose === "notarization") {
+			await assertEnpCanNotarize(targetEnpId)
+		}
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
@@ -1699,6 +1705,7 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (appointmentPurpose === "notarization") await assertEnpCanNotarize(enpId)
 
 		const consultationQuote = resolveClientConsultationQuote(
 			appointmentPurpose,
@@ -3149,11 +3156,14 @@ export class DocumentReviewRequestsService {
 		const quoteEnpStarts = quoteSignerSlots
 			.filter((slot) => slot.role === "enp")
 			.map((slot) => slot.scheduledAt)
-		await this.googleCalendar.assertSlotsAvailable(
-			quoteEnpId,
-			quoteEnpStarts,
-			resolvedDurationMinutes
-		)
+		// IEN may overlap REN; REN sessions sync to Google and would falsely conflict.
+		if (row.sessionMode !== "in_person") {
+			await this.googleCalendar.assertSlotsAvailable(
+				quoteEnpId,
+				quoteEnpStarts,
+				resolvedDurationMinutes
+			)
+		}
 		if (!isConsultation && quoteEnpStarts.length > 0) {
 			await assertNotarizationSlotsOpen({
 				enpId: quoteEnpId,
@@ -4067,7 +4077,11 @@ export class DocumentReviewRequestsService {
 				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
 		const acceptedSlotIso = scheduledAt.toISOString()
-		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
+		if (
+			row.sessionMode !== "in_person" &&
+			!enpSubOrgId &&
+			normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0
+		) {
 			await this.googleCalendar.assertSlotsAvailable(
 				enpUserId,
 				[acceptedSlotIso],
@@ -6112,7 +6126,10 @@ export class DocumentReviewRequestsService {
 	): DocumentSigningDetails | null {
 		const signing = this.resolveReplacementSigning(target, statuses)
 		if (signing && signing.mode !== (target.clientSigningMode ?? target.signingMode)) {
-			throw new ORPCError("BAD_REQUEST", { message: REPLACEMENT_CHANGES_SESSION_SIGNERS })
+			throw new ORPCError("BAD_REQUEST", {
+				message: REPLACEMENT_CHANGES_SESSION_SIGNERS,
+				data: { code: REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE },
+			})
 		}
 		return signing
 	}

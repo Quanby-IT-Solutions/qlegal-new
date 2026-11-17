@@ -52,6 +52,7 @@ import { PartnerModule } from "./partner/partner.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { PostpaidModule } from "./postpaid/postpaid.module"
+import { PublicProfileModule } from "./public-profile/public-profile.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { QuoteEinvoiceSyncModule } from "./quote-einvoice/quote-einvoice-sync.module"
 import { RegistryModule } from "./registry/registry.module"
@@ -123,6 +124,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,
+		PublicProfileModule,
 		EventsModule,
 		FilesModule,
 		DocumentReviewRequestsModule,

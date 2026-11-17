@@ -53,6 +53,7 @@ import {
 import { partnerConnectContract, partnerContract } from "./partner/partner.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
+import { publicProfileContract } from "./public-profile/public-profile.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { salesEventContract } from "./sales-events/sales-events.contract.js"
@@ -120,6 +121,7 @@ export type V1Contract = {
 	contentFilter: typeof contentFilterContract
 	complianceAudit: typeof complianceAuditContract
 	verify: typeof verifyContract
+	publicProfile: typeof publicProfileContract
 	documentReviewRequest: typeof documentReviewRequestsContract
 	enpCommissionApplication: typeof enpCommissionApplicationsContract
 	commissionHearing: typeof commissionHearingsContract
@@ -191,6 +193,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,
 		verify: verifyContract,
+		publicProfile: publicProfileContract,
 		documentReviewRequest: documentReviewRequestsContract,
 		enpCommissionApplication: enpCommissionApplicationsContract,
 		commissionHearing: commissionHearingsContract,

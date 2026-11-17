@@ -40,9 +40,11 @@ export function EnpSessionPolicyNotice({
 	return (
 		<div className="space-y-3">
 			<p>
-				The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between
-				the client and the ENP. The platform does not decide or issue that refund. Qredits already
-				consumed in a transaction are non-refundable, except where required by applicable law.
+				Once payment has been made, the platform fee and applicable eDST fees are
+				non-refundable. Notarial service fees are also non-refundable; however, you may
+				reschedule your appointment or choose another service offered by your ENP and apply
+				your payment toward the new booking. Check the Payment Instructions &amp; Policy of
+				the ENP when you Review Quote.
 			</p>
 			<div className="space-y-1">
 				<p className="font-medium">{heading}</p>
