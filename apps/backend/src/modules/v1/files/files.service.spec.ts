@@ -78,6 +78,16 @@ jest.mock("@/config/env.config", () => ({
 	publicAppUrl: () => "http://localhost:3000",
 }))
 
+// The admin upload path loads these on use; mocked so the commit/read split can be driven.
+jest.mock("@/modules/v1/admin/lib/enp-commission-certificates", () => ({
+	approveCommissionCertificateUploadedForUser: jest.fn(),
+	getEnpCommissionCertificate: jest.fn(),
+	loadAdminCertificateUploadTarget: jest.fn(),
+}))
+jest.mock("@/modules/v1/admin/lib/enp-commission-admin-upload-notice", () => ({
+	deliverEnpCommissionAdminUploadNotice: jest.fn(),
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -756,6 +766,105 @@ describe("FilesService", () => {
 			} finally {
 				await unlink(tempPath).catch(() => undefined)
 			}
+		})
+	})
+
+	describe("adminUploadEnpCommissionCertificateForUser: discard only when the approval fails", () => {
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const lib = require("@/modules/v1/admin/lib/enp-commission-certificates") as Record<
+			string,
+			jest.Mock
+		>
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const notice = require("@/modules/v1/admin/lib/enp-commission-admin-upload-notice") as Record<
+			string,
+			jest.Mock
+		>
+		const fields = { userId: "enp-user-id", replace: false, clearRevocation: false }
+		let deleteWhere: jest.Mock
+
+		async function upload(name: string) {
+			const path = await createTempFile(name, "%PDF-1.4")
+			try {
+				return await service.adminUploadEnpCommissionCertificateForUser({
+					actorUserId: "super-admin-id",
+					file: {
+						path,
+						mimetype: "application/pdf",
+						size: 8,
+						originalname: name,
+					} as Express.Multer.File,
+					fields,
+				})
+			} finally {
+				await unlink(path).catch(() => undefined)
+			}
+		}
+
+		beforeEach(() => {
+			lib.loadAdminCertificateUploadTarget!.mockResolvedValue({
+				subOrgId: "enp-sub-org",
+				revision: 3,
+			})
+			jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "admin-file-id" })
+			deleteWhere = jest.fn(() => ({
+				returning: jest.fn(async () => [
+					{ bucket: "qlegal-documents", s3Key: "k/admin.pdf", subOrgId: "enp-sub-org" },
+				]),
+			}))
+			;(db as unknown as { delete: jest.Mock }).delete.mockReturnValue({ where: deleteWhere })
+		})
+
+		it("keeps the stored file when the approval committed but the follow-up read fails", async () => {
+			lib.approveCommissionCertificateUploadedForUser!.mockResolvedValue({
+				replaced: false,
+				approvedAt: new Date(),
+				revision: 4,
+			})
+			lib.getEnpCommissionCertificate!.mockRejectedValue(new Error("read failed"))
+
+			await expect(upload("committed.pdf")).rejects.toThrow("read failed")
+			// The profile now points at the file: neither its row nor the object may go.
+			expect(deleteWhere).not.toHaveBeenCalled()
+			expect(storage.deleteObject).not.toHaveBeenCalled()
+		})
+
+		it("discards the stored file when the approval transaction fails", async () => {
+			lib.approveCommissionCertificateUploadedForUser!.mockRejectedValue(new Error("tx failed"))
+
+			await expect(upload("refused.pdf")).rejects.toThrow("tx failed")
+			expect(deleteWhere).toHaveBeenCalledTimes(1)
+			expect(storage.deleteObject).toHaveBeenCalledWith({
+				bucket: "qlegal-documents",
+				key: "k/admin.pdf",
+				subOrgId: "enp-sub-org",
+			})
+			expect(lib.getEnpCommissionCertificate).not.toHaveBeenCalled()
+		})
+
+		it("returns the certificate read after the commit and sends the notice with it", async () => {
+			const approvedAt = new Date()
+			lib.approveCommissionCertificateUploadedForUser!.mockResolvedValue({
+				replaced: true,
+				approvedAt,
+				revision: 4,
+			})
+			lib.getEnpCommissionCertificate!.mockResolvedValue({
+				userId: "enp-user-id",
+				status: "approved",
+			})
+
+			await expect(upload("ok.pdf")).resolves.toEqual({
+				certificate: { userId: "enp-user-id", status: "approved" },
+				replaced: true,
+			})
+			expect(notice.deliverEnpCommissionAdminUploadNotice).toHaveBeenCalledWith(
+				expect.objectContaining({
+					approvedAt,
+					certificate: { userId: "enp-user-id", status: "approved" },
+				})
+			)
+			expect(deleteWhere).not.toHaveBeenCalled()
 		})
 	})
 

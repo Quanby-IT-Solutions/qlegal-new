@@ -660,8 +660,11 @@ export class FilesService {
 		const { userId, replace, clearRevocation, expectedRevision } = args.fields
 		// Loaded on use: the admin lib builds table aliases at import time, which specs that mock
 		// the schema for the rest of this service can not provide.
-		const { approveCommissionCertificateUploadedForUser, loadAdminCertificateUploadTarget } =
-			await import("@/modules/v1/admin/lib/enp-commission-certificates")
+		const {
+			approveCommissionCertificateUploadedForUser,
+			getEnpCommissionCertificate,
+			loadAdminCertificateUploadTarget,
+		} = await import("@/modules/v1/admin/lib/enp-commission-certificates")
 		const { deliverEnpCommissionAdminUploadNotice } =
 			await import("@/modules/v1/admin/lib/enp-commission-admin-upload-notice")
 		const target = await loadAdminCertificateUploadTarget(userId, {
@@ -691,18 +694,21 @@ export class FilesService {
 				checkedRevision: target.revision,
 			})
 		} catch (error) {
-			// A 409 (or a failed audit) after the bytes were stored: nothing points at the file.
+			// The approval transaction failed (a 409 or a failed audit) after the bytes were stored:
+			// nothing points at the file. Only this call is wrapped: once it returns the approval has
+			// committed and the profile points at the file, so it must never be discarded after that.
 			await this.discardStoredUpload(fileObjectId)
 			throw error
 		}
+		const certificate = await getEnpCommissionCertificate(userId)
 		await deliverEnpCommissionAdminUploadNotice({
 			email: this.email,
 			log: this.logger,
 			userId,
 			approvedAt: result.approvedAt,
-			certificate: result.certificate,
+			certificate,
 		})
-		return { certificate: result.certificate, replaced: result.replaced }
+		return { certificate, replaced: result.replaced }
 	}
 
 	/**

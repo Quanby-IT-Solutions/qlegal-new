@@ -587,7 +587,6 @@ export async function loadAdminCertificateUploadTarget(
 }
 
 export type AdminCertificateUploadResult = {
-	certificate: AdminEnpCommissionCertificate
 	replaced: boolean
 	approvedAt: Date
 	revision: number
@@ -602,6 +601,10 @@ export type AdminCertificateUploadResult = {
  * Like a superadmin re-approval it ends an active revocation (history stays in the audit log).
  * Roll, NPN, validity and SC status are left alone: without them the strict notarial guard keeps
  * notarization paused, which is expected.
+ *
+ * Returns once the transaction has committed and does no read after it: the caller reads the
+ * certificate separately, so a failed read is never mistaken for a failed approval (T-007
+ * re-review).
  */
 export async function approveCommissionCertificateUploadedForUser(args: {
 	userId: string
@@ -697,7 +700,6 @@ export async function approveCommissionCertificateUploadedForUser(args: {
 	})
 
 	return {
-		certificate: await getEnpCommissionCertificate(args.userId),
 		replaced: transition.replaced,
 		approvedAt: now,
 		revision: transition.revision,
