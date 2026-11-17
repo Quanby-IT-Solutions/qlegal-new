@@ -5,8 +5,10 @@ import {
 	canAccessConversation,
 	conversationPeerFor,
 	customerAttachmentFileName,
+	isFilenameOnlyCaption,
 	isTeamSideViewer,
 	manilaYmd,
+	projectTeamMessageFields,
 	staffSenderSnapshot,
 } from "./team-thread"
 
@@ -129,5 +131,31 @@ describe("Rev 1 R5 customer attachment names", () => {
 		})
 		expect(name).not.toContain("SENTINEL")
 		expect(name.endsWith(".docx")).toBe(true)
+	})
+})
+
+describe("T-008 §3.6 per-viewer team message fields", () => {
+	const row = {
+		content: "Sentinel Staff scan.pdf",
+		customerFileName: "QLegal-document-2026-11-17.pdf",
+		senderNameSnapshot: "Sentinel Staff",
+		senderEmailSnapshot: "s@x.test",
+		senderRoleSnapshot: "maxwell",
+	}
+
+	it("staff get the sender snapshot (by label) and the client-facing name", () => {
+		expect(projectTeamMessageFields(row, true)).toEqual({
+			staffSender: { name: "Sentinel Staff", email: "s@x.test", roleLabel: "Operations Admin" },
+			customerFileName: "QLegal-document-2026-11-17.pdf",
+		})
+	})
+
+	it("the customer gets the renamed filename-only caption and nothing else", () => {
+		expect(projectTeamMessageFields(row, false)).toEqual({
+			content: "QLegal-document-2026-11-17.pdf",
+		})
+		expect(projectTeamMessageFields({ ...row, content: "Please sign page 2" }, false)).toEqual({})
+		expect(isFilenameOnlyCaption("Please sign page 2")).toBe(false)
+		expect(isFilenameOnlyCaption("a\nb.pdf")).toBe(false)
 	})
 })

@@ -17,14 +17,21 @@ export type DmAudience = {
  * T-009 Fix A: live DM events are sent per audience (one copy per participant, built with that
  * participant's projection) so a client never receives the staff copy of a frame.
  */
-export async function loadDmAudiences(conv: {
-	lowUserId: string
-	highUserId: string
-}): Promise<DmAudience[]> {
+export async function loadDmAudiences(
+	conv: {
+		lowUserId: string
+		highUserId: string
+	},
+	/**
+	 * T-008 §6.2: other users whose ids appear in the frame (a team thread's staff sender or
+	 * reader who isn't one of the pair), so each audience's projection aliases them too.
+	 */
+	alsoInFrame: string[] = []
+): Promise<DmAudience[]> {
 	const rows = await db
 		.select({ id: users.id, platformRole: users.platformRole })
 		.from(users)
-		.where(inArray(users.id, [conv.lowUserId, conv.highUserId]))
+		.where(inArray(users.id, [...new Set([conv.lowUserId, conv.highUserId, ...alsoInFrame])]))
 	const roles = new Map(rows.map(row => [row.id, row.platformRole] as const))
 	return [
 		[conv.lowUserId, conv.highUserId],

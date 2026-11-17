@@ -18,11 +18,14 @@ import {
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE, formatTicketCode } from "@repo/contracts"
 import {
+	auditEvents,
 	clientProfiles,
 	dmConversations,
+	dmConversationStaffReads,
 	dmMessages,
 	dmMessageUserDeletions,
 	enpProfiles,
+	fileObjects,
 	pendingGuestInviteQchatMessages,
 	sessionRoomGuestInvites,
 	tickets,
@@ -82,6 +85,16 @@ import {
 	resolveSupportPeerDisplayName,
 	resolveSupportPeerTag,
 } from "./lib/support-peer-display"
+import {
+	canAccessConversation,
+	conversationPeerFor,
+	customerAttachmentFileName,
+	isFilenameOnlyCaption,
+	isTeamSideViewer,
+	manilaYmd,
+	projectTeamMessageFields,
+	staffSenderSnapshot,
+} from "./lib/team-thread"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
@@ -180,9 +193,12 @@ export class MessagesService {
 						eq(dmMessages.type, "system"),
 						eq(dmMessages.type, "notification")
 					),
+					// T-008 §6.2: on a team thread staff count only customer messages (team-side
+					// replies, including a teammate's, are never "unread" for staff).
+					sql`(${dmConversations.kind} <> 'team' or ${dmConversations.customerUserId} = ${viewerUserId} or ${dmMessages.senderUserId} = ${dmConversations.customerUserId})`,
 					gt(
 						dmMessages.createdAt,
-						sql`coalesce(case when ${dmConversations.lowUserId} = ${viewerUserId} then ${dmConversations.lowUserLastReadAt} else ${dmConversations.highUserLastReadAt} end, 'epoch'::timestamp)`
+						sql`coalesce(case when ${dmConversations.kind} = 'team' and ${dmConversations.customerUserId} <> ${viewerUserId} then (select ${dmConversationStaffReads.lastReadAt} from ${dmConversationStaffReads} where ${dmConversationStaffReads.conversationId} = ${dmConversations.id} and ${dmConversationStaffReads.staffUserId} = ${viewerUserId}) when ${dmConversations.lowUserId} = ${viewerUserId} then ${dmConversations.lowUserLastReadAt} else ${dmConversations.highUserLastReadAt} end, 'epoch'::timestamp)`
 					)
 				)
 			)
@@ -233,6 +249,62 @@ export class MessagesService {
 		if (user?.platformRole !== "super_admin") {
 			throw new ForbiddenException("Only Superadmin can manage QChat conversations and messages")
 		}
+	}
+
+	/**
+	 * T-008 §6.1: loads a conversation the viewer may use. Direct threads: the two participants.
+	 * Team threads: the customer or any current super_admin / Operations Admin.
+	 */
+	private async loadAccessibleConversation(viewerUserId: string, conversationId: string) {
+		const [conv] = await db
+			.select()
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
+		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
+		const platformRole = conv.kind === "team" ? await loadPlatformRole(viewerUserId) : null
+		if (!canAccessConversation({ userId: viewerUserId, platformRole }, conv)) {
+			throw new ForbiddenException("You are not a participant in this conversation")
+		}
+		return conv
+	}
+
+	/** Active super admins and Operations Admins (team-thread fan-out, T-008 §6.3). */
+	private async teamStaffUserIds(): Promise<string[]> {
+		const rows = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(isNull(users.deletedAt), inArray(users.platformRole, ["super_admin", "maxwell"])))
+		return rows.map(row => row.id)
+	}
+
+	/**
+	 * Team-thread read state. Staff use their own cursor; the customer sees an aggregate "seen
+	 * by the team" (latest staff read, no reader id).
+	 */
+	private async teamReadThrough(
+		conv: typeof dmConversations.$inferSelect,
+		viewerUserId: string
+	): Promise<{ mine: Date; peer: Date }> {
+		const customerCursor =
+			(conv.customerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt) ??
+			new Date(0)
+		const reads = await db
+			.select({
+				staffUserId: dmConversationStaffReads.staffUserId,
+				lastReadAt: dmConversationStaffReads.lastReadAt,
+			})
+			.from(dmConversationStaffReads)
+			.where(eq(dmConversationStaffReads.conversationId, conv.id))
+		if (conv.customerUserId === viewerUserId) {
+			const latest = reads.reduce(
+				(max, r) => (r.lastReadAt > max ? r.lastReadAt : max),
+				new Date(0)
+			)
+			return { mine: customerCursor, peer: latest }
+		}
+		const own = reads.find(r => r.staffUserId === viewerUserId)?.lastReadAt ?? new Date(0)
+		return { mine: own, peer: customerCursor }
 	}
 
 	private systemMessageSenderName(type: (typeof dmMessages.$inferSelect)["type"]): string | null {
@@ -619,6 +691,7 @@ export class MessagesService {
 				content: args.content,
 				fileUrl: null,
 				dedupeKey: args.dedupeKey ?? null,
+				senderKind: "automation",
 				createdAt: now,
 			})
 			.returning()
@@ -685,6 +758,7 @@ export class MessagesService {
 		superAdminArchivedAt: string | null
 		superAdminDeletedAt: string | null
 		unreadCount: number
+		kind: "direct" | "team"
 		createdAt: string
 		updatedAt: string
 	} {
@@ -709,9 +783,13 @@ export class MessagesService {
 			],
 			lastMessagePreview: lastVisibleMessage?.content ?? null,
 			lastMessageAt: lastVisibleMessage?.createdAt.toISOString() ?? null,
-			superAdminArchivedAt: conv.superAdminArchivedAt?.toISOString() ?? null,
+			// T-008 §6.3: a team thread's archive is team-wide.
+			superAdminArchivedAt:
+				(conv.kind === "team" ? conv.teamArchivedAt : conv.superAdminArchivedAt)?.toISOString() ??
+				null,
 			superAdminDeletedAt: conv.superAdminDeletedAt?.toISOString() ?? null,
 			unreadCount,
+			kind: conv.kind,
 			createdAt: conv.createdAt.toISOString(),
 			updatedAt: conv.updatedAt.toISOString(),
 		}
@@ -851,41 +929,46 @@ export class MessagesService {
 	}
 
 	async listConversations(viewerUserId: string) {
-		const rows = await db
-			.select()
-			.from(dmConversations)
-			.where(
-				or(
-					eq(dmConversations.lowUserId, viewerUserId),
-					eq(dmConversations.highUserId, viewerUserId)
-				)
-			)
-			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
-
 		const [viewer] = await db
 			.select({ platformRole: users.platformRole })
 			.from(users)
 			.where(eq(users.id, viewerUserId))
 			.limit(1)
 		const isSuperAdmin = viewer?.platformRole === "super_admin"
-		const peerIds = [
-			...new Set(
-				rows.map(row => (row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId))
-			),
-		]
+		const isTeamStaff = isSuperAdmin || viewer?.platformRole === "maxwell"
+		const fetched = await db
+			.select()
+			.from(dmConversations)
+			.where(
+				and(
+					// T-008 §6.4: legacy threads merged into a team thread are read through it.
+					isNull(dmConversations.mergedIntoConversationId),
+					or(
+						eq(dmConversations.lowUserId, viewerUserId),
+						eq(dmConversations.highUserId, viewerUserId),
+						eq(dmConversations.customerUserId, viewerUserId),
+						isTeamStaff ? eq(dmConversations.kind, "team") : undefined
+					)
+				)
+			)
+			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
+		const rows = fetched.filter(row =>
+			canAccessConversation({ userId: viewerUserId, platformRole: viewer?.platformRole }, row)
+		)
+		const peerIds = [...new Set(rows.map(row => conversationPeerFor(viewerUserId, row)))]
 		// One batched lookup for viewer + every peer — this was an N+1 (one query per peer,
 		// then two more per conversation inside the allowed-peer check).
 		const peerKindById = await resolveDmParticipantKinds([viewerUserId, ...peerIds])
 		const viewerKind = peerKindById.get(viewerUserId) ?? "other"
 		const visibleRows = rows.filter(row => {
 			if (isSuperAdmin && row.superAdminDeletedAt) return false
-			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
+			const peerId = conversationPeerFor(viewerUserId, row)
 			const peerKind = peerKindById.get(peerId) ?? "other"
 			return !isClientEnaDmPair(viewerKind, peerKind)
 		})
 		const allowedRows: typeof rows = []
 		for (const row of visibleRows) {
-			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
+			const peerId = conversationPeerFor(viewerUserId, row)
 			try {
 				await assertClientEnaDmAllowedForKinds(
 					viewerKind,
@@ -939,16 +1022,8 @@ export class MessagesService {
 		conversationId: string,
 		options: { limit?: number; before?: string } = {}
 	) {
-		const [conv] = await db
-			.select()
-			.from(dmConversations)
-			.where(eq(dmConversations.id, conversationId))
-			.limit(1)
-		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
-		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
-			throw new ForbiddenException("You are not a participant in this conversation")
-		}
-		const peerUserId = conv.lowUserId === viewerUserId ? conv.highUserId : conv.lowUserId
+		const conv = await this.loadAccessibleConversation(viewerUserId, conversationId)
+		const peerUserId = conversationPeerFor(viewerUserId, conv)
 		await this.assertDirectPeerAllowed(viewerUserId, peerUserId)
 
 		const limit = Math.min(options.limit ?? DM_MESSAGES_DEFAULT_PAGE_SIZE, 100)
@@ -1034,18 +1109,32 @@ export class MessagesService {
 			])
 		)
 
+		const teamRead = conv.kind === "team" ? await this.teamReadThrough(conv, viewerUserId) : null
 		const myReadThrough =
+			teamRead?.mine ??
 			(viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt) ??
 			new Date(0)
 		const peerReadThrough =
+			teamRead?.peer ??
 			(viewerUserId === conv.lowUserId ? conv.highUserLastReadAt : conv.lowUserLastReadAt) ??
 			new Date(0)
+		// On a team thread "mine" is the whole team side for a staff viewer.
+		const isOwnSide = (senderUserId: string) =>
+			isTeamSideViewer(viewerUserId, conv)
+				? senderUserId !== conv.customerUserId
+				: senderUserId === viewerUserId
 
 		const replyToMap = await this.loadReplyToMap(
 			chronological.flatMap(m => (m.replyToMessageId ? [m.replyToMessageId] : []))
 		)
 
-		const projection = await this.dmProjectionFor(viewerUserId, [conv.lowUserId, conv.highUserId])
+		// Every id in the page is projected, including team-thread staff outside the pair (§6.2).
+		const projection = await this.dmProjectionFor(viewerUserId, [
+			conv.lowUserId,
+			conv.highUserId,
+			...senderIds,
+			...[...replyToMap.values()].flatMap(reply => (reply?.senderId ? [reply.senderId] : [])),
+		])
 		const items = chronological.map(m => ({
 			id: m.id,
 			conversationId,
@@ -1063,11 +1152,12 @@ export class MessagesService {
 			isRead:
 				m.type === "system" || m.type === "notification"
 					? m.createdAt <= myReadThrough
-					: m.senderUserId === viewerUserId
+					: isOwnSide(m.senderUserId)
 						? m.createdAt <= peerReadThrough
 						: m.createdAt <= myReadThrough,
 			createdAt: m.createdAt.toISOString(),
 			updatedAt: m.createdAt.toISOString(),
+			...projectTeamMessageFields(m, projection.viewerIsStaff),
 		}))
 
 		return {
@@ -1763,18 +1853,16 @@ export class MessagesService {
 			replyToMessageId?: string
 		}
 	) {
-		const [conv] = await db
-			.select()
-			.from(dmConversations)
-			.where(eq(dmConversations.id, data.conversationId))
-			.limit(1)
-		if (!conv) throw new NotFoundException(`Conversation ${data.conversationId} not found`)
-		if (conv.lowUserId !== senderUserId && conv.highUserId !== senderUserId) {
-			throw new ForbiddenException("You are not a participant in this conversation")
-		}
-		const peerUserId = conv.lowUserId === senderUserId ? conv.highUserId : conv.lowUserId
+		const conv = await this.loadAccessibleConversation(senderUserId, data.conversationId)
+		const peerUserId = conversationPeerFor(senderUserId, conv)
 		if (!isQuanbyLegalSystemUserId(peerUserId)) {
 			await this.assertDirectPeerAllowed(senderUserId, peerUserId)
+		}
+		// T-008 AC-20: no ticket linking in team threads, for any role.
+		if (conv.kind === "team" && data.ticketId !== undefined) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Tickets can't be linked in a QLegal Tech Team conversation",
+			})
 		}
 		const ticketLink = await this.resolveTicketLink(senderUserId, peerUserId, data.ticketId)
 		const replyTo = data.replyToMessageId
@@ -1814,6 +1902,16 @@ export class MessagesService {
 			| "file"
 			| "system"
 			| "notification"
+		const [sender] = await db
+			.select({ name: users.name, email: users.email, platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, senderUserId))
+			.limit(1)
+		const teamSide = isTeamSideViewer(senderUserId, conv)
+		const customerFileName =
+			teamSide && data.fileUrl
+				? await this.nextCustomerFileName(conv.id, data.fileUrl, safeContent, now)
+				: null
 		const [inserted] = await db
 			.insert(dmMessages)
 			.values({
@@ -1824,6 +1922,11 @@ export class MessagesService {
 				fileUrl: data.fileUrl ?? null,
 				ticketId: ticketLink?.id ?? null,
 				replyToMessageId: data.replyToMessageId ?? null,
+				// T-008 §6.1: staff see who replied, even after a rename or role change.
+				...(teamSide
+					? staffSenderSnapshot(sender ?? { email: null, name: null, platformRole: null })
+					: {}),
+				customerFileName,
 				createdAt: now,
 			})
 			.returning()
@@ -1836,14 +1939,13 @@ export class MessagesService {
 				lastMessagePreview: preview,
 				lastMessageAt: now,
 				updatedAt: now,
+				// T-008 §6.3: a new customer message unarchives the team thread for everyone.
+				...(conv.kind === "team" && !teamSide
+					? { teamArchivedAt: null, teamArchivedByUserId: null }
+					: {}),
 			})
 			.where(eq(dmConversations.id, data.conversationId))
 
-		const [sender] = await db
-			.select({ name: users.name, platformRole: users.platformRole })
-			.from(users)
-			.where(eq(users.id, senderUserId))
-			.limit(1)
 		const peer = await this.findAutomationPeer(peerUserId)
 		const isTechTeamPeer = peer?.platformRole === "super_admin"
 		const dto = {
@@ -1864,18 +1966,23 @@ export class MessagesService {
 			updatedAt: m.createdAt.toISOString(),
 		}
 
-		await this.emitDmMessagePerAudience(conv, dto)
-		const peerId = senderUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
-		this.events.emitToUser(peerId, "dm:conversation-updated", {
+		await this.emitDmMessagePerAudience(conv, dto, m)
+		const peerId = peerUserId
+		const updated = {
 			conversationId: data.conversationId,
 			lastMessagePreview: preview,
 			lastMessageAt: now.toISOString(),
-		})
-		this.events.emitToUser(senderUserId, "dm:conversation-updated", {
-			conversationId: data.conversationId,
-			lastMessagePreview: preview,
-			lastMessageAt: now.toISOString(),
-		})
+		}
+		this.events.emitToUser(peerId, "dm:conversation-updated", updated)
+		this.events.emitToUser(senderUserId, "dm:conversation-updated", updated)
+		// T-008 §6.3: every other active staff member sees the team thread move (in-app only).
+		if (conv.kind === "team") {
+			for (const staffId of await this.teamStaffUserIds()) {
+				if (staffId !== senderUserId && staffId !== peerId) {
+					this.events.emitToUser(staffId, "dm:conversation-updated", updated)
+				}
+			}
+		}
 
 		if (isQuanbyLegalSystemUserId(peerId) || isTechTeamPeer) {
 			await this.postAutomatedQChatMessage({
@@ -1898,20 +2005,28 @@ export class MessagesService {
 		const [senderAudience] = (await loadDmAudiences(conv)).filter(
 			audience => audience.viewerUserId === senderUserId
 		)
-		return senderAudience ? projectDmMessage(dto, senderAudience.projection) : dto
+		if (!senderAudience) return { ...dto, ...projectTeamMessageFields(m, true) }
+		return projectDmMessage(
+			{ ...dto, ...projectTeamMessageFields(m, senderAudience.projection.viewerIsStaff) },
+			senderAudience.projection
+		)
 	}
 
 	/** One `dm:message` copy per participant, each in that participant's projection. */
 	private async emitDmMessagePerAudience(
 		conv: { id: string; lowUserId: string; highUserId: string },
-		dto: { senderId: string; replyTo?: { senderId: string } | null }
+		dto: { senderId: string; content: string; replyTo?: { senderId: string } | null },
+		/** The stored row, for team-thread fields (T-008 §3.6); omitted for system messages. */
+		row?: Parameters<typeof projectTeamMessageFields>[0]
 	): Promise<void> {
-		for (const audience of await loadDmAudiences(conv)) {
+		const inFrame = [dto.senderId, ...(dto.replyTo?.senderId ? [dto.replyTo.senderId] : [])]
+		for (const audience of await loadDmAudiences(conv, inFrame)) {
+			const team = row ? projectTeamMessageFields(row, audience.projection.viewerIsStaff) : {}
 			this.events.emitToDmExcept(
 				conv.id,
 				audience.otherUserId,
 				"dm:message",
-				projectDmMessage(dto, audience.projection)
+				projectDmMessage({ ...dto, ...team }, audience.projection)
 			)
 		}
 	}
@@ -1974,6 +2089,8 @@ export class MessagesService {
 				fileUrl: null,
 				type: messageType,
 				dedupeKey: args.dedupeKey ?? null,
+				// T-008 §6.3: credited to the team, never to a person.
+				senderKind: "automation",
 				createdAt: now,
 			})
 			.returning()
@@ -2056,6 +2173,14 @@ export class MessagesService {
 	}
 
 	async setConversationArchive(viewerUserId: string, conversationId: string, archived: boolean) {
+		const [target] = await db
+			.select({ kind: dmConversations.kind })
+			.from(dmConversations)
+			.where(eq(dmConversations.id, conversationId))
+			.limit(1)
+		if (target?.kind === "team") {
+			return this.setTeamConversationArchive(viewerUserId, conversationId, archived)
+		}
 		await this.getSuperAdminConversation(viewerUserId, conversationId)
 		const archivedAt = archived ? new Date() : null
 		await db
@@ -2070,31 +2195,107 @@ export class MessagesService {
 	}
 
 	/**
+	 * T-008 §6.3: archiving a team thread hides it for every staff member (`qchat.archive`), is
+	 * audited, and is cleared by the next customer message.
+	 */
+	private async setTeamConversationArchive(
+		viewerUserId: string,
+		conversationId: string,
+		archived: boolean
+	) {
+		const role = await loadPlatformRole(viewerUserId)
+		if (role !== "super_admin" && role !== "maxwell") {
+			throw new ForbiddenException("Only the QLegal team can archive team conversations")
+		}
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(dmConversations)
+				.set({
+					teamArchivedAt: archived ? now : null,
+					teamArchivedByUserId: archived ? viewerUserId : null,
+					updatedAt: now,
+				})
+				.where(eq(dmConversations.id, conversationId))
+			await tx.insert(auditEvents).values({
+				actorUserId: viewerUserId,
+				eventType: archived ? "qchat_team_thread_archived" : "qchat_team_thread_restored",
+				targetTable: "dm_conversations",
+				targetId: conversationId,
+				payload: { actorRole: role, archived },
+			})
+		})
+		for (const staffId of await this.teamStaffUserIds()) {
+			this.events.emitToUser(staffId, "dm:conversation-updated", { conversationId, archived })
+		}
+		return { ok: true as const, archived }
+	}
+
+	/**
+	 * Rev 1 R5: the stored client-facing name of a team-side attachment, numbered per Manila day
+	 * in this thread. Only the file's MIME and extension are read, never its original name text.
+	 */
+	private async nextCustomerFileName(
+		conversationId: string,
+		fileUrl: string,
+		caption: string,
+		at: Date
+	) {
+		const fileId = fileUrl.split("?")[0]!.split("/").filter(Boolean).pop() ?? ""
+		const [file] = await db
+			.select({ mime: fileObjects.mime })
+			.from(fileObjects)
+			.where(eq(fileObjects.id, fileId))
+			.limit(1)
+		const day = manilaYmd(at)
+		const [prior] = await db
+			.select({ n: count() })
+			.from(dmMessages)
+			.where(
+				and(
+					eq(dmMessages.conversationId, conversationId),
+					sql`${dmMessages.customerFileName} is not null`,
+					sql`to_char(${dmMessages.createdAt} + interval '8 hours', 'YYYY-MM-DD') = ${day}`
+				)
+			)
+		return customerAttachmentFileName({
+			createdAt: at,
+			sameDayOrdinal: Number(prior?.n ?? 0) + 1,
+			// Only the extension of a filename-only caption is used (never its text).
+			originalName: isFilenameOnlyCaption(caption) ? caption : null,
+			mime: file?.mime ?? null,
+		})
+	}
+
+	/**
 	 * Marks only this conversation read for the viewer. T-009 L-b: a non-staff viewer's other
 	 * threads with the same desk are NOT marked read here; the grouped desk row
 	 * (`groupConversationsByDeskAlias`) keeps their unread in its total and next opens the most
 	 * recent desk thread that still has unread messages.
 	 */
 	async markRead(viewerUserId: string, conversationId: string) {
-		const [conv] = await db
-			.select()
-			.from(dmConversations)
-			.where(eq(dmConversations.id, conversationId))
-			.limit(1)
-		if (!conv) throw new NotFoundException(`Conversation ${conversationId} not found`)
-		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
-			throw new ForbiddenException("You are not a participant in this conversation")
-		}
+		const conv = await this.loadAccessibleConversation(viewerUserId, conversationId)
 		const now = new Date()
-		const patch =
-			viewerUserId === conv.lowUserId
-				? { lowUserLastReadAt: now, updatedAt: now }
-				: { highUserLastReadAt: now, updatedAt: now }
-		await db.update(dmConversations).set(patch).where(eq(dmConversations.id, conversationId))
+		if (isTeamSideViewer(viewerUserId, conv)) {
+			// T-008 §6.2: per-staff cursor; the customer's cursor and other staff are untouched.
+			await db
+				.insert(dmConversationStaffReads)
+				.values({ conversationId, staffUserId: viewerUserId, lastReadAt: now, updatedAt: now })
+				.onConflictDoUpdate({
+					target: [dmConversationStaffReads.conversationId, dmConversationStaffReads.staffUserId],
+					set: { lastReadAt: now, updatedAt: now },
+				})
+		} else {
+			const patch =
+				viewerUserId === conv.lowUserId
+					? { lowUserLastReadAt: now, updatedAt: now }
+					: { highUserLastReadAt: now, updatedAt: now }
+			await db.update(dmConversations).set(patch).where(eq(dmConversations.id, conversationId))
+		}
 
 		// Per audience: a client learns "the team read it", never which staff member (T-009).
-		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
-		for (const audience of await loadDmAudiences(conv)) {
+		const peerId = conversationPeerFor(viewerUserId, conv)
+		for (const audience of await loadDmAudiences(conv, [viewerUserId])) {
 			const frame = {
 				conversationId,
 				readerUserId: projectDmUserId(viewerUserId, audience.projection),

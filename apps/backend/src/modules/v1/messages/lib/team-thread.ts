@@ -1,3 +1,4 @@
+import { roleLabel } from "@repo/contracts"
 import type { dmConversations, users } from "@repo/db/schema"
 
 import { isTeamPlatformRole } from "./staff-projection"
@@ -114,4 +115,54 @@ export function customerAttachmentFileName(args: {
 	const suffix = args.sameDayOrdinal > 1 ? `-${args.sameDayOrdinal}` : ""
 	const ext = attachmentExtension(args.originalName, args.mime)
 	return `QLegal-document-${manilaYmd(args.createdAt)}${suffix}${ext ? `.${ext}` : ""}`
+}
+
+/** A caption that is just a file name (the shipped UI sends the name as `content`). */
+export function isFilenameOnlyCaption(content: string | null | undefined): boolean {
+	const text = (content ?? "").trim()
+	return (
+		text.length > 0 &&
+		text.length <= 255 &&
+		!/[\r\n]/.test(text) &&
+		/\.[A-Za-z0-9]{1,8}$/.test(text)
+	)
+}
+
+type TeamMessageRow = {
+	content: string
+	customerFileName: string | null
+	senderNameSnapshot: string | null
+	senderEmailSnapshot: string | null
+	senderRoleSnapshot: string | null
+}
+
+/**
+ * T-008 §3.6 per-viewer fields of a team-side message.
+ * - Staff: `staffSender` (snapshot, role shown by its label) and `customerFileName`.
+ * - Customer: neither field; a filename-only caption becomes the client-facing name.
+ */
+export function projectTeamMessageFields(
+	row: TeamMessageRow,
+	viewerIsStaff: boolean
+): {
+	content?: string
+	staffSender?: { name: string; email: string | null; roleLabel: string } | null
+	customerFileName?: string | null
+} {
+	if (viewerIsStaff) {
+		return {
+			staffSender: row.senderRoleSnapshot
+				? {
+						name: row.senderNameSnapshot ?? "Staff",
+						email: row.senderEmailSnapshot,
+						roleLabel: roleLabel(row.senderRoleSnapshot),
+					}
+				: null,
+			customerFileName: row.customerFileName,
+		}
+	}
+	if (row.customerFileName && isFilenameOnlyCaption(row.content)) {
+		return { content: row.customerFileName }
+	}
+	return {}
 }

@@ -27,8 +27,9 @@ import { db } from "@/common/database/database.client"
 import { parseCorsOrigins } from "@/config/cors-origins.config"
 import { env } from "@/config/env.config"
 
-import { loadDmAudiences } from "../messages/lib/dm-pair-projection"
+import { loadDmAudiences, loadPlatformRole } from "../messages/lib/dm-pair-projection"
 import { projectDmUserId } from "../messages/lib/staff-projection"
+import { canAccessConversation } from "../messages/lib/team-thread"
 import { EnpPresenceService } from "./enp-presence.service"
 import { EventsWsMetricsService } from "./events-ws.metrics"
 import { dmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
@@ -413,7 +414,8 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			.where(eq(dmConversations.id, parsed.data.conversationId))
 			.limit(1)
 		if (!conv) return
-		for (const audience of await loadDmAudiences(conv)) {
+		// T-008 §6.2: the typist may be team staff outside the pair; alias them for the customer.
+		for (const audience of await loadDmAudiences(conv, [userId])) {
 			this.eventsService.emitToDmExcept(
 				parsed.data.conversationId,
 				audience.otherUserId,
@@ -563,12 +565,20 @@ async function verifySessionRoomMembership(userId: string, roomId: string): Prom
 	return !!hearingParticipant
 }
 
+/** T-008 §6.1: same rule as HTTP (team threads: the customer or current team staff). */
 async function verifyDmMembership(userId: string, conversationId: string): Promise<boolean> {
 	const [row] = await db
-		.select({ low: dmConversations.lowUserId, high: dmConversations.highUserId })
+		.select({
+			kind: dmConversations.kind,
+			lowUserId: dmConversations.lowUserId,
+			highUserId: dmConversations.highUserId,
+			customerUserId: dmConversations.customerUserId,
+			mergedIntoConversationId: dmConversations.mergedIntoConversationId,
+		})
 		.from(dmConversations)
 		.where(eq(dmConversations.id, conversationId))
 		.limit(1)
 	if (!row) return false
-	return row.low === userId || row.high === userId
+	const platformRole = row.kind === "team" ? await loadPlatformRole(userId) : null
+	return canAccessConversation({ userId, platformRole }, row)
 }
