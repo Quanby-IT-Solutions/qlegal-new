@@ -81,8 +81,7 @@ describe("Operations Admin router enumeration (T-008 AC-03)", () => {
 		const { grants } = maxwellGrants()
 		const granted = new Set(grants)
 		const missing = [...ALLOWED].filter(g => !granted.has(g))
-		// Professionals procedures land in their own commit; everything else must be present.
-		expect(missing.filter(g => !g.startsWith("admin/admin-professionals."))).toEqual([])
+		expect(missing).toEqual([])
 	})
 
 	it("never grants it at class level", () => {
