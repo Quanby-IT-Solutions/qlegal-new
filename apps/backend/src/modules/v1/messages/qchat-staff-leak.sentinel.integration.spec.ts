@@ -328,10 +328,12 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 			await pg.query(`select low_user_id, high_user_id from dm_conversations where id=$1`, [conv.id])
 		).rows
 		const audiences = await loadDmAudiences({ lowUserId: row.low_user_id, highUserId: row.high_user_id })
+		// The desk may resolve to any active warehouse account (other suites seed some too).
+		const deskUserId = row.low_user_id === CLIENT.id ? row.high_user_id : row.low_user_id
 		const clientAudience = audiences.find(a => a.viewerUserId === CLIENT.id)!
-		const staffAudience = audiences.find(a => a.viewerUserId === WH.id)!
-		expect(projectDmUserId(WH.id, clientAudience.projection)).toBe("qlegal-warehouse-desk")
-		expect(projectDmUserId(WH.id, staffAudience.projection)).toBe(WH.id)
+		const staffAudience = audiences.find(a => a.viewerUserId === deskUserId)!
+		expect(projectDmUserId(deskUserId, clientAudience.projection)).toBe("qlegal-warehouse-desk")
+		expect(projectDmUserId(deskUserId, staffAudience.projection)).toBe(deskUserId)
 	})
 
 	it("L2: a real desk id behaves exactly like an unknown id for a client", async () => {
