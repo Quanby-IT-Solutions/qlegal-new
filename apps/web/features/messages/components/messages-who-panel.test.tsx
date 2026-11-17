@@ -1,13 +1,20 @@
 import { fireEvent, render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { brand } from "@/core/brand/brand"
 import type { DmPeer } from "@/features/messages/api/messages.hooks"
-import { ACCOUNTING_SUPPORT_TAG } from "@/features/messages/lib/support-peer-display"
+import {
+	ACCOUNTING_SUPPORT_DISPLAY_NAME,
+	ACCOUNTING_SUPPORT_TAG,
+	ENA_SUPPORT_DISPLAY_NAME,
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
+	SALES_SUPPORT_DISPLAY_NAME,
+} from "@/features/messages/lib/support-peer-display"
 
 import { MessagesWhoPanel } from "./messages-who-panel"
 
 const openPeer = vi.hoisted(() => vi.fn())
+const viewer = vi.hoisted(() => ({ role: "lawyer" as string }))
 
 const peers: DmPeer[] = [
 	{
@@ -24,6 +31,10 @@ vi.mock("@/features/messages/api/messages.hooks", () => ({
 	useSupportPeersQuery: () => ({ data: peers }),
 }))
 
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({ data: { role: viewer.role } }),
+}))
+
 vi.mock("@/features/messages/context/messages-context", () => ({
 	useMessagesContext: () => ({
 		startConversationWithPeer: openPeer,
@@ -37,6 +48,10 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 }))
 
 describe("Messages directory cards", () => {
+	beforeEach(() => {
+		viewer.role = "lawyer"
+	})
+
 	it("keeps the desk and tip copy and marks the open desk", () => {
 		render(<MessagesWhoPanel />)
 
@@ -57,10 +72,9 @@ describe("Messages directory cards", () => {
 			screen.getByText("You will receive a notification when there is a new message.")
 		).toBeVisible()
 		expect(screen.getByText(/For urgent concerns, you can also contact/)).toBeVisible()
-		const support = screen.getByText(brand.supportEmail)
-		expect(support.tagName).toBe("SPAN")
+		const support = screen.getByRole("link", { name: brand.supportEmail })
+		expect(support).toHaveAttribute("href", `mailto:${brand.supportEmail}`)
 		expect(support).toHaveClass("text-[var(--flat-blue)]")
-		expect(screen.queryByRole("link", { name: brand.supportEmail })).not.toBeInTheDocument()
 
 		const accounting = screen.getByRole("button", { name: /Accounting/ })
 		expect(accounting).toHaveAttribute("aria-current", "true")
@@ -68,5 +82,24 @@ describe("Messages directory cards", () => {
 
 		fireEvent.click(accounting)
 		expect(openPeer).toHaveBeenCalledWith("acct", "conversation-acct")
+	})
+
+	it("shows a client the chat-list desk names and the notary note", () => {
+		viewer.role = "client"
+		render(<MessagesWhoPanel />)
+
+		for (const name of [
+			QUANBY_TECH_SUPPORT_DISPLAY_NAME,
+			ACCOUNTING_SUPPORT_DISPLAY_NAME,
+			SALES_SUPPORT_DISPLAY_NAME,
+			ENA_SUPPORT_DISPLAY_NAME,
+		]) {
+			expect(screen.getByText(name)).toBeVisible()
+		}
+		for (const old of ["Super Admin", "Notary Admin", "Accounting", "Sales"]) {
+			expect(screen.queryByText(old, { exact: true })).not.toBeInTheDocument()
+		}
+		expect(screen.getByText("This desk is reached through your notary.")).toBeVisible()
+		expect(screen.queryByText(/Clients reach this desk through their ENP/)).not.toBeInTheDocument()
 	})
 })

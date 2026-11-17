@@ -177,7 +177,7 @@ export function MessagesNewChatDialog() {
 						type="button"
 						size="lg"
 						className="h-10 shrink-0 rounded-xl"
-						aria-label="New Message"
+						aria-label="New message"
 					>
 						<HugeiconsIcon icon={Add01Icon} className="size-4 sm:mr-1.5" />
 						<span className="hidden sm:inline">New Message</span>

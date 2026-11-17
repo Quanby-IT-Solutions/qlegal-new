@@ -93,7 +93,7 @@ export function SubOrgAdminInviteJoinContent({ token }: { token: string }) {
 					>
 						<div className="from-primary/12 via-primary/5 space-y-1.5 bg-linear-to-b to-transparent px-6 pt-8 pb-2 text-center sm:px-8">
 							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
-								Sub-organization admin
+								Firm admin invite
 							</p>
 							<h1 className="font-montserrat text-foreground text-2xl font-semibold tracking-tight">
 								{invite?.orgName ?? "Set your password"}

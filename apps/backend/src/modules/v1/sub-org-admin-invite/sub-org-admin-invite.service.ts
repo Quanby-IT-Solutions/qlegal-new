@@ -9,7 +9,7 @@ import { db } from "@/common/database/database.client"
 
 import { hashSubOrgAdminInviteToken } from "./lib/invite-token"
 
-const NO_PENDING_SUB_ORG_ADMIN_MESSAGE = "No pending sub-organization admin account for this email"
+const NO_PENDING_SUB_ORG_ADMIN_MESSAGE = "No pending firm admin invite for this email"
 
 @Injectable()
 export class SubOrgAdminInviteService {
