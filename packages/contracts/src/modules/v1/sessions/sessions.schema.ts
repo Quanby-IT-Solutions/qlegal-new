@@ -662,6 +662,23 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	persistedSignerCount: z.number().int().nonnegative(),
 	/** Linked QuickSign project, when this document has one (QUA-716). */
 	quicksignProjectId: z.string().nullable().optional(),
+	/**
+	 * Invited signer slots that no account has joined from yet, so they have no
+	 * meeting_signature_requests row. A mistyped address normally lands here —
+	 * it belongs to nobody — and it is the entry the ENP most needs to correct.
+	 * Display-only: excluded from signedCount, totalCount and the turn order.
+	 */
+	unlinkedSigners: z
+		.array(
+			z.object({
+				quicksignSignerId: z.string(),
+				email: z.string().min(1),
+				displayName: z.string(),
+				role: z.enum(["notary", "principal", "witness"]),
+				sequence: z.number().int().nonnegative(),
+			})
+		)
+		.optional(),
 	signedCount: z.number().int().nonnegative(),
 	totalCount: z.number().int().nonnegative(),
 	completed: z.boolean(),

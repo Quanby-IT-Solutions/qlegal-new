@@ -12,6 +12,19 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
  *
  * The raw secret is returned once, to the caller that mints it, and must never
  * be logged or persisted.
+ *
+ * **This is not an access grant, and must not become one by accident.** A
+ * signer reaches a ceremony by signing in to the account whose address is on
+ * the slot; that is what ties a notarial signature to a KYC-verified identity,
+ * and a bearer link that let an unauthenticated visitor sign would give that
+ * away. What revokes the old recipient is the correction itself — the address
+ * changes and `user_id` is cleared, so neither of `resolveCaller`'s two
+ * matches can succeed any more (see `reassignSignerEmail`).
+ *
+ * The token is therefore a freshness marker on the invite link: it records
+ * which generation an emailed link belongs to. If link-based entry is ever
+ * wanted, verification must only ever *deny* — a stale token refuses a signer
+ * who would otherwise be let in, never the reverse.
  */
 
 const SECRET_BYTES = 32

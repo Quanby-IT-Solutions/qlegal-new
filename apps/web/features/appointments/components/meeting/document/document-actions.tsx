@@ -492,7 +492,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 		signersConfirmed,
 	})
 
-	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
+	// Pending invites count toward showing the list: a document whose only
+	// invited address was mistyped has no roster rows at all, and that is
+	// precisely when the ENP needs to reach the correction control.
+	const pendingInvites = signersResult?.unlinkedSigners ?? []
+	const showAssignedList =
+		(signerUserIds.length > 0 && rosterSigners.length > 0) || pendingInvites.length > 0
 
 	const signLoading = isSigningThisDocument
 	const plotLoading = isPlottingThisDocument
@@ -648,6 +653,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 						notarizationStatus: signersResult?.notarizationStatus ?? null,
 					}}
 					meeting={{ meetingId, documentId }}
+					pendingInvites={pendingInvites}
 				/>
 			) : null}
 

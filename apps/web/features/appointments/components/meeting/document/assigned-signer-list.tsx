@@ -92,19 +92,79 @@ function CorrectSignerEmailAction({
 	)
 }
 
+/**
+ * Invited addresses nobody has joined from. A plain typo belongs to no account,
+ * so it never reaches the meeting roster — and it is exactly the row the ENP
+ * needs in order to fix it. Shown apart from the real signers, and never
+ * counted among them.
+ */
+function PendingInviteRows({
+	invites,
+	correction,
+	meeting,
+}: {
+	invites: NonNullable<ListMeetingDocumentSignersResult["unlinkedSigners"]>
+	correction: SignerEmailCorrectionContext
+	meeting?: { meetingId: string; documentId: string }
+}) {
+	if (!invites.length) return null
+	return (
+		<ul className="space-y-1.5" data-testid="pending-signer-invites">
+			{invites.map(invite => (
+				<li
+					key={invite.quicksignSignerId}
+					className="bg-background flex items-center justify-between gap-2 rounded border border-dashed px-2.5 py-2"
+				>
+					<div className="min-w-0 flex-1">
+						<p className="truncate text-xs font-medium">{invite.displayName}</p>
+						<p className="text-muted-foreground truncate text-[0.625rem]">
+							#{invite.sequence} · {roleLabel(invite.role)} · {invite.email}
+						</p>
+					</div>
+					<div className="flex shrink-0 items-center gap-1">
+						<CorrectSignerEmailAction
+							signer={
+								{
+									userId: invite.quicksignSignerId,
+									email: invite.email,
+									displayName: invite.displayName,
+									sequence: invite.sequence,
+									role: invite.role,
+									signedAt: null,
+									status: "waiting",
+									quicksignSignerId: invite.quicksignSignerId,
+								} as RosterSigner
+							}
+							context={correction}
+							meeting={meeting}
+						/>
+						<Badge variant="outline" className="shrink-0 text-[0.625rem]">
+							Invited
+						</Badge>
+					</div>
+				</li>
+			))}
+		</ul>
+	)
+}
+
 export const AssignedSignerList = React.memo(function AssignedSignerList({
 	signers,
 	compact = false,
 	correction,
 	meeting,
+	pendingInvites,
 }: {
 	signers: ListMeetingDocumentSignersResult["signers"]
 	compact?: boolean
 	/** Omitted on surfaces that only display the roster (QUA-716). */
 	correction?: SignerEmailCorrectionContext
 	meeting?: { meetingId: string; documentId: string }
+	/** Invited slots with no account behind them yet. */
+	pendingInvites?: ListMeetingDocumentSignersResult["unlinkedSigners"]
 }) {
-	if (!signers.length) return null
+	const invites = pendingInvites ?? []
+	if (!signers.length && !invites.length) return null
 
 	if (compact) {
 		return (
@@ -166,6 +226,9 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 					</li>
 				))}
 			</ul>
+			{correction ? (
+				<PendingInviteRows invites={invites} correction={correction} meeting={meeting} />
+			) : null}
 		</div>
 	)
 })
