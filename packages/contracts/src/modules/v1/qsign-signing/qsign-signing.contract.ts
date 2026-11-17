@@ -15,6 +15,8 @@ import {
 	DeleteSavedSignatureSchema,
 	FieldPlacementStatusSchema,
 	NotarialBackdropSchema,
+	ReassignSignerEmailResultSchema,
+	ReassignSignerEmailSchema,
 	ReplaceSigningFieldsResultSchema,
 	ReplaceSigningFieldsSchema,
 	RotateSigningFieldSchema,
@@ -171,6 +173,17 @@ export const qsignSigningContract = {
 		})
 		.input(DeclineSigningSchema)
 		.output(DeclineSigningResultSchema),
+
+	reassignSignerEmail: oc
+		.route({
+			method: "POST",
+			path: "/qsign-signing/signers/reassign-email",
+			summary:
+				"Correct one unsigned signer's email and revoke the previous recipient (owning ENP or their assigned secretary)",
+			tags: ["Qsign signing"],
+		})
+		.input(ReassignSignerEmailSchema)
+		.output(ReassignSignerEmailResultSchema),
 
 	getSavedSignatures: oc
 		.route({
