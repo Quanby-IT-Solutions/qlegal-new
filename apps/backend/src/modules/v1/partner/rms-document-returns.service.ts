@@ -6,7 +6,7 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { createHash, createHmac, randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -80,9 +80,8 @@ async function boundedBytes(stream: Readable): Promise<Buffer> {
 /** Server configuration only; never follow a response Location or a submitted callback URL. */
 function returnConfiguration() {
 	const target = env.DMS_NOTARIO_RETURN_URL
-	const secret = env.DMS_NOTARIO_RETURN_SECRET
 	const key = env.DMS_API_KEY
-	if (!target || !secret || !key) return null
+	if (!target || !key) return null
 	const url = new URL(target)
 	if (
 		url.username ||
@@ -98,7 +97,7 @@ function returnConfiguration() {
 			))
 	)
 		return null
-	return { url, secret, key }
+	return { url, key }
 }
 
 function retryDelay(attempts: number, retryAfter?: string | null) {
@@ -426,21 +425,13 @@ export class RmsDocumentReturnsService {
 				new Blob([new Uint8Array(bytes)], { type: "application/pdf" }),
 				metadata.fileName
 			)
-			const timestamp = String(Math.floor(Date.now() / 1000))
-			const signature = createHmac("sha256", config.secret)
-				.update(timestamp + ".")
-				.update(body)
-				.digest("hex")
 			const response = await fetch(config.url, {
 				method: "POST",
 				body: form,
 				redirect: "error",
 				signal: AbortSignal.timeout(60_000),
 				headers: {
-					"Authorization": `Bearer ${config.key}`,
-					"X-Notario-Timestamp": timestamp,
-					"X-Notario-Signature": `sha256=${signature}`,
-					"X-Notario-Key-Id": env.DMS_NOTARIO_RETURN_KEY_ID,
+					Authorization: `Bearer ${config.key}`,
 				},
 			})
 			statusCode = response.status

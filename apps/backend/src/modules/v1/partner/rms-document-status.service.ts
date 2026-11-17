@@ -50,7 +50,7 @@ export class RmsDocumentStatusService {
 		submissionId: string,
 		organizationId: string
 	): Promise<NotarioReceipt> {
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			const [row] = await tx
 				.select()
 				.from(partnerDocumentHandoffs)
@@ -131,7 +131,7 @@ export class RmsDocumentStatusService {
 			return receipt
 		})
 	}
-	async process() {
+	async process(handoffId?: string) {
 		const rows = await db
 			.select({
 				id: partnerDocumentHandoffs.id,
@@ -142,6 +142,7 @@ export class RmsDocumentStatusService {
 			.where(
 				and(
 					isNotNull(partnerDocumentHandoffs.rmsDetails),
+					handoffId ? eq(partnerDocumentHandoffs.id, handoffId) : undefined,
 					or(
 						isNull(partnerDocumentHandoffs.rmsStatus),
 						notInArray(partnerDocumentHandoffs.rmsStatus, [
@@ -167,11 +168,18 @@ export class RmsDocumentStatusService {
 				continue
 			}
 		}
-		const target = env.DMS_NOTARIO_STATUS_URL,
-			secret = env.DMS_NOTARIO_STATUS_SECRET,
-			key = env.DMS_NOTARIO_STATUS_API_KEY
-		if (!target || !secret || !key) return
-		const url = new URL(target)
+		const key = env.DMS_API_KEY
+		if (!env.DMS_API_BASE_URL || !key) return
+		const base = new URL(env.DMS_API_BASE_URL)
+		if (
+			base.username ||
+			base.password ||
+			base.search ||
+			base.hash ||
+			base.pathname.replace(/\/$/, "") !== "/api/v1"
+		)
+			return
+		const url = new URL(base.href.replace(/\/$/, "") + "/integrations/notario/status-events")
 		if (
 			url.username ||
 			url.password ||
@@ -192,6 +200,7 @@ export class RmsDocumentStatusService {
 			.where(
 				and(
 					eq(partnerDocumentStatusEvents.status, "pending"),
+					handoffId ? eq(partnerDocumentStatusEvents.handoffId, handoffId) : undefined,
 					lte(partnerDocumentStatusEvents.nextAttemptAt, new Date())
 				)
 			)
@@ -206,28 +215,21 @@ export class RmsDocumentStatusService {
 					.where(eq(partnerDocumentStatusEvents.id, event.id))
 				continue
 			}
-			const body = JSON.stringify(parsed.data),
-				timestamp = Math.floor(Date.now() / 1000).toString(),
-				signature = createHmac("sha256", secret)
-					.update(timestamp + ".")
-					.update(body)
-					.digest("hex")
+			const body = JSON.stringify(parsed.data)
 			let delivered = false,
 				delay = Math.min(30 * 60_000, 5_000 * 2 ** event.attempts)
 			try {
 				const response = await fetch(url, {
 					method: "POST",
 					headers: {
-						Authorization: "Bearer " + key,
+						"Authorization": "Bearer " + key,
 						"Content-Type": "application/json",
-						"X-Notario-Timestamp": timestamp,
-						"X-Notario-Signature": "sha256=" + signature,
 					},
 					body,
 					redirect: "error",
 					signal: AbortSignal.timeout(10_000),
 				})
-				delivered = response.ok
+				delivered = response.ok && (await response.json()).ok === true
 				const retry = response.headers.get("retry-after")
 				if (retry) {
 					const n = Number(retry)

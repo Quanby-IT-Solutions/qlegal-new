@@ -1,6 +1,6 @@
 /**
  * Standalone NPH -> DMS return sender. Does not start Nest or alter notarization.
- * Uses the existing durable outbox, immutable snapshots, signatures and receipts.
+ * Uses the existing durable outbox, immutable snapshots, bearer authentication and receipts.
  */
 const path = require("node:path")
 const { createRequire } = require("node:module")
@@ -13,9 +13,19 @@ let runtime
 function initialize({ local = false } = {}) {
 	if (runtime) return runtime
 	fromBackend("dotenv").config({ path: path.join(backend, ".env"), quiet: true })
-	for (const name of ["DMS_NOTARIO_RETURN_URL", "DMS_NOTARIO_RETURN_SECRET", "DMS_API_KEY"])
+	for (const name of ["DMS_NOTARIO_RETURN_URL", "DMS_API_BASE_URL", "DMS_API_KEY"])
 		if (!process.env[name]) throw new Error(`Missing ${name}`)
 	const url = new URL(process.env.DMS_NOTARIO_RETURN_URL)
+	const statusBase = new URL(process.env.DMS_API_BASE_URL)
+	if (
+		statusBase.origin !== url.origin ||
+		statusBase.username ||
+		statusBase.password ||
+		statusBase.search ||
+		statusBase.hash ||
+		statusBase.pathname.replace(/\/$/, "") !== "/api/v1"
+	)
+		throw new Error("Status and PDF returns must use the same DMS API origin")
 	if (local) {
 		if (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname))
 			throw new Error("--local is restricted to an HTTP loopback receiver")
@@ -41,6 +51,10 @@ function initialize({ local = false } = {}) {
 	const { RmsDocumentReturnsService } = require(
 		path.join(backend, "dist/modules/v1/partner/rms-document-returns.service.js")
 	)
+	const { RmsDocumentStatusService } = require(
+		path.join(backend, "dist/modules/v1/partner/rms-document-status.service.js")
+	)
+	const status = new RmsDocumentStatusService()
 	const storage = createFileStorageAdapter(env)
 	// Return processing only uses FilesService.openDownloadStreamById, which depends on storage.
 	const files = new FilesService(storage, undefined, undefined)
@@ -56,7 +70,6 @@ function initialize({ local = false } = {}) {
 		pool: dbPool,
 		endpoint: url.href,
 		key: process.env.DMS_API_KEY,
-		secret: process.env.DMS_NOTARIO_RETURN_SECRET,
 		stateDirectory: path.resolve(__dirname, "../.cache/dms-certificates"),
 		metadataSchema: NotarioCertificateMetadataSchema,
 		receiptSchema: NotarioCertificateReceiptSchema,
@@ -81,7 +94,12 @@ function initialize({ local = false } = {}) {
 			return null
 		},
 	})
-	runtime = { pool: dbPool, worker: new RmsDocumentReturnsService(files, storage), certificates }
+	runtime = {
+		pool: dbPool,
+		worker: new RmsDocumentReturnsService(files, storage),
+		certificates,
+		status,
+	}
 	return runtime
 }
 
@@ -144,8 +162,12 @@ async function sendCompletedDocument(handoffId, options) {
 		throw new Error("A handoff UUID is required")
 	const { pool, worker } = initialize(options)
 	const [row] = await completedHandoffs(pool, handoffId)
-	if (!row) return { handoffId, status: "not_ready" }
+	if (!row) {
+		await runtime.status.process(handoffId)
+		return { handoffId, status: "not_ready" }
+	}
 	const result = await sendRow(row, pool, worker)
+	await runtime.status.process(handoffId)
 	return { ...result, certificates: await runtime.certificates(handoffId) }
 }
 
@@ -194,6 +216,7 @@ async function main() {
 				last.set(row.id, summary)
 				if (!watch && ["failed", "held"].includes(result.status)) process.exitCode = 1
 			}
+			await runtime.status.process(handoffId)
 			for (const certificate of await runtime.certificates(handoffId)) {
 				const summary = JSON.stringify(certificate),
 					id = "certificate:" + certificate.deliveryId
