@@ -280,7 +280,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/{id}/meeting/pause",
-			summary: "ENP leave: mark meeting paused without stopping server recording",
+			summary:
+				"ENP leave: pause meeting and freeze the Time left countdown (egress keeps running)",
 			tags: ["Sessions"],
 		})
 		.input(SessionIdSchema)
@@ -290,7 +291,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/{id}/meeting/resume",
-			summary: "ENP rejoin: clear meeting paused state (egress keeps running)",
+			summary:
+				"ENP rejoin: resume meeting and add paused time back to the countdown (egress keeps running)",
 			tags: ["Sessions"],
 		})
 		.input(SessionIdSchema)

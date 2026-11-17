@@ -223,6 +223,11 @@ export const JoinTokenPayloadSchema = z.object({
 	displayName: z.string(),
 	/** When set, all participants share the same REN session time limit. */
 	meetingEndsAt: z.string().datetime().nullable().optional(),
+	/**
+	 * When set, the ENP has left mid-session and the meeting timer is frozen at this instant
+	 * until they rejoin (`meetingEndsAt` is then extended by the pause duration).
+	 */
+	meetingPausedAt: z.string().datetime().nullable().optional(),
 	/** When the ENP started the LiveKit session (`session_rooms.started_at`). */
 	sessionStartedAt: z.string().datetime().nullable().optional(),
 	/** Minutes after session start before ENP may cancel as client no-show. */
@@ -299,6 +304,8 @@ export const SessionMeetingPauseStateSchema = z.object({
 	paused: z.boolean(),
 	pausedAt: z.string().datetime().nullable(),
 	pausedByUserId: z.string().nullable(),
+	/** Current meeting end; after resume this includes pause time added back. */
+	meetingEndsAt: z.string().datetime().nullable().optional(),
 })
 
 /** ENP: read the REN timer, or ask for another 30-minute block. */

@@ -414,6 +414,9 @@ export function AppointmentMeetingContent({
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
+	const [liveMeetingPausedAt, setLiveMeetingPausedAt] = React.useState<string | null>(
+		() => payload?.meetingPausedAt ?? null
+	)
 	const consultationEndsAtFallback = isConsultation
 		? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
 		: null
@@ -467,8 +470,28 @@ export function AppointmentMeetingContent({
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
+		setLiveMeetingPausedAt(payload?.meetingPausedAt ?? null)
 		timeBlockNoticeKeyRef.current = null
-	}, [payload?.meetingEndsAt, appointmentId])
+	}, [payload?.meetingEndsAt, payload?.meetingPausedAt, appointmentId])
+
+	React.useEffect(() => {
+		const roomId = payload?.sessionRoomId
+		if (!roomId) return
+		const offPaused = subscribeQlegalEvent("session:meeting-paused", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(event.pausedAt ?? new Date().toISOString())
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		const offResumed = subscribeQlegalEvent("session:meeting-resumed", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(null)
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		return () => {
+			offPaused()
+			offResumed()
+		}
+	}, [payload?.sessionRoomId])
 
 	const showTimeBlockNotice = React.useCallback(
 		(input: {
@@ -1677,7 +1700,9 @@ export function AppointmentMeetingContent({
 					}
 				}
 				if (isEnp) {
-					await resumeMeeting.mutateAsync(roomId).catch(() => undefined)
+					const resumed = await resumeMeeting.mutateAsync(roomId).catch(() => null)
+					setLiveMeetingPausedAt(null)
+					if (resumed?.meetingEndsAt) setLiveMeetingEndsAt(resumed.meetingEndsAt)
 				}
 			})
 			.catch(e => {
@@ -2252,6 +2277,10 @@ export function AppointmentMeetingContent({
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt ??
 		consultationEndsAtFallback
+	const meetingPausedAt =
+		liveMeetingPausedAt ??
+		(payload as JoinTokenPayload & { meetingPausedAt?: string | null }).meetingPausedAt ??
+		null
 	const meetingTimerVariant = isConsultation ? "consultation" : "ren"
 	const meetingWillRecord =
 		Boolean(apt) &&
@@ -2796,12 +2825,14 @@ export function AppointmentMeetingContent({
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
 									<MeetingTimeWarningBanner
 										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
 										variant={meetingTimerVariant}
 									/>
 								</div>
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
 										variant={meetingTimerVariant}
 										onBlockExpired={
 											isEnp && isMeetingTimeBilling
