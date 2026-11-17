@@ -214,6 +214,17 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.correctSessionGuestInviteEmail)
+	async correctSessionGuestInviteEmail(@Session() session: UserSession) {
+		return implement(v1.session.correctSessionGuestInviteEmail).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.correctSessionGuestInviteEmail(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.session.getHybridSignerSetup)
 	async getHybridSignerSetup(@Session() session: UserSession) {
 		return implement(v1.session.getHybridSignerSetup).handler(async ({ input, context }) => {

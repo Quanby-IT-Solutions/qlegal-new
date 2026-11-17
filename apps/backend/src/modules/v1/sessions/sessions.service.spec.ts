@@ -46,6 +46,7 @@ jest.mock("@repo/db/schema", () => {
 		sessionRoomGuests: table,
 		sessionRoomGuestInvites: table,
 		sessionRooms: table,
+		pendingGuestInviteQchatMessages: table,
 		users: table,
 	}
 })
@@ -624,6 +625,136 @@ describe("SessionsService inviteSessionGuest", () => {
 			code: "BAD_REQUEST",
 			message: expect.stringContaining("confirmed"),
 		})
+	})
+})
+
+describe("SessionsService correctSessionGuestInviteEmail", () => {
+	const ctx: QlegalSessionContext = {
+		userId: "enp-1",
+		sessionId: "session-1",
+		role: "enp",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+		activeContext: "personal" as const,
+		activeSubOrgId: null,
+		availableContexts: { personal: true, firm: null },
+	}
+
+	let service: SessionsService
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.update.mockReset()
+		service = new SessionsService(
+			{} as never,
+			{} as never,
+			{ emitToSession: jest.fn() } as never,
+			{} as never,
+			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
+			{ assertCanMintLiveKitToken: jest.fn() } as never,
+			{} as never,
+			{} as never,
+			{} as never
+		)
+	})
+
+	it("refuses when no invite exists for the current email", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				clientUserId: "client-1",
+				title: "Affidavit",
+			},
+		])
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1" })
+		;(service as unknown as { findGuestInviteForEmail: jest.Mock }).findGuestInviteForEmail = jest
+			.fn()
+			.mockResolvedValue(null)
+
+		await expect(
+			service.correctSessionGuestInviteEmail(ctx, {
+				appointmentId: "apt-1",
+				currentEmail: "wrong@example.com",
+				newEmail: "right@example.com",
+				sendEmail: false,
+			})
+		).rejects.toMatchObject({
+			code: "NOT_FOUND",
+			message: expect.stringContaining("No guest invite"),
+		})
+	})
+
+	it("updates the invite email and resends the join link", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				clientUserId: "client-1",
+				title: "Affidavit",
+			},
+		])
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1" })
+		;(service as unknown as { findGuestInviteForEmail: jest.Mock }).findGuestInviteForEmail = jest
+			.fn()
+			.mockResolvedValueOnce({
+				id: "invite-1",
+				inviteeUserId: null,
+				intendedRole: "witness",
+				appearanceMode: null,
+			})
+			.mockResolvedValueOnce(null)
+		mockSelectLimitOnce([])
+		mockDb.update.mockReturnValue({
+			set: () => ({
+				where: () => Promise.resolve([]),
+			}),
+		})
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = jest
+			.fn()
+			.mockResolvedValue({
+				guestInviteToken: "tok",
+				expiresAt: "2030-01-01T00:00:00.000Z",
+				joinMeetingUrl: "http://localhost/join",
+				inviteKind: "meeting",
+			})
+
+		const result = await service.correctSessionGuestInviteEmail(ctx, {
+			appointmentId: "apt-1",
+			currentEmail: "Wrong@Example.com",
+			newEmail: "Right@Example.com",
+			sendEmail: true,
+		})
+
+		expect(result).toMatchObject({
+			previousEmail: "wrong@example.com",
+			newEmail: "right@example.com",
+			inviteKind: "meeting",
+		})
+		expect(
+			(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite
+		).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "apt-1" }),
+			"room-1",
+			"enp-1",
+			expect.objectContaining({
+				recipientEmail: "right@example.com",
+				intendedRole: "witness",
+				sendEmail: true,
+			})
+		)
 	})
 })
 

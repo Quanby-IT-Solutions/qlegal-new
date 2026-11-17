@@ -26,6 +26,8 @@ import {
 	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
+	CorrectSessionGuestInviteEmailInputSchema,
+	CorrectSessionGuestInviteEmailOutputSchema,
 	InviteSessionGuestInputSchema,
 	InviteSessionGuestOutputSchema,
 	IssueGuestJoinTokenInputSchema,
@@ -214,6 +216,17 @@ export const sessionsContract = {
 		})
 		.input(InviteSessionGuestInputSchema)
 		.output(InviteSessionGuestOutputSchema),
+
+	correctSessionGuestInviteEmail: oc
+		.route({
+			method: "POST",
+			path: "/sessions/correct-guest-invite-email",
+			summary:
+				"ENP corrects a mistyped guest invite email before they join and resends the meeting link",
+			tags: ["Sessions"],
+		})
+		.input(CorrectSessionGuestInviteEmailInputSchema)
+		.output(CorrectSessionGuestInviteEmailOutputSchema),
 
 	getHybridSignerSetup: oc
 		.route({

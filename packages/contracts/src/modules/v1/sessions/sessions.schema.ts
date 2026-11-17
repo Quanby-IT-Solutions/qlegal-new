@@ -99,6 +99,24 @@ export const InviteSessionGuestOutputSchema = z.object({
 	inviteKind: z.enum(["meeting", "signing"]).default("meeting"),
 })
 
+/**
+ * Correct a mistyped session guest invite before they join (appointment seat,
+ * not a document signing slot). Keeps the role/appearance and resends the link.
+ */
+export const CorrectSessionGuestInviteEmailInputSchema = z.object({
+	appointmentId: z.string().uuid(),
+	/** Current invite address (normalized comparison is case-insensitive). */
+	currentEmail: z.string().email(),
+	newEmail: z.string().email(),
+	reason: z.string().trim().min(1).max(500).optional(),
+	sendEmail: z.boolean().default(true),
+})
+
+export const CorrectSessionGuestInviteEmailOutputSchema = InviteSessionGuestOutputSchema.extend({
+	previousEmail: z.string().email(),
+	newEmail: z.string().email(),
+})
+
 export const HybridSignerSetupInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 })
@@ -760,6 +778,12 @@ export type InitiateMeetingSigningResult = z.infer<typeof InitiateMeetingSigning
 export type MarkSignedForCurrentUserResult = z.infer<typeof MarkSignedForCurrentUserResultSchema>
 export type SessionGuestIntendedRole = z.infer<typeof SessionGuestIntendedRoleSchema>
 export type InviteSessionGuestInput = z.infer<typeof InviteSessionGuestInputSchema>
+export type CorrectSessionGuestInviteEmailInput = z.infer<
+	typeof CorrectSessionGuestInviteEmailInputSchema
+>
+export type CorrectSessionGuestInviteEmailResult = z.infer<
+	typeof CorrectSessionGuestInviteEmailOutputSchema
+>
 export type HybridSignerSetup = z.infer<typeof HybridSignerSetupSchema>
 export type HybridSignerSetupSlot = z.infer<typeof HybridSignerSetupSlotSchema>
 export type SaveHybridSignerSetupInput = z.infer<typeof SaveHybridSignerSetupInputSchema>

@@ -42,6 +42,7 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { CorrectGuestInviteEmailDialog } from "@/features/appointments/components/correct-guest-invite-email-dialog"
 import {
 	InviteGuestDialog,
 	type GuestInviteRole,
@@ -161,6 +162,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const [inviteDialogOpen, setInviteDialogOpen] = React.useState(false)
 	const [inviteDefaultRole, setInviteDefaultRole] = React.useState<GuestInviteRole>("witness")
 	const [inviteLockRole, setInviteLockRole] = React.useState(false)
+	const [correctInviteEmail, setCorrectInviteEmail] = React.useState<string | null>(null)
 	const queryClient = useQueryClient()
 	const wasOpenRef = React.useRef(false)
 
@@ -587,10 +589,28 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
 											) : pending ? (
-												<span className="text-muted-foreground text-xs">
-													{inviteRole
-														? `${inviteRole === "principal" ? "Principal" : "Witness"} · waiting to join`
-														: "Invited · waiting to join"}
+												<span className="flex shrink-0 flex-col items-end gap-1">
+													<span className="text-muted-foreground text-xs">
+														{inviteRole
+															? `${inviteRole === "principal" ? "Principal" : "Witness"} · waiting to join`
+															: "Invited · waiting to join"}
+													</span>
+													{appointmentId ? (
+														<Button
+															type="button"
+															variant="outline"
+															size="sm"
+															className="h-7 px-2 text-[0.6875rem]"
+															data-testid={`correct-guest-invite-select-${p.email}`}
+															onClick={e => {
+																e.preventDefault()
+																e.stopPropagation()
+																setCorrectInviteEmail(p.email)
+															}}
+														>
+															Correct email
+														</Button>
+													) : null}
 												</span>
 											) : inviteRole ? (
 												<span className="text-muted-foreground text-xs capitalize">
@@ -814,6 +834,23 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 					lockRole={inviteLockRole}
 					sessionMode={sessionMode}
 					title={inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"}
+				/>
+			) : null}
+
+			{appointmentId && correctInviteEmail ? (
+				<CorrectGuestInviteEmailDialog
+					open
+					onOpenChange={open => {
+						if (!open) setCorrectInviteEmail(null)
+					}}
+					appointmentId={appointmentId}
+					currentEmail={correctInviteEmail}
+					roleLabel={
+						participants.find(p => p.email === correctInviteEmail)?.intendedSignerRole ===
+						"principal"
+							? "Client"
+							: "Witness"
+					}
 				/>
 			) : null}
 		</>

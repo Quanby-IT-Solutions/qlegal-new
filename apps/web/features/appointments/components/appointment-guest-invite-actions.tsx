@@ -14,6 +14,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { useMeetingSignerParticipantsQuery } from "@/features/appointments/api/meeting.hooks"
+import { CorrectGuestInviteEmailDialog } from "@/features/appointments/components/correct-guest-invite-email-dialog"
 import {
 	InviteGuestDialog,
 	type GuestInviteRole,
@@ -108,6 +109,10 @@ export function AppointmentGuestInviteActions({
 		lockRole: boolean
 		title: string
 	} | null>(null)
+	const [correctTarget, setCorrectTarget] = React.useState<{
+		email: string
+		roleLabel: string
+	} | null>(null)
 
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
 	const isActive = appointment.status === "confirmed" || appointment.status === "in_session"
@@ -171,7 +176,27 @@ export function AppointmentGuestInviteActions({
 										</span>
 									</span>
 									{invitedWitness ? (
-										<span className="text-sm font-medium break-all">{invitedWitness.email}</span>
+										<span className="flex flex-wrap items-center gap-2">
+											<span className="text-sm font-medium break-all">
+												{invitedWitness.email}
+											</span>
+											{invitedWitness.pendingJoin ? (
+												<Button
+													type="button"
+													variant="outline"
+													size="sm"
+													data-testid={`correct-guest-invite-${invitedWitness.email}`}
+													onClick={() =>
+														setCorrectTarget({
+															email: invitedWitness.email,
+															roleLabel: "Witness",
+														})
+													}
+												>
+													Correct email
+												</Button>
+											) : null}
+										</span>
 									) : (
 										<Button
 											type="button"
@@ -201,16 +226,40 @@ export function AppointmentGuestInviteActions({
 							<p className="text-muted-foreground text-xs">Invited</p>
 							<ul className="space-y-1">
 								{invitedGuests.map(guest => (
-									<li key={guest.userId} className="flex flex-wrap items-center gap-2 text-sm">
-										<span className="font-medium break-all">
-											{guest.pendingJoin ? guest.email : guest.displayName}
+									<li
+										key={guest.userId}
+										className="flex flex-wrap items-center justify-between gap-2 text-sm"
+									>
+										<span className="flex flex-wrap items-center gap-2">
+											<span className="font-medium break-all">
+												{guest.pendingJoin ? guest.email : guest.displayName}
+											</span>
+											{guest.intendedSignerRole ? (
+												<Badge variant="secondary">
+													{guest.intendedSignerRole === "principal" ? "Client" : "Witness"}
+												</Badge>
+											) : null}
+											{guest.pendingJoin ? (
+												<Badge variant="outline">No account yet</Badge>
+											) : null}
 										</span>
-										{guest.intendedSignerRole ? (
-											<Badge variant="secondary">
-												{guest.intendedSignerRole === "principal" ? "Client" : "Witness"}
-											</Badge>
+										{guest.pendingJoin ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												data-testid={`correct-guest-invite-list-${guest.email}`}
+												onClick={() =>
+													setCorrectTarget({
+														email: guest.email,
+														roleLabel:
+															guest.intendedSignerRole === "principal" ? "Client" : "Witness",
+													})
+												}
+											>
+												Correct email
+											</Button>
 										) : null}
-										{guest.pendingJoin ? <Badge variant="outline">No account yet</Badge> : null}
 									</li>
 								))}
 							</ul>
@@ -257,6 +306,18 @@ export function AppointmentGuestInviteActions({
 					sessionMode={appointment.sessionMode}
 					title={inviteTarget.title}
 					description="Send the invite now even if this signer’s time is later. Their role is saved with the invite and used when you add them as signers on the document."
+				/>
+			) : null}
+
+			{correctTarget ? (
+				<CorrectGuestInviteEmailDialog
+					open
+					onOpenChange={open => {
+						if (!open) setCorrectTarget(null)
+					}}
+					appointmentId={appointment.id}
+					currentEmail={correctTarget.email}
+					roleLabel={correctTarget.roleLabel}
 				/>
 			) : null}
 		</>

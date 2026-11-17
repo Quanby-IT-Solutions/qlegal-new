@@ -373,6 +373,8 @@ export type {
 	HybridSignerSetupSlot,
 	InitiateMeetingSigningResult,
 	InviteSessionGuestInput,
+	CorrectSessionGuestInviteEmailInput,
+	CorrectSessionGuestInviteEmailResult,
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
 	ListMeetingDocumentSignerAssignmentsResult,

@@ -15,6 +15,7 @@ import {
 	signerUsesIenSigningPath,
 	signerUsesVideoMeeting,
 	type ExternalPaymentDetails,
+	type CorrectSessionGuestInviteEmailInput,
 	type InviteSessionGuestInput,
 	type JoinTokenPayload,
 	type LobbyCheckResult,
@@ -34,6 +35,7 @@ import {
 	hypervergeTransactions,
 	livekitParticipantSessions,
 	livenessValidations,
+	pendingGuestInviteQchatMessages,
 	sessionMessages,
 	sessionRoomGuestInvites,
 	sessionRoomGuests,
@@ -1503,6 +1505,140 @@ export class SessionsService {
 	}
 
 	/**
+	 * Correct a mistyped guest-invite email before the invitee joins the meeting.
+	 * Keeps the seat (role / appearance), moves the invite row to the new address,
+	 * revokes the old address's invite match, and resends the join link.
+	 */
+	async correctSessionGuestInviteEmail(
+		ctx: QlegalSessionContext | null,
+		input: CorrectSessionGuestInviteEmailInput
+	): Promise<{
+		guestInviteToken: string
+		expiresAt: string
+		joinMeetingUrl: string
+		inviteKind: "meeting" | "signing"
+		previousEmail: string
+		newEmail: string
+	}> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const currentEmail = input.currentEmail.trim().toLowerCase()
+		const newEmail = input.newEmail.trim().toLowerCase()
+		if (currentEmail === newEmail) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enter a different email address than the one already invited.",
+			})
+		}
+
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (ctx.userId !== apt.enpUserId) {
+			const canSecretaryAct = await secretaryCanActForEnp(ctx.userId, apt.enpUserId)
+			if (!canSecretaryAct) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP or secretary can correct a guest invite email",
+				})
+			}
+		}
+		if (apt.status !== "confirmed" && apt.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Guest invites can only be corrected while the appointment is confirmed or in session",
+			})
+		}
+		if (!sessionUsesVideoMeeting(apt.sessionMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Guest invites are only available for remote or hybrid meetings",
+			})
+		}
+
+		const room = await this.prepareGuestInviteRoom(apt.id)
+		const existing = await this.findGuestInviteForEmail(room.id, currentEmail)
+		if (!existing) {
+			throw new ORPCError("NOT_FOUND", {
+				message: "No guest invite was found for that email on this session",
+			})
+		}
+
+		if (existing.inviteeUserId) {
+			const [joined] = await db
+				.select({ userId: sessionRoomGuests.userId })
+				.from(sessionRoomGuests)
+				.where(
+					and(
+						eq(sessionRoomGuests.sessionRoomId, room.id),
+						eq(sessionRoomGuests.userId, existing.inviteeUserId)
+					)
+				)
+				.limit(1)
+			if (joined) {
+				throw new ORPCError("CONFLICT", {
+					message:
+						"This guest already has access to the session. Remove them from the meeting before correcting the invite email.",
+				})
+			}
+		}
+
+		const conflicting = await this.findGuestInviteForEmail(room.id, newEmail)
+		if (conflicting && conflicting.id !== existing.id) {
+			throw new ORPCError("CONFLICT", {
+				message: "That email already has a guest invite on this session",
+			})
+		}
+
+		const [newUser] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(sql`lower(${users.email}) = ${newEmail}`)
+			.limit(1)
+		const now = new Date()
+		await db
+			.update(sessionRoomGuestInvites)
+			.set({
+				inviteeEmail: newEmail,
+				inviteeUserId: newUser?.id ?? null,
+				updatedAt: now,
+			})
+			.where(eq(sessionRoomGuestInvites.id, existing.id))
+
+		await db
+			.update(pendingGuestInviteQchatMessages)
+			.set({ recipientEmail: newEmail })
+			.where(
+				and(
+					eq(pendingGuestInviteQchatMessages.recipientEmail, currentEmail),
+					isNull(pendingGuestInviteQchatMessages.deliveredAt)
+				)
+			)
+
+		void input.reason
+
+		const intendedRole =
+			existing.intendedRole === "principal" || existing.intendedRole === "witness"
+				? existing.intendedRole
+				: "witness"
+		const appearanceMode =
+			existing.appearanceMode === "in_person" || existing.appearanceMode === "remote"
+				? existing.appearanceMode
+				: undefined
+		const delivered = await this.deliverGuestInvite(apt, room.id, ctx.userId, {
+			recipientEmail: newEmail,
+			intendedRole,
+			appearanceMode,
+			sendEmail: input.sendEmail ?? true,
+		})
+
+		return {
+			...delivered,
+			previousEmail: currentEmail,
+			newEmail,
+		}
+	}
+
+	/**
 	 * Hybrid: registers an invite whose IEN/REN mode the ENP has not set yet. Nothing is emailed;
 	 * the link goes out when the ENP assigns a mode.
 	 */
@@ -2461,11 +2597,18 @@ export class SessionsService {
 	private async findGuestInviteForEmail(
 		sessionRoomId: string,
 		inviteeEmail: string
-	): Promise<{ intendedRole: string | null; appearanceMode: string | null } | null> {
+	): Promise<{
+		id: string
+		inviteeUserId: string | null
+		intendedRole: string | null
+		appearanceMode: string | null
+	} | null> {
 		const emailNorm = inviteeEmail.trim().toLowerCase()
 		if (!emailNorm) return null
 		const [row] = await db
 			.select({
+				id: sessionRoomGuestInvites.id,
+				inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
 				intendedRole: sessionRoomGuestInvites.intendedRole,
 				appearanceMode: sessionRoomGuestInvites.appearanceMode,
 			})

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CorrectSessionGuestInviteEmailInput,
+	CorrectSessionGuestInviteEmailResult,
 	HybridSignerSetup,
 	InviteSessionGuestInput,
 	LobbyCheckResult,
@@ -49,6 +51,36 @@ export function useInviteSessionGuestMutation() {
 					input: { meetingId: variables.appointmentId },
 				}),
 			})
+		},
+	})
+}
+
+export function useCorrectSessionGuestInviteEmailMutation() {
+	const queryClient = useQueryClient()
+
+	return useMutation({
+		mutationFn: async (payload: CorrectSessionGuestInviteEmailInput) =>
+			(
+				orpcClient as {
+					session: {
+						correctSessionGuestInviteEmail: (
+							p: CorrectSessionGuestInviteEmailInput
+						) => Promise<CorrectSessionGuestInviteEmailResult>
+					}
+				}
+			).session.correctSessionGuestInviteEmail(payload),
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingSignerParticipants.key(),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingSignerParticipants.key({
+						input: { meetingId: variables.appointmentId },
+					}),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+			])
 		},
 	})
 }
