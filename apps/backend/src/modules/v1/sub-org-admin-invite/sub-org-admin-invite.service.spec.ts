@@ -156,16 +156,13 @@ describe("SubOrgAdminInviteService", () => {
 		})
 	})
 
-	it("rejects accept when a credential account already exists", async () => {
+	it("rejects accept when an account already exists, leaving the invite pending (no writes)", async () => {
 		mockSelectSequence([[inviteRow({ userId: "admin-user-1" })], [{ userId: "admin-user-1" }]])
-		const updateWhere = jest.fn().mockResolvedValue(undefined)
-		dbMock.update.mockReturnValue({
-			set: jest.fn().mockReturnValue({ where: updateWhere }),
-		})
 		await expect(
 			service.accept({ token: "valid-token-value", password: "password1" })
 		).rejects.toBeInstanceOf(BadRequestException)
-		expect(updateWhere).toHaveBeenCalled()
+		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(dbMock.insert).not.toHaveBeenCalled()
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 

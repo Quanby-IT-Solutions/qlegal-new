@@ -279,19 +279,14 @@ export class SubOrgAdminInviteService {
 		}
 
 		// T-009 M-A: any sign-in at all (password or Google/OAuth) means the person already has a
-		// way in; never add a password next to it from an invite.
+		// way in; never add a password next to it from an invite. The refusal has no side effects:
+		// the invite stays pending (it is only spent below, together with the new password).
 		const [existingAccount] = await db
 			.select({ userId: accounts.userId })
 			.from(accounts)
 			.where(eq(accounts.userId, input.userId))
 			.limit(1)
 		if (existingAccount) {
-			if (input.inviteId) {
-				await db
-					.update(subOrgAdminInvites)
-					.set({ acceptedAt: new Date(), updatedAt: new Date() })
-					.where(eq(subOrgAdminInvites.id, input.inviteId))
-			}
 			throw new BadRequestException(
 				"This account can already sign in. Sign in with your existing email and password or Google."
 			)

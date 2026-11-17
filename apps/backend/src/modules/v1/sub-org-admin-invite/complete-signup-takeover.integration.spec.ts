@@ -120,14 +120,34 @@ suite("T-009 M-A completeSignup needs the invite token (local test database)", (
 	const attempt = (id: string, token = tokenOf(id), email = emailOf(id)) =>
 		service.completeSignup({ token, email, password: "attacker-pass-1" })
 
+	async function inviteAcceptedAt(id: string) {
+		const { rows } = await pg.query(`select accepted_at from sub_org_admin_invites where user_id=$1`, [
+			id,
+		])
+		return rows[0]?.accepted_at ?? null
+	}
+
 	it("refuses a Google-only user, even with their own token, and adds no password", async () => {
 		await expect(attempt(IDS.google)).rejects.toBeDefined()
 		expect(await accountsOf(IDS.google)).toEqual([{ provider_id: "google", password: null }])
+		// Item 5: a refusal has no side effects; the invite is still pending.
+		expect(await inviteAcceptedAt(IDS.google)).toBeNull()
 	})
 
 	it("refuses a user who already has a password and leaves it unchanged", async () => {
 		await expect(attempt(IDS.cred)).rejects.toBeDefined()
 		expect(await accountsOf(IDS.cred)).toEqual([{ provider_id: "credential", password: "old-hash" }])
+		expect(await inviteAcceptedAt(IDS.cred)).toBeNull()
+	})
+
+	it("the join-link accept path also refuses without spending the invite", async () => {
+		const { SubOrgAdminInviteService } = await import("./sub-org-admin-invite.service")
+		const accept = new SubOrgAdminInviteService()
+		await expect(
+			accept.accept({ token: tokenOf(IDS.google), password: "attacker-pass-1" })
+		).rejects.toBeDefined()
+		expect(await inviteAcceptedAt(IDS.google)).toBeNull()
+		expect(await accountsOf(IDS.google)).toEqual([{ provider_id: "google", password: null }])
 	})
 
 	it("refuses without the right token: a made-up one, or another invite's token", async () => {

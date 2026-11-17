@@ -14,7 +14,12 @@ describe("resolveRecordingPlaybackUrl (T-009 L-c)", () => {
 		const fetchMock = vi
 			.fn()
 			.mockResolvedValueOnce(new Response(JSON.stringify({ url: null }), { status: 200 }))
-			.mockResolvedValueOnce(new Response(new Blob(["video"], { type: "video/mp4" }), { status: 200 }))
+			// A plain mocked response: jsdom's Blob can't back a real `Response` body.
+			.mockResolvedValueOnce({
+				ok: true,
+				status: 200,
+				blob: async () => new Blob(["video"], { type: "video/mp4" }),
+			})
 		vi.stubGlobal("fetch", fetchMock)
 		const createObjectURL = vi.fn(() => "blob:recording")
 		vi.stubGlobal("URL", Object.assign(URL, { createObjectURL }))
