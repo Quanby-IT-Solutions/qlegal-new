@@ -417,13 +417,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 		signersConfirmed,
 	})
 
-	// qsign: the ENP (or the assigned secretary) can still adjust fields after plotting,
-	// until any signer signs. The server enforces the same lock.
+	// Fields are immutable once the ENP sends them for signing.
 	const showEditQsignFields =
 		!declined &&
 		isQsignPlacement &&
 		canManageSigning &&
-		plotCompleted &&
+		!plotCompleted &&
+		!showPlotFields &&
 		!allSignersDone &&
 		canEditQsignFields(placementStatus)
 	const showConfirmFields =

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import {
 	Calendar,
 	CheckIcon,
@@ -216,6 +216,11 @@ interface FieldPlacementCanvasProps {
 	 * recipients — so it must not be mislabelled as a save.
 	 */
 	doneLabel?: string
+	/** Host validation for the completion action. */
+	doneDisabled?: boolean
+	doneDisabledReason?: string
+	/** Null starts with no field tool selected. */
+	initialFieldType?: FieldType | null
 	isSaving?: boolean
 	/**
 	 * How many leading pages accept a field.
@@ -333,6 +338,36 @@ function placedFieldTooltip(
 	return email && !isPlaceholderEmail(email) ? `${label} · ${email}` : label
 }
 
+function CompletionTooltip({
+	reason,
+	className,
+	children,
+}: {
+	reason?: string
+	className?: string
+	children: ReactNode
+}) {
+	const id = useId()
+	return (
+		<span
+			className={`group relative inline-flex ${className ?? ""}`}
+			tabIndex={reason ? 0 : undefined}
+			aria-describedby={reason ? id : undefined}
+		>
+			{children}
+			{reason ? (
+				<span
+					id={id}
+					role="tooltip"
+					className="bg-popover text-popover-foreground pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 hidden w-64 -translate-x-1/2 rounded-md border px-3 py-2 text-center text-xs shadow-md group-hover:block group-focus:block"
+				>
+					{reason}
+				</span>
+			) : null}
+		</span>
+	)
+}
+
 export function FieldPlacementCanvas({
 	documentUrl,
 	workerSrc,
@@ -357,6 +392,9 @@ export function FieldPlacementCanvas({
 	documentName,
 	onDone,
 	doneLabel = "Done",
+	doneDisabled = false,
+	doneDisabledReason,
+	initialFieldType = "SIGNATURE",
 	isSaving: isSavingProp = false,
 }: FieldPlacementCanvasProps) {
 	// Refs
@@ -431,7 +469,7 @@ export function FieldPlacementCanvas({
 	const pendingSaveFieldsRef = useRef<DocumentField[] | null>(null)
 	/** Shared in-flight save promise so callers coalesce instead of stacking PUTs. */
 	const saveInFlightRef = useRef<Promise<void> | null>(null)
-	const [selectedFieldType, setSelectedFieldType] = useState<string>("SIGNATURE")
+	const [selectedFieldType, setSelectedFieldType] = useState<string>(initialFieldType ?? "")
 	/**
 	 * The first recipient a field can actually be placed for.
 	 *
@@ -2723,20 +2761,25 @@ export function FieldPlacementCanvas({
 									<ChevronUp className="size-3.5 shrink-0 opacity-70" aria-hidden />
 								</Button>
 								{onDone && (
-									<Button
-										className="h-11 min-w-[7.5rem] flex-[1.35] gap-1.5 rounded-full"
-										onClick={() => {
-											void flushPendingAutoSave().then(() => onDone())
-										}}
-										disabled={isSavingProp}
+									<CompletionTooltip
+										reason={doneDisabled ? doneDisabledReason : undefined}
+										className="min-w-0 flex-[1.35]"
 									>
-										{isSavingProp ? (
-											<Loader2 className="size-4 shrink-0 animate-spin" />
-										) : (
-											<CheckIcon className="size-4 shrink-0" />
-										)}
-										<span className="truncate">{doneLabel}</span>
-									</Button>
+										<Button
+											className="h-11 w-full min-w-[7.5rem] gap-1.5 rounded-full"
+											onClick={() => {
+												void flushPendingAutoSave().then(() => onDone())
+											}}
+											disabled={isSavingProp || doneDisabled}
+										>
+											{isSavingProp ? (
+												<Loader2 className="size-4 shrink-0 animate-spin" />
+											) : (
+												<CheckIcon className="size-4 shrink-0" />
+											)}
+											<span className="truncate">{doneLabel}</span>
+										</Button>
+									</CompletionTooltip>
 								)}
 							</div>
 						</>
@@ -2852,21 +2895,26 @@ export function FieldPlacementCanvas({
 							</p>
 						) : null}
 						{onDone ? (
-							<Button
-								type="button"
-								className="h-9 w-full gap-1.5 rounded-full px-4 sm:w-auto sm:shrink-0"
-								disabled={isSavingProp}
-								onClick={() => {
-									void flushPendingAutoSave().then(() => onDone())
-								}}
+							<CompletionTooltip
+								reason={doneDisabled ? doneDisabledReason : undefined}
+								className="w-full sm:w-auto sm:shrink-0"
 							>
-								{isSavingProp ? (
-									<Loader2 className="size-4 shrink-0 animate-spin" />
-								) : (
-									<CheckIcon className="size-4 shrink-0" />
-								)}
-								<span className="truncate">{doneLabel}</span>
-							</Button>
+								<Button
+									type="button"
+									className="h-9 w-full gap-1.5 rounded-full px-4 sm:w-auto sm:shrink-0"
+									disabled={isSavingProp || doneDisabled}
+									onClick={() => {
+										void flushPendingAutoSave().then(() => onDone())
+									}}
+								>
+									{isSavingProp ? (
+										<Loader2 className="size-4 shrink-0 animate-spin" />
+									) : (
+										<CheckIcon className="size-4 shrink-0" />
+									)}
+									<span className="truncate">{doneLabel}</span>
+								</Button>
+							</CompletionTooltip>
 						) : null}
 					</div>
 				</div>
