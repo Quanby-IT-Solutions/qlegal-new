@@ -137,6 +137,10 @@ import {
 	updateReviewRequestDocumentEdst,
 } from "../appointments/lib/appointment-edst-documents"
 import { assertEnpCanNotarize } from "../appointments/lib/assert-enp-can-notarize"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isNotarialAppointment,
+} from "../auth-profile/lib/assert-notarization-not-frozen"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertNotarizationSlotsOpen } from "../appointments/lib/consultation-slot-holds"
@@ -2809,6 +2813,12 @@ export class DocumentReviewRequestsService {
 				message: "This upload is no longer open for marketplace offers",
 			})
 		}
+		if (isNotarialAppointment(row)) {
+			// T-007 re-review: check the offering ENP before the claim below writes anything, so a
+			// revoked or pending ENP's offer can't leave the review stuck `pending` on them.
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: offer.enpUserId })
+			await assertEnpCanNotarize(offer.enpUserId)
+		}
 
 		const now = new Date()
 		const [claimed] = await db
@@ -3168,6 +3178,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: resolvedDurationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 		await this.tokens.assertSufficientSessionQredits({
@@ -3984,6 +3995,13 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.status === "approved") {
+			if (isNotarialAppointment(row)) {
+				// T-007 re-review: an approved re-entry still schedules, links documents and starts
+				// QuickSign/DocOnChain, so it gets the same live checks before any of that.
+				const assignedEnpUserId = requireAssignedEnpUserId(row)
+				await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+				await assertEnpCanNotarize(assignedEnpUserId)
+			}
 			await this.ensureInstantScheduleOnApprovedQuote(row)
 			const [refreshed] = await db
 				.select()
@@ -4052,6 +4070,13 @@ export class DocumentReviewRequestsService {
 					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
+		if (isNotarialAppointment(row)) {
+			// T-007: accepting a notarization quote is checked live against the assigned ENP, before
+			// any side effect: the freeze first (its message never says why), then the ENP rule.
+			const assignedEnpUserId = requireAssignedEnpUserId(row)
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+			await assertEnpCanNotarize(assignedEnpUserId)
+		}
 		if (stampHybridConfirmed) {
 			await this.stampHybridSetupConfirmed(row.id)
 			// The payment link was held back until now (see sendQuote).
@@ -4092,6 +4117,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: quoteDurationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 
@@ -4743,6 +4769,7 @@ export class DocumentReviewRequestsService {
 				holdMinutes: input.durationMinutes,
 				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)

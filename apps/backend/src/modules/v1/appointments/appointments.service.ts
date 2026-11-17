@@ -77,6 +77,8 @@ import {
 	type ListAppointmentsInput,
 	type ListEnpOpenSlotsInput,
 	type ListEnpOpenSlotsResult,
+	type ListEnpBusyHoldsInput,
+	type ListEnpBusyHoldsResult,
 	type ListMyEnpBusyHoldsInput,
 	type ListMyEnpBusyHoldsResult,
 	type ListPendingPrincipalIenQuicksignResponse,
@@ -175,6 +177,10 @@ import {
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isNotarialAppointment,
+} from "../auth-profile/lib/assert-notarization-not-frozen"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { ClientBillingService } from "../client-billing/client-billing.service"
@@ -1078,29 +1084,98 @@ export class AppointmentsService {
 		}
 
 		const enpId = ctx.userId
-		const fromIso = new Date(window.fromMs).toISOString()
-		const toIso = new Date(window.toMs).toISOString()
-
-		const [[enpRow], calendarBusy, booked] = await Promise.all([
-			db
-				.select({ userId: enpProfiles.userId })
-				.from(enpProfiles)
-				.where(eq(enpProfiles.userId, enpId))
-				.limit(1),
-			this.googleCalendar
-				.getBusyPeriodsForUser(enpId, fromIso, toIso)
-				.catch(() => ({ timeZone: null as string | null, busy: [] as BusyPeriod[] })),
-			loadBookedHoldsForOpenSlots(enpId, window.fromMs, window.toMs, input.excludeReviewId),
-		])
+		const [enpRow] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpId))
+			.limit(1)
 
 		if (!enpRow) {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can view their busy holds" })
 		}
 
+		return this.buildBusyHoldsForDay({
+			enpId,
+			date: input.date,
+			window,
+			sessionMode: input.sessionMode,
+			excludeReviewId: input.excludeReviewId,
+		})
+	}
+
+	/**
+	 * Client QR/invite booking: opaque busy holds for the invited ENP on one Manila day.
+	 * Requires a valid client-join or personal-client-join invite token for that ENP.
+	 */
+	async listEnpBusyHolds(
+		ctx: QlegalSessionContext | null,
+		input: ListEnpBusyHoldsInput
+	): Promise<ListEnpBusyHoldsResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+
+		const enpId = input.enpId.trim()
+		const inviteToken = input.inviteToken.trim()
+		if (!enpId || !inviteToken) {
+			throw new ORPCError("BAD_REQUEST", { message: "enpId and inviteToken are required" })
+		}
+
+		const window = manilaDateKeyWindowMs(input.date)
+		if (!window) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid date" })
+		}
+
+		const [matchingInvite] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(
+				and(
+					eq(enpProfiles.userId, enpId),
+					or(
+						eq(enpProfiles.clientJoinToken, inviteToken),
+						eq(enpProfiles.personalClientJoinToken, inviteToken)
+					)
+				)
+			)
+			.limit(1)
+		if (!matchingInvite) {
+			throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
+		}
+
+		return this.buildBusyHoldsForDay({
+			enpId,
+			date: input.date,
+			window,
+			sessionMode: input.sessionMode,
+		})
+	}
+
+	private async buildBusyHoldsForDay(input: {
+		enpId: string
+		date: string
+		window: { fromMs: number; toMs: number }
+		sessionMode?: ListMyEnpBusyHoldsInput["sessionMode"]
+		excludeReviewId?: string
+	}): Promise<ListMyEnpBusyHoldsResult> {
+		const fromIso = new Date(input.window.fromMs).toISOString()
+		const toIso = new Date(input.window.toMs).toISOString()
+		const [calendarBusy, booked] = await Promise.all([
+			this.googleCalendar
+				.getBusyPeriodsForUser(input.enpId, fromIso, toIso)
+				.catch(() => ({ timeZone: null as string | null, busy: [] as BusyPeriod[] })),
+			loadBookedHoldsForOpenSlots(
+				input.enpId,
+				input.window.fromMs,
+				input.window.toMs,
+				input.excludeReviewId
+			),
+		])
+
 		const timeZone = defaultBusyHoldsTimeZone(calendarBusy.timeZone)
 		const holds = buildEnpBusyHoldIntervals({
-			fromMs: window.fromMs,
-			toMs: window.toMs,
+			fromMs: input.window.fromMs,
+			toMs: input.window.toMs,
 			bookedHolds: booked.holds,
 			googleBusy: calendarBusy.busy,
 			sessionMode: input.sessionMode,
@@ -5088,6 +5163,8 @@ export class AppointmentsService {
 					"This quote has expired. The notary will need to send a new quote for you to accept.",
 			})
 		}
+		// T-007: the client accepting is checked against the assigned ENP, not the caller.
+		await assertAppointmentNotarizationNotFrozen(row)
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 
 		const { notarialFeePhp } = await this.resolveMeetingPaymentFees(appointmentId)
@@ -5471,11 +5548,7 @@ export class AppointmentsService {
 			if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 			const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 			if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-			const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
-			if (!isConsultation) {
-				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
-				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
-			}
+			// Cancelling is allowed without an approved commission certificate (Ken, T-007).
 
 			if (!canEnpCancelAppointment(row.status)) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -5703,6 +5776,9 @@ export class AppointmentsService {
 					message: "Only ENP-cancelled appointments can be reassigned",
 				})
 			}
+			// T-007: the replacement ENP is re-checked live, so notarization never moves to an ENP
+			// who can't notarize right now (e.g. revoked since the proposal was made).
+			if (isNotarialAppointment(source)) await assertEnpCanNotarize(proposal.proposedEnpUserId)
 
 			const now = new Date()
 
@@ -6484,6 +6560,8 @@ export class AppointmentsService {
 	 * Remote consultations are included: their booked end time is saved on the room.
 	 * Notarization meetings are listed only when ENB signing is already completed — unfinished
 	 * notarizations stay open past the clock so the ENP can extend or finish signing.
+	 * Meetings paused because the ENP left mid-session are skipped until they rejoin (the
+	 * countdown is frozen and `meeting_ends_at` is extended on resume).
 	 * In-person sessions have no end time and are never listed.
 	 */
 	async listMeetingsPastTimeLimit(now = new Date()): Promise<string[]> {
@@ -6501,6 +6579,7 @@ export class AppointmentsService {
 				and(
 					eq(appointments.status, "in_session"),
 					isNull(sessionRooms.endedAt),
+					isNull(sessionRooms.meetingPausedAt),
 					isNull(sessionRooms.extensionRequestedAt),
 					lte(sessionRooms.meetingEndsAt, endBefore)
 				)
@@ -8255,6 +8334,7 @@ export class AppointmentsService {
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", { message: "This quote is no longer awaiting payment" })
 		}
+		await assertAppointmentNotarizationNotFrozen(row)
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		const [proof] = await db
 			.select({ id: fileObjects.id })
@@ -8304,6 +8384,8 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "client")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		if (policy.extensionPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -8324,6 +8406,8 @@ export class AppointmentsService {
 		appointmentId: string
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "enp")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		const [intent] = await db
 			.select()
@@ -8369,6 +8453,8 @@ export class AppointmentsService {
 	): Promise<MeetingPaymentStatus> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "client")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		if (policy.extensionPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -8401,6 +8487,8 @@ export class AppointmentsService {
 		input: SubmitExternalQuotePayment
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, input.id, "client")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const policy = await this.resolveExtensionPolicyForAppointment(row.id)
 		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
 		if (!open || !isRenMeetingExtensionPayment(open.metadata)) {
@@ -8436,6 +8524,8 @@ export class AppointmentsService {
 		appointmentId: string
 	): Promise<MeetingPaymentStatus> {
 		const row = await this.loadRenExtensionAppointment(ctx, appointmentId, "enp")
+		// T-007: extra notarial meeting time is a notarial payment; refusals stay open.
+		await assertAppointmentNotarizationNotFrozen(row)
 		const intent = assertCanConfirmExternalPayment(
 			await this.quoteExternalPayment.latestOpenIntent(row.id)
 		)
@@ -8760,6 +8850,7 @@ export class AppointmentsService {
 				message: "Payment is only available while a quote is open",
 			})
 		}
+		await assertAppointmentNotarizationNotFrozen(row)
 		// Hybrid review quotes: the client must confirm the signing setup before paying.
 		await assertQuoteAppointmentHybridSetupConfirmed(row.id)
 		return row

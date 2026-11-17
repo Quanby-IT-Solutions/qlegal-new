@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
+	NOTARIZATION_WITHDRAWN_MESSAGE,
 	PublicProfileBooking,
 	SLOT_CHECK_FAILED_MESSAGE,
 	SLOT_TAKEN_MESSAGE,
@@ -357,5 +358,57 @@ describe("PublicProfileBooking firm-context client", () => {
 		}
 		renderBooking(enp, { isLoggedIn: true })
 		expect(screen.getAllByTestId("grid").length).toBeGreaterThan(0)
+	})
+})
+
+describe("PublicProfileBooking when notarization is withdrawn on an open page (T-007)", () => {
+	beforeEach(() => {
+		state.intent = null
+		state.dialogProps = null
+	})
+
+	it("collapses to consultation, drops a half-chosen slot, and says why", async () => {
+		const user = userEvent.setup()
+		const view = renderBooking()
+		await user.click(screen.getByRole("button", { name: "pick 10am" }))
+		expect(screen.getByRole("dialog", { name: "booking" })).toBeInTheDocument()
+
+		// A refresh after the revoke brings the consultation-only offers.
+		view.rerender(
+			<PublicProfileBooking
+				profile={{ ...enp, offers: { notarization: false, consultation: true } }}
+				initialPurpose="notarization"
+				isLoggedIn
+				isOwner={false}
+			/>
+		)
+
+		await waitFor(() =>
+			expect(screen.getByTestId("grid")).toHaveAttribute("data-purpose", "consultation")
+		)
+		expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+		expect(screen.queryByRole("dialog", { name: "booking" })).not.toBeInTheDocument()
+		expect(screen.getByRole("status")).toHaveTextContent(NOTARIZATION_WITHDRAWN_MESSAGE)
+	})
+
+	it("switches to consultation-only when the dialog's re-check finds notarization gone", async () => {
+		const user = userEvent.setup()
+		renderBooking()
+		await user.click(screen.getByRole("button", { name: "pick 10am" }))
+		expect(state.dialogProps?.purpose).toBe("notarization")
+		// The page's own data still offers notarization (the 60 s cache); the re-check says no.
+		const onWithdrawn = state.dialogProps?.onNotarizationWithdrawn as () => void
+		act(() => onWithdrawn())
+		await waitFor(() =>
+			expect(screen.getByTestId("grid")).toHaveAttribute("data-purpose", "consultation")
+		)
+		expect(screen.queryByRole("tab")).not.toBeInTheDocument()
+		expect(screen.queryByRole("dialog", { name: "booking" })).not.toBeInTheDocument()
+		expect(screen.getByRole("status")).toHaveTextContent(NOTARIZATION_WITHDRAWN_MESSAGE)
+	})
+
+	it("says nothing for a lawyer who never offered notarization", () => {
+		renderBooking(lawyer, { initialPurpose: "consultation" })
+		expect(screen.queryByText(NOTARIZATION_WITHDRAWN_MESSAGE)).not.toBeInTheDocument()
 	})
 })

@@ -1564,6 +1564,26 @@ export const ListMyEnpBusyHoldsResultSchema = z.object({
 	holds: z.array(EnpBusyHoldIntervalSchema),
 })
 
+/**
+ * Signed-in client via ENP QR/invite: opaque busy/hold windows for one Manila day.
+ * Times only — no client names or document titles.
+ */
+export const ListEnpBusyHoldsInputSchema = z.object({
+	enpId: z.string().min(1),
+	/** Manila calendar day (`YYYY-MM-DD`). */
+	date: EnpAvailabilityDateKeySchema,
+	/** ENP client-join or personal-client-join invite token from the QR link. */
+	inviteToken: z.string().min(1),
+	/**
+	 * Notarization lane filter. When set, same-lane holds (+ consultation) are returned.
+	 * Omit to include every QLegal hold on the day.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
+})
+
+/** Same opaque result shape as the ENP-self busy-holds route. */
+export const ListEnpBusyHoldsResultSchema = ListMyEnpBusyHoldsResultSchema
+
 /** 24h clock `HH:mm` on a 30-minute grid. */
 export const EnpAvailabilityTimeSchema = z
 	.string()
@@ -1791,6 +1811,8 @@ export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
 export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
 export type ListMyEnpBusyHoldsInput = z.infer<typeof ListMyEnpBusyHoldsInputSchema>
 export type ListMyEnpBusyHoldsResult = z.infer<typeof ListMyEnpBusyHoldsResultSchema>
+export type ListEnpBusyHoldsInput = z.infer<typeof ListEnpBusyHoldsInputSchema>
+export type ListEnpBusyHoldsResult = z.infer<typeof ListEnpBusyHoldsResultSchema>
 export type EnpBusyHoldInterval = z.infer<typeof EnpBusyHoldIntervalSchema>
 export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
 export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>

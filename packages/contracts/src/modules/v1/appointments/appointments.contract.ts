@@ -49,6 +49,8 @@ import {
 	ListAppointmentsInputSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	ListEnpBusyHoldsInputSchema,
+	ListEnpBusyHoldsResultSchema,
 	ListMyEnpBusyHoldsInputSchema,
 	ListMyEnpBusyHoldsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
@@ -136,6 +138,16 @@ export const appointmentsContract = {
 		})
 		.input(ListMyEnpBusyHoldsInputSchema)
 		.output(ListMyEnpBusyHoldsResultSchema),
+
+	listEnpBusyHolds: oc
+		.route({
+			method: "GET",
+			path: "/appointments/enp-busy-holds",
+			summary: "List an ENP busy/hold windows for one day via a valid client QR invite",
+			tags: ["Appointments"],
+		})
+		.input(ListEnpBusyHoldsInputSchema)
+		.output(ListEnpBusyHoldsResultSchema),
 
 	getMyEnpAvailability: oc
 		.route({

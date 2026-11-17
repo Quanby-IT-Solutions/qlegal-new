@@ -149,6 +149,10 @@ import {
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
 import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
+import {
+	joinPayloadAfterEnpResume,
+	resolveMeetingPausedAtForDisplay,
+} from "../lib/meeting-pause-display"
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
 import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
 import {
@@ -415,6 +419,9 @@ export function AppointmentMeetingContent({
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
+	const [liveMeetingPausedAt, setLiveMeetingPausedAt] = React.useState<string | null>(
+		() => payload?.meetingPausedAt ?? null
+	)
 	const consultationEndsAtFallback = isConsultation
 		? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
 		: null
@@ -468,8 +475,28 @@ export function AppointmentMeetingContent({
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
+		setLiveMeetingPausedAt(payload?.meetingPausedAt ?? null)
 		timeBlockNoticeKeyRef.current = null
-	}, [payload?.meetingEndsAt, appointmentId])
+	}, [payload?.meetingEndsAt, payload?.meetingPausedAt, appointmentId])
+
+	React.useEffect(() => {
+		const roomId = payload?.sessionRoomId
+		if (!roomId) return
+		const offPaused = subscribeQlegalEvent("session:meeting-paused", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(event.pausedAt ?? new Date().toISOString())
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		const offResumed = subscribeQlegalEvent("session:meeting-resumed", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(null)
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		return () => {
+			offPaused()
+			offResumed()
+		}
+	}, [payload?.sessionRoomId])
 
 	const showTimeBlockNotice = React.useCallback(
 		(input: {
@@ -1637,9 +1664,7 @@ export function AppointmentMeetingContent({
 	}
 
 	function startRecordingAfterConnect() {
-		if (!payload?.sessionRoomId || recordingStart.requestedRef.current) return
-		if (!apt) return
-		if (!recordingStart.claim()) return
+		if (!payload?.sessionRoomId || !apt) return
 		const roomId = payload.sessionRoomId
 		if (isQueuedAdmission && !isEnp) {
 			void confirmSignerConnected.mutateAsync({ appointmentId }).catch(() => undefined)
@@ -1651,48 +1676,62 @@ export function AppointmentMeetingContent({
 			clientRecordingRequested: apt.clientRecordingRequested,
 			enpRecordingRequested: apt.enpRecordingRequested,
 		})
-		void joinSessionRoom(roomId)
-			.catch(() => undefined)
-			.then(async () => {
+		void (async () => {
+			// Resume before joining the WS room so the gateway does not replay meeting-paused.
+			// Do not gate this on recording start — an aborted/null recording result must not
+			// leave the ENP stuck on a frozen countdown after rejoin.
+			if (isEnp) {
+				const resumed = await resumeMeeting.mutateAsync(roomId).catch(() => null)
+				setLiveMeetingPausedAt(null)
+				if (resumed?.meetingEndsAt) setLiveMeetingEndsAt(resumed.meetingEndsAt)
+				setPayload(prev => {
+					if (!prev) return prev
+					const next = joinPayloadAfterEnpResume(prev, resumed)
+					storeJoinPayload(appointmentId, next)
+					return next
+				})
+			}
+
+			if (recordingStart.requestedRef.current) return
+			if (!recordingStart.claim()) return
+			try {
+				await joinSessionRoom(roomId).catch(() => undefined)
 				if (!shouldRecord) {
 					setServerRecordingActive(false)
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
+					return
+				}
+				// "finalizing" = the previous recording part is still wrapping up: not a failure.
+				// start() waits and asks again (about every 3s, up to 5 tries) before failing, and
+				// gives the start slot back on any non-active end so a reconnect can try again.
+				const result = await recordingStart.start(roomId)
+				if (result === null) return
+				setLiveSessionRun(result.sessionRun ?? null)
+				if (result.recordingActive) {
+					setServerRecordingActive(true)
+					setRecordingStartFailed(false)
+					setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
 				} else {
-					// "finalizing" = the previous recording part is still wrapping up: not a failure.
-					// start() waits and asks again (about every 3s, up to 5 tries) before failing, and
-					// gives the start slot back on any non-active end so a reconnect can try again.
-					const result = await recordingStart.start(roomId)
-					if (result === null) return
-					setLiveSessionRun(result.sessionRun ?? null)
-					if (result.recordingActive) {
-						setServerRecordingActive(true)
-						setRecordingStartFailed(false)
-						setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
-					} else {
-						setServerRecordingActive(false)
-						setRecordingStartFailed(true)
-						const detail = result.message?.trim()
-						toast.error(
-							detail
-								? `Session recording did not start: ${detail}`
-								: "Session recording did not start."
-						)
-					}
+					setServerRecordingActive(false)
+					setRecordingStartFailed(true)
+					const detail = result.message?.trim()
+					toast.error(
+						detail
+							? `Session recording did not start: ${detail}`
+							: "Session recording did not start."
+					)
 				}
-				if (isEnp) {
-					await resumeMeeting.mutateAsync(roomId).catch(() => undefined)
-				}
-			})
-			.catch(e => {
+			} catch (e) {
 				recordingStart.release()
 				setRecordingStartFailed(true)
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
-			})
+			}
+		})()
 	}
 
 	React.useEffect(() => {
-		if (!apt || !payload?.sessionRoomId || recordingStart.requestedRef.current) return
+		if (!apt || !payload?.sessionRoomId) return
 		startRecordingAfterConnect()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
@@ -2262,6 +2301,9 @@ export function AppointmentMeetingContent({
 		liveMeetingEndsAt ??
 		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt ??
 		consultationEndsAtFallback
+	// Live pause only — never fall back to join payload (stale meetingPausedAt after resume
+	// would keep the badge on "Paused" until a full refresh remints the token).
+	const meetingPausedAt = resolveMeetingPausedAtForDisplay(liveMeetingPausedAt)
 	const meetingTimerVariant = isConsultation ? "consultation" : "ren"
 	const meetingWillRecord =
 		Boolean(apt) &&
@@ -2807,12 +2849,14 @@ export function AppointmentMeetingContent({
 								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
 									<MeetingTimeWarningBanner
 										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
 										variant={meetingTimerVariant}
 									/>
 								</div>
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
 										variant={meetingTimerVariant}
 										onBlockExpired={
 											isEnp && isMeetingTimeBilling

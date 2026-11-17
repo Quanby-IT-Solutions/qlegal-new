@@ -36,6 +36,17 @@ function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 	return node
 }
 
+// T-007 re-review: the offer path checks the offering ENP before the claim; these fixtures don't
+// model certificates (covered in drr-offer-and-approved-reentry-freeze.spec.ts).
+jest.mock("../auth-profile/lib/assert-notarization-not-frozen", () => ({
+	...jest.requireActual("../auth-profile/lib/assert-notarization-not-frozen"),
+	assertAppointmentNotarizationNotFrozen: jest.fn(async () => undefined),
+}))
+jest.mock("../appointments/lib/assert-enp-can-notarize", () => ({
+	...jest.requireActual("../appointments/lib/assert-enp-can-notarize"),
+	assertEnpCanNotarize: jest.fn(async () => undefined),
+}))
+
 jest.mock("@/config/env.config", () => {
 	const exports = { __esModule: true, env: new Proxy({}, { get: () => undefined }) }
 	return new Proxy(exports, {

@@ -1973,13 +1973,42 @@ export const enpProfiles = createTable(
 			.text("commission_certificate_status")
 			.notNull()
 			.default("none")
-			.$type<"none" | "pending" | "approved" | "rejected">(),
+			.$type<"none" | "pending" | "approved" | "rejected" | "revoked">(),
 		commissionCertificateSubmittedAt: t.timestamp("commission_certificate_submitted_at"),
 		commissionCertificateReviewedAt: t.timestamp("commission_certificate_reviewed_at"),
 		commissionCertificateReviewedByUserId: t
 			.text("commission_certificate_reviewed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
+		/**
+		 * Bumped on every certificate transition (upload, approve, reject, revoke, commission grant).
+		 * Revoke compares it so a stale admin tab can not act on a newer review cycle.
+		 */
+		commissionCertificateRevision: t
+			.integer("commission_certificate_revision")
+			.notNull()
+			.default(0),
+		/**
+		 * Active superadmin revocation. Kept through a replacement upload and re-review; only a
+		 * superadmin re-approval clears it. History lives in `audit_events`.
+		 */
+		commissionCertificateRevokedAt: t.timestamp("commission_certificate_revoked_at"),
+		commissionCertificateRevokedByUserId: t
+			.text("commission_certificate_revoked_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Shown to the ENP; never on public pages. Separate from the ordinary rejection reason. */
+		commissionCertificateRevocationReason: t.text("commission_certificate_revocation_reason"),
+		/** Set once the one revocation email for the current revision has been sent. */
+		commissionCertificateRevocationNotifiedAt: t.timestamp(
+			"commission_certificate_revocation_notified_at"
+		),
+		/**
+		 * A superadmin who uploaded the current certificate file for this user (T-007 upload on
+		 * behalf), which approves it at once. Null when the user uploaded it themselves.
+		 */
+		commissionCertificateUploadedByUserId: t
+			.text("commission_certificate_uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		/** One-time advisory dismissal for course-complete Lawyer accounts. */
 		commissionCertificateNoticeDismissedAt: t.timestamp(
 			"commission_certificate_notice_dismissed_at"
@@ -2334,6 +2363,35 @@ export const partnerDocumentReturns = createTable(
 		uniqueIndex("partner_document_returns_file_uidx").on(t.handoffId, t.sourceFileObjectId),
 		index("partner_document_returns_due_idx").on(t.status, t.nextAttemptAt),
 	]
+)
+
+
+/** Certificate snapshots and receipts survive backend restarts and replica changes. */
+export const partnerDocumentCertificateReturns = createTable(
+	"partner_document_certificate_returns",
+	t => ({
+		deliveryId: t
+			.text("delivery_id")
+			.primaryKey()
+			.references(() => partnerDocumentReturns.id, { onDelete: "restrict" }),
+		projectId: t
+			.text("project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "restrict" }),
+		status: t.text("status").notNull().default("pending"),
+		snapshotKey: t.text("snapshot_key"),
+		checksumSha256: t.text("checksum_sha256"),
+		byteSize: t.integer("byte_size"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at", { withTimezone: true }).defaultNow(),
+		leaseToken: t.text("lease_token"),
+		leaseExpiresAt: t.timestamp("lease_expires_at", { withTimezone: true }),
+		lastError: t.text("last_error"),
+		receipt: t.jsonb("receipt").$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	}),
+	t => [index("partner_certificate_returns_due_idx").on(t.status, t.nextAttemptAt)]
 )
 
 export const partnerDocumentReturnAttempts = createTable(
@@ -6378,7 +6436,11 @@ export const sessionRooms = createTable(
 		 * billing adds this to the current segment so every segment of every run is counted once.
 		 */
 		recordingPriorEgressMinutes: t.integer("recording_prior_egress_minutes").notNull().default(0),
-		/** Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running. */
+		/**
+		 * Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running.
+		 * While set, the "Time left" countdown freezes; on resume `meetingEndsAt` is
+		 * extended by the pause duration so unused time is restored.
+		 */
 		meetingPausedAt: t.timestamp("meeting_paused_at"),
 		meetingPausedByUserId: t.text("meeting_paused_by_user_id").references(() => users.id, {
 			onDelete: "set null",
@@ -7246,6 +7308,7 @@ export const relations = defineRelations(
 		partnerDocumentStatusEvents,
 		partnerDocumentReturns,
 		partnerDocumentReturnAttempts,
+		partnerDocumentCertificateReturns,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,
@@ -8670,6 +8733,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		partnerDocumentStatusEvents,
 		partnerDocumentReturns,
 		partnerDocumentReturnAttempts,
+		partnerDocumentCertificateReturns,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,

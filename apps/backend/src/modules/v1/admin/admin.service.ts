@@ -189,6 +189,7 @@ import {
 	approveEnpCommissionCertificate,
 	listEnpCommissionCertificates,
 	rejectEnpCommissionCertificate,
+	revokeEnpCommissionCertificate,
 } from "./lib/enp-commission-certificates"
 import {
 	approveLawyerVerification,
@@ -2116,28 +2117,124 @@ export class AdminService {
 		return listEnpCommissionCertificates(input)
 	}
 
-	async approveEnpCommissionCertificate(userId: string, actorUserId: string) {
-		const result = await approveEnpCommissionCertificate(userId, actorUserId)
-		await this.insertAudit(
-			actorUserId,
-			"admin_enp_commission_certificate_approved",
-			"enp_profiles",
-			userId,
-			{ fileObjectId: result.fileObjectId, actorId: actorUserId }
-		)
-		return result
+	async approveEnpCommissionCertificate(
+		userId: string,
+		actorUserId: string,
+		options: { actorRole?: string | null; expectedRevision?: string } = {}
+	) {
+		// The approval and its audit row commit in one transaction in the lib (T-007 review).
+		return approveEnpCommissionCertificate(userId, actorUserId, options)
 	}
 
-	async rejectEnpCommissionCertificate(userId: string, reason: string, actorUserId: string) {
-		const result = await rejectEnpCommissionCertificate(userId, reason, actorUserId)
-		await this.insertAudit(
-			actorUserId,
-			"admin_enp_commission_certificate_rejected",
-			"enp_profiles",
-			userId,
-			{ fileObjectId: result.fileObjectId, reason, actorId: actorUserId }
-		)
-		return result
+	/**
+	 * Superadmin revoke (T-007). The status change and its audit row commit together in the lib;
+	 * the one notice email follows the committed transition and can never undo it. A repeat or
+	 * stale revoke gets `CONFLICT` and sends nothing new; when the certificate is already revoked
+	 * and its notice never went out, that conflict retries the same (deduplicated) notice.
+	 */
+	async revokeEnpCommissionCertificate(
+		input: { userId: string; reason: string; expectedRevision: string },
+		actorUserId: string
+	) {
+		let result: Awaited<ReturnType<typeof revokeEnpCommissionCertificate>>
+		try {
+			result = await revokeEnpCommissionCertificate({ ...input, actorUserId })
+		} catch (error) {
+			if (
+				error instanceof ORPCError &&
+				error.code === "CONFLICT" &&
+				(error.data as { currentStatus?: string } | undefined)?.currentStatus === "revoked"
+			) {
+				const revision = Number((error.data as { currentRevision?: string }).currentRevision)
+				if (Number.isInteger(revision)) {
+					await this.deliverEnpCommissionRevocationNotice(input.userId, revision)
+				}
+			}
+			throw error
+		}
+		await this.deliverEnpCommissionRevocationNotice(input.userId, result.revision)
+		return result.certificate
+	}
+
+	/**
+	 * Exactly one email per committed revocation: the send is claimed by stamping
+	 * `commission_certificate_revocation_notified_at` for that revision first, so a repeat, a
+	 * second tab or a retry can not send it twice. A failed send releases the claim so a later
+	 * retry can try again; it never touches the revocation itself. The reason never reaches the
+	 * application log.
+	 */
+	async deliverEnpCommissionRevocationNotice(
+		userId: string,
+		revision: number
+	): Promise<"sent" | "skipped" | "failed"> {
+		try {
+			const [claimed] = await db
+				.update(enpProfiles)
+				.set({ commissionCertificateRevocationNotifiedAt: new Date() })
+				.where(
+					and(
+						eq(enpProfiles.userId, userId),
+						eq(enpProfiles.commissionCertificateRevision, revision),
+						eq(enpProfiles.commissionCertificateStatus, "revoked"),
+						isNotNull(enpProfiles.commissionCertificateRevokedAt),
+						isNull(enpProfiles.commissionCertificateRevocationNotifiedAt)
+					)
+				)
+				.returning({
+					revokedAt: enpProfiles.commissionCertificateRevokedAt,
+					reason: enpProfiles.commissionCertificateRevocationReason,
+					firstName: enpProfiles.firstName,
+				})
+			if (!claimed?.revokedAt) return "skipped"
+
+			const [account] = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(eq(users.id, userId))
+				.limit(1)
+			if (!account?.email) {
+				this.log.warn(`enp_commission_certificate_revoked skipped: no email user=${userId}`)
+				return "skipped"
+			}
+
+			try {
+				await this.email.sendTransactional(account.email, "enp_commission_certificate_revoked", {
+					name: claimed.firstName?.trim() || account.name || "",
+					revokedAtIso: claimed.revokedAt.toISOString(),
+					reason: claimed.reason ?? "",
+				})
+				return "sent"
+			} catch (error) {
+				await db
+					.update(enpProfiles)
+					.set({ commissionCertificateRevocationNotifiedAt: null })
+					.where(
+						and(
+							eq(enpProfiles.userId, userId),
+							eq(enpProfiles.commissionCertificateRevision, revision)
+						)
+					)
+				const message = error instanceof Error ? error.name : "unknown"
+				this.log.warn(
+					`enp_commission_certificate_revoked send failed user=${userId} revision=${revision} (${message}); will retry on the next revoke attempt`
+				)
+				return "failed"
+			}
+		} catch (error) {
+			const message = error instanceof Error ? error.name : "unknown"
+			this.log.warn(`enp_commission_certificate_revoked notice error user=${userId} (${message})`)
+			return "failed"
+		}
+	}
+
+	async rejectEnpCommissionCertificate(
+		userId: string,
+		reason: string,
+		actorUserId: string,
+		options: { expectedRevision: string }
+	) {
+		// The rejection and its audit row commit in one transaction in the lib (T-007 review).
+		return rejectEnpCommissionCertificate(userId, reason, actorUserId, options)
 	}
 
 	listLawyerVerifications(status: "pending" | "approved" | "rejected" | "all") {
