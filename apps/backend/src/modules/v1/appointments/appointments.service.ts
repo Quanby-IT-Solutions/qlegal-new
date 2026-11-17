@@ -77,6 +77,8 @@ import {
 	type ListAppointmentsInput,
 	type ListEnpOpenSlotsInput,
 	type ListEnpOpenSlotsResult,
+	type ListMyEnpBusyHoldsInput,
+	type ListMyEnpBusyHoldsResult,
 	type ListPendingPrincipalIenQuicksignResponse,
 	type MeetingFeeBreakdown,
 	type MeetingPaymentBrands,
@@ -249,6 +251,7 @@ import {
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
 import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"
+import { assertEnpCanNotarize } from "./lib/assert-enp-can-notarize"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
@@ -290,6 +293,11 @@ import {
 	readEnpAvailabilityRecord,
 	writeEnpAvailabilityRecord,
 } from "./lib/enp-availability-record"
+import {
+	buildEnpBusyHoldIntervals,
+	defaultBusyHoldsTimeZone,
+	manilaDateKeyWindowMs,
+} from "./lib/enp-busy-holds"
 import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	generateEnpOpenSlots,
@@ -1051,6 +1059,62 @@ export class AppointmentsService {
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
+		}
+	}
+
+	/**
+	 * Signed-in ENP only: opaque busy/hold windows for one Manila day (times only).
+	 * Used by Send Quote so the ENP can avoid already-taken schedules.
+	 */
+	async listMyEnpBusyHolds(
+		ctx: QlegalSessionContext | null,
+		input: ListMyEnpBusyHoldsInput
+	): Promise<ListMyEnpBusyHoldsResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+		if (ctx.role !== "enp") {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can view their busy holds" })
+		}
+
+		const window = manilaDateKeyWindowMs(input.date)
+		if (!window) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid date" })
+		}
+
+		const enpId = ctx.userId
+		const fromIso = new Date(window.fromMs).toISOString()
+		const toIso = new Date(window.toMs).toISOString()
+
+		const [[enpRow], calendarBusy, booked] = await Promise.all([
+			db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, enpId))
+				.limit(1),
+			this.googleCalendar
+				.getBusyPeriodsForUser(enpId, fromIso, toIso)
+				.catch(() => ({ timeZone: null as string | null, busy: [] as BusyPeriod[] })),
+			loadBookedHoldsForOpenSlots(enpId, window.fromMs, window.toMs, input.excludeReviewId),
+		])
+
+		if (!enpRow) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can view their busy holds" })
+		}
+
+		const timeZone = defaultBusyHoldsTimeZone(calendarBusy.timeZone)
+		const holds = buildEnpBusyHoldIntervals({
+			fromMs: window.fromMs,
+			toMs: window.toMs,
+			bookedHolds: booked.holds,
+			googleBusy: calendarBusy.busy,
+			sessionMode: input.sessionMode,
+		})
+
+		return {
+			date: input.date,
+			timeZone,
+			holds,
 		}
 	}
 
@@ -4654,6 +4718,9 @@ export class AppointmentsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+
+		// A lawyer (or any non-ENP) can take a consultation, never a notarization.
+		if (!isConsultation) await assertEnpCanNotarize(input.enpId)
 
 		if (!isConsultation) {
 			await assertNotarizationSlotsOpen({

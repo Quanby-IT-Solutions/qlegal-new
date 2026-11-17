@@ -17,6 +17,7 @@ import {
 	gte,
 	ilike,
 	inArray,
+	isNotNull,
 	isNull,
 	lte,
 	notInArray,
@@ -1376,7 +1377,9 @@ export class AdminService {
 
 		const filters: SQL[] = []
 		if (tenantUserIds) filters.push(inArray(users.id, tenantUserIds))
-		if (!input.includeDeleted) filters.push(isNull(users.deletedAt))
+		const accountStatus = input.accountStatus ?? (input.includeDeleted ? "all" : "active")
+		if (accountStatus === "active") filters.push(isNull(users.deletedAt))
+		if (accountStatus === "deactivated") filters.push(isNotNull(users.deletedAt))
 
 		const createdFrom = datePresetStart(createdAtPreset)
 		if (createdFrom) filters.push(gte(users.createdAt, createdFrom))
@@ -1639,9 +1642,11 @@ export class AdminService {
 			else deactivated += 1
 
 			const dto = this.toAdminUser(row)
-			if (dto.role === "enp") enps += 1
-			if (dto.role === "lawyer") lawyers += 1
-			if (dto.role === "client") clients += 1
+			if (row.user.deletedAt === null) {
+				if (dto.role === "enp") enps += 1
+				if (dto.role === "lawyer") lawyers += 1
+				if (dto.role === "client") clients += 1
+			}
 			if (!dto.hasQlearnCertificate || !dto.courseCompletedAt) continue
 
 			qlearnCertificates += 1

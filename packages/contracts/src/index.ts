@@ -205,6 +205,9 @@ export type {
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
+	ListMyEnpBusyHoldsInput,
+	ListMyEnpBusyHoldsResult,
+	EnpBusyHoldInterval,
 	GetMyEnpAvailabilityInput,
 	GetMyEnpAvailabilityResult,
 	EnpWeeklyAvailability,
@@ -231,6 +234,9 @@ export {
 	DirectorySearchSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	ListMyEnpBusyHoldsInputSchema,
+	ListMyEnpBusyHoldsResultSchema,
+	EnpBusyHoldIntervalSchema,
 	GetMyEnpAvailabilityInputSchema,
 	GetMyEnpAvailabilityResultSchema,
 	UpdateMyEnpAvailabilitySchema,
@@ -586,6 +592,18 @@ export {
 	type VerificationTrailPage,
 	type VerificationTrailQuery,
 } from "./modules/v1/qsign-document-access/qsign-document-verification.schema.js"
+export {
+	GetPublicProfileInputSchema,
+	PUBLIC_PROFILE_ID_PATTERN,
+	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+	PublicProfileOnlineSchema,
+	PublicProfileSchema,
+} from "./modules/v1/public-profile/public-profile.schema.js"
+export type {
+	GetPublicProfileInput,
+	PublicProfile,
+	PublicProfileOnline,
+} from "./modules/v1/public-profile/public-profile.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export {

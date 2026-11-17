@@ -36,6 +36,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
+import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
 
 const LIVE_SIGNER_COUNT_OPTIONS = Array.from(
 	{ length: EXPECTED_SESSION_SIGNER_COUNT_MAX - EXPECTED_SESSION_SIGNER_COUNT_MIN + 1 },
@@ -178,6 +179,8 @@ export function SessionSignerRolesField({
 	sessionMode,
 	sharedSchedule = false,
 	signerNames,
+	showTakenSchedules = false,
+	excludeReviewId,
 }: {
 	id?: string
 	value: SessionSignerSlot[]
@@ -190,6 +193,10 @@ export function SessionSignerRolesField({
 	sharedSchedule?: boolean
 	/** Optional display names aligned to stored slot indexes (ENP, client, witnesses). */
 	signerNames?: Array<string | null | undefined>
+	/** Send Quote: show taken/busy holds for the selected Manila day. */
+	showTakenSchedules?: boolean
+	/** Exclude this review's own proposed slots from the taken list. */
+	excludeReviewId?: string | null
 }) {
 	const isPreSigned = signingMode === "pre_signed"
 	const minCount = isPreSigned
@@ -395,6 +402,13 @@ export function SessionSignerRolesField({
 												)
 											}}
 										/>
+										{showTakenSchedules ? (
+											<TakenSchedulesForDay
+												scheduledAt={slot.scheduledAt}
+												sessionMode={sessionMode}
+												excludeReviewId={excludeReviewId}
+											/>
+										) : null}
 									</div>
 								) : null}
 							</li>
@@ -421,6 +435,13 @@ export function SessionSignerRolesField({
 								emitSlots(slots.map(slot => ({ ...slot, scheduledAt })))
 							}}
 						/>
+						{showTakenSchedules ? (
+							<TakenSchedulesForDay
+								scheduledAt={meetingTime}
+								sessionMode={sessionMode}
+								excludeReviewId={excludeReviewId}
+							/>
+						) : null}
 					</div>
 				) : null}
 			</div>

@@ -5,7 +5,7 @@ import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 const size = { width: 1200, height: 630 }
 
-export function SocialCardImage() {
+export function SocialCardImage(options?: { headers?: HeadersInit }) {
 	return new ImageResponse(
 		<div
 			style={{
@@ -66,6 +66,6 @@ export function SocialCardImage() {
 				Trusted. Secure. Accessible.
 			</div>
 		</div>,
-		{ ...size }
+		{ ...size, ...(options?.headers ? { headers: options.headers } : {}) }
 	)
 }

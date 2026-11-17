@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Logger } from "@nestjs/common"
 
-import type { AdminUser } from "@repo/contracts"
+import type { AdminUser, AdminUserSummary } from "@repo/contracts"
 import {
 	auditEvents,
 	doconchainSubOrgCredentials,
@@ -1901,5 +1901,49 @@ describe("AdminService.deriveAppRole", () => {
 				false
 			)
 		).toBe("super_admin")
+	})
+})
+
+describe("AdminService.buildAdminUserSummary", () => {
+	it("excludes deactivated ENPs and clients from active role counts", () => {
+		const svc = Object.create(AdminService.prototype) as unknown as {
+			buildAdminUserSummary: (rows: Array<Record<string, unknown>>) => AdminUserSummary
+		}
+		const courseCompletedAt = new Date("2026-01-01T00:00:00.000Z")
+		const enp = {
+			identityStatus: "verified",
+			certificateStatus: "certified",
+			certificateId: "QLRN-1",
+			certificateFileObjectId: null,
+			courseCompletedAt,
+			commissionCertificateStatus: "approved",
+			scCommissionStatus: null,
+			scCommissionStatusAdminOverride: false,
+		} as never
+
+		const summary = svc.buildAdminUserSummary([
+			{ user: userRow({ id: "active-enp" }), enp, client: null, subOrgName: null },
+			{
+				user: userRow({ id: "deactivated-enp", deletedAt: new Date() }),
+				enp,
+				client: null,
+				subOrgName: null,
+			},
+			{
+				user: userRow({ id: "deactivated-client", deletedAt: new Date() }),
+				enp: null,
+				client: {} as never,
+				subOrgName: null,
+			},
+		])
+
+		expect(summary).toMatchObject({
+			total: 3,
+			active: 1,
+			deactivated: 2,
+			enps: 1,
+			lawyers: 0,
+			clients: 0,
+		})
 	})
 })
