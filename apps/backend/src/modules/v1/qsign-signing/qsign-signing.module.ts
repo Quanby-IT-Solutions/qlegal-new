@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm"
 
 import { appointments } from "@repo/db/schema"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { NotarizedPdfDeliveryModule } from "@/services/email/notarized-pdf-delivery.module"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
@@ -50,6 +51,7 @@ import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-n
 		QsignSigningService,
 		QsignSavedSignatureService,
 		SignerEmailCorrectionNoticesService,
+		emailAdapterProvider,
 		QsignNotarizedPackageBuilder,
 		HypervergeKycLogsService,
 		QsignNotarizeSealService,
