@@ -186,7 +186,7 @@ describe("DocumentActions qsign plotting", () => {
 		expect(screen.queryByRole("dialog")).toBeNull()
 	})
 
-	it("keeps Plot for pre-signed qsign without a DocOnChain UUID", async () => {
+	it("keeps Plot for pre-signed qsign without a DocOnChain UUID once signers are assigned", async () => {
 		const user = userEvent.setup()
 		const queryClient = new QueryClient({
 			defaultOptions: { queries: { retry: false }, mutations: { retry: false } },

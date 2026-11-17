@@ -125,4 +125,15 @@ describe("shouldShowPlotSignatureFields", () => {
 			})
 		).toBe(false)
 	})
+
+	it("hides Plot on a pre-signed document when confirmed but no assignments were saved", () => {
+		expect(
+			shouldShowPlotSignatureFields({
+				...plotReady,
+				presignedEnpDoconchain: true,
+				signerUserIdsLength: 0,
+				signersConfirmed: true,
+			})
+		).toBe(false)
+	})
 })
