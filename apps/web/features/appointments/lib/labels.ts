@@ -44,25 +44,17 @@ export const NOTARIZATION_TYPE_LABELS: Record<Appointment["notarizationType"], s
 	reproduction_request: "Reproduction Request",
 }
 
-/** Header / menu CTA to open ENB signing in a live meeting. */
-export const ENB_SIGN_ACTION_LABELS: Record<Appointment["notarizationType"], string> = {
-	acknowledgment: "Sign Acknowledgement",
-	jurat: "Sign Jurat",
-	oath_affirmation: "Sign Oath / Affirmation",
-	signature_witnessing: "Sign Signature Witnessing",
-	copy_certification: "Sign Certified True Copy",
-	inspection_request: "Sign Inspection Request",
-	reproduction_request: "Sign Reproduction Request",
-}
+/** Header, menu, and dialog CTA to open ENB signing. Static for every act type. */
+export const ENB_SIGN_ACTION_LABEL = "Sign ENB"
 
 export function enbSignActionLabel(
-	notarizationType: Appointment["notarizationType"] = "acknowledgment"
+	_notarizationType: Appointment["notarizationType"] = "acknowledgment"
 ): string {
-	return ENB_SIGN_ACTION_LABELS[notarizationType]
+	return ENB_SIGN_ACTION_LABEL
 }
 
-/** Presigned IEN / REN demo flows default to acknowledgment ENB copy. */
-export const PRESIGNED_ENB_SIGN_BUTTON_LABEL = ENB_SIGN_ACTION_LABELS.acknowledgment
+/** Presigned IEN / REN demo flows use the same ENB signing CTA. */
+export const PRESIGNED_ENB_SIGN_BUTTON_LABEL = ENB_SIGN_ACTION_LABEL
 
 export const SESSION_MODE_LABELS: Record<Appointment["sessionMode"], string> = {
 	remote: "Remote",

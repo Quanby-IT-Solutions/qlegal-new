@@ -466,7 +466,7 @@ function MeetingScreen({ step }: { step: number }) {
 						className="h-8 text-xs"
 						tabIndex={-1}
 					>
-						Sign Acknowledgement
+						Sign ENB
 					</Button>
 					<Button size="sm" variant="outline" className="h-8 text-xs" tabIndex={-1}>
 						Leave meeting
@@ -580,14 +580,14 @@ function DemoSignBookDialog() {
 				id={tourAnchors.renPrincipalSignBookEntry}
 				role="dialog"
 				aria-modal
-				aria-label="Sign notarial book entry"
+				aria-label="Sign ENB"
 				className="bg-popover text-popover-foreground ring-foreground/10 pointer-events-auto fixed top-4 left-1/2 z-[1200] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-xl p-5 text-sm ring-1 sm:max-w-3xl"
 			>
 				<div className="space-y-1">
-					<h2 className="text-base font-semibold">Sign notarial book entry</h2>
+					<h2 className="text-base font-semibold">Sign ENB</h2>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Rule §4 requires each principal to electronically sign the ENB entry before the session
-						ends. Read the acknowledgment, then draw your signature.
+						Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to
+						sign it.
 					</p>
 				</div>
 
@@ -628,7 +628,7 @@ function DemoSignBookDialog() {
 					</div>
 
 					<div className="space-y-2">
-						<p className="text-muted-foreground text-xs">Draw your signature below</p>
+						<p className="text-muted-foreground text-xs">Draw your signature in the box below.</p>
 						<div className="flex h-32 items-center justify-center overflow-hidden rounded-lg bg-black">
 							<svg viewBox="0 0 320 140" className="h-full w-full" aria-hidden>
 								<path

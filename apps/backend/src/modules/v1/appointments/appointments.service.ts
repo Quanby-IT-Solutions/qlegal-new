@@ -30,7 +30,7 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	formatQuotePaymentWindow,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
@@ -3864,8 +3864,9 @@ export class AppointmentsService {
 					: "Enter a notarization fee of zero or greater (PHP).",
 			})
 		}
-		if (!isConsultation && feePhp === 0 && !feeRemarks) {
-			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+		const uploadRemarksIssue = validateNotarialFeeRemarks({ feeRemarks, isConsultation })
+		if (uploadRemarksIssue) {
+			throw new ORPCError("BAD_REQUEST", { message: uploadRemarksIssue })
 		}
 
 		const now = new Date()
@@ -4225,8 +4226,16 @@ export class AppointmentsService {
 			}
 			const feeRemarks =
 				normalizeFeeRemarks(input.feeRemarks) ?? normalizeFeeRemarks(link.feeRemarks)
-			if (nextFee === 0 && !feeRemarks) {
-				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+			const projectRemarksIssue = validateNotarialFeeRemarks({ feeRemarks })
+			if (projectRemarksIssue) {
+				const reusingSavedChargedFee =
+					nextFee > 0 &&
+					typeof link.feePhp === "number" &&
+					link.feePhp === nextFee &&
+					!normalizeFeeRemarks(link.feeRemarks)
+				if (!reusingSavedChargedFee) {
+					throw new ORPCError("BAD_REQUEST", { message: projectRemarksIssue })
+				}
 			}
 			feePhp = nextFee
 			await db
@@ -4289,8 +4298,9 @@ export class AppointmentsService {
 				message: "Enter a notarization fee of zero or greater (PHP).",
 			})
 		}
-		if (feePhp === 0 && !feeRemarks) {
-			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+		const updateRemarksIssue = validateNotarialFeeRemarks({ feeRemarks })
+		if (updateRemarksIssue) {
+			throw new ORPCError("BAD_REQUEST", { message: updateRemarksIssue })
 		}
 
 		const [link] = await db
@@ -4953,14 +4963,18 @@ export class AppointmentsService {
 				item.edstCount,
 				item.edstAmountPhp
 			)
+			const quoteRemarksIssue = validateNotarialFeeRemarks({
+				feeRemarks: item.feeRemarks,
+				isConsultation,
+			})
+			if (quoteRemarksIssue) {
+				throw new ORPCError("BAD_REQUEST", { message: quoteRemarksIssue })
+			}
 			const feeRemarks = persistedNotarialQuoteFeeRemarks({
 				feePhp,
 				feeRemarks: item.feeRemarks,
 				isConsultation,
 			})
-			if (!isConsultation && feePhp === 0 && !feeRemarks) {
-				throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
-			}
 			const edst = persistedEdstQuote({
 				edstCount,
 				edstAmountPhp,

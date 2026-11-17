@@ -7,7 +7,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	notarialFeeReasonDisplay,
+	validateNotarialFeeRemarks,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -231,7 +232,7 @@ function InitiateAllSigningDialog({
 									id={`initiate-all-remarks-${doc.fileObjectId}`}
 									value={remarksDrafts[doc.fileObjectId] ?? ""}
 									onChange={value => onRemarksChange(doc.fileObjectId, value)}
-									required={parseFeePhpInput(feeDrafts[doc.fileObjectId] ?? "") === 0}
+									required
 									disabled={isSubmitting}
 								/>
 								{feeErrors[doc.fileObjectId] ? (
@@ -770,8 +771,9 @@ function DocumentInstrumentCard({
 			setFeeInputError("Enter a fee of zero or greater (PHP).")
 			return
 		}
-		if (feePhp === 0 && feeRemarksDraft.trim().length === 0) {
-			setFeeInputError(FEE_REMARKS_REQUIRED_MESSAGE)
+		const createRemarksIssue = validateNotarialFeeRemarks({ feeRemarks: feeRemarksDraft })
+		if (createRemarksIssue) {
+			setFeeInputError(createRemarksIssue)
 			return
 		}
 		await submitCreateProject(feePhp, feeRemarksDraft.trim())
@@ -783,8 +785,9 @@ function DocumentInstrumentCard({
 			setFeeDraftError("Enter a fee of zero or greater (PHP).")
 			return
 		}
-		if (feePhp === 0 && feeRemarksDraft.trim().length === 0) {
-			setFeeDraftError(FEE_REMARKS_REQUIRED_MESSAGE)
+		const saveRemarksIssue = validateNotarialFeeRemarks({ feeRemarks: feeRemarksDraft })
+		if (saveRemarksIssue) {
+			setFeeDraftError(saveRemarksIssue)
 			return
 		}
 		setFeeDraftError(null)
@@ -964,7 +967,7 @@ function DocumentInstrumentCard({
 									setFeeRemarksDraft(value)
 									setFeeDraftError(null)
 								}}
-								required={draftFeePhp === 0}
+								required
 								disabled={isUpdatingFeeThis}
 							/>
 							{feeDraftError ? (
@@ -974,7 +977,9 @@ function DocumentInstrumentCard({
 							) : savedFeePhp !== null ? (
 								<p className="text-muted-foreground text-[0.6875rem]">
 									Saved: {formatFeePhp(savedFeePhp)}
-									{attachment.feeRemarks ? ` · ${attachment.feeRemarks}` : ""}
+									{attachment.feeRemarks
+										? ` · ${notarialFeeReasonDisplay(attachment.feeRemarks)}`
+										: ""}
 								</p>
 							) : null}
 						</div>
@@ -982,7 +987,11 @@ function DocumentInstrumentCard({
 						<p className="text-muted-foreground text-xs">
 							Fee: {savedFeePhp !== null ? formatFeePhp(savedFeePhp) : "—"}
 							{savedFeePhp === 0
-								? ` · Waived${attachment.feeRemarks ? `. ${attachment.feeRemarks}` : ""}`
+								? ` · Waived${
+										attachment.feeRemarks
+											? `. ${notarialFeeReasonDisplay(attachment.feeRemarks)}`
+											: ""
+									}`
 								: ""}
 						</p>
 					) : null}
@@ -1185,17 +1194,15 @@ function DocumentInstrumentCard({
 											}}
 											placeholder="e.g. 500"
 										/>
-										{parseFeePhpInput(feeInput) === 0 ? (
-											<FeeRemarksField
-												id={`fee-remarks-dialog-${attachment.fileObjectId}`}
-												value={feeRemarksDraft}
-												onChange={value => {
-													setFeeRemarksDraft(value)
-													setFeeInputError(null)
-												}}
-												required
-											/>
-										) : null}
+										<FeeRemarksField
+											id={`fee-remarks-dialog-${attachment.fileObjectId}`}
+											value={feeRemarksDraft}
+											onChange={value => {
+												setFeeRemarksDraft(value)
+												setFeeInputError(null)
+											}}
+											required
+										/>
 										{feeInputError ? (
 											<p className="text-destructive text-xs" role="alert">
 												{feeInputError}
@@ -1541,7 +1548,7 @@ export function SessionDocumentsPanel({
 					return {
 						fileObjectId: att.fileObjectId,
 						feePhp,
-						...(feePhp === 0 && att.feeRemarks ? { feeRemarks: att.feeRemarks } : {}),
+						...(att.feeRemarks ? { feeRemarks: att.feeRemarks } : {}),
 					}
 				})
 			)
@@ -1563,15 +1570,12 @@ export function SessionDocumentsPanel({
 				errors[att.fileObjectId] = "Enter a fee of zero or greater (PHP)."
 				continue
 			}
-			if (feePhp === 0) {
-				if (!feeRemarks) {
-					errors[att.fileObjectId] = FEE_REMARKS_REQUIRED_MESSAGE
-					continue
-				}
-				docs.push({ fileObjectId: att.fileObjectId, feePhp, feeRemarks })
+			const remarksIssue = validateNotarialFeeRemarks({ feeRemarks })
+			if (remarksIssue) {
+				errors[att.fileObjectId] = remarksIssue
 				continue
 			}
-			docs.push({ fileObjectId: att.fileObjectId, feePhp, ...(feeRemarks ? { feeRemarks } : {}) })
+			docs.push({ fileObjectId: att.fileObjectId, feePhp, feeRemarks })
 		}
 
 		if (Object.keys(errors).length > 0) {
@@ -1634,8 +1638,11 @@ export function SessionDocumentsPanel({
 						toast.error("Enter a notarization fee of zero or greater (PHP).")
 						return
 					}
-					if (payload.feePhp === 0 && !payload.feeRemarks?.trim()) {
-						toast.error(FEE_REMARKS_REQUIRED_MESSAGE)
+					const uploadRemarksIssue = validateNotarialFeeRemarks({
+						feeRemarks: payload.feeRemarks,
+					})
+					if (payload.feePhp !== undefined && uploadRemarksIssue) {
+						toast.error(uploadRemarksIssue)
 						return
 					}
 					const { fileObjectId } = await uploadAppointmentAttachmentFile({
