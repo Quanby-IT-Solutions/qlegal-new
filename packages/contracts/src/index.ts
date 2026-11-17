@@ -1171,6 +1171,17 @@ export type {
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export {
+	AccountSessionSchema,
+	AccountSessionListSchema,
+	RevokeAccountSessionInputSchema,
+	RevokeAccountSessionResultSchema,
+	RevokeOtherAccountSessionsResultSchema,
+	type AccountSession,
+	type AccountSessionList,
+	type RevokeAccountSessionInput,
+	type RevokeOtherAccountSessionsResult,
+} from "./modules/v1/account-sessions/account-sessions.schema.js"
+export {
 	ConnectEsnappedAccountInputSchema,
 	EsnappedAccountStatusSchema,
 	type ConnectEsnappedAccountInput,

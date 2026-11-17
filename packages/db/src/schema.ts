@@ -252,7 +252,7 @@ export const emailVerificationOtps = createTable(
 			.text("purpose")
 			.notNull()
 			.default("email_verification")
-			.$type<"email_verification" | "login_mfa">(),
+			.$type<"email_verification" | "login_mfa" | "mfa_step_up">(),
 		sessionId: t.text("session_id"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

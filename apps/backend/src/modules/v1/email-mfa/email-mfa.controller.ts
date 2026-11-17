@@ -68,6 +68,27 @@ export class EmailMfaController {
 		})
 	}
 
+	@Implement(v1.emailMfa.requestStepUpOtp)
+	async requestStepUpOtp(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.emailMfa.requestStepUpOtp).handler(async ({ input, context }) => {
+			const { userId, sessionId } = resolveEmailMfaSession(session, context, req)
+			return this.service.requestStepUpOtp({
+				userId,
+				sessionId,
+				requestIp: getClientIp(req),
+				resend: input?.resend === true,
+			})
+		})
+	}
+
+	@Implement(v1.emailMfa.verifyStepUpOtp)
+	async verifyStepUpOtp(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.emailMfa.verifyStepUpOtp).handler(async ({ input, context }) => {
+			const { userId, sessionId } = resolveEmailMfaSession(session, context, req)
+			return this.service.verifyStepUpOtp({ userId, sessionId, otp: input.otp })
+		})
+	}
+
 	@Implement(v1.emailMfa.getPreference)
 	async getPreference(@Session() session: UserSession) {
 		return implement(v1.emailMfa.getPreference).handler(async () => {
@@ -78,11 +99,21 @@ export class EmailMfaController {
 	}
 
 	@Implement(v1.emailMfa.setPreference)
-	async setPreference(@Session() session: UserSession) {
-		return implement(v1.emailMfa.setPreference).handler(async ({ input }) => {
+	async setPreference(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.emailMfa.setPreference).handler(async ({ input, context }) => {
 			const userId = session.user?.id
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.setPreference({ userId, enabled: input.enabled })
+			const qlegal =
+				(context as { qlegal: QlegalSessionContext | null }).qlegal ??
+				req.qlegalSessionContext ??
+				null
+			return this.service.setPreference({
+				userId,
+				enabled: input.enabled,
+				// T-008 §4A.2: step-up for turning two-step verification off.
+				role: qlegal?.role ?? null,
+				sessionId: qlegal?.sessionId ?? session.session?.id ?? null,
+			})
 		})
 	}
 }

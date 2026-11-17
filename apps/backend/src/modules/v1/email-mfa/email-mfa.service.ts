@@ -24,6 +24,10 @@ const OTP_TTL_MS = 5 * 60_000
  */
 const OTP_RESEND_COOLDOWN_MS = 60_000
 
+/** T-008 §4A.2: Operations Admin needs a fresh code to turn two-step verification off. */
+const MFA_DISABLE_STEP_UP_ROLES: ReadonlySet<string> = new Set(["maxwell"])
+const MFA_DISABLE_STEP_UP_WINDOW_MS = 10 * 60_000
+
 function nowPlus(ms: number): Date {
 	return new Date(Date.now() + ms)
 }
@@ -138,6 +142,71 @@ export class EmailMfaService {
 			return { expiresAt: new Date().toISOString(), resendAvailableAt: new Date().toISOString() }
 		}
 
+		return this.issueSessionOtp(opts, "login_mfa")
+	}
+
+	/**
+	 * T-008 §4A: a code to confirm a two-step verification change on an already signed-in session
+	 * (turn on, or the Operations Admin's step-up to turn it off). Always issued, whatever the
+	 * stored preference; verifying it stamps `sessions.mfa_verified_at`.
+	 */
+	async requestStepUpOtp(opts: {
+		userId: string
+		sessionId: string
+		requestIp: string | null
+		resend?: boolean
+	}) {
+		return this.issueSessionOtp(opts, "mfa_step_up")
+	}
+
+	async verifyStepUpOtp(opts: { userId: string; sessionId: string; otp: string }) {
+		const now = new Date()
+		const [row] = await db
+			.select()
+			.from(emailVerificationOtps)
+			.where(
+				and(
+					eq(emailVerificationOtps.userId, opts.userId),
+					eq(emailVerificationOtps.purpose, "mfa_step_up"),
+					eq(emailVerificationOtps.sessionId, opts.sessionId),
+					isNull(emailVerificationOtps.consumedAt)
+				)
+			)
+			.orderBy(desc(emailVerificationOtps.createdAt))
+			.limit(1)
+		const submitted = opts.otp.trim()
+		if (
+			!row ||
+			now > row.expiresAt ||
+			!/^\d{6}$/.test(submitted) ||
+			otpHash(opts.userId, submitted) !== row.codeHash
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "That code is wrong or expired. Check the latest email or send a new code.",
+			})
+		}
+		await db.transaction(async tx => {
+			await tx
+				.delete(emailVerificationOtps)
+				.where(
+					and(
+						eq(emailVerificationOtps.userId, opts.userId),
+						eq(emailVerificationOtps.purpose, "mfa_step_up"),
+						eq(emailVerificationOtps.sessionId, opts.sessionId)
+					)
+				)
+			await tx
+				.update(sessions)
+				.set({ mfaVerifiedAt: now, updatedAt: now })
+				.where(and(eq(sessions.id, opts.sessionId), eq(sessions.userId, opts.userId)))
+		})
+		return { ok: true as const }
+	}
+
+	private async issueSessionOtp(
+		opts: { userId: string; sessionId: string; requestIp: string | null; resend?: boolean },
+		purpose: "login_mfa" | "mfa_step_up"
+	) {
 		const user = await this.loadUser(opts.userId)
 		const now = new Date()
 
@@ -147,7 +216,7 @@ export class EmailMfaService {
 			.where(
 				and(
 					eq(emailVerificationOtps.userId, opts.userId),
-					eq(emailVerificationOtps.purpose, "login_mfa"),
+					eq(emailVerificationOtps.purpose, purpose),
 					eq(emailVerificationOtps.sessionId, opts.sessionId),
 					isNull(emailVerificationOtps.consumedAt)
 				)
@@ -191,7 +260,7 @@ export class EmailMfaService {
 				resendAvailableAt,
 				sendCount: 1,
 				requestIp: opts.requestIp,
-				purpose: "login_mfa",
+				purpose,
 				sessionId: opts.sessionId,
 				createdAt: now,
 				updatedAt: now,
@@ -380,8 +449,16 @@ export class EmailMfaService {
 		return { enabled: await isEmailMfaRequiredForUser(userId) }
 	}
 
-	async setPreference(opts: { userId: string; enabled: boolean }): Promise<{ enabled: boolean }> {
+	async setPreference(opts: {
+		userId: string
+		enabled: boolean
+		role?: string | null
+		sessionId?: string | null
+	}): Promise<{ enabled: boolean }> {
 		const now = new Date()
+		if (!opts.enabled && opts.role && MFA_DISABLE_STEP_UP_ROLES.has(opts.role)) {
+			await this.assertRecentlyVerified(opts.userId, opts.sessionId ?? null, now)
+		}
 		const [row] = await db
 			.update(users)
 			.set({ emailMfaEnabled: opts.enabled, updatedAt: now })
@@ -404,5 +481,30 @@ export class EmailMfaService {
 			`Email MFA preference set to ${opts.enabled ? "enabled" : "disabled"} for user ${opts.userId}`
 		)
 		return { enabled: row.enabled }
+	}
+
+	/**
+	 * T-008 §4A.2: turning two-step verification off needs a code verified on this session in the
+	 * last 10 minutes; otherwise PRECONDITION_FAILED `{ reason: "verify_first" }` and the UI asks
+	 * for a code.
+	 */
+	private async assertRecentlyVerified(
+		userId: string,
+		sessionId: string | null,
+		now: Date
+	): Promise<void> {
+		const verifyFirst = () =>
+			new ORPCError("PRECONDITION_FAILED", {
+				message: "Enter the code we emailed you to turn off two-step verification.",
+				data: { reason: "verify_first" },
+			})
+		if (!sessionId) throw verifyFirst()
+		const [row] = await db
+			.select({ mfaVerifiedAt: sessions.mfaVerifiedAt })
+			.from(sessions)
+			.where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId)))
+			.limit(1)
+		const verifiedAt = row?.mfaVerifiedAt?.getTime() ?? 0
+		if (now.getTime() - verifiedAt > MFA_DISABLE_STEP_UP_WINDOW_MS) throw verifyFirst()
 	}
 }

@@ -1,0 +1,159 @@
+/**
+ * T-008 §4A.2: Operations Admin turning two-step verification off needs a code verified on this
+ * session in the last 10 minutes (PRECONDITION_FAILED `verify_first` otherwise). Other roles and
+ * turning it on are unchanged. Disposable loopback `*_test` database (QA_PG_URL); skips without it.
+ */
+import { randomBytes } from "node:crypto"
+import { Client } from "pg"
+
+const qaUrl = process.env.QA_PG_URL
+jest.setTimeout(240_000)
+const suite = qaUrl ? describe : describe.skip
+
+function assertLocalTestUrl(url: string) {
+	const parsed = new URL(url)
+	if (!["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)) {
+		throw new Error(`Refusing non-local database host ${parsed.hostname}`)
+	}
+	if (!/^\/[A-Za-z0-9_]+_test$/.test(parsed.pathname)) {
+		throw new Error(`Refusing database ${parsed.pathname}`)
+	}
+}
+
+const P = `t008m${Date.now().toString(36)}`
+const OPS = `${P}_ops`
+const ADMIN = `${P}_adm`
+const SESSION = `${P}_s`
+
+type Service = {
+	requestStepUpOtp: (o: {
+		userId: string
+		sessionId: string
+		requestIp: string | null
+	}) => Promise<{ expiresAt: string }>
+	verifyStepUpOtp: (o: { userId: string; sessionId: string; otp: string }) => Promise<unknown>
+	setPreference: (o: {
+		userId: string
+		enabled: boolean
+		role?: string | null
+		sessionId?: string | null
+	}) => Promise<{ enabled: boolean }>
+}
+
+suite("T-008 email MFA step-up (local test database)", () => {
+	let pg: Client
+	let service: Service
+	const sentCodes: string[] = []
+
+	beforeAll(async () => {
+		if (!qaUrl) return
+		assertLocalTestUrl(qaUrl)
+		process.env.DATABASE_URL = qaUrl
+		process.env.NODE_ENV = "test"
+		process.env.CORS_ORIGINS = "http://localhost"
+		process.env.BETTER_AUTH_SECRET = randomBytes(24).toString("hex")
+		process.env.BETTER_AUTH_TRUSTED_ORIGINS = "http://localhost"
+		pg = new Client({ connectionString: qaUrl })
+		await pg.connect()
+		const { EmailMfaService } = await import("./email-mfa.service")
+		const email = {
+			sendTransactional: async (_to: string, _t: string, vars: { otp: string }) => {
+				sentCodes.push(vars.otp)
+			},
+		}
+		service = new (EmailMfaService as unknown as new (...a: unknown[]) => Service)(email)
+	})
+
+	afterAll(async () => {
+		if (!qaUrl) return
+		await wipe()
+		await pg.end()
+		const { getDBPool } = require("@repo/db/client") as {
+			getDBPool: (url: string) => { end: () => Promise<void> }
+		}
+		await getDBPool(qaUrl)
+			.end()
+			.catch(() => undefined)
+	})
+
+	beforeEach(async () => {
+		if (!qaUrl) return
+		await wipe()
+		await pg.query(
+			`insert into users(id,name,email,platform_role) values($1,$1,$1||'@example.invalid','maxwell'),
+			 ($2,$2,$2||'@example.invalid','admin')`,
+			[OPS, ADMIN]
+		)
+		await pg.query(
+			`insert into sessions(id,token,user_id,expires_at) values($1,$1||'_tok',$2,now() + interval '1 day')`,
+			[SESSION, OPS]
+		)
+	})
+
+	async function wipe() {
+		await pg.query(`delete from email_verification_otps where user_id = any($1)`, [[OPS, ADMIN]])
+		await pg.query(`delete from sessions where user_id = any($1)`, [[OPS, ADMIN]])
+		await pg.query(`delete from users where id = any($1)`, [[OPS, ADMIN]])
+	}
+
+	/** Written the way Drizzle writes `timestamp` (UTC wall time), whatever the server zone. */
+	async function verifiedAgo(minutes: number | null) {
+		const at =
+			minutes === null
+				? null
+				: new Date(Date.now() - minutes * 60_000).toISOString().replace("Z", "")
+		await pg.query(`update sessions set mfa_verified_at = $2::timestamp where id=$1`, [SESSION, at])
+	}
+
+	async function enabled(id: string) {
+		const { rows } = await pg.query(`select email_mfa_enabled from users where id=$1`, [id])
+		return rows[0]?.email_mfa_enabled as boolean
+	}
+
+	it("asks the Operations Admin to verify first without a recent code", async () => {
+		for (const ago of [null, 11]) {
+			await verifiedAgo(ago)
+			await expect(
+				service.setPreference({ userId: OPS, enabled: false, role: "maxwell", sessionId: SESSION })
+			).rejects.toMatchObject({ code: "PRECONDITION_FAILED", data: { reason: "verify_first" } })
+		}
+		await expect(
+			service.setPreference({ userId: OPS, enabled: false, role: "maxwell", sessionId: null })
+		).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+		expect(await enabled(OPS)).toBe(true)
+	})
+
+	it("turns it off after a code verified in the last 10 minutes", async () => {
+		await verifiedAgo(2)
+		await expect(
+			service.setPreference({ userId: OPS, enabled: false, role: "maxwell", sessionId: SESSION })
+		).resolves.toEqual({ enabled: false })
+		expect(await enabled(OPS)).toBe(false)
+	})
+
+	it("leaves turning it on, and other roles, unchanged", async () => {
+		await expect(
+			service.setPreference({ userId: OPS, enabled: true, role: "maxwell", sessionId: SESSION })
+		).resolves.toEqual({ enabled: true })
+		await expect(
+			service.setPreference({ userId: ADMIN, enabled: false, role: "admin", sessionId: null })
+		).resolves.toEqual({ enabled: false })
+	})
+
+	it("a step-up code unlocks turning it off; a wrong code doesn't", async () => {
+		await verifiedAgo(null)
+		await service.requestStepUpOtp({ userId: OPS, sessionId: SESSION, requestIp: null })
+		const code = sentCodes.at(-1)!
+		expect(code).toMatch(/^\d{6}$/)
+		const wrong = code === "000000" ? "111111" : "000000"
+		await expect(
+			service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: wrong })
+		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		await expect(
+			service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: code })
+		).resolves.toEqual({ ok: true })
+		await expect(
+			service.setPreference({ userId: OPS, enabled: false, role: "maxwell", sessionId: SESSION })
+		).resolves.toEqual({ enabled: false })
+	})
+})
