@@ -3312,14 +3312,19 @@ export class AppointmentsService {
 					)
 					.orderBy(
 						desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+						// Prefer initiated qsign over leftover bootstrap drafts (null provider).
+						// Duplicate rows for one file are common after quote bootstrap + Set up
+						// signing; picking the newer draft by createdAt hid Add Signers.
+						desc(sql`(${quicksignProjects.signingProvider} is not null)`),
+						desc(quicksignProjects.updatedAt),
 						desc(quicksignProjects.createdAt)
 					)
 
 				for (const q of qsRows) {
 					if (!qsByFile.has(q.documentFileObjectId)) {
-						// Keep provider-null drafts as-is. Bootstrap intentionally leaves them
-						// unstamped so the ENP's Initiate Signing / Create signing project step
-						// remains visible; stamping here would skip that step.
+						// Keep provider-null drafts as-is when they are the only row. Bootstrap
+						// intentionally leaves them unstamped so Initiate / Set up signing stays
+						// visible; stamping here would skip that step.
 						qsByFile.set(q.documentFileObjectId, {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
@@ -10626,6 +10631,7 @@ export class AppointmentsService {
 			)
 			.orderBy(
 				desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+				desc(sql`(${quicksignProjects.signingProvider} is not null)`),
 				desc(quicksignProjects.updatedAt)
 			)
 			.limit(1)
@@ -10668,6 +10674,20 @@ export class AppointmentsService {
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, existingQs.id))
+				// Drop leftover null-provider bootstrap drafts for the same file so
+				// listAttachments cannot keep returning "Needs setup" after Set up signing.
+				await db
+					.delete(quicksignProjects)
+					.where(
+						and(
+							eq(quicksignProjects.enpUserId, args.enpUserId),
+							eq(quicksignProjects.documentFileObjectId, fileObjectId),
+							ne(quicksignProjects.id, existingQs.id),
+							isNull(quicksignProjects.signingProvider),
+							eq(quicksignProjects.status, "draft"),
+							isNull(quicksignProjects.doconchainProjectUuid)
+						)
+					)
 				return fileObjectId
 			}
 			await db.insert(quicksignProjects).values({

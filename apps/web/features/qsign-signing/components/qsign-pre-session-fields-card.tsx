@@ -31,6 +31,7 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { DocumentActions } from "@/features/appointments/components/meeting/document/document-actions"
 import type { SignerParticipant } from "@/features/appointments/components/meeting/document/meeting-signer-types"
+import { isInitiatedQsignAttachment } from "@/features/appointments/lib/attachment-signing-project-gate"
 import { meetingDocumentDisplayName } from "@/features/appointments/lib/export-session-charges"
 
 import { fieldPlacementStatusKey, useFieldPlacementStatusQuery } from "../api/field-placement.hooks"
@@ -144,8 +145,9 @@ function PreSessionDocumentRow({
 	const signers = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	// Usable qsign = project id + signingProvider. Incomplete drafts (id, null provider)
 	// stay on "Set up signing" until createMeetingDocumentProject stamps qsign.
+	// Also accept the signers listing provider once rows exist (same fallback as Docs panel).
 	const isQsign =
-		Boolean(attachment.quicksignProjectId?.trim()) && attachment.signingProvider === "qsign"
+		isInitiatedQsignAttachment(attachment) || isQsignSigningProvider(signers?.signingProvider)
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
 	const isPreSigned = attachment.signingMode === "pre_signed"
 	const statusQ = useFieldPlacementStatusQuery(scope, { enabled: isQsign })
