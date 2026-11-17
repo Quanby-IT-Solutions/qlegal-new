@@ -14,6 +14,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { useMeetingSignerParticipantsQuery } from "@/features/appointments/api/meeting.hooks"
+import { CorrectEmailButton } from "@/features/appointments/components/correct-email-button"
 import { CorrectGuestInviteEmailDialog } from "@/features/appointments/components/correct-guest-invite-email-dialog"
 import {
 	InviteGuestDialog,
@@ -181,20 +182,16 @@ export function AppointmentGuestInviteActions({
 												{invitedWitness.email}
 											</span>
 											{invitedWitness.pendingJoin ? (
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
+												<CorrectEmailButton
 													data-testid={`correct-guest-invite-${invitedWitness.email}`}
+													title={`Edit email for ${invitedWitness.email}`}
 													onClick={() =>
 														setCorrectTarget({
 															email: invitedWitness.email,
 															roleLabel: "Witness",
 														})
 													}
-												>
-													Correct email
-												</Button>
+												/>
 											) : null}
 										</span>
 									) : (
@@ -244,11 +241,9 @@ export function AppointmentGuestInviteActions({
 											) : null}
 										</span>
 										{guest.pendingJoin ? (
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
+											<CorrectEmailButton
 												data-testid={`correct-guest-invite-list-${guest.email}`}
+												title={`Edit email for ${guest.email}`}
 												onClick={() =>
 													setCorrectTarget({
 														email: guest.email,
@@ -256,9 +251,7 @@ export function AppointmentGuestInviteActions({
 															guest.intendedSignerRole === "principal" ? "Client" : "Witness",
 													})
 												}
-											>
-												Correct email
-											</Button>
+											/>
 										) : null}
 									</li>
 								))}

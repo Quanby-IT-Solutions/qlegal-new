@@ -42,6 +42,7 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { CorrectEmailButton } from "@/features/appointments/components/correct-email-button"
 import { CorrectGuestInviteEmailDialog } from "@/features/appointments/components/correct-guest-invite-email-dialog"
 import {
 	InviteGuestDialog,
@@ -596,20 +597,19 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 															: "Invited · waiting to join"}
 													</span>
 													{appointmentId ? (
-														<Button
-															type="button"
-															variant="outline"
-															size="sm"
-															className="h-7 px-2 text-[0.6875rem]"
-															data-testid={`correct-guest-invite-select-${p.email}`}
+														<span
 															onClick={e => {
 																e.preventDefault()
 																e.stopPropagation()
-																setCorrectInviteEmail(p.email)
 															}}
+															onKeyDown={e => e.stopPropagation()}
 														>
-															Correct email
-														</Button>
+															<CorrectEmailButton
+																data-testid={`correct-guest-invite-select-${p.email}`}
+																title={`Edit email for ${p.email}`}
+																onClick={() => setCorrectInviteEmail(p.email)}
+															/>
+														</span>
 													) : null}
 												</span>
 											) : inviteRole ? (

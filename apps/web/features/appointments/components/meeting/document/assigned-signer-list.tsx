@@ -5,8 +5,8 @@ import * as React from "react"
 import type { ListMeetingDocumentSignersResult } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { CorrectEmailButton } from "@/features/appointments/components/correct-email-button"
 import { CorrectSignerEmailDialog } from "@/features/qsign-signing/components/correct-signer-email-dialog"
 import {
 	signerEmailCorrectionBlock,
@@ -67,18 +67,16 @@ function CorrectSignerEmailAction({
 
 	return (
 		<>
-			<Button
-				type="button"
-				size="sm"
-				variant="ghost"
-				className="h-7 shrink-0 px-2 text-[0.625rem]"
+			<CorrectEmailButton
 				disabled={block !== null}
-				title={block ? SIGNER_EMAIL_CORRECTION_BLOCK_REASON[block] : undefined}
+				title={
+					block
+						? SIGNER_EMAIL_CORRECTION_BLOCK_REASON[block]
+						: `Edit email for ${signer.email || signer.displayName}`
+				}
 				data-testid={`correct-signer-email-${signer.userId}`}
 				onClick={() => setOpen(true)}
-			>
-				Correct email
-			</Button>
+			/>
 			{context.quicksignProjectId && open ? (
 				<CorrectSignerEmailDialog
 					open={open}
@@ -211,8 +209,13 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 								#{s.sequence} · {roleLabel(s.role)}
 								{appearanceLabel(s.appearanceMode) ? ` · ${appearanceLabel(s.appearanceMode)}` : ""}
 							</p>
+							{s.email ? (
+								<p className="text-foreground/80 truncate text-[0.625rem]" title={s.email}>
+									{s.email}
+								</p>
+							) : null}
 						</div>
-						<div className="flex shrink-0 items-center gap-1">
+						<div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
 							{correction ? (
 								<CorrectSignerEmailAction signer={s} context={correction} meeting={meeting} />
 							) : null}
