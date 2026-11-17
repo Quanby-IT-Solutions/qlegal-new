@@ -360,11 +360,11 @@ export class QsignSigningService {
 			if (audits.length > 0) {
 				await tx.insert(signingAuditEvents).values(audits)
 			}
-			// QuickSign stamps plotCompletedAt even when the saved set is empty. A meeting
-			// document uses the same marker the meeting screen already reads. The
-			// fallback row was locked and re-read above, so a cancelled project never
-			// reaches this write.
-			if (projectId) {
+			// Saving/autosaving fields must not complete a QuickSign plot. The ENP can
+			// close the editor with X and continue later; only the explicit plot
+			// confirmation action may advance the project to the signing-session step.
+			// Meeting documents retain their existing project marker behavior.
+			if (projectId && scope.kind === "meeting") {
 				await tx
 					.update(quicksignProjects)
 					.set({ plotCompletedAt: placedAt, updatedAt: placedAt })
@@ -1316,17 +1316,23 @@ export class QsignSigningService {
 				})
 				.from(quicksignSigners)
 				.where(eq(quicksignSigners.projectId, project.id))
+			const hasNotary = signers.some(signer => signer.role === "notary")
 			return {
 				scope,
 				fileObjectId: project.documentFileObjectId,
 				enpUserId: project.enpUserId,
 				signingProvider: project.signingProvider,
-				signers: signers.map(signer => ({
+				signers: [
+					...signers.map(signer => ({
 					id: signer.id,
 					role: signer.role,
 					email: signer.email,
 					userId: null,
-				})),
+					})),
+					...(hasNotary
+						? []
+						: [{ id: project.enpUserId, role: "notary" as const, email: null, userId: project.enpUserId }]),
+				],
 			}
 		}
 
@@ -2427,7 +2433,24 @@ export class QsignSigningService {
 			.from(quicksignSigners)
 			.where(and(eq(quicksignSigners.projectId, projectId), eq(quicksignSigners.role, "notary")))
 			.limit(1)
-		if (!notary) return null
+		if (!notary) {
+			const [project] = await db
+				.select({ enpUserId: quicksignProjects.enpUserId })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, projectId))
+				.limit(1)
+			if (!project) return null
+			return {
+				values: {
+					quicksignProjectId: projectId,
+					appointmentId: null,
+					documentFileObjectId: null,
+					quicksignSignerId: project.enpUserId,
+					signerUserId: null,
+				},
+				notaryName: null,
+			}
+		}
 		return {
 			values: {
 				quicksignProjectId: projectId,
