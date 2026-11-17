@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 	listCalls: [] as { status?: string }[],
 	listError: null as Error | null,
 	approve: vi.fn(),
+	reject: vi.fn(),
 }))
 
 vi.mock("@/features/enp-commission-certificate/api/enp-commission-certificate.hooks", () => ({
@@ -32,7 +33,7 @@ vi.mock("@/features/enp-commission-certificate/api/enp-commission-certificate.ho
 		}
 	},
 	useApproveEnpCommissionCertificateMutation: () => ({ mutate: state.approve, isPending: false }),
-	useRejectEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useRejectEnpCommissionCertificateMutation: () => ({ mutate: state.reject, isPending: false }),
 	useRevokeEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	useVerifyNpnCommissionMutation: () => ({ mutate: vi.fn() }),
 	useAdminUploadEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -73,7 +74,22 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 		state.totals = { pending: 2, approved: 5, rejected: 1, revoked: 3 }
 		state.listCalls.length = 0
 		state.approve.mockReset()
+		state.reject.mockReset()
 		state.listError = null
+	})
+
+	it("rejects with the revision the admin looked at (T-007 review)", () => {
+		state.rows = [row({ status: "pending", revision: "6" })]
+		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		fireEvent.click(screen.getByRole("button", { name: "Reject" }))
+		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Blurry scan" } })
+		const dialog = screen.getByRole("dialog")
+		fireEvent.click(within(dialog).getByRole("button", { name: "Reject" }))
+		expect(state.reject.mock.calls[0]![0]).toEqual({
+			userId: "enp_1",
+			reason: "Blurry scan",
+			expectedRevision: "6",
+		})
 	})
 
 	it("adds a Revoked metric fed by its own count query, and fixes the Active contrast (C-2)", () => {

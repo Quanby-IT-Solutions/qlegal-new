@@ -262,7 +262,7 @@ export function AdminEnpCommissionCertificatesContent({
 			return
 		}
 		reject.mutate(
-			{ userId: rejecting.userId, reason: trimmed },
+			{ userId: rejecting.userId, reason: trimmed, expectedRevision: rejecting.revision },
 			{
 				onSuccess: () => {
 					toast.success("Certificate rejected")

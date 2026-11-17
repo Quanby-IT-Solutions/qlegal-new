@@ -85,6 +85,10 @@ export function useApproveEnpCommissionCertificateMutation() {
 	)
 }
 
+/**
+ * Reject with the revision the admin looked at: a stale one is a `CONFLICT` (T-007 review). The
+ * list refreshes on success and on error, so a conflict shows the current state.
+ */
 export function useRejectEnpCommissionCertificateMutation() {
 	const invalidate = useInvalidateCertificates()
 	return useMutation<
@@ -93,7 +97,8 @@ export function useRejectEnpCommissionCertificateMutation() {
 		AdminRejectEnpCommissionCertificateInput
 	>(
 		api.admin.rejectEnpCommissionCertificate.mutationOptions({
-			onSuccess: () => invalidate(),
+			retry: false,
+			onSettled: () => invalidate(),
 		})
 	)
 }

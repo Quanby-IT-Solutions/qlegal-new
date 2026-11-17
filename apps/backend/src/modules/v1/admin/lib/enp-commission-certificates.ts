@@ -198,23 +198,86 @@ export async function approveEnpCommissionCertificate(
 	actorUserId: string,
 	options: { actorRole?: string | null; expectedRevision?: string } = {}
 ): Promise<AdminEnpCommissionCertificate> {
-	const [current] = await db
-		.select({
-			status: enpProfiles.commissionCertificateStatus,
-			revision: enpProfiles.commissionCertificateRevision,
-			revokedAt: enpProfiles.commissionCertificateRevokedAt,
+	const now = new Date()
+	// The status change and its audit row commit together (T-007 review): no unaudited approval,
+	// and a failed audit leaves the certificate as it was.
+	await db.transaction(async tx => {
+		const [current] = await tx
+			.select({
+				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
+				revokedAt: enpProfiles.commissionCertificateRevokedAt,
+				fileObjectId: enpProfiles.commissionCertificateFileObjectId,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+			.for("update")
+		if (!current) throw new ORPCError("NOT_FOUND", { message: "ENP application not found" })
+		if (current.revokedAt && options.actorRole !== "super_admin") {
+			throw new ORPCError("FORBIDDEN", { message: REVOKED_LINEAGE_REAPPROVAL_MESSAGE })
+		}
+		assertExpectedReviewRevision(current, options.expectedRevision)
+
+		const nextRevision = current.revision + 1
+		const [updated] = await tx
+			.update(enpProfiles)
+			.set({
+				commissionCertificateStatus: "approved",
+				commissionCertificateReviewedAt: now,
+				commissionCertificateReviewedByUserId: actorUserId,
+				commissionCertificateRejectionReason: null,
+				// Re-approval by a superadmin ends the active revocation; history stays in the audit log.
+				commissionCertificateRevokedAt: null,
+				commissionCertificateRevokedByUserId: null,
+				commissionCertificateRevocationReason: null,
+				commissionCertificateRevocationNotifiedAt: null,
+				commissionCertificateRevision: nextRevision,
+				// Keep the real QLearn completion date when there is one. `certificate_status` stays
+				// `certified` because many notarial gates still read it.
+				courseCompletedAt: sql`coalesce(${enpProfiles.courseCompletedAt}, ${now})`,
+				certificateStatus: "certified",
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(enpProfiles.userId, userId),
+					inArray(enpProfiles.commissionCertificateStatus, ["pending", "rejected"]),
+					eq(enpProfiles.commissionCertificateRevision, current.revision)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only pending or rejected certificates can be approved.",
+			})
+		}
+		await tx.insert(auditEvents).values({
+			actorUserId,
+			subOrgId: null,
+			eventType: "admin_enp_commission_certificate_approved",
+			targetTable: "enp_profiles",
+			targetId: userId,
+			payload: {
+				fileObjectId: current.fileObjectId ?? null,
+				actorId: actorUserId,
+				oldStatus: current.status,
+				newStatus: "approved",
+				previousRevision: current.revision,
+				revision: nextRevision,
+				revocationCleared: current.revokedAt !== null,
+			},
 		})
-		.from(enpProfiles)
-		.where(eq(enpProfiles.userId, userId))
-		.limit(1)
-	if (!current) throw new ORPCError("NOT_FOUND", { message: "ENP application not found" })
-	if (current.revokedAt && options.actorRole !== "super_admin") {
-		throw new ORPCError("FORBIDDEN", { message: REVOKED_LINEAGE_REAPPROVAL_MESSAGE })
-	}
-	if (
-		options.expectedRevision !== undefined &&
-		options.expectedRevision !== String(current.revision)
-	) {
+	})
+	return getEnpCommissionCertificate(userId)
+}
+
+/** `CONFLICT` when the admin's view of the certificate is stale (approve and reject). */
+function assertExpectedReviewRevision(
+	current: { status: EnpCommissionCertificateStatus; revision: number },
+	expectedRevision: string | undefined
+): void {
+	if (expectedRevision !== undefined && expectedRevision !== String(current.revision)) {
 		throw new ORPCError("CONFLICT", {
 			message: "This certificate changed since you opened it. Refresh and review it again.",
 			data: {
@@ -223,66 +286,70 @@ export async function approveEnpCommissionCertificate(
 			} satisfies AdminRevokeEnpCommissionCertificateConflict,
 		})
 	}
-
-	const now = new Date()
-	const [updated] = await db
-		.update(enpProfiles)
-		.set({
-			commissionCertificateStatus: "approved",
-			commissionCertificateReviewedAt: now,
-			commissionCertificateReviewedByUserId: actorUserId,
-			commissionCertificateRejectionReason: null,
-			// Re-approval by a superadmin ends the active revocation; history stays in the audit log.
-			commissionCertificateRevokedAt: null,
-			commissionCertificateRevokedByUserId: null,
-			commissionCertificateRevocationReason: null,
-			commissionCertificateRevocationNotifiedAt: null,
-			commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
-			// Keep the real QLearn completion date when there is one. `certificate_status` stays
-			// `certified` because many notarial gates still read it.
-			courseCompletedAt: sql`coalesce(${enpProfiles.courseCompletedAt}, ${now})`,
-			certificateStatus: "certified",
-			updatedAt: now,
-		})
-		.where(
-			and(
-				eq(enpProfiles.userId, userId),
-				inArray(enpProfiles.commissionCertificateStatus, ["pending", "rejected"]),
-				eq(enpProfiles.commissionCertificateRevision, current.revision)
-			)
-		)
-		.returning({ userId: enpProfiles.userId })
-	if (!updated) {
-		throw new ORPCError("BAD_REQUEST", {
-			message: "Only pending or rejected certificates can be approved.",
-		})
-	}
-	return getEnpCommissionCertificate(userId)
 }
 
 export async function rejectEnpCommissionCertificate(
 	userId: string,
 	reason: string,
-	actorUserId: string
+	actorUserId: string,
+	options: { expectedRevision?: string } = {}
 ): Promise<AdminEnpCommissionCertificate> {
 	const now = new Date()
-	const [updated] = await db
-		.update(enpProfiles)
-		.set({
-			commissionCertificateStatus: "rejected",
-			commissionCertificateReviewedAt: now,
-			commissionCertificateReviewedByUserId: actorUserId,
-			commissionCertificateRejectionReason: reason.trim(),
-			commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
-			updatedAt: now,
+	const trimmed = reason.trim()
+	// Same as approve: the status change and its audit row commit together (T-007 review).
+	await db.transaction(async tx => {
+		const [current] = await tx
+			.select({
+				status: enpProfiles.commissionCertificateStatus,
+				revision: enpProfiles.commissionCertificateRevision,
+				fileObjectId: enpProfiles.commissionCertificateFileObjectId,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+			.for("update")
+		if (!current) throw new ORPCError("NOT_FOUND", { message: "ENP application not found" })
+		assertExpectedReviewRevision(current, options.expectedRevision)
+
+		const nextRevision = current.revision + 1
+		const [updated] = await tx
+			.update(enpProfiles)
+			.set({
+				commissionCertificateStatus: "rejected",
+				commissionCertificateReviewedAt: now,
+				commissionCertificateReviewedByUserId: actorUserId,
+				commissionCertificateRejectionReason: trimmed,
+				commissionCertificateRevision: nextRevision,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(enpProfiles.userId, userId),
+					eq(enpProfiles.commissionCertificateStatus, "pending"),
+					eq(enpProfiles.commissionCertificateRevision, current.revision)
+				)
+			)
+			.returning({ userId: enpProfiles.userId })
+		if (!updated) {
+			throw new ORPCError("BAD_REQUEST", { message: "Only pending certificates can be rejected." })
+		}
+		await tx.insert(auditEvents).values({
+			actorUserId,
+			subOrgId: null,
+			eventType: "admin_enp_commission_certificate_rejected",
+			targetTable: "enp_profiles",
+			targetId: userId,
+			payload: {
+				fileObjectId: current.fileObjectId ?? null,
+				reason,
+				actorId: actorUserId,
+				oldStatus: current.status,
+				newStatus: "rejected",
+				previousRevision: current.revision,
+				revision: nextRevision,
+			},
 		})
-		.where(
-			and(eq(enpProfiles.userId, userId), eq(enpProfiles.commissionCertificateStatus, "pending"))
-		)
-		.returning({ userId: enpProfiles.userId })
-	if (!updated) {
-		throw new ORPCError("BAD_REQUEST", { message: "Only pending certificates can be rejected." })
-	}
+	})
 	return getEnpCommissionCertificate(userId)
 }
 

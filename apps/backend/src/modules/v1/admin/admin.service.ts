@@ -2122,15 +2122,8 @@ export class AdminService {
 		actorUserId: string,
 		options: { actorRole?: string | null; expectedRevision?: string } = {}
 	) {
-		const result = await approveEnpCommissionCertificate(userId, actorUserId, options)
-		await this.insertAudit(
-			actorUserId,
-			"admin_enp_commission_certificate_approved",
-			"enp_profiles",
-			userId,
-			{ fileObjectId: result.fileObjectId, actorId: actorUserId, revision: result.revision }
-		)
-		return result
+		// The approval and its audit row commit in one transaction in the lib (T-007 review).
+		return approveEnpCommissionCertificate(userId, actorUserId, options)
 	}
 
 	/**
@@ -2234,16 +2227,14 @@ export class AdminService {
 		}
 	}
 
-	async rejectEnpCommissionCertificate(userId: string, reason: string, actorUserId: string) {
-		const result = await rejectEnpCommissionCertificate(userId, reason, actorUserId)
-		await this.insertAudit(
-			actorUserId,
-			"admin_enp_commission_certificate_rejected",
-			"enp_profiles",
-			userId,
-			{ fileObjectId: result.fileObjectId, reason, actorId: actorUserId }
-		)
-		return result
+	async rejectEnpCommissionCertificate(
+		userId: string,
+		reason: string,
+		actorUserId: string,
+		options: { expectedRevision?: string } = {}
+	) {
+		// The rejection and its audit row commit in one transaction in the lib (T-007 review).
+		return rejectEnpCommissionCertificate(userId, reason, actorUserId, options)
 	}
 
 	listLawyerVerifications(status: "pending" | "approved" | "rejected" | "all") {

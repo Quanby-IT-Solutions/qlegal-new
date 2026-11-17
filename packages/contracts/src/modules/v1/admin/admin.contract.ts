@@ -371,7 +371,8 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/enp-commission-certificates/reject",
-			summary: "Reject an applicant's commission certificate with a reason",
+			summary:
+				"Reject an applicant's commission certificate with a reason. CONFLICT with { currentStatus, currentRevision } when expectedRevision is stale",
 			tags: ["Admin"],
 		})
 		.input(AdminRejectEnpCommissionCertificateSchema)

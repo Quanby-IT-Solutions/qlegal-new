@@ -276,7 +276,9 @@ export class AdminController {
 		return implement(v1.admin.rejectEnpCommissionCertificate).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.rejectEnpCommissionCertificate(input.userId, input.reason, actorId)
+			return this.service.rejectEnpCommissionCertificate(input.userId, input.reason, actorId, {
+				expectedRevision: input.expectedRevision,
+			})
 		})
 	}
 

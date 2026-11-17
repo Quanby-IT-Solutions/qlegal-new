@@ -98,6 +98,8 @@ export const AdminApproveEnpCommissionCertificateSchema = z.object({
 export const AdminRejectEnpCommissionCertificateSchema = z.object({
 	userId: z.string().min(1),
 	reason: z.string().trim().min(1, "Add a reason so the applicant knows what to fix").max(500),
+	/** When sent, must still be current, so a delayed reject can not reject a replaced file. */
+	expectedRevision: z.string().min(1).max(32).optional(),
 })
 
 export const AdminRevokeEnpCommissionCertificateSchema = z.object({
