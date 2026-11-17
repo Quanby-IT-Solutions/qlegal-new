@@ -259,6 +259,58 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 		).rejects.toMatchObject({ code: "BAD_REQUEST" })
 	})
 
+	it("never shows the customer a staff file name in previews, socket updates or reply quotes", async () => {
+		const RAW = `Internalstaffsheet-${P}.pdf`
+		emits = []
+		const sent = await service.sendMessage(OPS.id, {
+			conversationId: CONV,
+			content: RAW,
+			fileUrl: `https://api.example.test/v1/files/${P}-f1`,
+		})
+		const { rows } = await pg.query(`select customer_file_name from dm_messages where id=$1`, [
+			sent.id,
+		])
+		const clientName: string = rows[0].customer_file_name
+		expect(clientName).toMatch(/\.pdf$/)
+		expect(clientName).not.toContain("Internalstaffsheet")
+
+		const preview = async (viewer: string) =>
+			(await service.listConversations(viewer)).find((c: { id: string }) => c.id === CONV)
+				?.lastMessagePreview
+		expect(await preview(CUS.id)).toBe(clientName)
+		expect(await preview(SA2.id)).toBe(RAW)
+		expect(JSON.stringify(customerFrames())).not.toContain("Internalstaffsheet")
+		const staffUpdate = emits.find(
+			e => e.kind === "user" && e.target === SA2.id && e.event === "dm:conversation-updated"
+		)
+		expect(staffUpdate?.data).toMatchObject({ lastMessagePreview: RAW })
+		const stored = await pg.query(`select last_message_preview from dm_conversations where id=$1`, [
+			CONV,
+		])
+		expect(stored.rows[0].last_message_preview).toBe(clientName)
+
+		emits = []
+		const reply = await service.sendMessage(CUS.id, {
+			conversationId: CONV,
+			content: "Thanks, got it",
+			replyToMessageId: sent.id,
+		})
+		expect(reply.replyTo).toMatchObject({ content: clientName })
+		expect(reply.replyTo).not.toHaveProperty("customerFileName")
+		expect(JSON.stringify(customerFrames())).not.toContain("Internalstaffsheet")
+
+		const customerPage = await service.getMessages(CUS.id, CONV)
+		expect(JSON.stringify(customerPage)).not.toContain("Internalstaffsheet")
+		const quoted = customerPage.items.find((m: { id: string }) => m.id === reply.id)
+		expect(quoted.replyTo).toMatchObject({ content: clientName })
+		expect(quoted.replyTo).not.toHaveProperty("customerFileName")
+
+		const staffPage = await service.getMessages(SA2.id, CONV)
+		const staffQuoted = staffPage.items.find((m: { id: string }) => m.id === reply.id)
+		expect(staffQuoted.replyTo).toMatchObject({ content: RAW })
+		expect(staffQuoted.replyTo).not.toHaveProperty("customerFileName")
+	})
+
 	it("drops access the moment a staff member is demoted", async () => {
 		await pg.query(`update users set platform_role='admin' where id=$1`, [SA2.id])
 		try {

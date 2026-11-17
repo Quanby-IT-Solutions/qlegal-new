@@ -166,3 +166,39 @@ export function projectTeamMessageFields(
 	}
 	return {}
 }
+
+/**
+ * T-008 review M1: the text a viewer sees for a stored message body. Used for the body,
+ * the conversation preview and reply quotes, so a customer never sees a staff file name.
+ */
+export function contentForViewer(
+	row: { content: string; customerFileName?: string | null },
+	viewerIsStaff: boolean
+): string {
+	if (!viewerIsStaff && row.customerFileName && isFilenameOnlyCaption(row.content)) {
+		return row.customerFileName
+	}
+	return row.content
+}
+
+/** Conversation-list preview: the viewer's text, cut to 100 characters. */
+export function previewForViewer(
+	row: { content: string; customerFileName?: string | null },
+	viewerIsStaff: boolean
+): string {
+	const text = contentForViewer(row, viewerIsStaff)
+	return text.length > 100 ? `${text.slice(0, 100)}…` : text
+}
+
+/** A reply quote in the viewer's text; the internal `customerFileName` never leaves the server. */
+export function projectReplyTo<T extends { content: string; customerFileName?: string | null }>(
+	reply: T | null | undefined,
+	viewerIsStaff: boolean
+): Omit<T, "customerFileName"> | null {
+	if (!reply) return null
+	const { customerFileName, ...rest } = reply
+	return {
+		...rest,
+		content: contentForViewer({ content: reply.content, customerFileName }, viewerIsStaff),
+	}
+}

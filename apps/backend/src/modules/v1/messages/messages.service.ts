@@ -87,11 +87,14 @@ import {
 } from "./lib/support-peer-display"
 import {
 	canAccessConversation,
+	contentForViewer,
 	conversationPeerFor,
 	customerAttachmentFileName,
 	isFilenameOnlyCaption,
 	isTeamSideViewer,
 	manilaYmd,
+	previewForViewer,
+	projectReplyTo,
 	projectTeamMessageFields,
 	staffSenderSnapshot,
 } from "./lib/team-thread"
@@ -219,12 +222,15 @@ export class MessagesService {
 	private async lastVisibleMessagesFor(
 		conversationIds: string[],
 		hiddenMessageIds: string[]
-	): Promise<Map<string, { content: string; createdAt: Date }>> {
+	): Promise<
+		Map<string, { content: string; customerFileName: string | null; createdAt: Date }>
+	> {
 		if (conversationIds.length === 0) return new Map()
 		const rows = await db
 			.selectDistinctOn([dmMessages.conversationId], {
 				conversationId: dmMessages.conversationId,
 				content: dmMessages.content,
+				customerFileName: dmMessages.customerFileName,
 				createdAt: dmMessages.createdAt,
 			})
 			.from(dmMessages)
@@ -236,7 +242,10 @@ export class MessagesService {
 			)
 			.orderBy(dmMessages.conversationId, desc(dmMessages.createdAt))
 		return new Map(
-			rows.map(row => [row.conversationId, { content: row.content, createdAt: row.createdAt }])
+			rows.map(row => [
+				row.conversationId,
+				{ content: row.content, customerFileName: row.customerFileName, createdAt: row.createdAt },
+			])
 		)
 	}
 
@@ -743,7 +752,11 @@ export class MessagesService {
 		supportTagsByUserId: Map<string, string | null>,
 		kindsByUserId: Map<string, DmParticipantKind>,
 		unreadCount: number,
-		lastVisibleMessage: { content: string; createdAt: Date } | null,
+		lastVisibleMessage: {
+			content: string
+			customerFileName?: string | null
+			createdAt: Date
+		} | null,
 		// T-009 L1: fail closed. Without an explicit projection this is the client view.
 		projection: DmViewerProjection = CLIENT_VIEW
 	): {
@@ -781,7 +794,10 @@ export class MessagesService {
 				verifiedByUserId.get(conv.lowUserId) ?? false,
 				verifiedByUserId.get(conv.highUserId) ?? false,
 			],
-			lastMessagePreview: lastVisibleMessage?.content ?? null,
+			// T-008 review M1: a customer sees the client-facing file name here too.
+			lastMessagePreview: lastVisibleMessage
+				? contentForViewer(lastVisibleMessage, projection.viewerIsStaff)
+				: null,
 			lastMessageAt: lastVisibleMessage?.createdAt.toISOString() ?? null,
 			// T-008 §6.3: a team thread's archive is team-wide.
 			superAdminArchivedAt:
@@ -1147,7 +1163,10 @@ export class MessagesService {
 			ticketId: m.ticketId ?? null,
 			ticketCode: m.ticketId === null ? null : (ticketCodeById.get(m.ticketId) ?? null),
 			replyTo: m.replyToMessageId
-				? (replyToMap.get(m.replyToMessageId) ?? this.unavailableReplyTo(m.replyToMessageId))
+				? projectReplyTo(
+						replyToMap.get(m.replyToMessageId) ?? this.unavailableReplyTo(m.replyToMessageId),
+						projection.viewerIsStaff
+					)
 				: null,
 			isRead:
 				m.type === "system" || m.type === "notification"
@@ -1747,6 +1766,7 @@ export class MessagesService {
 			senderName: "Unknown",
 			type: "text" as const,
 			content: "",
+			customerFileName: null as string | null,
 			fileUrl: null,
 			isDeletedForEveryone: false,
 			unavailable: true,
@@ -1787,6 +1807,8 @@ export class MessagesService {
 			senderName,
 			type: parent.type,
 			content: parent.content,
+			// Internal: projectReplyTo swaps it in for a customer and strips it (T-008 review M1).
+			customerFileName: parent.customerFileName,
 			fileUrl: parent.fileUrl ?? null,
 			isDeletedForEveryone: Boolean(parent.deletedForEveryoneAt),
 			unavailable: false,
@@ -1834,6 +1856,7 @@ export class MessagesService {
 					"User",
 				type: parent.type,
 				content: parent.content,
+				customerFileName: parent.customerFileName,
 				fileUrl: parent.fileUrl ?? null,
 				isDeletedForEveryone: Boolean(parent.deletedForEveryoneAt),
 				unavailable: false,
@@ -1932,7 +1955,9 @@ export class MessagesService {
 			.returning()
 		const m = inserted!
 
-		const preview = safeContent.length > 100 ? `${safeContent.slice(0, 100)}…` : safeContent
+		// T-008 review M1: the stored and customer-facing preview never carries a staff file name.
+		const preview = previewForViewer({ content: safeContent, customerFileName }, false)
+		const staffPreview = previewForViewer({ content: safeContent, customerFileName }, true)
 		await db
 			.update(dmConversations)
 			.set({
@@ -1968,18 +1993,23 @@ export class MessagesService {
 
 		await this.emitDmMessagePerAudience(conv, dto, m)
 		const peerId = peerUserId
-		const updated = {
+		const updatedFor = (staffView: boolean) => ({
 			conversationId: data.conversationId,
-			lastMessagePreview: preview,
+			lastMessagePreview: staffView ? staffPreview : preview,
 			lastMessageAt: now.toISOString(),
-		}
-		this.events.emitToUser(peerId, "dm:conversation-updated", updated)
-		this.events.emitToUser(senderUserId, "dm:conversation-updated", updated)
+		})
+		const isStaffRecipient = (userId: string) => isTeamSideViewer(userId, conv)
+		this.events.emitToUser(peerId, "dm:conversation-updated", updatedFor(isStaffRecipient(peerId)))
+		this.events.emitToUser(
+			senderUserId,
+			"dm:conversation-updated",
+			updatedFor(isStaffRecipient(senderUserId))
+		)
 		// T-008 §6.3: every other active staff member sees the team thread move (in-app only).
 		if (conv.kind === "team") {
 			for (const staffId of await this.teamStaffUserIds()) {
 				if (staffId !== senderUserId && staffId !== peerId) {
-					this.events.emitToUser(staffId, "dm:conversation-updated", updated)
+					this.events.emitToUser(staffId, "dm:conversation-updated", updatedFor(true))
 				}
 			}
 		}
@@ -2005,9 +2035,16 @@ export class MessagesService {
 		const [senderAudience] = (await loadDmAudiences(conv)).filter(
 			audience => audience.viewerUserId === senderUserId
 		)
-		if (!senderAudience) return { ...dto, ...projectTeamMessageFields(m, true) }
+		if (!senderAudience) {
+			return { ...dto, replyTo: projectReplyTo(replyTo, true), ...projectTeamMessageFields(m, true) }
+		}
+		const senderIsStaff = senderAudience.projection.viewerIsStaff
 		return projectDmMessage(
-			{ ...dto, ...projectTeamMessageFields(m, senderAudience.projection.viewerIsStaff) },
+			{
+				...dto,
+				replyTo: projectReplyTo(replyTo, senderIsStaff),
+				...projectTeamMessageFields(m, senderIsStaff),
+			},
 			senderAudience.projection
 		)
 	}
@@ -2015,18 +2052,24 @@ export class MessagesService {
 	/** One `dm:message` copy per participant, each in that participant's projection. */
 	private async emitDmMessagePerAudience(
 		conv: { id: string; lowUserId: string; highUserId: string },
-		dto: { senderId: string; content: string; replyTo?: { senderId: string } | null },
+		dto: {
+			senderId: string
+			content: string
+			replyTo?: { senderId: string; content: string; customerFileName?: string | null } | null
+		},
 		/** The stored row, for team-thread fields (T-008 §3.6); omitted for system messages. */
 		row?: Parameters<typeof projectTeamMessageFields>[0]
 	): Promise<void> {
 		const inFrame = [dto.senderId, ...(dto.replyTo?.senderId ? [dto.replyTo.senderId] : [])]
 		for (const audience of await loadDmAudiences(conv, inFrame)) {
-			const team = row ? projectTeamMessageFields(row, audience.projection.viewerIsStaff) : {}
+			const staffView = audience.projection.viewerIsStaff
+			const team = row ? projectTeamMessageFields(row, staffView) : {}
+			const replyTo = dto.replyTo ? projectReplyTo(dto.replyTo, staffView) : dto.replyTo
 			this.events.emitToDmExcept(
 				conv.id,
 				audience.otherUserId,
 				"dm:message",
-				projectDmMessage({ ...dto, ...team }, audience.projection)
+				projectDmMessage({ ...dto, replyTo, ...team }, audience.projection)
 			)
 		}
 	}

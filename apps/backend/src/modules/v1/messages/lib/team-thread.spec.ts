@@ -3,11 +3,14 @@ import { resolveSupportPeerDisplayName } from "./support-peer-display"
 import {
 	attachmentExtension,
 	canAccessConversation,
+	contentForViewer,
 	conversationPeerFor,
 	customerAttachmentFileName,
 	isFilenameOnlyCaption,
 	isTeamSideViewer,
 	manilaYmd,
+	previewForViewer,
+	projectReplyTo,
 	projectTeamMessageFields,
 	staffSenderSnapshot,
 } from "./team-thread"
@@ -157,5 +160,41 @@ describe("T-008 §3.6 per-viewer team message fields", () => {
 		expect(projectTeamMessageFields({ ...row, content: "Please sign page 2" }, false)).toEqual({})
 		expect(isFilenameOnlyCaption("Please sign page 2")).toBe(false)
 		expect(isFilenameOnlyCaption("a\nb.pdf")).toBe(false)
+	})
+})
+
+describe("customer-facing text (T-008 review M1)", () => {
+	const row = {
+		content: "Staff-internal draft v3.pdf",
+		customerFileName: "QLegal-document-2026-11-17.pdf",
+	}
+
+	it("swaps a filename-only caption for the client-facing name for a customer only", () => {
+		expect(contentForViewer(row, false)).toBe("QLegal-document-2026-11-17.pdf")
+		expect(contentForViewer(row, true)).toBe("Staff-internal draft v3.pdf")
+		expect(
+			contentForViewer(
+				{ content: "See the attached draft\nthanks", customerFileName: "x.pdf" },
+				false
+			)
+		).toBe("See the attached draft\nthanks")
+	})
+
+	it("cuts previews to 100 characters after projecting", () => {
+		expect(previewForViewer(row, false)).toBe("QLegal-document-2026-11-17.pdf")
+		expect(previewForViewer({ content: "a".repeat(120), customerFileName: null }, false)).toBe(
+			`${"a".repeat(100)}…`
+		)
+	})
+
+	it("projects reply quotes and never returns the internal field", () => {
+		const quote = { id: "m1", senderId: "s", ...row }
+		expect(projectReplyTo(quote, false)).toEqual({
+			id: "m1",
+			senderId: "s",
+			content: row.customerFileName,
+		})
+		expect(projectReplyTo(quote, true)).toEqual({ id: "m1", senderId: "s", content: row.content })
+		expect(projectReplyTo(null, false)).toBeNull()
 	})
 })
