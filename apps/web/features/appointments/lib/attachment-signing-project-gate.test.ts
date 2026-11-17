@@ -48,12 +48,27 @@ describe("attachmentNeedsSigningProjectInitiation", () => {
 		).toBe(false)
 	})
 
-	it("shows Initiate for incomplete draft qs (id without provider)", () => {
+	it("shows Initiate for bootstrap draft qs (id without provider)", () => {
 		expect(
 			attachmentNeedsSigningProjectInitiation({
 				quicksignProjectId: "qs-draft",
 				signingProvider: null,
 				doconchainProjectUuid: null,
+			})
+		).toBe(true)
+	})
+
+	it("shows Initiate when only a bare project id exists without qsign stamp", () => {
+		expect(
+			isInitiatedQsignAttachment({
+				quicksignProjectId: "qs-1",
+				signingProvider: "doconchain",
+			})
+		).toBe(false)
+		expect(
+			attachmentNeedsSigningProjectInitiation({
+				quicksignProjectId: "qs-1",
+				signingProvider: null,
 			})
 		).toBe(true)
 	})

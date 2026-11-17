@@ -3315,34 +3315,16 @@ export class AppointmentsService {
 						desc(quicksignProjects.createdAt)
 					)
 
-				const qsignDefault = defaultSigningProviderForNewProjects() === "qsign"
 				for (const q of qsRows) {
 					if (!qsByFile.has(q.documentFileObjectId)) {
-						let signingProvider = q.signingProvider
-						// Incomplete draft (id, no provider, no DC uuid) blocks Initiate in the UI
-						// while leaving DocumentActions empty. Stamp qsign when that is the stack default.
-						if (
-							qsignDefault &&
-							!signingProvider &&
-							!q.doconchainProjectUuid?.trim()
-						) {
-							signingProvider = "qsign"
-							void db
-								.update(quicksignProjects)
-								.set({
-									signingProvider: "qsign",
-									status: "pending_signatures",
-									appointmentId: appointmentId,
-									updatedAt: new Date(),
-								})
-								.where(eq(quicksignProjects.id, q.id))
-								.catch(() => undefined)
-						}
+						// Keep provider-null drafts as-is. Bootstrap intentionally leaves them
+						// unstamped so the ENP's Initiate Signing / Create signing project step
+						// remains visible; stamping here would skip that step.
 						qsByFile.set(q.documentFileObjectId, {
 							id: q.id,
 							doconchainProjectUuid: q.doconchainProjectUuid,
 							signingMode: q.signingMode,
-							signingProvider,
+							signingProvider: q.signingProvider,
 							plotCompletedAt: q.plotCompletedAt,
 						})
 					}
@@ -3934,19 +3916,22 @@ export class AppointmentsService {
 				)
 		}
 
-		const resolvedFileId = isConsultation
-			? input.fileObjectId
-			: await this.ensureDoconchainProjectForMeetingDocument({
-					appointmentId,
-					enpUserId: ctx.userId,
-					ctx,
-					sessionMode: row.sessionMode,
-					fileObjectId: input.fileObjectId,
-					documentName: displayName,
-					documentType,
-					notarizationType,
-					feePhp,
-				})
+		// qsign: only link the file here. Creating/stamping the project is the ENP's
+		// explicit Initiate Signing Process step (createMeetingDocumentProject).
+		const resolvedFileId =
+			isConsultation || defaultSigningProviderForNewProjects() === "qsign"
+				? input.fileObjectId
+				: await this.ensureDoconchainProjectForMeetingDocument({
+						appointmentId,
+						enpUserId: ctx.userId,
+						ctx,
+						sessionMode: row.sessionMode,
+						fileObjectId: input.fileObjectId,
+						documentName: displayName,
+						documentType,
+						notarizationType,
+						feePhp,
+					})
 
 		const list = await this.listAttachments(ctx, appointmentId)
 		const linked = list.find(a => a.fileObjectId === resolvedFileId)

@@ -1,9 +1,9 @@
 /**
- * Whether an appointment attachment already has a usable signing project.
+ * Whether meeting Docs should treat this attachment as past "Initiate Signing".
  *
- * A QuickSign row with null signingProvider and no DocOnChain UUID is an incomplete
- * draft (often left over from DC bootstrap). Those must still show Initiate so
- * createMeetingDocumentProject can stamp signingProvider=qsign.
+ * Quote/bootstrap may attach a QuickSign draft with null signingProvider — that is
+ * NOT initiated. createMeetingDocumentProject stamps signingProvider=qsign (and
+ * usually pending_signatures). DocOnChain UUID means the legacy envelope exists.
  */
 export function isInitiatedQsignAttachment(att: {
 	quicksignProjectId?: string | null
