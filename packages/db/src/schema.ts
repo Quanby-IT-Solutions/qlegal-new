@@ -2002,6 +2002,13 @@ export const enpProfiles = createTable(
 		commissionCertificateRevocationNotifiedAt: t.timestamp(
 			"commission_certificate_revocation_notified_at"
 		),
+		/**
+		 * A superadmin who uploaded the current certificate file for this user (T-007 upload on
+		 * behalf), which approves it at once. Null when the user uploaded it themselves.
+		 */
+		commissionCertificateUploadedByUserId: t
+			.text("commission_certificate_uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		/** One-time advisory dismissal for course-complete Lawyer accounts. */
 		commissionCertificateNoticeDismissedAt: t.timestamp(
 			"commission_certificate_notice_dismissed_at"

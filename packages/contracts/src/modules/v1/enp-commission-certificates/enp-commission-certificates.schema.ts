@@ -36,6 +36,11 @@ export const EnpCommissionCertificateSchema = z.object({
 	noticeDismissedAt: z.string().nullable(),
 	/** Non-null while a revocation is active, through a pending or rejected replacement. */
 	revocation: EnpCommissionCertificateRevocationSchema.nullable().optional(),
+	/**
+	 * When a superadmin uploaded the current certificate for this user (and so approved it). Null
+	 * when the user uploaded it. Never says which admin.
+	 */
+	uploadedForYouAt: z.string().nullable().optional(),
 })
 
 export const AdminEnpCommissionCertificateSchema = z.object({
@@ -63,11 +68,13 @@ export const AdminEnpCommissionCertificateSchema = z.object({
 	revocationReason: z.string().nullable(),
 	/** True while a revocation is active, including a pending or rejected replacement. */
 	revokedLineage: z.boolean(),
+	/** The superadmin who uploaded the current file for this user; null when the user did. */
+	uploadedByEmail: z.string().nullable().optional(),
 })
 
 export const AdminListEnpCommissionCertificatesInputSchema = z.object({
 	status: z
-		.enum(["pending", "approved", "rejected", "revoked", "missing_credentials", "all"])
+		.enum(["pending", "approved", "rejected", "revoked", "none", "missing_credentials", "all"])
 		.default("pending"),
 	search: z.string().trim().min(2).max(120).optional(),
 	page: z.coerce.number().int().min(1).default(1),
@@ -107,6 +114,31 @@ export const AdminRevokeEnpCommissionCertificateSchema = z.object({
 export const AdminRevokeEnpCommissionCertificateConflictSchema = z.object({
 	currentStatus: EnpCommissionCertificateStatusEnum,
 	currentRevision: z.string(),
+})
+
+/**
+ * Superadmin upload on behalf (T-007 scope addition): `POST /v1/files/admin/enp-commission-certificate-upload`,
+ * multipart. Only the file is required; `replace` must be `true` when the user already has a
+ * pending or approved certificate, and `expectedRevision`, when sent, must still be current.
+ */
+export const AdminUploadEnpCommissionCertificateFieldsSchema = z.object({
+	userId: z.string().trim().min(1, "Choose the user to upload for."),
+	replace: z
+		.union([z.boolean(), z.enum(["true", "false"])])
+		.optional()
+		.transform(value => value === true || value === "true"),
+	expectedRevision: z.string().trim().min(1).max(32).optional(),
+})
+
+/** Error `code` (in `error.details.code`) when a pending or approved certificate needs `replace`. */
+export const ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED = "commission_certificate_replace_required"
+/** Error `code` when the certificate changed after the admin opened it. */
+export const ADMIN_CERTIFICATE_UPLOAD_CHANGED = "commission_certificate_changed"
+
+export const AdminUploadEnpCommissionCertificateResultSchema = z.object({
+	certificate: AdminEnpCommissionCertificateSchema,
+	/** True when a pending or approved certificate was replaced. */
+	replaced: z.boolean(),
 })
 
 /** Normalises an NPN the way the lookup does: trimmed, upper-cased. */
@@ -168,3 +200,9 @@ export type AdminRevokeEnpCommissionCertificateConflict = z.infer<
 >
 export type AdminVerifyNpnCommissionInput = z.infer<typeof AdminVerifyNpnCommissionSchema>
 export type AdminVerifyNpnCommissionResult = z.infer<typeof AdminVerifyNpnCommissionResultSchema>
+export type AdminUploadEnpCommissionCertificateFields = z.infer<
+	typeof AdminUploadEnpCommissionCertificateFieldsSchema
+>
+export type AdminUploadEnpCommissionCertificateResult = z.infer<
+	typeof AdminUploadEnpCommissionCertificateResultSchema
+>

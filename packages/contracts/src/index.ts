@@ -1338,7 +1338,11 @@ export {
 	AdminRejectEnpCommissionCertificateSchema,
 	AdminRevokeEnpCommissionCertificateConflictSchema,
 	AdminRevokeEnpCommissionCertificateSchema,
+	AdminUploadEnpCommissionCertificateFieldsSchema,
+	AdminUploadEnpCommissionCertificateResultSchema,
 	AdminVerifyNpnCommissionResultSchema,
+	ADMIN_CERTIFICATE_UPLOAD_CHANGED,
+	ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
 	AdminVerifyNpnCommissionSchema,
 	COMMISSION_CERTIFICATE_REASON_MAX,
 	EnpCommissionCertificateRevocationSchema,
@@ -1346,6 +1350,15 @@ export {
 	EnpCommissionCertificateStatusEnum,
 	normalizeNpnForLookup,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export {
+	commissionNotarizationGaps,
+	formatCannotNotarizeReason,
+	SC_BLOCKING_COMMISSION_STATUSES,
+} from "./modules/v1/enp-commission-certificates/commission-notarization-gaps.js"
+export type {
+	CommissionNotarizationGaps,
+	CommissionNotarizationGapsInput,
+} from "./modules/v1/enp-commission-certificates/commission-notarization-gaps.js"
 export type {
 	AdminApproveEnpCommissionCertificateInput,
 	AdminEnpCommissionCertificate,
@@ -1354,6 +1367,8 @@ export type {
 	AdminRejectEnpCommissionCertificateInput,
 	AdminRevokeEnpCommissionCertificateConflict,
 	AdminRevokeEnpCommissionCertificateInput,
+	AdminUploadEnpCommissionCertificateFields,
+	AdminUploadEnpCommissionCertificateResult,
 	AdminVerifyNpnCommissionInput,
 	AdminVerifyNpnCommissionResult,
 	EnpCommissionCertificate,
