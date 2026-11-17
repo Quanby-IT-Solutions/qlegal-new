@@ -44,7 +44,8 @@ export function shouldShowPlotSignatureFields(args: {
 	) {
 		return false
 	}
-	if (!(args.presignedEnpDoconchain || args.signerUserIdsLength > 0)) return false
+	// Always require a saved assignment roster before Plot (live and pre-signed).
+	if (args.signerUserIdsLength <= 0) return false
 	if (args.mixedNeedsLiveSigners && args.pendingLiveSignersLength === 0) return false
 	if (args.presignedEnpDoconchain && !args.signersConfirmed) return false
 	return true

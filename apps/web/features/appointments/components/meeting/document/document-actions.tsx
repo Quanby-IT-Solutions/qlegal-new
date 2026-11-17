@@ -112,6 +112,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isInPersonQuickSign = false,
 	isPreSigned = false,
 	presignedEnpDoconchain = false,
+	treatAsQsign = false,
 	sessionMode,
 	clientUserId,
 	clientAppearanceMode,
@@ -150,6 +151,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isPreSigned?: boolean
 	/** Pre-signed with qsign (or legacy DocOnChain) project: ENP plots and signs the notarial seal. */
 	presignedEnpDoconchain?: boolean
+	/**
+	 * Parent already knows this is an in-app qsign project (e.g. quicksignProjectId on the
+	 * attachment) even when listMeetingDocumentSigners has not stamped signingProvider yet.
+	 */
+	treatAsQsign?: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
 	clientAppearanceMode?: "in_person" | "remote" | null
@@ -261,7 +267,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
 	const signersStatusLoading = signersQ.isPending && signersResult === undefined
-	const isQsignPlacement = isQsignSigningProvider(signersResult?.signingProvider)
+	const isQsignPlacement =
+		isQsignSigningProvider(signersResult?.signingProvider) || treatAsQsign === true
 	const placementScope = React.useMemo(
 		() => ({
 			kind: "meeting" as const,
@@ -394,18 +401,15 @@ export const DocumentActions = React.memo(function DocumentActions({
 		canManageSigning,
 		hasDoconchainProject: hasDoconchainProject || isQsignPlacement,
 		presignedEnpDoconchain,
-		signerUserIdsLength: Math.max(
-			signerUserIds.length,
-			isQsignPlacement ? (signersResult?.signers.length ?? 0) : 0
-		),
+		// Assignments only — do not treat an empty Add Signers save as ready via roster rows.
+		signerUserIdsLength: signerUserIds.length,
 		plotCompleted,
 		allSignersDone,
 		hasPlotHandler: Boolean(onPlotClick) || isQsignPlacement,
 		mixedNeedsLiveSigners,
 		pendingLiveSignersLength: pendingLiveSigners.length,
-		// DocOnChain mixed files wait for an explicit signer save. QSign pre-signed
-		// plots the notary fields as soon as the project exists.
-		signersConfirmed: signersConfirmed || isQsignPlacement,
+		// Require an explicit Add Signers save for qsign and DocOnChain alike.
+		signersConfirmed,
 	})
 
 	// qsign: the ENP (or the assigned secretary) can still adjust fields after plotting,
@@ -416,7 +420,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 		canManageSigning &&
 		plotCompleted &&
 		!allSignersDone &&
-		!isPreSigned &&
 		canEditQsignFields(placementStatus)
 	const showConfirmFields =
 		!declined && isQsignPlacement && isEnp && fieldsConfirmationRequired && !allSignersDone
@@ -477,7 +480,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const showAddSigners = shouldShowAddSigners({
 		canManageSigning,
-		hasDoconchainProject,
+		hasDoconchainProject: hasDoconchainProject || isQsignPlacement,
 		plotCompleted,
 		presignedEnpDoconchain,
 		signerUserIdsLength: signerUserIds.length,
@@ -491,7 +494,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const statusMessage = React.useMemo(() => {
 		if (declined) {
-			return "A recipient declined this document in Blockchain. It is not signed. Restart signing to create a new project, then plot fields again — new signing links are sent after plotting."
+			return "A recipient declined this document. It is not signed. Restart signing to create a new project, then plot fields again — new signing links are sent after plotting."
 		}
 		if (allSignersDone || signersStatusLoading) return null
 		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
@@ -501,7 +504,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					: "Waiting for signature fields to be plotted."
 			}
 			if (currentUserSigned) {
-				return "You signed — waiting for the ENP to finish in Blockchain."
+				return "You signed — waiting for the ENP to finish signing."
 			}
 			// Live Unsigned party on a mixed file — do not bury their turn behind ENP-only copy.
 			if (isUsersTurnToSign) return "Your turn to sign."
@@ -509,11 +512,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 				return "Wait for earlier signers to finish."
 			}
 			return mixedNeedsLiveSigners
-				? "Waiting for live signers, then the ENP, to finish in Blockchain."
+				? "Waiting for live signers, then the ENP, to finish signing."
 				: "Waiting for the ENP to sign the notarial seal."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
-			if (!signersConfirmed && !isQsignPlacement) {
+			if (!signersConfirmed) {
 				return "Add or confirm signers first, then plot signature fields."
 			}
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
