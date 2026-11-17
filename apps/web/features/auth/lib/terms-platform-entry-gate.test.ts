@@ -4,6 +4,7 @@ import type { SessionBootstrap } from "@repo/contracts"
 
 import {
 	canCompletePlatformEntry,
+	isPlatformEntryKycExempt,
 	needsPlatformEntryModal,
 	resolveTermsModalIdentityStatus,
 } from "@/features/auth/lib/terms-platform-entry-gate"
@@ -75,6 +76,23 @@ describe("needsPlatformEntryModal", () => {
 				})
 			)
 		).toBe(false)
+	})
+
+	it("clears modal for the Operations Admin (maxwell) with accepted terms, even without KYC (T-008 D4)", () => {
+		expect(isPlatformEntryKycExempt("maxwell")).toBe(true)
+		expect(
+			needsPlatformEntryModal(
+				bootstrap({
+					role: "maxwell",
+					termsAcceptedAt: "2026-01-01T00:00:00.000Z",
+					identityStatus: "unverified",
+				})
+			)
+		).toBe(false)
+		// Terms are still required, like every other admin role.
+		expect(needsPlatformEntryModal(bootstrap({ role: "maxwell", termsAcceptedAt: null }))).toBe(
+			true
+		)
 	})
 
 	it("still requires modal for sub_org_admin when terms not accepted", () => {
