@@ -32,6 +32,7 @@ describe("AdminUserSchema", () => {
 			name: "ENP User",
 			phone: "+639171234567",
 			role: "enp",
+			roleLabel: "ENP",
 			accountTier: "normal",
 			complianceAuditAccess: false,
 			identityStatus: "verified",
@@ -55,6 +56,7 @@ describe("AdminUserSchema", () => {
 			name: "Client User",
 			phone: null,
 			role: "client",
+			roleLabel: "Client",
 			accountTier: "normal",
 			complianceAuditAccess: false,
 			identityStatus: "unverified",
@@ -64,6 +66,23 @@ describe("AdminUserSchema", () => {
 		})
 
 		expect(parsed.phone).toBeNull()
+	})
+
+	it("requires the display roleLabel next to the raw role (T-008 §3.4)", () => {
+		const { success } = AdminUserSchema.safeParse({
+			id: "user-3",
+			email: "client@example.com",
+			name: "Client User",
+			phone: null,
+			role: "client",
+			accountTier: "normal",
+			complianceAuditAccess: false,
+			identityStatus: "unverified",
+			certificateStatus: "none",
+			isActive: true,
+			createdAt: "2026-07-14T00:00:00.000Z",
+		})
+		expect(success).toBe(false)
 	})
 })
 
@@ -77,6 +96,7 @@ describe("AdminListUsersResultSchema", () => {
 					name: "ENP User",
 					phone: "+639171234567",
 					role: "enp",
+					roleLabel: "ENP",
 					accountTier: "normal",
 					complianceAuditAccess: false,
 					identityStatus: "verified",
