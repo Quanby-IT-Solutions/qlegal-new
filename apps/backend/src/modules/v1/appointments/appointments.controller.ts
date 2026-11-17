@@ -91,6 +91,14 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listEnpBusyHolds)
+	async listEnpBusyHolds(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.listEnpBusyHolds).handler(async ({ input, context }) => {
+			return this.service.listEnpBusyHolds(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
 	@Implement(v1.appointment.getMyEnpAvailability)
 	async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession) {
 		requireAuthSession(session)
