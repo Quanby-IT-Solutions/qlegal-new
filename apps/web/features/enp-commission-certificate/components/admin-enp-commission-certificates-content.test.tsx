@@ -1,0 +1,179 @@
+import { fireEvent, render, screen, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { AdminEnpCommissionCertificate } from "@repo/contracts"
+
+import { AdminEnpCommissionCertificatesContent } from "./admin-enp-commission-certificates-content"
+
+const state = vi.hoisted(() => ({
+	rows: [] as unknown[],
+	totals: {} as Record<string, number>,
+	listCalls: [] as { status?: string }[],
+	listError: null as Error | null,
+	approve: vi.fn(),
+}))
+
+vi.mock("@/features/enp-commission-certificate/api/enp-commission-certificate.hooks", () => ({
+	useAdminEnpCommissionCertificatesQuery: (input: { status?: string; pageSize: number }) => {
+		state.listCalls.push(input)
+		if (input.pageSize === 1) {
+			return { data: { items: [], total: state.totals[input.status ?? ""] ?? 0 } }
+		}
+		if (state.listError) {
+			return { isPending: false, isError: true, error: state.listError, data: undefined }
+		}
+		return {
+			isPending: false,
+			isError: false,
+			isFetched: true,
+			isFetching: false,
+			isPlaceholderData: false,
+			data: { items: state.rows, total: state.rows.length },
+		}
+	},
+	useApproveEnpCommissionCertificateMutation: () => ({ mutate: state.approve, isPending: false }),
+	useRejectEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useRevokeEnpCommissionCertificateMutation: () => ({ mutate: vi.fn(), isPending: false }),
+	useVerifyNpnCommissionMutation: () => ({ mutate: vi.fn() }),
+}))
+vi.mock("@/features/enp-commission-application/lib/commission-application-file-actions", () => ({
+	openCommissionApplicationFile: vi.fn(async () => undefined),
+}))
+
+const base = {
+	userId: "enp_1",
+	fullName: "Atty. Ana Cruz",
+	email: "ana@example.test",
+	phone: null,
+	status: "approved",
+	fileObjectId: "file_1",
+	submittedAt: "2026-11-10T16:30:00.000Z",
+	reviewedAt: "2026-11-12T02:30:00.000Z",
+	reviewedByEmail: "admin@example.test",
+	rejectionReason: null,
+	rollNo: "12345",
+	npnCommissionNo: "NPN-2025-012345",
+	commissionValidUntil: "2027-12-31",
+	servicesProvided: [],
+	revision: "3",
+	revokedAt: null,
+	revokedByEmail: null,
+	revocationReason: null,
+	revokedLineage: false,
+}
+
+function row(overrides: Partial<typeof base> & Record<string, unknown>) {
+	return { ...base, ...overrides } as unknown as AdminEnpCommissionCertificate
+}
+
+describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
+	beforeEach(() => {
+		state.rows = []
+		state.totals = { pending: 2, approved: 5, rejected: 1, revoked: 3 }
+		state.listCalls.length = 0
+		state.approve.mockReset()
+		state.listError = null
+	})
+
+	it("adds a Revoked metric fed by its own count query, and fixes the Active contrast (C-2)", () => {
+		render(<AdminEnpCommissionCertificatesContent />)
+		const revoked = screen.getByText("Approval removed by superadmin").closest("[data-slot=card]")!
+		expect(within(revoked as HTMLElement).getByText("3")).toBeInTheDocument()
+		expect(state.listCalls.some(c => c.status === "revoked")).toBe(true)
+		expect(screen.getByText("Active")).toHaveClass("text-emerald-700", "dark:text-emerald-300")
+	})
+
+	it("shows Revoke and the NPN tool to a superadmin only", () => {
+		state.rows = [row({})]
+		const { unmount } = render(
+			<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />
+		)
+		expect(
+			screen.getByRole("button", { name: "Revoke certificate for Atty. Ana Cruz" })
+		).toBeInTheDocument()
+		expect(
+			screen.getByRole("search", { name: "Verify NPN with Supreme Court" })
+		).toBeInTheDocument()
+		unmount()
+
+		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: false }} />)
+		expect(screen.queryByRole("button", { name: /Revoke certificate for/ })).toBeNull()
+		expect(screen.queryByRole("search", { name: "Verify NPN with Supreme Court" })).toBeNull()
+	})
+
+	it("opens the revoke dialog for the row", () => {
+		state.rows = [row({})]
+		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		fireEvent.click(screen.getByRole("button", { name: "Revoke certificate for Atty. Ana Cruz" }))
+		expect(screen.getByRole("alertdialog")).toHaveTextContent("Revoke commission certificate?")
+	})
+
+	it("shows a revoked row's time, reason, revoker and original approval, with View only", () => {
+		state.rows = [
+			row({
+				status: "revoked",
+				revokedAt: "2026-11-17T01:41:00.000Z",
+				revokedByEmail: "super@example.test",
+				revocationReason: "Mismatch with SC",
+				revokedLineage: true,
+			}),
+		]
+		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		expect(screen.getAllByText("Revoked").length).toBeGreaterThan(0)
+		expect(screen.getByText("Revoked 17/11/2026, 9:41 AM")).toBeInTheDocument()
+		expect(screen.getByText("Reason: Mismatch with SC")).toBeInTheDocument()
+		expect(screen.getByText("Revoked by super@example.test")).toBeInTheDocument()
+		expect(screen.getByText("Approved 12/11/2026 by admin@example.test")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "View" })).toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: /Approve|Revoke certificate for|Reject/ })
+		).toBeNull()
+	})
+
+	it("lets only a superadmin re-approve a revoked-lineage replacement", () => {
+		const pending = row({
+			status: "pending",
+			revokedAt: "2026-11-17T01:41:00.000Z",
+			revokedLineage: true,
+		})
+		state.rows = [pending]
+		const { unmount } = render(
+			<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: false }} />
+		)
+		expect(screen.getByText("Previously revoked")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /approve/i })).toBeNull()
+		expect(screen.getByText("Re-approval: superadmin only")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument()
+		unmount()
+
+		vi.spyOn(window, "confirm").mockReturnValue(true)
+		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		fireEvent.click(screen.getByRole("button", { name: "Re-approve" }))
+		expect(window.confirm).toHaveBeenCalledWith(
+			"Re-approve Atty. Ana Cruz? This restores notarization if their other credentials are valid. The revocation stays in history."
+		)
+		expect(state.approve.mock.calls[0]![0]).toEqual({ userId: "enp_1", expectedRevision: "3" })
+	})
+
+	it("shows Submitted and Reviewed in Philippine time (Ken answer 4)", () => {
+		state.rows = [row({ status: "pending", reviewedAt: null, reviewedByEmail: null })]
+		render(<AdminEnpCommissionCertificatesContent />)
+		expect(screen.getByRole("columnheader", { name: "Submitted at (PHT)" })).toBeInTheDocument()
+		// 16:30 UTC on 10 Nov is 12:30 AM on 11 Nov in Manila.
+		expect(screen.getByText("11/11/2026, 12:30 AM")).toBeInTheDocument()
+	})
+
+	it("has a Revoked choice in the status filter", () => {
+		render(<AdminEnpCommissionCertificatesContent />)
+		fireEvent.click(screen.getByRole("combobox"))
+		expect(screen.getByRole("option", { name: "Revoked" })).toBeInTheDocument()
+	})
+
+	it("uses the contrast-safe red for the list error (C-3)", () => {
+		state.listError = new Error("Could not load certificates")
+		render(<AdminEnpCommissionCertificatesContent />)
+		const line = screen.getByText("Could not load certificates")
+		expect(line).toHaveClass("text-red-700", "dark:text-red-300")
+		expect(line).not.toHaveClass("text-destructive")
+	})
+})

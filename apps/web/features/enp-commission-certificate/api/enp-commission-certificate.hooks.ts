@@ -5,9 +5,13 @@ import type {
 	AdminEnpCommissionCertificatesPage,
 	AdminListEnpCommissionCertificatesInput,
 	AdminRejectEnpCommissionCertificateInput,
+	AdminRevokeEnpCommissionCertificateInput,
+	AdminVerifyNpnCommissionInput,
+	AdminVerifyNpnCommissionResult,
 } from "@repo/contracts"
 
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { refreshPublicProfile } from "@/features/public-profile/server/refresh-public-profile"
 import { uploadEnpCommissionCertificate } from "@/features/enp-commission-certificate/lib/upload-enp-commission-certificate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches other feature hooks
@@ -51,9 +55,17 @@ function useInvalidateCertificates() {
 
 export function useApproveEnpCommissionCertificateMutation() {
 	const invalidate = useInvalidateCertificates()
-	return useMutation<AdminEnpCommissionCertificate, Error, { userId: string }>(
+	return useMutation<
+		AdminEnpCommissionCertificate,
+		Error,
+		{ userId: string; expectedRevision?: string }
+	>(
 		api.admin.approveEnpCommissionCertificate.mutationOptions({
-			onSuccess: () => invalidate(),
+			onSuccess: (row: AdminEnpCommissionCertificate) => {
+				// A re-approval can bring notarization back to the public page.
+				void refreshPublicProfile(row.userId).catch(() => undefined)
+			},
+			onSettled: () => invalidate(),
 		})
 	)
 }
@@ -69,4 +81,44 @@ export function useRejectEnpCommissionCertificateMutation() {
 			onSuccess: () => invalidate(),
 		})
 	)
+}
+
+/**
+ * Superadmin revoke. One request per click (`retry: false`); the server's compare-and-swap makes
+ * a duplicate harmless. The list (rows and every metric count) is refreshed on success and on
+ * error, so a conflict always shows the current state. On success the public profile's server
+ * cache is dropped too, so `/u` stops offering notarization right away.
+ */
+export function useRevokeEnpCommissionCertificateMutation() {
+	const invalidate = useInvalidateCertificates()
+	return useMutation<
+		AdminEnpCommissionCertificate,
+		Error,
+		AdminRevokeEnpCommissionCertificateInput
+	>(
+		api.admin.revokeEnpCommissionCertificate.mutationOptions({
+			retry: false,
+			onSuccess: (row: AdminEnpCommissionCertificate) => {
+				void refreshPublicProfile(row.userId).catch(() => undefined)
+			},
+			onSettled: () => invalidate(),
+		})
+	)
+}
+
+/**
+ * Read-only SC lookup. A mutation, so React Query never caches or refetches it. The caller passes
+ * an `AbortSignal`, so editing the NPN or Roll cancels the request in flight.
+ */
+export function useVerifyNpnCommissionMutation() {
+	return useMutation<
+		AdminVerifyNpnCommissionResult,
+		Error,
+		{ input: AdminVerifyNpnCommissionInput; signal?: AbortSignal }
+	>({
+		mutationFn: ({ input, signal }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- matches other feature hooks
+			(orpcClient as any).admin.verifyNpnCommission(input, { signal }),
+		retry: false,
+	})
 }

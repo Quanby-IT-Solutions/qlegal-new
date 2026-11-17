@@ -7,6 +7,7 @@ import {
 	Clock01Icon,
 	FileEditIcon,
 	Search01Icon,
+	UserBlock01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -53,6 +54,15 @@ import {
 	useApproveEnpCommissionCertificateMutation,
 	useRejectEnpCommissionCertificateMutation,
 } from "@/features/enp-commission-certificate/api/enp-commission-certificate.hooks"
+import { NpnVerifyTool } from "@/features/enp-commission-certificate/components/npn-verify-tool"
+import { RevokeCertificateDialog } from "@/features/enp-commission-certificate/components/revoke-certificate-dialog"
+import {
+	formatManilaAdminDate,
+	formatManilaAdminDateTime,
+} from "@/features/enp-commission-certificate/lib/format-manila"
+
+/** What the signed-in reviewer may do on this page; computed on the server from the session role. */
+export type CommissionCertificateCapabilities = { superAdmin: boolean }
 
 type StatusFilter = Exclude<NonNullable<AdminListEnpCommissionCertificatesInput["status"]>, "all">
 
@@ -60,6 +70,7 @@ const STATUS_FILTERS: readonly StatusFilter[] = [
 	"pending",
 	"approved",
 	"rejected",
+	"revoked",
 	"missing_credentials",
 ]
 
@@ -67,6 +78,7 @@ const STATUS_FILTER_LABELS: Record<StatusFilter, string> = {
 	pending: "Pending",
 	approved: "Approved",
 	rejected: "Rejected",
+	revoked: "Revoked",
 	missing_credentials: "Missing credentials",
 }
 
@@ -78,10 +90,12 @@ const STATUS_BADGE: Record<
 	pending: { label: "Pending", variant: "secondary" },
 	approved: { label: "Approved", variant: "default" },
 	rejected: { label: "Rejected", variant: "destructive" },
+	revoked: { label: "Revoked", variant: "destructive" },
 }
 
+/** Submitted and Reviewed times are Philippine time whatever the browser's zone (Ken answer 4). */
 function formatDate(value: string | null): string {
-	return value ? new Date(value).toLocaleString() : "—"
+	return formatManilaAdminDateTime(value)
 }
 
 function formatShortDate(value: string | null): string {
@@ -123,7 +137,11 @@ function MetricCard({ label, value, change, detail, icon, iconClassName }: Metri
 						<p className="text-foreground text-2xl font-semibold tracking-tight">
 							{value.toLocaleString("en-PH")}
 						</p>
-						{change ? <span className="text-sm font-medium text-emerald-600">{change}</span> : null}
+						{change ? (
+							<span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+								{change}
+							</span>
+						) : null}
 					</div>
 					<p className="text-muted-foreground mt-0.5 text-xs">{detail}</p>
 				</div>
@@ -147,13 +165,18 @@ function SectionTitle({
 	)
 }
 
-export function AdminEnpCommissionCertificatesContent() {
+export function AdminEnpCommissionCertificatesContent({
+	capabilities = { superAdmin: false },
+}: {
+	capabilities?: CommissionCertificateCapabilities
+}) {
 	const [filter, setFilter] = React.useState<StatusFilter>("pending")
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState<string | undefined>()
 	const [page, setPage] = React.useState(1)
 	const [rejecting, setRejecting] = React.useState<AdminEnpCommissionCertificate | null>(null)
 	const [reason, setReason] = React.useState("")
+	const [revoking, setRevoking] = React.useState<AdminEnpCommissionCertificate | null>(null)
 
 	React.useEffect(() => {
 		const timer = window.setTimeout(() => {
@@ -185,6 +208,11 @@ export function AdminEnpCommissionCertificatesContent() {
 		page: 1,
 		pageSize: 1,
 	})
+	const revokedQ = useAdminEnpCommissionCertificatesQuery({
+		status: "revoked",
+		page: 1,
+		pageSize: 1,
+	})
 	const approve = useApproveEnpCommissionCertificateMutation()
 	const reject = useRejectEnpCommissionCertificateMutation()
 
@@ -202,13 +230,15 @@ export function AdminEnpCommissionCertificatesContent() {
 	const onApprove = (row: AdminEnpCommissionCertificate) => {
 		if (
 			!window.confirm(
-				`Approve ${row.fullName}? They will skip the certification course and become an ENP immediately.`
+				row.revokedLineage
+					? `Re-approve ${row.fullName}? This restores notarization if their other credentials are valid. The revocation stays in history.`
+					: `Approve ${row.fullName}? They will skip the certification course and become an ENP immediately.`
 			)
 		) {
 			return
 		}
 		approve.mutate(
-			{ userId: row.userId },
+			{ userId: row.userId, expectedRevision: row.revision },
 			{
 				onSuccess: () => toast.success(`${row.fullName} is now an ENP`),
 				onError: e => toast.error(getOrpcMutationErrorMessage(e, "Could not approve certificate")),
@@ -239,11 +269,26 @@ export function AdminEnpCommissionCertificatesContent() {
 	const rows = listQ.data?.items ?? []
 	const total = listQ.data?.total ?? 0
 	const totalPages = Math.max(1, Math.ceil(total / 10))
-	const busy = approve.isPending || reject.isPending
+	const busy = approve.isPending || reject.isPending || revoking !== null
 	const summary = {
 		pending: pendingQ.data?.total ?? 0,
 		approved: approvedQ.data?.total ?? 0,
 		rejected: rejectedQ.data?.total ?? 0,
+		revoked: revokedQ.data?.total ?? 0,
+	}
+	// The dialog follows the refetched row, so a stale conflict shows the current approval.
+	const revokingRow = revoking ? (rows.find(r => r.userId === revoking.userId) ?? revoking) : null
+	const onRevoked = (row: AdminEnpCommissionCertificate) => {
+		toast.success("Certificate revoked", {
+			description: `${row.fullName} can no longer notarize. They'll get an email and a dashboard notice.`,
+			action: {
+				label: "Show revoked",
+				onClick: () => {
+					setFilter("revoked")
+					setPage(1)
+				},
+			},
+		})
 	}
 	React.useEffect(() => {
 		// Only clamp after we have a real total. While the next page is loading,
@@ -254,7 +299,7 @@ export function AdminEnpCommissionCertificatesContent() {
 
 	return (
 		<div className="space-y-6">
-			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
 				<MetricCard
 					label="Pending review"
 					value={summary.pending}
@@ -278,6 +323,13 @@ export function AdminEnpCommissionCertificatesContent() {
 					iconClassName="bg-rose-500/10 text-rose-600 dark:text-rose-400"
 				/>
 				<MetricCard
+					label="Revoked"
+					value={summary.revoked}
+					detail="Approval removed by superadmin"
+					icon={UserBlock01Icon}
+					iconClassName="bg-red-500/10 text-red-700 dark:text-red-300"
+				/>
+				<MetricCard
 					label="Missing notarial requirements"
 					value={approvedQ.data?.missingNotarialRequirements ?? 0}
 					detail="Approved ENPs needing credentials"
@@ -291,7 +343,7 @@ export function AdminEnpCommissionCertificatesContent() {
 					<div className="flex items-center justify-between gap-3">
 						<SectionTitle icon={FileEditIcon}>Recent certificates</SectionTitle>
 					</div>
-					<div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+					<div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end md:justify-between">
 						<div className="relative w-full md:max-w-md">
 							<HugeiconsIcon
 								icon={Search01Icon}
@@ -306,6 +358,7 @@ export function AdminEnpCommissionCertificatesContent() {
 								className="h-10 rounded-xl pl-9"
 							/>
 						</div>
+						{capabilities.superAdmin ? <NpnVerifyTool /> : null}
 						<div className="flex items-center gap-2">
 							<Label
 								htmlFor="certificate-status-filter"
@@ -331,6 +384,7 @@ export function AdminEnpCommissionCertificatesContent() {
 									<SelectItem value="pending">Pending</SelectItem>
 									<SelectItem value="approved">Approved</SelectItem>
 									<SelectItem value="rejected">Rejected</SelectItem>
+									<SelectItem value="revoked">Revoked</SelectItem>
 									<SelectItem value="missing_credentials">Missing credentials</SelectItem>
 								</SelectContent>
 							</Select>
@@ -341,22 +395,22 @@ export function AdminEnpCommissionCertificatesContent() {
 					{listQ.isPending ? (
 						<p className="text-muted-foreground px-5 py-8 text-sm">Loading certificates…</p>
 					) : listQ.isError ? (
-						<p className="text-destructive px-5 py-8 text-sm">
+						<p className="px-5 py-8 text-sm text-red-700 dark:text-red-300">
 							{listQ.error instanceof Error ? listQ.error.message : "Could not load certificates"}
 						</p>
 					) : rows.length === 0 ? (
 						<p className="text-muted-foreground px-5 py-8 text-sm">No certificates in this list.</p>
 					) : (
 						<div className="overflow-x-auto">
-							<Table>
+							<Table aria-busy={listQ.isFetching ? true : undefined}>
 								<TableHeader>
 									<TableRow className="bg-muted/50 hover:bg-muted/70">
 										<TableHead className="pl-5">ENP</TableHead>
 										<TableHead>Notarial requirements</TableHead>
 										<TableHead>Services provided</TableHead>
 										<TableHead>Status</TableHead>
-										<TableHead>Submitted at</TableHead>
-										<TableHead>Reviewed</TableHead>
+										<TableHead>Submitted at (PHT)</TableHead>
+										<TableHead>Reviewed (PHT)</TableHead>
 										<TableHead className="pr-5 text-right">Actions</TableHead>
 									</TableRow>
 								</TableHeader>
@@ -418,12 +472,48 @@ export function AdminEnpCommissionCertificatesContent() {
 												)}
 											</TableCell>
 											<TableCell>
-												<Badge variant={STATUS_BADGE[row.status].variant}>
-													{STATUS_BADGE[row.status].label}
-												</Badge>
+												<div className="flex flex-wrap gap-1">
+													<Badge variant={STATUS_BADGE[row.status].variant}>
+														{row.status === "revoked" ? (
+															<HugeiconsIcon
+																icon={UserBlock01Icon}
+																data-icon="inline-start"
+																strokeWidth={1.8}
+															/>
+														) : null}
+														{STATUS_BADGE[row.status].label}
+													</Badge>
+													{row.revokedLineage && row.status !== "revoked" ? (
+														<Badge variant="outline">
+															<HugeiconsIcon
+																icon={UserBlock01Icon}
+																data-icon="inline-start"
+																strokeWidth={1.8}
+															/>
+															Previously revoked
+														</Badge>
+													) : null}
+												</div>
 												{row.status === "rejected" && row.rejectionReason ? (
 													<div className="text-muted-foreground mt-1 max-w-56 text-xs">
 														{row.rejectionReason}
+													</div>
+												) : null}
+												{row.status === "revoked" ? (
+													<>
+														<div className="text-muted-foreground mt-1 text-xs">
+															Revoked {formatManilaAdminDateTime(row.revokedAt)}
+														</div>
+														{row.revocationReason ? (
+															<div className="mt-1 max-w-56 text-xs break-words whitespace-pre-wrap">
+																Reason: {row.revocationReason}
+															</div>
+														) : null}
+													</>
+												) : row.revokedLineage ? (
+													<div className="text-muted-foreground mt-1 max-w-56 text-xs">
+														Replacement for a certificate revoked{" "}
+														{formatManilaAdminDate(row.revokedAt)}. Re-approval needs a superadmin.
 													</div>
 												) : null}
 											</TableCell>
@@ -431,10 +521,27 @@ export function AdminEnpCommissionCertificatesContent() {
 												{formatDate(row.submittedAt)}
 											</TableCell>
 											<TableCell className="text-muted-foreground text-sm">
-												{formatDate(row.reviewedAt)}
-												{row.reviewedByEmail ? (
-													<div className="text-xs">by {row.reviewedByEmail}</div>
-												) : null}
+												{row.status === "revoked" ? (
+													<>
+														{formatDate(row.revokedAt)}
+														{row.revokedByEmail ? (
+															<div className="text-xs">Revoked by {row.revokedByEmail}</div>
+														) : null}
+														{row.reviewedAt ? (
+															<div className="text-xs">
+																Approved {formatManilaAdminDate(row.reviewedAt)}
+																{row.reviewedByEmail ? ` by ${row.reviewedByEmail}` : ""}
+															</div>
+														) : null}
+													</>
+												) : (
+													<>
+														{formatDate(row.reviewedAt)}
+														{row.reviewedByEmail ? (
+															<div className="text-xs">by {row.reviewedByEmail}</div>
+														) : null}
+													</>
+												)}
 											</TableCell>
 											<TableCell className="pr-5">
 												<div className="flex justify-end gap-2">
@@ -446,9 +553,21 @@ export function AdminEnpCommissionCertificatesContent() {
 													>
 														View
 													</Button>
-													{row.status === "pending" || row.status === "rejected" ? (
+													{row.status === "approved" && capabilities.superAdmin ? (
+														<Button
+															size="sm"
+															variant="destructive"
+															disabled={busy}
+															aria-label={`Revoke certificate for ${row.fullName}`}
+															onClick={() => setRevoking(row)}
+														>
+															Revoke
+														</Button>
+													) : null}
+													{(row.status === "pending" || row.status === "rejected") &&
+													(!row.revokedLineage || capabilities.superAdmin) ? (
 														<Button size="sm" disabled={busy} onClick={() => onApprove(row)}>
-															Approve
+															{row.revokedLineage ? "Re-approve" : "Approve"}
 														</Button>
 													) : null}
 													{row.status === "pending" ? (
@@ -465,6 +584,13 @@ export function AdminEnpCommissionCertificatesContent() {
 														</Button>
 													) : null}
 												</div>
+												{(row.status === "pending" || row.status === "rejected") &&
+												row.revokedLineage &&
+												!capabilities.superAdmin ? (
+													<p className="text-muted-foreground mt-1 text-right text-xs">
+														Re-approval: superadmin only
+													</p>
+												) : null}
 											</TableCell>
 										</TableRow>
 									))}
@@ -502,6 +628,16 @@ export function AdminEnpCommissionCertificatesContent() {
 					</div>
 				</CardContent>
 			</Card>
+
+			{revokingRow ? (
+				<RevokeCertificateDialog
+					key={revokingRow.userId}
+					row={revokingRow}
+					onClose={() => setRevoking(null)}
+					onView={view}
+					onRevoked={onRevoked}
+				/>
+			) : null}
 
 			<Dialog
 				open={rejecting !== null}
