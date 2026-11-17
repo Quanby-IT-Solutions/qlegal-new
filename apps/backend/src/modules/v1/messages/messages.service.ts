@@ -2065,8 +2065,9 @@ export class MessagesService {
 			const staffView = audience.projection.viewerIsStaff
 			const team = row ? projectTeamMessageFields(row, staffView) : {}
 			const replyTo = dto.replyTo ? projectReplyTo(dto.replyTo, staffView) : dto.replyTo
-			this.events.emitToDmExcept(
+			this.events.emitToDmAudience(
 				conv.id,
+				staffView,
 				audience.otherUserId,
 				"dm:message",
 				projectDmMessage({ ...dto, replyTo, ...team }, audience.projection)
@@ -2344,7 +2345,13 @@ export class MessagesService {
 				readerUserId: projectDmUserId(viewerUserId, audience.projection),
 				readAt: now.toISOString(),
 			}
-			this.events.emitToDmExcept(conversationId, audience.otherUserId, "dm:read", frame)
+			this.events.emitToDmAudience(
+				conversationId,
+				audience.projection.viewerIsStaff,
+				audience.otherUserId,
+				"dm:read",
+				frame
+			)
 			if (audience.viewerUserId === peerId) this.events.emitToUser(peerId, "dm:read", frame)
 		}
 

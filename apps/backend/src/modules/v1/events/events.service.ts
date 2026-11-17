@@ -8,7 +8,15 @@ import {
 } from "@/modules/v1/partner-webhooks/partner-webhook-sink"
 
 import { EventsWsMetricsService } from "./events-ws.metrics"
-import { dmRoom, isStaffDmRoom, sessionRoom, userRoom } from "./events-ws.rooms"
+import {
+	customerDmRoom,
+	dmAudienceRoom,
+	dmAudienceRoomConversationId,
+	sessionRoom,
+	staffDmRoom,
+	userRoom,
+} from "./events-ws.rooms"
+import { loadDmSocketAccess } from "./lib/dm-membership"
 
 /**
  * Server-side emit helpers for feature modules (sessions, DMs, notifications).
@@ -36,17 +44,28 @@ export class EventsService {
 		this.server?.to(sessionRoom(roomId)).emit(event, data)
 	}
 
+	/** A frame with nothing audience-specific in it (system messages): both audience rooms. */
 	emitToDm(conversationId: string, event: string, data: unknown): void {
-		this.server?.to(dmRoom(conversationId)).emit(event, data)
+		this.server?.to([staffDmRoom(conversationId), customerDmRoom(conversationId)]).emit(event, data)
 	}
 
 	/**
-	 * Emit to the sockets in a DM room except those of `exceptUserId`. A DM room only ever holds
-	 * its two participants, so this reaches exactly the other participant's open chats; used to
-	 * send each participant their own projection of a frame (T-009 Fix A).
+	 * One audience's copy of a DM frame (T-009 Fix A, T-008 review M2): only the sockets in that
+	 * audience's room, except those of `exceptUserId` (the other participant of the pair). Staff
+	 * copies never reach a customer-room socket, so a demoted staff member (moved by
+	 * {@link onUserRoleChanged}) stops receiving them at once.
 	 */
-	emitToDmExcept(conversationId: string, exceptUserId: string, event: string, data: unknown): void {
-		this.server?.to(dmRoom(conversationId)).except(userRoom(exceptUserId)).emit(event, data)
+	emitToDmAudience(
+		conversationId: string,
+		viewerIsStaff: boolean,
+		exceptUserId: string,
+		event: string,
+		data: unknown
+	): void {
+		this.server
+			?.to(dmAudienceRoom(conversationId, viewerIsStaff))
+			.except(userRoom(exceptUserId))
+			.emit(event, data)
 	}
 
 	/**
@@ -63,17 +82,35 @@ export class EventsService {
 	}
 
 	/**
-	 * T-008 §4: after a role change, tell the user's tabs to refetch bootstrap (`role:changed`
-	 * carries the display label only, never the raw role) and drop their sockets from every
-	 * staff-only DM room. Re-joining goes through the membership check again.
+	 * T-008 §4 / review M2: after a role change, tell the user's tabs to refetch bootstrap
+	 * (`role:changed` carries the display label only, never the raw role) and re-check every DM
+	 * room their sockets are in against the committed DB role: each socket leaves both audience
+	 * rooms and rejoins only the one for its new role, and only while it still has access (a
+	 * demoted staff member loses a team thread outright).
 	 */
 	async onUserRoleChanged(userId: string, data: { roleLabel: string }): Promise<void> {
 		this.emitToUser(userId, "role:changed", { roleLabel: data.roleLabel })
 		if (!this.server) return
 		const sockets = await this.server.in(userRoom(userId)).fetchSockets()
+		const conversationIds = new Set<string>()
 		for (const socket of sockets) {
 			for (const room of socket.rooms) {
-				if (isStaffDmRoom(room)) socket.leave(room)
+				const conversationId = dmAudienceRoomConversationId(room)
+				if (conversationId) conversationIds.add(conversationId)
+			}
+		}
+		for (const conversationId of conversationIds) {
+			const access = await loadDmSocketAccess(userId, conversationId)
+			for (const socket of sockets) {
+				if (
+					!socket.rooms.has(staffDmRoom(conversationId)) &&
+					!socket.rooms.has(customerDmRoom(conversationId))
+				) {
+					continue
+				}
+				socket.leave(staffDmRoom(conversationId))
+				socket.leave(customerDmRoom(conversationId))
+				if (access.allowed) socket.join(dmAudienceRoom(conversationId, access.viewerIsStaff))
 			}
 		}
 	}

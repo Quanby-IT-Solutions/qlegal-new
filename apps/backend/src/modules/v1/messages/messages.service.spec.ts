@@ -152,7 +152,7 @@ function mockUpdateOnce() {
 describe("MessagesService content filtering", () => {
 	const events = {
 		emitToDm: jest.fn(),
-		emitToDmExcept: jest.fn(),
+		emitToDmAudience: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -252,8 +252,9 @@ describe("MessagesService content filtering", () => {
 			expect.objectContaining({ lastMessagePreview: "hello *******" })
 		)
 		expect(result.content).toBe("hello *******")
-		expect(events.emitToDmExcept).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
 			expect.any(String),
 			"dm:message",
 			expect.objectContaining({ content: "hello *******" })
@@ -306,7 +307,7 @@ describe("MessagesService content filtering", () => {
 })
 
 describe("MessagesService welcome message", () => {
-	const events = { emitToDm: jest.fn(), emitToDmExcept: jest.fn(), emitToUser: jest.fn() }
+	const events = { emitToDm: jest.fn(), emitToDmAudience: jest.fn(), emitToUser: jest.fn() }
 	const contentFilter = {
 		scan: jest.fn(),
 		getActiveTerms: jest.fn(),
@@ -365,7 +366,7 @@ describe("MessagesService welcome message", () => {
 describe("MessagesService ticket-linked messages", () => {
 	const events = {
 		emitToDm: jest.fn(),
-		emitToDmExcept: jest.fn(),
+		emitToDmAudience: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -549,7 +550,7 @@ describe("MessagesService ticket-linked messages", () => {
 describe("MessagesService replies", () => {
 	const events = {
 		emitToDm: jest.fn(),
-		emitToDmExcept: jest.fn(),
+		emitToDmAudience: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -642,8 +643,9 @@ describe("MessagesService replies", () => {
 				unavailable: false,
 			})
 		)
-		expect(events.emitToDmExcept).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
 			expect.any(String),
 			"dm:message",
 			expect.objectContaining({
@@ -655,7 +657,7 @@ describe("MessagesService replies", () => {
 })
 
 describe("MessagesService guest invite QChat", () => {
-	const events = { emitToDm: jest.fn(), emitToDmExcept: jest.fn(), emitToUser: jest.fn() }
+	const events = { emitToDm: jest.fn(), emitToDmAudience: jest.fn(), emitToUser: jest.fn() }
 	const contentFilter = {
 		scan: jest.fn(),
 		getActiveTerms: jest.fn(),
@@ -711,8 +713,9 @@ describe("MessagesService guest invite QChat", () => {
 		expect(values.content).toContain('I invited you as a witness for "Deed of Sale"')
 		expect(values.content).toContain("https://app.test/appointments/apt-1/meeting?guest=tok")
 		expect(values.dedupeKey).toContain("guest-invite-qchat:apt-1:witness@example.com:meeting:")
-		expect(events.emitToDmExcept).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
 			expect.any(String),
 			"dm:message",
 			expect.objectContaining({
@@ -770,7 +773,7 @@ describe("MessagesService guest invite QChat", () => {
 		)
 		expect(onConflictDoNothing).toHaveBeenCalled()
 		expect(events.emitToDm).not.toHaveBeenCalled()
-		expect(events.emitToDmExcept).not.toHaveBeenCalled()
+		expect(events.emitToDmAudience).not.toHaveBeenCalled()
 	})
 
 	it("skips a DM to the inviter themselves", async () => {
@@ -820,8 +823,9 @@ describe("MessagesService guest invite QChat", () => {
 		)
 
 		expect(delivered).toBe(1)
-		expect(events.emitToDmExcept).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
 			expect.any(String),
 			"dm:message",
 			expect.objectContaining({ senderId: "client-1", senderName: "Ana Client" })

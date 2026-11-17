@@ -39,7 +39,14 @@ const CUS = { id: `${P}_cus`, name: `Customer ${P}`, email: `cus.${P}@example.in
 const USERS = [SA1.id, SA2.id, OPS.id, ADM.id, CUS.id]
 const CONV = `${P}_conv`
 
-type Emit = { kind: string; target: string; except?: string; event: string; data: unknown }
+type Emit = {
+	kind: string
+	target: string
+	staff?: boolean
+	except?: string
+	event: string
+	data: unknown
+}
 
 suite("T-008 shared QChat team thread (local test database)", () => {
 	let pg: Client
@@ -51,12 +58,16 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 		const json = JSON.stringify(value)
 		return [SA1, SA2, OPS].flatMap(u => [u.id, u.email, u.name]).filter(s => json.includes(s))
 	}
-	/** What the customer's sockets receive (dm-room copies not excepting them, their user room). */
+	/**
+	 * What the customer's sockets receive: customer-room copies not excepting them, every copy
+	 * broadcast to both rooms, and their user room (T-008 review M2).
+	 */
 	const customerFrames = () =>
 		emits
 			.filter(
 				e =>
-					(e.kind === "dm-except" && e.except !== CUS.id) ||
+					(e.kind === "dm-except" && e.staff === false && e.except !== CUS.id) ||
+					e.kind === "dm" ||
 					(e.kind === "user" && e.target === CUS.id)
 			)
 			.map(e => ({ event: e.event, data: e.data }))
@@ -89,8 +100,13 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 		const events = {
 			emitToDm: (target: string, event: string, data: unknown) =>
 				emits.push({ kind: "dm", target, event, data }),
-			emitToDmExcept: (target: string, except: string, event: string, data: unknown) =>
-				emits.push({ kind: "dm-except", target, except, event, data }),
+			emitToDmAudience: (
+				target: string,
+				staff: boolean,
+				except: string,
+				event: string,
+				data: unknown
+			) => emits.push({ kind: "dm-except", target, staff, except, event, data }),
 			emitToUser: (target: string, event: string, data: unknown) =>
 				emits.push({ kind: "user", target, event, data }),
 		}
@@ -309,6 +325,19 @@ suite("T-008 shared QChat team thread (local test database)", () => {
 		const staffQuoted = staffPage.items.find((m: { id: string }) => m.id === reply.id)
 		expect(staffQuoted.replyTo).toMatchObject({ content: RAW })
 		expect(staffQuoted.replyTo).not.toHaveProperty("customerFileName")
+	})
+
+	it("sends each audience room only its own copy: one staff copy, one customer copy (M2)", async () => {
+		emits = []
+		await service.sendMessage(OPS.id, { conversationId: CONV, content: "Room split" })
+		const frames = emits.filter(e => e.kind === "dm-except" && e.event === "dm:message")
+		expect(frames.filter(e => e.staff === true)).toHaveLength(1)
+		expect(frames.filter(e => e.staff === false)).toHaveLength(1)
+		const staffCopy = frames.find(e => e.staff === true)!
+		const customerCopy = frames.find(e => e.staff === false)!
+		expect(staffCopy.except).toBe(CUS.id)
+		expect(JSON.stringify(staffCopy.data)).toContain(OPS.name)
+		expect(staffLeaks(customerCopy.data)).toEqual([])
 	})
 
 	it("drops access the moment a staff member is demoted", async () => {
