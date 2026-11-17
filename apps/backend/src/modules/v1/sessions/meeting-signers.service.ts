@@ -1270,7 +1270,9 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		const notarizedPdfReady = notarizedStoredInDb || qs?.status === "completed"
+		// Ready only when sealed bytes are stored — project status "completed" can land
+		// before the notarized file object exists and must not unblock End Session / View.
+		const notarizedPdfReady = notarizedStoredInDb
 
 		// QuickSign seals keep the PDF password encrypted on the access row (not on the
 		// project). Reveal it to this meeting's parties and ENP (already authorized above)
@@ -1283,6 +1285,9 @@ export class MeetingSignersService {
 				: null
 		}
 
+		const rowProvider = sharedSigningProvider(rows.map(row => row.signingProvider))
+		const qsProvider = isSigningProviderName(qs?.signingProvider) ? qs.signingProvider : null
+
 		return {
 			signers,
 			persistedSignerCount: qsSignerCount,
@@ -1293,7 +1298,9 @@ export class MeetingSignersService {
 			signersConfirmedAt: qs?.signersConfirmedAt?.toISOString() ?? null,
 			doconchainProjectUuid: qs?.doconchainProjectUuid?.trim() ?? null,
 			signingMode: resolvedSigningMode,
-			signingProvider: sharedSigningProvider(rows.map(row => row.signingProvider)),
+			// Prefer MSR stamps; fall back to the linked quicksign project when rows are
+			// empty or still null (common right after initiate / before first assign).
+			signingProvider: rowProvider ?? qsProvider,
 			notaryPresent,
 			notarizedDocumentUrl,
 			notarizationStatus,
