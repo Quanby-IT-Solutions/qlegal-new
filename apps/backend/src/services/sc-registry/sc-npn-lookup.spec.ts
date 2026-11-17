@@ -12,7 +12,12 @@ const mockClient = {
 	clearCache: jest.fn(),
 }
 
-jest.mock("@/config/env.config", () => ({ env: mockEnv }))
+// A getter: the module is loaded (imports are hoisted) before `mockEnv` is initialised.
+jest.mock("@/config/env.config", () => ({
+	get env() {
+		return mockEnv
+	},
+}))
 jest.mock("./supreme-court-client", () => ({
 	supremeCourtIsConfigured: () => mockClient.configured,
 	getSupremeCourtAccessToken: (opts?: { signal?: AbortSignal }) => mockClient.getToken(opts),

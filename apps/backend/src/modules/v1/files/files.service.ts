@@ -47,11 +47,6 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { deliverEnpCommissionAdminUploadNotice } from "@/modules/v1/admin/lib/enp-commission-admin-upload-notice"
-import {
-	approveCommissionCertificateUploadedForUser,
-	loadAdminCertificateUploadTarget,
-} from "@/modules/v1/admin/lib/enp-commission-certificates"
 import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import {
 	appointmentAcceptsQuotePaymentProof,
@@ -629,6 +624,12 @@ export class FilesService {
 		fields: AdminUploadEnpCommissionCertificateFields
 	}): Promise<AdminUploadEnpCommissionCertificateResult> {
 		const { userId, replace, expectedRevision } = args.fields
+		// Loaded on use: the admin lib builds table aliases at import time, which specs that mock
+		// the schema for the rest of this service can not provide.
+		const { approveCommissionCertificateUploadedForUser, loadAdminCertificateUploadTarget } =
+			await import("@/modules/v1/admin/lib/enp-commission-certificates")
+		const { deliverEnpCommissionAdminUploadNotice } =
+			await import("@/modules/v1/admin/lib/enp-commission-admin-upload-notice")
 		const target = await loadAdminCertificateUploadTarget(userId, { replace, expectedRevision })
 
 		const { fileObjectId } = await this.uploadMultipart({
