@@ -589,12 +589,16 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											})()}
 											{isEnpParticipant ? (
 												<span className="text-muted-foreground text-xs">ENP · signs last</span>
-											) : pending ? (
+											) : pending || p.role === "guest_signer" ? (
 												<span className="flex shrink-0 flex-col items-end gap-1">
 													<span className="text-muted-foreground text-xs">
-														{inviteRole
-															? `${inviteRole === "principal" ? "Principal" : "Witness"} · waiting to join`
-															: "Invited · waiting to join"}
+														{pending
+															? inviteRole
+																? `${inviteRole === "principal" ? "Principal" : "Witness"} · waiting to join`
+																: "Invited · waiting to join"
+															: inviteRole
+																? `${inviteRole === "principal" ? "Principal" : "Witness"} · invited`
+																: "Invited"}
 													</span>
 													{appointmentId ? (
 														<span

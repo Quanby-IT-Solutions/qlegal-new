@@ -125,6 +125,7 @@ const mockDb = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
+	delete: jest.Mock
 }
 
 function mockSelectLimitOnce(rows: unknown[]) {
@@ -777,6 +778,65 @@ describe("SessionsService correctSessionGuestInviteEmail", () => {
 				sendEmail: true,
 			})
 		)
+	})
+
+	it("corrects an account-linked invite that never opened the link (guest seat from invite)", async () => {
+		mockSelectLimitOnce([
+			{
+				id: "apt-1",
+				enpUserId: "enp-1",
+				status: "in_session",
+				sessionMode: "remote",
+				appointmentPurpose: "notarization",
+				clientUserId: "client-1",
+				title: "Affidavit",
+			},
+		])
+		;(service as unknown as { prepareGuestInviteRoom: jest.Mock }).prepareGuestInviteRoom = jest
+			.fn()
+			.mockResolvedValue({ id: "room-1" })
+		;(service as unknown as { findGuestInviteForEmail: jest.Mock }).findGuestInviteForEmail = jest
+			.fn()
+			.mockResolvedValueOnce({
+				id: "invite-1",
+				inviteeUserId: "guest-user-1",
+				intendedRole: "principal",
+				appearanceMode: "remote",
+			})
+			.mockResolvedValueOnce(null)
+		mockSelectLimitOnce([]) // new email has no account yet
+		mockDb.delete = jest.fn().mockReturnValue({
+			where: () => Promise.resolve([]),
+		})
+		mockDb.update.mockReturnValue({
+			set: () => ({
+				where: () => Promise.resolve([]),
+			}),
+		})
+		;(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite = jest
+			.fn()
+			.mockResolvedValue({
+				guestInviteToken: "tok-2",
+				expiresAt: "2030-01-01T00:00:00.000Z",
+				joinMeetingUrl: "http://localhost/join",
+				inviteKind: "meeting",
+			})
+
+		const result = await service.correctSessionGuestInviteEmail(ctx, {
+			appointmentId: "apt-1",
+			currentEmail: "ricardo@example.com",
+			newEmail: "ricardo.correct@example.com",
+			sendEmail: true,
+		})
+
+		expect(result).toMatchObject({
+			previousEmail: "ricardo@example.com",
+			newEmail: "ricardo.correct@example.com",
+		})
+		expect(mockDb.delete).toHaveBeenCalled()
+		expect(
+			(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite
+		).toHaveBeenCalled()
 	})
 })
 
