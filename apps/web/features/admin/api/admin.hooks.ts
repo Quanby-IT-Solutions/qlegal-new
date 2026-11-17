@@ -1,3 +1,4 @@
+import { useCallback } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
@@ -349,6 +350,15 @@ type UpdateUserRoleInput = {
 	role: UserRole
 	/** The target's `AdminUser.role` as shown; a stale value is a 409 CONFLICT (T-009). */
 	expectedCurrentRole: AdminUser["role"]
+}
+
+/** Refetch the Users & Roles list (role-change dialog "Refresh"). */
+export function useRefreshAdminUsers() {
+	const queryClient = useQueryClient()
+	return useCallback(
+		() => queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+		[queryClient]
+	)
 }
 
 export function useUpdateUserRoleMutation() {
