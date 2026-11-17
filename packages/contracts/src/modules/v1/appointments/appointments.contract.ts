@@ -49,6 +49,8 @@ import {
 	ListAppointmentsInputSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	ListMyEnpBusyHoldsInputSchema,
+	ListMyEnpBusyHoldsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
@@ -124,6 +126,16 @@ export const appointmentsContract = {
 		})
 		.input(ListEnpOpenSlotsInputSchema)
 		.output(ListEnpOpenSlotsResultSchema),
+
+	listMyEnpBusyHolds: oc
+		.route({
+			method: "GET",
+			path: "/appointments/my-enp-busy-holds",
+			summary: "List the signed-in ENP busy/hold windows for one calendar day",
+			tags: ["Appointments"],
+		})
+		.input(ListMyEnpBusyHoldsInputSchema)
+		.output(ListMyEnpBusyHoldsResultSchema),
 
 	getMyEnpAvailability: oc
 		.route({
@@ -886,5 +898,15 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(RejectRecordingAccessExtensionInputSchema)
+		.output(AdminRecordingAccessExtensionSchema),
+
+	adminMarkRecordingAccessExtensionRefunded: oc
+		.route({
+			method: "POST",
+			path: "/appointments/admin/recording-access-extensions/{paymentIntentId}/mark-refunded",
+			summary: "Admin: mark a recording access extension flagged for a manual refund as refunded",
+			tags: ["Appointments"],
+		})
+		.input(RecordingAccessExtensionIntentIdSchema)
 		.output(AdminRecordingAccessExtensionSchema),
 }

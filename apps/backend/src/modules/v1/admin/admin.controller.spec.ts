@@ -75,4 +75,10 @@ describe("AdminController tenant role contract", () => {
 		expect(block).not.toContain("sub_org_admin")
 		expect(block).not.toContain("TENANT_ADMIN_ROLES")
 	})
+
+	it("keeps promoteUserToEnp super_admin-only, directly on the method", () => {
+		expect(source).toMatch(
+			/@Roles\("super_admin"\)\s*@Implement\(v1\.admin\.promoteUserToEnp\)\s*async promoteUserToEnp\(/
+		)
+	})
 })

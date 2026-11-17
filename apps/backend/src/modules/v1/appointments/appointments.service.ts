@@ -77,6 +77,8 @@ import {
 	type ListAppointmentsInput,
 	type ListEnpOpenSlotsInput,
 	type ListEnpOpenSlotsResult,
+	type ListMyEnpBusyHoldsInput,
+	type ListMyEnpBusyHoldsResult,
 	type ListPendingPrincipalIenQuicksignResponse,
 	type MeetingFeeBreakdown,
 	type MeetingPaymentBrands,
@@ -244,6 +246,7 @@ import {
 	updateAppointmentDocumentEdst,
 } from "./lib/appointment-edst-documents"
 import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"
+import { assertEnpCanNotarize } from "./lib/assert-enp-can-notarize"
 import { bookingClientBelongsToMeeting } from "./lib/booking-client-in-split-child"
 import {
 	bookingQuoteCashAllowed,
@@ -263,7 +266,11 @@ import {
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { computeCanStart, formatRenMeetingStartBlockedMessage } from "./lib/compute-can-start"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { loadBookedHoldsForOpenSlots } from "./lib/consultation-slot-holds"
+import {
+	assertNotarizationSlotsOpen,
+	filterBookedForNotarizationLane,
+	loadBookedHoldsForOpenSlots,
+} from "./lib/consultation-slot-holds"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
@@ -281,6 +288,11 @@ import {
 	readEnpAvailabilityRecord,
 	writeEnpAvailabilityRecord,
 } from "./lib/enp-availability-record"
+import {
+	buildEnpBusyHoldIntervals,
+	defaultBusyHoldsTimeZone,
+	manilaDateKeyWindowMs,
+} from "./lib/enp-busy-holds"
 import {
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	generateEnpOpenSlots,
@@ -895,7 +907,7 @@ export class AppointmentsService {
 				userId: enpProfiles.userId,
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
-				email: users.email,
+				// No email here on purpose: the directory is public (see NotaryDirectoryEntrySchema).
 				image: users.image,
 				cityProvince: enpProfiles.cityProvince,
 				specializations: enpProfiles.directorySpecializations,
@@ -930,7 +942,6 @@ export class AppointmentsService {
 				id: r.userId,
 				firstName: r.firstName,
 				lastName: r.lastName,
-				email: r.email,
 				city,
 				province,
 				specializations: (r.specializations ?? []) as NotaryDirectoryEntry["specializations"],
@@ -1002,6 +1013,7 @@ export class AppointmentsService {
 				bookedStarts: booked.starts,
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
+				sessionMode: input.sessionMode,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
@@ -1036,11 +1048,68 @@ export class AppointmentsService {
 				bookedStarts: booked.starts,
 				bookedHolds: booked.holds,
 				purpose: input.purpose,
+				sessionMode: input.sessionMode,
 				openAvailabilityJson: enpRow?.openAvailabilityJson,
 				consultationOpenAvailabilityJson: enpRow?.consultationOpenAvailabilityJson,
 				weeklyAvailabilityJson: enpRow?.weeklyAvailabilityJson,
 				consultationWeeklyAvailabilityJson: enpRow?.consultationWeeklyAvailabilityJson,
 			})
+		}
+	}
+
+	/**
+	 * Signed-in ENP only: opaque busy/hold windows for one Manila day (times only).
+	 * Used by Send Quote so the ENP can avoid already-taken schedules.
+	 */
+	async listMyEnpBusyHolds(
+		ctx: QlegalSessionContext | null,
+		input: ListMyEnpBusyHoldsInput
+	): Promise<ListMyEnpBusyHoldsResult> {
+		if (!ctx?.userId) {
+			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		}
+		if (ctx.role !== "enp") {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can view their busy holds" })
+		}
+
+		const window = manilaDateKeyWindowMs(input.date)
+		if (!window) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid date" })
+		}
+
+		const enpId = ctx.userId
+		const fromIso = new Date(window.fromMs).toISOString()
+		const toIso = new Date(window.toMs).toISOString()
+
+		const [[enpRow], calendarBusy, booked] = await Promise.all([
+			db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, enpId))
+				.limit(1),
+			this.googleCalendar
+				.getBusyPeriodsForUser(enpId, fromIso, toIso)
+				.catch(() => ({ timeZone: null as string | null, busy: [] as BusyPeriod[] })),
+			loadBookedHoldsForOpenSlots(enpId, window.fromMs, window.toMs, input.excludeReviewId),
+		])
+
+		if (!enpRow) {
+			throw new ORPCError("FORBIDDEN", { message: "Only ENPs can view their busy holds" })
+		}
+
+		const timeZone = defaultBusyHoldsTimeZone(calendarBusy.timeZone)
+		const holds = buildEnpBusyHoldIntervals({
+			fromMs: window.fromMs,
+			toMs: window.toMs,
+			bookedHolds: booked.holds,
+			googleBusy: calendarBusy.busy,
+			sessionMode: input.sessionMode,
+		})
+
+		return {
+			date: input.date,
+			timeZone,
+			holds,
 		}
 	}
 
@@ -1071,6 +1140,7 @@ export class AppointmentsService {
 		bookedStarts: string[]
 		bookedHolds: BookedHold[]
 		purpose?: "notarization" | "consultation"
+		sessionMode?: "remote" | "in_person" | "hybrid"
 		openAvailabilityJson: unknown
 		consultationOpenAvailabilityJson?: unknown
 		weeklyAvailabilityJson: unknown
@@ -1089,16 +1159,26 @@ export class AppointmentsService {
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const isConsultation = (input.purpose ?? "notarization") === "consultation"
+		const notarizationLane = isConsultation
+			? null
+			: (input.sessionMode ?? "remote")
+		const booked = notarizationLane
+			? filterBookedForNotarizationLane({
+					starts: input.bookedStarts,
+					holds: input.bookedHolds,
+					sessionMode: notarizationLane,
+					fromMs: input.fromMs,
+					toMs: input.toMs,
+				})
+			: { starts: input.bookedStarts, holds: input.bookedHolds }
 		/** Always pass a map so unset days stay closed (never generator Mon–Fri defaults). */
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
 			timeZone: resolvedTimeZone,
 			busy: input.busy,
-			bookedStarts: input.bookedStarts,
-			bookedHolds: isConsultation
-				? input.bookedHolds
-				: input.bookedHolds.filter(hold => hold.inclusiveEnd),
+			bookedStarts: booked.starts,
+			bookedHolds: booked.holds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
 			availableByDate: effectiveAvailabilityForOpenSlots(
@@ -1190,7 +1270,6 @@ export class AppointmentsService {
 				userId: enpProfiles.userId,
 				firstName: enpProfiles.firstName,
 				lastName: enpProfiles.lastName,
-				email: users.email,
 				cityProvince: enpProfiles.cityProvince,
 				expiresAt: enpProfiles.bookingInviteExpiresAt,
 			})
@@ -1224,7 +1303,6 @@ export class AppointmentsService {
 			enpId: row.userId,
 			firstName: row.firstName,
 			lastName: row.lastName,
-			email: row.email,
 			city,
 			province,
 		}
@@ -3410,6 +3488,7 @@ export class AppointmentsService {
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
+				recordingSessionSeq: appointmentDocuments.recordingSessionSeq,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -3457,6 +3536,7 @@ export class AppointmentsService {
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
 				extensionProofStatus: extensionStatuses.get(`${appointmentId}:${r.fileObjectId}`) ?? null,
+				sessionRun: r.recordingSessionSeq ?? 1,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -3641,6 +3721,7 @@ export class AppointmentsService {
 				sizeBytes: fileObjects.sizeBytes,
 				s3Key: fileObjects.s3Key,
 				displayName: appointmentDocuments.displayName,
+				recordingSessionSeq: appointmentDocuments.recordingSessionSeq,
 			})
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -3689,6 +3770,7 @@ export class AppointmentsService {
 				fileName,
 				accessUntil: dateToIsoOrEpoch(accessUntil),
 				extensionProofStatus: extensionStatuses.get(`${r.appointmentId}:${r.fileObjectId}`) ?? null,
+				sessionRun: r.recordingSessionSeq ?? 1,
 			}
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
@@ -4627,6 +4709,18 @@ export class AppointmentsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+
+		// A lawyer (or any non-ENP) can take a consultation, never a notarization.
+		if (!isConsultation) await assertEnpCanNotarize(input.enpId)
+
+		if (!isConsultation) {
+			await assertNotarizationSlotsOpen({
+				enpId: input.enpId,
+				starts: [input.scheduledAt],
+				holdMinutes: input.durationMinutes,
+				sessionMode: input.sessionMode,
+			})
+		}
 
 		const now = new Date()
 		const [inserted] = await db

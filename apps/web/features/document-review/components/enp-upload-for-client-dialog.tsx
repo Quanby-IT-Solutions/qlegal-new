@@ -9,6 +9,7 @@ import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	quotedSessionSignerCountForDocumentSigning,
 	quotedSessionSignerRolesFromDocumentSigning,
+	sessionUsesVideoMeeting,
 	type DocumentReviewRequest,
 	type DocumentSigningDetails,
 	type EnpClient,
@@ -44,7 +45,12 @@ import {
 	useCreateEnpDocumentReviewWithQuoteMutation,
 	useEnpClientsQuery,
 } from "../api/document-review.hooks"
-import { SESSION_MODE_OPTIONS, type WizardSessionMode } from "../lib/constants"
+import {
+	HYBRID_CLIENT_APPEARANCE_OPTIONS,
+	SESSION_MODE_OPTIONS,
+	type WizardClientAppearanceMode,
+	type WizardSessionMode,
+} from "../lib/constants"
 import { deriveGuidedSteps } from "../lib/guided-upload-steps"
 import {
 	splitUploaderDisplayName,
@@ -58,6 +64,7 @@ import {
 	type OnBehalfUploadDocumentPayload,
 } from "./on-behalf-upload-document-details-step"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
+import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 import { UploadGuideBar, UploadGuideOverlay } from "./upload-guide-ui"
 
 const DEFAULT_SESSION_SIGNER_ROLES: SessionSignerRole[] = ["enp", "principal"]
@@ -87,6 +94,7 @@ export function buildDraftRequest(args: {
 	title: string
 	note: string
 	sessionMode: WizardSessionMode
+	clientAppearanceMode?: WizardClientAppearanceMode | null
 	documents: UploadedDocument[]
 	documentPayloads: OnBehalfUploadDocumentPayload[]
 }): DocumentReviewRequest {
@@ -152,7 +160,8 @@ export function buildDraftRequest(args: {
 		legalSpecializations: [],
 		clientDisclaimerAcceptedAt: null,
 		lawyerAcknowledgmentAcceptedAt: null,
-		clientAppearanceMode: null,
+		clientAppearanceMode:
+			args.sessionMode === "hybrid" ? (args.clientAppearanceMode ?? "in_person") : null,
 		hybridParticipants: [],
 		hybridSetupConfirmedAt: null,
 		hybridSetupLockedAt: null,
@@ -216,6 +225,8 @@ export function EnpUploadForClientDialog() {
 	const [title, setTitle] = React.useState("")
 	const [note, setNote] = React.useState("")
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>("remote")
+	const [clientAppearanceMode, setClientAppearanceMode] =
+		React.useState<WizardClientAppearanceMode>("in_person")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
 	const [documentPayloads, setDocumentPayloads] = React.useState<OnBehalfUploadDocumentPayload[]>(
@@ -272,6 +283,7 @@ export function EnpUploadForClientDialog() {
 				scheduledAt: "",
 				includeLimit: false,
 				includeAppointment: false,
+				includeSessionMode: true,
 			})
 		: []
 	const requestGuide = useUploadGuide({
@@ -300,6 +312,8 @@ export function EnpUploadForClientDialog() {
 						title: resolvedTitle,
 						note: note.trim(),
 						sessionMode,
+						clientAppearanceMode:
+							sessionMode === "hybrid" ? clientAppearanceMode : null,
 						documents: uploadedDocs,
 						documentPayloads,
 					})
@@ -317,10 +331,16 @@ export function EnpUploadForClientDialog() {
 		setTitle("")
 		setNote("")
 		setSessionMode("remote")
+		setClientAppearanceMode("in_person")
 		setUploadedDocs([])
 		setDocsUploading(false)
 		setDocumentPayloads([])
 		createMutation.reset()
+	}
+
+	function changeSessionMode(next: WizardSessionMode) {
+		setSessionMode(next)
+		if (next !== "hybrid") setClientAppearanceMode("in_person")
 	}
 
 	function close() {
@@ -362,6 +382,7 @@ export function EnpUploadForClientDialog() {
 				title: resolvedTitle,
 				...(note.trim() ? { note: note.trim() } : {}),
 				sessionMode,
+				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
 				documents,
 			})
 		} catch (error) {
@@ -390,7 +411,7 @@ export function EnpUploadForClientDialog() {
 				}}
 				disablePointerDismissal
 			>
-				<DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden sm:max-w-lg">
+				<DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden sm:max-w-xl">
 					<div
 						ref={requestRootRef}
 						className="flex min-h-0 flex-1 flex-col"
@@ -409,7 +430,8 @@ export function EnpUploadForClientDialog() {
 							ref={requestScrollRef}
 							className={cn(
 								"min-h-0 flex-1 space-y-4 overflow-y-auto py-1",
-								requestGuide.enabled && "relative"
+								// Room for the current-field glow (top + left/right) inside overflow-hidden.
+								requestGuide.enabled && "relative px-3 pt-9"
 							)}
 						>
 							<UploadGuideOverlay guide={requestGuide} />
@@ -491,11 +513,13 @@ export function EnpUploadForClientDialog() {
 								)}
 							</div>
 
-							<div className="space-y-2">
+							<div className="space-y-2" data-guide-field="session-mode">
 								<Label htmlFor="enp-upload-session-mode">Session mode</Label>
 								<Select
 									value={sessionMode}
-									onValueChange={value => setSessionMode((value ?? "remote") as WizardSessionMode)}
+									onValueChange={value =>
+										changeSessionMode((value ?? "remote") as WizardSessionMode)
+									}
 								>
 									<SelectTrigger id="enp-upload-session-mode" className="w-full">
 										<SelectValue />
@@ -508,6 +532,40 @@ export function EnpUploadForClientDialog() {
 										))}
 									</SelectContent>
 								</Select>
+								{sessionMode === "hybrid" ? (
+									<div className="space-y-1.5 pt-1">
+										<Label htmlFor="enp-upload-client-appearance">Client appearance</Label>
+										<Select
+											value={clientAppearanceMode}
+											onValueChange={value =>
+												setClientAppearanceMode(
+													(value ?? "in_person") as WizardClientAppearanceMode
+												)
+											}
+										>
+											<SelectTrigger id="enp-upload-client-appearance" className="w-full">
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												{HYBRID_CLIENT_APPEARANCE_OPTIONS.map(option => (
+													<SelectItem key={option.value} value={option.value}>
+														{option.label}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											{
+												HYBRID_CLIENT_APPEARANCE_OPTIONS.find(
+													option => option.value === clientAppearanceMode
+												)?.description
+											}
+										</p>
+									</div>
+								) : null}
+								{sessionUsesVideoMeeting(sessionMode) ? (
+									<SharedSessionAdmissionNotice />
+								) : null}
 							</div>
 
 							<div className="space-y-2">

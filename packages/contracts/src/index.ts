@@ -177,6 +177,7 @@ export type {
 	RecordingAccessExtension,
 	RecordingAccessExtensionSummary,
 	RecordingAccessExtensionProofStatus,
+	AdminRecordingAccessExtensionProofStatus,
 	RecordingAccessExtensionProofUrl,
 	CreateRecordingAccessExtensionInput,
 	SubmitRecordingAccessExtensionProofInput,
@@ -204,6 +205,9 @@ export type {
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
+	ListMyEnpBusyHoldsInput,
+	ListMyEnpBusyHoldsResult,
+	EnpBusyHoldInterval,
 	GetMyEnpAvailabilityInput,
 	GetMyEnpAvailabilityResult,
 	EnpWeeklyAvailability,
@@ -230,6 +234,9 @@ export {
 	DirectorySearchSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	ListMyEnpBusyHoldsInputSchema,
+	ListMyEnpBusyHoldsResultSchema,
+	EnpBusyHoldIntervalSchema,
 	GetMyEnpAvailabilityInputSchema,
 	GetMyEnpAvailabilityResultSchema,
 	UpdateMyEnpAvailabilitySchema,
@@ -240,6 +247,7 @@ export {
 	RECORDING_EXTENSION_PRICE_PHP,
 	RECORDING_EXPIRING_WITHIN_DAYS,
 	RecordingAccessExtensionProofStatusEnum,
+	AdminRecordingAccessExtensionProofStatusEnum,
 	AdminRecordingAccessExtensionFilterEnum,
 	AppointmentPurposeEnum,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
@@ -467,6 +475,18 @@ export type {
 	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
+export {
+	GetPublicProfileInputSchema,
+	PUBLIC_PROFILE_ID_PATTERN,
+	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+	PublicProfileOnlineSchema,
+	PublicProfileSchema,
+} from "./modules/v1/public-profile/public-profile.schema.js"
+export type {
+	GetPublicProfileInput,
+	PublicProfile,
+	PublicProfileOnline,
+} from "./modules/v1/public-profile/public-profile.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export {

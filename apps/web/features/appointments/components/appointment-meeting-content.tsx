@@ -142,6 +142,7 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
 
+import { useRecordingStart } from "../hooks/use-recording-start"
 import {
 	isConsultationEndSessionBlocked,
 	sessionEndedPanelContent,
@@ -341,6 +342,8 @@ export function AppointmentMeetingContent({
 	const pauseMeeting = usePauseMeetingMutation()
 	const resumeMeeting = useResumeMeetingMutation()
 	const [serverRecordingActive, setServerRecordingActive] = React.useState(false)
+	/** The room's current meeting run, from the start-recording result (null until known). */
+	const [liveSessionRun, setLiveSessionRun] = React.useState<number | null>(null)
 	const [recordingStartedAt, setRecordingStartedAt] = React.useState<string | null>(null)
 	const [recordingStartFailed, setRecordingStartFailed] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -370,7 +373,9 @@ export function AppointmentMeetingContent({
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
 	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
 	const extensionPaymentTabPromptedRef = React.useRef(false)
-	const recordingStartRequestedRef = React.useRef(false)
+	const recordingStart = useRecordingStart(appointmentId, roomId =>
+		startSessionRecording.mutateAsync(roomId)
+	)
 	const noShowPromptShownRef = React.useRef(false)
 	const noShowCancelStartedRef = React.useRef(false)
 	const enpNoShowPromptShownRef = React.useRef(false)
@@ -1370,7 +1375,6 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		preparedRef.current = false
 		guestPreparedRef.current = false
-		recordingStartRequestedRef.current = false
 		setMeetingSidebarTab("docs")
 	}, [appointmentId])
 
@@ -1629,9 +1633,9 @@ export function AppointmentMeetingContent({
 	}
 
 	function startRecordingAfterConnect() {
-		if (!payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		if (!payload?.sessionRoomId || recordingStart.requestedRef.current) return
 		if (!apt) return
-		recordingStartRequestedRef.current = true
+		if (!recordingStart.claim()) return
 		const roomId = payload.sessionRoomId
 		if (isQueuedAdmission && !isEnp) {
 			void confirmSignerConnected.mutateAsync({ appointmentId }).catch(() => undefined)
@@ -1651,7 +1655,12 @@ export function AppointmentMeetingContent({
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
 				} else {
-					const result = await startSessionRecording.mutateAsync(roomId)
+					// "finalizing" = the previous recording part is still wrapping up: not a failure.
+					// start() waits and asks again (about every 3s, up to 5 tries) before failing, and
+					// gives the start slot back on any non-active end so a reconnect can try again.
+					const result = await recordingStart.start(roomId)
+					if (result === null) return
+					setLiveSessionRun(result.sessionRun ?? null)
 					if (result.recordingActive) {
 						setServerRecordingActive(true)
 						setRecordingStartFailed(false)
@@ -1672,14 +1681,14 @@ export function AppointmentMeetingContent({
 				}
 			})
 			.catch(e => {
-				recordingStartRequestedRef.current = false
+				recordingStart.release()
 				setRecordingStartFailed(true)
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
 			})
 	}
 
 	React.useEffect(() => {
-		if (!apt || !payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		if (!apt || !payload?.sessionRoomId || recordingStart.requestedRef.current) return
 		startRecordingAfterConnect()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
@@ -1972,7 +1981,7 @@ export function AppointmentMeetingContent({
 					enpRecordingRequested: apt!.enpRecordingRequested,
 				})
 			if (recordingSaved) {
-				toast.success("Meeting ended. The session recording is in Session Recordings.")
+				toast.success("Meeting ended. The session recordings are in Session Recordings.")
 				router.push("/recordings" as Route)
 				return
 			}
@@ -2780,10 +2789,7 @@ export function AppointmentMeetingContent({
 							/>
 						) : null}
 						<div className={meetingVideoSidebarGridClassName}>
-							<div
-								data-lk-theme="default"
-								className={meetingVideoColumnClassName}
-							>
+							<div data-lk-theme="default" className={meetingVideoColumnClassName}>
 								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
@@ -2956,6 +2962,7 @@ export function AppointmentMeetingContent({
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicSessionRecordingsPanel
 													recordings={recordings}
+													live={serverRecordingActive ? { run: liveSessionRun } : null}
 													getRecordingHref={fileObjectId =>
 														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
 															/\/$/,

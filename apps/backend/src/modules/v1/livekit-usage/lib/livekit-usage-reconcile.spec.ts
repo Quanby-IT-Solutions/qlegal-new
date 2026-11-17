@@ -124,4 +124,42 @@ describe("reconcileParticipantSessionsFromRoom", () => {
 			})
 		)
 	})
+
+	it("runs every query on the executor it is given, never on the global db", async () => {
+		const startedAt = new Date("2026-07-13T10:00:00Z")
+		const endedAt = new Date("2026-07-13T10:30:00Z")
+		const room = {
+			id: "room-1",
+			appointmentId: "apt-1",
+			startedAt,
+			endedAt,
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+		}
+		const rowsByCall = [[room], [], []]
+		const values = jest.fn().mockResolvedValue(undefined)
+		const select = jest.fn().mockImplementation(() => {
+			const rows = rowsByCall.shift() ?? []
+			const node: Record<string, unknown> = {}
+			node.from = () => node
+			node.innerJoin = () => node
+			node.where = () => node
+			node.limit = () => node
+			node.then = (resolve: (value: unknown) => unknown, reject: (e: unknown) => unknown) =>
+				Promise.resolve(rows).then(resolve, reject)
+			return node
+		})
+		const tx = { select, insert: jest.fn().mockReturnValue({ values }) }
+
+		const created = await reconcileParticipantSessionsFromRoom(
+			"room-1",
+			tx as unknown as Parameters<typeof reconcileParticipantSessionsFromRoom>[1]
+		)
+
+		expect(created).toBe(2)
+		expect(select).toHaveBeenCalledTimes(3)
+		expect(tx.insert).toHaveBeenCalledTimes(2)
+		expect(db.select).not.toHaveBeenCalled()
+		expect(db.insert).not.toHaveBeenCalled()
+	})
 })

@@ -83,6 +83,14 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.listMyEnpBusyHolds)
+	async listMyEnpBusyHolds(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.listMyEnpBusyHolds).handler(async ({ input, context }) => {
+			return this.service.listMyEnpBusyHolds(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
 	@Implement(v1.appointment.getMyEnpAvailability)
 	async getMyEnpAvailability(@Req() req: Request, @Session() session: UserSession) {
 		requireAuthSession(session)
@@ -916,6 +924,21 @@ export class AppointmentsController {
 				return this.recordingAccessExtensions.adminReject(
 					input.paymentIntentId,
 					input.reason,
+					qlegal.userId
+				)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminMarkRecordingAccessExtensionRefunded)
+	async adminMarkRecordingAccessExtensionRefunded(@Session() session: UserSession) {
+		return implement(v1.appointment.adminMarkRecordingAccessExtensionRefunded).handler(
+			async ({ input, context }) => {
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.adminMarkRefunded(
+					input.paymentIntentId,
 					qlegal.userId
 				)
 			}

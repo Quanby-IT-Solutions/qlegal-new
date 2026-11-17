@@ -66,6 +66,7 @@ import { NotarialCredentialField } from "./notarial-credential-field"
 import { NotarialFieldLabel } from "./notarial-field-label"
 import { PrincipalProfileBento } from "./principal-profile-bento"
 import { ProfileDatePicker } from "./profile-date-picker"
+import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -1293,7 +1294,12 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
-				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
+				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
 				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
@@ -1339,7 +1345,12 @@ export function ProfilePageContent({
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
-				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
+				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
 				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={

@@ -17,6 +17,8 @@ import type {
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
+	ListMyEnpBusyHoldsInput,
+	ListMyEnpBusyHoldsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
@@ -212,6 +214,48 @@ export function useMyEnpAvailabilityQuery(input: {
 				fromDate: input.fromDate,
 				toDate: input.toDate,
 			}) as Promise<GetMyEnpAvailabilityResult>,
+	})
+}
+
+/** Signed-in ENP: busy/hold windows for one Manila day (Send Quote taken-schedules panel). */
+export function useMyEnpBusyHoldsQuery(input: {
+	date: string | null | undefined
+	sessionMode?: ListMyEnpBusyHoldsInput["sessionMode"]
+	excludeReviewId?: string | null
+	enabled?: boolean
+	/** When true (dialog open), poll so concurrent bookings appear without a refresh. */
+	live?: boolean
+}) {
+	const date = input.date?.trim() || ""
+	const sessionMode = input.sessionMode
+	const excludeReviewId = input.excludeReviewId?.trim() || undefined
+	const live = input.live ?? false
+	return useQuery<ListMyEnpBusyHoldsResult>({
+		queryKey: [
+			"appointments",
+			"my-enp-busy-holds",
+			date,
+			sessionMode ?? null,
+			excludeReviewId ?? null,
+		],
+		enabled: Boolean(date) && (input.enabled ?? true),
+		staleTime: live ? 0 : 15_000,
+		gcTime: 60_000,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: true,
+		refetchInterval: live ? 5_000 : false,
+		refetchIntervalInBackground: false,
+		retry: 1,
+		queryFn: async () => {
+			const payload: ListMyEnpBusyHoldsInput = {
+				date,
+				...(sessionMode ? { sessionMode } : {}),
+				...(excludeReviewId ? { excludeReviewId } : {}),
+			}
+			return (orpcClient as any).appointment.listMyEnpBusyHolds(
+				payload
+			) as Promise<ListMyEnpBusyHoldsResult>
+		},
 	})
 }
 
