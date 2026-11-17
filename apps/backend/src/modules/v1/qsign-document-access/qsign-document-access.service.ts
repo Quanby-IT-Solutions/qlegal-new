@@ -62,6 +62,7 @@ import {
 	renderCertificateOfCompletion,
 	sessionLocationLine,
 	signingCertificateFromPackage,
+	signingTimeLine,
 	spacedNotarialBookEntry,
 	type CertificateSignerRow,
 	type SignatureInkRow,
@@ -550,6 +551,7 @@ export class QsignDocumentAccessService {
 		person: DocumentAccessUser,
 		idByEmail: Map<string, string>,
 		placeByEmail: Map<string, string>,
+		atSigningByEmail: Map<string, string>,
 		ink: { byEmail: Map<string, string>; enpImage: string | null }
 	): CertificateSignerRow {
 		const email = emailKey(person.email)
@@ -559,7 +561,9 @@ export class QsignDocumentAccessService {
 			role: person.role,
 			email: person.email,
 			idVerification: (email && idByEmail.get(email)) || null,
-			signingPlace: (email && placeByEmail.get(email)) || null,
+			// Signing-time capture first (QUA-707), then the session check.
+			signingPlace:
+				(email && (atSigningByEmail.get(email) ?? placeByEmail.get(email))) || null,
 			signedAt: person.signedAt,
 			signatureImage: enp ? ink.enpImage : (email && ink.byEmail.get(email)) || null,
 			rollNumber: person.rollNumber,
@@ -748,6 +752,67 @@ export class QsignDocumentAccessService {
 			const email = row.actorUserId ? emailById.get(row.actorUserId) : undefined
 			if (!email || found.has(email)) continue
 			const line = sessionLocationLine(row.payload)
+			if (line) found.set(email, line)
+		}
+		return found
+	}
+
+	/**
+	 * The IP / location captured at the sign click (QUA-707): per signer, the
+	 * newest `field_signed` or `completed` row of this ceremony whose metadata
+	 * carries a capture. Rows without one are skipped, so a signer whose client
+	 * predates the capture falls back to the session check, then "Not recorded".
+	 */
+	private async signingPlaceByEmail(
+		access: QsignDocumentAccessRow,
+		people: DocumentAccessUser[]
+	): Promise<Map<string, string>> {
+		const emails = people
+			.map(person => person.email)
+			.filter((email): email is string => Boolean(email))
+		const found = new Map<string, string>()
+		if (emails.length === 0) return found
+		const accounts = await db
+			.select({ id: users.id, email: users.email })
+			.from(users)
+			.where(usersByLowerEmail(emails))
+		const emailById = new Map(
+			accounts.flatMap(account => {
+				const key = emailKey(account.email)
+				return key ? [[account.id, key] as const] : []
+			})
+		)
+		const ids = [...emailById.keys()]
+		if (ids.length === 0) return found
+		const projectIds = await projectIdsForQsignDocumentAccess(access)
+		const scopeFilter =
+			access.appointmentId && access.documentFileObjectId
+				? or(
+						inArray(signingAuditEvents.quicksignProjectId, projectIds),
+						and(
+							eq(signingAuditEvents.appointmentId, access.appointmentId),
+							eq(signingAuditEvents.documentFileObjectId, access.documentFileObjectId)
+						)
+					)
+				: inArray(signingAuditEvents.quicksignProjectId, projectIds)
+		const rows = await db
+			.select({
+				actorUserId: signingAuditEvents.actorUserId,
+				metadata: signingAuditEvents.metadata,
+			})
+			.from(signingAuditEvents)
+			.where(
+				and(
+					scopeFilter,
+					inArray(signingAuditEvents.event, ["field_signed", "completed"]),
+					inArray(signingAuditEvents.actorUserId, ids)
+				)
+			)
+			.orderBy(desc(signingAuditEvents.createdAt))
+		for (const row of rows) {
+			const email = row.actorUserId ? emailById.get(row.actorUserId) : undefined
+			if (!email || found.has(email)) continue
+			const line = signingTimeLine(row.metadata)
 			if (line) found.set(email, line)
 		}
 		return found
@@ -1169,12 +1234,14 @@ export class QsignDocumentAccessService {
 			this.listUsers(access),
 			this.certificateCeremony(project.appointmentId, project.documentFileObjectId),
 		])
-		const [{ pageCount, signingCertificate }, idByEmail, placeByEmail, ink] = await Promise.all([
-			this.sealedPackageFacts(access),
-			this.idVerificationByEmail(people),
-			this.sessionPlaceByEmail(project.appointmentId, people),
-			this.signatureInk(access, project.documentFileObjectId, project.appointmentId),
-		])
+		const [{ pageCount, signingCertificate }, idByEmail, placeByEmail, atSigningByEmail, ink] =
+			await Promise.all([
+				this.sealedPackageFacts(access),
+				this.idVerificationByEmail(people),
+				this.sessionPlaceByEmail(project.appointmentId, people),
+				this.signingPlaceByEmail(access, people),
+				this.signatureInk(access, project.documentFileObjectId, project.appointmentId),
+			])
 		// Logged before the history is read, so the certificate lists its own download.
 		await this.record(grant, "certificate_downloaded", channel, req)
 		const { entries } = await this.history(grant)
@@ -1186,7 +1253,9 @@ export class QsignDocumentAccessService {
 			sealedAt: access.sealedAt,
 			enbEntryNumber: book,
 			notary,
-			signers: people.map(person => this.certificateSigner(person, idByEmail, placeByEmail, ink)),
+			signers: people.map(person =>
+				this.certificateSigner(person, idByEmail, placeByEmail, atSigningByEmail, ink)
+			),
 			mode: ceremony.mode,
 			pageCount,
 			signingCertificate,

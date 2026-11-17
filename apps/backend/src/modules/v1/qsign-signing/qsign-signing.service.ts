@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import type { Readable } from "node:stream"
+import type { Request } from "express"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm"
 import { PDFDocument } from "pdf-lib"
@@ -28,6 +29,7 @@ import {
 import {
 	appointmentDocuments,
 	appointments,
+	auditEvents,
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
@@ -72,6 +74,7 @@ import {
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
+import { sessionCheckPlace, signingCapture, type SigningCapture } from "./lib/signing-capture"
 import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
 import {
 	certificateFirstPageNumber,
@@ -455,12 +458,14 @@ export class QsignSigningService {
 	async signSigningField(
 		userId: string,
 		input: SignSigningFieldInput,
-		options?: SigningLockOptions
+		options?: SigningLockOptions,
+		request?: Request
 	): Promise<SigningField> {
 		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
 		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
 		const party = await this.loadParty(userId, input.scope)
 		await this.assertMeetingAttestation(userId, input.scope)
+		const capture = await this.captureSigningFacts(input.scope, userId, request)
 		const signedAt = new Date()
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
@@ -505,6 +510,7 @@ export class QsignSigningService {
 						role: field.role,
 						type: field.type,
 						...fromSavedMetadata(input),
+						...capture,
 					},
 				})
 			)
@@ -579,7 +585,8 @@ export class QsignSigningService {
 		userId: string,
 		sessionId: string | null,
 		input: SignAllSigningFieldsInput,
-		options?: SigningLockOptions
+		options?: SigningLockOptions,
+		request?: Request
 	): Promise<SignAllSigningFieldsResult> {
 		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
 		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
@@ -592,6 +599,7 @@ export class QsignSigningService {
 		const party = await this.loadParty(userId, input.scope)
 		await this.assertMeetingAttestation(userId, input.scope)
 		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
+		const capture = await this.captureSigningFacts(input.scope, userId, request)
 		const signedAt = new Date()
 		const batchId = crypto.randomUUID()
 		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
@@ -625,6 +633,7 @@ export class QsignSigningService {
 				signedAt,
 				batchId,
 				fromSaved: usedSavedSignature(input),
+				capture,
 			})
 			signedRows = pending.map(field => ({ ...field, signedAt }))
 			audits.push(
@@ -662,12 +671,14 @@ export class QsignSigningService {
 	async autoFillSigningFields(
 		userId: string,
 		input: AutoFillSigningFieldsInput,
-		options?: SigningLockOptions
+		options?: SigningLockOptions,
+		request?: Request
 	): Promise<AutoFillSigningFieldsResult> {
 		const problem = signatureValueProblem(input.signatureType, input.signatureValue)
 		if (problem) throw new ORPCError("BAD_REQUEST", { message: problem })
 		const party = await this.loadParty(userId, input.scope)
 		await this.assertMeetingAttestation(userId, input.scope)
+		const capture = await this.captureSigningFacts(input.scope, userId, request)
 		const signedAt = new Date()
 		const batchId = crypto.randomUUID()
 		let signedRows: Array<Parameters<typeof toSigningField>[0]> = []
@@ -711,6 +722,7 @@ export class QsignSigningService {
 				batchId: marked.length > 1 ? batchId : null,
 				autoFilledFrom: marked.length > 1 ? target.id : null,
 				fromSaved: usedSavedSignature(input),
+				capture,
 			})
 			await tx.insert(signingAuditEvents).values(audits)
 			signedRows = marked.map(field => ({
@@ -784,11 +796,13 @@ export class QsignSigningService {
 		userId: string,
 		sessionId: string | null,
 		input: CompleteSigningInput,
-		options?: SigningLockOptions
+		options?: SigningLockOptions,
+		request?: Request
 	) {
 		const party = await this.loadParty(userId, input.scope)
 		await this.assertMeetingAttestation(userId, input.scope)
 		await this.assertStepUp(userId, sessionId, party, input.mfaCode, options)
+		const capture = await this.captureSigningFacts(input.scope, userId, request)
 		const assentVersionId = input.assentVersionId?.trim()
 		if (!assentVersionId) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -855,7 +869,7 @@ export class QsignSigningService {
 					await this.markSignerSigned(tx, party, userId, signedAt)
 					const audits = [
 						auditRow(input.scope, userId, "completed", signedAt, {
-							metadata: { role: party.caller.role },
+							metadata: { role: party.caller.role, ...capture },
 						}),
 					]
 					assertNoSecrets(audits, secrets)
@@ -1423,6 +1437,43 @@ export class QsignSigningService {
 	 * Field placement / confirmation stay open while confirmed (pre-session).
 	 * Standalone QuickSign projects are unchanged.
 	 */
+	/**
+	 * Minimized IP and coarse location for a sign / complete audit row (QUA-707).
+	 *
+	 * The location prefers the signer's latest *allowed* `session_location_verify`
+	 * row for this appointment — read directly, not through
+	 * `getRecentAllowedLocationAudit`: that gate is bounded by the join-token TTL
+	 * and, under `SESSION_DEV_RELAX_LOCATION`, invents an in-Philippines payload.
+	 * The TTL is a join-token rule, not a retention rule, and an invented place
+	 * must never reach an audit row. Quicksign has no appointment, so only the
+	 * edge-header fallback applies there.
+	 */
+	private async captureSigningFacts(
+		scope: SigningScope,
+		userId: string,
+		request: Request | undefined
+	): Promise<SigningCapture> {
+		let sessionPlace: string | undefined
+		if (scope.kind === "meeting") {
+			const rows = await db
+				.select({ payload: auditEvents.payload })
+				.from(auditEvents)
+				.where(
+					and(
+						eq(auditEvents.eventType, "session_location_verify"),
+						eq(auditEvents.targetId, scope.appointmentId),
+						eq(auditEvents.actorUserId, userId)
+					)
+				)
+				.orderBy(desc(auditEvents.occurredAt))
+			for (const row of rows) {
+				sessionPlace = sessionCheckPlace(row.payload)
+				if (sessionPlace) break
+			}
+		}
+		return signingCapture(request, sessionPlace)
+	}
+
 	private async assertMeetingInSessionForSigning(tx: SigningTx, scope: SigningScope) {
 		if (scope.kind !== "meeting") return
 		const [appointment] = await tx
@@ -2384,6 +2435,7 @@ async function writeFieldMarks(
 		batchId: string | null
 		autoFilledFrom?: string | null
 		fromSaved?: boolean
+		capture?: SigningCapture
 	}
 ): Promise<Array<ReturnType<typeof auditRow>>> {
 	const audits: Array<ReturnType<typeof auditRow>> = []
@@ -2409,6 +2461,7 @@ async function writeFieldMarks(
 						? { autoFilledFrom: mark.autoFilledFrom }
 						: {}),
 					...(mark.fromSaved ? { fromSaved: true } : {}),
+					...mark.capture,
 				},
 			})
 		)

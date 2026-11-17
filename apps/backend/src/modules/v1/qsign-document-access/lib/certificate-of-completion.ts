@@ -27,6 +27,7 @@ import { emailKey } from "./users-by-email"
 export const NOT_RECORDED = "Not recorded"
 export const SIGNATURE_ON_FILE = "Signature on file in sealed document"
 export const SESSION_LOCATION_LABEL = "Session location check"
+export const AT_SIGNING_LABEL = "At signing"
 const SCAN_EXPLANATION =
 	"Scanning this code opens the public verification page for this sealed document."
 
@@ -37,8 +38,9 @@ export type CertificateSignerRow = {
 	/** Government ID type, the same label the acknowledgment prints. */
 	idVerification: string | null
 	/**
-	 * Session location check for this signer, when an audit row exists.
-	 * Signing itself does not store a place.
+	 * Where the signer was: the IP / location captured at the sign click when
+	 * the audit row carries one (QUA-707), else the earlier session location
+	 * check, else null (printed as "Not recorded").
 	 */
 	signingPlace: string | null
 	signedAt: string | null
@@ -224,6 +226,20 @@ export function signingCertificateFromPackage(
 	} catch {
 		return null
 	}
+}
+
+/**
+ * The IP and coarse location captured on a signer's `field_signed` or
+ * `completed` audit row at the moment of signing (QUA-707). Preferred over the
+ * session check; absent facts stay absent rather than becoming placeholders.
+ */
+export function signingTimeLine(metadata: unknown): string | null {
+	if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null
+	const record = metadata as { clientIp?: unknown; location?: unknown }
+	const ip = typeof record.clientIp === "string" ? record.clientIp.trim() : ""
+	const location = typeof record.location === "string" ? record.location.trim() : ""
+	if (!ip && !location) return null
+	return `${AT_SIGNING_LABEL}: ${[location, ip].filter(Boolean).join(" · ")}`
 }
 
 /**
