@@ -180,7 +180,7 @@ export function MessagesNewChatDialog() {
 						aria-label="New message"
 					>
 						<HugeiconsIcon icon={Add01Icon} className="size-4 sm:mr-1.5" />
-						<span className="hidden sm:inline">New Message</span>
+						<span className="hidden sm:inline">New message</span>
 					</Button>
 				}
 			/>
@@ -263,7 +263,9 @@ export function MessagesNewChatDialog() {
 					) : trimmed !== debouncedQuery || peerSearch.isLoading ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">Searching…</p>
 					) : peerSearch.isError ? (
-						<p className="text-destructive px-1 py-2 text-xs">Search failed. Please try again.</p>
+						<p className="text-red-700 dark:text-red-300 px-1 py-2 text-xs">
+							Search failed. Please try again.
+						</p>
 					) : peers.length === 0 ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">No members found.</p>
 					) : (

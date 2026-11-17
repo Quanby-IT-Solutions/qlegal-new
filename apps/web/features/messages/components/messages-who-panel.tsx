@@ -95,7 +95,10 @@ const TIPS = [
 export function MessagesWhoPanel({ onPeerOpened }: { onPeerOpened?: () => void } = {}) {
 	const { startConversationWithPeer, selectedConversation, userId } = useMessagesContext()
 	const supportPeersQuery = useSupportPeersQuery(true)
-	const viewerIsClient = useAuthProfileMeQuery().data?.role === "client"
+	// Undefined while the profile loads: no empty-state sentence until the role is known.
+	const viewerRole = useAuthProfileMeQuery().data?.role
+	const viewerRoleKnown = viewerRole !== undefined
+	const viewerIsClient = viewerRole === "client"
 	const peers = (supportPeersQuery.data ?? []) as DmPeer[]
 	const activeTag =
 		selectedConversation && userId ? getPeerSupportTag(selectedConversation, userId) : null
@@ -111,6 +114,7 @@ export function MessagesWhoPanel({ onPeerOpened }: { onPeerOpened?: () => void }
 			activeTag={activeTag}
 			onOpenPeer={openPeer}
 			viewerIsClient={viewerIsClient}
+			viewerRoleKnown={viewerRoleKnown}
 		/>
 	)
 }
@@ -120,11 +124,14 @@ export function MessagesWhoDirectory({
 	activeTag = null,
 	onOpenPeer,
 	viewerIsClient = false,
+	viewerRoleKnown = true,
 }: {
 	peers: DmPeer[]
 	activeTag?: string | null
 	onOpenPeer: (peer: DmPeer) => void
 	viewerIsClient?: boolean
+	/** False while the viewer's role is loading: desks with a client-only note show no note yet. */
+	viewerRoleKnown?: boolean
 }) {
 	return (
 		<div className="flex flex-col gap-4 p-4">
@@ -143,6 +150,7 @@ export function MessagesWhoDirectory({
 							peers={peers.filter(peer => desk.match(peer.supportTag))}
 							onOpen={onOpenPeer}
 							viewerIsClient={viewerIsClient}
+							viewerRoleKnown={viewerRoleKnown}
 						/>
 					))}
 				</div>
@@ -186,6 +194,7 @@ function DeskCard({
 	selected,
 	onOpen,
 	viewerIsClient,
+	viewerRoleKnown,
 }: {
 	desk: Desk
 	peers: DmPeer[]
@@ -193,8 +202,15 @@ function DeskCard({
 	selected: boolean
 	onOpen: (peer: DmPeer) => void
 	viewerIsClient: boolean
+	viewerRoleKnown: boolean
 }) {
 	const single = peers.length === 1 ? peers[0] : null
+	// The staff/ENP sentence is wrong for a client, so it waits until the role is known.
+	const emptyLabel = !viewerRoleKnown
+		? desk.clientEmptyLabel
+			? null
+			: desk.emptyLabel
+		: (viewerIsClient && desk.clientEmptyLabel) || desk.emptyLabel
 	const notaryNote = desk.match === isLegalSupportTag
 	const body = (
 		<>
@@ -218,14 +234,14 @@ function DeskCard({
 						))}
 					</span>
 				) : null}
-				{peers.length === 0 ? (
+				{peers.length === 0 && emptyLabel ? (
 					<span
 						className={cn(
 							"mt-2 block text-xs leading-relaxed text-[var(--flat-muted)]",
 							notaryNote && "border-t border-dashed border-[var(--flat-border)] pt-2"
 						)}
 					>
-						{(viewerIsClient && desk.clientEmptyLabel) || desk.emptyLabel}
+						{emptyLabel}
 					</span>
 				) : null}
 			</span>

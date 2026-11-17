@@ -14,7 +14,7 @@ import {
 import { MessagesWhoPanel } from "./messages-who-panel"
 
 const openPeer = vi.hoisted(() => vi.fn())
-const viewer = vi.hoisted(() => ({ role: "lawyer" as string }))
+const viewer = vi.hoisted(() => ({ role: "lawyer" as string | undefined }))
 
 const peers: DmPeer[] = [
 	{
@@ -32,7 +32,9 @@ vi.mock("@/features/messages/api/messages.hooks", () => ({
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
-	useAuthProfileMeQuery: () => ({ data: { role: viewer.role } }),
+	useAuthProfileMeQuery: () => ({
+		data: viewer.role === undefined ? undefined : { role: viewer.role },
+	}),
 }))
 
 vi.mock("@/features/messages/context/messages-context", () => ({
@@ -101,5 +103,18 @@ describe("Messages directory cards", () => {
 		}
 		expect(screen.getByText("This desk is reached through your notary.")).toBeVisible()
 		expect(screen.queryByText(/Clients reach this desk through their ENP/)).not.toBeInTheDocument()
+	})
+
+	it("shows no staff/ENP sentence while the viewer's role is loading", () => {
+		viewer.role = undefined
+		render(<MessagesWhoPanel />)
+
+		expect(screen.getByText(ENA_SUPPORT_DISPLAY_NAME)).toBeVisible()
+		expect(screen.queryByText(/Clients reach this desk through their ENP/)).not.toBeInTheDocument()
+		expect(screen.queryByText("This desk is reached through your notary.")).not.toBeInTheDocument()
+		// Desks without a client-only note keep their neutral empty line.
+		expect(
+			screen.getAllByText("No one is available in this desk right now.").length
+		).toBeGreaterThan(0)
 	})
 })
