@@ -74,6 +74,12 @@ import {
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
+import {
+	normalizeSignerEmail,
+	signerEmailReassignRefusal,
+	type SignerEmailReassignRefusal,
+} from "./lib/reassign-signer-email"
+import { mintSignerInviteToken } from "./lib/signer-invite-token"
 import { sessionCheckPlace, signingCapture, type SigningCapture } from "./lib/signing-capture"
 import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
 import {
@@ -1438,6 +1444,248 @@ export class QsignSigningService {
 	 * Standalone QuickSign projects are unchanged.
 	 */
 	/**
+	 * Correct a mistyped principal's or witness's email, and revoke the previous
+	 * recipient in the same transaction (QUA-711).
+	 *
+	 * The `quicksign_signers` slot is kept, because `signing_document_fields`
+	 * points at it and the routing order hangs off `sequence_order`: only the
+	 * address changes. Revocation is what the rest of the work buys. `user_id` is
+	 * cleared so a stale account cannot match `resolveCaller`, the access
+	 * generation is bumped and the invite hash replaced so every token issued to
+	 * the old address stops verifying, and a pending `meeting_signature_requests`
+	 * row for the old user is dropped so they are no longer a signer on the
+	 * linked document.
+	 *
+	 * Consent and identity do not travel with the slot: `requireRecordedAssent`
+	 * and the IEN attestation gate both key on `actor_user_id` / `signer_user_id`,
+	 * so the new person has to accept and attest for themselves. Append-only
+	 * `signing_audit_events` history is never deleted — the correction is recorded
+	 * as one more row.
+	 *
+	 * Returns the raw invite token exactly once. Callers must not log it.
+	 */
+	async reassignSignerEmail(
+		input: {
+			quicksignProjectId: string
+			recipientId: string
+			newEmail: string
+			reason?: string | null
+		},
+		actorUserId: string,
+		options?: SigningLockOptions
+	): Promise<{
+		recipientId: string
+		oldEmail: string
+		newEmail: string
+		accessGeneration: number
+		inviteToken: string
+	}> {
+		const scope: SigningScope = {
+			kind: "quicksign",
+			quicksignProjectId: input.quicksignProjectId,
+		}
+		const now = new Date()
+		return runSigningTransaction(scope, options, async tx => {
+			const [project] = await tx
+				.select({
+					id: quicksignProjects.id,
+					enpUserId: quicksignProjects.enpUserId,
+					status: quicksignProjects.status,
+					signingProvider: quicksignProjects.signingProvider,
+					appointmentId: quicksignProjects.appointmentId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, input.quicksignProjectId))
+				.limit(1)
+			if (!project) throw new ORPCError("NOT_FOUND", { message: "Signing document not found." })
+
+			// The slot is locked for the rest of the transaction, so a concurrent sign
+			// either commits first (and this refuses as ALREADY_SIGNED) or waits here
+			// and then fails its own authorization under the cleared user_id.
+			const slots = await tx
+				.select({
+					id: quicksignSigners.id,
+					role: quicksignSigners.role,
+					email: quicksignSigners.email,
+					userId: quicksignSigners.userId,
+					signedAt: quicksignSigners.signedAt,
+					accessGeneration: quicksignSigners.accessGeneration,
+				})
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, project.id))
+				.orderBy(asc(quicksignSigners.id))
+				.for("update")
+			const recipient = slots.find(slot => slot.id === input.recipientId) ?? null
+
+			const isOwningEnp = actorUserId === project.enpUserId
+			const isAssignedSecretary = isOwningEnp
+				? false
+				: await secretaryCanActForEnp(actorUserId, project.enpUserId)
+
+			// Ink already applied under this slot, by either ownership form. The slot's
+			// own `signed_at` only lands at Complete, so this is the earlier signal.
+			const signedFieldOwners = [
+				...(recipient ? [eq(signingDocumentFields.quicksignSignerId, recipient.id)] : []),
+				...(recipient?.userId ? [eq(signingDocumentFields.signerUserId, recipient.userId)] : []),
+			]
+			const signedFields = signedFieldOwners.length
+				? await tx
+						.select({ id: signingDocumentFields.id })
+						.from(signingDocumentFields)
+						.where(
+							and(
+								or(...signedFieldOwners),
+								isNotNull(signingDocumentFields.signedAt),
+								project.appointmentId
+									? or(
+											eq(signingDocumentFields.quicksignProjectId, project.id),
+											and(
+												eq(signingDocumentFields.appointmentId, project.appointmentId),
+												eq(
+													signingDocumentFields.documentFileObjectId,
+													project.documentFileObjectId
+												)
+											)
+										)
+									: eq(signingDocumentFields.quicksignProjectId, project.id)
+							)
+						)
+						.limit(1)
+				: []
+
+			let ceremonyClosed = false
+			let meetingSigned = false
+			if (project.appointmentId) {
+				const [appointment] = await tx
+					.select({ status: appointments.status })
+					.from(appointments)
+					.where(eq(appointments.id, project.appointmentId))
+					.limit(1)
+				const status = appointment?.status
+				ceremonyClosed =
+					!appointment || status === "declined" || status === "cancelled" || status === "ended"
+				if (recipient?.userId) {
+					const requests = await tx
+						.select({ status: meetingSignatureRequests.status })
+						.from(meetingSignatureRequests)
+						.where(
+							and(
+								eq(meetingSignatureRequests.appointmentId, project.appointmentId),
+								eq(
+									meetingSignatureRequests.documentFileObjectId,
+									project.documentFileObjectId
+								),
+								eq(meetingSignatureRequests.signerUserId, recipient.userId)
+							)
+						)
+					meetingSigned = requests.some(request => request.status === "signed")
+				}
+			}
+
+			const refusal = signerEmailReassignRefusal({
+				project: { signingProvider: project.signingProvider, status: project.status },
+				ceremonyClosed,
+				recipient,
+				meetingSigned,
+				hasSignedFields: signedFields.length > 0,
+				otherEmails: slots
+					.filter(slot => slot.id !== input.recipientId)
+					.map(slot => slot.email),
+				newEmail: input.newEmail,
+				actor: { isOwningEnp, isAssignedSecretary },
+			})
+			if (refusal) throw reassignRefusalError(refusal)
+			// `signerEmailReassignRefusal` returned null, so the slot exists and is unsigned.
+			const slot = recipient!
+
+			const newEmail = normalizeSignerEmail(input.newEmail)
+			const accessGeneration = slot.accessGeneration + 1
+			const invite = mintSignerInviteToken(
+				{
+					recipientId: slot.id,
+					projectId: project.id,
+					email: newEmail,
+					accessGeneration,
+				},
+				now
+			)
+			await tx
+				.update(quicksignSigners)
+				.set({
+					email: newEmail,
+					// The new address may have no account yet. Leaving the old one linked
+					// would keep that user as the slot owner in `resolveCaller`.
+					userId: null,
+					accessGeneration,
+					inviteTokenHash: invite.hash,
+					inviteTokenIssuedAt: invite.issuedAt,
+					updatedAt: now,
+				})
+				.where(eq(quicksignSigners.id, slot.id))
+
+			if (project.appointmentId && slot.userId) {
+				// Meeting-scope fields are owned by `signer_user_id`. Park this slot's
+				// unsigned placements on `quicksign_signer_id` (the xor check allows
+				// either side) so they survive until the new signer is linked.
+				await tx
+					.update(signingDocumentFields)
+					.set({ signerUserId: null, quicksignSignerId: slot.id, updatedAt: now })
+					.where(
+						and(
+							eq(signingDocumentFields.appointmentId, project.appointmentId),
+							eq(
+								signingDocumentFields.documentFileObjectId,
+								project.documentFileObjectId
+							),
+							eq(signingDocumentFields.signerUserId, slot.userId),
+							isNull(signingDocumentFields.signedAt)
+						)
+					)
+				// The old user must stop being a signer on this document. Only the
+				// pending row goes; a signed one would have refused above.
+				await tx
+					.delete(meetingSignatureRequests)
+					.where(
+						and(
+							eq(meetingSignatureRequests.appointmentId, project.appointmentId),
+							eq(
+								meetingSignatureRequests.documentFileObjectId,
+								project.documentFileObjectId
+							),
+							eq(meetingSignatureRequests.signerUserId, slot.userId),
+							eq(meetingSignatureRequests.status, "pending")
+						)
+					)
+			}
+
+			const reason = input.reason?.trim()
+			await tx.insert(signingAuditEvents).values(
+				auditRow(scope, actorUserId, "signer_email_corrected", now, {
+					metadata: {
+						recipientId: slot.id,
+						oldEmail: normalizeSignerEmail(slot.email),
+						newEmail,
+						role: slot.role,
+						accessGeneration,
+						revokedUserId: slot.userId,
+						actor: isOwningEnp ? "enp" : "secretary",
+						...(reason ? { reason } : {}),
+					},
+				})
+			)
+
+			return {
+				recipientId: slot.id,
+				oldEmail: normalizeSignerEmail(slot.email),
+				newEmail,
+				accessGeneration,
+				inviteToken: invite.token,
+			}
+		})
+	}
+
+	/**
 	 * Minimized IP and coarse location for a sign / complete audit row (QUA-707).
 	 *
 	 * The location prefers the signer's latest *allowed* `session_location_verify`
@@ -2375,6 +2623,14 @@ type CeremonyEvent =
 	| "assent_accepted"
 	| "declined"
 	| "completed"
+	| "signer_email_corrected"
+
+/** A refusal from the pure eligibility check, as the ORPC error the caller sees. */
+function reassignRefusalError(refusal: SignerEmailReassignRefusal): ORPCError<string, unknown> {
+	const code =
+		refusal.status === 403 ? "FORBIDDEN" : refusal.status === 400 ? "BAD_REQUEST" : "CONFLICT"
+	return new ORPCError(code, { message: refusal.message, data: { code: refusal.code } })
+}
 
 function auditRow(
 	scope: SigningScope,

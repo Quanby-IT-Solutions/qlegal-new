@@ -469,9 +469,13 @@ export type {
 	SavedSignatures,
 	SavedSignatureType,
 	SaveSavedSignatureInput,
+	ReassignSignerEmailInput,
+	ReassignSignerEmailResult,
 } from "./modules/v1/qsign-signing/qsign-signing.schema.js"
 export {
 	CompleteQsignSignatureRequestSchema,
+	ReassignSignerEmailResultSchema,
+	ReassignSignerEmailSchema,
 	FieldPlacementStatusSchema,
 	FrameSkipSchema,
 	NOTARY_NOT_PRESENT_MESSAGE,

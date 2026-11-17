@@ -226,6 +226,43 @@ function splitSqlComma(body: string): string[] {
 	return parts
 }
 
+export const QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION = "20261117120000_qsign_signer_email_reassign"
+
+/**
+ * quicksign_signers invite / revocation columns from QUA-711 and
+ * 20261117120000_qsign_signer_email_reassign. Only the reassign specs need them;
+ * every other hand-built fixture predates the columns and never selects them.
+ * access_generation carries the migration's NOT NULL DEFAULT 1 so a seeded row
+ * starts on generation 1, exactly as a migrated row does.
+ */
+export const QUICKSIGN_SIGNERS_INVITE_COLUMNS = [
+	"access_generation integer NOT NULL DEFAULT 1",
+	"invite_token_hash text",
+	"invite_token_issued_at timestamp",
+].join(",\n\t")
+
+/**
+ * The live `signing_audit_events_event_chk` values, so a fixture that recreates the
+ * constraint admits exactly what schema.ts does — including `signer_email_corrected`.
+ */
+export const SIGNING_AUDIT_EVENTS_EVENTS = [
+	"field_placed",
+	"field_signed",
+	"field_cleared",
+	"fields_batch_signed",
+	"assent_accepted",
+	"declined",
+	"completed",
+	"notarized",
+	"sealed",
+	"fields_confirmed",
+	"signer_email_corrected",
+] as const
+
+export const SIGNING_AUDIT_EVENTS_EVENT_CHECK = `event IN (${SIGNING_AUDIT_EVENTS_EVENTS.map(
+	event => `'${event}'`
+).join(", ")})`
+
 export const REGISTRY_ACTS_MIGRATION = "20260503183000_e7_registry_acts"
 
 /**

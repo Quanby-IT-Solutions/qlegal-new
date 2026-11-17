@@ -15,9 +15,13 @@ import {
 	QSIGN_DOCUMENT_ACCESS_MIGRATION,
 	QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION,
 	qsignDocumentAccessCreateSql,
+	QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION,
 	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 	QUICKSIGN_PROJECTS_SIGNING_MODE_MIGRATION,
+	QUICKSIGN_SIGNERS_INVITE_COLUMNS,
 	registryActsCreateSql,
+	SIGNING_AUDIT_EVENTS_EVENT_CHECK,
+	SIGNING_AUDIT_EVENTS_EVENTS,
 } from "./qsign-pg-fixture-schema"
 
 const SPEC_DIR = __dirname
@@ -285,6 +289,40 @@ describe("qsign Postgres fixture schema drift", () => {
 			`ALTER TABLE "quicksign_projects" ADD COLUMN IF NOT EXISTS "signing_mode" text DEFAULT 'live' NOT NULL;`
 		)
 		expect(QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN).toBe("signing_mode text NOT NULL DEFAULT 'live'")
+	})
+
+	it("the QUA-711 invite columns match schema.ts and the migration that adds them", () => {
+		const block = schemaTableBlock(schema, "quicksignSigners")
+		expect(property(block, "accessGeneration")).toContain('t.integer("access_generation")')
+		expect(property(block, "accessGeneration")).toContain(".notNull()")
+		expect(property(block, "accessGeneration")).toContain(".default(1)")
+		expect(property(block, "inviteTokenHash")).toContain('t.text("invite_token_hash")')
+		expect(property(block, "inviteTokenIssuedAt")).toContain('t.timestamp("invite_token_issued_at")')
+
+		const sql = migrationSql(QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION)
+		expect(sql).toContain(`ADD COLUMN IF NOT EXISTS "access_generation" integer NOT NULL DEFAULT 1`)
+		expect(sql).toContain(`ADD COLUMN IF NOT EXISTS "invite_token_hash" text`)
+		expect(sql).toContain(`ADD COLUMN IF NOT EXISTS "invite_token_issued_at" timestamp`)
+
+		// The fixture fragment keeps the migration's nullability and default.
+		expect(QUICKSIGN_SIGNERS_INVITE_COLUMNS).toContain(
+			"access_generation integer NOT NULL DEFAULT 1"
+		)
+		expect(QUICKSIGN_SIGNERS_INVITE_COLUMNS).toContain("invite_token_hash text")
+		expect(QUICKSIGN_SIGNERS_INVITE_COLUMNS).toContain("invite_token_issued_at timestamp")
+	})
+
+	it("the audit-event fixture check admits exactly the live event list, including the QUA-711 one", () => {
+		const block = schemaTableBlock(schema, "signingAuditEvents")
+		for (const event of SIGNING_AUDIT_EVENTS_EVENTS) {
+			expect(block).toContain(`"${event}"`)
+			expect(SIGNING_AUDIT_EVENTS_EVENT_CHECK).toContain(`'${event}'`)
+			expect(migrationSql(QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION)).toContain(`'${event}'`)
+		}
+		// The live check constraint and the fixture list the same number of values.
+		const live = block.match(/signing_audit_events_event_chk[\s\S]*?\)\n/)?.[0] ?? ""
+		expect(live).toContain("signer_email_corrected")
+		expect(live.match(/'/g)?.length).toBe(SIGNING_AUDIT_EVENTS_EVENTS.length * 2)
 	})
 
 	it("every listed quicksign_projects fixture uses the signing_mode fragment", () => {
