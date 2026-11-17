@@ -93,6 +93,13 @@ describe("EmailMfaService.getStatus", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		// The DB-role lookup is covered by the step-up integration spec (T-008 review M4).
+		jest
+			.spyOn(
+				service as unknown as { loadAdminAllowList: () => Promise<boolean> },
+				"loadAdminAllowList"
+			)
+			.mockResolvedValue(false)
 	})
 
 	it("returns MFA off without querying OTP rows", async () => {
@@ -105,6 +112,7 @@ describe("EmailMfaService.getStatus", () => {
 			mfaVerified: true,
 			expiresAt: null,
 			resendAvailableAt: null,
+			adminAllowList: false,
 		})
 		expect(mockDb.select).not.toHaveBeenCalled()
 	})
@@ -120,6 +128,7 @@ describe("EmailMfaService.getStatus", () => {
 			mfaVerified: true,
 			expiresAt: null,
 			resendAvailableAt: null,
+			adminAllowList: false,
 		})
 		expect(mockDb.select).toHaveBeenCalledTimes(1)
 	})
@@ -136,6 +145,7 @@ describe("EmailMfaService.getStatus", () => {
 			mfaVerified: false,
 			expiresAt: null,
 			resendAvailableAt: null,
+			adminAllowList: false,
 		})
 	})
 
@@ -149,6 +159,7 @@ describe("EmailMfaService.getStatus", () => {
 			mfaVerified: true,
 			expiresAt: null,
 			resendAvailableAt: null,
+			adminAllowList: false,
 		})
 	})
 })

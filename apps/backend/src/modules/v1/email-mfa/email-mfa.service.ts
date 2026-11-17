@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm"
 
 import { notifyAuthenticatedAccess } from "@repo/auth"
 import {
@@ -75,7 +75,29 @@ export class EmailMfaService {
 		return row ?? null
 	}
 
+	/**
+	 * Session MFA status, plus `adminAllowList` (T-008 review M4): read from the user's DB role on
+	 * every call so the web proxy restricts the Operations Admin on every `/admin` request.
+	 */
 	async getStatus(opts: { userId: string; sessionId: string }) {
+		const [status, adminAllowList] = await Promise.all([
+			this.getMfaStatus(opts),
+			this.loadAdminAllowList(opts.userId),
+		])
+		return { ...status, adminAllowList }
+	}
+
+	/** Operations Admin by the committed DB role (T-008 review M4). */
+	private async loadAdminAllowList(userId: string): Promise<boolean> {
+		const [account] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		return account?.platformRole === "maxwell"
+	}
+
+	private async getMfaStatus(opts: { userId: string; sessionId: string }) {
 		const enabled = await isEmailMfaRequiredForUser(opts.userId)
 		if (!enabled) {
 			return {
@@ -183,7 +205,8 @@ export class EmailMfaService {
 			})
 		if (!row || now > row.expiresAt) throw wrongOrExpired()
 		if (!/^\d{6}$/.test(submitted) || otpHash(opts.userId, submitted) !== row.codeHash) {
-			// Count the miss atomically; the cap-th miss consumes the challenge (no further guesses).
+			// Count the miss atomically and only below the cap (parallel guesses can't pass it); the
+			// cap-th miss consumes the challenge.
 			const [counted] = await db
 				.update(emailVerificationOtps)
 				.set({
@@ -191,7 +214,13 @@ export class EmailMfaService {
 					consumedAt: sql`case when ${emailVerificationOtps.failedAttempts} + 1 >= ${STEP_UP_MAX_FAILED_ATTEMPTS} then ${now.toISOString()}::timestamp else ${emailVerificationOtps.consumedAt} end`,
 					updatedAt: now,
 				})
-				.where(and(eq(emailVerificationOtps.id, row.id), isNull(emailVerificationOtps.consumedAt)))
+				.where(
+					and(
+						eq(emailVerificationOtps.id, row.id),
+						isNull(emailVerificationOtps.consumedAt),
+						lt(emailVerificationOtps.failedAttempts, STEP_UP_MAX_FAILED_ATTEMPTS)
+					)
+				)
 				.returning({ failedAttempts: emailVerificationOtps.failedAttempts })
 			if (!counted || counted.failedAttempts >= STEP_UP_MAX_FAILED_ATTEMPTS) {
 				throw new ORPCError("BAD_REQUEST", {
@@ -201,7 +230,21 @@ export class EmailMfaService {
 			}
 			throw wrongOrExpired()
 		}
-		await db.transaction(async tx => {
+		// T-008 review LOW 1: claim this exact challenge only while it is still live (not consumed,
+		// under the cap, unexpired); a parallel request that lost the race stamps nothing.
+		const claimed = await db.transaction(async tx => {
+			const [claim] = await tx
+				.delete(emailVerificationOtps)
+				.where(
+					and(
+						eq(emailVerificationOtps.id, row.id),
+						isNull(emailVerificationOtps.consumedAt),
+						lt(emailVerificationOtps.failedAttempts, STEP_UP_MAX_FAILED_ATTEMPTS),
+						gt(emailVerificationOtps.expiresAt, now)
+					)
+				)
+				.returning({ id: emailVerificationOtps.id })
+			if (!claim) return false
 			await tx
 				.delete(emailVerificationOtps)
 				.where(
@@ -215,7 +258,9 @@ export class EmailMfaService {
 				.update(sessions)
 				.set({ mfaVerifiedAt: now, updatedAt: now })
 				.where(and(eq(sessions.id, opts.sessionId), eq(sessions.userId, opts.userId)))
+			return true
 		})
+		if (!claimed) throw wrongOrExpired()
 		return { ok: true as const }
 	}
 

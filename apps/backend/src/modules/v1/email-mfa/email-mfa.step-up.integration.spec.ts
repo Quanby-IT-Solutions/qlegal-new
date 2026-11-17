@@ -32,6 +32,7 @@ type Service = {
 		requestIp: string | null
 	}) => Promise<{ expiresAt: string }>
 	verifyStepUpOtp: (o: { userId: string; sessionId: string; otp: string }) => Promise<unknown>
+	getStatus: (o: { userId: string; sessionId: string }) => Promise<{ adminAllowList?: boolean }>
 	setPreference: (o: {
 		userId: string
 		enabled: boolean
@@ -201,5 +202,47 @@ suite("T-008 email MFA step-up (local test database)", () => {
 		await expect(
 			service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: fresh })
 		).resolves.toEqual({ ok: true })
+	})
+
+	it("caps parallel wrong guesses at 5 and never lets two right codes both succeed (review LOW 1)", async () => {
+		await verifiedAgo(null)
+		await service.requestStepUpOtp({ userId: OPS, sessionId: SESSION, requestIp: null })
+		const code = sentCodes.at(-1)!
+		const wrong = code === "000000" ? "111111" : "000000"
+		const guesses = await Promise.allSettled(
+			Array.from({ length: 12 }, () =>
+				service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: wrong })
+			)
+		)
+		expect(guesses.every(g => g.status === "rejected")).toBe(true)
+		const { rows } = await pg.query(
+			`select failed_attempts, consumed_at from email_verification_otps where user_id=$1 and purpose='mfa_step_up'`,
+			[OPS]
+		)
+		expect(rows).toHaveLength(1)
+		expect(rows[0].failed_attempts).toBe(5)
+		expect(rows[0].consumed_at).not.toBeNull()
+
+		await service.requestStepUpOtp({ userId: OPS, sessionId: SESSION, requestIp: null })
+		const fresh = sentCodes.at(-1)!
+		const results = await Promise.allSettled(
+			Array.from({ length: 4 }, () =>
+				service.verifyStepUpOtp({ userId: OPS, sessionId: SESSION, otp: fresh })
+			)
+		)
+		expect(results.filter(r => r.status === "fulfilled")).toHaveLength(1)
+		expect(results.filter(r => r.status === "rejected")).toHaveLength(3)
+		const left = await pg.query(
+			`select 1 from email_verification_otps where user_id=$1 and purpose='mfa_step_up'`,
+			[OPS]
+		)
+		expect(left.rows).toEqual([])
+	})
+
+	it("reports the admin allow-list flag from the DB role (review M4)", async () => {
+		expect((await service.getStatus({ userId: OPS, sessionId: SESSION })).adminAllowList).toBe(true)
+		expect((await service.getStatus({ userId: ADMIN, sessionId: SESSION })).adminAllowList).toBe(
+			false
+		)
 	})
 })
