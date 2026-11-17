@@ -55,6 +55,20 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+// T-009 Fix A projection lookups: these fixtures are staff-view (ids and names as stored);
+// the client projection is covered by qchat-staff-leak.sentinel.integration.spec.ts.
+jest.mock("./lib/dm-pair-projection", () => {
+	const { STAFF_VIEW } = jest.requireActual("./lib/staff-projection")
+	return {
+		loadDmAudiences: jest.fn(async (conv: { lowUserId: string; highUserId: string }) => [
+			{ viewerUserId: conv.lowUserId, otherUserId: conv.highUserId, projection: STAFF_VIEW },
+			{ viewerUserId: conv.highUserId, otherUserId: conv.lowUserId, projection: STAFF_VIEW },
+		]),
+		loadDmViewerProjection: jest.fn(async () => STAFF_VIEW),
+		loadPlatformRole: jest.fn(async () => null),
+	}
+})
+
 jest.mock("@/utils/quanby-legal-system-user", () => ({
 	getOrCreateQuanbyLegalSystemUserId: jest.fn(async () => "system-1"),
 	isQuanbyLegalSystemUserId: jest.fn((id: string) => id === "system-1"),
@@ -138,6 +152,7 @@ function mockUpdateOnce() {
 describe("MessagesService content filtering", () => {
 	const events = {
 		emitToDm: jest.fn(),
+		emitToDmExcept: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -237,8 +252,9 @@ describe("MessagesService content filtering", () => {
 			expect.objectContaining({ lastMessagePreview: "hello *******" })
 		)
 		expect(result.content).toBe("hello *******")
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmExcept).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({ content: "hello *******" })
 		)
@@ -290,7 +306,7 @@ describe("MessagesService content filtering", () => {
 })
 
 describe("MessagesService welcome message", () => {
-	const events = { emitToDm: jest.fn(), emitToUser: jest.fn() }
+	const events = { emitToDm: jest.fn(), emitToDmExcept: jest.fn(), emitToUser: jest.fn() }
 	const contentFilter = {
 		scan: jest.fn(),
 		getActiveTerms: jest.fn(),
@@ -349,6 +365,7 @@ describe("MessagesService welcome message", () => {
 describe("MessagesService ticket-linked messages", () => {
 	const events = {
 		emitToDm: jest.fn(),
+		emitToDmExcept: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -532,6 +549,7 @@ describe("MessagesService ticket-linked messages", () => {
 describe("MessagesService replies", () => {
 	const events = {
 		emitToDm: jest.fn(),
+		emitToDmExcept: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -624,8 +642,9 @@ describe("MessagesService replies", () => {
 				unavailable: false,
 			})
 		)
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmExcept).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({
 				id: "msg-reply",
@@ -636,7 +655,7 @@ describe("MessagesService replies", () => {
 })
 
 describe("MessagesService guest invite QChat", () => {
-	const events = { emitToDm: jest.fn(), emitToUser: jest.fn() }
+	const events = { emitToDm: jest.fn(), emitToDmExcept: jest.fn(), emitToUser: jest.fn() }
 	const contentFilter = {
 		scan: jest.fn(),
 		getActiveTerms: jest.fn(),
@@ -692,8 +711,9 @@ describe("MessagesService guest invite QChat", () => {
 		expect(values.content).toContain('I invited you as a witness for "Deed of Sale"')
 		expect(values.content).toContain("https://app.test/appointments/apt-1/meeting?guest=tok")
 		expect(values.dedupeKey).toContain("guest-invite-qchat:apt-1:witness@example.com:meeting:")
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmExcept).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({
 				senderId: "client-1",
@@ -750,6 +770,7 @@ describe("MessagesService guest invite QChat", () => {
 		)
 		expect(onConflictDoNothing).toHaveBeenCalled()
 		expect(events.emitToDm).not.toHaveBeenCalled()
+		expect(events.emitToDmExcept).not.toHaveBeenCalled()
 	})
 
 	it("skips a DM to the inviter themselves", async () => {
@@ -799,8 +820,9 @@ describe("MessagesService guest invite QChat", () => {
 		)
 
 		expect(delivered).toBe(1)
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmExcept).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({ senderId: "client-1", senderName: "Ana Client" })
 		)

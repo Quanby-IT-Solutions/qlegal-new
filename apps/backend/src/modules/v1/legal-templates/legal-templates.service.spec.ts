@@ -537,7 +537,9 @@ describe("LegalTemplatesService", () => {
 			accessUrl: "https://files.example.test/template.pdf",
 			expiresAt: "2026-07-28T01:10:00.000Z",
 		})
-		expect(filesService.getSignedDownloadUrlById).toHaveBeenCalledWith("file-id", 600)
+		expect(filesService.getSignedDownloadUrlById).toHaveBeenCalledWith("file-id", 600, {
+			viewerUserId: "enp-a",
+		})
 		jest.useRealTimers()
 	})
 

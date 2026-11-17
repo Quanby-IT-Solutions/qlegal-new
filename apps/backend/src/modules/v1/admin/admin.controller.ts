@@ -194,7 +194,12 @@ export class AdminController {
 			applyCommonScenario(scenario, "User Role")
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateUserRole(input.userId, input.role, actorId)
+			return this.service.updateUserRole(
+				input.userId,
+				input.role,
+				actorId,
+				input.expectedCurrentRole
+			)
 		})
 	}
 
