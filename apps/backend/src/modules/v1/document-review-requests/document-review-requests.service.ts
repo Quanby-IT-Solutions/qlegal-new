@@ -3156,11 +3156,14 @@ export class DocumentReviewRequestsService {
 		const quoteEnpStarts = quoteSignerSlots
 			.filter((slot) => slot.role === "enp")
 			.map((slot) => slot.scheduledAt)
-		await this.googleCalendar.assertSlotsAvailable(
-			quoteEnpId,
-			quoteEnpStarts,
-			resolvedDurationMinutes
-		)
+		// IEN may overlap REN; REN sessions sync to Google and would falsely conflict.
+		if (row.sessionMode !== "in_person") {
+			await this.googleCalendar.assertSlotsAvailable(
+				quoteEnpId,
+				quoteEnpStarts,
+				resolvedDurationMinutes
+			)
+		}
 		if (!isConsultation && quoteEnpStarts.length > 0) {
 			await assertNotarizationSlotsOpen({
 				enpId: quoteEnpId,
@@ -4074,7 +4077,11 @@ export class DocumentReviewRequestsService {
 				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
 		const acceptedSlotIso = scheduledAt.toISOString()
-		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
+		if (
+			row.sessionMode !== "in_person" &&
+			!enpSubOrgId &&
+			normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0
+		) {
 			await this.googleCalendar.assertSlotsAvailable(
 				enpUserId,
 				[acceptedSlotIso],

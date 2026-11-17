@@ -1171,12 +1171,17 @@ export class AppointmentsService {
 					toMs: input.toMs,
 				})
 			: { starts: input.bookedStarts, holds: input.bookedHolds }
+		/**
+		 * IEN may overlap REN (and REN Google Calendar events). Free/busy would
+		 * re-introduce that cross-lane block, so IEN open slots ignore Google busy.
+		 */
+		const busy = notarizationLane === "in_person" ? [] : input.busy
 		/** Always pass a map so unset days stay closed (never generator Mon–Fri defaults). */
 		const slots = generateEnpOpenSlots({
 			fromMs: input.fromMs,
 			toMs: input.toMs,
 			timeZone: resolvedTimeZone,
-			busy: input.busy,
+			busy,
 			bookedStarts: booked.starts,
 			bookedHolds: booked.holds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,

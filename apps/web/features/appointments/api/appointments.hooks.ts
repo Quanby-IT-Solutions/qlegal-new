@@ -175,13 +175,19 @@ export function useEnpOpenSlotsQuery(
 		live?: boolean
 		/** Consultation bookings read the consultation week; notarization is the default. */
 		purpose?: "notarization" | "consultation"
+		/**
+		 * Notarization lane filter. IEN ignores REN holds; REN/hybrid ignore IEN holds.
+		 * Omit to use the API default (remote).
+		 */
+		sessionMode?: ListEnpOpenSlotsInput["sessionMode"]
 	}
 ) {
 	const id = enpId?.trim() || ""
 	const live = opts?.live ?? false
 	const purpose = opts?.purpose ?? "notarization"
+	const sessionMode = opts?.sessionMode
 	return useQuery<ListEnpOpenSlotsResult>({
-		queryKey: ["appointments", "enp-open-slots", id, purpose],
+		queryKey: ["appointments", "enp-open-slots", id, purpose, sessionMode ?? null],
 		enabled: Boolean(id) && (opts?.enabled ?? true),
 		staleTime: live ? 0 : 15 * 1000,
 		gcTime: 60 * 1000,
@@ -192,7 +198,11 @@ export function useEnpOpenSlotsQuery(
 		refetchIntervalInBackground: false,
 		retry: 1,
 		queryFn: async () => {
-			const input: ListEnpOpenSlotsInput = { enpId: id, purpose }
+			const input: ListEnpOpenSlotsInput = {
+				enpId: id,
+				purpose,
+				...(sessionMode ? { sessionMode } : {}),
+			}
 			return (orpcClient as any).appointment.listEnpOpenSlots(
 				input
 			) as Promise<ListEnpOpenSlotsResult>

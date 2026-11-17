@@ -1490,6 +1490,7 @@ export function PrincipalUploadDocumentForm({
 									enpId={notary.id}
 									selectedSlotIso={scheduledSlotIso}
 									onSelectSlot={setScheduledSlotIso}
+									sessionMode={requestSessionMode}
 								/>
 							</div>
 						) : null}

@@ -54,6 +54,7 @@ function mergeIntervals(
 /**
  * Build opaque busy intervals for an ENP day view (times only).
  * Includes QLegal holds (+ optional lane filter) and Google Calendar busy periods.
+ * IEN ignores Google busy so REN calendar events do not re-block the in-person lane.
  */
 export function buildEnpBusyHoldIntervals(input: {
 	fromMs: number
@@ -76,7 +77,8 @@ export function buildEnpBusyHoldIntervals(input: {
 		if (clipped) raw.push(clipped)
 	}
 
-	for (const busy of input.googleBusy ?? []) {
+	const includeGoogleBusy = input.sessionMode !== "in_person"
+	for (const busy of includeGoogleBusy ? (input.googleBusy ?? []) : []) {
 		const startMs = Date.parse(busy.start)
 		const endMs = Date.parse(busy.end)
 		if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue
