@@ -1168,6 +1168,7 @@ export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
 	RequestEmailMfaOtpInput,
+	RequestEmailMfaOtpResult,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export {
