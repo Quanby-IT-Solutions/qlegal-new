@@ -58,7 +58,9 @@ export function QsignPreSessionFieldsCard({
 	const participantsQ = useMeetingSignerParticipantsQuery(appointmentId)
 	const createProject = useCreateMeetingDocumentProjectMutation(appointmentId)
 	const attachments = (attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
-	const live = attachments.filter(attachment => attachment.signingMode !== "pre_signed")
+	// Live and pre-signed both prep before the session: unsigned live parties plot their
+	// marks; pre-signed needs Add Signers then ENP seal/notary field placement.
+	const prepDocs = attachments
 	const participants = (participantsQ.data as SignerParticipant[] | undefined) ?? []
 
 	async function handleCreateProject(fileObjectId: string) {
@@ -73,19 +75,19 @@ export function QsignPreSessionFieldsCard({
 	if (attachmentsQ.isPending) {
 		return <Skeleton className="h-28 w-full rounded-xl" />
 	}
-	if (live.length === 0) return null
+	if (prepDocs.length === 0) return null
 
 	return (
 		<Card className="min-w-0">
 			<CardHeader>
 				<CardTitle>Signers and signature fields</CardTitle>
 				<CardDescription>
-					Assign signers and place their fields before the session so parties only need to sign once
-					it opens. Nothing here starts the session. The notary certificate field is placed for you.
+					Assign signers and plot signature fields before the session (live and pre-signed). Nothing
+					here starts the session. The notary certificate field is placed for you.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
-				{live.map((attachment, index) => (
+				{prepDocs.map((attachment, index) => (
 					<PreSessionDocumentRow
 						key={attachment.fileObjectId}
 						appointment={appointment}
@@ -145,6 +147,7 @@ function PreSessionDocumentRow({
 	const isQsign =
 		Boolean(attachment.quicksignProjectId?.trim()) && attachment.signingProvider === "qsign"
 	const hasDcProject = Boolean(attachment.doconchainProjectUuid?.trim())
+	const isPreSigned = attachment.signingMode === "pre_signed"
 	const statusQ = useFieldPlacementStatusQuery(scope, { enabled: isQsign })
 	const status = statusQ.data
 	const feeSet =
@@ -173,13 +176,16 @@ function PreSessionDocumentRow({
 		<div className="bg-muted/30 space-y-3 rounded-lg border p-3">
 			<div className="flex flex-wrap items-center gap-2">
 				<p className="min-w-0 truncate text-sm font-medium">{docName}</p>
+				{isPreSigned ? <Badge variant="outline">Pre-signed</Badge> : null}
 				<StageBadge stage={stage} fieldCount={status?.fieldCount ?? 0} />
 			</div>
 
 			{stage === "needs_setup" ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs">
-						Set up in-house signing for this document before adding signers.
+						{isPreSigned
+							? "Set up in-house signing, then add signers and plot the notary seal fields before the session."
+							: "Set up in-house signing for this document before adding signers."}
 					</p>
 					<Button
 						type="button"
@@ -223,6 +229,9 @@ function PreSessionDocumentRow({
 					isLocallySigned={() => false}
 					isSigningThisDocument={false}
 					isSigningPending={false}
+					isPreSigned={isPreSigned}
+					presignedEnpDoconchain={isPreSigned && (hasDcProject || isQsign)}
+					treatAsQsign={isQsign}
 					sessionMode={appointment.sessionMode}
 					clientUserId={appointment.clientId}
 					clientAppearanceMode={appointment.clientAppearanceMode}
