@@ -38,7 +38,6 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
@@ -75,6 +74,7 @@ import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-deli
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { docusignEmbeddedReturnUrl, env, usesDocusignForLiveSigning } from "@/config/env.config"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
@@ -87,7 +87,6 @@ import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-att
 import { revealQsignDocumentPassword } from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { findQsignDocumentAccessForProject } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 import { completePreSignedDocumentSigning } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
-import { loadQsignPreSignedPartyUserIds } from "@/modules/v1/quicksign/lib/qsign-pre-signed-parties"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
 	ienLivePartySignersFromQuicksign,
@@ -99,9 +98,10 @@ import {
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import {
 	isViewerAssignment,
-	preSignedAssignmentAlreadySigned,
 	presignedAnnotationsFromSigningDetails,
+	preSignedAssignmentAlreadySigned,
 } from "@/modules/v1/quicksign/lib/presigned-party-annotations"
+import { loadQsignPreSignedPartyUserIds } from "@/modules/v1/quicksign/lib/qsign-pre-signed-parties"
 import {
 	presignedHasDoconchainProject,
 	presignedNeedsEnpSealCeremony,
@@ -137,7 +137,10 @@ import {
 	getMeetingEnpKycIdForParticipant,
 	openMeetingEnpKycImageForParticipant,
 } from "@/modules/v1/sessions/lib/meeting-enp-kyc-id"
-import { currentMeetingRosterTurnIds, isSignerTurn } from "@/modules/v1/sessions/lib/meeting-signing-turn"
+import {
+	currentMeetingRosterTurnIds,
+	isSignerTurn,
+} from "@/modules/v1/sessions/lib/meeting-signing-turn"
 import {
 	isPendingInviteSignerUserId,
 	pendingInviteSignerParticipants,
@@ -170,6 +173,7 @@ import {
 	splitMixedDoconchainParticipants,
 	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./lib/mixed-to-sign-reconcile-status"
+import { relinkMeetingSignerEmail } from "./lib/relink-meeting-signer-email"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -890,8 +894,7 @@ export class MeetingSignersService {
 							email: meta.email,
 							role,
 							sequenceOrder: 0,
-							signedAt:
-								isPreSigned && role !== "notary" && signedOnUpload(s.userId) ? now : null,
+							signedAt: isPreSigned && role !== "notary" && signedOnUpload(s.userId) ? now : null,
 							userId: s.userId,
 						},
 					]
@@ -1107,6 +1110,7 @@ export class MeetingSignersService {
 			this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id),
 		])
 		let qs = initialQs
+		if (qs?.signingProvider === "qsign") await relinkMeetingSignerEmail(apt.id, documentId)
 
 		if (qs && presignedNeedsEnpSealCeremony(qs)) {
 			await this.backfillMeetingSignatureRequestsIfMissing(
@@ -4929,7 +4933,10 @@ export class MeetingSignersService {
 		const signersConfirmed = Boolean(confirmed)
 		const reviewToSignEmails = toSignInvitedPartyEmailsFromSigningDetails(details)
 		const toSignEmailRows = confirmed
-			? confirmed.toSignEmails.map(email => ({ email, role: confirmed.roleByEmail.get(email) ?? "principal" }))
+			? confirmed.toSignEmails.map(email => ({
+					email,
+					role: confirmed.roleByEmail.get(email) ?? "principal",
+				}))
 			: reviewToSignEmails
 		const emailRoles = new Map(toSignEmailRows.map(p => [p.email, p.role] as const))
 		if (toSignEmailRows.length) {
@@ -4957,11 +4964,13 @@ export class MeetingSignersService {
 
 		const toSignUserIds = confirmed
 			? toSignUserIdsFromConfirmedQuicksignSigners({
-					signers: [...confirmed.toSignEmails.map(email => ({
-						email,
-						role: confirmed.roleByEmail.get(email) ?? "principal",
-						signedAt: null,
-					}))],
+					signers: [
+						...confirmed.toSignEmails.map(email => ({
+							email,
+							role: confirmed.roleByEmail.get(email) ?? "principal",
+							signedAt: null,
+						})),
+					],
 					emailByUserId,
 					enpUserId: args.enpUserId,
 				})

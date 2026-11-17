@@ -9,6 +9,7 @@ import * as expireIdentity from "@/modules/v1/auth-profile/lib/expire-enp-identi
 import * as kycBypass from "@/modules/v1/auth-profile/lib/kyc-bypass"
 
 import { loadReviewManagedParticipants } from "./lib/is-review-managed-appointment"
+import { relinkMeetingSignerEmail } from "./lib/relink-meeting-signer-email"
 import { SessionsService } from "./sessions.service"
 
 jest.mock("@orpc/server", () => ({
@@ -742,6 +743,10 @@ describe("SessionsService correctSessionGuestInviteEmail", () => {
 			previousEmail: "wrong@example.com",
 			newEmail: "right@example.com",
 			inviteKind: "meeting",
+		})
+		expect(relinkMeetingSignerEmail).toHaveBeenCalledWith("apt-1", undefined, {
+			oldEmail: "wrong@example.com",
+			newEmail: "right@example.com",
 		})
 		expect(
 			(service as unknown as { deliverGuestInvite: jest.Mock }).deliverGuestInvite
@@ -1604,3 +1609,7 @@ describe("SessionsService deliverGuestInvite QChat", () => {
 		expect(email.sendQuicksignSessionInvite).toHaveBeenCalled()
 	})
 })
+
+jest.mock("./lib/relink-meeting-signer-email", () => ({
+	relinkMeetingSignerEmail: jest.fn(async () => {}),
+}))
