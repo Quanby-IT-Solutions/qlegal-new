@@ -269,6 +269,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			.select({
 				meetingPausedAt: sessionRooms.meetingPausedAt,
 				meetingPausedByUserId: sessionRooms.meetingPausedByUserId,
+				meetingEndsAt: sessionRooms.meetingEndsAt,
 			})
 			.from(sessionRooms)
 			.where(eq(sessionRooms.id, parsed.data.roomId))
@@ -279,6 +280,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 				paused: true,
 				pausedAt: pausedRoom.meetingPausedAt.toISOString(),
 				pausedByUserId: pausedRoom.meetingPausedByUserId,
+				meetingEndsAt: pausedRoom.meetingEndsAt?.toISOString() ?? null,
 			})
 		}
 	}

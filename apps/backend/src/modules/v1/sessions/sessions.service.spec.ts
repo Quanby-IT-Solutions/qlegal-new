@@ -294,6 +294,19 @@ describe("SessionsService video-room eligibility", () => {
 		expect(timerSetup).not.toContain(": REN_MEETING_BLOCK_MS")
 	})
 
+	it("extends meetingEndsAt by the pause duration when the ENP rejoins", () => {
+		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
+		const start = source.indexOf("async resumeMeeting(")
+		const end = source.indexOf("private async finalizeActiveEgressRecording(", start)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toContain("meetingEndsAtAfterPauseResume")
+		expect(method).toContain("meetingEndsAt,")
+		expect(method).toContain("meetingPausedAt: null")
+	})
+
 	it("reopens an ended session room so leftover duration can start a new timer", () => {
 		const source = readFileSync(join(__dirname, "sessions.service.ts"), "utf8")
 		const start = source.indexOf("async ensureRoomForAppointment(")
