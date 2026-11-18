@@ -117,6 +117,7 @@ import {
 import { reopenEndedIenQuicksignAppointmentForRemainingDocs } from "./lib/ien-review-queue-unfinished-docs"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import { ensureQsignNotarySignerRow, qsignPlotFieldsComplete } from "./lib/qsign-ien-plot"
+import { isQsignIenSinglePlot, loadQsignProjectSessionMode } from "./lib/qsign-ien-single-plot"
 import {
 	presignedHasDoconchainProject,
 	presignedRequiresEnpDoconchainSigning,
@@ -1487,9 +1488,9 @@ export class QuicksignService {
 			}
 		}
 		await this.notarizedArchive.isPreSignedQuicksignProject(id)
-		// T-012: the placement roster must not change id mid-plot (a synthetic notary keyed by
-		// the ENP user id became a real row on the first save and reloaded the plotter).
-		if (row.signingProvider === "qsign" && row.signingMode !== "pre_signed") {
+		// T-012 (IEN only): the placement roster must not change id mid-plot (a synthetic notary
+		// keyed by the ENP user id became a real row on the first save and reloaded the plotter).
+		if (await this.isIenSinglePlot(row)) {
 			await ensureQsignNotarySignerRow(row.id, row.enpUserId)
 		}
 		let signingComplete = row.status === "completed"
@@ -2118,9 +2119,9 @@ export class QuicksignService {
 			}
 		}
 
-		// T-012 (MED 2): a live QSign roster is frozen once signing links are sent. Before Send,
-		// adding a signer invalidates the plot (they have no field yet), so it must be re-plotted.
-		const liveQsign = row.signingProvider === "qsign" && row.signingMode !== "pre_signed"
+		// T-012 (MED 2, IEN only): an IEN QSign roster is frozen once signing links are sent. Before
+		// Send, adding a signer invalidates the plot (they have no field yet), so it must be re-plotted.
+		const liveQsign = await this.isIenSinglePlot(row)
 		if (liveQsign && row.principalSigningInviteSentAt) {
 			throwQuicksign("INVALID_STATE", QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE)
 		}
@@ -2284,9 +2285,9 @@ export class QuicksignService {
 			reservedEmails.add(email)
 		}
 
-		// T-012 (Q2): live QSign signers stay editable until Send. Saving the same people keeps
+		// T-012 (Q2, IEN only): signers stay editable until Send. Saving the same people keeps
 		// their rows, and so the fields plotted on them; a real change clears the plot.
-		const liveQsign = row.signingProvider === "qsign" && !isPreSigned
+		const liveQsign = !isPreSigned && (await this.isIenSinglePlot(row))
 		if (liveQsign && row.principalSigningInviteSentAt) {
 			throwQuicksign("INVALID_STATE", QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE)
 		}
@@ -3437,6 +3438,33 @@ export class QuicksignService {
 	}
 
 	/**
+	 * T-012 (Ken): whether this project gets the IEN single-plot behaviour (isQsignIenSinglePlot).
+	 * `appointmentId` names the appointment the caller is linking it to; otherwise the session
+	 * mode comes from the project's own appointment or review request (server data only).
+	 */
+	private async isIenSinglePlot(
+		row: { id: string; signingProvider: string | null; signingMode: string },
+		appointmentId?: string | null
+	): Promise<boolean> {
+		const project = {
+			signingProvider: row.signingProvider,
+			preSigned: row.signingMode === "pre_signed",
+		}
+		if (!isQsignIenSinglePlot(project, { sessionMode: "in_person" })) return false
+		if (appointmentId) {
+			const [apt] = await db
+				.select({ sessionMode: appointments.sessionMode })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			return isQsignIenSinglePlot(project, apt)
+		}
+		return isQsignIenSinglePlot(project, {
+			sessionMode: await loadQsignProjectSessionMode(db, row.id),
+		})
+	}
+
+	/**
 	 * T-012 (Q3): Complete plotting needs a signature field for every signer who still signs,
 	 * the ENP included. Parties already signed on upload are excluded.
 	 */
@@ -3498,13 +3526,15 @@ export class QuicksignService {
 			if (!signers.length && !isPreSigned) {
 				throwQuicksign("INVALID_STATE", "Add signers before confirming plotting")
 			}
-			if (!isPreSigned) await this.assertQsignPlotComplete(row.id, signers)
+			// T-012: the full-plot check and the meeting-scope copy are IEN-only.
+			const ienSinglePlot = await this.isIenSinglePlot(row)
+			if (ienSinglePlot) await this.assertQsignPlotComplete(row.id, signers)
 			const now = new Date()
 			// T-012: a re-plot after Prepare (signers changed) refreshes the meeting-scope copy in
 			// the same transaction, so the plot is never marked complete over a stale or failed copy.
 			const appointmentId = row.appointmentId
 			await db.transaction(async tx => {
-				if (!isPreSigned && appointmentId) {
+				if (ienSinglePlot && appointmentId) {
 					await materializeQsignFieldsToMeetingScope(
 						{
 							projectId: row.id,
@@ -5675,7 +5705,7 @@ export class QuicksignService {
 			isPreSigned,
 			enpEmail
 		)
-		if (row.signingProvider === "qsign" && !isPreSigned) {
+		if (!isPreSigned && (await this.isIenSinglePlot(row, sharedAppointmentId))) {
 			await this.assertQsignPlotKeptAndMaterialized(
 				row.id,
 				sharedAppointmentId,
@@ -6017,7 +6047,7 @@ export class QuicksignService {
 					ctx.userId,
 					linkedApt?.clientUserId ?? null
 				)
-				if (row.signingProvider === "qsign" && !isPreSigned) {
+				if (!isPreSigned && (await this.isIenSinglePlot(row, row.appointmentId))) {
 					await this.assertQsignPlotKeptAndMaterialized(
 						row.id,
 						row.appointmentId,
@@ -6202,7 +6232,7 @@ export class QuicksignService {
 				isPreSigned,
 				enpEmailForFinalize
 			)
-			if (row.signingProvider === "qsign" && !isPreSigned) {
+			if (!isPreSigned && (await this.isIenSinglePlot(row, apt.id))) {
 				await this.assertQsignPlotKeptAndMaterialized(
 					row.id,
 					apt.id,

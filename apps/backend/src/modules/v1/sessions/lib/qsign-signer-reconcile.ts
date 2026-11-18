@@ -1,3 +1,5 @@
+import { isQsignIenSinglePlot } from "../../quicksign/lib/qsign-ien-single-plot"
+
 /**
  * T-012: QSign projects keep their quicksign_signers rows across a roster sync.
  *
@@ -82,31 +84,39 @@ export const QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE =
 	"Signers cannot be changed after signing links are sent"
 
 /**
- * T-012 (tech lead): every live QSign project — IEN, REN and hybrid alike — keeps its
- * quicksign_signers rows across a roster sync (in-place reconcile), so plotted fields are not
- * cascaded away. DocOnChain and pre-signed projects keep the old replace. Session mode is
- * deliberately not an input.
+ * T-012 (Ken): only an IEN QSign project (live, not pre-signed, in-person session; see
+ * isQsignIenSinglePlot) keeps its quicksign_signers rows across a roster sync (in-place
+ * reconcile), so plotted fields are not cascaded away. REN and hybrid on QSign, DocOnChain and
+ * pre-signed projects keep the old delete-and-insert replace.
  */
 export function qsignSignerRowsSync(input: {
 	signingProvider: string | null | undefined
 	isPreSigned: boolean
+	/** `appointments.session_mode` of the meeting the roster belongs to. */
+	sessionMode: string | null | undefined
 }): "reconcile" | "replace" {
-	return input.signingProvider === "qsign" && !input.isPreSigned ? "reconcile" : "replace"
+	return isQsignIenSinglePlot(
+		{ signingProvider: input.signingProvider, preSigned: input.isPreSigned },
+		input
+	)
+		? "reconcile"
+		: "replace"
 }
 
 /**
- * Prepare and Send (`preservePlottedProject`) keep a QSign plot while the roster is unchanged.
- * Once signing links are sent the plot is always kept (a roster change is refused earlier,
- * see {@link qsignRosterLockedAfterSend}). Any other re-assign of a plotted project before
- * Send clears it.
+ * Prepare and Send (`preservePlottedProject`) keep an IEN QSign plot while the roster is
+ * unchanged. Once signing links are sent the plot is always kept (a roster change is refused
+ * earlier, see {@link qsignRosterLockedAfterSend}). Any other re-assign of a plotted project
+ * before Send clears it, and a `replace` sync (REN, hybrid) always clears it, as before T-012.
  */
 export function keepQsignPlotOnSignerSync(input: {
+	sync: "reconcile" | "replace"
 	hadPlotted: boolean
 	preservePlottedProject: boolean | undefined
 	rosterChanged: boolean
 	linksSent?: boolean
 }): boolean {
-	if (!input.hadPlotted || input.rosterChanged) return false
+	if (input.sync !== "reconcile" || !input.hadPlotted || input.rosterChanged) return false
 	return input.preservePlottedProject === true || input.linksSent === true
 }
 

@@ -837,12 +837,14 @@ export class MeetingSignersService {
 					]
 				})
 
-		// T-012 (MED 2/3): every live QSign project (IEN, REN, hybrid) reconciles its signer rows in
+		// T-012 (MED 2): only an IEN QSign project (in-person session) reconciles its signer rows in
 		// place. Once signing links are sent its roster is frozen: refuse an add or remove here,
 		// before any meeting or signer row is written, so nothing cascades and the plot stays.
+		// REN and hybrid on QSign keep the old replace, plot reset and no lock.
 		const signerRowsSync = qsignSignerRowsSync({
 			signingProvider: quicksignProject.signingProvider,
 			isPreSigned,
+			sessionMode: apt.sessionMode,
 		})
 		const qsignLinksSent = Boolean(quicksignProject.principalSigningInviteSentAt)
 		if (signerRowsSync === "reconcile" && qsignLinksSent) {
@@ -938,7 +940,7 @@ export class MeetingSignersService {
 			order += 1
 		}
 
-		// T-012: a live QSign project keeps its signer rows (and so the fields plotted on them,
+		// T-012: an IEN QSign project keeps its signer rows (and so the fields plotted on them,
 		// which cascade on delete). Every other project still replaces the rows wholesale.
 		let qsignRosterChanged = false
 		if (signerRowsSync === "reconcile") {
@@ -1065,11 +1067,12 @@ export class MeetingSignersService {
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
 		} else if (!isPreSigned && isQsignProject) {
-			// qsign ceremony has no DocOnChain draft to rebuild. T-012: Prepare and Send
+			// qsign ceremony has no DocOnChain draft to rebuild. T-012 (IEN only): Prepare and Send
 			// (preservePlottedProject) keep the plot while the roster is unchanged, and copy the
 			// plotted fields to meeting scope where parties and the ENP sign. A real roster change,
-			// or any other re-assign, clears the plot so fields are placed again.
+			// any other re-assign, or any REN/hybrid re-assign clears the plot as before.
 			const keepPlot = keepQsignPlotOnSignerSync({
+				sync: signerRowsSync,
 				hadPlotted,
 				preservePlottedProject: options?.preservePlottedProject,
 				rosterChanged: qsignRosterChanged,
