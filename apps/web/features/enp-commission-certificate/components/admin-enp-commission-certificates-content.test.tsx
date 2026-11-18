@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AdminEnpCommissionCertificate } from "@repo/contracts"
 
 import {
-	AdminEnpCommissionCertificatesContent,
 	certificateCapabilitiesFrom,
 	NO_CERTIFICATE_CAPABILITIES,
-} from "./admin-enp-commission-certificates-content"
+} from "@/features/enp-commission-certificate/lib/certificate-capabilities"
+
+import { AdminEnpCommissionCertificatesContent } from "./admin-enp-commission-certificates-content"
 
 /** Super Admin and Operations Admin share these (T-008 §6). */
 const STAFF_CAPS = certificateCapabilitiesFrom([
