@@ -317,6 +317,7 @@ export class QsignSigningService {
 			if (projectId) {
 				await lockProjectsAfterCeremony(tx, scope, [projectId])
 			}
+			if (scope.kind === "quicksign") await assertQuicksignPlotOpen(tx, scope.quicksignProjectId)
 			const [signed] = await tx
 				.select({ id: signingDocumentFields.id })
 				.from(signingDocumentFields)
@@ -2623,6 +2624,26 @@ function auditScopeFilter(scope: SigningScope): SQL {
 		eq(signingAuditEvents.appointmentId, scope.appointmentId),
 		eq(signingAuditEvents.documentFileObjectId, scope.documentFileObjectId)
 	)!
+}
+
+/**
+ * T-012: once a plotted live QSign project is linked to its appointment (Prepare), its fields
+ * were copied to meeting scope where everyone signs. The quicksign copy is locked so the two
+ * cannot drift; changing signers clears the plot and reopens it.
+ */
+async function assertQuicksignPlotOpen(reader: Pick<typeof db, "select">, projectId: string) {
+	const [project] = await reader
+		.select({
+			appointmentId: quicksignProjects.appointmentId,
+			plotCompletedAt: quicksignProjects.plotCompletedAt,
+			signingMode: quicksignProjects.signingMode,
+		})
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (project?.appointmentId && project.plotCompletedAt && project.signingMode !== "pre_signed") {
+		throw new ORPCError("CONFLICT", { message: PLOTTING_SENT_MESSAGE })
+	}
 }
 
 function scopeFilter(scope: SigningScope): SQL {
