@@ -104,6 +104,16 @@ function docSteps(
 	) => steps.push({ wizard: "details", docIndex: index, prefilled: false, ...step })
 
 	add({
+		id: `${f}:act`,
+		label: `${prefix}Notarial act / request`,
+		hint: "Acknowledgment is preselected: confirm or change it",
+		kind: "confirm",
+		valid: true,
+		canContinue: true,
+		prefilled: true,
+		anchor: `${key}-act`,
+	})
+	add({
 		id: `${f}:doc-type`,
 		label: `${prefix}Select Document Type`,
 		hint: "Pick a type from the list",
@@ -116,16 +126,6 @@ function docSteps(
 			info.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
 				? info.documentTypeSelection
 				: undefined,
-	})
-	add({
-		id: `${f}:act`,
-		label: `${prefix}Notarial act / request`,
-		hint: "Acknowledgment is preselected: confirm or change it",
-		kind: "confirm",
-		valid: true,
-		canContinue: true,
-		prefilled: true,
-		anchor: `${key}-act`,
 	})
 	add({
 		id: `${f}:purpose`,

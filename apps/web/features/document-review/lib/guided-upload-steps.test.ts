@@ -66,8 +66,8 @@ describe("deriveGuidedSteps", () => {
 			"next",
 		])
 		expect(steps.filter(s => s.wizard === "details").map(s => s.id)).toEqual([
-			"a:doc-type",
 			"a:act",
+			"a:doc-type",
 			"a:purpose",
 			"a:party",
 			"appointment",
