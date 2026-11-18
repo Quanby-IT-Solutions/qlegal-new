@@ -172,6 +172,8 @@ suite("QUA-631 two documents in one appointment (Postgres)", () => {
 					),
 					frameSkips: [],
 					verificationCode: `QUA631-${project}`,
+					padesLevel: "B-B" as const,
+					padesNotes: [],
 				}
 			}
 			current = ""

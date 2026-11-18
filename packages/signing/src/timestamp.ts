@@ -194,6 +194,18 @@ export function genTimeOfTimestampToken(tokenDer: Uint8Array): Date | null {
 	return readTstInfo(Buffer.from(tokenDer))?.genTime ?? null
 }
 
+/**
+ * The digest a timestamp token claims to cover — its TSTInfo messageImprint.
+ *
+ * This is what makes a document timestamp checkable: the token is not a
+ * detached signature over the file, so the only way to tie it to the bytes it
+ * sits in is to compare this imprint against the digest of those bytes.
+ * Null when the token cannot be read.
+ */
+export function imprintOfTimestampToken(tokenDer: Uint8Array): Uint8Array | null {
+	return readTstInfo(Buffer.from(tokenDer))?.imprint ?? null
+}
+
 /** Nonce, imprint and genTime read out of a token's TSTInfo. */
 function readTstInfo(tokenDer: Buffer): {
 	nonce: Uint8Array | null

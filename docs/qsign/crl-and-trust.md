@@ -32,5 +32,11 @@ More > Trusted Certificates > Import, pick the root, then Edit Trust and tick "U
 a trusted root". Alternatively, in Verification > More, tick "Validating Signatures: Trust all root
 certificates in the Windows Certificate Store" after the Windows step.
 
-This is a staging aid. Public trust (AATL or a Philippine-accredited CA, an RFC 3161 timestamp and
-LTV) is a separate production decision.
+This is a staging aid. Public trust — AATL, or a Philippine-accredited CA — remains a separate
+production decision: trusting the root by hand is what makes a staging signature verify, and no
+amount of signature engineering on our side substitutes for it.
+
+The RFC 3161 timestamp and LTV half of that sentence is now built and wired, off by default. See
+[long-term-validation.md](./long-term-validation.md): set `SIGNING_TSA_URL` and the seal emits
+PAdES B-LTA instead of B-B. That makes a signature archivable and its signing time third-party
+evidence; it does not make the issuer trusted.

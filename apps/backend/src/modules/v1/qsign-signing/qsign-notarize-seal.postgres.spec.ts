@@ -15,7 +15,12 @@ import { Client } from "pg"
 
 import type { SigningScope } from "@repo/contracts"
 import type { FrameSkipReport } from "@repo/notarial-pdf"
-import { PdfSanitizeError, TrustAnchorStore, type CertificateSource } from "@repo/signing"
+import {
+	PdfSanitizeError,
+	TrustAnchorStore,
+	type CertificateSource,
+	type PadesLevel,
+} from "@repo/signing"
 
 import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
 
@@ -302,10 +307,15 @@ class FakeBuilder {
 	/** Thrown once, as is, to stand for a typed refusal from the real package builder. */
 	failWith: unknown = null
 
+	/** What the next compose reports as the PAdES level it reached. */
+	padesLevel: PadesLevel = "B-B"
+
 	async compose(): Promise<{
 		bytes: Uint8Array
 		frameSkips: FrameSkipReport[]
 		verificationCode: string
+		padesLevel: PadesLevel
+		padesNotes: string[]
 	}> {
 		this.calls += 1
 		if (this.failWith) {
@@ -322,6 +332,8 @@ class FakeBuilder {
 			frameSkips: this.frameSkips,
 			// A fixed canonical code; each sealed package gets its own access row.
 			verificationCode: `7F3KM9D2B${this.calls % 10}`,
+			padesLevel: this.padesLevel,
+			padesNotes: [],
 		}
 	}
 }
