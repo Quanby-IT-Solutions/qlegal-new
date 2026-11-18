@@ -535,7 +535,7 @@ export function StepPlotFields({
 								{!needsInitiate ? " and any witnesses, then confirm below." : ""}
 							</p>
 
-							{isQsignPlacement ? (
+							{isQsignPlacement && !(isReviewQueueFlow && reviewQueue) ? (
 								<QsignFieldPlacement
 									scope={{ kind: "quicksign", quicksignProjectId: projectId }}
 									signers={placementSignersFromQuicksign(project?.signatories, {
