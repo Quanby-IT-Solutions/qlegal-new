@@ -26,6 +26,7 @@ import {
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
+import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
 import {
 	assertEnpLedgerSignature,
 	composeQsignNotarizedPackageWithReport,
@@ -293,6 +294,9 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		material?: HeldEnpKeystore
 	): Promise<EnpHandoffResult> {
 		if (ctx.signingProvider !== "qsign") handoffEnpNotarization(ctx.signingProvider)
+		// T-012: compose merges ink from ctx.scope only. A live QSign project sealed after
+		// Prepare must seal its meeting-scope copy, where the parties signed.
+		await assertQuicksignCeremonyScopeOpen(ctx.tx, ctx.scope)
 
 		const projects = await this.loadProjects(ctx)
 		if (projects.some(project => projectIsSealed(project))) {

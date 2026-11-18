@@ -557,7 +557,11 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		)
 	})
 
-	it("lets the ceremony opened from Sign as notary sign and complete after a meeting-scope complete, with no email match", async () => {
+	// T-012 (review HIGH 1): this used to let the ENP seal the quicksign copy after the principal
+	// completed on the meeting copy (QUA-657). The seal merges ink from the scope it runs in only,
+	// so that sealed a PDF without the principal's signature. The stamp itself is still covered
+	// above; the notary must now seal the copy the parties signed.
+	it("blocks the notary on the quicksign copy after the principal completed only on the meeting copy", async () => {
 		await client.query(`DELETE FROM meeting_signature_requests WHERE id = 'req-witness'`)
 		await client.query(`DELETE FROM quicksign_signers WHERE id = 'signer-witness'`)
 		// The QuickSign row's email no longer equals the account email, so only the link can
@@ -572,25 +576,29 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 			role: "notary",
 		})
 		const api = service()
-		const sealInput = {
-			scope: linkedScope,
-			assentVersionId: "assent-1",
-			p12Base64: "QUJD",
-			passphrase: "phrase-value",
-		}
 		await completePrincipalOnMeeting(api)
 
-		await api.signSigningField("enp-1", {
-			scope: linkedScope,
-			fieldId: "qs-notary",
-			signatureType: "typed",
-			signatureValue: "Nora Reyes",
-		})
-		const sealed = await api.completeSigning("enp-1", null, sealInput)
-		expect(sealed.role).toBe("notary")
+		const signBlocked = await failureOf(() =>
+			api.signSigningField("enp-1", {
+				scope: linkedScope,
+				fieldId: "qs-notary",
+				signatureType: "typed",
+				signatureValue: "Nora Reyes",
+			})
+		)
+		expect(signBlocked.data?.code).toBe("NOTARY_SIGNS_LAST")
+		const sealBlocked = await failureOf(() =>
+			api.completeSigning("enp-1", null, {
+				scope: linkedScope,
+				assentVersionId: "assent-1",
+				p12Base64: "QUJD",
+				passphrase: "phrase-value",
+			})
+		)
+		expect(sealBlocked.data?.code).toBe("NOTARY_SIGNS_LAST")
 		const after = await signerState()
-		expect(after.meeting.find(row => row.id === "req-notary")?.status).toBe("signed")
-		expect(after.quicksign.find(row => row.id === "signer-notary")?.signed_at).not.toBeNull()
+		expect(after.meeting.find(row => row.id === "req-notary")?.status).toBe("pending")
+		expect(after.quicksign.find(row => row.id === "signer-notary")?.signed_at).toBeNull()
 	})
 
 	it("still blocks the notary on a quicksign ceremony while an unlinked, email-drifted signer is pending", async () => {
