@@ -64,6 +64,17 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("guest_invite_invalid") }),
 	z.object({ kind: z.literal("guest_invite_expired") }),
 	/**
+	 * A valid guest invite link opened by a signed-in account that is not an invitee of this
+	 * meeting. The visitor must sign out and use the invited email; they are never seated.
+	 */
+	z.object({
+		kind: z.literal("guest_invite_wrong_account"),
+		/** Masked invited address (e.g. `j***@gmail.com`) when the server can tell which invite. */
+		invitedEmailMasked: z.string().optional(),
+		/** The invited address already has an account (sign in) rather than needing sign-up. */
+		inviteeHasAccount: z.boolean(),
+	}),
+	/**
 	 * Notarization meeting whose assigned ENP no longer has an approved commission certificate
 	 * (revoked or under re-review). No one is admitted; consultations never get this.
 	 */
@@ -82,6 +93,8 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		guestKycComplete: z.boolean().optional(),
 		/** Session-scoped liveness passed for this appointment. */
 		guestLivenessComplete: z.boolean().optional(),
+		/** The ENP or booking client opened a guest invite link; they join from their own lobby. */
+		openedGuestInviteLink: z.boolean().optional(),
 	}),
 ])
 
