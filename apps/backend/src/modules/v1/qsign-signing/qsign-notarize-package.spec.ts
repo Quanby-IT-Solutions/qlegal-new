@@ -24,6 +24,7 @@ import {
 	initQuanbyCa,
 	issueEnpCertificate,
 	issueSealCertificate,
+	SEAL_COMMON_NAME,
 	keystoreSigningKey,
 	parseP12,
 	releaseKeystore,
@@ -499,9 +500,24 @@ describe("qsign notarized package PAdES", () => {
 		expect(verified.signatures.every(signature => signature.chainTrusted)).toBe(true)
 		expect(verified.signatures.every(signature => signature.failureReason === null)).toBe(true)
 		expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
-		expect(verified.signatures.map(signature => signature.certificate?.subjectCommonName)).toEqual(
-			expect.arrayContaining([ENP_NAME, expect.stringContaining("Quanby Solutions, Inc.")])
+		// The seal names the accredited FACILITY, the ENP names the notary. Checked
+		// through the real signing path, because these two strings are what a
+		// relying party reads off a notarized document — permanently.
+		const commonNames = verified.signatures.map(
+			signature => signature.certificate?.subjectCommonName
 		)
+		expect(commonNames).toEqual(expect.arrayContaining([ENP_NAME, SEAL_COMMON_NAME]))
+		expect(commonNames).not.toContain("Quanby Solutions, Inc.")
+		// The operator still appears, in the field that means it.
+		const sealDn = verified.signatures.find(
+			signature => signature.certificate?.subjectCommonName === SEAL_COMMON_NAME
+		)?.certificate?.subjectDistinguishedName
+		expect(sealDn).toContain("O=Quanby Solutions, Inc.")
+		// And an ENP is not asserted to belong to the operator's organization.
+		const enpDn = verified.signatures.find(
+			signature => signature.certificate?.subjectCommonName === ENP_NAME
+		)?.certificate?.subjectDistinguishedName
+		expect(enpDn).not.toContain("Quanby Solutions, Inc.")
 
 		const tampered = new Uint8Array(bytes)
 		tampered[200] = tampered[200]! ^ 0xff

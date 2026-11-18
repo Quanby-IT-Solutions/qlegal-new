@@ -53,6 +53,7 @@ export {
 	issueSealCertificate,
 	QUANBY_CA_ORGANIZATION,
 	SEAL_COMMON_NAME,
+	SEAL_ORGANIZATION,
 	type InitQuanbyCaInput,
 	type InitQuanbyCaResult,
 	type IssueEnpCustodyInput,
@@ -102,7 +103,9 @@ export {
 export {
 	buildTimestampRequest,
 	digestForTimestamp,
+	genTimeOfTimestampToken,
 	HttpTimestampAuthority,
+	imprintOfTimestampToken,
 	parseTimestampResponse,
 	TimestampError,
 	TIMESTAMP_TOKEN_OID,
@@ -110,6 +113,13 @@ export {
 	type TimestampFailureCode,
 	type TimestampToken,
 } from "./timestamp.js"
+export {
+	PadesArchiver,
+	validationMaterialFrom,
+	type PadesArchiverOptions,
+	type PadesLevel,
+	type TsaOutagePolicy,
+} from "./ltv.js"
 export {
 	verifyPadesSignatures,
 	type PadesSignatureVerdict,
