@@ -35,6 +35,7 @@ import {
 	isProfileIdentityVerified,
 } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import {
+	findGuestInviteByToken,
 	GUEST_INVITE_ACCOUNT_MISMATCH_CODE,
 	GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
 } from "@/modules/v1/sessions/lib/guest-invite-binding"
@@ -201,7 +202,10 @@ export class SessionLivenessService {
 		 */
 		const token = guestInviteToken?.trim()
 		const validLinkWithoutInvite =
-			token && room ? await this.verifyGuestInviteToken(room.id, token) : false
+			token && room
+				? (await this.verifyGuestInviteToken(room.id, token)) ||
+					Boolean(await findGuestInviteByToken(room.id, token))
+				: false
 
 		// IEN witnesses and additional to-sign principals complete liveness on the
 		// sign page without joining a LiveKit room.
