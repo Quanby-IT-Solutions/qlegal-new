@@ -1342,6 +1342,65 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			expect(await meetingFields()).toBe(4)
 		}, 120_000)
 
+		it("F1: main ENP + additional ENP + client plot their own fields, and plotting completes", async () => {
+			await prepare()
+			await client.query(
+				`INSERT INTO ${SCHEMA}.users (id, email, name) VALUES ('enp-2', 'enp2@example.com', 'Ella Second');
+				 DELETE FROM ${SCHEMA}.quicksign_signers WHERE id = 's-wit';
+				 INSERT INTO ${SCHEMA}.quicksign_signers (id, project_id, first_name, last_name, email, role, sequence_order, user_id)
+				 VALUES ('s-enp-2', 'qs-1', 'Ella', 'Second', 'enp2@example.com', 'notary', 4, 'enp-2');
+				 DELETE FROM ${SCHEMA}.signing_document_fields;
+				 UPDATE ${SCHEMA}.quicksign_projects SET plot_completed_at = NULL`
+			)
+			const field = (
+				role: SigningFieldInput["role"],
+				quicksignSignerId: string,
+				y: number
+			): SigningFieldInput => ({
+				role,
+				type: "signature",
+				quicksignSignerId,
+				signerUserId: null,
+				label: null,
+				page: 1,
+				x: 0.1,
+				y,
+				width: 0.2,
+				height: 0.05,
+				rotation: 0,
+			})
+			const scope: SigningScope = { kind: "quicksign", quicksignProjectId: "qs-1" }
+			await (
+				await signingService()
+			).replaceSigningFields("enp-1", scope, [
+				field("principal", "s-ada", 0.1),
+				field("notary", "s-enp", 0.3),
+				field("notary", "s-enp-2", 0.5),
+			])
+			const bound = await client.query(
+				`SELECT quicksign_signer_id FROM ${SCHEMA}.signing_document_fields
+				 WHERE role = 'notary' ORDER BY quicksign_signer_id`
+			)
+			// The additional ENP's field stays on its own row; the main ENP's stays on the main row.
+			expect(bound.rows.map(row => row.quicksign_signer_id)).toEqual(["s-enp", "s-enp-2"])
+
+			// Complete plotting (the IEN full-plot check) passes and the plot is copied.
+			await (await markService()).markPlotComplete(null, "qs-1")
+			expect(await meetingFields()).toBe(3)
+			// The Finalize re-check (plot kept and materialized) passes too.
+			const finalizeCheck = (await markService()) as unknown as {
+				assertQsignPlotKeptAndMaterialized(
+					projectId: string,
+					appointmentId: string,
+					documentFileObjectId: string,
+					enpUserId: string
+				): Promise<void>
+			}
+			await expect(
+				finalizeCheck.assertQsignPlotKeptAndMaterialized("qs-1", "apt-1", "doc-1", "enp-1")
+			).resolves.toBeUndefined()
+		}, 120_000)
+
 		it.each(["remote", "hybrid"])(
 			"%s: marks the plot as before (no full-plot check, no meeting copy)",
 			async mode => {
