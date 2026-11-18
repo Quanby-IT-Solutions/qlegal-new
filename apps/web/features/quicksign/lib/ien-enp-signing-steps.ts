@@ -6,80 +6,129 @@
  * Whether the ENP still owes the notarial certification before a field opens.
  *
  * Only meeting-scope ceremonies are gated server-side (qsign-signing assertMeetingAttestation).
- * The list endpoint reports `attestationRequired: false` for sessions where attestations do
- * not apply; until it loads we assume they do, so a tap never reaches the server without one.
- * The ENP confirms once per opening of the signing modal (same rule as /ien-sign).
+ * The ENP certifies ONCE PER IEN SESSION: the server reports `viewerEnpSessionAttested` once any
+ * document of the session has their certification, and accepts it for the other documents.
+ * `attestationRequired: false` means attestations do not apply. Until the list loads we assume
+ * it is owed, so a tap never reaches the server without one (the card waits for the list).
  */
 export function enpCertificationRequired(args: {
 	meetingScope: boolean
 	attestationRequired: boolean | undefined
-	confirmedThisOpen: boolean
+	sessionAttested: boolean
 }): boolean {
 	if (!args.meetingScope) return false
 	if (args.attestationRequired === false) return false
-	return !args.confirmedThisOpen
+	return !args.sessionAttested
 }
 
-export type IenDocumentStepState = "done" | "current" | "upcoming"
+/** The ENP passed today's liveness + location for this session (same rule as /ien-sign). */
+export function enpPresenceSatisfied(
+	presence:
+		| { gateOpen: boolean; self: { livenessPassed?: boolean; locationVerified?: boolean } }
+		| undefined
+): boolean {
+	if (!presence) return false
+	return (
+		presence.gateOpen || Boolean(presence.self.livenessPassed && presence.self.locationVerified)
+	)
+}
+
+export type IenDocumentStepState = "done" | "current" | "locked"
 
 export type IenDocumentStep = {
-	key: "plot" | "parties" | "enp" | "notarized"
+	key: "witnesses" | "plot" | "parties" | "enp"
 	label: string
 	state: IenDocumentStepState
+	/** Status under the label: what is happening, or why the step is locked. */
+	hint: string
 }
 
 /**
- * The per-document progress strip on /ien-session: plot → parties sign → ENP seals →
- * notarized. Notarial book (ENB) confirmations run separately and are not a step here.
+ * The per-document stepper on /ien-session: witnesses → plot fields → parties sign
+ * ("Attestation" on pre-signed documents) → ENP seal, each with a status or lock reason, plus
+ * the one thing to do next. Notarial book (ENB) confirmations run separately.
  */
 export function resolveIenDocumentSteps(args: {
 	isPreSigned: boolean
+	signersReady: boolean
 	plotDone: boolean
 	linksSent: boolean
 	partiesDone: boolean
 	enpSigned: boolean
-}): { steps: IenDocumentStep[]; next: string } {
-	const partiesLabel = args.isPreSigned ? "Parties attest" : "Parties sign"
-	const order: IenDocumentStep["key"][] = ["plot", "parties", "enp", "notarized"]
-	const labels: Record<IenDocumentStep["key"], string> = {
-		plot: "Plot fields",
-		parties: partiesLabel,
-		enp: "ENP seals",
-		notarized: "Notarized",
-	}
-	const current: IenDocumentStep["key"] = !args.plotDone
-		? "plot"
-		: !args.partiesDone
-			? "parties"
-			: !args.enpSigned
-				? "enp"
-				: "notarized"
-	const currentIndex = order.indexOf(current)
-	const steps = order.map((key, index) => ({
-		key,
-		label: labels[key],
-		state:
-			current === "notarized" && key === "notarized"
-				? ("done" as const)
-				: index < currentIndex
-					? ("done" as const)
-					: index === currentIndex
-						? ("current" as const)
-						: ("upcoming" as const),
-	}))
-	const next =
-		current === "plot"
-			? "Next: add any witnesses, then plot the signature fields."
-			: current === "parties"
-				? !args.linksSent
-					? args.isPreSigned
-						? "Next: create the signing session."
-						: "Next: set your signing location, then send the sign links."
+}): {
+	steps: IenDocumentStep[]
+	currentIndex: number
+	next: string
+	nextAction: "sign_enp" | null
+} {
+	const witnessesDone = args.signersReady || args.plotDone
+	const partiesLabel = args.isPreSigned ? "Attestation" : "Parties sign"
+	const steps: IenDocumentStep[] = [
+		{
+			key: "witnesses",
+			label: "Witnesses",
+			state: witnessesDone ? "done" : "current",
+			hint: witnessesDone ? "Signers saved" : "Add or confirm signers",
+		},
+		{
+			key: "plot",
+			label: "Plot fields",
+			state: args.plotDone ? "done" : witnessesDone ? "current" : "locked",
+			hint: args.plotDone
+				? "Fields plotted"
+				: witnessesDone
+					? "Plot the fields"
+					: "Save signers first",
+		},
+		{
+			key: "parties",
+			label: partiesLabel,
+			state: args.partiesDone ? "done" : args.plotDone ? "current" : "locked",
+			hint: args.partiesDone
+				? args.isPreSigned
+					? "Everyone attested"
+					: "Everyone signed"
+				: !args.plotDone
+					? "Plot fields first"
+					: !args.linksSent
+						? args.isPreSigned
+							? "Create the session"
+							: "Send sign links"
+						: args.isPreSigned
+							? "Waiting on attestations"
+							: "Waiting on parties",
+		},
+		{
+			key: "enp",
+			label: "ENP seal",
+			state: args.enpSigned ? "done" : args.partiesDone ? "current" : "locked",
+			hint: args.enpSigned
+				? "Sealed"
+				: args.partiesDone
+					? "Your turn"
 					: args.isPreSigned
-						? "Waiting for the parties to attest."
-						: "Waiting for the parties to sign. Witness links unlock after the principal finishes."
-				: current === "enp"
-					? "Next: open Sign as notary (ENP) to confirm the certification and seal."
-					: "Done. The notarized copy is ready below."
-	return { steps, next }
+						? "After attestation"
+						: "After parties sign",
+		},
+	]
+	const firstOpen = steps.findIndex(step => step.state !== "done")
+	const currentIndex = firstOpen === -1 ? steps.length : firstOpen
+	const current = steps[currentIndex]?.key
+	const next =
+		current === "witnesses"
+			? "Add any witnesses and save the signers for this document."
+			: current === "plot"
+				? "Plot the signature fields."
+				: current === "parties"
+					? !args.linksSent
+						? args.isPreSigned
+							? "Create the signing session so the parties can attest."
+							: "Set your signing location, then send the sign links."
+						: args.isPreSigned
+							? "Waiting for the parties to attest."
+							: "Waiting for the parties to sign. Witness links unlock after the principal finishes."
+					: current === "enp"
+						? "Everyone is done. Sign and seal as notary (ENP)."
+						: "Notarized. The notarized copy is ready below."
+	return { steps, currentIndex, next, nextAction: current === "enp" ? "sign_enp" : null }
 }

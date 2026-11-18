@@ -39,13 +39,22 @@ describe("anchoredFieldPlacement", () => {
 		expect(offscreen.side).toBe("center")
 	})
 
-	it("fits a phone-width container", () => {
+	it("is a bottom sheet in a phone-width container", () => {
 		const placement = anchoredFieldPlacement({
 			container: { top: 0, left: 0, width: 360, height: 700 },
 			field: { top: 100, left: 300, width: 50, height: 20 },
 			cardHeight: 300,
 		})
-		expect(placement.width).toBe(344)
-		expect(placement.left).toBe(8)
+		expect(placement).toEqual({ side: "sheet", top: 400, left: 0, width: 360 })
+	})
+
+	it("clamps a card on a narrow desktop container", () => {
+		const placement = anchoredFieldPlacement({
+			container: { top: 0, left: 0, width: 700, height: 700 },
+			field: { top: 100, left: 650, width: 40, height: 20 },
+			cardHeight: 300,
+		})
+		expect(placement.width).toBe(380)
+		expect(placement.left).toBe(700 - 380 - 8)
 	})
 })

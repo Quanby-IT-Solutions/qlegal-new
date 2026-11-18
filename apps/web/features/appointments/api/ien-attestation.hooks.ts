@@ -77,11 +77,11 @@ export function useRecordAppointmentIenAttestationMutation() {
 			signerCount?: AttestationSignerCount
 			principalCapacity?: AttestationPrincipalCapacity
 		}) => (orpcClient as any).appointment.recordIenAttestation(input),
-		onSuccess: async (_data, variables) => {
+		onSuccess: async () => {
+			// Every document of the session: the ENP's certification covers the whole session
+			// (viewerEnpSessionAttested), so sibling documents' lists change too.
 			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listIenAttestations.key({
-					input: { id: variables.id, documentFileId: variables.documentFileId },
-				}),
+				queryKey: api.appointment.listIenAttestations.key(),
 			})
 		},
 	})

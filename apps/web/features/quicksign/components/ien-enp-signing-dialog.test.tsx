@@ -54,6 +54,54 @@ describe("EnpCertificationCard", () => {
 		expect(await screen.findByRole("alert")).toHaveTextContent(/attestation template/)
 	})
 
+	it("asks for the signing terms and the certification in the same card", async () => {
+		const user = userEvent.setup()
+		const onConfirm = vi.fn(async () => {})
+		render(
+			<EnpCertificationCard
+				fieldLabel="Notary — Signature"
+				needsAssent
+				needsCertification
+				attestationText="Text"
+				loading={false}
+				pending={false}
+				onCancel={vi.fn()}
+				onConfirm={onConfirm}
+			/>
+		)
+		const boxes = screen.getAllByRole("checkbox")
+		expect(boxes).toHaveLength(2)
+		const confirm = screen.getByRole("button", { name: "Confirm & sign" })
+		await user.click(boxes[0]!)
+		expect(confirm).toBeDisabled()
+		await user.click(boxes[1]!)
+		expect(confirm).toBeEnabled()
+		await user.click(confirm)
+		await waitFor(() => expect(onConfirm).toHaveBeenCalled())
+	})
+
+	it("shows only the terms when the ENP already certified this session", async () => {
+		const user = userEvent.setup()
+		const onConfirm = vi.fn(async () => {})
+		render(
+			<EnpCertificationCard
+				fieldLabel="Notary — Signature"
+				needsAssent
+				needsCertification={false}
+				attestationText="Text"
+				loading={false}
+				pending={false}
+				onCancel={vi.fn()}
+				onConfirm={onConfirm}
+			/>
+		)
+		expect(screen.getAllByRole("checkbox")).toHaveLength(1)
+		expect(screen.getByText("Accept the signing terms")).toBeInTheDocument()
+		await user.click(screen.getByRole("checkbox"))
+		await user.click(screen.getByRole("button", { name: "Confirm & sign" }))
+		await waitFor(() => expect(onConfirm).toHaveBeenCalled())
+	})
+
 	it("Cancel hands control back", async () => {
 		const user = userEvent.setup()
 		const onCancel = vi.fn()

@@ -5,9 +5,20 @@ import * as React from "react"
 import type {
 	ListIenAttestationsResponse,
 	NotarialAttestationActType,
+	PresenceStatusResult,
 	SigningScope,
 } from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -16,30 +27,35 @@ import {
 	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
+import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
+import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { IEN_ATTESTATION_TEXTS } from "@/features/appointments/lib/ien-attestation-texts"
 import {
 	QsignCeremonyDialog,
 	type CeremonyBeforeSign,
 	type QsignCeremonySigner,
 } from "@/features/qsign-signing/components/qsign-signer-ceremony"
+import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "@/features/qsign-signing/lib/assent"
 
-import { enpCertificationRequired } from "../lib/ien-enp-signing-steps"
+import { enpCertificationRequired, enpPresenceSatisfied } from "../lib/ien-enp-signing-steps"
 
 export const IEN_ENP_SIGNING_STEPS = [
-	"Accept the signing terms",
-	"Tap your field and confirm the notarial certification there",
-	"Sign each field (Sign next field moves you along)",
+	"Confirm your presence",
+	"Tap your field: accept the terms and confirm the certification (once per session)",
+	"Sign each field (Previous / Next to move)",
 	"Complete signature to seal",
 ] as const
 
 /**
- * IEN: the ENP's sign & seal ceremony in a full-size modal (the same ceremony the
- * parties use), with the notarial certification asked for at the field the ENP taps.
+ * IEN: the ENP's sign & seal ceremony in a full-size modal (the same ceremony the parties use).
  *
- * The server refuses ENP ink on a meeting document until an `enp` attestation row exists
- * (ien-attestation.service assertUserAttestationBeforeMeetingSign), so the card records it
- * before the signature dialog opens. The ENP confirms once per opening, matching /ien-sign.
+ * 1. Presence: today's liveness + location (the parties' IenPresenceGate) before anything else.
+ * 2. The first field the ENP taps pins one card to that field (a bottom sheet on phones) with the
+ *    signing terms and the notarial certification together; Confirm & sign records both.
+ * 3. The certification is once per IEN session: the server reports `viewerEnpSessionAttested`
+ *    and accepts that certification for the session's other documents, so it is not asked again
+ *    on another document, after closing the modal, or after a reload.
  */
 export function IenEnpSigningDialog({
 	open,
@@ -73,81 +89,164 @@ export function IenEnpSigningDialog({
 	const previewQ = usePreviewAppointmentIenAttestationQuery(appointmentId, documentFileId, "enp", {
 		enabled: open && Boolean(meeting),
 	})
+	const presenceQ = usePresenceStatusQuery(appointmentId ?? undefined, {
+		enabled: open && Boolean(meeting),
+	})
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
-	const [confirmedThisOpen, setConfirmedThisOpen] = React.useState(false)
+	// Set right after recording, before the list refetch lands.
+	const [certifiedLocally, setCertifiedLocally] = React.useState(false)
+	const [presencePassed, setPresencePassed] = React.useState(false)
+	const [confirmExit, setConfirmExit] = React.useState(false)
+	const completedRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (!open) setConfirmedThisOpen(false)
+		if (open) completedRef.current = false
 	}, [open])
 
 	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
-	const required = enpCertificationRequired({
+	const sessionAttested =
+		certifiedLocally ||
+		attestations?.viewerEnpSessionAttested === true ||
+		Boolean(attestations?.attestations.some(a => a.role === "enp" && a.userId === signer.id))
+	const certificationRequired = enpCertificationRequired({
 		meetingScope: Boolean(meeting),
 		attestationRequired: attestations?.attestationRequired,
-		confirmedThisOpen,
+		sessionAttested,
 	})
+	const certificationLoading = Boolean(meeting) && attestationsQ.isPending
 	const attestationText =
 		(previewQ.data as { content?: string } | undefined)?.content?.trim() ||
 		IEN_ATTESTATION_TEXTS.enp
 
-	const beforeSign: CeremonyBeforeSign | undefined = meeting
-		? {
-				required,
-				title: "Notarial certification",
-				render: ({ fieldLabel, onConfirmed, onCancel }) => (
-					<EnpCertificationCard
-						key={fieldLabel}
-						fieldLabel={fieldLabel}
-						notarizationType={notarizationType}
-						attestationText={attestationText}
-						loading={previewQ.isPending}
-						pending={recordAttestation.isPending}
-						onCancel={onCancel}
-						onConfirm={async text => {
-							await recordAttestation.mutateAsync({
-								id: meeting.appointmentId,
-								documentFileId: meeting.documentFileObjectId,
-								role: "enp",
-								acknowledged: true,
-								acknowledgmentText: text.trim() || undefined,
-							})
-							setConfirmedThisOpen(true)
-							void attestationsQ.refetch()
-							onConfirmed()
-						}}
-					/>
-				),
-			}
-		: undefined
+	const presence = presenceQ.data as PresenceStatusResult | undefined
+	const presenceOk = !meeting || presencePassed || enpPresenceSatisfied(presence)
+	// Poll while the gate is up so a capture finished on the gate flips it.
+	const { refetch: refetchPresence } = presenceQ
+	React.useEffect(() => {
+		if (!open || presenceOk || !meeting) return
+		const timer = window.setInterval(() => void refetchPresence(), 4000)
+		return () => window.clearInterval(timer)
+	}, [meeting, open, presenceOk, refetchPresence])
+
+	const presenceBody = !meeting ? null : presenceQ.isPending ? (
+		<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+			<Spinner />
+			Checking your presence…
+		</div>
+	) : !presenceOk ? (
+		<IenPresenceGate
+			appointmentId={meeting.appointmentId}
+			role="enp"
+			returnPath="/ien-session"
+			onGateOpen={() => {
+				setPresencePassed(true)
+				void refetchPresence()
+			}}
+			onBack={() => onOpenChange(false)}
+		/>
+	) : null
+
+	const beforeSign: CeremonyBeforeSign = {
+		required: certificationRequired,
+		includeAssent: true,
+		title: "Signing terms and notarial certification",
+		render: ({ fieldLabel, needsAssent, acceptAssent, onConfirmed, onCancel }) => (
+			<EnpCertificationCard
+				key={fieldLabel}
+				fieldLabel={fieldLabel}
+				needsAssent={needsAssent}
+				needsCertification={certificationRequired}
+				notarizationType={notarizationType}
+				attestationText={attestationText}
+				loading={certificationLoading || (certificationRequired && previewQ.isPending)}
+				pending={recordAttestation.isPending}
+				onCancel={onCancel}
+				onConfirm={async text => {
+					if (needsAssent) await acceptAssent()
+					if (certificationRequired && meeting) {
+						await recordAttestation.mutateAsync({
+							id: meeting.appointmentId,
+							documentFileId: meeting.documentFileObjectId,
+							role: "enp",
+							acknowledged: true,
+							acknowledgmentText: text.trim() || undefined,
+						})
+						setCertifiedLocally(true)
+						void attestationsQ.refetch()
+					}
+					onConfirmed()
+				}}
+			/>
+		),
+	}
 
 	return (
-		<QsignCeremonyDialog
-			open={open}
-			onOpenChange={onOpenChange}
-			title="Sign & seal as notary (ENP)"
-			description={documentTitle}
-			headerExtra={<EnpSigningStepGuide />}
-			scope={scope}
-			signer={signer}
-			fieldOwnerId={fieldOwnerId}
-			otherSignersPending={otherSignersPending}
-			onPoll={onPoll}
-			onCompleted={onCompleted}
-			beforeSign={beforeSign}
-		/>
+		<>
+			<QsignCeremonyDialog
+				open={open}
+				onOpenChange={next => {
+					if (next || completedRef.current || !presenceOk) {
+						onOpenChange(next)
+						return
+					}
+					// Leaving mid-ceremony: confirm first (signed fields stay saved).
+					setConfirmExit(true)
+				}}
+				title="Sign & seal as notary (ENP)"
+				description={documentTitle}
+				headerExtra={<EnpSigningStepGuide presenceDone={presenceOk} />}
+				body={presenceBody}
+				scope={scope}
+				signer={signer}
+				fieldOwnerId={fieldOwnerId}
+				otherSignersPending={otherSignersPending}
+				onPoll={onPoll}
+				onCompleted={() => {
+					completedRef.current = true
+					onCompleted?.()
+				}}
+				beforeSign={beforeSign}
+			/>
+			<AlertDialog open={confirmExit} onOpenChange={setConfirmExit}>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Leave notary signing?</AlertDialogTitle>
+						<AlertDialogDescription>
+							The document is not sealed yet. Fields you already signed stay saved; come back with
+							Sign as notary (ENP) to finish.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Keep signing</AlertDialogCancel>
+						<AlertDialogAction
+							onClick={() => {
+								setConfirmExit(false)
+								onOpenChange(false)
+							}}
+						>
+							Leave
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</>
 	)
 }
 
-function EnpSigningStepGuide() {
+function EnpSigningStepGuide({ presenceDone }: { presenceDone: boolean }) {
 	return (
 		<ol
 			aria-label="How to sign as ENP"
 			className="text-muted-foreground mt-1 hidden flex-wrap gap-x-4 gap-y-1 text-xs sm:flex"
 		>
 			{IEN_ENP_SIGNING_STEPS.map((step, index) => (
-				<li key={step} className="flex items-center gap-1.5">
+				<li
+					key={step}
+					aria-current={(presenceDone ? index === 1 : index === 0) ? "step" : undefined}
+					className="flex items-center gap-1.5"
+				>
 					<span className="bg-primary/10 text-primary flex size-5 items-center justify-center rounded-full text-[0.6875rem] font-semibold">
-						{index + 1}
+						{index === 0 && presenceDone ? "✓" : index + 1}
 					</span>
 					{step}
 				</li>
@@ -156,8 +255,14 @@ function EnpSigningStepGuide() {
 	)
 }
 
+/**
+ * One card at the tapped field: the signing terms (first time) and the notarial certification
+ * (once per session), then Confirm & sign. The statement keeps its editable blanks.
+ */
 export function EnpCertificationCard({
 	fieldLabel,
+	needsAssent = false,
+	needsCertification = true,
 	notarizationType,
 	attestationText,
 	loading,
@@ -166,6 +271,8 @@ export function EnpCertificationCard({
 	onConfirm,
 }: {
 	fieldLabel: string
+	needsAssent?: boolean
+	needsCertification?: boolean
 	notarizationType?: string | null
 	attestationText: string
 	loading: boolean
@@ -173,42 +280,71 @@ export function EnpCertificationCard({
 	onCancel: () => void
 	onConfirm: (text: string) => Promise<void>
 }) {
+	const [assented, setAssented] = React.useState(false)
 	const [acknowledged, setAcknowledged] = React.useState(false)
 	const [draft, setDraft] = React.useState(attestationText)
 	const [error, setError] = React.useState<string | null>(null)
+	const [submitting, setSubmitting] = React.useState(false)
 	React.useEffect(() => {
 		setDraft(attestationText)
 	}, [attestationText])
 
+	const busy = pending || submitting
+	const ready =
+		(!needsAssent || assented) && (!needsCertification || acknowledged) && !loading && !busy
+
 	return (
 		<div className="space-y-2.5">
 			<div className="space-y-0.5">
-				<p className="text-sm font-semibold">Confirm the notarial certification</p>
+				<p className="text-sm font-semibold">
+					{needsCertification ? "Before you sign as notary" : "Accept the signing terms"}
+				</p>
 				<p className="text-muted-foreground text-xs">
-					Before you sign <span className="text-foreground font-medium">{fieldLabel}</span>, read
-					and confirm the certification for this document.
+					Field: <span className="text-foreground font-medium">{fieldLabel}</span>
+					{needsCertification
+						? ". You confirm the notarial certification once for this session."
+						: null}
 				</p>
 			</div>
-			{loading ? (
-				<div className="text-muted-foreground flex items-center gap-2 py-3 text-xs">
-					<Spinner />
-					Loading the certification…
-				</div>
-			) : (
-				<IenAttestationPrompt
-					role="enp"
-					notarizationType={(notarizationType ?? "acknowledgment") as NotarialAttestationActType}
-					attestationText={attestationText}
-					editable
-					editableText={draft}
-					onEditableTextChange={setDraft}
-					acknowledged={acknowledged}
-					onAcknowledgedChange={setAcknowledged}
-					disabled={pending}
-					compact
-					hideHeading
-				/>
-			)}
+			{needsAssent ? (
+				<label className="flex items-start gap-2 rounded-lg border p-2.5 text-xs leading-snug">
+					<input
+						type="checkbox"
+						className="mt-0.5 size-4 shrink-0"
+						checked={assented}
+						disabled={busy}
+						onChange={event => setAssented(event.target.checked)}
+					/>
+					<span>
+						{QSIGN_ASSENT_WORDING}
+						<span className="text-muted-foreground block pt-0.5">
+							Assent version {QSIGN_ASSENT_VERSION_ID}
+						</span>
+					</span>
+				</label>
+			) : null}
+			{needsCertification ? (
+				loading ? (
+					<div className="text-muted-foreground flex items-center gap-2 py-3 text-xs">
+						<Spinner />
+						Loading the certification…
+					</div>
+				) : (
+					<IenAttestationPrompt
+						role="enp"
+						notarizationType={(notarizationType ?? "acknowledgment") as NotarialAttestationActType}
+						attestationText={attestationText}
+						editable
+						editableText={draft}
+						onEditableTextChange={setDraft}
+						acknowledged={acknowledged}
+						onAcknowledgedChange={setAcknowledged}
+						disabled={busy}
+						compact
+						hideHeading
+					/>
+				)
+			) : null}
 			{error ? (
 				<p className="text-destructive text-xs" role="alert">
 					{error}
@@ -220,7 +356,7 @@ export function EnpCertificationCard({
 					variant="outline"
 					size="sm"
 					className="flex-1"
-					disabled={pending}
+					disabled={busy}
 					onClick={onCancel}
 				>
 					Cancel
@@ -229,17 +365,18 @@ export function EnpCertificationCard({
 					type="button"
 					size="sm"
 					className="flex-[1.6]"
-					disabled={!acknowledged || pending || loading}
+					disabled={!ready}
 					onClick={() => {
 						setError(null)
-						void onConfirm(draft).catch(e => {
-							setError(
-								getOrpcMutationErrorMessage(e, "Could not record the notarial certification.")
-							)
-						})
+						setSubmitting(true)
+						void onConfirm(draft)
+							.catch(e => {
+								setError(getOrpcMutationErrorMessage(e, "Could not record your confirmation."))
+							})
+							.finally(() => setSubmitting(false))
 					}}
 				>
-					{pending ? <Spinner className="mr-2" /> : null}
+					{busy ? <Spinner className="mr-2" /> : null}
 					Confirm &amp; sign
 				</Button>
 			</div>

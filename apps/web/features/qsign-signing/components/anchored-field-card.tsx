@@ -23,7 +23,7 @@ function toRect(rect: DOMRect) {
 }
 
 /**
- * A card pinned next to one field on the signing PDF (IEN: the ENP's notarial
+ * A card pinned next to one field on the signing PDF (a bottom sheet on phones) (IEN: the ENP's notarial
  * certification pops up where the field was anchored). Follows the field while the
  * document scrolls or zooms; centred in the layout when the field is not on screen.
  */
@@ -96,16 +96,23 @@ export function AnchoredFieldCard({
 				}
 			}}
 			className={cn(
-				"bg-popover text-popover-foreground ring-primary/30 absolute z-30 overflow-y-auto rounded-xl p-3 shadow-xl ring-2 outline-none",
+				"bg-popover text-popover-foreground ring-primary/30 absolute z-30 overflow-y-auto p-3 shadow-xl ring-2 outline-none",
+				placement?.side === "sheet"
+					? "rounded-t-2xl pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+					: "rounded-xl",
 				!placement && "invisible",
 				className
 			)}
-			style={{
-				top: placement?.top ?? 0,
-				left: placement?.left ?? 0,
-				width: placement?.width ?? undefined,
-				maxHeight: "calc(100% - 16px)",
-			}}
+			style={
+				placement?.side === "sheet"
+					? { left: 0, right: 0, bottom: 0, maxHeight: "85%" }
+					: {
+							top: placement?.top ?? 0,
+							left: placement?.left ?? 0,
+							width: placement?.width ?? undefined,
+							maxHeight: "calc(100% - 16px)",
+						}
+			}
 		>
 			{children}
 		</div>

@@ -4,7 +4,8 @@
  * Pure so it can be tested without a browser. Rects are viewport rects
  * (getBoundingClientRect); the result is relative to the container, which is the
  * card's positioned parent. Below the field when it fits, otherwise above, otherwise
- * clamped inside the container. `null` field = no visible anchor: centred.
+ * clamped inside the container. `null` field = no visible anchor: centred. On a phone-width
+ * container it is a bottom sheet (the field stays highlighted and scrolled into view above it).
  */
 export type PlacementRect = { top: number; left: number; width: number; height: number }
 
@@ -12,8 +13,11 @@ export type AnchoredPlacement = {
 	top: number
 	left: number
 	width: number
-	side: "below" | "above" | "center"
+	side: "below" | "above" | "center" | "sheet"
 }
+
+/** Below this container width (phones) the card is a bottom sheet instead of a popover. */
+export const ANCHORED_SHEET_MAX_WIDTH = 640
 
 const GAP = 8
 const EDGE = 8
@@ -25,6 +29,14 @@ export function anchoredFieldPlacement(args: {
 	maxCardWidth?: number
 }): AnchoredPlacement {
 	const { container, field, cardHeight } = args
+	if (container.width < ANCHORED_SHEET_MAX_WIDTH) {
+		return {
+			top: Math.max(0, container.height - cardHeight),
+			left: 0,
+			width: container.width,
+			side: "sheet",
+		}
+	}
 	const width = Math.max(0, Math.min(args.maxCardWidth ?? 380, container.width - EDGE * 2))
 	const clampLeft = (left: number) =>
 		Math.min(Math.max(left, EDGE), Math.max(EDGE, container.width - width - EDGE))

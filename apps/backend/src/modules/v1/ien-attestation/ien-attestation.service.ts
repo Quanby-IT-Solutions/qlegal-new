@@ -403,7 +403,18 @@ export class IenAttestationService {
 		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
 
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+		const response = await this.buildListResponse(
+			project,
+			await this.loadAttestationRows(project.id),
+			apt
+		)
+		// The assigned ENP certifies once per session: tell the web it need not ask again.
+		if (ctx.userId === apt.enpUserId) {
+			response.viewerEnpSessionAttested = Boolean(
+				await this.findEnpSessionAttestation(apt.id, ctx.userId)
+			)
+		}
+		return response
 	}
 
 	async recordAppointmentAttestation(
@@ -820,10 +831,99 @@ export class IenAttestationService {
 			}
 		}
 		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
+		// ENP: one notarial certification per IEN session. A certification the ENP already
+		// recorded on another document of this appointment covers this one (it is carried
+		// onto this document so its registry/ENB audit still has a row). Principals and
+		// witnesses keep the per-document rule.
+		if (
+			role === "enp" &&
+			(await this.carryEnpSessionAttestation({
+				apt: args.apt,
+				projectId: project.id,
+				signingMode: project.signingMode,
+				documentFileId: args.documentFileId,
+				enpUserId: args.signerUserId,
+			}))
+		) {
+			return
+		}
 
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Acknowledge the notarial certification before signing this document",
 		})
+	}
+
+	/** The ENP's most recent notarial certification anywhere in this IEN session (appointment). */
+	async findEnpSessionAttestation(
+		appointmentId: string,
+		enpUserId: string
+	): Promise<typeof ienNotarialAttestations.$inferSelect | null> {
+		const [row] = await db
+			.select()
+			.from(ienNotarialAttestations)
+			.where(
+				and(
+					eq(ienNotarialAttestations.appointmentId, appointmentId),
+					eq(ienNotarialAttestations.role, "enp"),
+					eq(ienNotarialAttestations.userId, enpUserId)
+				)
+			)
+			.orderBy(desc(ienNotarialAttestations.confirmedAt))
+			.limit(1)
+		return row ?? null
+	}
+
+	/**
+	 * Session-level ENP certification: copies the ENP's earlier certification from another
+	 * document of the same appointment onto this document's project. The statement is
+	 * resolved for this document (its principal); when that still has blanks the ENP filled
+	 * by hand, the ENP's confirmed text is kept. confirmedAt stays the original moment the
+	 * ENP acknowledged. Returns false when the ENP has not certified anything this session.
+	 */
+	private async carryEnpSessionAttestation(args: {
+		apt: AppointmentRow
+		projectId: string
+		signingMode: SigningMode
+		documentFileId: string
+		enpUserId: string
+	}): Promise<boolean> {
+		const prior = await this.findEnpSessionAttestation(args.apt.id, args.enpUserId)
+		if (!prior) return false
+
+		let acknowledgmentText = prior.acknowledgmentText
+		try {
+			const resolved = await this.resolveAttestationText({
+				enpUserId: args.apt.enpUserId,
+				notarizationType: args.apt.notarizationType,
+				sessionMode: args.apt.sessionMode,
+				role: "enp",
+				signingMode: args.signingMode,
+				appointmentId: args.apt.id,
+				documentFileId: args.documentFileId,
+				signerUserId: args.enpUserId,
+				principalUserId: args.apt.clientUserId,
+			})
+			if (resolved.trim() && !/\{\{[A-Z0-9_]+\}\}/.test(resolved)) acknowledgmentText = resolved
+		} catch {
+			// No template for this document: keep the text the ENP confirmed this session.
+		}
+
+		await db
+			.insert(ienNotarialAttestations)
+			.values({
+				quicksignProjectId: args.projectId,
+				appointmentId: args.apt.id,
+				documentFileObjectId: args.documentFileId,
+				role: "enp",
+				userId: args.enpUserId,
+				signerEmail: prior.signerEmail,
+				signerName: prior.signerName,
+				acknowledgmentText,
+				confirmedAt: prior.confirmedAt,
+				createdAt: new Date(),
+			})
+			.onConflictDoNothing()
+		return true
 	}
 
 	/**

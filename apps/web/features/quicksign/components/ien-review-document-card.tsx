@@ -107,7 +107,6 @@ import {
 } from "../lib/ien-review-add-signers"
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
-import { IenDocumentStepStrip } from "./ien-document-step-strip"
 import { IenEnpSigningDialog } from "./ien-enp-signing-dialog"
 import {
 	formatQuoteSignerRoleSummary,
@@ -117,6 +116,7 @@ import {
 	quoteSignersMatchQuoteCounts,
 } from "./ien-quote-signer-fields"
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
+import { IenSessionStepper } from "./ien-session-stepper"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import { normalizedWitnessPayloads } from "./quicksign-witness-editor"
 
@@ -799,6 +799,7 @@ export function IenReviewDocumentCard({
 	const documentSigningComplete = signingComplete
 	const documentSteps = resolveIenDocumentSteps({
 		isPreSigned: Boolean(isPreSigned),
+		signersReady: !quoteSignersDirty && !quoteSignersBlockPlot && !reviewSignersBlockPlot,
 		plotDone,
 		linksSent: effectiveLinksSent,
 		partiesDone: isPreSigned
@@ -1490,7 +1491,19 @@ export function IenReviewDocumentCard({
 						Principal: {principalLabel || "—"}
 						{principal.email ? ` (${principal.email})` : null}
 					</p>
-					<IenDocumentStepStrip {...documentSteps} />
+					<IenSessionStepper
+						{...documentSteps}
+						// The one primary action: the ENP's sign & seal for live QSign documents.
+						onSignAsEnp={
+							!isPreSigned &&
+							isQsignSigningProvider(project?.signingProvider) &&
+							plotDone &&
+							enpReadyToSign
+								? openEnpSign
+								: undefined
+						}
+						signAsEnpBusy={enpCeremonyLoading || enpCeremonyError}
+					/>
 				</div>
 
 				<Collapsible
@@ -1873,22 +1886,14 @@ export function IenReviewDocumentCard({
 								</Badge>
 							</div>
 						) : isQsignSigningProvider(project?.signingProvider) && plotDone && enpReadyToSign ? (
-							<div className="border-primary/30 bg-primary/5 space-y-2 rounded-md border p-2.5">
+							<div className="border-primary/30 bg-primary/5 space-y-1 rounded-md border p-2.5">
 								<p className="text-xs font-medium">ENP (notary): your turn</p>
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-									Everyone assigned to this document has signed. The document opens full-size; tap
-									your field to confirm the notarial certification, then sign and seal.
+									Everyone assigned to this document has signed. Use Sign as notary (ENP) in
+									What&apos;s next above: after your presence check, the document opens full-size
+									and you confirm the signing terms and notarial certification at your first field
+									(once per session).
 								</p>
-								<Button
-									type="button"
-									size="sm"
-									className="w-full aria-disabled:opacity-50"
-									aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
-									onClick={openEnpSign}
-								>
-									{enpCeremonyLoading ? <Spinner className="mr-2" /> : null}
-									Sign as notary (ENP)
-								</Button>
 								{enpCeremonyError ? (
 									<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
 								) : null}

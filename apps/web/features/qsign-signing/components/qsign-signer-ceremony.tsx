@@ -113,11 +113,20 @@ export type QsignCeremonySigner = {
 export type CeremonyBeforeSign = {
 	/** True while the step is still owed. False lets taps go straight to the signature dialog. */
 	required: boolean
+	/**
+	 * The signing terms (assent) are asked in the same card instead of the rail checkbox
+	 * (IEN ENP). Field taps work before assent; the card records it first.
+	 */
+	includeAssent?: boolean
 	/** Accessible name of the pinned card. */
 	title: string
 	render: (args: {
 		/** The field that was tapped, e.g. "Notary — Signature". */
 		fieldLabel: string
+		/** The signing terms still need accepting in this card. */
+		needsAssent: boolean
+		/** Records the signing terms (audit row first), then marks them accepted on screen. */
+		acceptAssent: () => Promise<void>
 		/** Call once the step is recorded: the signature dialog then opens for that field. */
 		onConfirmed: () => void
 		onCancel: () => void
@@ -632,6 +641,7 @@ export function QsignCeremonyDialog({
 	title,
 	description,
 	headerExtra,
+	body,
 	...rest
 }: CeremonyProps & {
 	open: boolean
@@ -640,6 +650,8 @@ export function QsignCeremonyDialog({
 	description?: React.ReactNode
 	/** Optional strip under the description (IEN: the ENP's step guide). */
 	headerExtra?: React.ReactNode
+	/** Replaces the ceremony while a step must come first (IEN: the ENP's presence check). */
+	body?: React.ReactNode
 }) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -652,14 +664,17 @@ export function QsignCeremonyDialog({
 					</DialogDescription>
 					{headerExtra}
 				</DialogHeader>
-				{open ? (
+				{open && body ? (
+					<div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
+				) : open ? (
 					<QsignSignerCeremony
 						{...rest}
 						fill
 						onClose={() => onOpenChange(false)}
 						onCompleted={() => {
-							onOpenChange(false)
+							// Report completion first so a host that confirms on close knows it finished.
 							rest.onCompleted?.()
+							onOpenChange(false)
 						}}
 					/>
 				) : null}
@@ -726,7 +741,14 @@ function CeremonyBody({
 	const [rotatingFieldId, setRotatingFieldId] = useState<string | null>(null)
 	// The field whose before-sign step (ENP notarial certification) is showing, pinned to it.
 	const [gate, setGate] = useState<{ fieldId: string; redo: boolean } | null>(null)
+	// Previous / Next in the rail move this cursor; the PDF scrolls to it.
+	const [focusedFieldId, setFocusedFieldId] = useState<string | null>(null)
 	const layoutRef = useRef<HTMLDivElement>(null)
+	const assentInGate = Boolean(beforeSign?.includeAssent)
+	const assentAccepted = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
+	const gateNeeded = Boolean(
+		beforeSign && (beforeSign.required || (assentInGate && !assentAccepted))
+	)
 
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
 	const waiting = api.waitingForSigners || Boolean(turnNotice)
@@ -737,6 +759,15 @@ function CeremonyBody({
 		if (!waiting || !gate) return
 		setGate(null)
 	}, [waiting, gate])
+
+	// The step stopped being owed while its card was open (server state loaded, e.g. the ENP
+	// already certified this session): carry on to the field.
+	useEffect(() => {
+		if (!gate || gateNeeded) return
+		setGate(null)
+		setRedoing(gate.redo)
+		setActiveFieldId(gate.fieldId)
+	}, [gate, gateNeeded])
 
 	// Close an open mark dialog if parties/attestation become pending mid-apply.
 	useEffect(() => {
@@ -759,9 +790,9 @@ function CeremonyBody({
 
 	function openField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
-		if (!target || target.signed || waiting || api.acceptedVersionId !== QSIGN_ASSENT_VERSION_ID)
-			return
-		if (beforeSign?.required) {
+		if (!target || target.signed || waiting || (!assentAccepted && !assentInGate)) return
+		setFocusedFieldId(fieldId)
+		if (gateNeeded) {
 			setGate({ fieldId, redo: false })
 			return
 		}
@@ -773,7 +804,8 @@ function CeremonyBody({
 	function redoField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
 		if (!target || !target.signed || waiting || !onClearField) return
-		if (beforeSign?.required) {
+		setFocusedFieldId(fieldId)
+		if (gateNeeded) {
 			setGate({ fieldId, redo: true })
 			return
 		}
@@ -793,6 +825,9 @@ function CeremonyBody({
 		rotatingFieldId,
 		turnNotice,
 		redoField: onClearField ? redoField : undefined,
+		assentInGate,
+		focusedFieldId,
+		focusField: setFocusedFieldId,
 	}
 
 	function runComplete() {
@@ -828,7 +863,7 @@ function CeremonyBody({
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}
-					highlightFieldId={gate?.fieldId ?? activeFieldId ?? undefined}
+					highlightFieldId={gate?.fieldId ?? activeFieldId ?? focusedFieldId ?? undefined}
 				/>
 				<CeremonyMobileShell
 					signerHeading={signerHeading}
@@ -842,7 +877,7 @@ function CeremonyBody({
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}
-					highlightFieldId={gate?.fieldId ?? activeFieldId ?? undefined}
+					highlightFieldId={gate?.fieldId ?? activeFieldId ?? focusedFieldId ?? undefined}
 				/>
 				{gate && gateField && beforeSign ? (
 					<AnchoredFieldCard
@@ -856,6 +891,11 @@ function CeremonyBody({
 						</p>
 						{beforeSign.render({
 							fieldLabel: gateField.label,
+							needsAssent: assentInGate && !assentAccepted,
+							acceptAssent: async () => {
+								await recordAssent()
+								api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
+							},
 							onCancel: () => setGate(null),
 							onConfirmed: () => {
 								const next = gate

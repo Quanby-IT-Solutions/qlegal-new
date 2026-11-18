@@ -193,20 +193,26 @@ async function waitForSignNextEnabled(user: ReturnType<typeof userEvent.setup>) 
 }
 
 /** Stand-in for the IEN ENP certification card: records, then lets the field open. */
-function gate(required: boolean, record: () => Promise<void>): CeremonyBeforeSign {
+function gate(
+	required: boolean,
+	record: () => Promise<void>,
+	includeAssent = false
+): CeremonyBeforeSign {
 	return {
 		required,
+		includeAssent,
 		title: "Notarial certification",
-		render: ({ fieldLabel, onConfirmed, onCancel }) => (
+		render: ({ fieldLabel, needsAssent, acceptAssent, onConfirmed, onCancel }) => (
 			<div>
 				<p>Certify before {fieldLabel}</p>
+				{needsAssent ? <p>Terms owed</p> : null}
 				<button type="button" onClick={onCancel}>
 					Cancel certification
 				</button>
 				<button
 					type="button"
 					onClick={() => {
-						void record().then(onConfirmed)
+						void (needsAssent ? acceptAssent() : Promise.resolve()).then(record).then(onConfirmed)
 					}}
 				>
 					Confirm certification
@@ -301,5 +307,39 @@ describe("QsignSignerCeremony before-sign step (IEN ENP certification)", () => {
 		expect(screen.getByText("0 of 1 field signed")).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Sign next field" }))
 		expect(await screen.findByTestId("anchored-field-card")).toBeInTheDocument()
+	})
+
+	it("ENP mode: fields open before the rail terms; the card records the terms, then the field opens", async () => {
+		const user = userEvent.setup()
+		const record = vi.fn(async () => {})
+		renderEnp(gate(true, record, true))
+		// No terms checkbox in the rail: the terms are asked in the field card.
+		await waitFor(() =>
+			expect(screen.getAllByRole("button", { name: "Sign next" })[0]).toBeEnabled()
+		)
+		expect(screen.queryByRole("checkbox", { name: QSIGN_ASSENT_WORDING })).toBeNull()
+
+		await user.click(screen.getAllByRole("button", { name: "Sign next" })[0]!)
+		const card = await screen.findByTestId("anchored-field-card")
+		expect(within(card).getByText("Terms owed")).toBeInTheDocument()
+		expect(acceptSigningAssent).not.toHaveBeenCalled()
+
+		await user.click(within(card).getByRole("button", { name: "Confirm certification" }))
+		await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalledTimes(1))
+		await waitFor(() => expect(record).toHaveBeenCalledTimes(1))
+		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
+	})
+
+	it("Previous / Next move between fields in the rail", async () => {
+		const user = userEvent.setup()
+		renderEnp(
+			gate(
+				false,
+				vi.fn(async () => {})
+			)
+		)
+		await waitForSignNextEnabled(user)
+		// One own field in this fixture: the cursor control only appears with two or more.
+		expect(screen.queryByRole("button", { name: "Next field" })).toBeNull()
 	})
 })
