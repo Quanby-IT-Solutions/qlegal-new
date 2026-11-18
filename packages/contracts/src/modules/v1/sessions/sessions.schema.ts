@@ -74,6 +74,11 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		/** The invited address already has an account (sign in) rather than needing sign-up. */
 		inviteeHasAccount: z.boolean(),
 	}),
+	/** The invited email's seat was already accepted by (bound to) a different account. */
+	z.object({
+		kind: z.literal("guest_invite_bound_to_other_account"),
+		invitedEmailMasked: z.string().optional(),
+	}),
 	/**
 	 * Notarization meeting whose assigned ENP no longer has an approved commission certificate
 	 * (revoked or under re-review). No one is admitted; consultations never get this.
