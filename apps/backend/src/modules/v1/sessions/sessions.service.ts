@@ -67,6 +67,11 @@ import {
 } from "@/modules/v1/appointments/lib/ren-extension-request"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
+import {
+	checkGuestInviteBinding,
+	GUEST_INVITE_ACCOUNT_MISMATCH_CODE,
+	GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+} from "@/modules/v1/sessions/lib/guest-invite-binding"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
@@ -605,6 +610,9 @@ export class SessionsService {
 				livekitRoomName: sessionRoom.livekitRoomName,
 				participantRole: role,
 				displayName,
+				// A party who opens a guest invite link enters as themselves; the UI points
+				// them to their own lobby instead of the guest pipeline.
+				...(input.guestInviteToken?.trim() ? { openedGuestInviteLink: true } : {}),
 				...lobbyMeta,
 			}
 		}
@@ -617,6 +625,28 @@ export class SessionsService {
 				// has since moved to in-person (IEN) signing.
 				if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
 					return { kind: "guest_invite_invalid" }
+				}
+			}
+			if (guestOk === "ok") {
+				/**
+				 * The room token is shared by every invite on the room, so it only proves the
+				 * visitor holds a link for this meeting. The signed-in account must also be one
+				 * of the room's invitees (by account id or email); otherwise a different signed-in
+				 * user could enter as themselves with someone else's link.
+				 */
+				const binding = await checkGuestInviteBinding({
+					sessionRoomId: sessionRoom.id,
+					userId: ctx.userId,
+					sessionMode: apt.sessionMode,
+				})
+				if (binding.kind === "mismatch") {
+					return {
+						kind: "guest_invite_wrong_account",
+						...(binding.invitedEmailMasked
+							? { invitedEmailMasked: binding.invitedEmailMasked }
+							: {}),
+						inviteeHasAccount: binding.inviteeHasAccount,
+					}
 				}
 			}
 			if (guestOk !== "ok") {
@@ -726,6 +756,12 @@ export class SessionsService {
 			appointmentId: input.appointmentId,
 			guestInviteToken: input.guestInviteToken,
 		})
+		if (lobby.kind === "guest_invite_wrong_account") {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+				data: { code: GUEST_INVITE_ACCOUNT_MISMATCH_CODE },
+			})
+		}
 		if (lobby.kind !== "ok") {
 			const detail = "detail" in lobby ? lobby.detail : undefined
 			throw new ORPCError("FORBIDDEN", {
@@ -745,6 +781,25 @@ export class SessionsService {
 			.where(eq(sessionRooms.appointmentId, input.appointmentId))
 			.limit(1)
 		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+
+		const [apt] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		// Never seat an account that is not an invitee of this room, whatever the lobby said.
+		const binding = await checkGuestInviteBinding({
+			sessionRoomId: room.id,
+			userId: ctx!.userId,
+			sessionMode: apt.sessionMode,
+		})
+		if (binding.kind !== "match") {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+				data: { code: GUEST_INVITE_ACCOUNT_MISMATCH_CODE },
+			})
+		}
 
 		await this.assertRecentAllowedLocation(ctx!.userId, input.appointmentId)
 
