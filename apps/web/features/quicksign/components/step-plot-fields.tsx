@@ -224,7 +224,9 @@ export function StepPlotFields({
 							: prev
 				)
 			}
-			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			void queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+			})
 		},
 		[projectId, queryClient]
 	)
@@ -535,7 +537,8 @@ export function StepPlotFields({
 								{!needsInitiate ? " and any witnesses, then confirm below." : ""}
 							</p>
 
-							{isQsignPlacement && !(isReviewQueueFlow && reviewQueue) ? (
+							{/* T-012 (Q6): a review session plots only on its document card. */}
+							{isReviewQueueFlow && reviewQueue ? null : isQsignPlacement ? (
 								<QsignFieldPlacement
 									scope={{ kind: "quicksign", quicksignProjectId: projectId }}
 									signers={placementSignersFromQuicksign(project?.signatories, {

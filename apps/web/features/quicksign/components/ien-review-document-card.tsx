@@ -23,6 +23,16 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -334,6 +344,22 @@ export function IenReviewDocumentCard({
 	const plotDone = Boolean(project?.plotCompletedAt)
 	const isPreSigned =
 		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
+	/** T-012: live QSign keeps signers editable until Send; a change asks to re-plot. */
+	const liveQsign = isQsignSigningProvider(project?.signingProvider) && !isPreSigned
+	const [replotPrompt, setReplotPrompt] = React.useState<{
+		resolve: (confirmed: boolean) => void
+	} | null>(null)
+	const confirmReplotIfPlotted = React.useCallback(
+		() =>
+			liveQsign && plotDone
+				? new Promise<boolean>(resolve => setReplotPrompt({ resolve }))
+				: Promise.resolve(true),
+		[liveQsign, plotDone]
+	)
+	const settleReplotPrompt = (confirmed: boolean) => {
+		replotPrompt?.resolve(confirmed)
+		setReplotPrompt(null)
+	}
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
 	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
 	const reviewSignerEmails = (project?.signatories ?? [])
@@ -720,7 +746,7 @@ export function IenReviewDocumentCard({
 	 */
 	const signersLocked = isPreSigned
 		? Boolean(enpSigned || enbSigningActive || enbSigningComplete)
-		: Boolean(principalSigned || signingComplete || enpSigned)
+		: Boolean(principalSigned || signingComplete || enpSigned || (liveQsign && effectiveLinksSent))
 	const quoteSignersSaveDisabled =
 		signersLocked ||
 		setQuoteSignersMutation.isPending ||
@@ -990,6 +1016,7 @@ export function IenReviewDocumentCard({
 			toast.error("Complete every signer field from your quote (name and email).")
 			return
 		}
+		if (!(await confirmReplotIfPlotted())) return
 
 		try {
 			const savedState: QuoteSignerFormState = {
@@ -1011,7 +1038,11 @@ export function IenReviewDocumentCard({
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (plotDone) {
-				toast.success("Signers saved. Re-open the plotter to place their signature fields.")
+				toast.success(
+					liveQsign
+						? "Signers saved. If you changed who signs, plot their signature fields again."
+						: "Signers saved. Re-open the plotter to place their signature fields."
+				)
 			} else {
 				toast.success("Signers saved for this document.")
 			}
@@ -1026,6 +1057,7 @@ export function IenReviewDocumentCard({
 		witnesses: { firstName: string; lastName: string; email: string }[]
 		presignedViewers: { firstName: string; lastName: string; email: string }[]
 	}) {
+		if (!(await confirmReplotIfPlotted())) return
 		await setQuoteSignersMutation.mutateAsync({
 			id: projectId,
 			additionalPrincipals: input.additionalPrincipals,
@@ -1039,9 +1071,11 @@ export function IenReviewDocumentCard({
 		void projectQ.refetch()
 		onStatusChange?.()
 		toast.success(
-			plotDone
-				? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
-				: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
+			plotDone && liveQsign
+				? "Signers saved. If you changed who signs, plot their signature fields again."
+				: plotDone
+					? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
+					: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
 		)
 	}
 
@@ -1890,13 +1924,23 @@ export function IenReviewDocumentCard({
 
 			{isQsignSigningProvider(project?.signingProvider) && qsignCeremonyOpen ? (
 				<QsignSignerCeremony
-					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+					// T-012: after Prepare the ENP signs and seals the same meeting-scope set as the
+					// parties on /ien-sign, so the seal reads every party's ink.
+					scope={
+						appointmentId && documentFileId && profileQ.data?.id
+							? { kind: "meeting", appointmentId, documentFileObjectId: documentFileId }
+							: { kind: "quicksign", quicksignProjectId: projectId }
+					}
 					signer={{
 						id: profileQ.data?.id ?? project?.signatories?.find(s => s.role === "notary")?.id ?? "",
 						name: profileQ.data?.name?.trim() || "ENP",
 						role: "enp",
 					}}
-					fieldOwnerId={project?.signatories?.find(s => s.role === "notary")?.id ?? ""}
+					fieldOwnerId={
+						appointmentId && documentFileId && profileQ.data?.id
+							? profileQ.data.id
+							: (project?.signatories?.find(s => s.role === "notary")?.id ?? "")
+					}
 					otherSignersPending={(project?.signatories ?? []).some(
 						signer => signer.role !== "notary" && !signer.signedAt
 					)}
@@ -1926,9 +1970,9 @@ export function IenReviewDocumentCard({
 					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
 					signers={placementSignersFromQuicksign(project?.signatories, { preSigned: isPreSigned })}
 					documentName={documentTitle}
+					// Autosave refreshes this project only; the panel refreshes on Complete or close.
 					onSaved={() => {
 						void projectQ.refetch()
-						onStatusChange?.()
 					}}
 					onComplete={handleConfirmPlotDone}
 				/>
@@ -1943,6 +1987,30 @@ export function IenReviewDocumentCard({
 				isConfirming={plotting.isConfirmingPlot}
 				onConfirm={() => void handleConfirmPlotDone()}
 			/>
+
+			<AlertDialog
+				open={Boolean(replotPrompt)}
+				onOpenChange={open => {
+					if (!open) settleReplotPrompt(false)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Change signers?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Signature fields are already plotted for {documentTitle}. If you add or remove a
+							signer, the plotted fields are cleared and you will need to plot them again before
+							sending signing links.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel onClick={() => settleReplotPrompt(false)}>Cancel</AlertDialogCancel>
+						<AlertDialogAction onClick={() => settleReplotPrompt(true)}>
+							Save signers
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
 	)
 }
