@@ -46,14 +46,17 @@ jest.mock("@repo/db/schema", () => {
 	}
 })
 
-jest.mock("@/common/database/database.client", () => ({
-	db: {
+jest.mock("@/common/database/database.client", () => {
+	const mockDb = {
 		select: jest.fn(),
 		selectDistinct: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
-	},
-}))
+		transaction: jest.fn(),
+	}
+	mockDb.transaction.mockImplementation(async callback => callback(mockDb))
+	return { db: mockDb }
+})
 
 // T-009 Fix A projection lookups: these fixtures are staff-view (ids and names as stored);
 // the client projection is covered by qchat-staff-leak.sentinel.integration.spec.ts.
