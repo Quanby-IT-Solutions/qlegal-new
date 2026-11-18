@@ -5,12 +5,13 @@ import type { DirectorySearchInput } from "@repo/contracts"
 
 import {
 	buildApprovedEnpFilter,
+	buildCompleteNotarialCredentialsFilter,
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
 	buildDirectorySearchSessionModeFilter,
 	buildDirectorySearchSpecializationFilter,
 	buildDirectorySearchWhereClause,
-	buildExcludeAdminTestEnpFilter,
+	buildNotarizationReadyEnpFilter,
 	resolveDirectoryFirmAudience,
 } from "./directory-search-filters"
 
@@ -107,15 +108,17 @@ describe("directory search filters", () => {
 		expect(query.inlined).toContain("enp_profiles.directory_base_fee_php <= 750")
 		expect(query.inlined).toContain(legacySpecializationFilter(input.notarizationType!))
 		expect(query.inlined).toContain(legacySessionModeFilter(input.sessionMode!))
-		expect(query.inlined).not.toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+		expect(query.inlined).toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+		expect(query.inlined).not.toContain("certificate_id")
 	})
 
-	it("adds the lawyer-only filter only for the Find a Lawyer listing", () => {
+	it("requires complete notarial credentials for ENP selection", () => {
 		const lawyers = render(buildDirectorySearchWhereClause({ listing: "lawyers" }))
 		expect(lawyers.inlined).toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
 
 		const notaries = render(buildDirectorySearchWhereClause({ listing: "notaries" }))
-		expect(notaries.inlined).not.toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+		expect(notaries.inlined).toMatch(/roll_no|npn_commission_no|commission_valid_until/i)
+		expect(notaries.inlined).toMatch(/ptr_location|ibp_chapter|mcle_period|ulas_compliance/i)
 	})
 
 	it("does not limit the consultation listing to enterprise-tier accounts", () => {
@@ -172,17 +175,15 @@ describe("directory search filters", () => {
 
 	it("treats course-done profiles without an approved commission as lawyers", () => {
 		const lawyers = render(buildDirectorySearchWhereClause({ listing: "lawyers" }))
-		expect(lawyers.inlined).toContain(
-			`"enp_profiles"."commission_certificate_status" <> 'approved'`
-		)
+		expect(lawyers.inlined).toContain("not coalesce")
+		expect(lawyers.inlined).toContain(`"enp_profiles"."commission_certificate_status" = 'approved'`)
 		expect(lawyers.inlined).toMatch(/course_completed_at.*is not null/)
 	})
 
 	it("derives the directory kind from the lawyer-only filter", () => {
 		const kind = render(buildDirectoryKindSelect())
-		expect(kind.inlined).toMatch(
-			/^case when .*commission_certificate_status" <> 'approved'.* then 'lawyer' else 'enp' end$/s
-		)
+		expect(kind.inlined).toContain("case when not coalesce")
+		expect(kind.inlined).toContain(`"enp_profiles"."commission_certificate_status" = 'approved'`)
 	})
 })
 
@@ -213,11 +214,22 @@ describe("directory firm audience", () => {
 		expect(inlined).not.toContain("certified")
 	})
 
-	it("excludes admin-promoted test ENPs (ADMIN-ENP-* certificates) from directory browse", () => {
-		const { inlined } = render(buildExcludeAdminTestEnpFilter())
-		expect(inlined).toMatch(/coalesce.*"enp_profiles"\."certificate_id".*not ilike 'ADMIN-ENP-%'/i)
+	it("uses approved commission status and complete credentials, regardless of certificate ID", () => {
+		const credentials = render(buildCompleteNotarialCredentialsFilter())
+		expect(credentials.inlined).toContain('"enp_profiles"."roll_date" is not null')
+		expect(credentials.inlined).toContain('"enp_profiles"."ptr_location"')
+		expect(credentials.inlined).toContain('"enp_profiles"."ibp_chapter"')
+		expect(credentials.inlined).toContain('"enp_profiles"."mcle_status" = \'newly_admitted\'')
+		expect(credentials.inlined).toContain('"enp_profiles"."ulas_compliance"')
+
+		const ready = render(buildNotarizationReadyEnpFilter())
+		expect(ready.inlined).toContain(
+			`"enp_profiles"."commission_certificate_status" = 'approved'`
+		)
+		expect(ready.inlined).toContain('"enp_profiles"."roll_date" is not null')
+		expect(ready.inlined).not.toContain("certificate_id")
 
 		const directory = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
-		expect(directory.inlined).toMatch(/not ilike 'ADMIN-ENP-%'/i)
+		expect(directory.inlined).not.toContain("ADMIN-ENP")
 	})
 })
