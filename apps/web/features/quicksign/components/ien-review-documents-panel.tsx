@@ -363,6 +363,7 @@ export function IenReviewDocumentsPanel({
 							sessionSignerSlots={row.sessionSignerSlots}
 							reviewParties={row.reviewParties}
 							signingMode={row.signingMode}
+							reviewSessionMode={reviewQ.data?.sessionMode}
 							notarizationType={row.notarizationType}
 							meeting={meeting}
 							onStatusChange={handleStatusChange}

@@ -71,6 +71,11 @@ import {
 	ienLivePartySignersFromQuicksign,
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
+import { ensureQsignNotarySignerRow } from "../quicksign/lib/qsign-ien-plot"
+import {
+	isQsignIenSinglePlot,
+	loadAppointmentSessionMode,
+} from "../quicksign/lib/qsign-ien-single-plot"
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
@@ -82,6 +87,7 @@ import {
 import { mintSignerInviteToken } from "./lib/signer-invite-token"
 import { sessionCheckPlace, signingCapture, type SigningCapture } from "./lib/signing-capture"
 import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
+import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
 import {
 	certificateFirstPageNumber,
 	certificateLayoutVersionForNotaryField,
@@ -256,26 +262,33 @@ export class QsignSigningService {
 	}
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {
-		if (
-			scope.kind === "quicksign" &&
-			fields.some(field => field.role === "notary" && field.quicksignSignerId)
-		) {
-			const [project] = await db
-				.select({ enpUserId: quicksignProjects.enpUserId })
-				.from(quicksignProjects)
-				.where(eq(quicksignProjects.id, scope.quicksignProjectId))
-				.limit(1)
-			if (project) {
-				const notaryId = await this.ensureQuicksignNotarySigner(
-					scope.quicksignProjectId,
-					project.enpUserId
-				)
-				fields = fields.map(field =>
-					field.role === "notary" ? { ...field, quicksignSignerId: notaryId } : field
-				)
+		// Authorize first: nothing (not even the ENP's notary row) is written for a caller who
+		// may not place fields on this document.
+		let document = await this.authorize(userId, scope)
+		if (scope.kind === "quicksign" && fields.some(field => field.role === "notary")) {
+			const notaryId = await this.ensureQuicksignNotarySigner(
+				scope.quicksignProjectId,
+				document.enpUserId
+			)
+			// Only the main ENP's notary fields are re-homed (no signer id, a synthetic id, or the
+			// main ENP's own row). An additional ENP's field stays on that ENP's row, which the
+			// full-plot check (qsignPlotFieldsComplete) requires by id.
+			const additionalNotaryIds = new Set(
+				document.signers
+					.filter(signer => signer.role === "notary" && signer.id !== notaryId)
+					.map(signer => signer.id)
+			)
+			fields = fields.map(field =>
+				field.role === "notary" &&
+				!(field.quicksignSignerId && additionalNotaryIds.has(field.quicksignSignerId))
+					? { ...field, quicksignSignerId: notaryId }
+					: field
+			)
+			// A notary row created just now is not in the roster authorize() loaded.
+			if (!document.signers.some(signer => signer.id === notaryId)) {
+				document = { ...document, signers: (await this.loadDocument(scope)).signers }
 			}
 		}
-		const document = await this.authorize(userId, scope)
 		const preSignedSignerIds = await this.preSignedPartySignerIds(scope)
 		for (const field of fields) {
 			const message = signerBindingMessage(scope, field, document.signers, preSignedSignerIds)
@@ -317,6 +330,7 @@ export class QsignSigningService {
 			if (projectId) {
 				await lockProjectsAfterCeremony(tx, scope, [projectId])
 			}
+			if (scope.kind === "quicksign") await assertQuicksignPlotOpen(tx, scope.quicksignProjectId)
 			const [signed] = await tx
 				.select({ id: signingDocumentFields.id })
 				.from(signingDocumentFields)
@@ -493,6 +507,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await assertQuicksignCeremonyScopeOpen(tx, input.scope)
 			await this.assertMeetingInSessionForSigning(tx, input.scope)
 			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
@@ -564,6 +579,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await assertQuicksignCeremonyScopeOpen(tx, input.scope)
 			await this.assertNotaryPresent(tx, party)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
@@ -631,6 +647,7 @@ export class QsignSigningService {
 			signedRows = []
 			skippedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await assertQuicksignCeremonyScopeOpen(tx, input.scope)
 			await this.assertMeetingInSessionForSigning(tx, input.scope)
 			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
@@ -708,6 +725,7 @@ export class QsignSigningService {
 		await runSigningTransaction(input.scope, options, async tx => {
 			signedRows = []
 			await this.assertCeremonyOpen(tx, input.scope)
+			await assertQuicksignCeremonyScopeOpen(tx, input.scope)
 			await this.assertNotaryPresent(tx, party)
 			await this.assertFieldsConfirmed(tx, input.scope)
 			await this.assertScheduleOpen(tx, input.scope, userId)
@@ -781,6 +799,7 @@ export class QsignSigningService {
 		let stored: Parameters<typeof toSigningField>[0] | undefined
 		await runSigningTransaction(input.scope, options, async tx => {
 			await this.assertCeremonyOpen(tx, input.scope)
+			await assertQuicksignCeremonyScopeOpen(tx, input.scope)
 			await this.assertNotaryPresent(tx, party)
 			await this.assertScheduleOpen(tx, input.scope, userId)
 			const [field] = await tx
@@ -871,6 +890,7 @@ export class QsignSigningService {
 			await runSigningTransaction(input.scope, options, async tx => {
 				frameSkips = []
 				await this.assertCeremonyOpen(tx, input.scope)
+				await assertQuicksignCeremonyScopeOpen(tx, input.scope)
 				await this.assertNotaryPresent(tx, party)
 				await this.assertScheduleOpen(tx, input.scope, userId)
 				if (party.caller.role === "notary") await this.assertNotaryLast(tx, party)
@@ -1446,38 +1466,15 @@ export class QsignSigningService {
 		}
 	}
 
+	/**
+	 * T-012: shares the project load's advisory-locked ensure, so a field replace racing the
+	 * first project load never inserts a second notary row for the main ENP.
+	 */
 	private async ensureQuicksignNotarySigner(projectId: string, enpUserId: string): Promise<string> {
-		const [existing] = await db
-			.select({ id: quicksignSigners.id })
-			.from(quicksignSigners)
-			.where(and(eq(quicksignSigners.projectId, projectId), eq(quicksignSigners.role, "notary")))
-			.limit(1)
-		if (existing) return existing.id
-
-		const [enp] = await db
-			.select({ email: users.email, name: users.name })
-			.from(users)
-			.where(eq(users.id, enpUserId))
-			.limit(1)
-		if (!enp?.email?.trim()) {
+		const id = await ensureQsignNotarySignerRow(projectId, enpUserId)
+		if (!id) {
 			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required." })
 		}
-		const now = new Date()
-		const nameParts = enp.name?.trim().split(/\s+/).filter(Boolean) ?? []
-		const id = crypto.randomUUID()
-		await db.insert(quicksignSigners).values({
-			id,
-			projectId,
-			firstName: nameParts[0] ?? "ENP",
-			lastName: nameParts.slice(1).join(" "),
-			email: enp.email.trim(),
-			role: "notary",
-			sequenceOrder: 0,
-			userId: enpUserId,
-			signedAt: null,
-			createdAt: now,
-			updatedAt: now,
-		})
 		return id
 	}
 
@@ -2016,6 +2013,7 @@ export class QsignSigningService {
 							role: quicksignSigners.role,
 							email: quicksignSigners.email,
 							signedAt: quicksignSigners.signedAt,
+							userId: quicksignSigners.userId,
 						})
 						.from(quicksignSigners)
 						.where(inArray(quicksignSigners.projectId, projectIds))
@@ -2045,7 +2043,19 @@ export class QsignSigningService {
 		const pendingMeeting = requests.some(
 			row => row.signerRole !== "notary" && row.status !== "signed"
 		)
-		if (pendingParties.length === 0 && !pendingMeeting) return
+		const partyUserIds = [
+			...signerRows
+				.filter(row => row.role !== "notary" || row.userId !== party.enpUserId)
+				.flatMap(row => (row.userId ? [row.userId] : [])),
+			...requests.filter(row => row.signerRole !== "notary").map(row => row.signerUserId),
+		]
+		// T-012: the per-scope check is IEN-only (a linked in-person project); REN, hybrid and
+		// unlinked projects keep the roster-only rule.
+		const ienSinglePlot = await this.anyLinkedIenSinglePlot(tx, projectIds)
+		const pendingInScope = ienSinglePlot
+			? await this.partiesCompletedOnlyInOtherScope(tx, party, projectIds, partyUserIds)
+			: []
+		if (pendingParties.length === 0 && !pendingMeeting && pendingInScope.length === 0) return
 		throw new ORPCError("CONFLICT", {
 			message: "The notary signs last in Notario.PH by Qlegal. Other signers are still pending.",
 			data: NotarySignsLastErrorDataSchema.parse({
@@ -2053,6 +2063,88 @@ export class QsignSigningService {
 				otherSignersPending: true,
 			}),
 		})
+	}
+
+	private async anyLinkedIenSinglePlot(tx: SigningTx, projectIds: string[]): Promise<boolean> {
+		if (projectIds.length === 0) return false
+		const projects = await tx
+			.select({
+				appointmentId: quicksignProjects.appointmentId,
+				signingMode: quicksignProjects.signingMode,
+				signingProvider: quicksignProjects.signingProvider,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, projectIds))
+		for (const project of projects) {
+			if (!project.appointmentId) continue
+			const live = {
+				signingProvider: project.signingProvider,
+				preSigned: project.signingMode === "pre_signed",
+			}
+			if (!isQsignIenSinglePlot(live, { sessionMode: "in_person" })) continue
+			const sessionMode = await loadAppointmentSessionMode(tx, project.appointmentId)
+			if (isQsignIenSinglePlot(live, { sessionMode })) return true
+		}
+		return false
+	}
+
+	/**
+	 * T-012: the seal merges ink from the scope it runs in only (qsign-notarize-seal compose),
+	 * but a Complete stamps both rosters (quicksign_signers and meeting_signature_requests). So
+	 * a party who completed in the other copy of this document (quicksign vs meeting scope) and
+	 * not in this one has no ink here, and still blocks the notary. Parties signed some other
+	 * way (pre-signed upload, DocOnChain) have no ceremony Complete in either copy and are left
+	 * to the roster checks above.
+	 */
+	private async partiesCompletedOnlyInOtherScope(
+		tx: SigningTx,
+		party: PartyDocument,
+		projectIds: string[],
+		partyUserIds: string[]
+	): Promise<string[]> {
+		const roster = new Set(partyUserIds.filter(id => id && id !== party.enpUserId))
+		if (roster.size === 0) return []
+		const scope = party.scope
+		const target = await this.meetingTarget(tx, scope)
+		const otherFilters: SQL[] = []
+		if (scope.kind === "meeting") {
+			if (projectIds.length > 0) {
+				otherFilters.push(inArray(signingAuditEvents.quicksignProjectId, projectIds))
+			}
+		} else {
+			const otherProjects = projectIds.filter(id => id !== scope.quicksignProjectId)
+			if (otherProjects.length > 0) {
+				otherFilters.push(inArray(signingAuditEvents.quicksignProjectId, otherProjects))
+			}
+			if (target) {
+				otherFilters.push(
+					and(
+						eq(signingAuditEvents.appointmentId, target.appointmentId),
+						eq(signingAuditEvents.documentFileObjectId, target.documentFileObjectId)
+					)!
+				)
+			}
+		}
+		if (otherFilters.length === 0) return []
+		const completedBy = async (filter: SQL) =>
+			new Set(
+				(
+					await tx
+						.select({ actorUserId: signingAuditEvents.actorUserId })
+						.from(signingAuditEvents)
+						.where(
+							and(
+								filter,
+								eq(signingAuditEvents.event, "completed"),
+								inArray(signingAuditEvents.actorUserId, [...roster])
+							)
+						)
+				).flatMap(row => (row.actorUserId ? [row.actorUserId] : []))
+			)
+		const elsewhere = await completedBy(or(...otherFilters)!)
+		if (elsewhere.size === 0) return []
+		const here = await completedBy(auditScopeFilter(scope))
+		return [...elsewhere].filter(id => !here.has(id))
 	}
 
 	/**
@@ -2623,6 +2715,39 @@ function auditScopeFilter(scope: SigningScope): SQL {
 		eq(signingAuditEvents.appointmentId, scope.appointmentId),
 		eq(signingAuditEvents.documentFileObjectId, scope.documentFileObjectId)
 	)!
+}
+
+/**
+ * T-012: once a plotted live IEN QSign project is linked to its appointment (Prepare), its
+ * fields were copied to meeting scope where everyone signs. The quicksign copy is locked so the
+ * two cannot drift; changing signers clears the plot and reopens it. Other projects are
+ * unchanged (isQsignIenSinglePlot).
+ */
+async function assertQuicksignPlotOpen(reader: Pick<typeof db, "select">, projectId: string) {
+	// IEN is decided first; other projects never read the appointment or the plot (pre-T-012).
+	const [project] = await reader
+		.select({
+			appointmentId: quicksignProjects.appointmentId,
+			signingMode: quicksignProjects.signingMode,
+			signingProvider: quicksignProjects.signingProvider,
+		})
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (!project?.appointmentId) return
+	const live = {
+		signingProvider: project.signingProvider,
+		preSigned: project.signingMode === "pre_signed",
+	}
+	if (!isQsignIenSinglePlot(live, { sessionMode: "in_person" })) return
+	const sessionMode = await loadAppointmentSessionMode(reader, project.appointmentId)
+	if (!isQsignIenSinglePlot(live, { sessionMode })) return
+	const [plot] = await reader
+		.select({ plotCompletedAt: quicksignProjects.plotCompletedAt })
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (plot?.plotCompletedAt) throw new ORPCError("CONFLICT", { message: PLOTTING_SENT_MESSAGE })
 }
 
 function scopeFilter(scope: SigningScope): SQL {

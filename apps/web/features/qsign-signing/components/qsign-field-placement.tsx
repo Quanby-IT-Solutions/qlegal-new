@@ -96,7 +96,15 @@ export function QsignFieldPlacement({
 	const listenersRef = React.useRef({ onSaved, closeOnSave, onClose })
 	listenersRef.current = { onSaved, closeOnSave, onClose }
 
-	const signerKey = signers.map(signer => `${signer.id}:${signer.role}`).join("|")
+	// T-012: the ENP is keyed by role and email, so a refetch that only swaps a synthetic notary
+	// id for the stored row's id does not rebuild the data source and reload the PDF.
+	const signerKey = signers
+		.map(signer =>
+			signer.role === "notary"
+				? `notary:${signer.email.trim().toLowerCase()}`
+				: `${signer.id}:${signer.role}`
+		)
+		.join("|")
 	const scopeKey = React.useMemo(() => JSON.stringify(scope), [scope])
 
 	const dataSource = React.useMemo(

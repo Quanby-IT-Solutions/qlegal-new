@@ -23,6 +23,16 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -88,6 +98,7 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
@@ -267,6 +278,8 @@ interface IenReviewDocumentCardProps {
 	sessionSignerSlots?: SessionSignerSlot[]
 	reviewParties?: DocumentSigningPartyDetail[]
 	signingMode?: SigningMode | null
+	/** The review request's session mode (T-012: IEN-only single plot before Prepare). */
+	reviewSessionMode?: string | null
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -288,6 +301,7 @@ export function IenReviewDocumentCard({
 	sessionSignerSlots: quoteSessionSignerSlots = [],
 	reviewParties = [],
 	signingMode: reviewSigningMode = null,
+	reviewSessionMode = null,
 	notarizationType,
 	meeting,
 	onStatusChange,
@@ -334,6 +348,7 @@ export function IenReviewDocumentCard({
 	const plotDone = Boolean(project?.plotCompletedAt)
 	const isPreSigned =
 		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
+	const liveQsign = isQsignSigningProvider(project?.signingProvider) && !isPreSigned
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
 	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
 	const reviewSignerEmails = (project?.signatories ?? [])
@@ -395,6 +410,53 @@ export function IenReviewDocumentCard({
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
+	// T-012 (IEN only): as on the server, the linked appointment's mode, else the review's.
+	const sessionMode = appointmentId ? appointmentQ.data?.sessionMode : reviewSessionMode
+	/** T-012 (IEN only): signers stay editable until Send; a change asks to re-plot. */
+	const ienSinglePlot = isIenSinglePlotSession(liveQsign, sessionMode)
+	const [replotPrompt, setReplotPrompt] = React.useState<{
+		resolve: (confirmed: boolean) => void
+	} | null>(null)
+	const confirmReplotIfPlotted = React.useCallback(
+		() =>
+			ienSinglePlot && plotDone
+				? new Promise<boolean>(resolve => setReplotPrompt({ resolve }))
+				: Promise.resolve(true),
+		[ienSinglePlot, plotDone]
+	)
+	const settleReplotPrompt = (confirmed: boolean) => {
+		replotPrompt?.resolve(confirmed)
+		setReplotPrompt(null)
+	}
+	// T-012: no quicksign fallback once a live IEN document is linked; the ENP action waits instead.
+	const enpCeremony = resolveIenEnpCeremonyTarget({
+		projectId,
+		projectLoaded: project !== undefined,
+		projectLoadError: projectQ.isError,
+		loadError: appointmentQ.isError || profileQ.isError,
+		liveQsign,
+		appointmentId,
+		sessionMode,
+		plotCompletedAt: project?.plotCompletedAt,
+		documentFileId,
+		enpProfileId: profileQ.data?.id,
+		notarySignerId: project?.signatories?.find(s => s.role === "notary")?.id,
+	})
+	// Until the project loads the provider is unknown, so the ENP action waits too.
+	const enpCeremonyQsign = !project || isQsignSigningProvider(project.signingProvider)
+	const enpCeremonyLoading = enpCeremonyQsign && enpCeremony.status === "loading"
+	const enpCeremonyError = enpCeremonyQsign && enpCeremony.status === "error"
+	// A failed query keeps isError while it refetches; one Retry at a time.
+	const enpCeremonyRetrying =
+		(appointmentQ.isError && appointmentQ.isFetching) ||
+		(profileQ.isError && profileQ.isFetching) ||
+		(projectQ.isError && projectQ.isFetching)
+	const retryEnpCeremony = () => {
+		if (enpCeremonyRetrying) return
+		if (appointmentQ.isError) void appointmentQ.refetch()
+		if (profileQ.isError) void profileQ.refetch()
+		if (projectQ.isError) void projectQ.refetch()
+	}
 	const sourceSignerSlots = React.useMemo(() => {
 		const fromAppointment = appointmentQ.data?.sessionSignerSlots
 		if (fromAppointment && fromAppointment.length > 0) return fromAppointment as SessionSignerSlot[]
@@ -720,7 +782,9 @@ export function IenReviewDocumentCard({
 	 */
 	const signersLocked = isPreSigned
 		? Boolean(enpSigned || enbSigningActive || enbSigningComplete)
-		: Boolean(principalSigned || signingComplete || enpSigned)
+		: Boolean(
+				principalSigned || signingComplete || enpSigned || (ienSinglePlot && effectiveLinksSent)
+			)
 	const quoteSignersSaveDisabled =
 		signersLocked ||
 		setQuoteSignersMutation.isPending ||
@@ -990,6 +1054,7 @@ export function IenReviewDocumentCard({
 			toast.error("Complete every signer field from your quote (name and email).")
 			return
 		}
+		if (!(await confirmReplotIfPlotted())) return
 
 		try {
 			const savedState: QuoteSignerFormState = {
@@ -1011,7 +1076,11 @@ export function IenReviewDocumentCard({
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (plotDone) {
-				toast.success("Signers saved. Re-open the plotter to place their signature fields.")
+				toast.success(
+					ienSinglePlot
+						? "Signers saved. If you changed who signs, plot their signature fields again."
+						: "Signers saved. Re-open the plotter to place their signature fields."
+				)
 			} else {
 				toast.success("Signers saved for this document.")
 			}
@@ -1026,6 +1095,7 @@ export function IenReviewDocumentCard({
 		witnesses: { firstName: string; lastName: string; email: string }[]
 		presignedViewers: { firstName: string; lastName: string; email: string }[]
 	}) {
+		if (!(await confirmReplotIfPlotted())) return
 		await setQuoteSignersMutation.mutateAsync({
 			id: projectId,
 			additionalPrincipals: input.additionalPrincipals,
@@ -1039,9 +1109,11 @@ export function IenReviewDocumentCard({
 		void projectQ.refetch()
 		onStatusChange?.()
 		toast.success(
-			plotDone
-				? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
-				: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
+			plotDone && ienSinglePlot
+				? "Signers saved. If you changed who signs, plot their signature fields again."
+				: plotDone
+					? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
+					: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
 		)
 	}
 
@@ -1271,7 +1343,16 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
-		if (isQsignSigningProvider(project?.signingProvider)) {
+		if (enpCeremonyQsign) {
+			if (enpCeremony.status === "error") {
+				retryEnpCeremony()
+				toast.error("Could not load the session document. Trying again.")
+				return
+			}
+			if (enpCeremony.status !== "ready") {
+				toast.info("Loading the session document. Try again in a moment.")
+				return
+			}
 			setQsignCeremonyOpen(true)
 			return
 		}
@@ -1304,6 +1385,14 @@ export function IenReviewDocumentCard({
 		// Single wrapper: the parent panel lays cards out in a grid, and a fragment would split
 		// the location anchor card and the document card into separate grid cells.
 		<div className="min-w-0">
+			{/* One always-mounted live region, so a branch that first renders while loading is announced. */}
+			<span role="status" aria-live="polite" className="sr-only">
+				{enpCeremonyLoading
+					? "Loading the session document."
+					: enpCeremonyError
+						? "Could not load the session document."
+						: ""}
+			</span>
 			{!isPreSigned && appointmentId && !effectiveLinksSent ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
@@ -1434,6 +1523,11 @@ export function IenReviewDocumentCard({
 						<p className="text-xs font-medium">Signers for this document</p>
 					)}
 					<CollapsibleContent className="space-y-2">
+						{!isPreSigned && ienSinglePlot && effectiveLinksSent ? (
+							<p className="text-muted-foreground text-xs">
+								Signers can&apos;t be changed after signing links are sent.
+							</p>
+						) : null}
 						{useReviewAddSigners ? (
 							<IenReviewAddSignersControl
 								parties={reviewParties}
@@ -1598,15 +1692,21 @@ export function IenReviewDocumentCard({
 									ENP signed
 								</Button>
 							) : effectiveLinksSent && enpSignUrl && enpReadyToSign ? (
-								<Button
-									type="button"
-									size="sm"
-									variant="default"
-									className="sm:flex-1"
-									onClick={openEnpSign}
-								>
-									Sign &amp; seal (ENP)
-								</Button>
+								<>
+									<Button
+										type="button"
+										size="sm"
+										variant="default"
+										className="sm:flex-1 aria-disabled:opacity-50"
+										aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
+										onClick={openEnpSign}
+									>
+										Sign &amp; seal (ENP)
+									</Button>
+									{enpCeremonyError ? (
+										<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
+									) : null}
+								</>
 							) : effectiveLinksSent && enpSignUrl ? (
 								<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
 									<Spinner className="mr-2" />
@@ -1767,15 +1867,30 @@ export function IenReviewDocumentCard({
 						  enpReadyToSign ? (
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
-								<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
+								<Button
+									type="button"
+									size="sm"
+									className="sm:flex-1 aria-disabled:opacity-50"
+									aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
+									onClick={openEnpSign}
+								>
 									Sign as notary (ENP)
 								</Button>
+								{enpCeremonyError ? (
+									<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
+								) : null}
 							</div>
 						) : enpReadyToSign && enpSignUrl ? (
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
-									<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
+									<Button
+										type="button"
+										size="sm"
+										className="sm:flex-1 aria-disabled:opacity-50"
+										aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
+										onClick={openEnpSign}
+									>
 										Sign as notary (ENP)
 									</Button>
 									<Button
@@ -1793,6 +1908,9 @@ export function IenReviewDocumentCard({
 										Copy link
 									</Button>
 								</div>
+								{enpCeremonyError ? (
+									<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
+								) : null}
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									Everyone assigned to this document has signed. Apply your notary seal and
 									certificate.
@@ -1888,15 +2006,19 @@ export function IenReviewDocumentCard({
 				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
 
-			{isQsignSigningProvider(project?.signingProvider) && qsignCeremonyOpen ? (
+			{isQsignSigningProvider(project?.signingProvider) &&
+			qsignCeremonyOpen &&
+			enpCeremony.status === "ready" ? (
 				<QsignSignerCeremony
-					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
+					// T-012: after Prepare the ENP signs and seals the same meeting-scope set as the
+					// parties on /ien-sign, so the seal reads every party's ink.
+					scope={enpCeremony.scope}
 					signer={{
 						id: profileQ.data?.id ?? project?.signatories?.find(s => s.role === "notary")?.id ?? "",
 						name: profileQ.data?.name?.trim() || "ENP",
 						role: "enp",
 					}}
-					fieldOwnerId={project?.signatories?.find(s => s.role === "notary")?.id ?? ""}
+					fieldOwnerId={enpCeremony.fieldOwnerId}
 					otherSignersPending={(project?.signatories ?? []).some(
 						signer => signer.role !== "notary" && !signer.signedAt
 					)}
@@ -1926,9 +2048,9 @@ export function IenReviewDocumentCard({
 					scope={{ kind: "quicksign", quicksignProjectId: projectId }}
 					signers={placementSignersFromQuicksign(project?.signatories, { preSigned: isPreSigned })}
 					documentName={documentTitle}
+					// Autosave refreshes this project only; the panel refreshes on Complete or close.
 					onSaved={() => {
 						void projectQ.refetch()
-						onStatusChange?.()
 					}}
 					onComplete={handleConfirmPlotDone}
 				/>
@@ -1943,6 +2065,50 @@ export function IenReviewDocumentCard({
 				isConfirming={plotting.isConfirmingPlot}
 				onConfirm={() => void handleConfirmPlotDone()}
 			/>
+
+			<AlertDialog
+				open={Boolean(replotPrompt)}
+				onOpenChange={open => {
+					if (!open) settleReplotPrompt(false)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Change signers?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Signature fields are already plotted for {documentTitle}. If you add or remove a
+							signer, the plotted fields are cleared and you will need to plot them again before
+							sending signing links.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel onClick={() => settleReplotPrompt(false)}>Cancel</AlertDialogCancel>
+						<AlertDialogAction variant="destructive" onClick={() => settleReplotPrompt(true)}>
+							Save signers
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</div>
+	)
+}
+
+/** The ENP ceremony target could not load (appointment or profile query failed). */
+function EnpCeremonyRetry({ onRetry, pending }: { onRetry: () => void; pending: boolean }) {
+	return (
+		<p className="text-red-700 dark:text-red-300 text-xs">
+			Could not load the session document.{" "}
+			<Button
+				type="button"
+				variant="link"
+				size="sm"
+				className="h-auto p-0 text-xs"
+				disabled={pending}
+				aria-busy={pending || undefined}
+				onClick={onRetry}
+			>
+				{pending ? "Retrying…" : "Retry"}
+			</Button>
+		</p>
 	)
 }

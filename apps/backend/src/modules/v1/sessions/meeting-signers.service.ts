@@ -161,10 +161,12 @@ import {
 import { SessionSignerQueueService } from "@/modules/v1/sessions/session-signer-queue.service"
 import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 
+import { applyQsignSignerReconcile } from "./lib/apply-qsign-signer-reconcile"
 import {
 	isReviewManagedAppointment,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { materializeQsignFieldsToMeetingScope } from "./lib/materialize-qsign-meeting-fields"
 import {
 	assignedToSignUserIds,
 	confirmedQuicksignToSignEmails,
@@ -174,6 +176,13 @@ import {
 	splitMixedDoconchainParticipants,
 	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./lib/mixed-to-sign-reconcile-status"
+import {
+	keepQsignPlotOnSignerSync,
+	planQsignSignerReconcile,
+	QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE,
+	qsignRosterLockedAfterSend,
+	qsignSignerRowsSync,
+} from "./lib/qsign-signer-reconcile"
 import { relinkMeetingSignerEmail } from "./lib/relink-meeting-signer-email"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
@@ -805,6 +814,65 @@ export class MeetingSignersService {
 		}
 
 		const now = new Date()
+		const signerRowsToPersist: QuicksignSignerPersistRow[] = options?.quicksignSignerRows?.length
+			? [...options.quicksignSignerRows].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
+			: orderedSigners.flatMap(s => {
+					const meta = userMeta.get(s.userId)
+					if (!meta) return []
+					const role: "principal" | "witness" | "notary" =
+						s.userId === apt.enpUserId
+							? "notary"
+							: s.role === "witness"
+								? "witness"
+								: s.role === "notary"
+									? "notary"
+									: "principal"
+					return [
+						{
+							firstName: meta.firstName,
+							lastName: meta.lastName,
+							email: meta.email,
+							role,
+							sequenceOrder: 0,
+							signedAt: isPreSigned && role !== "notary" && signedOnUpload(s.userId) ? now : null,
+							userId: s.userId,
+						},
+					]
+				})
+
+		// T-012 (MED 2): only an IEN QSign project (in-person session) reconciles its signer rows in
+		// place. Once signing links are sent its roster is frozen: refuse an add or remove here,
+		// before any meeting or signer row is written, so nothing cascades and the plot stays.
+		// REN and hybrid on QSign keep the old replace, plot reset and no lock.
+		const signerRowsSync = qsignSignerRowsSync({
+			signingProvider: quicksignProject.signingProvider,
+			isPreSigned,
+			sessionMode: apt.sessionMode,
+		})
+		const qsignLinksSent = Boolean(quicksignProject.principalSigningInviteSentAt)
+		if (signerRowsSync === "reconcile" && qsignLinksSent) {
+			const existingQsignSigners = await db
+				.select({
+					id: quicksignSigners.id,
+					role: quicksignSigners.role,
+					email: quicksignSigners.email,
+					userId: quicksignSigners.userId,
+					sequenceOrder: quicksignSigners.sequenceOrder,
+				})
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, quicksignProject.id))
+			const { rosterChanged } = planQsignSignerReconcile(existingQsignSigners, signerRowsToPersist)
+			if (
+				qsignRosterLockedAfterSend({
+					sync: signerRowsSync,
+					linksSent: qsignLinksSent,
+					rosterChanged,
+				})
+			) {
+				throw new ORPCError("BAD_REQUEST", { message: QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE })
+			}
+		}
+
 		await db
 			.delete(meetingSignatureRequests)
 			.where(
@@ -875,49 +943,34 @@ export class MeetingSignersService {
 			order += 1
 		}
 
-		await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, quicksignProject.id))
-
-		const signerRowsToPersist: QuicksignSignerPersistRow[] = options?.quicksignSignerRows?.length
-			? [...options.quicksignSignerRows].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
-			: orderedSigners.flatMap(s => {
-					const meta = userMeta.get(s.userId)
-					if (!meta) return []
-					const role: "principal" | "witness" | "notary" =
-						s.userId === apt.enpUserId
-							? "notary"
-							: s.role === "witness"
-								? "witness"
-								: s.role === "notary"
-									? "notary"
-									: "principal"
-					return [
-						{
-							firstName: meta.firstName,
-							lastName: meta.lastName,
-							email: meta.email,
-							role,
-							sequenceOrder: 0,
-							signedAt: isPreSigned && role !== "notary" && signedOnUpload(s.userId) ? now : null,
-							userId: s.userId,
-						},
-					]
+		// T-012: an IEN QSign project keeps its signer rows (and so the fields plotted on them,
+		// which cascade on delete). Every other project still replaces the rows wholesale.
+		let qsignRosterChanged = false
+		if (signerRowsSync === "reconcile") {
+			const reconciled = await applyQsignSignerReconcile(
+				quicksignProject.id,
+				signerRowsToPersist,
+				now
+			)
+			qsignRosterChanged = reconciled.rosterChanged
+		} else {
+			await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, quicksignProject.id))
+			let quicksignOrder = 1
+			for (const s of signerRowsToPersist) {
+				await db.insert(quicksignSigners).values({
+					projectId: quicksignProject.id,
+					firstName: s.firstName,
+					lastName: s.lastName,
+					email: s.email,
+					role: s.role,
+					sequenceOrder: s.sequenceOrder > 0 ? s.sequenceOrder : quicksignOrder,
+					signedAt: s.signedAt ?? null,
+					userId: s.userId ?? null,
+					createdAt: now,
+					updatedAt: now,
 				})
-
-		let quicksignOrder = 1
-		for (const s of signerRowsToPersist) {
-			await db.insert(quicksignSigners).values({
-				projectId: quicksignProject.id,
-				firstName: s.firstName,
-				lastName: s.lastName,
-				email: s.email,
-				role: s.role,
-				sequenceOrder: s.sequenceOrder > 0 ? s.sequenceOrder : quicksignOrder,
-				signedAt: s.signedAt ?? null,
-				userId: s.userId ?? null,
-				createdAt: now,
-				updatedAt: now,
-			})
-			quicksignOrder += 1
+				quicksignOrder += 1
+			}
 		}
 
 		this.log.debug(
@@ -1017,9 +1070,18 @@ export class MeetingSignersService {
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
 		} else if (!isPreSigned && isQsignProject) {
-			// qsign ceremony has no DocOnChain draft to rebuild. Clear plot markers on
-			// re-assign so fields can be placed again; keep pending_signatures from initiate.
-			if (hadPlotted) {
+			// qsign ceremony has no DocOnChain draft to rebuild. T-012 (IEN only): Prepare and Send
+			// (preservePlottedProject) keep the plot while the roster is unchanged, and copy the
+			// plotted fields to meeting scope where parties and the ENP sign. A real roster change,
+			// any other re-assign, or any REN/hybrid re-assign clears the plot as before.
+			const keepPlot = keepQsignPlotOnSignerSync({
+				sync: signerRowsSync,
+				hadPlotted,
+				preservePlottedProject: options?.preservePlottedProject,
+				rosterChanged: qsignRosterChanged,
+				linksSent: qsignLinksSent,
+			})
+			if (hadPlotted && !keepPlot) {
 				await db
 					.update(quicksignProjects)
 					.set({
@@ -1027,6 +1089,14 @@ export class MeetingSignersService {
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, quicksignProject.id))
+			}
+			if (keepPlot) {
+				await materializeQsignFieldsToMeetingScope({
+					projectId: quicksignProject.id,
+					appointmentId: apt.id,
+					documentFileObjectId: documentId,
+					enpUserId: apt.enpUserId,
+				})
 			}
 		} else if (!isPreSigned) {
 			await db
@@ -4581,6 +4651,7 @@ export class MeetingSignersService {
 		notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 		sealedAt: quicksignProjects.sealedAt,
 		documentPassword: quicksignProjects.documentPassword,
+		principalSigningInviteSentAt: quicksignProjects.principalSigningInviteSentAt,
 	} as const
 
 	private async prepareMeetingDocumentForLiveSigning(

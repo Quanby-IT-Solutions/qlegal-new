@@ -20,6 +20,7 @@ import { PdfSanitizeError, TrustAnchorStore, type CertificateSource } from "@rep
 import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
 
 import {
+	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_QSIGN_DOCUMENT_ACCESS_SQL,
 	qsignDocumentAccessCreateSql,
 	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
@@ -110,6 +111,7 @@ DROP TABLE IF EXISTS quicksign_signers CASCADE;
 DROP TABLE IF EXISTS registry_acts CASCADE;
 DROP TABLE IF EXISTS enp_profiles CASCADE;
 DROP TABLE IF EXISTS quicksign_projects CASCADE;
+DROP TABLE IF EXISTS appointments CASCADE;
 DROP TABLE IF EXISTS file_objects CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 
@@ -120,6 +122,13 @@ CREATE TABLE users (
 
 CREATE TABLE file_objects (
 	id text PRIMARY KEY
+);
+
+-- T-012: the IEN signal (appointments.session_mode) for a project linked by Prepare.
+CREATE TABLE appointments (
+	id text PRIMARY KEY,
+	${APPOINTMENTS_SESSION_MODE_COLUMN},
+	status text
 );
 
 CREATE TABLE quicksign_projects (
@@ -137,6 +146,7 @@ CREATE TABLE quicksign_projects (
 	notarized_pdf_sha256 text,
 	sealed_at timestamp,
 	completed_at timestamp,
+	plot_completed_at timestamp,
 	created_at timestamp NOT NULL DEFAULT now(),
 	updated_at timestamp NOT NULL DEFAULT now()
 );
@@ -372,6 +382,7 @@ suite("qsign notarize seal on Postgres", () => {
 		await client.query(`DELETE FROM quicksign_signers`)
 		await client.query(`DELETE FROM registry_acts`)
 		await client.query(`DELETE FROM quicksign_projects`)
+		await client.query(`DELETE FROM appointments`)
 		await client.query(`DELETE FROM enp_profiles`)
 		await client.query(`DELETE FROM file_objects`)
 		await client.query(`DELETE FROM users`)
@@ -618,6 +629,48 @@ suite("qsign notarize seal on Postgres", () => {
 		expect(files.deleted).toEqual([])
 		expect(releases).toBe(1)
 	})
+
+	// T-012 (IEN only): a live IEN project linked by Prepare with a completed plot seals its
+	// meeting-scope copy. The quicksign-scope Complete is refused before anything changes.
+	it("T-012: refuses a quicksign-scope seal of a prepared IEN project before any state change", async () => {
+		await client.query(
+			`INSERT INTO appointments (id, session_mode, status) VALUES ('appt-1', 'in_person', 'in_session');
+			 UPDATE quicksign_projects SET appointment_id = 'appt-1', plot_completed_at = now()
+			 WHERE id = 'project-1'`
+		)
+		await expect(complete(service(anchors))).rejects.toMatchObject({
+			code: "CONFLICT",
+			data: { code: "CEREMONY_IN_MEETING_SCOPE" },
+		})
+		expect(builder.calls).toBe(0)
+		expect(files.uploads).toBe(0)
+		expect(await projectRow()).toMatchObject({
+			status: "pending_signatures",
+			sealed_at: null,
+			completed_at: null,
+		})
+		expect(await notarySignedAt()).toBeNull()
+		expect(await auditCount()).toBe(0)
+	})
+
+	it.each(["remote", "hybrid"])(
+		"T-012: the seal guard lets a prepared, plotted %s project seal its quicksign copy as before",
+		async mode => {
+			// The full linked seal needs meeting tables this fixture does not have, so this calls
+			// the guard the seal runs first; the unlinked cases above cover the rest unchanged.
+			await client.query(
+				`INSERT INTO appointments (id, session_mode, status) VALUES ('appt-1', $1, 'in_session')`,
+				[mode]
+			)
+			const { assertQuicksignCeremonyScopeOpen } = await import("./qsign-ceremony-scope")
+			const { db } = await import("@/common/database/database.client")
+			await client.query(
+				`UPDATE quicksign_projects SET appointment_id = 'appt-1', plot_completed_at = now()
+				 WHERE id = 'project-1'`
+			)
+			await expect(assertQuicksignCeremonyScopeOpen(db, SCOPE)).resolves.toBeUndefined()
+		}
+	)
 
 	it("two concurrent completes produce one seal and one 409", async () => {
 		setGap(async () => {

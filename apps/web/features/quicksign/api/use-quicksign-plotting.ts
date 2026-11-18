@@ -114,7 +114,10 @@ export function useQuicksignPlotting(projectId: string | null) {
 				(prev: { plotCompletedAt?: string | null } | undefined) =>
 					prev ? { ...prev, plotCompletedAt: prev.plotCompletedAt ?? result.plotCompletedAt } : prev
 			)
-			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			// This project only: the caller refreshes its own panel (T-012).
+			void queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+			})
 			setPlotConfirmOpen(false)
 			toast.success("Signature fields saved. You can now send signing links.")
 			return true

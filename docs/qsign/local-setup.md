@@ -6,6 +6,15 @@ Follow this sequence on a fresh empty local Postgres from `notario-qsign`. `driz
 
 **Never set `SIGNING_REPLACE_TEST_DATABASE_URL`, or any other test database URL, to `qlegal_local`.** The concurrency specs drop and recreate their tables. Those specs stay skipped unless `SIGNING_REPLACE_TEST_DATABASE_URL` is a loopback database named `qlegal_qua522` and `DATABASE_URL` is that same database. `turbo run test` and `turbo run test:cov` pass that URL, `DATABASE_URL`, and the other Postgres test URL variables through to the task.
 
+The T-012 single-plot spec (`apps/backend/src/modules/v1/sessions/lib/qsign-ien-single-plot.postgres.spec.ts`) stays skipped unless `T012_TEST_DATABASE_URL` is set. It must be a loopback URL to a dedicated, disposable database whose name ends in `_test`, with its search_path on the `t012_spec` schema. The spec refuses `q-legal-new` and `qlegal_local`, creates and drops every table inside `t012_spec`, and checks that the app's database client is on that database and schema before any test runs. `turbo run test` and `turbo run test:cov` pass `T012_TEST_DATABASE_URL` through as well.
+
+```bash
+psql -h 127.0.0.1 -U postgres -d postgres -c "CREATE DATABASE qlegal_t012_test;"
+T012_TEST_DATABASE_URL='postgres://postgres@127.0.0.1:5432/qlegal_t012_test?options=-c%20search_path%3Dt012_spec' \
+  pnpm --filter @repo/backend exec node scripts/run-jest.cjs src/modules/v1/sessions/lib/qsign-ien-single-plot.postgres.spec.ts
+psql -h 127.0.0.1 -U postgres -d postgres -c "DROP DATABASE qlegal_t012_test;"
+```
+
 ## Copy-paste sequence
 
 ```bash

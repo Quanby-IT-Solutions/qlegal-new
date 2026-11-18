@@ -44,6 +44,7 @@ import {
 	ienSessionHeadlineTitle,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { isIenSinglePlotSession } from "../lib/ien-enp-ceremony-target"
 import { isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { IenReviewDocumentsPanel } from "./ien-review-documents-panel"
 
@@ -144,6 +145,13 @@ export function StepPlotFields({
 	const projectUuid = project?.doconchainProjectUuid
 	const projectLoaded = projectQ.isSuccess
 	const isQsignPlacement = isQsignSigningProvider(project?.signingProvider)
+	const ienReviewPlotsOnCard =
+		isReviewQueueFlow &&
+		Boolean(reviewQueue) &&
+		isIenSinglePlotSession(
+			isQsignPlacement && !isPreSignedReview && project?.signingMode !== "pre_signed",
+			reviewDetailQ.data?.sessionMode
+		)
 
 	const allReviewDocumentsPlotReady = React.useMemo(() => {
 		const files = reviewDetailQ.data?.files
@@ -224,7 +232,9 @@ export function StepPlotFields({
 							: prev
 				)
 			}
-			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			void queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+			})
 		},
 		[projectId, queryClient]
 	)
@@ -535,7 +545,9 @@ export function StepPlotFields({
 								{!needsInitiate ? " and any witnesses, then confirm below." : ""}
 							</p>
 
-							{isQsignPlacement && !(isReviewQueueFlow && reviewQueue) ? (
+							{/* T-012 (Q6, IEN only): an IEN review session plots only on its document card. */}
+							{ienReviewPlotsOnCard ? null : isQsignPlacement &&
+							  !(isReviewQueueFlow && reviewQueue) ? (
 								<QsignFieldPlacement
 									scope={{ kind: "quicksign", quicksignProjectId: projectId }}
 									signers={placementSignersFromQuicksign(project?.signatories, {

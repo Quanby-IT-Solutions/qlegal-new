@@ -617,6 +617,58 @@ describe("QsignFieldPlacement", () => {
 		expect(await screen.findByText(PLACEMENT_FROZEN_MESSAGE)).toBeInTheDocument()
 		expect(screen.getByTestId("placement-editor-frame")).toHaveAttribute("aria-disabled", "true")
 	})
+
+	// T-012 T9: the ENP row is created on the first project load, so a refetch can swap the
+	// synthetic notary id for the stored row's id while the editor is open.
+	const withNotary = (notaryId: string, principalId = "signer-1") => [
+		{ ...signers[0]!, id: principalId },
+		{ id: notaryId, name: "Notary", email: "ENP@Example.com ", role: "notary" as const },
+	]
+
+	it("does not reload the document when only the notary signer id changes", async () => {
+		const { rerender } = render(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={withNotary("synthetic-notary")}
+				documentName="Affidavit.pdf"
+			/>
+		)
+		await screen.findByTestId("field-placement-editor")
+		expect(getSigningDocument).toHaveBeenCalledTimes(1)
+
+		rerender(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={withNotary("notary-row-1")}
+				documentName="Affidavit.pdf"
+			/>
+		)
+
+		await screen.findByTestId("field-placement-editor")
+		expect(getSigningDocument).toHaveBeenCalledTimes(1)
+		expect(listSigningFields).toHaveBeenCalledTimes(1)
+	})
+
+	it("still reloads when a non-notary signer changes", async () => {
+		const { rerender } = render(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={withNotary("notary-row-1")}
+				documentName="Affidavit.pdf"
+			/>
+		)
+		await screen.findByTestId("field-placement-editor")
+
+		rerender(
+			<QsignFieldPlacement
+				scope={quicksignScope}
+				signers={withNotary("notary-row-1", "signer-2")}
+				documentName="Affidavit.pdf"
+			/>
+		)
+
+		await waitFor(() => expect(getSigningDocument).toHaveBeenCalledTimes(2))
+	})
 })
 
 describe("QsignPlacementDialog", () => {
