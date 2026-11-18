@@ -81,7 +81,7 @@ export function planQsignSignerReconcile(
 }
 
 export const QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE =
-	"Signers cannot be changed after signing links are sent"
+	"Signers cannot be changed after signing links are sent."
 
 /**
  * T-012 (Ken): only an IEN QSign project (live, not pre-signed, in-person session; see

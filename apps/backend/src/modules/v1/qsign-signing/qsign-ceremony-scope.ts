@@ -11,8 +11,7 @@ import {
 	loadAppointmentSessionMode,
 } from "../quicksign/lib/qsign-ien-single-plot"
 
-export const CEREMONY_IN_MEETING_SCOPE_MESSAGE =
-	"This document is signed and sealed in its session now. Open it from the session to sign."
+export const CEREMONY_IN_MEETING_SCOPE_MESSAGE = "Sign and seal this document from its session."
 
 type ProjectScopeRow = {
 	appointmentId: string | null

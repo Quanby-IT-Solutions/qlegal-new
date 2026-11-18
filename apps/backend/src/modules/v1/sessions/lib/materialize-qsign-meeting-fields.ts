@@ -9,10 +9,13 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 
-export const MATERIALIZE_SIGNER_ACCOUNT_MESSAGE =
-	"Every signer needs a Notario account before the signing session can be prepared. Ask them to accept their invite, then try again."
+/** The brand being served (the request's), matching the web's `registered ${brand.shortName} account`. */
+export function materializeSignerAccountMessage(shortName = currentBrand().shortName): string {
+	return `Every signer needs a ${shortName} account before the signing session can be prepared. Ask them to accept their invite, then try again.`
+}
 
 type FieldRow = typeof signingDocumentFields.$inferSelect
 type MaterializeTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -148,7 +151,7 @@ export async function materializeQsignFieldsToMeetingScope(
 			const ownerUserId =
 				signer?.userId ?? field.signerUserId ?? (isMainEnpRow(signer) ? args.enpUserId : null)
 			if (!ownerUserId) {
-				throw new ORPCError("BAD_REQUEST", { message: MATERIALIZE_SIGNER_ACCOUNT_MESSAGE })
+				throw new ORPCError("BAD_REQUEST", { message: materializeSignerAccountMessage() })
 			}
 			return {
 				id: crypto.randomUUID(),

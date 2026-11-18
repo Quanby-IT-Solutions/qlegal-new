@@ -237,6 +237,7 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 	let reconcile: typeof import("./apply-qsign-signer-reconcile").applyQsignSignerReconcile
 	let materialize: typeof import("./materialize-qsign-meeting-fields").materializeQsignFieldsToMeetingScope
 	let ensureNotary: typeof import("../../quicksign/lib/qsign-ien-plot").ensureQsignNotarySignerRow
+	let signerAccountMessage: typeof import("./materialize-qsign-meeting-fields").materializeSignerAccountMessage
 	const ENV_KEYS = [
 		"DATABASE_URL",
 		"NODE_ENV",
@@ -275,6 +276,8 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 		reconcile = (await import("./apply-qsign-signer-reconcile")).applyQsignSignerReconcile
 		materialize = (await import("./materialize-qsign-meeting-fields"))
 			.materializeQsignFieldsToMeetingScope
+		signerAccountMessage = (await import("./materialize-qsign-meeting-fields"))
+			.materializeSignerAccountMessage
 		ensureNotary = (await import("../../quicksign/lib/qsign-ien-plot")).ensureQsignNotarySignerRow
 	})
 
@@ -443,7 +446,10 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 				documentFileObjectId: "doc-1",
 				enpUserId: "enp-1",
 			})
-		).rejects.toMatchObject({ code: "BAD_REQUEST" })
+		).rejects.toMatchObject({ code: "BAD_REQUEST", message: signerAccountMessage() })
+		// Muse: the brand's short name, never a hard-coded one.
+		expect(signerAccountMessage("Acme Notary")).toContain("needs a Acme Notary account")
+		expect(signerAccountMessage()).not.toContain("${shortName}")
 		expect(
 			await ids(`SELECT id FROM ${SCHEMA}.signing_document_fields WHERE appointment_id = 'apt-1'`)
 		).toEqual([])
@@ -830,7 +836,7 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			)
 			expect(refused).toMatchObject({
 				code: "BAD_REQUEST",
-				message: "Signers cannot be changed after signing links are sent",
+				message: "Signers cannot be changed after signing links are sent.",
 			})
 			expect((await snapshot()).rows[0]).toEqual(before)
 			expect(before.plotted).toBe(true)
@@ -884,7 +890,7 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 				principalSigningInviteSentAt: new Date(sentAt),
 			})
 			await expect(add()).rejects.toMatchObject({
-				message: "Signers cannot be changed after signing links are sent",
+				message: "Signers cannot be changed after signing links are sent.",
 			})
 			expect(registerSigner).not.toHaveBeenCalled()
 			expect(await plotted()).toBe(true)
