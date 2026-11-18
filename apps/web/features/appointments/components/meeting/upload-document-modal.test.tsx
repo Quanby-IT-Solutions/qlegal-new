@@ -59,13 +59,17 @@ describe("UploadDocumentModal ENB remarks", () => {
 		const fileInput = screen.getByRole("dialog").querySelector('input[type="file"]')
 		if (!fileInput) throw new Error("Upload file input missing")
 		await userEvent.upload(fileInput, file)
-		await waitFor(() => expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled())
 		fireEvent.change(screen.getByLabelText(/Notarization fee \(PHP\)/), {
 			target: { value: "230" },
 		})
-		fireEvent.change(screen.getByLabelText("Remarks"), {
+		// A charged line needs a rate or reason, and free text only behind "Other",
+		// so Upload stays disabled until both are set.
+		await userEvent.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+		await userEvent.click(await screen.findByRole("option", { name: "Other" }))
+		fireEvent.change(screen.getByLabelText("Required remarks"), {
 			target: { value: "  Original signed copy reviewed.\nCollected at the office.  " },
 		})
+		await waitFor(() => expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled())
 		fireEvent.submit(
 			screen.getByRole("button", { name: "Upload" }).closest("form") as HTMLFormElement
 		)
