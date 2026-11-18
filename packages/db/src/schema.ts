@@ -7401,12 +7401,27 @@ export const sessionRoomGuestInvites = createTable(
 		intendedRole: t.text("intended_role").$type<"principal" | "witness">(),
 		/** Hybrid sessions: in-person vs remote appearance chosen at invite time. */
 		appearanceMode: t.text("appearance_mode").$type<"in_person" | "remote" | null>(),
+		/**
+		 * SHA-256 of this invite's own meeting link secret (`?guest=`). Only the hash is stored;
+		 * the raw token is emailed once. Binds the link to this row's email.
+		 */
+		inviteTokenHash: t.text("invite_token_hash"),
+		inviteTokenExpiresAt: t.timestamp("invite_token_expires_at"),
+		/** First successful guest join through this invite. */
+		acceptedAt: t.timestamp("accepted_at"),
+		/** Account that accepted (joined with) this invite; the seat is bound to it. */
+		acceptedByUserId: t
+			.text("accepted_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		uniqueIndex("session_room_guest_invites_room_email_uidx").on(t.sessionRoomId, t.inviteeEmail),
 		index("session_room_guest_invites_user_id_idx").on(t.inviteeUserId),
+		uniqueIndex("session_room_guest_invites_invite_token_hash_uidx")
+			.on(t.inviteTokenHash)
+			.where(sql`${t.inviteTokenHash} IS NOT NULL`),
 	]
 )
 
