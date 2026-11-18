@@ -54,6 +54,7 @@ import {
 	loadQsignNotarialBackdropOutcome,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
+import { CeremonyAssentDialog } from "./ceremony-assent-dialog"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
 import {
@@ -702,6 +703,62 @@ function CeremonyBody({
 		setRedoing(false)
 	}, [waiting, activeFieldId])
 
+	// One-time Review and accept (QUA-666 consent). The server refuses every field
+	// signature until consent is recorded, and records it only on the signer's turn,
+	// so the step opens by itself once when signing opens, and again when the signer
+	// taps a field before accepting. It records consent exactly as the old checkbox did.
+	const consentRecorded = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
+	const signingOpen = !waiting && api.fields.length > 0
+	const [assentOpen, setAssentOpen] = useState(false)
+	const [assentPrompted, setAssentPrompted] = useState(false)
+	const [recordingAssent, setRecordingAssent] = useState(false)
+	const [pendingFieldId, setPendingFieldId] = useState<string | null>(null)
+
+	useEffect(() => {
+		if (!signingOpen || consentRecorded || assentPrompted) return
+		setAssentPrompted(true)
+		setAssentOpen(true)
+	}, [signingOpen, consentRecorded, assentPrompted])
+
+	// Consent can only be recorded on the signer's turn: close the step if signing pauses.
+	useEffect(() => {
+		if (!waiting || !assentOpen || recordingAssent) return
+		setAssentOpen(false)
+		setPendingFieldId(null)
+	}, [waiting, assentOpen, recordingAssent])
+
+	function openAssent(fieldId: string | null) {
+		if (waiting || consentRecorded) return
+		setPendingFieldId(fieldId)
+		setAssentOpen(true)
+	}
+
+	function acceptAssent() {
+		if (recordingAssent) return
+		setRecordingAssent(true)
+		const resumeFieldId = pendingFieldId
+		void recordAssent()
+			.then(() => {
+				api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
+				setAssentOpen(false)
+				setPendingFieldId(null)
+				// Carry on to the field the signer tapped before accepting.
+				const target = resumeFieldId
+					? api.fields.find(field => field.id === resumeFieldId)
+					: undefined
+				if (target && !target.signed) {
+					setRedoing(false)
+					setActiveFieldId(target.id)
+				}
+			})
+			.catch(error => {
+				toast.error(getOrpcMutationErrorMessage(error, "Could not record signing consent."))
+			})
+			.finally(() => {
+				setRecordingAssent(false)
+			})
+	}
+
 	function rotateField(fieldId: string) {
 		if (!onRotateField || rotatingFieldId) return
 		setRotatingFieldId(fieldId)
@@ -716,8 +773,11 @@ function CeremonyBody({
 
 	function openField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
-		if (!target || target.signed || waiting || api.acceptedVersionId !== QSIGN_ASSENT_VERSION_ID)
+		if (!target || target.signed || waiting) return
+		if (api.acceptedVersionId !== QSIGN_ASSENT_VERSION_ID) {
+			openAssent(fieldId)
 			return
+		}
 		setRedoing(false)
 		setActiveFieldId(fieldId)
 	}
@@ -771,7 +831,7 @@ function CeremonyBody({
 					onClose={onClose}
 					onSignField={openField}
 					onComplete={runComplete}
-					onRecordAssent={recordAssent}
+					onOpenAssent={() => openAssent(null)}
 				/>
 				<CeremonyMobileShell
 					signerHeading={signerHeading}
@@ -784,9 +844,19 @@ function CeremonyBody({
 					onClose={onClose}
 					onSignField={openField}
 					onComplete={runComplete}
-					onRecordAssent={recordAssent}
+					onOpenAssent={() => openAssent(null)}
 				/>
 			</div>
+
+			<CeremonyAssentDialog
+				open={assentOpen}
+				recording={recordingAssent}
+				onOpenChange={open => {
+					setAssentOpen(open)
+					if (!open) setPendingFieldId(null)
+				}}
+				onAccept={acceptAssent}
+			/>
 
 			<CeremonySignatureDialog
 				open={Boolean(activeField)}
