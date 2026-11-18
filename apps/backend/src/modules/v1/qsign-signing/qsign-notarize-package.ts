@@ -53,6 +53,7 @@ import {
 	NOTARY_CERTIFICATE_PURPOSE,
 	readNotaryCertificateField,
 } from "./qsign-notary-certificate-field"
+import { runSealStage } from "./qsign-seal-stage"
 import type { SigningTx } from "./qsign-signing.lock"
 
 const NOTARY_REASON = `Notarized in ${NOTARIO_PRODUCT_NAME}`
@@ -313,34 +314,42 @@ async function signPackage(
 	encryption?: { password: string }
 ): Promise<SignedPackage> {
 	const ltv = input.ltv?.({ encrypted: Boolean(encryption) }) ?? null
-	const enpSigned = await signPdfPades({
-		pdf,
-		signingKey: input.signingKey,
-		certificate: input.certificate,
-		reason: NOTARY_REASON,
-		name: input.certificate.subjectCommonName ?? undefined,
-		encryption,
-	})
+	const enpSigned = await runSealStage("enp-signature", () =>
+		signPdfPades({
+			pdf,
+			signingKey: input.signingKey,
+			certificate: input.certificate,
+			reason: NOTARY_REASON,
+			name: input.certificate.subjectCommonName ?? undefined,
+			encryption,
+		})
+	)
 
-	let bytes = ltv ? await ltv.timestampSignature(enpSigned.bytes) : enpSigned.bytes
+	let bytes = await applyLtvStep(ltv, enpSigned.bytes, "signature timestamp", archiver =>
+		archiver.timestampSignature(enpSigned.bytes)
+	)
 	const certificatePems = [input.signingKey.certificatePem, ...input.signingKey.chainPem]
 
 	if (input.orgSeal) {
-		const sealKeystore = await input.orgSeal.load()
+		const sealKeystore = await runSealStage("seal-material", () => input.orgSeal!.load())
 		try {
-			const sealKey = await signingKeyForSeal(input.orgSeal)
-			const sealed = await signPdfPades({
-				pdf: bytes,
-				signingKey: sealKey,
-				certificate: sealKeystore.summary,
-				reason: SEAL_REASON,
-				// Matches the seal certificate's CN. The /Name entry is only a
-				// label — a verifier reads the certificate subject — so the two
-				// must not disagree about who sealed the document.
-				name: NOTARIO_ACCREDITED_FACILITY,
-				encryption,
-			})
-			bytes = ltv ? await ltv.timestampSignature(sealed.bytes) : sealed.bytes
+			const sealKey = await runSealStage("seal-material", () => signingKeyForSeal(input.orgSeal!))
+			const sealed = await runSealStage("platform-signature", () =>
+				signPdfPades({
+					pdf: bytes,
+					signingKey: sealKey,
+					certificate: sealKeystore.summary,
+					reason: SEAL_REASON,
+					// Matches the seal certificate's CN. The /Name entry is only a
+					// label — a verifier reads the certificate subject — so the two
+					// must not disagree about who sealed the document.
+					name: NOTARIO_ACCREDITED_FACILITY,
+					encryption,
+				})
+			)
+			bytes = await applyLtvStep(ltv, sealed.bytes, "signature timestamp", archiver =>
+				archiver.timestampSignature(sealed.bytes)
+			)
 			certificatePems.push(sealKey.certificatePem, ...sealKey.chainPem)
 		} finally {
 			releaseKeystore(sealKeystore)
@@ -349,8 +358,31 @@ async function signPackage(
 
 	if (!ltv) return { bytes, padesLevel: "B-B", padesNotes: [] }
 
-	const archived = await ltv.archive(bytes, { certificatePems })
+	const archived = await applyLtvStep(ltv, bytes, "validation material", archiver =>
+		archiver.archive(bytes, { certificatePems })
+	)
 	return { bytes: archived, padesLevel: ltv.level, padesNotes: [...ltv.notes] }
+}
+
+/**
+ * A timestamp, DSS, or document-timestamp failure keeps the bytes from the
+ * previous step. The ENP and platform signatures are not optional; these are.
+ * The archiver records the step and the reason. A throw that escapes it (the
+ * old `refuse` path) is caught here so the seal still commits.
+ */
+async function applyLtvStep(
+	ltv: PadesArchiver | null,
+	pdf: Uint8Array,
+	step: string,
+	run: (archiver: PadesArchiver) => Promise<Uint8Array>
+): Promise<Uint8Array> {
+	if (!ltv) return pdf
+	try {
+		return await run(ltv)
+	} catch (error) {
+		ltv.noteStepFailure(step, error)
+		return pdf
+	}
 }
 
 /** The signed bytes plus the PAdES level that attempt reached. */

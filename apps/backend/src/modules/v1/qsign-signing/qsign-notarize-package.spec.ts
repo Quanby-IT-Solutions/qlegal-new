@@ -24,14 +24,17 @@ import {
 	initQuanbyCa,
 	issueEnpCertificate,
 	issueSealCertificate,
-	SEAL_COMMON_NAME,
 	keystoreSigningKey,
+	PadesArchiver,
 	parseP12,
 	releaseKeystore,
+	SEAL_COMMON_NAME,
 	SessionKeystoreSource,
+	TimestampError,
 	TrustAnchorStore,
 	verifyPadesSignatures,
 	wrapPkcs8,
+	type CertificateSource,
 } from "@repo/signing"
 
 import {
@@ -524,6 +527,58 @@ describe("qsign notarized package PAdES", () => {
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.filter(signature => signature.signatureIntact)).toHaveLength(0)
 	})
+
+	it("keeps the ENP signature when a timestamp step fails, and records the lower level", async () => {
+		const composed = await composeQsignNotarizedPackageWithReport({
+			originalPdf: original,
+			signatures: [],
+			renderInput: qlegalRowsToNotarialRenderInput(rows()),
+			signingKey,
+			certificate,
+			orgSeal: null,
+			ltv: () =>
+				new PadesArchiver({
+					tsa: {
+						stamp() {
+							return Promise.reject(
+								new TimestampError("UNREACHABLE", "The timestamp authority could not be reached.")
+							)
+						},
+					},
+					policy: "refuse",
+				}),
+		})
+
+		expect(composed.padesLevel).toBe("B-B")
+		const notes = composed.padesNotes.join("\n")
+		expect(notes).toContain("Reached PAdES B-B.")
+		expect(notes).toContain("signature timestamp")
+		expect(notes).toContain("UNREACHABLE")
+		const verified = verifyPadesSignatures(composed.bytes, { anchors })
+		expect(verified.signatures).toHaveLength(1)
+		expect(verified.signatures[0]?.signatureIntact).toBe(true)
+	})
+
+	it("still fails the package when the platform seal cannot be loaded", async () => {
+		const brokenSeal: CertificateSource = {
+			kind: "org-seal",
+			load() {
+				return Promise.reject(new Error("The organization seal could not be decrypted."))
+			},
+		}
+
+		await expect(
+			composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: brokenSeal,
+			})
+		).rejects.toThrow(/organization seal could not be decrypted/)
+	})
+
 	describe("the frame goes on every content page, over anything (QUA-630 round 2)", () => {
 		async function originalWith(
 			draw: (page: PDFPage, font: PDFFont) => void,

@@ -25,10 +25,13 @@ export {
 export { keystoreSigningKey, rsaSignSha256Digest } from "./signing-key.js"
 export {
 	assertEncryptedKeyMatchesCertificate,
+	assertEncryptedPrivateKeyOpens,
+	EncryptedKeyError,
 	EncryptedSealSource,
 	encryptedSigningKey,
 	sealKekFromBase64,
 	wrapPkcs8,
+	type EncryptedKeySubject,
 	type EncryptedSigningKeyMaterial,
 } from "./encrypted-signing-key.js"
 export { kmsSigningKey, KMS_SIGN_ALGORITHM, type KmsClient } from "./kms-signing-key.js"
@@ -120,6 +123,7 @@ export {
 	type PadesLevel,
 	type TsaOutagePolicy,
 } from "./ltv.js"
+export { redactDiagnostic } from "./redact-diagnostic.js"
 export {
 	verifyPadesSignatures,
 	type PadesSignatureVerdict,

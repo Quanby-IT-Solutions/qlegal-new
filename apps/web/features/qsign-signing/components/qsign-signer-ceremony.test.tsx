@@ -712,6 +712,31 @@ describe("QsignSignerCeremony", () => {
 			expect(notice).not.toHaveTextContent("Code:")
 		})
 
+		it("a failed seal offers Try again and keeps the incident id", async () => {
+			const user = userEvent.setup()
+			completeSigning.mockRejectedValueOnce(
+				Object.assign(new Error("Notario.PH by Qlegal could not seal this document."), {
+					code: "INTERNAL_SERVER_ERROR",
+					status: 500,
+					data: {
+						code: "SEAL_FAILED",
+						fileName: "Deed of Sale.pdf",
+						incidentId: "8c1d0b2e-6a4f-4c2a-9d11-0a0b0c0d0e0f",
+					},
+				})
+			)
+			renderEnp(false)
+			await completeEnp(user)
+
+			const notice = await screen.findByTestId("qsign-seal-failure-notice")
+			expect(notice).toHaveTextContent("“Deed of Sale.pdf” could not be sealed.")
+			expect(notice).toHaveTextContent("Nothing was changed. You can try again.")
+			expect(notice).toHaveTextContent("Reference 8c1d0b2e-6a4f-4c2a-9d11-0a0b0c0d0e0f")
+			expect(notice).not.toHaveTextContent("Code:")
+			await user.click(within(notice).getByRole("button", { name: "Try again" }))
+			await waitFor(() => expect(completeSigning).toHaveBeenCalledTimes(2))
+		})
+
 		it("shows no notice when Complete succeeds", async () => {
 			const user = userEvent.setup()
 			renderEnp(false)

@@ -10,13 +10,14 @@
 import { createHash } from "node:crypto"
 import forge from "node-forge"
 import { PDFDocument, StandardFonts } from "pdf-lib"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import { addSignatureTimestamp } from "./embed-timestamp.js"
 import { parseP12 } from "./parse-p12.js"
 import { signPdfPades } from "./sign-pades.js"
 import {
 	buildTimestampRequest,
+	HttpTimestampAuthority,
 	parseTimestampResponse,
 	TIMESTAMP_TOKEN_OID,
 	TimestampError,
@@ -351,6 +352,25 @@ describe("addSignatureTimestamp", () => {
 		await expect(addSignatureTimestamp(unsigned, fixtureAuthority())).rejects.toThrow(
 			/no signature/i
 		)
+	})
+})
+
+describe("HttpTimestampAuthority", () => {
+	it("treats a reply body that cannot be read as an outage", async () => {
+		const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+			ok: true,
+			status: 200,
+			arrayBuffer: () => Promise.reject(new TypeError("network body")),
+		} as Response)
+		try {
+			const authority = new HttpTimestampAuthority("https://tsa.example.test/tsr")
+			await expect(authority.stamp(new Uint8Array(32))).rejects.toBeInstanceOf(TimestampError)
+			await expect(authority.stamp(new Uint8Array(32))).rejects.toMatchObject({
+				code: "UNREACHABLE",
+			})
+		} finally {
+			fetchMock.mockRestore()
+		}
 	})
 })
 

@@ -14,14 +14,15 @@ import {
 	migrationSql,
 	QSIGN_DOCUMENT_ACCESS_MIGRATION,
 	QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION,
-	qsignDocumentAccessCreateSql,
 	QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION,
+	qsignDocumentAccessCreateSql,
 	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 	QUICKSIGN_PROJECTS_SIGNING_MODE_MIGRATION,
 	QUICKSIGN_SIGNERS_INVITE_COLUMNS,
 	registryActsCreateSql,
 	SIGNING_AUDIT_EVENTS_EVENT_CHECK,
 	SIGNING_AUDIT_EVENTS_EVENTS,
+	SIGNING_SEAL_FAILED_EVENT_MIGRATION,
 } from "./qsign-pg-fixture-schema"
 
 const SPEC_DIR = __dirname
@@ -297,7 +298,9 @@ describe("qsign Postgres fixture schema drift", () => {
 		expect(property(block, "accessGeneration")).toContain(".notNull()")
 		expect(property(block, "accessGeneration")).toContain(".default(1)")
 		expect(property(block, "inviteTokenHash")).toContain('t.text("invite_token_hash")')
-		expect(property(block, "inviteTokenIssuedAt")).toContain('t.timestamp("invite_token_issued_at")')
+		expect(property(block, "inviteTokenIssuedAt")).toContain(
+			't.timestamp("invite_token_issued_at")'
+		)
 
 		const sql = migrationSql(QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION)
 		expect(sql).toContain(`ADD COLUMN IF NOT EXISTS "access_generation" integer NOT NULL DEFAULT 1`)
@@ -317,11 +320,15 @@ describe("qsign Postgres fixture schema drift", () => {
 		for (const event of SIGNING_AUDIT_EVENTS_EVENTS) {
 			expect(block).toContain(`"${event}"`)
 			expect(SIGNING_AUDIT_EVENTS_EVENT_CHECK).toContain(`'${event}'`)
-			expect(migrationSql(QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION)).toContain(`'${event}'`)
+			expect(migrationSql(SIGNING_SEAL_FAILED_EVENT_MIGRATION)).toContain(`'${event}'`)
 		}
 		// The live check constraint and the fixture list the same number of values.
 		const live = block.match(/signing_audit_events_event_chk[\s\S]*?\)\n/)?.[0] ?? ""
 		expect(live).toContain("signer_email_corrected")
+		expect(live).toContain("seal_failed")
+		expect(migrationSql(QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION)).toContain(
+			"'signer_email_corrected'"
+		)
 		expect(live.match(/'/g)?.length).toBe(SIGNING_AUDIT_EVENTS_EVENTS.length * 2)
 	})
 

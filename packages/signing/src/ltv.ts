@@ -1,6 +1,7 @@
 import { addDocumentTimestamp } from "./document-timestamp.js"
 import { addDocumentSecurityStore, certificatePemToDer, type ValidationMaterial } from "./dss.js"
 import { addSignatureTimestamp } from "./embed-timestamp.js"
+import { redactDiagnostic } from "./redact-diagnostic.js"
 import { TimestampError, type TimestampAuthority } from "./timestamp.js"
 import { CertificateError } from "./types.js"
 
@@ -20,12 +21,11 @@ export type PadesLevel = "B-B" | "B-T" | "B-LT" | "B-LTA"
  *
  * `proceed` keeps the notarial act: the document is already signed by the time
  * a timestamp is attempted, and losing the whole act because a third party's
- * service is down serves nobody. The level drops to B-B and the reason is
- * recorded.
+ * service is down serves nobody. The level drops and the reason is recorded.
  *
- * `refuse` is for a deployment that must not emit a document below B-T — an
- * accreditation requirement, typically. It propagates the
- * {@link TimestampError} so the seal rolls back.
+ * `refuse` names the same failure more sharply in the note. It does not abort
+ * the act. Aborting used to roll the seal back and leave the appointment In
+ * Session with no PDF. A failed long-term-validation step now always degrades.
  */
 export type TsaOutagePolicy = "refuse" | "proceed"
 
@@ -46,6 +46,13 @@ export type PadesArchiverOptions = {
 	 * in practice, an encrypted one. See {@link PadesArchiver.archive}.
 	 */
 	allowArchive?: boolean
+	/**
+	 * True when a CRL or OCSP fetch was attempted and produced nothing.
+	 * Certificates may still be embedded, but the package must not claim B-LT.
+	 */
+	revocationGap?: boolean
+	/** Failures already known before the first timestamp, such as a CRL that would not build. */
+	notes?: readonly string[]
 }
 
 /**
@@ -89,6 +96,7 @@ export class PadesArchiver {
 	 * first one again.
 	 */
 	private authorityFailed = false
+	private readonly revocationGap: boolean
 	private readonly recorded: string[] = []
 
 	constructor(options: PadesArchiverOptions) {
@@ -97,6 +105,11 @@ export class PadesArchiver {
 		this.crls = options.crls ?? []
 		this.ocspResponses = options.ocspResponses ?? []
 		this.archiveAllowed = options.allowArchive ?? true
+		this.revocationGap = options.revocationGap ?? false
+		for (const note of options.notes ?? []) {
+			const clean = note.trim()
+			if (clean) this.recorded.push(clean)
+		}
 	}
 
 	/** True when this archiver can do anything at all. */
@@ -114,14 +127,34 @@ export class PadesArchiver {
 	 */
 	get level(): PadesLevel {
 		if (!this.tsa || this.requested === 0 || this.obtained < this.requested) return "B-B"
-		if (!this.dssAdded) return "B-T"
+		// A validation store without a revocation answer is not B-LT.
+		if (!this.dssAdded || this.revocationGap) return "B-T"
 		if (!this.documentTimestamped) return "B-LT"
 		return "B-LTA"
 	}
 
-	/** Everything that was skipped and why, for the audit row and the log. */
+	/**
+	 * Everything that was skipped and why, for the audit row and the log.
+	 *
+	 * The first line is the level this attempt actually reached, so a reader of
+	 * `padesNotes` does not have to join them to the separate level field.
+	 */
 	get notes(): readonly string[] {
-		return this.recorded
+		if (this.recorded.length === 0) return this.recorded
+		return [`Reached PAdES ${this.level}.`, ...this.recorded]
+	}
+
+	/**
+	 * Record a step the caller caught outside this archiver.
+	 *
+	 * No-op when this step already has a note, so a failure recorded in
+	 * {@link handle} is not written twice.
+	 */
+	noteStepFailure(step: string, error: unknown): void {
+		const marker = `The ${step} failed`
+		if (this.recorded.some(note => note.startsWith(marker))) return
+		const name = error instanceof Error ? error.name : "unknown"
+		this.record(`${marker} (${name}): ${describe(error)}.`)
 	}
 
 	/**
@@ -196,9 +229,9 @@ export class PadesArchiver {
 				bytes = addDocumentSecurityStore(bytes, material)
 				this.dssAdded = true
 			} catch (error) {
-				// A DSS failure is structural, never an outage, so the outage policy
-				// does not apply: the document stays as it was and says so.
-				this.record(`Validation material skipped: ${describe(error)}`)
+				// A DSS failure is structural, never an outage. The document stays
+				// as it was. Any throw — not only CertificateError — stops here.
+				this.record(`The validation material (DSS) failed: ${describe(error)}.`)
 			}
 		}
 
@@ -217,29 +250,30 @@ export class PadesArchiver {
 	}
 
 	/**
-	 * Apply the outage policy to one failure.
+	 * Keep the signed bytes when a long-term-validation step fails.
 	 *
 	 * A {@link TimestampError} is an outage and marks the authority failed, so
 	 * the remaining steps stop trying. A {@link CertificateError} is a
 	 * structural problem with this document — the reservation was too small, or
 	 * the CMS could not be read — and says nothing about the authority, so the
-	 * next signature is still attempted.
+	 * next signature is still attempted. Any other throw (a parser `TypeError`,
+	 * a revocation client, a body that could not be read) used to escape this
+	 * method and become `SEAL_FAILED`. It is the same kind of failure: the
+	 * signature is already on the file, and the step is optional evidence.
+	 *
+	 * `refuse` only changes the note. It does not throw.
 	 */
 	private handle(error: unknown, fallback: Uint8Array, step: string): Uint8Array {
-		if (error instanceof TimestampError) {
-			this.authorityFailed = true
-			if (this.policy === "refuse") throw error
-			this.record(`The ${step} could not be obtained (${error.code}): ${error.message}`)
-			return fallback
-		}
-
-		if (error instanceof CertificateError) {
-			if (this.policy === "refuse") throw error
-			this.record(`The ${step} could not be applied (${error.code}): ${error.message}`)
-			return fallback
-		}
-
-		throw error
+		if (error instanceof TimestampError) this.authorityFailed = true
+		const code =
+			error instanceof TimestampError || error instanceof CertificateError
+				? error.code
+				: error instanceof Error
+					? error.name
+					: "unknown"
+		const kept = this.policy === "refuse" ? " The notarial act is kept at a lower PAdES level." : ""
+		this.record(`The ${step} failed (${code}): ${describe(error)}.${kept}`)
+		return fallback
 	}
 
 	private record(note: string): void {
@@ -290,5 +324,6 @@ function materialIsEmpty(material: ValidationMaterial): boolean {
 }
 
 function describe(error: unknown): string {
-	return error instanceof Error ? error.message : "unknown error"
+	const raw = error instanceof Error ? error.message : "unknown error"
+	return redactDiagnostic(raw)
 }

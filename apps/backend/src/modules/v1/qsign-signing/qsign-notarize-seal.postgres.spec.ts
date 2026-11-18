@@ -539,7 +539,14 @@ suite("qsign notarize seal on Postgres", () => {
 		await expect(complete(service(anchors))).rejects.toMatchObject({
 			data: { code: "SEAL_FAILED" },
 		})
-		expect(await auditCount()).toBe(0)
+		expect(await projectRow()).toMatchObject({
+			status: "pending_signatures",
+			notarized_file_object_id: null,
+		})
+		expect(await notarySignedAt()).toBeNull()
+		expect(await auditCount("sealed")).toBe(0)
+		expect(await auditCount("completed")).toBe(0)
+		expect(await auditCount("seal_failed")).toBe(1)
 	})
 
 	it("rolls a compose failure back and lets the ENP retry once", async () => {
@@ -551,7 +558,8 @@ suite("qsign notarize seal on Postgres", () => {
 			notarized_file_object_id: null,
 		})
 		expect(await notarySignedAt()).toBeNull()
-		expect(await auditCount()).toBe(0)
+		expect(await auditCount("sealed")).toBe(0)
+		expect(await auditCount("seal_failed")).toBe(1)
 		expect(releases).toBe(1)
 
 		const result = await complete(signing)
