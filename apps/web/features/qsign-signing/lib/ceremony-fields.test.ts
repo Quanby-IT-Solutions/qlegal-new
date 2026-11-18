@@ -5,6 +5,7 @@ import type { SigningField } from "@repo/contracts"
 import {
 	autoFillCount,
 	fieldsForCeremony,
+	nextUnsignedFieldId,
 	toCeremonyField,
 	toCeremonyFields,
 } from "./ceremony-fields"
@@ -161,5 +162,44 @@ describe("autoFillCount", () => {
 			mine({ id: "cert", purpose: "notary_certificate_signature" }),
 		]
 		expect(autoFillCount(fields, "sig-1", "principal")).toBe(0)
+	})
+})
+
+describe("nextUnsignedFieldId", () => {
+	const mine = (overrides: Partial<SigningField> & Pick<SigningField, "id">) =>
+		toCeremonyField(field({ role: "principal", signerUserId: "user-1", ...overrides }))
+
+	it("starts at the first unsigned field in document order", () => {
+		const fields = [
+			mine({ id: "p2-top", page: 2, y: 10 }),
+			mine({ id: "p1-low", page: 1, y: 500 }),
+			mine({ id: "p1-top", page: 1, y: 20 }),
+		]
+		expect(nextUnsignedFieldId(fields, null)).toBe("p1-top")
+	})
+
+	it("moves past the current field and wraps round", () => {
+		const fields = [
+			mine({ id: "a", page: 1, y: 10 }),
+			mine({ id: "b", page: 1, y: 100 }),
+			mine({ id: "c", page: 2, y: 10 }),
+		]
+		expect(nextUnsignedFieldId(fields, "a")).toBe("b")
+		expect(nextUnsignedFieldId(fields, "c")).toBe("a")
+	})
+
+	it("skips fields that are signed, including ones auto-filled by the first mark", () => {
+		const fields = [
+			mine({ id: "sig-1", signed: true }),
+			mine({ id: "sig-2", page: 2, signed: true }),
+			mine({ id: "ini-1", page: 3, type: "initials" }),
+		]
+		expect(nextUnsignedFieldId(fields, "sig-1")).toBe("ini-1")
+		expect(nextUnsignedFieldId(fields, null)).toBe("ini-1")
+	})
+
+	it("is null once every field is signed", () => {
+		expect(nextUnsignedFieldId([mine({ id: "a", signed: true })], null)).toBeNull()
+		expect(nextUnsignedFieldId([], null)).toBeNull()
 	})
 })
