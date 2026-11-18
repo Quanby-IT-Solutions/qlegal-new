@@ -1,4 +1,9 @@
-import { shouldShowAddSigners, shouldShowPlotSignatureFields } from "./add-signers-visibility"
+import {
+	placedFieldsText,
+	shouldShowAddSigners,
+	shouldShowEditSignatureFields,
+	shouldShowPlotSignatureFields,
+} from "./add-signers-visibility"
 
 const ready = {
 	canManageSigning: true,
@@ -135,5 +140,46 @@ describe("shouldShowPlotSignatureFields", () => {
 				signersConfirmed: true,
 			})
 		).toBe(false)
+	})
+
+	it("hides Plot once qsign fields are placed, even before plot completes", () => {
+		expect(shouldShowPlotSignatureFields({ ...plotReady, placedFieldCount: 0 })).toBe(true)
+		expect(shouldShowPlotSignatureFields({ ...plotReady, placedFieldCount: 2 })).toBe(false)
+	})
+})
+
+const editReady = {
+	declined: false,
+	isQsignPlacement: true,
+	canManageSigning: true,
+	plotCompleted: false,
+	allSignersDone: false,
+	showPlotFields: false,
+	canEditFields: true,
+}
+
+describe("shouldShowEditSignatureFields", () => {
+	it("shows Edit when Plot gives way to placed fields", () => {
+		expect(shouldShowEditSignatureFields(editReady)).toBe(true)
+	})
+
+	it("never shows Edit alongside Plot", () => {
+		expect(shouldShowEditSignatureFields({ ...editReady, showPlotFields: true })).toBe(false)
+	})
+
+	it("hides Edit when locked, plot-completed, declined, done or not qsign", () => {
+		expect(shouldShowEditSignatureFields({ ...editReady, canEditFields: false })).toBe(false)
+		expect(shouldShowEditSignatureFields({ ...editReady, plotCompleted: true })).toBe(false)
+		expect(shouldShowEditSignatureFields({ ...editReady, declined: true })).toBe(false)
+		expect(shouldShowEditSignatureFields({ ...editReady, allSignersDone: true })).toBe(false)
+		expect(shouldShowEditSignatureFields({ ...editReady, isQsignPlacement: false })).toBe(false)
+		expect(shouldShowEditSignatureFields({ ...editReady, canManageSigning: false })).toBe(false)
+	})
+})
+
+describe("placedFieldsText", () => {
+	it("pluralises the count", () => {
+		expect(placedFieldsText(1)).toBe("1 field placed")
+		expect(placedFieldsText(3)).toBe("3 fields placed")
 	})
 })

@@ -57,7 +57,12 @@ import {
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
-import { shouldShowAddSigners, shouldShowPlotSignatureFields } from "./add-signers-visibility"
+import {
+	placedFieldsText,
+	shouldShowAddSigners,
+	shouldShowEditSignatureFields,
+	shouldShowPlotSignatureFields,
+} from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
@@ -312,6 +317,24 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const placementStatus = isQsignPlacement ? placementStatusQ.data : undefined
 	const confirmFields = useConfirmSigningFieldsMutation(placementScope)
 	const fieldsConfirmationRequired = Boolean(placementStatus?.confirmationRequired)
+	// Hand-placed signer fields; the notary certificate slot is not counted by the server.
+	const placedFieldCount = placementStatus?.fieldCount ?? 0
+
+	// Fields saved from the plot tab (Save and close) leave plotCompletedAt null, so
+	// refetch the placement status whenever this window regains focus.
+	React.useEffect(() => {
+		if (!isQsignPlacement) return
+		const onFocus = () => refreshPlacementStatus()
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") refreshPlacementStatus()
+		}
+		window.addEventListener("focus", onFocus)
+		document.addEventListener("visibilitychange", onVisibility)
+		return () => {
+			window.removeEventListener("focus", onFocus)
+			document.removeEventListener("visibilitychange", onVisibility)
+		}
+	}, [isQsignPlacement, refreshPlacementStatus])
 
 	const signerUserIds = React.useMemo(() => {
 		const rows = assignments?.signers ?? []
@@ -441,17 +464,21 @@ export const DocumentActions = React.memo(function DocumentActions({
 		pendingLiveSignersLength: pendingLiveSigners.length,
 		// Require an explicit Add Signers save for qsign and DocOnChain alike.
 		signersConfirmed,
+		// Once qsign fields exist, Plot gives way to Edit signature fields.
+		placedFieldCount: isQsignPlacement ? placedFieldCount : 0,
 	})
 
 	// Fields are immutable once the ENP sends them for signing.
-	const showEditQsignFields =
-		!declined &&
-		isQsignPlacement &&
-		canManageSigning &&
-		!plotCompleted &&
-		!showPlotFields &&
-		!allSignersDone &&
-		canEditQsignFields(placementStatus)
+	const showEditQsignFields = shouldShowEditSignatureFields({
+		declined,
+		isQsignPlacement,
+		canManageSigning,
+		plotCompleted,
+		allSignersDone,
+		showPlotFields,
+		canEditFields: canEditQsignFields(placementStatus),
+	})
+	const qsignFieldsPlaced = isQsignPlacement && placedFieldCount > 0
 	const showConfirmFields =
 		!declined && isQsignPlacement && isEnp && fieldsConfirmationRequired && !allSignersDone
 	const fieldReviewMessage =
@@ -572,6 +599,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
 				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
 			}
+			if (qsignFieldsPlaced) return placedFieldsText(placedFieldCount)
 			return mixedNeedsLiveSigners
 				? "Plot signature fields for live signers and the notary. Pre-signed parties are viewers only."
 				: "Plot notary signature fields on this pre-signed document."
@@ -580,7 +608,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 			return "All signatures recorded — preparing the notarized document."
 		}
 		if (canManageSigning && signerUserIds.length > 0 && !plotCompleted) {
-			return "Plot signature fields before signers can sign."
+			return qsignFieldsPlaced
+				? placedFieldsText(placedFieldCount)
+				: "Plot signature fields before signers can sign."
 		}
 		if (!canManageSigning && signerUserIds.length > 0 && !plotCompleted) {
 			return "Waiting for signature fields to be plotted."
@@ -622,6 +652,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 		presignedEnpDoconchain,
 		mixedNeedsLiveSigners,
 		pendingLiveSigners.length,
+		placedFieldCount,
+		qsignFieldsPlaced,
 		signingComplete,
 		signerUserIds.length,
 		signersStatusLoading,
@@ -779,7 +811,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onClick={() => openQsignPlotTab()}
 				>
 					<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
-					{showConfirmFields ? "Review fields" : "Edit fields"}
+					{showConfirmFields ? "Review fields" : "Edit signature fields"}
 				</Button>
 			) : null}
 
