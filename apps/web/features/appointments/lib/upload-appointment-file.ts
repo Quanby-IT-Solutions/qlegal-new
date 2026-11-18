@@ -17,7 +17,7 @@ export function validateMeetingDocumentFile(
 	const limitMb = Math.max(1, Math.floor(limit / (1024 * 1024)))
 	const mime = file.type.toLowerCase()
 	if (mime !== "application/pdf") {
-		return "Only PDF files are allowed (required for Blockchain signing)."
+		return "Only PDF files are allowed."
 	}
 	if (file.size > limit) {
 		return `File must be ${limitMb}MB or smaller.`
