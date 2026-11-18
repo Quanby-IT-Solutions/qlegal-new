@@ -1494,6 +1494,11 @@ export function IenReviewDocumentCard({
 						<p className="text-xs font-medium">Signers for this document</p>
 					)}
 					<CollapsibleContent className="space-y-2">
+						{!isPreSigned && ienSinglePlot && effectiveLinksSent ? (
+							<p className="text-muted-foreground text-xs">
+								Signers can&apos;t be changed after signing links are sent.
+							</p>
+						) : null}
 						{useReviewAddSigners ? (
 							<IenReviewAddSignersControl
 								parties={reviewParties}
@@ -1658,16 +1663,19 @@ export function IenReviewDocumentCard({
 									ENP signed
 								</Button>
 							) : effectiveLinksSent && enpSignUrl && enpReadyToSign ? (
-								<Button
-									type="button"
-									size="sm"
-									variant="default"
-									className="sm:flex-1"
-									disabled={enpCeremonyLoading}
-									onClick={openEnpSign}
-								>
-									Sign &amp; seal (ENP)
-								</Button>
+								<>
+									<Button
+										type="button"
+										size="sm"
+										variant="default"
+										className="sm:flex-1 aria-disabled:opacity-50"
+										aria-disabled={enpCeremonyLoading || undefined}
+										onClick={openEnpSign}
+									>
+										Sign &amp; seal (ENP)
+									</Button>
+									<EnpCeremonyLoadingStatus loading={enpCeremonyLoading} />
+								</>
 							) : effectiveLinksSent && enpSignUrl ? (
 								<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
 									<Spinner className="mr-2" />
@@ -1831,12 +1839,13 @@ export function IenReviewDocumentCard({
 								<Button
 									type="button"
 									size="sm"
-									className="sm:flex-1"
-									disabled={enpCeremonyLoading}
+									className="sm:flex-1 aria-disabled:opacity-50"
+									aria-disabled={enpCeremonyLoading || undefined}
 									onClick={openEnpSign}
 								>
 									Sign as notary (ENP)
 								</Button>
+								<EnpCeremonyLoadingStatus loading={enpCeremonyLoading} />
 							</div>
 						) : enpReadyToSign && enpSignUrl ? (
 							<div className="space-y-1.5">
@@ -1845,12 +1854,13 @@ export function IenReviewDocumentCard({
 									<Button
 										type="button"
 										size="sm"
-										className="sm:flex-1"
-										disabled={enpCeremonyLoading}
+										className="sm:flex-1 aria-disabled:opacity-50"
+										aria-disabled={enpCeremonyLoading || undefined}
 										onClick={openEnpSign}
 									>
 										Sign as notary (ENP)
 									</Button>
+									<EnpCeremonyLoadingStatus loading={enpCeremonyLoading} />
 									<Button
 										type="button"
 										size="sm"
@@ -2038,12 +2048,21 @@ export function IenReviewDocumentCard({
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel onClick={() => settleReplotPrompt(false)}>Cancel</AlertDialogCancel>
-						<AlertDialogAction onClick={() => settleReplotPrompt(true)}>
+						<AlertDialogAction variant="destructive" onClick={() => settleReplotPrompt(true)}>
 							Save signers
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
 		</div>
+	)
+}
+
+/** Announces that the ENP ceremony target is still loading (the button stays clickable). */
+function EnpCeremonyLoadingStatus({ loading }: { loading: boolean }) {
+	return (
+		<span role="status" aria-live="polite" className="sr-only">
+			{loading ? "Loading the session document." : ""}
+		</span>
 	)
 }
