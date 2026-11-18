@@ -265,16 +265,24 @@ export class QsignSigningService {
 		// Authorize first: nothing (not even the ENP's notary row) is written for a caller who
 		// may not place fields on this document.
 		let document = await this.authorize(userId, scope)
-		if (
-			scope.kind === "quicksign" &&
-			fields.some(field => field.role === "notary" && field.quicksignSignerId)
-		) {
+		if (scope.kind === "quicksign" && fields.some(field => field.role === "notary")) {
 			const notaryId = await this.ensureQuicksignNotarySigner(
 				scope.quicksignProjectId,
 				document.enpUserId
 			)
+			// Only the main ENP's notary fields are re-homed (no signer id, a synthetic id, or the
+			// main ENP's own row). An additional ENP's field stays on that ENP's row, which the
+			// full-plot check (qsignPlotFieldsComplete) requires by id.
+			const additionalNotaryIds = new Set(
+				document.signers
+					.filter(signer => signer.role === "notary" && signer.id !== notaryId)
+					.map(signer => signer.id)
+			)
 			fields = fields.map(field =>
-				field.role === "notary" ? { ...field, quicksignSignerId: notaryId } : field
+				field.role === "notary" &&
+				!(field.quicksignSignerId && additionalNotaryIds.has(field.quicksignSignerId))
+					? { ...field, quicksignSignerId: notaryId }
+					: field
 			)
 			// A notary row created just now is not in the roster authorize() loaded.
 			if (!document.signers.some(signer => signer.id === notaryId)) {
