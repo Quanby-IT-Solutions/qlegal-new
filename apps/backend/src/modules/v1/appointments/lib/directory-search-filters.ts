@@ -47,6 +47,15 @@ export function buildApprovedEnpFilter(): SQL {
 }
 
 /**
+ * Admin-promoted test ENPs use `ADMIN-ENP-*` certificate IDs (see `promoteUserToEnp`).
+ * Keep them loggable and bookable by direct id / invite, but hide them from Find a
+ * Notary / Lawyer browse so clients never pick them from the public list.
+ */
+export function buildExcludeAdminTestEnpFilter(): SQL {
+	return sql`(coalesce(${enpProfiles.certificateId}, '') not ilike 'ADMIN-ENP-%')`
+}
+
+/**
  * Lawyer directory: course-completed applicants who cannot notarize yet —
  * no Superadmin-approved commission certificate, missing Roll Number / NPN, or
  * expired / SC-blocked commission.
@@ -66,7 +75,7 @@ export function buildDirectoryLawyerOnlyFilter(): SQL {
 }
 
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
-	const conditions: SQL[] = [isNull(users.deletedAt)]
+	const conditions: SQL[] = [isNull(users.deletedAt), buildExcludeAdminTestEnpFilter()]
 
 	/**
 	 * Lawyers become consultation-capable after finishing the certification course. Their
