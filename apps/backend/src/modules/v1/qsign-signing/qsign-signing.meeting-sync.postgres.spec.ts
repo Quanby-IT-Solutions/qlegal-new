@@ -69,6 +69,8 @@ async function failureOf(run: () => Promise<unknown>): Promise<OrpcFailure> {
 }
 
 const SCHEMA_SQL = `
+DROP TABLE IF EXISTS audit_events CASCADE;
+DROP TABLE IF EXISTS livekit_participant_sessions CASCADE;
 DROP TABLE IF EXISTS ceremony_commit_log CASCADE;
 DROP TABLE IF EXISTS document_review_request_files CASCADE;
 DROP TABLE IF EXISTS document_review_requests CASCADE;
@@ -193,6 +195,25 @@ CREATE TABLE document_review_requests (
 	updated_at timestamp
 );
 CREATE TABLE document_review_request_files (review_request_id text, quicksign_project_id text);
+-- T-012: a meeting-scope sign reads the signer's session_location_verify row from here.
+CREATE TABLE audit_events (
+	id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+	actor_user_id text,
+	sub_org_id text,
+	event_type text NOT NULL,
+	target_table text,
+	target_id text,
+	payload jsonb,
+	occurred_at timestamp NOT NULL DEFAULT now()
+);
+-- T-012: a REN/hybrid meeting-scope sign needs the ENP in the call (assertNotaryPresent).
+CREATE TABLE livekit_participant_sessions (
+	id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
+	appointment_id text NOT NULL,
+	participant_role text,
+	participant_user_id text,
+	open boolean NOT NULL DEFAULT true
+);
 `
 
 const linkedScope: SigningScope = { kind: "quicksign", quicksignProjectId: "project-linked" }
@@ -279,6 +300,8 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		if (!testDatabaseUrl) return
 		setKeystore?.(async () => undefined)
 		await client.query("DELETE FROM signing_audit_events")
+		await client.query("DELETE FROM audit_events")
+		await client.query("DELETE FROM livekit_participant_sessions")
 		await client.query("DELETE FROM signing_document_fields")
 		await client.query(`DELETE FROM quicksign_signers`)
 		await client.query(`DELETE FROM meeting_signature_requests`)
@@ -299,11 +322,12 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 				('req-notary', 'appt-1', 'file-1', 'enp-1', 'notary', 3, 'qsign', 'pending')`
 		)
 		await client.query(
-			`UPDATE appointments SET status = 'pending', decline_reason = NULL WHERE id = 'appt-1'`
+			`UPDATE appointments SET status = 'pending', decline_reason = NULL, session_mode = 'in_person'
+			 WHERE id = 'appt-1'`
 		)
 		await client.query(
 			`UPDATE quicksign_projects
-			 SET status = 'pending_signatures', cancel_reason = NULL
+			 SET status = 'pending_signatures', cancel_reason = NULL, plot_completed_at = NULL
 			 WHERE id IN ('project-linked', 'project-free')`
 		)
 	})
@@ -557,11 +581,73 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		)
 	})
 
-	// T-012 (review HIGH 1): this used to let the ENP seal the quicksign copy after the principal
-	// completed on the meeting copy (QUA-657). The seal merges ink from the scope it runs in only,
-	// so that sealed a PDF without the principal's signature. The stamp itself is still covered
-	// above; the notary must now seal the copy the parties signed.
-	it("blocks the notary on the quicksign copy after the principal completed only on the meeting copy", async () => {
+	// T-012 (Ken): REN and hybrid keep the pre-T-012 behaviour (QUA-657): the ceremony opened from
+	// "Sign as notary" signs and seals the quicksign copy after a meeting-scope complete.
+	it.each(["remote", "hybrid"])(
+		"%s: lets the ceremony opened from Sign as notary sign and complete after a meeting-scope complete, with no email match",
+		async mode => {
+			// The principal signs on the meeting copy, which needs a live session.
+			await client.query(
+				`UPDATE appointments SET session_mode = $1, status = 'in_session' WHERE id = 'appt-1'`,
+				[mode]
+			)
+			// The ENP sent the fields, and is in the call (a video session needs them present).
+			await client.query(
+				`UPDATE quicksign_projects SET plot_completed_at = now() WHERE id = 'project-linked'`
+			)
+			await client.query(
+				`INSERT INTO livekit_participant_sessions (appointment_id, participant_role, participant_user_id)
+				 VALUES ('appt-1', 'enp', 'enp-1')`
+			)
+			await client.query(`DELETE FROM meeting_signature_requests WHERE id = 'req-witness'`)
+			await client.query(`DELETE FROM quicksign_signers WHERE id = 'signer-witness'`)
+			// The QuickSign row's email no longer equals the account email, so only the link can
+			// connect the two stores.
+			await client.query(
+				`UPDATE quicksign_signers SET email = 'ada.old@example.net' WHERE id = 'signer-principal'`
+			)
+			await insertQuicksignField({
+				id: "qs-notary",
+				projectId: "project-linked",
+				signerId: "signer-notary",
+				role: "notary",
+			})
+			const api = service()
+			const sealInput = {
+				scope: linkedScope,
+				assentVersionId: "assent-1",
+				p12Base64: "QUJD",
+				passphrase: "phrase-value",
+			}
+			await completePrincipalOnMeeting(api)
+
+			await api.signSigningField("enp-1", {
+				scope: linkedScope,
+				fieldId: "qs-notary",
+				signatureType: "typed",
+				signatureValue: "Nora Reyes",
+			})
+			const sealed = await api.completeSigning("enp-1", null, sealInput)
+			expect(sealed.role).toBe("notary")
+			const after = await signerState()
+			expect(after.meeting.find(row => row.id === "req-notary")?.status).toBe("signed")
+			expect(after.quicksign.find(row => row.id === "signer-notary")?.signed_at).not.toBeNull()
+		}
+	)
+
+	// T-012 (review HIGH 1, IEN only): this used to let the ENP seal the quicksign copy after the
+	// principal completed on the meeting copy (QUA-657). The seal merges ink from the scope it runs
+	// in only, so that sealed a PDF without the principal's signature. The stamp itself is still
+	// covered above; on IEN the notary must now seal the copy the parties signed.
+	it("IEN: blocks the notary on the quicksign copy after the principal completed only on the meeting copy", async () => {
+		// IEN (the fixture's in_person appointment), in session so the meeting-copy sign is real.
+		await client.query(
+			`UPDATE appointments SET session_mode = 'in_person', status = 'in_session' WHERE id = 'appt-1'`
+		)
+		// The ENP sent the fields (Prepare), so the meeting copy is the one to sign.
+		await client.query(
+			`UPDATE quicksign_projects SET plot_completed_at = now() WHERE id = 'project-linked'`
+		)
 		await client.query(`DELETE FROM meeting_signature_requests WHERE id = 'req-witness'`)
 		await client.query(`DELETE FROM quicksign_signers WHERE id = 'signer-witness'`)
 		// The QuickSign row's email no longer equals the account email, so only the link can
@@ -577,25 +663,36 @@ suite("QSIGN linked meeting request sync on Postgres", () => {
 		})
 		const api = service()
 		await completePrincipalOnMeeting(api)
+		const notarySign = () =>
+			failureOf(() =>
+				api.signSigningField("enp-1", {
+					scope: linkedScope,
+					fieldId: "qs-notary",
+					signatureType: "typed",
+					signatureValue: "Nora Reyes",
+				})
+			)
+		const notarySeal = () =>
+			failureOf(() =>
+				api.completeSigning("enp-1", null, {
+					scope: linkedScope,
+					assentVersionId: "assent-1",
+					p12Base64: "QUJD",
+					passphrase: "phrase-value",
+				})
+			)
 
-		const signBlocked = await failureOf(() =>
-			api.signSigningField("enp-1", {
-				scope: linkedScope,
-				fieldId: "qs-notary",
-				signatureType: "typed",
-				signatureValue: "Nora Reyes",
-			})
+		// The scope guard refuses the quicksign copy of a prepared IEN project first.
+		expect((await notarySign()).data?.code).toBe("CEREMONY_IN_MEETING_SCOPE")
+		expect((await notarySeal()).data?.code).toBe("CEREMONY_IN_MEETING_SCOPE")
+
+		// Without the plot stamp the scope guard lets the quicksign copy through, so this reaches
+		// the per-scope notary-last check: the principal completed only on the meeting copy.
+		await client.query(
+			`UPDATE quicksign_projects SET plot_completed_at = NULL WHERE id = 'project-linked'`
 		)
-		expect(signBlocked.data?.code).toBe("NOTARY_SIGNS_LAST")
-		const sealBlocked = await failureOf(() =>
-			api.completeSigning("enp-1", null, {
-				scope: linkedScope,
-				assentVersionId: "assent-1",
-				p12Base64: "QUJD",
-				passphrase: "phrase-value",
-			})
-		)
-		expect(sealBlocked.data?.code).toBe("NOTARY_SIGNS_LAST")
+		expect((await notarySign()).data?.code).toBe("NOTARY_SIGNS_LAST")
+		expect((await notarySeal()).data?.code).toBe("NOTARY_SIGNS_LAST")
 		const after = await signerState()
 		expect(after.meeting.find(row => row.id === "req-notary")?.status).toBe("pending")
 		expect(after.quicksign.find(row => row.id === "signer-notary")?.signed_at).toBeNull()

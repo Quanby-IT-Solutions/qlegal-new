@@ -59,6 +59,7 @@ CREATE TABLE ${SCHEMA}.quicksign_projects (
 	cancel_reason text,
 	doconchain_project_uuid text,
 	plot_completed_at timestamp,
+	signers_confirmed_at timestamp,
 	principal_signing_invite_sent_at timestamp,
 	created_at timestamp NOT NULL DEFAULT now(),
 	sealed_at timestamp,
@@ -132,6 +133,12 @@ CREATE TABLE ${SCHEMA}.meeting_signature_requests (
 	signing_provider text NOT NULL DEFAULT 'qsign',
 	created_at timestamp NOT NULL DEFAULT now(),
 	updated_at timestamp NOT NULL DEFAULT now()
+);
+CREATE TABLE ${SCHEMA}.document_review_requests (id text PRIMARY KEY, session_mode text NOT NULL);
+CREATE TABLE ${SCHEMA}.document_review_request_files (
+	review_request_id text NOT NULL,
+	file_object_id text NOT NULL,
+	quicksign_project_id text
 );
 CREATE TABLE ${SCHEMA}.signing_audit_events (
 	id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -252,6 +259,7 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 		await client.query(
 			`TRUNCATE ${SCHEMA}.signing_audit_events, ${SCHEMA}.signing_document_fields, ${SCHEMA}.quicksign_signers,
 			 ${SCHEMA}.meeting_signature_requests, ${SCHEMA}.appointment_documents,
+			 ${SCHEMA}.document_review_request_files, ${SCHEMA}.document_review_requests,
 			 ${SCHEMA}.quicksign_projects, ${SCHEMA}.appointments, ${SCHEMA}.file_objects, ${SCHEMA}.users CASCADE`
 		)
 		await client.query(SEED_SQL)
@@ -520,6 +528,15 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			 UPDATE ${SCHEMA}.quicksign_signers SET user_id = 'wit' WHERE id = 's-wit'`
 		)
 
+	const setSession = (mode: string) =>
+		client.query(`UPDATE ${SCHEMA}.appointments SET session_mode = $1 WHERE id = 'apt-1'`, [mode])
+	const linkReview = (mode: string) =>
+		client.query(
+			`INSERT INTO ${SCHEMA}.document_review_requests (id, session_mode) VALUES ('rr-1', $1);
+			 INSERT INTO ${SCHEMA}.document_review_request_files (review_request_id, file_object_id, quicksign_project_id)
+			 VALUES ('rr-1', 'doc-1', 'qs-1')`.replace("$1", `'${mode}'`)
+		)
+
 	it("HIGH 1: a quicksign-scope sign or complete is refused once a live QSign project is prepared", async () => {
 		await prepare()
 		const service = await signingService()
@@ -562,6 +579,14 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 		[
 			"while the plot is open again",
 			`UPDATE ${SCHEMA}.quicksign_projects SET plot_completed_at = NULL WHERE id = 'qs-1'`,
+		],
+		[
+			"for a REN (remote) session, as before T-012",
+			`UPDATE ${SCHEMA}.appointments SET session_mode = 'remote' WHERE id = 'apt-1'`,
+		],
+		[
+			"for a hybrid session, as before T-012",
+			`UPDATE ${SCHEMA}.appointments SET session_mode = 'hybrid' WHERE id = 'apt-1'`,
 		],
 	])(
 		"HIGH 1: the quicksign copy stays open %s",
@@ -658,6 +683,19 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			expect(blocked.data?.code).toBe("NOTARY_SIGNS_LAST")
 		}, 120_000)
 
+		it.each(["remote", "hybrid"])(
+			"keeps the pre-T-012 roster-only rule for a %s session (Ken: IEN only)",
+			async mode => {
+				await seedSignedRoster()
+				await setSession(mode)
+				await completed("ada", "quicksign")
+				await completed("wit", "meeting")
+				await expect(notaryLast(meetingScope)).resolves.toBeUndefined()
+				await expect(notaryLast(quicksignScope)).resolves.toBeUndefined()
+			},
+			120_000
+		)
+
 		it("leaves an unlinked QuickSign seal and parties signed outside a ceremony as before", async () => {
 			await client.query(
 				`UPDATE ${SCHEMA}.quicksign_signers SET signed_at = now(), user_id = 'ada' WHERE id = 's-ada';
@@ -668,6 +706,67 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			await expect(notaryLast(quicksignScope)).resolves.toBeUndefined()
 		}, 120_000)
 	})
+
+	/**
+	 * setMeetingDocumentSigners on the real DB, with only the appointment, access and
+	 * notification edges stubbed. `sessionMode` is the appointment's session_mode.
+	 */
+	async function meetingSignersFor(sessionMode: string, linksSentAt: Date | null) {
+		const { MeetingSignersService } = await import("../meeting-signers.service")
+		const apt = {
+			id: "apt-1",
+			enpUserId: "enp-1",
+			clientUserId: "ada",
+			status: "confirmed",
+			sessionMode,
+			kind: "quicksign",
+			expectedSessionSignerCount: 5,
+		}
+		const project = await client.query(
+			`SELECT plot_completed_at FROM ${SCHEMA}.quicksign_projects WHERE id = 'qs-1'`
+		)
+		const service = Object.create(MeetingSignersService.prototype) as InstanceType<
+			typeof MeetingSignersService
+		>
+		Object.assign(service, {
+			log: { debug: jest.fn(), log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+			loadAppointmentForMeeting: jest.fn().mockResolvedValue(apt),
+			assertCanManageMeetingSigning: jest.fn().mockResolvedValue(undefined),
+			assertEnpCommissionActiveForNotarialActs: jest.fn().mockResolvedValue(undefined),
+			assertDocumentOnAppointment: jest.fn().mockResolvedValue(undefined),
+			loadQuicksignProjectForDocument: jest.fn().mockResolvedValue({
+				id: "qs-1",
+				documentFileObjectId: "doc-1",
+				doconchainProjectUuid: null,
+				plotCompletedAt: project.rows[0]?.plot_completed_at ?? null,
+				signersConfirmedAt: null,
+				status: "pending_signatures",
+				signingMode: "live",
+				signingProvider: "qsign",
+				principalSigningInviteSentAt: linksSentAt,
+			}),
+			quicksign: { resolveSessionSignerQuoteForProject: jest.fn().mockResolvedValue(null) },
+			notarizedArchive: { isPreSignedQuicksignProject: jest.fn().mockResolvedValue(false) },
+			listMeetingSignerParticipants: jest.fn().mockResolvedValue([
+				{ userId: "ada", pendingJoin: false },
+				{ userId: "wit", pendingJoin: false },
+				{ userId: "enp-1", pendingJoin: false },
+			]),
+			loadSignerUserMeta: jest.fn().mockResolvedValue(
+				new Map([
+					["ada", { firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" }],
+					["wit", { firstName: "Wil", lastName: "Witness", email: "wit@example.com" }],
+					["enp-1", { firstName: "Nora", lastName: "Reyes", email: "enp@example.com" }],
+				])
+			),
+			enforceQuoteParticipantModes: jest.fn().mockResolvedValue(undefined),
+			emitMeetingSigningUpdated: jest.fn().mockResolvedValue(undefined),
+			signerQueue: { reorderWaitingBySigningOrder: jest.fn().mockResolvedValue(undefined) },
+			scheduleProgressiveEnbSync: jest.fn(),
+			listMeetingDocumentSignerAssignments: jest.fn().mockResolvedValue([]),
+		})
+		return service
+	}
 
 	describe("MED 2: the live QSign roster is frozen after Send", () => {
 		const sentAt = "2026-11-18T01:00:00.000Z"
@@ -681,46 +780,7 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 				 VALUES ('apt-1', 'doc-1', 'ada', 'principal', 1), ('apt-1', 'doc-1', 'wit', 'witness', 2),
 					('apt-1', 'doc-1', 'enp-1', 'notary', 3)`.replace("$1", `'${sentAt}'`)
 			)
-			const { MeetingSignersService } = await import("../meeting-signers.service")
-			const apt = {
-				id: "apt-1",
-				enpUserId: "enp-1",
-				clientUserId: "ada",
-				status: "confirmed",
-				sessionMode: "in_person",
-				kind: "quicksign",
-				expectedSessionSignerCount: 5,
-			}
-			const service = Object.create(MeetingSignersService.prototype) as InstanceType<
-				typeof MeetingSignersService
-			>
-			Object.assign(service, {
-				loadAppointmentForMeeting: jest.fn().mockResolvedValue(apt),
-				assertCanManageMeetingSigning: jest.fn().mockResolvedValue(undefined),
-				assertEnpCommissionActiveForNotarialActs: jest.fn().mockResolvedValue(undefined),
-				assertDocumentOnAppointment: jest.fn().mockResolvedValue(undefined),
-				loadQuicksignProjectForDocument: jest.fn().mockResolvedValue({
-					id: "qs-1",
-					documentFileObjectId: "doc-1",
-					doconchainProjectUuid: null,
-					plotCompletedAt: new Date(),
-					signersConfirmedAt: null,
-					status: "pending_signatures",
-					signingMode: "live",
-					signingProvider: "qsign",
-					principalSigningInviteSentAt: new Date(sentAt),
-				}),
-				quicksign: { resolveSessionSignerQuoteForProject: jest.fn().mockResolvedValue(null) },
-				notarizedArchive: { isPreSignedQuicksignProject: jest.fn().mockResolvedValue(false) },
-				listMeetingSignerParticipants: jest.fn().mockResolvedValue([]),
-				loadSignerUserMeta: jest.fn().mockResolvedValue(
-					new Map([
-						["ada", { firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" }],
-						["enp-1", { firstName: "Nora", lastName: "Reyes", email: "enp@example.com" }],
-					])
-				),
-				enforceQuoteParticipantModes: jest.fn().mockResolvedValue(undefined),
-			})
+			const service = await meetingSignersFor("in_person", new Date(sentAt))
 			const snapshot = () =>
 				client.query(
 					`SELECT
@@ -748,7 +808,9 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			expect(before.plotted).toBe(true)
 		}, 120_000)
 
-		async function addSignerService(row: Record<string, unknown>) {
+		async function addSignerService(row: Record<string, unknown>, reviewSession = "in_person") {
+			// Before Prepare the project has no appointment: its review request's mode decides.
+			await linkReview(reviewSession)
 			const { QuicksignService } = await import("../../quicksign/quicksign.service")
 			const service = Object.create(QuicksignService.prototype) as InstanceType<
 				typeof QuicksignService
@@ -807,6 +869,20 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			expect(shaped.plotCompletedAt).toBeNull()
 			expect(await plotted()).toBe(false)
 		}, 120_000)
+
+		it.each(["remote", "hybrid"])(
+			"addSigner on a %s QSign project is not locked after Send and leaves the plot (as before)",
+			async mode => {
+				const { add, registerSigner } = await addSignerService(
+					{ principalSigningInviteSentAt: new Date(sentAt) },
+					mode
+				)
+				await add()
+				expect(registerSigner).toHaveBeenCalledTimes(1)
+				expect(await plotted()).toBe(true)
+			},
+			120_000
+		)
 
 		it.each([
 			["pre-signed", { signingMode: "pre_signed" }],
@@ -896,5 +972,275 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 		expect(
 			await ids(`SELECT id FROM ${SCHEMA}.signing_document_fields WHERE appointment_id = 'apt-1'`)
 		).toEqual([])
+	})
+
+	// ---- Round 2 (Ken): single plot is IEN-only ----
+
+	describe("Round 2: IEN is detected from server data only", () => {
+		it("reads the linked appointment's session_mode, else the review request's", async () => {
+			const { loadQsignProjectSessionMode } =
+				await import("../../quicksign/lib/qsign-ien-single-plot")
+			const { db } = await import("@/common/database/database.client")
+			expect(await loadQsignProjectSessionMode(db, "qs-1")).toBeNull()
+			await linkReview("hybrid")
+			expect(await loadQsignProjectSessionMode(db, "qs-1")).toBe("hybrid")
+			await prepare()
+			// Once linked, the appointment wins over the review.
+			expect(await loadQsignProjectSessionMode(db, "qs-1")).toBe("in_person")
+			await setSession("remote")
+			expect(await loadQsignProjectSessionMode(db, "qs-1")).toBe("remote")
+		})
+
+		it.each([
+			["IEN appointment", "in_person", {}, true],
+			["REN appointment", "remote", {}, false],
+			["hybrid appointment", "hybrid", {}, false],
+			["IEN pre-signed", "in_person", { signingMode: "pre_signed" }, false],
+			["IEN DocOnChain", "in_person", { signingProvider: "doconchain" }, false],
+		])("QuicksignService.isIenSinglePlot: %s", async (_label, mode, change, expected) => {
+			await prepare()
+			await setSession(mode)
+			const { QuicksignService } = await import("../../quicksign/quicksign.service")
+			const service = Object.create(QuicksignService.prototype) as {
+				isIenSinglePlot(row: unknown, appointmentId?: string | null): Promise<boolean>
+			}
+			const row = { id: "qs-1", signingProvider: "qsign", signingMode: "live", ...change }
+			expect(await service.isIenSinglePlot(row)).toBe(expected)
+			expect(await service.isIenSinglePlot(row, "apt-1")).toBe(expected)
+		})
+	})
+
+	describe("Round 2: REN and hybrid on QSign keep the pre-T-012 roster sync", () => {
+		const roster = [
+			{ userId: "ada", role: "principal" as const },
+			{ userId: "wit", role: "witness" as const },
+		]
+		const state = async () =>
+			(
+				await client.query(
+					`SELECT
+						(SELECT json_agg(id ORDER BY sequence_order) FROM ${SCHEMA}.quicksign_signers) AS signers,
+						(SELECT count(*)::int FROM ${SCHEMA}.signing_document_fields WHERE quicksign_project_id = 'qs-1') AS plot_fields,
+						(SELECT count(*)::int FROM ${SCHEMA}.signing_document_fields WHERE appointment_id = 'apt-1') AS meeting_fields,
+						(SELECT plot_completed_at IS NOT NULL FROM ${SCHEMA}.quicksign_projects WHERE id = 'qs-1') AS plotted`
+				)
+			).rows[0] as {
+				signers: string[]
+				plot_fields: number
+				meeting_fields: number
+				plotted: boolean
+			}
+
+		it.each(["remote", "hybrid"])(
+			"%s: Prepare replaces the signer rows, cascades the plot, resets it and copies nothing",
+			async mode => {
+				await prepare()
+				await setSession(mode)
+				const service = await meetingSignersFor(mode, null)
+				await service.setMeetingDocumentSigners(
+					{ userId: "enp-1" } as never,
+					"apt-1",
+					"doc-1",
+					roster,
+					{
+						preservePlottedProject: true,
+					}
+				)
+				const after = await state()
+				expect(after.signers).toHaveLength(3)
+				expect(after.signers.some(id => ["s-ada", "s-wit", "s-enp"].includes(id))).toBe(false)
+				expect(after).toMatchObject({ plot_fields: 0, meeting_fields: 0, plotted: false })
+			},
+			120_000
+		)
+
+		it.each(["remote", "hybrid"])(
+			"%s: a roster change after Send is not locked (as before T-012)",
+			async mode => {
+				await prepare()
+				await setSession(mode)
+				await client.query(
+					`UPDATE ${SCHEMA}.quicksign_projects SET principal_signing_invite_sent_at = now() WHERE id = 'qs-1';
+					 INSERT INTO ${SCHEMA}.meeting_signature_requests
+						(appointment_id, document_file_object_id, signer_user_id, signer_role, signing_order)
+					 VALUES ('apt-1', 'doc-1', 'ada', 'principal', 1), ('apt-1', 'doc-1', 'wit', 'witness', 2),
+						('apt-1', 'doc-1', 'enp-1', 'notary', 3)`
+				)
+				const service = await meetingSignersFor(mode, new Date())
+				await service.setMeetingDocumentSigners(
+					{ userId: "enp-1" } as never,
+					"apt-1",
+					"doc-1",
+					[roster[0]!],
+					{ preservePlottedProject: true }
+				)
+				const after = await state()
+				expect(after.signers).toHaveLength(2)
+				expect(after).toMatchObject({ plot_fields: 0, plotted: false })
+			},
+			120_000
+		)
+
+		it("IEN: Prepare keeps the signer ids and the plot, and copies it to meeting scope", async () => {
+			await prepare()
+			const service = await meetingSignersFor("in_person", null)
+			await service.setMeetingDocumentSigners(
+				{ userId: "enp-1" } as never,
+				"apt-1",
+				"doc-1",
+				roster,
+				{
+					preservePlottedProject: true,
+				}
+			)
+			expect(await state()).toEqual({
+				signers: ["s-ada", "s-wit", "s-enp"],
+				plot_fields: 4,
+				meeting_fields: 4,
+				plotted: true,
+			})
+		}, 120_000)
+	})
+
+	describe("Round 2: the quicksign copy stays open for REN and hybrid", () => {
+		const fields: SigningFieldInput[] = [
+			{
+				role: "principal",
+				type: "signature",
+				quicksignSignerId: "s-ada",
+				signerUserId: null,
+				label: null,
+				page: 1,
+				x: 0.1,
+				y: 0.2,
+				width: 0.2,
+				height: 0.05,
+				rotation: 0,
+			},
+		]
+
+		it.each(["remote", "hybrid"])(
+			"%s: a linked, plotted project still takes a quicksign-scope field replace",
+			async mode => {
+				await prepare()
+				await setSession(mode)
+				const service = await signingService()
+				await expect(
+					service.replaceSigningFields("enp-1", quicksignScope, fields)
+				).resolves.toBeDefined()
+			},
+			120_000
+		)
+
+		it.each(["remote", "hybrid"])(
+			"%s: the seal does not refuse a quicksign-scope context",
+			async mode => {
+				await prepare()
+				await setSession(mode)
+				const { QsignNotarizeSealService } =
+					await import("../../qsign-signing/qsign-notarize-seal.service")
+				const { db } = await import("@/common/database/database.client")
+				const seal = new QsignNotarizeSealService({} as never, {} as never, null)
+				let failure: OrpcFailure | undefined
+				try {
+					await db.transaction(tx =>
+						seal.complete(
+							{
+								tx,
+								scope: quicksignScope,
+								signingProvider: "qsign",
+								actorUserId: "enp-1",
+								signedAt: new Date(),
+							} as never,
+							jest.fn()
+						)
+					)
+				} catch (error) {
+					failure = error as OrpcFailure
+				}
+				// It may fail later on this thin fixture, never on the IEN scope guard.
+				expect(failure?.data?.code).not.toBe("CEREMONY_IN_MEETING_SCOPE")
+			},
+			120_000
+		)
+	})
+
+	describe("Round 2: markPlotComplete", () => {
+		async function markService() {
+			const { QuicksignService } = await import("../../quicksign/quicksign.service")
+			const service = Object.create(QuicksignService.prototype) as InstanceType<
+				typeof QuicksignService
+			>
+			const project = (
+				await client.query(
+					`SELECT id, enp_user_id, document_file_object_id, appointment_id, signing_provider, signing_mode
+					 FROM ${SCHEMA}.quicksign_projects WHERE id = 'qs-1'`
+				)
+			).rows[0]
+			const signers = (
+				await client.query(
+					`SELECT id, role, user_id, signed_at FROM ${SCHEMA}.quicksign_signers ORDER BY sequence_order`
+				)
+			).rows.map(row => ({
+				id: row.id,
+				role: row.role,
+				userId: row.user_id,
+				signedAt: row.signed_at,
+			}))
+			Object.assign(service, {
+				assertEnp: jest.fn().mockResolvedValue({ userId: "enp-1" }),
+				assertCommissionForNotarialActs: jest.fn().mockResolvedValue(undefined),
+				loadProjectForEnp: jest.fn().mockResolvedValue({
+					id: project.id,
+					enpUserId: project.enp_user_id,
+					documentFileObjectId: project.document_file_object_id,
+					appointmentId: project.appointment_id,
+					signingProvider: project.signing_provider,
+					signingMode: project.signing_mode,
+					plotCompletedAt: null,
+				}),
+				loadSigners: jest.fn().mockResolvedValue(signers),
+			})
+			return service
+		}
+		const meetingFields = async () =>
+			(
+				await client.query(
+					`SELECT count(*)::int AS n FROM ${SCHEMA}.signing_document_fields WHERE appointment_id = 'apt-1'`
+				)
+			).rows[0].n
+
+		it("IEN: refuses an incomplete plot, and copies a complete one to meeting scope", async () => {
+			await prepare()
+			await client.query(`UPDATE ${SCHEMA}.quicksign_projects SET plot_completed_at = NULL`)
+			await client.query(`DELETE FROM ${SCHEMA}.signing_document_fields WHERE id = 'f-wit'`)
+			await expect((await markService()).markPlotComplete(null, "qs-1")).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+			})
+			await client.query(
+				`INSERT INTO ${SCHEMA}.signing_document_fields
+					(id, quicksign_project_id, quicksign_signer_id, role, type, page, x, y, width, height)
+				 VALUES ('f-wit', 'qs-1', 's-wit', 'witness', 'signature', 2, 0.4, 0.5, 0.2, 0.05)`
+			)
+			await (await markService()).markPlotComplete(null, "qs-1")
+			expect(await meetingFields()).toBe(4)
+		}, 120_000)
+
+		it.each(["remote", "hybrid"])(
+			"%s: marks the plot as before (no full-plot check, no meeting copy)",
+			async mode => {
+				await prepare()
+				await setSession(mode)
+				await client.query(`UPDATE ${SCHEMA}.quicksign_projects SET plot_completed_at = NULL`)
+				await client.query(`DELETE FROM ${SCHEMA}.signing_document_fields WHERE id = 'f-wit'`)
+				await (await markService()).markPlotComplete(null, "qs-1")
+				expect(await meetingFields()).toBe(0)
+				const row = await client.query(
+					`SELECT plot_completed_at IS NOT NULL AS plotted FROM ${SCHEMA}.quicksign_projects`
+				)
+				expect(row.rows[0].plotted).toBe(true)
+			},
+			120_000
+		)
 	})
 })

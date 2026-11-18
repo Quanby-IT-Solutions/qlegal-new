@@ -96,3 +96,43 @@ describe("markPlotComplete (T-012 LOW 6)", () => {
 		expect(qsignBranch.slice(0, tx)).not.toContain("plotCompletedAt: now")
 	})
 })
+
+describe("IEN-only gates in quicksign.service (T-012, Ken)", () => {
+	const source = readFileSync(join(__dirname, "../quicksign.service.ts"), "utf8")
+	const method = (name: string) => {
+		const start = source.indexOf(`async ${name}(`)
+		return source.slice(start, source.indexOf("\n\tasync ", start + 1))
+	}
+
+	it("creates the ENP row on load for IEN only", () => {
+		const getOne = source.slice(source.indexOf("await ensureQsignNotarySignerRow(row.id") - 200)
+		expect(getOne.slice(0, 260)).toContain("if (await this.isIenSinglePlot(row)) {")
+	})
+
+	it("locks addSigner and setQuoteSigners after Send for IEN only", () => {
+		expect(method("addSigner")).toContain("const liveQsign = await this.isIenSinglePlot(row)")
+		expect(method("setQuoteSignersInternal")).toContain(
+			"const liveQsign = !isPreSigned && (await this.isIenSinglePlot(row))"
+		)
+	})
+
+	it("runs the full-plot check and the meeting copy in markPlotComplete for IEN only", () => {
+		const mark = method("markPlotComplete")
+		expect(mark).toContain("if (ienSinglePlot) await this.assertQsignPlotComplete(")
+		expect(mark).toContain("if (ienSinglePlot && appointmentId) {")
+	})
+
+	it("gates every finalize re-check on the appointment being linked", () => {
+		const calls = source.split("await this.assertQsignPlotKeptAndMaterialized(").slice(1)
+		const guards = source
+			.split("await this.assertQsignPlotKeptAndMaterialized(")
+			.slice(0, -1)
+			.map(before => before.slice(-120))
+		expect(calls).toHaveLength(3)
+		for (const guard of guards) {
+			expect(guard).toMatch(
+				/!isPreSigned && \(await this\.isIenSinglePlot\(row, [\w.]+\)\)\) \{\s*$/
+			)
+		}
+	})
+})

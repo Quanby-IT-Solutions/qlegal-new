@@ -90,6 +90,7 @@ describe("keepQsignPlotOnSignerSync (T-012)", () => {
 	it("keeps the plot on Prepare/Send with an unchanged roster (Issue 2/3)", () => {
 		expect(
 			keepQsignPlotOnSignerSync({
+				sync: "reconcile",
 				hadPlotted: true,
 				preservePlottedProject: true,
 				rosterChanged: false,
@@ -100,6 +101,7 @@ describe("keepQsignPlotOnSignerSync (T-012)", () => {
 	it("clears it on a real roster change or a plain re-assign", () => {
 		expect(
 			keepQsignPlotOnSignerSync({
+				sync: "reconcile",
 				hadPlotted: true,
 				preservePlottedProject: true,
 				rosterChanged: true,
@@ -107,6 +109,7 @@ describe("keepQsignPlotOnSignerSync (T-012)", () => {
 		).toBe(false)
 		expect(
 			keepQsignPlotOnSignerSync({
+				sync: "reconcile",
 				hadPlotted: true,
 				preservePlottedProject: undefined,
 				rosterChanged: false,
@@ -114,6 +117,7 @@ describe("keepQsignPlotOnSignerSync (T-012)", () => {
 		).toBe(false)
 		expect(
 			keepQsignPlotOnSignerSync({
+				sync: "reconcile",
 				hadPlotted: false,
 				preservePlottedProject: true,
 				rosterChanged: false,
@@ -126,6 +130,7 @@ describe("keepQsignPlotOnSignerSync after Send (T-012 MED 2)", () => {
 	it("keeps the plot on any sync of an unchanged roster once links are sent", () => {
 		expect(
 			keepQsignPlotOnSignerSync({
+				sync: "reconcile",
 				hadPlotted: true,
 				preservePlottedProject: undefined,
 				rosterChanged: false,
@@ -137,6 +142,7 @@ describe("keepQsignPlotOnSignerSync after Send (T-012 MED 2)", () => {
 	it("never treats a roster change as keepable, sent or not", () => {
 		expect(
 			keepQsignPlotOnSignerSync({
+				sync: "reconcile",
 				hadPlotted: true,
 				preservePlottedProject: true,
 				rosterChanged: true,
@@ -165,30 +171,46 @@ describe("qsignRosterLockedAfterSend (T-012 MED 2)", () => {
 	})
 })
 
-describe("qsignSignerRowsSync scope (T-012 MED 3, tech lead)", () => {
-	// Session mode is not an input: IEN, REN and hybrid QSign documents all take the same path.
-	it.each(["in_person (IEN)", "remote (REN)", "hybrid"])(
-		"a live QSign %s project reconciles its rows and keeps an unchanged plot",
-		() => {
-			const sync = qsignSignerRowsSync({ signingProvider: "qsign", isPreSigned: false })
-			expect(sync).toBe("reconcile")
-			expect(
-				keepQsignPlotOnSignerSync({
-					hadPlotted: true,
-					preservePlottedProject: true,
-					rosterChanged: false,
-				})
-			).toBe(true)
-		}
-	)
+describe("qsignSignerRowsSync scope (T-012 MED 3, Ken: IEN only)", () => {
+	const ien = { signingProvider: "qsign", isPreSigned: false, sessionMode: "in_person" }
 
+	it("an IEN QSign project reconciles its rows and keeps an unchanged plot", () => {
+		const sync = qsignSignerRowsSync(ien)
+		expect(sync).toBe("reconcile")
+		expect(
+			keepQsignPlotOnSignerSync({
+				sync,
+				hadPlotted: true,
+				preservePlottedProject: true,
+				rosterChanged: false,
+				linksSent: true,
+			})
+		).toBe(true)
+	})
+
+	// Each case runs the real session mode through both decisions: the sync path and whether the
+	// plot survives, with the inputs that keep an IEN plot (Prepare/Send, unchanged, links sent).
 	it.each([
-		["DocOnChain", { signingProvider: "doconchain", isPreSigned: false }],
-		["DocOnChain pre-signed", { signingProvider: "doconchain", isPreSigned: true }],
-		["QSign pre-signed", { signingProvider: "qsign", isPreSigned: true }],
-		["no provider yet", { signingProvider: null, isPreSigned: false }],
-	])("%s keeps the old delete-and-replace", (_label, input) => {
-		expect(qsignSignerRowsSync(input)).toBe("replace")
+		["REN (remote) on QSign", { ...ien, sessionMode: "remote" }],
+		["hybrid on QSign", { ...ien, sessionMode: "hybrid" }],
+		["QSign with no known session", { ...ien, sessionMode: null }],
+		["DocOnChain IEN", { ...ien, signingProvider: "doconchain" }],
+		["DocOnChain pre-signed", { ...ien, signingProvider: "doconchain", isPreSigned: true }],
+		["QSign pre-signed IEN", { ...ien, isPreSigned: true }],
+		["no provider yet", { ...ien, signingProvider: null }],
+	])("%s keeps the old delete-and-replace and plot reset", (_label, input) => {
+		const sync = qsignSignerRowsSync(input)
+		expect(sync).toBe("replace")
+		expect(
+			keepQsignPlotOnSignerSync({
+				sync,
+				hadPlotted: true,
+				preservePlottedProject: true,
+				rosterChanged: false,
+				linksSent: true,
+			})
+		).toBe(false)
+		expect(qsignRosterLockedAfterSend({ sync, linksSent: true, rosterChanged: true })).toBe(false)
 	})
 })
 
@@ -204,11 +226,13 @@ describe("setMeetingDocumentSigners wiring (T-012 MED 2/3)", () => {
 		expect(lock).toBeLessThan(method.indexOf("applyQsignSignerReconcile("))
 	})
 
-	it("gates the in-place reconcile on the provider decision only, with no session-mode gate", () => {
+	it("gates the in-place reconcile, the plot keep and the lock on the appointment's session mode", () => {
 		expect(method).toContain('if (signerRowsSync === "reconcile") {')
 		expect(method).toMatch(
-			/qsignSignerRowsSync\(\{\s*signingProvider: quicksignProject\.signingProvider,\s*isPreSigned,\s*\}\)/
+			/qsignSignerRowsSync\(\{\s*signingProvider: quicksignProject\.signingProvider,\s*isPreSigned,\s*sessionMode: apt\.sessionMode,\s*\}\)/
 		)
+		expect(method).toMatch(/keepQsignPlotOnSignerSync\(\{\s*sync: signerRowsSync,/)
+		expect(method).toContain('if (signerRowsSync === "reconcile" && qsignLinksSent) {')
 	})
 
 	it("restart-after-decline goes through the same locked path", () => {
