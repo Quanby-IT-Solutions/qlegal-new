@@ -65,7 +65,7 @@ describe("AdminProfessionalsListContent (T-008 design §8)", () => {
 			"href",
 			"/admin/professionals/u1?role=enp"
 		)
-		expect(state.lastInput).toEqual({ role: "enp", page: 0, pageSize: 25 })
+		expect(state.lastInput).toEqual({ role: "enp", page: 1, pageSize: 25 })
 	})
 
 	it("toggles filters into the query string with aria-pressed", () => {

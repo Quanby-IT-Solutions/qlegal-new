@@ -361,13 +361,53 @@ export class MessagesService {
 		userA: string,
 		userB: string
 	): Promise<typeof dmConversations.$inferSelect> {
+		// Support conversations are one shared room per customer. The first staff account
+		// remains in low/high for legacy pair semantics, while the team fields make every
+		// current superadmin and Operations Admin an audience of the same room.
+		const participantRows = await db
+			.select({ id: users.id, platformRole: users.platformRole })
+			.from(users)
+			.where(inArray(users.id, [userA, userB]))
+		const roleById = new Map(participantRows.map(row => [row.id, row.platformRole] as const))
+		const userARole = roleById.get(userA)
+		const userBRole = roleById.get(userB)
+		const customerUserId = isTeamPlatformRole(userARole)
+			? userB
+			: isTeamPlatformRole(userBRole)
+				? userA
+				: null
+		if (customerUserId) {
+			const [teamConversation] = await db
+				.select()
+				.from(dmConversations)
+				.where(
+					and(
+						eq(dmConversations.kind, "team"),
+						eq(dmConversations.customerUserId, customerUserId),
+						isNull(dmConversations.mergedIntoConversationId)
+					)
+				)
+				.limit(1)
+			if (teamConversation) return teamConversation
+		}
+
 		const key = convKeyFor(userA, userB)
 		const [existing] = await db
 			.select()
 			.from(dmConversations)
 			.where(eq(dmConversations.convKey, key))
 			.limit(1)
-		if (existing) return existing
+		if (existing) {
+			if (customerUserId && existing.kind === "direct") {
+				const [converted] = await db
+					.update(dmConversations)
+					.set({ kind: "team", customerUserId, updatedAt: new Date() })
+					.where(eq(dmConversations.id, existing.id))
+					.returning()
+				return converted ?? existing
+			}
+			return existing
+		}
 
 		const now = new Date()
 		const [low, high] = sortedUserPair(userA, userB)
@@ -377,6 +417,7 @@ export class MessagesService {
 				convKey: key,
 				lowUserId: low,
 				highUserId: high,
+				...(customerUserId ? { kind: "team" as const, customerUserId } : {}),
 				createdAt: now,
 				updatedAt: now,
 			})
