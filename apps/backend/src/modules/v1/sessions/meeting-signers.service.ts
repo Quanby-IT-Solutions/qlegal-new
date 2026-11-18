@@ -158,10 +158,12 @@ import {
 import { SessionSignerQueueService } from "@/modules/v1/sessions/session-signer-queue.service"
 import { notarialActReplacesFilenameJurat } from "@/utils/doconchain-notarial-template"
 
+import { applyQsignSignerReconcile } from "./lib/apply-qsign-signer-reconcile"
 import {
 	isReviewManagedAppointment,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { materializeQsignFieldsToMeetingScope } from "./lib/materialize-qsign-meeting-fields"
 import {
 	assignedToSignUserIds,
 	confirmedQuicksignToSignEmails,
@@ -171,6 +173,7 @@ import {
 	splitMixedDoconchainParticipants,
 	toSignUserIdsFromConfirmedQuicksignSigners,
 } from "./lib/mixed-to-sign-reconcile-status"
+import { keepQsignPlotOnSignerSync } from "./lib/qsign-signer-reconcile"
 import type { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
@@ -871,8 +874,6 @@ export class MeetingSignersService {
 			order += 1
 		}
 
-		await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, quicksignProject.id))
-
 		const signerRowsToPersist: QuicksignSignerPersistRow[] = options?.quicksignSignerRows?.length
 			? [...options.quicksignSignerRows].sort((a, b) => a.sequenceOrder - b.sequenceOrder)
 			: orderedSigners.flatMap(s => {
@@ -900,21 +901,34 @@ export class MeetingSignersService {
 					]
 				})
 
-		let quicksignOrder = 1
-		for (const s of signerRowsToPersist) {
-			await db.insert(quicksignSigners).values({
-				projectId: quicksignProject.id,
-				firstName: s.firstName,
-				lastName: s.lastName,
-				email: s.email,
-				role: s.role,
-				sequenceOrder: s.sequenceOrder > 0 ? s.sequenceOrder : quicksignOrder,
-				signedAt: s.signedAt ?? null,
-				userId: s.userId ?? null,
-				createdAt: now,
-				updatedAt: now,
-			})
-			quicksignOrder += 1
+		// T-012: a live QSign project keeps its signer rows (and so the fields plotted on them,
+		// which cascade on delete). Every other project still replaces the rows wholesale.
+		let qsignRosterChanged = false
+		if (isQsignProject && !isPreSigned) {
+			const reconciled = await applyQsignSignerReconcile(
+				quicksignProject.id,
+				signerRowsToPersist,
+				now
+			)
+			qsignRosterChanged = reconciled.rosterChanged
+		} else {
+			await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, quicksignProject.id))
+			let quicksignOrder = 1
+			for (const s of signerRowsToPersist) {
+				await db.insert(quicksignSigners).values({
+					projectId: quicksignProject.id,
+					firstName: s.firstName,
+					lastName: s.lastName,
+					email: s.email,
+					role: s.role,
+					sequenceOrder: s.sequenceOrder > 0 ? s.sequenceOrder : quicksignOrder,
+					signedAt: s.signedAt ?? null,
+					userId: s.userId ?? null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				quicksignOrder += 1
+			}
 		}
 
 		this.log.debug(
@@ -1014,9 +1028,16 @@ export class MeetingSignersService {
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
 		} else if (!isPreSigned && isQsignProject) {
-			// qsign ceremony has no DocOnChain draft to rebuild. Clear plot markers on
-			// re-assign so fields can be placed again; keep pending_signatures from initiate.
-			if (hadPlotted) {
+			// qsign ceremony has no DocOnChain draft to rebuild. T-012: Prepare and Send
+			// (preservePlottedProject) keep the plot while the roster is unchanged, and copy the
+			// plotted fields to meeting scope where parties and the ENP sign. A real roster change,
+			// or any other re-assign, clears the plot so fields are placed again.
+			const keepPlot = keepQsignPlotOnSignerSync({
+				hadPlotted,
+				preservePlottedProject: options?.preservePlottedProject,
+				rosterChanged: qsignRosterChanged,
+			})
+			if (hadPlotted && !keepPlot) {
 				await db
 					.update(quicksignProjects)
 					.set({
@@ -1024,6 +1045,14 @@ export class MeetingSignersService {
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, quicksignProject.id))
+			}
+			if (keepPlot) {
+				await materializeQsignFieldsToMeetingScope({
+					projectId: quicksignProject.id,
+					appointmentId: apt.id,
+					documentFileObjectId: documentId,
+					enpUserId: apt.enpUserId,
+				})
 			}
 		} else if (!isPreSigned) {
 			await db
