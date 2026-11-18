@@ -74,7 +74,7 @@ export function toListInput(filters: ProfessionalFilters): AdminListProfessional
 		...(filters.sc ? { scStatus: filters.sc } : {}),
 		...(filters.expiring ? { expiringSoon: true } : {}),
 		...(filters.missing ? { missingCredential: true } : {}),
-		page: filters.page - 1,
+		page: filters.page,
 		pageSize: PROFESSIONALS_PAGE_SIZE,
 	}
 }
