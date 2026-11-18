@@ -105,4 +105,39 @@ describe("AppointmentCancellationDetails", () => {
 		)
 		expect(container).toBeEmptyDOMElement()
 	})
+	it("renders the wire shape: updatedAt arrives as an ISO string over the OpenAPI link", () => {
+		// The OpenAPI client does not revive dates, so a cancelled enterprise booking reached
+		// this card with a string and `.toISOString()` crashed the page into the error boundary.
+		render(
+			<AppointmentCancellationDetails
+				appointment={{
+					status: "cancelled",
+					cancelledBy: "enp",
+					cancelReasonCode: "schedule_conflict",
+					updatedAt: "2026-11-18T08:00:00.000Z" as unknown as Date,
+					declineReason: "Conflict of Time / Schedule",
+				}}
+			/>
+		)
+
+		expect(screen.getByText("Conflict of Time / Schedule")).toBeVisible()
+		expect(screen.getByRole("time")).toHaveAttribute("datetime", "2026-11-18T08:00:00.000Z")
+	})
+
+	it("omits the timestamp instead of crashing when updatedAt is unusable", () => {
+		render(
+			<AppointmentCancellationDetails
+				appointment={{
+					status: "cancelled",
+					cancelledBy: "client",
+					cancelReasonCode: "expensive",
+					updatedAt: "not-a-date" as unknown as Date,
+					declineReason: "Expensive",
+				}}
+			/>
+		)
+
+		expect(screen.getByText("Expensive")).toBeVisible()
+		expect(screen.queryByRole("time")).not.toBeInTheDocument()
+	})
 })

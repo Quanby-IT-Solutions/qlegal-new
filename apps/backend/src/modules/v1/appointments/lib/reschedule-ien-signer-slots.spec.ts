@@ -1,5 +1,6 @@
 import {
 	changedSessionSignerSlotIndexes,
+	earliestOpenSessionSignerScheduledAt,
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
 	rescheduleSignedSignerSlotError,
@@ -150,5 +151,21 @@ describe("rescheduleSignedSignerSlotError / sessionSignerSlotsSignedFlags", () =
 				pendingWitness,
 			])
 		).toEqual([false, true, false, false])
+	})
+
+	it("uses earliest unsigned non-ENP schedule after partial signing", () => {
+		const midSession: SessionSignerSlot[] = [
+			{ role: "enp", scheduledAt: "2026-11-18T11:56:44.287Z" },
+			{ role: "principal", scheduledAt: "2026-11-18T10:50:16.232Z" },
+			{ role: "principal", scheduledAt: "2026-11-18T10:50:16.232Z" },
+			{ role: "principal", scheduledAt: "2026-11-18T11:56:44.287Z" },
+		]
+		expect(
+			earliestOpenSessionSignerScheduledAt(midSession, [
+				{ ...signedPrincipal, signingOrder: 1 },
+				{ ...signedPrincipal, signingOrder: 2 },
+				{ ...pendingPrincipal2, signingOrder: 3 },
+			])
+		).toBe("2026-11-18T11:56:44.287Z")
 	})
 })

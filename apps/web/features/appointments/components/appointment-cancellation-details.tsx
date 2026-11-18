@@ -14,6 +14,11 @@ export function AppointmentCancellationDetails({
 	const reason = appointment.declineReason?.trim()
 	if (!reason) return null
 
+	// The contract types `updatedAt` as a Date, but the OpenAPI client hands back the JSON
+	// ISO string. Calling `.toISOString()` on it crashed the page into the global error
+	// boundary right after a cancellation, so always normalise before formatting.
+	const cancelledAt = toValidDate(appointment.updatedAt)
+
 	const actor =
 		appointment.cancelledBy === "client"
 			? "Client"
@@ -40,15 +45,23 @@ export function AppointmentCancellationDetails({
 						{actor}
 					</div>
 				) : null}
-				<div>
-					<span className="font-medium">Cancelled at: </span>
-					<time dateTime={appointment.updatedAt.toISOString()}>
-						{new Date(appointment.updatedAt).toLocaleString("en-PH", {
-							timeZone: "Asia/Manila",
-						})}
-					</time>
-				</div>
+				{cancelledAt ? (
+					<div>
+						<span className="font-medium">Cancelled at: </span>
+						<time dateTime={cancelledAt.toISOString()}>
+							{cancelledAt.toLocaleString("en-PH", {
+								timeZone: "Asia/Manila",
+							})}
+						</time>
+					</div>
+				) : null}
 			</CardContent>
 		</Card>
 	)
+}
+
+function toValidDate(value: Date | string | null | undefined): Date | null {
+	if (!value) return null
+	const date = value instanceof Date ? value : new Date(value)
+	return Number.isNaN(date.getTime()) ? null : date
 }

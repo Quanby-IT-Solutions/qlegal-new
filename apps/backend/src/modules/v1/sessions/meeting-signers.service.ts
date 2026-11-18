@@ -117,6 +117,7 @@ import {
 	viewerDoconchainSequence,
 } from "@/modules/v1/sessions/lib/doconchain-signing-sequence"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
+import { computePendingSignerReorder } from "@/modules/v1/sessions/lib/reorder-meeting-document-signers"
 import {
 	getMeetingClientKycIdForEnp,
 	openMeetingClientKycImageForEnp,
@@ -1041,6 +1042,87 @@ export class MeetingSignersService {
 		}
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
+		return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
+	}
+
+	/**
+	 * Mid-session: permute unsigned non-notary signingOrder only.
+	 * Does not delete MSR rows, clear plot, or recreate DocOnChain projects.
+	 */
+	async reorderMeetingDocumentSigners(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string,
+		pendingSignerUserIds: string[]
+	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		await this.assertCanManageMeetingSigning(ctx, apt)
+		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
+		if (
+			!(await canPrepareMeetingSigning({
+				appointmentStatus: apt.status,
+				actorUserId: ctx.userId,
+				enpUserId: apt.enpUserId,
+			}))
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Signing order can only be changed during an active session, or by an assigned secretary after the booking is confirmed",
+			})
+		}
+		if (isQueuedSignerAdmission(apt.signerAdmissionMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Queued one-at-a-time sessions follow each signer’s schedule — order cannot be changed manually",
+			})
+		}
+
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const rows = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		if (rows.length === 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Assign signers before changing signing order",
+			})
+		}
+
+		const computed = computePendingSignerReorder({
+			rows,
+			pendingSignerUserIds,
+			sessionMode: apt.sessionMode,
+			clientUserId: apt.clientUserId,
+		})
+		if (!computed.ok) {
+			throw new ORPCError("BAD_REQUEST", { message: computed.message })
+		}
+
+		const now = new Date()
+		for (const update of computed.updates) {
+			await db
+				.update(meetingSignatureRequests)
+				.set({ signingOrder: update.signingOrder, updatedAt: now })
+				.where(eq(meetingSignatureRequests.id, update.id))
+		}
+
+		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
 	}
 

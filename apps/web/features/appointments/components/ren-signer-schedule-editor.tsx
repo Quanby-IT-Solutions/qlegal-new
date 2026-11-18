@@ -402,8 +402,9 @@ export function RenSignerScheduleEditor({
 				</p>
 			) : perSignerSchedules ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					One meeting and one document. Each signer can join only from their own time; you sign last
-					after everyone else.
+					One meeting and one document. Each signer can join only from their own time; after you
+					save, unsigned signing order follows earlier schedules (people who already signed stay
+					fixed). You sign last after everyone else.
 				</p>
 			) : null}
 			<div className="flex flex-wrap items-center gap-2">

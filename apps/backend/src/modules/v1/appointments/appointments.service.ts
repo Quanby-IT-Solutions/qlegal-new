@@ -368,6 +368,7 @@ import {
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
+	earliestOpenSessionSignerScheduledAt,
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
 	rescheduleSignedSignerSlotError,
@@ -389,7 +390,11 @@ import {
 	clientRescheduleKey,
 	type ClientRescheduleMetadata,
 } from "./lib/settle-client-reschedule"
-import { meetingSignatureScheduleUpdatesFromSlots } from "./lib/sync-meeting-signature-schedules-from-slots"
+import {
+	meetingSignatureOrderUpdatesFromSchedules,
+	meetingSignatureScheduleUpdatesFromSlots,
+	withMergedMeetingSignatureSchedules,
+} from "./lib/sync-meeting-signature-schedules-from-slots"
 import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 // Lazy require to break circular value dependencies at module evaluation time.
@@ -1835,7 +1840,9 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: signedSlotError })
 		}
 
-		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
+		const earliestIso =
+			earliestOpenSessionSignerScheduledAt(nextSlots, msrRows) ??
+			earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
 		const now = new Date()
 		const quoteScheduledAt = areSignerSchedulesShared(nextSlots) ? earliestAt : null
@@ -2108,7 +2115,9 @@ export class AppointmentsService {
 		const wasLive = liveAnalysis.wasLive
 		const { liveChildIds } = liveAnalysis
 
-		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
+		const earliestIso =
+			earliestOpenSessionSignerScheduledAt(nextSlots, signingMsrRows) ??
+			earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
 		const now = new Date()
 		const quoteScheduledAt = areSignerSchedulesShared(nextNonEnp) ? earliestAt : null
@@ -2171,6 +2180,8 @@ export class AppointmentsService {
 				fingerprint: nextSlots.map(slot => `${slot.role}:${slot.scheduledAt}`).join("|"),
 			})
 		}
+
+		const signingOrderChangedAppointmentIds: string[] = []
 
 		await db.transaction(async tx => {
 			const parentCanStart =
@@ -2287,6 +2298,8 @@ export class AppointmentsService {
 			/**
 			 * Signing gates read meeting_signature_requests.scheduledAt. Without this sync, a live
 			 * REN can be rescheduled while Sign Document still says "Available at <old quote time>".
+			 * After times move, pending co-signers on the same document must also follow earliest
+			 * schedule for signingOrder (signed stay fixed; notary last).
 			 */
 			const parentMsrRows = await tx
 				.select({
@@ -2295,19 +2308,33 @@ export class AppointmentsService {
 					status: meetingSignatureRequests.status,
 					documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
 					signingOrder: meetingSignatureRequests.signingOrder,
+					scheduledAt: meetingSignatureRequests.scheduledAt,
 				})
 				.from(meetingSignatureRequests)
 				.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
 				.orderBy(asc(meetingSignatureRequests.signingOrder))
-			for (const update of meetingSignatureScheduleUpdatesFromSlots({
+			const parentScheduleUpdates = meetingSignatureScheduleUpdatesFromSlots({
 				nextSlots,
 				changedIndexes,
 				msrRows: parentMsrRows,
-			})) {
+			})
+			for (const update of parentScheduleUpdates) {
 				await tx
 					.update(meetingSignatureRequests)
 					.set({ scheduledAt: update.scheduledAt, updatedAt: now })
 					.where(eq(meetingSignatureRequests.id, update.id))
+			}
+			const parentOrderUpdates = meetingSignatureOrderUpdatesFromSchedules({
+				msrRows: withMergedMeetingSignatureSchedules(parentMsrRows, parentScheduleUpdates),
+			})
+			for (const update of parentOrderUpdates) {
+				await tx
+					.update(meetingSignatureRequests)
+					.set({ signingOrder: update.signingOrder, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, update.id))
+			}
+			if (parentOrderUpdates.length > 0) {
+				signingOrderChangedAppointmentIds.push(appointmentId)
 			}
 
 			for (let i = 0; i < children.length; i++) {
@@ -2400,6 +2427,10 @@ export class AppointmentsService {
 			if (row.clientUserId && row.clientUserId !== row.enpUserId) {
 				this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
 			}
+		}
+
+		for (const id of signingOrderChangedAppointmentIds) {
+			await this.emitMeetingSigningUpdatedAfterReschedule(id)
 		}
 
 		return this.getOne(ctx, appointmentId)
@@ -2811,6 +2842,55 @@ export class AppointmentsService {
 			this.log.warn(
 				`Failed consultation cancel DM: ${error instanceof Error ? error.message : String(error)}`
 			)
+		}
+	}
+
+	/** Refresh meeting signer roster after reschedule rewrites signingOrder from schedules. */
+	private async emitMeetingSigningUpdatedAfterReschedule(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const msrRows = await db
+			.select({
+				signerUserId: meetingSignatureRequests.signerUserId,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+			})
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+
+		const notifyUserIds = new Set<string>()
+		if (apt?.clientUserId) notifyUserIds.add(apt.clientUserId)
+		if (apt?.enpUserId) notifyUserIds.add(apt.enpUserId)
+		for (const row of msrRows) notifyUserIds.add(row.signerUserId)
+
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (room) {
+			const guests = await db
+				.select({ userId: sessionRoomGuests.userId })
+				.from(sessionRoomGuests)
+				.where(eq(sessionRoomGuests.sessionRoomId, room.id))
+			for (const guest of guests) notifyUserIds.add(guest.userId)
+		}
+
+		const documentIds = [...new Set(msrRows.map(r => r.documentFileObjectId).filter(Boolean))]
+		const payloads =
+			documentIds.length > 0
+				? documentIds.map(documentFileObjectId => ({ appointmentId, documentFileObjectId }))
+				: [{ appointmentId }]
+
+		for (const payload of payloads) {
+			for (const userId of notifyUserIds) {
+				this.events.emitToUser(userId, "session:meeting-signing-updated", payload)
+			}
+			if (room) {
+				this.events.emitToSession(room.id, "session:meeting-signing-updated", payload)
+			}
 		}
 	}
 
