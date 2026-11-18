@@ -98,6 +98,7 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
@@ -420,6 +421,17 @@ export function IenReviewDocumentCard({
 	const anchorReturnPath = "/ien-session"
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
+	// T-012: no quicksign fallback once a live document is linked; the ENP action waits instead.
+	const enpCeremony = resolveIenEnpCeremonyTarget({
+		projectId,
+		liveQsign,
+		appointmentId,
+		documentFileId,
+		enpProfileId: profileQ.data?.id,
+		notarySignerId: project?.signatories?.find(s => s.role === "notary")?.id,
+	})
+	const enpCeremonyLoading =
+		isQsignSigningProvider(project?.signingProvider) && enpCeremony.status === "loading"
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
 	const sourceSignerSlots = React.useMemo(() => {
 		const fromAppointment = appointmentQ.data?.sessionSignerSlots
@@ -1306,6 +1318,10 @@ export function IenReviewDocumentCard({
 
 	function openEnpSign() {
 		if (isQsignSigningProvider(project?.signingProvider)) {
+			if (enpCeremony.status !== "ready") {
+				toast.info("Loading the session document. Try again in a moment.")
+				return
+			}
 			setQsignCeremonyOpen(true)
 			return
 		}
@@ -1637,6 +1653,7 @@ export function IenReviewDocumentCard({
 									size="sm"
 									variant="default"
 									className="sm:flex-1"
+									disabled={enpCeremonyLoading}
 									onClick={openEnpSign}
 								>
 									Sign &amp; seal (ENP)
@@ -1801,7 +1818,13 @@ export function IenReviewDocumentCard({
 						  enpReadyToSign ? (
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
-								<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
+								<Button
+									type="button"
+									size="sm"
+									className="sm:flex-1"
+									disabled={enpCeremonyLoading}
+									onClick={openEnpSign}
+								>
 									Sign as notary (ENP)
 								</Button>
 							</div>
@@ -1809,7 +1832,13 @@ export function IenReviewDocumentCard({
 							<div className="space-y-1.5">
 								<p className="text-xs font-medium">ENP (notary)</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
-									<Button type="button" size="sm" className="sm:flex-1" onClick={openEnpSign}>
+									<Button
+										type="button"
+										size="sm"
+										className="sm:flex-1"
+										disabled={enpCeremonyLoading}
+										onClick={openEnpSign}
+									>
 										Sign as notary (ENP)
 									</Button>
 									<Button
@@ -1922,25 +1951,19 @@ export function IenReviewDocumentCard({
 				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
 
-			{isQsignSigningProvider(project?.signingProvider) && qsignCeremonyOpen ? (
+			{isQsignSigningProvider(project?.signingProvider) &&
+			qsignCeremonyOpen &&
+			enpCeremony.status === "ready" ? (
 				<QsignSignerCeremony
 					// T-012: after Prepare the ENP signs and seals the same meeting-scope set as the
 					// parties on /ien-sign, so the seal reads every party's ink.
-					scope={
-						appointmentId && documentFileId && profileQ.data?.id
-							? { kind: "meeting", appointmentId, documentFileObjectId: documentFileId }
-							: { kind: "quicksign", quicksignProjectId: projectId }
-					}
+					scope={enpCeremony.scope}
 					signer={{
 						id: profileQ.data?.id ?? project?.signatories?.find(s => s.role === "notary")?.id ?? "",
 						name: profileQ.data?.name?.trim() || "ENP",
 						role: "enp",
 					}}
-					fieldOwnerId={
-						appointmentId && documentFileId && profileQ.data?.id
-							? profileQ.data.id
-							: (project?.signatories?.find(s => s.role === "notary")?.id ?? "")
-					}
+					fieldOwnerId={enpCeremony.fieldOwnerId}
 					otherSignersPending={(project?.signatories ?? []).some(
 						signer => signer.role !== "notary" && !signer.signedAt
 					)}
