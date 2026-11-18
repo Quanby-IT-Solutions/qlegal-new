@@ -14,6 +14,11 @@ export function buildGuestSignupPath(appointmentId: string, guestInviteToken: st
 	return `/register?redirect=${encodeURIComponent(buildGuestMeetingPath(appointmentId, guestInviteToken))}`
 }
 
+/** Invitees whose email already has an account sign in instead of signing up. */
+export function buildGuestSigninPath(appointmentId: string, guestInviteToken: string): string {
+	return `/login?redirect=${encodeURIComponent(buildGuestMeetingPath(appointmentId, guestInviteToken))}`
+}
+
 /** Legacy lobby URLs redirect to the meeting; kept for callers that still use the name. */
 export function buildGuestLobbyPath(appointmentId: string, guestInviteToken: string): string {
 	return buildGuestMeetingPath(appointmentId, guestInviteToken)

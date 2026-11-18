@@ -33,6 +33,8 @@ import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-re
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 
+import { buildGuestMeetingPath } from "../lib/guest-session-url"
+import { GuestInviteAccountMismatch } from "./guest-invite-account-mismatch"
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
@@ -225,15 +227,28 @@ export function GuestMeetingPrejoinChecks({
 		return <p className="text-muted-foreground text-sm">Loading session checks…</p>
 	}
 
+	if (lobbyQ.data?.kind === "guest_invite_wrong_account") {
+		return (
+			<GuestInviteAccountMismatch
+				appointmentId={appointmentId}
+				guestInviteToken={trimmedGuestToken}
+				invitedEmailMasked={lobbyQ.data.invitedEmailMasked}
+				inviteeHasAccount={lobbyQ.data.inviteeHasAccount}
+			/>
+		)
+	}
+
 	if (partyRole) {
 		const lobbyHref = `/appointments/${appointmentId}/lobby` as Route
 		return (
 			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
 				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 				<p className="text-sm leading-relaxed">
-					This guest invite link is only for outside witnesses and other non-party participants. You
-					are already the {partyRole === "enp" ? "notary" : "client"} on this appointment — join
-					from your session lobby instead.
+					{ok?.openedGuestInviteLink
+						? "You opened a guest invite link, which is for other invited participants. "
+						: "This guest invite link is only for outside witnesses and other non-party participants. "}
+					You are the {partyRole === "enp" ? "notary" : "principal"} on this meeting — open your
+					session lobby to join instead.
 				</p>
 				<Link href={lobbyHref} className={buttonVariants()}>
 					Open session lobby
@@ -267,6 +282,11 @@ export function GuestMeetingPrejoinChecks({
 				<ProfileKycRequiredCard
 					profile={profile}
 					context="lobby"
+					returnTo={
+						trimmedGuestToken
+							? buildGuestMeetingPath(appointmentId, trimmedGuestToken)
+							: `/appointments/${appointmentId}/meeting`
+					}
 					backHref={"/dashboard" as Route}
 					backLabel="Back to dashboard"
 				/>

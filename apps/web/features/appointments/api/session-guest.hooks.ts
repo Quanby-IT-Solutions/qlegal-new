@@ -164,6 +164,10 @@ export function lobbyCheckErrorMessage(result: LobbyCheckResult | undefined): st
 			return "This invite link is invalid. Ask the notary for a new link."
 		case "guest_invite_expired":
 			return "This invite link has expired. Ask the notary for a new link."
+		case "guest_invite_wrong_account":
+			return result.invitedEmailMasked
+				? `This invite is for ${result.invitedEmailMasked}. Sign out, then continue with that email to join.`
+				: "This invite was sent to a different email address. Sign out, then continue with the invited email to join."
 		case "notarization_unavailable":
 			return result.detail
 		default:
