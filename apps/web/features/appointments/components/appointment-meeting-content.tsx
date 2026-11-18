@@ -123,7 +123,10 @@ import {
 	shouldShowEnpWaitingForClientEnb,
 } from "@/features/appointments/lib/enb-signing-ux"
 import { EXTENSION_CASH_REJECTED_NOTICE } from "@/features/appointments/lib/extension-cash-rejection"
-import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
+import {
+	guestJoinFailureOutcome,
+	isGuestInviteAccountMismatch,
+} from "@/features/appointments/lib/guest-join-failure"
 import {
 	buildGuestMeetingPath,
 	buildGuestSignupPath,
@@ -1496,6 +1499,17 @@ export function AppointmentMeetingContent({
 					}
 					await prepareGuestJoin()
 				} catch (e) {
+					if (isGuestInviteAccountMismatch(e)) {
+						// Wrong account for this invite: never retry; reopen the checks so the
+						// account-mismatch screen (from a fresh lobby check) replaces the meeting.
+						guestPreparedRef.current = true
+						clearJoinPayload(appointmentId)
+						if (cancelled) return
+						setGuestGeoOk(false)
+						setGuestPrejoinReady(false)
+						void queryClient.invalidateQueries({ queryKey: api.session.lobbyCheck.key() })
+						return
+					}
 					const outcome = guestJoinFailureOutcome(e)
 					// A refused join stays refused: keep the guard so only a manual retry asks again.
 					guestPreparedRef.current = outcome.keepAttemptGuard

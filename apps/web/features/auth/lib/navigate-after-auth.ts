@@ -8,12 +8,14 @@ import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
 import { homeHrefForRole, isAdminRole } from "./admin-role"
+import { consumeGuestInviteAccountSwitch } from "./guest-invite-account-switch"
 import {
 	consumePostLoginRedirect,
 	isProfileChatReturn,
 	peekPostLoginRedirect,
 	savePostLoginRedirect,
 } from "./post-login-redirect"
+import { prepareFreshAuthSignIn } from "./prepare-fresh-oauth-sign-in"
 import { needsPlatformEntryModal } from "./terms-platform-entry-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -82,6 +84,17 @@ export async function ensureGuestAuthOrNavigate(
 ): Promise<boolean> {
 	const existing = await authClient.getSession()
 	if (!existing.data?.user) return true
+
+	/**
+	 * The visitor asked to switch accounts for a meeting invite sent to another email. If the
+	 * old session survived that sign-out, finish it here; bouncing back to the invite would
+	 * only show the account-mismatch screen again.
+	 */
+	if (consumeGuestInviteAccountSwitch()) {
+		await prepareFreshAuthSignIn()
+		const after = await authClient.getSession()
+		if (!after.data?.user) return true
+	}
 
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }

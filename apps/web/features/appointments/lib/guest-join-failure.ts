@@ -26,6 +26,17 @@ export function isGuestJoinRejected(error: unknown): boolean {
 	return false
 }
 
+/** Server code when a guest invite link is used by an account that is not the invitee. */
+export const GUEST_INVITE_ACCOUNT_MISMATCH_CODE = "GUEST_INVITE_ACCOUNT_MISMATCH"
+
+/** True when the join was refused because the signed-in account is not the invited email. */
+export function isGuestInviteAccountMismatch(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false
+	const data = (error as Record<string, unknown>).data
+	if (!data || typeof data !== "object") return false
+	return (data as Record<string, unknown>).code === GUEST_INVITE_ACCOUNT_MISMATCH_CODE
+}
+
 export function guestJoinFailureOutcome(error: unknown): GuestJoinFailureOutcome {
 	if (isGuestJoinRejected(error)) {
 		return { prejoinReady: true, geoOk: false, keepAttemptGuard: true }
