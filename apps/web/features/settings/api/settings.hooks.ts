@@ -2,7 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { EmailMfaPreference, EmailMfaStatus } from "@repo/contracts"
+import type {
+	AccountSessionList,
+	EmailMfaPreference,
+	EmailMfaStatus,
+	RequestEmailMfaOtpResult,
+	RevokeOtherAccountSessionsResult,
+} from "@repo/contracts"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { getAuthUrl } from "@/services/better-auth/lib/utils"
@@ -166,5 +172,64 @@ interface EmailMfaRequestClient {
 export function useRequestEmailMfaOtpMutation() {
 	return useMutation({
 		mutationFn: async () => (orpcClient as unknown as EmailMfaRequestClient).emailMfa.requestOtp(),
+	})
+}
+
+/** T-008 §4A.3: the caller's own sessions (server-side; no tokens reach the browser). */
+type AccountSessionsClient = {
+	accountSessions: {
+		list: () => Promise<AccountSessionList>
+		revoke: (input: { sessionId: string }) => Promise<{ ok: true }>
+		revokeOthers: () => Promise<RevokeOtherAccountSessionsResult>
+	}
+}
+
+const accountSessionsClient = orpcClient as unknown as AccountSessionsClient
+
+export const ACCOUNT_SESSIONS_QUERY_KEY = ["account", "sessions"] as const
+
+export function useAccountSessionsQuery() {
+	return useQuery({
+		queryKey: ACCOUNT_SESSIONS_QUERY_KEY,
+		queryFn: () => accountSessionsClient.accountSessions.list(),
+		staleTime: 15_000,
+	})
+}
+
+export function useRevokeAccountSessionMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (sessionId: string) => accountSessionsClient.accountSessions.revoke({ sessionId }),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSIONS_QUERY_KEY }),
+	})
+}
+
+export function useRevokeOtherAccountSessionsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: () => accountSessionsClient.accountSessions.revokeOthers(),
+		onSettled: () => queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSIONS_QUERY_KEY }),
+	})
+}
+
+/** T-008 §4A: confirmation code for turning two-step verification on or off. */
+type EmailMfaStepUpClient = {
+	emailMfa: {
+		requestStepUpOtp: (input?: { resend?: boolean }) => Promise<RequestEmailMfaOtpResult>
+		verifyStepUpOtp: (input: { otp: string }) => Promise<{ ok: true }>
+	}
+}
+
+export function useRequestStepUpOtpMutation() {
+	return useMutation({
+		mutationFn: (input?: { resend?: boolean }) =>
+			(orpcClient as unknown as EmailMfaStepUpClient).emailMfa.requestStepUpOtp(input),
+	})
+}
+
+export function useVerifyStepUpOtpMutation() {
+	return useMutation({
+		mutationFn: (otp: string) =>
+			(orpcClient as unknown as EmailMfaStepUpClient).emailMfa.verifyStepUpOtp({ otp }),
 	})
 }

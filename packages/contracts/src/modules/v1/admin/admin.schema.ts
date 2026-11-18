@@ -35,6 +35,7 @@ const AdminAssignableUserRoleEnum = z.enum([
 	"client",
 	"admin",
 	"super_admin",
+	"maxwell",
 	"sub_org_admin",
 ])
 
@@ -46,13 +47,55 @@ const AdminAssignableUserRoleEnum = z.enum([
 export const AdminUserRoleEnum = z.enum([...UserRoleEnum.options, "lawyer"])
 export type AdminUserRole = z.infer<typeof AdminUserRoleEnum>
 
+/** T-008 §3.3: a role the viewer may pick in the Users & Roles role cell. */
+export const AdminRoleOptionSchema = z.discriminatedUnion("kind", [
+	z.object({
+		kind: z.literal("staff"),
+		value: z.enum(["super_admin", "maxwell", "admin", "sub_org_admin"]),
+		label: z.string(),
+		hint: z.string().optional(),
+	}),
+	z.object({
+		/** "Remove staff role": writes no staff role; the certificate decides ENP (Rev 1 R6). */
+		kind: z.literal("remove_staff"),
+		value: z.enum(["enp", "client"]),
+		label: z.string(),
+		hint: z.string(),
+		resultingRole: z.enum(["enp", "lawyer", "client"]),
+		resultingRoleLabel: z.string(),
+	}),
+])
+export type AdminRoleOption = z.infer<typeof AdminRoleOptionSchema>
+
+/** Server-computed editability of a user's role for the current viewer (T-008 §3.3). */
+export const AdminRoleEditSchema = z.discriminatedUnion("editable", [
+	z.object({
+		editable: z.literal(false),
+		reason: z.enum(["self", "staff_target", "legacy_role_needs_super_admin"]),
+	}),
+	z.object({
+		editable: z.literal(true),
+		current: z.object({ value: AdminUserRoleEnum, label: z.string() }),
+		/** Excludes the current role; already filtered by the viewer's rights. */
+		options: z.array(AdminRoleOptionSchema),
+	}),
+])
+export type AdminRoleEdit = z.infer<typeof AdminRoleEditSchema>
+
 export const AdminUserSchema = z.object({
 	id: z.string(),
 	email: z.string(),
 	name: z.string(),
 	/** E.164 mobile from ENP/client profile when set. */
 	phone: z.string().nullable(),
+	/** Raw role for logic only; display `roleLabel` (T-008 §3.4). */
 	role: AdminUserRoleEnum,
+	/** Display label from the shared role-label map. Never the raw value. */
+	roleLabel: z.string(),
+	/** What the viewer may change this user's role to (Users list and role-change result). */
+	roleEdit: AdminRoleEditSchema.optional(),
+	/** Normal (non-staff) role: what "Remove staff role" would save (T-008 §3.7). */
+	accountRole: z.enum(["enp", "lawyer", "client"]).optional(),
 	complianceAuditAccess: z.boolean(),
 	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
 	emailMfaEnabled: z.boolean().optional(),
@@ -88,6 +131,7 @@ export const AdminListUsersCertificateFilterEnum = z.enum([
 	"issued_7d",
 	"issued_30d",
 ])
+export const AdminListUsersAccountStatusEnum = z.enum(["active", "deactivated", "all"])
 
 export const AdminListUsersInputSchema = z.object({
 	page: z.coerce.number().int().min(0).optional().default(0),
@@ -98,6 +142,8 @@ export const AdminListUsersInputSchema = z.object({
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
+	/** Explicit account status filter. `includeDeleted` remains supported for older callers. */
+	accountStatus: AdminListUsersAccountStatusEnum.optional(),
 	/** Filter ENPs by firm sub-organization. */
 	subOrgId: z.string().min(1).optional(),
 })
@@ -223,6 +269,11 @@ export const AdminScSyncStatusSchema = z.object({
 export const AdminUpdateUserRoleSchema = z.object({
 	userId: z.string(),
 	role: AdminAssignableUserRoleEnum,
+	/**
+	 * The target's role as the caller last saw it (`AdminUser.role`). A mismatch is a CONFLICT
+	 * whose data is `{ currentRole }` (T-009).
+	 */
+	expectedCurrentRole: AdminUserRoleEnum,
 })
 
 export const AdminSetComplianceAccessSchema = z.object({

@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common"
 
+import { AccountSessionsModule } from "./account-sessions/account-sessions.module"
 import { AdminModule } from "./admin/admin.module"
 import { AppointmentsModule } from "./appointments/appointments.module"
 import { AuthProfileModule } from "./auth-profile/auth-profile.module"
@@ -90,6 +91,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		OnboardingPartnersModule,
 		AuthProfileModule,
 		EmailMfaModule,
+		AccountSessionsModule,
 		EsnappedAccountsModule,
 		EmailVerificationModule,
 		OnboardingModule,

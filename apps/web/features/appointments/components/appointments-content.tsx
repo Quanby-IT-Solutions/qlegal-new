@@ -59,8 +59,8 @@ import {
 } from "@/features/notary-directory/lib/sample-ended-sessions"
 import { NotarialCredentialsRequiredDialog } from "@/features/profile/components/notarial-credentials-required-dialog"
 import {
+	isConsultationOnlyAccount,
 	isConsultationOnlyPurpose,
-	isLawyerAccount,
 } from "@/features/profile/lib/account-role-badge"
 import { needsNotarialCredentialsForQuote } from "@/features/profile/lib/notarial-credentials-gate"
 import { env } from "@/env"
@@ -196,7 +196,7 @@ export function AppointmentsContent({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClientView = asPrincipal || profile?.role !== "enp"
-	const consultationsOnly = isLawyerAccount(profile)
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 	const isMobile = useIsMobile()
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)

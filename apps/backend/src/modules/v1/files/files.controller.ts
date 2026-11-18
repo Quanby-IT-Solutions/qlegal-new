@@ -405,12 +405,12 @@ export class FilesController {
 	 * revocation), optional `expectedRevision`. A missing `replace` or `clearRevocation`, or a stale
 	 * revision, is a `409` whose `error.details.code` says which.
 	 *
-	 * Operations Admin can't use it yet: that role arrives with T-008.
+	 * Super admin and Operations Admin (T-008, Ken: Operations Admin gets upload on behalf).
 	 */
 	@Post("admin/enp-commission-certificate-upload")
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@UseGuards(RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "maxwell")
 	async adminUploadEnpCommissionCertificate(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Body() body: Record<string, unknown>,
@@ -652,7 +652,10 @@ export class FilesController {
 		const q = req.qlegalSessionContext!
 		if (variant === "signed") {
 			const payload = await this.filesService.getSignedDownloadUrl(id, q, 3600)
-			res.status(200).json(payload)
+			// T-009 M2/L-c: null = no signed URL or storage key for this caller. Answer the JSON
+			// variant with `{ url: null }` (callers then fetch this route without `variant`, which
+			// streams); never a file body where JSON is expected.
+			res.status(200).json(payload ?? { url: null })
 			return
 		}
 		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(id, q)

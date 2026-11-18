@@ -59,6 +59,12 @@ import {
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
+import {
+	PostpaidAuditFooterNote,
+	PostpaidConflictBox,
+	postpaidConflictStatus,
+	PostpaidDecisionSummary,
+} from "@/features/admin/components/admin-postpaid-decision-parts"
 import { ExternalTokenPurchaseProofDialog } from "@/features/tokens/components/external-token-purchase-proof-dialog"
 import {
 	formatPhpAmount,
@@ -93,6 +99,8 @@ type PostpaidAdminClient = {
 		adminMarkPostpaidStatementPaid: (input: {
 			statementId: string
 			note?: string
+			/** CAS (T-008 §3.3): the status the admin saw. */
+			expectedStatus: PostpaidStatementStatus
 		}) => Promise<PostpaidStatement>
 		adminLiftPostpaidSuspension: (input: {
 			userId: string
@@ -117,7 +125,7 @@ const ACTION_COPY = {
 		success: "Statement voided",
 	},
 	"mark-paid": {
-		title: "Mark statement paid",
+		title: "Mark statement paid?",
 		description:
 			"Use this for payments collected outside Billeroo. The statement is settled without redeeming vouchers and any suspension is lifted.",
 		confirm: "Mark paid",
@@ -129,10 +137,20 @@ function canVoid(status: PostpaidStatementStatus): boolean {
 	return status !== "settled" && status !== "void"
 }
 
-function canMarkPaid(status: PostpaidStatementStatus): boolean {
-	return (
-		status === "pending_issue" || status === "issued" || status === "overdue" || status === "paid"
-	)
+/** T-008 R7: a paid statement is never re-marked (the server also answers 409). */
+function canMarkPaid(statement: AdminPostpaidStatement): boolean {
+	if (statement.actions) return statement.actions.markPaid
+	const status = statement.status
+	return status === "pending_issue" || status === "issued" || status === "overdue"
+}
+
+function isStatementStatus(value: string): value is PostpaidStatementStatus {
+	return (STATUS_FILTERS as readonly string[]).includes(value) && value !== "all"
+}
+
+function StatementStatusBadge({ status }: { status: PostpaidStatementStatus }) {
+	const badge = postpaidStatusBadge(status)
+	return <Badge variant={badge.variant}>{badge.label}</Badge>
 }
 
 function bankProofsWithFile(statement: AdminPostpaidStatement): AdminPostpaidBankProof[] {
@@ -173,7 +191,7 @@ function StatementRowActionsMenu({
 }) {
 	const proofs = bankProofsWithFile(statement)
 	const canSetLimit = actions.setLimit
-	const canMark = actions.markPaid && canMarkPaid(statement.status)
+	const canMark = actions.markPaid && canMarkPaid(statement)
 	const canLift = actions.liftSuspension && statement.status === "overdue"
 	const canVoidRow = actions.void && canVoid(statement.status)
 	const hasMenu = proofs.length > 0 || canSetLimit || canMark || canLift || canVoidRow
@@ -267,6 +285,7 @@ export function AdminPostpaidStatementsContent({
 	const [search, setSearch] = React.useState("")
 	const [pending, setPending] = React.useState<PendingAction | null>(null)
 	const [note, setNote] = React.useState("")
+	const [conflictStatus, setConflictStatus] = React.useState<string | null>(null)
 	const [limitTarget, setLimitTarget] = React.useState<AdminPostpaidStatement | null>(null)
 	const [proofTarget, setProofTarget] = React.useState<{
 		statement: AdminPostpaidStatement
@@ -309,15 +328,34 @@ export function AdminPostpaidStatementsContent({
 			}
 			return action.kind === "void"
 				? client.tokens.adminVoidPostpaidStatement(input)
-				: client.tokens.adminMarkPostpaidStatementPaid(input)
+				: client.tokens.adminMarkPostpaidStatementPaid({
+						...input,
+						expectedStatus: action.statement.status,
+					})
 		},
 		onSuccess: async (_data, action) => {
-			toast.success(ACTION_COPY[action.kind].success)
+			toast.success(
+				ACTION_COPY[action.kind].success,
+				action.kind === "mark-paid"
+					? {
+							description: `${action.statement.enpName} · ${action.statement.periodLabel}. Recorded in the audit log.`,
+						}
+					: undefined
+			)
 			setPending(null)
 			setNote("")
 			await invalidate()
 		},
-		onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+		onError: async (err, action) => {
+			const current = action.kind === "mark-paid" ? postpaidConflictStatus(err) : null
+			if (current) {
+				// Keep the dialog (and the typed note) open with the conflict state (design §7).
+				setConflictStatus(current)
+				await invalidate()
+				return
+			}
+			toast.error(getOrpcMutationErrorMessage(err))
+		},
 	})
 
 	const liftM = useMutation({
@@ -504,6 +542,7 @@ export function AdminPostpaidStatementsContent({
 					if (!open) {
 						setPending(null)
 						setNote("")
+						setConflictStatus(null)
 					}
 				}}
 			>
@@ -518,32 +557,89 @@ export function AdminPostpaidStatementsContent({
 									{ACTION_COPY[pending.kind].description}
 								</DialogDescription>
 							</DialogHeader>
+							<PostpaidDecisionSummary
+								rows={[
+									{
+										label: "ENP",
+										value: `${pending.statement.enpName} · ${pending.statement.enpEmail}`,
+									},
+									{ label: "Period", value: pending.statement.periodLabel },
+									{ label: "Amount", value: formatPhpAmount(pending.statement.amountPhp) },
+									{
+										label: "Status",
+										value: (
+											<StatementStatusBadge
+												status={
+													conflictStatus && isStatementStatus(conflictStatus)
+														? conflictStatus
+														: pending.statement.status
+												}
+											/>
+										),
+									},
+								]}
+							/>
 							<div className="space-y-1.5">
 								<Label htmlFor="postpaid-action-note">Note (optional)</Label>
 								<Textarea
 									id="postpaid-action-note"
 									value={note}
 									maxLength={500}
+									aria-describedby="postpaid-action-note-help"
 									onChange={e => setNote(e.target.value)}
 								/>
+								<p
+									id="postpaid-action-note-help"
+									className="text-muted-foreground flex justify-between text-xs"
+								>
+									<span>Saved with the audit record.</span>
+									<span className="tabular-nums">{note.length}/500</span>
+								</p>
 							</div>
+							{conflictStatus ? (
+								<PostpaidConflictBox
+									detail={`Someone else updated it to ${
+										isStatementStatus(conflictStatus)
+											? postpaidStatusBadge(conflictStatus).label
+											: conflictStatus
+									}. Nothing was changed by you.`}
+								/>
+							) : null}
+							{pending.kind === "mark-paid" ? <PostpaidAuditFooterNote /> : null}
 							<DialogFooter>
 								<Button
 									type="button"
 									variant="outline"
 									disabled={actionM.isPending}
-									onClick={() => setPending(null)}
+									onClick={() => {
+										setPending(null)
+										setConflictStatus(null)
+									}}
 								>
 									Cancel
 								</Button>
-								<Button
-									type="button"
-									variant={pending.kind === "void" ? "destructive" : "default"}
-									disabled={actionM.isPending}
-									onClick={() => actionM.mutate({ ...pending, note })}
-								>
-									{actionM.isPending ? "Saving…" : ACTION_COPY[pending.kind].confirm}
-								</Button>
+								{conflictStatus ? (
+									<Button
+										type="button"
+										onClick={() => {
+											void invalidate()
+											setPending(null)
+											setNote("")
+											setConflictStatus(null)
+										}}
+									>
+										Refresh
+									</Button>
+								) : (
+									<Button
+										type="button"
+										variant={pending.kind === "void" ? "destructive" : "default"}
+										disabled={actionM.isPending}
+										onClick={() => actionM.mutate({ ...pending, note })}
+									>
+										{actionM.isPending ? "Saving…" : ACTION_COPY[pending.kind].confirm}
+									</Button>
+								)}
 							</DialogFooter>
 						</>
 					) : null}

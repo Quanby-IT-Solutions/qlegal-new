@@ -37,6 +37,16 @@ jest.mock("@orpc/server", () => ({
 }))
 
 jest.mock("@repo/contracts", () => ({
+	// T-008: role labels, capabilities and the account-role predicate are pure; use the real ones.
+	...(() => {
+		const actual = jest.requireActual("@repo/contracts")
+		return {
+			can: actual.can,
+			capabilitiesFor: actual.capabilitiesFor,
+			resolveAccountRole: actual.resolveAccountRole,
+			roleLabel: actual.roleLabel,
+		}
+	})(),
 	CHATBOT_FEATURED_QUESTION_LIMIT: 6,
 	TicketCategoryMetadata: {
 		auth: { code: "AUTH", label: "Authentication" },
@@ -336,7 +346,12 @@ function mockProvisionTransaction(firmId = "firm-org-1") {
 		}),
 		update: jest.fn().mockReturnValue({
 			set: jest.fn().mockReturnValue({
-				where: jest.fn().mockResolvedValue(undefined),
+				// T-009 H1: the promote update is a compare-and-swap that returns the row.
+				where: jest.fn().mockImplementation(() =>
+					Object.assign(Promise.resolve(undefined), {
+						returning: jest.fn().mockResolvedValue([{ id: "existing-user-1" }]),
+					})
+				),
 			}),
 		}),
 	}

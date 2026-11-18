@@ -6,8 +6,8 @@ import { isUnclaimedOpenPoolRequest, type UserProfile } from "@repo/contracts"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
+	isConsultationOnlyAccount,
 	isConsultationOnlyPurpose,
-	isLawyerAccount,
 } from "@/features/profile/lib/account-role-badge"
 
 import { useDocumentReviewRequestsQuery } from "./document-review.hooks"
@@ -28,7 +28,7 @@ export function useScopedDocumentReviewRequests({ asPrincipal = false, bothSides
 	const profile = profileQ.data as UserProfile | undefined
 	const viewerId = profile?.id
 	const isEnp = profile?.role === "enp" && !asPrincipal
-	const consultationsOnly = isLawyerAccount(profile)
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
 
 	const listQuery = useDocumentReviewRequestsQuery()

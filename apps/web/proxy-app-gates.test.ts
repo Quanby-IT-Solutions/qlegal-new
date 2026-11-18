@@ -34,7 +34,10 @@ function createRequest(pathname: string, cookie?: string, headers?: Record<strin
 	return { nextUrl, headers: headerMap, cookies } as NextRequest
 }
 
-function mockMfaStatus(status: number, body: { enabled: boolean; mfaVerified: boolean }) {
+function mockMfaStatus(
+	status: number,
+	body: { enabled: boolean; mfaVerified: boolean; adminAllowList?: boolean }
+) {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn().mockResolvedValue(
@@ -181,5 +184,102 @@ describe("runAppProxyGates", () => {
 		)
 
 		expect(response.status).toBe(200)
+	})
+
+	describe("Operations Admin allow-list (T-008 review M4)", () => {
+		const cookie = "better-auth.session_token=abc"
+		const opsStatus = { enabled: true, mfaVerified: true, adminAllowList: true }
+
+		it("redirects a normal request outside the allow-list to the QChat inbox", async () => {
+			mockMfaStatus(200, opsStatus)
+			const response = await runAppProxyGates(createRequest("/admin/payments", cookie))
+			expect(response.status).toBe(307)
+			expect(response.headers.get("location")).toBe("https://app.example.test/admin/messages")
+		})
+
+		it("redirects an RSC request and a prefetch too (client navigation)", async () => {
+			mockMfaStatus(200, opsStatus)
+			const rsc = await runAppProxyGates(
+				createRequest("/admin/settings?_rsc=1abc", cookie, { rsc: "1" })
+			)
+			expect(rsc.status).toBe(307)
+			expect(rsc.headers.get("location")).toBe("https://app.example.test/admin/messages")
+			const prefetch = await runAppProxyGates(
+				createRequest("/admin/tokens", cookie, { "rsc": "1", "next-router-prefetch": "1" })
+			)
+			expect(prefetch.status).toBe(307)
+		})
+
+		it("lets an allow-listed path through", async () => {
+			mockMfaStatus(200, opsStatus)
+			for (const path of ["/admin/messages", "/admin/professionals/u1", "/admin/security"]) {
+				const response = await runAppProxyGates(createRequest(path, cookie, { rsc: "1" }))
+				expect(response.status).toBe(200)
+			}
+		})
+
+		it("never restricts another role", async () => {
+			mockMfaStatus(200, { enabled: true, mfaVerified: true, adminAllowList: false })
+			const response = await runAppProxyGates(createRequest("/admin/payments", cookie))
+			expect(response.status).toBe(200)
+		})
+
+		it("leaves a request with no session to the layout's sign-in redirect", async () => {
+			const fetchSpy = vi.fn()
+			vi.stubGlobal("fetch", fetchSpy)
+			const response = await runAppProxyGates(createRequest("/admin/payments"))
+			expect(response.status).toBe(200)
+			expect(fetchSpy).not.toHaveBeenCalled()
+		})
+
+		it("MFA still comes first", async () => {
+			mockMfaStatus(200, { enabled: true, mfaVerified: false, adminAllowList: true })
+			const response = await runAppProxyGates(createRequest("/admin/payments", cookie))
+			expect(response.headers.get("location")).toBe("https://app.example.test/mfa")
+		})
+
+		it("sends Operations Admin from /dashboard to the QChat inbox before rendering (hard load and RSC)", async () => {
+			mockMfaStatus(200, opsStatus)
+			for (const [path, headers] of [
+				["/dashboard", {}],
+				["/dashboard/", {}],
+				["/dashboard?_rsc=1abc", { rsc: "1" }],
+			] as const) {
+				const response = await runAppProxyGates(createRequest(path, cookie, headers))
+				expect(response.status).toBe(307)
+				expect(response.headers.get("location")).toBe("https://app.example.test/admin/messages")
+			}
+		})
+
+		it("leaves /dashboard alone for every other role and for other paths", async () => {
+			mockMfaStatus(200, { enabled: true, mfaVerified: true, adminAllowList: false })
+			expect((await runAppProxyGates(createRequest("/dashboard", cookie))).status).toBe(200)
+			resetMfaStatusCacheForTests()
+			mockMfaStatus(200, opsStatus)
+			for (const path of ["/dashboard/settings", "/profile"]) {
+				expect((await runAppProxyGates(createRequest(path, cookie))).status).toBe(200)
+			}
+		})
+
+		it("MFA comes first on /dashboard too", async () => {
+			mockMfaStatus(200, { enabled: true, mfaVerified: false, adminAllowList: true })
+			const response = await runAppProxyGates(createRequest("/dashboard", cookie))
+			expect(response.headers.get("location")).toBe("https://app.example.test/mfa")
+		})
+
+		it("re-reads the role on /admin after 15 s even while MFA status is cached", async () => {
+			vi.useFakeTimers()
+			try {
+				mockMfaStatus(200, { enabled: true, mfaVerified: true, adminAllowList: false })
+				expect((await runAppProxyGates(createRequest("/admin/payments", cookie))).status).toBe(200)
+				vi.advanceTimersByTime(16_000)
+				mockMfaStatus(200, opsStatus)
+				const response = await runAppProxyGates(createRequest("/admin/payments", cookie))
+				expect(response.status).toBe(307)
+				expect(fetch).toHaveBeenCalledTimes(1)
+			} finally {
+				vi.useRealTimers()
+			}
+		})
 	})
 })

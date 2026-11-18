@@ -403,7 +403,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
 	const subject =
 		subjectFallback ??
-		`Create your ${brandForRender(vars).shortName} sub-organization admin account`
+		`Your ${brandForRender(vars).shortName} firm admin invite`
 	const text = [
 		`Hello ${name},`,
 		"",
@@ -1354,7 +1354,7 @@ function renderEnpCommissionCertificateRevokedEmail(
 	return renderNoticeEmail({
 		subject: subjectFallback ?? "Your ENP commission certificate approval was revoked",
 		heading: "Your commission certificate approval was revoked",
-		intro: `Hello ${name}, your platform approval for notarization was revoked. You can still hold consultations. To notarize again, submit a replacement certificate from your Profile for superadmin review.`,
+		intro: `Hello ${name}, your platform approval for notarization was revoked. You can still hold consultations. To notarize again, submit a replacement certificate from your Profile for review by the QLegal team.`,
 		rows: [
 			{ label: "Effective", value: revokedAt ? formatAppointmentDateTime(revokedAt) : "" },
 			{ label: "Notarization", value: "Unavailable. No new notarial steps or room admission." },
@@ -1367,7 +1367,7 @@ function renderEnpCommissionCertificateRevokedEmail(
 		...(reason ? { callout: { label: "Reason", value: reason } } : {}),
 		cta: { label: "Submit replacement certificate", url: profileUrl },
 		footerNote:
-			"This is a one-time notice. Your dashboard and Profile show this status until a superadmin approves a replacement.",
+			"This is a one-time notice. Your dashboard and Profile show this status until the QLegal team approves a replacement.",
 	})
 }
 
@@ -1389,7 +1389,7 @@ function renderEnpCommissionCertificateUploadedForYouEmail(
 	return renderNoticeEmail({
 		subject: subjectFallback ?? "Your ENP commission certificate was uploaded and approved",
 		heading: "Your commission certificate was uploaded and approved",
-		intro: `Hello ${name}, a superadmin uploaded your commission status certificate for you and approved it. You don't need to upload it yourself.`,
+		intro: `Hello ${name}, the QLegal team uploaded your commission status certificate for you and approved it. You don't need to upload it yourself.`,
 		rows: [
 			{ label: "Approved", value: approvedAt ? formatAppointmentDateTime(approvedAt) : "" },
 			{

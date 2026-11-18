@@ -1,3 +1,4 @@
+import { useCallback } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
@@ -344,18 +345,36 @@ export function useSyncEnpScCommissionFromScMutation() {
 	})
 }
 
+type UpdateUserRoleInput = {
+	userId: string
+	role: UserRole
+	/** The target's `AdminUser.role` as shown; a stale value is a 409 CONFLICT (T-009). */
+	expectedCurrentRole: AdminUser["role"]
+}
+
+/** Refetch the Users & Roles list (role-change dialog "Refresh"). */
+export function useRefreshAdminUsers() {
+	const queryClient = useQueryClient()
+	return useCallback(
+		() => queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+		[queryClient]
+	)
+}
+
 export function useUpdateUserRoleMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { userId: string; role: UserRole }) =>
+		mutationFn: async (input: UpdateUserRoleInput) =>
 			(
 				orpcClient as {
 					admin: {
-						updateUserRole: (input: { userId: string; role: UserRole }) => Promise<unknown>
+						updateUserRole: (input: UpdateUserRoleInput) => Promise<unknown>
 					}
 				}
 			).admin.updateUserRole(input),
-		onSuccess: async () => {
+		// A conflict or refusal is final; refresh the list either way so the row shows the truth.
+		retry: false,
+		onSettled: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
 	})

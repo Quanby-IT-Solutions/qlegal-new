@@ -4,6 +4,7 @@ export type QlegalRole =
 	| "none"
 	| "admin"
 	| "super_admin"
+	| "maxwell"
 	| "sub_org_admin"
 	| "secretary"
 	| "warehouse"

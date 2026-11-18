@@ -168,7 +168,7 @@ export function AdminUploadCertificateDialog({
 								{replaceStatus === "pending"
 									? ` Uploading also replaces the pending replacement${row.submittedAt ? `, submitted ${formatManilaDateTimePht(row.submittedAt)}` : ""}.`
 									: ""}{" "}
-								The new file is approved right away and the revocation is cleared, like a superadmin
+								The new file is approved right away and the revocation is cleared, like a
 								re-approval. The revocation stays in history.
 							</p>
 							<label className="mt-2 flex items-center gap-2">

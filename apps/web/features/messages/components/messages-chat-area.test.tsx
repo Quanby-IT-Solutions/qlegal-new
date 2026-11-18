@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import { MessagesChatArea } from "./messages-chat-area"
 
 const usePathname = vi.hoisted(() => vi.fn(() => "/qchat"))
+const threadExtra = vi.hoisted(() => ({ messages: [] as Record<string, unknown>[] }))
 
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
 	value: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 				createdAt: "2026-09-03T02:00:00.000Z",
 				updatedAt: "2026-09-03T02:00:00.000Z",
 			},
+			...threadExtra.messages,
 		],
 		loadingMessages: false,
 		loadingOlderMessages: false,
@@ -113,5 +115,41 @@ describe("MessagesChatArea screenshot paste", () => {
 		})
 
 		expect(screen.queryByRole("button", { name: "Remove attachment" })).not.toBeInTheDocument()
+	})
+})
+
+describe("MessagesChatArea team thread, staff view (T-008 §10)", () => {
+	it("names the teammate who replied and shows the client-facing file name", () => {
+		threadExtra.messages = [
+			{
+				id: "message-2",
+				conversationId: "conversation-1",
+				senderId: "staff-2",
+				senderName: "Sentinel Teammate",
+				type: "file",
+				content: "Sentinel notes.pdf",
+				fileUrl: "https://api.example.test/v1/files/f1",
+				ticketId: null,
+				ticketCode: null,
+				isRead: false,
+				isDeletedForEveryone: false,
+				replyTo: null,
+				staffSender: {
+					name: "Sentinel Teammate",
+					email: "t@x.test",
+					roleLabel: "Operations Admin",
+				},
+				customerFileName: "QLegal-document-2026-09-03.pdf",
+				createdAt: "2026-09-03T04:00:00.000Z",
+				updatedAt: "2026-09-03T04:00:00.000Z",
+			},
+		]
+		try {
+			render(<MessagesChatArea />)
+			expect(screen.getByText("Sentinel Teammate · Operations Admin")).toBeInTheDocument()
+			expect(screen.getByText("Client sees: QLegal-document-2026-09-03.pdf")).toBeInTheDocument()
+		} finally {
+			threadExtra.messages = []
+		}
 	})
 })

@@ -9,7 +9,17 @@ const QUANBY_LEGAL_SYSTEM_USER_ID = "quanby-legal-system"
 
 export const QUANBY_LEGAL_SENDER_NAME = brand.shortName
 /** Avatar initials for the Quanby Legal system sender. */
-export const QUANBY_LEGAL_SENDER_INITIALS = "QL"
+export const QUANBY_LEGAL_SENDER_INITIALS = brandInitials(brand.shortName)
+
+/** First letter of each word of the brand's short name: `Quanby Legal` -> `QL`, `Notario.PH` -> `NP`. */
+export function brandInitials(name: string): string {
+	const words = name.split(/[^A-Za-z0-9]+/).filter(Boolean)
+	return words
+		.map(word => word[0])
+		.join("")
+		.toUpperCase()
+		.slice(0, 2)
+}
 
 export function isQuanbyLegalConversation(
 	conversation: Conversation,

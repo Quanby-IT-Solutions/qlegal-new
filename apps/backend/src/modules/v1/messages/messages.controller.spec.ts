@@ -70,13 +70,15 @@ describe("MessagesController", () => {
 			ticketId: 41,
 		}
 
+		// The session context goes along, for a shared-document attachment's access check.
+		const qlegalSessionContext = { userId: "super-admin-1", subOrgIds: ["sub-1"] }
 		const handler = (await controller.send(
-			{} as never,
+			{ qlegalSessionContext } as never,
 			{ user: { id: "super-admin-1" } } as never
 		)) as unknown as (args: { input: typeof input }) => Promise<unknown>
 		await handler({ input })
 
-		expect(service.sendMessage).toHaveBeenCalledWith("super-admin-1", input)
+		expect(service.sendMessage).toHaveBeenCalledWith("super-admin-1", input, qlegalSessionContext)
 	})
 
 	describe("QChat access denials map to client errors instead of 500", () => {

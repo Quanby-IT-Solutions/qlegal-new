@@ -5,6 +5,7 @@ import {
 	Injectable,
 	Logger,
 	NotFoundException,
+	Optional,
 } from "@nestjs/common"
 import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
@@ -30,7 +31,11 @@ import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	labelForCancelReasonCode,
+	can,
+	resolveAccountRole,
 	resolveCancelReasonCodeFromStored,
+	roleLabel,
+	type AccountRole,
 	type AccountTier,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
@@ -154,6 +159,7 @@ import {
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import { EventsService } from "@/modules/v1/events/events.service"
 import {
 	generateIntegrationApiKeyPlaintext,
 	generatePartnerWebhookSecret,
@@ -167,6 +173,10 @@ import {
 	firmSubOrgIdForEnpUser,
 	firmSubOrgIdForOwner,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import {
+	isQuanbyLegalSystemUserId,
+	QUANBY_LEGAL_SYSTEM_EMAIL,
+} from "@/utils/quanby-legal-system-user"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
@@ -197,6 +207,7 @@ import {
 	rejectLawyerVerification,
 } from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
+import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
@@ -295,6 +306,22 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
 	return { firstName, lastName }
 }
 
+/** T-009 Fix B: platform roles only a super admin may grant or remove. */
+type PlatformRoleValue = (typeof users.$inferSelect)["platformRole"]
+export const ROLE_CHANGE_FORBIDDEN_MESSAGE = "You don't have permission to make this role change."
+export const ROLE_CHANGE_CONFLICT_MESSAGE =
+	"This user's role changed since you opened it. Refresh and try again."
+export const LAST_SUPER_ADMIN_MESSAGE = "There must be at least one Super Admin."
+export const SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE =
+	"Sub-org Admin needs a firm this user manages. Create or assign the firm first."
+/** T-009 H1: platform roles the sub-org create flow may turn into `sub_org_admin`. */
+const SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE =
+	"A user with this email already exists. Choose a unique work email for the sub-org admin."
+export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set(["none", "sub_org_admin"])
+/** Neutral: doesn't say what role the existing account has. */
+export const SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE =
+	"An account with this email can't be made a sub-org admin. Use a different email for the sub-org admin."
+
 @Injectable()
 export class AdminService {
 	private readonly log = new Logger(AdminService.name)
@@ -310,7 +337,8 @@ export class AdminService {
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly doconchainInvites: DoconchainInviteService,
 		private readonly authProfile: AuthProfileService,
-		private readonly appointments: AppointmentsService
+		private readonly appointments: AppointmentsService,
+		@Optional() private readonly events?: EventsService
 	) {}
 
 	private async insertAudit(
@@ -1156,28 +1184,45 @@ export class AdminService {
 			| "none"
 			| "admin"
 			| "super_admin"
+			| "maxwell"
 			| "sub_org_admin"
 			| "secretary"
 			| "warehouse"
 			| "accounting"
 			| "sales",
 		enp:
-			| Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt">
+			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined,
-		hasClient: boolean
+		_hasClient: boolean
 	): AdminUserRole {
 		if (platformRole === "super_admin") return "super_admin"
+		if (platformRole === "maxwell") return "maxwell"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (platformRole === "secretary") return "secretary"
 		if (platformRole === "warehouse") return "warehouse"
 		if (platformRole === "accounting") return "accounting"
 		if (platformRole === "sales") return "sales"
-		if (enp?.commissionCertificateStatus === "approved") return "enp"
-		if (enp?.courseCompletedAt) return "lawyer"
-		if (hasClient) return "client"
-		return "client"
+		// T-008 §3.7: the non-staff label is the shared predicate (ENP = approved certificate).
+		return this.accountRoleOf(enp)
+	}
+
+	/** T-008 §3.7: the user's normal (non-staff) role, e.g. what "Remove staff role" saves. */
+	private accountRoleOf(
+		enp:
+			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
+			| null
+			| undefined
+	): AccountRole {
+		return resolveAccountRole({
+			hasEnpProfile: Boolean(enp),
+			commissionCertificateStatus: enp?.commissionCertificateStatus ?? null,
+			courseCompletedAt: enp?.courseCompletedAt ?? null,
+			lawyerVerificationStatus: enp?.lawyerVerificationStatus ?? null,
+		})
 	}
 
 	async getDashboardStats(ctx?: QlegalSessionContext | null) {
@@ -1520,8 +1565,27 @@ export class AdminService {
 			.limit(limit)
 			.offset(offset)
 
+		// `roleEdit` is per viewer; without one (internal callers) the rows carry no edit state.
+		const ownedFirms = ctx?.userId
+			? await this.ownedFirmNames(rows.map(row => row.user.id))
+			: new Map<string, string>()
 		return {
-			items: rows.map(row => this.toAdminUser(row)),
+			items: rows.map(row => {
+				const dto = this.toAdminUser(row)
+				if (!ctx?.userId) return dto
+				return {
+					...dto,
+					roleEdit: computeRoleEdit({
+						viewerId: ctx.userId,
+						viewerPlatformRole: ctx.role as PlatformRoleValue,
+						targetId: row.user.id,
+						targetPlatformRole: row.user.platformRole ?? "none",
+						targetAppRole: dto.role,
+						targetAccountRole: dto.accountRole ?? this.accountRoleOf(row.enp),
+						targetSubOrgName: ownedFirms.get(row.user.id) ?? null,
+					}),
+				}
+			}),
 			total: Number(countRow?.n ?? 0),
 			page,
 			limit,
@@ -1597,6 +1661,8 @@ export class AdminService {
 			name: u.name,
 			phone,
 			role,
+			roleLabel: roleLabel(role),
+			accountRole: this.accountRoleOf(enp),
 			complianceAuditAccess: u.complianceAuditAccess ?? false,
 			emailMfaEnabled: u.emailMfaEnabled,
 			kycBypass: u.kycBypass,
@@ -1875,25 +1941,185 @@ export class AdminService {
 		return { ok: true as const }
 	}
 
+	/** T-009: one `admin_user_role_updated` row for role changes made outside `updateUserRole`. */
+	private async insertRoleChangeAudit(
+		actorUserId: string,
+		targetId: string,
+		change: { source: string; before: Record<string, unknown>; after: Record<string, unknown> },
+		executor: Pick<typeof db, "insert"> = db
+	): Promise<void> {
+		await executor.insert(auditEvents).values({
+			actorUserId,
+			subOrgId: null,
+			eventType: "admin_user_role_updated",
+			targetTable: "users",
+			targetId,
+			payload: { actorId: actorUserId, targetId, ...change },
+		})
+	}
+
+	/** Oldest owned firm per user, for the Users & Roles `roleEdit` column. */
+	private async ownedFirmNames(userIds: string[]): Promise<Map<string, string>> {
+		const out = new Map<string, string>()
+		if (userIds.length === 0) return out
+		const rows = await db
+			.select({ ownerId: subOrgs.ownerId, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(inArray(subOrgs.ownerId, userIds), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.createdAt)
+		for (const row of rows) {
+			if (row.ownerId && !out.has(row.ownerId)) out.set(row.ownerId, row.name)
+		}
+		return out
+	}
+
+	/** The firm a user owns (Sub-org Admin needs one; plan §9 conflict b). */
+	private async ownedFirmName(
+		userId: string,
+		executor: Pick<typeof db, "select"> = db
+	): Promise<string | null> {
+		const [row] = await executor
+			.select({ name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.createdAt)
+			.limit(1)
+		return row?.name ?? null
+	}
+
 	async updateUserRole(
 		userId: string,
-		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
-		actorUserId: string
+		role: "enp" | "client" | "admin" | "super_admin" | "maxwell" | "sub_org_admin",
+		actorUserId: string,
+		expectedCurrentRole: AdminUserRole
 	) {
-		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
-		if (!u) throw new NotFoundException(`User ${userId} not found`)
-
-		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" = "none"
-		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
-			platform = role
+		// T-009 Fix B: nobody changes their own role.
+		if (userId === actorUserId) {
+			throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
 		}
 
-		await db
-			.update(users)
-			.set({ platformRole: platform, updatedAt: new Date() })
-			.where(eq(users.id, userId))
+		let platform: "none" | "admin" | "super_admin" | "maxwell" | "sub_org_admin" = "none"
+		if (
+			role === "admin" ||
+			role === "super_admin" ||
+			role === "maxwell" ||
+			role === "sub_org_admin"
+		) {
+			platform = role
+		}
+		let actorPlatformRole: PlatformRoleValue = "none"
 
-		await this.insertAudit(actorUserId, "admin_user_role_updated", "users", userId, { role })
+		await db.transaction(async tx => {
+			// Lock every super admin row first, in id order, so concurrent role changes serialize
+			// (two super admins demoting each other can't both pass the last-super-admin check)
+			// and the actor's own role is read fresh.
+			const supers = await tx
+				.select({ id: users.id, deletedAt: users.deletedAt })
+				.from(users)
+				.where(eq(users.platformRole, "super_admin"))
+				.orderBy(users.id)
+				.for("update")
+			const [actor] = await tx
+				.select({ platformRole: users.platformRole, deletedAt: users.deletedAt })
+				.from(users)
+				.where(eq(users.id, actorUserId))
+				.limit(1)
+			// T-009 (QA FAIL 4): defense in depth. Only an active account with `users.changeRole`
+			// (super admin, Operations Admin, admin) may change roles, whatever the route let through.
+			if (!actor || actor.deletedAt !== null || !can(actor.platformRole, "users.changeRole")) {
+				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
+			}
+			actorPlatformRole = actor.platformRole ?? "none"
+			const [u] = await tx.select().from(users).where(eq(users.id, userId)).for("update").limit(1)
+			if (!u) throw new NotFoundException(`User ${userId} not found`)
+			const [enpBefore] = await tx
+				.select({
+					commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
+					courseCompletedAt: enpProfiles.courseCompletedAt,
+					lawyerVerificationStatus: enpProfiles.lawyerVerificationStatus,
+				})
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, userId))
+				.limit(1)
+			const [clientBefore] = await tx
+				.select({ userId: clientProfiles.userId })
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+			const beforePlatform = u.platformRole ?? "none"
+			const beforeAppRole = this.deriveAppRole(beforePlatform, enpBefore, Boolean(clientBefore))
+
+			// Compare-and-swap on what the caller saw.
+			if (beforeAppRole !== expectedCurrentRole) {
+				throw new ORPCError("CONFLICT", {
+					message: ROLE_CHANGE_CONFLICT_MESSAGE,
+					data: { currentRole: beforeAppRole },
+				})
+			}
+
+			// T-008 §3.3 / plan §9: the same rules that build the role cell's options. Only a super
+			// admin grants, removes or edits super_admin / Operations Admin / admin and the legacy
+			// staff roles; Operations Admin and admin may set Sub-org Admin (firm owners only) or
+			// remove a sub-org admin role.
+			const decision = decideRoleChange(
+				{
+					viewerId: actorUserId,
+					viewerPlatformRole: actorPlatformRole,
+					targetId: userId,
+					targetPlatformRole: beforePlatform,
+					targetAppRole: beforeAppRole,
+					targetAccountRole: this.accountRoleOf(enpBefore),
+					targetSubOrgName: await this.ownedFirmName(userId, tx),
+				},
+				role
+			)
+			if (!decision.ok) {
+				if (decision.error === "NEEDS_SUB_ORG") {
+					throw new ORPCError("BAD_REQUEST", { message: SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE })
+				}
+				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
+			}
+
+			// The last active super admin can't be demoted (rows locked above).
+			if (beforePlatform === "super_admin" && platform !== "super_admin") {
+				const othersActive = supers.filter(row => row.id !== userId && row.deletedAt === null)
+				if (othersActive.length === 0) {
+					throw new ORPCError("PRECONDITION_FAILED", {
+						message: LAST_SUPER_ADMIN_MESSAGE,
+						data: { reason: "last_super_admin" },
+					})
+				}
+			}
+
+			const [updated] = await tx
+				.update(users)
+				.set({ platformRole: platform, updatedAt: new Date() })
+				.where(and(eq(users.id, userId), eq(users.platformRole, beforePlatform)))
+				.returning({ id: users.id })
+			if (!updated) {
+				throw new ORPCError("CONFLICT", {
+					message: ROLE_CHANGE_CONFLICT_MESSAGE,
+					data: { currentRole: beforeAppRole },
+				})
+			}
+
+			const afterAppRole = this.deriveAppRole(platform, enpBefore, Boolean(clientBefore))
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_user_role_updated",
+				targetTable: "users",
+				targetId: userId,
+				payload: {
+					role,
+					actorId: actorUserId,
+					actorRole: actor?.platformRole ?? "none",
+					targetId: userId,
+					before: { platformRole: beforePlatform, appRole: beforeAppRole },
+					after: { platformRole: platform, appRole: afterAppRole },
+				},
+			})
+		})
 
 		const [after] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
@@ -1903,6 +2129,23 @@ export class AdminService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
+		// T-008 §4: refetch bootstrap in the user's tabs and drop them from staff-only rooms.
+		// The role is DB-read per request, so the next request already sees the new role.
+		try {
+			await this.events?.onUserRoleChanged(userId, { roleLabel: roleLabel(r) })
+		} catch (e) {
+			this.log.warn(`role:changed notify failed user=${userId}: ${String(e)}`)
+		}
+		const accountRole = this.accountRoleOf(enp)
+		const roleEdit = computeRoleEdit({
+			viewerId: actorUserId,
+			viewerPlatformRole: actorPlatformRole,
+			targetId: userId,
+			targetPlatformRole: after!.platformRole ?? "none",
+			targetAppRole: r,
+			targetAccountRole: accountRole,
+			targetSubOrgName: await this.ownedFirmName(userId),
+		})
 
 		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
 			"unverified"
@@ -1930,6 +2173,9 @@ export class AdminService {
 			name: after!.name,
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
+			roleLabel: roleLabel(r),
+			roleEdit,
+			accountRole,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			accountTier:
 				after!.accountTier === "enterprise" ? ("enterprise" as const) : ("normal" as const),
@@ -2314,6 +2560,7 @@ export class AdminService {
 			name: after!.name,
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
+			roleLabel: roleLabel(r),
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			accountTier:
 				after!.accountTier === "enterprise" ? ("enterprise" as const) : ("normal" as const),
@@ -2424,7 +2671,11 @@ export class AdminService {
 	async softDeleteUser(targetUserId: string, actorUserId: string) {
 		const [u] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${targetUserId} not found`)
-		if (u.platformRole === "admin" || u.platformRole === "super_admin") {
+		if (
+			u.platformRole === "admin" ||
+			u.platformRole === "super_admin" ||
+			u.platformRole === "maxwell"
+		) {
 			throw new BadRequestException("Cannot deactivate platform operator accounts")
 		}
 		if (u.deletedAt) return { ok: true as const }
@@ -3896,7 +4147,31 @@ export class AdminService {
 			.limit(1)
 
 		let promoteExistingUserId: string | null = null
+		let promoteBeforePlatformRole: "none" | "sub_org_admin" | null = null
+		/** Legacy orphan row whose email is freed, only once DocOnChain has created the org (L-a). */
+		let freeOrphanUser: { id: string; platformRole: "none" | "sub_org_admin" } | null = null
+		// T-009 L-a: the QChat system account is never a sub-org admin, nor freed as an "orphan".
+		if (
+			adminEmail === QUANBY_LEGAL_SYSTEM_EMAIL ||
+			(existingUser && isQuanbyLegalSystemUserId(existingUser.id))
+		) {
+			throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+		}
+		// T-009 H1 (QA FAIL 3): a deleted account's email is never reused by this flow.
+		if (existingUser?.deletedAt) {
+			throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+		}
 		if (existingUser && !existingUser.deletedAt) {
+			// T-009 H1: this flow may only turn a no-role or sub-org-admin account into a sub-org
+			// admin (same rule as claim-pending-sub-org-admin and the sub-org admin invite). It never
+			// demotes staff (admin, super_admin, …) and never touches the caller's own account.
+			if (
+				existingUser.id === actorUserId ||
+				!SUB_ORG_ADMIN_PROMOTABLE_ROLES.has(existingUser.platformRole ?? "none")
+			) {
+				throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+			}
+			promoteBeforePlatformRole = existingUser.platformRole as "none" | "sub_org_admin"
 			const [activeOwnedFirm] = await db
 				.select({ id: subOrgs.id })
 				.from(subOrgs)
@@ -3909,9 +4184,7 @@ export class AdminService {
 				)
 				.limit(1)
 			if (activeOwnedFirm) {
-				throw new BadRequestException(
-					"A user with this email already exists. Choose a unique work email for the sub-org admin."
-				)
+				throw new BadRequestException(SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE)
 			}
 
 			const [existingAccount] = await db
@@ -3924,17 +4197,12 @@ export class AdminService {
 				// Official account already exists — promote them when the firm is created.
 				promoteExistingUserId = existingUser.id
 			} else {
-				// Legacy orphan row (reserved email, no password). Free the email for real sign-up.
-				const freedAt = new Date()
-				await db
-					.update(users)
-					.set({
-						email: `freed.${existingUser.id}.${freedAt.getTime()}@invalid.local`,
-						platformRole: "none",
-						deletedAt: freedAt,
-						updatedAt: freedAt,
-					})
-					.where(eq(users.id, existingUser.id))
+				// Legacy orphan row (reserved email, no password). Its email is freed for real sign-up
+				// inside the provisioning transaction below, after DocOnChain succeeded (T-009 L-a).
+				freeOrphanUser = {
+					id: existingUser.id,
+					platformRole: existingUser.platformRole as "none" | "sub_org_admin",
+				}
 			}
 		}
 		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
@@ -3990,8 +4258,45 @@ export class AdminService {
 		const inviteAcceptedAt = promoteExistingUserId ? now : null
 
 		const provisioned = await db.transaction(async tx => {
+			if (freeOrphanUser) {
+				// T-009 L-a: free the orphan's email only now (DocOnChain created the org), only if the
+				// row is still a live no-role/sub-org-admin row, and audit only a row that changed.
+				// Any failure later in this transaction rolls it back.
+				const freedAt = now
+				const freed = await tx
+					.update(users)
+					.set({
+						email: `freed.${freeOrphanUser.id}.${freedAt.getTime()}@invalid.local`,
+						platformRole: "none",
+						deletedAt: freedAt,
+						updatedAt: freedAt,
+					})
+					.where(
+						and(
+							eq(users.id, freeOrphanUser.id),
+							isNull(users.deletedAt),
+							inArray(users.platformRole, [...SUB_ORG_ADMIN_PROMOTABLE_ROLES] as (
+								| "none"
+								| "sub_org_admin"
+							)[])
+						)
+					)
+					.returning({ id: users.id })
+				if (freed.length === 0) throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+				await this.insertRoleChangeAudit(
+					actorUserId,
+					freeOrphanUser.id,
+					{
+						source: "doconchain_sub_org_create_free_email",
+						before: { platformRole: freeOrphanUser.platformRole, deleted: false },
+						after: { platformRole: "none", deleted: true },
+					},
+					tx
+				)
+			}
 			if (promoteExistingUserId) {
-				await tx
+				// Compare-and-swap: the role must still be one this flow may change.
+				const [promoted] = await tx
 					.update(users)
 					.set({
 						name: adminName,
@@ -4000,7 +4305,47 @@ export class AdminService {
 						deletedAt: null,
 						updatedAt: now,
 					})
-					.where(eq(users.id, promoteExistingUserId))
+					.where(
+						and(
+							eq(users.id, promoteExistingUserId),
+							inArray(users.platformRole, [...SUB_ORG_ADMIN_PROMOTABLE_ROLES] as (
+								| "none"
+								| "sub_org_admin"
+							)[])
+						)
+					)
+					.returning({ id: users.id })
+				if (!promoted) throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+				// T-009 LOW: the update above holds this user's row lock until commit, so a concurrent
+				// create for the same email waits here and then sees the first one's firm.
+				const [ownedFirmNow] = await tx
+					.select({ id: subOrgs.id })
+					.from(subOrgs)
+					.where(
+						and(
+							eq(subOrgs.ownerId, promoteExistingUserId),
+							eq(subOrgs.kind, "firm"),
+							isNull(subOrgs.deletedAt)
+						)
+					)
+					.limit(1)
+				if (ownedFirmNow) throw new BadRequestException(SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE)
+				if (promoteBeforePlatformRole !== "sub_org_admin") {
+					await tx.insert(auditEvents).values({
+						actorUserId,
+						subOrgId: null,
+						eventType: "admin_user_role_updated",
+						targetTable: "users",
+						targetId: promoteExistingUserId,
+						payload: {
+							source: "doconchain_sub_org_create",
+							actorId: actorUserId,
+							targetId: promoteExistingUserId,
+							before: { platformRole: promoteBeforePlatformRole ?? "none" },
+							after: { platformRole: "sub_org_admin" },
+						},
+					})
+				}
 			}
 
 			const [firm] = await tx
