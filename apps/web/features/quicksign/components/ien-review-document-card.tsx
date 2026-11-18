@@ -97,6 +97,7 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
+import { resolveIenDocumentPrincipal } from "../lib/ien-document-principal"
 import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
 import { resolveIenDocumentSteps } from "../lib/ien-enp-signing-steps"
 import {
@@ -401,9 +402,6 @@ export function IenReviewDocumentCard({
 		witnesses,
 	})
 
-	const principalLabel =
-		[principal.firstName, principal.lastName].filter(Boolean).join(" ").trim() || principal.email
-
 	const appointmentId = finalizeResult?.appointmentId ?? project?.appointmentId ?? null
 	const documentFileId = finalizeResult?.documentFileId ?? project?.documentFileId ?? null
 	const anchorReturnPath = "/ien-session"
@@ -522,6 +520,26 @@ export function IenReviewDocumentCard({
 	)
 	const meetingPrincipal = meetingPrincipals[0]
 	const meetingNotary = meetingSigners?.signers.find(s => s.role === "notary")
+
+	/**
+	 * This document's own principal for the header. The `principal` prop is the session-level
+	 * signer (the resumed project's first principal), so on a multi-document session it named the
+	 * live document's principal on every card, including a pre-signed document whose declared
+	 * principal is someone else.
+	 */
+	const documentPrincipal = React.useMemo(
+		() =>
+			resolveIenDocumentPrincipal({
+				meetingPrincipal,
+				projectPrincipal: signatoryPayloadsFromProject(project, "principal")[0],
+				reviewParties,
+				fallback: principal,
+			}),
+		[meetingPrincipal, principal, project, reviewParties]
+	)
+	const principalLabel =
+		[documentPrincipal.firstName, documentPrincipal.lastName].filter(Boolean).join(" ").trim() ||
+		documentPrincipal.email
 
 	const sessionStartedAtMs = React.useMemo(() => {
 		const raw = appointmentQ.data?.confirmedAt ?? appointmentQ.data?.createdAt
@@ -742,11 +760,19 @@ export function IenReviewDocumentCard({
 	const partyAttestationsQ = useListAppointmentIenAttestationsQuery(
 		appointmentId ?? null,
 		documentFileId ?? null,
-		{ enabled: Boolean(isPreSigned && effectiveLinksSent && !enpSigned) }
+		{
+			// Live docs too: the ENP's "once per session" certification copy depends on it.
+			enabled: Boolean(
+				(isPreSigned && effectiveLinksSent && !enpSigned) ||
+				(!isPreSigned && !enpSigned && appointmentId && documentFileId)
+			),
+		}
 	)
 	const partyAttestationsData = partyAttestationsQ.data as ListIenAttestationsResponse | undefined
 	const partyAttestations = partyAttestationsData?.partyAttestations ?? []
 	const partyAttestationsComplete = partyAttestationsData?.partyAttestationsComplete === true
+	// The ENP already confirmed the notarial certification in this session (another document).
+	const enpSessionAttested = partyAttestationsData?.viewerEnpSessionAttested === true
 	const { refetch: refetchPartyAttestations } = partyAttestationsQ
 	React.useEffect(() => {
 		if (!isPreSigned || !effectiveLinksSent || enpSigned || partyAttestationsComplete) return
@@ -887,7 +913,7 @@ export function IenReviewDocumentCard({
 			{
 				key: "principal",
 				role: "principal",
-				name: principalLabel || principal.email || "Principal",
+				name: principalLabel || documentPrincipal.email || "Principal",
 				signUrl: principalSignUrl,
 			},
 		]
@@ -973,7 +999,7 @@ export function IenReviewDocumentCard({
 		isPreSigned,
 		meetingPrincipals,
 		meetingWitnesses,
-		principal.email,
+		documentPrincipal.email,
 		principalLabel,
 		principalSignUrl,
 		project,
@@ -1489,7 +1515,9 @@ export function IenReviewDocumentCard({
 					</p>
 					<p className="text-muted-foreground text-[0.6875rem] leading-snug wrap-break-word">
 						Principal: {principalLabel || "—"}
-						{principal.email ? ` (${principal.email})` : null}
+						{documentPrincipal.email && documentPrincipal.email !== principalLabel
+							? ` (${documentPrincipal.email})`
+							: null}
 					</p>
 					<IenSessionStepper
 						{...documentSteps}
@@ -1891,8 +1919,9 @@ export function IenReviewDocumentCard({
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									Everyone assigned to this document has signed. Use Sign as notary (ENP) in
 									What&apos;s next above: after your presence check, the document opens full-size
-									and you confirm the signing terms and notarial certification at your first field
-									(once per session).
+									{enpSessionAttested
+										? "and you accept the signing terms at your first field. You already confirmed the notarial certification in this session."
+										: "and you confirm the signing terms and notarial certification at your first field (once per session)."}
 								</p>
 								{enpCeremonyError ? (
 									<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
