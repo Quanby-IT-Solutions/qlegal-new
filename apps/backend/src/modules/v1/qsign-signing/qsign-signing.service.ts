@@ -72,6 +72,10 @@ import {
 	listPendingIenLivePartySigners,
 } from "../quicksign/lib/ien-live-signing-gates"
 import { ensureQsignNotarySignerRow } from "../quicksign/lib/qsign-ien-plot"
+import {
+	isQsignIenSinglePlot,
+	loadAppointmentSessionMode,
+} from "../quicksign/lib/qsign-ien-single-plot"
 import { isEnpPresentInMeeting } from "../sessions/lib/enp-meeting-presence"
 import { currentTurnSignerIds, isSignerTurn } from "../sessions/lib/meeting-signing-turn"
 import { loadSignerDisplayNames } from "../sessions/lib/signer-display-names"
@@ -2038,12 +2042,12 @@ export class QsignSigningService {
 				.flatMap(row => (row.userId ? [row.userId] : [])),
 			...requests.filter(row => row.signerRole !== "notary").map(row => row.signerUserId),
 		]
-		const pendingInScope = await this.partiesCompletedOnlyInOtherScope(
-			tx,
-			party,
-			projectIds,
-			partyUserIds
-		)
+		// T-012: the per-scope check is IEN-only (a linked in-person project); REN, hybrid and
+		// unlinked projects keep the roster-only rule.
+		const ienSinglePlot = await this.anyLinkedIenSinglePlot(tx, projectIds)
+		const pendingInScope = ienSinglePlot
+			? await this.partiesCompletedOnlyInOtherScope(tx, party, projectIds, partyUserIds)
+			: []
 		if (pendingParties.length === 0 && !pendingMeeting && pendingInScope.length === 0) return
 		throw new ORPCError("CONFLICT", {
 			message: "The notary signs last in Notario.PH by Qlegal. Other signers are still pending.",
@@ -2052,6 +2056,29 @@ export class QsignSigningService {
 				otherSignersPending: true,
 			}),
 		})
+	}
+
+	private async anyLinkedIenSinglePlot(tx: SigningTx, projectIds: string[]): Promise<boolean> {
+		if (projectIds.length === 0) return false
+		const projects = await tx
+			.select({
+				appointmentId: quicksignProjects.appointmentId,
+				signingMode: quicksignProjects.signingMode,
+				signingProvider: quicksignProjects.signingProvider,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, projectIds))
+		for (const project of projects) {
+			if (!project.appointmentId) continue
+			const live = {
+				signingProvider: project.signingProvider,
+				preSigned: project.signingMode === "pre_signed",
+			}
+			if (!isQsignIenSinglePlot(live, { sessionMode: "in_person" })) continue
+			const sessionMode = await loadAppointmentSessionMode(tx, project.appointmentId)
+			if (isQsignIenSinglePlot(live, { sessionMode })) return true
+		}
+		return false
 	}
 
 	/**
@@ -2684,23 +2711,36 @@ function auditScopeFilter(scope: SigningScope): SQL {
 }
 
 /**
- * T-012: once a plotted live QSign project is linked to its appointment (Prepare), its fields
- * were copied to meeting scope where everyone signs. The quicksign copy is locked so the two
- * cannot drift; changing signers clears the plot and reopens it.
+ * T-012: once a plotted live IEN QSign project is linked to its appointment (Prepare), its
+ * fields were copied to meeting scope where everyone signs. The quicksign copy is locked so the
+ * two cannot drift; changing signers clears the plot and reopens it. Other projects are
+ * unchanged (isQsignIenSinglePlot).
  */
 async function assertQuicksignPlotOpen(reader: Pick<typeof db, "select">, projectId: string) {
+	// IEN is decided first; other projects never read the appointment or the plot (pre-T-012).
 	const [project] = await reader
 		.select({
 			appointmentId: quicksignProjects.appointmentId,
-			plotCompletedAt: quicksignProjects.plotCompletedAt,
 			signingMode: quicksignProjects.signingMode,
+			signingProvider: quicksignProjects.signingProvider,
 		})
 		.from(quicksignProjects)
 		.where(eq(quicksignProjects.id, projectId))
 		.limit(1)
-	if (project?.appointmentId && project.plotCompletedAt && project.signingMode !== "pre_signed") {
-		throw new ORPCError("CONFLICT", { message: PLOTTING_SENT_MESSAGE })
+	if (!project?.appointmentId) return
+	const live = {
+		signingProvider: project.signingProvider,
+		preSigned: project.signingMode === "pre_signed",
 	}
+	if (!isQsignIenSinglePlot(live, { sessionMode: "in_person" })) return
+	const sessionMode = await loadAppointmentSessionMode(reader, project.appointmentId)
+	if (!isQsignIenSinglePlot(live, { sessionMode })) return
+	const [plot] = await reader
+		.select({ plotCompletedAt: quicksignProjects.plotCompletedAt })
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (plot?.plotCompletedAt) throw new ORPCError("CONFLICT", { message: PLOTTING_SENT_MESSAGE })
 }
 
 function scopeFilter(scope: SigningScope): SQL {
