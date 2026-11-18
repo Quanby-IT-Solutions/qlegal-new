@@ -68,9 +68,16 @@ import {
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import {
+	bindGuestInviteOnJoin,
 	checkGuestInviteBinding,
+	evaluatePerInviteToken,
+	findGuestInviteByToken,
 	GUEST_INVITE_ACCOUNT_MISMATCH_CODE,
 	GUEST_INVITE_ACCOUNT_MISMATCH_MESSAGE,
+	GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_CODE,
+	GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_MESSAGE,
+	mintGuestInviteLinkToken,
+	type PerInviteTokenVerdict,
 } from "@/modules/v1/sessions/lib/guest-invite-binding"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
@@ -106,6 +113,29 @@ import { SessionSignerQueueService } from "./session-signer-queue.service"
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
+}
+
+/** Lobby result for a per-invite link that does not admit the signed-in account. */
+function perInviteVerdictToLobbyResult(
+	verdict: Exclude<PerInviteTokenVerdict, { kind: "match" }>
+): LobbyCheckResult {
+	switch (verdict.kind) {
+		case "expired":
+			return { kind: "guest_invite_expired" }
+		case "invalid":
+			return { kind: "guest_invite_invalid" }
+		case "mismatch":
+			return {
+				kind: "guest_invite_wrong_account",
+				...(verdict.invitedEmailMasked ? { invitedEmailMasked: verdict.invitedEmailMasked } : {}),
+				inviteeHasAccount: verdict.inviteeHasAccount,
+			}
+		case "bound_to_other_account":
+			return {
+				kind: "guest_invite_bound_to_other_account",
+				...(verdict.invitedEmailMasked ? { invitedEmailMasked: verdict.invitedEmailMasked } : {}),
+			}
+	}
 }
 
 function signerSchedulesShareOneTime(
@@ -618,7 +648,15 @@ export class SessionsService {
 		}
 
 		const inviteToken = input.guestInviteToken?.trim()
-		if (inviteToken) {
+		/** Set when the link carries this invite's own token (bound to one email). */
+		const perInvite = inviteToken ? await findGuestInviteByToken(sessionRoom.id, inviteToken) : null
+		if (perInvite) {
+			const verdict = await evaluatePerInviteToken(perInvite, {
+				userId: ctx.userId,
+				sessionMode: apt.sessionMode,
+			})
+			if (verdict.kind !== "match") return perInviteVerdictToLobbyResult(verdict)
+		} else if (inviteToken) {
 			const guestOk = await this.verifyGuestInvite(sessionRoom, inviteToken)
 			if (guestOk === "ok" && apt.sessionMode === "hybrid") {
 				// The room token is shared, so a valid token alone must not admit a guest the ENP
@@ -697,7 +735,11 @@ export class SessionsService {
 		}
 
 		const displayName = await this.loadDisplayName(ctx.userId)
-		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
+		const perInviteRole =
+			perInvite?.intendedRole === "principal" || perInvite?.intendedRole === "witness"
+				? perInvite.intendedRole
+				: undefined
+		const guestIntendedRole = perInviteRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
@@ -762,6 +804,12 @@ export class SessionsService {
 				data: { code: GUEST_INVITE_ACCOUNT_MISMATCH_CODE },
 			})
 		}
+		if (lobby.kind === "guest_invite_bound_to_other_account") {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_MESSAGE,
+				data: { code: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_CODE },
+			})
+		}
 		if (lobby.kind !== "ok") {
 			const detail = "detail" in lobby ? lobby.detail : undefined
 			throw new ORPCError("FORBIDDEN", {
@@ -802,6 +850,20 @@ export class SessionsService {
 		}
 
 		await this.assertRecentAllowedLocation(ctx!.userId, input.appointmentId)
+
+		// Bind the invite to this account (first join wins; never takes over another's seat).
+		const perInvite = await findGuestInviteByToken(room.id, input.guestInviteToken)
+		const bound = await bindGuestInviteOnJoin({
+			sessionRoomId: room.id,
+			userId: ctx!.userId,
+			...(perInvite ? { inviteId: perInvite.id } : {}),
+		})
+		if (!bound) {
+			throw new ORPCError("FORBIDDEN", {
+				message: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_MESSAGE,
+				data: { code: GUEST_INVITE_BOUND_TO_OTHER_ACCOUNT_CODE },
+			})
+		}
 
 		await db
 			.insert(sessionRoomGuests)
@@ -1687,6 +1749,11 @@ export class SessionsService {
 			.set({
 				inviteeEmail: newEmail,
 				inviteeUserId: newUser?.id ?? null,
+				// The old address's link and acceptance must never carry over to the new address.
+				inviteTokenHash: null,
+				inviteTokenExpiresAt: null,
+				acceptedAt: null,
+				acceptedByUserId: null,
 				updatedAt: now,
 			})
 			.where(eq(sessionRoomGuestInvites.id, existing.id))
@@ -1950,10 +2017,6 @@ export class SessionsService {
 			input.intendedRole === "principal" || input.intendedRole === "witness"
 				? input.intendedRole
 				: "witness"
-		const joinMeetingUrl = minted
-			? this.buildGuestMeetingUrl(apt.id, minted.token)
-			: await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
-		const token = minted?.token ?? ""
 		const expiresAt =
 			minted?.expiresAt ?? computeGuestInviteExpiresAt({ scheduledAt: slotScheduledAt })
 
@@ -1964,6 +2027,17 @@ export class SessionsService {
 			input.intendedRole,
 			input.appearanceMode
 		)
+
+		// Meeting invitees get their own link secret, bound to this email's invite row. The room
+		// token above stays valid only for signed-in invitees (see lobbyCheck).
+		const perInviteToken = minted
+			? await this.issuePerInviteLinkToken(sessionRoomId, input.recipientEmail, expiresAt)
+			: null
+		const linkToken = perInviteToken ?? minted?.token ?? null
+		const joinMeetingUrl = linkToken
+			? this.buildGuestMeetingUrl(apt.id, linkToken)
+			: await this.buildHybridInPersonSigningInviteUrl(apt.id, intendedRole)
+		const token = linkToken ?? ""
 
 		if (input.sendEmail ?? true) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
@@ -2489,6 +2563,26 @@ export class SessionsService {
 		})
 		const date = slotAt ? new Date(slotAt) : null
 		return date && !Number.isNaN(date.getTime()) ? date : apt.scheduledAt
+	}
+
+	/** Stores a fresh per-invite link hash on the email's invite row and returns the raw token. */
+	private async issuePerInviteLinkToken(
+		sessionRoomId: string,
+		recipientEmail: string,
+		expiresAt: Date
+	): Promise<string | null> {
+		const { token, hash } = mintGuestInviteLinkToken()
+		const updated = await db
+			.update(sessionRoomGuestInvites)
+			.set({ inviteTokenHash: hash, inviteTokenExpiresAt: expiresAt, updatedAt: new Date() })
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuestInvites.inviteeEmail, recipientEmail.trim().toLowerCase())
+				)
+			)
+			.returning({ id: sessionRoomGuestInvites.id })
+		return updated.length > 0 ? token : null
 	}
 
 	private async mintGuestInviteToken(
