@@ -1,24 +1,11 @@
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
-import type { AdminUser, AdminUserRole } from "@repo/contracts"
+import { roleLabel, type AdminUser, type AdminUserRole } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
 import { normalizePhilippineMobile } from "@/core/lib/phone-input"
 
 const EXPORT_EMPTY = "—"
-
-const ROLE_LABELS: Record<AdminUserRole, string> = {
-	admin: "Admin",
-	super_admin: "Super Admin",
-	enp: "ENP",
-	lawyer: "Lawyer",
-	client: "Client",
-	sub_org_admin: "Sub-org admin",
-	secretary: "Secretary",
-	warehouse: "Warehouse",
-	accounting: "Accounting",
-	sales: "Sales",
-}
 
 export type AdminUsersExportMeta = {
 	search: string
@@ -65,7 +52,7 @@ function toExportRows(users: AdminUser[]): ExportRow[] {
 		phone: formatExportPhone(user.phone),
 		userId: user.id,
 		createdAt: formatCreatedAt(user.createdAt),
-		role: ROLE_LABELS[user.role] ?? user.role,
+		role: user.roleLabel ?? roleLabel(user.role),
 		onboardingPartner: user.role === "enp" ? user.subOrgName?.trim() || EXPORT_EMPTY : EXPORT_EMPTY,
 		account: user.isActive ? "Active" : "Deactivated",
 		identity: user.identityStatus,
@@ -127,7 +114,7 @@ function downloadBlob(blob: Blob, filename: string) {
 
 function filterSummary(meta: AdminUsersExportMeta): string {
 	const parts = [
-		`Role: ${meta.roleFilter === "all" ? "All roles" : (ROLE_LABELS[meta.roleFilter] ?? meta.roleFilter)}`,
+		`Role: ${meta.roleFilter === "all" ? "All roles" : roleLabel(meta.roleFilter)}`,
 		`Date: ${meta.datePresetLabel}`,
 		`Certificate: ${meta.certificateFilterLabel}`,
 		`Partner: ${meta.partnerFilterLabel}`,

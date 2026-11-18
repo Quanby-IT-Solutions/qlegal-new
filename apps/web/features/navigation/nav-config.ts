@@ -5,6 +5,8 @@ export type SiteRole =
 	| "enp"
 	| "admin"
 	| "super_admin"
+	/** Operations Admin (T-008); the internal role value never appears in web copy. */
+	| "operations_admin"
 	| "sub_org_admin"
 	| "secretary"
 	| "warehouse"
@@ -152,6 +154,11 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "Users",
 		href: "/admin/users" as Route,
 		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Professionals",
+		href: "/admin/professionals" as Route,
+		roles: ["super_admin"],
 	},
 	{
 		label: "ENP Onboarding",
@@ -417,6 +424,19 @@ export const witnessNavItems: NavItem[] = [
 
 export const siteNavItems: NavItem[] = clientNavItems
 
+/** T-008 design §4: the Operations Admin sidebar, exactly these five, in this order. */
+export const operationsAdminNavItems: NavItem[] = [
+	{ label: "QChat", href: "/admin/messages" as Route },
+	{
+		label: "Commission Certificates",
+		shortLabel: "Certificates",
+		href: "/admin/commission-certificates" as Route,
+	},
+	{ label: "Users & Roles", shortLabel: "Users", href: "/admin/users" as Route },
+	{ label: "Waive Requests", href: "/admin/postpaid-statements" as Route },
+	{ label: "Professionals", href: "/admin/professionals" as Route },
+]
+
 export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 	const normalizedRole = role === "attorney_enp" ? "enp" : role
 	switch (normalizedRole) {
@@ -424,6 +444,8 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 			return clientNavItems
 		case "enp":
 			return enpNavItems
+		case "operations_admin":
+			return operationsAdminNavItems
 		case "admin":
 		case "super_admin":
 		case "sub_org_admin":

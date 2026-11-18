@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest"
 
+import { OPERATIONS_ADMIN_HOME } from "@/features/admin/lib/operations-admin-path"
+
 import { homeHrefForRole, isAdminRole } from "./admin-role"
 
 describe("isAdminRole", () => {
-	it.each(["admin", "super_admin", "sub_org_admin"])("treats %s as an admin role", role => {
-		expect(isAdminRole(role)).toBe(true)
-	})
+	it.each(["admin", "super_admin", "sub_org_admin", "maxwell"])(
+		"treats %s as an admin role",
+		role => {
+			expect(isAdminRole(role)).toBe(true)
+		}
+	)
 
 	it.each(["enp", "client", "secretary", "warehouse", "accounting", "sales", null, undefined])(
 		"does not treat %s as an admin role",
@@ -38,5 +43,12 @@ describe("homeHrefForRole", () => {
 
 	it("sends sales to the sales home", () => {
 		expect(homeHrefForRole("sales")).toBe("/sales")
+	})
+})
+
+describe("Operations Admin home (T-008)", () => {
+	it("sends maxwell to the allow-list's landing page, not /dashboard or /admin", () => {
+		expect(homeHrefForRole("maxwell")).toBe(OPERATIONS_ADMIN_HOME)
+		expect(OPERATIONS_ADMIN_HOME).toBe("/admin/messages")
 	})
 })

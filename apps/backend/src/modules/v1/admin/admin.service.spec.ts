@@ -37,6 +37,16 @@ jest.mock("@orpc/server", () => ({
 }))
 
 jest.mock("@repo/contracts", () => ({
+	// T-008: role labels, capabilities and the account-role predicate are pure; use the real ones.
+	...(() => {
+		const actual = jest.requireActual("@repo/contracts")
+		return {
+			can: actual.can,
+			capabilitiesFor: actual.capabilitiesFor,
+			resolveAccountRole: actual.resolveAccountRole,
+			roleLabel: actual.roleLabel,
+		}
+	})(),
 	CHATBOT_FEATURED_QUESTION_LIMIT: 6,
 	TicketCategoryMetadata: {
 		auth: { code: "AUTH", label: "Authentication" },

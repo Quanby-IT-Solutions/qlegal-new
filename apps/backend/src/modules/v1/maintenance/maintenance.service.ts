@@ -102,6 +102,7 @@ export class MaintenanceService {
 		| "client"
 		| "admin"
 		| "super_admin"
+		| "maxwell"
 		| "sub_org_admin"
 		| "secretary"
 		| "warehouse"

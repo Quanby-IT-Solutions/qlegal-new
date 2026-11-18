@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract"
 
+import { accountSessionsContract } from "./account-sessions/account-sessions.contract.js"
 import { adminContract } from "./admin/admin.contract.js"
 import { appointmentsContract } from "./appointments/appointments.contract.js"
 import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
@@ -92,6 +93,7 @@ export type V1Contract = {
 	platformModules: typeof platformModulesContract
 	authProfile: typeof authProfileContract
 	emailMfa: typeof emailMfaContract
+	accountSessions: typeof accountSessionsContract
 	emailVerification: typeof emailVerificationContract
 	onboarding: typeof onboardingContract
 	certExam: typeof certExamContract
@@ -164,6 +166,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,
 		emailMfa: emailMfaContract,
+		accountSessions: accountSessionsContract,
 		emailVerification: emailVerificationContract,
 		onboarding: onboardingContract,
 		certExam: certExamContract,

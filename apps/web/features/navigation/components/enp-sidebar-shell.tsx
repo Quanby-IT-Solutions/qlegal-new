@@ -88,7 +88,7 @@ import {
 	lawyerNavSections,
 	type NavItem,
 } from "@/features/navigation/nav-config"
-import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
+import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-voucher-dialog"
 import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
@@ -398,7 +398,7 @@ export function EnpSidebarShell({
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
-	const consultationsOnly = isLawyerAccount(profile)
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const portalLabel = consultationsOnly
 		? LANDING_BRAND.portalLabel.lawyer
 		: LANDING_BRAND.portalLabel.enp

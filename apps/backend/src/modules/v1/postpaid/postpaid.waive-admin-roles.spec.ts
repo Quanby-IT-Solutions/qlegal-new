@@ -19,7 +19,7 @@ describe("postpaid waive admin roles", () => {
 	)
 	const serviceSource = readFileSync(join(__dirname, "postpaid.service.ts"), "utf8")
 
-	it("allows super_admin and accounting to list, approve, and reject waive requests", () => {
+	it("allows super_admin, accounting and Operations Admin to list, approve, and reject waive requests", () => {
 		for (const method of [
 			"adminListPostpaidWaiveRequests",
 			"adminApprovePostpaidWaiveRequest",
@@ -27,7 +27,7 @@ describe("postpaid waive admin roles", () => {
 		]) {
 			expect(controllerSource).toMatch(
 				new RegExp(
-					`@Roles\\("super_admin", "accounting"\\)[\\s\\S]{0,180}async ${method}\\(`
+					`@Roles\\("super_admin", "accounting", "maxwell"\\)[\\s\\S]{0,180}async ${method}\\(`
 				)
 			)
 			expect(contractSource).toContain(method)

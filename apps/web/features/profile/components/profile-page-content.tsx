@@ -35,7 +35,7 @@ import { EnpBionoteCard } from "@/features/profile/components/enp-bionote-card"
 import { EnpPaymentPolicyCard } from "@/features/profile/components/enp-payment-policy-card"
 import {
 	accountRoleBadgeLabel,
-	isLawyerAccount,
+	isConsultationOnlyAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
 import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
@@ -367,7 +367,7 @@ export function ProfilePageContent({
 	const [savedFormSnapshot, setSavedFormSnapshot] =
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
-	const requireUlas = profile ? !isLawyerAccount(profile) : false
+	const requireUlas = profile ? !isConsultationOnlyAccount(profile) : false
 	const certificateMcleLine = mcleCertificateLine({
 		status: form.mcleStatus,
 		number: form.mcleNumber,
@@ -578,7 +578,7 @@ export function ProfilePageContent({
 	}
 
 	const isEnp = profile.role === "enp"
-	const isLawyer = isLawyerAccount(profile)
+	const isLawyer = isConsultationOnlyAccount(profile)
 	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||

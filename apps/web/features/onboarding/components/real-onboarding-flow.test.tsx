@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { RealOnboardingFlow } from "@/features/onboarding/components/real-onboarding-flow"
 
 const replace = vi.fn()
@@ -279,7 +280,10 @@ describe("RealOnboardingFlow", () => {
 			})
 		)
 
-		expect(screen.getByText(/pending superadmin review/i)).toBeInTheDocument()
+		// T-008 §6: role-neutral copy; the reviewer is the brand team, not "Superadmin".
+		expect(
+			screen.getByText(`. It is pending review by the ${brand.shortName} team.`, { exact: false })
+		).toBeInTheDocument()
 		expect(screen.queryByText("How would you like to apply?")).not.toBeInTheDocument()
 		expect(replace).not.toHaveBeenCalled()
 	})

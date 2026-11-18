@@ -3,7 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { AdminEnpCommissionCertificate } from "@repo/contracts"
 
-import { AdminEnpCommissionCertificatesContent } from "./admin-enp-commission-certificates-content"
+import {
+	AdminEnpCommissionCertificatesContent,
+	certificateCapabilitiesFrom,
+	NO_CERTIFICATE_CAPABILITIES,
+} from "./admin-enp-commission-certificates-content"
+
+/** Super Admin and Operations Admin share these (T-008 §6). */
+const STAFF_CAPS = certificateCapabilitiesFrom([
+	"certificates.review",
+	"certificates.revoke",
+	"certificates.reapproveRevoked",
+	"certificates.npnLookup",
+])
 
 const state = vi.hoisted(() => ({
 	rows: [] as unknown[],
@@ -101,7 +113,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 		state.reject.mockImplementation((_input, options: { onError: (e: unknown) => void }) =>
 			options.onError(changedError())
 		)
-		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 		fireEvent.click(screen.getByRole("button", { name: "Reject" }))
 		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Blurry scan" } })
 		fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reject" }))
@@ -119,7 +131,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 		state.approve.mockImplementation((_input, options: { onError: (e: unknown) => void }) =>
 			options.onError(changedError())
 		)
-		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
 		expect(toastMock.error).toHaveBeenCalledWith(
 			"This certificate changed since you opened it. Refresh and review it again.",
@@ -129,7 +141,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 
 	it("rejects with the revision the admin looked at (T-007 review)", () => {
 		state.rows = [row({ status: "pending", revision: "6" })]
-		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 		fireEvent.click(screen.getByRole("button", { name: "Reject" }))
 		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Blurry scan" } })
 		const dialog = screen.getByRole("dialog")
@@ -143,7 +155,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 
 	it("adds a Revoked metric fed by its own count query, and fixes the Active contrast (C-2)", () => {
 		render(<AdminEnpCommissionCertificatesContent />)
-		const revoked = screen.getByText("Approval removed by superadmin").closest("[data-slot=card]")!
+		const revoked = screen.getByText("Approval removed after review").closest("[data-slot=card]")!
 		expect(within(revoked as HTMLElement).getByText("3")).toBeInTheDocument()
 		expect(state.listCalls.some(c => c.status === "revoked")).toBe(true)
 		expect(screen.getByText("Active")).toHaveClass("text-emerald-700", "dark:text-emerald-300")
@@ -151,9 +163,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 
 	it("shows Revoke and the NPN tool to a superadmin only", () => {
 		state.rows = [row({})]
-		const { unmount } = render(
-			<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />
-		)
+		const { unmount } = render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 		expect(
 			screen.getByRole("button", { name: "Revoke certificate for Atty. Ana Cruz" })
 		).toBeInTheDocument()
@@ -162,14 +172,14 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 		).toBeInTheDocument()
 		unmount()
 
-		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: false }} />)
+		render(<AdminEnpCommissionCertificatesContent capabilities={NO_CERTIFICATE_CAPABILITIES} />)
 		expect(screen.queryByRole("button", { name: /Revoke certificate for/ })).toBeNull()
 		expect(screen.queryByRole("search", { name: "Verify NPN with Supreme Court" })).toBeNull()
 	})
 
 	it("opens the revoke dialog for the row", () => {
 		state.rows = [row({})]
-		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 		fireEvent.click(screen.getByRole("button", { name: "Revoke certificate for Atty. Ana Cruz" }))
 		expect(screen.getByRole("alertdialog")).toHaveTextContent("Revoke commission certificate?")
 	})
@@ -184,7 +194,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 				revokedLineage: true,
 			}),
 		]
-		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 		expect(screen.getAllByText("Revoked").length).toBeGreaterThan(0)
 		expect(screen.getByText("Revoked 17/11/2026, 9:41 AM")).toBeInTheDocument()
 		expect(screen.getByText("Reason: Mismatch with SC")).toBeInTheDocument()
@@ -204,16 +214,16 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 		})
 		state.rows = [pending]
 		const { unmount } = render(
-			<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: false }} />
+			<AdminEnpCommissionCertificatesContent capabilities={NO_CERTIFICATE_CAPABILITIES} />
 		)
 		expect(screen.getByText("Previously revoked")).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /approve/i })).toBeNull()
-		expect(screen.getByText("Re-approval: superadmin only")).toBeInTheDocument()
+		expect(screen.getByText("Re-approval isn't available for your role")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument()
 		unmount()
 
 		vi.spyOn(window, "confirm").mockReturnValue(true)
-		render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+		render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 		fireEvent.click(screen.getByRole("button", { name: "Re-approve" }))
 		expect(window.confirm).toHaveBeenCalledWith(
 			"Re-approve Atty. Ana Cruz? This restores notarization if their other credentials are valid. The revocation stays in history."
@@ -251,7 +261,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 				screen.queryByRole("button", { name: "Upload certificate for Atty. Ana Cruz" })
 			).not.toBeInTheDocument()
 			unmount()
-			render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+			render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 			fireEvent.click(screen.getByRole("button", { name: "Upload certificate for Atty. Ana Cruz" }))
 			expect(screen.getByText("Upload certificate for Atty. Ana Cruz")).toBeInTheDocument()
 			expect(screen.getByLabelText("Commission status certificate")).toBeInTheDocument()
@@ -279,7 +289,7 @@ describe("AdminEnpCommissionCertificatesContent (T-007)", () => {
 
 		it("marks a certificate a superadmin uploaded for the user", () => {
 			state.rows = [row({ uploadedByEmail: "sa@example.test" })]
-			render(<AdminEnpCommissionCertificatesContent capabilities={{ superAdmin: true }} />)
+			render(<AdminEnpCommissionCertificatesContent capabilities={STAFF_CAPS} />)
 			expect(screen.getByText("Uploaded for them by sa@example.test")).toBeInTheDocument()
 		})
 

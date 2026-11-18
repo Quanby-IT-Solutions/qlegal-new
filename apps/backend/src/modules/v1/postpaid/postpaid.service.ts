@@ -22,6 +22,7 @@ import { alias } from "drizzle-orm/pg-core"
 import { POSTPAID_CREDIT_LIMIT_MAX_TOKENS, type TokenPurchaseStatus } from "@repo/contracts"
 import {
 	appointments,
+	auditEvents,
 	clientTokenLedger,
 	clientTokenWallets,
 	livekitParticipantSessions,
@@ -105,6 +106,14 @@ const clientUsers = alias(users, "client_user")
 
 /** Statements the ENP still owes money on (or paid but not yet redeemed on Billeroo). */
 const OPEN_STATUSES: PostpaidStatementStatus[] = ["pending_issue", "issued", "overdue", "paid"]
+
+/** Statuses an admin may mark paid (T-008 R7: an already-paid statement is not re-marked). */
+const MARK_PAID_FROM_STATUSES: PostpaidStatementStatus[] = ["pending_issue", "issued", "overdue"]
+
+/** `CONFLICT { currentStatus }` for stale post-paid admin decisions (T-008 §3.3). */
+function postpaidConflict(currentStatus: string, message: string): ORPCError<"CONFLICT", unknown> {
+	return new ORPCError("CONFLICT", { message, data: { currentStatus } })
+}
 
 export type PostpaidStatementView = {
 	id: string
@@ -1150,6 +1159,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					creditLimitTokens: r.walletLimit ?? defaultLimit,
 					isDefaultLimit: r.walletLimit === null || r.walletLimit === undefined,
 					bankProofs,
+					actions: { markPaid: MARK_PAID_FROM_STATUSES.includes(r.statement.status) },
 				}
 			}),
 			total: totalRow?.n ?? 0,
@@ -1195,45 +1205,89 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	}
 
 	/** Offline payment: settle without redeeming Billeroo vouchers. */
-	async adminMarkStatementPaid(statementId: string, actorUserId: string, note?: string) {
-		const statement = await this.requireStatement(statementId)
-		if (!["pending_issue", "issued", "overdue", "paid"].includes(statement.status)) {
-			throw new ORPCError("BAD_REQUEST", { message: `Statement is already ${statement.status}.` })
-		}
+	/**
+	 * Settle a statement paid offline (T-008 §3.3). `expectedStatus` is the status the admin saw;
+	 * a changed status, or one that is already paid, is `CONFLICT { currentStatus }`. The
+	 * `postpaid_statement_marked_paid` audit row is written in the same transaction.
+	 */
+	async adminMarkStatementPaid(
+		statementId: string,
+		actorUserId: string,
+		note?: string,
+		options: { expectedStatus?: PostpaidStatementStatus; actorRole?: string | null } = {}
+	) {
 		const now = new Date()
-		const [paid] = await db
-			.update(postpaidStatements)
-			.set({
-				status: "paid",
-				amountPaidPhp: statement.amountPhp,
-				paidAt: statement.paidAt ?? now,
-				issuedAt: statement.issuedAt ?? now,
-				updatedAt: now,
-			})
-			.where(
-				and(
-					eq(postpaidStatements.id, statementId),
-					inArray(postpaidStatements.status, ["pending_issue", "issued", "overdue", "paid"])
-				)
-			)
-			.returning()
-		if (!paid) throw new ORPCError("CONFLICT", { message: "Statement changed; refresh and retry." })
-		if (paid.paymentIntentId) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "cancelled", updatedAt: now })
+		const trimmedNote = note?.trim() || null
+		const paid = await db.transaction(async tx => {
+			const [current] = await tx
+				.select()
+				.from(postpaidStatements)
+				.where(eq(postpaidStatements.id, statementId))
+				.limit(1)
+				.for("update")
+			if (!current) throw new ORPCError("NOT_FOUND", { message: "Statement not found." })
+			if (
+				(options.expectedStatus !== undefined && current.status !== options.expectedStatus) ||
+				current.status === "paid"
+			) {
+				throw postpaidConflict(current.status, "Statement changed — refresh and retry.")
+			}
+			if (!MARK_PAID_FROM_STATUSES.includes(current.status)) {
+				throw new ORPCError("BAD_REQUEST", { message: `Statement is already ${current.status}.` })
+			}
+			const [row] = await tx
+				.update(postpaidStatements)
+				.set({
+					status: "paid",
+					amountPaidPhp: current.amountPhp,
+					paidAt: current.paidAt ?? now,
+					issuedAt: current.issuedAt ?? now,
+					updatedAt: now,
+				})
 				.where(
-					and(
-						eq(paymentIntents.id, paid.paymentIntentId),
-						inArray(paymentIntents.status, ["pending", "processing"])
-					)
+					and(eq(postpaidStatements.id, statementId), eq(postpaidStatements.status, current.status))
 				)
-		}
+				.returning()
+			if (!row) throw postpaidConflict(current.status, "Statement changed — refresh and retry.")
+			if (row.paymentIntentId) {
+				await tx
+					.update(paymentIntents)
+					.set({ status: "cancelled", updatedAt: now })
+					.where(
+						and(
+							eq(paymentIntents.id, row.paymentIntentId),
+							inArray(paymentIntents.status, ["pending", "processing"])
+						)
+					)
+			}
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "postpaid_statement_marked_paid",
+				targetTable: "postpaid_statements",
+				targetId: statementId,
+				payload: {
+					actorRole: options.actorRole ?? null,
+					before: {
+						status: current.status,
+						amountPaidPhp: current.amountPaidPhp,
+						paidAt: current.paidAt?.toISOString() ?? null,
+					},
+					after: {
+						status: row.status,
+						amountPaidPhp: row.amountPaidPhp,
+						paidAt: row.paidAt?.toISOString() ?? null,
+					},
+					note: trimmedNote,
+				},
+			})
+			return row
+		})
 		await this.liftSuspensionIfClear(paid.userId, paid.workspaceSubOrgId, paid.billingScope)
 		await this.finalizeSettlement(paid, {
 			settlement: "manual",
 			markedPaidBy: actorUserId,
-			note: note?.trim() || null,
+			note: trimmedNote,
 		})
 		return toStatementView(await this.requireStatement(statementId))
 	}
@@ -3144,6 +3198,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 	async adminApproveWaiveRequest(input: {
 		requestId: string
 		actorUserId: string
+		actorRole?: string | null
+		/** CAS (T-008 §3.3); a non-pending request is `CONFLICT { currentStatus }`. */
+		expectedStatus?: "pending"
 	}): Promise<PostpaidWaiveRequestView> {
 		const approved = await db.transaction(async tx => {
 			const [request] = await tx
@@ -3154,6 +3211,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 				.for("update")
 			if (!request) throw new ORPCError("NOT_FOUND", { message: "Waive request not found." })
 			if (request.status !== "pending") {
+				if (input.expectedStatus !== undefined) {
+					throw postpaidConflict(request.status, `This request was already ${request.status}.`)
+				}
 				throw new ORPCError("BAD_REQUEST", { message: `Request is already ${request.status}.` })
 			}
 			const [ledger] = await tx
@@ -3305,7 +3365,21 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 					and(eq(postpaidWaiveRequests.id, request.id), eq(postpaidWaiveRequests.status, "pending"))
 				)
 				.returning()
-			if (!row) throw new ORPCError("CONFLICT", { message: "Request changed; refresh and retry." })
+			if (!row) throw postpaidConflict("unknown", "Request changed; refresh and retry.")
+			await tx.insert(auditEvents).values({
+				actorUserId: input.actorUserId,
+				subOrgId: null,
+				eventType: "postpaid_waive_request_approved",
+				targetTable: "postpaid_waive_requests",
+				targetId: request.id,
+				payload: {
+					actorRole: input.actorRole ?? null,
+					before: { status: request.status, requestedTokens: request.requestedTokens },
+					after: { status: row.status, requestedTokens: row.requestedTokens },
+					ledgerEntryId: request.ledgerEntryId,
+					statementId: ledger.postpaidStatementId ?? null,
+				},
+			})
 			return { row, userId: request.userId, workspaceSubOrgId: request.workspaceSubOrgId }
 		})
 
@@ -3330,25 +3404,55 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		requestId: string
 		reason: string
 		actorUserId: string
+		actorRole?: string | null
+		/** CAS (T-008 §3.3); a non-pending request is `CONFLICT { currentStatus }`. */
+		expectedStatus?: "pending"
 	}): Promise<PostpaidWaiveRequestView> {
 		const now = new Date()
-		const [row] = await db
-			.update(postpaidWaiveRequests)
-			.set({
-				status: "rejected",
-				rejectedReason: input.reason.trim(),
-				decidedByUserId: input.actorUserId,
-				decidedAt: now,
-				updatedAt: now,
-			})
-			.where(
-				and(
-					eq(postpaidWaiveRequests.id, input.requestId),
-					eq(postpaidWaiveRequests.status, "pending")
+		const reason = input.reason.trim()
+		const row = await db.transaction(async tx => {
+			const [updated] = await tx
+				.update(postpaidWaiveRequests)
+				.set({
+					status: "rejected",
+					rejectedReason: reason,
+					decidedByUserId: input.actorUserId,
+					decidedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(postpaidWaiveRequests.id, input.requestId),
+						eq(postpaidWaiveRequests.status, "pending")
+					)
 				)
-			)
-			.returning()
-		if (!row) throw new ORPCError("BAD_REQUEST", { message: "No pending waive request found." })
+				.returning()
+			if (!updated) {
+				const [current] = await tx
+					.select({ status: postpaidWaiveRequests.status })
+					.from(postpaidWaiveRequests)
+					.where(eq(postpaidWaiveRequests.id, input.requestId))
+					.limit(1)
+				if (current && input.expectedStatus !== undefined) {
+					throw postpaidConflict(current.status, `This request was already ${current.status}.`)
+				}
+				throw new ORPCError("BAD_REQUEST", { message: "No pending waive request found." })
+			}
+			await tx.insert(auditEvents).values({
+				actorUserId: input.actorUserId,
+				subOrgId: null,
+				eventType: "postpaid_waive_request_rejected",
+				targetTable: "postpaid_waive_requests",
+				targetId: updated.id,
+				payload: {
+					actorRole: input.actorRole ?? null,
+					before: { status: "pending" },
+					after: { status: updated.status },
+					reason,
+				},
+			})
+			return updated
+		})
 		await this.notifyWaiveDecided(row)
 		return toWaiveRequestView(row)
 	}

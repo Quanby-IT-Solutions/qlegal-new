@@ -278,4 +278,10 @@ describe("assertPlatformEntryKycVerified", () => {
 
 		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
 	})
+
+	it("bypasses KYC for maxwell (Operations Admin), even with an unverified client profile", async () => {
+		mockUserRoleThenEnpClient("maxwell", [], [{ identityStatus: "pending" }])
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
+	})
 })
