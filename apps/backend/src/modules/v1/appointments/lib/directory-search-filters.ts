@@ -38,44 +38,57 @@ export function buildDirectorySearchSessionModeFilter(sessionMode: string): SQL 
 	return sql`(${enpProfiles.directoryOfferedModes} @> ARRAY[${sessionMode}]::text[])`
 }
 
-/**
- * ENP = Superadmin-approved commission certificate. Course-only users are Lawyers.
- * Shared by the notarization directory and admin ENP notarial-book oversight.
- */
+/** ENP status comes from the approved commission certificate, never from its certificate ID. */
 export function buildApprovedEnpFilter(): SQL {
 	return eq(enpProfiles.commissionCertificateStatus, "approved")
 }
 
 /**
- * Admin-promoted test ENPs use `ADMIN-ENP-*` certificate IDs (see `promoteUserToEnp`).
- * Keep them loggable and bookable by direct id / invite, but hide them from Find a
- * Notary / Lawyer browse so clients never pick them from the public list.
+ * SQL mirror of `hasCompleteNotarialCertificateFields`: a profile can be selected for
+ * notarization only when every field printed on the notarial certificate is present.
+ * The MCLE number is not required for newly admitted lawyers, whose certificate prints
+ * their admission status instead.
  */
-export function buildExcludeAdminTestEnpFilter(): SQL {
-	return sql`(coalesce(${enpProfiles.certificateId}, '') not ilike 'ADMIN-ENP-%')`
-}
-
-/**
- * Lawyer directory: course-completed applicants who cannot notarize yet —
- * no Superadmin-approved commission certificate, missing Roll Number / NPN, or
- * expired / SC-blocked commission.
- * Mirrors `resolveAccountRoleBadge` → `"lawyer"`.
- */
-export function buildDirectoryLawyerOnlyFilter(): SQL {
+export function buildCompleteNotarialCredentialsFilter(): SQL {
 	return sql`(
-		${enpProfiles.commissionCertificateStatus} <> 'approved'
-		or coalesce(nullif(btrim(${enpProfiles.rollNo}), ''), null) is null
-		or coalesce(nullif(btrim(${enpProfiles.npnCommissionNo}), ''), null) is null
-		or ${enpProfiles.commissionValidUntil} is null
-		or ${enpProfiles.commissionValidUntil} < now()
-		or lower(coalesce(${enpProfiles.scCommissionStatus}, '')) in (
-			'inactive', 'cancelled', 'canceled', 'revoked', 'disqualified', 'suspended', 'unknown'
+		nullif(btrim(${enpProfiles.rollNo}), '') is not null
+		and ${enpProfiles.rollDate} is not null
+		and nullif(btrim(${enpProfiles.npnCommissionNo}), '') is not null
+		and ${enpProfiles.commissionValidUntil} is not null
+		and nullif(btrim(${enpProfiles.ptrNo}), '') is not null
+		and nullif(btrim(${enpProfiles.ptrLocation}), '') is not null
+		and ${enpProfiles.ptrDate} is not null
+		and nullif(btrim(${enpProfiles.ibpNo}), '') is not null
+		and ${enpProfiles.ibpDate} is not null
+		and nullif(btrim(${enpProfiles.ibpChapter}), '') is not null
+		and nullif(btrim(${enpProfiles.mcleStatus}), '') is not null
+		and nullif(btrim(${enpProfiles.mclePeriod}), '') is not null
+		and (
+			${enpProfiles.mcleStatus} = 'newly_admitted'
+			or nullif(btrim(${enpProfiles.mcleNo}), '') is not null
 		)
+		and ${enpProfiles.mcleDate} is not null
+		and nullif(btrim(${enpProfiles.notaryAddress}), '') is not null
+		and nullif(btrim(${enpProfiles.cityProvince}), '') is not null
+		and nullif(btrim(${enpProfiles.ulasCompliance}), '') is not null
 	)`
 }
 
+/** The shared directory predicate for selecting an ENP to perform notarization. */
+export function buildNotarizationReadyEnpFilter(): SQL {
+	return and(buildApprovedEnpFilter(), buildCompleteNotarialCredentialsFilter()) ?? sql`false`
+}
+
+/**
+ * A directory lawyer is a course-completed profile that does not meet the same approved
+ * certificate and credential requirements used to select an ENP for notarization.
+ */
+export function buildDirectoryLawyerOnlyFilter(): SQL {
+	return sql`not coalesce((${buildNotarizationReadyEnpFilter()}), false)`
+}
+
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
-	const conditions: SQL[] = [isNull(users.deletedAt), buildExcludeAdminTestEnpFilter()]
+	const conditions: SQL[] = [isNull(users.deletedAt)]
 
 	/**
 	 * Lawyers become consultation-capable after finishing the certification course. Their
@@ -92,8 +105,7 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 			) ?? sql`true`
 		)
 	} else {
-		// Only Superadmin-approved commission certificates may notarize.
-		conditions.push(buildApprovedEnpFilter())
+		conditions.push(buildNotarizationReadyEnpFilter())
 	}
 
 	if (input.purpose) {

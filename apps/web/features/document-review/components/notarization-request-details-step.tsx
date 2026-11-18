@@ -123,6 +123,13 @@ export function NotarizationDocumentInfoFields({
 
 	return (
 		<div className="space-y-4">
+			<NotarialCategoryField
+				idPrefix={`${idPrefix}notarial`}
+				value={value.notarizationType}
+				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
+				disabled={disabled}
+				guideAnchor={anchor("act")}
+			/>
 			<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
 				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
 				<p className="text-muted-foreground text-xs">
@@ -151,13 +158,6 @@ export function NotarizationDocumentInfoFields({
 					</JuratUnsignedReminder>
 				) : null}
 			</div>
-			<NotarialCategoryField
-				idPrefix={`${idPrefix}notarial`}
-				value={value.notarizationType}
-				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
-				disabled={disabled}
-				guideAnchor={anchor("act")}
-			/>
 			{isCopyRequest ? (
 				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
 					<p className="text-muted-foreground text-xs leading-relaxed">
