@@ -47,7 +47,7 @@ export function moveSigningOrder(
 	order: string[],
 	index: number,
 	direction: -1 | 1,
-	opts: SigningOrderOptions
+	opts: SigningOrderOptions & { lockedUserIds?: ReadonlySet<string> | readonly string[] }
 ): string[] {
 	const target = index + direction
 	if (opts.signerAdmissionMode === "queued_1to1") return order
@@ -55,9 +55,21 @@ export function moveSigningOrder(
 	const locked = new Set(
 		[opts.enpUserId, pinnedFirstSignerId(order, opts)].filter((id): id is string => Boolean(id))
 	)
+	if (opts.lockedUserIds) {
+		for (const id of opts.lockedUserIds) locked.add(id)
+	}
 	if (locked.has(order[index]!) || locked.has(order[target]!)) return order
 	const next = [...order]
 	next[index] = order[target]!
 	next[target] = order[index]!
 	return buildSigningOrder(next, opts)
+}
+
+/** Pending non-notary user ids from a full order (signed prefix + notary excluded). */
+export function pendingSignerUserIdsFromOrder(
+	order: string[],
+	args: { signedUserIds: ReadonlySet<string> | readonly string[]; enpUserId?: string }
+): string[] {
+	const signed = args.signedUserIds instanceof Set ? args.signedUserIds : new Set(args.signedUserIds)
+	return order.filter(id => id !== args.enpUserId && !signed.has(id))
 }

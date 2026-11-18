@@ -368,6 +368,7 @@ import {
 import { renRescheduleTopologyError } from "./lib/ren-reschedule-topology"
 import {
 	changedSessionSignerSlotIndexes,
+	earliestOpenSessionSignerScheduledAt,
 	formatIenScheduleLabel,
 	meetingRoleFromSessionSlotRole,
 	rescheduleSignedSignerSlotError,
@@ -1835,7 +1836,9 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: signedSlotError })
 		}
 
-		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
+		const earliestIso =
+			earliestOpenSessionSignerScheduledAt(nextSlots, msrRows) ??
+			earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
 		const now = new Date()
 		const quoteScheduledAt = areSignerSchedulesShared(nextSlots) ? earliestAt : null
@@ -2108,7 +2111,9 @@ export class AppointmentsService {
 		const wasLive = liveAnalysis.wasLive
 		const { liveChildIds } = liveAnalysis
 
-		const earliestIso = earliestSessionSignerScheduledAt(nextSlots)
+		const earliestIso =
+			earliestOpenSessionSignerScheduledAt(nextSlots, signingMsrRows) ??
+			earliestSessionSignerScheduledAt(nextSlots)
 		const earliestAt = earliestIso ? new Date(earliestIso) : row.scheduledAt
 		const now = new Date()
 		const quoteScheduledAt = areSignerSchedulesShared(nextNonEnp) ? earliestAt : null

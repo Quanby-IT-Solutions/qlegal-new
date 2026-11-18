@@ -69,13 +69,29 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 	it("does not require LiveKit meeting participants for in-person IEN signer assignment", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async setMeetingDocumentSigners(")
-		const end = source.indexOf("async listMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
 		expect(method).toMatch(/signerUsesVideoMeeting\(apt\.sessionMode/)
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
+	})
+
+	it("reorders pending signers in place without deleting MSR or clearing plot", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async reorderMeetingDocumentSigners(")
+		const end = source.indexOf("async listMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/computePendingSignerReorder/)
+		expect(method).toMatch(/isQueuedSignerAdmission/)
+		expect(method).toMatch(/signingOrder: update\.signingOrder/)
+		expect(method).not.toMatch(/\.delete\(/)
+		expect(method).not.toMatch(/plotCompletedAt:\s*null/)
+		expect(method).toMatch(/emitMeetingSigningUpdated/)
 	})
 
 	it("restarts signing after DocOnChain decline by reusing the assigned roster", () => {
@@ -95,7 +111,7 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 	it("rebuilds the DocOnChain draft after live signer assign so multi-affiant jurats list every principal", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async setMeetingDocumentSigners(")
-		const end = source.indexOf("async listMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
