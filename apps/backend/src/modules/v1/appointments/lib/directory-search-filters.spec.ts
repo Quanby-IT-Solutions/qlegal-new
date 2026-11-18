@@ -10,6 +10,7 @@ import {
 	buildDirectorySearchSessionModeFilter,
 	buildDirectorySearchSpecializationFilter,
 	buildDirectorySearchWhereClause,
+	buildExcludeAdminTestEnpFilter,
 	resolveDirectoryFirmAudience,
 } from "./directory-search-filters"
 
@@ -210,5 +211,13 @@ describe("directory firm audience", () => {
 		const { inlined } = render(buildApprovedEnpFilter())
 		expect(inlined).toBe(`"enp_profiles"."commission_certificate_status" = 'approved'`)
 		expect(inlined).not.toContain("certified")
+	})
+
+	it("excludes admin-promoted test ENPs (ADMIN-ENP-* certificates) from directory browse", () => {
+		const { inlined } = render(buildExcludeAdminTestEnpFilter())
+		expect(inlined).toMatch(/coalesce.*"enp_profiles"\."certificate_id".*not ilike 'ADMIN-ENP-%'/i)
+
+		const directory = render(buildDirectorySearchWhereClause({ purpose: "notarization" }))
+		expect(directory.inlined).toMatch(/not ilike 'ADMIN-ENP-%'/i)
 	})
 })
