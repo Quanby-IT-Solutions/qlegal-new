@@ -1,5 +1,6 @@
 "use client"
 
+import type * as React from "react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
@@ -43,17 +44,18 @@ import {
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
+import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	isAccessWithdrawnError,
 	revokesOpenCeremony,
 	SIGNER_ACCESS_WITHDRAWN_MESSAGE,
 } from "../lib/signer-access-revoked"
-import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdropOutcome,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
+import { AnchoredFieldCard } from "./anchored-field-card"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
 import {
@@ -103,6 +105,25 @@ export type QsignCeremonySigner = {
 	role: CeremonyRole
 }
 
+/**
+ * A step that has to pass before the signature dialog opens for a field, shown as a card
+ * pinned to that field on the PDF. IEN uses it for the ENP's notarial certification: the
+ * server refuses ENP ink on a meeting document until that attestation is recorded.
+ */
+export type CeremonyBeforeSign = {
+	/** True while the step is still owed. False lets taps go straight to the signature dialog. */
+	required: boolean
+	/** Accessible name of the pinned card. */
+	title: string
+	render: (args: {
+		/** The field that was tapped, e.g. "Notary — Signature". */
+		fieldLabel: string
+		/** Call once the step is recorded: the signature dialog then opens for that field. */
+		onConfirmed: () => void
+		onCancel: () => void
+	}) => React.ReactNode
+}
+
 type CeremonyProps = {
 	scope: SigningScope
 	signer: QsignCeremonySigner
@@ -136,6 +157,8 @@ type CeremonyProps = {
 	className?: string
 	/** Fill the dialog body height. */
 	fill?: boolean
+	/** Optional per-field step before signing (IEN ENP notarial certification). */
+	beforeSign?: CeremonyBeforeSign
 }
 
 const POLL_MS = 3000
@@ -179,6 +202,7 @@ export function QsignSignerCeremony({
 	onClose,
 	className,
 	fill = false,
+	beforeSign,
 }: CeremonyProps) {
 	const scopeRef = useRef(scope)
 	useEffect(() => {
@@ -263,12 +287,10 @@ export function QsignSignerCeremony({
 		const signing = client.qsignSigning
 		return {
 			loadDocument: async () => {
-				const document = await signing
-					.getSigningDocument(scopeRef.current)
-					.catch(error => {
-						failOnAccessWithdrawn(error)
-						throw error
-					})
+				const document = await signing.getSigningDocument(scopeRef.current).catch(error => {
+					failOnAccessWithdrawn(error)
+					throw error
+				})
 				return { url: document.url }
 			},
 			listFields: async () => {
@@ -532,6 +554,7 @@ export function QsignSignerCeremony({
 								fill={fill}
 								onClose={onClose}
 								onCompleteFailed={setSealFailure}
+								beforeSign={readOnly ? undefined : beforeSign}
 								onClearField={readOnly ? undefined : clearField}
 								onRotateField={readOnly ? undefined : rotateField}
 								waitingForText={waitingForText}
@@ -606,19 +629,28 @@ export function QsignSignerCeremony({
 export function QsignCeremonyDialog({
 	open,
 	onOpenChange,
+	title,
+	description,
+	headerExtra,
 	...rest
 }: CeremonyProps & {
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	title?: string
+	description?: React.ReactNode
+	/** Optional strip under the description (IEN: the ENP's step guide). */
+	headerExtra?: React.ReactNode
 }) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex h-[min(92dvh,960px)] w-[min(96vw,1200px)] max-w-none flex-col gap-3 overflow-hidden p-4 sm:max-w-none">
+			<DialogContent className="flex h-[100dvh] w-screen max-w-none flex-col gap-3 overflow-hidden rounded-none p-3 sm:h-[min(94dvh,1000px)] sm:w-[min(97vw,1280px)] sm:max-w-none sm:rounded-xl sm:p-4">
 				<DialogHeader className="pr-8">
-					<DialogTitle>{ceremonyDialogTitle(rest.signer.role)}</DialogTitle>
+					<DialogTitle>{title ?? ceremonyDialogTitle(rest.signer.role)}</DialogTitle>
 					<DialogDescription>
-						Review the document, accept the terms, apply your signature, then complete.
+						{description ??
+							"Review the document, accept the terms, apply your signature, then complete."}
 					</DialogDescription>
+					{headerExtra}
 				</DialogHeader>
 				{open ? (
 					<QsignSignerCeremony
@@ -651,6 +683,7 @@ function CeremonyBody({
 	turnNotice,
 	waitingForText,
 	recordAssent,
+	beforeSign,
 }: {
 	api: {
 		signField: (
@@ -683,6 +716,7 @@ function CeremonyBody({
 	/** Roster/attestation banner when ENP is waiting on parties (not turn-order). */
 	waitingForText?: string | null
 	recordAssent: () => Promise<void>
+	beforeSign?: CeremonyBeforeSign
 }) {
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	// Set while the open dialog replaces the mark on one signed field (per-field redo).
@@ -690,10 +724,19 @@ function CeremonyBody({
 	const [signing, setSigning] = useState(false)
 	const [completing, setCompleting] = useState(false)
 	const [rotatingFieldId, setRotatingFieldId] = useState<string | null>(null)
+	// The field whose before-sign step (ENP notarial certification) is showing, pinned to it.
+	const [gate, setGate] = useState<{ fieldId: string; redo: boolean } | null>(null)
+	const layoutRef = useRef<HTMLDivElement>(null)
 
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
 	const waiting = api.waitingForSigners || Boolean(turnNotice)
 	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
+
+	// Parties became pending again: drop a pinned before-sign card too.
+	useEffect(() => {
+		if (!waiting || !gate) return
+		setGate(null)
+	}, [waiting, gate])
 
 	// Close an open mark dialog if parties/attestation become pending mid-apply.
 	useEffect(() => {
@@ -718,6 +761,10 @@ function CeremonyBody({
 		const target = api.fields.find(field => field.id === fieldId)
 		if (!target || target.signed || waiting || api.acceptedVersionId !== QSIGN_ASSENT_VERSION_ID)
 			return
+		if (beforeSign?.required) {
+			setGate({ fieldId, redo: false })
+			return
+		}
 		setRedoing(false)
 		setActiveFieldId(fieldId)
 	}
@@ -726,9 +773,15 @@ function CeremonyBody({
 	function redoField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
 		if (!target || !target.signed || waiting || !onClearField) return
+		if (beforeSign?.required) {
+			setGate({ fieldId, redo: true })
+			return
+		}
 		setRedoing(true)
 		setActiveFieldId(fieldId)
 	}
+
+	const gateField = gate ? (api.fields.find(field => field.id === gate.fieldId) ?? null) : null
 
 	const shellApi = {
 		...api,
@@ -759,7 +812,10 @@ function CeremonyBody({
 
 	return (
 		<>
-			<div className={cn("flex min-h-0 flex-col", fill && "h-full min-h-0 flex-1")}>
+			<div
+				ref={layoutRef}
+				className={cn("relative flex min-h-0 flex-col", fill && "h-full min-h-0 flex-1")}
+			>
 				<CeremonyDesktopShell
 					signerHeading={signerHeading}
 					documentUrl={documentUrl}
@@ -772,6 +828,7 @@ function CeremonyBody({
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}
+					highlightFieldId={gate?.fieldId ?? activeFieldId ?? undefined}
 				/>
 				<CeremonyMobileShell
 					signerHeading={signerHeading}
@@ -785,7 +842,30 @@ function CeremonyBody({
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}
+					highlightFieldId={gate?.fieldId ?? activeFieldId ?? undefined}
 				/>
+				{gate && gateField && beforeSign ? (
+					<AnchoredFieldCard
+						containerRef={layoutRef}
+						fieldId={gate.fieldId}
+						labelledBy="ceremony-before-sign-title"
+						onEscape={() => setGate(null)}
+					>
+						<p id="ceremony-before-sign-title" className="sr-only">
+							{beforeSign.title}
+						</p>
+						{beforeSign.render({
+							fieldLabel: gateField.label,
+							onCancel: () => setGate(null),
+							onConfirmed: () => {
+								const next = gate
+								setGate(null)
+								setRedoing(next.redo)
+								setActiveFieldId(next.fieldId)
+							},
+						})}
+					</AnchoredFieldCard>
+				) : null}
 			</div>
 
 			<CeremonySignatureDialog

@@ -12,10 +12,10 @@ import { toast } from "sonner"
 import {
 	nonEnpSessionSignerSlots,
 	syncEnpScheduledAtFromNonEnpSigners,
+	type DocumentSigningPartyDetail,
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
-	type DocumentSigningPartyDetail,
 	type QuicksignProject,
 	type SessionSignerRole,
 	type SessionSignerSlot,
@@ -70,7 +70,6 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { QsignPlacementDialog } from "@/features/qsign-signing/components/qsign-field-placement"
-import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import {
 	isQsignSigningProvider,
 	placementSignersFromQuicksign,
@@ -99,15 +98,17 @@ import {
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
 import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
-import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
-import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
-import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
+import { resolveIenDocumentSteps } from "../lib/ien-enp-signing-steps"
 import {
 	formatIenReviewPartySummary,
 	resolveIenReviewPartyEmail,
 	savedIenReviewSignerCounts,
 	splitIenReviewPartyName,
 } from "../lib/ien-review-add-signers"
+import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
+import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
+import { IenDocumentStepStrip } from "./ien-document-step-strip"
+import { IenEnpSigningDialog } from "./ien-enp-signing-dialog"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -115,6 +116,7 @@ import {
 	quoteEditableSignerSlots,
 	quoteSignersMatchQuoteCounts,
 } from "./ien-quote-signer-fields"
+import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
 import { QuicksignNotarizedPdfActions } from "./quicksign-notarized-pdf-actions"
 import { normalizedWitnessPayloads } from "./quicksign-witness-editor"
 
@@ -346,8 +348,7 @@ export function IenReviewDocumentCard({
 		}
 	}, [profileQ.data])
 	const plotDone = Boolean(project?.plotCompletedAt)
-	const isPreSigned =
-		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
+	const isPreSigned = project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
 	const liveQsign = isQsignSigningProvider(project?.signingProvider) && !isPreSigned
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
 	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
@@ -363,8 +364,7 @@ export function IenReviewDocumentCard({
 	)
 	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
 	const presignedUsesEnpSeal =
-		isPreSigned &&
-		Boolean(project?.plotCompletedAt && hasQuicksignSigningProject(project))
+		isPreSigned && Boolean(project?.plotCompletedAt && hasQuicksignSigningProject(project))
 	const plotReady = isQuicksignPlotReady(project)
 	const savedWitnessCount = witnessesFromProject(project).length
 	const savedAdditionalPrincipalCount = signatoryPayloadsFromProject(project, "principal", {
@@ -797,6 +797,15 @@ export function IenReviewDocumentCard({
 			(quoteSignersReadyForPlot || quoteSignersPersisted))
 	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
 	const documentSigningComplete = signingComplete
+	const documentSteps = resolveIenDocumentSteps({
+		isPreSigned: Boolean(isPreSigned),
+		plotDone,
+		linksSent: effectiveLinksSent,
+		partiesDone: isPreSigned
+			? partyAttestationsComplete && partiesDocumentComplete
+			: partiesDocumentComplete,
+		enpSigned,
+	})
 	const headlinePhase = resolveIenDocumentHeadlinePhase({
 		plotDone,
 		clientDone: isPreSigned
@@ -1481,6 +1490,7 @@ export function IenReviewDocumentCard({
 						Principal: {principalLabel || "—"}
 						{principal.email ? ` (${principal.email})` : null}
 					</p>
+					<IenDocumentStepStrip {...documentSteps} />
 				</div>
 
 				<Collapsible
@@ -1549,45 +1559,45 @@ export function IenReviewDocumentCard({
 							/>
 						) : null}
 						{useReviewAddSigners ? null : (
-						<IenQuoteSignerFields
-							sessionSignerRoles={sessionSignerRoles}
-							sessionEnp={sessionEnp}
-							primaryPrincipal={principal}
-							additionalPrincipals={additionalPrincipals}
-							additionalEnps={additionalEnps}
-							witnesses={witnesses}
-							disabled={signersLocked || setQuoteSignersMutation.isPending}
-							hideRoleSummary={quoteSignersSectionCollapsible}
-							idPrefix={`ien-doc-${documentIndex}`}
-							sessionSignerSlots={displaySignerSlots}
-							schedulesEditable={schedulesEditable}
-							slotSignedByIndex={slotSignedByIndex}
-							onSessionSignerSlotsChange={next => {
-								setDraftSignerSlots(next)
-								setSchedulesDirty(true)
-								setQuoteSignersExpanded(true)
-							}}
-							onAdditionalPrincipalsChange={next => {
-								setAdditionalPrincipals(
-									padSignersToCount(next, quoteSlots.additionalPrincipalCount)
-								)
-								setQuoteSignersDirty(true)
-								setQuoteSignersPersisted(false)
-								setQuoteSignersExpanded(true)
-							}}
-							onAdditionalEnpsChange={next => {
-								setAdditionalEnps(padSignersToCount(next, quoteSlots.additionalEnpCount))
-								setQuoteSignersDirty(true)
-								setQuoteSignersPersisted(false)
-								setQuoteSignersExpanded(true)
-							}}
-							onWitnessesChange={next => {
-								setWitnesses(padSignersToCount(next, quoteSlots.witnessCount))
-								setQuoteSignersDirty(true)
-								setQuoteSignersPersisted(false)
-								setQuoteSignersExpanded(true)
-							}}
-						/>
+							<IenQuoteSignerFields
+								sessionSignerRoles={sessionSignerRoles}
+								sessionEnp={sessionEnp}
+								primaryPrincipal={principal}
+								additionalPrincipals={additionalPrincipals}
+								additionalEnps={additionalEnps}
+								witnesses={witnesses}
+								disabled={signersLocked || setQuoteSignersMutation.isPending}
+								hideRoleSummary={quoteSignersSectionCollapsible}
+								idPrefix={`ien-doc-${documentIndex}`}
+								sessionSignerSlots={displaySignerSlots}
+								schedulesEditable={schedulesEditable}
+								slotSignedByIndex={slotSignedByIndex}
+								onSessionSignerSlotsChange={next => {
+									setDraftSignerSlots(next)
+									setSchedulesDirty(true)
+									setQuoteSignersExpanded(true)
+								}}
+								onAdditionalPrincipalsChange={next => {
+									setAdditionalPrincipals(
+										padSignersToCount(next, quoteSlots.additionalPrincipalCount)
+									)
+									setQuoteSignersDirty(true)
+									setQuoteSignersPersisted(false)
+									setQuoteSignersExpanded(true)
+								}}
+								onAdditionalEnpsChange={next => {
+									setAdditionalEnps(padSignersToCount(next, quoteSlots.additionalEnpCount))
+									setQuoteSignersDirty(true)
+									setQuoteSignersPersisted(false)
+									setQuoteSignersExpanded(true)
+								}}
+								onWitnessesChange={next => {
+									setWitnesses(padSignersToCount(next, quoteSlots.witnessCount))
+									setQuoteSignersDirty(true)
+									setQuoteSignersPersisted(false)
+									setQuoteSignersExpanded(true)
+								}}
+							/>
 						)}
 						{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
 							<div className="space-y-1.5">
@@ -1697,7 +1707,7 @@ export function IenReviewDocumentCard({
 										type="button"
 										size="sm"
 										variant="default"
-										className="sm:flex-1 aria-disabled:opacity-50"
+										className="aria-disabled:opacity-50 sm:flex-1"
 										aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
 										onClick={openEnpSign}
 									>
@@ -1862,18 +1872,21 @@ export function IenReviewDocumentCard({
 									Signed
 								</Badge>
 							</div>
-						) : isQsignSigningProvider(project?.signingProvider) &&
-						  plotDone &&
-						  enpReadyToSign ? (
-							<div className="space-y-1.5">
-								<p className="text-xs font-medium">ENP (notary)</p>
+						) : isQsignSigningProvider(project?.signingProvider) && plotDone && enpReadyToSign ? (
+							<div className="border-primary/30 bg-primary/5 space-y-2 rounded-md border p-2.5">
+								<p className="text-xs font-medium">ENP (notary): your turn</p>
+								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+									Everyone assigned to this document has signed. The document opens full-size; tap
+									your field to confirm the notarial certification, then sign and seal.
+								</p>
 								<Button
 									type="button"
 									size="sm"
-									className="sm:flex-1 aria-disabled:opacity-50"
+									className="w-full aria-disabled:opacity-50"
 									aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
 									onClick={openEnpSign}
 								>
+									{enpCeremonyLoading ? <Spinner className="mr-2" /> : null}
 									Sign as notary (ENP)
 								</Button>
 								{enpCeremonyError ? (
@@ -1887,7 +1900,7 @@ export function IenReviewDocumentCard({
 									<Button
 										type="button"
 										size="sm"
-										className="sm:flex-1 aria-disabled:opacity-50"
+										className="aria-disabled:opacity-50 sm:flex-1"
 										aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
 										onClick={openEnpSign}
 									>
@@ -2006,10 +2019,13 @@ export function IenReviewDocumentCard({
 				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
 
-			{isQsignSigningProvider(project?.signingProvider) &&
-			qsignCeremonyOpen &&
-			enpCeremony.status === "ready" ? (
-				<QsignSignerCeremony
+			{isQsignSigningProvider(project?.signingProvider) && enpCeremony.status === "ready" ? (
+				// Full-size modal (same ceremony the parties use on /ien-sign) instead of the old
+				// inline panel. On a meeting-scope document the notarial certification pops up at
+				// the field the ENP taps, and is recorded before any ENP ink.
+				<IenEnpSigningDialog
+					open={qsignCeremonyOpen}
+					onOpenChange={setQsignCeremonyOpen}
 					// T-012: after Prepare the ENP signs and seals the same meeting-scope set as the
 					// parties on /ien-sign, so the seal reads every party's ink.
 					scope={enpCeremony.scope}
@@ -2022,11 +2038,12 @@ export function IenReviewDocumentCard({
 					otherSignersPending={(project?.signatories ?? []).some(
 						signer => signer.role !== "notary" && !signer.signedAt
 					)}
+					documentTitle={documentTitle}
+					notarizationType={notarizationType}
 					onPoll={() => {
 						void projectQ.refetch()
 						void meetingSignersQ.refetch()
 					}}
-					onClose={() => setQsignCeremonyOpen(false)}
 					onCompleted={() => {
 						setQsignCeremonyOpen(false)
 						void projectQ.refetch()
@@ -2096,7 +2113,7 @@ export function IenReviewDocumentCard({
 /** The ENP ceremony target could not load (appointment or profile query failed). */
 function EnpCeremonyRetry({ onRetry, pending }: { onRetry: () => void; pending: boolean }) {
 	return (
-		<p className="text-red-700 dark:text-red-300 text-xs">
+		<p className="text-xs text-red-700 dark:text-red-300">
 			Could not load the session document.{" "}
 			<Button
 				type="button"
