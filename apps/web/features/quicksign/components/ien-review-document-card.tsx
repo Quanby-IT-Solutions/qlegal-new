@@ -431,6 +431,8 @@ export function IenReviewDocumentCard({
 	// T-012: no quicksign fallback once a live IEN document is linked; the ENP action waits instead.
 	const enpCeremony = resolveIenEnpCeremonyTarget({
 		projectId,
+		projectLoaded: project !== undefined,
+		loadError: appointmentQ.isError || profileQ.isError,
 		liveQsign,
 		appointmentId,
 		sessionMode,
@@ -439,8 +441,14 @@ export function IenReviewDocumentCard({
 		enpProfileId: profileQ.data?.id,
 		notarySignerId: project?.signatories?.find(s => s.role === "notary")?.id,
 	})
-	const enpCeremonyLoading =
-		isQsignSigningProvider(project?.signingProvider) && enpCeremony.status === "loading"
+	// Until the project loads the provider is unknown, so the ENP action waits too.
+	const enpCeremonyQsign = !project || isQsignSigningProvider(project.signingProvider)
+	const enpCeremonyLoading = enpCeremonyQsign && enpCeremony.status === "loading"
+	const enpCeremonyError = enpCeremonyQsign && enpCeremony.status === "error"
+	const retryEnpCeremony = () => {
+		if (appointmentQ.isError) void appointmentQ.refetch()
+		if (profileQ.isError) void profileQ.refetch()
+	}
 	const sourceSignerSlots = React.useMemo(() => {
 		const fromAppointment = appointmentQ.data?.sessionSignerSlots
 		if (fromAppointment && fromAppointment.length > 0) return fromAppointment as SessionSignerSlot[]
@@ -1327,7 +1335,12 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
-		if (isQsignSigningProvider(project?.signingProvider)) {
+		if (enpCeremonyQsign) {
+			if (enpCeremony.status === "error") {
+				retryEnpCeremony()
+				toast.error("Could not load the session document. Trying again.")
+				return
+			}
 			if (enpCeremony.status !== "ready") {
 				toast.info("Loading the session document. Try again in a moment.")
 				return
@@ -1364,6 +1377,14 @@ export function IenReviewDocumentCard({
 		// Single wrapper: the parent panel lays cards out in a grid, and a fragment would split
 		// the location anchor card and the document card into separate grid cells.
 		<div className="min-w-0">
+			{/* One always-mounted live region, so a branch that first renders while loading is announced. */}
+			<span role="status" aria-live="polite" className="sr-only">
+				{enpCeremonyLoading
+					? "Loading the session document."
+					: enpCeremonyError
+						? "Could not load the session document."
+						: ""}
+			</span>
 			{!isPreSigned && appointmentId && !effectiveLinksSent ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
@@ -1669,12 +1690,12 @@ export function IenReviewDocumentCard({
 										size="sm"
 										variant="default"
 										className="sm:flex-1 aria-disabled:opacity-50"
-										aria-disabled={enpCeremonyLoading || undefined}
+										aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
 										onClick={openEnpSign}
 									>
 										Sign &amp; seal (ENP)
 									</Button>
-									<EnpCeremonyLoadingStatus loading={enpCeremonyLoading} />
+									{enpCeremonyError ? <EnpCeremonyRetry onRetry={retryEnpCeremony} /> : null}
 								</>
 							) : effectiveLinksSent && enpSignUrl ? (
 								<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
@@ -1840,12 +1861,12 @@ export function IenReviewDocumentCard({
 									type="button"
 									size="sm"
 									className="sm:flex-1 aria-disabled:opacity-50"
-									aria-disabled={enpCeremonyLoading || undefined}
+									aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
 									onClick={openEnpSign}
 								>
 									Sign as notary (ENP)
 								</Button>
-								<EnpCeremonyLoadingStatus loading={enpCeremonyLoading} />
+								{enpCeremonyError ? <EnpCeremonyRetry onRetry={retryEnpCeremony} /> : null}
 							</div>
 						) : enpReadyToSign && enpSignUrl ? (
 							<div className="space-y-1.5">
@@ -1855,12 +1876,11 @@ export function IenReviewDocumentCard({
 										type="button"
 										size="sm"
 										className="sm:flex-1 aria-disabled:opacity-50"
-										aria-disabled={enpCeremonyLoading || undefined}
+										aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
 										onClick={openEnpSign}
 									>
 										Sign as notary (ENP)
 									</Button>
-									<EnpCeremonyLoadingStatus loading={enpCeremonyLoading} />
 									<Button
 										type="button"
 										size="sm"
@@ -1876,6 +1896,7 @@ export function IenReviewDocumentCard({
 										Copy link
 									</Button>
 								</div>
+								{enpCeremonyError ? <EnpCeremonyRetry onRetry={retryEnpCeremony} /> : null}
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									Everyone assigned to this document has signed. Apply your notary seal and
 									certificate.
@@ -2058,11 +2079,20 @@ export function IenReviewDocumentCard({
 	)
 }
 
-/** Announces that the ENP ceremony target is still loading (the button stays clickable). */
-function EnpCeremonyLoadingStatus({ loading }: { loading: boolean }) {
+/** The ENP ceremony target could not load (appointment or profile query failed). */
+function EnpCeremonyRetry({ onRetry }: { onRetry: () => void }) {
 	return (
-		<span role="status" aria-live="polite" className="sr-only">
-			{loading ? "Loading the session document." : ""}
-		</span>
+		<p className="text-destructive text-xs">
+			Could not load the session document.{" "}
+			<Button
+				type="button"
+				variant="link"
+				size="sm"
+				className="h-auto p-0 text-xs"
+				onClick={onRetry}
+			>
+				Retry
+			</Button>
+		</p>
 	)
 }

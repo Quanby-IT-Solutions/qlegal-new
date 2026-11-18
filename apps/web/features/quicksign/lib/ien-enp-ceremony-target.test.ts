@@ -4,6 +4,7 @@ import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "./ien-enp-c
 
 const base = {
 	projectId: "qs-1",
+	projectLoaded: true,
 	liveQsign: true,
 	appointmentId: "apt-1",
 	sessionMode: "in_person",
@@ -67,6 +68,34 @@ describe("resolveIenEnpCeremonyTarget (T-012)", () => {
 			expect(target.status === "ready" && target.scope.kind).toBe(kind)
 		}
 	)
+
+	// Rocket: nothing is decided (no quicksign fallback) until the project itself has loaded.
+	it.each([
+		["an IEN document", {}],
+		["a REN document", { sessionMode: "remote" }],
+		["an unlinked document", { appointmentId: null }],
+	])("waits while the project is still loading, for %s", (_label, change) => {
+		expect(resolveIenEnpCeremonyTarget({ ...base, ...change, projectLoaded: false })).toEqual({
+			status: "loading",
+		})
+	})
+
+	// F5: a failed appointment or profile query is an error (Retry), not an endless wait.
+	it.each([
+		["the session mode", { sessionMode: undefined }],
+		["the ENP profile", { enpProfileId: undefined }],
+	])("reports an error instead of loading forever when %s failed to load", (_label, gap) => {
+		expect(resolveIenEnpCeremonyTarget({ ...base, ...gap, loadError: true })).toEqual({
+			status: "error",
+		})
+	})
+
+	it("ignores a failed query once the target does not need it", () => {
+		expect(resolveIenEnpCeremonyTarget({ ...base, loadError: true }).status).toBe("ready")
+		expect(
+			resolveIenEnpCeremonyTarget({ ...base, plotCompletedAt: null, loadError: true })
+		).toEqual(quicksignCopy)
+	})
 
 	it("keeps the old empty owner when the notary row is not loaded (non-IEN)", () => {
 		expect(

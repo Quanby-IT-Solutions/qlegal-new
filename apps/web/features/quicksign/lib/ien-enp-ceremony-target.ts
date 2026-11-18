@@ -3,6 +3,8 @@ import type { SigningScope } from "@repo/contracts"
 export type IenEnpCeremonyTarget =
 	| { status: "ready"; scope: SigningScope; fieldOwnerId: string }
 	| { status: "loading" }
+	/** A query the target needs failed; the card offers Retry instead of waiting forever. */
+	| { status: "error" }
 
 /**
  * T-012 (Ken): the single-plot behaviour is IEN-only: a live (not pre-signed) QSign document
@@ -29,6 +31,10 @@ export function isIenSinglePlotSession(
  */
 export function resolveIenEnpCeremonyTarget(args: {
 	projectId: string
+	/** False while the QuickSign project is still loading: nothing is decided until it is. */
+	projectLoaded: boolean
+	/** The appointment or ENP profile query failed (the target cannot finish loading). */
+	loadError?: boolean
 	liveQsign: boolean
 	appointmentId: string | null | undefined
 	/** The linked appointment's session mode; undefined while it loads. */
@@ -39,10 +45,13 @@ export function resolveIenEnpCeremonyTarget(args: {
 	enpProfileId: string | null | undefined
 	notarySignerId: string | null | undefined
 }): IenEnpCeremonyTarget {
+	if (!args.projectLoaded) return { status: "loading" }
+	const waiting = (): IenEnpCeremonyTarget =>
+		args.loadError ? { status: "error" } : { status: "loading" }
 	if (args.liveQsign && args.appointmentId && args.plotCompletedAt) {
-		if (!args.sessionMode) return { status: "loading" }
+		if (!args.sessionMode) return waiting()
 		if (isIenSinglePlotSession(args.liveQsign, args.sessionMode)) {
-			if (!args.documentFileId || !args.enpProfileId) return { status: "loading" }
+			if (!args.documentFileId || !args.enpProfileId) return waiting()
 			return {
 				status: "ready",
 				scope: {
