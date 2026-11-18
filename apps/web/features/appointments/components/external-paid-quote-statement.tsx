@@ -107,7 +107,7 @@ export function FeeRemarksField({
 
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={`${id}-reason`}>Rate or reason</Label>
+			<Label htmlFor={`${id}-reason`}>Remarks</Label>
 			<Select
 				value={selected}
 				onValueChange={next => {
@@ -122,7 +122,7 @@ export function FeeRemarksField({
 			>
 				<SelectTrigger
 					id={`${id}-reason`}
-					aria-label="Rate or reason"
+					aria-label="Remarks"
 					aria-invalid={ariaInvalid || undefined}
 					aria-describedby={showRemarks ? undefined : ariaDescribedBy}
 					className="h-auto w-full min-w-0 py-2"

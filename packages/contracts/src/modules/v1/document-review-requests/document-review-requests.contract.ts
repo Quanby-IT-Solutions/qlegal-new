@@ -230,7 +230,7 @@ export const documentReviewRequestsContract = {
 			method: "POST",
 			path: "/document-review-requests/{id}/reject",
 			summary:
-				"ENP rejects the review or cancels a sent quote. Open-pool uploads return to the pool; direct bookings are cancelled",
+				"ENP declines the review or cancels a sent quote. Open-pool uploads return to the pool; direct bookings are marked declined (rejected)",
 			tags: ["Document Review Requests"],
 		})
 		.input(RejectDocumentReviewRequestSchema)

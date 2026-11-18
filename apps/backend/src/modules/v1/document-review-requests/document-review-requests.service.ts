@@ -5159,7 +5159,7 @@ export class DocumentReviewRequestsService {
 			previousEnpUserId: actingEnpUserId,
 			clientNotice: rejectionReason.trim(),
 			enpInitiated: {
-				status: "cancelled",
+				status: "rejected",
 				rejectionReason: rejectionReason.trim(),
 			},
 		})
@@ -6804,7 +6804,7 @@ export class DocumentReviewRequestsService {
 
 	/**
 	 * ENP-initiated reviews close in place. A booking created for one ENP is
-	 * cancelled and kept out of the open pool. Only a true open-pool upload is released.
+	 * closed and kept out of the open pool. Only a true open-pool upload is released.
 	 */
 	private async closeOrPoolUpload(
 		row: typeof documentReviewRequests.$inferSelect,
@@ -6812,7 +6812,7 @@ export class DocumentReviewRequestsService {
 			previousEnpUserId: string | null
 			clientNotice: string | null
 			enpInitiated: {
-				status: "declined" | "cancelled"
+				status: "rejected" | "declined" | "cancelled"
 				declineReason?: string
 				rejectionReason?: string
 			}
@@ -6826,7 +6826,12 @@ export class DocumentReviewRequestsService {
 			return { kind: "enp_closed", row: closed }
 		}
 		if (row.directEnpUserId) {
-			const closed = await this.cancelDirectEnpBooking(row, opts.clientNotice)
+			const closed = await this.cancelDirectEnpBooking(row, {
+				status: opts.enpInitiated.status,
+				clientNotice: opts.clientNotice,
+				declineReason: opts.enpInitiated.declineReason,
+				rejectionReason: opts.enpInitiated.rejectionReason,
+			})
 			return { kind: "direct_cancelled", row: closed }
 		}
 		const released = await this.releaseUploadToOpenPool(row, {
@@ -6839,13 +6844,25 @@ export class DocumentReviewRequestsService {
 	/**
 	 * Direct bookings never re-enter the open pool. `directEnpUserId` and `enpUserId`
 	 * stay set so the upload cannot appear in another ENP's Available list.
+	 *
+	 * Terminal status depends on who closed it: ENP decline → `rejected`, client quote
+	 * decline → `declined`, client withdraw → `cancelled`.
 	 */
 	private async cancelDirectEnpBooking(
 		row: typeof documentReviewRequests.$inferSelect,
-		clientNotice: string | null
+		opts: {
+			status: "rejected" | "declined" | "cancelled"
+			clientNotice: string | null
+			declineReason?: string
+			rejectionReason?: string
+		}
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const now = new Date()
-		const reason = clientNotice?.trim() || "This notary did not proceed with your request."
+		const reason =
+			opts.clientNotice?.trim() ||
+			opts.declineReason?.trim() ||
+			opts.rejectionReason?.trim() ||
+			"This notary did not proceed with your request."
 
 		if (row.quoteAppointmentId) {
 			await db
@@ -6864,8 +6881,10 @@ export class DocumentReviewRequestsService {
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
-				status: "cancelled",
-				rejectionReason: reason,
+				status: opts.status,
+				...(opts.status === "declined"
+					? { declineReason: reason, rejectionReason: null }
+					: { rejectionReason: reason }),
 				respondedAt: now,
 				updatedAt: now,
 			})
@@ -6875,7 +6894,7 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
 		}
 
-		const payload = { reviewRequestId: row.id, status: "cancelled" as const }
+		const payload = { reviewRequestId: row.id, status: opts.status }
 		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
 		if (row.enpUserId) {
 			this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
@@ -6923,7 +6942,7 @@ export class DocumentReviewRequestsService {
 	private async closeEnpInitiatedReview(
 		row: typeof documentReviewRequests.$inferSelect,
 		opts: {
-			status: "declined" | "cancelled"
+			status: "rejected" | "declined" | "cancelled"
 			declineReason?: string
 			rejectionReason?: string
 		}

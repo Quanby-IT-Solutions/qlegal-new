@@ -202,7 +202,7 @@ export class AdminProfessionalsService {
 			.where(where)
 			.orderBy(asc(enpProfiles.lastName), asc(enpProfiles.firstName), asc(enpProfiles.userId))
 			.limit(input.pageSize)
-			.offset(input.page * input.pageSize)
+			.offset((input.page - 1) * input.pageSize)
 
 		const items: ProfessionalListItem[] = rows.map(row => {
 			const role = professionalRole(row.certificateStatus)
