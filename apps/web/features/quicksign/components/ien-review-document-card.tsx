@@ -434,6 +434,7 @@ export function IenReviewDocumentCard({
 		liveQsign,
 		appointmentId,
 		sessionMode,
+		plotCompletedAt: project?.plotCompletedAt,
 		documentFileId,
 		enpProfileId: profileQ.data?.id,
 		notarySignerId: project?.signatories?.find(s => s.role === "notary")?.id,
