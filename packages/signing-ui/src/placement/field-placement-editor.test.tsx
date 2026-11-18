@@ -98,6 +98,90 @@ describe("FieldPlacementEditor", () => {
 		expect(signature.className).toContain("border-2")
 	})
 
+	it("requires a fresh field choice for each of multiple recipients", async () => {
+		const user = userEvent.setup()
+		const dataSource = source()
+		const recipients = [
+			recipient,
+			...[2, 3, 4].map(index => ({
+				...recipient,
+				id: `role-${index}`,
+				name: `Signer ${index}`,
+				email: `signer${index}@example.com`,
+				userId: `user-${index}`,
+			})),
+		]
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={recipients}
+				dataSource={dataSource}
+				initialFieldType={null}
+			/>
+		)
+		for (const next of recipients.slice(1)) {
+			await user.click(screen.getByRole("button", { name: /^signature$/i }))
+			expect(screen.getByRole("button", { name: /^signature$/i }).className).toContain("border-2")
+			await user.click(screen.getByRole("button", { name: new RegExp(next.name) }))
+			expect(screen.getByRole("button", { name: /^signature$/i }).className).not.toContain(
+				"border-2"
+			)
+			// Switching also disarms placement: tapping the document cannot create
+			// a signature for a newly selected signer until a tool is picked.
+			await user.click(screen.getByTestId("pdf-page"))
+			expect(dataSource.saveFields).not.toHaveBeenCalled()
+		}
+		await user.click(screen.getByRole("button", { name: /^signature$/i }))
+		await user.click(screen.getByTestId("pdf-page"))
+		await waitFor(() => expect(dataSource.saveFields).toHaveBeenCalledTimes(1))
+		expect(dataSource.saveFields.mock.calls[0]![1]).toEqual([
+			expect.objectContaining({ type: "SIGNATURE", recipientId: "role-4" }),
+		])
+	})
+
+	it("preserves a standalone host's default highlighted tool when switching recipients", async () => {
+		const user = userEvent.setup()
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient, { ...recipient, id: "role-2", name: "Mateo" }]}
+				dataSource={source()}
+			/>
+		)
+		await user.click(screen.getByRole("button", { name: /Mateo/ }))
+		expect(screen.getByRole("button", { name: /^signature$/i }).className).toContain("border-2")
+	})
+
+	it("clears the tool when switching recipients in the mobile sheet", async () => {
+		Object.defineProperty(window, "innerWidth", { value: 600, writable: true, configurable: true })
+		const user = userEvent.setup()
+		const dataSource = source()
+		render(
+			<FieldPlacementEditor
+				documentId="doc-1"
+				documentUrl="https://files.test/doc.pdf"
+				recipients={[recipient, { ...recipient, id: "role-2", name: "Mateo" }]}
+				dataSource={dataSource}
+				initialFieldType={null}
+			/>
+		)
+		// jsdom omits pointer capture, which the mobile sheet's grab handle uses.
+		screen.getByRole("button", { name: "Open tools sheet" }).setPointerCapture = vi.fn()
+		await user.click(screen.getByRole("button", { name: "Open tools sheet" }))
+		await user.click(screen.getByRole("button", { name: /^signature$/i }))
+		await user.click(screen.getByRole("button", { name: "Open tools sheet" }))
+		await user.click(screen.getByText("Mateo").closest('[data-testid="recipient-row"]')!)
+		expect(screen.getByRole("button", { name: /^signature$/i })).toHaveAttribute(
+			"aria-pressed",
+			"false"
+		)
+		await user.click(screen.getByRole("button", { name: "Done" }))
+		await user.click(screen.getByTestId("pdf-page"))
+		expect(dataSource.saveFields).not.toHaveBeenCalled()
+	})
+
 	it("disables completion and explains the missing signatures until the host enables it", async () => {
 		const user = userEvent.setup()
 		const onDone = vi.fn()

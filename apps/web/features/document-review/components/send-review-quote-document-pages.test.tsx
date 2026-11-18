@@ -155,6 +155,16 @@ function quotedTotal() {
 	return screen.getByText(/Total quoted/).textContent
 }
 
+/**
+ * Every quoted line needs a rate or reason, waived or charged, and the presets
+ * come from a select rather than the free-text box they replaced. Remarks are
+ * only typed for "Other".
+ */
+async function chooseRateOrReason(user: ReturnType<typeof userEvent.setup>, name: string) {
+	await user.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+	await user.click(await screen.findByRole("option", { name }))
+}
+
 function confirmVisibleDocument() {
 	fireEvent.click(
 		screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
@@ -235,9 +245,7 @@ describe("Send review quote document pages", () => {
 		expect(quoteMutations.review).not.toHaveBeenCalled()
 
 		fireEvent.change(feeInput(), { target: { value: "0" } })
-		fireEvent.change(screen.getByLabelText("Required remarks"), {
-			target: { value: "Pro bono or legal aid" },
-		})
+		await chooseRateOrReason(user, "Pro bono or legal aid")
 		const midTotal = quotedTotal()
 		expect(midTotal).not.toBe(initialTotal)
 
@@ -252,7 +260,9 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(0)
-		expect(screen.getByLabelText("Required remarks")).toHaveValue("Pro bono or legal aid")
+		expect(screen.getByRole("combobox", { name: "Rate or reason" })).toHaveTextContent(
+			"Pro bono or legal aid"
+		)
 		expect(quotedTotal()).toBe(midTotal)
 		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
 
@@ -269,6 +279,7 @@ describe("Send review quote document pages", () => {
 		openQuote([reviewFile("file_1", "First.pdf"), reviewFile("file_2", "Second.pdf")])
 		confirmVisibleDocument()
 		fireEvent.change(feeInput(), { target: { value: "111" } })
+		await chooseRateOrReason(user, "Standard Rate")
 		await user.click(screen.getByRole("button", { name: "Show next document" }))
 		fireEvent.change(feeInput(), { target: { value: "222" } })
 
@@ -330,6 +341,7 @@ describe("Send review quote document pages", () => {
 		openQuote([reviewFile("file_1", "First.pdf"), reviewFile("file_2", "Second.pdf")])
 		confirmVisibleDocument()
 		fireEvent.change(feeInput(), { target: { value: "810" } })
+		await chooseRateOrReason(user, "Standard Rate")
 
 		fireEvent.click(screen.getByRole("button", { name: "Remove" }))
 		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Try again later" } })
@@ -342,6 +354,7 @@ describe("Send review quote document pages", () => {
 		await user.click(screen.getByRole("button", { name: "Show next document" }))
 		confirmVisibleDocument()
 		fireEvent.change(feeInput(), { target: { value: "420" } })
+		await chooseRateOrReason(user, "Standard Rate")
 		quoteMutations.review.mockImplementation(
 			(_payload: unknown, options?: { onError?: (error: unknown) => void }) => {
 				options?.onError?.(new Error("offline"))

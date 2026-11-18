@@ -6,6 +6,8 @@ import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 const PLATFORM_ENTRY_KYC_EXEMPT_ROLES = new Set<UserRole>([
 	"admin",
 	"super_admin",
+	// T-008 D4: the Operations Admin is an admin role too (lands on /admin/messages).
+	"maxwell",
 	"sub_org_admin",
 	"secretary",
 	"warehouse",

@@ -62,6 +62,10 @@ export interface FileStorageGetSignedUrlParams {
 	expiresSeconds: number
 	/** Override response Content-Type on the presigned GET (e.g. video/mp4 for recordings). */
 	responseContentType?: string
+	/** e.g. `attachment; filename="IBP-card.pdf"` (T-008 dossier documents). */
+	responseContentDisposition?: string
+	/** e.g. `no-store` (T-008 dossier documents). */
+	responseCacheControl?: string
 }
 
 export interface FileStorageDeleteParams {
@@ -231,6 +235,10 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 			Bucket: location.bucket,
 			Key: location.key,
 			...(params.responseContentType ? { ResponseContentType: params.responseContentType } : {}),
+			...(params.responseContentDisposition
+				? { ResponseContentDisposition: params.responseContentDisposition }
+				: {}),
+			...(params.responseCacheControl ? { ResponseCacheControl: params.responseCacheControl } : {}),
 		})
 		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
 	}

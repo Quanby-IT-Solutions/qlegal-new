@@ -72,6 +72,14 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		isError: false,
 		refetch: () => Promise.resolve(),
 	}),
+	// TakenSchedulesForDay calls both and picks by invite mode. These quotes are not
+	// invite-mode, so the invite query is disabled and its result goes unread.
+	useEnpBusyHoldsQuery: () => ({
+		data: { date: "2026-11-17", timeZone: "Asia/Manila", holds: [] },
+		isPending: false,
+		isError: false,
+		refetch: () => Promise.resolve(),
+	}),
 }))
 
 vi.mock("@/features/appointments/api/meeting.hooks", () => ({

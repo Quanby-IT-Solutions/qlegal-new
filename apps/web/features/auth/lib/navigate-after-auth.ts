@@ -7,13 +7,15 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
-import { isAdminRole } from "./admin-role"
+import { homeHrefForRole, isAdminRole } from "./admin-role"
+import { consumeGuestInviteAccountSwitch } from "./guest-invite-account-switch"
 import {
 	consumePostLoginRedirect,
 	isProfileChatReturn,
 	peekPostLoginRedirect,
 	savePostLoginRedirect,
 } from "./post-login-redirect"
+import { prepareFreshAuthSignIn } from "./prepare-fresh-oauth-sign-in"
 import { needsPlatformEntryModal } from "./terms-platform-entry-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -83,6 +85,17 @@ export async function ensureGuestAuthOrNavigate(
 	const existing = await authClient.getSession()
 	if (!existing.data?.user) return true
 
+	/**
+	 * The visitor asked to switch accounts for a meeting invite sent to another email. If the
+	 * old session survived that sign-out, finish it here; bouncing back to the invite would
+	 * only show the account-mismatch screen again.
+	 */
+	if (consumeGuestInviteAccountSwitch()) {
+		await prepareFreshAuthSignIn()
+		const after = await authClient.getSession()
+		if (!after.data?.user) return true
+	}
+
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
 		if (mfa.mfaVerified === false) {
@@ -141,7 +154,8 @@ export async function navigateAfterAuth(
 	let nextPath: Route = "/dashboard"
 	if (me) {
 		if (isAdminRole(me.role)) {
-			nextPath = "/admin"
+			// "/admin", or the Operations Admin's landing page (T-008).
+			nextPath = homeHrefForRole(me.role)
 		} else if (me.role === "secretary") {
 			nextPath = "/secretary"
 		} else if (me.role === "warehouse") {

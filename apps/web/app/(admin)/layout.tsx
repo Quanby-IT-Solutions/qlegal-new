@@ -1,13 +1,17 @@
+import type { Route } from "next"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { operationsAdminRedirectFor } from "@/features/admin/lib/operations-admin-path"
 import { BootstrapUnavailable } from "@/features/auth/components/bootstrap-unavailable"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { AdminSidebarShell } from "@/features/navigation/components/admin-sidebar-shell"
 import type { SiteRole } from "@/features/navigation/nav-config"
+import { ADMIN_PATHNAME_HEADER } from "@/proxy-admin-path"
 
 function adminSiteRole(
 	role: NonNullable<Awaited<ReturnType<typeof loadSessionBootstrap>>>["role"]
@@ -19,6 +23,8 @@ function adminSiteRole(
 			return "super_admin"
 		case "sub_org_admin":
 			return "sub_org_admin"
+		case "maxwell":
+			return "operations_admin"
 		default:
 			return "admin"
 	}
@@ -59,7 +65,8 @@ export default async function AdminLayout({
 	if (
 		profile.role !== "admin" &&
 		profile.role !== "super_admin" &&
-		profile.role !== "sub_org_admin"
+		profile.role !== "sub_org_admin" &&
+		profile.role !== "maxwell"
 	) {
 		if (profile.role === "warehouse") {
 			redirect("/warehouse")
@@ -71,6 +78,14 @@ export default async function AdminLayout({
 			redirect("/sales")
 		}
 		return <AdminForbidden />
+	}
+
+	// T-008 review M4 (plan RB3): the proxy enforces the Operations Admin allow-list on every
+	// /admin request (RSC and prefetch included). This is defense-in-depth for full page loads
+	// if the proxy couldn't read the role; the pathname comes from the proxy (fails closed).
+	if (profile.role === "maxwell") {
+		const target = operationsAdminRedirectFor((await headers()).get(ADMIN_PATHNAME_HEADER))
+		if (target) redirect(target as Route)
 	}
 
 	return (

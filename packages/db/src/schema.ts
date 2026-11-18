@@ -29,6 +29,7 @@ export const users = createTable("users", t => ({
 			| "none"
 			| "admin"
 			| "super_admin"
+			| "maxwell"
 			| "sub_org_admin"
 			| "secretary"
 			| "warehouse"
@@ -245,13 +246,15 @@ export const emailVerificationOtps = createTable(
 		/** Next time a resend is allowed (5 min window to match frontend timer). */
 		resendAvailableAt: t.timestamp("resend_available_at").notNull(),
 		sendCount: t.integer("send_count").notNull().default(1),
+		/** Wrong codes entered for this challenge (T-008 review: step-up attempt cap). */
+		failedAttempts: t.integer("failed_attempts").notNull().default(0),
 		requestIp: t.text("request_ip"),
 		/** Purpose of the OTP (email verification vs login MFA). */
 		purpose: t
 			.text("purpose")
 			.notNull()
 			.default("email_verification")
-			.$type<"email_verification" | "login_mfa">(),
+			.$type<"email_verification" | "login_mfa" | "mfa_step_up">(),
 		sessionId: t.text("session_id"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -7190,12 +7193,57 @@ export const dmConversations = createTable(
 		superAdminDeletedAt: t.timestamp("super_admin_deleted_at"),
 		lowUserLastReadAt: t.timestamp("low_user_last_read_at"),
 		highUserLastReadAt: t.timestamp("high_user_last_read_at"),
+		/**
+		 * T-008 §6.1: `team` = the shared "QLegal Tech Team" thread for one customer, visible to
+		 * every current super_admin and Operations Admin. Everything else stays `direct`.
+		 */
+		kind: t.text("kind").notNull().default("direct").$type<"direct" | "team">(),
+		/** The non-staff participant of a team thread (null for direct threads). */
+		customerUserId: t.text("customer_user_id").references(() => users.id, { onDelete: "cascade" }),
+		/** Team-level archive (hides for all staff; cleared by a new customer message). */
+		teamArchivedAt: t.timestamp("team_archived_at"),
+		teamArchivedByUserId: t
+			.text("team_archived_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Legacy thread merged into a team thread by M3 (kept for provenance and rollback). */
+		mergedIntoConversationId: t
+			.text("merged_into_conversation_id")
+			.references((): AnyPgColumn => dmConversations.id, { onDelete: "set null" }),
+		/** Set by the M3 dry-run categories Ken keeps; drives the "Shared with QLegal staff" banner. */
+		sensitiveFlag: t.boolean("sensitive_flag").notNull().default(false),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("dm_conversations_low_user_id_idx").on(t.lowUserId),
 		index("dm_conversations_high_user_id_idx").on(t.highUserId),
+		uniqueIndex("dm_conversations_team_customer_uidx")
+			.on(t.customerUserId)
+			.where(sql`${t.kind} = 'team'`),
+		index("dm_conversations_merged_into_idx")
+			.on(t.mergedIntoConversationId)
+			.where(sql`${t.mergedIntoConversationId} is not null`),
+	]
+)
+
+/** T-008 §6.1 (Q10): per-staff read cursor on team threads. */
+export const dmConversationStaffReads = createTable(
+	"dm_conversation_staff_reads",
+	t => ({
+		conversationId: t
+			.text("conversation_id")
+			.notNull()
+			.references(() => dmConversations.id, { onDelete: "cascade" }),
+		staffUserId: t
+			.text("staff_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		lastReadAt: t.timestamp("last_read_at").notNull(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.conversationId, t.staffUserId] }),
+		index("dm_conversation_staff_reads_staff_idx").on(t.staffUserId),
 	]
 )
 
@@ -7238,6 +7286,18 @@ export const dmMessages = createTable(
 		 * time.
 		 */
 		dedupeKey: t.text("dedupe_key"),
+		/** T-008 §6.1: `automation` messages are credited to the team, never to a person. */
+		senderKind: t.text("sender_kind").notNull().default("human").$type<"human" | "automation">(),
+		/** Staff sender snapshots, shown to staff viewers only (never projected to customers). */
+		senderEmailSnapshot: t.text("sender_email_snapshot"),
+		senderNameSnapshot: t.text("sender_name_snapshot"),
+		senderRoleSnapshot: t.text("sender_role_snapshot"),
+		/** Merge provenance (M3): the legacy thread this message came from. */
+		originConversationId: t
+			.text("origin_conversation_id")
+			.references((): AnyPgColumn => dmConversations.id, { onDelete: "set null" }),
+		/** Rev 1 R5: stored client-facing name for team-side attachments (`QLegal-document-…`). */
+		customerFileName: t.text("customer_file_name"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -7341,12 +7401,27 @@ export const sessionRoomGuestInvites = createTable(
 		intendedRole: t.text("intended_role").$type<"principal" | "witness">(),
 		/** Hybrid sessions: in-person vs remote appearance chosen at invite time. */
 		appearanceMode: t.text("appearance_mode").$type<"in_person" | "remote" | null>(),
+		/**
+		 * SHA-256 of this invite's own meeting link secret (`?guest=`). Only the hash is stored;
+		 * the raw token is emailed once. Binds the link to this row's email.
+		 */
+		inviteTokenHash: t.text("invite_token_hash"),
+		inviteTokenExpiresAt: t.timestamp("invite_token_expires_at"),
+		/** First successful guest join through this invite. */
+		acceptedAt: t.timestamp("accepted_at"),
+		/** Account that accepted (joined with) this invite; the seat is bound to it. */
+		acceptedByUserId: t
+			.text("accepted_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		uniqueIndex("session_room_guest_invites_room_email_uidx").on(t.sessionRoomId, t.inviteeEmail),
 		index("session_room_guest_invites_user_id_idx").on(t.inviteeUserId),
+		uniqueIndex("session_room_guest_invites_invite_token_hash_uidx")
+			.on(t.inviteTokenHash)
+			.where(sql`${t.inviteTokenHash} IS NOT NULL`),
 	]
 )
 

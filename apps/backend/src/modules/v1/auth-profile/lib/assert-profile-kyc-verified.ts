@@ -7,9 +7,11 @@ import { env } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { isKycBypassed } from "@/modules/v1/auth-profile/lib/kyc-bypass"
 
+/** Mirrors the web gate (terms-platform-entry-gate.ts); maxwell is an admin role too (T-008 D4). */
 const PLATFORM_ENTRY_KYC_EXEMPT_ROLES = new Set([
 	"admin",
 	"super_admin",
+	"maxwell",
 	"sub_org_admin",
 	"secretary",
 	"warehouse",

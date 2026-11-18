@@ -28,6 +28,11 @@ export const EmailMfaStatusSchema = z.object({
 	mfaVerified: z.boolean(),
 	expiresAt: z.string().nullable(),
 	resendAvailableAt: z.string().nullable(),
+	/**
+	 * T-008 review M4: `true` when this account (by its DB role, never the client) may open only
+	 * the Operations Admin allow-list of `/admin` pages. The web proxy enforces it per request.
+	 */
+	adminAllowList: z.boolean().optional(),
 })
 
 export const VerifyEmailMfaOtpInputSchema = z.object({

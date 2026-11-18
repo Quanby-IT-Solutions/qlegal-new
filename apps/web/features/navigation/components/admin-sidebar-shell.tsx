@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
 	BookOpen01Icon,
 	Calendar03FreeIcons,
@@ -14,8 +14,10 @@ import {
 	Home01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
+	SecurityLockIcon,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
+	UserAccountIcon,
 	UserCircleFreeIcons,
 	UserGroupIcon,
 	Video01Icon,
@@ -23,7 +25,12 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
-import type { SessionBootstrap, UserProfile } from "@repo/contracts"
+import {
+	isOperationsAdminPathAllowed,
+	roleLabel as sharedRoleLabel,
+	type SessionBootstrap,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -56,6 +63,7 @@ import {
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
+import { AdminAccessDenied } from "@/features/admin/components/admin-access-denied"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -65,6 +73,7 @@ import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-pref
 import {
 	adminNavItems,
 	isNavItemActive,
+	operationsAdminNavItems,
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
@@ -84,6 +93,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/commission-certificates": FileEditIcon,
 	"/admin/lawyer-verifications": Shield01FreeIcons,
 	"/admin/users": UserGroupIcon,
+	"/admin/professionals": UserAccountIcon,
 	"/admin/sub-orgs": UserCircleFreeIcons,
 	"/admin/enterprises": UserGroupIcon,
 	"/admin/secretaries": UserGroupIcon,
@@ -130,6 +140,7 @@ const adminNavGroups = [
 			"/admin/commission-certificates",
 			"/admin/lawyer-verifications",
 			"/admin/users",
+			"/admin/professionals",
 			"/admin/sub-orgs",
 			"/admin/enterprises",
 			"/admin/secretaries",
@@ -182,17 +193,21 @@ function sidebarNavItemsForRole(role: SiteRole | null): NavItem[] {
 	return adminNavItems.filter(item => !item.roles || (role ? item.roles.includes(role) : false))
 }
 
-function roleLabel(role: SiteRole | null): string {
-	switch (role) {
-		case "super_admin":
-			return "Super admin"
-		case "sub_org_admin":
-			return "Sub-org admin"
-		case "admin":
-			return "Electronic Notarial Admin"
-		default:
-			return "Admin"
-	}
+/** Account-menu badge from the shared role-label map (T-008 §3.1; Rev 1 R2: admin is "Admin"). */
+function accountRoleBadge(profile: UserProfile | SessionBootstrap | null | undefined): string {
+	return profile?.role ? sharedRoleLabel(profile.role, true) : "Admin"
+}
+
+function hasCapability(
+	profile: UserProfile | SessionBootstrap | null | undefined,
+	capability: string
+): boolean {
+	return Boolean(
+		profile &&
+		"capabilities" in profile &&
+		Array.isArray(profile.capabilities) &&
+		(profile.capabilities as string[]).includes(capability)
+	)
 }
 
 function AdminSectionLabel({ children }: { children: React.ReactNode }) {
@@ -243,6 +258,7 @@ function AdminNavLink({
 					<span className="truncate">{item.label}</span>
 					{item.href === "/admin/messages" && unreadCount > 0 ? (
 						<Badge
+							aria-label={`${unreadCount} unread conversations`}
 							variant="secondary"
 							className="bg-primary text-primary-foreground ml-auto h-5 min-w-5 justify-center rounded-full px-1.5 text-[0.625rem]"
 						>
@@ -282,6 +298,27 @@ function AdminSidebarNav({
 	const closeMobile = React.useCallback(() => {
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
+
+	// T-008 design §4: five items, no section labels.
+	if (role === "operations_admin") {
+		return (
+			<SidebarGroup className="py-0.5">
+				<SidebarGroupContent>
+					<SidebarMenu className="gap-0.5">
+						{operationsAdminNavItems.map(item => (
+							<AdminNavLink
+								key={item.href}
+								item={item}
+								isActive={isNavItemActive(pathname, item.href, item.activeMatch)}
+								onNavigate={closeMobile}
+								unreadCount={item.href === "/admin/messages" ? unreadMsgCount : 0}
+							/>
+						))}
+					</SidebarMenu>
+				</SidebarGroupContent>
+			</SidebarGroup>
+		)
+	}
 
 	return (
 		<>
@@ -353,14 +390,20 @@ function AdminAccountMenu({
 					<p className="truncate text-sm font-medium">{accountName}</p>
 					<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
 					<Badge variant="outline" className="text-primary mt-2 text-[0.625rem]">
-						{roleLabel(role)}
+						{accountRoleBadge(profile)}
 					</Badge>
 				</div>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem render={<Link href="/admin/profile" className="gap-2" />}>
 					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
-					Profile & KYC
+					{role === "operations_admin" ? "My profile" : "Profile & KYC"}
 				</DropdownMenuItem>
+				{hasCapability(profile, "account.security") ? (
+					<DropdownMenuItem render={<Link href={"/admin/security" as Route} className="gap-2" />}>
+						<HugeiconsIcon icon={SecurityLockIcon} className="size-4" strokeWidth={2} />
+						Security
+					</DropdownMenuItem>
+				) : null}
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					variant="destructive"
@@ -378,7 +421,16 @@ function AdminAccountMenu({
 
 export function AdminSidebarShell({ user, profile, role, children }: AdminSidebarShellProps) {
 	const pathname = usePathname()
+	const router = useRouter()
 	const fullBleedContent = isMessagesPath(pathname)
+	const isOperationsAdmin = role === "operations_admin"
+	// T-008 design §4: Operations Admin lands on QChat and sees only allow-listed pages. Client-side
+	// navigations keep this layout mounted, so the path is checked here as well as on the server.
+	const landsOnQchat = isOperationsAdmin && pathname === "/admin"
+	const pathDenied = isOperationsAdmin && !landsOnQchat && !isOperationsAdminPathAllowed(pathname)
+	React.useEffect(() => {
+		if (landsOnQchat) router.replace("/admin/messages" as Route)
+	}, [landsOnQchat, router])
 
 	return (
 		<TooltipProvider delay={0}>
@@ -394,7 +446,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
 						<SidebarBrandLink
-							href={"/admin" as Route}
+							href={(isOperationsAdmin ? "/admin/messages" : "/admin") as Route}
 							portalLabel="Admin Portal"
 							brandName={profile?.firmBranding?.name}
 							logoUrl={profile?.firmBranding?.logoUrl}
@@ -453,7 +505,11 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 									fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
 								)}
 							>
-								{children}
+								{pathDenied ? (
+									<AdminAccessDenied canUseQchat={hasCapability(profile, "qchat.staff")} />
+								) : landsOnQchat ? null : (
+									children
+								)}
 							</motion.div>
 						</div>
 					</main>

@@ -10,6 +10,7 @@ type ClientRow = typeof clientProfiles.$inferSelect
 export type EffectiveAppRole =
 	| "admin"
 	| "super_admin"
+	| "maxwell"
 	| "sub_org_admin"
 	| "secretary"
 	| "warehouse"
@@ -33,6 +34,8 @@ export function effectiveAppRole(
 ): EffectiveAppRole {
 	if (platformRole === "super_admin") return "super_admin"
 	if (platformRole === "admin") return "admin"
+	// T-008: Operations Admin is a staff-only account (Q6): never the ENP/client portal role.
+	if (platformRole === "maxwell") return "maxwell"
 	if (platformRole === "sub_org_admin") return "sub_org_admin"
 	if (platformRole === "secretary") return "secretary"
 	if (platformRole === "warehouse") return "warehouse"
@@ -53,6 +56,7 @@ export function qlegalRoleFromProfiles(
 	const app = effectiveAppRole(platformRole, enp, client)
 	if (app === "super_admin") return "super_admin"
 	if (app === "admin") return "admin"
+	if (app === "maxwell") return "maxwell"
 	if (app === "sub_org_admin") return "sub_org_admin"
 	if (app === "secretary") return "secretary"
 	if (app === "warehouse") return "warehouse"

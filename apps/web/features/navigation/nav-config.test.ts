@@ -55,6 +55,18 @@ describe("ENP navigation", () => {
 	})
 })
 
+describe("Operations Admin navigation (T-008 §4)", () => {
+	it("shows exactly the five allowed areas", () => {
+		expect(getNavItemsByRole("operations_admin").map(item => [item.label, item.href])).toEqual([
+			["QChat", "/admin/messages"],
+			["Commission Certificates", "/admin/commission-certificates"],
+			["Users & Roles", "/admin/users"],
+			["Waive Requests", "/admin/postpaid-statements"],
+			["Professionals", "/admin/professionals"],
+		])
+	})
+})
+
 describe("admin navigation", () => {
 	it("does not expose the removed support tickets and sales inquiries pages", () => {
 		const hrefs = getNavItemsByRole("super_admin").map(item => item.href)

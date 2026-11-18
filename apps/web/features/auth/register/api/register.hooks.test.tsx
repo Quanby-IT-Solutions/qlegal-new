@@ -106,6 +106,26 @@ describe("useRegisterMutation", () => {
 		})
 	})
 
+	it("carries the invitation destination into post-signup verification", async () => {
+		const path = "/appointments/appointment-1/meeting?guest=exact%2Btoken"
+		const { result } = renderHook(() => useRegisterMutation({ postAuthRedirectPath: path }), {
+			wrapper,
+		})
+		await result.current.mutateAsync({
+			email: "invited@example.com",
+			firstName: "Invited",
+			middleName: "",
+			lastName: "Client",
+			suffix: "",
+			password: "password123",
+		})
+		await waitFor(() =>
+			expect(mocks.navigateToMfa).toHaveBeenCalledWith(expect.anything(), path, {
+				documentReload: true,
+			})
+		)
+	})
+
 	it("includes middle name and suffix in the display name", async () => {
 		const { result } = renderHook(() => useRegisterMutation(), { wrapper })
 

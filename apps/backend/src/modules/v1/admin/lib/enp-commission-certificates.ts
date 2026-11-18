@@ -9,6 +9,7 @@ import { and, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 
 import { alias } from "drizzle-orm/pg-core"
 
 import {
+	can,
 	ADMIN_CERTIFICATE_UPLOAD_CHANGED,
 	ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
 	ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED,
@@ -222,7 +223,9 @@ export async function approveEnpCommissionCertificate(
 			.limit(1)
 			.for("update")
 		if (!current) throw new ORPCError("NOT_FOUND", { message: "ENP application not found" })
-		if (current.revokedAt && options.actorRole !== "super_admin") {
+		// T-008 §3.2: re-approval after a revocation needs the capability (super admin or
+		// Operations Admin); ordinary admin stays excluded.
+		if (current.revokedAt && !can(options.actorRole, "certificates.reapproveRevoked")) {
 			throw new ORPCError("FORBIDDEN", { message: REVOKED_LINEAGE_REAPPROVAL_MESSAGE })
 		}
 		assertExpectedReviewRevision(current, options.expectedRevision)

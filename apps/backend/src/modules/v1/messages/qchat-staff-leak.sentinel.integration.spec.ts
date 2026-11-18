@@ -71,6 +71,7 @@ const TEAM_ID = "qlegal-tech-team"
 type Emit = {
 	kind: "dm-except" | "user" | "dm"
 	target: string
+	staff?: boolean
 	except?: string
 	event: string
 	data: unknown
@@ -130,8 +131,13 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 		const events = {
 			emitToDm: (target: string, event: string, data: unknown) =>
 				emits.push({ kind: "dm", target, event, data }),
-			emitToDmExcept: (target: string, except: string, event: string, data: unknown) =>
-				emits.push({ kind: "dm-except", target, except, event, data }),
+			emitToDmAudience: (
+				target: string,
+				staff: boolean,
+				except: string,
+				event: string,
+				data: unknown
+			) => emits.push({ kind: "dm-except", target, staff, except, event, data }),
 			emitToUser: (target: string, event: string, data: unknown) =>
 				emits.push({ kind: "user", target, event, data }),
 		}

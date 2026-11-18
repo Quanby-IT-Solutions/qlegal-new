@@ -515,7 +515,7 @@ describe("enp_commission_certificate_uploaded_for_you transactional email (T-007
 		expect(mail.subject).toBe("Your ENP commission certificate was uploaded and approved")
 		expect(mail.text).toContain("Your commission certificate was uploaded and approved")
 		expect(mail.text).toContain(
-			"Hello Lito, a superadmin uploaded your commission status certificate for you and approved it. You don't need to upload it yourself."
+			"Hello Lito, the QLegal team uploaded your commission status certificate for you and approved it. You don't need to upload it yourself."
 		)
 		expect(mail.text).toContain("12:10 PM")
 		expect(mail.text).toContain("Paused until you add: Roll number, NPN number, Validity date.")

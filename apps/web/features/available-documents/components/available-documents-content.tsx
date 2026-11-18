@@ -51,8 +51,8 @@ import { pageWindow } from "@/features/document-review/lib/document-review-pagin
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
 import {
+	isConsultationOnlyAccount,
 	isConsultationOnlyPurpose,
-	isLawyerAccount,
 } from "@/features/profile/lib/account-role-badge"
 import { useDocumentReviewQreditPreview } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
@@ -234,7 +234,7 @@ export function AvailableDocumentsContent() {
 	const searchParams = useSearchParams()
 	const highlightedReviewId = searchParams.get("review")?.trim() || null
 	const profileQ = useAuthProfileMeQuery()
-	const consultationsOnly = isLawyerAccount(profileQ.data)
+	const consultationsOnly = isConsultationOnlyAccount(profileQ.data)
 	const documentsQ = useAvailableDocumentsQuery()
 	const invalidate = useInvalidateAvailableDocuments()
 	const claimMutation = useClaimDocumentReviewRequestMutation()

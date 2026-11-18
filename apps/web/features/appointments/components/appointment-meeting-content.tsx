@@ -123,8 +123,14 @@ import {
 	shouldShowEnpWaitingForClientEnb,
 } from "@/features/appointments/lib/enb-signing-ux"
 import { EXTENSION_CASH_REJECTED_NOTICE } from "@/features/appointments/lib/extension-cash-rejection"
-import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
-import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import {
+	guestJoinFailureOutcome,
+	isGuestInviteAccountMismatch,
+} from "@/features/appointments/lib/guest-join-failure"
+import {
+	buildGuestMeetingPath,
+	buildGuestSignupPath,
+} from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
 import { canCancelRenInSessionAppointment } from "@/features/appointments/lib/ren-in-session-cancel"
@@ -189,7 +195,6 @@ import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watche
 import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
-import { NotaryPresenceRefetch } from "./meeting/notary-presence-refetch"
 import {
 	DynamicEnbSigningModal,
 	DynamicMeetingPaymentPanel,
@@ -220,6 +225,7 @@ import {
 	useRenExtendOfferOpen,
 } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
+import { NotaryPresenceRefetch } from "./meeting/notary-presence-refetch"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
 import {
@@ -1404,7 +1410,11 @@ export function AppointmentMeetingContent({
 			? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
 			: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
-		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
+		router.replace(
+			(guestInviteToken?.trim()
+				? buildGuestSignupPath(appointmentId, guestInviteToken.trim())
+				: `/login?redirect=${encodeURIComponent(returnPath)}`) as Route
+		)
 	}, [appointmentId, guestInviteToken, isGuestInvite, router, session?.user?.id, sessionPending])
 
 	const preparedRef = React.useRef(false)
@@ -1489,6 +1499,17 @@ export function AppointmentMeetingContent({
 					}
 					await prepareGuestJoin()
 				} catch (e) {
+					if (isGuestInviteAccountMismatch(e)) {
+						// Wrong account for this invite: never retry; reopen the checks so the
+						// account-mismatch screen (from a fresh lobby check) replaces the meeting.
+						guestPreparedRef.current = true
+						clearJoinPayload(appointmentId)
+						if (cancelled) return
+						setGuestGeoOk(false)
+						setGuestPrejoinReady(false)
+						void queryClient.invalidateQueries({ queryKey: api.session.lobbyCheck.key() })
+						return
+					}
 					const outcome = guestJoinFailureOutcome(e)
 					// A refused join stays refused: keep the guard so only a manual retry asks again.
 					guestPreparedRef.current = outcome.keepAttemptGuard

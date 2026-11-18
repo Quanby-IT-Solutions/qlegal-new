@@ -236,7 +236,13 @@ describe("DiskFileStorageAdapter.deleteObject", () => {
 		try {
 			const source = join(root, "source.pdf")
 			await writeFile(source, "%PDF-1.4 test")
-			const adapter = new DiskFileStorageAdapter(root)
+			// deleteObject is about tenant isolation, not signed URLs; the adapter
+			// now requires a signing secret outside development, so hand it a test
+			// one rather than relaxing that requirement.
+			const adapter = new DiskFileStorageAdapter(root, {
+				publicBaseUrl: "http://127.0.0.1:3080",
+				signingSecret: "dev-only-local-disk-signing-key",
+			})
 			await adapter.putObjectFromFile({
 				bucket: "qlegal-documents",
 				key: "sub_1/certs/a.pdf",
@@ -266,7 +272,13 @@ describe("DiskFileStorageAdapter.deleteObject", () => {
 		try {
 			const source = join(root, "source.pdf")
 			await writeFile(source, "%PDF-1.4 test")
-			const adapter = new DiskFileStorageAdapter(root)
+			// deleteObject is about tenant isolation, not signed URLs; the adapter
+			// now requires a signing secret outside development, so hand it a test
+			// one rather than relaxing that requirement.
+			const adapter = new DiskFileStorageAdapter(root, {
+				publicBaseUrl: "http://127.0.0.1:3080",
+				signingSecret: "dev-only-local-disk-signing-key",
+			})
 			await adapter.putObjectFromFile({
 				bucket: "qlegal-documents",
 				key: "sub_1/certs/a.pdf",

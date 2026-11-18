@@ -5,6 +5,11 @@
  *   controller streams it instead), so no key reaches them. Staff and owners are unchanged.
  * Disposable loopback `*_test` database (QA_PG_URL); storage is mocked.
  */
+// The pure suite imports files.controller, which reaches @repo/auth's env schema, and turbo's
+// test task forwards only DATABASE_URL. Existing values win, so the DATABASE_URL juggling below
+// is unaffected.
+import "@/test-support/signing-spec-env"
+
 import { randomBytes } from "node:crypto"
 import { Client } from "pg"
 
@@ -13,6 +18,11 @@ import { qlegalSessionFallback } from "@/common/session/qlegal-session.types"
 import { buildDocumentStorageKey, neutralStaffStorageFileName, STAFF_STORAGE_LABELS } from "./document-storage-key"
 
 const qaUrl = process.env.QA_PG_URL
+const originalDatabaseUrl = process.env.DATABASE_URL
+// The pure suite below imports the controller (and so the db client) before the DB suite's
+// beforeAll runs, so the service must point at the test database from the start; otherwise it
+// reads an ambient DATABASE_URL while the fixture is written to QA_PG_URL.
+if (qaUrl) process.env.DATABASE_URL = qaUrl
 jest.setTimeout(240_000)
 const suite = qaUrl ? describe : describe.skip
 
@@ -180,6 +190,7 @@ suite("T-009 M2 staff file name leak (local test database)", () => {
 		await getDBPool(qaUrl)
 			.end()
 			.catch(() => undefined)
+		process.env.DATABASE_URL = originalDatabaseUrl
 	})
 
 	async function wipe() {

@@ -62,7 +62,7 @@ describe("EnpCommissionRevokedNotice", () => {
 				placement="dashboard"
 			/>
 		)
-		expect(screen.getByText("Pending superadmin review")).toBeInTheDocument()
+		expect(screen.getByText("Pending review")).toBeInTheDocument()
 		expect(
 			screen.getByText(/Replacement submitted 18 Nov 2026, 8:00 AM \(PHT\)/)
 		).toBeInTheDocument()

@@ -12,7 +12,7 @@ import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
-import { isAdminRole } from "@/features/auth/lib/admin-role"
+import { homeHrefForRole, isAdminRole } from "@/features/auth/lib/admin-role"
 import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
@@ -166,7 +166,7 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 	const profile = q.data as UserProfile
 
 	if (isAdminRole(profile.role)) {
-		if (typeof window !== "undefined") window.location.replace("/admin")
+		if (typeof window !== "undefined") window.location.replace(homeHrefForRole(profile.role))
 		return null
 	}
 

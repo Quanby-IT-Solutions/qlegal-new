@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 import { EnpCommissionUploadedForYouNotice } from "./enp-commission-uploaded-for-you-notice"
 
 function profile(
@@ -31,7 +33,7 @@ describe("EnpCommissionUploadedForYouNotice (T-007 upload on behalf)", () => {
 		})
 		expect(region).toHaveTextContent("Approved 17 Nov 2026, 12:10 PM (PHT)")
 		expect(region).toHaveTextContent(
-			"A superadmin uploaded and approved your commission status certificate, so you don't need to upload it yourself."
+			`The ${brand.shortName} team uploaded and approved your commission status certificate, so you don't need to upload it yourself.`
 		)
 		expect(region).toHaveTextContent(
 			"Notarization stays paused until you add: NPN number, Validity date. Consultations are available as usual."

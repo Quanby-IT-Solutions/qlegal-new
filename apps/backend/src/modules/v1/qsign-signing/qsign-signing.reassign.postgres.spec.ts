@@ -739,7 +739,12 @@ suite("QSIGN signer email correction on Postgres", () => {
 			recipientId: result.recipientId,
 			inviteToken: result.inviteToken,
 		})
-		const presented = new URL(url).searchParams.get("inviteToken")
+		// A standalone QuickSign invite travels through signup, because the protected
+		// layout runs before the page: the ceremony link rides in `redirect`.
+		const parsed = new URL(url)
+		const redirect = parsed.searchParams.get("redirect")
+		expect(redirect).toBeTruthy()
+		const presented = new URLSearchParams(redirect!.split("?")[1] ?? "").get("inviteToken")
 		expect(presented).toBe(result.inviteToken)
 		// The link really does carry the slot's current invite.
 		const slot = await client.query(

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -12,6 +13,7 @@ import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthOtpCard } from "@/features/auth/components/auth-otp-card"
 import { AuthStepHeading } from "@/features/auth/components/auth-step-heading"
+import { consumePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
@@ -26,6 +28,11 @@ interface EmailVerificationClient {
 		requestOtp: () => Promise<{ expiresAt: string; resendAvailableAt: string }>
 		verifyOtp: (p: { otp: string }) => Promise<{ ok: true }>
 	}
+}
+
+/** Resume a saved destination (e.g. a meeting invite link) once the email is verified. */
+function pathAfterEmailVerified(): Route {
+	return (consumePostLoginRedirect() ?? "/dashboard") as Route
 }
 
 function msUntil(iso: string | null): number {
@@ -65,7 +72,7 @@ export function VerifyEmailClient() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
 			await statusQuery.refetch()
-			router.replace("/dashboard")
+			router.replace(pathAfterEmailVerified())
 			router.refresh()
 		},
 	})
@@ -77,7 +84,7 @@ export function VerifyEmailClient() {
 	React.useEffect(() => {
 		if (!status || statusQuery.isPending) return
 		if (status.emailVerified) {
-			router.replace("/dashboard")
+			router.replace(pathAfterEmailVerified())
 			router.refresh()
 			return
 		}
