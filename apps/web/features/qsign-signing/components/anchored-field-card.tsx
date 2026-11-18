@@ -32,6 +32,7 @@ export function AnchoredFieldCard({
 	fieldId,
 	labelledBy,
 	onEscape,
+	fixedSheet = false,
 	className,
 	children,
 }: {
@@ -39,6 +40,11 @@ export function AnchoredFieldCard({
 	fieldId: string
 	labelledBy?: string
 	onEscape?: () => void
+	/**
+	 * The phone shell is a full-viewport `fixed` layer (z-100, dock z-110) when the ceremony fills
+	 * a dialog or page: pin the sheet to that same viewport layer instead of the layout box.
+	 */
+	fixedSheet?: boolean
 	className?: string
 	children: React.ReactNode
 }) {
@@ -96,7 +102,10 @@ export function AnchoredFieldCard({
 				}
 			}}
 			className={cn(
-				"bg-popover text-popover-foreground ring-primary/30 absolute z-30 overflow-y-auto p-3 shadow-xl ring-2 outline-none",
+				// Above the phone shell (z-100) and its dock (z-110): under them the card was painted
+				// but never visible, and every tap landed on the shell instead (QA: "page freezes").
+				"bg-popover text-popover-foreground ring-primary/30 z-[120] overflow-y-auto p-3 shadow-xl ring-2 outline-none",
+				placement?.side === "sheet" && fixedSheet ? "fixed" : "absolute",
 				placement?.side === "sheet"
 					? "rounded-t-2xl pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
 					: "rounded-xl",
@@ -105,7 +114,7 @@ export function AnchoredFieldCard({
 			)}
 			style={
 				placement?.side === "sheet"
-					? { left: 0, right: 0, bottom: 0, maxHeight: "85%" }
+					? { left: 0, right: 0, bottom: 0, maxHeight: fixedSheet ? "85dvh" : "85%" }
 					: {
 							top: placement?.top ?? 0,
 							left: placement?.left ?? 0,

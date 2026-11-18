@@ -883,6 +883,7 @@ function CeremonyBody({
 					<AnchoredFieldCard
 						containerRef={layoutRef}
 						fieldId={gate.fieldId}
+						fixedSheet={fill}
 						labelledBy="ceremony-before-sign-title"
 						onEscape={() => setGate(null)}
 					>

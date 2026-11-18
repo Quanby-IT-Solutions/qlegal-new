@@ -40,12 +40,17 @@ import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "@/features/qsign-
 
 import { enpCertificationRequired, enpPresenceSatisfied } from "../lib/ien-enp-signing-steps"
 
-export const IEN_ENP_SIGNING_STEPS = [
-	"Confirm your presence",
-	"Tap your field: accept the terms and confirm the certification (once per session)",
-	"Sign each field (Previous / Next to move)",
-	"Complete signature to seal",
-] as const
+/** The step guide; the certification line only while it is still owed this session. */
+export function ienEnpSigningSteps(certificationOwed: boolean): string[] {
+	return [
+		"Confirm your presence",
+		certificationOwed
+			? "Tap your field: accept the terms and confirm the certification (once per session)"
+			: "Tap your field: accept the signing terms (certification already confirmed this session)",
+		"Sign your field (one signature fills your other fields)",
+		"Complete signature to seal",
+	]
+}
 
 /**
  * IEN: the ENP's sign & seal ceremony in a full-size modal (the same ceremony the parties use).
@@ -194,7 +199,12 @@ export function IenEnpSigningDialog({
 				}}
 				title="Sign & seal as notary (ENP)"
 				description={documentTitle}
-				headerExtra={<EnpSigningStepGuide presenceDone={presenceOk} />}
+				headerExtra={
+					<EnpSigningStepGuide
+						presenceDone={presenceOk}
+						certificationOwed={certificationRequired || certificationLoading}
+					/>
+				}
 				body={presenceBody}
 				scope={scope}
 				signer={signer}
@@ -233,13 +243,19 @@ export function IenEnpSigningDialog({
 	)
 }
 
-function EnpSigningStepGuide({ presenceDone }: { presenceDone: boolean }) {
+function EnpSigningStepGuide({
+	presenceDone,
+	certificationOwed,
+}: {
+	presenceDone: boolean
+	certificationOwed: boolean
+}) {
 	return (
 		<ol
 			aria-label="How to sign as ENP"
 			className="text-muted-foreground mt-1 hidden flex-wrap gap-x-4 gap-y-1 text-xs sm:flex"
 		>
-			{IEN_ENP_SIGNING_STEPS.map((step, index) => (
+			{ienEnpSigningSteps(certificationOwed).map((step, index) => (
 				<li
 					key={step}
 					aria-current={(presenceDone ? index === 1 : index === 0) ? "step" : undefined}
