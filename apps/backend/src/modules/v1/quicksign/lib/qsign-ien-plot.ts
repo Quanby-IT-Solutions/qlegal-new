@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 
 import { quicksignSigners, users } from "@repo/db/schema"
 
@@ -46,11 +46,17 @@ export function qsignPlotFieldsComplete(
 }
 
 /**
- * T-012: the ENP's quicksign_signers row, created once under a per-project lock, so the
- * plotter's signer ids are stable from the first load (no synthetic id swapped on save).
+ * T-012: the ENP's quicksign_signers row, created once under a per-project advisory lock, so
+ * the plotter's signer ids are stable from the first load (no synthetic id swapped on save).
+ * The project load and the field replace (qsign-signing ensureQuicksignNotarySigner) both go
+ * through here, so the same lock serializes every insert of this row. Returns the row id, or
+ * null when the ENP has no profile email (nothing is written).
  */
-export async function ensureQsignNotarySignerRow(projectId: string, enpUserId: string) {
-	await db.transaction(async tx => {
+export async function ensureQsignNotarySignerRow(
+	projectId: string,
+	enpUserId: string
+): Promise<string | null> {
+	return db.transaction(async tx => {
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["qsign-notary-signer", projectId])}, 0))`
 		)
@@ -58,18 +64,22 @@ export async function ensureQsignNotarySignerRow(projectId: string, enpUserId: s
 			.select({ id: quicksignSigners.id })
 			.from(quicksignSigners)
 			.where(and(eq(quicksignSigners.projectId, projectId), eq(quicksignSigners.role, "notary")))
+			// The main ENP's own row first, when an additional ENP also has a notary row.
+			.orderBy(desc(sql`coalesce(${quicksignSigners.userId} = ${enpUserId}, false)`))
 			.limit(1)
-		if (existing) return
+		if (existing) return existing.id
 		const [enp] = await tx
 			.select({ email: users.email, name: users.name })
 			.from(users)
 			.where(eq(users.id, enpUserId))
 			.limit(1)
 		const email = enp?.email?.trim()
-		if (!email) return
+		if (!email) return null
 		const nameParts = enp?.name?.trim().split(/\s+/).filter(Boolean) ?? []
 		const now = new Date()
+		const id = crypto.randomUUID()
 		await tx.insert(quicksignSigners).values({
+			id,
 			projectId,
 			firstName: nameParts[0] ?? "ENP",
 			lastName: nameParts.slice(1).join(" "),
@@ -81,5 +91,6 @@ export async function ensureQsignNotarySignerRow(projectId: string, enpUserId: s
 			createdAt: now,
 			updatedAt: now,
 		})
+		return id
 	})
 }

@@ -104,6 +104,7 @@ import { tryReserveEnbEntriesForPaidQuote } from "../registry/lib/reserve-enb-on
 import { RegistryService } from "../registry/registry.service"
 import { ensureIenWitnessMeetingSignatureRequest } from "../sessions/lib/is-ien-quicksign-witness"
 import { materializeQsignFieldsToMeetingScope } from "../sessions/lib/materialize-qsign-meeting-fields"
+import { QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE } from "../sessions/lib/qsign-signer-reconcile"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
@@ -2117,6 +2118,13 @@ export class QuicksignService {
 			}
 		}
 
+		// T-012 (MED 2): a live QSign roster is frozen once signing links are sent. Before Send,
+		// adding a signer invalidates the plot (they have no field yet), so it must be re-plotted.
+		const liveQsign = row.signingProvider === "qsign" && row.signingMode !== "pre_signed"
+		if (liveQsign && row.principalSigningInviteSentAt) {
+			throwQuicksign("INVALID_STATE", QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE)
+		}
+
 		const [seqRow] = await db
 			.select({ maxSeq: max(quicksignSigners.sequenceOrder) })
 			.from(quicksignSigners)
@@ -2124,8 +2132,17 @@ export class QuicksignService {
 		const seq = input.order ?? Number(seqRow?.maxSeq ?? 0) + 1
 
 		await this.registerSigner(row, input, ctx.userId, seq, role)
+		let shapedRow = row
+		if (liveQsign && row.plotCompletedAt) {
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({ plotCompletedAt: null, updatedAt: now })
+				.where(eq(quicksignProjects.id, row.id))
+			shapedRow = { ...row, plotCompletedAt: null, updatedAt: now }
+		}
 		const signers = await this.loadSigners(row.id)
-		return this.shapeProject(row, signers)
+		return this.shapeProject(shapedRow, signers)
 	}
 
 	async setQuoteSigners(
@@ -2271,7 +2288,7 @@ export class QuicksignService {
 		// their rows, and so the fields plotted on them; a real change clears the plot.
 		const liveQsign = row.signingProvider === "qsign" && !isPreSigned
 		if (liveQsign && row.principalSigningInviteSentAt) {
-			throwQuicksign("INVALID_STATE", "Signers cannot be changed after signing links are sent")
+			throwQuicksign("INVALID_STATE", QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE)
 		}
 		const editableSigners = signers.filter(
 			s =>
@@ -3483,19 +3500,26 @@ export class QuicksignService {
 			}
 			if (!isPreSigned) await this.assertQsignPlotComplete(row.id, signers)
 			const now = new Date()
-			await db
-				.update(quicksignProjects)
-				.set({ plotCompletedAt: now, status: "pending_signatures", updatedAt: now })
-				.where(eq(quicksignProjects.id, row.id))
-			// A re-plot after Prepare (signers changed) refreshes the meeting-scope copy.
-			if (!isPreSigned && row.appointmentId) {
-				await materializeQsignFieldsToMeetingScope({
-					projectId: row.id,
-					appointmentId: row.appointmentId,
-					documentFileObjectId: row.documentFileObjectId,
-					enpUserId: row.enpUserId,
-				})
-			}
+			// T-012: a re-plot after Prepare (signers changed) refreshes the meeting-scope copy in
+			// the same transaction, so the plot is never marked complete over a stale or failed copy.
+			const appointmentId = row.appointmentId
+			await db.transaction(async tx => {
+				if (!isPreSigned && appointmentId) {
+					await materializeQsignFieldsToMeetingScope(
+						{
+							projectId: row.id,
+							appointmentId,
+							documentFileObjectId: row.documentFileObjectId,
+							enpUserId: row.enpUserId,
+						},
+						tx
+					)
+				}
+				await tx
+					.update(quicksignProjects)
+					.set({ plotCompletedAt: now, status: "pending_signatures", updatedAt: now })
+					.where(eq(quicksignProjects.id, row.id))
+			})
 			return { ok: true as const, plotCompletedAt: now.toISOString() }
 		}
 		if (row.appointmentId && !isPreSigned) {

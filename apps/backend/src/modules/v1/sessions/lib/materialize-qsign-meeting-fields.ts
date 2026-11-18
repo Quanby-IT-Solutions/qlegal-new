@@ -6,6 +6,7 @@ import {
 	quicksignProjects,
 	quicksignSigners,
 	signingDocumentFields,
+	users,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -14,6 +15,7 @@ export const MATERIALIZE_SIGNER_ACCOUNT_MESSAGE =
 	"Every signer needs a Notario account before the signing session can be prepared. Ask them to accept their invite, then try again."
 
 type FieldRow = typeof signingDocumentFields.$inferSelect
+type MaterializeTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 /** The geometry and owner of a hand-placed field, used to tell whether the copies are current. */
 function fieldShape(field: {
@@ -62,16 +64,22 @@ export type MaterializeQsignFieldsResult =
  *
  * - Idempotent: a copy that already matches the plot is left alone.
  * - Never touches meeting fields once any of them is signed.
- * - Fails closed when a signer has no platform user (they could never sign).
+ * - Fails closed when a signer has no platform user (they could never sign). Only the main
+ *   ENP's own notary row may stand in for the ENP; an additional ENP's row with no user fails.
  * - A project with no quicksign-scope fields (REN, meeting-placed documents) is a no-op.
+ *
+ * Pass `outer` to run inside a caller's transaction (markPlotComplete sets the plot in it).
  */
-export async function materializeQsignFieldsToMeetingScope(args: {
-	projectId: string
-	appointmentId: string
-	documentFileObjectId: string
-	enpUserId: string
-}): Promise<MaterializeQsignFieldsResult> {
-	return db.transaction(async tx => {
+export async function materializeQsignFieldsToMeetingScope(
+	args: {
+		projectId: string
+		appointmentId: string
+		documentFileObjectId: string
+		enpUserId: string
+	},
+	outer?: MaterializeTx
+): Promise<MaterializeQsignFieldsResult> {
+	const run = async (tx: MaterializeTx): Promise<MaterializeQsignFieldsResult> => {
 		// Same order as the signing transactions: the appointment, then the project.
 		await tx
 			.select({ id: appointments.id })
@@ -118,17 +126,27 @@ export async function materializeQsignFieldsToMeetingScope(args: {
 			.select({
 				id: quicksignSigners.id,
 				role: quicksignSigners.role,
+				email: quicksignSigners.email,
 				userId: quicksignSigners.userId,
 			})
 			.from(quicksignSigners)
 			.where(eq(quicksignSigners.projectId, args.projectId))
 		const signerById = new Map(signers.map(signer => [signer.id, signer]))
+		const [enp] = await tx
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, args.enpUserId))
+			.limit(1)
+		const enpEmail = enp?.email?.trim().toLowerCase() ?? ""
+		const isMainEnpRow = (signer: { role: string; email: string } | undefined) =>
+			signer?.role === "notary" && enpEmail !== "" && signer.email.trim().toLowerCase() === enpEmail
 
 		const now = new Date()
 		const copies = plotted.map((field: FieldRow) => {
 			const signer = field.quicksignSignerId ? signerById.get(field.quicksignSignerId) : undefined
+			// A signer row with no user is the ENP only when it is the main ENP's own notary row.
 			const ownerUserId =
-				signer?.userId ?? field.signerUserId ?? (field.role === "notary" ? args.enpUserId : null)
+				signer?.userId ?? field.signerUserId ?? (isMainEnpRow(signer) ? args.enpUserId : null)
 			if (!ownerUserId) {
 				throw new ORPCError("BAD_REQUEST", { message: MATERIALIZE_SIGNER_ACCOUNT_MESSAGE })
 			}
@@ -165,5 +183,6 @@ export async function materializeQsignFieldsToMeetingScope(args: {
 		await tx.delete(signingDocumentFields).where(handPlaced)
 		await tx.insert(signingDocumentFields).values(copies)
 		return { status: "copied" as const, count: copies.length }
-	})
+	}
+	return outer ? run(outer) : db.transaction(run)
 }

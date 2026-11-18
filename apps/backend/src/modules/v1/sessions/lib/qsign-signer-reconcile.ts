@@ -78,14 +78,43 @@ export function planQsignSignerReconcile(
 	return plan
 }
 
+export const QSIGN_SIGNERS_LOCKED_AFTER_SEND_MESSAGE =
+	"Signers cannot be changed after signing links are sent"
+
+/**
+ * T-012 (tech lead): every live QSign project — IEN, REN and hybrid alike — keeps its
+ * quicksign_signers rows across a roster sync (in-place reconcile), so plotted fields are not
+ * cascaded away. DocOnChain and pre-signed projects keep the old replace. Session mode is
+ * deliberately not an input.
+ */
+export function qsignSignerRowsSync(input: {
+	signingProvider: string | null | undefined
+	isPreSigned: boolean
+}): "reconcile" | "replace" {
+	return input.signingProvider === "qsign" && !input.isPreSigned ? "reconcile" : "replace"
+}
+
 /**
  * Prepare and Send (`preservePlottedProject`) keep a QSign plot while the roster is unchanged.
- * A real roster change, or any other re-assign of a plotted project, clears it.
+ * Once signing links are sent the plot is always kept (a roster change is refused earlier,
+ * see {@link qsignRosterLockedAfterSend}). Any other re-assign of a plotted project before
+ * Send clears it.
  */
 export function keepQsignPlotOnSignerSync(input: {
 	hadPlotted: boolean
 	preservePlottedProject: boolean | undefined
 	rosterChanged: boolean
+	linksSent?: boolean
 }): boolean {
-	return input.hadPlotted && input.preservePlottedProject === true && !input.rosterChanged
+	if (!input.hadPlotted || input.rosterChanged) return false
+	return input.preservePlottedProject === true || input.linksSent === true
+}
+
+/** After Send a live QSign roster is frozen: an add or remove would cascade fields or clear the plot. */
+export function qsignRosterLockedAfterSend(input: {
+	sync: "reconcile" | "replace"
+	linksSent: boolean
+	rosterChanged: boolean
+}): boolean {
+	return input.sync === "reconcile" && input.linksSent && input.rosterChanged
 }
