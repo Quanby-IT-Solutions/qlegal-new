@@ -3,9 +3,12 @@
  * so the plotted fields), copy the plot to meeting scope where everyone signs, and lock the
  * quicksign copy. The ENP's notary row is stable before the first save.
  *
- * Skips unless T012_TEST_DATABASE_URL is a loopback `q-legal-new` URL whose search_path is
- * the throwaway `t012_spec` schema (`?options=-c%20search_path%3Dt012_spec`). Every table is
- * created and dropped inside that schema; `public` is never touched.
+ * Skips unless T012_TEST_DATABASE_URL is set. It must be a loopback URL to a dedicated,
+ * disposable database whose name ends in `_test` (for example `qlegal_t012_test`; never the
+ * working `q-legal-new` or `qlegal_local`), with its search_path on the throwaway `t012_spec`
+ * schema (`?options=-c%20search_path%3Dt012_spec`). Every table is created and dropped inside
+ * that schema, and the app's drizzle client is checked to be on that database and schema
+ * before any test runs.
  */
 import { Readable } from "node:stream"
 import { PDFDocument } from "pdf-lib"
@@ -27,8 +30,9 @@ function assertLocalSpecSchema(url: string) {
 	if (!["127.0.0.1", "localhost", "::1"].includes(parsed.hostname)) {
 		throw new Error(`Refusing non-local database host ${parsed.hostname}`)
 	}
-	if (parsed.pathname !== "/q-legal-new") {
-		throw new Error(`Refusing database ${parsed.pathname}`)
+	const name = decodeURIComponent(parsed.pathname.replace(/^\//, ""))
+	if (!/^[a-z0-9_]+_test$/.test(name) || ["q-legal-new", "qlegal_local"].includes(name)) {
+		throw new Error(`Refusing database ${parsed.pathname}: use a disposable *_test database`)
 	}
 	if (!/search_path=t012_spec$/.test(parsed.searchParams.get("options") ?? "")) {
 		throw new Error("Refusing a URL whose search_path is not the t012_spec schema")
@@ -233,11 +237,19 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 	let reconcile: typeof import("./apply-qsign-signer-reconcile").applyQsignSignerReconcile
 	let materialize: typeof import("./materialize-qsign-meeting-fields").materializeQsignFieldsToMeetingScope
 	let ensureNotary: typeof import("../../quicksign/lib/qsign-ien-plot").ensureQsignNotarySignerRow
-	const previousDatabaseUrl = process.env.DATABASE_URL
+	const ENV_KEYS = [
+		"DATABASE_URL",
+		"NODE_ENV",
+		"CORS_ORIGINS",
+		"BETTER_AUTH_SECRET",
+		"BETTER_AUTH_TRUSTED_ORIGINS",
+	] as const
+	const previousEnv = Object.fromEntries(ENV_KEYS.map(key => [key, process.env[key]]))
 
 	beforeAll(async () => {
 		if (!testDatabaseUrl) return
 		assertLocalSpecSchema(testDatabaseUrl)
+		// Set before the app's database client is first imported, so it is built from this URL.
 		process.env.DATABASE_URL = testDatabaseUrl
 		process.env.NODE_ENV = "test"
 		process.env.CORS_ORIGINS ??= "http://localhost:3001"
@@ -248,6 +260,18 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 		await client.query(SCHEMA_SQL)
 		const database = await import("@/common/database/database.client")
 		endPool = () => database.dbPool.end()
+		// The app's drizzle client must be on the disposable database and schema, never public.
+		const { sql } = await import("drizzle-orm")
+		const probe = await database.db.execute(
+			sql`select current_database() as database, current_schema() as schema`
+		)
+		const where = probe.rows[0] as { database?: string; schema?: string } | undefined
+		const expected = decodeURIComponent(new URL(testDatabaseUrl).pathname.slice(1))
+		if (where?.database !== expected || where?.schema !== SCHEMA) {
+			throw new Error(
+				`The app database client is on ${where?.database}/${where?.schema}, not ${expected}/${SCHEMA}`
+			)
+		}
 		reconcile = (await import("./apply-qsign-signer-reconcile")).applyQsignSignerReconcile
 		materialize = (await import("./materialize-qsign-meeting-fields"))
 			.materializeQsignFieldsToMeetingScope
@@ -270,7 +294,11 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 		await client.query(`DROP SCHEMA IF EXISTS ${SCHEMA} CASCADE`)
 		await client.end()
 		await endPool()
-		process.env.DATABASE_URL = previousDatabaseUrl
+		for (const key of ENV_KEYS) {
+			const previous = previousEnv[key]
+			if (previous === undefined) delete process.env[key]
+			else process.env[key] = previous
+		}
 	})
 
 	const ids = async (sql: string) => (await client.query(sql)).rows.map(row => row.id as string)
@@ -897,6 +925,88 @@ suite("T-012 IEN single plot (Postgres, t012_spec schema)", () => {
 			120_000
 		)
 	})
+
+	// ---- Guard L-1 and Info (round 3) ----
+
+	it("Guard L-1: an additional ENP's notary row is never reused; the main ENP's row is created", async () => {
+		await client.query(`DELETE FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary'`)
+		await client.query(
+			`INSERT INTO ${SCHEMA}.users (id, email, name) VALUES ('enp-2', 'enp2@example.com', 'Ella Second')`
+		)
+		await client.query(
+			`INSERT INTO ${SCHEMA}.quicksign_signers (id, project_id, first_name, last_name, email, role, sequence_order, user_id)
+			 VALUES ('s-enp-2', 'qs-1', 'Ella', 'Second', 'enp2@example.com', 'notary', 4, 'enp-2')`
+		)
+		const id = await ensureNotary("qs-1", "enp-1")
+		expect(id).not.toBe("s-enp-2")
+		const rows = await client.query(
+			`SELECT id, user_id, email FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary' ORDER BY id`
+		)
+		expect(rows.rows).toEqual(
+			expect.arrayContaining([
+				{ id: "s-enp-2", user_id: "enp-2", email: "enp2@example.com" },
+				{ id, user_id: "enp-1", email: "enp@example.com" },
+			])
+		)
+		expect(rows.rows).toHaveLength(2)
+		// Stable: a second call returns the main ENP's row again.
+		expect(await ensureNotary("qs-1", "enp-1")).toBe(id)
+	})
+
+	it("Guard L-1: an unlinked notary row with the main ENP's email (any case) is reused", async () => {
+		await client.query(`DELETE FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary'`)
+		await client.query(
+			`INSERT INTO ${SCHEMA}.quicksign_signers (id, project_id, first_name, last_name, email, role, sequence_order, user_id)
+			 VALUES ('s-enp-mail', 'qs-1', 'Nora', 'Reyes', 'ENP@Example.com', 'notary', 3, NULL)`
+		)
+		expect(await ensureNotary("qs-1", "enp-1")).toBe("s-enp-mail")
+		expect(await ids(`SELECT id FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary'`)).toEqual([
+			"s-enp-mail",
+		])
+	})
+
+	it("Guard Info: replaceSigningFields writes no notary row for a caller who may not place fields", async () => {
+		await client.query(`DELETE FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary'`)
+		await client.query(
+			`UPDATE ${SCHEMA}.quicksign_projects SET appointment_id = NULL, plot_completed_at = NULL WHERE id = 'qs-1'`
+		)
+		const service = await signingService()
+		const scope: SigningScope = { kind: "quicksign", quicksignProjectId: "qs-1" }
+		const fields: SigningFieldInput[] = [
+			{
+				role: "notary",
+				type: "signature",
+				quicksignSignerId: "synthetic-notary",
+				signerUserId: null,
+				label: null,
+				page: 1,
+				x: 0.1,
+				y: 0.2,
+				width: 0.2,
+				height: 0.05,
+				rotation: 0,
+			},
+		]
+		for (const caller of ["ada", "stranger"]) {
+			expect(
+				(await failureOf(() => service.replaceSigningFields(caller, scope, fields))).code
+			).toBe("FORBIDDEN")
+		}
+		expect(await ids(`SELECT id FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary'`)).toEqual(
+			[]
+		)
+		// The owning ENP still gets the row created and the field bound to it.
+		await expect(service.replaceSigningFields("enp-1", scope, fields)).resolves.toBeDefined()
+		const [notaryId] = await ids(
+			`SELECT id FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary' AND user_id = 'enp-1'`
+		)
+		expect(notaryId).toBeDefined()
+		expect(
+			await ids(
+				`SELECT quicksign_signer_id AS id FROM ${SCHEMA}.signing_document_fields WHERE role = 'notary'`
+			)
+		).toEqual([notaryId])
+	}, 120_000)
 
 	it("MED 4: the legacy replace-path ensure and the project-load ensure create one notary row", async () => {
 		await client.query(`DELETE FROM ${SCHEMA}.quicksign_signers WHERE role = 'notary'`)
