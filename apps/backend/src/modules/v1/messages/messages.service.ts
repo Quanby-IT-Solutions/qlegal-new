@@ -81,6 +81,7 @@ import {
 	isDmStaffAudience,
 	isQlegalTeamPeerId,
 	isStaffPlatformRole,
+	isTeamPlatformRole,
 	projectDmDisplayName,
 	projectDmMessage,
 	projectDmPeerEmail,
@@ -371,12 +372,14 @@ export class MessagesService {
 		const roleById = new Map(participantRows.map(row => [row.id, row.platformRole] as const))
 		const userARole = roleById.get(userA)
 		const userBRole = roleById.get(userB)
-		const customerUserId = isTeamPlatformRole(userARole)
-			? userB
-			: isTeamPlatformRole(userBRole)
-				? userA
-				: null
-		if (customerUserId) {
+		// Exactly one side must be team staff. Two team staff (super admin <-> Operations Admin)
+		// keep a private direct thread; they already share every customer's team thread.
+		const userAIsTeam = isTeamPlatformRole(userARole)
+		const userBIsTeam = isTeamPlatformRole(userBRole)
+		const customerUserId =
+			userAIsTeam && !userBIsTeam ? userB : userBIsTeam && !userAIsTeam ? userA : null
+		const findTeamConversation = async () => {
+			if (!customerUserId) return undefined
 			const [teamConversation] = await db
 				.select()
 				.from(dmConversations)
@@ -388,23 +391,35 @@ export class MessagesService {
 					)
 				)
 				.limit(1)
-			if (teamConversation) return teamConversation
+			return teamConversation
 		}
+		const teamConversation = await findTeamConversation()
+		if (teamConversation) return teamConversation
 
 		const key = convKeyFor(userA, userB)
-		const [existing] = await db
-			.select()
-			.from(dmConversations)
-			.where(eq(dmConversations.convKey, key))
-			.limit(1)
+		const findByKey = async () => {
+			const [row] = await db
+				.select()
+				.from(dmConversations)
+				.where(eq(dmConversations.convKey, key))
+				.limit(1)
+			return row
+		}
+		const existing = await findByKey()
 		if (existing) {
 			if (customerUserId && existing.kind === "direct") {
-				const [converted] = await db
-					.update(dmConversations)
-					.set({ kind: "team", customerUserId, updatedAt: new Date() })
-					.where(eq(dmConversations.id, existing.id))
-					.returning()
-				return converted ?? existing
+				try {
+					const [converted] = await db
+						.update(dmConversations)
+						.set({ kind: "team", customerUserId, updatedAt: new Date() })
+						.where(eq(dmConversations.id, existing.id))
+						.returning()
+					return converted ?? existing
+				} catch (error) {
+					// Another staff member's request made this customer's team thread first.
+					if (!isUniqueViolation(error)) throw error
+					return (await findTeamConversation()) ?? existing
+				}
 			}
 			return existing
 		}
@@ -421,9 +436,15 @@ export class MessagesService {
 				createdAt: now,
 				updatedAt: now,
 			})
+			// Two staff opening the same customer's Tech Support at once race on the one-team-
+			// thread-per-customer index (or the pair key): the loser reuses the winner's row
+			// instead of surfacing a unique-violation 500.
+			.onConflictDoNothing()
 			.returning()
-		if (!inserted) throw new Error("Failed to create DM conversation")
-		return inserted
+		if (inserted) return inserted
+		const winner = (await findTeamConversation()) ?? (await findByKey())
+		if (!winner) throw new Error("Failed to create DM conversation")
+		return winner
 	}
 
 	/** Creates the private contact relationship used by QChat. */
@@ -2102,7 +2123,11 @@ export class MessagesService {
 			senderUserId,
 			...(replyTo?.senderId ? [replyTo.senderId] : []),
 		])
-		const { message: m, preview, staffPreview } = await db.transaction(async tx => {
+		const {
+			message: m,
+			preview,
+			staffPreview,
+		} = await db.transaction(async tx => {
 			const [inserted] = await tx
 				.insert(dmMessages)
 				.values({
@@ -2635,4 +2660,13 @@ export class MessagesService {
 
 		return { ok: true as const }
 	}
+}
+
+/** Postgres unique_violation (23505), also when drizzle wraps the driver error in `cause`. */
+function isUniqueViolation(error: unknown): boolean {
+	for (let e: unknown = error, depth = 0; e && depth < 4; depth += 1) {
+		if (typeof e === "object" && (e as { code?: unknown }).code === "23505") return true
+		e = typeof e === "object" ? (e as { cause?: unknown }).cause : undefined
+	}
+	return false
 }

@@ -325,6 +325,11 @@ describe("MessagesService welcome message", () => {
 
 	/** The conversation lookup `ensureConversationForUsers` makes before anything else. */
 	function conversationExists() {
+		// Participant roles: neither side is team staff, so this stays a direct thread.
+		mockSelectWhereOnce([
+			{ id: "system-1", platformRole: "none" },
+			{ id: "user-1", platformRole: "none" },
+		])
 		mockSelectLimitOnce([
 			{ id: "conv-1", lowUserId: "system-1", highUserId: "user-1", convKey: "k" },
 		])
@@ -688,6 +693,11 @@ describe("MessagesService guest invite QChat", () => {
 	})
 
 	function conversationExists() {
+		// Participant roles: neither side is team staff, so this stays a direct thread.
+		mockSelectWhereOnce([
+			{ id: "client-1", platformRole: "none" },
+			{ id: "witness-1", platformRole: "none" },
+		])
 		mockSelectLimitOnce([
 			{ id: "conv-1", lowUserId: "client-1", highUserId: "witness-1", convKey: "k" },
 		])
