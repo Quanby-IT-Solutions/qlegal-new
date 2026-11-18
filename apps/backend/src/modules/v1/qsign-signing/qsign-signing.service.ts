@@ -262,26 +262,25 @@ export class QsignSigningService {
 	}
 
 	async replaceSigningFields(userId: string, scope: SigningScope, fields: SigningFieldInput[]) {
+		// Authorize first: nothing (not even the ENP's notary row) is written for a caller who
+		// may not place fields on this document.
+		let document = await this.authorize(userId, scope)
 		if (
 			scope.kind === "quicksign" &&
 			fields.some(field => field.role === "notary" && field.quicksignSignerId)
 		) {
-			const [project] = await db
-				.select({ enpUserId: quicksignProjects.enpUserId })
-				.from(quicksignProjects)
-				.where(eq(quicksignProjects.id, scope.quicksignProjectId))
-				.limit(1)
-			if (project) {
-				const notaryId = await this.ensureQuicksignNotarySigner(
-					scope.quicksignProjectId,
-					project.enpUserId
-				)
-				fields = fields.map(field =>
-					field.role === "notary" ? { ...field, quicksignSignerId: notaryId } : field
-				)
+			const notaryId = await this.ensureQuicksignNotarySigner(
+				scope.quicksignProjectId,
+				document.enpUserId
+			)
+			fields = fields.map(field =>
+				field.role === "notary" ? { ...field, quicksignSignerId: notaryId } : field
+			)
+			// A notary row created just now is not in the roster authorize() loaded.
+			if (!document.signers.some(signer => signer.id === notaryId)) {
+				document = { ...document, signers: (await this.loadDocument(scope)).signers }
 			}
 		}
-		const document = await this.authorize(userId, scope)
 		const preSignedSignerIds = await this.preSignedPartySignerIds(scope)
 		for (const field of fields) {
 			const message = signerBindingMessage(scope, field, document.signers, preSignedSignerIds)
