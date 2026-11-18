@@ -1255,7 +1255,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			<div className="mx-auto flex max-w-lg flex-col items-center gap-3 py-12 text-center">
 				<div className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
 					<Spinner />
-					{role === "enp" ? "Opening notary signing…" : "Opening document signing…"}
+				Opening document signing…
 				</div>
 				{error ? (
 					<>
