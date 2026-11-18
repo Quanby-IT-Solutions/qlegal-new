@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import {
 	keepQsignPlotOnSignerSync,
 	planQsignSignerReconcile,
+	qsignRosterLockedAfterSend,
+	qsignSignerRowsSync,
 	type DesiredQsignSignerRow,
 	type ExistingQsignSignerRow,
 } from "./qsign-signer-reconcile"
@@ -114,5 +119,100 @@ describe("keepQsignPlotOnSignerSync (T-012)", () => {
 				rosterChanged: false,
 			})
 		).toBe(false)
+	})
+})
+
+describe("keepQsignPlotOnSignerSync after Send (T-012 MED 2)", () => {
+	it("keeps the plot on any sync of an unchanged roster once links are sent", () => {
+		expect(
+			keepQsignPlotOnSignerSync({
+				hadPlotted: true,
+				preservePlottedProject: undefined,
+				rosterChanged: false,
+				linksSent: true,
+			})
+		).toBe(true)
+	})
+
+	it("never treats a roster change as keepable, sent or not", () => {
+		expect(
+			keepQsignPlotOnSignerSync({
+				hadPlotted: true,
+				preservePlottedProject: true,
+				rosterChanged: true,
+				linksSent: true,
+			})
+		).toBe(false)
+	})
+})
+
+describe("qsignRosterLockedAfterSend (T-012 MED 2)", () => {
+	it("refuses an add or remove on a live QSign roster after Send", () => {
+		expect(
+			qsignRosterLockedAfterSend({ sync: "reconcile", linksSent: true, rosterChanged: true })
+		).toBe(true)
+	})
+
+	it.each([
+		["the same people after Send", { sync: "reconcile", linksSent: true, rosterChanged: false }],
+		["a change before Send", { sync: "reconcile", linksSent: false, rosterChanged: true }],
+		[
+			"DocOnChain and pre-signed (replace)",
+			{ sync: "replace", linksSent: true, rosterChanged: true },
+		],
+	] as const)("allows %s", (_label, input) => {
+		expect(qsignRosterLockedAfterSend(input)).toBe(false)
+	})
+})
+
+describe("qsignSignerRowsSync scope (T-012 MED 3, tech lead)", () => {
+	// Session mode is not an input: IEN, REN and hybrid QSign documents all take the same path.
+	it.each(["in_person (IEN)", "remote (REN)", "hybrid"])(
+		"a live QSign %s project reconciles its rows and keeps an unchanged plot",
+		() => {
+			const sync = qsignSignerRowsSync({ signingProvider: "qsign", isPreSigned: false })
+			expect(sync).toBe("reconcile")
+			expect(
+				keepQsignPlotOnSignerSync({
+					hadPlotted: true,
+					preservePlottedProject: true,
+					rosterChanged: false,
+				})
+			).toBe(true)
+		}
+	)
+
+	it.each([
+		["DocOnChain", { signingProvider: "doconchain", isPreSigned: false }],
+		["DocOnChain pre-signed", { signingProvider: "doconchain", isPreSigned: true }],
+		["QSign pre-signed", { signingProvider: "qsign", isPreSigned: true }],
+		["no provider yet", { signingProvider: null, isPreSigned: false }],
+	])("%s keeps the old delete-and-replace", (_label, input) => {
+		expect(qsignSignerRowsSync(input)).toBe("replace")
+	})
+})
+
+describe("setMeetingDocumentSigners wiring (T-012 MED 2/3)", () => {
+	const source = readFileSync(join(__dirname, "../meeting-signers.service.ts"), "utf8")
+	const start = source.indexOf("async setMeetingDocumentSigners(")
+	const method = source.slice(start, source.indexOf("\n\tasync ", start + 1))
+
+	it("checks the post-Send lock before deleting meeting rows or reconciling signer rows", () => {
+		const lock = method.indexOf("qsignRosterLockedAfterSend(")
+		expect(lock).toBeGreaterThan(0)
+		expect(lock).toBeLessThan(method.indexOf(".delete(meetingSignatureRequests)"))
+		expect(lock).toBeLessThan(method.indexOf("applyQsignSignerReconcile("))
+	})
+
+	it("gates the in-place reconcile on the provider decision only, with no session-mode gate", () => {
+		expect(method).toContain('if (signerRowsSync === "reconcile") {')
+		expect(method).toMatch(
+			/qsignSignerRowsSync\(\{\s*signingProvider: quicksignProject\.signingProvider,\s*isPreSigned,\s*\}\)/
+		)
+	})
+
+	it("restart-after-decline goes through the same locked path", () => {
+		const restart = source.slice(source.indexOf("async restartMeetingDocumentSigning("), start)
+		expect(restart).toContain("this.setMeetingDocumentSigners(")
 	})
 })

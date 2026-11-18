@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 import { qsignPlotFieldsComplete } from "./qsign-ien-plot"
 
 // The completeness rule is pure; the DB client is only needed by the notary-row helper.
@@ -69,5 +72,27 @@ describe("qsignPlotFieldsComplete (T-012 T4)", () => {
 				[signature("s-principal", "principal"), signature("s-notary", "notary")]
 			)
 		).toBe(true)
+	})
+})
+
+describe("markPlotComplete (T-012 LOW 6)", () => {
+	const source = readFileSync(join(__dirname, "../quicksign.service.ts"), "utf8")
+	const start = source.indexOf("async markPlotComplete(")
+	const qsignBranch = source.slice(
+		start,
+		source.indexOf("Plot confirmation is only available", start)
+	)
+
+	it("copies the plot to meeting scope and sets plotCompletedAt in one transaction", () => {
+		const tx = qsignBranch.indexOf("await db.transaction(async tx => {")
+		const copy = qsignBranch.indexOf("await materializeQsignFieldsToMeetingScope(", tx)
+		const mark = qsignBranch.indexOf(".set({ plotCompletedAt: now", tx)
+		expect(tx).toBeGreaterThan(0)
+		expect(copy).toBeGreaterThan(tx)
+		expect(qsignBranch.slice(copy, mark)).toMatch(/\},\s*tx\s*\)/)
+		expect(mark).toBeGreaterThan(copy)
+		expect(qsignBranch.slice(tx, mark)).toContain("await tx")
+		// No plot write outside that transaction.
+		expect(qsignBranch.slice(0, tx)).not.toContain("plotCompletedAt: now")
 	})
 })
