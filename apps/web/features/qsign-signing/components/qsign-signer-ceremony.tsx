@@ -43,12 +43,12 @@ import {
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
+import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	isAccessWithdrawnError,
 	revokesOpenCeremony,
 	SIGNER_ACCESS_WITHDRAWN_MESSAGE,
 } from "../lib/signer-access-revoked"
-import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdropOutcome,
@@ -264,12 +264,10 @@ export function QsignSignerCeremony({
 		const signing = client.qsignSigning
 		return {
 			loadDocument: async () => {
-				const document = await signing
-					.getSigningDocument(scopeRef.current)
-					.catch(error => {
-						failOnAccessWithdrawn(error)
-						throw error
-					})
+				const document = await signing.getSigningDocument(scopeRef.current).catch(error => {
+					failOnAccessWithdrawn(error)
+					throw error
+				})
 				return { url: document.url }
 			},
 			listFields: async () => {
@@ -482,7 +480,6 @@ export function QsignSignerCeremony({
 			aria-label={`${signer.name} signing`}
 			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
-			<QsignSealFailureNotice failure={sealFailure} className="mb-2" />
 			<QsignBackdropFailureNotice failure={backdropFailure} className="mb-2" />
 			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
 			{accessWithdrawn ? (
@@ -520,6 +517,7 @@ export function QsignSignerCeremony({
 						{api => (
 							<CeremonyBody
 								api={api}
+								sealFailure={sealFailure}
 								recordAssent={async () => {
 									await client.qsignSigning.acceptSigningAssent({
 										scope: scopeRef.current,
@@ -646,6 +644,7 @@ function CeremonyBody({
 	peerFields,
 	fill,
 	onClose,
+	sealFailure,
 	onCompleteFailed,
 	onClearField,
 	onRotateField,
@@ -673,6 +672,8 @@ function CeremonyBody({
 	peerFields: SigningUiField[]
 	fill?: boolean
 	onClose?: () => void
+	/** The seal failure the parent is showing. Null when Complete has not failed. */
+	sealFailure?: QsignSealFailure | null
 	/** Complete was refused: which file and why. Called with null when Complete is tried again. */
 	onCompleteFailed?: (failure: QsignSealFailure | null) => void
 	/** Per-field redo: clear one of the signer's fields before it is signed again. */
@@ -819,6 +820,12 @@ function CeremonyBody({
 
 	return (
 		<>
+			<QsignSealFailureNotice
+				failure={sealFailure ?? null}
+				className="mb-2"
+				onRetry={signer.role === "enp" ? runComplete : undefined}
+				retrying={completing}
+			/>
 			<div className={cn("flex min-h-0 flex-col", fill && "h-full min-h-0 flex-1")}>
 				<CeremonyDesktopShell
 					signerHeading={signerHeading}

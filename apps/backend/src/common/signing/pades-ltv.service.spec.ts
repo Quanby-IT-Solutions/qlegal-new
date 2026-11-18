@@ -6,7 +6,7 @@
 
 import "@/test-support/signing-spec-env"
 
-import { CertificateError, HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
+import { HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
 
 import { env } from "@/config/env.config"
 
@@ -62,7 +62,7 @@ describe("PadesLtvService, unconfigured", () => {
 			}
 		)
 
-		expect(await service.revocationMaterial()).toEqual([])
+		expect(await service.revocationMaterial()).toEqual({ crls: [], note: null })
 		expect(asked).toBe(0)
 	})
 
@@ -98,7 +98,7 @@ describe("PadesLtvService, configured", () => {
 			}
 		)
 
-		expect(await service.revocationMaterial()).toEqual([crl])
+		expect(await service.revocationMaterial()).toEqual({ crls: [crl], note: null })
 	})
 
 	it("archives without a revocation answer when the CRL cannot be built", async () => {
@@ -113,7 +113,10 @@ describe("PadesLtvService, configured", () => {
 			}
 		)
 
-		expect(await service.revocationMaterial()).toEqual([])
+		const revocation = await service.revocationMaterial()
+		expect(revocation.crls).toEqual([])
+		expect(revocation.note).toContain("CRL step failed")
+		expect(revocation.note).toContain("not available")
 	})
 
 	it("suppresses the incremental-update steps for an encrypted package", async () => {
@@ -126,13 +129,13 @@ describe("PadesLtvService, configured", () => {
 		const out = await archiver.archive(pdf, { certificatePems: [] })
 
 		expect(Buffer.from(out)).toEqual(Buffer.from(pdf))
-		expect(archiver.notes[0]).toContain("encrypted")
+		expect(archiver.notes.join("\n")).toContain("Reached PAdES B-B.")
+		expect(archiver.notes.join("\n")).toContain("encrypted")
 	})
 
 	it("passes the outage policy through to the archiver", async () => {
-		// Same input to both, so the only thing that can explain the difference is
-		// the policy having reached the archiver. `refuse` rolls the seal back;
-		// `proceed` keeps the act and records why the level is lower.
+		// Same input to both. Neither policy voids the act. `refuse` only adds
+		// the sentence that says the act was kept; `proceed` records the drop.
 		const notAPdf = new Uint8Array(Buffer.from("not a pdf"))
 
 		const refusing = new TestLtv({
@@ -140,7 +143,9 @@ describe("PadesLtvService, configured", () => {
 			tsaUrl: TSA_URL,
 			tsaOutagePolicy: "refuse",
 		}).createArchiver({})
-		await expect(refusing.timestampSignature(notAPdf)).rejects.toBeInstanceOf(CertificateError)
+		await expect(refusing.timestampSignature(notAPdf)).resolves.toEqual(notAPdf)
+		expect(refusing.level).toBe("B-B")
+		expect(refusing.notes.join("\n")).toContain("kept at a lower PAdES level")
 
 		const proceeding = new TestLtv({
 			nodeEnv: "test",
@@ -149,7 +154,8 @@ describe("PadesLtvService, configured", () => {
 		}).createArchiver({})
 		await expect(proceeding.timestampSignature(notAPdf)).resolves.toEqual(notAPdf)
 		expect(proceeding.level).toBe("B-B")
-		expect(proceeding.notes).toHaveLength(1)
+		expect(proceeding.notes.join("\n")).toContain("Reached PAdES B-B.")
+		expect(proceeding.notes.join("\n")).not.toContain("kept at a lower PAdES level")
 	})
 })
 

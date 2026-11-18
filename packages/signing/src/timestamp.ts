@@ -312,7 +312,17 @@ export class HttpTimestampAuthority implements TimestampAuthority {
 			)
 		}
 
-		const body = new Uint8Array(await response.arrayBuffer())
+		let body: Uint8Array
+		try {
+			body = new Uint8Array(await response.arrayBuffer())
+		} catch (error) {
+			throw new TimestampError(
+				"UNREACHABLE",
+				`The timestamp authority's reply could not be read: ${
+					error instanceof Error ? error.message : "unknown error"
+				}`
+			)
+		}
 		return parseTimestampResponse(body, { nonce, digest })
 	}
 }

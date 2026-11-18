@@ -1,6 +1,11 @@
 import { Injectable, Logger, Optional } from "@nestjs/common"
 
-import { HttpTimestampAuthority, PadesArchiver, type TimestampAuthority } from "@repo/signing"
+import {
+	HttpTimestampAuthority,
+	PadesArchiver,
+	redactDiagnostic,
+	type TimestampAuthority,
+} from "@repo/signing"
 
 import { PkiCrlService } from "@/modules/v1/pki/pki-crl.service"
 
@@ -53,17 +58,19 @@ export class PadesLtvService {
 	 * built means the document is archived without one, not that the
 	 * notarization fails.
 	 */
-	async revocationMaterial(): Promise<Uint8Array[]> {
-		if (!this.configured() || !this.crl) return []
+	async revocationMaterial(): Promise<{ crls: Uint8Array[]; note: string | null }> {
+		if (!this.configured() || !this.crl) return { crls: [], note: null }
 		try {
-			return [await this.crl.issuingCaCrl()]
+			return { crls: [await this.crl.issuingCaCrl()], note: null }
 		} catch (error) {
+			const reason = redactDiagnostic(error instanceof Error ? error.message : "unknown error")
 			this.logger.warn(
-				`The Quanby Signing CA CRL could not be built, so the sealed package will carry no revocation answer: ${
-					error instanceof Error ? error.message : "unknown error"
-				}`
+				`The Quanby Signing CA CRL could not be built, so the sealed package will carry no revocation answer: ${reason}`
 			)
-			return []
+			return {
+				crls: [],
+				note: `CRL step failed: ${reason || "unknown error"}`,
+			}
 		}
 	}
 
@@ -74,7 +81,13 @@ export class PadesLtvService {
 	 * streams must be encrypted with the file key, which a DSS written as plain
 	 * objects would not be. Signature timestamps still apply there.
 	 */
-	createArchiver(input: { crls?: readonly Uint8Array[]; encrypted?: boolean }): PadesArchiver {
+	createArchiver(input: {
+		crls?: readonly Uint8Array[]
+		encrypted?: boolean
+		/** A CRL/OCSP step that already failed, before this archiver existed. */
+		notes?: readonly string[]
+		revocationGap?: boolean
+	}): PadesArchiver {
 		const config = this.hostConfig()
 		const url = config.tsaUrl?.trim()
 
@@ -83,6 +96,8 @@ export class PadesLtvService {
 			policy: config.tsaOutagePolicy ?? TSA_FALLBACKS.outagePolicy,
 			crls: input.crls ?? [],
 			allowArchive: !input.encrypted,
+			notes: input.notes,
+			revocationGap: input.revocationGap,
 		})
 	}
 

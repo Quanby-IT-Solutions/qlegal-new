@@ -304,7 +304,9 @@ describe("PadesArchiver, when the authority is down", () => {
 
 		expect(Buffer.from(stamped)).toEqual(Buffer.from(signed))
 		expect(archiver.level).toBe("B-B")
-		expect(archiver.notes[0]).toContain("UNREACHABLE")
+		expect(archiver.notes.join("\n")).toContain("Reached PAdES B-B.")
+		expect(archiver.notes.join("\n")).toContain("signature timestamp")
+		expect(archiver.notes.join("\n")).toContain("UNREACHABLE")
 	})
 
 	it("stops asking after the first failure", async () => {
@@ -335,11 +337,105 @@ describe("PadesArchiver, when the authority is down", () => {
 		expect(archiver.level).toBe("B-B")
 	})
 
-	it("rolls the seal back under the refuse policy", async () => {
+	it("keeps the act under the refuse policy and says the level dropped", async () => {
+		// refuse used to throw and roll the seal back, which left the appointment
+		// In Session with no PDF. The policy still names the failure; it does not
+		// discard the signature that is already on the file.
 		const archiver = new PadesArchiver({ tsa: downAuthority(), policy: "refuse" })
 		const signed = await signOnce(unsignedPdf)
 
-		await expect(archiver.timestampSignature(signed)).rejects.toBeInstanceOf(TimestampError)
+		const stamped = await archiver.timestampSignature(signed)
+
+		expect(Buffer.from(stamped)).toEqual(Buffer.from(signed))
+		expect(archiver.level).toBe("B-B")
+		expect(archiver.notes.join("\n")).toContain("Reached PAdES B-B.")
+		expect(archiver.notes.join("\n")).toContain("UNREACHABLE")
+		expect(archiver.notes.join("\n")).toContain("kept at a lower PAdES level")
+	})
+
+	it("degrades when the timestamp step throws something other than a timestamp error", async () => {
+		// node-forge and the CMS rewriter throw TypeError, not TimestampError.
+		// That used to escape handle() and become SEAL_FAILED.
+		const archiver = new PadesArchiver({
+			tsa: {
+				stamp() {
+					return Promise.reject(
+						new TypeError("Cannot read properties of undefined (reading 'push')")
+					)
+				},
+			},
+			policy: "proceed",
+		})
+		const signed = await signOnce(unsignedPdf)
+
+		const stamped = await archiver.timestampSignature(signed)
+
+		expect(Buffer.from(stamped)).toEqual(Buffer.from(signed))
+		expect(archiver.level).toBe("B-B")
+		const notes = archiver.notes.join("\n")
+		expect(notes).toContain("Reached PAdES B-B.")
+		expect(notes).toContain("signature timestamp")
+		expect(notes).toContain("TypeError")
+		expect(notes).toContain("reading 'push'")
+	})
+
+	it("does not copy a passphrase from an unexpected timestamp error into the note", async () => {
+		const archiver = new PadesArchiver({
+			tsa: {
+				stamp() {
+					return Promise.reject(new Error("password=hunter2 TIN 123-456-789"))
+				},
+			},
+			policy: "proceed",
+		})
+
+		await archiver.timestampSignature(await signOnce(unsignedPdf))
+
+		const notes = archiver.notes.join("\n")
+		expect(notes).not.toContain("hunter2")
+		expect(notes).not.toContain("123-456-789")
+		expect(notes).toContain("password=[redacted]")
+		expect(notes).toContain("[redacted id]")
+	})
+
+	it("drops a document-timestamp failure to B-LT and keeps the signed bytes", async () => {
+		let calls = 0
+		const archiver = new PadesArchiver({
+			tsa: {
+				async stamp() {
+					calls += 1
+					if (calls > 1) throw new TypeError("catalog rewrite blew up")
+					return { der: fixtureTokenDer("ok"), genTime: new Date("2026-08-01T10:00:00Z") }
+				},
+			},
+			policy: "refuse",
+		})
+		const signed = await archiver.timestampSignature(await signOnce(unsignedPdf))
+		const archived = await archiver.archive(signed, { certificatePems: [leafPem, caPem] })
+
+		expect(archiver.level).toBe("B-LT")
+		expect(Buffer.from(archived).length).toBeGreaterThan(signed.length)
+		const notes = archiver.notes.join("\n")
+		expect(notes).toContain("Reached PAdES B-LT.")
+		expect(notes).toContain("document timestamp")
+		expect(notes).toContain("catalog rewrite blew up")
+		expect(notes).toContain("kept at a lower PAdES level")
+	})
+
+	it("does not claim B-LT when the CRL step failed", async () => {
+		const archiver = new PadesArchiver({
+			tsa: workingAuthority(),
+			policy: "proceed",
+			revocationGap: true,
+			notes: ["CRL step failed: the list is not available."],
+		})
+		const signed = await archiver.timestampSignature(await signOnce(unsignedPdf))
+		await archiver.archive(signed, { certificatePems: [leafPem, caPem] })
+
+		expect(archiver.level).toBe("B-T")
+		const notes = archiver.notes.join("\n")
+		expect(notes).toContain("Reached PAdES B-T.")
+		expect(notes).toContain("CRL step failed")
 	})
 })
 
@@ -384,7 +480,8 @@ describe("PadesArchiver, a partly timestamped package", () => {
 		await archiver.timestampSignature(await signOnce(unsignedPdf))
 
 		expect(calls).toBe(1)
-		expect(archiver.notes).toHaveLength(1)
+		expect(archiver.notes.filter(note => note.includes("MALFORMED"))).toHaveLength(1)
+		expect(archiver.notes[0]).toContain("Reached PAdES")
 	})
 })
 
@@ -405,7 +502,8 @@ describe("PadesArchiver, an encrypted package", () => {
 
 		expect(Buffer.from(archived)).toEqual(Buffer.from(signed))
 		expect(archiver.level).toBe("B-T")
-		expect(archiver.notes[0]).toContain("encrypted")
+		expect(archiver.notes.join("\n")).toContain("Reached PAdES B-T.")
+		expect(archiver.notes.join("\n")).toContain("encrypted")
 		// Only the signature timestamp was requested; no document timestamp.
 		expect(tsa.calls).toBe(1)
 	})

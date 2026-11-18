@@ -14,11 +14,23 @@ import { PublicProfileService } from "./public-profile.service"
  * absent, then load the real module so this suite still uses the forwarded database URL.
  */
 jest.mock("@/config/env.config", () => {
+	// Turbo forwards DATABASE_URL only. Without it the real env module cannot load,
+	// and failing the whole backend run blocks every push. The suite skips below.
+	if (!process.env.DATABASE_URL) {
+		return {
+			env: {
+				DATABASE_URL: "postgres://127.0.0.1:5432/qlegal_skipped_test",
+				DATABASE_POOL_MAX: 1,
+			},
+		}
+	}
 	process.env.CORS_ORIGINS ??= "http://test.invalid"
 	process.env.BETTER_AUTH_TRUSTED_ORIGINS ??= "http://test.invalid"
 	process.env.BETTER_AUTH_SECRET ??= "test-only-not-a-secret"
 	return jest.requireActual("@/config/env.config")
 })
+
+const suite = process.env.DATABASE_URL ? describe : describe.skip
 
 /**
  * Seeds real rows, including a unique email and fee, and reads them back through the anonymous
@@ -173,7 +185,7 @@ beforeAll(async () => {
 
 afterAll(wipe)
 
-describe("publicProfile.get seeded allow-list", () => {
+suite("publicProfile.get seeded allow-list", () => {
 	it("does not return the seeded email, fee, phone, address, TIN or commission number", async () => {
 		const profile = await service().get(IDS.soloUser)
 		const json = JSON.stringify(profile)
@@ -259,7 +271,7 @@ describe("publicProfile.get seeded allow-list", () => {
 	})
 })
 
-describe("publicProfile.online seeded not-found parity", () => {
+suite("publicProfile.online seeded not-found parity", () => {
 	it("returns only isOnline for an eligible page", async () => {
 		await expect(service().online(IDS.soloUser)).resolves.toEqual({ isOnline: false })
 		await expect(service().online(IDS.firmUser)).resolves.toEqual({ isOnline: false })

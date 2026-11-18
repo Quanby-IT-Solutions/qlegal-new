@@ -19,6 +19,7 @@ import {
 	SEAL_TIMEOUT_MESSAGE,
 	sealFailure,
 } from "./qsign-seal-failure"
+import { tagSealStage } from "./qsign-seal-stage"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {},
@@ -73,18 +74,35 @@ describe("which file failed, and why (QUA-631 AC5)", () => {
 		expect(failure.data).toMatchObject({ fileName: "Deed of Sale.pdf" })
 	})
 
-	it("turns a bare error into SEAL_FAILED with a plain message, and logs only its class", () => {
+	it("turns a bare error into SEAL_FAILED and logs the step, class and a short cleaned message", () => {
 		const error = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
-		const failure = sealFailure(new TypeError(SECRET), FILE)
+		const root = new Error(
+			`password=hunter2 -----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY----- ${"Deed text ".repeat(40)}`
+		)
+		root.name = "SealOpenError"
+		const raised = new TypeError(SECRET, { cause: root })
+		tagSealStage(raised, "seal-material")
+		const failure = sealFailure(raised, FILE)
 		expect(failure).toMatchObject({ code: "INTERNAL_SERVER_ERROR", status: 500 })
 		expect(failure.message).toBe("Notario.PH by Qlegal could not seal this document.")
-		expect(failure.data).toEqual({ code: SEAL_FAILED, fileName: "Deed of Sale.pdf" })
-		const line = String(error.mock.calls[0]?.[0])
-		expect(line).toContain("TypeError")
-		expect(line).toContain("project-1")
+		expect(failure.data).toMatchObject({ code: SEAL_FAILED, fileName: "Deed of Sale.pdf" })
+		expect(typeof failure.data?.incidentId).toBe("string")
+		const logged = String(error.mock.calls[0]?.[0] ?? "")
+		expect(logged).toContain("TypeError")
+		expect(logged).toContain("SealOpenError")
+		expect(logged).toContain("project-1")
+		expect(logged).toContain("stage seal-material")
+		expect(logged).toContain(`incident ${String(failure.data?.incidentId)}`)
+		expect(logged).toContain("[redacted id]")
+		expect(logged).toContain("password=[redacted]")
+		expect(logged).toContain("[redacted key]")
+		expect(logged.length).toBeLessThanOrEqual(520)
+		expect(logged).not.toContain(SECRET)
+		expect(logged).not.toContain("hunter2")
+		expect(logged).not.toContain("BEGIN PRIVATE KEY")
+		expect(logged).not.toContain("Deed of Sale")
 		expect(JSON.stringify(failure)).not.toContain(SECRET)
-		expect(line).not.toContain(SECRET)
-		expect(line).not.toContain("Deed of Sale")
+		expect(error.mock.calls[0]).toHaveLength(1)
 	})
 
 	it("shows a safe one-line name: no control characters, bounded, absent when empty", () => {

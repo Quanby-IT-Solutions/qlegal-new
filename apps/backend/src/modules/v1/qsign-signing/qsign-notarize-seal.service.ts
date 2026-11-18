@@ -163,10 +163,15 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		// The CRL for the sealed package's validation store, read on the pool
 		// before any lock is taken. Already best-effort inside the service.
 		if (this.ltv?.configured()) {
-			const crls = await this.ltv.revocationMaterial()
-			if (crls.length > 0) prepared.ltvCrls = crls
+			const revocation = await this.ltv.revocationMaterial()
+			if (revocation.crls.length > 0) prepared.ltvCrls = revocation.crls
+			if (revocation.note) prepared.ltvRevocationNote = revocation.note
 		}
-		return prepared.kycLogs || prepared.original || prepared.refusal || prepared.ltvCrls
+		return prepared.kycLogs ||
+			prepared.original ||
+			prepared.refusal ||
+			prepared.ltvCrls ||
+			prepared.ltvRevocationNote
 			? prepared
 			: undefined
 	}
@@ -272,7 +277,14 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				openPassword: input.openPassword ?? null,
 				ltv: this.ltv
 					? ({ encrypted }) =>
-							this.ltv!.createArchiver({ crls: input.ctx.prepared?.ltvCrls, encrypted })
+							this.ltv!.createArchiver({
+								crls: input.ctx.prepared?.ltvCrls,
+								encrypted,
+								notes: input.ctx.prepared?.ltvRevocationNote
+									? [input.ctx.prepared.ltvRevocationNote]
+									: undefined,
+								revocationGap: Boolean(input.ctx.prepared?.ltvRevocationNote),
+							})
 					: null,
 			}),
 			pdfLimits().sealMs

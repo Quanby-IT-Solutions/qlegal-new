@@ -8,16 +8,16 @@ signing time taken from the server clock.
 
 With a timestamp authority configured, the seal raises each package as far as it can:
 
-| Level     | What is added                                 | What it buys                                                    |
-| --------- | --------------------------------------------- | --------------------------------------------------------------- |
-| **B-B**   | the signatures alone                          | the default before this existed                                  |
-| **B-T**   | an RFC 3161 timestamp on each signature        | the signing time is a third party's evidence, not our claim      |
-| **B-LT**  | the chains and the Quanby Signing CA CRL, in a Document Security Store | verifiable offline after our endpoints are gone |
-| **B-LTA** | a document timestamp over the whole file       | proves the evidence predated the ENP certificate's expiry        |
+| Level     | What is added                                                          | What it buys                                                |
+| --------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
+| **B-B**   | the signatures alone                                                   | the default before this existed                             |
+| **B-T**   | an RFC 3161 timestamp on each signature                                | the signing time is a third party's evidence, not our claim |
+| **B-LT**  | the chains and the Quanby Signing CA CRL, in a Document Security Store | verifiable offline after our endpoints are gone             |
+| **B-LTA** | a document timestamp over the whole file                               | proves the evidence predated the ENP certificate's expiry   |
 
 B-LTA is the level that matters for a notarization, because the act has to be relied on long after
 the ENP's two-year certificate has expired. The document timestamp is what lets a validator years
-from now conclude "this certificate was valid *at signing time*" rather than merely "this
+from now conclude "this certificate was valid _at signing time_" rather than merely "this
 certificate expired in 2028".
 
 ## Configuration
@@ -34,16 +34,22 @@ Only the SHA-256 digest of a signature is sent to the authority. The document ne
 
 `proceed` (the default) keeps the notarial act when the authority is unreachable. By the time a
 timestamp is attempted the document is already signed, and voiding the act because a third party is
-down serves nobody. The package goes out at B-B and the reason is recorded — see *Reading what was
-emitted* below.
+down serves nobody. The package goes out at the lower level it actually reached, and `padesNotes`
+records that level, the step that failed, and the reason — see _Reading what was emitted_ below.
 
-`refuse` rolls the seal back instead. Choose it only if the deployment must never emit a document
-below B-T; an ENP mid-ceremony will see the completion fail.
+`refuse` used to roll the seal back. That left the appointment In Session with no PDF when a
+timestamp, the CRL step, the validation store, or the document timestamp failed (QUA-724). Both
+policies now keep the act. `refuse` only adds a sentence to the note. A deployment does not need
+an environment change. The first timestamp failure still stops the remaining timestamp attempts,
+so an outage costs one timeout rather than three. The timeout is deliberately short because these
+calls run inside the signing transaction, which holds the ceremony lock; the whole seal is
+separately capped by `QSIGN_SEAL_TIMEOUT_MS` (120s).
 
-Either way the first failure stops the remaining attempts, so an outage costs one timeout rather
-than three. The timeout is deliberately short because these calls run inside the signing
-transaction, which holds the ceremony lock; the whole seal is separately capped by
-`QSIGN_SEAL_TIMEOUT_MS` (120s).
+A failure loading the seal certificate or applying the ENP or platform signature still fails the
+seal. That failure rolls the signing transaction back, so Complete can be retried. The CRL is
+built before the lock; if that step fails, the note is kept and the package does not claim B-LT.
+This host does not fetch OCSP. A DSS or document-timestamp throw is recorded and the bytes from
+the previous step are what get sealed.
 
 ## Reading what was emitted
 

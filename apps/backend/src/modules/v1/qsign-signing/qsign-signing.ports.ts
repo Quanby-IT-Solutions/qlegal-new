@@ -56,6 +56,11 @@ export type EnpHandoffPrepared = {
 	 * ceremony lock. Absent when no timestamp authority is configured.
 	 */
 	ltvCrls?: Uint8Array[]
+	/**
+	 * Why revocation material is missing. Set when the CRL step failed before
+	 * the lock. The archiver copies it into `padesNotes` and stops at B-T.
+	 */
+	ltvRevocationNote?: string
 }
 
 /** What a seal reports back: the frame parts the sealed package went out without (QUA-630). */

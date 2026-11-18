@@ -129,6 +129,25 @@ function near(
 }
 
 describe("reference frame on uploaded pages", () => {
+	it("draws the seal card when the ENP name or roll has characters the font cannot encode", async () => {
+		const pdf = await PDFDocument.create()
+		pdf.addPage([595, 842])
+		const skips = await stampNotarialDocumentPages(pdf, {
+			layoutVersion: 11,
+			notary: { name: "Ada\u200b Lovelace \u2713", rollNumber: "10001\u2713" },
+			commissionUrl: COMMISSION_URL,
+			totalPages: 1,
+			certificatePages: 0,
+		})
+		expect(skips).toEqual([])
+		const text = await pageText(pdf, 0)
+		expect(text).toContain("Ada")
+		expect(text).toContain("Lovelace")
+		expect(text).toContain("Roll of Attorneys No.")
+		expect(text).not.toContain("\u2713")
+		expect(text).not.toContain("\u200b")
+	})
+
 	it("gives every document page the header, the seal card and the page label, and keeps the card off the certificate", async () => {
 		const sizes: Array<[number, number]> = [
 			[595, 842],

@@ -21,6 +21,7 @@ describe("describeSealFailure (QUA-631 AC5)", () => {
 		expect(failure).toEqual({
 			code: "PDF_TOO_MANY_PAGES",
 			fileName: "Deed of Sale.pdf",
+			incidentId: null,
 			reason:
 				"This file has more than 500 pages, which is the limit for signing. Split it into smaller files and re-upload.",
 		})
@@ -53,11 +54,29 @@ describe("describeSealFailure (QUA-631 AC5)", () => {
 		).toEqual({
 			code: null,
 			fileName: null,
+			incidentId: null,
 			reason: "Internal server error",
 		})
 		expect(describeSealFailure(undefined, "Could not complete signing.").reason).toBe(
 			"Could not complete signing."
 		)
+	})
+
+	it("keeps the incident id a generic seal failure sends back", () => {
+		const failure = describeSealFailure(
+			orpc(
+				"Notario.PH by Qlegal could not seal this document.",
+				{
+					code: "SEAL_FAILED",
+					fileName: "Deed of Sale.pdf",
+					incidentId: "8c1d0b2e-6a4f-4c2a-9d11-0a0b0c0d0e0f",
+				},
+				500
+			),
+			"Could not complete signing."
+		)
+		expect(failure.incidentId).toBe("8c1d0b2e-6a4f-4c2a-9d11-0a0b0c0d0e0f")
+		expect(failure.code).toBe("SEAL_FAILED")
 	})
 
 	it("knows every code the backend raises on this path", () => {
