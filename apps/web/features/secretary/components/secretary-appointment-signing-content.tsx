@@ -101,7 +101,7 @@ function SecretarySigningDocumentCard({
 				{showCreateProject ? (
 					<div className="space-y-2">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Create the Blockchain signing project before adding signers and plotting fields. This
+							Create the signing project before adding signers and plotting fields. This
 							uses the assigned ENP&apos;s Blockchain credentials.
 							{attachment.quicksignProjectId?.trim() && !hasDcProject
 								? " A draft exists locally — create the Blockchain project to continue."

@@ -48,6 +48,12 @@ describe("reviewStatusLabel", () => {
 	it("shows Completed when notarizationComplete is true for meeting path", () => {
 		expect(reviewStatusLabel("approved", "meeting", true)).toBe("Completed")
 	})
+
+	it("labels ENP and client declines as Declined, separate from Cancelled", () => {
+		expect(reviewStatusLabel("rejected")).toBe("Declined")
+		expect(reviewStatusLabel("declined")).toBe("Declined")
+		expect(reviewStatusLabel("cancelled")).toBe("Cancelled")
+	})
 })
 
 describe("sessionModeLabel", () => {

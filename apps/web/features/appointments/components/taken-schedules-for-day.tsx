@@ -84,10 +84,10 @@ export function TakenSchedulesForDay({
 			</div>
 
 			{busyQ.isPending ? (
-				<p className="text-muted-foreground text-xs">Loading taken times…</p>
+				<p className="text-muted-foreground text-xs">Loading scheduled appointments…</p>
 			) : busyQ.isError ? (
 				<p className="text-destructive text-xs" role="alert">
-					Could not load taken times.{" "}
+					Could not load scheduled appointments.{" "}
 					<button
 						type="button"
 						className="underline underline-offset-2"
@@ -97,7 +97,7 @@ export function TakenSchedulesForDay({
 					</button>
 				</p>
 			) : holds.length === 0 ? (
-				<p className="text-muted-foreground text-xs">No taken times on this day.</p>
+				<p className="text-muted-foreground text-xs">No appointment scheduled on this day.</p>
 			) : (
 				<ul className="flex flex-wrap gap-1.5">
 					{holds.map(hold => (
@@ -113,11 +113,11 @@ export function TakenSchedulesForDay({
 
 			{overlaps ? (
 				<p className="text-destructive text-xs leading-relaxed" role="alert">
-					This time overlaps a taken schedule. Pick a different time on this day.
+					This time overlaps a scheduled appointment. Pick a different time on this day.
 				</p>
 			) : holds.length > 0 ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					These times overlap existing appointments or holds.
+					This schedule is already Blocked, you can no longer schedule and appoint during this time of the day.
 				</p>
 			) : null}
 		</div>

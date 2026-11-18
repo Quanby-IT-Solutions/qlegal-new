@@ -215,7 +215,7 @@ function expectZeroHelper(count: number) {
 }
 
 function expectReasonSelect(count: number) {
-	expect(screen.getAllByRole("combobox", { name: "Rate or reason" })).toHaveLength(count)
+	expect(screen.getAllByRole("combobox", { name: "Remarks" })).toHaveLength(count)
 	expect(screen.queryByLabelText("Waiver reason")).not.toBeInTheDocument()
 }
 
@@ -226,7 +226,7 @@ function expectNoRemarksTextarea() {
 
 async function chooseRateOrReason(label: string, index = 0) {
 	const user = userEvent.setup()
-	await user.click(screen.getAllByRole("combobox", { name: "Rate or reason" })[index]!)
+	await user.click(screen.getAllByRole("combobox", { name: "Remarks" })[index]!)
 	await user.click(await screen.findByRole("option", { name: label }))
 }
 
@@ -240,7 +240,7 @@ async function setOtherRemarks(value: string, index = 0) {
 function expectNoRemarksControls() {
 	expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
 	expectNoRemarksTextarea()
-	expect(screen.queryByLabelText("Rate or reason")).not.toBeInTheDocument()
+	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
 	expect(screen.queryByLabelText("Waiver reason")).not.toBeInTheDocument()
 }
 

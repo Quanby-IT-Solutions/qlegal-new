@@ -271,7 +271,7 @@ export function DocumentReviewsContent({
 	React.useEffect(() => {
 		if (!showBookNotarizationActions || isEnp) return
 		return registerPrincipalIenDemoHandlers({
-			switchToQuotedTab: () => setActiveTab("quote_sent"),
+			switchToQuotedTab: () => setActiveTab("approved"),
 		})
 	}, [showBookNotarizationActions, isEnp, setActiveTab])
 
@@ -313,7 +313,7 @@ export function DocumentReviewsContent({
 				if (match.status === "quote_sent" && !status.paid) {
 					setReviewQuoteTarget(match)
 					setReviewQuoteOpenPayment(true)
-					setActiveTab("quote_sent")
+					setActiveTab("approved")
 				}
 			},
 			[requests, setActiveTab]
@@ -351,7 +351,7 @@ export function DocumentReviewsContent({
 	}, [queryClient])
 
 	// Principal: when list data flips to quote_sent / approved (WS or poll), toast + glow.
-	// ENP: when a client accepts our quote, leave Available/Quoted for Approved.
+	// ENP: when a client accepts our quote, leave Available for Approved.
 	const priorStatusByIdRef = React.useRef<Map<string, DocumentReviewRequest["status"]>>(new Map())
 	const statusBaselineReadyRef = React.useRef(false)
 
@@ -383,7 +383,7 @@ export function DocumentReviewsContent({
 					status: request.status,
 					docTitle: request.title,
 					onOpen: () => {
-						setActiveTab(request.status === "quote_sent" ? "quote_sent" : "approved")
+						setActiveTab("approved")
 					},
 				})
 				continue
@@ -402,8 +402,7 @@ export function DocumentReviewsContent({
 	React.useEffect(() => {
 		if (isEnp) return
 		return subscribePrincipalReviewAttention((_reviewRequestId, status) => {
-			if (status === "quote_sent") setActiveTab("quote_sent")
-			else if (status === "approved") setActiveTab("approved")
+			if (status === "quote_sent" || status === "approved") setActiveTab("approved")
 			else setActiveTab("all")
 		})
 	}, [isEnp, setActiveTab])
@@ -728,7 +727,7 @@ export function DocumentReviewsContent({
 									key={t.key}
 									value={t.key}
 									id={
-										t.key === "quote_sent" && showBookNotarizationActions && !isEnp
+										t.key === "approved" && showBookNotarizationActions && !isEnp
 											? tourAnchors.principalQuotedTab
 											: t.key === "approved" && showEnpIenDemo
 												? tourAnchors.ienSessionApprovedTab
@@ -882,7 +881,7 @@ export function DocumentReviewsContent({
 				open={quoteTarget !== null}
 				onOpenChange={open => !open && setQuoteTarget(null)}
 				onSent={() => {
-					setActiveTab("quote_sent")
+					setActiveTab("approved")
 				}}
 			/>
 			<DocumentReviewQuoteDialog

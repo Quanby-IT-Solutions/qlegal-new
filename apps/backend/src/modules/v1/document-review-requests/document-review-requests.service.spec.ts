@@ -90,7 +90,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
-	it("releases pool uploads and cancels direct bookings instead of a terminal rejected status", () => {
+	it("releases pool uploads and closes direct bookings with the caller's terminal status", () => {
 		expect(source).toContain("releaseUploadToOpenPool")
 		expect(source).toContain("closeOrPoolUpload")
 		expect(source).toContain("Approve this upload first, then send a quote")
@@ -106,7 +106,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 		expect(rejectFn).toContain("row.enpUserId === ctx.userId")
 		expect(rejectFn).not.toContain("deckOfferedEnpUserId")
 		expect(rejectFn).toContain("notifyClientUploadNotAccepted")
-		expect(rejectFn).not.toContain('status: "rejected"')
+		expect(rejectFn).toContain('status: "rejected"')
 		const helper = source.slice(
 			source.indexOf("private async closeOrPoolUpload("),
 			source.indexOf("private async cancelDirectEnpBooking(")
@@ -115,6 +115,7 @@ describe("DocumentReviewRequestsService source contract", () => {
 			helper.indexOf("releaseUploadToOpenPool")
 		)
 		expect(helper).toContain("row.directEnpUserId")
+		expect(helper).toContain("status: opts.enpInitiated.status")
 	})
 
 	it("closes ENP-initiated uploads instead of releasing them to the open pool", () => {
