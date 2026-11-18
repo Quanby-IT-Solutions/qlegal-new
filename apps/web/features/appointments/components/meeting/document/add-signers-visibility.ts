@@ -5,6 +5,9 @@
  * Pre-signed (pure or mixed): Add Signers first, until the ENP explicitly
  * saves the list once (`signersConfirmed`). After that, Add Signers is
  * replaced by Plot.
+ * Plot is the first-time entry point only: once a qsign document has hand-placed
+ * fields (`placedFieldCount > 0`, e.g. after a pre-session Save and close that
+ * leaves plotCompletedAt null), the card offers Edit signature fields instead.
  */
 export function shouldShowAddSigners(args: {
 	canManageSigning: boolean
@@ -33,6 +36,8 @@ export function shouldShowPlotSignatureFields(args: {
 	mixedNeedsLiveSigners: boolean
 	pendingLiveSignersLength: number
 	signersConfirmed: boolean
+	/** Hand-placed qsign signer fields (the notary certificate slot is not counted). */
+	placedFieldCount?: number
 }): boolean {
 	if (
 		args.declined ||
@@ -48,5 +53,36 @@ export function shouldShowPlotSignatureFields(args: {
 	if (args.signerUserIdsLength <= 0) return false
 	if (args.mixedNeedsLiveSigners && args.pendingLiveSignersLength === 0) return false
 	if (args.presignedEnpDoconchain && !args.signersConfirmed) return false
+	if ((args.placedFieldCount ?? 0) > 0) return false
 	return true
+}
+
+/**
+ * Edit signature fields on a qsign document that is not plot-completed yet.
+ * Shown when Plot is not (including once fields are placed), as long as the
+ * caller may still place fields and nothing is signed or sent.
+ */
+export function shouldShowEditSignatureFields(args: {
+	declined: boolean
+	isQsignPlacement: boolean
+	canManageSigning: boolean
+	plotCompleted: boolean
+	allSignersDone: boolean
+	showPlotFields: boolean
+	canEditFields: boolean
+}): boolean {
+	return (
+		!args.declined &&
+		args.isQsignPlacement &&
+		args.canManageSigning &&
+		!args.plotCompleted &&
+		!args.showPlotFields &&
+		!args.allSignersDone &&
+		args.canEditFields
+	)
+}
+
+/** "1 field placed" / "N fields placed". */
+export function placedFieldsText(count: number): string {
+	return `${count} ${count === 1 ? "field" : "fields"} placed`
 }

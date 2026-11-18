@@ -9,34 +9,38 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DocumentActions } from "./document-actions"
 
-const { onPlotClick, onSignClick, openQsignWorkTab, signersState } = vi.hoisted(() => {
-	const listeners = new Set<() => void>()
-	return {
-		onPlotClick: vi.fn(),
-		onSignClick: vi.fn(),
-		openQsignWorkTab: vi.fn(() => ({ focus: vi.fn() })),
-		signersState: {
-			signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
-			plotCompletedAt: null as string | null,
-			signersConfirmedAt: null as string | null,
-			enpSigned: false,
-			subscribe(listener: () => void) {
-				listeners.add(listener)
-				return () => {
-					listeners.delete(listener)
-				}
+const { onPlotClick, onSignClick, openQsignWorkTab, signersState, placementState } = vi.hoisted(
+	() => {
+		const listeners = new Set<() => void>()
+		return {
+			// Hand-placed fields (the certificate slot is not counted). 0 = nothing plotted yet.
+			placementState: { fieldCount: 0, locked: false, confirmationRequired: false },
+			onPlotClick: vi.fn(),
+			onSignClick: vi.fn(),
+			openQsignWorkTab: vi.fn(() => ({ focus: vi.fn() })),
+			signersState: {
+				signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
+				plotCompletedAt: null as string | null,
+				signersConfirmedAt: null as string | null,
+				enpSigned: false,
+				subscribe(listener: () => void) {
+					listeners.add(listener)
+					return () => {
+						listeners.delete(listener)
+					}
+				},
+				completePlot() {
+					signersState.plotCompletedAt = "2026-11-16T06:00:00.000Z"
+					for (const listener of listeners) listener()
+				},
+				markEnpSigned() {
+					signersState.enpSigned = true
+					for (const listener of listeners) listener()
+				},
 			},
-			completePlot() {
-				signersState.plotCompletedAt = "2026-11-16T06:00:00.000Z"
-				for (const listener of listeners) listener()
-			},
-			markEnpSigned() {
-				signersState.enpSigned = true
-				for (const listener of listeners) listener()
-			},
-		},
+		}
 	}
-})
+)
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
@@ -58,10 +62,10 @@ vi.mock("@/features/qsign-signing/api/field-placement.hooks", () => ({
 			canPlace: true,
 			actor: "enp",
 			blockedReason: null,
-			locked: false,
+			locked: placementState.locked,
 			appointmentStatus: "in_session",
-			fieldCount: 1,
-			confirmationRequired: false,
+			fieldCount: placementState.fieldCount,
+			confirmationRequired: placementState.confirmationRequired,
 			secretaryEditedAt: null,
 			secretaryEditedBy: null,
 			confirmedAt: null,
@@ -169,6 +173,9 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 		signersState.plotCompletedAt = null
 		signersState.signersConfirmedAt = null
 		signersState.enpSigned = false
+		placementState.fieldCount = 0
+		placementState.locked = false
+		placementState.confirmationRequired = false
 	})
 
 	afterEach(() => {
@@ -181,6 +188,16 @@ describe("REN pre-signed qsign Docs scenarios", () => {
 		expect(screen.getByRole("button", { name: /plot signature fields/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /sign document/i })).toBeNull()
 		expect(screen.getByText(/plot notary signature fields/i)).toBeInTheDocument()
+	})
+
+	it("Scenario A2 — fields saved (Save and close), plot not completed: Edit, not Plot", () => {
+		signersState.signersConfirmedAt = "2026-11-16T05:00:00.000Z"
+		placementState.fieldCount = 2
+		renderPresigned({ presignedEnpDoconchain: true, hasDoconchainProject: true })
+		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+		expect(screen.getByRole("button", { name: "Edit signature fields" })).toBeInTheDocument()
+		expect(screen.getByText("2 fields placed")).toBeInTheDocument()
+		expect(screen.queryByText(/plot notary signature fields/i)).toBeNull()
 	})
 
 	it("Scenario B — regression: pre-signed without seal flag still hides Plot/Sign", () => {
