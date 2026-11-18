@@ -432,6 +432,7 @@ export function IenReviewDocumentCard({
 	const enpCeremony = resolveIenEnpCeremonyTarget({
 		projectId,
 		projectLoaded: project !== undefined,
+		projectLoadError: projectQ.isError,
 		loadError: appointmentQ.isError || profileQ.isError,
 		liveQsign,
 		appointmentId,
@@ -445,9 +446,16 @@ export function IenReviewDocumentCard({
 	const enpCeremonyQsign = !project || isQsignSigningProvider(project.signingProvider)
 	const enpCeremonyLoading = enpCeremonyQsign && enpCeremony.status === "loading"
 	const enpCeremonyError = enpCeremonyQsign && enpCeremony.status === "error"
+	// A failed query keeps isError while it refetches; one Retry at a time.
+	const enpCeremonyRetrying =
+		(appointmentQ.isError && appointmentQ.isFetching) ||
+		(profileQ.isError && profileQ.isFetching) ||
+		(projectQ.isError && projectQ.isFetching)
 	const retryEnpCeremony = () => {
+		if (enpCeremonyRetrying) return
 		if (appointmentQ.isError) void appointmentQ.refetch()
 		if (profileQ.isError) void profileQ.refetch()
+		if (projectQ.isError) void projectQ.refetch()
 	}
 	const sourceSignerSlots = React.useMemo(() => {
 		const fromAppointment = appointmentQ.data?.sessionSignerSlots
@@ -1695,7 +1703,9 @@ export function IenReviewDocumentCard({
 									>
 										Sign &amp; seal (ENP)
 									</Button>
-									{enpCeremonyError ? <EnpCeremonyRetry onRetry={retryEnpCeremony} /> : null}
+									{enpCeremonyError ? (
+										<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
+									) : null}
 								</>
 							) : effectiveLinksSent && enpSignUrl ? (
 								<Button type="button" size="sm" variant="default" className="sm:flex-1" disabled>
@@ -1866,7 +1876,9 @@ export function IenReviewDocumentCard({
 								>
 									Sign as notary (ENP)
 								</Button>
-								{enpCeremonyError ? <EnpCeremonyRetry onRetry={retryEnpCeremony} /> : null}
+								{enpCeremonyError ? (
+									<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
+								) : null}
 							</div>
 						) : enpReadyToSign && enpSignUrl ? (
 							<div className="space-y-1.5">
@@ -1896,7 +1908,9 @@ export function IenReviewDocumentCard({
 										Copy link
 									</Button>
 								</div>
-								{enpCeremonyError ? <EnpCeremonyRetry onRetry={retryEnpCeremony} /> : null}
+								{enpCeremonyError ? (
+									<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />
+								) : null}
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									Everyone assigned to this document has signed. Apply your notary seal and
 									certificate.
@@ -2080,18 +2094,20 @@ export function IenReviewDocumentCard({
 }
 
 /** The ENP ceremony target could not load (appointment or profile query failed). */
-function EnpCeremonyRetry({ onRetry }: { onRetry: () => void }) {
+function EnpCeremonyRetry({ onRetry, pending }: { onRetry: () => void; pending: boolean }) {
 	return (
-		<p className="text-destructive text-xs">
+		<p className="text-red-700 dark:text-red-300 text-xs">
 			Could not load the session document.{" "}
 			<Button
 				type="button"
 				variant="link"
 				size="sm"
 				className="h-auto p-0 text-xs"
+				disabled={pending}
+				aria-busy={pending || undefined}
 				onClick={onRetry}
 			>
-				Retry
+				{pending ? "Retrying…" : "Retry"}
 			</Button>
 		</p>
 	)

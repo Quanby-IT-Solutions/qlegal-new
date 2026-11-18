@@ -90,6 +90,18 @@ describe("resolveIenEnpCeremonyTarget (T-012)", () => {
 		})
 	})
 
+	// R1: a failed project query (e.g. right after Finalize) is an error with Retry, not loading.
+	it("reports an error when the project query failed before the project loaded", () => {
+		expect(
+			resolveIenEnpCeremonyTarget({ ...base, projectLoaded: false, projectLoadError: true })
+		).toEqual({ status: "error" })
+		expect(resolveIenEnpCeremonyTarget({ ...base, projectLoaded: false })).toEqual({
+			status: "loading",
+		})
+		// A failed refetch while the project is already loaded does not block the target.
+		expect(resolveIenEnpCeremonyTarget({ ...base, projectLoadError: true }).status).toBe("ready")
+	})
+
 	it("ignores a failed query once the target does not need it", () => {
 		expect(resolveIenEnpCeremonyTarget({ ...base, loadError: true }).status).toBe("ready")
 		expect(

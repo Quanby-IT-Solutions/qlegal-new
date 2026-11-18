@@ -33,6 +33,8 @@ export function resolveIenEnpCeremonyTarget(args: {
 	projectId: string
 	/** False while the QuickSign project is still loading: nothing is decided until it is. */
 	projectLoaded: boolean
+	/** The project query failed with no data: an error (Retry), not an endless wait. */
+	projectLoadError?: boolean
 	/** The appointment or ENP profile query failed (the target cannot finish loading). */
 	loadError?: boolean
 	liveQsign: boolean
@@ -45,6 +47,8 @@ export function resolveIenEnpCeremonyTarget(args: {
 	enpProfileId: string | null | undefined
 	notarySignerId: string | null | undefined
 }): IenEnpCeremonyTarget {
+	// The project query error is checked first, so a failed project is never stuck on loading.
+	if (!args.projectLoaded && args.projectLoadError) return { status: "error" }
 	if (!args.projectLoaded) return { status: "loading" }
 	const waiting = (): IenEnpCeremonyTarget =>
 		args.loadError ? { status: "error" } : { status: "loading" }
