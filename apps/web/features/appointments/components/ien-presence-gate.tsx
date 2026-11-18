@@ -104,6 +104,7 @@ export function IenPresenceGate({
 	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
 	const [captureError, setCaptureError] = React.useState<string | null>(null)
 	const [capturingPresence, setCapturingPresence] = React.useState(false)
+	const [presenceCaptureRecorded, setPresenceCaptureRecorded] = React.useState(false)
 	const [preparingOpen, setPreparingOpen] = React.useState(false)
 
 	const capturePresence = useCapturePresenceMutation()
@@ -116,9 +117,22 @@ export function IenPresenceGate({
 		enabled: acknowledgmentOk && livenessVerified,
 	})
 	const presence = presenceStatusQ.data as PresenceStatusResult | undefined
+	const presenceChecksComplete = Boolean(
+		presence?.gateOpen &&
+		livenessVerified &&
+		lobbyLocationVerified &&
+		verifiedLocation &&
+		presenceCaptureRecorded
+	)
 
 	const finishGateOpen = React.useCallback(async () => {
-		if (gateFiredRef.current || preparingOpen) return
+		if (
+			gateFiredRef.current ||
+			preparingOpen ||
+			!acknowledgmentOk ||
+			!presenceChecksComplete
+		)
+			return
 		gateFiredRef.current = true
 		setPreparingOpen(true)
 		try {
@@ -138,13 +152,20 @@ export function IenPresenceGate({
 				getOrpcMutationErrorMessage(error, "Could not open the document. Please try again.")
 			)
 		}
-	}, [onBeforeGateOpen, onGateOpen, preparingOpen])
+	}, [
+		acknowledgmentOk,
+		onBeforeGateOpen,
+		onGateOpen,
+		preparingOpen,
+		presenceChecksComplete,
+	])
 
 	const recordPresenceCapture = React.useCallback(
 		(forceRetry = false) => {
 			if (!verifiedLocation) return
 			if (captureAttemptedRef.current && !forceRetry) return
 			captureAttemptedRef.current = true
+			setPresenceCaptureRecorded(false)
 			setCaptureError(null)
 			setCapturingPresence(true)
 
@@ -156,7 +177,9 @@ export function IenPresenceGate({
 						longitude: verifiedLocation.longitude,
 						accuracyMeters: verifiedLocation.accuracyMeters,
 					})
-					await presenceStatusQ.refetch()
+					const statusResult = await presenceStatusQ.refetch()
+					if (statusResult.isError) throw statusResult.error
+					setPresenceCaptureRecorded(true)
 				} catch (error) {
 					setCaptureError(
 						getOrpcMutationErrorMessage(
@@ -175,9 +198,9 @@ export function IenPresenceGate({
 
 	React.useEffect(() => {
 		if (manual) return
-		if (!presence?.gateOpen || !acknowledgmentOk) return
+		if (!presenceChecksComplete || !acknowledgmentOk) return
 		void finishGateOpen()
-	}, [manual, presence?.gateOpen, acknowledgmentOk, finishGateOpen])
+	}, [manual, presenceChecksComplete, acknowledgmentOk, finishGateOpen])
 
 	const { refetch: refetchPresenceStatus } = presenceStatusQ
 	const waitingOnEnpLocation =
@@ -191,7 +214,7 @@ export function IenPresenceGate({
 		return () => window.clearInterval(timer)
 	}, [refetchPresenceStatus, waitingOnEnpLocation])
 
-	const readyToComplete = Boolean(presence?.gateOpen && acknowledgmentOk)
+	const readyToComplete = Boolean(presenceChecksComplete && acknowledgmentOk)
 
 	React.useEffect(() => {
 		if (!lobbyLocationVerified) return
@@ -300,7 +323,7 @@ export function IenPresenceGate({
 					</div>
 				) : null}
 
-				{!manual && presence?.gateOpen && acknowledgmentOk && !preparingOpen ? (
+				{!manual && presenceChecksComplete && acknowledgmentOk && !preparingOpen ? (
 					<div className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
 						<Spinner className="size-4" />
 						{openingCopy}
