@@ -98,7 +98,7 @@ import {
 	shouldShowIenLiveSigningPanel,
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
-import { resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
+import { isIenSinglePlotSession, resolveIenEnpCeremonyTarget } from "../lib/ien-enp-ceremony-target"
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
@@ -278,6 +278,8 @@ interface IenReviewDocumentCardProps {
 	sessionSignerSlots?: SessionSignerSlot[]
 	reviewParties?: DocumentSigningPartyDetail[]
 	signingMode?: SigningMode | null
+	/** The review request's session mode (T-012: IEN-only single plot before Prepare). */
+	reviewSessionMode?: string | null
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -299,6 +301,7 @@ export function IenReviewDocumentCard({
 	sessionSignerSlots: quoteSessionSignerSlots = [],
 	reviewParties = [],
 	signingMode: reviewSigningMode = null,
+	reviewSessionMode = null,
 	notarizationType,
 	meeting,
 	onStatusChange,
@@ -345,22 +348,7 @@ export function IenReviewDocumentCard({
 	const plotDone = Boolean(project?.plotCompletedAt)
 	const isPreSigned =
 		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
-	/** T-012: live QSign keeps signers editable until Send; a change asks to re-plot. */
 	const liveQsign = isQsignSigningProvider(project?.signingProvider) && !isPreSigned
-	const [replotPrompt, setReplotPrompt] = React.useState<{
-		resolve: (confirmed: boolean) => void
-	} | null>(null)
-	const confirmReplotIfPlotted = React.useCallback(
-		() =>
-			liveQsign && plotDone
-				? new Promise<boolean>(resolve => setReplotPrompt({ resolve }))
-				: Promise.resolve(true),
-		[liveQsign, plotDone]
-	)
-	const settleReplotPrompt = (confirmed: boolean) => {
-		replotPrompt?.resolve(confirmed)
-		setReplotPrompt(null)
-	}
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
 	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
 	const reviewSignerEmails = (project?.signatories ?? [])
@@ -421,18 +409,37 @@ export function IenReviewDocumentCard({
 	const anchorReturnPath = "/ien-session"
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
-	// T-012: no quicksign fallback once a live document is linked; the ENP action waits instead.
+	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
+	// T-012 (IEN only): as on the server, the linked appointment's mode, else the review's.
+	const sessionMode = appointmentId ? appointmentQ.data?.sessionMode : reviewSessionMode
+	/** T-012 (IEN only): signers stay editable until Send; a change asks to re-plot. */
+	const ienSinglePlot = isIenSinglePlotSession(liveQsign, sessionMode)
+	const [replotPrompt, setReplotPrompt] = React.useState<{
+		resolve: (confirmed: boolean) => void
+	} | null>(null)
+	const confirmReplotIfPlotted = React.useCallback(
+		() =>
+			ienSinglePlot && plotDone
+				? new Promise<boolean>(resolve => setReplotPrompt({ resolve }))
+				: Promise.resolve(true),
+		[ienSinglePlot, plotDone]
+	)
+	const settleReplotPrompt = (confirmed: boolean) => {
+		replotPrompt?.resolve(confirmed)
+		setReplotPrompt(null)
+	}
+	// T-012: no quicksign fallback once a live IEN document is linked; the ENP action waits instead.
 	const enpCeremony = resolveIenEnpCeremonyTarget({
 		projectId,
 		liveQsign,
 		appointmentId,
+		sessionMode,
 		documentFileId,
 		enpProfileId: profileQ.data?.id,
 		notarySignerId: project?.signatories?.find(s => s.role === "notary")?.id,
 	})
 	const enpCeremonyLoading =
 		isQsignSigningProvider(project?.signingProvider) && enpCeremony.status === "loading"
-	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
 	const sourceSignerSlots = React.useMemo(() => {
 		const fromAppointment = appointmentQ.data?.sessionSignerSlots
 		if (fromAppointment && fromAppointment.length > 0) return fromAppointment as SessionSignerSlot[]
@@ -758,7 +765,9 @@ export function IenReviewDocumentCard({
 	 */
 	const signersLocked = isPreSigned
 		? Boolean(enpSigned || enbSigningActive || enbSigningComplete)
-		: Boolean(principalSigned || signingComplete || enpSigned || (liveQsign && effectiveLinksSent))
+		: Boolean(
+				principalSigned || signingComplete || enpSigned || (ienSinglePlot && effectiveLinksSent)
+			)
 	const quoteSignersSaveDisabled =
 		signersLocked ||
 		setQuoteSignersMutation.isPending ||
@@ -1051,7 +1060,7 @@ export function IenReviewDocumentCard({
 			onStatusChange?.()
 			if (plotDone) {
 				toast.success(
-					liveQsign
+					ienSinglePlot
 						? "Signers saved. If you changed who signs, plot their signature fields again."
 						: "Signers saved. Re-open the plotter to place their signature fields."
 				)
@@ -1083,7 +1092,7 @@ export function IenReviewDocumentCard({
 		void projectQ.refetch()
 		onStatusChange?.()
 		toast.success(
-			plotDone && liveQsign
+			plotDone && ienSinglePlot
 				? "Signers saved. If you changed who signs, plot their signature fields again."
 				: plotDone
 					? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
