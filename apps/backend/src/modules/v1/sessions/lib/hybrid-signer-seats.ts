@@ -34,6 +34,7 @@ export type HybridPartyGuestPrefill = {
 	intendedRole: SeatRole
 	name?: string | null
 	principalCapacity?: "individual" | "representative" | null
+	appearanceMode?: SignerAppearanceMode | null
 }
 
 /** Fits existing invites into guest seats by role, in invite order. */
@@ -42,7 +43,7 @@ export function buildHybridSetupSlots(input: {
 	guestRoles: SeatRole[]
 	clientAppearanceMode: SignerAppearanceMode | null
 	invites: HybridGuestInviteRow[]
-	/** Upload-form parties, used to prefill email and name when no invite exists yet. */
+	/** Upload-form parties, used to prefill email, name, and IEN/REN when no invite mode exists yet. */
 	partyGuests?: HybridPartyGuestPrefill[]
 }): HybridSignerSetupSlot[] {
 	const remainingInvites = [...input.invites]
@@ -83,8 +84,11 @@ export function buildHybridSetupSlots(input: {
 			role,
 			isBookingClient: false,
 			email: inviteEmail ?? party?.email ?? null,
-			appearanceMode: invite?.appearanceMode ?? null,
-			invitedAt: invite ? invite.updatedAt.toISOString() : null,
+			// Invite mode wins once the notary has saved one. Otherwise use the upload choice.
+			appearanceMode: invite?.appearanceMode ?? party?.appearanceMode ?? null,
+			// Only a saved/delivered invite mode counts as a sent link. A preset upload mode
+			// must not look like the meeting link already went out.
+			invitedAt: invite?.appearanceMode ? invite.updatedAt.toISOString() : null,
 			name: party?.name ?? null,
 			principalCapacity: party?.principalCapacity ?? null,
 		})

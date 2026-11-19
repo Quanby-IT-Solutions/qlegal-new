@@ -116,7 +116,7 @@ describe("HybridSignerSetupCard", () => {
 			...setupData.slots[1]!,
 			email: "witness@example.com",
 			appearanceMode: "in_person",
-			invitedAt: null,
+			invitedAt: "2026-09-28T10:00:00.000Z",
 		}
 		const { rerender } = render(
 			<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />
@@ -155,7 +155,7 @@ describe("HybridSignerSetupCard", () => {
 						isBookingClient: false,
 						email: "ien@example.com",
 						appearanceMode: "in_person",
-						invitedAt: null,
+						invitedAt: "2026-09-28T10:00:00.000Z",
 					},
 				],
 			}
@@ -251,6 +251,32 @@ describe("HybridSignerSetupCard", () => {
 
 		expect(screen.getByText("Ana Reyes")).toBeInTheDocument()
 		expect(screen.getByText("Named at upload: principal2@qlegal.local")).toBeInTheDocument()
+	})
+
+	it("prefills the IEN/REN dropdown from the upload choice before a link is sent", () => {
+		setupData = {
+			...setupData,
+			viewerRole: "enp",
+			slots: [
+				setupData.slots[0]!,
+				{
+					role: "principal",
+					isBookingClient: false,
+					email: "principal2@qlegal.local",
+					appearanceMode: "in_person",
+					invitedAt: null,
+					name: "Ana Reyes",
+					principalCapacity: "individual",
+				},
+			],
+		}
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		expect(screen.getByLabelText("Principal appearance")).toHaveValue("in_person")
+		expect(
+			screen.getByText("IEN chosen at upload. Save to confirm and send their link.")
+		).toBeInTheDocument()
+		expect(screen.queryByText(/meeting link sent/)).not.toBeInTheDocument()
 	})
 
 	it("explains the lock once the notary finished plotting", () => {

@@ -1202,7 +1202,7 @@ describe("witness emails", () => {
 })
 
 describe("hybridSigningPartyGuestsFromSigningDetails", () => {
-	it("returns name and capacity for hybrid setup carry-over, and stays unique across files", () => {
+	it("returns name, capacity, and IEN/REN for hybrid setup carry-over, and stays unique across files", () => {
 		expect(
 			hybridSigningPartyGuestsFromSigningDetails(
 				[
@@ -1216,11 +1216,13 @@ describe("hybridSigningPartyGuestsFromSigningDetails", () => {
 									firstName: "Ana",
 									lastName: "Reyes",
 									principalCapacity: "representative",
+									appearanceMode: "in_person",
 								},
 								{
 									role: "witness",
 									email: "witness@example.com",
 									name: "Jose Cruz",
+									appearanceMode: "remote",
 								},
 							],
 						},
@@ -1242,12 +1244,14 @@ describe("hybridSigningPartyGuestsFromSigningDetails", () => {
 				intendedRole: "principal",
 				name: "Ana Reyes",
 				principalCapacity: "representative",
+				appearanceMode: "in_person",
 			},
 			{
 				email: "witness@example.com",
 				intendedRole: "witness",
 				name: "Jose Cruz",
 				principalCapacity: null,
+				appearanceMode: "remote",
 			},
 		])
 	})

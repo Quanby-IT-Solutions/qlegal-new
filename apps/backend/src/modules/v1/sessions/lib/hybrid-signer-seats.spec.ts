@@ -72,7 +72,7 @@ describe("buildHybridSetupSlots", () => {
 		])
 	})
 
-	it("prefills email and name from upload parties when no invite exists yet", () => {
+	it("prefills email, name, and IEN/REN from upload parties when no invite exists yet", () => {
 		const slots = buildHybridSetupSlots({
 			hasBookingClientSeat: true,
 			guestRoles: ["principal", "witness"],
@@ -84,12 +84,14 @@ describe("buildHybridSetupSlots", () => {
 					intendedRole: "principal",
 					name: "Ana Reyes",
 					principalCapacity: "individual",
+					appearanceMode: "in_person",
 				},
 				{
 					email: "witness@example.com",
 					intendedRole: "witness",
 					name: "Jose Cruz",
 					principalCapacity: null,
+					appearanceMode: "remote",
 				},
 			],
 		})
@@ -107,7 +109,7 @@ describe("buildHybridSetupSlots", () => {
 				role: "principal",
 				isBookingClient: false,
 				email: "principal2@qlegal.local",
-				appearanceMode: null,
+				appearanceMode: "in_person",
 				invitedAt: null,
 				name: "Ana Reyes",
 				principalCapacity: "individual",
@@ -116,7 +118,7 @@ describe("buildHybridSetupSlots", () => {
 				role: "witness",
 				isBookingClient: false,
 				email: "witness@example.com",
-				appearanceMode: null,
+				appearanceMode: "remote",
 				invitedAt: null,
 				name: "Jose Cruz",
 				principalCapacity: null,
@@ -124,7 +126,7 @@ describe("buildHybridSetupSlots", () => {
 		])
 	})
 
-	it("keeps an existing invite and attaches the matching upload name", () => {
+	it("fills IEN/REN from the upload when a backfilled invite still has no mode", () => {
 		const updatedAt = new Date("2026-09-28T01:00:00.000Z")
 		const slots = buildHybridSetupSlots({
 			hasBookingClientSeat: true,
@@ -144,6 +146,7 @@ describe("buildHybridSetupSlots", () => {
 					intendedRole: "principal",
 					name: "Ana Reyes",
 					principalCapacity: "representative",
+					appearanceMode: "in_person",
 				},
 			],
 		})
@@ -151,7 +154,36 @@ describe("buildHybridSetupSlots", () => {
 			email: "principal2@qlegal.local",
 			name: "Ana Reyes",
 			principalCapacity: "representative",
-			appearanceMode: null,
+			appearanceMode: "in_person",
+			invitedAt: null,
+		})
+	})
+
+	it("does not overwrite a mode the notary already saved", () => {
+		const updatedAt = new Date("2026-09-28T01:00:00.000Z")
+		const slots = buildHybridSetupSlots({
+			hasBookingClientSeat: true,
+			guestRoles: ["principal"],
+			clientAppearanceMode: null,
+			invites: [
+				{
+					inviteeEmail: "principal2@qlegal.local",
+					intendedRole: "principal",
+					appearanceMode: "remote",
+					updatedAt,
+				},
+			],
+			partyGuests: [
+				{
+					email: "principal2@qlegal.local",
+					intendedRole: "principal",
+					name: "Ana Reyes",
+					appearanceMode: "in_person",
+				},
+			],
+		})
+		expect(slots[1]).toMatchObject({
+			appearanceMode: "remote",
 			invitedAt: updatedAt.toISOString(),
 		})
 	})

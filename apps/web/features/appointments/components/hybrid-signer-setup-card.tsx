@@ -63,6 +63,16 @@ function guestStatus(
 			</Badge>
 		)
 	}
+	if (!slot.invitedAt) {
+		const mode = slot.appearanceMode === "in_person" ? "IEN" : "REN"
+		return (
+			<Badge variant="outline">
+				{isEnpViewer
+					? `${mode} chosen at upload. Save to confirm and send their link.`
+					: `${mode} was chosen at upload. Your notary confirms it before a link is sent.`}
+			</Badge>
+		)
+	}
 	if (slot.appearanceMode === "in_person") {
 		return (
 			<Badge variant="secondary">

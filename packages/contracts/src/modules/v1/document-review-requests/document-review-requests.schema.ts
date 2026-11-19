@@ -611,15 +611,17 @@ type SigningPartyGuestRow = SigningPartyEmailRow & {
 	lastName?: string | null
 	suffix?: string | null
 	principalCapacity?: "individual" | "representative" | null
+	appearanceMode?: "in_person" | "remote" | null
 }
 
 export type HybridSigningPartyGuest = AdditionalPartyInvite & {
 	name: string | null
 	principalCapacity: "individual" | "representative" | null
+	appearanceMode: "in_person" | "remote" | null
 }
 
 /**
- * Additional upload parties for hybrid signer setup: email, role, legal name, and capacity.
+ * Additional upload parties for hybrid signer setup: email, role, legal name, capacity, and IEN/REN.
  * Unique across files, omitting the booking client. Legacy ENP parties are witnesses.
  */
 export function hybridSigningPartyGuestsFromSigningDetails(
@@ -645,7 +647,11 @@ export function hybridSigningPartyGuestsFromSigningDetails(
 				party.principalCapacity === "individual" || party.principalCapacity === "representative"
 					? party.principalCapacity
 					: null
-			guests.push({ email, intendedRole, name, principalCapacity })
+			const appearanceMode =
+				party.appearanceMode === "in_person" || party.appearanceMode === "remote"
+					? party.appearanceMode
+					: null
+			guests.push({ email, intendedRole, name, principalCapacity, appearanceMode })
 		})
 	}
 	return guests
