@@ -46,6 +46,7 @@ import {
 	enpCommissionVerifyUrl,
 	referenceHeaderLayout,
 } from "./document-page-frame.js"
+import { embedNotarialFont } from "./font-provider.js"
 import { drawPendingField, type PendingFieldFonts, type PendingFieldText } from "./pending-field.js"
 import { embedNotarialLogos, layoutNotarialFrame } from "./render-frame.js"
 import { sanitizeWinAnsi } from "./render-jurat.js"
@@ -104,12 +105,12 @@ export type CertificateTemplateFonts = PendingFieldFonts & {
 }
 
 async function loadFonts(pdf: PDFDocument): Promise<CertificateTemplateFonts> {
-	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
+	const helvetica = await embedNotarialFont(pdf, StandardFonts.Helvetica)
 	return {
-		times: await pdf.embedFont(StandardFonts.TimesRoman),
-		timesBold: await pdf.embedFont(StandardFonts.TimesRomanBold),
+		times: await embedNotarialFont(pdf, StandardFonts.TimesRoman),
+		timesBold: await embedNotarialFont(pdf, StandardFonts.TimesRomanBold),
 		helvetica,
-		helveticaBold: await pdf.embedFont(StandardFonts.HelveticaBold),
+		helveticaBold: await embedNotarialFont(pdf, StandardFonts.HelveticaBold),
 		clean: value => sanitizeWinAnsi(value, helvetica),
 	}
 }

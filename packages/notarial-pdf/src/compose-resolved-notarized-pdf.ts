@@ -8,6 +8,7 @@ import {
 } from "./certificate-layout.js"
 import { certificateNotarialRegistryId, resolvedCertificateValues } from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
+import { embedNotarialFont } from "./font-provider.js"
 import { embedKnown, redrawNotarialSealCards, renderNotarialFrame } from "./render-frame.js"
 import { embedSeal, embedSignature, type JuratSnapshot } from "./render-jurat.js"
 import { resolveCertificatePage } from "./resolve-certificate.js"
@@ -151,10 +152,10 @@ export async function composeResolvedNotarizedPdf(input: {
 		// overlay that could only draw Helvetica would redraw every value in
 		// the wrong typeface over a page composed in the right one.
 		{
-			regular: await pdf.embedFont(StandardFonts.Helvetica),
-			bold: await pdf.embedFont(StandardFonts.HelveticaBold),
-			serifRegular: await pdf.embedFont(StandardFonts.TimesRoman),
-			serifBold: await pdf.embedFont(StandardFonts.TimesRomanBold),
+			regular: await embedNotarialFont(pdf, StandardFonts.Helvetica),
+			bold: await embedNotarialFont(pdf, StandardFonts.HelveticaBold),
+			serifRegular: await embedNotarialFont(pdf, StandardFonts.TimesRoman),
+			serifBold: await embedNotarialFont(pdf, StandardFonts.TimesRomanBold),
 		},
 		{ seal, signature, supremeCourtSeal },
 		layout

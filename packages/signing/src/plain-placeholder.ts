@@ -47,3 +47,62 @@ export function resolvePlaceholder(): (options: PlaceholderOptions) => Buffer {
 	}
 	throw new Error("@signpdf/placeholder-plain did not expose plainAddPlaceholder")
 }
+
+const FILE_ID = /\/ID\s*(\[\s*<[0-9A-Fa-f]*>\s*<[0-9A-Fa-f]*>\s*\])/
+const MAX_REVISIONS = 64
+
+/** The trailer dictionary that follows the classic xref section at `xrefOffset`. */
+function trailerAfter(
+	text: string,
+	xrefOffset: number
+): { bodyStart: number; body: string } | null {
+	const keyword = text.indexOf("trailer", xrefOffset)
+	if (keyword < 0) return null
+	const open = text.indexOf("<<", keyword)
+	const end = text.indexOf("startxref", open)
+	if (open < 0 || end < 0) return null
+	return { bodyStart: open + 2, body: text.slice(open + 2, end) }
+}
+
+/**
+ * Copies the file identifier into the trailer the plain placeholder just wrote (PDF/A only).
+ *
+ * `@signpdf/placeholder-plain` writes `/Size`, `/Root`, `/Info` and `/Prev`, but no `/ID`.
+ * PDF/A-2 (ISO 19005-2, 6.1.3) requires `/ID` in the file trailer, which for an incrementally
+ * updated file is the newest one. The identifier is taken from the nearest earlier revision by
+ * following `/Prev`, and inserted at the start of the newest trailer dictionary. The trailer
+ * sits after the cross-reference section, so no object offset moves; this runs before the
+ * signature is computed, so the byte range is measured over the final bytes.
+ *
+ * Returns the input unchanged when the newest trailer already has an `/ID`, when no earlier
+ * revision carries one, or when the layout is not a classic cross-reference table.
+ */
+export function copyPreviousTrailerId(pdf: Buffer): Buffer {
+	try {
+		const text = pdf.toString("latin1")
+		const startxref = [...text.matchAll(/startxref\s+(\d+)/g)].pop()
+		if (!startxref?.[1]) return pdf
+		const newest = trailerAfter(text, Number(startxref[1]))
+		if (!newest || /\/ID\b/.test(newest.body)) return pdf
+
+		let current = newest
+		for (let hop = 0; hop < MAX_REVISIONS; hop++) {
+			const prev = /\/Prev\s+(\d+)/.exec(current.body)
+			if (!prev?.[1]) return pdf
+			const earlier = trailerAfter(text, Number(prev[1]))
+			if (!earlier) return pdf
+			const id = FILE_ID.exec(earlier.body)?.[1]
+			if (id) {
+				return Buffer.concat([
+					pdf.subarray(0, newest.bodyStart),
+					Buffer.from(`\n/ID ${id}`, "latin1"),
+					pdf.subarray(newest.bodyStart),
+				])
+			}
+			current = earlier
+		}
+		return pdf
+	} catch {
+		return pdf
+	}
+}

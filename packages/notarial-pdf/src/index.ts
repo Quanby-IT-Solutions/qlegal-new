@@ -97,6 +97,13 @@ export {
 	type ManilaParts,
 } from "./format-dates.js"
 export {
+	embedNotarialFont,
+	notarialFontProviderActive,
+	providedNotarialFont,
+	setNotarialFontProvider,
+	type NotarialFontProvider,
+} from "./font-provider.js"
+export {
 	A4_PAGE_HEIGHT,
 	A4_PAGE_WIDTH,
 	CARD_LINE_SIZE,

@@ -1,6 +1,7 @@
 import { PDFDocument, PDFName, PDFString, rgb, StandardFonts, type PDFFont } from "pdf-lib"
 import QRCode from "qrcode"
 
+import { embedNotarialFont } from "./font-provider.js"
 import { formatVerificationCode } from "./verification-code.js"
 
 export type StampOptions = {
@@ -90,8 +91,8 @@ export async function stampVerification(
 	options: StampOptions
 ): Promise<StampResult> {
 	const pdf = await PDFDocument.load(pdfBytes)
-	const font = await pdf.embedFont(StandardFonts.Helvetica)
-	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+	const font = await embedNotarialFont(pdf, StandardFonts.Helvetica)
+	const bold = await embedNotarialFont(pdf, StandardFonts.HelveticaBold)
 	const appendQrSheet = options.appendQrSheet !== false
 	const footerAlign = options.footerAlign ?? "split"
 

@@ -3,7 +3,7 @@ import * as signpdfModule from "@signpdf/signpdf"
 import { addEncryptedSignaturePlaceholder, pdfDeclaresEncryption } from "./encrypted-placeholder.js"
 import { SessionKeystoreSource } from "./keystore-custody.js"
 import { PdfSanitizeError, sanitizePdfForSigning } from "./pdf-sanitize.js"
-import { resolvePlaceholder } from "./plain-placeholder.js"
+import { copyPreviousTrailerId, resolvePlaceholder } from "./plain-placeholder.js"
 import { SigningKeySigner } from "./signing-key-signer.js"
 import { keystoreSigningKey } from "./signing-key.js"
 import { CertificateError, type CertificateSummary, type SigningKey } from "./types.js"
@@ -101,6 +101,12 @@ export type PadesSignatureOptions = {
 	 * new trailer, so the signed file still asks for the password.
 	 */
 	encryption?: { password: string }
+	/**
+	 * The document is PDF/A (QLegal trial, QSIGN_PDFA_ENABLED). The new trailer then carries
+	 * the file identifier, which PDF/A requires and the plain placeholder leaves out. Absent or
+	 * false: the bytes are exactly what they were before this option existed.
+	 */
+	pdfa?: boolean
 }
 
 /**
@@ -164,6 +170,7 @@ export async function signPdfPades(options: PadesSignatureOptions): Promise<Pade
 				pdfBuffer: Buffer.from(normalized),
 				...placeholderOptions,
 			})
+			if (options.pdfa) placeheld = copyPreviousTrailerId(placeheld)
 		}
 	} catch (error) {
 		// A PDF this cannot take a placeholder for is a PDF we must not claim to

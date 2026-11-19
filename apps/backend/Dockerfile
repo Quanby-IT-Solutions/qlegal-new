@@ -3,7 +3,8 @@
 # ========================================
 FROM node:22-alpine AS base
 RUN apk update
-RUN apk add --no-cache libc6-compat qpdf wget
+# ghostscript: PDF/A-2b upload conversion (QSIGN_PDFA_ENABLED trial; GHOSTSCRIPT_PATH overrides)
+RUN apk add --no-cache libc6-compat qpdf ghostscript wget
 RUN npm install -g pnpm@10.27.0
 WORKDIR /app
 
@@ -59,6 +60,8 @@ USER nodejs
 
 # Copy built application
 COPY --from=builder --chown=nodejs:nodejs /app/apps/backend/dist ./apps/backend/dist
+# PDF/A trial assets: Liberation fonts (OFL) and the sRGB ICC profile
+COPY --from=builder --chown=nodejs:nodejs /app/apps/backend/assets ./apps/backend/assets
 # Copy package files needed for runtime
 COPY --from=prepare --chown=nodejs:nodejs /app/out/json/apps/backend/package.json ./apps/backend/package.json
 # Copy production dependencies (needed for runtime)

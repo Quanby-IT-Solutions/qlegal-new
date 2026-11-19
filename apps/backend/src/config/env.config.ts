@@ -731,6 +731,15 @@ export const env = createEnv({
 		 */
 		QSIGN_ENCRYPT_NOTARIZED_PDF: z.enum(["true", "false"]).default("false"),
 
+		/**
+		 * PDF/A-2b trial. Uploads are converted with Ghostscript (GHOSTSCRIPT_PATH overrides the
+		 * lookup), and a package whose original was converted is finalized as PDF/A-2b, with
+		 * embedded fonts and an sRGB OutputIntent, before the ENP and seal signatures. Forces
+		 * QSIGN_ENCRYPT_NOTARIZED_PDF off: PDF/A forbids encryption. Off by default: uploads and
+		 * seals are byte-for-byte what they were.
+		 */
+		QSIGN_PDFA_ENABLED: z.enum(["true", "false"]).default("false"),
+
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
 		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce

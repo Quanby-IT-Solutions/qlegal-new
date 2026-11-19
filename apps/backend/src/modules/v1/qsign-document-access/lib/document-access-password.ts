@@ -29,10 +29,12 @@ export function generateQsignDocumentPassword(): string {
 /**
  * Whether a new seal should password-protect its PDF. Needs the flag AND a valid
  * DATA_ENCRYPTION_KEY: without the key the password cannot be shown again or emailed, and
- * an encrypted file nobody can open must never be produced.
+ * an encrypted file nobody can open must never be produced. Never while the PDF/A trial
+ * (QSIGN_PDFA_ENABLED) is on: PDF/A forbids encryption.
  */
 export function shouldEncryptQsignNotarizedPdf(): boolean {
 	return (
+		env.QSIGN_PDFA_ENABLED !== "true" &&
 		env.QSIGN_ENCRYPT_NOTARIZED_PDF === "true" &&
 		isValidEnvelopeEncryptionKey(env.DATA_ENCRYPTION_KEY)
 	)
