@@ -58,7 +58,7 @@ describe("TemplateIdSchema", () => {
 })
 
 describe("default template entitlements", () => {
-	it("exposes deeds and Copy Request to basic and firm accounts default template ids", () => {
+	it("exposes Affidavit of Loss, land/MV deeds, and Copy Request as default template ids", () => {
 		expect(BASIC_DEFAULT_TEMPLATE_IDS).toHaveLength(BASIC_DEFAULT_TEMPLATE_LIMIT)
 		expect(FIRM_DEFAULT_TEMPLATE_IDS).toHaveLength(FIRM_DEFAULT_TEMPLATE_LIMIT)
 		expect(BASIC_DEFAULT_TEMPLATE_LIMIT).toBe(4)
@@ -70,7 +70,9 @@ describe("default template entitlements", () => {
 		expect(BASIC_DEFAULT_TEMPLATE_IDS.every(id => FIRM_DEFAULT_TEMPLATE_IDS.includes(id))).toBe(
 			true
 		)
+		expect(BASIC_DEFAULT_TEMPLATE_IDS).toContain("affidavit-of-loss")
 		expect(BASIC_DEFAULT_TEMPLATE_IDS).toContain("copy-request-verification")
+		expect(BASIC_DEFAULT_TEMPLATE_IDS).not.toContain("deed-of-absolute-sale")
 	})
 })
 
