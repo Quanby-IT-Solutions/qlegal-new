@@ -802,6 +802,34 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 	})
 }
 
+export function useReorderMeetingDocumentSignersMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { pendingSignerUserIds: string[] }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.reorderMeetingDocumentSigners({
+				meetingId,
+				documentId,
+				pendingSignerUserIds: input.pendingSignerUserIds,
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
 export function useRestartMeetingDocumentSigningMutation(meetingId: string, documentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({

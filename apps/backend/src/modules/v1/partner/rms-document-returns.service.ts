@@ -215,7 +215,16 @@ export class RmsDocumentReturnsService {
 				const checksum = digest(bytes)
 				const id = randomUUID()
 				const m = row.rmsDetails!
+				const { rows: passwordRows } = await dbPool.query(
+					`select q.document_password from partner_document_handoffs h
+ join document_review_request_files f on f.review_request_id=h.review_request_id
+ and (f.file_object_id=h.file_object_id or f.document_key=h.file_object_id)
+ ${completedProjectJoin}
+ where h.id=$1 and q.notarized_file_object_id=$2 limit 1`,
+					[row.id, row.notarizedFileObjectId]
+				)
 				const metadata = NotarioReturnMetadataSchema.parse({
+					pdfPassword: passwordRows[0]?.document_password || undefined,
 					schemaVersion: 1,
 					deliveryId: id,
 					dmsDocumentId: row.externalDocumentId,

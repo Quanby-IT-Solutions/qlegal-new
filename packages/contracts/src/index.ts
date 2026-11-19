@@ -392,6 +392,7 @@ export type {
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
 	ListMeetingDocumentSignerAssignmentsResult,
+	ReorderMeetingDocumentSignersInput,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
 	MarkMeetingDocumentPlotCompleteResult,

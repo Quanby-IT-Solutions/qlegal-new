@@ -59,6 +59,7 @@ import {
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
 	SessionMeetingPauseStateSchema,
+	ReorderMeetingDocumentSignersInputSchema,
 	SetMeetingDocumentSignersInputSchema,
 	SignMeetingEnbEntryInputSchema,
 	SignMeetingEnbEntryResultSchema,
@@ -412,6 +413,17 @@ export const sessionsContract = {
 			tags: ["Sessions"],
 		})
 		.input(SetMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
+
+	reorderMeetingDocumentSigners: oc
+		.route({
+			method: "PATCH",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers/order",
+			summary:
+				"Reorder unsigned pending signers mid-session without resetting plot or signatures",
+			tags: ["Sessions"],
+		})
+		.input(ReorderMeetingDocumentSignersInputSchema)
 		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
 
 	restartMeetingDocumentSigning: oc

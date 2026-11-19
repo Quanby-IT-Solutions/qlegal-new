@@ -31,16 +31,21 @@ export const ProfessionalNotarizationSchema = z.object({
 		.nullable(),
 })
 
+const AdminProfessionalsQueryBooleanSchema = z
+	.union([z.boolean(), z.enum(["true", "false"])])
+	.optional()
+	.transform(value => value === true || value === "true")
+
 export const AdminListProfessionalsInputSchema = z.object({
 	search: z.string().trim().max(120).optional(),
 	role: ProfessionalRoleSchema.optional(),
 	certificateStatus: ProfessionalCertificateStatusSchema.optional(),
 	scStatus: ProfessionalScFilterSchema.optional(),
-	expiringSoon: z.boolean().optional(),
-	missingCredential: z.boolean().optional(),
+	expiringSoon: AdminProfessionalsQueryBooleanSchema,
+	missingCredential: AdminProfessionalsQueryBooleanSchema,
 	/** Public pagination is one-based; the service converts it to a SQL offset. */
-	page: z.number().int().min(1).max(10_000).default(1),
-	pageSize: z.number().int().min(1).max(100).default(25),
+	page: z.coerce.number().int().min(1).max(10_000).default(1),
+	pageSize: z.coerce.number().int().min(1).max(100).default(25),
 })
 export type AdminListProfessionalsInput = z.input<typeof AdminListProfessionalsInputSchema>
 

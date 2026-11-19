@@ -646,6 +646,16 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 		.min(1),
 })
 
+/**
+ * Mid-session: reorder only unsigned non-notary signers.
+ * Signed rows stay fixed ahead; notary stays last. Same assignee set (permutation only).
+ */
+export const ReorderMeetingDocumentSignersInputSchema = z.object({
+	meetingId: z.coerce.string(),
+	documentId: z.string().min(1),
+	pendingSignerUserIds: z.array(z.string().min(1)).min(1),
+})
+
 /** ENP/secretary: recreate the DocOnChain draft after a recipient decline (same appointment + signers). */
 export const RestartMeetingDocumentSigningInputSchema = z.object({
 	meetingId: z.string().min(1),
@@ -719,6 +729,9 @@ export type SessionMeetingTimeBlockWsEvent = z.infer<typeof SessionMeetingTimeBl
 export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema
+>
+export type ReorderMeetingDocumentSignersInput = z.infer<
+	typeof ReorderMeetingDocumentSignersInputSchema
 >
 export type ListMeetingDocumentSignersResult = z.infer<
 	typeof ListMeetingDocumentSignersResultSchema
