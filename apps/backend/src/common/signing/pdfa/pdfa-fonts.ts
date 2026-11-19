@@ -6,7 +6,11 @@ import { notarialFontProviderActive, setNotarialFontProvider } from "@repo/notar
 import { readPdfaAsset } from "./pdfa-assets"
 
 /**
- * Embedded faces for the notarial renderers (PDF/A trial, QSIGN_PDFA_ENABLED).
+ * Embedded faces for the notarial renderers (from the PDF/A trial).
+ *
+ * NOT registered by the seal. The provider is process-wide: once registered, every later compose
+ * (user copies included) would embed Liberation instead of the standard 14. The Supreme Court copy
+ * gets its embedded fonts from Ghostscript instead. Kept for a future per-call font provider.
  *
  * PDF/A requires every font to be embedded; the standard 14 that `@repo/notarial-pdf` draws with
  * are not. Each standard face the renderers use maps to its Liberation equivalent, which shares
@@ -40,7 +44,10 @@ function resolveFontkit(): Fontkit {
 /** One embedding per face per document, however many renderers ask for it. */
 const embedded = new WeakMap<PDFDocument, Map<StandardFonts, Promise<PDFFont>>>()
 
-export async function embedPdfaFont(pdf: PDFDocument, face: StandardFonts): Promise<PDFFont | null> {
+export async function embedPdfaFont(
+	pdf: PDFDocument,
+	face: StandardFonts
+): Promise<PDFFont | null> {
 	const file = LIBERATION[face]
 	if (!file) return null
 	let faces = embedded.get(pdf)

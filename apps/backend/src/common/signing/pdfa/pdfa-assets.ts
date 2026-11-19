@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 /**
- * Files the PDF/A trial bundles under `apps/backend/assets/pdfa` (QSIGN_PDFA_ENABLED).
+ * Files bundled under `apps/backend/assets/pdfa` for the PDF/A Supreme Court copy.
  *
- * - `fonts/`: Liberation Sans and Serif 2.1.5 (SIL Open Font License 1.1, `fonts/OFL.txt`),
+ * - `fonts/`: (used only by the unregistered `pdfa-fonts` provider) Liberation Sans and Serif 2.1.5 (SIL Open Font License 1.1, `fonts/OFL.txt`),
  *   metric-compatible with Helvetica and Times, so layouts measured with the standard metrics
  *   still fit.
  * - `sRGB2014.icc`: the ICC's v2 sRGB profile, freely redistributable (`ICC-LICENSE.txt`).
