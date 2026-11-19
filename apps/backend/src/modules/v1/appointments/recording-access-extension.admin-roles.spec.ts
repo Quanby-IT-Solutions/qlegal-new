@@ -69,6 +69,15 @@ describe("recording access extension admin actions", () => {
 		expect(method).toContain("qlegal.userId")
 	})
 
+	it("resolves View proof with Nest req so admin role survives when oRPC qlegal is null", () => {
+		expect(controllerSource).toContain(
+			"async getRecordingAccessExtensionProofUrl(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(controllerSource).toContain(
+			"const qlegal = resolveQlegalContext(context, session, req)\n\t\t\t\treturn this.recordingAccessExtensions.getProofUrl(qlegal, input.paymentIntentId)"
+		)
+	})
+
 	describe("RoleGuard on the mark-refunded handler", () => {
 		const handler = AppointmentsController.prototype.adminMarkRecordingAccessExtensionRefunded
 

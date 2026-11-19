@@ -56,7 +56,7 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 	{ value: "name", label: "Name (A–Z)" },
 ]
 
-const TRIGGER_CLASS = "bg-background h-10 w-full min-w-0 rounded-lg px-3"
+const TRIGGER_CLASS = "bg-background h-11! w-full min-w-0 rounded-lg px-3"
 const VALUE_CLASS = "min-w-0 truncate"
 
 function uniqueSorted(values: Iterable<string>): string[] {
@@ -84,7 +84,7 @@ function FilterField({
 	children: React.ReactNode
 }) {
 	return (
-		<div className={className}>
+		<div className={cn("min-w-0", className)}>
 			<Label htmlFor={id} className="text-muted-foreground mb-1.5 text-xs font-medium">
 				{label}
 			</Label>
@@ -270,9 +270,9 @@ export function ConsultationDirectoryContent({
 				</p>
 			</div>
 
-			<div className="bg-card border-border/70 mx-auto max-w-5xl overflow-hidden rounded-2xl border shadow-sm">
+			<div className="bg-card border-border/70 w-full min-w-0 overflow-hidden rounded-2xl border shadow-sm">
 				<div className="border-border/70 space-y-4 border-b p-4 sm:p-5">
-					<div className="flex items-center justify-between gap-3">
+					<div className="flex flex-wrap items-start justify-between gap-3">
 						<div className="flex items-center gap-2.5">
 							<HugeiconsIcon
 								icon={FilterHorizontalFreeIcons}
@@ -308,7 +308,7 @@ export function ConsultationDirectoryContent({
 									onChange={event => setSearch(event.target.value)}
 									placeholder={isNotarization ? "Search ENP by name…" : "Search by name…"}
 									aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
-									className="bg-background h-10 rounded-lg pl-9"
+									className="bg-background h-11 w-full rounded-lg pl-9"
 								/>
 							</div>
 						</FilterField>

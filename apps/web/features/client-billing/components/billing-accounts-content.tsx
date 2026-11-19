@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -42,7 +43,12 @@ export function BillingAccountsContent() {
 		<div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-6">
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div>
-					<h1 className="text-2xl font-semibold tracking-tight">Billing accounts</h1>
+					<div className="flex w-full items-start justify-between gap-3">
+						<div className="min-w-0">
+							<h1 className="text-2xl font-semibold tracking-tight">Billing accounts</h1>
+						</div>
+						<PageNoticeButton />
+					</div>
 					<p className="text-muted-foreground mt-1 text-sm">
 						{readOnly
 							? "View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting."
@@ -131,9 +137,7 @@ export function BillingAccountsContent() {
 					</li>
 				))}
 			</ul>
-			{readOnly ? null : (
-				<GrantBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />
-			)}
+			{readOnly ? null : <GrantBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />}
 		</div>
 	)
 }

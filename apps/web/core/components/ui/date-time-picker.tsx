@@ -11,6 +11,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
+import { SelectAppearanceContext } from "@/core/components/ui/select"
 import {
 	dateKeyToDate,
 	dateToDateKey,
@@ -73,6 +74,7 @@ export function DateTimePicker({
 	size = "default",
 	className,
 }: DateTimePickerProps) {
+	const quoteLayout = React.useContext(SelectAppearanceContext)
 	const [open, setOpen] = React.useState(false)
 	const selected = React.useMemo(() => dateKeyToDate(date), [date])
 	const minDay = React.useMemo(() => dateKeyToDate(minDate), [minDate])
@@ -85,7 +87,12 @@ export function DateTimePicker({
 
 	return (
 		<div
-			className={cn("grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2", compact && "gap-2", className)}
+			className={cn(
+				"grid min-w-0 gap-3 sm:grid-cols-2",
+				quoteLayout ? "grid-cols-[minmax(0,1fr)_auto] gap-2" : "grid-cols-1",
+				compact && "gap-2",
+				className
+			)}
 		>
 			<div className="flex min-w-0 flex-col gap-1.5">
 				{dateLabel !== null && showLabels ? (
@@ -112,7 +119,18 @@ export function DateTimePicker({
 					>
 						<HugeiconsIcon icon={Calendar03Icon} strokeWidth={2} className="size-4 shrink-0" />
 						<span className="truncate">
-							{selected ? format(selected, compact ? "MMM d, yyyy" : "PPP") : datePlaceholder}
+							{selected ? (
+								<>
+									<span className={quoteLayout ? "sm:hidden" : "hidden"}>
+										{format(selected, "MMM d, yyyy")}
+									</span>
+									<span className={quoteLayout ? "hidden sm:inline" : ""}>
+										{format(selected, compact ? "MMM d, yyyy" : "PPP")}
+									</span>
+								</>
+							) : (
+								datePlaceholder
+							)}
 						</span>
 					</PopoverTrigger>
 					<PopoverContent align="start" className="w-auto overflow-hidden p-0">
@@ -178,6 +196,7 @@ interface TimeFieldProps {
 
 /** Typed `hh:mm` field plus an AM/PM select that is always visible (defaults to AM). */
 function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }: TimeFieldProps) {
+	const quoteLayout = React.useContext(SelectAppearanceContext)
 	const [text, setText] = React.useState(() => toTimeText(time))
 	const [meridiem, setMeridiem] = React.useState<Meridiem>(() => splitTime12(time).meridiem)
 
@@ -225,7 +244,7 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 				}}
 				className={cn(
 					"bg-background min-w-0 tabular-nums",
-					compact ? "h-8 w-16 text-xs" : "h-9 w-20"
+					compact ? "h-8 w-16 text-xs" : quoteLayout ? "h-9 w-16 px-2 sm:w-20" : "h-9 w-20"
 				)}
 			/>
 			<NativeSelect
@@ -239,7 +258,11 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 				}}
 				className={cn(
 					"[&_select]:bg-background min-w-0 shrink-0 [&_select]:pr-7",
-					compact ? "w-16 [&_select]:h-8 [&_select]:text-xs" : "w-[4.5rem] [&_select]:h-9"
+					compact
+						? "w-16 [&_select]:h-8 [&_select]:text-xs"
+						: quoteLayout
+							? "w-16 sm:w-[4.5rem] [&_select]:h-9"
+							: "w-[4.5rem] [&_select]:h-9"
 				)}
 			>
 				<NativeSelectOption value="AM" disabled={amDisabled}>

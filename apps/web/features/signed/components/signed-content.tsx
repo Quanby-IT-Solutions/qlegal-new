@@ -10,6 +10,7 @@ import { toast } from "sonner"
 import type { CtcComplianceForm, SignedDocument, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Collapsible,
@@ -22,6 +23,7 @@ import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
@@ -109,6 +111,7 @@ export function SignedContent() {
 	const listQ = useSignedDocumentsQuery(Boolean(isPrincipal && !profileQ.isPending))
 	const requestCtc = useRequestCertifiedTrueCopyMutation()
 	const requestVoid = useRequestVoidDocumentMutation()
+	const [page, setPage] = React.useState(1)
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
 	const [voidTarget, setVoidTarget] = React.useState<SignedDocument | null>(null)
 	const [voidAttachmentUploading, setVoidAttachmentUploading] = React.useState(false)
@@ -142,6 +145,15 @@ export function SignedContent() {
 		() => resolveNotarizedHighlight(parseNotarizedHighlightSearch(searchParams), signedDocuments),
 		[searchParams, signedDocuments]
 	)
+
+	const pageSize = 8
+	const currentPage = Math.min(page, Math.max(1, Math.ceil(grouped.length / pageSize)))
+	const pageGroups = grouped.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+	React.useEffect(() => {
+		if (highlight.kind !== "session" && highlight.kind !== "document") return
+		const index = grouped.findIndex(group => group.appointmentId === highlight.appointmentId)
+		if (index >= 0) setPage(Math.floor(index / pageSize) + 1)
+	}, [highlight, grouped])
 
 	async function submitCtcRequest(input: {
 		requesterAddress: string
@@ -259,15 +271,48 @@ export function SignedContent() {
 				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
 			</div>
 
-			{grouped.map(group => (
-				<SignedSessionCard
-					key={group.appointmentId}
-					group={group}
-					highlight={highlight}
-					onRequestCtc={doc => setCtcTarget(doc)}
-					onRequestVoid={doc => setVoidTarget(doc)}
-				/>
-			))}
+			<div className="grid items-start gap-4 md:grid-cols-2 lg:hidden">
+				{pageGroups.map(group => (
+					<SignedSessionCard
+						key={group.appointmentId}
+						group={group}
+						highlight={highlight}
+						onRequestCtc={setCtcTarget}
+						onRequestVoid={setVoidTarget}
+					/>
+				))}
+			</div>
+			<div className="bg-card hidden overflow-x-auto rounded-2xl border lg:block">
+				<table className="w-full min-w-[760px] text-left text-sm">
+					<thead>
+						<tr className="text-muted-foreground border-b text-xs font-medium">
+							{["Documents", "Type", "ENP / Lawyer", "Date completed", "Details"].map(label => (
+								<th key={label} className="px-4 py-3 font-medium whitespace-nowrap">
+									{label}
+								</th>
+							))}
+						</tr>
+					</thead>
+					<tbody>
+						{pageGroups.map(group => (
+							<SignedSessionTableRow
+								key={group.appointmentId}
+								group={group}
+								highlight={highlight}
+								onRequestCtc={setCtcTarget}
+								onRequestVoid={setVoidTarget}
+							/>
+						))}
+					</tbody>
+				</table>
+			</div>
+			<DocumentReviewPagination
+				page={currentPage}
+				pageSize={pageSize}
+				total={grouped.length}
+				onPageChange={setPage}
+				variant="flat"
+			/>
 
 			<RequestCtcModal
 				open={Boolean(ctcTarget)}
@@ -296,12 +341,14 @@ export function SignedContent() {
 }
 
 function SignedSessionCard({
+	initiallyOpen = false,
 	group,
 	highlight,
 	onRequestCtc,
 	onRequestVoid,
 }: {
 	group: GroupedSigned
+	initiallyOpen?: boolean
 	highlight: NotarizedHighlightTarget
 	onRequestCtc: (doc: SignedDocument) => void
 	onRequestVoid: (doc: SignedDocument) => void
@@ -312,7 +359,7 @@ function SignedSessionCard({
 		highlight.kind === "document" && highlight.appointmentId === group.appointmentId
 			? highlight.documentFileId
 			: null
-	const [open, setOpen] = React.useState(true)
+	const [open, setOpen] = React.useState(initiallyOpen)
 	const typeLabel = NOTARIZATION_TYPE_LABELS[group.notarizationType] ?? group.notarizationType
 
 	React.useEffect(() => {
@@ -321,7 +368,7 @@ function SignedSessionCard({
 
 	const card = (
 		<Collapsible open={open} onOpenChange={setOpen}>
-			<Card className="overflow-hidden shadow-none">
+			<Card className="overflow-hidden shadow-sm">
 				<CollapsibleTrigger className="hover:bg-muted/30 flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors sm:px-5">
 					<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
 						<HugeiconsIcon icon={File01Icon} className="size-4" strokeWidth={2} aria-hidden />
@@ -372,17 +419,9 @@ function SignedSessionCard({
 											: ""
 									}
 								>
-									<div className="space-y-3 px-3.5 py-3.5 sm:px-4">
-										<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
-											<div className="min-w-0 flex-1 space-y-2">
-												{(doc.ctcRequest || doc.voidRequest) && (
-													<div className="flex flex-wrap gap-1.5">
-														{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
-														{doc.voidRequest ? (
-															<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
-														) : null}
-													</div>
-												)}
+									<div className="relative space-y-4 p-4 sm:p-5">
+										<div className="flex flex-col gap-4">
+											<div className="min-w-0 flex-1 space-y-2 pr-14">
 												<div className="min-w-0 space-y-0.5">
 													<p className="text-sm leading-snug font-medium break-words">
 														{doc.documentTitle}
@@ -397,7 +436,16 @@ function SignedSessionCard({
 													) : null}
 												</div>
 											</div>
-											<div className="shrink-0 lg:pt-0.5">
+											<div className="space-y-3 border-t pt-4">
+												{(doc.ctcRequest || doc.voidRequest) && (
+													<div className="flex flex-wrap gap-1.5">
+														{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
+														{doc.voidRequest ? (
+															<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
+														) : null}
+													</div>
+												)}
+
 												<SignedDocumentActions
 													appointmentId={doc.appointmentId}
 													documentFileId={doc.documentFileId}
@@ -426,5 +474,77 @@ function SignedSessionCard({
 		<NotarizedHighlight active announcement={notarizedHighlightAnnouncement({ kind: "session" })}>
 			{card}
 		</NotarizedHighlight>
+	)
+}
+
+function SignedSessionTableRow(props: React.ComponentProps<typeof SignedSessionCard>) {
+	const { group, highlight } = props
+	const highlighted =
+		(highlight.kind === "session" || highlight.kind === "document") &&
+		highlight.appointmentId === group.appointmentId
+	const [open, setOpen] = React.useState(false)
+	const detailsId = React.useId()
+	React.useEffect(() => {
+		if (highlighted) setOpen(true)
+	}, [highlighted])
+	return (
+		<>
+			<tr className="border-b last:border-b-0">
+				<td className="px-4 py-3">
+					<div className="flex items-center gap-3">
+						<span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+							<HugeiconsIcon icon={File01Icon} className="size-4" />
+						</span>
+						<div className="min-w-0">
+							<p
+								className="max-w-xs truncate font-semibold"
+								title={group.documents[0]?.documentTitle}
+							>
+								{group.documents[0]?.documentTitle}
+								{group.documents.length > 1 ? ` + ${group.documents.length - 1} more` : ""}
+							</p>
+							<p className="text-muted-foreground text-xs">
+								{group.documents.length} {group.documents.length === 1 ? "document" : "documents"}
+							</p>
+						</div>
+					</div>
+				</td>
+				<td className="px-4 py-3">
+					{NOTARIZATION_TYPE_LABELS[group.notarizationType] ?? group.notarizationType}
+					{group.appointmentKind === "quicksign" && (
+						<Badge variant="outline" className="ml-2">
+							QuickSign
+						</Badge>
+					)}
+				</td>
+				<td className="px-4 py-3">{group.enpName}</td>
+				<td className="px-4 py-3 whitespace-nowrap">{formatCompletedAt(group.completedAt)}</td>
+				<td className="px-4 py-3 text-right">
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						aria-expanded={open}
+						aria-controls={detailsId}
+						onClick={() => setOpen(value => !value)}
+					>
+						{open ? "Hide documents" : "Show documents"}
+						<HugeiconsIcon
+							icon={ArrowDown01Icon}
+							className={cn("size-4 transition-transform", open && "rotate-180")}
+						/>
+					</Button>
+				</td>
+			</tr>
+			{open && (
+				<tr>
+					<td colSpan={5} className="bg-muted/20 p-4">
+						<div id={detailsId}>
+							<SignedSessionCard {...props} initiallyOpen />
+						</div>
+					</td>
+				</tr>
+			)}
+		</>
 	)
 }
