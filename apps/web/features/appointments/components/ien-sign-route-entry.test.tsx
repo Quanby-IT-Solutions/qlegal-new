@@ -35,13 +35,14 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 }))
 
 const recordAttestation = vi.fn()
+const previewAttestation = vi.fn((..._args: unknown[]) => ({ data: { content: "I attest." } }))
 vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
 	useListAppointmentIenAttestationsQuery: () => ({
 		data: { attestations: [], signingMode: "live" },
 		isPending: false,
 		refetch: vi.fn(),
 	}),
-	usePreviewAppointmentIenAttestationQuery: () => ({ data: { content: "I attest." } }),
+	usePreviewAppointmentIenAttestationQuery: (...args: unknown[]) => previewAttestation(...args),
 	useRecordAppointmentIenAttestationMutation: () => ({
 		mutateAsync: recordAttestation,
 		isPending: false,
@@ -96,13 +97,82 @@ function signersResult(signingProvider: string) {
 		data: {
 			signingProvider,
 			signers: [
-				{ userId: "client-1", signerRole: "principal", status: "signed", isViewer: false },
-				{ userId: "enp-1", signerRole: "notary", status: "pending", isViewer: true },
+				{
+					userId: "client-1",
+					role: "principal",
+					signerRole: "principal",
+					status: "signed",
+					isViewer: false,
+				},
+				{
+					userId: "w-1",
+					role: "witness",
+					signerRole: "witness",
+					status: "signed",
+					isViewer: false,
+				},
+				{
+					userId: "enp-1",
+					role: "notary",
+					signerRole: "notary",
+					status: "pending",
+					isViewer: true,
+				},
 			],
 		},
 		isPending: false,
 	}
 }
+
+describe("IenSignRouteEntry: attestation template variant", () => {
+	beforeEach(() => {
+		replace.mockClear()
+		previewAttestation.mockClear()
+		sessionStorage.clear()
+		sessionUserId = "enp-1"
+		search = new URLSearchParams({ documentFileId: "file-1", role: "enp" })
+		appointment = inPersonAppointment()
+	})
+
+	function lastPreviewOptions() {
+		return previewAttestation.mock.calls.at(-1)?.[3] as
+			| { enabled?: boolean; signerCount?: string }
+			| undefined
+	}
+
+	it("previews the 'multiple' text for a document with two principals", async () => {
+		signers = signersResult("doconchain")
+		;(signers.data as { signers: unknown[] }).signers.push({
+			userId: "client-2",
+			role: "principal",
+			signerRole: "principal",
+			status: "signed",
+			isViewer: false,
+		})
+		render(<IenSignRouteEntry appointmentId="apt-1" />)
+		expect(await screen.findByTestId("presence-gate")).toBeTruthy()
+		expect(lastPreviewOptions()).toEqual(
+			expect.objectContaining({ enabled: true, signerCount: "multiple" })
+		)
+	})
+
+	it("previews the 'individual' text for one principal (witnesses and notary excluded)", async () => {
+		signers = signersResult("doconchain")
+		render(<IenSignRouteEntry appointmentId="apt-1" />)
+		expect(await screen.findByTestId("presence-gate")).toBeTruthy()
+		expect(lastPreviewOptions()).toEqual(
+			expect.objectContaining({ enabled: true, signerCount: "individual" })
+		)
+	})
+
+	it("waits for the signers before previewing", () => {
+		signers = { data: undefined, isPending: true }
+		search = new URLSearchParams({ documentFileId: "file-1", role: "principal" })
+		sessionUserId = "client-1"
+		render(<IenSignRouteEntry appointmentId="apt-1" />)
+		expect(lastPreviewOptions()?.enabled).toBe(false)
+	})
+})
 
 describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 	beforeEach(() => {

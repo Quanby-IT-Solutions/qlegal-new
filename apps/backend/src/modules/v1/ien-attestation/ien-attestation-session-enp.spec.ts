@@ -107,6 +107,7 @@ type Internals = {
 	loadAttestationRows: jest.Mock
 	resolveAttestationText: jest.Mock
 	findEnpSessionAttestation: jest.Mock
+	resolveDocumentAttestationSignerCount: jest.Mock
 	loadAppointment: jest.Mock
 	assertCanViewAppointmentAttestations: jest.Mock
 	buildListResponse: jest.Mock
@@ -148,6 +149,7 @@ function setup(opts: {
 	rowsForDocument?: unknown[]
 	sessionRow?: unknown
 	resolvedText?: string | Error
+	signerCount?: "individual" | "multiple"
 }) {
 	const service = createService()
 	const internals = service as unknown as Internals
@@ -164,6 +166,9 @@ function setup(opts: {
 	const find = jest
 		.spyOn(internals, "findEnpSessionAttestation" as never)
 		.mockResolvedValue((opts.sessionRow ?? null) as never)
+	const countSigners = jest
+		.spyOn(internals, "resolveDocumentAttestationSignerCount" as never)
+		.mockResolvedValue((opts.signerCount ?? "individual") as never)
 	const resolveText = jest.spyOn(internals, "resolveAttestationText" as never)
 	if (opts.resolvedText instanceof Error) resolveText.mockRejectedValue(opts.resolvedText as never)
 	else
@@ -173,7 +178,7 @@ function setup(opts: {
 	const onConflictDoNothing = jest.fn().mockResolvedValue(undefined)
 	const values = jest.fn().mockReturnValue({ onConflictDoNothing })
 	mockDb.insert.mockReturnValue({ values })
-	return { service, find, values, onConflictDoNothing }
+	return { service, find, values, onConflictDoNothing, resolveText, countSigners }
 }
 
 function assertSign(service: IenAttestationService, signerUserId: string) {
@@ -295,6 +300,60 @@ describe("IEN ENP notarial certification: once per session", () => {
 		const forClient = await service.listForAppointmentDocument(clientCtx, "apt-1", "file-b")
 		expect(forClient.viewerEnpSessionAttested).toBeUndefined()
 		expect(find).toHaveBeenCalledTimes(1)
+	})
+
+	it.each(["individual", "multiple"] as const)(
+		"re-resolves the carried text with document B's own signer count (%s)",
+		async signerCount => {
+			const { service, values, resolveText, countSigners } = setup({
+				role: "enp",
+				sessionRow: priorEnpRow,
+				signerCount,
+				resolvedText: `${signerCount} certificate text for document B`,
+			})
+			await expect(assertSign(service, "enp-1")).resolves.toBeUndefined()
+			expect(countSigners).toHaveBeenCalledWith("apt-1", "file-b", "project-b")
+			expect(resolveText).toHaveBeenCalledWith(
+				expect.objectContaining({ role: "enp", documentFileId: "file-b", signerCount })
+			)
+			expect(values).toHaveBeenCalledWith(
+				expect.objectContaining({
+					acknowledgmentText: `${signerCount} certificate text for document B`,
+				})
+			)
+		}
+	)
+
+	describe("resolveDocumentAttestationSignerCount", () => {
+		function mockSelectRows(rows: unknown[]) {
+			const where = jest.fn().mockResolvedValue(rows)
+			const from = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValueOnce({ from })
+		}
+
+		it("counts distinct principals on the document's signature requests", async () => {
+			mockSelectRows([{ signerUserId: "p-1" }, { signerUserId: "p-1" }])
+			await expect(
+				createService().resolveDocumentAttestationSignerCount("apt-1", "file-b", "project-b")
+			).resolves.toBe("individual")
+			mockSelectRows([{ signerUserId: "p-1" }, { signerUserId: "p-2" }])
+			await expect(
+				createService().resolveDocumentAttestationSignerCount("apt-1", "file-b", "project-b")
+			).resolves.toBe("multiple")
+		})
+
+		it("falls back to the project's principal slots (witnesses and notary excluded)", async () => {
+			mockSelectRows([])
+			mockSelectRows([{ role: "principal" }, { role: "witness" }, { role: "notary" }])
+			await expect(
+				createService().resolveDocumentAttestationSignerCount("apt-1", "file-b", "project-b")
+			).resolves.toBe("individual")
+			mockSelectRows([])
+			mockSelectRows([{ role: "principal" }, { role: "principal" }, { role: "notary" }])
+			await expect(
+				createService().resolveDocumentAttestationSignerCount("apt-1", "file-b", "project-b")
+			).resolves.toBe("multiple")
+		})
 	})
 
 	it("findEnpSessionAttestation reads the newest ENP row for the appointment", async () => {

@@ -52,6 +52,7 @@ import {
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
+import { attestationSignerCountFromSigners } from "@/features/appointments/lib/attestation-signer-count"
 import {
 	IEN_ATTESTATION_ROLE_LABELS,
 	IEN_ATTESTATION_TEXTS,
@@ -153,12 +154,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
 	})
-	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
-		appointmentId,
-		documentFileId,
-		role,
-		{ enabled: Boolean(userId && documentFileId) }
-	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
 	const aptLoading = aptQ.isPending || aptQ.isLoading
@@ -238,6 +233,18 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		{ pollWhileSigning: role !== "principal" }
 	)
 	const meetingSignerResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	// The document's principals pick the "individual" or "multiple" template. Wait for the
+	// signers so the editable text is not swapped under the ENP once they load.
+	const attestationSignerCount = attestationSignerCountFromSigners(meetingSignerResult?.signers)
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		documentFileId,
+		role,
+		{
+			enabled: Boolean(userId && documentFileId) && !meetingSignersQ.isPending,
+			signerCount: attestationSignerCount,
+		}
+	)
 	const isQsignSigning = isQsignSigningProvider(meetingSignerResult?.signingProvider)
 	const signingProviderKnown = !meetingSignersQ.isPending || meetingSignerResult !== undefined
 	const assignedMeetingSigner = userId
@@ -598,6 +605,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 				acknowledged: true,
 				acknowledgmentText: role === "enp" ? attestationDraft.trim() || undefined : undefined,
+				signerCount: attestationSignerCount,
 			})
 			writeIenAttestAck(ackStorageKey, false)
 			await attestationsQ.refetch()
@@ -609,6 +617,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [
 		ackStorageKey,
 		appointmentId,
+		attestationSignerCount,
 		attestationsQ,
 		documentFileId,
 		enpMustConfirmOnSignPage,

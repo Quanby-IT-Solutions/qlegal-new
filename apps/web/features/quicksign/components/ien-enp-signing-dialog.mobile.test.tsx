@@ -56,6 +56,13 @@ vi.mock("@/features/qsign-signing/api/saved-signature.hooks", async importOrigin
 }))
 
 const sessionAttested = vi.hoisted(() => ({ value: false }))
+const attestationHooks = vi.hoisted(() => ({
+	preview: vi.fn((..._args: unknown[]) => ({
+		data: { content: "Before me personally appeared the principal." },
+		isPending: false,
+	})),
+	record: vi.fn(async (..._args: unknown[]) => ({})),
+}))
 
 vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
 	useListAppointmentIenAttestationsQuery: () => ({
@@ -69,11 +76,12 @@ vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
 		isPending: false,
 		refetch: vi.fn(),
 	}),
-	usePreviewAppointmentIenAttestationQuery: () => ({
-		data: { content: "Before me personally appeared the principal." },
+	usePreviewAppointmentIenAttestationQuery: (...args: unknown[]) =>
+		attestationHooks.preview(...args),
+	useRecordAppointmentIenAttestationMutation: () => ({
+		mutateAsync: attestationHooks.record,
 		isPending: false,
 	}),
-	useRecordAppointmentIenAttestationMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
@@ -224,6 +232,47 @@ describe("IenEnpSigningDialog on a phone", () => {
 		expect(within(sheet).getByText("Accept the signing terms")).toBeInTheDocument()
 		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
 	})
+
+	it.each([
+		["individual", undefined],
+		["multiple", "multiple"],
+	] as const)(
+		"previews and records the %s certification text for the document's principals",
+		async (expected, prop) => {
+			attestationHooks.preview.mockClear()
+			attestationHooks.record.mockClear()
+			const user = userEvent.setup()
+			render(
+				<IenEnpSigningDialog
+					open
+					onOpenChange={vi.fn()}
+					scope={{ kind: "meeting", appointmentId: "apt-1", documentFileObjectId: "file-2" }}
+					signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
+					fieldOwnerId="notary-1"
+					otherSignersPending={false}
+					documentTitle="Live 2"
+					{...(prop ? { attestationSignerCount: prop } : {})}
+				/>
+			)
+			expect(attestationHooks.preview).toHaveBeenCalledWith(
+				"apt-1",
+				"file-2",
+				"enp",
+				expect.objectContaining({ signerCount: expected })
+			)
+			const fields = await screen.findAllByTestId("signing-field-content-field-enp")
+			await waitFor(() => expect(fields.at(-1)).toBeEnabled())
+			await user.click(fields.at(-1)!)
+			const sheet = await screen.findByTestId("anchored-field-card")
+			for (const box of within(sheet).getAllByRole("checkbox")) await user.click(box)
+			await user.click(within(sheet).getByRole("button", { name: "Confirm & sign" }))
+			await waitFor(() =>
+				expect(attestationHooks.record).toHaveBeenCalledWith(
+					expect.objectContaining({ role: "enp", signerCount: expected })
+				)
+			)
+		}
+	)
 
 	it.each(["Cancel", "Escape", "Escape outside the sheet", "the dialog close button"])(
 		"%s on the sheet closes only the sheet: no leave prompt, the dialog stays open",

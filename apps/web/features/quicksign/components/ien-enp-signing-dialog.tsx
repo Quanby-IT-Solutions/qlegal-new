@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import type {
+	AttestationSignerCount,
 	ListIenAttestationsResponse,
 	NotarialAttestationActType,
 	PresenceStatusResult,
@@ -71,6 +72,7 @@ export function IenEnpSigningDialog({
 	otherSignersPending,
 	documentTitle,
 	notarizationType,
+	attestationSignerCount = "individual",
 	onPoll,
 	onCompleted,
 }: {
@@ -82,6 +84,8 @@ export function IenEnpSigningDialog({
 	otherSignersPending: boolean
 	documentTitle: string
 	notarizationType?: string | null
+	/** The document's principals: the certification's "individual" or "multiple" text. */
+	attestationSignerCount?: AttestationSignerCount
 	onPoll?: () => void
 	onCompleted?: () => void
 }) {
@@ -93,6 +97,7 @@ export function IenEnpSigningDialog({
 	})
 	const previewQ = usePreviewAppointmentIenAttestationQuery(appointmentId, documentFileId, "enp", {
 		enabled: open && Boolean(meeting),
+		signerCount: attestationSignerCount,
 	})
 	const presenceQ = usePresenceStatusQuery(appointmentId ?? undefined, {
 		enabled: open && Boolean(meeting),
@@ -175,6 +180,7 @@ export function IenEnpSigningDialog({
 							role: "enp",
 							acknowledged: true,
 							acknowledgmentText: text.trim() || undefined,
+							signerCount: attestationSignerCount,
 						})
 						setCertifiedLocally(true)
 						void attestationsQ.refetch()

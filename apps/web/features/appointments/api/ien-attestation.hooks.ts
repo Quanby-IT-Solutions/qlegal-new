@@ -91,7 +91,12 @@ export function usePreviewAppointmentIenAttestationQuery(
 	appointmentId: string | null,
 	documentFileId: string | null,
 	role: IenAttestationRole,
-	options?: { enabled?: boolean; signingMode?: SigningMode }
+	options?: {
+		enabled?: boolean
+		signingMode?: SigningMode
+		/** The document's principals: picks the "individual" or "multiple" template. */
+		signerCount?: AttestationSignerCount
+	}
 ) {
 	return useQuery({
 		...api.appointment.previewIenAttestation.queryOptions({
@@ -100,6 +105,7 @@ export function usePreviewAppointmentIenAttestationQuery(
 				documentFileId: documentFileId ?? "__skip__",
 				role,
 				signingMode: options?.signingMode ?? "live",
+				...(options?.signerCount ? { signerCount: options.signerCount } : {}),
 			},
 		}),
 		enabled: Boolean(appointmentId && documentFileId) && (options?.enabled ?? true),

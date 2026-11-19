@@ -853,6 +853,40 @@ export class IenAttestationService {
 		})
 	}
 
+	/**
+	 * "individual" or "multiple" for one document's attestation templates: its principals
+	 * (affiants), not witnesses or the notary. Distinct principal users on the document's
+	 * meeting signature requests, else the QuickSign project's principal slots (before
+	 * the requests exist). Matches the web's count for preview/record.
+	 */
+	async resolveDocumentAttestationSignerCount(
+		appointmentId: string,
+		documentFileId: string,
+		projectId?: string | null
+	): Promise<AttestationSignerCount> {
+		const requests = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+		let principals = new Set(
+			requests.map(row => row.signerUserId?.trim()).filter((id): id is string => Boolean(id))
+		).size
+		if (principals === 0 && projectId) {
+			const slots = await db
+				.select({ role: quicksignSigners.role })
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, projectId))
+			principals = slots.filter(slot => slot.role === "principal").length
+		}
+		return principals > 1 ? "multiple" : "individual"
+	}
+
 	/** The ENP's most recent notarial certification anywhere in this IEN session (appointment). */
 	async findEnpSessionAttestation(
 		appointmentId: string,
@@ -902,6 +936,12 @@ export class IenAttestationService {
 				documentFileId: args.documentFileId,
 				signerUserId: args.enpUserId,
 				principalUserId: args.apt.clientUserId,
+				// This document's own variant: one principal or several, whatever document A had.
+				signerCount: await this.resolveDocumentAttestationSignerCount(
+					args.apt.id,
+					args.documentFileId,
+					args.projectId
+				),
 			})
 			if (resolved.trim() && !/\{\{[A-Z0-9_]+\}\}/.test(resolved)) acknowledgmentText = resolved
 		} catch {
@@ -1520,6 +1560,11 @@ export class IenAttestationService {
 				.select({ role: quicksignSigners.role })
 				.from(quicksignSigners)
 				.where(eq(quicksignSigners.projectId, project.id))
+			const signerCount = await this.resolveDocumentAttestationSignerCount(
+				apt.id,
+				input.documentFileId,
+				project.id
+			)
 			if (
 				signers.some(s => s.role === "witness") &&
 				witnessAttestationApplies(apt.notarizationType)
@@ -1533,7 +1578,7 @@ export class IenAttestationService {
 					sessionMode: apt.sessionMode,
 					signingMode: project.signingMode,
 					role,
-					signerCount: (signers.length > 1 ? "multiple" : "individual") as AttestationSignerCount,
+					signerCount,
 					principalCapacity: "individual" as const,
 				}
 				keys.set(this.templateKey(key), key)

@@ -63,6 +63,7 @@ import { PlotConfirmDialog } from "@/features/appointments/components/meeting/di
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { clampScheduleToNotPast } from "@/features/appointments/components/session-signer-roles-field"
+import { attestationSignerCountFromSigners } from "@/features/appointments/lib/attestation-signer-count"
 import {
 	closeDoconchainTab,
 	openDoconchainPendingTab,
@@ -2113,6 +2114,7 @@ export function IenReviewDocumentCard({
 					)}
 					documentTitle={documentTitle}
 					notarizationType={notarizationType}
+					attestationSignerCount={attestationSignerCountFromSigners(meetingSigners?.signers)}
 					onPoll={() => {
 						void projectQ.refetch()
 						void meetingSignersQ.refetch()
