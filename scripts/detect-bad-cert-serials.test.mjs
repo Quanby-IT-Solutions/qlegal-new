@@ -5,6 +5,7 @@ import { describe, it } from "node:test"
 import {
 	assertApplyAllowed,
 	isAffectedStoredSerial,
+	markRevokedLockedRow,
 	reissueLockedRow,
 	rollNumberOf,
 	subjectAttributes,
@@ -101,11 +102,14 @@ describe("reissued subject", () => {
 })
 
 describe("reissueLockedRow", () => {
-	it("locks the row, records the operator, and replaces the leaf", async () => {
-		const original = roundTrip(subjectCert("Ada Notary", "R-777", "ada@example.test"))
-		const row = custodyRow(original)
-		const client = fakeClient({ row, profileRoll: "R-777" })
-		const outcome = await reissueLockedRow(client, row, {
+	it("reissues a row stored as the uppercase generated serial, not the PEM serial", async () => {
+		const stored = affectedCustody("Ada Notary", "R-777", "ada@example.test")
+		assert.notEqual(stored.pemSerial, stored.dbSerial)
+		assert.equal(stored.dbSerial, stored.dbSerial.toUpperCase())
+		assert.equal(stored.dbSerial.startsWith("0000"), true)
+		assert.equal(isAffectedStoredSerial(stored.pemSerial), true)
+		const client = fakeClient({ row: stored.row, profileRoll: "R-777" })
+		const outcome = await reissueLockedRow(client, stored.row, {
 			operatorId: "operator-1",
 			issue: identity => issuedMaterial(identity),
 		})
@@ -122,18 +126,19 @@ describe("reissueLockedRow", () => {
 		assert.equal(audit.params[0], "operator-1")
 		const payload = JSON.parse(audit.params[2])
 		assert.equal(payload.notaryUserId, "u-bad")
-		assert.equal(payload.previousSerial, row.serial_number)
+		assert.equal(payload.previousSerial, stored.dbSerial)
 		assert.equal(payload.newSerial, "AABBCCDDEEFF0011")
+		const revoked = client.queries.find(query => query.sql.includes("revoked_at is null"))
+		assert.equal(revoked.params[1], stored.dbSerial)
 		const replaced = client.queries.find(query => query.sql.includes("encrypted_private_key"))
-		assert.equal(replaced.params[7], row.serial_number)
+		assert.equal(replaced.params[7], stored.dbSerial)
 	})
 
 	it("rolls the row back when the replace fails and refuses a roll that does not match", async () => {
-		const original = roundTrip(subjectCert("Ada Notary", "R-777", "ada@example.test"))
-		const row = custodyRow(original)
-		const client = fakeClient({ row, profileRoll: "R-777", failReplace: true })
+		const stored = affectedCustody("Ada Notary", "R-777", "ada@example.test")
+		const client = fakeClient({ row: stored.row, profileRoll: "R-777", failReplace: true })
 		await assert.rejects(
-			reissueLockedRow(client, row, {
+			reissueLockedRow(client, stored.row, {
 				operatorId: "operator-1",
 				issue: identity => issuedMaterial(identity),
 			}),
@@ -146,13 +151,49 @@ describe("reissueLockedRow", () => {
 			false
 		)
 
-		const second = fakeClient({ row, profileRoll: "u-bad" })
-		const refused = await reissueLockedRow(second, row, {
+		const second = fakeClient({ row: stored.row, profileRoll: "u-bad" })
+		const refused = await reissueLockedRow(second, stored.row, {
 			operatorId: "operator-1",
 			issue: identity => issuedMaterial(identity),
 		})
 		assert.equal(refused, "refused: roll")
 		assert.ok(second.queries.some(query => query.sql.includes("ROLLBACK")))
+	})
+
+	it("refuses an operator who is not an admin before opening a transaction", async () => {
+		const stored = affectedCustody("Ada Notary", "R-777", "ada@example.test")
+		const client = fakeClient({ row: stored.row, profileRoll: "R-777", role: "enp" })
+		await assert.rejects(
+			reissueLockedRow(client, stored.row, {
+				operatorId: "operator-1",
+				issue: identity => issuedMaterial(identity),
+			}),
+			/not an admin/
+		)
+		assert.equal(
+			client.queries.some(query => query.sql === "BEGIN"),
+			false
+		)
+	})
+})
+
+describe("markRevokedLockedRow", () => {
+	it("sets revoked_at on the stored serial and does not write a new certificate", async () => {
+		const stored = affectedCustody("Ada Notary", "R-777", "ada@example.test")
+		const client = fakeClient({ row: stored.row, profileRoll: "R-777" })
+		const outcome = await markRevokedLockedRow(client, stored.row, { operatorId: "operator-1" })
+		assert.equal(outcome, "marked-revoked")
+		const sql = client.queries.map(query => query.sql)
+		assert.ok(sql.some(text => text.includes("for update")))
+		assert.ok(sql.some(text => text.includes("set revoked_at = now()")))
+		assert.equal(
+			sql.some(text => text.includes("encrypted_private_key")),
+			false
+		)
+		const audit = client.queries.find(query => query.sql.includes("audit_events"))
+		assert.equal(audit.params[0], "operator-1")
+		assert.equal(JSON.parse(audit.params[2]).previousSerial, stored.dbSerial)
+		assert.ok(sql.some(text => text.includes("COMMIT")))
 	})
 })
 
@@ -191,25 +232,48 @@ function issuedMaterial(identity) {
 	}
 }
 
-function custodyRow(cert) {
+function affectedCustody(name, roll, email) {
+	const keys = forge.pki.rsa.generateKeyPair(2048)
+	const generated = `000011${"22".repeat(14)}`
+	const cert = forge.pki.createCertificate()
+	cert.publicKey = keys.publicKey
+	cert.serialNumber = generated
+	cert.validity.notBefore = new Date("2026-01-01T00:00:00Z")
+	cert.validity.notAfter = new Date("2027-01-01T00:00:00Z")
+	const subject = [
+		{ name: "commonName", value: name },
+		{ name: "serialNumber", value: roll },
+		{ name: "emailAddress", value: email },
+		{ name: "countryName", value: "PH" },
+	]
+	cert.setSubject(subject)
+	cert.setIssuer(subject)
+	cert.sign(keys.privateKey, forge.md.sha256.create())
 	const certificatePem = forge.pki.certificateToPem(cert)
+	const pemSerial = forge.pki.certificateFromPem(certificatePem).serialNumber
+	const dbSerial = generated.toUpperCase()
 	return {
-		id: "row-1",
-		enp_user_id: "u-bad",
-		serial_number: forge.pki.certificateFromPem(certificatePem).serialNumber,
-		certificate_pem: certificatePem,
-		chain_pem: "",
-		valid_until: new Date("2027-01-01T00:00:00Z"),
-		revoked_at: null,
+		pemSerial,
+		dbSerial,
+		row: {
+			id: "row-1",
+			enp_user_id: "u-bad",
+			serial_number: dbSerial,
+			certificate_pem: certificatePem,
+			chain_pem: "",
+			valid_until: new Date("2027-01-01T00:00:00Z"),
+			revoked_at: null,
+		},
 	}
 }
 
-function fakeClient({ row, profileRoll, failReplace = false }) {
+function fakeClient({ row, profileRoll, failReplace = false, role = "admin" }) {
 	const queries = []
 	return {
 		queries,
 		async query(sql, params) {
 			queries.push({ sql, params })
+			if (sql.includes("platform_role")) return { rows: [{ platform_role: role }], rowCount: 1 }
 			if (sql.includes("for update")) return { rows: [row], rowCount: 1 }
 			if (sql.includes("enp_profiles")) return { rows: [{ roll_no: profileRoll }], rowCount: 1 }
 			if (sql.includes("encrypted_private_key")) {

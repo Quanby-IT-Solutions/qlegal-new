@@ -28,7 +28,7 @@
  *   node scripts/detect-bad-cert-serials.mjs [certificate.pem ...]
  *   node scripts/detect-bad-cert-serials.mjs --from-database
  *   QUA726_REISSUE_CONFIRM=1 QUA726_OPERATOR=<user id> node scripts/detect-bad-cert-serials.mjs --from-database --apply
- *   node scripts/detect-bad-cert-serials.mjs --from-database --apply --operator <user id>
+ *   QUA726_REISSUE_CONFIRM=1 node scripts/detect-bad-cert-serials.mjs --from-database --mark-revoked --operator <user id>
  *
  * `--from-database` reads `enp_signing_certificates` using `DATABASE_URL`.
  * PEM paths are extra certificates (a CA root, the issuing CA, or a seal)
@@ -54,9 +54,16 @@
  *   SIGNING_CA_KEY_PASSPHRASE
  *   SIGNING_ENP_CUSTODY_KEK   (32 bytes, base64)
  *
- * The new leaf keeps the certificate subject and, when it is still in the
- * future, the existing `valid_until`. A revoked row is listed and skipped.
- * A row whose `valid_until` has passed is listed and skipped.
+ * `--mark-revoked` only sets `revoked_at`. The table has no revocation-reason
+ * column. The next Complete calls `heldKeystoreFor`, which issues a new leaf
+ * from `enp_profiles.roll_no`. CA and seal certificates are reported when a
+ * PEM is passed or when they appear in `chain_pem`. They are never changed.
+ * No committed CA or seal PEM is in this repository, so a deployed CA or
+ * seal cannot be classified from fixtures.
+ *
+ * The new leaf from `--apply` keeps the certificate subject and, when it is
+ * still in the future, the existing `valid_until`. A revoked row is listed
+ * and skipped. A row whose `valid_until` has passed is listed and skipped.
  */
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -244,6 +251,7 @@ async function defaultIssue(identity, validUntil) {
 export async function reissueLockedRow(client, row, options) {
 	const operatorId = String(options.operatorId ?? "").trim()
 	if (!operatorId) throw new Error("--apply needs --operator or QUA726_OPERATOR")
+	await assertOperatorIsAdmin(client, operatorId)
 	const validUntil = row.valid_until instanceof Date ? row.valid_until : new Date(row.valid_until)
 	if (row.revoked_at) return "skipped: revoked"
 	if (Number.isNaN(validUntil.getTime()) || validUntil.getTime() <= Date.now()) {
@@ -257,15 +265,18 @@ export async function reissueLockedRow(client, row, options) {
 			[row.id]
 		)
 		const current = locked.rows?.[0]
-		const previousSerial = current ? serialOfPem(current.certificate_pem) : ""
-		if (
-			!current ||
-			current.revoked_at ||
-			current.serial_number !== row.serial_number ||
-			previousSerial !== row.serial_number
-		) {
+		const dbSerial = current?.serial_number ?? ""
+		const pemSerial = current ? serialOfPem(current.certificate_pem) : ""
+		// The stored hex is the generated value, uppercase, with the 00 prefix
+		// still on it. The PEM serial is lowercase and has had one 00 stripped.
+		// Affected is decided from the PEM. The row guard uses the DB value.
+		if (!current || current.revoked_at || dbSerial !== row.serial_number) {
 			await client.query("ROLLBACK")
 			return "refused: row changed"
+		}
+		if (!isAffectedStoredSerial(pemSerial)) {
+			await client.query("ROLLBACK")
+			return "refused: not affected"
 		}
 		const profile = await client.query(`select roll_no from enp_profiles where user_id = $1`, [
 			current.enp_user_id,
@@ -286,7 +297,7 @@ export async function reissueLockedRow(client, row, options) {
 			`update enp_signing_certificates
 			 set revoked_at = now(), updated_at = now()
 			 where id = $1 and serial_number = $2 and revoked_at is null`,
-			[current.id, previousSerial]
+			[current.id, dbSerial]
 		)
 		if (revoked.rowCount !== 1) throw new Error("The certificate row was not locked")
 		await client.query(
@@ -298,7 +309,8 @@ export async function reissueLockedRow(client, row, options) {
 				JSON.stringify({
 					kind: "enp-custody",
 					notaryUserId: current.enp_user_id,
-					previousSerial,
+					previousSerial: dbSerial,
+					pemSerial,
 					newSerial: material.serialNumber,
 					previousRevoked: true,
 				}),
@@ -323,12 +335,71 @@ export async function reissueLockedRow(client, row, options) {
 				material.subject,
 				validUntil,
 				current.id,
-				previousSerial,
+				dbSerial,
 			]
 		)
 		if (replaced.rowCount !== 1) throw new Error("The certificate row was not replaced")
 		await client.query("COMMIT")
 		return material.serialNumber
+	} catch (error) {
+		await client.query("ROLLBACK")
+		throw error
+	}
+}
+
+/**
+ * Mark one affected custody row revoked so the next Complete reissues it.
+ * `enp_signing_certificates` has `revoked_at` and no revocation-reason column.
+ * The certificate bytes are not rewritten. CA and seal certificates are never
+ * passed here.
+ */
+export async function markRevokedLockedRow(client, row, options) {
+	const operatorId = String(options.operatorId ?? "").trim()
+	if (!operatorId) throw new Error("--mark-revoked needs --operator or QUA726_OPERATOR")
+	await assertOperatorIsAdmin(client, operatorId)
+	if (row.revoked_at) return "skipped: revoked"
+	try {
+		await client.query("BEGIN")
+		const locked = await client.query(
+			`select id, enp_user_id, serial_number, certificate_pem, revoked_at
+			 from enp_signing_certificates where id = $1 for update`,
+			[row.id]
+		)
+		const current = locked.rows?.[0]
+		const dbSerial = current?.serial_number ?? ""
+		const pemSerial = current ? serialOfPem(current.certificate_pem) : ""
+		if (!current || current.revoked_at || dbSerial !== row.serial_number) {
+			await client.query("ROLLBACK")
+			return "refused: row changed"
+		}
+		if (!isAffectedStoredSerial(pemSerial)) {
+			await client.query("ROLLBACK")
+			return "refused: not affected"
+		}
+		const revoked = await client.query(
+			`update enp_signing_certificates
+			 set revoked_at = now(), updated_at = now()
+			 where id = $1 and serial_number = $2 and revoked_at is null`,
+			[current.id, dbSerial]
+		)
+		if (revoked.rowCount !== 1) throw new Error("The certificate row was not locked")
+		await client.query(
+			`insert into audit_events (actor_user_id, event_type, target_table, target_id, payload)
+			 values ($1, 'enp_custody_serial_marked_revoked', 'enp_signing_certificates', $2, $3::jsonb)`,
+			[
+				operatorId,
+				current.id,
+				JSON.stringify({
+					kind: "enp-custody",
+					notaryUserId: current.enp_user_id,
+					previousSerial: dbSerial,
+					pemSerial,
+					previousRevoked: true,
+				}),
+			]
+		)
+		await client.query("COMMIT")
+		return "marked-revoked"
 	} catch (error) {
 		await client.query("ROLLBACK")
 		throw error
@@ -349,6 +420,14 @@ function pemPathsFrom(args) {
 	return paths
 }
 
+export async function assertOperatorIsAdmin(client, operatorId) {
+	const result = await client.query(`select platform_role from users where id = $1`, [operatorId])
+	const role = result.rows?.[0]?.platform_role
+	if (role !== "admin" && role !== "super_admin") {
+		throw new Error("Refusing --apply because --operator is not an admin")
+	}
+}
+
 function operatorFrom(args, env) {
 	const index = args.indexOf("--operator")
 	const flagged = index >= 0 ? args[index + 1] : ""
@@ -358,11 +437,15 @@ function operatorFrom(args, env) {
 async function main() {
 	const args = process.argv.slice(2)
 	const apply = args.includes("--apply")
+	const markRevoked = args.includes("--mark-revoked")
 	const fromDatabase = args.includes("--from-database")
+	if (apply && markRevoked) {
+		throw new Error("Pass only one of --apply or --mark-revoked")
+	}
 	const pemPaths = pemPathsFrom(args)
 	if (!fromDatabase && pemPaths.length === 0) {
 		console.log(
-			"Dry run. Pass PEM files and/or --from-database. --apply reissues localhost custody rows only. Nothing was read."
+			"Dry run. Pass PEM files and/or --from-database. --apply reissues localhost custody rows. --mark-revoked only sets revoked_at so the next Complete reissues. Nothing was read."
 		)
 		return
 	}
@@ -373,7 +456,7 @@ async function main() {
 		if (fromDatabase) {
 			const databaseUrl = process.env.DATABASE_URL?.trim()
 			if (!databaseUrl) throw new Error("DATABASE_URL is required with --from-database")
-			if (apply) assertApplyAllowed(databaseUrl)
+			if (apply || markRevoked) assertApplyAllowed(databaseUrl)
 			const loaded = await loadCustodyRows(databaseUrl)
 			client = loaded.client
 			for (const row of loaded.rows) {
@@ -400,17 +483,38 @@ async function main() {
 		const affectedLeaves = listed.filter(row => row.affected && row.kind === "enp-custody")
 		for (const row of listed) printRow(row)
 		console.log(
-			`${listed.filter(row => row.affected).length} affected of ${listed.length}. ${apply ? "Applying on localhost." : "Dry run writes nothing."}`
+			`${listed.filter(row => row.affected).length} affected of ${listed.length}. Chain and PEM certificates are report-only. ${apply ? "Applying on localhost." : markRevoked ? "Marking revoked on localhost." : "Dry run writes nothing."}`
 		)
-		if (!apply) return
+		if (!apply && !markRevoked) return
 
 		if (!fromDatabase) {
 			throw new Error(
-				"--apply only reissues enp_signing_certificates. Pass --from-database. PEM files and chain certificates are not rewritten."
+				"Writes only touch enp_signing_certificates. Pass --from-database. PEM files and chain certificates are not rewritten."
 			)
 		}
 		const operatorId = operatorFrom(args, process.env)
-		if (!operatorId) throw new Error("--apply needs --operator <user id> or QUA726_OPERATOR")
+		if (!operatorId) {
+			throw new Error(
+				`${markRevoked ? "--mark-revoked" : "--apply"} needs --operator <user id> or QUA726_OPERATOR`
+			)
+		}
+		await assertOperatorIsAdmin(client, operatorId)
+		if (markRevoked) {
+			let failures = 0
+			for (const row of affectedLeaves) {
+				try {
+					const outcome = await markRevokedLockedRow(client, row.raw, { operatorId })
+					console.log(`mark-revoked\tenp-custody\t${row.id}\t${outcome}`)
+					if (String(outcome).startsWith("refused")) failures += 1
+				} catch (error) {
+					failures += 1
+					const reason = error instanceof Error ? error.message : "failed"
+					console.log(`mark-revoked\tenp-custody\t${row.id}\tfailed\t${reason}`)
+				}
+			}
+			if (failures > 0) process.exitCode = 1
+			return
+		}
 		const required = [
 			"SIGNING_CA_ISSUING_CERT_PEM",
 			"SIGNING_CA_ROOT_CERT_PEM",
@@ -428,9 +532,10 @@ async function main() {
 				const outcome = await reissueLockedRow(client, row.raw, { operatorId })
 				console.log(`apply\tenp-custody\t${row.id}\t${outcome}`)
 				if (String(outcome).startsWith("refused")) failures += 1
-			} catch {
+			} catch (error) {
 				failures += 1
-				console.log(`apply\tenp-custody\t${row.id}\tfailed`)
+				const reason = error instanceof Error ? error.message : "failed"
+				console.log(`apply\tenp-custody\t${row.id}\tfailed\t${reason}`)
 			}
 		}
 		if (failures > 0) process.exitCode = 1

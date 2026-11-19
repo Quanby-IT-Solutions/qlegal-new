@@ -153,8 +153,18 @@ describe("EnpCustodyService", () => {
 		expect(state.inserts).toHaveLength(1)
 
 		state.certificateRow = { ...(state.certificateRow as Row), revokedAt: new Date() }
-		await service.heldKeystoreFor("enp-1")
+		state.identity = {
+			...(state.identity as Row),
+			rollNo: "R-777",
+			sealDisplayName: "Atty. Elena Reyes",
+		}
+		const reissued = await service.heldKeystoreFor("enp-1")
 		expect(state.inserts).toHaveLength(2)
+		expect(reissued?.certificate.subjectCommonName).toBe("Atty. Elena Reyes")
+		expect(reissued?.certificate.subjectDistinguishedName).toContain("R-777")
+		expect(reissued?.certificate.subjectDistinguishedName).not.toContain("enp-1")
+		expect(String(state.inserts[1]?.subject)).toContain("serialNumber=R-777")
+		expect(String(state.inserts[1]?.subject)).toContain("emailAddress=lawyer@qlegal.local")
 	}, 60_000)
 
 	it("refuses a stored key the custody KEK cannot open, before a signature", async () => {
