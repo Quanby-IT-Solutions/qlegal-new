@@ -3077,7 +3077,9 @@ export class MeetingSignersService {
 			})
 			.where(eq(quicksignProjects.id, args.quicksignProjectId))
 		// Hybrid: once plotting is confirmed, IEN/REN modes can no longer change.
-		const lockedNow = await db
+		// Lock once per appointment — but still send IEN links for every plotted document.
+		// Gating link sends on the first lock skipped email/QChat/toast for docs 2+ in multi-doc hybrids.
+		await db
 			.update(appointments)
 			.set({ hybridSignersLockedAt: now, updatedAt: now })
 			.where(
@@ -3087,18 +3089,15 @@ export class MeetingSignersService {
 					sql`${appointments.hybridSignersLockedAt} is null`
 				)
 			)
-			.returning({ id: appointments.id })
-		if (lockedNow.length > 0) {
-			// Plotting is the moment in-person (IEN) signers have something to sign, so their
-			// links go out now; remote (REN) signers already hold their meeting link.
-			try {
-				await this.quicksign.sendHybridPlotCompleteLinks(args.appointmentId, args.documentId)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.error(
-					`Hybrid signing links after plot appointment=${args.appointmentId}: ${msg.slice(0, 200)}`
-				)
-			}
+		// Plotting is the moment in-person (IEN) signers have something to sign on THIS document;
+		// remote (REN) signers already hold their meeting link. No-op when the appointment is not hybrid.
+		try {
+			await this.quicksign.sendHybridPlotCompleteLinks(args.appointmentId, args.documentId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(
+				`Hybrid signing links after plot appointment=${args.appointmentId} document=${args.documentId}: ${msg.slice(0, 200)}`
+			)
 		}
 		await this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
 		return now.toISOString()
