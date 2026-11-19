@@ -102,6 +102,13 @@ export interface RegistryAct {
 	nrn: string
 	/** SC API the act was synced to; null when never synced. */
 	scEnvironment?: RegistryScEnvironment | null
+	/**
+	 * Supreme Court PDF/A copy built at seal (QSIGN_SC_PDFA_COPY_ENABLED). Null when the seal
+	 * did not try (flag off, older seals, non-Qsign acts).
+	 */
+	scPdfaStatus?: "built" | "failed" | "skipped" | null
+	/** True when the SC PDF/A copy exists and `/sc-pdf` can stream it. */
+	scPdfaAvailable?: boolean
 	bookNo: string | null
 	pageNo: string | null
 	/** Linked appointment when the act originated from a booking session. */

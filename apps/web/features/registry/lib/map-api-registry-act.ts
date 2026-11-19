@@ -118,6 +118,8 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		nrid,
 		nrn,
 		scEnvironment: api.scEnvironment ?? null,
+		scPdfaStatus: api.scPdfaStatus ?? null,
+		scPdfaAvailable: api.scPdfaAvailable ?? false,
 		bookNo: api.bookNo ?? null,
 		pageNo: api.pageNo ?? null,
 		appointmentId: api.appointmentId ?? null,

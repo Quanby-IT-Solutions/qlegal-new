@@ -93,6 +93,22 @@ export function NotarizedDocumentsContent({
 		}
 	}
 
+	/**
+	 * The Supreme Court PDF/A copy (unencrypted), when the seal built one. The server answers
+	 * 425 SC_PDFA_COPY_NOT_AVAILABLE otherwise, which shows as the usual open-failure toast.
+	 */
+	async function handleViewScCopy(actId: string) {
+		const viewHref = `${apiBase}/v1/compliance/documents/${actId}/sc-pdf`
+		setOpeningId(actId)
+		try {
+			await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
+		} catch (e) {
+			notifyNotarizedPdfOpenFailure(e)
+		} finally {
+			setOpeningId(null)
+		}
+	}
+
 	return (
 		<Card className="min-w-0 overflow-hidden">
 			<CardHeader>
@@ -147,10 +163,10 @@ export function NotarizedDocumentsContent({
 											{doc.title}
 										</TableCell>
 										<TableCell className="text-xs capitalize">{doc.actType}</TableCell>
-										<TableCell className="text-xs whitespace-nowrap">
+										<TableCell className="whitespace-nowrap text-xs">
 											{doc.bookNo ?? "—"} / {doc.pageNo ?? "—"}
 										</TableCell>
-										<TableCell className="text-xs whitespace-nowrap">
+										<TableCell className="whitespace-nowrap text-xs">
 											{formatExecutedAt(doc.executedAt)}
 										</TableCell>
 										<TableCell>
@@ -185,6 +201,18 @@ export function NotarizedDocumentsContent({
 												) : (
 													<span className="text-muted-foreground text-xs">No PDF</span>
 												)}
+												{doc.documentFileObjectId ? (
+													<Button
+														variant="outline"
+														size="sm"
+														className="h-7 px-2 text-xs"
+														disabled={!doc.canViewDocument || openingId === doc.id}
+														onClick={() => void handleViewScCopy(doc.id)}
+														title="Unencrypted PDF/A copy sent to the Supreme Court (QSign seals)"
+													>
+														SC copy
+													</Button>
+												) : null}
 												<Button
 													variant="ghost"
 													size="sm"
@@ -246,7 +274,7 @@ export function NotarizedDocumentsContent({
 					)}
 					{detail.data && (
 						<div className="space-y-2 text-sm">
-							<p className="font-medium break-words">{detail.data.title}</p>
+							<p className="break-words font-medium">{detail.data.title}</p>
 							<p>
 								Act {detail.data.actNumber} - {detail.data.actType}
 							</p>

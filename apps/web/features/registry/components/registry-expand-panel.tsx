@@ -182,6 +182,8 @@ export function RegistryExpandPanel({
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
+	const scCopyHref = `${apiBase}/v1/registry/acts/${act.id}/sc-pdf?download=1`
+	const scCopyName = downloadName.replace(/\.pdf$/i, "") + "-SC-PDFA.pdf"
 	const voidAttachmentId = act.voidRequestAttachmentFileId?.trim() || ""
 	const voidAttachmentLink = voidAttachmentId ? (
 		<a
@@ -275,6 +277,17 @@ export function RegistryExpandPanel({
 			link.target = "_blank"
 			link.rel = "noopener noreferrer"
 			link.click()
+		}
+	}
+
+	const handleDownloadScCopy = async () => {
+		setOpeningPdf(true)
+		try {
+			await downloadNotarizedPdfFromApiUrl(scCopyHref, scCopyName, registryNotarizedPdfFetchOptions)
+		} catch (e) {
+			notifyNotarizedPdfOpenFailure(e)
+		} finally {
+			setOpeningPdf(false)
 		}
 	}
 
@@ -679,6 +692,19 @@ export function RegistryExpandPanel({
 									<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
 									Download
 								</Button>
+								{act.scPdfaAvailable ? (
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										disabled={openingPdf}
+										onClick={() => void handleDownloadScCopy()}
+										title="Unencrypted PDF/A copy sent to the Supreme Court"
+									>
+										<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
+										SC copy (PDF/A)
+									</Button>
+								) : null}
 							</>
 						)
 					) : null}
@@ -716,6 +742,18 @@ export function RegistryExpandPanel({
 						<IdRow
 							label="SC environment"
 							value={REGISTRY_SC_ENVIRONMENT_LABELS[act.scEnvironment]}
+						/>
+					) : null}
+					{act.scPdfaStatus ? (
+						<IdRow
+							label="SC PDF/A copy"
+							value={
+								act.scPdfaStatus === "built"
+									? "Built at seal"
+									: act.scPdfaStatus === "failed"
+										? "Failed at seal (sync falls back to the sealed copy)"
+										: "Skipped"
+							}
 						/>
 					) : null}
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}

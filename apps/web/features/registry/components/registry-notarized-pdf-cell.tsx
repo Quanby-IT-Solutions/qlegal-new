@@ -37,6 +37,11 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
+	// The Supreme Court PDF/A copy (unencrypted, what the SC sync sends) when the seal built one.
+	const scCopyHref = `${apiBase}/v1/registry/acts/${act.id}/sc-pdf?download=1`
+	const scCopyName = downloadName.replace(/\.pdf$/i, "") + "-SC-PDFA.pdf"
+	const showScCopy = Boolean(act.scPdfaAvailable)
+	const scCopyFailed = act.scPdfaStatus === "failed"
 
 	const [opening, setOpening] = React.useState(false)
 
@@ -44,6 +49,17 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 		setOpening(true)
 		try {
 			await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
+		} catch (e) {
+			notifyNotarizedPdfOpenFailure(e)
+		} finally {
+			setOpening(false)
+		}
+	}
+
+	async function handleScCopyDownload() {
+		setOpening(true)
+		try {
+			await downloadNotarizedPdfFromApiUrl(scCopyHref, scCopyName, registryNotarizedPdfFetchOptions)
 		} catch (e) {
 			notifyNotarizedPdfOpenFailure(e)
 		} finally {
@@ -95,6 +111,26 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 					>
 						Download
 					</Button>
+					{showScCopy ? (
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							disabled={opening}
+							onClick={() => void handleScCopyDownload()}
+							title="Unencrypted PDF/A copy sent to the Supreme Court"
+						>
+							SC copy
+						</Button>
+					) : null}
+					{scCopyFailed ? (
+						<span
+							className="text-destructive text-xs"
+							title="The Supreme Court PDF/A copy could not be built at seal. The SC sync uses the sealed copy when it is not encrypted."
+						>
+							SC copy failed
+						</span>
+					) : null}
 				</div>
 			) : (
 				<div className="flex flex-wrap items-center gap-2">
