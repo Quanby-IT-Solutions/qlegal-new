@@ -10,7 +10,7 @@ import { NotarizationAppointmentCard } from "./notarization-request-details-step
 const TakenSchedulesForDay = vi.fn(
 	({ enpId, inviteToken }: { enpId?: string | null; inviteToken?: string | null }) => (
 		<div data-testid="taken-schedules-for-day">
-			Taken panel for {enpId}/{inviteToken}
+			Taken panel for {enpId}/{inviteToken ?? "none"}
 		</div>
 	)
 )
@@ -25,7 +25,7 @@ vi.mock("@/features/appointments/components/taken-schedules-for-day", () => ({
 	}) => TakenSchedulesForDay(props),
 }))
 
-describe("NotarizationAppointmentCard QR invite taken schedules", () => {
+describe("NotarizationAppointmentCard taken schedules", () => {
 	it("shows Taken on this day when inviteToken and enpId are set", () => {
 		render(
 			<NotarizationAppointmentCard
@@ -52,12 +52,35 @@ describe("NotarizationAppointmentCard QR invite taken schedules", () => {
 		)
 	})
 
-	it("hides Taken on this day without an invite token", () => {
+	it("shows Taken on this day for directory lock with enpId only", () => {
 		render(
 			<NotarizationAppointmentCard
 				scheduledNotarizationAt="2099-11-17T14:40"
 				onScheduleChange={() => {}}
 				enpId="enp_1"
+				sessionMode="remote"
+				holdMinutes={60}
+			/>
+		)
+
+		expect(screen.getByTestId("taken-schedules-for-day")).toHaveTextContent(
+			"Taken panel for enp_1/none"
+		)
+		expect(TakenSchedulesForDay).toHaveBeenCalledWith(
+			expect.objectContaining({
+				enpId: "enp_1",
+				inviteToken: null,
+				sessionMode: "remote",
+				holdMinutes: 60,
+			})
+		)
+	})
+
+	it("hides Taken on this day without an enpId", () => {
+		render(
+			<NotarizationAppointmentCard
+				scheduledNotarizationAt="2099-11-17T14:40"
+				onScheduleChange={() => {}}
 			/>
 		)
 

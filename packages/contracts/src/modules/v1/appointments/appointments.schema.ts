@@ -1565,15 +1565,17 @@ export const ListMyEnpBusyHoldsResultSchema = z.object({
 })
 
 /**
- * Signed-in client via ENP QR/invite: opaque busy/hold windows for one Manila day.
+ * Signed-in client: opaque busy/hold windows for one Manila day.
  * Times only — no client names or document titles.
+ * With `inviteToken`: QR/personal invite path. Without: same-firm/bookable ENP gate
+ * (directory / Book Notarization upload).
  */
 export const ListEnpBusyHoldsInputSchema = z.object({
 	enpId: z.string().min(1),
 	/** Manila calendar day (`YYYY-MM-DD`). */
 	date: EnpAvailabilityDateKeySchema,
 	/** ENP client-join or personal-client-join invite token from the QR link. */
-	inviteToken: z.string().min(1),
+	inviteToken: z.string().min(1).optional(),
 	/**
 	 * Notarization lane filter. When set, same-lane holds (+ consultation) are returned.
 	 * Omit to include every QLegal hold on the day.

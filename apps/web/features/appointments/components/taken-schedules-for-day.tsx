@@ -2,6 +2,7 @@
 
 import type { AppointmentSessionMode } from "@repo/contracts"
 
+import { manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import {
 	useEnpBusyHoldsQuery,
@@ -30,8 +31,8 @@ export function TakenSchedulesForDay({
 	sessionMode?: AppointmentSessionMode | null
 	excludeReviewId?: string | null
 	/**
-	 * Client QR invite mode: when both are set, fetch that ENP's holds via invite
-	 * instead of the signed-in ENP's own holds.
+	 * Client mode: when set, fetch that ENP's holds (invite token optional for
+	 * directory / Book Notarization lock; required path still works for QR).
 	 */
 	enpId?: string | null
 	inviteToken?: string | null
@@ -40,13 +41,13 @@ export function TakenSchedulesForDay({
 	holdMinutes?: number
 	className?: string
 }) {
-	const date = manilaDateKeyFromIso(scheduledAt)
-	const inviteMode = Boolean(enpId?.trim() && inviteToken?.trim())
+	const date = manilaDateKeyFromIso(scheduledAt) || manilaTodayKey()
+	const clientMode = Boolean(enpId?.trim())
 	const myBusyQ = useMyEnpBusyHoldsQuery({
 		date,
 		sessionMode: sessionMode ?? undefined,
 		excludeReviewId,
-		enabled: enabled && Boolean(date) && !inviteMode,
+		enabled: enabled && Boolean(date) && !clientMode,
 		live,
 	})
 	const inviteBusyQ = useEnpBusyHoldsQuery({
@@ -54,10 +55,10 @@ export function TakenSchedulesForDay({
 		inviteToken,
 		date,
 		sessionMode: sessionMode ?? undefined,
-		enabled: enabled && Boolean(date) && inviteMode,
+		enabled: enabled && Boolean(date) && clientMode,
 		live,
 	})
-	const busyQ = inviteMode ? inviteBusyQ : myBusyQ
+	const busyQ = clientMode ? inviteBusyQ : myBusyQ
 
 	if (!enabled || !date) return null
 

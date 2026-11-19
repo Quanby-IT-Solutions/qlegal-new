@@ -59,7 +59,7 @@ describe("AppointmentsController source contract", () => {
 		expect(serviceSource).toContain("Only ENPs can view their busy holds")
 	})
 
-	it("serves invite-gated busy holds for QR client booking", () => {
+	it("serves busy holds for QR invite or signed-in directory booking", () => {
 		expect(source).toContain("@Implement(v1.appointment.listEnpBusyHolds)")
 		expect(source).toContain(
 			"async listEnpBusyHolds(@Req() req: Request, @Session() session: UserSession)"
@@ -71,6 +71,7 @@ describe("AppointmentsController source contract", () => {
 		expect(serviceSource).toContain("This ENP invite link is no longer valid")
 		expect(serviceSource).toContain("clientJoinToken")
 		expect(serviceSource).toContain("personalClientJoinToken")
+		expect(serviceSource).toContain("assertSameFirmOrIndependent(ctx.userId, enpId")
 		expect(serviceSource).toContain("buildBusyHoldsForDay(")
 	})
 
