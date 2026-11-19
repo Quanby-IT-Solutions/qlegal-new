@@ -76,6 +76,25 @@ export function AnchoredFieldCard({
 		return () => window.cancelAnimationFrame(frame)
 	}, [containerRef, fieldId])
 
+	// Escape closes only this card. A native listener on the card itself: the dialog listens for
+	// Escape on the document, and React's own stopPropagation runs too late to keep it from there.
+	const onEscapeRef = React.useRef(onEscape)
+	React.useEffect(() => {
+		onEscapeRef.current = onEscape
+	}, [onEscape])
+	React.useEffect(() => {
+		const card = cardRef.current
+		if (!card) return
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || event.isComposing) return
+			event.stopPropagation()
+			event.preventDefault()
+			onEscapeRef.current?.()
+		}
+		card.addEventListener("keydown", onKeyDown)
+		return () => card.removeEventListener("keydown", onKeyDown)
+	}, [])
+
 	// Move focus into the card so keyboard and screen-reader users land on the step.
 	React.useEffect(() => {
 		const card = cardRef.current
@@ -95,12 +114,6 @@ export function AnchoredFieldCard({
 			tabIndex={-1}
 			data-testid="anchored-field-card"
 			data-side={placement?.side ?? "center"}
-			onKeyDown={event => {
-				if (event.key === "Escape") {
-					event.stopPropagation()
-					onEscape?.()
-				}
-			}}
 			className={cn(
 				// Above the phone shell (z-100) and its dock (z-110): under them the card was painted
 				// but never visible, and every tap landed on the shell instead (QA: "page freezes").

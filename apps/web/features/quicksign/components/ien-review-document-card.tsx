@@ -1920,8 +1920,8 @@ export function IenReviewDocumentCard({
 									Everyone assigned to this document has signed. Use Sign as notary (ENP) in
 									What&apos;s next above: after your presence check, the document opens full-size
 									{enpSessionAttested
-										? "and you accept the signing terms at your first field. You already confirmed the notarial certification in this session."
-										: "and you confirm the signing terms and notarial certification at your first field (once per session)."}
+										? " and you accept the signing terms at your first field. You already confirmed the notarial certification in this session."
+										: " and you confirm the signing terms and notarial certification at your first field (once per session)."}
 								</p>
 								{enpCeremonyError ? (
 									<EnpCeremonyRetry onRetry={retryEnpCeremony} pending={enpCeremonyRetrying} />

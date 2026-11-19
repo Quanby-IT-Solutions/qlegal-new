@@ -1,7 +1,7 @@
 "use client"
 
 import type * as React from "react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import {
@@ -635,6 +635,15 @@ export function QsignSignerCeremony({
 	)
 }
 
+/**
+ * While a before-sign card (the ENP's terms/certification sheet) is open, the dialog's own
+ * close requests (Escape, the close button) close that card instead of the dialog, so the
+ * host's "leave signing?" prompt is not raised on top of it.
+ */
+const CeremonySheetGuardContext = createContext<React.MutableRefObject<(() => void) | null> | null>(
+	null
+)
+
 export function QsignCeremonyDialog({
 	open,
 	onOpenChange,
@@ -653,8 +662,20 @@ export function QsignCeremonyDialog({
 	/** Replaces the ceremony while a step must come first (IEN: the ENP's presence check). */
 	body?: React.ReactNode
 }) {
+	const closeSheetRef = useRef<(() => void) | null>(null)
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog
+			open={open}
+			onOpenChange={(next, details) => {
+				const closeSheet = closeSheetRef.current
+				if (!next && closeSheet) {
+					details?.cancel()
+					closeSheet()
+					return
+				}
+				onOpenChange(next)
+			}}
+		>
 			<DialogContent className="flex h-[100dvh] w-screen max-w-none flex-col gap-3 overflow-hidden rounded-none p-3 sm:h-[min(94dvh,1000px)] sm:w-[min(97vw,1280px)] sm:max-w-none sm:rounded-xl sm:p-4">
 				<DialogHeader className="pr-8">
 					<DialogTitle>{title ?? ceremonyDialogTitle(rest.signer.role)}</DialogTitle>
@@ -667,16 +688,18 @@ export function QsignCeremonyDialog({
 				{open && body ? (
 					<div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
 				) : open ? (
-					<QsignSignerCeremony
-						{...rest}
-						fill
-						onClose={() => onOpenChange(false)}
-						onCompleted={() => {
-							// Report completion first so a host that confirms on close knows it finished.
-							rest.onCompleted?.()
-							onOpenChange(false)
-						}}
-					/>
+					<CeremonySheetGuardContext.Provider value={closeSheetRef}>
+						<QsignSignerCeremony
+							{...rest}
+							fill
+							onClose={() => onOpenChange(false)}
+							onCompleted={() => {
+								// Report completion first so a host that confirms on close knows it finished.
+								rest.onCompleted?.()
+								onOpenChange(false)
+							}}
+						/>
+					</CeremonySheetGuardContext.Provider>
 				) : null}
 			</DialogContent>
 		</Dialog>
@@ -753,6 +776,17 @@ function CeremonyBody({
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
 	const waiting = api.waitingForSigners || Boolean(turnNotice)
 	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
+
+	// Inside QsignCeremonyDialog: while the card is open, a dialog close request closes the card.
+	const sheetGuard = useContext(CeremonySheetGuardContext)
+	const gateOpen = gate !== null
+	useEffect(() => {
+		if (!sheetGuard || !gateOpen) return
+		sheetGuard.current = () => setGate(null)
+		return () => {
+			sheetGuard.current = null
+		}
+	}, [gateOpen, sheetGuard])
 
 	// Parties became pending again: drop a pinned before-sign card too.
 	useEffect(() => {

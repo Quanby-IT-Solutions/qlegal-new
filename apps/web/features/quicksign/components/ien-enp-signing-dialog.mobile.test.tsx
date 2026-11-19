@@ -224,4 +224,44 @@ describe("IenEnpSigningDialog on a phone", () => {
 		expect(within(sheet).getByText("Accept the signing terms")).toBeInTheDocument()
 		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
 	})
+
+	it.each(["Cancel", "Escape", "Escape outside the sheet", "the dialog close button"])(
+		"%s on the sheet closes only the sheet: no leave prompt, the dialog stays open",
+		async how => {
+			const user = userEvent.setup()
+			const onOpenChange = vi.fn()
+			render(
+				<IenEnpSigningDialog
+					open
+					onOpenChange={onOpenChange}
+					scope={{ kind: "meeting", appointmentId: "apt-1", documentFileObjectId: "file-2" }}
+					signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
+					fieldOwnerId="notary-1"
+					otherSignersPending={false}
+					documentTitle="Live 2"
+				/>
+			)
+			const fields = await screen.findAllByTestId("signing-field-content-field-enp")
+			await waitFor(() => expect(fields.at(-1)).toBeEnabled())
+			await user.click(fields.at(-1)!)
+			const sheet = await screen.findByTestId("anchored-field-card")
+			if (how === "Cancel") {
+				await user.click(within(sheet).getByRole("button", { name: "Cancel" }))
+			} else if (how === "Escape") {
+				await user.keyboard("{Escape}")
+			} else if (how === "Escape outside the sheet") {
+				// Focus left the sheet (e.g. a tap on the PDF): the dialog's document-level Escape.
+				fields.at(-1)!.focus()
+				await user.keyboard("{Escape}")
+			} else {
+				await user.click(screen.getByRole("button", { name: "Close" }))
+			}
+			await waitFor(() => expect(screen.queryByTestId("anchored-field-card")).toBeNull())
+			expect(screen.queryByText("Leave notary signing?")).toBeNull()
+			expect(onOpenChange).not.toHaveBeenCalled()
+			expect(
+				screen.getByRole("dialog", { name: "Sign & seal as notary (ENP)" })
+			).toBeInTheDocument()
+		}
+	)
 })
