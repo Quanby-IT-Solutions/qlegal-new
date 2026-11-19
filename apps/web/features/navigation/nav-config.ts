@@ -362,6 +362,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Daily Document Analytics",
+		shortLabel: "Daily Docs",
+		href: "/admin/daily-document-appointment-analytics" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Session usage",
 		shortLabel: "Sessions",
 		href: "/admin/session-usage" as Route,

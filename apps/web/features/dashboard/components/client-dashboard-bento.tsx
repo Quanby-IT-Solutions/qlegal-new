@@ -34,6 +34,7 @@ import {
 } from "@repo/contracts"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
@@ -502,7 +503,14 @@ export function ClientActivityBento({
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0">
-					<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
+					<div className="flex w-full items-start justify-between gap-3">
+						<div className="min-w-0">
+							<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>
+								{welcome}
+							</h1>
+						</div>
+						<PageNoticeButton />
+					</div>
 					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 						{welcomeDetail}
 					</p>

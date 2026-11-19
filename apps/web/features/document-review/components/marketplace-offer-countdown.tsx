@@ -2,15 +2,16 @@
 
 import * as React from "react"
 
-import { DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS } from "@repo/contracts"
+import {
+	DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS,
+	formatQuotePaymentCountdown,
+} from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 
+/** hh:mm:ss; ceil so the last second does not flash 00:00:00 early. */
 function formatRemaining(ms: number): string {
-	const totalSec = Math.max(0, Math.ceil(ms / 1000))
-	const m = Math.floor(totalSec / 60)
-	const s = totalSec % 60
-	return `${m}:${s.toString().padStart(2, "0")}`
+	return formatQuotePaymentCountdown(Math.ceil(ms / 1000))
 }
 
 interface MarketplaceOfferCountdownProps {
@@ -126,7 +127,7 @@ export function MarketplaceOfferCountdown({
 						urgent && open ? "text-amber-800 dark:text-amber-300" : "text-foreground"
 					)}
 				>
-					{open ? formatRemaining(remaining) : "0:00"}
+					{open ? formatRemaining(remaining) : "00:00:00"}
 				</span>
 			</div>
 			<div className="bg-muted h-1 overflow-hidden rounded-full">

@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Cancel01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
@@ -8,6 +10,7 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { FUTURE_DATE_ERROR, isFutureDateKey, manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 
@@ -31,6 +34,25 @@ interface ChoiceOption<T extends string> {
 	label: string
 	/** One plain line saying what the choice means and when to pick it. */
 	helper?: string
+}
+
+function ChoiceHelp({ label, description }: { label: string; description: string }) {
+	const [open, setOpen] = React.useState(false)
+	return (
+		<Tooltip open={open} onOpenChange={setOpen}>
+			<TooltipTrigger
+				type="button"
+				aria-label={`About ${label}`}
+				onClick={() => setOpen(true)}
+				className="text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute top-1 right-0 flex size-11 items-center justify-center rounded-md outline-none focus-visible:ring-2"
+			>
+				<HugeiconsIcon icon={InformationCircleIcon} className="size-4" />
+			</TooltipTrigger>
+			<TooltipContent className="max-w-[min(20rem,calc(100vw-2rem))] text-sm leading-relaxed">
+				{description}
+			</TooltipContent>
+		</Tooltip>
+	)
 }
 
 /**
@@ -81,47 +103,48 @@ function ChoiceGroup<T extends string>({
 					const selected = value === option.value
 					const optionId = `${baseId}-${option.value}`
 					return (
-						<button
-							key={option.value}
-							type="button"
-							role="radio"
-							aria-checked={selected}
-							aria-labelledby={`${optionId}-label`}
-							aria-describedby={option.helper ? `${optionId}-helper` : undefined}
-							disabled={disabled}
-							onClick={() => onChange(option.value)}
-							className={cn(
-								"flex min-h-11 flex-col items-start gap-0.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
-								"focus-visible:ring-ring focus-visible:ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
-								"disabled:cursor-not-allowed disabled:opacity-60",
-								selected
-									? "border-primary bg-primary/5 ring-primary ring-1"
-									: error
-										? "border-destructive bg-background hover:bg-muted/50"
-										: "border-border bg-background hover:bg-muted/50"
-							)}
-						>
-							<span id={`${optionId}-label`} className="flex items-center gap-2 font-medium">
-								<span
-									aria-hidden="true"
-									className={cn(
-										"flex size-4 shrink-0 items-center justify-center rounded-full border",
-										selected ? "border-primary" : "border-foreground/50"
-									)}
-								>
-									{selected ? <span className="bg-primary size-2 rounded-full" /> : null}
+						<div key={option.value} className="relative flex">
+							<button
+								type="button"
+								role="radio"
+								aria-checked={selected}
+								aria-labelledby={`${optionId}-label`}
+								aria-describedby={option.helper ? `${optionId}-helper` : undefined}
+								disabled={disabled}
+								onClick={() => onChange(option.value)}
+								className={cn(
+									"flex min-h-11 w-full flex-col items-start gap-0.5 rounded-lg border py-2 pr-12 pl-3 text-left text-sm transition-colors",
+									"focus-visible:ring-ring focus-visible:ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+									"disabled:cursor-not-allowed disabled:opacity-60",
+									selected
+										? "border-primary bg-primary/5 ring-primary ring-1"
+										: error
+											? "border-destructive bg-background hover:bg-muted/50"
+											: "border-border bg-background hover:bg-muted/50"
+								)}
+							>
+								<span id={`${optionId}-label`} className="flex items-center gap-2 font-medium">
+									<span
+										aria-hidden="true"
+										className={cn(
+											"flex size-4 shrink-0 items-center justify-center rounded-full border",
+											selected ? "border-primary" : "border-foreground/50"
+										)}
+									>
+										{selected ? <span className="bg-primary size-2 rounded-full" /> : null}
+									</span>
+									{option.label}
 								</span>
-								{option.label}
-							</span>
+							</button>
 							{option.helper ? (
-								<span
-									id={`${optionId}-helper`}
-									className="text-muted-foreground pl-6 text-xs leading-snug"
-								>
-									{option.helper}
-								</span>
+								<>
+									<span id={`${optionId}-helper`} className="sr-only">
+										{option.helper}
+									</span>
+									<ChoiceHelp label={option.label} description={option.helper} />
+								</>
 							) : null}
-						</button>
+						</div>
 					)
 				})}
 			</div>
@@ -163,7 +186,9 @@ function TextField({
 	helper,
 	max,
 	anchor,
+	alignRows = false,
 }: {
+	alignRows?: boolean
 	anchor?: string
 	max?: string
 	helper?: string
@@ -177,7 +202,12 @@ function TextField({
 	readOnly?: boolean
 }) {
 	return (
-		<div className="space-y-1.5" data-guide-field={anchor}>
+		<div
+			className={
+				alignRows ? "grid min-w-0 gap-1.5 sm:row-span-4 sm:grid-rows-subgrid" : "space-y-1.5"
+			}
+			data-guide-field={anchor}
+		>
 			<Label htmlFor={id}>{label}</Label>
 			{helper ? (
 				<p id={`${id}-helper`} className="text-muted-foreground text-xs">
@@ -320,6 +350,7 @@ export function SignerSigningStatusFields({
 			{value.signingType === "pre_signed" ? (
 				<div className="grid gap-3 sm:grid-cols-2" data-guide-field={anchors?.details}>
 					<TextField
+						alignRows
 						id={`${idPrefix}signed-at`}
 						label="Date signed"
 						helper="The date on the signature."
@@ -333,6 +364,7 @@ export function SignerSigningStatusFields({
 						}
 					/>
 					<TextField
+						alignRows
 						id={`${idPrefix}signed-location`}
 						label="Place signed"
 						helper="City or municipality where it was signed."
@@ -431,9 +463,26 @@ function SignerFields({
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<legend className="text-sm font-semibold">{heading}</legend>
 				{onRemove ? (
-					<Button type="button" variant="outline" size="sm" onClick={onRemove} disabled={disabled}>
-						Remove {heading.toLowerCase()}
-					</Button>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon"
+									onClick={onRemove}
+									disabled={disabled}
+									aria-label={`Remove ${heading.toLowerCase()}`}
+									className="text-destructive hover:bg-destructive/10 hover:text-destructive size-11 shrink-0"
+								>
+									<HugeiconsIcon icon={Cancel01Icon} className="size-5" />
+								</Button>
+							}
+						/>
+						<TooltipContent className="bg-destructive [&_[data-slot=tooltip-arrow]]:bg-destructive [&_[data-slot=tooltip-arrow]]:fill-destructive text-white">
+							Remove {heading.toLowerCase()}
+						</TooltipContent>
+					</Tooltip>
 				) : null}
 			</div>
 			{signer.isUploader ? (
@@ -490,13 +539,15 @@ function SignerFields({
 							anchor={anchor("name")}
 						/>
 					)}
-					<TextField
-						id={id("email")}
-						label="Email"
-						value={signer.email}
-						readOnly
-						disabled={disabled}
-					/>
+					<div className="sm:col-span-2">
+						<TextField
+							id={id("email")}
+							label="Email"
+							value={signer.email}
+							readOnly
+							disabled={disabled}
+						/>
+					</div>
 					{uploaderNameEditable ? null : (
 						<p className="text-muted-foreground text-xs sm:col-span-2">
 							{
@@ -546,16 +597,6 @@ function SignerFields({
 							disabled={disabled}
 						/>
 					</div>
-					<ChoiceGroup
-						label="What is this person's role?"
-						helper="Pick Principal if they are a party to the document, or Witness if they only watch the signing."
-						value={signer.role}
-						options={ROLE_OPTIONS}
-						onChange={role => onChange(role === "witness" ? { role, capacity: null } : { role })}
-						disabled={disabled}
-						error={at("role")}
-						anchor={anchor("role")}
-					/>
 					<TextField
 						id={id("email")}
 						label="Email"
@@ -566,6 +607,16 @@ function SignerFields({
 						disabled={disabled}
 						error={at("email")}
 						anchor={anchor("email")}
+					/>
+					<ChoiceGroup
+						label="What is this person's role?"
+						helper="Pick Principal if they are a party to the document, or Witness if they only watch the signing."
+						value={signer.role}
+						options={ROLE_OPTIONS}
+						onChange={role => onChange(role === "witness" ? { role, capacity: null } : { role })}
+						disabled={disabled}
+						error={at("role")}
+						anchor={anchor("role")}
 					/>
 				</>
 			)}

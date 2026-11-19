@@ -20,6 +20,7 @@ import {
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	ExpectedSessionSignerCountSchema,
 	inferSessionSigningModeFromRoles,
 	PaginatedResponseMeta,
@@ -1106,7 +1107,7 @@ const BookingQuoteLineItemBaseSchema = z.object({
 				signedLocation: z.string().trim().nullable().optional(),
 			})
 		)
-		.max(20)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 		.optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
@@ -1565,15 +1566,17 @@ export const ListMyEnpBusyHoldsResultSchema = z.object({
 })
 
 /**
- * Signed-in client via ENP QR/invite: opaque busy/hold windows for one Manila day.
+ * Signed-in client: opaque busy/hold windows for one Manila day.
  * Times only — no client names or document titles.
+ * With `inviteToken`: QR/personal invite path. Without: same-firm/bookable ENP gate
+ * (directory / Book Notarization upload).
  */
 export const ListEnpBusyHoldsInputSchema = z.object({
 	enpId: z.string().min(1),
 	/** Manila calendar day (`YYYY-MM-DD`). */
 	date: EnpAvailabilityDateKeySchema,
 	/** ENP client-join or personal-client-join invite token from the QR link. */
-	inviteToken: z.string().min(1),
+	inviteToken: z.string().min(1).optional(),
 	/**
 	 * Notarization lane filter. When set, same-lane holds (+ consultation) are returned.
 	 * Omit to include every QLegal hold on the day.

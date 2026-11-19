@@ -915,3 +915,91 @@ describe("RecordingAccessExtensionService.adminList: needs-refund flag", () => {
 		})
 	})
 })
+
+describe("RecordingAccessExtensionService.getProofUrl", () => {
+	/** Rows returned by successive `select` calls (FIFO). */
+	const selectResults: unknown[][] = []
+
+	function proofIntent(overrides: Record<string, unknown> = {}) {
+		return {
+			id: "pi-1",
+			userId: "client-1",
+			status: "processing",
+			purpose: "recording_access_extension",
+			provider: "external",
+			amount: "50",
+			createdAt: NOW,
+			paidAt: null,
+			metadata: {
+				appointmentId: "apt-1",
+				fileObjectId: "file-1",
+				proofFileObjectId: "proof-1",
+			},
+			...overrides,
+		}
+	}
+
+	function installSelectFifo() {
+		mockDb.select.mockImplementation(() => {
+			const node: Record<string, unknown> = {}
+			const passthrough = () => node
+			node.from = passthrough
+			node.where = passthrough
+			node.limit = passthrough
+			node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+				Promise.resolve(selectResults.shift() ?? []).then(resolve, reject)
+			return node
+		})
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		selectResults.length = 0
+		installSelectFifo()
+	})
+
+	it.each(["super_admin", "admin"] as const)(
+		"lets a %s open another user's proof",
+		async role => {
+			const files = {
+				getSignedDownloadUrlById: jest.fn(async () => ({ url: "https://signed" })),
+			}
+			selectResults.push([proofIntent({ userId: "client-2" })], [{ mime: "image/png" }])
+
+			const result = await new RecordingAccessExtensionService(files as never).getProofUrl(
+				{ ...ctx("admin-1"), role },
+				"pi-1"
+			)
+
+			expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("proof-1", 300, {
+				viewerUserId: "admin-1",
+			})
+			expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
+		}
+	)
+
+	it("lets the owner open their own proof", async () => {
+		const files = {
+			getSignedDownloadUrlById: jest.fn(async () => ({ url: "https://signed" })),
+		}
+		selectResults.push([proofIntent()], [{ mime: "application/pdf" }])
+
+		const result = await new RecordingAccessExtensionService(files as never).getProofUrl(
+			ctx("client-1"),
+			"pi-1"
+		)
+
+		expect(result).toEqual({ url: "https://signed", mimeType: "application/pdf" })
+	})
+
+	it("hides another user's proof from a regular user (including role none fallback)", async () => {
+		selectResults.push([proofIntent({ userId: "client-2" })])
+
+		await expect(
+			new RecordingAccessExtensionService({} as never).getProofUrl(
+				{ ...ctx("client-1"), role: "none" },
+				"pi-1"
+			)
+		).rejects.toThrow("Extension request not found")
+	})
+})

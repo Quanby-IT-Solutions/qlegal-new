@@ -33,9 +33,9 @@ export const BuiltInTemplateIdSchema = TemplateIdSchema
 export type TemplateId = z.infer<typeof TemplateIdSchema>
 export type BuiltInTemplateId = z.infer<typeof BuiltInTemplateIdSchema>
 
-/** Built-in templates shown to basic / non-firm clients and ENPs: deeds + Copy Request. */
+/** Built-in templates shown to basic / non-firm clients and ENPs. */
 export const BASIC_DEFAULT_TEMPLATE_IDS = [
-	"deed-of-absolute-sale",
+	"affidavit-of-loss",
 	"deed-of-absolute-sale-land",
 	"deed-of-absolute-sale-motor-vehicle",
 	"copy-request-verification",
@@ -46,7 +46,7 @@ export const BASIC_DEFAULT_TEMPLATE_IDS = [
  * kept in the codebase but hidden for now; add an id here to show one again.
  */
 export const FIRM_DEFAULT_TEMPLATE_IDS = [
-	"deed-of-absolute-sale",
+	"affidavit-of-loss",
 	"deed-of-absolute-sale-land",
 	"deed-of-absolute-sale-motor-vehicle",
 	"copy-request-verification",

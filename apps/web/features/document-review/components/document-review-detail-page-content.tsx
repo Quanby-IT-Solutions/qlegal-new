@@ -1128,6 +1128,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				<EdstDetailsCard source={edstDetailsTarget.source} id={edstDetailsTarget.id} />
 			) : null}
 
+			{showHybridSignerSetup && approvedMeeting ? (
+				<HybridSignerSetupCard
+					appointmentId={approvedMeeting.id}
+					fallbackClientAppearance={approvedMeeting.clientAppearanceMode ?? null}
+				/>
+			) : null}
+
 			{previewRows.length > 0 ? (
 				<Card className="min-w-0">
 					<CardHeader className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1375,12 +1382,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								Only parties who opted in can access the session recordings after the meeting.
 							</p>
 						</div>
-					) : null}
-					{showHybridSignerSetup && approvedMeeting ? (
-						<HybridSignerSetupCard
-							appointmentId={approvedMeeting.id}
-							fallbackClientAppearance={approvedMeeting.clientAppearanceMode ?? null}
-						/>
 					) : null}
 				</ContactDetailsCard>
 				{typeof request.quoteExternalPaidFeePhp === "number" &&

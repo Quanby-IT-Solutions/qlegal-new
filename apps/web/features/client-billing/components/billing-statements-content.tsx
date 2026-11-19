@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import {
 	useMyBillingAccountsQuery,
 	useMyBillingStatementsQuery,
@@ -24,7 +25,12 @@ export function BillingStatementsContent() {
 	return (
 		<div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-6">
 			<div>
-				<h1 className="text-2xl font-semibold tracking-tight">Billing statements</h1>
+				<div className="flex w-full items-start justify-between gap-3">
+					<div className="min-w-0">
+						<h1 className="text-2xl font-semibold tracking-tight">Billing statements</h1>
+					</div>
+					<PageNoticeButton />
+				</div>
 				<p className="text-muted-foreground mt-1 text-sm">
 					These list fees paid outside the platform. Nothing is collected on this page. Postpaid
 					charges, when your account uses that plan, appear on the statement rather than as an
