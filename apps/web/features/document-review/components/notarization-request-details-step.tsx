@@ -232,7 +232,10 @@ export function NotarizationAppointmentCard({
 	showErrors?: boolean
 	/** Server slot conflict (e.g. CONSULTATION_SLOT_TAKEN_MESSAGE) after submit. */
 	scheduleError?: string | null
-	/** QR invite: show Taken on this day for this ENP when both are set. */
+	/**
+	 * Locked ENP for Taken on this day. Invite token optional (QR); directory /
+	 * Book Notarization lock uses enpId alone.
+	 */
 	enpId?: string | null
 	inviteToken?: string | null
 	sessionMode?: "remote" | "in_person" | "hybrid" | null
@@ -247,7 +250,7 @@ export function NotarizationAppointmentCard({
 	const conflictError = scheduleError?.trim() || undefined
 	const appointmentError = conflictError ?? validationError
 	const scheduledAtIso = manilaDateTimeLocalToIso(scheduledNotarizationAt)
-	const showTakenSchedules = Boolean(enpId?.trim() && inviteToken?.trim())
+	const showTakenSchedules = Boolean(enpId?.trim())
 	return (
 		<Card data-guide-field="appointment">
 			<CardHeader>

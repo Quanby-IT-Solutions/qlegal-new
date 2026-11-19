@@ -78,4 +78,29 @@ describe("MarketplaceOfferCountdown", () => {
 		).toBeInTheDocument()
 		expect(screen.queryByText(/cancel and upload again/i)).not.toBeInTheDocument()
 	})
+
+	it("formats multi-hour remaining time as hh:mm:ss, not total minutes", () => {
+		render(
+			<MarketplaceOfferCountdown
+				offersOpenUntil="2026-01-16T10:00:00.000Z"
+				variant="badge"
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("22:00:00")).toBeInTheDocument()
+		expect(screen.queryByText(/^1320:/)).not.toBeInTheDocument()
+	})
+
+	it("formats a short quote window as hh:mm:ss", () => {
+		render(
+			<MarketplaceOfferCountdown
+				offersOpenUntil="2026-01-15T12:20:00.000Z"
+				variant="badge"
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("00:20:00")).toBeInTheDocument()
+	})
 })

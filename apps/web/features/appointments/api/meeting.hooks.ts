@@ -34,6 +34,24 @@ export function useAppointmentAttachmentsQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean; refetchIntervalMs?: number | false }
 ) {
+	const queryClient = useQueryClient()
+
+	useEffect(() => {
+		if (!appointmentId) return
+		const invalidate = (payload: { appointmentId: string }) => {
+			if (payload.appointmentId !== appointmentId) return
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		}
+		const offAdded = subscribeQlegalEvent("appointments:meeting-document-added", invalidate)
+		const offRemoved = subscribeQlegalEvent("appointments:meeting-document-removed", invalidate)
+		return () => {
+			offAdded()
+			offRemoved()
+		}
+	}, [appointmentId, queryClient])
+
 	return useQuery({
 		...api.appointment.listAttachments.queryOptions({
 			input: { id: appointmentId ?? "__skip__" },

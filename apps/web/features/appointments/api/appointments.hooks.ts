@@ -271,10 +271,13 @@ export function useMyEnpBusyHoldsQuery(input: {
 	})
 }
 
-/** Client QR invite: busy/hold windows for the invited ENP on one Manila day. */
+/**
+ * Client busy/hold windows for one Manila day.
+ * With inviteToken: QR/personal invite. Without: signed-in directory / Book Notarization lock.
+ */
 export function useEnpBusyHoldsQuery(input: {
 	enpId: string | null | undefined
-	inviteToken: string | null | undefined
+	inviteToken?: string | null | undefined
 	date: string | null | undefined
 	sessionMode?: ListEnpBusyHoldsInput["sessionMode"]
 	enabled?: boolean
@@ -291,11 +294,11 @@ export function useEnpBusyHoldsQuery(input: {
 			"appointments",
 			"enp-busy-holds",
 			enpId,
-			inviteToken,
+			inviteToken || null,
 			date,
 			sessionMode ?? null,
 		],
-		enabled: Boolean(enpId && inviteToken && date) && (input.enabled ?? true),
+		enabled: Boolean(enpId && date) && (input.enabled ?? true),
 		staleTime: live ? 0 : 15_000,
 		gcTime: 60_000,
 		refetchOnMount: "always",
@@ -306,8 +309,8 @@ export function useEnpBusyHoldsQuery(input: {
 		queryFn: async () => {
 			const payload: ListEnpBusyHoldsInput = {
 				enpId,
-				inviteToken,
 				date,
+				...(inviteToken ? { inviteToken } : {}),
 				...(sessionMode ? { sessionMode } : {}),
 			}
 			return (orpcClient as any).appointment.listEnpBusyHolds(

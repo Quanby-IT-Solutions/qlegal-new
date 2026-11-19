@@ -65,6 +65,17 @@ export type QlegalServerToClientEvents = {
 		appointmentId: string
 		fileObjectId: string
 	}) => void
+	/** Live Docs: ENP or client linked a meeting document (consultation + notarization) */
+	"appointments:meeting-document-added": (payload: {
+		appointmentId: string
+		fileObjectId: string
+		uploadedByUserId?: string
+	}) => void
+	/** Live Docs: ENP removed a meeting document */
+	"appointments:meeting-document-removed": (payload: {
+		appointmentId: string
+		fileObjectId: string
+	}) => void
 	"tokens:balance-updated": (payload: {
 		availableTokens: number
 		tokenDebt?: number
@@ -380,6 +391,8 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("appointments:payment-updated")
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")
+	forward("appointments:meeting-document-added")
+	forward("appointments:meeting-document-removed")
 	forward("tokens:balance-updated")
 	forward("postpaid:statement-issued")
 	forward("postpaid:statement-reminder")

@@ -7,13 +7,11 @@ import {
 	Calendar03Icon,
 	CheckmarkCircle02Icon,
 	Clock01Icon,
-	UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
-import type { QuicksignProject, UserProfile } from "@repo/contracts"
+import type { UserProfile } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
@@ -38,17 +36,14 @@ import {
 	registerSessionDemoHandlers,
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
 
 import { appointmentReviewIdFrom } from "../lib/appointment-review-link"
 import { AppointmentsContent } from "./appointments-content"
-import { EnpQuicksignSessionsContent } from "./enp-quicksign-sessions-content"
 
-type EnpAppointmentsTab = "sessions" | "reviews" | "quicksign"
+type EnpAppointmentsTab = "sessions" | "reviews"
 
 function enpTabFromParam(value: string | null): EnpAppointmentsTab {
 	if (value === "sessions") return "sessions"
-	if (value === "quicksign") return "quicksign"
 	return "reviews"
 }
 
@@ -56,7 +51,6 @@ const STAT_TONES = {
 	blue: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
 	amber: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
 	green: "bg-green-500/10 text-green-600 dark:text-green-400",
-	indigo: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
 } as const
 
 function AppointmentStatCard({
@@ -140,16 +134,9 @@ export function NotarizationHubContent() {
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
 
-	const inPersonSessionsQ = useInPersonQuicksignSessionsQuery({
-		enabled: !profileQ.isLoading && isEnp && hasMounted,
-	})
-
 	const enpActiveTab = enpTabFromParam(searchParams.get("tab"))
 	const focusReviewId = appointmentReviewIdFrom(searchParams)
 	const reviewTabPinned = React.useRef<string | null>(null)
-
-	const resumableQuicksignCount =
-		(inPersonSessionsQ.data as QuicksignProject[] | undefined)?.length ?? 0
 
 	const { requests: reviewRequests, consultationsOnly } = useScopedDocumentReviewRequests()
 	const reviewCounts = React.useMemo(() => countReviewStatusTabs(reviewRequests), [reviewRequests])
@@ -220,7 +207,7 @@ export function NotarizationHubContent() {
 
 	return (
 		<div className="w-full space-y-4">
-			<div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+			<div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
 				<AppointmentStatCard
 					icon={Calendar03Icon}
 					tone="blue"
@@ -232,26 +219,24 @@ export function NotarizationHubContent() {
 				<AppointmentStatCard
 					icon={Clock01Icon}
 					tone="amber"
-					value={reviewCounts.for_approval}
+					value={reviewCounts.open + reviewCounts.pending}
 					label="Awaiting Action"
-					active={enpActiveTab === "reviews" && reviewStatusTab === "for_approval"}
-					onClick={() => showReviews("for_approval")}
+					active={
+						enpActiveTab === "reviews" &&
+						(reviewStatusTab === "open" || reviewStatusTab === "pending")
+					}
+					onClick={() => showReviews("open")}
 				/>
 				<AppointmentStatCard
 					icon={CheckmarkCircle02Icon}
 					tone="green"
-					value={reviewCounts.approved}
-					label="Approved"
-					active={enpActiveTab === "reviews" && reviewStatusTab === "approved"}
-					onClick={() => showReviews("approved")}
-				/>
-				<AppointmentStatCard
-					icon={UserGroupIcon}
-					tone="indigo"
-					value={resumableQuicksignCount}
-					label="In-Person Sessions"
-					active={enpActiveTab === "quicksign"}
-					onClick={() => setEnpActiveTab("quicksign")}
+					value={reviewCounts.ongoing + reviewCounts.notarized}
+					label="Booked"
+					active={
+						enpActiveTab === "reviews" &&
+						(reviewStatusTab === "ongoing" || reviewStatusTab === "notarized")
+					}
+					onClick={() => showReviews("ongoing")}
 				/>
 			</div>
 
@@ -272,14 +257,6 @@ export function NotarizationHubContent() {
 								className={HUB_TAB_TRIGGER_CLASS}
 							>
 								Document reviews
-							</TabsTrigger>
-							<TabsTrigger value="quicksign" className={cn(HUB_TAB_TRIGGER_CLASS, "gap-1.5")}>
-								In-Person Session
-								{resumableQuicksignCount > 0 ? (
-									<Badge variant="secondary" className="px-1.5 text-[0.625rem]">
-										{resumableQuicksignCount}
-									</Badge>
-								) : null}
 							</TabsTrigger>
 						</TabsList>
 					</div>
@@ -313,10 +290,6 @@ export function NotarizationHubContent() {
 						layout={reviewLayout}
 						focusReviewId={focusReviewId}
 					/>
-				</TabsContent>
-
-				<TabsContent value="quicksign" className="mt-0">
-					<EnpQuicksignSessionsContent />
 				</TabsContent>
 			</Tabs>
 		</div>

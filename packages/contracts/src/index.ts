@@ -767,6 +767,9 @@ export type {
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
 	AdminCancellationRecentItem,
+	AdminDailyDocumentAppointmentAnalytics,
+	AdminDailyDocumentAppointmentAnalyticsInput,
+	AdminDailyDocumentAppointmentTrendPoint,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
@@ -1335,8 +1338,12 @@ export type {
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+	DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS,
+	DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS,
 	DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS,
+	documentReviewOpenPoolExpiresAt,
 	documentReviewQuoteSendExpiresAt,
+	isOpenPoolUploadWithinRetention,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	availableDocumentCategories,

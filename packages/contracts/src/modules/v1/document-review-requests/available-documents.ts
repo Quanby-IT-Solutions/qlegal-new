@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { AppointmentPurposeEnum } from "../appointments/appointments.schema.js"
+import { isOpenPoolUploadWithinRetention } from "./document-review-requests.schema.js"
 import {
 	PH_NOTARIAL_DOCUMENT_TYPES,
 	PhNotarialDocumentTypeEnum,
@@ -28,7 +29,10 @@ export const AvailableDocumentFileSchema = z.object({
 export const AvailableDocumentSchema = z.object({
 	reviewRequestId: z.string(),
 	documents: z.array(AvailableDocumentFileSchema).min(1),
-	/** Null when the restored exclusivity flow has no quote timer. */
+	/**
+	 * Absolute UTC deadline for this row. Open-pool uploads use the 24-hour
+	 * retention window from upload time; null means no countdown (still age-filtered).
+	 */
 	offersOpenUntil: z.string().nullable(),
 	alreadyApprovedByViewer: z.boolean(),
 	viewerBusyWithExclusiveUpload: z.boolean(),
@@ -166,7 +170,8 @@ export function availableDocumentCategories(
 /**
  * Metadata rows for the ENP Available Documents list.
  * One row per open-pool upload (multi-file uploads stay grouped). Claimed requests,
- * the viewer's own uploads, and closed quote windows are left out.
+ * the viewer's own uploads, closed quote windows, and uploads past the 24-hour
+ * open-pool retention window are left out.
  */
 export function toAvailableDocumentRows(
 	requests: readonly AvailableDocumentSourceRequest[],
@@ -178,6 +183,7 @@ export function toAvailableDocumentRows(
 	for (const request of requests) {
 		if (request.clientId === viewerUserId) continue
 		if (!isUnclaimedOpenPoolRequest(request)) continue
+		if (!isOpenPoolUploadWithinRetention(request.createdAt, nowMs)) continue
 		if (!availableDocumentQuoteWindowOpen(request.offersOpenUntil, nowMs)) continue
 
 		const activeFiles = (request.files ?? []).filter(file => !file.removedAt)

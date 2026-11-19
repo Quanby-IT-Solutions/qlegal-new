@@ -26,20 +26,25 @@ export function ThemeSwitcher({ className }: { className?: string }) {
 			aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
 			onClick={() => setTheme(isDark ? "light" : "dark")}
 			className={cn(
-				"border-border bg-muted relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors",
+				"relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors",
+				isDark
+					? "border-white/40 bg-white/10"
+					: "border-[var(--brand-royal)]/30 bg-[var(--brand-royal)]/10",
 				className
 			)}
 		>
 			<span
 				className={cn(
-					"bg-background border-border flex size-5.5 items-center justify-center rounded-full border shadow-xs transition-transform duration-300",
-					isDark ? "translate-x-[1.125rem]" : "translate-x-0"
+					"flex size-5.5 items-center justify-center rounded-full border shadow-xs transition-transform duration-300",
+					isDark
+						? "translate-x-[1.125rem] border-white bg-white text-[var(--brand-navy)]"
+						: "translate-x-0 border-[var(--brand-royal)] bg-[var(--brand-royal)] text-white"
 				)}
 			>
 				{isDark ? (
-					<HugeiconsIcon icon={Moon01Icon} className="text-primary size-3" />
+					<HugeiconsIcon icon={Moon01Icon} className="size-3 text-[var(--brand-navy)]" />
 				) : (
-					<HugeiconsIcon icon={Sun01Icon} className="size-3 text-amber-500" />
+					<HugeiconsIcon icon={Sun01Icon} className="size-3 text-white" />
 				)}
 			</span>
 		</button>

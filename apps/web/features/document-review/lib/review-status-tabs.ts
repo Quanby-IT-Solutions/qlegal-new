@@ -1,66 +1,78 @@
 import type { DocumentReviewRequest } from "@repo/contracts"
 
-export type ReviewStatusTab = DocumentReviewRequest["status"] | "all" | "for_approval"
+export type ReviewStatusTab =
+	| DocumentReviewRequest["status"]
+	| "all"
+	| "ongoing"
+	| "notarized"
 
+/** Request fields needed to bucket ENP appointment / review filters. */
+export type ReviewStatusTabRequest = Pick<DocumentReviewRequest, "status" | "notarizationComplete">
+
+/**
+ * ENP Appointments → Document reviews analytics filters.
+ * Lifecycle: Available → Accepted → Quoted → Ongoing → Notarized
+ * (plus Declined / Cancelled terminal states).
+ */
 export const REVIEW_STATUS_TABS: { key: ReviewStatusTab; label: string; enpOnly?: boolean }[] = [
 	{ key: "all", label: "All" },
-	{ key: "for_approval", label: "For approval", enpOnly: true },
 	{ key: "open", label: "Available", enpOnly: true },
-	{ key: "pending", label: "Pending", enpOnly: true },
-	/**
-	 * Quoted (`quote_sent`) is already past ENP approval, so it shares the Approved tab.
-	 */
-	{ key: "approved", label: "Approved" },
-	/**
-	 * ENP declined a direct upload (`rejected`) or the client declined a closed-in-place
-	 * quote (`declined`). Distinct from Cancelled (client withdraw / other cancellations).
-	 */
+	{ key: "pending", label: "Accepted", enpOnly: true },
+	{ key: "quote_sent", label: "Quoted" },
 	{ key: "rejected", label: "Declined" },
+	{ key: "ongoing", label: "Ongoing" },
+	{ key: "notarized", label: "Notarized" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
-function tabBucketForStatus(status: DocumentReviewRequest["status"]): ReviewStatusTab {
-	if (status === "declined") return "rejected"
-	if (status === "quote_sent") return "approved"
-	return status
+function tabBucketForStatus(request: ReviewStatusTabRequest): ReviewStatusTab {
+	if (request.status === "declined") return "rejected"
+	if (request.status === "approved") {
+		return request.notarizationComplete === true ? "notarized" : "ongoing"
+	}
+	return request.status
 }
 
 export function matchesReviewStatusTab(
-	request: Pick<DocumentReviewRequest, "status">,
+	request: ReviewStatusTabRequest,
 	tab: ReviewStatusTab
 ): boolean {
 	if (tab === "all") return true
-	if (tab === "for_approval") {
-		return request.status === "open" || request.status === "pending"
+	if (tab === "ongoing") {
+		return request.status === "approved" && request.notarizationComplete !== true
 	}
-	if (tab === "approved") {
-		return request.status === "approved" || request.status === "quote_sent"
+	if (tab === "notarized") {
+		return request.status === "approved" && request.notarizationComplete === true
 	}
 	if (tab === "rejected") {
 		return request.status === "rejected" || request.status === "declined"
+	}
+	if (tab === "approved") {
+		// Legacy: some callers still pass `approved` (tours / deep links).
+		return request.status === "approved"
 	}
 	return request.status === tab
 }
 
 export function countReviewStatusTabs(
-	requests: Pick<DocumentReviewRequest, "status">[]
+	requests: ReviewStatusTabRequest[]
 ): Record<ReviewStatusTab, number> {
 	const counts: Record<ReviewStatusTab, number> = {
 		all: requests.length,
-		for_approval: 0,
 		open: 0,
 		pending: 0,
 		quote_sent: 0,
 		approved: 0,
+		ongoing: 0,
+		notarized: 0,
 		rejected: 0,
 		declined: 0,
 		cancelled: 0,
 	}
 	for (const r of requests) {
-		if (r.status === "open" || r.status === "pending") counts.for_approval++
-		// Fold `quote_sent` into Approved and client `declined` into Declined so the badge
-		// beside each visible tab matches the list beneath it.
-		counts[tabBucketForStatus(r.status)]++
+		const bucket = tabBucketForStatus(r)
+		counts[bucket]++
+		if (r.status === "approved") counts.approved++
 	}
 	return counts
 }

@@ -1121,9 +1121,9 @@ export class AppointmentsService {
 		}
 
 		const enpId = input.enpId.trim()
-		const inviteToken = input.inviteToken.trim()
-		if (!enpId || !inviteToken) {
-			throw new ORPCError("BAD_REQUEST", { message: "enpId and inviteToken are required" })
+		const inviteToken = input.inviteToken?.trim() || ""
+		if (!enpId) {
+			throw new ORPCError("BAD_REQUEST", { message: "enpId is required" })
 		}
 
 		const window = manilaDateKeyWindowMs(input.date)
@@ -1131,21 +1131,28 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: "Invalid date" })
 		}
 
-		const [matchingInvite] = await db
-			.select({ userId: enpProfiles.userId })
-			.from(enpProfiles)
-			.where(
-				and(
-					eq(enpProfiles.userId, enpId),
-					or(
-						eq(enpProfiles.clientJoinToken, inviteToken),
-						eq(enpProfiles.personalClientJoinToken, inviteToken)
+		if (inviteToken) {
+			const [matchingInvite] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(
+					and(
+						eq(enpProfiles.userId, enpId),
+						or(
+							eq(enpProfiles.clientJoinToken, inviteToken),
+							eq(enpProfiles.personalClientJoinToken, inviteToken)
+						)
 					)
 				)
-			)
-			.limit(1)
-		if (!matchingInvite) {
-			throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
+				.limit(1)
+			if (!matchingInvite) {
+				throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
+			}
+		} else {
+			// Directory / Book Notarization upload: same gate as signed-in open slots.
+			await assertSameFirmOrIndependent(ctx.userId, enpId, {
+				clientActiveContext: ctx.activeContext,
+			})
 		}
 
 		return this.buildBusyHoldsForDay({
@@ -4093,6 +4100,12 @@ export class AppointmentsService {
 			row.enpUserId
 		)
 
+		this.notifyMeetingDocumentParties(row, "appointments:meeting-document-added", {
+			appointmentId,
+			fileObjectId: resolvedFileId,
+			uploadedByUserId: ctx.userId,
+		})
+
 		return linked
 	}
 
@@ -4262,7 +4275,7 @@ export class AppointmentsService {
 			)
 		}
 
-		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-added", {
+		this.notifyMeetingDocumentParties(row, "appointments:meeting-document-added", {
 			appointmentId,
 			fileObjectId: input.fileObjectId,
 			uploadedByUserId: ctx.userId,
@@ -4609,16 +4622,10 @@ export class AppointmentsService {
 			}
 		}
 
-		this.events.emitToUser(row.enpUserId, "appointments:meeting-document-removed", {
+		this.notifyMeetingDocumentParties(row, "appointments:meeting-document-removed", {
 			appointmentId,
 			fileObjectId,
 		})
-		if (row.clientUserId) {
-			this.events.emitToUser(row.clientUserId, "appointments:meeting-document-removed", {
-				appointmentId,
-				fileObjectId,
-			})
-		}
 
 		await this.invalidateMeetingPaymentAfterFeeChange(
 			appointmentId,
@@ -10480,6 +10487,27 @@ export class AppointmentsService {
 			})
 		) {
 			this.events.emitToUser(row.enpUserId, event, payload)
+		}
+		void db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(and(eq(sessionRooms.appointmentId, row.id), isNull(sessionRooms.endedAt)))
+			.limit(1)
+			.then(([room]) => {
+				if (room?.id) this.events.emitToSession(room.id, event, payload)
+			})
+			.catch(() => undefined)
+	}
+
+	/** Live Docs tab: notify ENP, client, and anyone joined to the session room. */
+	private notifyMeetingDocumentParties(
+		row: Pick<typeof appointments.$inferSelect, "id" | "clientUserId" | "enpUserId">,
+		event: "appointments:meeting-document-added" | "appointments:meeting-document-removed",
+		payload: { appointmentId: string; fileObjectId: string; uploadedByUserId?: string }
+	) {
+		this.events.emitToUser(row.enpUserId, event, payload)
+		if (row.clientUserId) {
+			this.events.emitToUser(row.clientUserId, event, payload)
 		}
 		void db
 			.select({ id: sessionRooms.id })

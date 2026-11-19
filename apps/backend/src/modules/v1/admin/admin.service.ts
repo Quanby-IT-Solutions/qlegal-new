@@ -41,6 +41,8 @@ import {
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminDailyDocumentAppointmentAnalytics,
+	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
@@ -101,6 +103,8 @@ import {
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enbAccessRequests,
 	enpPartnerApplications,
 	enpProfiles,
@@ -111,6 +115,7 @@ import {
 	integrationUserLinks,
 	partnerOrders,
 	paymentIntents,
+	quicksignProjects,
 	registryActs,
 	salesLeads,
 	salesPreparedEnterpriseForms,
@@ -5601,6 +5606,196 @@ export class AdminService {
 		})
 
 		return { totals, reasonBreakdown, trend, recent }
+	}
+
+	/**
+	 * Daily document + appointment metrics for Admin Reports.
+	 * Days are Asia/Manila calendar dates (same as notarization logs).
+	 */
+	async dailyDocumentAppointmentAnalytics(
+		input: AdminDailyDocumentAppointmentAnalyticsInput
+	): Promise<AdminDailyDocumentAppointmentAnalytics> {
+		const from = input.from.trim()
+		const to = input.to.trim()
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+			throw new ORPCError("BAD_REQUEST", { message: "from/to must be YYYY-MM-DD" })
+		}
+		if (from > to) {
+			throw new ORPCError("BAD_REQUEST", { message: "`from` must be on or before `to`" })
+		}
+
+		const fromDate = new Date(`${from}T00:00:00.000Z`)
+		const toDate = new Date(`${to}T00:00:00.000Z`)
+		const daySpan =
+			Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
+		if (daySpan > 366) {
+			throw new ORPCError("BAD_REQUEST", { message: "Date range cannot exceed 366 days" })
+		}
+
+		const endExclusive = new Date(toDate)
+		endExclusive.setUTCDate(endExclusive.getUTCDate() + 1)
+		const endExclusiveIso = endExclusive.toISOString().slice(0, 10)
+
+		const manilaDay = (column: SQL) =>
+			sql<string>`to_char((${column} at time zone 'UTC') at time zone 'Asia/Manila', 'YYYY-MM-DD')`
+
+		const inManilaRange = (column: SQL) =>
+			and(
+				sql`${column} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+				sql`${column} < ((${endExclusiveIso}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`
+			)
+
+		const notarizationPurpose = eq(documentReviewRequests.appointmentPurpose, "notarization")
+		const activeFile = isNull(documentReviewRequestFiles.removedAt)
+		const fileCreatedAt = sql`${documentReviewRequestFiles.createdAt}`
+		const fileCreatedDay = manilaDay(fileCreatedAt)
+		const qsCompletedAt = sql`${quicksignProjects.completedAt}`
+		const qsCompletedDay = manilaDay(qsCompletedAt)
+		const aptUpdatedAt = sql`${appointments.updatedAt}`
+		const aptUpdatedDay = manilaDay(aptUpdatedAt)
+		const declinedAt = sql`coalesce(${documentReviewRequests.respondedAt}, ${documentReviewRequests.updatedAt})`
+		const declinedDay = manilaDay(declinedAt)
+
+		const [currentlyAvailableRow] = await db
+			.select({ n: count() })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					notarizationPurpose,
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					activeFile
+				)
+			)
+
+		// Daily "available" = open-pool uploads that day (marketplace), not only rows still open now.
+		const availableRows = await db
+			.select({
+				date: fileCreatedDay,
+				n: count(),
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					notarizationPurpose,
+					isNull(documentReviewRequests.directEnpUserId),
+					eq(documentReviewRequests.initiatedBy, "client"),
+					activeFile,
+					inManilaRange(fileCreatedAt)
+				)
+			)
+			.groupBy(fileCreatedDay)
+
+		const newRows = await db
+			.select({
+				date: fileCreatedDay,
+				n: count(),
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(and(notarizationPurpose, activeFile, inManilaRange(fileCreatedAt)))
+			.groupBy(fileCreatedDay)
+
+		const notarizedRows = await db
+			.select({
+				date: qsCompletedDay,
+				n: count(),
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.status, "completed"),
+					isNotNull(quicksignProjects.completedAt),
+					inManilaRange(qsCompletedAt)
+				)
+			)
+			.groupBy(qsCompletedDay)
+
+		const cancelledRows = await db
+			.select({
+				date: aptUpdatedDay,
+				n: count(),
+			})
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.status, "cancelled"),
+					eq(appointments.appointmentPurpose, "notarization"),
+					inManilaRange(aptUpdatedAt)
+				)
+			)
+			.groupBy(aptUpdatedDay)
+
+		const declinedRows = await db
+			.select({
+				date: declinedDay,
+				n: count(),
+			})
+			.from(documentReviewRequests)
+			.where(
+				and(
+					notarizationPurpose,
+					inArray(documentReviewRequests.status, ["declined", "rejected"]),
+					inManilaRange(declinedAt)
+				)
+			)
+			.groupBy(declinedDay)
+
+		const toMap = (rows: { date: string; n: number }[]) => {
+			const map = new Map<string, number>()
+			for (const row of rows) {
+				if (!row.date) continue
+				map.set(row.date, Number(row.n) || 0)
+			}
+			return map
+		}
+
+		const availableMap = toMap(availableRows)
+		const newMap = toMap(newRows)
+		const notarizedMap = toMap(notarizedRows)
+		const cancelledMap = toMap(cancelledRows)
+		const declinedMap = toMap(declinedRows)
+
+		const trend: AdminDailyDocumentAppointmentAnalytics["trend"] = []
+		const cursor = new Date(fromDate)
+		while (cursor <= toDate) {
+			const date = cursor.toISOString().slice(0, 10)
+			trend.push({
+				date,
+				availableDocuments: availableMap.get(date) ?? 0,
+				newDocuments: newMap.get(date) ?? 0,
+				notarizedDocuments: notarizedMap.get(date) ?? 0,
+				cancelledAppointments: cancelledMap.get(date) ?? 0,
+				declinedRequests: declinedMap.get(date) ?? 0,
+			})
+			cursor.setUTCDate(cursor.getUTCDate() + 1)
+		}
+
+		const sum = (key: keyof AdminDailyDocumentAppointmentAnalytics["totals"]) =>
+			trend.reduce((acc, point) => acc + point[key], 0)
+
+		return {
+			currentlyAvailable: Number(currentlyAvailableRow?.n) || 0,
+			totals: {
+				availableDocuments: sum("availableDocuments"),
+				newDocuments: sum("newDocuments"),
+				notarizedDocuments: sum("notarizedDocuments"),
+				cancelledAppointments: sum("cancelledAppointments"),
+				declinedRequests: sum("declinedRequests"),
+			},
+			trend,
+		}
 	}
 
 	private toChatbotKnowledgeItem(
