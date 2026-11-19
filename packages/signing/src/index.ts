@@ -123,7 +123,7 @@ export {
 	type PadesLevel,
 	type TsaOutagePolicy,
 } from "./ltv.js"
-export { redactDiagnostic } from "./redact-diagnostic.js"
+export { diagnosticMessageAllowed, diagnosticText, redactDiagnostic } from "./redact-diagnostic.js"
 export {
 	verifyPadesSignatures,
 	type PadesSignatureVerdict,

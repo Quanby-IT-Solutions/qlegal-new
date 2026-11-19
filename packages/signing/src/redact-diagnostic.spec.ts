@@ -1,0 +1,134 @@
+import { describe, expect, it } from "vitest"
+
+import { EncryptedKeyError } from "./encrypted-signing-key.js"
+import { PdfSanitizeError } from "./pdf-sanitize.js"
+import { diagnosticMessageAllowed, diagnosticText, redactDiagnostic } from "./redact-diagnostic.js"
+import { TimestampError } from "./timestamp.js"
+import { CertificateError } from "./types.js"
+
+describe("redactDiagnostic", () => {
+	it("swallows a quoted passphrase, including the exact QA case", () => {
+		expect(redactDiagnostic('Passphrase="my secret phrase"')).toBe("Passphrase=[redacted]")
+		expect(redactDiagnostic("password='two words here'")).toBe("password=[redacted]")
+		expect(redactDiagnostic("token=abc")).toBe("token=[redacted]")
+	})
+
+	it("swallows a JSON-quoted key, including the exact QA cases", () => {
+		expect(redactDiagnostic('{"password":"x y"}')).toBe('{"password=[redacted]}')
+		expect(redactDiagnostic('{"passphrase": "a b c"}')).toBe('{"passphrase=[redacted]}')
+		expect(redactDiagnostic('{"password":"x y"}')).not.toContain("x y")
+		expect(redactDiagnostic('{"passphrase": "a b c"}')).not.toContain("a b c")
+	})
+
+	it("redacts a bare base64 run of 40 or more characters", () => {
+		const kek = "A".repeat(44)
+		expect(redactDiagnostic(`kek bytes ${kek}`)).toBe("kek bytes [redacted]")
+		expect(redactDiagnostic(`short ${"A".repeat(39)}`)).toContain("A".repeat(39))
+	})
+
+	it("redacts a base64url KEK and swallows its padding", () => {
+		const urlKek = `${"A".repeat(20)}_${"-".repeat(22)}==`
+		expect(redactDiagnostic(`kek ${urlKek}`)).toBe("kek [redacted]")
+		expect(redactDiagnostic(`kek ${"A".repeat(43)}=`)).toBe("kek [redacted]")
+		expect(redactDiagnostic(`kek ${"A".repeat(42)}==`)).not.toContain("=")
+	})
+
+	it("redacts unlabeled hex and keeps a labeled SHA-1 or SHA-256 digest", () => {
+		const sha1 = "ab".repeat(20)
+		const sha256 = "cd".repeat(32)
+		expect(redactDiagnostic(sha1)).toBe("[redacted]")
+		expect(redactDiagnostic(sha256)).toBe("[redacted]")
+		expect(redactDiagnostic(`sha1 ${sha1}`)).toBe(`sha1 ${sha1}`)
+		expect(redactDiagnostic(`SHA-1: ${sha1}`)).toBe(`SHA-1: ${sha1}`)
+		expect(redactDiagnostic(`sha256=${sha256}`)).toBe(`sha256=${sha256}`)
+		expect(redactDiagnostic(`SHA-256: ${sha256}`)).toBe(`SHA-256: ${sha256}`)
+		expect(redactDiagnostic(`digest ${sha1}`)).toBe(`digest ${sha1}`)
+		expect(redactDiagnostic(`digest: ${sha256}`)).toBe(`digest: ${sha256}`)
+		// A SHA-1 label on a 64-character run is not a SHA-1 digest.
+		expect(redactDiagnostic(`SHA-1: ${sha256}`)).toBe("SHA-1: [redacted]")
+		expect(redactDiagnostic(`short ${"ab".repeat(19)}c`)).toContain(`${"ab".repeat(19)}c`)
+	})
+
+	it("redacts a bearer token and a JWT", () => {
+		expect(redactDiagnostic("Authorization Bearer super-secret-token")).toBe(
+			"Authorization Bearer [redacted]"
+		)
+		const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signaturevalue"
+		expect(redactDiagnostic(`session ${jwt}`)).toBe("session [redacted jwt]")
+		expect(redactDiagnostic("version 1.2.3")).toBe("version 1.2.3")
+	})
+
+	it("redacts Philippine mobile numbers with spaces or dashes", () => {
+		expect(redactDiagnostic("call 09171234567 now")).toBe("call [redacted phone] now")
+		expect(redactDiagnostic("call 0917-123-4567 now")).toBe("call [redacted phone] now")
+		expect(redactDiagnostic("call +639171234567 now")).toBe("call [redacted phone] now")
+		expect(redactDiagnostic("call +63 917 123 4567 now")).toBe("call [redacted phone] now")
+		expect(redactDiagnostic("call (0917) 123-4567 now")).toBe("call [redacted phone] now")
+		expect(redactDiagnostic("call 639171234567 now")).toBe("call [redacted phone] now")
+		expect(redactDiagnostic("call +63(917) 123-4567 now")).toBe("call [redacted phone] now")
+		expect(redactDiagnostic("year 2026")).toBe("year 2026")
+	})
+
+	it("still redacts a PEM block, an email, and a TIN", () => {
+		const pem = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----"
+		expect(redactDiagnostic(`key ${pem}`)).toBe("key [redacted key]")
+		expect(redactDiagnostic("mail ada@example.com")).toBe("mail [redacted email]")
+		expect(redactDiagnostic("TIN 123-456-789")).toBe("TIN [redacted id]")
+		expect(redactDiagnostic("TIN 123-456-789-012")).toBe("TIN [redacted id]")
+		expect(redactDiagnostic("TIN 123456789012")).toBe("TIN [redacted id]")
+	})
+})
+
+describe("diagnosticMessageAllowed", () => {
+	it("allows our own error classes and ignores a copied name", () => {
+		expect(diagnosticMessageAllowed(new TimestampError("UNREACHABLE", "down"))).toBe(true)
+		expect(diagnosticMessageAllowed(new EncryptedKeyError("enp-custody", "kek mismatch"))).toBe(
+			true
+		)
+		expect(diagnosticMessageAllowed(new CertificateError("MALFORMED", "bad cms"))).toBe(true)
+		expect(diagnosticMessageAllowed(new PdfSanitizeError("PDF_ENCRYPTED"))).toBe(true)
+
+		const spoofed = new Error('Passphrase="my secret phrase"')
+		spoofed.name = "EncryptedKeyError"
+		expect(diagnosticMessageAllowed(spoofed)).toBe(false)
+		expect(diagnosticText(spoofed)).toBe("EncryptedKeyError")
+		expect(diagnosticText(spoofed)).not.toContain("secret")
+	})
+
+	it("reads only the top stack frame, and only under packages/signing/src", () => {
+		const ours = new TypeError("push")
+		ours.stack = "TypeError: push\n    at stamp (/app/packages/signing/src/timestamp.ts:12:4)"
+		expect(diagnosticMessageAllowed(ours)).toBe(true)
+
+		const libraryNamedTimestamp = new TypeError("library blew up")
+		libraryNamedTimestamp.stack =
+			"TypeError: library blew up\n    at timestamp (/app/node_modules/pdf-lib/dist/timestamp.js:1:1)\n    at stamp (/app/packages/signing/src/ltv.ts:20:1)"
+		expect(diagnosticMessageAllowed(libraryNamedTimestamp)).toBe(false)
+
+		const callerWrapsPdfLib = new TypeError("Ada Lovelace signed the deed")
+		callerWrapsPdfLib.stack = [
+			"TypeError: Ada Lovelace signed the deed",
+			"    at complete (/app/apps/backend/src/qsign-signing.service.ts:10:1)",
+			"    at draw (/app/node_modules/pdf-lib/src/api/PDFPage.js:4:1)",
+			"    at stamp (/app/packages/signing/src/ltv.ts:20:1)",
+		].join("\n")
+		expect(diagnosticMessageAllowed(callerWrapsPdfLib)).toBe(false)
+		expect(diagnosticText(callerWrapsPdfLib)).toBe("TypeError")
+		expect(diagnosticText(callerWrapsPdfLib)).not.toContain("Ada Lovelace")
+
+		const compiled = new TypeError("from dist")
+		compiled.stack =
+			"TypeError: from dist\n    at stamp (/app/packages/signing/dist/timestamp.js:12:4)"
+		expect(diagnosticMessageAllowed(compiled)).toBe(false)
+		expect(diagnosticMessageAllowed(new TypeError("from the spec"))).toBe(false)
+	})
+
+	it("redacts an allowlisted message and omits a foreign one", () => {
+		const allowed = new TimestampError("UNREACHABLE", '{"password":"x y"}')
+		expect(diagnosticText(allowed)).toBe('{"password=[redacted]}')
+		expect(diagnosticText(allowed)).not.toContain("x y")
+
+		const foreign = new Error("Ada Lovelace signed the deed")
+		expect(diagnosticText(foreign)).toBe("Error")
+	})
+})

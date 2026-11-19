@@ -1,12 +1,5 @@
 /** Where a seal attempt stopped. Server logs only; the client stays on SEAL_FAILED. */
-export type SealStage =
-	| "enp-signature"
-	| "signature-timestamp"
-	| "seal-material"
-	| "platform-signature"
-	| "validation-material"
-	| "document-timestamp"
-	| "unspecified"
+export type SealStage = "enp-signature" | "seal-material" | "platform-signature" | "unspecified"
 
 const SEAL_STAGE = Symbol("sealStage")
 
@@ -47,11 +40,8 @@ export async function runSealStage<T>(stage: SealStage, run: () => Promise<T>): 
 function isSealStage(value: unknown): value is SealStage {
 	return (
 		value === "enp-signature" ||
-		value === "signature-timestamp" ||
 		value === "seal-material" ||
 		value === "platform-signature" ||
-		value === "validation-material" ||
-		value === "document-timestamp" ||
 		value === "unspecified"
 	)
 }

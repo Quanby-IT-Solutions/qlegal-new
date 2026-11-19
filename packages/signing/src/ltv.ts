@@ -1,7 +1,7 @@
 import { addDocumentTimestamp } from "./document-timestamp.js"
 import { addDocumentSecurityStore, certificatePemToDer, type ValidationMaterial } from "./dss.js"
 import { addSignatureTimestamp } from "./embed-timestamp.js"
-import { redactDiagnostic } from "./redact-diagnostic.js"
+import { diagnosticText } from "./redact-diagnostic.js"
 import { TimestampError, type TimestampAuthority } from "./timestamp.js"
 import { CertificateError } from "./types.js"
 
@@ -19,13 +19,13 @@ export type PadesLevel = "B-B" | "B-T" | "B-LT" | "B-LTA"
 /**
  * What an unreachable or refusing timestamp authority means.
  *
- * `proceed` keeps the notarial act: the document is already signed by the time
- * a timestamp is attempted, and losing the whole act because a third party's
- * service is down serves nobody. The level drops and the reason is recorded.
+ * `proceed` (the default) keeps the notarial act: the document is already
+ * signed by the time a timestamp is attempted. The level drops and the reason
+ * is recorded.
  *
- * `refuse` names the same failure more sharply in the note. It does not abort
- * the act. Aborting used to roll the seal back and leave the appointment In
- * Session with no PDF. A failed long-term-validation step now always degrades.
+ * `refuse`, when set explicitly, throws. The signing transaction rolls the
+ * seal back. That is the pre-existing behaviour for a deployment that must
+ * not emit a package below the level it asked for.
  */
 export type TsaOutagePolicy = "refuse" | "proceed"
 
@@ -118,6 +118,14 @@ export class PadesArchiver {
 	}
 
 	/**
+	 * `refuse` fails the seal. `proceed` (the default) keeps the signed bytes
+	 * and reports the lower level.
+	 */
+	get refuses(): boolean {
+		return this.policy === "refuse"
+	}
+
+	/**
 	 * The level the document actually reached.
 	 *
 	 * A single missed signature timestamp drops the whole package to B-B,
@@ -165,6 +173,7 @@ export class PadesArchiver {
 	 */
 	async timestampSignature(pdf: Uint8Array): Promise<Uint8Array> {
 		if (!this.tsa) return pdf
+		this.throwIfRevocationRefused()
 		this.requested += 1
 
 		if (this.authorityFailed) {
@@ -207,6 +216,7 @@ export class PadesArchiver {
 		input: { certificatePems: readonly string[] }
 	): Promise<Uint8Array> {
 		if (!this.tsa) return pdf
+		this.throwIfRevocationRefused()
 
 		if (!this.archiveAllowed) {
 			this.record(
@@ -229,8 +239,9 @@ export class PadesArchiver {
 				bytes = addDocumentSecurityStore(bytes, material)
 				this.dssAdded = true
 			} catch (error) {
-				// A DSS failure is structural, never an outage. The document stays
-				// as it was. Any throw — not only CertificateError — stops here.
+				// Under refuse the seal rolls back. Under proceed the document
+				// stays as it was and the note says why the level is lower.
+				if (this.policy === "refuse") throw error
 				this.record(`The validation material (DSS) failed: ${describe(error)}.`)
 			}
 		}
@@ -250,20 +261,24 @@ export class PadesArchiver {
 	}
 
 	/**
-	 * Keep the signed bytes when a long-term-validation step fails.
+	 * Keep the signed bytes when a long-term-validation step fails and the
+	 * policy is `proceed`.
 	 *
 	 * A {@link TimestampError} is an outage and marks the authority failed, so
 	 * the remaining steps stop trying. A {@link CertificateError} is a
-	 * structural problem with this document — the reservation was too small, or
-	 * the CMS could not be read — and says nothing about the authority, so the
-	 * next signature is still attempted. Any other throw (a parser `TypeError`,
-	 * a revocation client, a body that could not be read) used to escape this
-	 * method and become `SEAL_FAILED`. It is the same kind of failure: the
-	 * signature is already on the file, and the step is optional evidence.
+	 * structural problem with this document and says nothing about the
+	 * authority, so the next signature is still attempted. Any other throw is
+	 * the same kind of failure under `proceed`: the signature is already on
+	 * the file.
 	 *
-	 * `refuse` only changes the note. It does not throw.
+	 * `refuse` throws. The signing transaction rolls back, as it did before
+	 * the degrade path existed.
 	 */
 	private handle(error: unknown, fallback: Uint8Array, step: string): Uint8Array {
+		if (this.policy === "refuse") {
+			if (error instanceof TimestampError) this.authorityFailed = true
+			throw error
+		}
 		if (error instanceof TimestampError) this.authorityFailed = true
 		const code =
 			error instanceof TimestampError || error instanceof CertificateError
@@ -271,9 +286,17 @@ export class PadesArchiver {
 				: error instanceof Error
 					? error.name
 					: "unknown"
-		const kept = this.policy === "refuse" ? " The notarial act is kept at a lower PAdES level." : ""
-		this.record(`The ${step} failed (${code}): ${describe(error)}.${kept}`)
+		this.record(`The ${step} failed (${code}): ${describe(error)}.`)
 		return fallback
+	}
+
+	/** A CRL/OCSP gap under `refuse` is a seal failure, not a lower level. */
+	private throwIfRevocationRefused(): void {
+		if (this.policy !== "refuse" || !this.revocationGap) return
+		const note =
+			this.recorded.find(line => /crl|revocation/i.test(line)) ??
+			"Revocation material could not be obtained."
+		throw new Error(note)
 	}
 
 	private record(note: string): void {
@@ -324,6 +347,5 @@ function materialIsEmpty(material: ValidationMaterial): boolean {
 }
 
 function describe(error: unknown): string {
-	const raw = error instanceof Error ? error.message : "unknown error"
-	return redactDiagnostic(raw)
+	return diagnosticText(error)
 }

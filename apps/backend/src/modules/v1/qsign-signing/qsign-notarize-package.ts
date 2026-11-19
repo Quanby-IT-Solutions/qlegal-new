@@ -366,9 +366,9 @@ async function signPackage(
 
 /**
  * A timestamp, DSS, or document-timestamp failure keeps the bytes from the
- * previous step. The ENP and platform signatures are not optional; these are.
- * The archiver records the step and the reason. A throw that escapes it (the
- * old `refuse` path) is caught here so the seal still commits.
+ * previous step when the policy is `proceed`. The ENP and platform signatures
+ * are not optional; these are. `refuse` lets the error out so the signing
+ * transaction rolls back.
  */
 async function applyLtvStep(
 	ltv: PadesArchiver | null,
@@ -380,6 +380,7 @@ async function applyLtvStep(
 	try {
 		return await run(ltv)
 	} catch (error) {
+		if (ltv.refuses) throw error
 		ltv.noteStepFailure(step, error)
 		return pdf
 	}

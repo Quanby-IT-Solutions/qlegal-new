@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 
 import { NotarialRenderError } from "@repo/notarial-pdf"
-import { PdfSanitizeError } from "@repo/signing"
+import { EncryptedKeyError, PdfSanitizeError } from "@repo/signing"
 
 import { StepTimeoutError } from "@/common/signing/pdf-limits"
 
@@ -93,15 +93,43 @@ describe("which file failed, and why (QUA-631 AC5)", () => {
 		expect(logged).toContain("project-1")
 		expect(logged).toContain("stage seal-material")
 		expect(logged).toContain(`incident ${String(failure.data?.incidentId)}`)
-		expect(logged).toContain("[redacted id]")
-		expect(logged).toContain("password=[redacted]")
-		expect(logged).toContain("[redacted key]")
 		expect(logged.length).toBeLessThanOrEqual(520)
+		// The stack is this spec, not a signing module, so the message is not logged.
+		expect(logged).not.toContain("[redacted")
+		expect(logged).not.toContain("password=")
 		expect(logged).not.toContain(SECRET)
 		expect(logged).not.toContain("hunter2")
 		expect(logged).not.toContain("BEGIN PRIVATE KEY")
 		expect(logged).not.toContain("Deed of Sale")
 		expect(JSON.stringify(failure)).not.toContain(SECRET)
+		expect(error.mock.calls[0]).toHaveLength(1)
+	})
+
+	it("logs the redacted message only for an allowlisted signing error", () => {
+		const error = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		const raised = new EncryptedKeyError(
+			"enp-custody",
+			'Passphrase="my secret phrase" and 09171234567'
+		)
+		const failure = sealFailure(raised, FILE)
+		const logged = String(error.mock.calls[0]?.[0] ?? "")
+		expect(logged).toContain("EncryptedKeyError: Passphrase=[redacted]")
+		expect(logged).toContain("[redacted phone]")
+		expect(logged).toContain(`incident ${String(failure.data?.incidentId)}`)
+		expect(logged).not.toContain("my secret phrase")
+		expect(logged).not.toContain("09171234567")
+		expect(error.mock.calls[0]).toHaveLength(1)
+	})
+
+	it("does not log a message from an error that only copies an allowlisted name", () => {
+		const error = jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined)
+		const raised = new Error('{"password":"x y"}')
+		raised.name = "EncryptedKeyError"
+		sealFailure(raised, FILE)
+		const logged = String(error.mock.calls[0]?.[0] ?? "")
+		expect(logged).toContain("EncryptedKeyError")
+		expect(logged).not.toContain("x y")
+		expect(logged).not.toContain("password=")
 		expect(error.mock.calls[0]).toHaveLength(1)
 	})
 

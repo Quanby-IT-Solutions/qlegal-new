@@ -32,24 +32,30 @@ Only the SHA-256 digest of a signature is sent to the authority. The document ne
 
 ### The outage policy
 
-`proceed` (the default) keeps the notarial act when the authority is unreachable. By the time a
-timestamp is attempted the document is already signed, and voiding the act because a third party is
-down serves nobody. The package goes out at the lower level it actually reached, and `padesNotes`
-records that level, the step that failed, and the reason — see _Reading what was emitted_ below.
+`proceed` (the default) keeps the notarial act when a long-term-validation step fails. By the
+time a timestamp is attempted the document is already signed, and voiding the act because a third
+party is down serves nobody. The package goes out at the lower level it actually reached, and
+`padesNotes` records that level, the step that failed, and the reason — see _Reading what was
+emitted_ below. A missed signature timestamp stays at **B-B**. A CRL gap with the signatures
+timestamped stays at **B-T**. A document timestamp that cannot be written stays at **B-LT**.
 
-`refuse` used to roll the seal back. That left the appointment In Session with no PDF when a
-timestamp, the CRL step, the validation store, or the document timestamp failed (QUA-724). Both
-policies now keep the act. `refuse` only adds a sentence to the note. A deployment does not need
-an environment change. The first timestamp failure still stops the remaining timestamp attempts,
-so an outage costs one timeout rather than three. The timeout is deliberately short because these
-calls run inside the signing transaction, which holds the ceremony lock; the whole seal is
-separately capped by `QSIGN_SEAL_TIMEOUT_MS` (120s).
+`refuse`, only when `SIGNING_TSA_OUTAGE_POLICY` is set to that value, rolls the seal back. A TSA
+timestamp, a CRL step, the validation store (DSS), or the document timestamp failing fails the
+seal. The signing transaction rolls back, so the appointment stays In Session and Complete can be
+retried. The default, when the variable is unset, is `proceed`.
+
+The process accepts only `proceed` and `refuse`. `REFUSE`, an empty string, and any other value
+fail validation at boot.
+
+The first timestamp failure still stops the remaining timestamp attempts under `proceed`, so an
+outage costs one timeout rather than three. The timeout is deliberately short because these calls
+run inside the signing transaction, which holds the ceremony lock; the whole seal is separately
+capped by `QSIGN_SEAL_TIMEOUT_MS` (120s).
 
 A failure loading the seal certificate or applying the ENP or platform signature still fails the
-seal. That failure rolls the signing transaction back, so Complete can be retried. The CRL is
-built before the lock; if that step fails, the note is kept and the package does not claim B-LT.
-This host does not fetch OCSP. A DSS or document-timestamp throw is recorded and the bytes from
-the previous step are what get sealed.
+seal under either policy. The CRL is built before the lock. Under `proceed` a CRL that cannot be
+built is a note and the package does not claim B-LT. Under `refuse` that same failure fails the
+seal. This host does not fetch OCSP.
 
 ## Reading what was emitted
 

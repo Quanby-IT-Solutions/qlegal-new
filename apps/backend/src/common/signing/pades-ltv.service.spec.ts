@@ -6,9 +6,9 @@
 
 import "@/test-support/signing-spec-env"
 
-import { HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
+import { CertificateError, HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
 
-import { env } from "@/config/env.config"
+import { env, signingTsaOutagePolicySchema } from "@/config/env.config"
 
 import { PadesLtvService, TSA_FALLBACKS } from "./pades-ltv.service"
 import type { SigningHostConfig } from "./signing-host.config"
@@ -116,7 +116,25 @@ describe("PadesLtvService, configured", () => {
 		const revocation = await service.revocationMaterial()
 		expect(revocation.crls).toEqual([])
 		expect(revocation.note).toContain("CRL step failed")
-		expect(revocation.note).toContain("not available")
+		expect(revocation.note).toContain("Error")
+		expect(revocation.note).not.toContain("not available")
+	})
+
+	it("redacts an allowlisted CRL failure and omits a foreign message", async () => {
+		const service = new TestLtv(
+			{ nodeEnv: "test", tsaUrl: TSA_URL },
+			{
+				issuingCaCrl: async () => {
+					throw new CertificateError("MALFORMED", '{"password":"x y"} 639171234567')
+				},
+			}
+		)
+
+		const revocation = await service.revocationMaterial()
+		expect(revocation.note).toContain("password=[redacted]")
+		expect(revocation.note).toContain("[redacted phone]")
+		expect(revocation.note).not.toContain("x y")
+		expect(revocation.note).not.toContain("639171234567")
 	})
 
 	it("suppresses the incremental-update steps for an encrypted package", async () => {
@@ -134,8 +152,8 @@ describe("PadesLtvService, configured", () => {
 	})
 
 	it("passes the outage policy through to the archiver", async () => {
-		// Same input to both. Neither policy voids the act. `refuse` only adds
-		// the sentence that says the act was kept; `proceed` records the drop.
+		// Same input to both. `refuse` throws. `proceed` keeps the bytes and
+		// records why the level is lower.
 		const notAPdf = new Uint8Array(Buffer.from("not a pdf"))
 
 		const refusing = new TestLtv({
@@ -143,9 +161,7 @@ describe("PadesLtvService, configured", () => {
 			tsaUrl: TSA_URL,
 			tsaOutagePolicy: "refuse",
 		}).createArchiver({})
-		await expect(refusing.timestampSignature(notAPdf)).resolves.toEqual(notAPdf)
-		expect(refusing.level).toBe("B-B")
-		expect(refusing.notes.join("\n")).toContain("kept at a lower PAdES level")
+		await expect(refusing.timestampSignature(notAPdf)).rejects.toBeInstanceOf(CertificateError)
 
 		const proceeding = new TestLtv({
 			nodeEnv: "test",
@@ -155,7 +171,17 @@ describe("PadesLtvService, configured", () => {
 		await expect(proceeding.timestampSignature(notAPdf)).resolves.toEqual(notAPdf)
 		expect(proceeding.level).toBe("B-B")
 		expect(proceeding.notes.join("\n")).toContain("Reached PAdES B-B.")
-		expect(proceeding.notes.join("\n")).not.toContain("kept at a lower PAdES level")
+	})
+})
+
+describe("SIGNING_TSA_OUTAGE_POLICY", () => {
+	it("accepts proceed and refuse, and rejects REFUSE and a blank value", () => {
+		expect(signingTsaOutagePolicySchema.parse(undefined)).toBe("proceed")
+		expect(signingTsaOutagePolicySchema.parse("proceed")).toBe("proceed")
+		expect(signingTsaOutagePolicySchema.parse("refuse")).toBe("refuse")
+		expect(signingTsaOutagePolicySchema.safeParse("REFUSE").success).toBe(false)
+		expect(signingTsaOutagePolicySchema.safeParse("").success).toBe(false)
+		expect(signingTsaOutagePolicySchema.safeParse("degrade").success).toBe(false)
 	})
 })
 
