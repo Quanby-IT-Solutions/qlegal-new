@@ -20,6 +20,7 @@ import {
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { PadesLtvService } from "@/common/signing/pades-ltv.service"
 import { pdfLimits, withTimeout } from "@/common/signing/pdf-limits"
+import { isQsignPdfaEnabled } from "@/common/signing/pdfa/pdfa-flag"
 import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
@@ -275,11 +276,13 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				layoutVersion,
 				preSanitized,
 				openPassword: input.openPassword ?? null,
+				pdfa: isQsignPdfaEnabled(),
 				ltv: this.ltv
-					? ({ encrypted }) =>
+					? ({ encrypted, pdfa }) =>
 							this.ltv!.createArchiver({
 								crls: input.ctx.prepared?.ltvCrls,
 								encrypted,
+								pdfa,
 								notes: input.ctx.prepared?.ltvRevocationNote
 									? [input.ctx.prepared.ltvRevocationNote]
 									: undefined,

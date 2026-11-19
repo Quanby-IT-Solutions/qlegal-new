@@ -46,6 +46,8 @@ import {
 	type KycLogsSource,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
+import { finalizePdfA, isPdfA2Document } from "@/common/signing/pdfa/finalize-pdfa"
+import { registerPdfaFontProvider } from "@/common/signing/pdfa/pdfa-fonts"
 import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { encryptPdfWithOpenPassword } from "@/utils/encrypt-qsign-pdf"
 
@@ -65,6 +67,7 @@ export const NOTARY_SIGNATURE_MISSING_MESSAGE = `Add your notary signature in yo
 
 const notarySignatureLog = new Logger("QsignNotarizeSeal")
 const encryptionLog = new Logger("QsignNotarizeEncryption")
+const pdfaLog = new Logger("QsignNotarizePdfa")
 
 /**
  * Refuse before any PDF is merged, rendered, or signed.
@@ -131,7 +134,13 @@ export type NotarizedPackageInput = {
 	 * archiver, or it would both double-count and skip the validation store the
 	 * unencrypted fallback can actually carry.
 	 */
-	ltv?: ((options: { encrypted: boolean }) => PadesArchiver) | null
+	ltv?: ((options: { encrypted: boolean; pdfa?: boolean }) => PadesArchiver) | null
+	/**
+	 * QSIGN_PDFA_ENABLED (trial). The notarial pages embed their fonts, and when the original
+	 * was converted to PDF/A-2 at upload the package is finalized as PDF/A-2b and signed
+	 * unencrypted. Absent or false: composed and signed exactly as before.
+	 */
+	pdfa?: boolean
 }
 
 /**
@@ -158,6 +167,8 @@ export type ComposedQsignPackage = {
 	verificationCode: string
 	/** True when `bytes` is password-protected with `openPassword`. */
 	encrypted?: boolean
+	/** True when `bytes` was finalized as PDF/A-2b before signing (QSIGN_PDFA_ENABLED). */
+	pdfa?: boolean
 	/**
 	 * The PAdES level this package actually reached, and why it is not higher.
 	 *
@@ -189,6 +200,13 @@ async function composeQsignNotarizedPackageBytes(
 	const original = input.preSanitized
 		? input.originalPdf
 		: await sanitizePdfBytes(input.originalPdf, "complete")
+	// PDF/A trial: the notarial pages embed Liberation instead of the standard 14. The claim is
+	// made only for an original that was converted at upload (its XMP says PDF/A-2).
+	if (input.pdfa) registerPdfaFontProvider()
+	const pdfaClaim = input.pdfa ? await isPdfA2Document(original) : false
+	if (input.pdfa && !pdfaClaim) {
+		pdfaLog.log("PDF/A skipped: the original was not converted to PDF/A-2 at upload.")
+	}
 	const merged = await mergeSignatures(original, input.signatures)
 	const layoutVersion =
 		input.layoutVersion ??
@@ -237,6 +255,20 @@ async function composeQsignNotarizedPackageBytes(
 		: { bytes: resolved.bytes, frameSkips: [] }
 	const packageBytes = stamped.bytes
 	const frameSkips = stamped.frameSkips
+
+	if (pdfaClaim) {
+		// PDF/A forbids encryption, so this path never takes the open password.
+		const signed = await signPackage(input, await finalizePdfA(packageBytes), undefined, true)
+		return {
+			bytes: signed.bytes,
+			frameSkips,
+			verificationCode: code,
+			encrypted: false,
+			pdfa: true,
+			padesLevel: signed.padesLevel,
+			padesNotes: signed.padesNotes,
+		}
+	}
 
 	const openPassword = input.openPassword?.trim()
 	if (openPassword) {
@@ -311,9 +343,11 @@ async function encryptForSigning(
 async function signPackage(
 	input: NotarizedPackageInput,
 	pdf: Uint8Array,
-	encryption?: { password: string }
+	encryption?: { password: string },
+	pdfa = false
 ): Promise<SignedPackage> {
-	const ltv = input.ltv?.({ encrypted: Boolean(encryption) }) ?? null
+	const ltv =
+		input.ltv?.(pdfa ? { encrypted: false, pdfa } : { encrypted: Boolean(encryption) }) ?? null
 	const enpSigned = await runSealStage("enp-signature", () =>
 		signPdfPades({
 			pdf,
@@ -322,6 +356,7 @@ async function signPackage(
 			reason: NOTARY_REASON,
 			name: input.certificate.subjectCommonName ?? undefined,
 			encryption,
+			...(pdfa ? { pdfa } : {}),
 		})
 	)
 
@@ -345,6 +380,7 @@ async function signPackage(
 					// must not disagree about who sealed the document.
 					name: NOTARIO_ACCREDITED_FACILITY,
 					encryption,
+					...(pdfa ? { pdfa } : {}),
 				})
 			)
 			bytes = await applyLtvStep(ltv, sealed.bytes, "signature timestamp", archiver =>

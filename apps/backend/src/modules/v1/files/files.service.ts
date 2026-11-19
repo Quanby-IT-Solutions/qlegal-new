@@ -48,6 +48,8 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { convertPdfToPdfA } from "@/common/signing/pdfa/convert-to-pdfa"
+import { isQsignPdfaEnabled } from "@/common/signing/pdfa/pdfa-flag"
 import { pdfSanitizeToHttp, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
@@ -228,6 +230,7 @@ export class FilesService {
 		let uploadOriginalName = args.file.originalname
 		let compressionReport: AiCompressionReport | undefined
 		let compressedTempPath: string | undefined
+		let pdfaConverted = false
 
 		if (purpose === "qs_original" && args.file.mimetype === "application/pdf") {
 			// Repair or refuse before anything is stored, so the preview, the placement backdrop and
@@ -235,8 +238,11 @@ export class FilesService {
 			// later at Complete. Local temp file only.
 			try {
 				const sanitized = await sanitizePdfBytes(await readFile(args.file.path), "upload")
-				await writeFile(args.file.path, sanitized)
-				uploadSize = sanitized.length
+				const stored = isQsignPdfaEnabled() ? await this.convertUploadToPdfA(sanitized) : null
+				pdfaConverted = stored !== null
+				const bytes = stored ?? sanitized
+				await writeFile(args.file.path, bytes)
+				uploadSize = bytes.length
 				assertFileSizeForBucket(bucket, uploadSize)
 				assertFileSizeForPurpose(purpose, uploadSize)
 			} catch (error) {
@@ -246,13 +252,16 @@ export class FilesService {
 			}
 		}
 
-		const compression = await this.compressionAgent.optimizeUpload({
-			filePath: args.file.path,
-			mime: args.file.mimetype,
-			originalName: args.file.originalname,
-			originalSizeBytes: uploadSize,
-			purpose,
-		})
+		// A converted upload is not re-saved: the compression pass would rewrite its metadata.
+		const compression = pdfaConverted
+			? null
+			: await this.compressionAgent.optimizeUpload({
+					filePath: args.file.path,
+					mime: args.file.mimetype,
+					originalName: args.file.originalname,
+					originalSizeBytes: uploadSize,
+					purpose,
+				})
 
 		if (compression) {
 			compressionReport = {
@@ -354,6 +363,28 @@ export class FilesService {
 				// temp file may already be removed
 			}
 			await this.compressionAgent.cleanupOutput(compressedTempPath)
+		}
+	}
+
+	/**
+	 * PDF/A trial (QSIGN_PDFA_ENABLED): the Ghostscript conversion of a sanitized QuickSign
+	 * original, sanitized again so signing can extend it. Null, with a warning, when Ghostscript
+	 * is missing or fails or the converted file is refused; the sanitized original is stored then.
+	 */
+	private async convertUploadToPdfA(sanitized: Uint8Array): Promise<Uint8Array | null> {
+		const converted = await convertPdfToPdfA(sanitized)
+		if (!converted.ok) {
+			this.logger.warn(`PDF/A conversion skipped at upload: ${converted.reason}`)
+			return null
+		}
+		try {
+			return await sanitizePdfBytes(converted.bytes, "upload")
+		} catch (error) {
+			const reason = error instanceof PdfSanitizeError ? error.pdfCode : "unexpected error"
+			this.logger.warn(
+				`PDF/A conversion skipped at upload: the converted file was refused (${reason})`
+			)
+			return null
 		}
 	}
 
