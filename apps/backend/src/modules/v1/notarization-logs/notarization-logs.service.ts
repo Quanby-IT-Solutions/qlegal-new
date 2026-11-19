@@ -33,6 +33,7 @@ import {
 } from "@/modules/v1/tokens/lib/qredit-usage-billable"
 import { defaultSessionSignerRoles } from "@/modules/v1/tokens/lib/session-signer-roles"
 
+import { notarizationLogEmailNotExcluded } from "./notarization-log-excluded-enps"
 import {
 	addIsoDays,
 	assertIsoDate,
@@ -227,6 +228,8 @@ export class NotarizationLogsService {
 		const conditions: SQL[] = [
 			sql`${lastActivity} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
 			sql`${documentReviewRequests.createdAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+			// Uploads for excluded ENPs stay out of the notarization-log upload board.
+			or(sql`${enp.id} is null`, notarizationLogEmailNotExcluded(enp.email))!,
 		]
 		if (input.q) {
 			const pattern = likePattern(input.q)
@@ -426,6 +429,8 @@ export class NotarizationLogsService {
 		const conditions: SQL[] = [
 			sql`${registryActs.executedAt} >= ((${query.from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
 			sql`${registryActs.executedAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+			// Internal/test ENPs stay out of platform notarization-log analytics.
+			notarizationLogEmailNotExcluded(users.email),
 		]
 		if (query.enpUserId) conditions.push(eq(registryActs.enpUserId, query.enpUserId))
 		if (query.actType) conditions.push(eq(registryActs.actType, query.actType))
@@ -660,6 +665,7 @@ export class NotarizationLogsService {
 			ne(clientTokenLedger.amountTokens, 0),
 			eq(clientTokenLedger.userId, appointments.enpUserId),
 			qreditUsageEndedSessionFilter(),
+			notarizationLogEmailNotExcluded(users.email),
 			// Match Manila calendar days used for act filters; columns store UTC clock time.
 			sql`${qreditUsageBillableAt} >= ((${query.from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
 			sql`${qreditUsageBillableAt} < ((${endExclusive}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
@@ -674,6 +680,7 @@ export class NotarizationLogsService {
 				qredits: sql<number>`coalesce(sum(abs(${clientTokenLedger.amountTokens})), 0)::int`,
 			})
 			.from(clientTokenLedger)
+			.innerJoin(users, eq(users.id, clientTokenLedger.userId))
 			.leftJoin(appointments, eq(appointments.id, clientTokenLedger.appointmentId))
 			.where(and(...filters))
 			.groupBy(clientTokenLedger.userId)

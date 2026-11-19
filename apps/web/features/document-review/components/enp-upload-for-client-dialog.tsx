@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 import { File01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -52,10 +53,7 @@ import {
 	type WizardSessionMode,
 } from "../lib/constants"
 import { deriveGuidedSteps } from "../lib/guided-upload-steps"
-import {
-	splitUploaderDisplayName,
-	type UploaderIdentity,
-} from "../lib/upload-document-draft"
+import { splitUploaderDisplayName, type UploaderIdentity } from "../lib/upload-document-draft"
 import { useUploadGuide } from "../lib/use-upload-guide"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import {
@@ -65,6 +63,7 @@ import {
 } from "./on-behalf-upload-document-details-step"
 import { SendReviewQuoteDialog, type DraftQuotePayload } from "./send-review-quote-dialog"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
+import { TransactionDocumentPreview } from "./transaction-document-preview"
 import { UploadGuideBar, UploadGuideOverlay } from "./upload-guide-ui"
 
 const DEFAULT_SESSION_SIGNER_ROLES: SessionSignerRole[] = ["enp", "principal"]
@@ -217,8 +216,11 @@ export function buildDraftRequest(args: {
 	} as DocumentReviewRequest
 }
 
-export function EnpUploadForClientDialog() {
-	const [open, setOpen] = React.useState(false)
+export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: boolean }) {
+	const router = useRouter()
+	const [previewIndex, setPreviewIndex] = React.useState(0)
+	const pageTopRef = React.useRef<HTMLDivElement>(null)
+	const [open, setOpen] = React.useState(pageLayout)
 	const [step, setStep] = React.useState<"details" | "documentDetails" | "quote">("details")
 	const [selectedClient, setSelectedClient] = React.useState<EnpClient | null>(null)
 	const [clientSearch, setClientSearch] = React.useState("")
@@ -264,7 +266,7 @@ export function EnpUploadForClientDialog() {
 	}, [selectedClient])
 
 	// Guided upload layer only — same form fields and validation as before.
-	const guideEnabled = isGuidedUploadEnabled()
+	const guideEnabled = !pageLayout && isGuidedUploadEnabled()
 	const requestGuideEnabled = guideEnabled && open && step === "details"
 	const requestGuideSteps = requestGuideEnabled
 		? deriveGuidedSteps({
@@ -313,8 +315,7 @@ export function EnpUploadForClientDialog() {
 						title: resolvedTitle,
 						note: note.trim(),
 						sessionMode,
-						clientAppearanceMode:
-							sessionMode === "hybrid" ? clientAppearanceMode : null,
+						clientAppearanceMode: sessionMode === "hybrid" ? clientAppearanceMode : null,
 						documents: uploadedDocs,
 						documentPayloads,
 					})
@@ -345,12 +346,38 @@ export function EnpUploadForClientDialog() {
 	}
 
 	function close() {
+		if (pageLayout) {
+			router.push("/appointments?tab=reviews")
+			return
+		}
 		setOpen(false)
 		resetForm()
 	}
 
 	function continueToDocumentDetails() {
-		if (!canContinueToDetails) return
+		if (!canContinueToDetails) {
+			if (pageLayout) {
+				toast.error(
+					!selectedClient
+						? "Select a client to continue."
+						: "Attach at least one document to continue."
+				)
+				const target = pageTopRef.current?.querySelector<HTMLElement>(
+					!selectedClient ? "#enp-upload-client-search" : "[data-upload-required]"
+				)
+				target?.scrollIntoView({
+					block: "center",
+					behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+						? "auto"
+						: "smooth",
+				})
+				const control = target?.matches("input, button")
+					? target
+					: target?.querySelector<HTMLElement>("button, input")
+				control?.focus({ preventScroll: true })
+			}
+			return
+		}
 		requestGuide.noteNextPressed()
 		setStep("documentDetails")
 	}
@@ -390,6 +417,319 @@ export function EnpUploadForClientDialog() {
 			throw new Error(getOrpcMutationErrorMessage(error, "Could not send the document"))
 		}
 		toast.success(`Sent to ${selectedClient.name}. They can pay the quote right away.`)
+	}
+
+	const clientFields = (
+		<>
+			<div className="space-y-2" data-guide-field="client">
+				<Label htmlFor="enp-upload-client-search">Client</Label>
+				{selectedClient ? (
+					<div className="border-border/70 bg-muted/30 flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5">
+						<div className="min-w-0">
+							<p className="truncate text-sm font-medium">{selectedClient.name}</p>
+							<p className="text-muted-foreground truncate text-xs">{selectedClient.email}</p>
+						</div>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							onClick={() => {
+								setSelectedClient(null)
+								setUploadedDocs([])
+								setDocumentPayloads([])
+							}}
+						>
+							Change
+						</Button>
+					</div>
+				) : (
+					<>
+						<Input
+							id="enp-upload-client-search"
+							value={clientSearch}
+							onChange={event => setClientSearch(event.target.value)}
+							placeholder={
+								isFirmEnp
+									? "Search firm clients by name or email"
+									: "Search past clients by name, or enter a full email"
+							}
+							autoComplete="off"
+						/>
+						<div className="border-border/70 max-h-48 overflow-y-auto rounded-xl border">
+							{clientsQ.isPending ? (
+								<p className="text-muted-foreground px-3 py-4 text-sm">Loading clients…</p>
+							) : clients.length === 0 ? (
+								<p className="text-muted-foreground px-3 py-4 text-sm">
+									{debouncedClientSearch
+										? "No clients match that search."
+										: isFirmEnp
+											? "No firm clients yet. Invite clients to your firm to upload for them here."
+											: "No clients yet. Past clients appear here; new clients require their full email address."}
+								</p>
+							) : (
+								<ul className="divide-border/60 divide-y p-1" role="listbox">
+									{clients.map(client => (
+										<li key={client.id}>
+											<button
+												type="button"
+												role="option"
+												aria-selected={false}
+												className="hover:bg-muted/60 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors"
+												onClick={() => {
+													setSelectedClient(client)
+													setUploadedDocs([])
+													setDocumentPayloads([])
+												}}
+											>
+												<div className="min-w-0 flex-1">
+													<p className="truncate text-sm font-medium">{client.name}</p>
+													<p className="text-muted-foreground truncate text-xs">{client.email}</p>
+												</div>
+											</button>
+										</li>
+									))}
+								</ul>
+							)}
+						</div>
+					</>
+				)}
+			</div>
+		</>
+	)
+	const requestFields = (
+		<>
+			<div className="space-y-2" data-guide-field="session-mode">
+				<Label htmlFor="enp-upload-session-mode">Session mode</Label>
+				<Select
+					value={sessionMode}
+					onValueChange={value => changeSessionMode((value ?? "remote") as WizardSessionMode)}
+				>
+					<SelectTrigger id="enp-upload-session-mode" className="w-full">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{SESSION_MODE_OPTIONS.map(option => (
+							<SelectItem key={option.value} value={option.value}>
+								{option.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				{sessionMode === "hybrid" ? (
+					<div className="space-y-1.5 pt-1">
+						<Label htmlFor="enp-upload-client-appearance">Client appearance</Label>
+						<Select
+							value={clientAppearanceMode}
+							onValueChange={value =>
+								setClientAppearanceMode((value ?? "in_person") as WizardClientAppearanceMode)
+							}
+						>
+							<SelectTrigger id="enp-upload-client-appearance" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{HYBRID_CLIENT_APPEARANCE_OPTIONS.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{
+								HYBRID_CLIENT_APPEARANCE_OPTIONS.find(
+									option => option.value === clientAppearanceMode
+								)?.description
+							}
+						</p>
+					</div>
+				) : null}
+				{sessionUsesVideoMeeting(sessionMode) ? <SharedSessionAdmissionNotice /> : null}
+			</div>
+
+			<div className="space-y-2">
+				<Label htmlFor="enp-upload-title">Title (optional)</Label>
+				<Input
+					id="enp-upload-title"
+					value={title}
+					onChange={event => setTitle(event.target.value)}
+					placeholder="Defaults from file name"
+					maxLength={255}
+				/>
+			</div>
+
+			<div className="space-y-2">
+				<Label htmlFor="enp-upload-note">Note (optional)</Label>
+				<Textarea
+					id="enp-upload-note"
+					value={note}
+					onChange={event => setNote(event.target.value)}
+					placeholder="Context for the client"
+					rows={3}
+					maxLength={2000}
+				/>
+			</div>
+		</>
+	)
+	const uploadFields = (
+		<>
+			{selectedClient && enpUserId ? (
+				<DocumentsUploadStep
+					notaryId={enpUserId}
+					uploaded={uploadedDocs}
+					onChange={setUploadedDocs}
+					onUploadingChange={setDocsUploading}
+					uploadFile={file =>
+						uploadDocumentReviewFileForClient({
+							file,
+							clientUserId: selectedClient.id,
+							clientEmail: selectedClient.email,
+						})
+					}
+				/>
+			) : (
+				<p className="text-muted-foreground text-xs">Select a client before attaching documents.</p>
+			)}
+		</>
+	)
+	const quoteDialog = (
+		<SendReviewQuoteDialog
+			request={draftRequest}
+			open={open && step === "quote"}
+			onOpenChange={next => {
+				if (next || createMutation.isPending) return
+				if (pageLayout) setStep("documentDetails")
+				else close()
+			}}
+			onSent={pageLayout ? resetForm : undefined}
+			draft={{
+				pending: createMutation.isPending,
+				error: createMutation.error,
+				submit: submitWithQuote,
+				title: "Set quote and send",
+				description: selectedClient
+					? `${selectedClient.name} receives the document with this quote and can pay right away.`
+					: "",
+				submitLabel: "Send document & quote",
+				onBack: pageLayout ? undefined : () => setStep("documentDetails"),
+			}}
+		/>
+	)
+	React.useEffect(() => {
+		if (pageLayout) pageTopRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+	}, [pageLayout, step])
+	React.useEffect(() => {
+		if (!pageLayout || uploadedDocs.length === 0) return
+		const warn = (event: BeforeUnloadEvent) => {
+			event.preventDefault()
+			event.returnValue = ""
+		}
+		window.addEventListener("beforeunload", warn)
+		return () => window.removeEventListener("beforeunload", warn)
+	}, [pageLayout, uploadedDocs.length])
+	if (pageLayout) {
+		if (profileQ.isPending) return <p role="status">Loading upload form…</p>
+		if (profileQ.data?.role !== "enp") return <p>This form is available to notaries.</p>
+		return (
+			<div ref={pageTopRef} className="scroll-mt-24">
+				<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)]">
+					<div className="min-w-0 lg:sticky lg:top-20">
+						{step === "details" ? (
+							<section className="bg-card space-y-6 rounded-2xl border p-4 sm:p-6">
+								<h2 className="font-semibold">Client and documents</h2>
+								{clientFields}
+								<div data-upload-required>{uploadFields}</div>
+							</section>
+						) : (
+							<TransactionDocumentPreview
+								documents={uploadedDocs}
+								selectedIndex={previewIndex}
+								onSelect={setPreviewIndex}
+							/>
+						)}
+					</div>
+					<section className="bg-card min-w-0 rounded-2xl border shadow-sm">
+						<div className="border-b p-4 sm:p-6">
+							<p className="text-muted-foreground mb-2 text-xs">
+								{step === "details" ? "1" : step === "documentDetails" ? "2" : "3"} of 3
+							</p>
+							<h2 className="font-semibold">
+								{step === "details"
+									? "Upload documents"
+									: step === "documentDetails"
+										? "Document details"
+										: "Review quote"}
+							</h2>
+						</div>
+						<div className={cn("space-y-5 p-4 sm:p-6", step !== "details" && "hidden")}>
+							{requestFields}
+						</div>
+						{clientUploader && (
+							<div className={cn("p-4 sm:p-6", step !== "documentDetails" && "hidden")}>
+								<OnBehalfUploadDocumentDetailsStep
+									key={selectedClient?.id}
+									pageLayout
+									ref={documentDetailsRef}
+									documents={uploadedDocs}
+									uploader={clientUploader}
+									lockedMode={sessionMode}
+									enpName={profileQ.data?.name}
+									disabled={createMutation.isPending}
+								/>
+							</div>
+						)}
+						<footer className="bg-card sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:p-6">
+							<Button
+								className="h-10 w-auto flex-none px-3 text-sm sm:h-8"
+								type="button"
+								variant="outline"
+								onClick={() => {
+									if (
+										!uploadedDocs.length ||
+										window.confirm("Discard this upload and return to appointments?")
+									)
+										close()
+								}}
+							>
+								Cancel
+							</Button>
+							{step === "details" ? (
+								<Button
+									className="h-10 w-auto flex-none px-3 text-sm sm:h-8"
+									type="button"
+									disabled={docsUploading || createMutation.isPending}
+									onClick={continueToDocumentDetails}
+								>
+									<span className="sm:hidden">Next: Details</span>
+									<span className="hidden sm:inline">Next: Document details</span>
+								</Button>
+							) : (
+								<>
+									<Button
+										className="h-10 w-auto flex-none px-3 text-sm sm:h-8"
+										type="button"
+										variant="outline"
+										onClick={() => setStep("details")}
+									>
+										<span className="sm:hidden">Back</span>
+										<span className="hidden sm:inline">Back to documents</span>
+									</Button>
+									<Button
+										className="h-10 w-auto flex-none px-3 text-sm sm:h-8"
+										type="button"
+										onClick={continueToQuote}
+									>
+										<span className="sm:hidden">Continue to quote</span>
+										<span className="hidden sm:inline">Continue to quote</span>
+									</Button>
+								</>
+							)}
+						</footer>
+					</section>
+				</div>
+				{quoteDialog}
+			</div>
+		)
 	}
 
 	return (
@@ -436,181 +776,9 @@ export function EnpUploadForClientDialog() {
 							)}
 						>
 							<UploadGuideOverlay guide={requestGuide} />
-							<div className="space-y-2" data-guide-field="client">
-								<Label htmlFor="enp-upload-client-search">Client</Label>
-								{selectedClient ? (
-									<div className="border-border/70 bg-muted/30 flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5">
-										<div className="min-w-0">
-											<p className="truncate text-sm font-medium">{selectedClient.name}</p>
-											<p className="text-muted-foreground truncate text-xs">
-												{selectedClient.email}
-											</p>
-										</div>
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											onClick={() => {
-												setSelectedClient(null)
-												setUploadedDocs([])
-												setDocumentPayloads([])
-											}}
-										>
-											Change
-										</Button>
-									</div>
-								) : (
-									<>
-										<Input
-											id="enp-upload-client-search"
-											value={clientSearch}
-											onChange={event => setClientSearch(event.target.value)}
-											placeholder={
-												isFirmEnp
-													? "Search firm clients by name or email"
-													: "Search past clients by name, or enter a full email"
-											}
-											autoComplete="off"
-										/>
-										<div className="border-border/70 max-h-48 overflow-y-auto rounded-xl border">
-											{clientsQ.isPending ? (
-												<p className="text-muted-foreground px-3 py-4 text-sm">Loading clients…</p>
-											) : clients.length === 0 ? (
-												<p className="text-muted-foreground px-3 py-4 text-sm">
-													{debouncedClientSearch
-														? "No clients match that search."
-														: isFirmEnp
-															? "No firm clients yet. Invite clients to your firm to upload for them here."
-															: "No clients yet. Past clients appear here; new clients require their full email address."}
-												</p>
-											) : (
-												<ul className="divide-border/60 divide-y p-1" role="listbox">
-													{clients.map(client => (
-														<li key={client.id}>
-															<button
-																type="button"
-																role="option"
-																aria-selected={false}
-																className="hover:bg-muted/60 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors"
-																onClick={() => {
-																	setSelectedClient(client)
-																	setUploadedDocs([])
-																	setDocumentPayloads([])
-																}}
-															>
-																<div className="min-w-0 flex-1">
-																	<p className="truncate text-sm font-medium">{client.name}</p>
-																	<p className="text-muted-foreground truncate text-xs">
-																		{client.email}
-																	</p>
-																</div>
-															</button>
-														</li>
-													))}
-												</ul>
-											)}
-										</div>
-									</>
-								)}
-							</div>
-
-							<div className="space-y-2" data-guide-field="session-mode">
-								<Label htmlFor="enp-upload-session-mode">Session mode</Label>
-								<Select
-									value={sessionMode}
-									onValueChange={value =>
-										changeSessionMode((value ?? "remote") as WizardSessionMode)
-									}
-								>
-									<SelectTrigger id="enp-upload-session-mode" className="w-full">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{SESSION_MODE_OPTIONS.map(option => (
-											<SelectItem key={option.value} value={option.value}>
-												{option.label}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-								{sessionMode === "hybrid" ? (
-									<div className="space-y-1.5 pt-1">
-										<Label htmlFor="enp-upload-client-appearance">Client appearance</Label>
-										<Select
-											value={clientAppearanceMode}
-											onValueChange={value =>
-												setClientAppearanceMode(
-													(value ?? "in_person") as WizardClientAppearanceMode
-												)
-											}
-										>
-											<SelectTrigger id="enp-upload-client-appearance" className="w-full">
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												{HYBRID_CLIENT_APPEARANCE_OPTIONS.map(option => (
-													<SelectItem key={option.value} value={option.value}>
-														{option.label}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										<p className="text-muted-foreground text-xs leading-relaxed">
-											{
-												HYBRID_CLIENT_APPEARANCE_OPTIONS.find(
-													option => option.value === clientAppearanceMode
-												)?.description
-											}
-										</p>
-									</div>
-								) : null}
-								{sessionUsesVideoMeeting(sessionMode) ? (
-									<SharedSessionAdmissionNotice />
-								) : null}
-							</div>
-
-							<div className="space-y-2">
-								<Label htmlFor="enp-upload-title">Title (optional)</Label>
-								<Input
-									id="enp-upload-title"
-									value={title}
-									onChange={event => setTitle(event.target.value)}
-									placeholder="Defaults from file name"
-									maxLength={255}
-								/>
-							</div>
-
-							<div className="space-y-2">
-								<Label htmlFor="enp-upload-note">Note (optional)</Label>
-								<Textarea
-									id="enp-upload-note"
-									value={note}
-									onChange={event => setNote(event.target.value)}
-									placeholder="Context for the client"
-									rows={3}
-									maxLength={2000}
-								/>
-							</div>
-
-							{selectedClient && enpUserId ? (
-								<DocumentsUploadStep
-									notaryId={enpUserId}
-									uploaded={uploadedDocs}
-									onChange={setUploadedDocs}
-									onUploadingChange={setDocsUploading}
-									uploadFile={file =>
-										uploadDocumentReviewFileForClient({
-											file,
-											clientUserId: selectedClient.id,
-											clientEmail: selectedClient.email,
-										})
-									}
-								/>
-							) : (
-								<p className="text-muted-foreground text-xs">
-									Select a client before attaching documents.
-								</p>
-							)}
+							{clientFields}
+							{requestFields}
+							{uploadFields}
 						</div>
 
 						<UploadGuideBar guide={requestGuide} wizard="request" />
@@ -687,24 +855,7 @@ export function EnpUploadForClientDialog() {
 				</DialogContent>
 			</Dialog>
 
-			<SendReviewQuoteDialog
-				request={draftRequest}
-				open={open && step === "quote"}
-				onOpenChange={next => {
-					if (!next) close()
-				}}
-				draft={{
-					pending: createMutation.isPending,
-					error: createMutation.error,
-					submit: submitWithQuote,
-					title: "Set quote and send",
-					description: selectedClient
-						? `${selectedClient.name} receives the document with this quote and can pay right away.`
-						: "",
-					submitLabel: "Send document & quote",
-					onBack: () => setStep("documentDetails"),
-				}}
-			/>
+			{quoteDialog}
 		</>
 	)
 }

@@ -61,4 +61,12 @@ export class ExternalApiController {
 			return runOrpcHandler(() => this.service.getQreditUsageSummary(input))
 		})
 	}
+
+	@Implement(v1.externalApi.listEnpTaxStatus)
+	@RequireIntegrationScope(INTEGRATION_BILLING_READ_SCOPE)
+	async listEnpTaxStatus() {
+		return implement(v1.externalApi.listEnpTaxStatus).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.listEnpTaxStatus(input))
+		})
+	}
 }

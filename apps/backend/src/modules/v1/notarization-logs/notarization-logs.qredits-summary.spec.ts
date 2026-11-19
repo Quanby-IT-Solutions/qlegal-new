@@ -8,10 +8,12 @@ describe("NotarizationLogsService sumQreditsByEnp", () => {
 		expect(serviceSource).toContain("qreditUsageBillableAt")
 		expect(serviceSource).toContain("qreditUsageEndedSessionFilter")
 		expect(serviceSource).toContain("APPOINTMENT_QREDIT_CHARGE_TYPES")
+		expect(serviceSource).toContain("notarizationLogEmailNotExcluded")
 		expect(serviceSource).toMatch(
 			/sumQreditsByEnp[\s\S]*qreditUsageBillableAt[\s\S]*Asia\/Manila/
 		)
 		expect(serviceSource).toMatch(/sumQreditsByEnp[\s\S]*qreditUsageEndedSessionFilter\(\)/)
+		expect(serviceSource).toMatch(/sumQreditsByEnp[\s\S]*notarizationLogEmailNotExcluded/)
 	})
 
 	it("does not sum Qredits from registry-act-linked appointments alone", () => {

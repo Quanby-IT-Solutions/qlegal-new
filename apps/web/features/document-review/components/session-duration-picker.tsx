@@ -54,7 +54,7 @@ export function SessionDurationPicker({
 			</div>
 
 			<Alert
-				className="border-amber-500/30 bg-amber-500/10 text-amber-950 dark:text-amber-50 px-3 py-2.5"
+				className="border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-amber-950 dark:text-amber-50"
 				role="status"
 			>
 				<HugeiconsIcon
@@ -63,10 +63,10 @@ export function SessionDurationPicker({
 					className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
 					aria-hidden
 				/>
-				<AlertTitle className="text-amber-950 dark:text-amber-50 text-xs font-medium">
+				<AlertTitle className="text-xs font-medium text-amber-950 dark:text-amber-50">
 					Recommended Session Duration
 				</AlertTitle>
-				<AlertDescription className="text-amber-950 dark:text-amber-50 space-y-1.5 text-xs leading-relaxed">
+				<AlertDescription className="space-y-1.5 text-xs leading-relaxed text-amber-950 dark:text-amber-50">
 					<p>{REN_SESSION_DURATION_ADVISORY}</p>
 					<p>{REN_SESSION_DURATION_ADVISORY_EXTENSION}</p>
 				</AlertDescription>
@@ -82,7 +82,7 @@ export function SessionDurationPicker({
 
 			<div
 				id={id}
-				className="flex flex-wrap gap-2"
+				className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
 				role="radiogroup"
 				aria-label="Session duration"
 			>
@@ -102,13 +102,13 @@ export function SessionDurationPicker({
 							disabled={disabled}
 							onClick={() => onChange(minutes)}
 							className={cn(
-								"min-w-28",
+								"h-auto min-h-11 min-w-0 flex-col gap-0.5 px-1 py-2 text-[11px] sm:h-8 sm:min-h-0 sm:min-w-28 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-0 sm:text-xs",
 								!selected && isRecommended && "border-primary/40 ring-primary/20 ring-1"
 							)}
 						>
 							{formatRenSessionDurationLabel(minutes)}
 							{isRecommended && !selected ? (
-								<span className="text-muted-foreground ml-1 text-[10px] font-normal">
+								<span className="text-muted-foreground text-[10px] font-normal sm:ml-1">
 									(rec.)
 								</span>
 							) : null}

@@ -1,6 +1,7 @@
 import type { IntegrationEnpProfile } from "@repo/contracts"
 
 import { mapEnpRow } from "./lib/map-enp-row"
+import { mapEnpTaxStatus, type EnpTaxStatusRow } from "./lib/map-enp-tax-status"
 
 describe("mapEnpRow", () => {
 	const base = {
@@ -202,5 +203,60 @@ describe("mapEnpRow", () => {
 			linkedFirmId: null,
 		})
 		expect(mapped.firmSubOrg).toBeNull()
+	})
+})
+
+describe("mapEnpTaxStatus", () => {
+	const row: EnpTaxStatusRow = {
+		userId: "user_abc123",
+		prefix: "Atty.",
+		firstName: "Juan",
+		middleName: "Dela",
+		lastName: "Cruz",
+		suffix: null,
+		vatRegistrationType: "vat",
+		tin: "123-456-789-000",
+		updatedAt: new Date("2026-03-01T00:00:00.000Z"),
+	}
+
+	it("maps a VAT-registered ENP onto the billing item", () => {
+		expect(mapEnpTaxStatus(row)).toEqual({
+			enpId: "user_abc123",
+			userId: "user_abc123",
+			name: "Atty. Juan Dela Cruz",
+			vatRegistrationType: "vat",
+			vatRegistered: true,
+			vatRate: 0.12,
+			tin: "123-456-789-000",
+			updatedAt: "2026-03-01T00:00:00.000Z",
+		})
+	})
+
+	it("maps non-VAT ENPs to a zero rate and keeps a missing TIN null", () => {
+		expect(
+			mapEnpTaxStatus({
+				...row,
+				prefix: null,
+				middleName: "",
+				suffix: "Jr.",
+				vatRegistrationType: "non_vat",
+				tin: "   ",
+			})
+		).toEqual({
+			enpId: "user_abc123",
+			userId: "user_abc123",
+			name: "Juan Cruz Jr.",
+			vatRegistrationType: "non_vat",
+			vatRegistered: false,
+			vatRate: 0,
+			tin: null,
+			updatedAt: "2026-03-01T00:00:00.000Z",
+		})
+	})
+
+	it("uses the same user id listEnps returns as enpId", () => {
+		const mapped = mapEnpTaxStatus(row)
+		expect(mapped.enpId).toBe(mapped.userId)
+		expect(mapped.enpId).toBe(row.userId)
 	})
 })
