@@ -1,7 +1,11 @@
 import { z } from "zod"
 
+import { EnpVatRegistrationTypeSchema } from "../auth-profile/enp-tax-registration.js"
 import { EnterpriseStatusSchema, EnterpriseTagSchema } from "../enterprises/enterprises.schema.js"
 import { AccountRoleBadgeEnum, AccountTierEnum, ScCommissionStatusEnum } from "../shared/enums.js"
+
+/** Philippine VAT rate returned when `vatRegistrationType` is `vat`. */
+export const ENP_VAT_RATE = 0.12 as const
 
 /** DB-native ENP certificate status (distinct from admin UI CertificateStatusEnum). */
 export const IntegrationEnpCertificateStatusEnum = z.enum(["none", "certified", "revoked"])
@@ -420,4 +424,44 @@ export type GetIntegrationQreditUsageSummaryInput = z.infer<
 >
 export type IntegrationQreditUsageSummaryResult = z.infer<
 	typeof IntegrationQreditUsageSummaryResultSchema
+>
+
+/** VAT registration and TIN for one ENP, for external billing. */
+export const IntegrationEnpTaxStatusSchema = z.object({
+	/** Same id as `GET /external/enps` items (`enp_profiles.user_id`). */
+	enpId: z.string().min(1),
+	userId: z.string().min(1),
+	/** Display name built from the name parts `GET /external/enps` returns. */
+	name: z.string(),
+	vatRegistrationType: EnpVatRegistrationTypeSchema,
+	vatRegistered: z.boolean(),
+	/** `0.12` when VAT-registered, otherwise `0`. */
+	vatRate: z.union([z.literal(0), z.literal(ENP_VAT_RATE)]),
+	tin: z.string().nullable(),
+	updatedAt: IsoDateTimeSchema,
+})
+
+export const ListIntegrationEnpTaxStatusInputSchema = z.object({
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+	/** ENP user id, the same `id` returned by `GET /external/enps`. */
+	enpId: z.string().min(1).optional(),
+	vatRegistrationType: EnpVatRegistrationTypeSchema.optional(),
+	/** Inclusive lower bound on the profile `updatedAt`. */
+	updatedSince: IsoDateTimeSchema.optional(),
+})
+
+export const ListIntegrationEnpTaxStatusResultSchema = z.object({
+	items: z.array(IntegrationEnpTaxStatusSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(0),
+	limit: z.number().int().min(1).max(100),
+})
+
+export type IntegrationEnpTaxStatus = z.infer<typeof IntegrationEnpTaxStatusSchema>
+export type ListIntegrationEnpTaxStatusInput = z.infer<
+	typeof ListIntegrationEnpTaxStatusInputSchema
+>
+export type ListIntegrationEnpTaxStatusResult = z.infer<
+	typeof ListIntegrationEnpTaxStatusResultSchema
 >

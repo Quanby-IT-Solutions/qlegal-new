@@ -53,6 +53,7 @@ jest.mock("@/config/api-versions.config", () => ({
 			getEnterpriseClient: {},
 			listQreditUsage: {},
 			getQreditUsageSummary: {},
+			listEnpTaxStatus: {},
 		},
 	},
 }))
@@ -111,6 +112,7 @@ describe("ExternalApiController integration scopes", () => {
 	it.each([
 		["listEnterpriseClients", ExternalApiController.prototype.listEnterpriseClients],
 		["getEnterpriseClient", ExternalApiController.prototype.getEnterpriseClient],
+		["listEnpTaxStatus", ExternalApiController.prototype.listEnpTaxStatus],
 	] as const)("rejects an enps:read key on %s with 401", async (_name, handler) => {
 		const error = await activate(handler, ["enps:read"]).catch((caught: unknown) => caught)
 
@@ -125,6 +127,7 @@ describe("ExternalApiController integration scopes", () => {
 	it.each([
 		["listEnterpriseClients", ExternalApiController.prototype.listEnterpriseClients],
 		["getEnterpriseClient", ExternalApiController.prototype.getEnterpriseClient],
+		["listEnpTaxStatus", ExternalApiController.prototype.listEnpTaxStatus],
 	] as const)("allows a billing:read key on %s", async (_name, handler) => {
 		await expect(activate(handler, ["billing:read"])).resolves.toBe(true)
 		expect(rateLimit.check).toHaveBeenCalledTimes(1)
