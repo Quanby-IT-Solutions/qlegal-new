@@ -1,17 +1,22 @@
 /**
- * PDF/A-2b trial (QSIGN_PDFA_ENABLED): convert a PDF the way an upload is converted, seal it with
- * the real compose path (ENP signature + platform seal, both PAdES, plus the DSS and document
- * timestamp when TRIAL_TSA_URL is set), then check the result with veraPDF (flavour 2b) and with
- * the repo's own PAdES verifier. Throwaway CA and keys in a temp directory; nothing is stored,
- * nothing touches a database.
+ * Two-copies trial (QSIGN_SC_PDFA_COPY_ENABLED): seal one PDF with the real compose path and get
+ * both copies the seal now produces:
+ *   - the user/ENP copy, encrypted with a test open password (as with
+ *     QSIGN_ENCRYPT_NOTARIZED_PDF), byte-path identical to the copy before the SC work;
+ *   - the Supreme Court copy, built from the same unencrypted stamped bytes: Ghostscript, repair,
+ *     PDF/A-2b finalize, then its own ENP signature and platform seal, never encrypted.
+ * Both are verified with the repo's PAdES verifier, and the SC copy with veraPDF (flavour 2b).
+ * Throwaway CA and keys in a temp directory; nothing is stored, nothing touches a database.
  *
  * Usage (from apps/backend):
  *   node --import tsx scripts/pdfa-trial.mts [input.pdf] [output-dir]
  *
  * Environment (process only; never written to .env):
- *   GHOSTSCRIPT_PATH  Ghostscript binary (default: PATH, then C:\Program Files\gs\gs*\bin)
- *   VERAPDF_PATH      veraPDF launcher (default: C:\Users\<you>\verapdf\verapdf.bat, or verapdf on PATH)
- *   TRIAL_TSA_URL     RFC 3161 timestamp authority, e.g. https://freetsa.org/tsr (optional)
+ *   GHOSTSCRIPT_PATH     Ghostscript binary (default: PATH, then C:\Program Files\gs\gs*\bin)
+ *   VERAPDF_PATH         veraPDF launcher (default: C:\Users\<you>\verapdf\verapdf.bat, or verapdf on PATH)
+ *   TRIAL_TSA_URL        RFC 3161 timestamp authority, e.g. https://freetsa.org/tsr (optional)
+ *   TRIAL_OPEN_PASSWORD  test open password for the user copy (default: a fixed trial value)
+ *   TRIAL_SUFFIX         appended to the output file names, e.g. "-tsa" (optional)
  *
  * The backend env file is loaded only because importing the compose module validates the
  * backend configuration; no value is printed and no connection is opened.
@@ -34,22 +39,26 @@ config({ path: resolve(here, "../.env"), quiet: true })
 
 // Loaded through the same CommonJS path as the backend modules below, so classes such as
 // EncryptedSealSource are the instances the compose module checks with instanceof.
-const signing = createRequire(resolve(here, "../src/main.ts"))("@repo/signing") as typeof import("@repo/signing")
-const { convertPdfToPdfA } = await import("../src/common/signing/pdfa/convert-to-pdfa")
-const { isPdfA2Document } = await import("../src/common/signing/pdfa/finalize-pdfa")
-const { qlegalRowsToNotarialRenderInput } = await import(
-	"../src/common/notarial/qlegal-notarial-render-adapter"
-)
-const { composeQsignNotarizedPackageWithReport } = await import(
-	"../src/modules/v1/qsign-signing/qsign-notarize-package"
-)
+const signing = createRequire(resolve(here, "../src/main.ts"))(
+	"@repo/signing"
+) as typeof import("@repo/signing")
+const { qlegalRowsToNotarialRenderInput } =
+	await import("../src/common/notarial/qlegal-notarial-render-adapter")
+const { composeQsignNotarizedPackageWithReport } =
+	await import("../src/modules/v1/qsign-signing/qsign-notarize-package")
+const { pdfIsEncrypted } = await import("../src/common/signing/pdf-encryption")
 
 const input = resolve(
 	process.argv[2] ||
-		resolve(here, "../../../packages/signing/src/__fixtures__/pdf-structure/moa-like-2page-with-footer.pdf")
+		resolve(
+			here,
+			"../../../packages/signing/src/__fixtures__/pdf-structure/moa-like-2page-with-footer.pdf"
+		)
 )
-const outDir = resolve(process.argv[3] || join(tmpdir(), "qsign-pdfa-trial"))
+const outDir = resolve(process.argv[3] || join(tmpdir(), "qsign-sc-pdfa-trial"))
 mkdirSync(outDir, { recursive: true })
+const suffix = process.env.TRIAL_SUFFIX?.trim() ?? ""
+const openPassword = process.env.TRIAL_OPEN_PASSWORD?.trim() || "trial-open-password"
 
 const ENP_NAME = "Elena Cruz Santos"
 const CA_PASSPHRASE = randomBytes(12).toString("hex")
@@ -58,17 +67,9 @@ const P12_PASSPHRASE = randomBytes(12).toString("hex")
 console.log(`input:  ${input}`)
 console.log(`output: ${outDir}`)
 
-// 1. Upload: sanitize, convert with Ghostscript, sanitize again (files.service.ts).
-const sanitized = (await signing.sanitizePdfForSigning(new Uint8Array(readFileSync(input)))).bytes
-const converted = await convertPdfToPdfA(sanitized)
-if (!converted.ok) {
-	console.error(`Ghostscript conversion failed: ${converted.reason}`)
-	process.exit(2)
-}
-const original = (await signing.sanitizePdfForSigning(converted.bytes)).bytes
-const convertedPath = join(outDir, "1-converted.pdf")
-writeFileSync(convertedPath, original)
-console.log(`converted: ${original.length} bytes, XMP says PDF/A-2: ${await isPdfA2Document(original)}`)
+// 1. Upload: sanitize only (no conversion at upload any more; files.service.ts).
+const original = (await signing.sanitizePdfForSigning(new Uint8Array(readFileSync(input)))).bytes
+writeFileSync(join(outDir, "1-original.pdf"), readFileSync(input))
 
 // 2. Throwaway CA, ENP certificate and platform seal (as in qsign-notarize-package.spec.ts).
 const root = mkdtempSync(join(tmpdir(), "qsign-pdfa-ca-"))
@@ -120,22 +121,32 @@ try {
 		encryptedPrivateKey: signing.wrapPkcs8(seal.privateKeyPem, kek),
 		kek,
 	})
+	// The trust anchors, so a reader can check the signatures with their own tools.
+	writeFileSync(
+		join(outDir, "trial-ca-chain.pem"),
+		readFileSync(join(caDir, "root.pem"), "utf8") + readFileSync(join(caDir, "issuing.pem"), "utf8")
+	)
 
 	const tsaUrl = process.env.TRIAL_TSA_URL?.trim()
+	// A fresh archiver per signing call, as the seal does: the SC copy never shares one.
 	const ltv = tsaUrl
-		? ({ pdfa }: { encrypted: boolean; pdfa?: boolean }) =>
+		? ({ encrypted, pdfa }: { encrypted: boolean; pdfa?: boolean }) =>
 				new signing.PadesArchiver({
 					tsa: new signing.HttpTimestampAuthority(tsaUrl, { timeoutMs: 20_000 }),
 					policy: "proceed",
+					allowArchive: !encrypted,
 					pdfa,
 				})
 		: null
 
-	// 3. Seal with the real compose path: drawn ink with alpha and a typed signature.
+	// 3. Seal with the real compose path: drawn ink with alpha and a typed signature, the user
+	// copy encrypted with the test password, and the SC copy as the seal builds it.
+	const startedAt = Date.now()
 	const composed = await composeQsignNotarizedPackageWithReport({
 		originalPdf: original,
 		preSanitized: true,
-		pdfa: true,
+		openPassword,
+		scCopy: { deadlineAt: startedAt + 120_000 - 15_000, timeoutMs: 45_000 },
 		signatures: [
 			{
 				id: "ink-1",
@@ -166,33 +177,62 @@ try {
 		orgSeal,
 		ltv,
 	})
-	const sealedPath = join(outDir, "2-sealed.pdf")
-	writeFileSync(sealedPath, composed.bytes)
+	console.log(`compose + both copies: ${Date.now() - startedAt} ms`)
+
+	const userPath = join(outDir, `2-user-encrypted${suffix}.pdf`)
+	writeFileSync(userPath, composed.bytes)
 	console.log(
-		`sealed: ${composed.bytes.length} bytes, pdfa=${composed.pdfa === true}, encrypted=${composed.encrypted === true}, PAdES ${composed.padesLevel}`
+		`\nuser copy: ${composed.bytes.length} bytes, encrypted=${composed.encrypted === true}, /Encrypt in trailer=${pdfIsEncrypted(composed.bytes)}, PAdES ${composed.padesLevel}`
 	)
 	for (const note of composed.padesNotes) console.log(`  note: ${note}`)
-	const smasks = Buffer.from(composed.bytes).toString("latin1").match(/\/SMask\s/g)?.length ?? 0
-	console.log(`  image soft masks (transparent ink): ${smasks}`)
+	report("user copy", composed.bytes, anchors)
 
-	// 4. Signatures, with the repo's verifier.
-	const verified = signing.verifyPadesSignatures(composed.bytes, { anchors })
-	console.log(`\nverifyPadesSignatures: ${verified.signatures.length} signature(s)`)
-	for (const s of verified.signatures) {
-		console.log(
-			`  #${s.index} ${s.isDocumentTimestamp ? "DocTimeStamp" : (s.certificate?.subjectCommonName ?? "?")}: intact=${s.signatureIntact} trusted=${s.chainTrusted} wholeDocument=${s.coversWholeDocument} laterRevisionValidationOnly=${s.laterRevisionIsValidationDataOnly} timestamp=${s.hasTimestamp} failure=${s.failureReason ?? "none"}`
-		)
-	}
-
-	// 5. veraPDF, flavour 2b, on the converted upload and on the sealed package.
-	const verapdf = resolveVeraPdf()
-	if (!verapdf) {
-		console.log("\nveraPDF not found (set VERAPDF_PATH); skipped.")
+	const sc = composed.scCopy
+	if (!sc) {
+		console.log("\nSC copy: not requested")
+		process.exitCode = 3
+	} else if (sc.status === "failed") {
+		console.log(`\nSC copy: FAILED (${sc.error}); the user copy still sealed`)
+		process.exitCode = 3
 	} else {
-		for (const file of [convertedPath, sealedPath]) runVeraPdf(verapdf, file)
+		const scPath = join(outDir, `3-sc-pdfa${suffix}.pdf`)
+		writeFileSync(scPath, sc.bytes)
+		console.log(
+			`\nSC copy: ${sc.bytes.length} bytes, encrypted=${pdfIsEncrypted(sc.bytes)}, PAdES ${sc.padesLevel}`
+		)
+		for (const note of sc.padesNotes) console.log(`  note: ${note}`)
+		report("SC copy", sc.bytes, anchors)
+		const verapdf = resolveVeraPdf()
+		if (!verapdf) console.log("\nveraPDF not found (set VERAPDF_PATH); skipped.")
+		else runVeraPdf(verapdf, scPath)
 	}
 } finally {
 	rmSync(root, { recursive: true, force: true })
+}
+
+function report(
+	label: string,
+	bytes: Uint8Array,
+	anchors: InstanceType<typeof signing.TrustAnchorStore>
+): void {
+	const smasks =
+		Buffer.from(bytes)
+			.toString("latin1")
+			.match(/\/SMask\s/g)?.length ?? 0
+	console.log(`  image soft masks (transparent ink): ${smasks}`)
+	try {
+		const verified = signing.verifyPadesSignatures(bytes, { anchors })
+		console.log(`  verifyPadesSignatures (${label}): ${verified.signatures.length} signature(s)`)
+		for (const s of verified.signatures) {
+			console.log(
+				`    #${s.index} ${s.isDocumentTimestamp ? "DocTimeStamp" : (s.certificate?.subjectCommonName ?? "?")}: intact=${s.signatureIntact} trusted=${s.chainTrusted} wholeDocument=${s.coversWholeDocument} laterRevisionValidationOnly=${s.laterRevisionIsValidationDataOnly} timestamp=${s.hasTimestamp} failure=${s.failureReason ?? "none"}`
+			)
+		}
+	} catch (error) {
+		console.log(
+			`  verifyPadesSignatures (${label}) could not read the file: ${(error as Error).message}`
+		)
+	}
 }
 
 function resolveVeraPdf(): string | null {
@@ -212,7 +252,10 @@ function runVeraPdf(verapdf: string, file: string): void {
 	)
 	const xml = result.stdout ?? ""
 	const report = /<validationReport[^>]*isCompliant="(true|false)"[^>]*>/.exec(xml)
-	const summary = /<details passedRules="(\d+)" failedRules="(\d+)" passedChecks="(\d+)" failedChecks="(\d+)"/.exec(xml)
+	const summary =
+		/<details passedRules="(\d+)" failedRules="(\d+)" passedChecks="(\d+)" failedChecks="(\d+)"/.exec(
+			xml
+		)
 	console.log(`\nveraPDF 2b ${file}`)
 	if (!report) {
 		console.log(`  no report (exit ${result.status}): ${(result.stderr || xml).slice(0, 400)}`)
