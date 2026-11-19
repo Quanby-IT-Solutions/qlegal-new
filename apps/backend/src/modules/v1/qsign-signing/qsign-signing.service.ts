@@ -86,6 +86,7 @@ import {
 } from "./lib/reassign-signer-email"
 import { mintSignerInviteToken } from "./lib/signer-invite-token"
 import { sessionCheckPlace, signingCapture, type SigningCapture } from "./lib/signing-capture"
+import { unsignedBackdropPrefill } from "./lib/unsigned-backdrop-prefill"
 import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
 import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
 import {
@@ -2462,7 +2463,8 @@ export class QsignSigningService {
 			certificateLayout(layoutVersion, signerCount, placement.clause)
 		)
 		const prefill = {
-			...placement.prefill,
+			// Nothing may look signed before a signature is applied; the seal prints the stamp.
+			...unsignedBackdropPrefill(placement.prefill),
 			clauseFacts: {
 				totalPages: contentPageCount + layout.pageCount,
 				parcels: 1,

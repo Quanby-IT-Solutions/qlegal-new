@@ -288,6 +288,16 @@ describe("qsign signing placement", () => {
 		expect(method).toMatch(/userId === party\.enpUserId \|\| party\.secretaryViewer/)
 	})
 
+	it("draws no 'Digitally signed on' stamp on the backdrop before anyone signs", () => {
+		const source = readFileSync(join(__dirname, "qsign-signing.service.ts"), "utf8")
+		const method = source.slice(
+			source.indexOf("async getNotarialBackdrop("),
+			source.indexOf("private async ensureNotaryCertificateSignatureField(")
+		)
+		expect(method).toMatch(/\.\.\.unsignedBackdropPrefill\(placement\.prefill\)/)
+		expect(method).not.toMatch(/\.\.\.placement\.prefill/)
+	})
+
 	beforeAll(async () => {
 		const pdf = await PDFDocument.create()
 		pdf.addPage([612, 792])
