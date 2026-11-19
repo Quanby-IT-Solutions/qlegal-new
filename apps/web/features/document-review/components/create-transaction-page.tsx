@@ -3,6 +3,10 @@
 import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 
+import {
+	PhNoticeHeaderButton,
+	showPhNoticeOnFirstCreateVisit,
+} from "@/core/components/enotarization-ph-notice"
 import { resolveLockedEnpFromSearchParams } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
 import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
@@ -14,6 +18,9 @@ export function CreateTransactionPage() {
 	const target = resolveLockedEnpFromSearchParams(params)
 	const purpose = params.get("purpose") === "consultation" ? "consultation" : "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
+	React.useEffect(() => {
+		showPhNoticeOnFirstCreateVisit()
+	}, [])
 	React.useEffect(() => {
 		if (!hasFiles) return
 		const warn = (event: BeforeUnloadEvent) => {
@@ -29,11 +36,20 @@ export function CreateTransactionPage() {
 	}
 	return (
 		<main className="mx-auto w-full max-w-[1900px] space-y-6">
-			<header>
-				<h1 className="text-2xl font-semibold">Create transaction</h1>
-				<p className="text-muted-foreground mt-1">
-					Upload your documents, review the preview and complete your request details.
-				</p>
+			<header className="flex items-start justify-between gap-3">
+				<div className="min-w-0">
+					<h1
+						id="create-transaction-heading"
+						tabIndex={-1}
+						className="scroll-mt-24 text-xl font-semibold outline-none sm:text-2xl"
+					>
+						Create transaction
+					</h1>
+					<p className="text-muted-foreground mt-1 text-sm leading-relaxed sm:text-base">
+						Upload your documents, review the preview and complete your request details.
+					</p>
+				</div>
+				<PhNoticeHeaderButton />
 			</header>
 			<GatedUploadDocumentDialog
 				open

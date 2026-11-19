@@ -9,6 +9,26 @@ import { persistPhNoticeHidden, PH_NOTICE_COOKIE } from "@/core/lib/ph-notice-pr
 import { cn } from "@/core/lib/utils"
 
 const NOTICE_CHANGE = "qlegal:ph-notice-change"
+const CREATE_NOTICE_SEEN = "qlegal_create_ph_notice_seen"
+let createNoticeSeenThisSession = false
+
+/** Show once on the first create-page visit; later visits keep the user's preference. */
+export function showPhNoticeOnFirstCreateVisit() {
+	if (createNoticeSeenThisSession) return
+	createNoticeSeenThisSession = true
+	let seen = document.cookie.split(";").some(cookie => cookie.trim() === CREATE_NOTICE_SEEN + "=1")
+	try {
+		seen = seen || localStorage.getItem(CREATE_NOTICE_SEEN) === "1"
+		localStorage.setItem(CREATE_NOTICE_SEEN, "1")
+	} catch {
+		// Cookie and session fallback still prevent reopening when storage is blocked.
+	}
+	const secure = window.location.protocol === "https:" ? "; Secure" : ""
+	document.cookie = CREATE_NOTICE_SEEN + "=1; Path=/; Max-Age=31536000; SameSite=Lax" + secure
+	if (seen) return
+	persistPhNoticeHidden(false)
+	window.dispatchEvent(new CustomEvent(NOTICE_CHANGE, { detail: false }))
+}
 
 function usePhNotice(initiallyHidden: boolean) {
 	const [hidden, setHidden] = React.useState(initiallyHidden)

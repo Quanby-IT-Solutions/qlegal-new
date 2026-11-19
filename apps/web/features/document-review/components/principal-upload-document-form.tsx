@@ -513,6 +513,21 @@ export function PrincipalUploadDocumentForm({
 	 */
 	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
 	const [managingDocuments, setManagingDocuments] = React.useState(false)
+	const uploadSectionRef = React.useRef<HTMLElement>(null)
+	const scrollToDocumentsPending = React.useRef(false)
+	React.useLayoutEffect(() => {
+		if (wizardStep !== "request" || !scrollToDocumentsPending.current) return
+		scrollToDocumentsPending.current = false
+		const target = pageLayout
+			? (document.getElementById("create-transaction-heading") ?? uploadSectionRef.current)
+			: uploadSectionRef.current
+		if (!target) return
+		target.focus({ preventScroll: true })
+		target.scrollIntoView({
+			block: "start",
+			behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+		})
+	}, [wizardStep, pageLayout])
 	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
 	const [detailsErrorAttempt, setDetailsErrorAttempt] = React.useState(0)
 	/** Multi-doc details: one card at a time (same pattern as Send quote). */
@@ -1344,7 +1359,12 @@ export function PrincipalUploadDocumentForm({
 		</section>
 	) : null
 	const uploadSection = (
-		<section id={tourAnchors.documentUpload} className="space-y-3">
+		<section
+			ref={uploadSectionRef}
+			tabIndex={-1}
+			id={tourAnchors.documentUpload}
+			className="scroll-mt-24 space-y-3 outline-none"
+		>
 			<SectionHeading
 				icon={File01Icon}
 				title={isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"}
@@ -1673,7 +1693,6 @@ export function PrincipalUploadDocumentForm({
 									/>
 								</div>
 							) : null}
-<<<<<<< HEAD
 							<UploadModeSection
 								purposeOnly
 								appointmentPurpose={appointmentPurpose}
@@ -1690,179 +1709,6 @@ export function PrincipalUploadDocumentForm({
 									setWizardStep("request")
 								}}
 								onSessionModeChange={() => {}}
-=======
-							{paginateDocuments ? (
-								<nav
-									aria-label="Uploaded documents"
-									className="flex w-full flex-wrap items-center justify-between gap-2"
-								>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="shrink-0"
-										disabled={
-											!canShowPreviousQuoteDocument(safeDocumentPage) || createMutation.isPending
-										}
-										onClick={() => goToUploadDocument(safeDocumentPage - 1)}
-										aria-label="Show previous document"
-									>
-										Previous
-									</Button>
-									<p
-										aria-live="polite"
-										aria-atomic="true"
-										className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
-									>
-										{quoteDocumentPositionLabel(safeDocumentPage, uploadedDocs.length)}
-									</p>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="shrink-0"
-										disabled={
-											!canShowNextQuoteDocument(safeDocumentPage, uploadedDocs.length) ||
-											createMutation.isPending
-										}
-										onClick={() => goToUploadDocument(safeDocumentPage + 1)}
-										aria-label="Show next document"
-									>
-										Next
-									</Button>
-								</nav>
-							) : null}
-							{renderedUploadDocs.map(({ doc, index }) => {
-								const isActive = !paginateDocuments || index === safeDocumentPage
-								return (
-									<div
-										key={doc.fileObjectId}
-										className={isActive ? undefined : "hidden"}
-										aria-hidden={isActive ? undefined : true}
-									>
-										<UploadDocumentDetailsCard
-											index={index}
-											documentName={doc.displayName?.trim() || `Document ${index + 1}`}
-											info={notarizationDetailsFor(doc.fileObjectId)}
-											onInfoChange={value =>
-												setNotarizationByFile(current => {
-													const withUpdate = {
-														...current,
-														[doc.fileObjectId]: value,
-													}
-													const sourceId = uploadedDocs[0]?.fileObjectId
-													// Only push from the first document. Editing a later page must
-													// not pull source values back into a field the user just cleared.
-													if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
-														return withUpdate
-													}
-													const propagated = propagateAutofillDetailsWhileEnabled({
-														autofillEnabled: true,
-														documents: uploadedDocs,
-														detailsByFile: withUpdate,
-														pinnedIds: autofillPinnedDetailsIdsRef.current,
-														lastMirroredSource: autofillMirroredSourceRef.current,
-													})
-													autofillMirroredSourceRef.current = propagated.lastMirroredSource
-													return propagated.detailsByFile
-												})
-											}
-											draft={draftFor(doc.fileObjectId)}
-											onDraftChange={next =>
-												setDraftByFile(current => {
-													const previous = current[doc.fileObjectId] ?? draftFor(doc.fileObjectId)
-													let withUpdate = {
-														...current,
-														[doc.fileObjectId]: next,
-													}
-													const previousUploaderSigner = previous.signers[0]
-													const nextUploaderSigner = next.signers[0]
-													if (
-														previousUploaderSigner?.isUploader &&
-														nextUploaderSigner?.isUploader &&
-														!legalNamePartsEqual(
-															legalNamePartsFromSigner(previousUploaderSigner),
-															legalNamePartsFromSigner(nextUploaderSigner)
-														)
-													) {
-														withUpdate = propagateUploaderLegalName(
-															withUpdate,
-															legalNamePartsFromSigner(nextUploaderSigner)
-														)
-													}
-													const sourceId = uploadedDocs[0]?.fileObjectId
-													if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
-														return withUpdate
-													}
-													const propagated = propagateUploadDraftAutofillWhileEnabled({
-														autofillEnabled: true,
-														documents: uploadedDocs,
-														draftsByFile: withUpdate,
-														uploader,
-														lockedMode: lockedDocumentMode,
-														pinnedIds: autofillPinnedDraftIdsRef.current,
-														lastMirroredSource: autofillMirroredDraftRef.current,
-													})
-													autofillMirroredDraftRef.current = propagated.lastMirroredSource
-													return propagated.draftsByFile
-												})
-											}
-											uploaderNameEditable
-											uploader={uploader}
-											notarizationType="acknowledgment"
-											lockedMode={lockedDocumentMode}
-											errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
-											showErrors={detailsAttempted}
-											disabled={createMutation.isPending}
-											enpName={enpDisplayName}
-											guided={guide.enabled}
-											holdPurposeError={guide.active}
-										/>
-									</div>
-								)
-							})}
-						</section>
-						<NotarizationAppointmentCard
-							scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
-							onScheduleChange={scheduledNotarizationAt => {
-								setScheduleError(null)
-								setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
-							}}
-							disabled={createMutation.isPending}
-							showErrors={detailsAttempted}
-							scheduleError={scheduleError}
-							enpId={lockedEnp?.id ?? null}
-							inviteToken={lockedEnp?.inviteToken ?? null}
-							sessionMode={
-								requestSessionMode === "remote" ||
-								requestSessionMode === "in_person" ||
-								requestSessionMode === "hybrid"
-									? requestSessionMode
-									: null
-							}
-							holdMinutes={sessionDurationMinutes}
-						/>
-						<SessionDurationPicker
-							value={sessionDurationMinutes}
-							onChange={mins => {
-								setScheduleError(null)
-								setSessionDurationMinutes(mins)
-							}}
-							documentCount={uploadedDocs.length}
-							disabled={createMutation.isPending}
-						/>
-						{renRecordingAvailable({
-							sessionMode: requestSessionMode,
-							appointmentPurpose,
-						}) ? (
-							<RenRecordingPreferenceCheckbox
-								id="client-request-recording"
-								checked={clientRecordingRequested}
-								onCheckedChange={setClientRecordingRequested}
-								disabled={createMutation.isPending}
-								label="Request a recording of the meeting"
-								description="Your ENP will see this request before sending the quote and may turn recording off. Recording is available for remote or hybrid notarization meetings."
->>>>>>> 02569bb94d1f22b6d77a5994e4bb1825ad3dc321
 							/>
 
 							{lockNotarizationRen && scheduledSlotIso ? (
@@ -2138,6 +1984,7 @@ export function PrincipalUploadDocumentForm({
 								onClick={() => {
 									setDetailsAttempted(false)
 									setManagingDocuments(true)
+									scrollToDocumentsPending.current = true
 									setWizardStep("request")
 								}}
 								disabled={createMutation.isPending}

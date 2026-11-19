@@ -724,7 +724,7 @@ export function SiteNav({
 						{/* Notifications Bell */}
 						<HeaderExpiryWarningIndicator />
 						<WhatsNewMenu triggerClassName="rounded-full border border-border" />
-						{isClientRole || isEnpRole ? (
+						{(isClientRole || isEnpRole) && pathname !== "/transactions/create" ? (
 							<PhNoticeHeaderButton initiallyHidden={phNoticeHidden} />
 						) : null}
 						<SiteNotificationsMenu triggerClassName="rounded-full border border-border" />

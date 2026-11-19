@@ -51,7 +51,7 @@ export function EnpSessionPolicyNotice({
 			className={cn(
 				"space-y-3",
 				highlighted &&
-					"rounded-xl border border-l-4 border-amber-200 border-l-amber-500 bg-amber-50/70 p-4 text-sm leading-relaxed text-slate-700 sm:p-5 dark:border-amber-900 dark:border-l-amber-500 dark:bg-amber-950/20 dark:text-slate-200"
+					"rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-sm leading-relaxed text-slate-700 sm:p-5 dark:border-amber-900 dark:bg-amber-950/20 dark:text-slate-200"
 			)}
 		>
 			{highlighted && (
