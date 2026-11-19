@@ -29,14 +29,25 @@ export function hybridSignerSeats(input: {
 	}
 }
 
+export type HybridPartyGuestPrefill = {
+	email: string
+	intendedRole: SeatRole
+	name?: string | null
+	principalCapacity?: "individual" | "representative" | null
+}
+
 /** Fits existing invites into guest seats by role, in invite order. */
 export function buildHybridSetupSlots(input: {
 	hasBookingClientSeat: boolean
 	guestRoles: SeatRole[]
 	clientAppearanceMode: SignerAppearanceMode | null
 	invites: HybridGuestInviteRow[]
+	/** Upload-form parties, used to prefill email and name when no invite exists yet. */
+	partyGuests?: HybridPartyGuestPrefill[]
 }): HybridSignerSetupSlot[] {
-	const remaining = [...input.invites]
+	const remainingInvites = [...input.invites]
+	const remainingParties = [...(input.partyGuests ?? [])]
+	const usedEmails = new Set<string>()
 	const slots: HybridSignerSetupSlot[] = []
 	if (input.hasBookingClientSeat) {
 		slots.push({
@@ -45,17 +56,37 @@ export function buildHybridSetupSlots(input: {
 			email: null,
 			appearanceMode: input.clientAppearanceMode,
 			invitedAt: null,
+			name: null,
+			principalCapacity: null,
 		})
 	}
 	for (const role of input.guestRoles) {
-		const index = remaining.findIndex(invite => (invite.intendedRole ?? "witness") === role)
-		const invite = index >= 0 ? remaining.splice(index, 1)[0] : undefined
+		const inviteIndex = remainingInvites.findIndex(
+			invite => (invite.intendedRole ?? "witness") === role
+		)
+		const invite = inviteIndex >= 0 ? remainingInvites.splice(inviteIndex, 1)[0] : undefined
+		const inviteEmail = invite?.inviteeEmail ?? null
+		if (inviteEmail) usedEmails.add(inviteEmail)
+		let party = inviteEmail
+			? remainingParties.find(guest => guest.email === inviteEmail)
+			: undefined
+		if (party) {
+			remainingParties.splice(remainingParties.indexOf(party), 1)
+		} else {
+			const partyIndex = remainingParties.findIndex(
+				guest => guest.intendedRole === role && !usedEmails.has(guest.email)
+			)
+			party = partyIndex >= 0 ? remainingParties.splice(partyIndex, 1)[0] : undefined
+			if (party) usedEmails.add(party.email)
+		}
 		slots.push({
 			role,
 			isBookingClient: false,
-			email: invite?.inviteeEmail ?? null,
+			email: inviteEmail ?? party?.email ?? null,
 			appearanceMode: invite?.appearanceMode ?? null,
 			invitedAt: invite ? invite.updatedAt.toISOString() : null,
+			name: party?.name ?? null,
+			principalCapacity: party?.principalCapacity ?? null,
 		})
 	}
 	return slots

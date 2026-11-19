@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	hybridSigningPartyGuestsFromSigningDetails,
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
@@ -1198,6 +1199,58 @@ describe("witness emails", () => {
 				parties: [{}, { role: "client", email: "" }, { role: "enp", email: "not-an-email" }],
 			})
 		).toEqual(["Party 2: enter the client email.", "Party 3: enter a valid witness email."])
+	})
+})
+
+describe("hybridSigningPartyGuestsFromSigningDetails", () => {
+	it("returns name and capacity for hybrid setup carry-over, and stays unique across files", () => {
+		expect(
+			hybridSigningPartyGuestsFromSigningDetails(
+				[
+					{
+						clientSigningDetails: {
+							parties: [
+								{ name: "Client One", email: "client@example.com" },
+								{
+									role: "client",
+									email: "Principal2@Qlegal.local",
+									firstName: "Ana",
+									lastName: "Reyes",
+									principalCapacity: "representative",
+								},
+								{
+									role: "witness",
+									email: "witness@example.com",
+									name: "Jose Cruz",
+								},
+							],
+						},
+					},
+					{
+						clientSigningDetails: {
+							parties: [
+								{ name: "Client One" },
+								{ role: "client", email: "principal2@qlegal.local", name: "Ana Reyes" },
+							],
+						},
+					},
+				],
+				"client@example.com"
+			)
+		).toEqual([
+			{
+				email: "principal2@qlegal.local",
+				intendedRole: "principal",
+				name: "Ana Reyes",
+				principalCapacity: "representative",
+			},
+			{
+				email: "witness@example.com",
+				intendedRole: "witness",
+				name: "Jose Cruz",
+				principalCapacity: null,
+			},
+		])
 	})
 })
 

@@ -1429,6 +1429,7 @@ export {
 	type DocumentNotarizationMode,
 	type PartyAppearanceMode,
 	SIGNING_PARTY_LEGAL_NAME_MESSAGE,
+	hybridSigningPartyGuestsFromSigningDetails,
 	additionalPartyInvitesFromSigningDetails,
 	composedSigningPartyName,
 	enpSigningPartyRoleMessage,
@@ -1460,6 +1461,7 @@ export {
 	witnessPartyEmailErrors,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export type {
+	HybridSigningPartyGuest,
 	AdditionalPartyInvite,
 	PartySigningStatus,
 	QuotePartySigningStatusUpdate,

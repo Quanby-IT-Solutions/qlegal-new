@@ -1,6 +1,9 @@
 import { z } from "zod"
 
-import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	AttestationPrincipalCapacityEnum,
+	SigningModeEnum,
+} from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
 import { TimestampFields } from "../shared/schemas.js"
@@ -154,6 +157,10 @@ export const HybridSignerSetupSlotSchema = z.object({
 	appearanceMode: SignerAppearanceModeEnum.nullable(),
 	/** When the signing or meeting link was last emailed for this seat. */
 	invitedAt: z.string().nullable(),
+	/** Legal name entered at document upload, when known. */
+	name: z.string().nullable().optional().default(null),
+	/** Signing capacity entered at document upload, when known. */
+	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional().default(null),
 })
 
 export const HybridSignerSetupSchema = z.object({
