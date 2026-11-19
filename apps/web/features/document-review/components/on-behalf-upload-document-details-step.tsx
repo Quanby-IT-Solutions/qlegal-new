@@ -22,6 +22,7 @@ import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { cn } from "@/core/lib/utils"
 
+import { deriveGuidedSteps } from "../lib/guided-upload-steps"
 import {
 	autofillPlansMatch,
 	copyEligibleNotarizationDetails,
@@ -64,7 +65,6 @@ import {
 	type UploadDraftAutofillPlan,
 	type UploaderIdentity,
 } from "../lib/upload-document-draft"
-import { deriveGuidedSteps } from "../lib/guided-upload-steps"
 import { useUploadGuide } from "../lib/use-upload-guide"
 import type { UploadedDocument } from "./documents-upload-step"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
@@ -142,6 +142,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		enpName?: string | null
 		disabled?: boolean
 		/** Guided upload layer only — same fields when false/omitted. */
+		pageLayout?: boolean
 		guided?: boolean
 		className?: string
 	}
@@ -153,6 +154,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		enpName = null,
 		disabled = false,
 		guided = false,
+		pageLayout = false,
 		className,
 	},
 	ref
@@ -496,8 +498,13 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 		if (detailsErrorAttempt === 0) return
 		const root = detailsSectionRef.current
 		if (!root) return
-		revealAndFocusFirstInvalidField(root)
-	}, [detailsErrorAttempt])
+		const field = revealAndFocusFirstInvalidField(root)
+		if (pageLayout && field)
+			field.scrollIntoView({
+				block: "center",
+				behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+			})
+	}, [detailsErrorAttempt, pageLayout])
 
 	const detailsBody = (
 		<section ref={detailsSectionRef} className="space-y-4">
@@ -699,11 +706,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 	}
 
 	return (
-		<div
-			ref={guideRootRef}
-			className={cn("flex min-h-0 flex-col", className)}
-			{...guide.handlers}
-		>
+		<div ref={guideRootRef} className={cn("flex min-h-0 flex-col", className)} {...guide.handlers}>
 			<div
 				ref={guideScrollRef}
 				className="relative min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-1 sm:px-6"

@@ -886,11 +886,13 @@ export class AppointmentsController {
 	}
 
 	@Implement(v1.appointment.getRecordingAccessExtensionProofUrl)
-	async getRecordingAccessExtensionProofUrl(@Session() session: UserSession) {
+	async getRecordingAccessExtensionProofUrl(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.appointment.getRecordingAccessExtensionProofUrl).handler(
 			async ({ input, context }) => {
 				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
+				// Pass `req` so OpenAPI handlers that see `context.qlegal: null` still get
+				// admin/super_admin from Nest middleware (otherwise View proof 404s as "none").
+				const qlegal = resolveQlegalContext(context, session, req)
 				return this.recordingAccessExtensions.getProofUrl(qlegal, input.paymentIntentId)
 			}
 		)

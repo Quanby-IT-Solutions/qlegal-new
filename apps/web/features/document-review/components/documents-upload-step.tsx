@@ -50,6 +50,7 @@ export interface LocalPendingDocument {
 }
 
 interface DocumentsUploadStepProps {
+	compact?: boolean
 	/** When omitted, files upload to the open principal pool (no notary picked yet). */
 	notaryId?: string | null
 	/** Sent with a notary upload; `notarization` has the server check the ENP first (T-007). */
@@ -186,6 +187,7 @@ function LocalFileChip({
 }
 
 export function DocumentsUploadStep({
+	compact = false,
 	notaryId,
 	notaryUploadPurpose,
 	uploaded,
@@ -300,7 +302,11 @@ export function DocumentsUploadStep({
 					const { fileObjectId } = uploadFile
 						? await uploadFile(pdf)
 						: notaryId
-							? await uploadDocumentReviewFile({ file: pdf, notaryId, purpose: notaryUploadPurpose })
+							? await uploadDocumentReviewFile({
+									file: pdf,
+									notaryId,
+									purpose: notaryUploadPurpose,
+								})
 							: await uploadOpenDocumentFile({ file: pdf })
 					setBusy({ name: pdf.name, progress: 100 })
 					onChange(prev => [
@@ -356,7 +362,11 @@ export function DocumentsUploadStep({
 					{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
 				</JuratUnsignedReminder>
 			) : null}
-			{showNotarialRequestUploadNotice ? (
+			{showNotarialRequestUploadNotice && compact ? (
+				<p role="note" className="text-muted-foreground text-xs">
+					For Certified True Copy, inspection or reproduction, upload the notarized document.
+				</p>
+			) : showNotarialRequestUploadNotice ? (
 				<div
 					role="note"
 					className="border-border bg-muted/40 space-y-1 rounded-lg border px-4 py-3 text-sm"
@@ -391,11 +401,16 @@ export function DocumentsUploadStep({
 				}}
 			>
 				<p className="text-sm font-medium">
-					{dropActive ? "Drop files here" : "Drag and drop PDF, Word, or image files here"}
+					{dropActive
+						? "Drop files here"
+						: compact
+							? "Drop files here or choose files"
+							: "Drag and drop PDF, Word, or image files here"}
 				</p>
 				<p className="text-muted-foreground mt-1 max-w-sm text-xs leading-relaxed">
-					Or choose files from your device. Your notary will classify each document when they review
-					your upload.
+					{compact
+						? "PDF, Word or images"
+						: "Or choose files from your device. Your notary will classify each document when they review your upload."}
 				</p>
 				<div className="mt-3 flex flex-wrap items-center justify-center gap-2">
 					<Button
@@ -536,7 +551,9 @@ export function DocumentsUploadStep({
 						</p>
 					) : null}
 					<p className="text-muted-foreground text-xs">
-						{meetingDocumentHintForLimitMb(uploadLimitMb)}
+						{compact
+							? `Up to ${uploadLimitMb} MB total. Word and images convert to PDF.`
+							: meetingDocumentHintForLimitMb(uploadLimitMb)}
 						{activeUploaded.length > 0
 							? ` ${activeUploaded.length} file${activeUploaded.length === 1 ? "" : "s"} added.`
 							: null}

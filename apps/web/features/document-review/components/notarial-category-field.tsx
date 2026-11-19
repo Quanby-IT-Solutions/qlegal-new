@@ -1,12 +1,8 @@
 "use client"
 
+import { FieldHelp } from "@/core/components/field-help"
 import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-} from "@/core/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { cn } from "@/core/lib/utils"
 
 import {
@@ -43,8 +39,10 @@ export function NotarialCategoryField({
 	allowedTypes,
 	optionLabel,
 	guideAnchor,
+	compact = false,
 }: {
 	/** `data-guide-field` for the guided upload; omitted everywhere else. */
+	compact?: boolean
 	guideAnchor?: string
 	idPrefix?: string
 	value: NotarizationType
@@ -76,8 +74,20 @@ export function NotarialCategoryField({
 
 	return (
 		<div className="space-y-2" data-guide-field={guideAnchor}>
-			<Label>Notarial act / request</Label>
-			<div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Notarial act or request">
+			<div className="flex items-center justify-between gap-2">
+				<Label>Notarial act / request</Label>
+				{compact && (
+					<FieldHelp label="Notarial act and request explained">
+						Notarial acts include acknowledgment, jurat, oath, and signature witnessing. Notarial
+						requests include certified true copy, inspection, and reproduction.
+					</FieldHelp>
+				)}
+			</div>
+			<div
+				className="grid gap-2 sm:grid-cols-2"
+				role="radiogroup"
+				aria-label="Notarial act or request"
+			>
 				{CATEGORY_OPTIONS.map(option => {
 					const selected = category === option.value
 					return (
@@ -91,35 +101,47 @@ export function NotarialCategoryField({
 							onClick={() => selectCategory(option.value)}
 							className={cn(
 								"hover:bg-muted/50 flex w-full flex-col items-start gap-1 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:opacity-50",
+								compact && "h-10 justify-center py-0",
 								selected
 									? "border-primary bg-primary/5 ring-primary/25 ring-1"
 									: "border-border/80 bg-background"
 							)}
 						>
 							<span className="text-sm font-medium">{option.label}</span>
-							<span className="text-muted-foreground text-xs leading-snug">
+							<span className={compact ? "sr-only" : "text-muted-foreground text-xs leading-snug"}>
 								{option.description}
 							</span>
 						</button>
 					)
 				})}
 			</div>
-			<Select
-				value={value}
-				onValueChange={next => onChange(next as NotarizationType)}
-				disabled={disabled || typeOptions.length === 0}
-			>
-				<SelectTrigger className="w-full" aria-label={category === "act" ? "Notarial act" : "Notarial request"}>
-					{optionLabel ? optionLabel(value, selectedLabel) : selectedLabel}
-				</SelectTrigger>
-				<SelectContent>
-					{typeOptions.map(option => (
-						<SelectItem key={option.value} value={option.value}>
-							{optionLabel ? optionLabel(option.value, option.label) : option.label}
-						</SelectItem>
-					))}
-				</SelectContent>
-			</Select>
+			<div className={compact ? "space-y-1.5" : undefined}>
+				{compact && (
+					<Label htmlFor={`${idPrefix}-type`}>
+						{category === "act" ? "Notarial act" : "Notarial request"}
+					</Label>
+				)}
+				<Select
+					value={value}
+					onValueChange={next => onChange(next as NotarizationType)}
+					disabled={disabled || typeOptions.length === 0}
+				>
+					<SelectTrigger
+						id={`${idPrefix}-type`}
+						className={cn("w-full", compact && "h-10")}
+						aria-label={category === "act" ? "Notarial act" : "Notarial request"}
+					>
+						{optionLabel ? optionLabel(value, selectedLabel) : selectedLabel}
+					</SelectTrigger>
+					<SelectContent>
+						{typeOptions.map(option => (
+							<SelectItem key={option.value} value={option.value}>
+								{optionLabel ? optionLabel(option.value, option.label) : option.label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</div>
 		</div>
 	)
 }

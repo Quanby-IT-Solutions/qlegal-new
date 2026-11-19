@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	ArrowRight01Icon,
@@ -12,6 +13,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { buttonVariants } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
@@ -19,7 +21,6 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useScopedDocumentReviewRequests } from "@/features/document-review/api/scoped-document-review-requests"
 import { DocumentReviewLayoutToggle } from "@/features/document-review/components/document-review-layout-toggle"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
-import { EnpUploadForClientDialog } from "@/features/document-review/components/enp-upload-for-client-dialog"
 import {
 	readDocumentReviewLayout,
 	writeDocumentReviewLayout,
@@ -267,7 +268,14 @@ export function NotarizationHubContent() {
 						/>
 						{enpActiveTab === "reviews" ? (
 							<>
-								{consultationsOnly ? null : <EnpUploadForClientDialog />}
+								{consultationsOnly ? null : (
+									<Link
+										href="/appointments/create"
+										className={buttonVariants({ className: "h-10 shrink-0 rounded-xl" })}
+									>
+										Upload for client
+									</Link>
+								)}
 								<div className="hidden sm:block">
 									<DocumentReviewLayoutToggle layout={reviewLayout} onChange={changeReviewLayout} />
 								</div>

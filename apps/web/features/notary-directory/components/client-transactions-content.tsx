@@ -31,6 +31,7 @@ import {
 	type MeetingRecording,
 } from "@repo/contracts"
 
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import {
 	flatCardBodyClass,
 	flatCardButtonClass,
@@ -237,6 +238,40 @@ export function ClientTransactionsContent({
 	const [page, setPage] = React.useState(1)
 	const [notesRow, setNotesRow] = React.useState<ClientTransactionRow | null>(null)
 	const [policyOpen, setPolicyOpen] = React.useState(false)
+	const [policyCardsVisible, setPolicyCardsVisible] = React.useState(false)
+	React.useEffect(() => {
+		const sync = () => {
+			let hidden = document.cookie
+				.split(";")
+				.some(item => item.trim() === "qlegal_transaction_policies=hidden")
+			try {
+				const value = localStorage.getItem("qlegal_transaction_policies")
+				if (value) hidden = value === "hidden"
+			} catch {
+				/* Use cookie preference. */
+			}
+			setPolicyCardsVisible(!hidden)
+		}
+		sync()
+		window.addEventListener("storage", sync)
+		return () => window.removeEventListener("storage", sync)
+	}, [])
+	function togglePolicyCards() {
+		const next = !policyCardsVisible
+		setPolicyCardsVisible(next)
+		const value = next ? "shown" : "hidden"
+		document.cookie =
+			"qlegal_transaction_policies=" +
+			value +
+			"; Path=/; Max-Age=31536000; SameSite=Lax" +
+			(window.location.protocol === "https:" ? "; Secure" : "")
+		try {
+			localStorage.setItem("qlegal_transaction_policies", value)
+		} catch {
+			/* Cookie retains preference. */
+		}
+	}
+	const [filtersOpen, setFiltersOpen] = React.useState(false)
 
 	const rows = React.useMemo(
 		() => buildClientTransactionRows(appointments, uploads),
@@ -300,63 +335,84 @@ export function ClientTransactionsContent({
 			<LandingUploadResumeHandler />
 			<BookNotarizationBookingQuotes />
 
-			<div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-				<div className="space-y-1">
+			<div className="flex w-full items-start justify-between gap-3">
+				<div className="min-w-0 flex-1 space-y-1">
 					<h1 className="text-2xl font-semibold tracking-tight text-[var(--flat-title)]">
 						Transactions
 					</h1>
-					<p className="max-w-2xl text-sm text-[var(--flat-muted)]">
+					<p className="text-sm text-[var(--flat-muted)]">
 						View and manage your notarizations, consultations, and documents — all in one place.
 					</p>
 				</div>
-				<div className="flex shrink-0 items-center gap-2">
+				<div className="flex shrink-0 items-start gap-2">
 					<PrincipalBookNotarizationGuidesMenu />
-					{/*
-					 * No upload on the Consultations tab: a consultation is booked directly with a
-					 * lawyer through "Book a Consultation", never sent to the shared pool the way an
-					 * upload is. The component stays mounted either way — it owns the dialog the
-					 * lawyer directory hands off to (`upload=1` with a locked professional).
-					 */}
-					<BookNotarizationPageActions
-						label="Upload a document"
-						className={uploadButtonClass}
-						showButton={location.tab !== "consultation"}
-					/>
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						className="size-10 shrink-0"
+						aria-label={
+							policyCardsVisible
+								? "Hide payment and cancellation policies"
+								: "Show payment and cancellation policies"
+						}
+						title={
+							policyCardsVisible
+								? "Hide payment and cancellation policies"
+								: "Show payment and cancellation policies"
+						}
+						aria-expanded={policyCardsVisible}
+						aria-controls="transaction-policy-cards"
+						onClick={togglePolicyCards}
+					>
+						<HugeiconsIcon
+							icon={policyCardsVisible ? Cancel01Icon : CreditCardIcon}
+							className="size-5"
+							aria-hidden
+						/>
+					</Button>
+					<PageNoticeButton />
 				</div>
 			</div>
 
-			<div className="grid gap-4 lg:grid-cols-2">
-				<PolicyCard
-					icon={CreditCardIcon}
-					tone="navy"
-					title="Payment Policy"
-					body={
-						<>
-							Full payment is required before any notarization or online legal consultation can be
-							scheduled or confirmed. For approved ENP Send Bill arrangements or Company Enterprise
-							Account transactions, please coordinate with your ENP or company representative before
-							your scheduled session.
-						</>
-					}
-				/>
-				<PolicyCard
-					icon={Calendar03Icon}
-					tone="crimson"
-					title="Cancellation Policy"
-					body={
-						<>
-							Once payment has been made, the platform fee and applicable eDST fees are
-							non-refundable. Notarial service fees are also non-refundable; however, you may
-							reschedule your appointment or choose another service offered by your ENP and apply
-							your payment toward the new booking. Check the Payment Instructions &amp; Policy of
-							the ENP when you Review Quote.
-						</>
-					}
-				/>
-			</div>
+			{policyCardsVisible && (
+				<div id="transaction-policy-cards" className="grid gap-4 lg:grid-cols-2">
+					<PolicyCard
+						icon={CreditCardIcon}
+						tone="navy"
+						title="Payment Policy"
+						body={
+							<>
+								Full payment is required before any notarization or online legal consultation can be
+								scheduled or confirmed. For approved ENP Send Bill arrangements or Company
+								Enterprise Account transactions, please coordinate with your ENP or company
+								representative before your scheduled session.
+							</>
+						}
+					/>
+					<PolicyCard
+						icon={Calendar03Icon}
+						tone="crimson"
+						title="Cancellation Policy"
+						body={
+							<>
+								Once payment has been made, the platform fee and applicable eDST fees are
+								non-refundable. Notarial service fees are also non-refundable; however, you may
+								reschedule your appointment or choose another service offered by your ENP and apply
+								your payment toward the new booking. Check the Payment Instructions &amp; Policy of
+								the ENP when you Review Quote.
+							</>
+						}
+					/>
+				</div>
+			)}
 
 			<div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-				<div role="tablist" aria-label="Transactions" className="flex flex-wrap gap-2">
+				<div
+					role="tablist"
+					aria-label="Transactions"
+					className="grid w-full min-w-0 grid-cols-3 gap-1.5 xl:w-auto"
+				>
 					{RECORD_TABS.map(tab => {
 						const selected = location.tab === tab.key
 						return (
@@ -367,7 +423,7 @@ export function ClientTransactionsContent({
 								aria-selected={selected}
 								onClick={() => navigate({ tab: tab.key })}
 								className={cn(
-									"inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors",
+									"inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-medium transition-colors sm:gap-1.5 sm:px-3 sm:text-xs",
 									selected
 										? cn(surfaceSolid.navy, "shadow-sm")
 										: cn(
@@ -376,13 +432,22 @@ export function ClientTransactionsContent({
 											)
 								)}
 							>
-								<HugeiconsIcon icon={tab.icon} className="size-4" aria-hidden />
+								<HugeiconsIcon
+									icon={tab.icon}
+									className="size-3 shrink-0 sm:size-3.5"
+									aria-hidden
+								/>
 								{tab.label}
 							</button>
 						)
 					})}
 				</div>
-				<div className="flex flex-wrap items-center gap-2">
+				<div
+					className={cn(
+						"grid w-full gap-2 sm:w-auto",
+						location.tab === "consultation" ? "sm:grid-cols-2" : "sm:grid-cols-3"
+					)}
+				>
 					{DIRECTORY_ACTIONS.map(action => {
 						const open = location.tab === action.key
 						return (
@@ -396,7 +461,7 @@ export function ClientTransactionsContent({
 								// Brand ink and a tinted border, so an action does not read as a
 								// fourth grey tab: the split only helps if the eye can see it.
 								className={cn(
-									"h-9 gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
+									"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
 									surfaceText.navy,
 									open && surfaceMark.navy
 								)}
@@ -406,6 +471,18 @@ export function ClientTransactionsContent({
 							</Button>
 						)
 					})}
+					{/*
+					 * No upload on the Consultations tab: a consultation is booked directly with a
+					 * lawyer through "Book a Consultation", never sent to the shared pool the way an
+					 * upload is. The component stays mounted either way — it owns the dialog the
+					 * lawyer directory hands off to (`upload=1` with a locked professional).
+					 */}
+					<BookNotarizationPageActions
+						label="Upload a document"
+						className={cn(uploadButtonClass, "h-11 w-full px-4 text-sm")}
+						block
+						showButton={location.tab !== "consultation"}
+					/>
 				</div>
 			</div>
 
@@ -423,33 +500,119 @@ export function ClientTransactionsContent({
 					 * cannot fold into two lines.
 					 */}
 					<div className="flex flex-wrap items-center gap-2">
-						<FilterSelect
-							label="Status"
-							value={status}
-							options={STATUS_FILTERS}
-							onChange={value => setStatus(value as ClientTransactionStatus | "all")}
-						/>
-						<FilterSelect
-							label="Date"
-							value={date}
-							options={DATE_FILTERS}
-							onChange={value => setDate(value as ClientDateFilter)}
-						/>
-						<FilterSelect
-							label="Document type"
-							value={documentType}
-							options={DOCUMENT_TYPES}
-							onChange={setDocumentType}
-						/>
-						{modeFilterApplies ? (
-							<FilterSelect
-								label="Mode"
-								value={sessionMode}
-								options={MODE_FILTERS}
-								onChange={value => setSessionMode(value as SessionModeTab)}
-							/>
-						) : null}
-						<label className="relative max-w-xs min-w-40 grow basis-52">
+						<Button
+							type="button"
+							variant="outline"
+							className="h-11 gap-2"
+							onClick={() => setFiltersOpen(true)}
+							aria-haspopup="dialog"
+						>
+							<svg
+								className="size-4"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="1.5"
+								aria-hidden="true"
+							>
+								<path d="M4 7h16M7 12h10M10 17h4" strokeLinecap="round" />
+							</svg>
+							Filters
+							{[
+								status !== "all",
+								date !== "all",
+								documentType !== "all",
+								appliedSessionMode !== "all",
+							].filter(Boolean).length > 0 && (
+								<span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-xs">
+									{
+										[
+											status !== "all",
+											date !== "all",
+											documentType !== "all",
+											appliedSessionMode !== "all",
+										].filter(Boolean).length
+									}
+								</span>
+							)}
+						</Button>
+						<Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+							<DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+								<DialogHeader>
+									<DialogTitle>Filter transactions</DialogTitle>
+									<DialogDescription>
+										Choose filters to narrow your transactions. Changes apply immediately.
+									</DialogDescription>
+								</DialogHeader>
+								<div className="space-y-2 lg:hidden">
+									<p className="text-sm font-medium">View</p>
+									<div
+										role="group"
+										aria-label="View"
+										className="border-border bg-card grid grid-cols-2 rounded-xl border p-1 [&_button]:h-11 [&_button]:justify-center [&_button]:px-2"
+									>
+										<ViewToggle
+											selected={location.view === "list"}
+											icon={LeftToRightListBulletIcon}
+											label="List View"
+											onClick={() => navigate({ view: "list" })}
+										/>
+										<ViewToggle
+											selected={location.view === "calendar"}
+											icon={Calendar03Icon}
+											label="Calendar View"
+											onClick={() => navigate({ view: "calendar" })}
+										/>
+									</div>
+								</div>
+								<div className="grid gap-4 sm:grid-cols-2 [&_button]:w-full [&_button]:min-w-0">
+									<FilterSelect
+										label="Status"
+										value={status}
+										options={STATUS_FILTERS}
+										onChange={value => setStatus(value as ClientTransactionStatus | "all")}
+									/>
+									<FilterSelect
+										label="Date"
+										value={date}
+										options={DATE_FILTERS}
+										onChange={value => setDate(value as ClientDateFilter)}
+									/>
+									<FilterSelect
+										label="Document type"
+										value={documentType}
+										options={DOCUMENT_TYPES}
+										onChange={setDocumentType}
+									/>
+									{modeFilterApplies ? (
+										<FilterSelect
+											label="Mode"
+											value={sessionMode}
+											options={MODE_FILTERS}
+											onChange={value => setSessionMode(value as SessionModeTab)}
+										/>
+									) : null}
+								</div>
+								<div className="flex items-center justify-between gap-3 border-t pt-4">
+									<Button
+										type="button"
+										variant="outline"
+										onClick={() => {
+											setStatus("all")
+											setDate("all")
+											setDocumentType("all")
+											setSessionMode("all")
+										}}
+									>
+										Reset filters
+									</Button>
+									<Button type="button" onClick={() => setFiltersOpen(false)}>
+										Done
+									</Button>
+								</div>
+							</DialogContent>
+						</Dialog>
+						<label className="relative min-w-0 grow basis-52">
 							<span className="sr-only">Search transactions</span>
 							<input
 								type="search"
@@ -467,7 +630,7 @@ export function ClientTransactionsContent({
 						<div
 							role="group"
 							aria-label="View"
-							className="border-border bg-card ml-auto inline-flex shrink-0 rounded-xl border p-1"
+							className="border-border bg-card ml-auto hidden shrink-0 rounded-xl border p-1 lg:inline-flex"
 						>
 							<ViewToggle
 								selected={location.view === "list"}
@@ -537,31 +700,40 @@ export function ClientTransactionsContent({
 			)}
 
 			<section
-				className={cn(
-					flatCardClass,
-					"flex flex-col items-start gap-3.5 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:px-[22px] sm:py-5"
-				)}
+				className={cn(flatCardClass, "space-y-4 p-4 sm:p-5")}
+				aria-labelledby="cancellation-notice-heading"
 			>
-				<div className="flex min-w-0 gap-3.5">
+				<div className="flex items-center gap-3">
 					<FlatCardIcon icon={InformationCircleIcon} tone="teal" />
-					<div className="min-w-0 space-y-1">
-						<p className={flatCardTitleClass}>Need to cancel or reschedule?</p>
-						<p className={cn(flatCardBodyClass, "max-w-3xl")}>
-							The platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable.
-							Any refund of the notarial act fee is between you and the ENP or lawyer. The
-							platform does not decide or issue that refund. After payment, a client
-							reschedule costs 1 Qredit (PHP 50). Your ENP or lawyer is not charged.
-						</p>
-					</div>
+					<h2
+						id="cancellation-notice-heading"
+						className="text-base leading-snug font-semibold text-[var(--flat-title)]"
+					>
+						Need to cancel or reschedule?
+					</h2>
 				</div>
-				<Button
-					type="button"
-					variant="outline"
-					className={flatCardButtonClass("outline", "shrink-0 self-start")}
-					onClick={() => setPolicyOpen(true)}
-				>
-					Learn More
-				</Button>
+				<div className="space-y-2 text-sm leading-relaxed text-[var(--flat-muted)]">
+					<p>
+						The platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any
+						refund of the notarial act fee is between you and the ENP or lawyer. The platform does
+						not decide or issue that refund.
+					</p>
+					<p>
+						After payment, a client reschedule costs{" "}
+						<span className="font-medium text-[var(--flat-title)]">1 Qredit (PHP 50)</span>. Your
+						ENP or lawyer is not charged.
+					</p>
+				</div>
+				<div className="flex justify-end border-t pt-3">
+					<Button
+						type="button"
+						variant="outline"
+						className={flatCardButtonClass("outline", "h-11 px-4 text-sm")}
+						onClick={() => setPolicyOpen(true)}
+					>
+						Learn more
+					</Button>
+				</div>
 			</section>
 
 			<div className="grid gap-4 lg:grid-cols-2">
@@ -775,14 +947,25 @@ function TransactionsTable({
 
 	return (
 		<div className="space-y-3">
-			<ul className="space-y-3 lg:hidden">
+			<ul className="grid items-start gap-3 md:grid-cols-2 lg:hidden">
 				{rows.map(row => (
-					<li key={row.id} className="bg-card space-y-3 rounded-2xl border p-4">
+					<li key={row.id} className="bg-card min-w-0 space-y-4 rounded-2xl border p-4 shadow-sm">
 						<div className="flex items-start justify-between gap-3">
-							<DocumentCell row={row} />
-							<StatusPill status={row.status} />
+							<div className="min-w-0 flex-1 space-y-2">
+								<DocumentCell row={row} />
+								<StatusPill status={row.status} />
+							</div>
+							<TransactionActions
+								row={row}
+								onOpen={onOpen}
+								onNotes={onNotes}
+								recordingQuery={recordingQuery}
+								recordings={recordings}
+								recordingNow={recordingNow}
+								className="shrink-0 [&_button]:size-11"
+							/>
 						</div>
-						<dl className="grid grid-cols-2 gap-3 text-sm">
+						<dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-t pt-4 text-sm [&_dd]:break-words [&>div]:min-w-0">
 							<div>
 								<dt className="text-muted-foreground text-xs">Type</dt>
 								<dd className="mt-1">
@@ -808,15 +991,6 @@ function TransactionsTable({
 								</dd>
 							</div>
 						</dl>
-						<TransactionActions
-							row={row}
-							onOpen={onOpen}
-							onNotes={onNotes}
-							recordingQuery={recordingQuery}
-							recordings={recordings}
-							recordingNow={recordingNow}
-							className="justify-stretch"
-						/>
 					</li>
 				))}
 			</ul>
@@ -957,7 +1131,7 @@ function TransactionActions({
 							variant="outline"
 							size="icon"
 							className="size-9 shrink-0 rounded-lg"
-							aria-label="Actions"
+							aria-label={`Actions for ${row.title}`}
 						/>
 					}
 				>
