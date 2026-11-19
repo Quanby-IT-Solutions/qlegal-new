@@ -450,7 +450,7 @@ const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
 	partyStructure: z.enum(["individual", "multiple"]),
 	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
-	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 	/**
 	 * This document's own notarization mode. Missing on older rows and single-document
 	 * uploads, which follow the request's session mode.
@@ -1747,7 +1747,10 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new file. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
+	signerStatuses: z
+		.array(ReplacementSignerStatusSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.optional(),
 })
 
 /** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
@@ -1757,7 +1760,10 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new version. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
+	signerStatuses: z
+		.array(ReplacementSignerStatusSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.optional(),
 })
 
 /** Assigned ENP soft-removes one document. The stored file is kept. */

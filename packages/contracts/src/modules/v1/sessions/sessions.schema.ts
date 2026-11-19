@@ -3,7 +3,7 @@ import { z } from "zod"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { EXPECTED_SESSION_SIGNER_COUNT_MAX, TimestampFields } from "../shared/schemas.js"
 
 export const SessionParticipantRoleSchema = z.enum(["enp", "client", "guest_signer"])
 
@@ -151,7 +151,7 @@ export const SaveHybridSignerSetupInputSchema = z.object({
 				appearanceMode: SignerAppearanceModeEnum.optional(),
 			})
 		)
-		.max(10),
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 })
 
 export const IssueJoinTokenInputSchema = z.object({
