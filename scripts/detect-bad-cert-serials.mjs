@@ -27,17 +27,23 @@
  * -----
  *   node scripts/detect-bad-cert-serials.mjs [certificate.pem ...]
  *   node scripts/detect-bad-cert-serials.mjs --from-database
- *   QUA726_REISSUE_CONFIRM=1 node scripts/detect-bad-cert-serials.mjs --from-database --apply
+ *   QUA726_REISSUE_CONFIRM=1 QUA726_OPERATOR=<user id> node scripts/detect-bad-cert-serials.mjs --from-database --apply
+ *   node scripts/detect-bad-cert-serials.mjs --from-database --apply --operator <user id>
  *
  * `--from-database` reads `enp_signing_certificates` using `DATABASE_URL`.
  * PEM paths are extra certificates (a CA root, the issuing CA, or a seal)
  * checked the same way. They are never rewritten.
  *
- * `--apply` reissues inside one transaction. `enp_user_id` is unique and
- * references `users`, so the old leaf cannot remain as a second row. The
- * transaction sets `revoked_at` on that row, writes an `audit_events` row
- * for the previous serial, then stores the new leaf on the same row with
- * `revoked_at` cleared. Output is the row id, the serial, and the kind.
+ * `--apply` handles each custody row in its own transaction. The row is
+ * locked with SELECT ... FOR UPDATE and replaced only when
+ * `serial_number` is still the previous value and `revoked_at` is null.
+ * `enp_user_id` is unique and references `users`, so the old leaf cannot
+ * remain as a second row. The transaction sets `revoked_at`, writes an
+ * `audit_events` row whose actor is the operator, then stores the new leaf
+ * on the same row. The notary is the audit target metadata, not the actor.
+ * A failed row is reported and the rest continue. Certificates inside
+ * `chain_pem` are reported and never reissued. `[::1]` is refused: pass
+ * `localhost` or `127.0.0.1`. Output is the row id, the serial, and the kind.
  * Names, roll numbers, and email addresses are not printed.
  *
  * It needs a built `@repo/signing` package and these environment variables:
@@ -60,6 +66,8 @@ const require = createRequire(resolve("packages/signing/package.json"))
 const forge = require("node-forge")
 
 const CONFIRM = "QUA726_REISSUE_CONFIRM"
+const OPERATOR_ENV = "QUA726_OPERATOR"
+const ROLL_OID = "2.5.4.5"
 
 export function isAffectedStoredSerial(serialHex) {
 	const hex = String(serialHex ?? "")
@@ -75,9 +83,57 @@ function serialOfPem(pem) {
 	return forge.pki.certificateFromPem(pem).serialNumber
 }
 
-function subjectPart(cert, name) {
-	const field = cert.subject.getField(name)
-	return typeof field?.value === "string" ? field.value : ""
+function attributeValue(field) {
+	return typeof field?.value === "string" ? field.value.trim() : ""
+}
+
+/**
+ * OID 2.5.4.5 is the roll number. `getField("serialNumber")` looks up the
+ * short name, which is `SN`, so that call never finds the attribute.
+ */
+export function rollNumberOf(cert) {
+	const byType = cert.subject.getField({ type: ROLL_OID })
+	const byName = cert.subject.getField({ name: "serialNumber" })
+	return attributeValue(byType) || attributeValue(byName)
+}
+
+export function subjectAttributes(cert) {
+	return cert.subject.attributes.map(attribute => ({
+		type: attribute.type,
+		value: String(attribute.value),
+	}))
+}
+
+export function subjectsMatch(left, right) {
+	const a = subjectAttributes(left)
+	const b = subjectAttributes(right)
+	if (a.length !== b.length) return false
+	return a.every(
+		(attribute, index) => attribute.type === b[index].type && attribute.value === b[index].value
+	)
+}
+
+/**
+ * The reissued subject must be the original, attribute for attribute.
+ * The roll is read from the certificate and must equal `enp_profiles.roll_no`.
+ */
+export function subjectFieldsFromCert(cert, profileRoll) {
+	const roll = rollNumberOf(cert)
+	const profile = String(profileRoll ?? "").trim()
+	if (!roll || !profile || roll !== profile) return { ok: false, reason: "refused: roll" }
+	const name = attributeValue(cert.subject.getField("CN"))
+	const email =
+		attributeValue(cert.subject.getField({ name: "emailAddress" })) ||
+		attributeValue(cert.subject.getField("E"))
+	if (!name || !email) return { ok: false, reason: "refused: subject" }
+	return { ok: true, name, roll, email }
+}
+
+export function chainCertificatePems(chainPem) {
+	return (
+		String(chainPem ?? "").match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ??
+		[]
+	)
 }
 
 function printRow(row) {
@@ -117,6 +173,11 @@ export function assertApplyAllowed(databaseUrl, env = process.env) {
 		throw new Error("DATABASE_URL could not be parsed, so --apply is refused")
 	}
 	const host = bareHost(parsed.host)
+	if (host === "::1") {
+		throw new Error(
+			"Refusing --apply against ::1. Pass localhost or 127.0.0.1. A bracketed IPv6 host is not opened."
+		)
+	}
 	if (!isLocalHost(host)) {
 		throw new Error(`Refusing --apply against ${host || "(no host)"}. Only localhost is accepted.`)
 	}
@@ -146,7 +207,7 @@ async function loadCustodyRows(databaseUrl) {
 	await client.connect()
 	try {
 		const result = await client.query(
-			`select id, enp_user_id, serial_number, subject, certificate_pem, valid_until, revoked_at
+			`select id, enp_user_id, serial_number, certificate_pem, chain_pem, valid_until, revoked_at
 			 from enp_signing_certificates
 			 order by created_at`
 		)
@@ -157,55 +218,93 @@ async function loadCustodyRows(databaseUrl) {
 	}
 }
 
-async function reissueRow(client, row) {
-	if (row.revoked_at) return "skipped: revoked"
-	const validUntil = row.valid_until instanceof Date ? row.valid_until : new Date(row.valid_until)
-	if (Number.isNaN(validUntil.getTime()) || validUntil.getTime() <= Date.now()) {
-		return "skipped: valid_until is not in the future"
-	}
+async function defaultIssue(identity, validUntil) {
 	const signing = await import("../packages/signing/dist/quanby-ca.js")
 	const { wrapPkcs8 } = await import("../packages/signing/dist/encrypted-signing-key.js")
-	const cert = forge.pki.certificateFromPem(row.certificate_pem)
-	const name = subjectPart(cert, "CN")
-	const roll = subjectPart(cert, "serialNumber") || row.enp_user_id
-	const email = subjectPart(cert, "emailAddress") || subjectPart(cert, "E")
-	if (!name || !email) return "skipped: certificate subject has no name or email"
 	const kek = Buffer.from(process.env.SIGNING_ENP_CUSTODY_KEK ?? "", "base64")
-	if (kek.length !== 32) return "skipped: SIGNING_ENP_CUSTODY_KEK is not 32 bytes of base64"
+	if (kek.length !== 32) throw new Error("SIGNING_ENP_CUSTODY_KEK is not 32 bytes of base64")
 	const material = signing.issueEnpSigningKeyMaterial({
 		issuingCertPem: process.env.SIGNING_CA_ISSUING_CERT_PEM,
 		rootCertPem: process.env.SIGNING_CA_ROOT_CERT_PEM,
 		encryptedIssuingKeyPem: process.env.SIGNING_CA_ISSUING_KEY_PEM,
 		keyPassphrase: process.env.SIGNING_CA_KEY_PASSPHRASE,
-		name,
-		rollNumber: roll,
-		email,
+		name: identity.name,
+		rollNumber: identity.roll,
+		email: identity.email,
 		validUntil,
 		now: new Date(),
 	})
-	const encryptedPrivateKey = wrapPkcs8(material.privateKeyPem, kek)
-	const previousSerial = serialOfPem(row.certificate_pem)
+	return { ...material, encryptedPrivateKey: wrapPkcs8(material.privateKeyPem, kek) }
+}
+
+/**
+ * One custody row, one transaction. The caller reports a thrown error and
+ * continues with the next row.
+ */
+export async function reissueLockedRow(client, row, options) {
+	const operatorId = String(options.operatorId ?? "").trim()
+	if (!operatorId) throw new Error("--apply needs --operator or QUA726_OPERATOR")
+	const validUntil = row.valid_until instanceof Date ? row.valid_until : new Date(row.valid_until)
+	if (row.revoked_at) return "skipped: revoked"
+	if (Number.isNaN(validUntil.getTime()) || validUntil.getTime() <= Date.now()) {
+		return "skipped: expired"
+	}
 	try {
 		await client.query("BEGIN")
-		await client.query(
-			`update enp_signing_certificates set revoked_at = now(), updated_at = now() where id = $1`,
+		const locked = await client.query(
+			`select id, enp_user_id, serial_number, certificate_pem, chain_pem, valid_until, revoked_at
+			 from enp_signing_certificates where id = $1 for update`,
 			[row.id]
 		)
+		const current = locked.rows?.[0]
+		const previousSerial = current ? serialOfPem(current.certificate_pem) : ""
+		if (
+			!current ||
+			current.revoked_at ||
+			current.serial_number !== row.serial_number ||
+			previousSerial !== row.serial_number
+		) {
+			await client.query("ROLLBACK")
+			return "refused: row changed"
+		}
+		const profile = await client.query(`select roll_no from enp_profiles where user_id = $1`, [
+			current.enp_user_id,
+		])
+		const cert = forge.pki.certificateFromPem(current.certificate_pem)
+		const identity = subjectFieldsFromCert(cert, profile.rows?.[0]?.roll_no)
+		if (!identity.ok) {
+			await client.query("ROLLBACK")
+			return identity.reason
+		}
+		const material = await (options.issue ?? (fields => defaultIssue(fields, validUntil)))(identity)
+		const next = forge.pki.certificateFromPem(material.certificatePem)
+		if (!subjectsMatch(cert, next)) {
+			await client.query("ROLLBACK")
+			return "refused: subject"
+		}
+		const revoked = await client.query(
+			`update enp_signing_certificates
+			 set revoked_at = now(), updated_at = now()
+			 where id = $1 and serial_number = $2 and revoked_at is null`,
+			[current.id, previousSerial]
+		)
+		if (revoked.rowCount !== 1) throw new Error("The certificate row was not locked")
 		await client.query(
 			`insert into audit_events (actor_user_id, event_type, target_table, target_id, payload)
 			 values ($1, 'enp_custody_serial_reissued', 'enp_signing_certificates', $2, $3::jsonb)`,
 			[
-				row.enp_user_id,
-				row.id,
+				operatorId,
+				current.id,
 				JSON.stringify({
 					kind: "enp-custody",
+					notaryUserId: current.enp_user_id,
 					previousSerial,
 					newSerial: material.serialNumber,
 					previousRevoked: true,
 				}),
 			]
 		)
-		const updated = await client.query(
+		const replaced = await client.query(
 			`update enp_signing_certificates
 			 set certificate_pem = $1,
 			     chain_pem = $2,
@@ -215,31 +314,52 @@ async function reissueRow(client, row) {
 			     valid_until = $6,
 			     revoked_at = null,
 			     updated_at = now()
-			 where id = $7`,
+			 where id = $7 and serial_number = $8 and revoked_at is not null`,
 			[
 				material.certificatePem,
 				material.chainPem.join("\n"),
-				encryptedPrivateKey,
+				material.encryptedPrivateKey,
 				material.serialNumber,
 				material.subject,
 				validUntil,
-				row.id,
+				current.id,
+				previousSerial,
 			]
 		)
-		if (updated.rowCount !== 1) throw new Error("The certificate row was not replaced")
+		if (replaced.rowCount !== 1) throw new Error("The certificate row was not replaced")
 		await client.query("COMMIT")
+		return material.serialNumber
 	} catch (error) {
 		await client.query("ROLLBACK")
 		throw error
 	}
-	return material.serialNumber
+}
+
+function pemPathsFrom(args) {
+	const paths = []
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i]
+		if (arg === "--operator") {
+			i += 1
+			continue
+		}
+		if (arg.startsWith("--")) continue
+		paths.push(arg)
+	}
+	return paths
+}
+
+function operatorFrom(args, env) {
+	const index = args.indexOf("--operator")
+	const flagged = index >= 0 ? args[index + 1] : ""
+	return String(flagged || env[OPERATOR_ENV] || "").trim()
 }
 
 async function main() {
 	const args = process.argv.slice(2)
 	const apply = args.includes("--apply")
 	const fromDatabase = args.includes("--from-database")
-	const pemPaths = args.filter(arg => !arg.startsWith("--"))
+	const pemPaths = pemPathsFrom(args)
 	if (!fromDatabase && pemPaths.length === 0) {
 		console.log(
 			"Dry run. Pass PEM files and/or --from-database. --apply reissues localhost custody rows only. Nothing was read."
@@ -262,26 +382,35 @@ async function main() {
 					kind: "enp-custody",
 					id: row.id,
 					serial,
-					subject: row.subject,
 					affected: isAffectedStoredSerial(serial),
-					note: row.revoked_at ? "revoked" : "",
 					raw: row,
+				})
+				chainCertificatePems(row.chain_pem).forEach((pem, index) => {
+					const chainSerial = serialOfPem(pem)
+					listed.push({
+						kind: "chain",
+						id: `${row.id}:${index}`,
+						serial: chainSerial,
+						affected: isAffectedStoredSerial(chainSerial),
+					})
 				})
 			}
 		}
 
-		const affected = listed.filter(row => row.affected)
+		const affectedLeaves = listed.filter(row => row.affected && row.kind === "enp-custody")
 		for (const row of listed) printRow(row)
 		console.log(
-			`${affected.length} affected of ${listed.length}. ${apply ? "Applying on localhost." : "Dry run writes nothing."}`
+			`${listed.filter(row => row.affected).length} affected of ${listed.length}. ${apply ? "Applying on localhost." : "Dry run writes nothing."}`
 		)
 		if (!apply) return
 
 		if (!fromDatabase) {
 			throw new Error(
-				"--apply only reissues enp_signing_certificates. Pass --from-database. PEM files are not rewritten."
+				"--apply only reissues enp_signing_certificates. Pass --from-database. PEM files and chain certificates are not rewritten."
 			)
 		}
+		const operatorId = operatorFrom(args, process.env)
+		if (!operatorId) throw new Error("--apply needs --operator <user id> or QUA726_OPERATOR")
 		const required = [
 			"SIGNING_CA_ISSUING_CERT_PEM",
 			"SIGNING_CA_ROOT_CERT_PEM",
@@ -293,10 +422,18 @@ async function main() {
 		if (missing.length > 0) {
 			throw new Error(`--apply needs ${missing.join(", ")}. No row was updated.`)
 		}
-		for (const row of affected) {
-			const outcome = await reissueRow(client, row.raw)
-			console.log(`apply\tenp-custody\t${row.id}\t${outcome}`)
+		let failures = 0
+		for (const row of affectedLeaves) {
+			try {
+				const outcome = await reissueLockedRow(client, row.raw, { operatorId })
+				console.log(`apply\tenp-custody\t${row.id}\t${outcome}`)
+				if (String(outcome).startsWith("refused")) failures += 1
+			} catch {
+				failures += 1
+				console.log(`apply\tenp-custody\t${row.id}\tfailed`)
+			}
 		}
+		if (failures > 0) process.exitCode = 1
 	} finally {
 		await client?.end()
 	}

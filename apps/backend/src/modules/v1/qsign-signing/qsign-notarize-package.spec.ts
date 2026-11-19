@@ -500,19 +500,15 @@ describe("qsign notarized package PAdES", () => {
 		const verified = verifyPadesSignatures(bytes, { anchors })
 		expect(verified.signatures).toHaveLength(2)
 		expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
-		// A bad CA serial used to fail this about 1 in 512 runs and report only
-		// `false`. The serials are part of the assertion so a recurrence names
-		// the certificate instead of depending on a lucky draw.
-		expect(
-			verified.signatures.map(signature => ({
-				serial: signature.certificate?.serialNumber ?? null,
-				chainTrusted: signature.chainTrusted,
-			}))
-		).toEqual([
-			{ serial: verified.signatures[0]?.certificate?.serialNumber, chainTrusted: true },
-			{ serial: verified.signatures[1]?.certificate?.serialNumber, chainTrusted: true },
-		])
-		expect(verified.signatures.every(signature => signature.failureReason === null)).toBe(true)
+		for (const signature of verified.signatures) {
+			expect(signature.chainTrusted).toBe(true)
+			expect(signature.failureReason).toBeNull()
+			const serial = signature.certificate?.serialNumber ?? ""
+			expect(serial).toMatch(/^[0-9A-F]{32}$/)
+			const first = Number.parseInt(serial.slice(0, 2), 16)
+			expect(first).toBeGreaterThanOrEqual(0x01)
+			expect(first).toBeLessThanOrEqual(0x7f)
+		}
 		expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
 		// The seal names the accredited FACILITY, the ENP names the notary. Checked
 		// through the real signing path, because these two strings are what a

@@ -224,6 +224,17 @@ describe("issueSealCertificate", () => {
 })
 
 describe("certificate serial", () => {
+	it("reads the serial INTEGER from the certificate DER itself", () => {
+		const keys = forge.pki.rsa.generateKeyPair(2048)
+		const serial = certificateSerial()
+		const cert = selfSigned(keys, serial)
+		const parsed = serialIntegerFromPem(forge.pki.certificateToPem(cert))
+		expect(parsed.hex).toBe(serial)
+		expect(parsed.bytes.length).toBe(16)
+		expect(parsed.bytes[0]).toBeGreaterThanOrEqual(0x01)
+		expect(parsed.bytes[0]).toBeLessThanOrEqual(0x7f)
+	})
+
 	it("encodes every serial as 16 minimal positive DER octets", () => {
 		for (let i = 0; i < 4096; i++) {
 			const serial = certificateSerial()
@@ -333,6 +344,31 @@ describe("certificate serial", () => {
 		}
 	})
 })
+
+function serialIntegerFromPem(pem: string): { hex: string; bytes: number[] } {
+	const body = forge.pem.decode(pem)[0]?.body
+	if (!body) throw new Error("PEM has no certificate body")
+	const certificate = forge.asn1.fromDer(body)
+	const tbs = asAsn1(certificate.value[0])
+	if (!Array.isArray(tbs.value)) throw new Error("TBSCertificate is missing")
+	const first = asAsn1(tbs.value[0])
+	const serialNode = asAsn1(
+		first.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC ? tbs.value[1] : first
+	)
+	if (serialNode.type !== forge.asn1.Type.INTEGER || typeof serialNode.value !== "string") {
+		throw new Error("Certificate serial INTEGER was not found")
+	}
+	const raw = serialNode.value
+	return {
+		hex: forge.util.bytesToHex(raw),
+		bytes: [...raw].map(char => char.charCodeAt(0)),
+	}
+}
+
+function asAsn1(node: forge.asn1.Asn1 | string | undefined): forge.asn1.Asn1 {
+	if (!node || typeof node === "string") throw new Error("ASN.1 node is missing")
+	return node
+}
 
 function integerContentHex(serialHex: string): string {
 	const der = forge.asn1.toDer(
