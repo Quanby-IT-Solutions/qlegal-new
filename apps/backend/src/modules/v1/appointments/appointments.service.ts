@@ -1121,9 +1121,9 @@ export class AppointmentsService {
 		}
 
 		const enpId = input.enpId.trim()
-		const inviteToken = input.inviteToken.trim()
-		if (!enpId || !inviteToken) {
-			throw new ORPCError("BAD_REQUEST", { message: "enpId and inviteToken are required" })
+		const inviteToken = input.inviteToken?.trim() || ""
+		if (!enpId) {
+			throw new ORPCError("BAD_REQUEST", { message: "enpId is required" })
 		}
 
 		const window = manilaDateKeyWindowMs(input.date)
@@ -1131,21 +1131,28 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: "Invalid date" })
 		}
 
-		const [matchingInvite] = await db
-			.select({ userId: enpProfiles.userId })
-			.from(enpProfiles)
-			.where(
-				and(
-					eq(enpProfiles.userId, enpId),
-					or(
-						eq(enpProfiles.clientJoinToken, inviteToken),
-						eq(enpProfiles.personalClientJoinToken, inviteToken)
+		if (inviteToken) {
+			const [matchingInvite] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(
+					and(
+						eq(enpProfiles.userId, enpId),
+						or(
+							eq(enpProfiles.clientJoinToken, inviteToken),
+							eq(enpProfiles.personalClientJoinToken, inviteToken)
+						)
 					)
 				)
-			)
-			.limit(1)
-		if (!matchingInvite) {
-			throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
+				.limit(1)
+			if (!matchingInvite) {
+				throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
+			}
+		} else {
+			// Directory / Book Notarization upload: same gate as signed-in open slots.
+			await assertSameFirmOrIndependent(ctx.userId, enpId, {
+				clientActiveContext: ctx.activeContext,
+			})
 		}
 
 		return this.buildBusyHoldsForDay({
