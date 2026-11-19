@@ -417,7 +417,7 @@ export function AvailableDocumentsContent() {
 					title="No documents in this category"
 					message={
 						filter === "all"
-							? "Client uploads in the open pool show up here. Claimed requests and closed quote windows leave this list."
+							? "Client uploads in the open pool show up here for up to 24 hours. Claimed requests, expired uploads, and closed quote windows leave this list."
 							: `No ${availableDocumentCategoryShortLabel(filter)} documents are open for quotes.`
 					}
 				/>
