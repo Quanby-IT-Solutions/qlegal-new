@@ -269,6 +269,12 @@ export type ClauseFacts = {
 	totalPages: number
 	/** Parcels of land. Read only by ACKNOWLEDGMENT_LAND. */
 	parcels: number
+	/**
+	 * Persons in the identity table (the affiants). Exactly 1 prints the
+	 * singular, gender-neutral wording ("the person named below", "the same
+	 * person"); 2 or more, 0 or unknown print the plural text unchanged.
+	 */
+	signerCount?: number
 }
 
 export type CertificateClause = {
@@ -331,6 +337,11 @@ const blank = (text: string): ClauseSegment => ({ text, bold: true, underline: t
 
 const PAGE_NOUN = (n: number) => (n === 1 ? "page" : "pages")
 
+/** One person in the identity table: the clause speaks of "the person", not "the persons". */
+export function clauseIsSingular(facts: Pick<ClauseFacts, "signerCount">): boolean {
+	return facts.signerCount === 1
+}
+
 /**
  * The certificate wording for one clause, with its blanks filled.
  *
@@ -348,6 +359,7 @@ export function certificateClause(
 	const date = blank(facts.date)
 	const pages = facts.totalPages
 	const contentPages = Math.max(1, pages - 1)
+	const one = clauseIsSingular(facts)
 	switch (key) {
 		case "JURAT":
 			return {
@@ -373,14 +385,22 @@ export function certificateClause(
 					[
 						bold("BEFORE ME,"),
 						plain(
-							" an Electronic Notary Public in the Philippines, the persons named below appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, this "
+							one
+								? " an Electronic Notary Public in the Philippines, the person named below appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, this "
+								: " an Electronic Notary Public in the Philippines, the persons named below appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, this "
 						),
 						date,
-						plain(", showing the competent evidence of identity stated beside their names."),
+						plain(
+							one
+								? ", showing the competent evidence of identity stated beside the name."
+								: ", showing the competent evidence of identity stated beside their names."
+						),
 					],
 					[
 						plain(
-							"They are known to me to be the same persons who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of "
+							one
+								? "The affiant is known to me to be the same person who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of "
+								: "They are known to me to be the same persons who executed the foregoing instrument and acknowledged that the same is their free act and voluntary deed. This instrument, consisting of "
 						),
 						blank(`${countWord(pages)} (${pages})`),
 						plain(
@@ -427,7 +447,9 @@ export function certificateClause(
 						plain(" an Electronic Notary Public in the Philippines, this "),
 						date,
 						plain(
-							", the persons named below appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, presented the competent evidence of identity stated beside their names, and signed the foregoing electronic document in my full view."
+							one
+								? ", the person named below appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, presented the competent evidence of identity stated beside the name, and signed the foregoing electronic document in my full view."
+								: ", the persons named below appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, presented the competent evidence of identity stated beside their names, and signed the foregoing electronic document in my full view."
 						),
 					],
 					[
@@ -493,7 +515,9 @@ export function certificateClauseSections(
 	const beforeMe: ClauseSegment[] = [
 		bold("BEFORE ME,"),
 		plain(
-			" an Electronic Notary Public in the Philippines, the following persons appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, this "
+			clauseIsSingular(facts)
+				? " an Electronic Notary Public in the Philippines, the following person appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, this "
+				: " an Electronic Notary Public in the Philippines, the following persons appeared personally or through electronic means, in accordance with the Rules on Electronic Notarization, this "
 		),
 		blank(facts.date),
 		plain(":"),

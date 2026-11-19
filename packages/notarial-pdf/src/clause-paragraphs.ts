@@ -7,6 +7,18 @@ import { sanitizeWinAnsi } from "./render-jurat.js"
 
 const VALUE_INK = rgb(0.08, 0.09, 0.11)
 
+/**
+ * How many persons the identity table names, for the clause's singular or
+ * plural wording when the caller passed no explicit `signerCount`. Empty rows
+ * are capacity padding. None named returns undefined (the plural text).
+ */
+export function clauseSignerCountFromRows(
+	rows: ReadonlyArray<{ name: string } | null | undefined> | undefined
+): number | undefined {
+	const named = rows?.filter(row => Boolean(row?.name?.trim())).length ?? 0
+	return named > 0 ? named : undefined
+}
+
 /** The faces a clause is set in: Times when the serif pair is supplied. */
 export type ClauseFaces = {
 	regular: PDFFont

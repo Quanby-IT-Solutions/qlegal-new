@@ -2455,6 +2455,8 @@ export class QsignSigningService {
 			clauseFacts: {
 				totalPages: contentPageCount + layout.pageCount,
 				parcels: 1,
+				// One affiant previews the singular clause the sealed certificate prints.
+				...(placement.signerCount > 0 ? { signerCount: placement.signerCount } : {}),
 			},
 		}
 		const { certificatePages, composedNotary } = await step("compose", async () => {
