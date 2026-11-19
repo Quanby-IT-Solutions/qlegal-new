@@ -27,7 +27,8 @@ import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import {
 	EnotarizationPhNotice,
-	PhNoticeHeaderButton,
+	NavigationNoticeButton,
+	PageNoticeProvider,
 } from "@/core/components/enotarization-ph-notice"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -346,96 +347,96 @@ export function ClientSidebarShell({
 	}
 
 	return (
-		<TooltipProvider delay={0}>
-			<SidebarProvider
-				defaultOpen
-				className={cn(
-					"client-notarioph bg-background relative",
-					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
-				)}
-				style={firmThemeStyle(profile?.firmBranding)}
-			>
-				<SiteRealtimeClient />
-				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
-					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<SidebarBrandLink
-							href={"/dashboard" as Route}
-							portalLabel={LANDING_BRAND.portalLabel.client}
-							brandName={profile?.firmBranding?.name}
-							logoUrl={profile?.firmBranding?.logoUrl}
-						/>
-					</SidebarHeader>
-
-					<SidebarContent className="gap-0 px-1 py-2">
-						<ClientSidebarNav unreadMsgCount={unreadMsgCount} />
-					</SidebarContent>
-
-					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
-						{user ? <ClientUserMenu user={user} /> : null}
-					</SidebarFooter>
-					<SidebarRail />
-				</Sidebar>
-
-				<SidebarInset
-					className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
+		<PageNoticeProvider initiallyHidden={phNoticeHidden}>
+			<TooltipProvider delay={0}>
+				<SidebarProvider
+					defaultOpen
+					className={cn(
+						"client-notarioph bg-background relative",
+						fullBleedContent && "h-svh max-h-dvh overflow-hidden"
+					)}
+					style={firmThemeStyle(profile?.firmBranding)}
 				>
-					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
-						<div className="flex h-14 items-center gap-3 px-4">
-							<SidebarTrigger />
-							<div className="min-w-0 flex-1" />
-							<HeaderExpiryWarningIndicator />
-							<WhatsNewMenu />
-							{pathname !== "/transactions/create" && (
-								<PhNoticeHeaderButton initiallyHidden={phNoticeHidden} />
-							)}
-							<SiteNotificationsMenu />
-							<ThemeSwitcher />
-							{user ? (
-								<SidebarAccountMenu
-									user={user}
-									profile={profile}
-									role={profile?.role === "enp" ? "enp" : "client"}
-								/>
-							) : null}
-						</div>
-						<HeaderExpiryWarningStrip />
-					</header>
+					<SiteRealtimeClient />
+					<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
+						<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
+							<SidebarBrandLink
+								href={"/dashboard" as Route}
+								portalLabel={LANDING_BRAND.portalLabel.client}
+								brandName={profile?.firmBranding?.name}
+								logoUrl={profile?.firmBranding?.logoUrl}
+							/>
+						</SidebarHeader>
 
-					<main
-						className={cn(
-							"flex min-w-0 flex-1 flex-col",
-							pathname === "/transactions/create" ? "overflow-x-clip" : "overflow-x-hidden",
-							fullBleedContent && "min-h-0 overflow-hidden"
-						)}
+						<SidebarContent className="gap-0 px-1 py-2">
+							<ClientSidebarNav unreadMsgCount={unreadMsgCount} />
+						</SidebarContent>
+
+						<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
+							{user ? <ClientUserMenu user={user} /> : null}
+						</SidebarFooter>
+						<SidebarRail />
+					</Sidebar>
+
+					<SidebarInset
+						className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
 					>
-						<div
+						<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
+							<div className="flex h-14 items-center gap-3 px-4">
+								<SidebarTrigger />
+								<div className="min-w-0 flex-1" />
+								<HeaderExpiryWarningIndicator />
+								<WhatsNewMenu />
+								<NavigationNoticeButton initiallyHidden={phNoticeHidden} />
+								<SiteNotificationsMenu />
+								<ThemeSwitcher />
+								{user ? (
+									<SidebarAccountMenu
+										user={user}
+										profile={profile}
+										role={profile?.role === "enp" ? "enp" : "client"}
+									/>
+								) : null}
+							</div>
+							<HeaderExpiryWarningStrip />
+						</header>
+
+						<main
 							className={cn(
-								"w-full min-w-0",
-								fullBleedContent
-									? "flex min-h-0 flex-1 flex-col overflow-hidden"
-									: "px-4 py-4 sm:px-5 lg:px-6"
+								"flex min-w-0 flex-1 flex-col",
+								pathname === "/transactions/create" ? "overflow-x-clip" : "overflow-x-hidden",
+								fullBleedContent && "min-h-0 overflow-hidden"
 							)}
 						>
-							<EnotarizationPhNotice
-								initiallyHidden={phNoticeHidden}
-								className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
-							/>
-							<motion.div
-								key={pathname}
-								initial={{ opacity: 0, y: 6 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ duration: 0.15, ease: "easeOut" }}
+							<div
 								className={cn(
-									"min-w-0",
-									fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
+									"w-full min-w-0",
+									fullBleedContent
+										? "flex min-h-0 flex-1 flex-col overflow-hidden"
+										: "px-4 py-4 sm:px-5 lg:px-6"
 								)}
 							>
-								{children}
-							</motion.div>
-						</div>
-					</main>
-				</SidebarInset>
-			</SidebarProvider>
-		</TooltipProvider>
+								<EnotarizationPhNotice
+									initiallyHidden={phNoticeHidden}
+									className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
+								/>
+								<motion.div
+									key={pathname}
+									initial={{ opacity: 0, y: 6 }}
+									animate={{ opacity: 1, y: 0 }}
+									transition={{ duration: 0.15, ease: "easeOut" }}
+									className={cn(
+										"min-w-0",
+										fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
+									)}
+								>
+									{children}
+								</motion.div>
+							</div>
+						</main>
+					</SidebarInset>
+				</SidebarProvider>
+			</TooltipProvider>
+		</PageNoticeProvider>
 	)
 }

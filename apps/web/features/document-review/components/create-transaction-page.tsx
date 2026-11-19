@@ -4,7 +4,7 @@ import * as React from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 
 import {
-	PhNoticeHeaderButton,
+	PageNoticeButton,
 	showPhNoticeOnFirstCreateVisit,
 } from "@/core/components/enotarization-ph-notice"
 import { resolveLockedEnpFromSearchParams } from "@/features/enp-client-invite/lib/enp-client-invite-target"
@@ -49,7 +49,7 @@ export function CreateTransactionPage() {
 						Upload your documents, review the preview and complete your request details.
 					</p>
 				</div>
-				<PhNoticeHeaderButton />
+				<PageNoticeButton />
 			</header>
 			<GatedUploadDocumentDialog
 				open

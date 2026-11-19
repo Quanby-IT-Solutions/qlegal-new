@@ -1,3 +1,4 @@
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { cn } from "@/core/lib/utils"
 
 interface PageHeaderProps extends React.ComponentProps<"div"> {
@@ -17,14 +18,8 @@ export function PageHeader({
 	...props
 }: PageHeaderProps) {
 	return (
-		<div
-			className={cn(
-				"flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between",
-				className
-			)}
-			{...props}
-		>
-			<div className="space-y-1">
+		<div className={cn("flex flex-wrap items-start justify-between gap-3", className)} {...props}>
+			<div className="min-w-0 flex-1 space-y-1">
 				<h1 className={cn("text-2xl font-semibold tracking-tight", titleClassName)}>{title}</h1>
 				{description && (
 					<div className="text-muted-foreground text-sm">
@@ -32,7 +27,14 @@ export function PageHeader({
 					</div>
 				)}
 			</div>
-			{actions && <div className="flex items-center gap-2">{actions}</div>}
+			<div className="order-2 flex shrink-0 items-start gap-2 sm:order-last">
+				<PageNoticeButton />
+			</div>
+			{actions && (
+				<div className="order-3 flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto">
+					{actions}
+				</div>
+			)}
 		</div>
 	)
 }

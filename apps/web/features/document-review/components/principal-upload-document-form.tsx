@@ -529,6 +529,9 @@ export function PrincipalUploadDocumentForm({
 		})
 	}, [wizardStep, pageLayout])
 	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
+	const [dismissedSubmissionWarning, setDismissedSubmissionWarning] = React.useState<string | null>(
+		null
+	)
 	const [detailsErrorAttempt, setDetailsErrorAttempt] = React.useState(0)
 	/** Multi-doc details: one card at a time (same pattern as Send quote). */
 	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
@@ -1030,6 +1033,7 @@ export function PrincipalUploadDocumentForm({
 	}
 
 	function revealMissingPageFields(): boolean {
+		setDismissedSubmissionWarning(null)
 		if (!pageLayout) return false
 		if (!isConsultation && wizardStep === "details" && collectDocumentDetailErrors().length > 0) {
 			const index = firstInvalidDocumentIndex()
@@ -1962,8 +1966,41 @@ export function PrincipalUploadDocumentForm({
 					)}
 				>
 					{(wizardStep === "details" || isConsultation) && submissionBlockers.length > 0 ? (
-						<div role="status" className="text-destructive text-sm">
-							<p className="font-medium">Before you can submit:</p>
+						<div
+							role="status"
+							className={cn(
+								"text-destructive text-sm",
+								pageLayout &&
+									dismissedSubmissionWarning === JSON.stringify(submissionBlockers) &&
+									"hidden sm:block"
+							)}
+						>
+							<div className="flex items-start justify-between gap-2">
+								<p className="pt-2 font-medium">Before you can submit:</p>
+								{pageLayout && (
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										className="text-destructive hover:text-destructive size-9 shrink-0 sm:hidden"
+										aria-label="Dismiss submission warning"
+										onClick={() =>
+											setDismissedSubmissionWarning(JSON.stringify(submissionBlockers))
+										}
+									>
+										<svg
+											className="size-4"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											strokeWidth="2"
+											aria-hidden="true"
+										>
+											<path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+										</svg>
+									</Button>
+								)}
+							</div>
 							<ul className="list-inside list-disc">
 								{submissionBlockers.map(message => (
 									<li key={message}>{message}</li>

@@ -28,6 +28,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -222,17 +223,22 @@ export function RecordingsContent() {
 	}
 
 	return (
-		<div className="mx-auto w-full max-w-6xl space-y-5">
+		<div className="mx-auto w-full space-y-5">
 			<header className="space-y-2">
-				<h1 className="text-foreground flex items-center gap-2 text-2xl font-bold sm:text-3xl">
-					<HugeiconsIcon
-						icon={Video01Icon}
-						className="text-primary size-7"
-						strokeWidth={2}
-						aria-hidden
-					/>
-					Session Recordings
-				</h1>
+				<div className="flex w-full items-start justify-between gap-3">
+					<div className="min-w-0">
+						<h1 className="text-foreground flex items-center gap-2 text-2xl font-bold sm:text-3xl">
+							<HugeiconsIcon
+								icon={Video01Icon}
+								className="text-primary size-7"
+								strokeWidth={2}
+								aria-hidden
+							/>
+							Session Recordings
+						</h1>
+					</div>
+					<PageNoticeButton />
+				</div>
 				<div className="text-muted-foreground max-w-4xl space-y-2 text-sm leading-relaxed">
 					<p>
 						Each REN appointment may include video and screen-sharing recordings (one or more
@@ -690,45 +696,6 @@ function RecordingActions({
 	const target = contextLabel ?? row.documentName
 	return (
 		<div className="flex flex-wrap items-center justify-end gap-2">
-			{contextLabel ? (
-				<Button
-					type="button"
-					size="sm"
-					className="rounded-lg"
-					disabled={expired}
-					aria-label={`View ${target}`}
-					onClick={onView}
-				>
-					<HugeiconsIcon icon={PlayIcon} className="size-4" strokeWidth={2} aria-hidden />
-					View
-				</Button>
-			) : null}
-			{expired ? (
-				<span
-					className={cn(
-						buttonVariants({ variant: "outline", size: "sm" }),
-						"pointer-events-none opacity-50"
-					)}
-				>
-					<HugeiconsIcon icon={Download04Icon} className="size-4" strokeWidth={2} aria-hidden />
-					Download
-				</span>
-			) : (
-				<a
-					href={fileHref(row.recording.fileObjectId)}
-					download={row.recording.fileName}
-					aria-label={`Download ${target}`}
-					className={cn(buttonVariants({ variant: "outline", size: "sm" }), "rounded-lg")}
-				>
-					<HugeiconsIcon icon={Download04Icon} className="size-4" strokeWidth={2} aria-hidden />
-					Download
-				</a>
-			)}
-			{onExtend ? (
-				<Button type="button" size="sm" className="rounded-lg" onClick={onExtend}>
-					{pendingExtension ? "Continue extension" : "Extend Access"}
-				</Button>
-			) : null}
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={
@@ -736,7 +703,7 @@ function RecordingActions({
 							type="button"
 							variant="outline"
 							size="sm"
-							className="size-8 p-0"
+							className="size-11 shrink-0 rounded-lg p-0"
 							aria-label={`More actions for ${row.documentName}${contextLabel ? `, ${contextLabel}` : ""}`}
 						/>
 					}
@@ -748,7 +715,32 @@ function RecordingActions({
 						aria-hidden
 					/>
 				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end">
+				<DropdownMenuContent align="end" className="min-w-52">
+					{expired ? (
+						<DropdownMenuItem disabled>
+							<HugeiconsIcon icon={Download04Icon} className="size-4" />
+							Download
+						</DropdownMenuItem>
+					) : (
+						<DropdownMenuItem
+							render={
+								<a
+									href={fileHref(row.recording.fileObjectId)}
+									download={row.recording.fileName}
+									aria-label={`Download ${target}`}
+								/>
+							}
+						>
+							<HugeiconsIcon icon={Download04Icon} className="size-4" />
+							Download
+						</DropdownMenuItem>
+					)}
+					{onExtend ? (
+						<DropdownMenuItem onClick={onExtend}>
+							<HugeiconsIcon icon={Clock01Icon} className="size-4" />
+							{pendingExtension ? "Continue extension" : "Extend Access"}
+						</DropdownMenuItem>
+					) : null}
 					<DropdownMenuItem disabled={expired} onClick={onView}>
 						View
 					</DropdownMenuItem>
@@ -840,7 +832,7 @@ function AppointmentRecordingCard({
 					return (
 						<li
 							key={recording.fileObjectId}
-							className="bg-card ring-foreground/10 flex flex-col gap-2 rounded-lg px-3 py-2 ring-1 sm:flex-row sm:items-center sm:justify-between"
+							className="bg-card ring-foreground/10 flex items-start justify-between gap-3 rounded-lg px-3 py-2 ring-1"
 						>
 							<div className="min-w-0">
 								<p className="text-foreground text-sm font-medium">{partLabel ?? "Recording"}</p>
@@ -865,11 +857,49 @@ function AppointmentRecordingCard({
 
 	return (
 		<Card className="shadow-sm">
-			<CardContent className="space-y-3 p-4">
-				<div className="flex items-start gap-3">
+			<CardContent className="relative space-y-4 p-4">
+				{!single && (
+					<div className="absolute top-4 right-4">
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={
+									<Button
+										type="button"
+										variant="outline"
+										size="icon"
+										className="size-11"
+										aria-label={`More actions for ${first.documentName}`}
+									/>
+								}
+							>
+								<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-4" />
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end">
+								<DropdownMenuItem onClick={() => onExtend(first.recording)}>
+									<HugeiconsIcon icon={Clock01Icon} className="size-4" />
+									{pendingExtension ? "Continue extension" : "Extend Access"}
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
+				)}
+				{single && (
+					<div className="absolute top-4 right-4">
+						<RecordingActions
+							row={first}
+							deleting={deletingId === first.recording.fileObjectId}
+							onView={() => onPlay([first.recording])}
+							onDelete={() => onDelete(first)}
+							onExtend={() => onExtend(first.recording)}
+						/>
+					</div>
+				)}
+				<div className="flex items-start gap-3 pr-14">
 					<RecordingThumb />
 					<div className="min-w-0 flex-1">
-						<h3 className="text-foreground font-semibold">{first.documentName}</h3>
+						<h3 className="text-foreground text-sm font-semibold break-words sm:text-base">
+							{first.documentName}
+						</h3>
 						<p className="text-muted-foreground text-xs">
 							{format(first.recordedAt, "MMM d, yyyy h:mm a")} · {first.enpName}
 						</p>
@@ -881,28 +911,20 @@ function AppointmentRecordingCard({
 							</Badge>
 						) : null}
 					</div>
-					<div className="flex flex-col items-end gap-1">
-						<span
-							className={cn(
-								"rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
-								pill.className
-							)}
-						>
-							{pill.label}
-						</span>
-						<AccessUntil row={accessRow} />
-					</div>
 				</div>
 
-				{single ? (
-					<RecordingActions
-						row={first}
-						deleting={deletingId === first.recording.fileObjectId}
-						onView={() => onPlay([first.recording])}
-						onDelete={() => onDelete(first)}
-						onExtend={() => onExtend(first.recording)}
-					/>
-				) : (
+				<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+					<span
+						className={cn(
+							"rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+							pill.className
+						)}
+					>
+						{pill.label}
+					</span>
+					<AccessUntil row={accessRow} />
+				</div>
+				{single ? null : (
 					<>
 						<div className="flex flex-wrap items-center justify-end gap-2">
 							<Button
@@ -937,14 +959,6 @@ function AppointmentRecordingCard({
 									Play all
 								</Button>
 							) : null}
-							<Button
-								type="button"
-								size="sm"
-								className="rounded-lg"
-								onClick={() => onExtend(first.recording)}
-							>
-								{pendingExtension ? "Continue extension" : "Extend Access"}
-							</Button>
 						</div>
 						<div id={bodyId} hidden={!bodyOpen} className="space-y-3">
 							{runGroups.map((run, runIndex) => {

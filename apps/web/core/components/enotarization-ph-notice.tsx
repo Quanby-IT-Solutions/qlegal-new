@@ -8,6 +8,43 @@ import { Button } from "@/core/components/ui/button"
 import { persistPhNoticeHidden, PH_NOTICE_COOKIE } from "@/core/lib/ph-notice-preference"
 import { cn } from "@/core/lib/utils"
 
+const PageNoticeContext = React.createContext<{
+	initiallyHidden: boolean
+	count: number
+	register: () => () => void
+} | null>(null)
+
+export function PageNoticeProvider({
+	children,
+	initiallyHidden = false,
+}: {
+	children: React.ReactNode
+	initiallyHidden?: boolean
+}) {
+	const [count, setCount] = React.useState(0)
+	const register = React.useCallback(() => {
+		setCount(value => value + 1)
+		return () => setCount(value => value - 1)
+	}, [])
+	return (
+		<PageNoticeContext.Provider value={{ initiallyHidden, count, register }}>
+			{children}
+		</PageNoticeContext.Provider>
+	)
+}
+
+export function PageNoticeButton() {
+	const context = React.useContext(PageNoticeContext)
+	const register = context?.register
+	React.useEffect(() => register?.(), [register])
+	return context ? <PhNoticeHeaderButton initiallyHidden={context.initiallyHidden} /> : null
+}
+
+export function NavigationNoticeButton({ initiallyHidden = false }: { initiallyHidden?: boolean }) {
+	const context = React.useContext(PageNoticeContext)
+	return context?.count ? null : <PhNoticeHeaderButton initiallyHidden={initiallyHidden} />
+}
+
 const NOTICE_CHANGE = "qlegal:ph-notice-change"
 const CREATE_NOTICE_SEEN = "qlegal_create_ph_notice_seen"
 let createNoticeSeenThisSession = false
@@ -91,37 +128,44 @@ export function EnotarizationPhNotice({
 		<div
 			role="status"
 			className={cn(
-				"flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm dark:border-sky-800 dark:bg-sky-950/40",
+				"rounded-xl border border-sky-200 bg-sky-50/80 p-3 sm:p-4 dark:border-sky-800 dark:bg-sky-950/40",
 				className
 			)}
 		>
-			<HugeiconsIcon
-				icon={InformationCircleIcon}
-				strokeWidth={2}
-				className="mt-0.5 size-5 shrink-0 text-sky-600 dark:text-sky-400"
-			/>
-			<div className="min-w-0 flex-1 space-y-1">
-				<p className="font-medium text-sky-900 dark:text-sky-100">
+			<div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2.5 sm:gap-3">
+				<span className="flex size-9 items-center justify-center rounded-lg bg-sky-100 text-sky-700 dark:bg-sky-900/60 dark:text-sky-300">
+					<HugeiconsIcon
+						icon={InformationCircleIcon}
+						strokeWidth={1.8}
+						className="size-5"
+						aria-hidden="true"
+					/>
+				</span>
+				<p className="self-center text-sm leading-snug font-semibold text-sky-950 sm:text-base dark:text-sky-100">
 					eNotarization is currently available only in the Philippines
 				</p>
-				<p className="text-sky-800/80 dark:text-sky-300/80">
-					At this time, electronic notarization can only be performed within the Philippines.
-					Overseas Filipino Workers (OFWs) and individuals located outside the country are not yet
-					able to use this service. We&apos;re working to expand access in the near future — thank
-					you for your patience.
-				</p>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					aria-label="Close Philippines availability notice"
+					title="Close notice"
+					className="size-10 shrink-0 rounded-lg text-sky-800 hover:bg-sky-100 hover:text-sky-950 dark:text-sky-200 dark:hover:bg-sky-900"
+					onClick={() => setNoticeHidden(true)}
+				>
+					<HugeiconsIcon icon={Cancel01Icon} className="size-4" aria-hidden="true" />
+				</Button>
+				<div className="col-span-3 space-y-2 text-xs leading-relaxed text-sky-900/80 sm:col-span-2 sm:col-start-2 sm:text-sm dark:text-sky-200/80">
+					<p>
+						At this time, electronic notarization can only be performed within the Philippines.
+						Overseas Filipino Workers (OFWs) and individuals located outside the country are not yet
+						able to use this service.
+					</p>
+					<p>
+						We&apos;re working to expand access in the near future — thank you for your patience.
+					</p>
+				</div>
 			</div>
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon"
-				aria-label="Close Philippines availability notice"
-				title="Close notice"
-				className="size-10 shrink-0"
-				onClick={() => setNoticeHidden(true)}
-			>
-				<HugeiconsIcon icon={Cancel01Icon} className="size-4" />
-			</Button>
 		</div>
 	)
 }

@@ -31,6 +31,7 @@ import { format } from "date-fns"
 import { sessionUsesVideoMeeting, type Appointment, type UserProfile } from "@repo/contracts"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
@@ -46,8 +47,8 @@ import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-acces
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { EnpCommissionCertificateFileActions } from "@/features/enp-commission-certificate/components/enp-commission-certificate-file-actions"
 import {
-	NotarizationUnavailableLine,
 	isEnpNotarizationRowFrozen,
+	NotarizationUnavailableLine,
 } from "@/features/enp-commission-certificate/components/enp-commission-revoked-notice"
 import { StartEnpDashboardTourButton } from "@/features/guided-tours/components/start-enp-dashboard-tour-button"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
@@ -399,9 +400,13 @@ export function EnpDashboardHome({
 						</AvatarFallback>
 					</Avatar>
 					<div className="min-w-0 flex-1">
-						<h1 className={cn("text-2xl font-semibold break-words", surfaceText.navy)}>
-							{welcome}
-						</h1>
+						<div className="flex w-full items-start justify-between gap-3">
+							<div className="min-w-0">
+								<h1 className={cn("text-2xl font-semibold break-words", surfaceText.navy)}>
+									{welcome}
+								</h1>
+							</div>
+						</div>
 						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
 							Review client requests, upcoming sessions, and your notarial commission.
 						</p>
@@ -413,11 +418,12 @@ export function EnpDashboardHome({
 						) : null}
 					</div>
 				</div>
-				<div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+				<div className="flex w-full min-w-0 shrink-0 items-center justify-end gap-2 sm:w-auto">
 					<StartEnpDashboardTourButton />
+					<PageNoticeButton />
 					<Link
 						href={bookNotarizationHref}
-						className={cn(buttonVariants(), "w-full sm:w-auto")}
+						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 sm:flex-none")}
 					>
 						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
 						Book a Notarization

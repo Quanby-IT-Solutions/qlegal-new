@@ -13,6 +13,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 import { allowedDefaultTemplateIds, PERSONAL_TEMPLATE_LIMIT } from "@repo/contracts"
 
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { Button } from "@/core/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { cn } from "@/core/lib/utils"
@@ -359,15 +360,20 @@ export function LegalTemplatesHub() {
 
 	return (
 		<div className="space-y-5">
-			<header className="flex flex-wrap items-start justify-between gap-3">
-				<div>
+			<header className="flex w-full flex-wrap items-start justify-between gap-3">
+				<div className="min-w-0 flex-1 space-y-1">
 					<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
-					<p className="text-muted-foreground mt-1 text-sm">
+					<p className="text-muted-foreground text-sm">
 						Create, manage, and use templates for your notarial documents.
 					</p>
 				</div>
+				<div className="order-2 shrink-0 sm:order-last">
+					<PageNoticeButton />
+				</div>
+
 				{isEnp ? (
 					<Button
+						className="order-3 w-full sm:order-none sm:w-auto"
 						onClick={() => setUploadOpen(true)}
 						disabled={personalTemplatesFull}
 						title={
