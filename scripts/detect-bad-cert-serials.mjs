@@ -160,14 +160,15 @@ function isLocalHost(host) {
 	return bare === "localhost" || bare === "127.0.0.1" || bare === "::1"
 }
 
-export function assertApplyAllowed(databaseUrl, env = process.env) {
+export function assertApplyAllowed(databaseUrl, env = process.env, mode = "apply") {
+	const flag = mode === "mark-revoked" ? "--mark-revoked" : "--apply"
 	if (env[CONFIRM] !== "1") {
-		throw new Error(`Refusing --apply without ${CONFIRM}=1. Dry run changes nothing.`)
+		throw new Error(`Refusing ${flag} without ${CONFIRM}=1. Dry run changes nothing.`)
 	}
 	for (const name of ["PGHOST", "PGHOSTADDR"]) {
 		const value = env[name]
 		if (value !== undefined && value.trim() !== "" && value.trim().toLowerCase() !== "localhost") {
-			throw new Error(`Refusing --apply because ${name} is not localhost`)
+			throw new Error(`Refusing ${flag} because ${name} is not localhost`)
 		}
 	}
 	const requireBackend = createRequire(resolve("apps/backend/package.json"))
@@ -177,16 +178,36 @@ export function assertApplyAllowed(databaseUrl, env = process.env) {
 	try {
 		parsed = parse(databaseUrl)
 	} catch {
-		throw new Error("DATABASE_URL could not be parsed, so --apply is refused")
+		throw new Error(`DATABASE_URL could not be parsed, so ${flag} is refused`)
 	}
 	const host = bareHost(parsed.host)
 	if (host === "::1") {
 		throw new Error(
-			"Refusing --apply against ::1. Pass localhost or 127.0.0.1. A bracketed IPv6 host is not opened."
+			`Refusing ${flag} against ::1. Pass localhost or 127.0.0.1. A bracketed IPv6 host is not opened.`
 		)
 	}
 	if (!isLocalHost(host)) {
-		throw new Error(`Refusing --apply against ${host || "(no host)"}. Only localhost is accepted.`)
+		throw new Error(`Refusing ${flag} against ${host || "(no host)"}. Only localhost is accepted.`)
+	}
+}
+
+export function chainHasAffectedCertificate(chainPem) {
+	return chainCertificatePems(chainPem).some(pem => isAffectedStoredSerial(serialOfPem(pem)))
+}
+
+export function publicError(error) {
+	const raw = error instanceof Error ? error.message : "failed"
+	const stripped = raw
+		.replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "[redacted]")
+		.replace(/-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g, "[redacted key]")
+		.replace(/\b(password|passphrase|secret|token|kek)\b\s*[:=]\s*\S+/gi, "$1=[redacted]")
+		.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]")
+	try {
+		const requireSigning = createRequire(resolve("packages/signing/package.json"))
+		const redact = requireSigning("./dist/redact-diagnostic.js").redactDiagnostic
+		return typeof redact === "function" ? redact(stripped) : stripped
+	} catch {
+		return stripped
 	}
 }
 
@@ -376,6 +397,19 @@ export async function markRevokedLockedRow(client, row, options) {
 			await client.query("ROLLBACK")
 			return "refused: not affected"
 		}
+		const profile = await client.query(`select roll_no from enp_profiles where user_id = $1`, [
+			current.enp_user_id,
+		])
+		if (!profile.rows?.length) {
+			await client.query("ROLLBACK")
+			return "review"
+		}
+		const cert = forge.pki.certificateFromPem(current.certificate_pem)
+		const identity = subjectFieldsFromCert(cert, profile.rows[0]?.roll_no)
+		if (!identity.ok) {
+			await client.query("ROLLBACK")
+			return "review"
+		}
 		const revoked = await client.query(
 			`update enp_signing_certificates
 			 set revoked_at = now(), updated_at = now()
@@ -424,7 +458,7 @@ export async function assertOperatorIsAdmin(client, operatorId) {
 	const result = await client.query(`select platform_role from users where id = $1`, [operatorId])
 	const role = result.rows?.[0]?.platform_role
 	if (role !== "admin" && role !== "super_admin") {
-		throw new Error("Refusing --apply because --operator is not an admin")
+		throw new Error("Refusing because --operator is not an admin")
 	}
 }
 
@@ -456,7 +490,9 @@ async function main() {
 		if (fromDatabase) {
 			const databaseUrl = process.env.DATABASE_URL?.trim()
 			if (!databaseUrl) throw new Error("DATABASE_URL is required with --from-database")
-			if (apply || markRevoked) assertApplyAllowed(databaseUrl)
+			if (apply || markRevoked) {
+				assertApplyAllowed(databaseUrl, process.env, markRevoked ? "mark-revoked" : "apply")
+			}
 			const loaded = await loadCustodyRows(databaseUrl)
 			client = loaded.client
 			for (const row of loaded.rows) {
@@ -468,7 +504,8 @@ async function main() {
 					affected: isAffectedStoredSerial(serial),
 					raw: row,
 				})
-				chainCertificatePems(row.chain_pem).forEach((pem, index) => {
+				const chainPems = chainCertificatePems(row.chain_pem)
+				chainPems.forEach((pem, index) => {
 					const chainSerial = serialOfPem(pem)
 					listed.push({
 						kind: "chain",
@@ -477,6 +514,14 @@ async function main() {
 						affected: isAffectedStoredSerial(chainSerial),
 					})
 				})
+				if (chainHasAffectedCertificate(row.chain_pem)) {
+					listed.push({
+						kind: "leaf-chain",
+						id: row.id,
+						serial: serial,
+						affected: true,
+					})
+				}
 			}
 		}
 
@@ -504,12 +549,16 @@ async function main() {
 			for (const row of affectedLeaves) {
 				try {
 					const outcome = await markRevokedLockedRow(client, row.raw, { operatorId })
+					if (outcome === "review") {
+						failures += 1
+						console.log(`review\tenp-custody\t${row.id}`)
+						continue
+					}
 					console.log(`mark-revoked\tenp-custody\t${row.id}\t${outcome}`)
 					if (String(outcome).startsWith("refused")) failures += 1
 				} catch (error) {
 					failures += 1
-					const reason = error instanceof Error ? error.message : "failed"
-					console.log(`mark-revoked\tenp-custody\t${row.id}\tfailed\t${reason}`)
+					console.log(`mark-revoked\tenp-custody\t${row.id}\tfailed\t${publicError(error)}`)
 				}
 			}
 			if (failures > 0) process.exitCode = 1
@@ -534,8 +583,7 @@ async function main() {
 				if (String(outcome).startsWith("refused")) failures += 1
 			} catch (error) {
 				failures += 1
-				const reason = error instanceof Error ? error.message : "failed"
-				console.log(`apply\tenp-custody\t${row.id}\tfailed\t${reason}`)
+				console.log(`apply\tenp-custody\t${row.id}\tfailed\t${publicError(error)}`)
 			}
 		}
 		if (failures > 0) process.exitCode = 1
@@ -548,7 +596,7 @@ const invoked =
 	process.argv[1] && resolve(process.argv[1]) === resolve("scripts/detect-bad-cert-serials.mjs")
 if (invoked) {
 	main().catch(error => {
-		console.error(error instanceof Error ? error.message : error)
+		console.error(publicError(error))
 		process.exitCode = 1
 	})
 }

@@ -165,6 +165,11 @@ describe("EnpCustodyService", () => {
 		expect(reissued?.certificate.subjectDistinguishedName).not.toContain("enp-1")
 		expect(String(state.inserts[1]?.subject)).toContain("serialNumber=R-777")
 		expect(String(state.inserts[1]?.subject)).toContain("emailAddress=lawyer@qlegal.local")
+		const serial = String(reissued?.certificate.serialNumber ?? "")
+		expect(serial).toMatch(/^[0-9A-F]{32}$/)
+		const first = Number.parseInt(serial.slice(0, 2), 16)
+		expect(first).toBeGreaterThanOrEqual(0x01)
+		expect(first).toBeLessThanOrEqual(0x7f)
 	}, 60_000)
 
 	it("refuses a stored key the custody KEK cannot open, before a signature", async () => {
