@@ -200,7 +200,11 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
-import { resolveAdminIdentityStatus } from "./lib/admin-identity-status"
+import {
+	resolveAdminIdentityStatus,
+	shouldIncludeIdentityAuditTxn,
+	userHasVerifiedIdentity,
+} from "./lib/admin-identity-status"
 import {
 	approveEnpCommissionCertificate,
 	listEnpCommissionCertificates,
@@ -2573,19 +2577,50 @@ export class AdminService {
 			.orderBy(desc(hypervergeTransactions.createdAt))
 
 		const userIds = [...new Set(rows.map(t => t.userId))]
-		const userRows = userIds.length
-			? await db
-					.select({ id: users.id, name: users.name, email: users.email })
-					.from(users)
-					.where(inArray(users.id, userIds))
-			: []
+		const [userRows, enpRows, clientRows] = userIds.length
+			? await Promise.all([
+					db
+						.select({ id: users.id, name: users.name, email: users.email })
+						.from(users)
+						.where(inArray(users.id, userIds)),
+					db
+						.select({
+							userId: enpProfiles.userId,
+							identityStatus: enpProfiles.identityStatus,
+						})
+						.from(enpProfiles)
+						.where(inArray(enpProfiles.userId, userIds)),
+					db
+						.select({
+							userId: clientProfiles.userId,
+							identityStatus: clientProfiles.identityStatus,
+						})
+						.from(clientProfiles)
+						.where(inArray(clientProfiles.userId, userIds)),
+				])
+			: [[], [], []]
 		const usersById = new Map(userRows.map(u => [u.id, u]))
+		const enpByUserId = new Map(enpRows.map(row => [row.userId, row]))
+		const clientByUserId = new Map(clientRows.map(row => [row.userId, row]))
 
 		const out = []
 		for (const t of rows) {
 			const u = usersById.get(t.userId)
 			const meta = readTxnMeta(t.rawResponseJson)
 			const apiStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
+			const userVerified = userHasVerifiedIdentity(
+				enpByUserId.get(t.userId),
+				clientByUserId.get(t.userId)
+			)
+			if (
+				!shouldIncludeIdentityAuditTxn({
+					workflowRaw: t.rawResponseJson,
+					adminStatus: apiStatus,
+					userVerified,
+				})
+			) {
+				continue
+			}
 			const reviewed = t.status === "success" || t.status === "fail"
 			out.push({
 				id: t.id,

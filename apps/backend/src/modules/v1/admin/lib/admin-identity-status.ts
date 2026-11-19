@@ -1,6 +1,12 @@
 import type { AdminUser } from "@repo/contracts"
 
 import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
+import {
+	isLivenessWorkflowKind,
+	workflowKindFromTxnRaw,
+} from "@/services/hyperverge/hyperverge-workflow"
+
+import type { HypervergeAdminStatus } from "../../onboarding/lib/map-hyperverge-admin-status"
 
 type DbIdentityStatus = "unverified" | "pending" | "verified" | "failed"
 
@@ -24,4 +30,25 @@ export function resolveAdminIdentityStatus(
 		default:
 			return "unverified"
 	}
+}
+
+export function userHasVerifiedIdentity(
+	enp: IdentityProfile | null | undefined,
+	client: IdentityProfile | null | undefined
+): boolean {
+	return resolveAdminIdentityStatus(enp, client) === "verified"
+}
+
+/**
+ * Stale HyperVerge starts stay `started` / in_progress after the user already verified
+ * on a later attempt. Drop those from the admin KYC queue.
+ */
+export function shouldIncludeIdentityAuditTxn(input: {
+	workflowRaw: unknown
+	adminStatus: HypervergeAdminStatus
+	userVerified: boolean
+}): boolean {
+	if (isLivenessWorkflowKind(workflowKindFromTxnRaw(input.workflowRaw))) return false
+	if (input.adminStatus === "in_progress" && input.userVerified) return false
+	return true
 }
