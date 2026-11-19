@@ -500,7 +500,18 @@ describe("qsign notarized package PAdES", () => {
 		const verified = verifyPadesSignatures(bytes, { anchors })
 		expect(verified.signatures).toHaveLength(2)
 		expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
-		expect(verified.signatures.every(signature => signature.chainTrusted)).toBe(true)
+		// A bad CA serial used to fail this about 1 in 512 runs and report only
+		// `false`. The serials are part of the assertion so a recurrence names
+		// the certificate instead of depending on a lucky draw.
+		expect(
+			verified.signatures.map(signature => ({
+				serial: signature.certificate?.serialNumber ?? null,
+				chainTrusted: signature.chainTrusted,
+			}))
+		).toEqual([
+			{ serial: verified.signatures[0]?.certificate?.serialNumber, chainTrusted: true },
+			{ serial: verified.signatures[1]?.certificate?.serialNumber, chainTrusted: true },
+		])
 		expect(verified.signatures.every(signature => signature.failureReason === null)).toBe(true)
 		expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
 		// The seal names the accredited FACILITY, the ENP names the notary. Checked

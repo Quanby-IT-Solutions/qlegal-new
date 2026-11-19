@@ -14,10 +14,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { certificateDerSha256, signingPackageRoot } from "./anchor-bundle.js"
 import { parseP12 } from "./parse-p12.js"
 import {
+	certificateSerial,
 	formatIssueLog,
 	initQuanbyCa,
 	issueEnpCertificate,
+	issueEnpSigningKeyMaterial,
 	issueSealCertificate,
+	mintCa,
 	QUANBY_CA_ORGANIZATION,
 	SEAL_COMMON_NAME,
 	SEAL_ORGANIZATION,
@@ -219,3 +222,160 @@ describe("issueSealCertificate", () => {
 		expect(seal().privateKeyPem).toContain("PRIVATE KEY")
 	})
 })
+
+describe("certificate serial", () => {
+	it("encodes every serial as 16 minimal positive DER octets", () => {
+		for (let i = 0; i < 4096; i++) {
+			const serial = certificateSerial()
+			expect(serial).toMatch(/^[0-9a-f]{32}$/)
+			const first = Number.parseInt(serial.slice(0, 2), 16)
+			expect(first).toBeGreaterThanOrEqual(0x01)
+			expect(first).toBeLessThanOrEqual(0x7f)
+			expect(integerContentHex(serial)).toBe(serial)
+		}
+	})
+
+	it("fails the chain check when a forced leading 0x00 is followed by a low byte", () => {
+		// node-forge asn1.toDer strips exactly one leading 0x00 when the next
+		// byte is below 0x80. serial() used to be "00" plus 16 random bytes, so
+		// signing already stripped one zero. A first random byte of 0x00 left
+		// another. When the byte after that was also below 0x80 (1 in 512),
+		// verification stripped it again and the signature no longer matched.
+		// A following byte at or above 0x80 keeps the remaining 0x00, which is
+		// the legal positive encoding, and the signature holds.
+		const keys = forge.pki.rsa.generateKeyPair(2048)
+		const broken = selfSigned(keys, `000011${"22".repeat(14)}`)
+		const held = selfSigned(keys, `000080${"22".repeat(14)}`)
+
+		expect(broken.serialNumber.toLowerCase().startsWith("0011")).toBe(true)
+		expect(signatureHolds(broken)).toBe(false)
+		expect(
+			TrustAnchorStore.fromPem([forge.pki.certificateToPem(broken)]).verifyChain(
+				forge.pki.certificateToPem(broken)
+			)
+		).toBe(false)
+
+		expect(held.serialNumber.toLowerCase().startsWith("0080")).toBe(true)
+		expect(signatureHolds(held)).toBe(true)
+		expect(broken.serialNumber.toLowerCase().startsWith("00")).toBe(true)
+		expect(Number.parseInt(broken.serialNumber.slice(2, 4), 16)).toBeLessThan(0x80)
+		expect(
+			TrustAnchorStore.fromPem([forge.pki.certificateToPem(held)]).verifyChain(
+				forge.pki.certificateToPem(held)
+			)
+		).toBe(true)
+	})
+
+	it("chain-verifies many CA, ENP, seal, and custody certificates", () => {
+		const count = 12
+		const notBefore = new Date(now.getTime() - 60_000)
+		for (let i = 0; i < count; i++) {
+			const minted = mintCa({
+				commonName: `Probe CA ${i}`,
+				pathLen: 0,
+				notBefore,
+				notAfter: validUntil,
+				crlUrl: CRL,
+			})
+			const pem = forge.pki.certificateToPem(minted.certificate)
+			expect(TrustAnchorStore.fromPem([pem]).verifyChain(pem)).toBe(true)
+			expect(minimalSerial(pem)).toBe(true)
+		}
+
+		const anchors = TrustAnchorStore.fromPem([
+			readFileSync(join(caDir, "root.pem"), "utf8"),
+			readFileSync(join(caDir, "issuing.pem"), "utf8"),
+		])
+		const issuingKeyPem = readFileSync(join(keyDir, "issuing.key.pem"), "utf8")
+		const issuingCertPem = readFileSync(join(caDir, "issuing.pem"), "utf8")
+		const rootCertPem = readFileSync(join(caDir, "root.pem"), "utf8")
+
+		for (let i = 0; i < count; i++) {
+			const enp = issueEnpCertificate({
+				caDir,
+				keyDir,
+				keyPassphrase: PASSPHRASE,
+				p12Passphrase: P12_PASSPHRASE,
+				outPath: join(root, `batch-enp-${i}.p12`),
+				name: `Batch Notary ${i}`,
+				rollNumber: String(30000 + i),
+				email: `batch-${i}@test.local`,
+				validUntil,
+				now,
+			})
+			const keystore = parseP12(readFileSync(enp.outPath), P12_PASSPHRASE)
+			expect(anchors.verifyChain(keystore.certificatePem, keystore.chainPem)).toBe(true)
+			expect(minimalSerial(keystore.certificatePem)).toBe(true)
+
+			const seal = issueSealCertificate({
+				caDir,
+				keyDir,
+				keyPassphrase: PASSPHRASE,
+				validUntil,
+				now,
+			})
+			expect(anchors.verifyChain(seal.certificatePem, seal.chainPem)).toBe(true)
+			expect(minimalSerial(seal.certificatePem)).toBe(true)
+
+			const custody = issueEnpSigningKeyMaterial({
+				issuingCertPem,
+				rootCertPem,
+				encryptedIssuingKeyPem: issuingKeyPem,
+				keyPassphrase: PASSPHRASE,
+				name: `Custody Notary ${i}`,
+				rollNumber: String(40000 + i),
+				email: `custody-${i}@test.local`,
+				validUntil,
+				now,
+			})
+			expect(anchors.verifyChain(custody.certificatePem, custody.chainPem)).toBe(true)
+			expect(minimalSerial(custody.certificatePem)).toBe(true)
+		}
+	})
+})
+
+function integerContentHex(serialHex: string): string {
+	const der = forge.asn1.toDer(
+		forge.asn1.create(
+			forge.asn1.Class.UNIVERSAL,
+			forge.asn1.Type.INTEGER,
+			false,
+			forge.util.hexToBytes(serialHex)
+		)
+	)
+	const bytes = der.getBytes()
+	const length = bytes.charCodeAt(1)
+	return forge.util.bytesToHex(bytes.substring(2, 2 + length))
+}
+
+function minimalSerial(pem: string): boolean {
+	const serial = forge.pki.certificateFromPem(pem).serialNumber.toLowerCase()
+	if (!/^[0-9a-f]{32}$/.test(serial)) return false
+	const first = Number.parseInt(serial.slice(0, 2), 16)
+	return first >= 0x01 && first <= 0x7f && integerContentHex(serial) === serial
+}
+
+function selfSigned(keys: forge.pki.rsa.KeyPair, serialHex: string): forge.pki.Certificate {
+	const cert = forge.pki.createCertificate()
+	cert.publicKey = keys.publicKey
+	cert.serialNumber = serialHex
+	cert.validity.notBefore = new Date("2026-01-01T00:00:00Z")
+	cert.validity.notAfter = new Date("2027-01-01T00:00:00Z")
+	const subject = [
+		{ name: "commonName", value: "serial-probe" },
+		{ name: "countryName", value: "PH" },
+	]
+	cert.setSubject(subject)
+	cert.setIssuer(subject)
+	cert.setExtensions([{ name: "basicConstraints", cA: true, critical: true }])
+	cert.sign(keys.privateKey, forge.md.sha256.create())
+	return forge.pki.certificateFromPem(forge.pki.certificateToPem(cert))
+}
+
+function signatureHolds(cert: forge.pki.Certificate): boolean {
+	try {
+		return cert.verify(cert)
+	} catch {
+		return false
+	}
+}

@@ -49,6 +49,7 @@ export {
 export { buildCrl, type BuiltCrl, type BuildCrlInput, type RevokedCertificate } from "./crl.js"
 export {
 	assertOutsideRepository,
+	certificateSerial,
 	formatIssueLog,
 	initQuanbyCa,
 	issueEnpCertificate,
