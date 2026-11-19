@@ -87,6 +87,8 @@ export class PadesLtvService {
 		/** A CRL/OCSP step that already failed, before this archiver existed. */
 		notes?: readonly string[]
 		revocationGap?: boolean
+		/** The package is the PDF/A Supreme Court copy: PDF/A flags on the document timestamp. */
+		pdfa?: boolean
 	}): PadesArchiver {
 		const config = this.hostConfig()
 		const url = config.tsaUrl?.trim()
@@ -98,6 +100,7 @@ export class PadesLtvService {
 			allowArchive: !input.encrypted,
 			notes: input.notes,
 			revocationGap: input.revocationGap,
+			pdfa: input.pdfa,
 		})
 	}
 

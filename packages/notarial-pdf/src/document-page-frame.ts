@@ -13,6 +13,7 @@ import QRCode from "qrcode"
 
 import { loadNotarialAssets } from "./assets.js"
 import { CERTIFICATE_REFERENCE_LAYOUT_VERSION } from "./certificate-layout.js"
+import { embedNotarialFont } from "./font-provider.js"
 import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
 import { pageFrameView, type UserRect } from "./frame-placement.js"
 import { embedNotarialLogos } from "./render-frame.js"
@@ -337,8 +338,8 @@ export async function stampNotarialDocumentPages(
 	const assets = loadNotarialAssets()
 	const logos = await embedNotarialLogos(pdf, "reference")
 	const court = await pdf.embedPng(assets.supremeCourtSeal)
-	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
-	const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+	const helvetica = await embedNotarialFont(pdf, StandardFonts.Helvetica)
+	const bold = await embedNotarialFont(pdf, StandardFonts.HelveticaBold)
 	const pages = pdf.getPages()
 	const firstCertificate = pages.length - input.certificatePages
 	const skips: FrameMarginSkip[] = []
@@ -629,8 +630,8 @@ export async function drawReferenceScPortals(pdf: PDFDocument, page: PDFPage): P
 		borderColor: SC_BORDER,
 		borderWidth: box.borderWidth,
 	})
-	const oblique = await pdf.embedFont(StandardFonts.HelveticaOblique)
-	const regular = await pdf.embedFont(StandardFonts.Helvetica)
+	const oblique = await embedNotarialFont(pdf, StandardFonts.HelveticaOblique)
+	const regular = await embedNotarialFont(pdf, StandardFonts.Helvetica)
 	const labelWidth = oblique.widthOfTextAtSize(SC_PORTALS_LABEL, box.labelSize)
 	const urlWidth = regular.widthOfTextAtSize(SC_PORTALS_URL, box.labelSize)
 	const labelX = x + (box.width - labelWidth) / 2

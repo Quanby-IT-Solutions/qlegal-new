@@ -1,9 +1,11 @@
-import { degrees, PDFDocument, rgb } from "pdf-lib"
+import { degrees, PDFDocument, rgb, StandardFonts, type PDFFont } from "pdf-lib"
 
 import {
 	decodeSignatureImageValue,
 	signatureValueProblem,
 } from "@repo/qsign-contracts/signature-value"
+
+import { providedNotarialFont } from "./font-provider.js"
 
 /**
  * Flattening captured signatures onto the PDF they were placed against.
@@ -142,6 +144,9 @@ export async function mergeSignatures(
 	const pages = pdf.getPages()
 	const skipped: MergeSkip[] = []
 	let merged = 0
+	// Typed marks use the page's default font (standard Helvetica) unless the host supplies an
+	// embedded face. Undefined keeps the exact pre-provider drawText call.
+	let typedFont: PDFFont | null | undefined
 
 	for (const signature of signatures) {
 		const page = pages[signature.pageNumber - 1]
@@ -176,11 +181,15 @@ export async function mergeSignatures(
 			// baseline offset turns with it.
 			const fontSize = Math.min(placement.height * 0.7, 24)
 			const baseline = toPage(placement, { x: 0, y: placement.height * 0.2 })
+			if (typedFont === undefined) {
+				typedFont = await providedNotarialFont(pdf, StandardFonts.Helvetica)
+			}
 			page.drawText(signature.signatureValue, {
 				x: baseline.x,
 				y: baseline.y,
 				size: fontSize,
 				color: rgb(0, 0, 0),
+				...(typedFont ? { font: typedFont } : {}),
 				...(rotation === 0 ? {} : { rotate: degrees(placement.rotateDegrees) }),
 			})
 			merged += 1

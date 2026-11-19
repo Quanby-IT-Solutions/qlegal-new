@@ -48,6 +48,7 @@ import {
 	NOTARY_SIGNATURE_MISSING,
 	NOTARY_SIGNATURE_MISSING_MESSAGE,
 	withNotaryCertificateInk,
+	type NotarizedPackageInput,
 } from "./qsign-notarize-package"
 
 /**
@@ -754,6 +755,97 @@ describe("qsign notarized package PAdES", () => {
 				orgSeal: null,
 			})
 			expect(Buffer.from(bytes).subarray(0, 4).toString("ascii")).toBe("%PDF")
+		})
+	})
+
+	describe("Supreme Court PDF/A copy (QSIGN_SC_PDFA_COPY_ENABLED)", () => {
+		function composeWithScCopy(scCopy: NotarizedPackageInput["scCopy"]) {
+			return composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal,
+				scCopy,
+			})
+		}
+
+		it("flag off: no SC copy and the user copy is unchanged in shape", async () => {
+			const composed = await composeWithScCopy(null)
+			expect(composed.scCopy).toBeUndefined()
+			expect(composed.encrypted).toBe(false)
+			expect(verifyPadesSignatures(composed.bytes, { anchors }).signatures).toHaveLength(2)
+		})
+
+		it("a failed conversion is returned as failed, and the user copy still seals", async () => {
+			const convert = jest.fn(async () => ({ ok: false as const, reason: "gs missing" }))
+			const composed = await composeWithScCopy({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert,
+			})
+			expect(convert).toHaveBeenCalledTimes(1)
+			expect(composed.scCopy).toEqual({
+				status: "failed",
+				error: "PDF/A conversion failed: gs missing",
+			})
+			const verified = verifyPadesSignatures(composed.bytes, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+		})
+
+		it("a conversion that throws is caught and recorded, never thrown", async () => {
+			const composed = await composeWithScCopy({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert: async () => {
+					throw new Error("boom")
+				},
+			})
+			expect(composed.scCopy).toEqual({ status: "failed", error: "boom" })
+			expect(Buffer.from(composed.bytes).subarray(0, 4).toString("ascii")).toBe("%PDF")
+		})
+
+		it("too little time left before the seal cap: the SC step is not started", async () => {
+			const convert = jest.fn()
+			const composed = await composeWithScCopy({
+				deadlineAt: Date.now() + 1_000,
+				timeoutMs: 30_000,
+				convert,
+			})
+			expect(convert).not.toHaveBeenCalled()
+			expect(composed.scCopy?.status).toBe("failed")
+		})
+
+		it("a conversion past its budget times out as failed", async () => {
+			const composed = await composeWithScCopy({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 5_000,
+				convert: () => new Promise(() => undefined),
+			})
+			expect(composed.scCopy).toEqual({ status: "failed", error: "timed out after 5000 ms" })
+		}, 15_000)
+
+		it("built: a separate, unencrypted, PDF/A-flagged copy whose signatures verify", async () => {
+			// Ghostscript is not on CI, so the conversion returns the stamped bytes as-is; the
+			// repair, PDF/A finalize and second signing still run for real.
+			const composed = await composeWithScCopy({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert: async pdf => ({ ok: true as const, bytes: pdf }),
+			})
+			expect(composed.scCopy?.status).toBe("built")
+			if (composed.scCopy?.status !== "built") return
+			const sc = composed.scCopy.bytes
+			expect(Buffer.from(sc).equals(Buffer.from(composed.bytes))).toBe(false)
+			const text = Buffer.from(sc).toString("latin1")
+			expect(text).not.toMatch(/\/Encrypt[\s/<\d]/)
+			expect(text).toContain("pdfaid:part")
+			const verified = verifyPadesSignatures(sc, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+			expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
 		})
 	})
 })

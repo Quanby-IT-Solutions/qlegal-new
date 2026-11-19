@@ -97,6 +97,13 @@ export const RegistryActSchema = z.object({
 	scExternalRef: z.string().nullable(),
 	/** SC API the act was synced to; null when never synced. */
 	scEnvironment: RegistryScEnvironmentEnum.nullable().optional(),
+	/**
+	 * Supreme Court PDF/A-2b copy built at seal (QSIGN_SC_PDFA_COPY_ENABLED): `built`, `failed`
+	 * (the user copy still sealed), `skipped`, or null for acts sealed without it.
+	 */
+	scPdfaStatus: z.enum(["built", "failed", "skipped"]).nullable().optional(),
+	/** True when the SC copy can be downloaded from `/registry/acts/{id}/sc-pdf`. */
+	scPdfaAvailable: z.boolean().optional(),
 	appointmentId: z.string().nullable(),
 	/** Linked appointment status. Cancelled sessions stay in the book as cancelled. */
 	appointmentStatus: z.string().nullable().default(null),

@@ -34,6 +34,9 @@ describe("PDF caps for signing (QUA-631 AC1)", () => {
 			expect(PDF_LIMIT_DEFAULTS.maxPages).toBe(500)
 			expect(PDF_LIMIT_DEFAULTS.sanitizeMs).toBeGreaterThan(0)
 			expect(PDF_LIMIT_DEFAULTS.sealMs).toBeGreaterThan(PDF_LIMIT_DEFAULTS.sanitizeMs)
+			// The Supreme Court copy step must fit well inside the seal cap.
+			expect(PDF_LIMIT_DEFAULTS.scPdfaMs).toBeLessThan(PDF_LIMIT_DEFAULTS.sealMs)
+			expect(pdfLimits({ QSIGN_SC_PDFA_TIMEOUT_MS: "60000" }).scPdfaMs).toBe(60_000)
 		})
 
 		it("reads each cap from the environment and ignores a value that is not a positive whole number", () => {

@@ -3,7 +3,11 @@ import {
 	sealCompletionPatch,
 	type SealDerivedFields,
 } from "./complete-registry-act-on-qsign-seal"
-import { loadSealedQsignPdfBytes, sealedQsignPackageFileId } from "./load-sealed-qsign-pdf"
+import {
+	loadSealedQsignPdfBytes,
+	sealedQsignPackageFileId,
+	sealedQsignScFile,
+} from "./load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
 	monthlyBookUploadGateFromRows,
@@ -75,7 +79,12 @@ describe("AC1 sealed QSIGN bytes", () => {
 			{ signingProvider: "qsign", status: "completed", notarizedFileObjectId: "f1" },
 			read
 		)
-		expect(bytes).toBe(pdf)
+		expect(bytes).toEqual({
+			bytes: pdf,
+			fileObjectId: "f1",
+			kind: "notarized_fallback",
+			encrypted: false,
+		})
 		expect(read).toHaveBeenCalledWith("f1")
 		expect(fetchSpy).not.toHaveBeenCalled()
 		fetchSpy.mockRestore()
@@ -117,6 +126,55 @@ describe("AC1 sealed QSIGN bytes", () => {
 			)
 		).toBeNull()
 		expect(read).not.toHaveBeenCalled()
+	})
+})
+
+describe("Supreme Court PDF/A copy", () => {
+	const sc = Buffer.from("%PDF-1.7 sc copy")
+	const user = Buffer.from("%PDF-1.7 user copy")
+	const sealed = {
+		signingProvider: "qsign",
+		status: "completed",
+		notarizedFileObjectId: "user-1",
+		scPdfaFileObjectId: "sc-1",
+	}
+
+	it("prefers the SC copy and falls back to the user copy", () => {
+		expect(sealedQsignScFile(sealed)).toEqual({ fileObjectId: "sc-1", kind: "sc_pdfa" })
+		expect(sealedQsignScFile({ ...sealed, scPdfaFileObjectId: null })).toEqual({
+			fileObjectId: "user-1",
+			kind: "notarized_fallback",
+		})
+		expect(sealedQsignScFile({ ...sealed, status: "pending_signatures" })).toBeNull()
+		// The user copy id is unchanged by the SC copy.
+		expect(sealedQsignPackageFileId(sealed)).toBe("user-1")
+	})
+
+	it("reads the SC copy when it exists", async () => {
+		const read = jest.fn(async (id: string) => (id === "sc-1" ? sc : user))
+		const loaded = await loadSealedQsignPdfBytes(sealed, read)
+		expect(loaded).toEqual({ bytes: sc, fileObjectId: "sc-1", kind: "sc_pdfa", encrypted: false })
+		expect(read).toHaveBeenCalledTimes(1)
+	})
+
+	it("falls back to the user copy when the SC copy cannot be read", async () => {
+		const errors: string[] = []
+		const loaded = await loadSealedQsignPdfBytes(
+			sealed,
+			async id => (id === "sc-1" ? Promise.reject(new Error("gone")) : user),
+			m => errors.push(m)
+		)
+		expect(loaded).toMatchObject({ fileObjectId: "user-1", kind: "notarized_fallback" })
+		expect(errors).toHaveLength(1)
+	})
+
+	it("flags an encrypted user copy so the sync can refuse it", async () => {
+		const encrypted = Buffer.from("%PDF-1.7\ntrailer\n<< /Encrypt 9 0 R >>\n")
+		const loaded = await loadSealedQsignPdfBytes(
+			{ ...sealed, scPdfaFileObjectId: null },
+			async () => encrypted
+		)
+		expect(loaded).toMatchObject({ kind: "notarized_fallback", encrypted: true })
 	})
 })
 

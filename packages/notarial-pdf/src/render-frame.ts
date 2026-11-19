@@ -16,6 +16,7 @@ import {
 	certificatePageHasHeader,
 } from "./certificate-layout.js"
 import { NotarialRenderError } from "./errors.js"
+import { embedNotarialFont } from "./font-provider.js"
 import {
 	A4_PAGE_HEIGHT,
 	A4_PAGE_WIDTH,
@@ -231,11 +232,13 @@ async function drawNotarialFrame(
 	// Times-Roman is embedded only for the Rule I card. Embedding it on the
 	// legacy path would add a font resource and change bytes that are already
 	// sealed. Times-Bold stays, because the legacy card has always embedded it.
-	const times = layers.cardBody ? await pdf.embedFont(StandardFonts.TimesRomanBold) : null
+	const times = layers.cardBody
+		? await embedNotarialFont(pdf, StandardFonts.TimesRomanBold)
+		: null
 	const timesRoman =
-		compliantSeal && layers.cardBody ? await pdf.embedFont(StandardFonts.TimesRoman) : null
-	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
-	const cardBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+		compliantSeal && layers.cardBody ? await embedNotarialFont(pdf, StandardFonts.TimesRoman) : null
+	const helvetica = await embedNotarialFont(pdf, StandardFonts.Helvetica)
+	const cardBold = await embedNotarialFont(pdf, StandardFonts.HelveticaBold)
 
 	const lines = input.notary
 		? [
