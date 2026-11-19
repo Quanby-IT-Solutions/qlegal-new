@@ -14,14 +14,6 @@ export type SealedQsignPackageRef = {
 
 const PDF_MAGIC = "%PDF"
 
-/**
- * Recorded as the act's SC upload error when the sealed QSIGN package is password-encrypted
- * (sealed with the retired QSIGN_ENCRYPT_NOTARIZED_PDF). Such a file is never sent to the
- * Supreme Court; new seals have no open password, so this only concerns older packages.
- */
-export const SC_ENCRYPTED_PDF_BLOCKED_MESSAGE =
-	"The sealed PDF is password-encrypted (sealed before PDF passwords were removed), so it was not sent to the Supreme Court."
-
 /** The file object holding a sealed QSIGN package, or null when the project is not sealed QSIGN. */
 export function sealedQsignPackageFileId(
 	project: SealedQsignPackageRef | null | undefined
