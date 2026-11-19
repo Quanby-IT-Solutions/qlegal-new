@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
 	GetIntegrationEnpInputSchema,
 	IntegrationEnpProfileSchema,
+	IntegrationEnpTaxStatusSchema,
 	IntegrationEnterpriseClientSchema,
 	IntegrationQreditUsagePaymentSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationEnpTaxStatusInputSchema,
 	ListIntegrationEnterpriseClientsInputSchema,
 	ListIntegrationQreditUsageInputSchema,
 } from "./external-api.schema.js"
@@ -234,6 +236,68 @@ describe("ListIntegrationQreditUsageInputSchema", () => {
 		expect(ListIntegrationQreditUsageInputSchema.parse({ ...period, service: "KYC" }).service).toBe(
 			"KYC"
 		)
+	})
+})
+
+describe("ListIntegrationEnpTaxStatusInputSchema", () => {
+	it("paginates like the ENP list", () => {
+		expect(ListIntegrationEnpTaxStatusInputSchema.parse({}).page).toBe(0)
+		expect(ListIntegrationEnpTaxStatusInputSchema.parse({}).limit).toBe(20)
+		expect(ListIntegrationEnpTaxStatusInputSchema.parse({ page: "1", limit: "50" })).toMatchObject({
+			page: 1,
+			limit: 50,
+		})
+		expect(() => ListIntegrationEnpTaxStatusInputSchema.parse({ limit: 101 })).toThrow()
+	})
+
+	it("accepts enp, VAT, and updatedSince filters", () => {
+		expect(
+			ListIntegrationEnpTaxStatusInputSchema.parse({
+				enpId: "user_abc123",
+				vatRegistrationType: "non_vat",
+				updatedSince: "2026-03-01T00:00:00.000Z",
+			})
+		).toMatchObject({
+			enpId: "user_abc123",
+			vatRegistrationType: "non_vat",
+			updatedSince: "2026-03-01T00:00:00.000Z",
+		})
+	})
+
+	it("rejects an unknown VAT registration type", () => {
+		expect(() =>
+			ListIntegrationEnpTaxStatusInputSchema.parse({ vatRegistrationType: "exempt" })
+		).toThrow()
+	})
+})
+
+describe("IntegrationEnpTaxStatusSchema", () => {
+	const item = {
+		enpId: "user_abc123",
+		userId: "user_abc123",
+		name: "Atty. Juan Dela Cruz",
+		vatRegistrationType: "vat" as const,
+		vatRegistered: true,
+		vatRate: 0.12,
+		tin: "123-456-789-000",
+		updatedAt: "2026-03-01T00:00:00.000Z",
+	}
+
+	it("accepts a VAT-registered ENP and a non-VAT ENP with no TIN", () => {
+		expect(IntegrationEnpTaxStatusSchema.parse(item)).toEqual(item)
+		expect(
+			IntegrationEnpTaxStatusSchema.parse({
+				...item,
+				vatRegistrationType: "non_vat",
+				vatRegistered: false,
+				vatRate: 0,
+				tin: null,
+			}).tin
+		).toBeNull()
+	})
+
+	it("rejects a VAT rate other than 0 or 0.12", () => {
+		expect(() => IntegrationEnpTaxStatusSchema.parse({ ...item, vatRate: 0.1 })).toThrow()
 	})
 })
 
