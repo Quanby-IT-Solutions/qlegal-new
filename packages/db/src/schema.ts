@@ -4621,6 +4621,23 @@ export const quicksignProjects = createTable(
 		/** SHA-256 of the stored notarized PDF package. Null until qsign seals it. */
 		notarizedPdfSha256: t.text("notarized_pdf_sha256"),
 		sealedAt: t.timestamp("sealed_at"),
+		/**
+		 * Unencrypted PDF/A-2b copy for the Supreme Court, built at seal from the same stamped bytes
+		 * and signed separately (QSIGN_SC_PDFA_COPY_ENABLED). Null for packages sealed without it.
+		 * `notarizedFileObjectId` stays the user/ENP copy and the verify page's file.
+		 */
+		scPdfaFileObjectId: t
+			.text("sc_pdfa_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		/** SHA-256 of the stored SC copy. */
+		scPdfaSha256: t.text("sc_pdfa_sha256"),
+		/** `built`, `failed` (the user copy still sealed) or `skipped`. Null before the flag existed. */
+		scPdfaStatus: t.text("sc_pdfa_status").$type<"built" | "failed" | "skipped">(),
+		/** Why the SC copy failed, when it did. */
+		scPdfaError: t.text("sc_pdfa_error"),
+		scPdfaBuiltAt: t.timestamp("sc_pdfa_built_at"),
+		/** PAdES level the SC copy reached (B-B, B-T, B-LT, B-LTA). */
+		scPdfaPadesLevel: t.text("sc_pdfa_pades_level"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -4628,6 +4645,7 @@ export const quicksignProjects = createTable(
 		index("quicksign_projects_enp_user_id_idx").on(t.enpUserId),
 		index("quicksign_projects_doconchain_uuid_idx").on(t.doconchainProjectUuid),
 		index("quicksign_projects_notarized_file_object_id_idx").on(t.notarizedFileObjectId),
+		index("quicksign_projects_sc_pdfa_file_object_id_idx").on(t.scPdfaFileObjectId),
 		index("quicksign_projects_appointment_id_idx").on(t.appointmentId),
 		index("quicksign_projects_doconchain_remote_status_idx").on(t.doconchainRemoteStatus),
 		check(
@@ -5514,6 +5532,14 @@ export const registryActs = createTable(
 		scUploadError: t.text("sc_upload_error"),
 		scUploadedAt: t.timestamp("sc_uploaded_at"),
 		scUploadedFileKeys: t.text("sc_uploaded_file_keys").array(),
+		/** The stored file whose bytes the last successful SC upload sent. */
+		scSentFileObjectId: t
+			.text("sc_sent_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		/** SHA-256 of the exact bytes the last successful SC upload sent. */
+		scSentSha256: t.text("sc_sent_sha256"),
+		/** Which copy was sent: the PDF/A SC copy, or the user copy as a fallback. */
+		scSentKind: t.text("sc_sent_kind").$type<"sc_pdfa" | "notarized_fallback">(),
 		/** Canonical ENB entry number (SC format: doc-page-month-year). */
 		entryNumber: t.text("entry_number"),
 		completionStatus: t
