@@ -240,7 +240,17 @@ export function HybridSignerSetupCard({
 					return (
 						<li key={`${row.role}-${index}`} className="space-y-2 rounded-md border p-3">
 							<div className="flex flex-wrap items-center justify-between gap-2">
-								<span className="text-sm font-medium">{label}</span>
+								<div className="min-w-0">
+									<span className="text-sm font-medium">{label}</span>
+									{!row.isBookingClient && saved?.name ? (
+										<p className="text-muted-foreground text-xs">
+											{saved.name}
+											{saved.principalCapacity === "representative"
+												? " · Representative"
+												: null}
+										</p>
+									) : null}
+								</div>
 								{row.isBookingClient ? null : guestStatus(saved, isEnpViewer)}
 							</div>
 							<div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)]">
@@ -266,7 +276,9 @@ export function HybridSignerSetupCard({
 								) : !isEnpViewer ? (
 									<p className="text-muted-foreground self-center text-xs">
 										{row.email
-											? `Invited by your notary: ${row.email}`
+											? saved?.appearanceMode || saved?.invitedAt
+												? `Invited by your notary: ${row.email}`
+												: `Named at upload: ${row.email}`
 											: "Your notary invites this signer."}
 									</p>
 								) : (

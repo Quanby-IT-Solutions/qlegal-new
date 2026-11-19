@@ -604,16 +604,33 @@ export type AdditionalPartyInvite = {
 	intendedRole: "principal" | "witness"
 }
 
-/** Unique client and witness invites across a review's files. Legacy ENP parties are witnesses. */
-export function additionalPartyInvitesFromSigningDetails(
+type SigningPartyGuestRow = SigningPartyEmailRow & {
+	name?: string | null
+	firstName?: string | null
+	middleName?: string | null
+	lastName?: string | null
+	suffix?: string | null
+	principalCapacity?: "individual" | "representative" | null
+}
+
+export type HybridSigningPartyGuest = AdditionalPartyInvite & {
+	name: string | null
+	principalCapacity: "individual" | "representative" | null
+}
+
+/**
+ * Additional upload parties for hybrid signer setup: email, role, legal name, and capacity.
+ * Unique across files, omitting the booking client. Legacy ENP parties are witnesses.
+ */
+export function hybridSigningPartyGuestsFromSigningDetails(
 	files: ReadonlyArray<{
-		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyEmailRow> } | null
+		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyGuestRow> } | null
 	}>,
 	clientEmail?: string | null
-): AdditionalPartyInvite[] {
+): HybridSigningPartyGuest[] {
 	const reserved = clientEmail?.trim().toLowerCase() ?? ""
 	const seen = new Set<string>()
-	const invites: AdditionalPartyInvite[] = []
+	const guests: HybridSigningPartyGuest[] = []
 	for (const file of files) {
 		const parties = file.clientSigningDetails?.parties ?? []
 		parties.forEach((party, index) => {
@@ -623,10 +640,28 @@ export function additionalPartyInvitesFromSigningDetails(
 			const email = normalizeWitnessEmail(party.email)
 			if (!email || email === reserved || seen.has(email)) return
 			seen.add(email)
-			invites.push({ email, intendedRole })
+			const name = signingPartyDisplayName(party) || null
+			const principalCapacity =
+				party.principalCapacity === "individual" || party.principalCapacity === "representative"
+					? party.principalCapacity
+					: null
+			guests.push({ email, intendedRole, name, principalCapacity })
 		})
 	}
-	return invites
+	return guests
+}
+
+/** Unique client and witness invites across a review's files. Legacy ENP parties are witnesses. */
+export function additionalPartyInvitesFromSigningDetails(
+	files: ReadonlyArray<{
+		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyEmailRow> } | null
+	}>,
+	clientEmail?: string | null
+): AdditionalPartyInvite[] {
+	return hybridSigningPartyGuestsFromSigningDetails(files, clientEmail).map(guest => ({
+		email: guest.email,
+		intendedRole: guest.intendedRole,
+	}))
 }
 
 /** Unique witness emails across a review's files, omitting the booking client. */

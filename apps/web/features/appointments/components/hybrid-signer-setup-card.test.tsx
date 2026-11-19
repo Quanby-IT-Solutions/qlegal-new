@@ -216,6 +216,43 @@ describe("HybridSignerSetupCard", () => {
 		})
 	})
 
+	it("shows the upload-form name and email before the notary invites the signer", () => {
+		setupData = {
+			...setupData,
+			viewerRole: "enp",
+			slots: [
+				setupData.slots[0]!,
+				{
+					role: "principal",
+					isBookingClient: false,
+					email: "principal2@qlegal.local",
+					appearanceMode: null,
+					invitedAt: null,
+					name: "Ana Reyes",
+					principalCapacity: "representative",
+				},
+			],
+		}
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		expect(screen.getByText("Ana Reyes · Representative")).toBeInTheDocument()
+		expect(screen.getByDisplayValue("principal2@qlegal.local")).toBeInTheDocument()
+		expect(screen.getByText("Set IEN or REN to send their link")).toBeInTheDocument()
+	})
+
+	it("shows a client the signer named at upload before a link is sent", () => {
+		setupData.slots[1] = {
+			...setupData.slots[1]!,
+			role: "principal",
+			email: "principal2@qlegal.local",
+			name: "Ana Reyes",
+		}
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		expect(screen.getByText("Ana Reyes")).toBeInTheDocument()
+		expect(screen.getByText("Named at upload: principal2@qlegal.local")).toBeInTheDocument()
+	})
+
 	it("explains the lock once the notary finished plotting", () => {
 		setupData = { ...setupData, viewerRole: "enp", editable: false, locked: true }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
