@@ -24,6 +24,7 @@ import { QuicksignService } from "../quicksign/quicksign.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
 	buildHybridSetupSlots,
+	expandGuestRolesForPartyGuests,
 	hybridSignerSeats,
 	validateHybridGuests,
 	type HybridGuestInviteRow,
@@ -214,11 +215,23 @@ export class HybridSignerSetupService {
 			})
 		}
 
-		const { guestRoles } = hybridSignerSeats(apt)
-		const guests = input.guests.map(guest => ({
-			...guest,
-			email: guest.email.trim().toLowerCase(),
-		}))
+		const partyGuests = await this.loadSigningPartyGuestsForAppointment(apt)
+		const alreadySignedEmails = new Set(
+			partyGuests
+				.filter(guest => guest.attendsSession === false && guest.email)
+				.map(guest => guest.email as string)
+		)
+		const { guestRoles: quotedGuestRoles } = hybridSignerSeats(apt)
+		const guestRoles = expandGuestRolesForPartyGuests(
+			quotedGuestRoles,
+			partyGuests.filter(guest => guest.attendsSession !== false)
+		)
+		const guests = input.guests
+			.map(guest => ({
+				...guest,
+				email: guest.email.trim().toLowerCase(),
+			}))
+			.filter(guest => !alreadySignedEmails.has(guest.email))
 		const seatError = validateHybridGuests(guestRoles, guests)
 		if (seatError) throw new ORPCError("BAD_REQUEST", { message: seatError })
 
@@ -387,13 +400,9 @@ export class HybridSignerSetupService {
 		const room = await this.sessions.prepareGuestInviteRoom(apt.id)
 		const existing = await this.loadInvites(room.id)
 		const existingEmails = new Set(existing.map(invite => invite.inviteeEmail))
-		const { guestRoles } = hybridSignerSeats(apt)
-		const remaining = [...partyGuests]
-		for (const role of guestRoles) {
-			const index = remaining.findIndex(guest => guest.intendedRole === role)
-			if (index < 0) continue
-			const guest = remaining.splice(index, 1)[0]
-			if (!guest || existingEmails.has(guest.email)) continue
+		for (const guest of partyGuests) {
+			if (guest.attendsSession === false || !guest.email) continue
+			if (existingEmails.has(guest.email)) continue
 			try {
 				await this.sessions.registerGuestAwaitingAppearance(room.id, apt.enpUserId, {
 					recipientEmail: guest.email,

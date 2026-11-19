@@ -599,6 +599,24 @@ export function witnessPartyEmailErrors(
 	return errors
 }
 
+/**
+ * Whether an added upload party still needs to attend the hybrid session.
+ * Pre-signed parties do not attend. `to_sign` parties do.
+ * Legacy pre-signed documents without a per-party status keep the quoted rule:
+ * added principals already signed; witnesses still attend.
+ */
+export function partyAttendsHybridSession(
+	detailsMode: string | null | undefined,
+	party: { role?: string | null; signingStatus?: string | null }
+): boolean {
+	if (party.signingStatus === "pre_signed") return false
+	if (party.signingStatus === "to_sign") return true
+	if (detailsMode === "pre_signed") {
+		return guestInviteRoleForSigningParty(party.role) === "witness"
+	}
+	return true
+}
+
 export type AdditionalPartyInvite = {
 	email: string
 	intendedRole: "principal" | "witness"
@@ -612,37 +630,63 @@ type SigningPartyGuestRow = SigningPartyEmailRow & {
 	suffix?: string | null
 	principalCapacity?: "individual" | "representative" | null
 	appearanceMode?: "in_person" | "remote" | null
+	signingStatus?: "pre_signed" | "to_sign" | null
 }
 
-export type HybridSigningPartyGuest = AdditionalPartyInvite & {
+export type HybridSigningPartyGuest = {
+	email: string | null
+	intendedRole: "principal" | "witness"
 	name: string | null
 	principalCapacity: "individual" | "representative" | null
 	appearanceMode: "in_person" | "remote" | null
+	signingStatus: "pre_signed" | "to_sign" | null
+	attendsSession: boolean
+}
+
+function hybridPartyDedupeKey(
+	email: string | null,
+	intendedRole: "principal" | "witness",
+	name: string | null,
+	fileIndex: number,
+	partyIndex: number
+): string {
+	if (email) return `email:${email}`
+	const named = name?.trim().toLowerCase() ?? ""
+	if (named) return `noemail:${intendedRole}:${named}`
+	return `anon:${fileIndex}:${partyIndex}`
 }
 
 /**
- * Additional upload parties for hybrid signer setup: email, role, legal name, capacity, and IEN/REN.
- * Unique across files, omitting the booking client. Legacy ENP parties are witnesses.
+ * Additional upload parties for hybrid signer setup: email, role, legal name, capacity, IEN/REN,
+ * and whether they still attend. Unique across files, omitting the booking client.
+ * Legacy ENP parties are witnesses. Parties without an email are still included.
  */
 export function hybridSigningPartyGuestsFromSigningDetails(
 	files: ReadonlyArray<{
-		clientSigningDetails?: { parties?: ReadonlyArray<SigningPartyGuestRow> } | null
+		clientSigningDetails?: {
+			mode?: string | null
+			parties?: ReadonlyArray<SigningPartyGuestRow>
+		} | null
 	}>,
 	clientEmail?: string | null
 ): HybridSigningPartyGuest[] {
 	const reserved = clientEmail?.trim().toLowerCase() ?? ""
 	const seen = new Set<string>()
 	const guests: HybridSigningPartyGuest[] = []
-	for (const file of files) {
-		const parties = file.clientSigningDetails?.parties ?? []
+	files.forEach((file, fileIndex) => {
+		const details = file.clientSigningDetails
+		const detailsMode = details?.mode ?? null
+		const parties = details?.parties ?? []
 		parties.forEach((party, index) => {
 			if (index === 0) return
 			const intendedRole = guestInviteRoleForSigningParty(party.role)
 			if (!intendedRole) return
 			const email = normalizeWitnessEmail(party.email)
-			if (!email || email === reserved || seen.has(email)) return
-			seen.add(email)
+			if (email && (email === reserved || seen.has(`email:${email}`))) return
 			const name = signingPartyDisplayName(party) || null
+			const key = hybridPartyDedupeKey(email, intendedRole, name, fileIndex, index)
+			if (seen.has(key)) return
+			seen.add(key)
 			const principalCapacity =
 				party.principalCapacity === "individual" || party.principalCapacity === "representative"
 					? party.principalCapacity
@@ -651,9 +695,21 @@ export function hybridSigningPartyGuestsFromSigningDetails(
 				party.appearanceMode === "in_person" || party.appearanceMode === "remote"
 					? party.appearanceMode
 					: null
-			guests.push({ email, intendedRole, name, principalCapacity, appearanceMode })
+			const signingStatus =
+				party.signingStatus === "pre_signed" || party.signingStatus === "to_sign"
+					? party.signingStatus
+					: null
+			guests.push({
+				email,
+				intendedRole,
+				name,
+				principalCapacity,
+				appearanceMode,
+				signingStatus,
+				attendsSession: partyAttendsHybridSession(detailsMode, party),
+			})
 		})
-	}
+	})
 	return guests
 }
 
@@ -664,10 +720,9 @@ export function additionalPartyInvitesFromSigningDetails(
 	}>,
 	clientEmail?: string | null
 ): AdditionalPartyInvite[] {
-	return hybridSigningPartyGuestsFromSigningDetails(files, clientEmail).map(guest => ({
-		email: guest.email,
-		intendedRole: guest.intendedRole,
-	}))
+	return hybridSigningPartyGuestsFromSigningDetails(files, clientEmail).flatMap(guest =>
+		guest.email ? [{ email: guest.email, intendedRole: guest.intendedRole }] : []
+	)
 }
 
 /** Unique witness emails across a review's files, omitting the booking client. */

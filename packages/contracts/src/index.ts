@@ -1385,6 +1385,7 @@ export {
 	composedSigningPartyName,
 	enpSigningPartyRoleMessage,
 	guestInviteRoleForSigningParty,
+	partyAttendsHybridSession,
 	normalizeWitnessEmail,
 	signingPartyDisplayName,
 	signingPartyEmailLabel,

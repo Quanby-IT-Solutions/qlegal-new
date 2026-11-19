@@ -48,8 +48,8 @@ describe("HybridSignerSetupCard", () => {
 	it("lets the client change only their own mode and never invite guests", async () => {
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		expect(screen.queryByLabelText("Witness email")).not.toBeInTheDocument()
-		expect(screen.queryByLabelText("Witness appearance")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Witness 1 email")).not.toBeInTheDocument()
+		expect(screen.queryByLabelText("Witness 1 appearance")).not.toBeInTheDocument()
 		expect(screen.getByText("Your notary invites this signer.")).toBeInTheDocument()
 		await userEvent.selectOptions(screen.getByLabelText("You (principal) appearance"), "remote")
 		await userEvent.click(screen.getByRole("button", { name: "Save" }))
@@ -79,8 +79,8 @@ describe("HybridSignerSetupCard", () => {
 		expect(screen.getByText("Client (principal)")).toBeInTheDocument()
 		expect(screen.getByText("You (notary)")).toBeInTheDocument()
 		expect(screen.queryByLabelText("Your appearance")).not.toBeInTheDocument()
-		await userEvent.type(screen.getByLabelText("Witness email"), "witness@example.com")
-		await userEvent.selectOptions(screen.getByLabelText("Witness appearance"), "remote")
+		await userEvent.type(screen.getByLabelText("Witness 1 email"), "witness@example.com")
+		await userEvent.selectOptions(screen.getByLabelText("Witness 1 appearance"), "remote")
 		await userEvent.click(screen.getByRole("button", { name: "Save" }))
 
 		expect(mutateAsync).toHaveBeenCalledWith({
@@ -94,13 +94,13 @@ describe("HybridSignerSetupCard", () => {
 		setupData = { ...setupData, viewerRole: "enp" }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		await userEvent.type(screen.getByLabelText("Witness email"), "witness@example.com")
+		await userEvent.type(screen.getByLabelText("Witness 1 email"), "witness@example.com")
 		expect(screen.getByRole("button", { name: "Save" })).toBeDisabled()
 		expect(
 			screen.getByText(/can't start the meeting until each one has a mode/)
 		).toBeInTheDocument()
 
-		await userEvent.selectOptions(screen.getByLabelText("Witness appearance"), "in_person")
+		await userEvent.selectOptions(screen.getByLabelText("Witness 1 appearance"), "in_person")
 		expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
 	})
 
@@ -132,7 +132,7 @@ describe("HybridSignerSetupCard", () => {
 		setupData = { ...setupData, viewerRole: "enp", editable: false }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		expect(screen.getByLabelText("Witness email")).toBeDisabled()
+		expect(screen.getByLabelText("Witness 1 email")).toBeDisabled()
 		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
 	})
 
@@ -165,10 +165,10 @@ describe("HybridSignerSetupCard", () => {
 			setupData = { ...setupData, viewerRole: "enp" }
 			render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-			expect(screen.queryByLabelText("Witness email")).not.toBeInTheDocument()
-			expect(screen.queryByLabelText("Principal email")).not.toBeInTheDocument()
-			expect(screen.queryByLabelText("Witness appearance")).not.toBeInTheDocument()
-			expect(screen.queryByLabelText("Principal appearance")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Witness 1 email")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Principal 1 email")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Witness 1 appearance")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Principal 1 appearance")).not.toBeInTheDocument()
 			expect(screen.queryAllByRole("textbox")).toHaveLength(0)
 			expect(screen.getByText("ren@example.com")).toBeInTheDocument()
 			expect(screen.getByText("ien@example.com")).toBeInTheDocument()
@@ -201,7 +201,7 @@ describe("HybridSignerSetupCard", () => {
 		it("lets the client change only their own mode and sends guests: []", async () => {
 			render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-			expect(screen.queryByLabelText("Witness appearance")).not.toBeInTheDocument()
+			expect(screen.queryByLabelText("Witness 1 appearance")).not.toBeInTheDocument()
 			expect(
 				screen.getByText(/Your own mode can change until the notary finishes plotting/)
 			).toBeInTheDocument()
@@ -272,18 +272,110 @@ describe("HybridSignerSetupCard", () => {
 		}
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		expect(screen.getByLabelText("Principal appearance")).toHaveValue("in_person")
+		expect(screen.getByLabelText("Principal 1 appearance")).toHaveValue("in_person")
 		expect(
 			screen.getByText("IEN chosen at upload. Save to confirm and send their link.")
 		).toBeInTheDocument()
 		expect(screen.queryByText(/meeting link sent/)).not.toBeInTheDocument()
 	})
 
+
+	it("shows every additional signer with numbered labels, upload emails, and IEN/REN, and omits pre-signed guests from Save", async () => {
+		setupData = {
+			...setupData,
+			viewerRole: "enp",
+			slots: [
+				{
+					role: "principal",
+					isBookingClient: true,
+					email: null,
+					appearanceMode: "in_person",
+					invitedAt: null,
+				},
+				{
+					role: "principal",
+					isBookingClient: false,
+					email: "p2@qlegal.local",
+					appearanceMode: "in_person",
+					invitedAt: null,
+					name: "Ana Reyes",
+				},
+				{
+					role: "principal",
+					isBookingClient: false,
+					email: "p3@qlegal.local",
+					appearanceMode: "remote",
+					invitedAt: null,
+					name: "Ben Cruz",
+				},
+				{
+					role: "witness",
+					isBookingClient: false,
+					email: "w1@qlegal.local",
+					appearanceMode: "in_person",
+					invitedAt: null,
+					name: "Cara Lim",
+				},
+				{
+					role: "witness",
+					isBookingClient: false,
+					email: "w2@qlegal.local",
+					appearanceMode: "remote",
+					invitedAt: null,
+					name: "Dan Ong",
+				},
+				{
+					role: "principal",
+					isBookingClient: false,
+					email: "signed@qlegal.local",
+					appearanceMode: "in_person",
+					invitedAt: null,
+					name: "Eva Signed",
+					signingStatus: "pre_signed",
+					attendsSession: false,
+				},
+			],
+		}
+		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
+
+		expect(screen.getByText("Principal 1")).toBeInTheDocument()
+		expect(screen.getByText("Ana Reyes")).toBeInTheDocument()
+		expect(screen.getByLabelText("Principal 1 appearance")).toHaveValue("in_person")
+		expect(screen.getByDisplayValue("p2@qlegal.local")).toBeInTheDocument()
+		expect(screen.getByText("Principal 2")).toBeInTheDocument()
+		expect(screen.getByText("Ben Cruz")).toBeInTheDocument()
+		expect(screen.getByLabelText("Principal 2 appearance")).toHaveValue("remote")
+		expect(screen.getByText("Witness 1")).toBeInTheDocument()
+		expect(screen.getByText("Cara Lim")).toBeInTheDocument()
+		expect(screen.getByLabelText("Witness 1 appearance")).toHaveValue("in_person")
+		expect(screen.getByText("Witness 2")).toBeInTheDocument()
+		expect(screen.getByText("Dan Ong")).toBeInTheDocument()
+		expect(screen.getByLabelText("Witness 2 appearance")).toHaveValue("remote")
+		expect(screen.getByText("Principal 3")).toBeInTheDocument()
+		expect(screen.getByText("Eva Signed")).toBeInTheDocument()
+		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
+		expect(screen.getByText(/Already signed — no session invite needed: signed@qlegal.local/)).toBeInTheDocument()
+		expect(screen.queryByLabelText("Principal 3 appearance")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Save" })).toBeEnabled()
+
+		await userEvent.click(screen.getByRole("button", { name: "Save" }))
+		expect(mutateAsync).toHaveBeenCalledWith({
+			appointmentId: "apt_1",
+			clientAppearanceMode: "in_person",
+			guests: [
+				{ role: "principal", email: "p2@qlegal.local", appearanceMode: "in_person" },
+				{ role: "principal", email: "p3@qlegal.local", appearanceMode: "remote" },
+				{ role: "witness", email: "w1@qlegal.local", appearanceMode: "in_person" },
+				{ role: "witness", email: "w2@qlegal.local", appearanceMode: "remote" },
+			],
+		})
+	})
+
 	it("explains the lock once the notary finished plotting", () => {
 		setupData = { ...setupData, viewerRole: "enp", editable: false, locked: true }
 		render(<HybridSignerSetupCard appointmentId="apt_1" fallbackClientAppearance={null} />)
 
-		expect(screen.getByLabelText("Witness email")).toBeDisabled()
+		expect(screen.getByLabelText("Witness 1 email")).toBeDisabled()
 		expect(screen.getByText(/finished plotting signatures/)).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
 	})

@@ -1245,6 +1245,8 @@ describe("hybridSigningPartyGuestsFromSigningDetails", () => {
 				name: "Ana Reyes",
 				principalCapacity: "representative",
 				appearanceMode: "in_person",
+				signingStatus: null,
+				attendsSession: true,
 			},
 			{
 				email: "witness@example.com",
@@ -1252,6 +1254,169 @@ describe("hybridSigningPartyGuestsFromSigningDetails", () => {
 				name: "Jose Cruz",
 				principalCapacity: null,
 				appearanceMode: "remote",
+				signingStatus: null,
+				attendsSession: true,
+			},
+		])
+	})
+
+	it("keeps every additional signer past three, including mixed IEN/REN", () => {
+		const added = Array.from({ length: 8 }, (_, index) => ({
+			role: index % 2 === 0 ? ("client" as const) : ("witness" as const),
+			email: `Signer${index + 2}@Qlegal.local `,
+			name: `Signer ${index + 2}`,
+			appearanceMode: index % 2 === 0 ? ("in_person" as const) : ("remote" as const),
+		}))
+		const guests = hybridSigningPartyGuestsFromSigningDetails(
+			[{ clientSigningDetails: { mode: "live", parties: [{ name: "Client One" }, ...added] } }],
+			"client@example.com"
+		)
+		expect(guests).toHaveLength(8)
+		expect(guests.map(guest => guest.email)).toEqual(
+			added.map((_, index) => `signer${index + 2}@qlegal.local`)
+		)
+		expect(guests.map(guest => guest.appearanceMode)).toEqual([
+			"in_person",
+			"remote",
+			"in_person",
+			"remote",
+			"in_person",
+			"remote",
+			"in_person",
+			"remote",
+		])
+		expect(guests.every(guest => guest.attendsSession)).toBe(true)
+	})
+
+	it("dedupes the same email across roles, case, and whitespace, and still keeps parties without email", () => {
+		const guests = hybridSigningPartyGuestsFromSigningDetails(
+			[
+				{
+					clientSigningDetails: {
+						mode: "live",
+						parties: [
+							{ name: "Client One", email: "client@example.com" },
+							{ role: "client", email: " Shared@Qlegal.local ", name: "Ana Reyes" },
+							{ role: "witness", email: "shared@qlegal.local", name: "Ana Reyes Witness" },
+							{ role: "witness", name: "No Email Witness" },
+							{ role: "client", name: "No Email Principal" },
+						],
+					},
+				},
+				{
+					clientSigningDetails: {
+						mode: "live",
+						parties: [
+							{ name: "Client One" },
+							{ role: "witness", name: "No Email Witness" },
+							{ role: "witness", name: "Other Nameless" },
+						],
+					},
+				},
+			],
+			"client@example.com"
+		)
+		expect(guests).toEqual([
+			{
+				email: "shared@qlegal.local",
+				intendedRole: "principal",
+				name: "Ana Reyes",
+				principalCapacity: null,
+				appearanceMode: null,
+				signingStatus: null,
+				attendsSession: true,
+			},
+			{
+				email: null,
+				intendedRole: "witness",
+				name: "No Email Witness",
+				principalCapacity: null,
+				appearanceMode: null,
+				signingStatus: null,
+				attendsSession: true,
+			},
+			{
+				email: null,
+				intendedRole: "principal",
+				name: "No Email Principal",
+				principalCapacity: null,
+				appearanceMode: null,
+				signingStatus: null,
+				attendsSession: true,
+			},
+			{
+				email: null,
+				intendedRole: "witness",
+				name: "Other Nameless",
+				principalCapacity: null,
+				appearanceMode: null,
+				signingStatus: null,
+				attendsSession: true,
+			},
+		])
+	})
+
+	it("marks pre-signed parties as not attending and leaves to_sign parties in the session", () => {
+		expect(
+			hybridSigningPartyGuestsFromSigningDetails(
+				[
+					{
+						clientSigningDetails: {
+							mode: "pre_signed",
+							parties: [
+								{ name: "Client One", signingStatus: "pre_signed" },
+								{
+									role: "client",
+									email: "signed@qlegal.local",
+									name: "Already Signed",
+									signingStatus: "pre_signed",
+									appearanceMode: "in_person",
+								},
+								{
+									role: "witness",
+									email: "live@qlegal.local",
+									name: "Still Signing",
+									signingStatus: "to_sign",
+									appearanceMode: "remote",
+								},
+								{
+									role: "client",
+									email: "legacy@qlegal.local",
+									name: "Legacy Principal",
+								},
+							],
+						},
+					},
+				],
+				"client@example.com"
+			)
+		).toEqual([
+			{
+				email: "signed@qlegal.local",
+				intendedRole: "principal",
+				name: "Already Signed",
+				principalCapacity: null,
+				appearanceMode: "in_person",
+				signingStatus: "pre_signed",
+				attendsSession: false,
+			},
+			{
+				email: "live@qlegal.local",
+				intendedRole: "witness",
+				name: "Still Signing",
+				principalCapacity: null,
+				appearanceMode: "remote",
+				signingStatus: "to_sign",
+				attendsSession: true,
+			},
+			{
+				email: "legacy@qlegal.local",
+				intendedRole: "principal",
+				name: "Legacy Principal",
+				principalCapacity: null,
+				appearanceMode: null,
+				signingStatus: null,
+				attendsSession: false,
 			},
 		])
 	})
