@@ -916,6 +916,64 @@ describe("QuicksignService", () => {
 			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)
 		})
 
+		describe("ENP sign link (finalize results)", () => {
+			type BuildUrls = (args: {
+				appointmentId: string
+				documentFileId: string
+				isPreSigned: boolean
+				lobbyUrl: string
+				signingProvider: string | null
+				sessionMode: string | null | undefined
+			}) => { signDocumentUrl: string; clientSignDocumentUrl: string; enpSignDocumentUrl: string }
+			const build = (
+				service: unknown,
+				args: { isPreSigned: boolean; signingProvider: string | null; sessionMode: string | null }
+			) =>
+				(service as { buildLinkedProjectSignUrls: BuildUrls }).buildLinkedProjectSignUrls.call(
+					service,
+					{
+						appointmentId: "apt-1",
+						documentFileId: "file-1",
+						lobbyUrl: "https://app.test/appointments/apt-1/lobby",
+						...args,
+					}
+				)
+			const deepLink =
+				"https://app.test/ien-session?appointmentId=apt-1&documentFileId=file-1&action=enp-sign"
+
+			it.each([true, false])(
+				"QSign in person (pre-signed=%s): the /ien-session deep link",
+				isPreSigned => {
+					const { service } = createService()
+					const urls = build(service, {
+						isPreSigned,
+						signingProvider: "qsign",
+						sessionMode: "in_person",
+					})
+					expect(urls.enpSignDocumentUrl).toBe(deepLink)
+					// Unchanged links.
+					expect(urls.signDocumentUrl).toBe(
+						isPreSigned
+							? "https://app.test/ien/apt-1/file-1/enp"
+							: "https://app.test/ien/apt-1/file-1/principal"
+					)
+				}
+			)
+
+			it.each([
+				[true, "doconchain", "in_person"],
+				[false, "doconchain", "in_person"],
+				[false, "qsign", "hybrid"],
+			])(
+				"pre-signed=%s, %s / %s: keeps the old ENP page",
+				(isPreSigned, signingProvider, sessionMode) => {
+					const { service } = createService()
+					const urls = build(service, { isPreSigned, signingProvider, sessionMode })
+					expect(urls.enpSignDocumentUrl).toBe("https://app.test/ien/apt-1/file-1/enp")
+				}
+			)
+		})
+
 		it("sends the principal link for linked live in-person IEN after anchor capture", async () => {
 			const { service, email } = createService()
 			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({

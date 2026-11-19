@@ -106,6 +106,11 @@ import {
 	savedIenReviewSignerCounts,
 	splitIenReviewPartyName,
 } from "../lib/ien-review-add-signers"
+import {
+	clearIenSessionDeepLinkAction,
+	isIenSessionDeepLinkTarget,
+	readIenSessionDeepLink,
+} from "../lib/ien-session-deep-link"
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenEnpSigningDialog } from "./ien-enp-signing-dialog"
@@ -1417,6 +1422,37 @@ export function IenReviewDocumentCard({
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
 	}, [effectiveLinksSent, isPreSigned, plotDone, sendLoading])
 
+	// /ien-session?appointmentId=…&documentFileId=…&action=enp-sign (ENP email / old ENP page):
+	// scroll to and highlight this document's card, and open its ENP signing modal once ready.
+	// The modal still runs the presence check and the notarial certification.
+	const [deepLink] = React.useState(readIenSessionDeepLink)
+	const deepLinkTarget = isIenSessionDeepLinkTarget(deepLink, { appointmentId, documentFileId })
+	const deepLinkCardRef = React.useRef<HTMLDivElement>(null)
+	const deepLinkScrolledRef = React.useRef(false)
+	const deepLinkOpenedRef = React.useRef(false)
+	React.useEffect(() => {
+		if (!deepLinkTarget || deepLinkScrolledRef.current) return
+		deepLinkScrolledRef.current = true
+		deepLinkCardRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" })
+	}, [deepLinkTarget])
+	const deepLinkEnpSignReady =
+		isQsignSigningProvider(project?.signingProvider) &&
+		(isPreSigned ? effectiveLinksSent : plotDone) &&
+		enpReadyToSign &&
+		enpCeremony.status === "ready"
+	React.useEffect(() => {
+		if (!deepLinkTarget || deepLink?.action !== "enp-sign" || deepLinkOpenedRef.current) return
+		if (enpSigned) {
+			deepLinkOpenedRef.current = true
+			clearIenSessionDeepLinkAction()
+			return
+		}
+		if (!deepLinkEnpSignReady) return
+		deepLinkOpenedRef.current = true
+		clearIenSessionDeepLinkAction()
+		setQsignCeremonyOpen(true)
+	}, [deepLink?.action, deepLinkEnpSignReady, deepLinkTarget, enpSigned])
+
 	return (
 		// Single wrapper: the parent panel lays cards out in a grid, and a fragment would split
 		// the location anchor card and the document card into separate grid cells.
@@ -1452,8 +1488,11 @@ export function IenReviewDocumentCard({
 				/>
 			) : null}
 			<div
+				ref={deepLinkCardRef}
+				data-deep-link-target={deepLinkTarget || undefined}
 				className={cn(
-					"space-y-3 rounded-lg border p-3",
+					"scroll-mt-4 space-y-3 rounded-lg border p-3",
+					deepLinkTarget && !signingComplete && "ring-primary/60 ring-2",
 					signingComplete
 						? "border-emerald-500/40 bg-emerald-500/10"
 						: effectiveLinksSent

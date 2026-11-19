@@ -67,6 +67,11 @@ import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-p
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
+import {
+	buildIenSessionHref,
+	IEN_SESSION_ENP_SIGN_ACTION,
+	shouldRedirectEnpToIenSession,
+} from "@/features/quicksign/lib/ien-session-deep-link"
 
 import { isAppointmentTerminalForIenResume } from "../lib/ien-session-cancel-guards"
 
@@ -358,8 +363,36 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		(apt?.sessionMode === "in_person" ||
 			(apt?.sessionMode === "hybrid" && assignedAppearance !== "remote"))
 
+	// QSign in person: the appointment's ENP signs and seals in the /ien-session modal (presence
+	// check + once-per-session notarial certification), so this old page sends them there and
+	// records nothing. DocOnChain/other providers and additional ENPs keep this page.
+	const viewerIsAppointmentEnp = Boolean(userId && apt?.enpId && apt.enpId === userId)
+	const redirectEnpToIenSession = shouldRedirectEnpToIenSession({
+		viewerIsAppointmentEnp,
+		sessionMode: apt?.sessionMode,
+		qsignSigning: signingProviderKnown && isQsignSigning,
+		documentFileId,
+	})
+	const enpIenSessionRedirectPending = Boolean(
+		viewerIsAppointmentEnp &&
+		apt?.sessionMode === "in_person" &&
+		documentFileId &&
+		!signingProviderKnown
+	)
+	const holdForIenSessionRedirect = redirectEnpToIenSession || enpIenSessionRedirectPending
+	React.useEffect(() => {
+		if (!redirectEnpToIenSession) return
+		router.replace(
+			buildIenSessionHref({
+				appointmentId,
+				documentFileId,
+				action: IEN_SESSION_ENP_SIGN_ACTION,
+			}) as Route
+		)
+	}, [appointmentId, documentFileId, redirectEnpToIenSession, router])
+
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
-		enabled: Boolean(userId && isInPersonQuickSign),
+		enabled: Boolean(userId && isInPersonQuickSign && !holdForIenSessionRedirect),
 	})
 	const presenceStatus = presenceStatusQ.data as PresenceStatusResult | undefined
 	const presenceGateAlreadyOpen = presenceStatus?.gateOpen === true
@@ -543,6 +576,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [appointmentId, documentFileId, openSignTab, resolveSignUrl, role])
 
 	const handlePresenceGateOpen = React.useCallback(() => {
+		if (holdForIenSessionRedirect) return
 		if (redirectAttemptedRef.current || presenceGateCompletedRef.current) return
 		presenceGateCompletedRef.current = true
 		if (isQsignSigning) {
@@ -550,9 +584,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			return
 		}
 		void redirectToSign()
-	}, [isQsignSigning, redirectToSign])
+	}, [holdForIenSessionRedirect, isQsignSigning, redirectToSign])
 
 	const ensureAttestationRecorded = React.useCallback(async (): Promise<boolean> => {
+		// Never record an ENP attestation here for a document sealed from /ien-session.
+		if (holdForIenSessionRedirect) return false
 		if (userAttested && !enpMustConfirmOnSignPage) return true
 		if (!documentFileId) return false
 		try {
@@ -576,6 +612,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		attestationsQ,
 		documentFileId,
 		enpMustConfirmOnSignPage,
+		holdForIenSessionRedirect,
 		recordAttestation,
 		role,
 		attestationDraft,
@@ -605,6 +642,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !apt) return
+		if (holdForIenSessionRedirect) return
 		if (error) return
 		if (attestationsQ.isPending) return
 		if (!signingProviderKnown) return
@@ -644,6 +682,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		documentFileId,
 		error,
 		enpPresenceSatisfied,
+		holdForIenSessionRedirect,
 		isInPersonQuickSign,
 		isPreSignedParty,
 		isQsignSigning,
@@ -657,6 +696,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		userAttested,
 		userId,
 	])
+
+	if (holdForIenSessionRedirect) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Opening the notary session…
+			</div>
+		)
+	}
 
 	if (!documentFileId) {
 		const resolvingDefaultDocument =
