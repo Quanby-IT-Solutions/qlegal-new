@@ -15,6 +15,9 @@ import {
 	defaultSessionSignerRolesForSigningMode,
 	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+	DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS,
+	DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS,
+	documentReviewOpenPoolExpiresAt,
 	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
@@ -1494,8 +1497,13 @@ export class DocumentReviewRequestsService {
 					quoteDurationMinutes:
 						consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 					quoteFeePhp: consultationQuote?.feePhp ?? null,
-					/** 30-minute window for the ENP to send a quote (or open-pool competing offers). */
-					offersOpenUntil: documentReviewQuoteSendExpiresAt(now),
+					/**
+					 * Directed / assigned uploads: 30-minute quote-send window.
+					 * Unclaimed open-pool uploads: 24-hour Available Documents retention.
+					 */
+					offersOpenUntil: targetEnpId
+						? documentReviewQuoteSendExpiresAt(now)
+						: documentReviewOpenPoolExpiresAt(now),
 					signerAdmissionMode,
 					createdAt: now,
 					updatedAt: now,
@@ -5375,7 +5383,12 @@ export class DocumentReviewRequestsService {
 			.set({
 				updatedAt: now,
 				...(withdrawnOffers.length > 0
-					? { offersOpenUntil: documentReviewQuoteSendExpiresAt(now) }
+					? {
+							offersOpenUntil:
+								row.status === "open" && !row.enpUserId
+									? documentReviewOpenPoolExpiresAt(row.createdAt)
+									: documentReviewQuoteSendExpiresAt(now),
+						}
 					: {}),
 				...(requestSeats && requestSigningMode
 					? {
@@ -7058,7 +7071,8 @@ export class DocumentReviewRequestsService {
 			.set({
 				status: "open",
 				enpUserId: null,
-				offersOpenUntil: documentReviewQuoteSendExpiresAt(now),
+				/** Remaining open-pool window from the original upload time (24h retention). */
+				offersOpenUntil: documentReviewOpenPoolExpiresAt(row.createdAt),
 				rejectionReason: opts.clientNotice,
 				declineReason: null,
 				quoteSentAt: null,
@@ -7126,6 +7140,218 @@ export class DocumentReviewRequestsService {
 			}
 		}
 		return expired
+	}
+
+	/**
+	 * Mid-window follow-up: ask the client to complete / update the open-pool upload
+	 * so an ENP can review a finished document before the 24-hour retention ends.
+	 */
+	async sendOpenPoolCompletenessReminders(now = new Date()): Promise<number> {
+		const reminderBefore = new Date(
+			now.getTime() - DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS
+		)
+		const retentionCutoff = new Date(now.getTime() - DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.openPoolCompletenessReminderSentAt),
+					lte(documentReviewRequests.createdAt, reminderBefore),
+					gt(documentReviewRequests.createdAt, retentionCutoff)
+				)
+			)
+
+		let sent = 0
+		for (const row of rows) {
+			try {
+				const [updated] = await db
+					.update(documentReviewRequests)
+					.set({
+						openPoolCompletenessReminderSentAt: now,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(documentReviewRequests.id, row.id),
+							eq(documentReviewRequests.status, "open"),
+							isNull(documentReviewRequests.enpUserId),
+							isNull(documentReviewRequests.openPoolCompletenessReminderSentAt)
+						)
+					)
+					.returning()
+				if (!updated) continue
+
+				const hoursLeft = Math.max(
+					1,
+					Math.ceil(
+						(row.createdAt.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS - now.getTime()) /
+							(60 * 60 * 1000)
+					)
+				)
+				await this.notifyClientOpenPoolCompletenessReminder({
+					clientUserId: row.clientUserId,
+					title: row.title,
+					reviewId: row.id,
+					hoursLeft,
+				})
+				sent++
+			} catch (error) {
+				this.log.error(
+					`Failed to send open-pool completeness reminder for ${row.id}`,
+					error as Error
+				)
+			}
+		}
+		return sent
+	}
+
+	/**
+	 * Cancel unclaimed open-pool uploads older than 24 hours and email the client to re-upload.
+	 */
+	async expireStaleOpenPoolUploads(now = new Date()): Promise<number> {
+		const cutoff = new Date(now.getTime() - DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
+		const notice =
+			"This upload was removed from Available Documents because it was not claimed within 24 hours. Please upload a new document."
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					lt(documentReviewRequests.createdAt, cutoff)
+				)
+			)
+
+		let expired = 0
+		for (const row of rows) {
+			try {
+				const [updated] = await db
+					.update(documentReviewRequests)
+					.set({
+						status: "cancelled",
+						rejectionReason: notice,
+						respondedAt: now,
+						offersOpenUntil: null,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(documentReviewRequests.id, row.id),
+							eq(documentReviewRequests.status, "open"),
+							isNull(documentReviewRequests.enpUserId)
+						)
+					)
+					.returning()
+				if (!updated) continue
+
+				await db
+					.update(documentReviewOffers)
+					.set({ status: "withdrawn", updatedAt: now })
+					.where(
+						and(
+							eq(documentReviewOffers.reviewRequestId, row.id),
+							eq(documentReviewOffers.status, "active")
+						)
+					)
+
+				this.events.emitToUser(row.clientUserId, "document-review:updated", {
+					reviewRequestId: row.id,
+					status: "cancelled",
+				})
+				void this.notifyCertifiedEnpsOfExpiredOpenUpload(row.id, row.clientUserId).catch(() => {})
+				await this.notifyClientOpenPoolUploadExpired({
+					clientUserId: row.clientUserId,
+					title: row.title,
+					reviewId: row.id,
+				})
+				expired++
+			} catch (error) {
+				this.log.error(`Failed to expire stale open-pool upload ${row.id}`, error as Error)
+			}
+		}
+		return expired
+	}
+
+	private async notifyClientOpenPoolCompletenessReminder(input: {
+		clientUserId: string
+		title: string
+		reviewId: string
+		hoursLeft: number
+	}): Promise<void> {
+		try {
+			const email = await this.emailForUser(input.clientUserId)
+			if (!email) return
+			const name = await this.loadDisplayName(input.clientUserId)
+			await this.email.sendTransactional(email, "open_pool_upload_completeness_reminder", {
+				name,
+				title: input.title,
+				hoursLeft: String(input.hoursLeft),
+				reviewUrl: `${publicAppUrl()}/upload-document/${input.reviewId}`,
+			})
+		} catch (error) {
+			this.log.warn(
+				`open-pool completeness reminder email failed for review=${input.reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
+	private async notifyClientOpenPoolUploadExpired(input: {
+		clientUserId: string
+		title: string
+		reviewId: string
+	}): Promise<void> {
+		try {
+			const email = await this.emailForUser(input.clientUserId)
+			if (!email) return
+			const name = await this.loadDisplayName(input.clientUserId)
+			await this.email.sendTransactional(email, "open_pool_upload_expired", {
+				name,
+				title: input.title,
+				uploadUrl: `${publicAppUrl()}/upload-document`,
+			})
+		} catch (error) {
+			this.log.warn(
+				`open-pool expired email failed for review=${input.reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
+	private async notifyCertifiedEnpsOfExpiredOpenUpload(
+		reviewRequestId: string,
+		clientId: string
+	): Promise<void> {
+		const enpRows = await db
+			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.certificateStatus, "certified"),
+					isNull(users.deletedAt),
+					isNull(subOrgs.deletedAt)
+				)
+			)
+
+		for (const enp of enpRows) {
+			if (enp.kind === "firm" || enp.userId === clientId) continue
+			this.events.emitToUser(enp.userId, "document-review:updated", {
+				reviewRequestId,
+				status: "cancelled",
+			})
+			this.notifySecretaryUsersForEnp(enp.userId, "document-review:updated", {
+				reviewRequestId,
+				status: "cancelled",
+			})
+		}
 	}
 
 	/**

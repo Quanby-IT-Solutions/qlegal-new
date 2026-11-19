@@ -874,6 +874,28 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.dailyDocumentAppointmentAnalytics)
+	async dailyDocumentAppointmentAnalytics(@Req() req: Request) {
+		return implement(v1.admin.dailyDocumentAppointmentAnalytics).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					currentlyAvailable: 0,
+					totals: {
+						availableDocuments: 0,
+						newDocuments: 0,
+						notarizedDocuments: 0,
+						cancelledAppointments: 0,
+						declinedRequests: 0,
+					},
+					trend: [],
+				}
+			}
+			applyCommonScenario(scenario, "Daily document appointment analytics")
+			return this.service.dailyDocumentAppointmentAnalytics(input)
+		})
+	}
+
 	@Implement(v1.admin.listChatbotKnowledge)
 	async listChatbotKnowledge() {
 		return implement(v1.admin.listChatbotKnowledge).handler(async ({ input }) => {

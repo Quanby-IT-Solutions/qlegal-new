@@ -899,6 +899,34 @@ export const AdminCancellationAnalyticsSchema = z.object({
 	recent: z.array(AdminCancellationRecentItemSchema),
 })
 
+/** Inclusive Asia/Manila calendar dates (`YYYY-MM-DD`). */
+export const AdminDailyDocumentAppointmentAnalyticsInputSchema = z.object({
+	from: z.string().min(1),
+	to: z.string().min(1),
+})
+
+export const AdminDailyDocumentAppointmentTrendPointSchema = z.object({
+	date: z.string(),
+	availableDocuments: z.number().int().nonnegative(),
+	newDocuments: z.number().int().nonnegative(),
+	notarizedDocuments: z.number().int().nonnegative(),
+	cancelledAppointments: z.number().int().nonnegative(),
+	declinedRequests: z.number().int().nonnegative(),
+})
+
+export const AdminDailyDocumentAppointmentAnalyticsSchema = z.object({
+	/** Live open-pool documents waiting for a notary right now (not date-filtered). */
+	currentlyAvailable: z.number().int().nonnegative(),
+	totals: z.object({
+		availableDocuments: z.number().int().nonnegative(),
+		newDocuments: z.number().int().nonnegative(),
+		notarizedDocuments: z.number().int().nonnegative(),
+		cancelledAppointments: z.number().int().nonnegative(),
+		declinedRequests: z.number().int().nonnegative(),
+	}),
+	trend: z.array(AdminDailyDocumentAppointmentTrendPointSchema),
+})
+
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
 export type AdminListChatbotKnowledgeResult = z.infer<typeof AdminListChatbotKnowledgeResultSchema>
@@ -926,6 +954,15 @@ export type AdminCancellationReasonBreakdown = z.infer<
 	typeof AdminCancellationReasonBreakdownSchema
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
+export type AdminDailyDocumentAppointmentAnalyticsInput = z.infer<
+	typeof AdminDailyDocumentAppointmentAnalyticsInputSchema
+>
+export type AdminDailyDocumentAppointmentAnalytics = z.infer<
+	typeof AdminDailyDocumentAppointmentAnalyticsSchema
+>
+export type AdminDailyDocumentAppointmentTrendPoint = z.infer<
+	typeof AdminDailyDocumentAppointmentTrendPointSchema
+>
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 
 export const AdminSalesLeadSchema = z.object({

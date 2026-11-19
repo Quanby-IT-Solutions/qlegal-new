@@ -629,6 +629,43 @@ function renderUploadNotAcceptedEmail(vars: Vars, subjectFallback?: string): Ren
 	return { subject, text }
 }
 
+function renderOpenPoolUploadCompletenessReminderEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const title = vars.title?.trim() || "your document"
+	const hoursLeft = vars.hoursLeft?.trim() || "12"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Please review your uploaded document"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`This is a follow-up about "${title}", which is still waiting for a notary in Available Documents.`,
+		"Kindly update your information in the file. Make sure that all necessary information in this document for notarization is in place so that an ENP will be able to view your completed document properly.",
+		`If anything is missing or outdated, re-upload or replace the file now. Unclaimed uploads leave the Available Documents list after 24 hours (about ${hoursLeft} hours remaining).`,
+		"Review or update your upload:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderOpenPoolUploadExpiredEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const title = vars.title?.trim() || "your document"
+	const uploadUrl = vars.uploadUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your upload expired — please upload again"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your upload "${title}" was removed from Available Documents because it was not claimed by a notary within 24 hours.`,
+		"Please upload a new document (or an updated version) so an ENP can review a complete file for notarization.",
+		"Upload a new document:",
+		uploadUrl,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const clientName = vars.clientName?.trim() || "A client"
@@ -1548,6 +1585,14 @@ export function renderTransactionalEmail(
 
 	if (template === "upload_not_accepted") {
 		return renderUploadNotAcceptedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "open_pool_upload_completeness_reminder") {
+		return renderOpenPoolUploadCompletenessReminderEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "open_pool_upload_expired") {
+		return renderOpenPoolUploadExpiredEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "quote_sent") {

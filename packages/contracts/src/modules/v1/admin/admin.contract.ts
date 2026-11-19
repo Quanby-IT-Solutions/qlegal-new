@@ -40,6 +40,8 @@ import {
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
+	AdminDailyDocumentAppointmentAnalyticsInputSchema,
+	AdminDailyDocumentAppointmentAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
 	AdminChatbotDocumentExtractSchema,
 	AdminChatbotDocumentUploadIdSchema,
@@ -921,6 +923,17 @@ export const adminContract = {
 		})
 		.input(AdminCancellationAnalyticsInputSchema)
 		.output(AdminCancellationAnalyticsSchema),
+
+	dailyDocumentAppointmentAnalytics: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/daily-documents-appointments",
+			summary:
+				"Daily counts for available/new/notarized documents and cancelled/declined requests",
+			tags: ["Admin"],
+		})
+		.input(AdminDailyDocumentAppointmentAnalyticsInputSchema)
+		.output(AdminDailyDocumentAppointmentAnalyticsSchema),
 
 	listChatbotKnowledge: oc
 		.route({

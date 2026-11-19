@@ -28,10 +28,6 @@ vi.mock("@/features/document-review/api/scoped-document-review-requests", () => 
 	}),
 }))
 
-vi.mock("@/features/quicksign/api/quicksign.hooks", () => ({
-	useInPersonQuicksignSessionsQuery: () => ({ data: [] }),
-}))
-
 vi.mock("@/features/guided-tours/lib/ien-live-demo-bridge", () => ({
 	registerEnpIenDemoHandlers: () => () => undefined,
 	registerSessionDemoHandlers: () => () => undefined,
@@ -61,10 +57,6 @@ vi.mock("@/features/document-review/components/enp-upload-for-client-dialog", ()
 
 vi.mock("./appointments-content", () => ({
 	AppointmentsContent: () => <div>Sessions</div>,
-}))
-
-vi.mock("./enp-quicksign-sessions-content", () => ({
-	EnpQuicksignSessionsContent: () => <div>Quicksign</div>,
 }))
 
 describe("NotarizationHubContent review deep link", () => {
