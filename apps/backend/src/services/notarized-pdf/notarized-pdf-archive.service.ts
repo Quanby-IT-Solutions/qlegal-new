@@ -1046,6 +1046,50 @@ export class NotarizedPdfArchiveService {
 	 * A qsign package is the bytes FEAT-008 stored. It is not a DocOnChain export,
 	 * so the sealed-PDF heuristics and the vault are not used.
 	 */
+	/**
+	 * The unencrypted PDF/A-2b copy built for the Supreme Court (`sc_pdfa_file_object_id`). Streamed
+	 * byte for byte, never with a viewer password (it has none). 425 when the project has no SC copy.
+	 * Opens land in the access history on the caller's channel.
+	 */
+	async streamQuicksignScPdf(
+		quicksignProjectId: string,
+		res: Response,
+		opts: { download?: boolean; fileTitle?: string | null; accessChannel?: QsignDocumentAccessChannel }
+	): Promise<void> {
+		const [row] = await db
+			.select({
+				signingProvider: quicksignProjects.signingProvider,
+				scPdfaFileObjectId: quicksignProjects.scPdfaFileObjectId,
+				scPdfaStatus: quicksignProjects.scPdfaStatus,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, quicksignProjectId))
+			.limit(1)
+		const fileId = row?.signingProvider === "qsign" ? row.scPdfaFileObjectId?.trim() : null
+		const bytes = fileId ? await this.files.readStoredFileBuffer(fileId).catch(() => null) : null
+		if (!bytes || !this.isValidPdfBuffer(bytes)) {
+			const message =
+				row?.scPdfaStatus === "failed"
+					? "The Supreme Court copy could not be built when this document was sealed."
+					: "This document has no Supreme Court copy."
+			throw new HttpException(
+				{ message, error: { code: "SC_PDFA_COPY_NOT_AVAILABLE", message } },
+				425
+			)
+		}
+		const title = (opts.fileTitle ?? "").replace(/\.pdf$/i, "").replace(/[^\w.-]+/g, "-").slice(0, 80)
+		this.dc.streamPdfBufferToExpressResponse(res, bytes, {
+			asAttachment: opts.download === true,
+			filename: `${title || "notarized-document"}-SC-PDFA.pdf`,
+		})
+		void recordQsignDocumentOpenForProject({
+			projectId: quicksignProjectId,
+			event: opts.download === true ? "downloaded" : "opened",
+			channel: opts.accessChannel ?? "enb",
+			req: res.req,
+		})
+	}
+
 	private async readQsignStoredPackage(
 		projectId: string
 	): Promise<{ applies: boolean; bytes: Buffer | null; password: string | null }> {

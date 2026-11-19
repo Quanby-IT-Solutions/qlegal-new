@@ -23,6 +23,7 @@ import {
 	or,
 	sql,
 } from "drizzle-orm"
+import { createHash } from "node:crypto"
 import type { Response } from "express"
 
 import {
@@ -156,7 +157,11 @@ import {
 } from "./lib/complete-registry-act-on-qsign-seal"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
-import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
+import {
+	loadSealedQsignPdfBytes,
+	SC_ENCRYPTED_PDF_BLOCKED_MESSAGE,
+	type SealedQsignPackageKind,
+} from "./lib/load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
 	monthlyBookUploadGateFromRows,
@@ -327,6 +332,18 @@ function executedAtToIso(d: Date | string): string {
 
 /** Live SC reference from a prior successful sync (not stub/mock). */
 type ScActSyncResult = BulkScSyncResult["results"][number]
+
+/**
+ * The PDF the Supreme Court sync sends for an act. `fileObjectId` and `kind` are set for a sealed
+ * QSIGN act (the PDF/A SC copy or the user copy); a DocOnChain act has bytes only.
+ */
+type RegistryActPdfForSc = {
+	bytes: Buffer
+	fileName: string
+	fileObjectId?: string
+	kind?: SealedQsignPackageKind
+	encrypted?: boolean
+}
 
 /** Fresh book entries are left to their insert-time sync before the sweep picks them up. */
 const SC_AUTO_SYNC_SETTLE_MS = 2 * 60_000
@@ -2536,6 +2553,8 @@ export class RegistryService {
 			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
 			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
 			qsignVerificationCode: withPasswords[i]?.qsignVerificationCode ?? null,
+			scPdfaStatus: withPasswords[i]?.scPdfaStatus ?? null,
+			scPdfaAvailable: withPasswords[i]?.scPdfaAvailable ?? false,
 			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
 			purposeOfNotarization: withPurposes[i]?.purposeOfNotarization ?? null,
 			edstAmountPhp: withEdst[i]?.edstAmountPhp ?? null,
@@ -2804,6 +2823,11 @@ export class RegistryService {
 
 		const passwordByProjectUuid = new Map<string, string>()
 		const passwordByFileKey = new Map<string, string>()
+		/** Supreme Court PDF/A copy state per `${enpUserId}:${documentFileObjectId}` (newest project). */
+		const scCopyByFileKey = new Map<
+			string,
+			{ status: RegistryAct["scPdfaStatus"]; available: boolean }
+		>()
 
 		if (projectUuids.length) {
 			const rows = await db
@@ -2830,6 +2854,8 @@ export class RegistryService {
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
 					enpUserId: quicksignProjects.enpUserId,
 					documentPassword: quicksignProjects.documentPassword,
+					scPdfaStatus: quicksignProjects.scPdfaStatus,
+					scPdfaFileObjectId: quicksignProjects.scPdfaFileObjectId,
 				})
 				.from(quicksignProjects)
 				.where(
@@ -2842,6 +2868,12 @@ export class RegistryService {
 
 			for (const row of rows) {
 				const fileId = row.documentFileObjectId?.trim()
+				if (fileId && !scCopyByFileKey.has(`${row.enpUserId}:${fileId}`)) {
+					scCopyByFileKey.set(`${row.enpUserId}:${fileId}`, {
+						status: row.scPdfaStatus ?? null,
+						available: Boolean(row.scPdfaFileObjectId?.trim()),
+					})
+				}
 				const password = row.documentPassword?.trim()
 				if (!fileId || !password) continue
 				const key = `${row.enpUserId}:${fileId}`
@@ -2858,12 +2890,16 @@ export class RegistryService {
 		return acts.map(act => {
 			const fileId = act.documentFileObjectId?.trim()
 			const qsignAccess = fileId ? qsignAccessByFileKey.get(`${act.enpId}:${fileId}`) : undefined
+			const scCopy = fileId ? scCopyByFileKey.get(`${act.enpId}:${fileId}`) : undefined
+			const withScCopy: RegistryAct = scCopy
+				? { ...act, scPdfaStatus: scCopy.status, scPdfaAvailable: scCopy.available }
+				: act
 			const withQsign: RegistryAct = qsignAccess
 				? {
-						...act,
+						...withScCopy,
 						qsignVerificationCode: formatVerificationCode(qsignAccess.verificationCode),
 					}
-				: act
+				: withScCopy
 			const projectUuid = act.doconchainProjectUuid?.trim()
 			if (projectUuid) {
 				const password = passwordByProjectUuid.get(projectUuid)
@@ -3236,6 +3272,8 @@ export class RegistryService {
 					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
 					signingProvider: quicksignProjects.signingProvider,
+					scPdfaFileObjectId: quicksignProjects.scPdfaFileObjectId,
+					scPdfaStatus: quicksignProjects.scPdfaStatus,
 				})
 				.from(quicksignProjects)
 				.where(
@@ -3255,6 +3293,8 @@ export class RegistryService {
 					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 					documentFileObjectId: quicksignProjects.documentFileObjectId,
 					signingProvider: quicksignProjects.signingProvider,
+					scPdfaFileObjectId: quicksignProjects.scPdfaFileObjectId,
+					scPdfaStatus: quicksignProjects.scPdfaStatus,
 				})
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
@@ -3271,6 +3311,8 @@ export class RegistryService {
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				signingProvider: quicksignProjects.signingProvider,
+				scPdfaFileObjectId: quicksignProjects.scPdfaFileObjectId,
+				scPdfaStatus: quicksignProjects.scPdfaStatus,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -3436,6 +3478,39 @@ export class RegistryService {
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			registryResolve: true,
+			accessChannel: opts?.accessChannel ?? "enb",
+		})
+	}
+
+	/**
+	 * The unencrypted PDF/A-2b copy the seal built for the Supreme Court
+	 * (QSIGN_SC_PDFA_COPY_ENABLED). Same access rules as the notarized PDF; 425 when the act has no
+	 * SC copy (sealed before it existed, flag off, or the SC step failed at seal time).
+	 */
+	async streamActScPdf(
+		enpUserId: string,
+		actId: string,
+		res: Response,
+		opts?: { download?: boolean; accessChannel?: "enb" | "compliance" }
+	): Promise<void> {
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(row)
+		this.assertStorageAllowsPdfAccess(row)
+		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
+		if (!documentFileObjectId) {
+			throw new BadRequestException("This registry entry has no linked meeting document")
+		}
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
+		if (!qs || qs.signingProvider !== "qsign") {
+			throw new BadRequestException("A Supreme Court copy exists only for Qsign-sealed documents")
+		}
+		await this.notarizedArchive.streamQuicksignScPdf(qs.id, res, {
+			download: opts?.download === true,
+			fileTitle: row.title,
 			accessChannel: opts?.accessChannel ?? "enb",
 		})
 	}
@@ -4067,7 +4142,11 @@ export class RegistryService {
 		return parties
 	}
 
-	private scUploadColumns(upload: ScUploadOutcome | undefined, now: Date) {
+	private scUploadColumns(
+		upload: ScUploadOutcome | undefined,
+		now: Date,
+		sent?: RegistryActPdfForSc | null
+	) {
 		if (!upload) {
 			return { scUploadStatus: null, scUploadError: null }
 		}
@@ -4077,6 +4156,11 @@ export class RegistryService {
 				scUploadError: null,
 				scUploadedAt: now,
 				scUploadedFileKeys: upload.fileKeys,
+				// What was actually sent: the stored file and the hash of the exact bytes uploaded.
+				// Null for a DocOnChain act, whose bytes came from a pre-signed URL.
+				scSentFileObjectId: sent?.fileObjectId ?? null,
+				scSentSha256: sent ? createHash("sha256").update(sent.bytes).digest("hex") : null,
+				scSentKind: sent?.kind ?? null,
 			}
 		}
 		if (upload.status === "missing_pdf") {
@@ -4092,7 +4176,8 @@ export class RegistryService {
 	private async persistScSubmitResult(
 		actId: string,
 		submit: ScRegistrySubmitResult,
-		parties: RegistryActParty[]
+		parties: RegistryActParty[],
+		sent?: RegistryActPdfForSc | null
 	): Promise<void> {
 		const now = new Date()
 		if (!submit.ok) {
@@ -4120,7 +4205,7 @@ export class RegistryService {
 					? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
 					: null,
 				parties,
-				...this.scUploadColumns(submit.upload, now),
+				...this.scUploadColumns(submit.upload, now, sent),
 				updatedAt: now,
 			})
 			.where(eq(registryActs.id, actId))
@@ -4136,16 +4221,19 @@ export class RegistryService {
 		const nrn = row.scExternalRef?.split("|")[1]?.trim()
 		if (!nrn) return "Supreme Court registry number (NRN) is missing for this act."
 
-		const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
-		const upload = await this.scRegistry.uploadActDocument({
-			nrn,
-			actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
-			pdf,
-		})
+		const loaded = await this.loadPdfBytesForRegistryAct(enpUserId, row)
+		const pdf = this.pdfAllowedForSc(row.id, loaded)
+		const upload: ScUploadOutcome = loaded?.encrypted
+			? { status: "failed", error: SC_ENCRYPTED_PDF_BLOCKED_MESSAGE }
+			: await this.scRegistry.uploadActDocument({
+					nrn,
+					actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
+					pdf,
+				})
 		const now = new Date()
 		await db
 			.update(registryActs)
-			.set({ ...this.scUploadColumns(upload, now), updatedAt: now })
+			.set({ ...this.scUploadColumns(upload, now, pdf), updatedAt: now })
 			.where(eq(registryActs.id, row.id))
 		this.scheduleEnbBackup(row.id)
 
@@ -4234,10 +4322,23 @@ export class RegistryService {
 		return link?.notarizationType ?? link?.documentType ?? null
 	}
 
+	/**
+	 * The PDF to send, or null when an encrypted copy must not go to the Supreme Court. The
+	 * refusal is logged here; the caller records it as a failed upload.
+	 */
+	private pdfAllowedForSc(
+		actId: string,
+		loaded: RegistryActPdfForSc | null
+	): RegistryActPdfForSc | null {
+		if (!loaded?.encrypted) return loaded
+		this.log.warn(`SC upload blocked for act ${actId}: the sealed copy is encrypted`)
+		return null
+	}
+
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
 		row: typeof registryActs.$inferSelect
-	): Promise<{ bytes: Buffer; fileName: string } | null> {
+	): Promise<RegistryActPdfForSc | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
@@ -4268,13 +4369,22 @@ export class RegistryService {
 			row.appointmentId
 		)
 		if (qsignProject?.signingProvider === "qsign") {
+			// The Supreme Court PDF/A copy when the seal built one, else the user copy.
 			const sealed = await loadSealedQsignPdfBytes(
 				qsignProject,
 				fileId => this.files.readStoredFileBuffer(fileId),
 				message =>
 					this.log.warn(`Sealed QSIGN PDF unreadable for act ${row.id}: ${message.slice(0, 200)}`)
 			)
-			return sealed ? { bytes: sealed, fileName } : null
+			return sealed
+				? {
+						bytes: sealed.bytes,
+						fileName,
+						fileObjectId: sealed.fileObjectId,
+						kind: sealed.kind,
+						encrypted: sealed.encrypted,
+					}
+				: null
 		}
 
 		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
@@ -4884,11 +4994,12 @@ export class RegistryService {
 					: { actId, success: true, error: null }
 			}
 
-			const [pdf, sessionMode, parties] = await Promise.all([
+			const [loaded, sessionMode, parties] = await Promise.all([
 				this.loadPdfBytesForRegistryAct(enpUserId, row),
 				this.loadSessionModeForAct(row.appointmentId),
 				this.resolveScPartiesForAct(row),
 			])
+			const pdf = this.pdfAllowedForSc(row.id, loaded)
 
 			const submit = await this.scRegistry.submitAct({
 				enpUserId,
@@ -4905,7 +5016,12 @@ export class RegistryService {
 				sessionMode,
 				pdf,
 			})
-			await this.persistScSubmitResult(actId, submit, parties)
+			// An encrypted copy is never uploaded. The SC record (NRN) is still created, and the
+			// upload is recorded as failed with the reason, so the book shows what to fix.
+			if (loaded?.encrypted && submit.ok && !submit.stub) {
+				submit.upload = { status: "failed", error: SC_ENCRYPTED_PDF_BLOCKED_MESSAGE }
+			}
+			await this.persistScSubmitResult(actId, submit, parties, pdf)
 
 			if (!submit.ok) {
 				return { actId, success: false, error: submit.error ?? "SC sync failed" }
