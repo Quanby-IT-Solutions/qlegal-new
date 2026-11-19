@@ -123,6 +123,7 @@ import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.j
 import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
+import { pdfIsEncrypted } from "@/common/signing/pdf-encryption"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -156,7 +157,10 @@ import {
 } from "./lib/complete-registry-act-on-qsign-seal"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
-import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
+import {
+	loadSealedQsignPdfBytes,
+	SC_ENCRYPTED_PDF_BLOCKED_MESSAGE,
+} from "./lib/load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
 	monthlyBookUploadGateFromRows,
@@ -4136,12 +4140,15 @@ export class RegistryService {
 		const nrn = row.scExternalRef?.split("|")[1]?.trim()
 		if (!nrn) return "Supreme Court registry number (NRN) is missing for this act."
 
-		const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
-		const upload = await this.scRegistry.uploadActDocument({
-			nrn,
-			actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
-			pdf,
-		})
+		const loaded = await this.loadPdfBytesForRegistryAct(enpUserId, row)
+		// An encrypted sealed QSIGN package is never sent to the Supreme Court.
+		const upload: ScUploadOutcome = loaded?.encrypted
+			? { status: "failed", error: SC_ENCRYPTED_PDF_BLOCKED_MESSAGE }
+			: await this.scRegistry.uploadActDocument({
+					nrn,
+					actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
+					pdf: loaded,
+				})
 		const now = new Date()
 		await db
 			.update(registryActs)
@@ -4237,7 +4244,7 @@ export class RegistryService {
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
 		row: typeof registryActs.$inferSelect
-	): Promise<{ bytes: Buffer; fileName: string } | null> {
+	): Promise<{ bytes: Buffer; fileName: string; encrypted?: boolean } | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
@@ -4274,7 +4281,14 @@ export class RegistryService {
 				message =>
 					this.log.warn(`Sealed QSIGN PDF unreadable for act ${row.id}: ${message.slice(0, 200)}`)
 			)
-			return sealed ? { bytes: sealed, fileName } : null
+			if (!sealed) return null
+			// Older packages sealed with a PDF open password must not reach the Supreme Court;
+			// callers record the upload as failed instead of sending them.
+			const encrypted = pdfIsEncrypted(sealed)
+			if (encrypted) {
+				this.log.warn(`Sealed QSIGN PDF for act ${row.id} is password-encrypted; not sent to the SC.`)
+			}
+			return { bytes: sealed, fileName, encrypted }
 		}
 
 		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.
@@ -4884,7 +4898,7 @@ export class RegistryService {
 					: { actId, success: true, error: null }
 			}
 
-			const [pdf, sessionMode, parties] = await Promise.all([
+			const [loaded, sessionMode, parties] = await Promise.all([
 				this.loadPdfBytesForRegistryAct(enpUserId, row),
 				this.loadSessionModeForAct(row.appointmentId),
 				this.resolveScPartiesForAct(row),
@@ -4903,8 +4917,13 @@ export class RegistryService {
 				description: row.description,
 				enp: enpCreds,
 				sessionMode,
-				pdf,
+				// An encrypted sealed QSIGN package is never sent: the act is still registered, and
+				// its upload is recorded as failed with the reason below.
+				pdf: loaded?.encrypted ? null : loaded,
 			})
+			if (loaded?.encrypted && submit.ok && !submit.stub) {
+				submit.upload = { status: "failed", error: SC_ENCRYPTED_PDF_BLOCKED_MESSAGE }
+			}
 			await this.persistScSubmitResult(actId, submit, parties)
 
 			if (!submit.ok) {
