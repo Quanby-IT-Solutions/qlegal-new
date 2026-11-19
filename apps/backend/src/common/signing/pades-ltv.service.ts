@@ -87,7 +87,7 @@ export class PadesLtvService {
 		/** A CRL/OCSP step that already failed, before this archiver existed. */
 		notes?: readonly string[]
 		revocationGap?: boolean
-		/** The package is PDF/A (QSIGN_PDFA_ENABLED): PDF/A flags on the document timestamp. */
+		/** The package is the PDF/A Supreme Court copy: PDF/A flags on the document timestamp. */
 		pdfa?: boolean
 	}): PadesArchiver {
 		const config = this.hostConfig()

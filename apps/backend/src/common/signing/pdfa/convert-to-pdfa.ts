@@ -61,19 +61,20 @@ export async function resolveGhostscriptBinary(): Promise<string | null> {
 }
 
 /**
- * Converts an uploaded PDF to PDF/A-2b with Ghostscript (QSIGN_PDFA_ENABLED).
+ * Converts a PDF to PDF/A-2b with Ghostscript (QSIGN_SC_PDFA_COPY_ENABLED).
  *
- * Runs at upload, after the sanitize step and before the file is stored, so the placement
- * backdrop, the plotted field coordinates and the seal all read the converted pages: page boxes
- * and rotation are fixed before anyone places a field on them. `-dAutoRotatePages=/None` keeps
- * each page's `/Rotate` instead of guessing an orientation from the text. Images are not
- * downsampled. `-dPDFACompatibilityPolicy=1` drops what PDF/A forbids and carries on.
+ * Runs inside the seal on the composed, still unsigned package, for the Supreme Court copy only;
+ * the user copy and the stored upload are never converted. Ghostscript re-writes the document:
+ * it embeds every font (the standard 14 as metric-compatible URW faces) and writes the PDF/A-2
+ * structure. `-dAutoRotatePages=/None` keeps each page's `/Rotate` instead of guessing an
+ * orientation from the text. Images are not downsampled. `-dPDFACompatibilityPolicy=1` drops what
+ * PDF/A forbids and carries on.
  *
  * The OutputIntent comes from a PDFA_def.ps written next to a copy of the bundled sRGB profile,
  * in a temp directory that is the only path Ghostscript (`-dSAFER`) may read.
  *
  * Returns `{ ok: false }` with a reason when Ghostscript is missing, fails or times out; the
- * caller stores the sanitized original instead.
+ * seal then records the SC copy as failed and still seals the user copy.
  */
 export async function convertPdfToPdfA(
 	input: Uint8Array,

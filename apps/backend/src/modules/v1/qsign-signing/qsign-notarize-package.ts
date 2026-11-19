@@ -46,8 +46,9 @@ import {
 	type KycLogsSource,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
-import { finalizePdfA, isPdfA2Document } from "@/common/signing/pdfa/finalize-pdfa"
-import { registerPdfaFontProvider } from "@/common/signing/pdfa/pdfa-fonts"
+import { StepTimeoutError, withTimeout } from "@/common/signing/pdf-limits"
+import { convertPdfToPdfA, type PdfaConversion } from "@/common/signing/pdfa/convert-to-pdfa"
+import { finalizePdfA } from "@/common/signing/pdfa/finalize-pdfa"
 import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { encryptPdfWithOpenPassword } from "@/utils/encrypt-qsign-pdf"
 
@@ -67,7 +68,7 @@ export const NOTARY_SIGNATURE_MISSING_MESSAGE = `Add your notary signature in yo
 
 const notarySignatureLog = new Logger("QsignNotarizeSeal")
 const encryptionLog = new Logger("QsignNotarizeEncryption")
-const pdfaLog = new Logger("QsignNotarizePdfa")
+const scCopyLog = new Logger("QsignNotarizeScCopy")
 
 /**
  * Refuse before any PDF is merged, rendered, or signed.
@@ -136,12 +137,37 @@ export type NotarizedPackageInput = {
 	 */
 	ltv?: ((options: { encrypted: boolean; pdfa?: boolean }) => PadesArchiver) | null
 	/**
-	 * QSIGN_PDFA_ENABLED (trial). The notarial pages embed their fonts, and when the original
-	 * was converted to PDF/A-2 at upload the package is finalized as PDF/A-2b and signed
-	 * unencrypted. Absent or false: composed and signed exactly as before.
+	 * QSIGN_SC_PDFA_COPY_ENABLED. After the user copy is signed, also build the Supreme Court
+	 * copy from the same unencrypted stamped bytes: Ghostscript, repair, finalize as PDF/A-2b,
+	 * then a separate ENP and platform signature with a fresh archiver, never encrypted. Absent:
+	 * composed and signed exactly as before, and no SC copy.
 	 */
-	pdfa?: boolean
+	scCopy?: ScCopyOptions | null
 }
+
+/** How the Supreme Court PDF/A copy is built inside the seal. */
+export type ScCopyOptions = {
+	/**
+	 * Wall-clock time (ms since epoch) the SC step must finish by. The seal sets it inside its own
+	 * cap with room left to store both copies, so the SC step is abandoned before the seal times out.
+	 */
+	deadlineAt: number
+	/** Longest the SC step may run (QSIGN_SC_PDFA_TIMEOUT_MS). */
+	timeoutMs: number
+	/** Ghostscript conversion. Injected by tests; defaults to `convertPdfToPdfA`. */
+	convert?: (pdf: Uint8Array, options: { timeoutMs: number }) => Promise<PdfaConversion>
+}
+
+/**
+ * The Supreme Court copy's outcome. `failed` never fails the seal: the user copy is sealed
+ * either way, and the reason is recorded on the project.
+ */
+export type ScCopyResult =
+	| { status: "built"; bytes: Uint8Array; padesLevel: PadesLevel; padesNotes: string[] }
+	| { status: "failed"; error: string }
+
+/** Below this much time left, the SC step is not started at all. */
+const SC_COPY_MIN_MS = 5_000
 
 /**
  * Merge ink, append the FEAT-007 certificate, resolve it, then PAdES-sign.
@@ -167,8 +193,11 @@ export type ComposedQsignPackage = {
 	verificationCode: string
 	/** True when `bytes` is password-protected with `openPassword`. */
 	encrypted?: boolean
-	/** True when `bytes` was finalized as PDF/A-2b before signing (QSIGN_PDFA_ENABLED). */
-	pdfa?: boolean
+	/**
+	 * The Supreme Court PDF/A copy (QSIGN_SC_PDFA_COPY_ENABLED). Absent when the flag is off.
+	 * Same verification code and visible content as `bytes`, signed separately, never encrypted.
+	 */
+	scCopy?: ScCopyResult
 	/**
 	 * The PAdES level this package actually reached, and why it is not higher.
 	 *
@@ -200,13 +229,6 @@ async function composeQsignNotarizedPackageBytes(
 	const original = input.preSanitized
 		? input.originalPdf
 		: await sanitizePdfBytes(input.originalPdf, "complete")
-	// PDF/A trial: the notarial pages embed Liberation instead of the standard 14. The claim is
-	// made only for an original that was converted at upload (its XMP says PDF/A-2).
-	if (input.pdfa) registerPdfaFontProvider()
-	const pdfaClaim = input.pdfa ? await isPdfA2Document(original) : false
-	if (input.pdfa && !pdfaClaim) {
-		pdfaLog.log("PDF/A skipped: the original was not converted to PDF/A-2 at upload.")
-	}
 	const merged = await mergeSignatures(original, input.signatures)
 	const layoutVersion =
 		input.layoutVersion ??
@@ -256,34 +278,33 @@ async function composeQsignNotarizedPackageBytes(
 	const packageBytes = stamped.bytes
 	const frameSkips = stamped.frameSkips
 
-	if (pdfaClaim) {
-		// PDF/A forbids encryption, so this path never takes the open password.
-		const signed = await signPackage(input, await finalizePdfA(packageBytes), undefined, true)
-		return {
-			bytes: signed.bytes,
-			frameSkips,
-			verificationCode: code,
-			encrypted: false,
-			pdfa: true,
-			padesLevel: signed.padesLevel,
-			padesNotes: signed.padesNotes,
-		}
+	// The user/ENP copy first, exactly as before the SC copy existed. Its failure fails the seal.
+	const user = await signUserCopy(input, packageBytes)
+	const result: ComposedQsignPackage = {
+		bytes: user.bytes,
+		frameSkips,
+		verificationCode: code,
+		encrypted: user.encrypted,
+		padesLevel: user.padesLevel,
+		padesNotes: user.padesNotes,
 	}
+	if (!input.scCopy) return result
+	// Then the Supreme Court copy from the same unencrypted stamped bytes. Never throws.
+	return { ...result, scCopy: await buildScCopy(input, packageBytes, input.scCopy) }
+}
 
+/** The user/ENP copy: encrypted when an open password is set and qpdf can, else plain. */
+async function signUserCopy(
+	input: NotarizedPackageInput,
+	packageBytes: Uint8Array
+): Promise<SignedPackage & { encrypted: boolean }> {
 	const openPassword = input.openPassword?.trim()
 	if (openPassword) {
 		const encrypted = await encryptForSigning(packageBytes, openPassword)
 		if (encrypted) {
 			try {
 				const signed = await signPackage(input, encrypted, { password: openPassword })
-				return {
-					bytes: signed.bytes,
-					frameSkips,
-					verificationCode: code,
-					encrypted: true,
-					padesLevel: signed.padesLevel,
-					padesNotes: signed.padesNotes,
-				}
+				return { ...signed, encrypted: true }
 			} catch (error) {
 				// Only a structural refusal of the encrypted file falls back; certificate,
 				// key and keystore errors propagate exactly as they do unencrypted.
@@ -296,14 +317,57 @@ async function composeQsignNotarizedPackageBytes(
 	}
 
 	const signed = await signPackage(input, packageBytes)
-	return {
-		bytes: signed.bytes,
-		frameSkips,
-		verificationCode: code,
-		encrypted: false,
-		padesLevel: signed.padesLevel,
-		padesNotes: signed.padesNotes,
+	return { ...signed, encrypted: false }
+}
+
+/**
+ * The Supreme Court copy: Ghostscript on the unencrypted stamped bytes (it embeds every font and
+ * writes the PDF/A-2 structure), the shared repair, PDF/A-2b finalize (XMP and Info in step, sRGB
+ * OutputIntent, printable annotations, trailer /ID), then the ENP and platform signatures with the
+ * PDF/A signing options and a fresh archiver. Never encrypted.
+ *
+ * Kept inside its own time budget and `deadlineAt`, and every failure, timeout included, is
+ * returned rather than thrown: the user copy is already signed and must seal regardless.
+ */
+async function buildScCopy(
+	input: NotarizedPackageInput,
+	packageBytes: Uint8Array,
+	options: ScCopyOptions
+): Promise<ScCopyResult> {
+	const budgetMs = Math.min(options.timeoutMs, options.deadlineAt - Date.now())
+	if (budgetMs < SC_COPY_MIN_MS) {
+		return scCopyFailed("not enough time left in the seal to build the Supreme Court copy")
 	}
+	const convert = options.convert ?? convertPdfToPdfA
+	try {
+		return await withTimeout(
+			(async (): Promise<ScCopyResult> => {
+				const converted = await convert(packageBytes, { timeoutMs: budgetMs })
+				if (!converted.ok) return scCopyFailed(`PDF/A conversion failed: ${converted.reason}`)
+				const repaired = await sanitizePdfBytes(converted.bytes, "complete")
+				const signed = await signPackage(input, await finalizePdfA(repaired), undefined, true)
+				return {
+					status: "built",
+					bytes: signed.bytes,
+					padesLevel: signed.padesLevel,
+					padesNotes: signed.padesNotes,
+				}
+			})(),
+			budgetMs
+		)
+	} catch (error) {
+		if (error instanceof StepTimeoutError) {
+			return scCopyFailed(`timed out after ${budgetMs} ms`)
+		}
+		const message = error instanceof Error ? error.message : String(error)
+		return scCopyFailed(message)
+	}
+}
+
+function scCopyFailed(reason: string): ScCopyResult {
+	const error = reason.slice(0, 500)
+	scCopyLog.warn(`Supreme Court PDF/A copy not built: ${error}`)
+	return { status: "failed", error }
 }
 
 /**

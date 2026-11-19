@@ -20,7 +20,7 @@ import {
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { PadesLtvService } from "@/common/signing/pades-ltv.service"
 import { pdfLimits, withTimeout } from "@/common/signing/pdf-limits"
-import { isQsignPdfaEnabled } from "@/common/signing/pdfa/pdfa-flag"
+import { isQsignScPdfaCopyEnabled } from "@/common/signing/pdfa/pdfa-flag"
 import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
@@ -45,6 +45,7 @@ import {
 	withNotaryCertificateInk,
 	type ComposedQsignPackage,
 	type NotarizedPackageInput,
+	type ScCopyResult,
 } from "./qsign-notarize-package"
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
 import { sealFailure } from "./qsign-seal-failure"
@@ -87,6 +88,23 @@ type PackageBuilder = {
 		openPassword?: string | null
 	}): Promise<ComposedQsignPackage>
 }
+
+/**
+ * Time kept free at the end of the seal cap after the Supreme Court copy step, for storing both
+ * copies and linking them. The SC step is abandoned before this point.
+ */
+const SC_COPY_RESERVE_MS = 15_000
+
+/** What the seal records about the Supreme Court PDF/A copy on each project row. */
+type ScCopyRecord =
+	| {
+			status: "built"
+			fileObjectId: string
+			sha256: string
+			padesLevel: PadesLevel
+			builtAt: Date
+	  }
+	| { status: "failed"; error: string }
 
 let notarizeGap: (() => Promise<void>) | null = null
 let notarizeUploadGap: (() => Promise<void>) | null = null
@@ -265,6 +283,8 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		// Every read on `tx` is done. What is left is PDF work with no connection, so it can be
 		// abandoned at the cap without leaving a query running on a transaction that has rolled
 		// back. The caller turns the timeout into a friendly error and the lock is released.
+		const limits = pdfLimits()
+		const startedAt = Date.now()
 		return withTimeout(
 			this.composePackage({
 				originalPdf: original,
@@ -276,7 +296,14 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				layoutVersion,
 				preSanitized,
 				openPassword: input.openPassword ?? null,
-				pdfa: isQsignPdfaEnabled(),
+				// QSIGN_SC_PDFA_COPY_ENABLED: the SC copy step ends before the seal cap, leaving
+				// SC_COPY_RESERVE_MS to store and link both copies.
+				scCopy: isQsignScPdfaCopyEnabled()
+					? {
+							deadlineAt: startedAt + limits.sealMs - SC_COPY_RESERVE_MS,
+							timeoutMs: limits.scPdfaMs,
+						}
+					: null,
 				ltv: this.ltv
 					? ({ encrypted, pdfa }) =>
 							this.ltv!.createArchiver({
@@ -290,7 +317,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 							})
 					: null,
 			}),
-			pdfLimits().sealMs
+			limits.sealMs
 		)
 	}
 
@@ -358,7 +385,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		const openPassword = shouldEncryptQsignNotarizedPdf() ? generateQsignDocumentPassword() : null
 		// One file's failure names that file and says why. The transaction rolls back, so the other
 		// documents in the session are untouched and the lock is released.
-		const { bytes, frameSkips, verificationCode, encrypted, padesLevel, padesNotes } =
+		const { bytes, frameSkips, verificationCode, encrypted, padesLevel, padesNotes, scCopy } =
 			await this.builder()
 				.compose({
 					tx: ctx.tx,
@@ -395,10 +422,18 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 			tx: ctx.tx,
 		})
 		if (notarizeUploadGap) await notarizeUploadGap()
-		await this.linkPackage(ctx, projects, uploaded.fileObjectId, sha256, frameSkips, {
-			level: sealedLevel,
-			notes: padesNotes ?? [],
-		})
+		// The Supreme Court PDF/A copy (QSIGN_SC_PDFA_COPY_ENABLED). Stored in a savepoint so a
+		// storage or row failure here is recorded and never rolls back the user copy.
+		const scRecord = scCopy ? await this.storeScCopy(ctx, primary, profile, scCopy) : undefined
+		await this.linkPackage(
+			ctx,
+			projects,
+			uploaded.fileObjectId,
+			sha256,
+			frameSkips,
+			{ level: sealedLevel, notes: padesNotes ?? [] },
+			scRecord
+		)
 		// The access gate for `/verify/document/{code}`: the stamped code plus a fresh
 		// open-password (hash + encrypted copy). Same transaction, so it rolls back with the seal.
 		await createQsignDocumentAccess(ctx.tx, {
@@ -499,15 +534,76 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		return profile.subOrgId
 	}
 
+	/**
+	 * Stores the Supreme Court copy as its own file object, in a savepoint. A failed build or a
+	 * failed store comes back as `failed` with the reason; nothing here throws.
+	 */
+	private async storeScCopy(
+		ctx: EnpHandoffContext,
+		primary: ProjectSealRow,
+		subOrgId: string,
+		scCopy: ScCopyResult
+	): Promise<ScCopyRecord> {
+		if (scCopy.status === "failed") {
+			this.log.warn(`Sealed project ${primary.id} without its Supreme Court copy: ${scCopy.error}`)
+			return { status: "failed", error: scCopy.error }
+		}
+		try {
+			const scSha256 = sha256Hex(scCopy.bytes)
+			const stored = await ctx.tx.transaction(savepoint =>
+				this.files.uploadNotarizedPdfBuffer({
+					subOrgId,
+					ownerUserId: primary.enpUserId,
+					buffer: Buffer.from(scCopy.bytes),
+					originalName: `${primary.title} (Supreme Court PDF-A)`,
+					tx: savepoint,
+				})
+			)
+			return {
+				status: "built",
+				fileObjectId: stored.fileObjectId,
+				sha256: scSha256,
+				padesLevel: scCopy.padesLevel,
+				builtAt: ctx.signedAt,
+			}
+		} catch (error) {
+			const message = (error instanceof Error ? error.message : String(error)).slice(0, 500)
+			this.log.warn(
+				`Sealed project ${primary.id}; its Supreme Court copy was not stored: ${message}`
+			)
+			return { status: "failed", error: `storing the Supreme Court copy failed: ${message}` }
+		}
+	}
+
 	private async linkPackage(
 		ctx: EnpHandoffContext,
 		projects: ProjectSealRow[],
 		fileObjectId: string,
 		sha256: string,
 		frameSkips: readonly FrameSkipReport[],
-		pades: { level: PadesLevel; notes: readonly string[] }
+		pades: { level: PadesLevel; notes: readonly string[] },
+		scCopy?: ScCopyRecord
 	) {
 		const signedAt = ctx.signedAt
+		const scColumns = !scCopy
+			? {}
+			: scCopy.status === "built"
+				? {
+						scPdfaFileObjectId: scCopy.fileObjectId,
+						scPdfaSha256: scCopy.sha256,
+						scPdfaStatus: "built" as const,
+						scPdfaError: null,
+						scPdfaBuiltAt: scCopy.builtAt,
+						scPdfaPadesLevel: scCopy.padesLevel,
+					}
+				: {
+						scPdfaFileObjectId: null,
+						scPdfaSha256: null,
+						scPdfaStatus: "failed" as const,
+						scPdfaError: scCopy.error,
+						scPdfaBuiltAt: null,
+						scPdfaPadesLevel: null,
+					}
 		for (const project of projects) {
 			await ctx.tx
 				.update(quicksignProjects)
@@ -518,6 +614,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 					completedAt: signedAt,
 					status: "completed",
 					updatedAt: signedAt,
+					...scColumns,
 				})
 				.where(eq(quicksignProjects.id, project.id))
 			await ctx.tx.insert(signingAuditEvents).values([
@@ -537,6 +634,20 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 					 */
 					padesLevel: pades.level,
 					padesNotes: [...pades.notes],
+					// The Supreme Court PDF/A copy, when the flag is on (QSIGN_SC_PDFA_COPY_ENABLED).
+					...(scCopy
+						? {
+								scPdfa:
+									scCopy.status === "built"
+										? {
+												status: "built",
+												fileObjectId: scCopy.fileObjectId,
+												sha256: scCopy.sha256,
+												padesLevel: scCopy.padesLevel,
+											}
+										: { status: "failed", error: scCopy.error },
+							}
+						: {}),
 					// A durable record of what the sealed package went out without (QUA-630).
 					frameSkips: frameSkips.map(({ pageNumber, part, code, reason }) => ({
 						pageNumber,
