@@ -60,8 +60,9 @@ function defaultTo(): string {
 	return toDateInputValue(new Date())
 }
 
-function formatDay(isoDate: string): string {
-	const d = new Date(`${isoDate}T00:00:00`)
+function formatDay(isoDate: React.ReactNode): string {
+	const raw = typeof isoDate === "string" ? isoDate : String(isoDate ?? "")
+	const d = new Date(`${raw}T00:00:00`)
 	return d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
 }
 

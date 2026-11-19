@@ -1713,7 +1713,7 @@ export function PrincipalUploadDocumentForm({
 							disabled={createMutation.isPending}
 							showErrors={detailsAttempted}
 							scheduleError={scheduleError}
-							enpId={lockedEnp?.inviteToken ? lockedEnp.id : null}
+							enpId={lockedEnp?.id ?? null}
 							inviteToken={lockedEnp?.inviteToken ?? null}
 							sessionMode={
 								requestSessionMode === "remote" ||
