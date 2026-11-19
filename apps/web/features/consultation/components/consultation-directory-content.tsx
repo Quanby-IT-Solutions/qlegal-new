@@ -6,7 +6,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { FilterHorizontalFreeIcons, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { NotaryDirectoryEntry } from "@repo/contracts"
+import {
+	CONSULTATION_DURATION_STEP_MINUTES,
+	CONSULTATION_RATE_PHP_PER_STEP,
+	type NotaryDirectoryEntry,
+} from "@repo/contracts"
 
 import { ErrorState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
@@ -257,12 +261,12 @@ export function ConsultationDirectoryContent({
 				>
 					{isNotarization
 						? "Find an ENP in the Philippines"
-						: "Book a consultation in the Philippines"}
+						: "Book a Consultation with a Philippine Lawyer"}
 				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
 						? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
-						: "Browse verified lawyers and ENPs, choose a professional, and book an available time slot. The platform fee is ₱50 per 30 minutes exclusive of tax. The lawyer’s consultation fee is separate."}
+						: `Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`}
 				</p>
 			</div>
 

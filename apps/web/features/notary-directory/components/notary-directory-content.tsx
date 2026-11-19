@@ -40,7 +40,6 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 		id: entry.id,
 		firstName: entry.firstName,
 		lastName: entry.lastName,
-		email: entry.email,
 		phone: "Hidden until booking",
 		avatarUrl: entry.avatarUrl,
 		npn: "Registered ENP",

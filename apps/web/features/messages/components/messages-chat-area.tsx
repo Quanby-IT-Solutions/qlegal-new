@@ -333,7 +333,7 @@ export function MessagesChatArea() {
 				<Avatar size="sm" className="shrink-0">
 					<AvatarImage src={peerImage ?? undefined} />
 					<AvatarFallback
-						className={cn(isQuanbyLegalChat && "bg-[#0346b4] font-semibold text-white")}
+						className={cn(isQuanbyLegalChat && "bg-primary font-semibold text-primary-foreground")}
 					>
 						{isQuanbyLegalChat ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(peerName)}
 					</AvatarFallback>
@@ -606,7 +606,7 @@ export function MessagesChatArea() {
 					<div className="mt-1 flex items-center justify-between gap-3 px-2">
 						<div>
 							{draftHasBlock ? (
-								<p className="text-destructive text-xs" role="alert">
+								<p className="text-red-700 dark:text-red-300 text-xs" role="alert">
 									This message can&apos;t be sent.
 								</p>
 							) : draftMasked && draftMaskedText !== draft ? (
@@ -668,7 +668,7 @@ function MessageBubble({
 					{message.replyTo ? (
 						<DmReplyQuote replyTo={message.replyTo} variant="received" className="mb-2 text-left" />
 					) : null}
-					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
+					<p className="text-center text-xs font-semibold text-primary">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
 					{message.isDeletedForEveryone ? (
@@ -778,6 +778,12 @@ function MessageBubble({
 			/>
 			<div className="group relative space-y-0.5">
 				{messageActions}
+				{/* T-008 §10: staff see which teammate replied in a team thread. */}
+				{!isMe && isFirst && message.staffSender ? (
+					<p className="text-muted-foreground px-1 text-xs">
+						{message.staffSender.name} · {message.staffSender.roleLabel}
+					</p>
+				) : null}
 				{message.replyTo ? (
 					<DmReplyQuote
 						replyTo={message.replyTo}
@@ -820,6 +826,11 @@ function MessageBubble({
 							variant={variant}
 						/>
 					</Chat.BubbleMessage>
+				) : null}
+				{message.fileUrl && message.customerFileName ? (
+					<p className="text-muted-foreground px-1 text-xs">
+						Client sees: {message.customerFileName}
+					</p>
 				) : null}
 				{!message.fileUrl &&
 				!showCaption &&

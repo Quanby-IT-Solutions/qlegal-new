@@ -46,6 +46,12 @@ import { buildCalendarMonthKeys } from "@/core/lib/calendar-month-options"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
 import {
+	PostpaidAuditFooterNote,
+	PostpaidConflictBox,
+	postpaidConflictStatus,
+	PostpaidDecisionSummary,
+} from "@/features/admin/components/admin-postpaid-decision-parts"
+import {
 	PostpaidListError,
 	PostpaidListPaging,
 	PostpaidListSkeleton,
@@ -61,12 +67,15 @@ type WaiveAdminClient = {
 		adminListPostpaidWaiveRequests: (
 			input: AdminListPostpaidWaiveRequestsInput
 		) => Promise<AdminListPostpaidWaiveRequestsResult>
+		/** CAS (T-008 §3.3): only a pending request can be decided. */
 		adminApprovePostpaidWaiveRequest: (input: {
 			requestId: string
+			expectedStatus: "pending"
 		}) => Promise<PostpaidWaiveRequest>
 		adminRejectPostpaidWaiveRequest: (input: {
 			requestId: string
 			reason: string
+			expectedStatus: "pending"
 		}) => Promise<PostpaidWaiveRequest>
 	}
 }
@@ -339,6 +348,10 @@ export function AdminPostpaidWaiveRequestsPanel() {
 /** Accounting page still imports the card name. */
 export const AdminPostpaidWaiveRequestsCard = AdminPostpaidWaiveRequestsPanel
 
+function waiveStatusLabel(status: string): string {
+	return (STATUS_LABELS as Record<string, string>)[status] ?? status
+}
+
 function WaiveDecisionDialog({
 	decision,
 	onClose,
@@ -349,29 +362,50 @@ function WaiveDecisionDialog({
 	onDecided: () => Promise<unknown>
 }) {
 	const [reason, setReason] = React.useState("")
+	const [showReasonError, setShowReasonError] = React.useState(false)
+	const [conflictStatus, setConflictStatus] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
-		if (decision) setReason("")
+		if (decision) {
+			setReason("")
+			setShowReasonError(false)
+			setConflictStatus(null)
+		}
 	}, [decision])
 
 	const decideM = useMutation({
 		mutationFn: async (input: PendingDecision & { reason: string }) =>
 			input.kind === "approve"
-				? client.tokens.adminApprovePostpaidWaiveRequest({ requestId: input.request.id })
+				? client.tokens.adminApprovePostpaidWaiveRequest({
+						requestId: input.request.id,
+						expectedStatus: "pending",
+					})
 				: client.tokens.adminRejectPostpaidWaiveRequest({
 						requestId: input.request.id,
 						reason: input.reason.trim(),
+						expectedStatus: "pending",
 					}),
 		onSuccess: async result => {
-			toast.success(
-				result.status === "approved"
-					? `Waived ${formatQreditsLabel(result.requestedTokens)}`
-					: "Waive request rejected"
-			)
+			if (result.status === "approved") {
+				toast.success("Waive request approved", {
+					description: `Waived ${formatQreditsLabel(result.requestedTokens)}. Recorded in the audit log.`,
+				})
+			} else {
+				toast.success("Waive request rejected", { description: "The ENP was emailed your reason." })
+			}
 			onClose()
 			await onDecided()
 		},
-		onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+		onError: async err => {
+			const current = postpaidConflictStatus(err)
+			if (current) {
+				// Keep the dialog (and the typed reason) open with the conflict state (design §7).
+				setConflictStatus(current)
+				await onDecided()
+				return
+			}
+			toast.error(getOrpcMutationErrorMessage(err))
+		},
 	})
 
 	const valid = decision?.kind === "approve" ? true : reason.trim().length > 0
@@ -389,38 +423,82 @@ function WaiveDecisionDialog({
 						className="space-y-4"
 						onSubmit={e => {
 							e.preventDefault()
-							if (valid) decideM.mutate({ ...decision, reason })
+							if (conflictStatus) {
+								onClose()
+								return
+							}
+							if (!valid) {
+								setShowReasonError(true)
+								return
+							}
+							decideM.mutate({ ...decision, reason })
 						}}
 					>
 						<DialogHeader>
 							<DialogTitle>
-								{decision.kind === "approve" ? "Approve waive" : "Reject waive"}
+								{decision.kind === "approve" ? "Approve waive request?" : "Reject waive request?"}
 							</DialogTitle>
 							<DialogDescription>
-								{decision.request.enpName} asked to waive{" "}
-								{formatQreditsLabel(decision.request.requestedTokens)} (
-								{formatPhpAmount(decision.request.postpaidPhp)}) for{" "}
-								{decision.request.chargeLabel.toLowerCase()}.
 								{decision.kind === "approve"
-									? " Approving removes those Qredits from their open postpaid bill."
-									: " The ENP is emailed the reason."}
+									? "The ENP no longer owes the waived charge on this statement."
+									: "The ENP is emailed your reason."}
 							</DialogDescription>
 						</DialogHeader>
+						<PostpaidDecisionSummary
+							rows={[
+								{
+									label: "ENP",
+									value: `${decision.request.enpName} · ${decision.request.enpEmail}`,
+								},
+								{ label: "Charge", value: decision.request.chargeLabel },
+								{
+									label: "Amount",
+									value: `${formatQreditsLabel(decision.request.requestedTokens)} (${formatPhpAmount(decision.request.postpaidPhp)})`,
+								},
+								{
+									label: "Status",
+									value: (
+										<Badge variant="secondary">
+											{waiveStatusLabel(conflictStatus ?? decision.request.status)}
+										</Badge>
+									),
+								},
+							]}
+						/>
 						{decision.kind === "reject" ? (
 							<div className="space-y-1.5">
-								<Label htmlFor="postpaid-waive-reject-reason">Reason</Label>
+								<Label htmlFor="postpaid-waive-reject-reason">Reason (the ENP will see this)</Label>
 								<Textarea
 									id="postpaid-waive-reject-reason"
 									value={reason}
 									maxLength={500}
+									aria-invalid={showReasonError && !valid ? true : undefined}
+									aria-describedby={
+										showReasonError && !valid ? "postpaid-waive-reject-reason-error" : undefined
+									}
 									onChange={e => setReason(e.target.value)}
 								/>
+								{showReasonError && !valid ? (
+									<p id="postpaid-waive-reject-reason-error" className="text-destructive text-xs">
+										Enter a reason to reject this request.
+									</p>
+								) : null}
 							</div>
 						) : (
-							<p className="text-muted-foreground text-sm whitespace-pre-wrap">
-								ENP reason: {decision.request.reason}
-							</p>
+							<blockquote className="bg-muted/40 rounded-lg border-l-2 p-3 text-sm whitespace-pre-wrap">
+								{decision.request.reason}
+							</blockquote>
 						)}
+						{conflictStatus ? (
+							<PostpaidConflictBox
+								detail={`This request was already ${
+									conflictStatus === "approved" || conflictStatus === "rejected"
+										? conflictStatus
+										: "decided"
+								}.`}
+							/>
+						) : null}
+						<PostpaidAuditFooterNote />
 						<DialogFooter className="gap-2">
 							<Button
 								type="button"
@@ -430,17 +508,21 @@ function WaiveDecisionDialog({
 							>
 								Cancel
 							</Button>
-							<Button
-								type="submit"
-								variant={decision.kind === "reject" ? "destructive" : "default"}
-								disabled={!valid || decideM.isPending}
-							>
-								{decideM.isPending
-									? "Saving…"
-									: decision.kind === "approve"
-										? "Approve waive"
-										: "Reject request"}
-							</Button>
+							{conflictStatus ? (
+								<Button type="submit">Refresh</Button>
+							) : (
+								<Button
+									type="submit"
+									variant={decision.kind === "reject" ? "destructive" : "default"}
+									disabled={decideM.isPending || (showReasonError && !valid)}
+								>
+									{decideM.isPending
+										? "Saving…"
+										: decision.kind === "approve"
+											? "Approve waive"
+											: "Reject request"}
+								</Button>
+							)}
 						</DialogFooter>
 					</form>
 				) : null}

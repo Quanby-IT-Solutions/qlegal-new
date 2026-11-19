@@ -333,7 +333,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		const { container } = renderForm(<PrincipalUploadDocumentForm />)
 
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
-		expect(screen.getByText("Upload a document")).toBeInTheDocument()
+		expect(screen.getByText("Upload Document")).toBeInTheDocument()
 		expect(screen.getByText(/Drag and drop PDF, Word, or image files here/i)).toBeInTheDocument()
 		expect(screen.queryByText("How many parties sign this document?")).not.toBeInTheDocument()
 		expect(

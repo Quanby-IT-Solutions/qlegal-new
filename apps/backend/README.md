@@ -104,3 +104,36 @@ See `.env.example` for reference.
 | `pnpm test`     | Run unit tests          |
 | `pnpm test:e2e` | Run E2E tests           |
 | `pnpm test:cov` | Run tests with coverage |
+| `pnpm test:integration:commission` | Run the commission certificate integration suites against a local test database (below) |
+
+## Commission certificate integration specs (local test database)
+
+The commission certificate suites (`admin/lib/enp-commission-revocation`, `-admin-upload`,
+`-review-transaction`, and `appointments/enp-reassignment-after-revoked-cancel`, all
+`*.integration.spec.ts`) run real SQL against Postgres. They **skip** unless `QA_PG_URL` is set, and they refuse any URL whose host is
+not `localhost`, `127.0.0.1` or `[::1]`, or whose database name does not end in `_test`. Storage,
+email and other external calls are mocked; they need no secrets.
+
+One-time setup (local Postgres, disposable database):
+
+```bash
+createdb -h localhost -U postgres qlegal_t007_test
+# Apply every migration to it (from the monorepo root):
+DATABASE_URL=postgres://postgres:@localhost:5432/qlegal_t007_test pnpm -F @repo/db migrate
+```
+
+Run them (from `apps/backend`):
+
+```bash
+QA_PG_URL=postgres://postgres:@localhost:5432/qlegal_t007_test pnpm test:integration:commission
+# One suite:
+QA_PG_URL=postgres://postgres:@localhost:5432/qlegal_t007_test pnpm test:integration:commission enp-commission-admin-upload
+```
+
+Each suite seeds its own rows with a unique prefix and deletes them afterwards, so they can share
+one database; re-apply migrations after pulling new ones. The script runs in band (the
+suites share rows like `audit_events`). Each suite closes its `pg` client and the app's pool in
+`afterAll`, and the run exits cleanly with `--detectOpenHandles`; `--forceExit` is kept in the
+script only as a guard so a CI job can never hang on a stray handle. Other integration specs in the
+repo (for example `tokens/meeting-extension-audit`, `public-profile.sentinel`) have their own env
+and timeout needs and are not part of this script.

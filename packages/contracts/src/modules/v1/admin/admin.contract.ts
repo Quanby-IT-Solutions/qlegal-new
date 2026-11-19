@@ -8,6 +8,9 @@ import {
 	AdminEnpCommissionCertificatesPageSchema,
 	AdminListEnpCommissionCertificatesInputSchema,
 	AdminRejectEnpCommissionCertificateSchema,
+	AdminRevokeEnpCommissionCertificateSchema,
+	AdminVerifyNpnCommissionResultSchema,
+	AdminVerifyNpnCommissionSchema,
 } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
 	GetIntegrationEnpInputSchema,
@@ -23,6 +26,14 @@ import {
 } from "../lawyer-verification/lawyer-verification.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
+import {
+	AdminGetProfessionalInputSchema,
+	AdminListProfessionalsInputSchema,
+	AdminListProfessionalsResultSchema,
+	AdminProfessionalDocumentAccessInputSchema,
+	AdminProfessionalDocumentAccessResultSchema,
+	ProfessionalDossierSchema,
+} from "./admin-professionals.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
@@ -286,7 +297,8 @@ export const adminContract = {
 		.route({
 			method: "PUT",
 			path: "/admin/users/role",
-			summary: "Update user role",
+			summary:
+				"Update user role. Only a super admin grants or removes admin, super_admin or Operations Admin; Operations Admin and admin may set Sub-org Admin or remove a sub-org admin role; nobody changes their own role; the last active super admin stays. A stale expectedCurrentRole is CONFLICT { currentRole }.",
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateUserRoleSchema)
@@ -343,6 +355,37 @@ export const adminContract = {
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ created: z.boolean() })),
 
+	/** T-008 §3.5: professionals dossier (Super Admin, Operations Admin). */
+	listProfessionals: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals",
+			summary: "List lawyers and ENPs with credential completeness (no credential numbers)",
+			tags: ["Admin"],
+		})
+		.input(AdminListProfessionalsInputSchema)
+		.output(AdminListProfessionalsResultSchema),
+
+	getProfessional: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals/{userId}",
+			summary: "A professional's dossier (each view is audited before it is returned)",
+			tags: ["Admin"],
+		})
+		.input(AdminGetProfessionalInputSchema)
+		.output(ProfessionalDossierSchema),
+
+	getProfessionalDocumentAccess: oc
+		.route({
+			method: "POST",
+			path: "/admin/professionals/{userId}/documents/access",
+			summary: "A 60-second signed link to one of a professional's documents (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminProfessionalDocumentAccessInputSchema)
+		.output(AdminProfessionalDocumentAccessResultSchema),
+
 	listEnpCommissionCertificates: oc
 		.route({
 			method: "GET",
@@ -368,11 +411,34 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/enp-commission-certificates/reject",
-			summary: "Reject an applicant's commission certificate with a reason",
+			summary:
+				"Reject an applicant's commission certificate with a reason. CONFLICT with { currentStatus, currentRevision } when expectedRevision is stale",
 			tags: ["Admin"],
 		})
 		.input(AdminRejectEnpCommissionCertificateSchema)
 		.output(AdminEnpCommissionCertificateSchema),
+
+	revokeEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/revoke",
+			summary:
+				"Revoke an approved commission certificate with a reason the ENP sees (super_admin). CONFLICT with { currentStatus, currentRevision } when it is no longer the approved revision",
+			tags: ["Admin"],
+		})
+		.input(AdminRevokeEnpCommissionCertificateSchema)
+		.output(AdminEnpCommissionCertificateSchema),
+
+	verifyNpnCommission: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/verify-npn",
+			summary:
+				"Read-only Supreme Court commission status for an NPN + Roll pair; status and checked time only (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminVerifyNpnCommissionSchema)
+		.output(AdminVerifyNpnCommissionResultSchema),
 
 	listLawyerVerifications: oc
 		.route({

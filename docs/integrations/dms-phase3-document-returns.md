@@ -2,11 +2,122 @@
 
 Implementation date: November 14, 2026. NPH branch: `dev`.
 
+## Completed-project recovery (November 17, 2026)
+
+A real completed handoff exposed two issues: the review pointed to a placeholder
+project while another completed project in the same appointment owned the signed
+PDF, and the return validators rejected the provider's encrypted signed export.
+The backend PDF/certificate jobs share a resolver limited to the same
+source document, ENP and appointment. It prefers a completed project with a stored
+final artifact and never substitutes a project from another appointment.
+
+PDF validation now inspects the page tree with encryption ignored, without
+decrypting, re-saving or altering the bytes. DMS retains its size, checksum and
+page-count checks. Certificate transport uses the same preservation rule. An
+encrypted PDF may still require its original password for viewing or OCR.
+
+The actual record `b8882e62-a166-4e0d-bd1b-1ac1112921d5` was recovered through the
+corrected local DMS receiver connected to its existing database/storage. It now
+has signed PDF version 2 (`9c3f9ee1-1e65-4b6f-a984-4918280e0146`), with version 1
+preserved. NPH received the committed receipt through the hosted endpoint on
+replay. Download verification matched all 634,470 bytes by SHA-256 and confirmed
+that encryption and the signature byte range were preserved.
+
+The certificate API returned no PDF using either ENP or organization credentials;
+certificate delivery remains pending. Deploy the updated NPH backend and
+DMS receiver to make these fixes permanent for future returns. The deployed DMS
+receiver rejected the first new encrypted upload with HTTP 400; successful
+recovery/replay does not establish that the hosted code has been upgraded.
+
+## Built-in backend scheduler (November 17, 2026)
+
+The existing PartnerDocumentsCron runs independent status, signed-PDF and
+certificate jobs every ten seconds inside the normal NPH backend. No additional
+port, process, command or confirmation screen is needed. The standalone sender
+scripts and dms:return command have been removed. Signing callbacks,
+notarization and the legacy partner return job remain unchanged.
+
+The signed PDF becomes eligible once its completed project has a stored final
+artifact. Its existing durable queue handles snapshots, delivery and retries.
+Status JSON uses the existing status outbox and receiver. Certificate delivery
+starts after DMS acknowledges the signed PDF and uses the same DMS_API_KEY.
+The certificate is a separate attachment on the original DMS record; the signed
+PDF remains the current source version. Neither PDF is re-saved.
+
+Certificate retries and receipts are stored in partner_document_certificate_returns.
+Exact certificate snapshots use existing private file storage, not a local cache.
+Database leases prevent competing workers from owning a job. DMS receipt replay
+makes retries after restart idempotent. An unavailable provider certificate
+retries after one minute; delivery failures back off up to thirty minutes.
+No substitute certificate is generated. Conflicting deliveries are held.
+
+Apply the additive migration
+packages/db/src/migrations/20261117120000_partner_certificate_returns.sql to
+each target NPH database before deploying this backend build. It has already
+been applied to the database configured in this checkout. Normal NPH database,
+storage and signing-provider settings remain required. No extra integration key
+or scheduler environment setting is required. This session has not deployed the
+new scheduler to the hosted backend.
+
+Manual verification registered the actual Nest cron jobs with no NPH HTTP listener.
+The jobs delivered a marked sample PDF and sample certificate to DMS. Certificate
+snapshot recovery after restart and duplicate receipt replay succeeded. The
+provider certificate response was substituted with a marked sample for this check;
+real provider issuance remains unverified. No automated test suite was run.
+
 This extends Phase 2 `/partner/documents/rms` submissions. The legacy partner
 return format remains separate. Final PDF detection uses the completed QuickSign
 project linked to the submitted review file and its stored notarized artifact.
 The PDF is copied byte-for-byte to a private immutable return snapshot; parsing
 validates the PDF without saving, decrypting, stamping, or recompressing it.
+
+## Shared DMS credential (November 17, 2026)
+
+Both signed-PDF and certificate returns now use the existing `DMS_API_KEY`.
+The receiver requires `records:edit` and accepts the existing records CRUD key.
+Separate status/return API keys and HMAC secrets are no longer used. HTTPS and
+the existing bearer API key authenticate requests. Record/submission identity, linked-account checks and duplicate
+protection are unchanged. The record ID, not the key name, selects the destination.
+The November 16 receive-only key setup below is historical and superseded.
+
+Only these integration settings are needed in NPH (normal database, storage and
+signing-provider configuration is still required by NPH itself):
+
+```dotenv
+DMS_BASE_URL=https://digiplus.quanbyit.com
+DMS_API_BASE_URL=https://digiplus.quanbyit.com/api/v1
+DMS_NOTARIO_WEB_URL=https://stg-notarioph.quanbyit.com
+DMS_NOTARIO_RETURN_URL=https://digiplus.quanbyit.com/api/v1/integrations/notario/document-returns
+DMS_API_KEY=<existing-DMS-records-key>
+```
+
+Deploy the updated RMS receiver and NPH build together. Normal backend startup automatically registers the jobs. The old receiver requires
+HMAC headers and will reject this updated bearer-only sender. No production
+deployment was performed as part of the local verification.
+
+November 17 local verification used record `603bfb70-770c-4cb2-be0f-92d8bd3eb03f`
+and marked sample PDFs, with no HMAC headers or callback secrets. The signed PDF
+was imported as version 2, and the separate certificate was attached to the same
+record. Downloaded bytes matched all expected checksums, a lost-receipt replay
+returned the same certificate UID, and the status event was processed into the
+record's `notario_details`. Missing bearer credentials returned 401; a mismatched
+record identity returned 400. Backend builds passed (DMS typechecker: zero issues).
+No real notarization or provider-issued certificate was generated in this check.
+
+## Automatic status JSON
+
+The backend scheduler calls the existing status service every ten seconds. It observes NPH's review/handoff state and queues JSON only when status changes. No signing or notarization callbacks are modified.
+
+The status endpoint is derived from DMS_API_BASE_URL as
+/integrations/notario/status-events. The payload contains the record,
+submission and original version IDs, NPH document/user and linked account IDs,
+checksum, status, sequence number, event ID and timestamps. Supported statuses
+are action_required, in_progress, notarized, rejected, cancelled and expired.
+This is lifecycle synchronization, not a mirror of every internal NPH field or
+individual signer event. DMS persists the JSON in its inbox, then its existing
+worker updates the submission and the record's notario_details. Duplicate and
+out-of-order events cannot overwrite newer state. Failed delivery uses the
+existing bounded retry queue (eight attempts); exhausted events need recovery.
 
 ## Frozen wire contract
 
@@ -32,22 +143,13 @@ The timestamp is the completed project's `completedAt`, not the polling time.
 Headers:
 
 ```text
-Authorization: Bearer <dedicated DMS credential>
-X-Notario-Timestamp: <epoch seconds>
-X-Notario-Signature: sha256=<lowercase HMAC-SHA256 hex>
-X-Notario-Key-Id: v1
+Authorization: Bearer <DMS_API_KEY>
 ```
 
-Sign the UTF-8 bytes of `timestamp + "." + exactMetadataJsonString` with the
-separate return secret. DMS verifies the signature in constant time, permits
-at most 300 seconds skew, and verifies the received file's size and SHA-256.
-Do not parse/reserialize metadata before checking the signature. A retry keeps
-its delivery ID and metadata but signs a fresh timestamp. The receiver credential
-must have only `integrations:notario:receive`. NPH emits the optional configurable
-`X-Notario-Key-Id` header, but the current DMS receiver ignores it. DMS supports
-rotation by checking `NPH_RETURN_SIGNING_SECRET` and the optional
-`NPH_RETURN_PREVIOUS_SIGNING_SECRET`; there is no receiver key-ID configuration
-or matching requirement.
+The key must include `records:edit`; additional records permissions are allowed.
+DMS verifies file size, SHA-256 and the original submission identity. Replays
+keep their delivery/event IDs and are idempotent. HTTPS is required outside
+loopback development. No HMAC headers or additional secrets are required.
 
 Only HTTP 200/201 with this strict receipt marks a return imported:
 
@@ -119,10 +221,10 @@ preparation resumes preparation; failed delivery reuses its ready snapshot.
 
 1. Review/apply `packages/db/src/migrations/20261114090000_partner_document_returns.sql`
    through the environment's schema rollout. It only adds the two Phase 3 tables.
-2. Configure NPH `DMS_NOTARIO_RETURN_URL`, `DMS_NOTARIO_RETURN_SECRET`,
-   `DMS_NOTARIO_RETURN_API_KEY`, and optional `DMS_NOTARIO_RETURN_KEY_ID` (default `v1`).
-   The secret equals DMS `NPH_RETURN_SIGNING_SECRET`. Credentials remain server-only.
-3. Configure the DMS receiver and dedicated receive scope. Missing sender
+2. Configure NPH `DMS_NOTARIO_RETURN_URL`, `DMS_API_BASE_URL`,
+   `DMS_API_KEY`.
+   The API key remains server-only. No separate signing secret is required.
+3. Configure the DMS receiver to accept the existing records API key. Missing sender
    configuration leaves prepared deliveries queued and sends no HTTP request.
 4. Restart the backend, then perform an authorized completed-document walkthrough.
    Confirm the exact SHA-256, one new uploaded PDF version, preserved original,
@@ -132,6 +234,33 @@ The additive migration was applied to the configured NPH database on November 14
 2026 after verifying its Phase 2 schema. All 18 return-table columns and the six
 table indexes (including primary keys) were verified. No schema push was run.
 
-No automated tests are added or run, per the user's instruction. Typechecking
-does not replace the cross-system walkthrough. Live secrets, deployment and the
-completed-document walkthrough remain activation steps.
+No automated test suites were added or run, per the user's instruction.
+
+### Local transport verification — November 16, 2026
+
+Configured the receiver on `localhost:3777` in the DMS `DIGI-PLUS-NEW` checkout,
+using its `digi_plus` database, a dedicated receive-only API key and a shared
+signing secret in ignored environment files. DMS's allowed hosts include the
+port. Fixed its multipart limit to accept the required two-part request while
+retaining the one-file/one-field limits.
+
+A clearly marked synthetic fixture was left in draft, then given a completed
+state and a stored final PDF solely to exercise the transport. The worker sent
+nothing in draft and automatically returned the ready PDF without confirmation.
+DMS preserved version 1 and made version 2 current. Downloaded bytes matched
+both expected SHA-256 hashes. Replaying the HTTP delivery returned the same
+receipt/version and did not create version 3. Extra multipart fields were rejected
+with HTTP 400, and an invalid signature with HTTP 401.
+
+The review fixture is titled `INTEGRATION VERIFICATION - NOT A LEGAL NOTARIZATION`
+and has DMS record ID `d0458eba-f981-4d98-a5d5-200dfb4a894f`. Its receipt has delivery
+ID `3d186c7e-6b92-4976-8678-8f5b617468af` and version ID
+`b6536bb3-99aa-49e7-9bf0-fe17e6d00537`. DMS recorded the successful PDF receipt;
+its separate OCR job failed. OCR is not required for storing or returning the PDF.
+No genuine signing/notarization ceremony was performed or verified.
+
+Historical verification used a local receiver and standalone watcher. The watcher is now replaced by the built-in scheduler.
+Their PIDs are in `.cache/dms-return-server.pid` and `.cache/return-worker.pid`;
+logs are alongside them. These processes do not automatically survive a reboot.
+Restart the watcher with the command above. Production activation and a genuine
+notarization walkthrough remain separate from this local transport verification.

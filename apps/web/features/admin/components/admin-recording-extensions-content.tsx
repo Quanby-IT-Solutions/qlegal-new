@@ -6,7 +6,7 @@ import { toast } from "sonner"
 import type {
 	AdminRecordingAccessExtension,
 	AdminRecordingAccessExtensionFilter,
-	RecordingAccessExtensionProofStatus,
+	AdminRecordingAccessExtensionProofStatus,
 } from "@repo/contracts"
 
 import {
@@ -50,6 +50,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAdminConfirmRecordingAccessExtensionMutation,
+	useAdminMarkRecordingAccessExtensionRefundedMutation,
 	useAdminRecordingAccessExtensionsQuery,
 	useAdminRejectRecordingAccessExtensionMutation,
 	useRecordingAccessExtensionProofUrlMutation,
@@ -60,14 +61,17 @@ const FILTER_OPTIONS: { value: AdminRecordingAccessExtensionFilter; label: strin
 	{ value: "awaiting_proof", label: "Awaiting proof" },
 	{ value: "rejected", label: "Rejected" },
 	{ value: "confirmed", label: "Confirmed" },
+	{ value: "needs_refund", label: "Needs refund" },
+	{ value: "refunded", label: "Refunded" },
 	{ value: "all", label: "All" },
 ]
 
-const STATUS_LABELS: Record<RecordingAccessExtensionProofStatus, string> = {
+const STATUS_LABELS: Record<AdminRecordingAccessExtensionProofStatus, string> = {
 	submitted: "Submitted",
 	awaiting_proof: "Awaiting proof",
 	rejected: "Rejected",
 	confirmed: "Confirmed",
+	refunded: "Refunded",
 }
 
 function formatPhp(n: number): string {
@@ -82,7 +86,7 @@ function formatDateTime(iso: string | null): string {
 		: d.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })
 }
 
-function statusVariant(status: RecordingAccessExtensionProofStatus) {
+function statusVariant(status: AdminRecordingAccessExtensionProofStatus) {
 	if (status === "confirmed") return "default" as const
 	if (status === "rejected") return "destructive" as const
 	return "secondary" as const
@@ -152,12 +156,14 @@ export function AdminRecordingExtensionsContent() {
 	const listQ = useAdminRecordingAccessExtensionsQuery(filter, page)
 	const confirmM = useAdminConfirmRecordingAccessExtensionMutation()
 	const rejectM = useAdminRejectRecordingAccessExtensionMutation()
+	const refundedM = useAdminMarkRecordingAccessExtensionRefundedMutation()
 
 	const [proofTarget, setProofTarget] = React.useState<AdminRecordingAccessExtension | null>(null)
 	const [confirmTarget, setConfirmTarget] = React.useState<AdminRecordingAccessExtension | null>(
 		null
 	)
 	const [rejectTarget, setRejectTarget] = React.useState<AdminRecordingAccessExtension | null>(null)
+	const [refundTarget, setRefundTarget] = React.useState<AdminRecordingAccessExtension | null>(null)
 	const [rejectReason, setRejectReason] = React.useState("")
 
 	const closeProof = React.useCallback((open: boolean) => {
@@ -175,11 +181,24 @@ export function AdminRecordingExtensionsContent() {
 		confirmM.mutate(target.paymentIntentId, {
 			onSuccess: () => {
 				toast.success(
-					`Confirmed · access extended for ${target.appointmentTitle || target.fileName}`
+					`Confirmed · all recordings extended for ${target.appointmentTitle || target.fileName}`
 				)
 				setConfirmTarget(null)
 			},
 			onError: err => toast.error(getOrpcMutationErrorMessage(err, "Could not confirm transfer")),
+		})
+	}
+
+	function handleMarkRefunded() {
+		if (!refundTarget) return
+		const target = refundTarget
+		refundedM.mutate(target.paymentIntentId, {
+			onSuccess: () => {
+				toast.success(`Marked as refunded · ${target.userName ?? target.userEmail ?? "the user"}`)
+				setRefundTarget(null)
+			},
+			onError: err =>
+				toast.error(getOrpcMutationErrorMessage(err, "Could not mark this request as refunded")),
 		})
 	}
 
@@ -274,9 +293,22 @@ export function AdminRecordingExtensionsContent() {
 									<TableCell className="tabular-nums">{row.referenceNo ?? "—"}</TableCell>
 									<TableCell className="text-xs">{formatDateTime(row.proofSubmittedAt)}</TableCell>
 									<TableCell>
-										<Badge variant={statusVariant(row.proofStatus)}>
-											{STATUS_LABELS[row.proofStatus]}
-										</Badge>
+										{row.needsRefund && row.proofStatus === "submitted" ? null : (
+											<Badge variant={statusVariant(row.proofStatus)}>
+												{STATUS_LABELS[row.proofStatus]}
+											</Badge>
+										)}
+										{row.needsRefund ? (
+											<>
+												<Badge variant="destructive" className="ml-1">
+													Needs refund
+												</Badge>
+												<p className="text-muted-foreground mt-1 max-w-48 text-xs">
+													Every recording was already covered by an earlier extension. Refund this
+													transfer by hand.
+												</p>
+											</>
+										) : null}
 										{row.proofStatus === "rejected" && row.rejectionReason ? (
 											<p className="text-muted-foreground mt-1 max-w-48 text-xs">
 												{row.rejectionReason}
@@ -290,7 +322,12 @@ export function AdminRecordingExtensionsContent() {
 													View proof
 												</Button>
 											) : null}
-											{row.proofStatus === "submitted" ? (
+											{row.needsRefund ? (
+												<Button size="sm" onClick={() => setRefundTarget(row)}>
+													Mark refunded
+												</Button>
+											) : null}
+											{row.proofStatus === "submitted" && !row.needsRefund ? (
 												<>
 													<Button size="sm" onClick={() => setConfirmTarget(row)}>
 														Confirm
@@ -354,12 +391,10 @@ export function AdminRecordingExtensionsContent() {
 						<AlertDialogDescription>
 							{confirmTarget
 								? `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
-										confirmTarget.referenceNo
-											? ` (reference ${confirmTarget.referenceNo})`
-											: ""
+										confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
 									} reached Quanby's account. Access to "${
 										confirmTarget.appointmentTitle || confirmTarget.fileName
-									}" will be extended by 365 days.`
+									}" will be extended by 365 days. One confirmation covers every recording of the appointment, including all parts and rescheduled meetings.`
 								: null}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
@@ -373,6 +408,38 @@ export function AdminRecordingExtensionsContent() {
 							}}
 						>
 							{confirmM.isPending ? "Confirming…" : "Confirm & extend access"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+
+			<AlertDialog
+				open={Boolean(refundTarget)}
+				onOpenChange={open => {
+					if (!open) setRefundTarget(null)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Mark this transfer as refunded?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{refundTarget
+								? `Only do this after you have sent ${formatPhp(refundTarget.amountPhp)}${
+										refundTarget.referenceNo ? ` (reference ${refundTarget.referenceNo})` : ""
+									} back to ${refundTarget.userName ?? refundTarget.userEmail ?? "the user"}. The request is closed as refunded and the user stops seeing it as waiting for confirmation. This can't be undone.`
+								: null}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={refundedM.isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={refundedM.isPending}
+							onClick={e => {
+								e.preventDefault()
+								handleMarkRefunded()
+							}}
+						>
+							{refundedM.isPending ? "Saving…" : "Mark refunded"}
 						</AlertDialogAction>
 					</AlertDialogFooter>
 				</AlertDialogContent>

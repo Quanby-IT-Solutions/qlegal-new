@@ -403,7 +403,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
 	const subject =
 		subjectFallback ??
-		`Create your ${brandForRender(vars).shortName} sub-organization admin account`
+		`Your ${brandForRender(vars).shortName} firm admin invite`
 	const text = [
 		`Hello ${name},`,
 		"",
@@ -1337,6 +1337,78 @@ function renderMonthlyNotarialBookSubmittedEmail(
 	})
 }
 
+/**
+ * One notice per committed revocation (T-007). The reason is the superadmin's own words, so it is
+ * escaped like every value here; the revoker is never named. No attachment.
+ */
+function renderEnpCommissionCertificateRevokedEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const reason = vars.reason?.trim() || ""
+	const revokedAt = vars.revokedAtIso?.trim()
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "Your ENP commission certificate approval was revoked",
+		heading: "Your commission certificate approval was revoked",
+		intro: `Hello ${name}, your platform approval for notarization was revoked. You can still hold consultations. To notarize again, submit a replacement certificate from your Profile for review by the QLegal team.`,
+		rows: [
+			{ label: "Effective", value: revokedAt ? formatAppointmentDateTime(revokedAt) : "" },
+			{ label: "Notarization", value: "Unavailable. No new notarial steps or room admission." },
+			{ label: "Consultations", value: "Available as usual." },
+			{
+				label: "Existing records",
+				value: "Kept. Bookings are not cancelled or refunded automatically.",
+			},
+		],
+		...(reason ? { callout: { label: "Reason", value: reason } } : {}),
+		cta: { label: "Submit replacement certificate", url: profileUrl },
+		footerNote:
+			"This is a one-time notice. Your dashboard and Profile show this status until the QLegal team approves a replacement.",
+	})
+}
+
+/**
+ * A superadmin uploaded the user's commission certificate for them and approved it (T-007 upload
+ * on behalf). Same notice style as the revocation email. `missing` lists what still pauses
+ * notarization (Roll number, NPN number, …), or is empty.
+ */
+function renderEnpCommissionCertificateUploadedForYouEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const approvedAt = vars.approvedAtIso?.trim()
+	const missing = vars.missing?.trim() || ""
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "Your ENP commission certificate was uploaded and approved",
+		heading: "Your commission certificate was uploaded and approved",
+		intro: `Hello ${name}, the QLegal team uploaded your commission status certificate for you and approved it. You don't need to upload it yourself.`,
+		rows: [
+			{ label: "Approved", value: approvedAt ? formatAppointmentDateTime(approvedAt) : "" },
+			{
+				label: "Notarization",
+				value: missing
+					? `Paused until you add: ${missing}.`
+					: "Available once your other notarial credentials are complete.",
+			},
+			{ label: "Consultations", value: "Available as usual." },
+		],
+		cta: {
+			label: missing ? "Complete your credentials" : "Review your certificate",
+			url: profileUrl,
+		},
+		footerNote:
+			"This is a one-time notice. If you didn't expect this, contact support. Your Profile shows the certificate and what's still missing.",
+	})
+}
+
 function renderNotarioBillingInvoiceEmail(
 	template: "notario_billing_invoice_issued" | "notario_billing_invoice_reminder",
 	vars: Vars,
@@ -1527,6 +1599,14 @@ export function renderTransactionalEmail(
 
 	if (template === "monthly_notarial_book_submitted") {
 		return renderMonthlyNotarialBookSubmittedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_commission_certificate_revoked") {
+		return renderEnpCommissionCertificateRevokedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_commission_certificate_uploaded_for_you") {
+		return renderEnpCommissionCertificateUploadedForYouEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

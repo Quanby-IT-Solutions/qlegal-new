@@ -4,11 +4,14 @@ import { describe, expect, it } from "vitest"
 import { EnpSessionPolicyNotice, QuoteClientNotice } from "./quote-client-notice"
 
 describe("EnpSessionPolicyNotice", () => {
-	it("says only consumed Qredits are non-refundable, then the in-session cancellation rule", () => {
+	it("states the platform cancellation policy, then the ENP policy heading", () => {
 		render(<EnpSessionPolicyNotice enpName="Atty. Cruz" />)
 
-		expect(screen.getByText(/Qredits already consumed in a transaction are/i)).toBeVisible()
-		expect(screen.getByText(/platform fee and EDST are non-refundable/i)).toBeVisible()
+		expect(
+			screen.getByText(
+				"Once payment has been made, the platform fee and applicable eDST fees are non-refundable. Notarial service fees are also non-refundable; however, you may reschedule your appointment or choose another service offered by your ENP and apply your payment toward the new booking. Check the Payment Instructions & Policy of the ENP when you Review Quote."
+			)
+		).toBeVisible()
 		expect(screen.getByText("Atty. Cruz's payment & cancellation policy")).toBeVisible()
 		expect(screen.getByText(/1 Qredit \(PHP 50\)/i)).toBeVisible()
 	})
@@ -22,7 +25,9 @@ describe("EnpSessionPolicyNotice", () => {
 			/>
 		)
 
-		expect(screen.getByText(/platform fee and EDST are non-refundable/i)).toBeVisible()
+		expect(
+			screen.getByText(/platform fee and applicable eDST fees are non-refundable/i)
+		).toBeVisible()
 		expect(screen.getByText("Cancel 24 hours ahead for a full courtesy reschedule.")).toBeVisible()
 		expect(screen.queryByText(/1 Qredit \(PHP 50\)/i)).not.toBeInTheDocument()
 	})

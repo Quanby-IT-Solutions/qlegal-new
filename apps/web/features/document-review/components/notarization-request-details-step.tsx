@@ -15,7 +15,9 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
+import { manilaDateTimeLocalToIso, manilaNowDateTimeLocal } from "@/core/lib/manila-date-bounds"
+import { cn } from "@/core/lib/utils"
+import { TakenSchedulesForDay } from "@/features/appointments/components/taken-schedules-for-day"
 import { CopyRequestVerificationFormDialog } from "@/features/legal-templates/components/copy-request-verification-form-dialog"
 import {
 	defaultCopyRequestVerification,
@@ -121,6 +123,13 @@ export function NotarizationDocumentInfoFields({
 
 	return (
 		<div className="space-y-4">
+			<NotarialCategoryField
+				idPrefix={`${idPrefix}notarial`}
+				value={value.notarizationType}
+				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
+				disabled={disabled}
+				guideAnchor={anchor("act")}
+			/>
 			<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
 				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
 				<p className="text-muted-foreground text-xs">
@@ -149,13 +158,6 @@ export function NotarizationDocumentInfoFields({
 					</JuratUnsignedReminder>
 				) : null}
 			</div>
-			<NotarialCategoryField
-				idPrefix={`${idPrefix}notarial`}
-				value={value.notarizationType}
-				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
-				disabled={disabled}
-				guideAnchor={anchor("act")}
-			/>
 			{isCopyRequest ? (
 				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
 					<p className="text-muted-foreground text-xs leading-relaxed">
@@ -218,22 +220,42 @@ export function NotarizationAppointmentCard({
 	onScheduleChange,
 	disabled = false,
 	showErrors = false,
+	scheduleError = null,
+	enpId = null,
+	inviteToken = null,
+	sessionMode = null,
+	holdMinutes,
 }: {
 	scheduledNotarizationAt: string
 	onScheduleChange: (scheduledNotarizationAt: string) => void
 	disabled?: boolean
 	showErrors?: boolean
+	/** Server slot conflict (e.g. CONSULTATION_SLOT_TAKEN_MESSAGE) after submit. */
+	scheduleError?: string | null
+	/** QR invite: show Taken on this day for this ENP when both are set. */
+	enpId?: string | null
+	inviteToken?: string | null
+	sessionMode?: "remote" | "in_person" | "hybrid" | null
+	holdMinutes?: number
 }) {
 	const appointmentValidation = validateNotarizationAppointment(scheduledNotarizationAt)
 	const appointmentStarted = scheduledNotarizationAt.trim().length > 0
-	const appointmentError =
+	const validationError =
 		(showErrors || appointmentStarted) && !appointmentValidation.valid
 			? appointmentValidation.errors[0]
 			: undefined
+	const conflictError = scheduleError?.trim() || undefined
+	const appointmentError = conflictError ?? validationError
+	const scheduledAtIso = manilaDateTimeLocalToIso(scheduledNotarizationAt)
+	const showTakenSchedules = Boolean(enpId?.trim() && inviteToken?.trim())
 	return (
 		<Card data-guide-field="appointment">
 			<CardHeader>
-				<CardTitle>Preferred notarization appointment</CardTitle>
+				<CardTitle
+					className={cn(conflictError ? "text-destructive" : undefined)}
+				>
+					Preferred notarization appointment
+				</CardTitle>
 				<CardDescription>One appointment time for every document in this request.</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-1.5">
@@ -254,6 +276,9 @@ export function NotarizationAppointmentCard({
 							.filter(Boolean)
 							.join(" ") || undefined
 					}
+					className={cn(
+						conflictError && "border-destructive focus-visible:ring-destructive/30"
+					)}
 				/>
 				<p id="upload-notarization-schedule-helper" className="text-muted-foreground text-xs">
 					This is the appointment time, not the date the document was signed.
@@ -266,6 +291,15 @@ export function NotarizationAppointmentCard({
 					>
 						{appointmentError}
 					</p>
+				) : null}
+				{showTakenSchedules ? (
+					<TakenSchedulesForDay
+						scheduledAt={scheduledAtIso}
+						enpId={enpId}
+						inviteToken={inviteToken}
+						sessionMode={sessionMode}
+						holdMinutes={holdMinutes}
+					/>
 				) : null}
 			</CardContent>
 		</Card>

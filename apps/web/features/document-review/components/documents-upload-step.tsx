@@ -24,6 +24,7 @@ import {
 	uploadDocumentReviewFile,
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
+import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 
 import { formatBytes } from "../lib/constants"
 import { isUploadSizeLimitError } from "../lib/upload-limit-error"
@@ -51,6 +52,8 @@ export interface LocalPendingDocument {
 interface DocumentsUploadStepProps {
 	/** When omitted, files upload to the open principal pool (no notary picked yet). */
 	notaryId?: string | null
+	/** Sent with a notary upload; `notarization` has the server check the ENP first (T-007). */
+	notaryUploadPurpose?: "notarization" | "consultation"
 	uploaded: UploadedDocument[]
 	onChange: (next: UploadedDocument[] | ((prev: UploadedDocument[]) => UploadedDocument[])) => void
 	onUploadingChange?: (uploading: boolean) => void
@@ -184,6 +187,7 @@ function LocalFileChip({
 
 export function DocumentsUploadStep({
 	notaryId,
+	notaryUploadPurpose,
 	uploaded,
 	onChange,
 	onUploadingChange,
@@ -296,7 +300,7 @@ export function DocumentsUploadStep({
 					const { fileObjectId } = uploadFile
 						? await uploadFile(pdf)
 						: notaryId
-							? await uploadDocumentReviewFile({ file: pdf, notaryId })
+							? await uploadDocumentReviewFile({ file: pdf, notaryId, purpose: notaryUploadPurpose })
 							: await uploadOpenDocumentFile({ file: pdf })
 					setBusy({ name: pdf.name, progress: 100 })
 					onChange(prev => [
@@ -328,7 +332,7 @@ export function DocumentsUploadStep({
 				if (!skipTotalUploadLimit && isUploadSizeLimitError(msg) && canUpgrade) {
 					promptLimitReached(msg)
 				} else {
-					toast.error(msg)
+					toast.error(notarizationRefusalMessage(msg))
 				}
 				break
 			} finally {

@@ -6,7 +6,7 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { createHash, createHmac, randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -33,13 +33,15 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
+import { db, dbPool } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import {
 	FILE_STORAGE_ADAPTER,
 	type FileStorageAdapter,
 } from "@/modules/v1/files/file-storage.adapter"
 import { FilesService } from "@/modules/v1/files/files.service"
+
+import { completedProjectJoin } from "./lib/rms-completed-project"
 
 type Delivery = typeof partnerDocumentReturns.$inferSelect
 type Handoff = typeof partnerDocumentHandoffs.$inferSelect
@@ -78,11 +80,10 @@ async function boundedBytes(stream: Readable): Promise<Buffer> {
 }
 
 /** Server configuration only; never follow a response Location or a submitted callback URL. */
-function returnConfiguration() {
+export function returnConfiguration() {
 	const target = env.DMS_NOTARIO_RETURN_URL
-	const secret = env.DMS_NOTARIO_RETURN_SECRET
-	const key = env.DMS_NOTARIO_RETURN_API_KEY
-	if (!target || !secret || !key) return null
+	const key = env.DMS_API_KEY
+	if (!target || !key) return null
 	const url = new URL(target)
 	if (
 		url.username ||
@@ -98,7 +99,7 @@ function returnConfiguration() {
 			))
 	)
 		return null
-	return { url, secret, key }
+	return { url, key }
 }
 
 function retryDelay(attempts: number, retryAfter?: string | null) {
@@ -120,28 +121,69 @@ export class RmsDocumentReturnsService {
 		@Inject(FILE_STORAGE_ADAPTER) private readonly storage: FileStorageAdapter
 	) {}
 
-	async process() {
-		await this.captureMissing()
+	/** Optional scope limits maintenance and verification to one DMS handoff. */
+	async process(handoffId?: string) {
+		await this.captureCompleted(handoffId)
+		await this.captureMissing(handoffId)
 		// PostgreSQL leases are authoritative even without Redis and survive worker restarts.
 		for (let i = 0; i < 5; i++) {
-			const row = await this.claim("preparing")
+			const row = await this.claim("preparing", handoffId)
 			if (!row) break
 			await this.prepare(row)
 		}
 		if (!returnConfiguration()) return
 		for (let i = 0; i < 5; i++) {
-			const row = await this.claim("pending")
+			const row = await this.claim("pending", handoffId)
 			if (!row) break
 			await this.deliver(row)
 		}
 	}
 
-	private async captureMissing() {
+	private async captureCompleted(handoffId?: string) {
+		const { rows } = await dbPool.query(
+			`
+		select distinct on (h.id) h.id, h.notarized_file_object_id as previous_file_id,
+		  q.completed_at,
+		  coalesce(q.notarized_file_object_id, q.document_file_object_id) as final_file_id
+		from partner_document_handoffs h
+		join document_review_request_files f on f.review_request_id=h.review_request_id
+		  and (f.file_object_id=h.file_object_id or f.document_key=h.file_object_id)
+		${completedProjectJoin}
+		where h.rms_details is not null and q.status='completed' and q.completed_at is not null
+		  and (q.notarized_file_object_id is not null or
+		    (q.signing_mode='pre_signed' and (nullif(trim(q.doconchain_project_uuid),'') is null or q.plot_completed_at is null)))
+		  and ($1::text is null or h.id=$1)
+		  and ($1::text is not null or
+		    h.notarized_file_object_id is distinct from coalesce(q.notarized_file_object_id,q.document_file_object_id)
+		    or h.notarized_at is null or
+		    (h.return_status in ('not_ready','pending','not_configured') and (h.next_return_at is null or h.next_return_at<=now())))
+		order by h.id,q.completed_at desc limit 25
+	`,
+			[handoffId ?? null]
+		)
+		for (const row of rows) {
+			await dbPool.query(
+				`update partner_document_handoffs
+    set notarized_file_object_id=$2, notarized_at=$3, return_status='pending',next_return_at=now(),updated_at=now()
+    where id=$1 and notarized_file_object_id is not distinct from $4
+    and (notarized_file_object_id is distinct from $2 or notarized_at is null)`,
+				[row.id, row.final_file_id, row.completed_at, row.previous_file_id]
+			)
+		}
+	}
+
+	/** Shared authorization for PDF and certificate delivery. */
+	async assertActiveHandoff(handoffId: string) {
+		await this.activeHandoff(handoffId)
+	}
+
+	private async captureMissing(handoffId?: string) {
 		const rows = await db
 			.select()
 			.from(partnerDocumentHandoffs)
 			.where(
 				and(
+					handoffId ? eq(partnerDocumentHandoffs.id, handoffId) : undefined,
 					isNotNull(partnerDocumentHandoffs.rmsDetails),
 					isNotNull(partnerDocumentHandoffs.notarizedAt),
 					isNotNull(partnerDocumentHandoffs.notarizedFileObjectId),
@@ -173,7 +215,16 @@ export class RmsDocumentReturnsService {
 				const checksum = digest(bytes)
 				const id = randomUUID()
 				const m = row.rmsDetails!
+				const { rows: passwordRows } = await dbPool.query(
+					`select q.document_password from partner_document_handoffs h
+ join document_review_request_files f on f.review_request_id=h.review_request_id
+ and (f.file_object_id=h.file_object_id or f.document_key=h.file_object_id)
+ ${completedProjectJoin}
+ where h.id=$1 and q.notarized_file_object_id=$2 limit 1`,
+					[row.id, row.notarizedFileObjectId]
+				)
 				const metadata = NotarioReturnMetadataSchema.parse({
+					pdfPassword: passwordRows[0]?.document_password || undefined,
 					schemaVersion: 1,
 					deliveryId: id,
 					dmsDocumentId: row.externalDocumentId,
@@ -231,7 +282,10 @@ export class RmsDocumentReturnsService {
 		return boundedBytes(stream)
 	}
 
-	private async claim(stage: "preparing" | "pending"): Promise<Delivery | null> {
+	private async claim(
+		stage: "preparing" | "pending",
+		handoffId?: string
+	): Promise<Delivery | null> {
 		return db.transaction(async tx => {
 			const now = new Date()
 			const [row] = await tx
@@ -239,6 +293,7 @@ export class RmsDocumentReturnsService {
 				.from(partnerDocumentReturns)
 				.where(
 					and(
+						handoffId ? eq(partnerDocumentReturns.handoffId, handoffId) : undefined,
 						stage === "preparing"
 							? eq(partnerDocumentReturns.status, "preparing")
 							: inArray(partnerDocumentReturns.status, ["pending", "delivering"]),
@@ -310,10 +365,11 @@ export class RmsDocumentReturnsService {
 			const bytes = await this.sourceBytes(row.sourceFileObjectId)
 			this.assertIntegrity(bytes, metadata)
 			try {
-				const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
-				if (pdf.isEncrypted || pdf.getPageCount() < 1) throw new Error("Invalid PDF")
+				// Inspect the page tree only; never decrypt or re-save a digitally signed export.
+				const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })
+				if (pdf.getPageCount() < 1) throw new Error("Invalid PDF")
 			} catch {
-				throw new ReturnFailure("Final artifact is not a supported unencrypted PDF")
+				throw new ReturnFailure("Final artifact is not a readable PDF")
 			}
 			await writeFile(path, bytes)
 			await this.storage.putObjectFromFile({
@@ -420,21 +476,13 @@ export class RmsDocumentReturnsService {
 				new Blob([new Uint8Array(bytes)], { type: "application/pdf" }),
 				metadata.fileName
 			)
-			const timestamp = String(Math.floor(Date.now() / 1000))
-			const signature = createHmac("sha256", config.secret)
-				.update(timestamp + ".")
-				.update(body)
-				.digest("hex")
 			const response = await fetch(config.url, {
 				method: "POST",
 				body: form,
 				redirect: "error",
 				signal: AbortSignal.timeout(60_000),
 				headers: {
-					"Authorization": `Bearer ${config.key}`,
-					"X-Notario-Timestamp": timestamp,
-					"X-Notario-Signature": `sha256=${signature}`,
-					"X-Notario-Key-Id": env.DMS_NOTARIO_RETURN_KEY_ID,
+					Authorization: `Bearer ${config.key}`,
 				},
 			})
 			statusCode = response.status

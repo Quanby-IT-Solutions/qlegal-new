@@ -1,5 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP,
+} from "@repo/contracts"
 
 import { ReplaceReviewFileVersionButton } from "./replace-review-file-version-button"
 import { ReplaceSignerStatusDialog } from "./replace-signer-status-dialog"
@@ -31,7 +37,7 @@ const TIMEOUT = { timeout: 5000 }
 const CLIENT_PAID_QUOTE_NOTE =
 	"Your quote is already paid. Keep each signer as quoted. This change affects who signs during the session. Ask your notary to send an updated quote."
 const ENP_PAID_QUOTE_NOTE =
-	"Your quote is already paid. Keep each signer as quoted. This change affects who signs during the session. Update the quote if this signing arrangement needs to change."
+	"Your quote is already paid. Keep each signer as quoted. This change affects who signs during the session. Update the quote first, then replace the document."
 const signers = [
 	{ partyIndex: 0, name: "Ana Cruz" },
 	{ partyIndex: 1, name: "Ben Reyes" },
@@ -326,3 +332,64 @@ describe("Paid quote entry points forward the assigned ENP viewer (QUA-330)", ()
 		expect(screen.queryByText(/Ask your notary/)).toBeNull()
 	})
 })
+
+describe("ReplaceReviewFileVersionButton paid-quote error toast (QUA-330)", () => {
+	beforeEach(() => {
+		mocks.mutateAsync.mockReset()
+		mocks.upload.mockClear()
+		vi.mocked(toast.error).mockClear()
+	})
+
+	it("toasts the ENP copy once with a stable id when the server blocks the change", async () => {
+		mocks.mutateAsync.mockRejectedValue(new Error(REPLACEMENT_CHANGES_SESSION_SIGNERS))
+		const { container } = render(
+			<ReplaceReviewFileVersionButton
+				request={paidVersionRequest}
+				documentKey="doc-1"
+				displayName="Deed.pdf"
+				viewer="assigned-enp"
+			/>
+		)
+		chooseReplacementFile(container, "Deed-v2.pdf")
+		await screen.findByText("Confirm signing status", {}, TIMEOUT)
+		fireEvent.click(radio("Ana Cruz", /not yet/))
+		fireEvent.click(radio("Ben Reyes", /not yet/))
+		const confirm = screen.getByRole("button", { name: "Confirm and replace" })
+		fireEvent.click(confirm)
+		fireEvent.click(confirm)
+		fireEvent.click(confirm)
+
+		await waitFor(() => expect(toast.error).toHaveBeenCalled(), TIMEOUT)
+		expect(toast.error).toHaveBeenCalledTimes(1)
+		expect(toast.error).toHaveBeenCalledWith(REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP, {
+			id: "replacement-changes-session-signers",
+		})
+		expect(mocks.mutateAsync).toHaveBeenCalledTimes(1)
+	})
+
+	it("keeps the client copy when the client is blocked", async () => {
+		mocks.mutateAsync.mockRejectedValue(new Error(REPLACEMENT_CHANGES_SESSION_SIGNERS))
+		const { container } = render(
+			<ReplaceReviewFileVersionButton
+				request={paidVersionRequest}
+				documentKey="doc-1"
+				displayName="Deed.pdf"
+				viewer="client"
+			/>
+		)
+		chooseReplacementFile(container, "Deed-v2.pdf")
+		await screen.findByText("Confirm signing status", {}, TIMEOUT)
+		fireEvent.click(radio("Ana Cruz", /not yet/))
+		fireEvent.click(radio("Ben Reyes", /not yet/))
+		fireEvent.click(screen.getByRole("button", { name: "Confirm and replace" }))
+
+		await waitFor(
+			() =>
+				expect(toast.error).toHaveBeenCalledWith(REPLACEMENT_CHANGES_SESSION_SIGNERS, {
+					id: "replacement-changes-session-signers",
+				}),
+			TIMEOUT
+		)
+	})
+})
+

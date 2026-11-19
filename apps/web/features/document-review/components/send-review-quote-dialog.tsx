@@ -15,7 +15,7 @@ import {
 	defaultSessionSignerRolesForSigningMode,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
 	notarialActRequiresUnsigned,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	formatRenSessionDurationLabel,
 	hybridSessionSignerMinimumMessage,
 	isRenSessionDurationMinutes,
@@ -1215,13 +1215,14 @@ export function SendReviewQuoteDialog({
 		}
 
 		if (!isConsultationQuote) {
-			const missingRemarks = lines
-				.filter(line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0)
-				.map(line => line.label)
-			if (missingRemarks.length > 0) {
-				documentBlockers.push(
-					`Add remarks for the ₱0 fee on ${missingRemarks.join(", ")}. ${FEE_REMARKS_REQUIRED_MESSAGE}`
-				)
+			const remarkIssues = lines
+				.map(line => {
+					const message = validateNotarialFeeRemarks({ feeRemarks: line.feeRemarks })
+					return message ? `${line.label}: ${message}` : null
+				})
+				.filter((message): message is string => Boolean(message))
+			if (remarkIssues.length > 0) {
+				documentBlockers.push(remarkIssues.join(" "))
 			}
 		}
 		if (
@@ -1350,6 +1351,9 @@ export function SendReviewQuoteDialog({
 											id="quote-consultation-schedule"
 											value={consultationMeetingIso}
 											onChange={setConsultationMeetingIso}
+											durationMinutes={consultationDurationMinutes}
+											showTakenSchedules
+											excludeReviewId={request.id}
 										/>
 										{consultationMeetingIso &&
 										request.proposedSlots?.[0] &&
@@ -1716,7 +1720,7 @@ export function SendReviewQuoteDialog({
 																					documentTypeConfirmed: event.currentTarget.checked,
 																				})
 																			}
-																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+																			className="border-muted-foreground accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
 																		/>
 																	</ConfirmationTooltip>
 																	<Label
@@ -1829,7 +1833,7 @@ export function SendReviewQuoteDialog({
 																		onChange={feeRemarks =>
 																			patchLine(line.fileObjectId, { feeRemarks })
 																		}
-																		required={showZeroFeeControls}
+																		required
 																		disabled={sendPending}
 																		aria-invalid={feeRemarksError ? true : undefined}
 																		aria-describedby={
@@ -1910,7 +1914,7 @@ export function SendReviewQuoteDialog({
 																					signingStatusConfirmed: event.currentTarget.checked,
 																				})
 																			}
-																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+																			className="border-muted-foreground accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
 																		/>
 																	</ConfirmationTooltip>
 																	<Label
@@ -1951,6 +1955,8 @@ export function SendReviewQuoteDialog({
 																		patchLine(line.fileObjectId, { sessionSignerSlots })
 																	}
 																	disabled={sendPending}
+																	showTakenSchedules
+																	excludeReviewId={request.id}
 																/>
 																{signerError ? (
 																	<p
@@ -2097,7 +2103,7 @@ export function SendReviewQuoteDialog({
 												checked={hybridAllSignersConfirmed}
 												onChange={e => setHybridAllSignersConfirmed(e.target.checked)}
 												disabled={sendPending}
-												className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
+												className="border-muted-foreground accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
 											/>
 											<Label
 												htmlFor="rq-hybrid-all-signers"

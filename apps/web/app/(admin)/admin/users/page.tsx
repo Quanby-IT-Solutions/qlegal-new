@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
 
+import { can } from "@repo/contracts"
+
 import { PageHeader } from "@/core/components/page-header"
 import { AdminUsersContent } from "@/features/admin/components/admin-users-content"
 import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstrap-role"
@@ -11,7 +13,8 @@ export const metadata: Metadata = {
 
 export default async function AdminUsersPage() {
 	const profile = await loadSessionBootstrap()
-	const denied = denyUnlessBootstrapRole(profile, ["admin", "super_admin"])
+	// T-008: capability guard (Admin, Super Admin and Operations Admin read Users & Roles).
+	const denied = denyUnlessBootstrapRole(profile, role => can(role, "users.view"))
 	if (denied) return denied
 
 	return (

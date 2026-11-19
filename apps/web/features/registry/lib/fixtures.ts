@@ -1,5 +1,6 @@
 import {
 	enpRemarksForNotarialBook,
+	notarialFeeReasonDisplay,
 	NOTARIAL_BOOK_ADDRESS_MISSING,
 	NOTARIAL_BOOK_ID_TYPE_MISSING,
 	parseDocumentNoFromActNumber,
@@ -255,7 +256,7 @@ export function formatNotCompletedReasons(
 	if (act.pdfUploadPending) {
 		return "Not completed: notarized electronic document pending upload to ENF"
 	}
-	const explicitRemark = act.feeRemarks?.trim() ?? ""
+	const explicitRemark = notarialFeeReasonDisplay(act.feeRemarks)
 	if (explicitRemark) return explicitRemark
 	return enpRemarksForNotarialBook({ status: "completed", remark: null, empty: "—" })
 }

@@ -66,8 +66,8 @@ describe("deriveGuidedSteps", () => {
 			"next",
 		])
 		expect(steps.filter(s => s.wizard === "details").map(s => s.id)).toEqual([
-			"a:doc-type",
 			"a:act",
+			"a:doc-type",
 			"a:purpose",
 			"a:party",
 			"appointment",
@@ -92,6 +92,25 @@ describe("deriveGuidedSteps", () => {
 			deriveGuidedSteps(input({ needsClient: true, clientPicked: true })).find(s => s.id === "client")!
 				.valid
 		).toBe(true)
+	})
+
+	it("adds session mode between client and files when includeSessionMode is true", () => {
+		expect(
+			ids({
+				needsClient: true,
+				clientPicked: true,
+				includeLimit: false,
+				includeSessionMode: true,
+			}).filter(id => ["client", "session-mode", "files", "next"].includes(id))
+		).toEqual(["client", "session-mode", "files", "next"])
+		const session = deriveGuidedSteps(
+			input({ includeSessionMode: true, includeLimit: false })
+		).find(s => s.id === "session-mode")!
+		expect(session.kind).toBe("confirm")
+		expect(session.prefilled).toBe(true)
+		expect(session.canContinue).toBe(true)
+		expect(session.valid).toBe(true)
+		expect(ids({ needsClient: true, includeLimit: false })).not.toContain("session-mode")
 	})
 
 	it("skips limit and appointment when include flags are false", () => {

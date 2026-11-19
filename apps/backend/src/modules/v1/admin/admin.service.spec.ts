@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Logger } from "@nestjs/common"
 
-import type { AdminUser } from "@repo/contracts"
+import type { AdminUser, AdminUserSummary } from "@repo/contracts"
 import {
 	auditEvents,
 	doconchainSubOrgCredentials,
@@ -37,6 +37,16 @@ jest.mock("@orpc/server", () => ({
 }))
 
 jest.mock("@repo/contracts", () => ({
+	// T-008: role labels, capabilities and the account-role predicate are pure; use the real ones.
+	...(() => {
+		const actual = jest.requireActual("@repo/contracts")
+		return {
+			can: actual.can,
+			capabilitiesFor: actual.capabilitiesFor,
+			resolveAccountRole: actual.resolveAccountRole,
+			roleLabel: actual.roleLabel,
+		}
+	})(),
 	CHATBOT_FEATURED_QUESTION_LIMIT: 6,
 	TicketCategoryMetadata: {
 		auth: { code: "AUTH", label: "Authentication" },
@@ -336,7 +346,12 @@ function mockProvisionTransaction(firmId = "firm-org-1") {
 		}),
 		update: jest.fn().mockReturnValue({
 			set: jest.fn().mockReturnValue({
-				where: jest.fn().mockResolvedValue(undefined),
+				// T-009 H1: the promote update is a compare-and-swap that returns the row.
+				where: jest.fn().mockImplementation(() =>
+					Object.assign(Promise.resolve(undefined), {
+						returning: jest.fn().mockResolvedValue([{ id: "existing-user-1" }]),
+					})
+				),
 			}),
 		}),
 	}
@@ -1901,5 +1916,49 @@ describe("AdminService.deriveAppRole", () => {
 				false
 			)
 		).toBe("super_admin")
+	})
+})
+
+describe("AdminService.buildAdminUserSummary", () => {
+	it("excludes deactivated ENPs and clients from active role counts", () => {
+		const svc = Object.create(AdminService.prototype) as unknown as {
+			buildAdminUserSummary: (rows: Array<Record<string, unknown>>) => AdminUserSummary
+		}
+		const courseCompletedAt = new Date("2026-01-01T00:00:00.000Z")
+		const enp = {
+			identityStatus: "verified",
+			certificateStatus: "certified",
+			certificateId: "QLRN-1",
+			certificateFileObjectId: null,
+			courseCompletedAt,
+			commissionCertificateStatus: "approved",
+			scCommissionStatus: null,
+			scCommissionStatusAdminOverride: false,
+		} as never
+
+		const summary = svc.buildAdminUserSummary([
+			{ user: userRow({ id: "active-enp" }), enp, client: null, subOrgName: null },
+			{
+				user: userRow({ id: "deactivated-enp", deletedAt: new Date() }),
+				enp,
+				client: null,
+				subOrgName: null,
+			},
+			{
+				user: userRow({ id: "deactivated-client", deletedAt: new Date() }),
+				enp: null,
+				client: {} as never,
+				subOrgName: null,
+			},
+		])
+
+		expect(summary).toMatchObject({
+			total: 3,
+			active: 1,
+			deactivated: 2,
+			enps: 1,
+			lawyers: 0,
+			clients: 0,
+		})
 	})
 })

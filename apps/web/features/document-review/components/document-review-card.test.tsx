@@ -92,6 +92,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		activeQuicksignProjectId: null,
 		quicksignQueue: null,
 		notarizationComplete: false,
+		participantsTimeline: [],
 		expectedSessionSignerCount: 2,
 		sessionSignerRoles: ["enp", "principal"],
 		sessionSignerSlots: [],
@@ -322,6 +323,53 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByText("1AFFIDAVIT OF LOSS.pdf")).not.toBeInTheDocument()
 	})
 
+	it("shows a Session record on a completed notarization card", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "approved",
+					approvedPath: "meeting",
+					notarizationComplete: true,
+					participantsTimeline: [
+						{
+							userId: "enp_123",
+							email: "enp@example.com",
+							partyIndex: null,
+							name: "Atty. Reyes",
+							role: "notary",
+							mode: "remote",
+							joinedAt: "2026-11-16T05:30:00.000Z",
+							geolocationAt: null,
+							signedAt: "2026-11-16T05:58:00.000Z",
+							documents: [],
+						},
+						{
+							userId: "client_123",
+							email: "maya@example.com",
+							partyIndex: 0,
+							name: "Maya Cruz",
+							role: "principal",
+							mode: "remote",
+							joinedAt: "2026-11-16T05:41:00.000Z",
+							geolocationAt: null,
+							signedAt: "2026-11-16T05:52:00.000Z",
+							documents: [],
+						},
+					],
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Notarization complete")).toBeInTheDocument()
+		expect(screen.getByText("Session record")).toBeInTheDocument()
+		expect(screen.getByText("Atty. Reyes")).toBeInTheDocument()
+		expect(screen.getByText("Maya Cruz")).toBeInTheDocument()
+		expect(
+			screen.getByText("Joined Nov 16, 2026, 1:41 PM \u00B7 Signed 1:52 PM")
+		).toBeInTheDocument()
+	})
+
 	it("shows Completed (not Scheduled) for an ended file-less consultation meeting", () => {
 		render(
 			<DocumentReviewCard
@@ -346,6 +394,7 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("This consultation session is finished.")).toBeInTheDocument()
 		expect(screen.queryByText("Notarization complete")).not.toBeInTheDocument()
 		expect(screen.queryByText(/notarized documents/i)).not.toBeInTheDocument()
+		expect(screen.queryByText("Session record")).not.toBeInTheDocument()
 	})
 
 	it("shows Cancelled (not Scheduled) after a REN meeting is cancelled", () => {
@@ -392,15 +441,13 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Please re-upload page 2 — it is unreadable.")).toBeInTheDocument()
 	})
 
-	it("reads the reason off either field for the legacy terminal statuses", () => {
-		// Rows from before uploads returned to the pool carry their reason in whichever of
-		// the two columns the path of the day wrote to, and read as Cancelled either way.
+	it("reads the reason off either field for declined terminal statuses", () => {
 		const { unmount } = render(
 			<DocumentReviewCard
 				request={request({ status: "declined", declineReason: "Too expensive." })}
 			/>
 		)
-		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.getByText("Declined")).toBeInTheDocument()
 		expect(screen.getByText("Too expensive.")).toBeInTheDocument()
 		expect(screen.queryByText("Quote declined")).not.toBeInTheDocument()
 		unmount()
@@ -410,7 +457,7 @@ describe("DocumentReviewCard", () => {
 				request={request({ status: "rejected", rejectionReason: "Not a notarizable document." })}
 			/>
 		)
-		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.getByText("Declined")).toBeInTheDocument()
 		expect(screen.getByText("Not a notarizable document.")).toBeInTheDocument()
 		expect(screen.queryByText("Rejected")).not.toBeInTheDocument()
 	})
@@ -779,8 +826,10 @@ describe("document group file collapse", () => {
 		expect(screen.getByText("2.0 KB")).toBeVisible()
 		expect(screen.getByText("4.0 KB")).toBeVisible()
 		expect(screen.queryByText("512 B")).not.toBeInTheDocument()
-		expect(screen.getAllByText("Ana Cruz — Principal")).toHaveLength(2)
-		expect(screen.getAllByText("Notarization mode: REN")).toHaveLength(2)
+		expect(screen.getAllByText("0 of 1 pre-signed")).toHaveLength(2)
+		expect(screen.getAllByText("REN")).toHaveLength(2)
+		expect(screen.queryByText(/Ana Cruz/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/Notarization mode: REN/)).not.toBeInTheDocument()
 		expect(screen.getAllByText("Unsigned")).toHaveLength(2)
 		expect(screen.getByTitle("a.pdf").className).toContain("truncate")
 		expect(screen.queryByRole("button", { name: "Review c.pdf" })).not.toBeInTheDocument()
@@ -808,7 +857,8 @@ describe("document group file collapse", () => {
 		expect(toggle).toHaveAccessibleName("View less")
 		expect(fileTitles()).toEqual(["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
 		expect(screen.getByText("512 B")).toBeVisible()
-		expect(screen.getByText("Ben Santos — Principal")).toBeVisible()
+		expect(screen.getAllByText("0 of 1 pre-signed")).toHaveLength(4)
+		expect(screen.queryByText(/Ben Santos/)).not.toBeInTheDocument()
 		expect(screen.getByText("3.0 KB")).toBeVisible()
 		expect(within(list!).getByText("c.pdf")).toBeVisible()
 
@@ -914,5 +964,56 @@ describe("document group file collapse", () => {
 			"aria-expanded",
 			"true"
 		)
+	})
+})
+
+describe("review file signer summary on the appointment card", () => {
+	it("shows the pre-signed count, expands signer rows, and still opens Review", async () => {
+		const user = userEvent.setup()
+		render(
+		<DocumentReviewCard
+			request={request({
+				status: "quote_sent",
+				files: [
+					groupFile("spa.pdf", "Special Power of Attorney", {
+						feePhp: 130,
+						clientSigningDetails: {
+							notarizationMode: "in_person",
+							parties: [
+								{ name: "Luke Client", role: "principal", signingStatus: "to_sign" },
+								{
+									name: "asdzxcz zxcasdaqwdas",
+									role: "client",
+									signingStatus: "pre_signed",
+									signedAt: "2026-11-05",
+								},
+								{
+									name: "asdasd asdasd",
+									role: "client",
+									signingStatus: "pre_signed",
+									signedAt: "2026-11-06",
+								},
+						],
+					},
+				}),
+				],
+			})}
+			isEnp
+		/>
+	)
+
+		expect(screen.getByText("2 of 3 pre-signed")).toBeVisible()
+		expect(screen.getByText("Mixed")).toBeVisible()
+		expect(screen.getByText("IEN")).toBeVisible()
+		expect(screen.getByText("₱130")).toBeVisible()
+		expect(screen.queryByText("Luke Client")).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /View signers/i }))
+		expect(screen.getByText("Luke Client")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
+		expect(screen.getAllByText("Pre-signed")).toHaveLength(2)
+
+		await user.click(screen.getByRole("button", { name: "Review spa.pdf" }))
+		expect(screen.getByRole("dialog")).toHaveTextContent("spa.pdf")
 	})
 })

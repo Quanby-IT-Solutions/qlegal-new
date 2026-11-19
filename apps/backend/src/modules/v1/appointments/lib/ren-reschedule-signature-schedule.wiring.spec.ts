@@ -16,4 +16,18 @@ describe("REN reschedule keeps meeting signature schedules in sync", () => {
 			/meetingSignatureScheduleUpdatesFromSlots\([\s\S]*update\(meetingSignatureRequests\)/
 		)
 	})
+
+	it("reorders pending signingOrder from schedules after REN reschedule", () => {
+		expect(appointmentsSource).toContain("meetingSignatureOrderUpdatesFromSchedules")
+		expect(appointmentsSource).toContain("withMergedMeetingSignatureSchedules")
+		expect(appointmentsSource).toMatch(
+			/async rescheduleRenSignerSlots[\s\S]*meetingSignatureOrderUpdatesFromSchedules\(/
+		)
+		expect(appointmentsSource).toMatch(
+			/meetingSignatureOrderUpdatesFromSchedules\([\s\S]*signingOrder: update\.signingOrder/
+		)
+		expect(appointmentsSource).toMatch(
+			/async rescheduleRenSignerSlots[\s\S]*emitMeetingSigningUpdatedAfterReschedule\(/
+		)
+	})
 })

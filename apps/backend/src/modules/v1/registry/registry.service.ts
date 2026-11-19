@@ -2880,6 +2880,7 @@ export class RegistryService {
 							reviewRequestId: documentReviewRequestFiles.reviewRequestId,
 							fileObjectId: documentReviewRequestFiles.fileObjectId,
 							displayName: documentReviewRequestFiles.displayName,
+							purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
 							sha256: fileObjects.sha256,
 							clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
 						})
@@ -2900,20 +2901,30 @@ export class RegistryService {
 			})),
 			appointments: appointmentRows,
 			reviews,
-			reviewFiles: reviewFiles.map(file => ({
-				reviewRequestId: file.reviewRequestId,
-				fileObjectId: file.fileObjectId,
-				displayName: file.displayName,
-				purposeOfNotarization: null,
-				sha256: file.sha256,
-				signedLocations: (file.clientSigningDetails?.parties ?? [])
-					.map(party => party.signedLocation?.trim() ?? "")
-					.filter(Boolean),
-				signedFacts: (file.clientSigningDetails?.parties ?? []).map(party => ({
-					signedAt: party.signedAt?.trim() || null,
-					signedLocation: party.signedLocation?.trim() || null,
-				})),
-			})),
+			reviewFiles: reviewFiles.map(file => {
+				const details = file.clientSigningDetails
+				const parties = details?.parties ?? []
+				// Pre-signed ledger lines only use parties that already signed (skip live to_sign).
+				// Invited witnesses marked pre_signed keep their upload date/place here.
+				const preSignedParties =
+					details?.mode === "pre_signed"
+						? parties.filter(party => party.signingStatus !== "to_sign")
+						: []
+				return {
+					reviewRequestId: file.reviewRequestId,
+					fileObjectId: file.fileObjectId,
+					displayName: file.displayName,
+					purposeOfNotarization: file.purposeOfNotarization,
+					sha256: file.sha256,
+					signedLocations: parties
+						.map(party => party.signedLocation?.trim() ?? "")
+						.filter(Boolean),
+					signedFacts: preSignedParties.map(party => ({
+						signedAt: party.signedAt?.trim() || null,
+						signedLocation: party.signedLocation?.trim() || null,
+					})),
+				}
+			}),
 			appointmentDocuments: appointmentDocumentRows,
 			fileHashes,
 		}

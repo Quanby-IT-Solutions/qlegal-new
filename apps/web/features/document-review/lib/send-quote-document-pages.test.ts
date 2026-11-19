@@ -30,7 +30,7 @@ function line(
 		documentTypeConfirmed: true,
 		signingStatusConfirmed: true,
 		feePhp: "500",
-		feeRemarks: "",
+		feeRemarks: "Standard Rate",
 		notarizationType: "acknowledgment",
 		edstCount: 1,
 		edstAmountPhp: "30",
@@ -148,6 +148,25 @@ describe("send quote document pages", () => {
 			"doc-b"
 		)
 		expect(findFirstInvalidQuoteLine(removed, { isConsultation: false })).toBeNull()
+
+		expect(
+			findFirstInvalidQuoteLine([line("doc-a", { feePhp: "100", feeRemarks: "" })], {
+				isConsultation: false,
+			})
+		).toMatchObject({
+			fileObjectId: "doc-a",
+			field: "feeRemarks",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+		})
+		expect(
+			quoteSubmitToastForIssue(
+				findFirstInvalidQuoteLine([line("doc-a", { feeRemarks: "Other" })], {
+					isConsultation: false,
+				})!,
+				[line("doc-a", { feeRemarks: "Other" })],
+				false
+			)
+		).toBe("doc-a: Please add remarks for Other.")
 	})
 
 	it("reports eDST and signer failures on the document that owns them", () => {

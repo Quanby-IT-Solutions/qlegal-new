@@ -49,6 +49,10 @@ import {
 	ListAppointmentsInputSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	ListEnpBusyHoldsInputSchema,
+	ListEnpBusyHoldsResultSchema,
+	ListMyEnpBusyHoldsInputSchema,
+	ListMyEnpBusyHoldsResultSchema,
 	ListPendingPrincipalIenQuicksignResponseSchema,
 	MeetingDocumentFileInputSchema,
 	MeetingPaymentBrandsSchema,
@@ -124,6 +128,26 @@ export const appointmentsContract = {
 		})
 		.input(ListEnpOpenSlotsInputSchema)
 		.output(ListEnpOpenSlotsResultSchema),
+
+	listMyEnpBusyHolds: oc
+		.route({
+			method: "GET",
+			path: "/appointments/my-enp-busy-holds",
+			summary: "List the signed-in ENP busy/hold windows for one calendar day",
+			tags: ["Appointments"],
+		})
+		.input(ListMyEnpBusyHoldsInputSchema)
+		.output(ListMyEnpBusyHoldsResultSchema),
+
+	listEnpBusyHolds: oc
+		.route({
+			method: "GET",
+			path: "/appointments/enp-busy-holds",
+			summary: "List an ENP busy/hold windows for one day via a valid client QR invite",
+			tags: ["Appointments"],
+		})
+		.input(ListEnpBusyHoldsInputSchema)
+		.output(ListEnpBusyHoldsResultSchema),
 
 	getMyEnpAvailability: oc
 		.route({
@@ -536,6 +560,16 @@ export const appointmentsContract = {
 		.input(ConfirmExternalQuotePaymentSchema)
 		.output(MeetingPaymentStatusSchema),
 
+	rejectRenExtensionCashPayment: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/meeting/extension-cash-payment/reject",
+			summary: "ENP rejects the client's cash choice for extra meeting time",
+			tags: ["Appointments"],
+		})
+		.input(ConfirmExternalQuotePaymentSchema)
+		.output(MeetingPaymentStatusSchema),
+
 	createRenExtensionExternalPayment: oc
 		.route({
 			method: "POST",
@@ -876,5 +910,15 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(RejectRecordingAccessExtensionInputSchema)
+		.output(AdminRecordingAccessExtensionSchema),
+
+	adminMarkRecordingAccessExtensionRefunded: oc
+		.route({
+			method: "POST",
+			path: "/appointments/admin/recording-access-extensions/{paymentIntentId}/mark-refunded",
+			summary: "Admin: mark a recording access extension flagged for a manual refund as refunded",
+			tags: ["Appointments"],
+		})
+		.input(RecordingAccessExtensionIntentIdSchema)
 		.output(AdminRecordingAccessExtensionSchema),
 }

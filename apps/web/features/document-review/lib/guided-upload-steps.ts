@@ -75,6 +75,8 @@ export interface DeriveGuidedStepsInput {
 	includeLimit?: boolean
 	/** Client details step has appointment; on-behalf does not. Default true. */
 	includeAppointment?: boolean
+	/** ENP upload-for-client: walk session mode between client and files. Default false. */
+	includeSessionMode?: boolean
 }
 
 const FIELD_HINT_PICK = "Pick an option"
@@ -102,6 +104,16 @@ function docSteps(
 	) => steps.push({ wizard: "details", docIndex: index, prefilled: false, ...step })
 
 	add({
+		id: `${f}:act`,
+		label: `${prefix}Notarial act / request`,
+		hint: "Acknowledgment is preselected: confirm or change it",
+		kind: "confirm",
+		valid: true,
+		canContinue: true,
+		prefilled: true,
+		anchor: `${key}-act`,
+	})
+	add({
 		id: `${f}:doc-type`,
 		label: `${prefix}Select Document Type`,
 		hint: "Pick a type from the list",
@@ -114,16 +126,6 @@ function docSteps(
 			info.documentTypeSelection !== NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE
 				? info.documentTypeSelection
 				: undefined,
-	})
-	add({
-		id: `${f}:act`,
-		label: `${prefix}Notarial act / request`,
-		hint: "Acknowledgment is preselected: confirm or change it",
-		kind: "confirm",
-		valid: true,
-		canContinue: true,
-		prefilled: true,
-		anchor: `${key}-act`,
 	})
 	add({
 		id: `${f}:purpose`,
@@ -285,6 +287,18 @@ export function deriveGuidedSteps(input: DeriveGuidedStepsInput): GuidedStep[] {
 			valid: Boolean(input.clientPicked),
 			canContinue: false,
 			anchor: "client",
+		})
+	}
+	if (input.includeSessionMode) {
+		request({
+			id: "session-mode",
+			label: "Choose the session mode",
+			hint: "Pick remote, in person, or hybrid",
+			kind: "confirm",
+			valid: true,
+			canContinue: true,
+			prefilled: true,
+			anchor: "session-mode",
 		})
 	}
 	const filesReady = input.fileCount > 0 && !input.uploading

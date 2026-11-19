@@ -122,10 +122,12 @@ import {
 	resolveReviewSessionSignerSlots,
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
+import { shouldShowSessionRecord } from "../lib/session-record"
 import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
+import { SessionRecord } from "./session-record"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
@@ -276,11 +278,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	// Opened from a transaction: the back link returns to Transactions, not the notary's queue.
 	const cameFromTransactions = searchParams.get("from") === "transactions"
 	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
+	const profileQ = useAuthProfileMeQuery()
 	const requestPreview = requestQ.data
+	const profile = profileQ.data as UserProfile | undefined
+	const edstGateViewerIsAssignedEnp = Boolean(
+		profile?.id &&
+		requestPreview?.clientId !== profile.id &&
+		(profile.role === "enp" || requestPreview?.enpId === profile.id)
+	)
 	const edstBlocksStartRen = useSessionStartBlockedByEdst(
 		"appointment",
 		requestPreview?.approvedPath === "meeting" ? requestPreview.approvedAppointmentId : null,
 		Boolean(
+			edstGateViewerIsAssignedEnp &&
 			requestPreview &&
 			requestPreview.status === "approved" &&
 			requestPreview.approvedPath === "meeting" &&
@@ -292,6 +302,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		"documentReviewRequest",
 		requestPreview?.id,
 		Boolean(
+			edstGateViewerIsAssignedEnp &&
 			requestPreview &&
 			requestPreview.status === "approved" &&
 			requestPreview.approvedPath === "quicksign" &&
@@ -299,8 +310,6 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		),
 		requestPreview?.detailsReviewedAt
 	)
-	const profileQ = useAuthProfileMeQuery()
-	const profile = profileQ.data as UserProfile | undefined
 	const isRequestClient = Boolean(profile?.id && requestQ.data?.clientId === profile.id)
 	const isAssignedProvider = Boolean(profile?.id && requestQ.data?.enpId === profile.id)
 	// Provider UI: ENP role, or assigned lawyer/ENP even if bootstrap still says client.
@@ -759,28 +768,31 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				onSuccess={() => router.push("/appointments?tab=reviews" as Route)}
 			/>
 
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-				<div className="space-y-2">
-					<Link
-						href={
-							(cameFromTransactions
-								? "/transactions"
-								: isEnp
-									? "/appointments"
-									: "/upload-document") as Route
-						}
-						className={buttonVariants({ variant: "ghost", size: "sm" })}
-					>
-						<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
-						{cameFromTransactions
-							? "Back to transactions"
+			<header className="min-w-0 space-y-4">
+				<Link
+					href={
+						(cameFromTransactions
+							? "/transactions"
 							: isEnp
-								? "Back to appointments"
-								: "Back to upload list"}
-					</Link>
-					<div className="space-y-2">
+								? "/appointments"
+								: "/upload-document") as Route
+					}
+					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 w-fit")}
+				>
+					<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
+					{cameFromTransactions
+						? "Back to transactions"
+						: isEnp
+							? "Back to appointments"
+							: "Back to upload list"}
+				</Link>
+
+				<div className="min-w-0 space-y-3">
+					<div className="min-w-0 space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
+							<h1 className="text-2xl leading-tight font-semibold text-pretty">
+								{request.title}
+							</h1>
 							{isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
@@ -825,234 +837,250 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								</p>
 							</div>
 						) : null}
+						{shouldShowSessionRecord({
+							notarizationComplete: request.notarizationComplete,
+							appointmentPurpose: request.appointmentPurpose,
+							entries: request.participantsTimeline,
+						}) ? (
+							<SessionRecord
+								entries={request.participantsTimeline ?? []}
+								className="max-w-2xl"
+							/>
+						) : null}
+					</div>
+
+					{!isMeetingStopped(approvedMeeting) ? (
+						isEnp ? (
+							<NextStepBanner
+								className="w-full min-w-0"
+								step={enpReviewNextStep(request, {
+									detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
+								})}
+							/>
+						) : profile?.id === request.clientId ? (
+							<NextStepBanner
+								className="w-full min-w-0"
+								step={clientStep}
+								onAction={
+									clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
+									request.pendingEnbSignAppointmentId
+										? () =>
+												router.push(
+													`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route
+												)
+										: clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
+											? () => setChatOpen(true)
+											: undefined
+								}
+							/>
+						) : null
+					) : null}
+
+					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+						<div className="flex min-w-0 flex-wrap items-center gap-2">
+							{!isEnp && request.pendingEnbSignAppointmentId ? (
+								<Link
+									href={`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route}
+									className={buttonVariants()}
+								>
+									{CONFIRM_NOTARIAL_BOOK_ACTION}
+								</Link>
+							) : null}
+							{showChatButton ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="relative"
+									onClick={() => setChatOpen(true)}
+								>
+									QChat
+									<DmPeerUnreadBadge peerUserId={chatPeerId} />
+								</Button>
+							) : null}
+							{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
+								<span className="text-muted-foreground text-sm font-medium">
+									Waiting for the ENP&apos;s approval
+								</span>
+							) : null}
+							{isRequestClient && request.status === "quote_sent" && !externalPaymentPending ? (
+								<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
+									Review quote
+								</Button>
+							) : null}
+							{isEnp && request.status === "open" && request.enpId ? (
+								<Button
+									type="button"
+									onClick={() => void approveUpload()}
+									disabled={
+										claimMutation.isPending ||
+										Boolean(request.alreadyApprovedByViewer) ||
+										Boolean(request.viewerBusyWithExclusiveUpload)
+									}
+									title={
+										request.alreadyApprovedByViewer
+											? "You already approved this upload once"
+											: request.viewerBusyWithExclusiveUpload
+												? "You already have 3 active approvals. Finish or release one before approving another"
+												: undefined
+									}
+								>
+									{claimMutation.isPending ? "Approving…" : "Approve"}
+								</Button>
+							) : null}
+							{!isEnp && request.status === "pending" && request.enpId ? (
+								<span className="text-muted-foreground text-sm">
+									{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
+								</span>
+							) : null}
+							{isEnp && request.status === "pending" ? (
+								<Button type="button" onClick={openSendQuote}>
+									Send quote
+								</Button>
+							) : null}
+							{canDeclineReview ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="hover:border-destructive hover:text-destructive"
+									onClick={() => setDeclineOpen(true)}
+								>
+									{request.status === "quote_sent" ? "Cancel quote" : "Decline"}
+								</Button>
+							) : null}
+							{!isEnp && approvedMeeting ? (
+								<ClientCancelAppointmentButton appointment={approvedMeeting} />
+							) : null}
+							{isAssignedEnp && approvedMeeting ? (
+								<EnpCancelAppointmentButton
+									appointment={approvedMeeting}
+									onCancelled={() => {
+										void approvedMeetingQ.refetch()
+										void requestQ.refetch()
+									}}
+								/>
+							) : null}
+							{showIenSigningLink && approvedMeetingHref ? (
+								<Link
+									href={
+										buildIenSignHref({
+											appointmentId: approvedMeetingAppointmentId ?? "",
+											role: "principal",
+										}) as Route
+									}
+									className={buttonVariants()}
+								>
+									Open signing link
+								</Link>
+							) : null}
+							{showClientIenSignActions && !multipleIenDocuments ? (
+								<ClientIenSignActions
+									documents={ienSignDocuments}
+									activeIenSigning={activeIenSigningForLiveSign}
+									currentIndex={ienSignCurrentIndex}
+									layout="single"
+								/>
+							) : null}
+							{showStartMeeting &&
+							approvedMeetingHref &&
+							startMeetingLabel === "Start REN" &&
+							isAssignedEnp &&
+							edstBlocksStartRen ? (
+								<TooltipProvider delay={150}>
+									<Tooltip>
+										<TooltipTrigger
+											render={
+												<span tabIndex={0}>
+													<Button type="button" disabled>
+														{startMeetingLabel}
+													</Button>
+												</span>
+											}
+										/>
+										<TooltipContent>{EDST_SESSION_START_BLOCKED_TITLE}</TooltipContent>
+									</Tooltip>
+								</TooltipProvider>
+							) : null}
+							{showStartMeeting &&
+							approvedMeetingHref &&
+							!(startMeetingLabel === "Start REN" && isAssignedEnp && edstBlocksStartRen) ? (
+								<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+									{startMeetingLabel}
+								</Link>
+							) : null}
+							{showPrepareLobby && approvedMeetingHref ? (
+								<>
+									<Button
+										type="button"
+										disabled
+										title="Start opens shortly before the scheduled signing time."
+									>
+										{startMeetingLabel}
+									</Button>
+									<Link
+										href={`${approvedMeetingHref}/lobby` as Route}
+										className={buttonVariants({ variant: "outline" })}
+									>
+										Prepare lobby
+									</Link>
+								</>
+							) : null}
+							{showJoinMeeting && approvedMeetingHref ? (
+								<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+									{joinMeetingLabel}
+								</Link>
+							) : null}
+							{hasSplitRenChildren && (isAssignedEnp || isClientForApprovedMeeting) ? (
+								<SplitRenChildMeetingActions
+									childAppointmentIds={childAppointmentIds}
+									slots={signerSlots}
+									viewerIsEnp={isAssignedEnp}
+								/>
+							) : null}
+							{showWaitingForSchedule ? (
+								<span className="text-muted-foreground text-xs">
+									Start opens at the scheduled meeting time
+								</span>
+							) : null}
+							{canOpenIen ? (
+								<Button
+									type="button"
+									onClick={() => void openIenSession()}
+									disabled={quicksignBusy || edstBlocksOpenIen}
+									title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
+								>
+									{quicksignBusy ? "Opening..." : "Open IEN session"}
+								</Button>
+							) : null}
+							{canOpenIen && edstBlocksOpenIen ? (
+								<span className="text-muted-foreground text-xs">
+									{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
+									session.
+								</span>
+							) : null}
+							{!isEnp && ["open", "pending", "quote_sent"].includes(request.status) ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="hover:border-destructive hover:text-destructive"
+									onClick={() => void cancelRequest()}
+									disabled={cancelMutation.isPending}
+								>
+									Cancel
+								</Button>
+							) : null}
+						</div>
+						{(request.status === "pending" || request.status === "open") &&
+						request.offersOpenUntil ? (
+							<MarketplaceOfferCountdown
+								className="w-full min-w-0 shrink-0 lg:max-w-sm"
+								offersOpenUntil={request.offersOpenUntil}
+								isEnp={isEnp}
+								mode={request.status === "pending" ? "send-quote" : "offer"}
+							/>
+						) : null}
 					</div>
 				</div>
-
-				{!isMeetingStopped(approvedMeeting) ? (
-					isEnp ? (
-						<NextStepBanner
-							step={enpReviewNextStep(request, {
-								detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
-							})}
-						/>
-					) : profile?.id === request.clientId ? (
-						<NextStepBanner
-							step={clientStep}
-							onAction={
-								clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
-								request.pendingEnbSignAppointmentId
-									? () =>
-											router.push(
-												`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route
-											)
-									: clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
-										? () => setChatOpen(true)
-										: undefined
-							}
-						/>
-					) : null
-				) : null}
-
-				<div className="flex flex-wrap items-center gap-2">
-					{!isEnp && request.pendingEnbSignAppointmentId ? (
-						<Link
-							href={`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route}
-							className={buttonVariants()}
-						>
-							{CONFIRM_NOTARIAL_BOOK_ACTION}
-						</Link>
-					) : null}
-					{showChatButton ? (
-						<Button
-							type="button"
-							variant="outline"
-							className="relative"
-							onClick={() => setChatOpen(true)}
-						>
-							QChat
-							<DmPeerUnreadBadge peerUserId={chatPeerId} />
-						</Button>
-					) : null}
-					{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
-						<span className="text-muted-foreground text-sm font-medium">
-							Waiting for the ENP&apos;s approval
-						</span>
-					) : null}
-					{isRequestClient && request.status === "quote_sent" && !externalPaymentPending ? (
-						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
-							Review quote
-						</Button>
-					) : null}
-					{isEnp && request.status === "open" && request.enpId ? (
-						<Button
-							type="button"
-							onClick={() => void approveUpload()}
-							disabled={
-								claimMutation.isPending ||
-								Boolean(request.alreadyApprovedByViewer) ||
-								Boolean(request.viewerBusyWithExclusiveUpload)
-							}
-							title={
-								request.alreadyApprovedByViewer
-									? "You already approved this upload once"
-									: request.viewerBusyWithExclusiveUpload
-										? "You already have 3 active approvals. Finish or release one before approving another"
-										: undefined
-							}
-						>
-							{claimMutation.isPending ? "Approving…" : "Approve"}
-						</Button>
-					) : null}
-					{!isEnp && request.status === "pending" && request.enpId ? (
-						<span className="text-muted-foreground text-sm">
-							{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
-						</span>
-					) : null}
-					{isEnp && request.status === "pending" ? (
-						<Button type="button" onClick={openSendQuote}>
-							Send quote
-						</Button>
-					) : null}
-					{canDeclineReview ? (
-						<Button
-							type="button"
-							variant="outline"
-							className="hover:border-destructive hover:text-destructive"
-							onClick={() => setDeclineOpen(true)}
-						>
-							{request.status === "quote_sent" ? "Cancel quote" : "Decline"}
-						</Button>
-					) : null}
-					{!isEnp && approvedMeeting ? (
-						<ClientCancelAppointmentButton appointment={approvedMeeting} />
-					) : null}
-					{isAssignedEnp && approvedMeeting ? (
-						<EnpCancelAppointmentButton
-							appointment={approvedMeeting}
-							onCancelled={() => {
-								void approvedMeetingQ.refetch()
-								void requestQ.refetch()
-							}}
-						/>
-					) : null}
-					{showIenSigningLink && approvedMeetingHref ? (
-						<Link
-							href={
-								buildIenSignHref({
-									appointmentId: approvedMeetingAppointmentId ?? "",
-									role: "principal",
-								}) as Route
-							}
-							className={buttonVariants()}
-						>
-							Open signing link
-						</Link>
-					) : null}
-					{showClientIenSignActions && !multipleIenDocuments ? (
-						<ClientIenSignActions
-							documents={ienSignDocuments}
-							activeIenSigning={activeIenSigningForLiveSign}
-							currentIndex={ienSignCurrentIndex}
-							layout="single"
-						/>
-					) : null}
-					{showStartMeeting &&
-					approvedMeetingHref &&
-					startMeetingLabel === "Start REN" &&
-					edstBlocksStartRen ? (
-						<TooltipProvider delay={150}>
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<span tabIndex={0}>
-											<Button type="button" disabled>
-												{startMeetingLabel}
-											</Button>
-										</span>
-									}
-								/>
-								<TooltipContent>{EDST_SESSION_START_BLOCKED_TITLE}</TooltipContent>
-							</Tooltip>
-						</TooltipProvider>
-					) : null}
-					{showStartMeeting &&
-					approvedMeetingHref &&
-					!(startMeetingLabel === "Start REN" && edstBlocksStartRen) ? (
-						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							{startMeetingLabel}
-						</Link>
-					) : null}
-					{showPrepareLobby && approvedMeetingHref ? (
-						<>
-							<Button
-								type="button"
-								disabled
-								title="Start opens shortly before the scheduled signing time."
-							>
-								{startMeetingLabel}
-							</Button>
-							<Link
-								href={`${approvedMeetingHref}/lobby` as Route}
-								className={buttonVariants({ variant: "outline" })}
-							>
-								Prepare lobby
-							</Link>
-						</>
-					) : null}
-					{showJoinMeeting && approvedMeetingHref ? (
-						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							{joinMeetingLabel}
-						</Link>
-					) : null}
-					{hasSplitRenChildren && (isAssignedEnp || isClientForApprovedMeeting) ? (
-						<SplitRenChildMeetingActions
-							childAppointmentIds={childAppointmentIds}
-							slots={signerSlots}
-							viewerIsEnp={isAssignedEnp}
-						/>
-					) : null}
-					{showWaitingForSchedule ? (
-						<span className="text-muted-foreground text-xs">
-							Start opens at the scheduled meeting time
-						</span>
-					) : null}
-					{canOpenIen ? (
-						<Button
-							type="button"
-							onClick={() => void openIenSession()}
-							disabled={quicksignBusy || edstBlocksOpenIen}
-							title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
-						>
-							{quicksignBusy ? "Opening..." : "Open IEN session"}
-						</Button>
-					) : null}
-					{canOpenIen && edstBlocksOpenIen ? (
-						<span className="text-muted-foreground text-xs">
-							{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
-							session.
-						</span>
-					) : null}
-					{!isEnp && ["open", "pending", "quote_sent"].includes(request.status) ? (
-						<Button
-							type="button"
-							variant="outline"
-							className="hover:border-destructive hover:text-destructive"
-							onClick={() => void cancelRequest()}
-							disabled={cancelMutation.isPending}
-						>
-							Cancel
-						</Button>
-					) : null}
-				</div>
-				{(request.status === "pending" || request.status === "open") &&
-				request.offersOpenUntil ? (
-					<MarketplaceOfferCountdown
-						offersOpenUntil={request.offersOpenUntil}
-						isEnp={isEnp}
-						mode={request.status === "pending" ? "send-quote" : "offer"}
-					/>
-				) : null}
-			</div>
+			</header>
 
 			{request.status === "quote_sent" ? (
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -1344,7 +1372,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							</p>
 							<p className="text-sm font-medium">{recordingLabel}</p>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								Only parties who opted in can access the session recording after the meeting.
+								Only parties who opted in can access the session recordings after the meeting.
 							</p>
 						</div>
 					) : null}

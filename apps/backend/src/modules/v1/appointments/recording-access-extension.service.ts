@@ -1,17 +1,17 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm"
 
-import type {
-	AdminListRecordingAccessExtensionsInput,
-	AdminListRecordingAccessExtensionsResult,
-	AdminRecordingAccessExtension,
-	CreateRecordingAccessExtensionInput,
-	ListMyRecordingAccessExtensionsResult,
-	RecordingAccessExtension,
-	RecordingAccessExtensionProofUrl,
+import {
+	RECORDING_EXTENSION_PRICE_PHP,
+	type AdminListRecordingAccessExtensionsInput,
+	type AdminListRecordingAccessExtensionsResult,
+	type AdminRecordingAccessExtension,
+	type CreateRecordingAccessExtensionInput,
+	type ListMyRecordingAccessExtensionsResult,
+	type RecordingAccessExtension,
+	type RecordingAccessExtensionProofUrl,
 } from "@repo/contracts"
-import { RECORDING_EXTENSION_PRICE_PHP } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -29,9 +29,11 @@ import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 import {
 	applyRecordingAccessExtensionProofRejection,
 	applyRecordingAccessExtensionProofSubmission,
+	applyRecordingAccessExtensionRefundResolution,
 	assertCanCancelRecordingAccessExtension,
 	assertCanConfirmRecordingAccessExtension,
 	computeExtendedAccessUntil,
+	isRecordingExtensionStillActive,
 	RECORDING_ACCESS_EXTENSION_BRAND_LABEL,
 	recordingAccessExtensionMetadata,
 	recordingAccessExtensionSummary,
@@ -52,12 +54,15 @@ function requireUser(ctx: QlegalSessionContext | null): QlegalSessionContext {
 	return ctx
 }
 
+const notFlaggedForRefund = sql`coalesce(${paymentIntents.metadata}->>'needsRefund', 'false') <> 'true'`
+
 function adminStatusWhere(
 	status: AdminListRecordingAccessExtensionsInput["status"]
 ): SQL | undefined {
 	switch (status) {
 		case "submitted":
-			return eq(paymentIntents.status, "processing")
+			// A flagged request is waiting for a refund, not for a review: it has its own list.
+			return and(eq(paymentIntents.status, "processing"), notFlaggedForRefund)
 		case "confirmed":
 			return eq(paymentIntents.status, "succeeded")
 		case "rejected":
@@ -70,8 +75,15 @@ function adminStatusWhere(
 				eq(paymentIntents.status, "pending"),
 				sql`coalesce(${paymentIntents.metadata}->>'rejectionReason', '') = ''`
 			)
+		case "needs_refund":
+			return and(
+				eq(paymentIntents.status, "processing"),
+				sql`coalesce(${paymentIntents.metadata}->>'needsRefund', 'false') = 'true'`
+			)
+		case "refunded":
+			return eq(paymentIntents.status, "refunded")
 		default:
-			return inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+			return inArray(paymentIntents.status, ["pending", "processing", "succeeded", "refunded"])
 	}
 }
 
@@ -82,60 +94,101 @@ function fileNameFromS3Key(key: string): string {
 
 @Injectable()
 export class RecordingAccessExtensionService {
+	private readonly log = new Logger(RecordingAccessExtensionService.name)
+
 	constructor(private readonly files: FilesService) {}
 
+	/**
+	 * One extension covers every recording of the appointment (all segments of a meeting and all
+	 * reschedule runs), so the price is per appointment, never per part:
+	 * - an extension that was already confirmed and is still active blocks a new charge: the payer
+	 *   gets that extension back; the other party of the appointment gets a CONFLICT;
+	 * - a repeat request while one is still open returns the same request.
+	 * Any recording of the appointment, or none, may be named; the result is the same.
+	 */
 	async create(
 		ctx: QlegalSessionContext | null,
 		input: CreateRecordingAccessExtensionInput
 	): Promise<RecordingAccessExtension> {
 		const user = requireUser(ctx)
-		const recording = await this.loadAccessibleRecording(
+		const scope = await this.loadAccessibleAppointmentRecordings(
 			user,
 			input.appointmentId,
 			input.fileObjectId
 		)
 
-		const open = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					recordingExtensionWhere,
-					eq(paymentIntents.userId, user.userId),
-					inArray(paymentIntents.status, ["pending", "processing"]),
-					sql`${paymentIntents.metadata}->>'fileObjectId' = ${input.fileObjectId}`,
-					sql`${paymentIntents.metadata}->>'appointmentId' = ${input.appointmentId}`
-				)
+		return db.transaction(async tx => {
+			// Serialise every request for the same appointment (either party, any recording), so two
+			// taps cannot each see "nothing active or open" and create two charges.
+			await tx.execute(
+				sql`select pg_advisory_xact_lock(hashtext(${`recording_access_extension:${input.appointmentId}`}))`
 			)
-			.limit(1)
-		if (open[0]) {
-			return this.toUserRow(open[0], recording)
-		}
+			const now = new Date()
+			const confirmed = await tx
+				.select()
+				.from(paymentIntents)
+				.where(
+					and(
+						recordingExtensionWhere,
+						eq(paymentIntents.status, "succeeded"),
+						sql`${paymentIntents.metadata}->>'appointmentId' = ${input.appointmentId}`
+					)
+				)
+				.orderBy(desc(paymentIntents.updatedAt))
+				.limit(10)
+			const active = confirmed.find(row =>
+				isRecordingExtensionStillActive(row, { earliestAccessUntil: scope.accessUntil, now })
+			)
+			if (active) {
+				if (active.userId === user.userId) return this.toUserRow(active, scope)
+				throw new ORPCError("CONFLICT", {
+					message: "The recordings of this appointment are already extended",
+				})
+			}
+			const open = await tx
+				.select()
+				.from(paymentIntents)
+				.where(
+					and(
+						recordingExtensionWhere,
+						eq(paymentIntents.userId, user.userId),
+						inArray(paymentIntents.status, ["pending", "processing"]),
+						sql`${paymentIntents.metadata}->>'appointmentId' = ${input.appointmentId}`
+					)
+				)
+				.limit(1)
+			if (open[0]) {
+				return this.toUserRow(open[0], scope)
+			}
 
-		const [row] = await db
-			.insert(paymentIntents)
-			.values({
-				userId: user.userId,
-				amount: RECORDING_EXTENSION_PRICE_PHP,
-				currency: "PHP",
-				status: "pending",
-				description: `Recording access extension (1 year) — ${recording.fileName}`,
-				purpose: "recording_access_extension",
-				provider: "external",
-				appointmentId: input.appointmentId,
-				metadata: {
+			const [row] = await tx
+				.insert(paymentIntents)
+				.values({
+					userId: user.userId,
+					amount: RECORDING_EXTENSION_PRICE_PHP,
+					currency: "PHP",
+					status: "pending",
+					description: `Recording access extension (1 year, all recordings) — ${scope.appointmentTitle}`,
+					purpose: "recording_access_extension",
+					provider: "external",
 					appointmentId: input.appointmentId,
-					fileObjectId: input.fileObjectId,
-					paymentBrandLabel: RECORDING_ACCESS_EXTENSION_BRAND_LABEL,
-				},
-			})
-			.returning()
-		if (!row) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Could not create the extension request",
-			})
-		}
-		return this.toUserRow(row, recording)
+					metadata: {
+						appointmentId: input.appointmentId,
+						// Informational only: the recording the user chose it from. The extension
+						// applies to every recording of the appointment.
+						fileObjectId: scope.fileObjectId,
+						scope: "appointment",
+						paymentBrandLabel: RECORDING_ACCESS_EXTENSION_BRAND_LABEL,
+					},
+				})
+				.returning()
+			if (!row) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create the extension request",
+				})
+			}
+			return this.toUserRow(row, scope)
+		})
 	}
 
 	async submitProof(
@@ -233,7 +286,8 @@ export class RecordingAccessExtensionService {
 			.limit(1)
 		const { url } = await this.files.getSignedDownloadUrlById(
 			proofFileObjectId,
-			PROOF_URL_TTL_SECONDS
+			PROOF_URL_TTL_SECONDS,
+			{ viewerUserId: user.userId }
 		)
 		return { url, mimeType: file?.mime ?? null }
 	}
@@ -260,9 +314,7 @@ export class RecordingAccessExtensionService {
 			db.select({ total: count() }).from(paymentIntents).where(where),
 		])
 		const items = await Promise.all(
-			rows.map(r =>
-				this.toAdminRow(r.intent, { name: r.name ?? null, email: r.email ?? null })
-			)
+			rows.map(r => this.toAdminRow(r.intent, { name: r.name ?? null, email: r.email ?? null }))
 		)
 		return {
 			items,
@@ -277,53 +329,110 @@ export class RecordingAccessExtensionService {
 		actorUserId: string
 	): Promise<AdminRecordingAccessExtension> {
 		const now = new Date()
-		const confirmed = await db.transaction(async tx => {
+		const outcome = await db.transaction(async tx => {
 			const current = assertCanConfirmRecordingAccessExtension(
 				await this.lockIntent(tx, paymentIntentId)
 			)
 			const meta = recordingAccessExtensionMetadata(current)
 			const appointmentId = meta.appointmentId
-			const fileObjectId = meta.fileObjectId
-			if (!appointmentId || !fileObjectId) {
+			if (!appointmentId) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "This extension request is missing recording details",
+					message: "This extension request is missing appointment details",
 				})
 			}
 
-			const [doc] = await tx
+			// The extension covers every recording of the appointment: all segments of a meeting
+			// and all reschedule runs. Each keeps its own current expiry as the starting point.
+			const docs = await tx
 				.select({
+					fileObjectId: appointmentDocuments.fileObjectId,
 					linkedAt: appointmentDocuments.createdAt,
 					accessUntil: appointmentDocuments.accessUntil,
 				})
 				.from(appointmentDocuments)
+				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 				.where(
 					and(
 						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(appointmentDocuments.fileObjectId, fileObjectId)
+						eq(fileObjects.purpose, "session_recording"),
+						isNull(fileObjects.deletedAt)
 					)
 				)
-				.for("update")
-				.limit(1)
-			if (!doc) {
+				.for("update", { of: appointmentDocuments })
+			if (docs.length === 0) {
 				throw new ORPCError("NOT_FOUND", { message: "Recording not found" })
 			}
 
-			const currentAccessUntil = resolveRecordingAccessUntil({
-				linkedAt: doc.linkedAt,
-				accessUntil: doc.accessUntil,
-				now,
-			})
-			const nextAccessUntil = computeExtendedAccessUntil(currentAccessUntil, now)
-
-			await tx
-				.update(appointmentDocuments)
-				.set({ accessUntil: nextAccessUntil })
-				.where(
-					and(
-						eq(appointmentDocuments.appointmentId, appointmentId),
-						eq(appointmentDocuments.fileObjectId, fileObjectId)
+			// Older requests were one per recording. Confirming several of them must not stack +365
+			// days on every recording of the appointment: a recording that an earlier confirmed
+			// extension of this appointment already covers for the full year is left as it is.
+			const priorConfirmed = (
+				await tx
+					.select()
+					.from(paymentIntents)
+					.where(
+						and(
+							recordingExtensionWhere,
+							eq(paymentIntents.status, "succeeded"),
+							sql`${paymentIntents.metadata}->>'appointmentId' = ${appointmentId}`
+						)
 					)
+					.limit(50)
+			).filter(row => row.id !== current.id)
+
+			let alreadyCovered = 0
+			for (const doc of docs) {
+				const currentAccessUntil = resolveRecordingAccessUntil({
+					linkedAt: doc.linkedAt,
+					accessUntil: doc.accessUntil,
+					now,
+				})
+				if (
+					priorConfirmed.some(prior =>
+						isRecordingExtensionStillActive(prior, { earliestAccessUntil: currentAccessUntil, now })
+					)
+				) {
+					alreadyCovered += 1
+					continue
+				}
+				await tx
+					.update(appointmentDocuments)
+					.set({ accessUntil: computeExtendedAccessUntil(currentAccessUntil, now) })
+					.where(
+						and(
+							eq(appointmentDocuments.appointmentId, appointmentId),
+							eq(appointmentDocuments.fileObjectId, doc.fileObjectId)
+						)
+					)
+			}
+
+			if (alreadyCovered === docs.length) {
+				// Nothing was extended, so marking this request paid-and-done would take the client's
+				// money for no access. Keep it open (processing) and flag it for a manual refund.
+				// The flag is written, so the error is thrown after the transaction commits.
+				this.log.warn(
+					`Recording extension ${paymentIntentId}: all ${docs.length} recordings of appointment ${appointmentId} are already covered by an earlier confirmed extension; flagged for a manual refund`
 				)
+				await tx
+					.update(paymentIntents)
+					.set({
+						metadata: {
+							...meta,
+							needsRefund: true,
+							needsRefundReason: "all_recordings_already_covered",
+							needsRefundFlaggedAt: now.toISOString(),
+							needsRefundFlaggedByUserId: actorUserId,
+						},
+						updatedAt: now,
+					})
+					.where(eq(paymentIntents.id, paymentIntentId))
+				return "flagged_for_refund" as const
+			}
+			if (alreadyCovered > 0) {
+				this.log.warn(
+					`Recording extension ${paymentIntentId}: ${alreadyCovered} of ${docs.length} recordings of appointment ${appointmentId} were already covered by an earlier confirmed extension and were not extended again`
+				)
+			}
 
 			const [row] = await tx
 				.update(paymentIntents)
@@ -340,7 +449,13 @@ export class RecordingAccessExtensionService {
 				.returning()
 			return row ?? current
 		})
-		return this.toAdminRow(confirmed)
+		if (outcome === "flagged_for_refund") {
+			throw new ORPCError("CONFLICT", {
+				message:
+					"All recordings are already covered; this request was flagged for a manual refund.",
+			})
+		}
+		return this.toAdminRow(outcome)
 	}
 
 	async adminReject(
@@ -365,7 +480,45 @@ export class RecordingAccessExtensionService {
 		return this.toAdminRow(rejected)
 	}
 
-	/** Open extension proof status keyed by `${appointmentId}:${fileObjectId}`. */
+	/**
+	 * An admin refunded a request flagged for a manual refund (the client's money went back by
+	 * hand, outside the app). The request ends as "refunded", so the client no longer sees it
+	 * waiting for confirmation. Only flagged, still-processing requests qualify.
+	 */
+	async adminMarkRefunded(
+		paymentIntentId: string,
+		actorUserId: string
+	): Promise<AdminRecordingAccessExtension> {
+		const resolved = await db.transaction(async tx => {
+			const current = await this.lockIntent(tx, paymentIntentId)
+			const now = new Date()
+			const next = applyRecordingAccessExtensionRefundResolution(
+				current,
+				{ resolvedByUserId: actorUserId },
+				now
+			)
+			const [row] = await tx
+				.update(paymentIntents)
+				.set({
+					status: next.status,
+					metadata: next.metadata,
+					refundedAt: next.refundedAt,
+					refundReason: next.refundReason,
+					adminActorId: actorUserId,
+					updatedAt: now,
+				})
+				.where(eq(paymentIntents.id, paymentIntentId))
+				.returning()
+			return row ?? (current as PaymentIntentRow)
+		})
+		return this.toAdminRow(resolved)
+	}
+
+	/**
+	 * Open extension proof status keyed by `${appointmentId}:${fileObjectId}`. An extension covers
+	 * the whole appointment, so every requested recording of an appointment with an open request
+	 * gets that request's status.
+	 */
 	async openProofStatusByRecording(
 		userId: string,
 		keys: Array<{ appointmentId: string; fileObjectId: string }>
@@ -382,24 +535,30 @@ export class RecordingAccessExtensionService {
 					inArray(paymentIntents.status, ["pending", "processing"])
 				)
 			)
+		const statusByAppointment = new Map<string, "awaiting_proof" | "submitted" | "rejected">()
 		for (const row of rows) {
 			const meta = recordingAccessExtensionMetadata(row)
-			if (!meta.appointmentId || !meta.fileObjectId) continue
-			const key = `${meta.appointmentId}:${meta.fileObjectId}`
-			if (!keys.some(k => k.appointmentId === meta.appointmentId && k.fileObjectId === meta.fileObjectId)) {
-				continue
-			}
+			if (!meta.appointmentId) continue
 			const summary = recordingAccessExtensionSummary(row)
 			if (!summary || summary.proofStatus === "confirmed") continue
-			map.set(key, summary.proofStatus)
+			statusByAppointment.set(meta.appointmentId, summary.proofStatus)
+		}
+		for (const key of keys) {
+			const status = statusByAppointment.get(key.appointmentId)
+			if (status) map.set(`${key.appointmentId}:${key.fileObjectId}`, status)
 		}
 		return map
 	}
 
-	private async loadAccessibleRecording(
+	/**
+	 * The appointment (the caller must be its client or ENP) with all of its saved session
+	 * recordings. `fileObjectId`, when given, must be one of them; it only names which recording
+	 * the request was started from.
+	 */
+	private async loadAccessibleAppointmentRecordings(
 		ctx: QlegalSessionContext,
 		appointmentId: string,
-		fileObjectId: string
+		fileObjectId?: string
 	): Promise<{
 		appointmentId: string
 		fileObjectId: string
@@ -421,7 +580,7 @@ export class RecordingAccessExtensionService {
 			throw new ORPCError("NOT_FOUND", { message: "Recording not found" })
 		}
 
-		const [link] = await db
+		const links = await db
 			.select({
 				fileObjectId: appointmentDocuments.fileObjectId,
 				linkedAt: appointmentDocuments.createdAt,
@@ -434,29 +593,23 @@ export class RecordingAccessExtensionService {
 			.where(
 				and(
 					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId),
 					eq(fileObjects.purpose, "session_recording"),
 					isNull(fileObjects.deletedAt)
 				)
 			)
-			.limit(1)
-		if (!link) {
+			// Deterministic: "the first recording" is the earliest linked, ties by file id.
+			.orderBy(asc(appointmentDocuments.createdAt), asc(appointmentDocuments.fileObjectId))
+		if (links.length === 0) {
 			throw new ORPCError("NOT_FOUND", { message: "Recording not found" })
 		}
-		const displayName =
-			typeof link.displayName === "string" && link.displayName.trim().length > 0
-				? link.displayName.trim()
-				: undefined
-		const key = typeof link.s3Key === "string" ? link.s3Key.trim() : ""
+		if (fileObjectId && !links.some(link => link.fileObjectId === fileObjectId)) {
+			throw new ORPCError("NOT_FOUND", { message: "Recording not found" })
+		}
 		return {
 			appointmentId,
-			fileObjectId,
+			fileObjectId: fileObjectId ?? links[0]!.fileObjectId,
 			appointmentTitle: apt.title,
-			fileName: displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm"),
-			accessUntil: resolveRecordingAccessUntil({
-				linkedAt: link.linkedAt,
-				accessUntil: link.accessUntil,
-			}),
+			...summarizeAppointmentRecordings(links),
 		}
 	}
 
@@ -505,8 +658,8 @@ export class RecordingAccessExtensionService {
 			? dateToIsoOrEpoch(recording.accessUntil)
 			: null
 
-		if (!recording && appointmentId && fileObjectId) {
-			const loaded = await this.loadRecordingLabels(appointmentId, fileObjectId)
+		if (!recording && appointmentId) {
+			const loaded = await this.loadRecordingLabels(appointmentId)
 			if (loaded) {
 				appointmentTitle = loaded.appointmentTitle
 				fileName = loaded.fileName
@@ -545,8 +698,8 @@ export class RecordingAccessExtensionService {
 		const fileObjectId = meta.fileObjectId ?? ""
 		let appointmentTitle = "Appointment"
 		let fileName = "recording.webm"
-		if (appointmentId && fileObjectId) {
-			const loaded = await this.loadRecordingLabels(appointmentId, fileObjectId)
+		if (appointmentId) {
+			const loaded = await this.loadRecordingLabels(appointmentId)
 			if (loaded) {
 				appointmentTitle = loaded.appointmentTitle
 				fileName = loaded.fileName
@@ -574,25 +727,28 @@ export class RecordingAccessExtensionService {
 			fileName,
 			amountPhp: Math.max(0, Math.floor(Number(row.amount) || 0)),
 			status: row.status,
-			proofStatus: summary?.proofStatus ?? "awaiting_proof",
+			proofStatus:
+				row.status === "refunded" ? "refunded" : (summary?.proofStatus ?? "awaiting_proof"),
 			referenceNo: summary?.referenceNo ?? null,
 			proofSubmittedAt: summary?.proofSubmittedAt ?? null,
 			rejectionReason: summary?.rejectionReason ?? null,
 			hasProof: summary?.hasProof ?? false,
+			needsRefund: meta.needsRefund === true,
+			needsRefundReason: meta.needsRefundReason ?? null,
+			needsRefundFlaggedAt: meta.needsRefundFlaggedAt ?? null,
+			refundResolvedAt: meta.refundResolvedAt ?? null,
 			createdAt: dateToIsoOrEpoch(row.createdAt),
 			confirmedAt: meta.confirmedAt ?? row.paidAt?.toISOString() ?? null,
 		}
 	}
 
-	private async loadRecordingLabels(
-		appointmentId: string,
-		fileObjectId: string
-	): Promise<{
+	/** Title and recording label for an appointment's extension (covers all its recordings). */
+	private async loadRecordingLabels(appointmentId: string): Promise<{
 		appointmentTitle: string
 		fileName: string
 		accessUntil: Date
 	} | null> {
-		const [link] = await db
+		const links = await db
 			.select({
 				title: appointments.title,
 				linkedAt: appointmentDocuments.createdAt,
@@ -606,24 +762,47 @@ export class RecordingAccessExtensionService {
 			.where(
 				and(
 					eq(appointmentDocuments.appointmentId, appointmentId),
-					eq(appointmentDocuments.fileObjectId, fileObjectId)
+					eq(fileObjects.purpose, "session_recording"),
+					isNull(fileObjects.deletedAt)
 				)
 			)
-			.limit(1)
-		if (!link) return null
-		const displayName =
-			typeof link.displayName === "string" && link.displayName.trim().length > 0
-				? link.displayName.trim()
-				: undefined
-		const key = typeof link.s3Key === "string" ? link.s3Key.trim() : ""
+			.orderBy(asc(appointmentDocuments.createdAt), asc(appointmentDocuments.fileObjectId))
+		const first = links[0]
+		if (!first) return null
 		return {
-			appointmentTitle: link.title,
-			fileName: displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm"),
-			accessUntil: resolveRecordingAccessUntil({
-				linkedAt: link.linkedAt,
-				accessUntil: link.accessUntil,
-			}),
+			appointmentTitle: first.title,
+			...summarizeAppointmentRecordings(links),
 		}
+	}
+}
+
+/**
+ * One label and one expiry for all of an appointment's recordings: the file name when there is
+ * just one, otherwise "All N recordings"; the expiry is the earliest, i.e. the next to lapse.
+ */
+function summarizeAppointmentRecordings(
+	links: Array<{
+		linkedAt: Date
+		accessUntil: Date | null
+		displayName: string | null
+		s3Key: string | null
+	}>
+): { fileName: string; accessUntil: Date } {
+	const accessUntil = links
+		.map(link =>
+			resolveRecordingAccessUntil({ linkedAt: link.linkedAt, accessUntil: link.accessUntil })
+		)
+		.reduce((earliest, next) => (next.getTime() < earliest.getTime() ? next : earliest))
+	if (links.length > 1) return { fileName: `All ${links.length} recordings`, accessUntil }
+	const only = links[0]!
+	const displayName =
+		typeof only.displayName === "string" && only.displayName.trim().length > 0
+			? only.displayName.trim()
+			: undefined
+	const key = typeof only.s3Key === "string" ? only.s3Key.trim() : ""
+	return {
+		fileName: displayName ?? (key ? fileNameFromS3Key(key) : "recording.webm"),
+		accessUntil,
 	}
 }
 

@@ -24,6 +24,7 @@ const VALID_PRODUCTION_ENV: Record<string, string> = {
 	BETTER_AUTH_TRUSTED_ORIGINS: "https://qlegal.quanbyit.com",
 	COMPLIANCE_EXPORT_SIGNING_KEY: "a-sufficiently-long-compliance-signing-key",
 	DATA_ENCRYPTION_KEY: "a".repeat(64), // 32 bytes hex
+	SC_NPN_LOOKUP_HASH_SECRET: "a-sufficiently-long-sc-npn-lookup-hash-secret",
 }
 
 /** Boots `env.config` in a real subprocess under the given (fully-replaced) env — no mocking. */
@@ -75,4 +76,21 @@ describe("production env schema × compose wiring contract (CFG-7)", () => {
 		},
 		15_000
 	)
+})
+
+describe("SC_NPN_LOOKUP_HASH_SECRET (T-007 re-review)", () => {
+	it("refuses a production boot with a secret shorter than 32 characters", () => {
+		const { ok, stderr } = bootEnvConfig({
+			...VALID_PRODUCTION_ENV,
+			SC_NPN_LOOKUP_HASH_SECRET: "x".repeat(31),
+		})
+		expect(ok).toBe(false)
+		expect(stderr).toContain("SC_NPN_LOOKUP_HASH_SECRET")
+	}, 15_000)
+
+	it("stays optional in development", () => {
+		const { SC_NPN_LOOKUP_HASH_SECRET: _omit, ...rest } = VALID_PRODUCTION_ENV
+		const { ok, stderr } = bootEnvConfig({ ...rest, NODE_ENV: "development" })
+		expect({ ok, stderr }).toEqual({ ok: true, stderr: "" })
+	}, 15_000)
 })

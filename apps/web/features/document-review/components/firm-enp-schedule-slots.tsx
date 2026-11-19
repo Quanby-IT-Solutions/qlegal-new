@@ -23,12 +23,19 @@ export function FirmEnpScheduleSlots({
 	enpId,
 	selectedSlotIso,
 	onSelectSlot,
+	sessionMode,
 }: {
 	enpId: string
 	selectedSlotIso: string | null
 	onSelectSlot: (iso: string) => void
+	/** Notarization lane so IEN open slots are not hidden by REN holds. */
+	sessionMode?: "remote" | "in_person" | "hybrid" | null
 }) {
-	const slotsQ = useEnpOpenSlotsQuery(enpId, { enabled: Boolean(enpId) })
+	const slotsQ = useEnpOpenSlotsQuery(enpId, {
+		enabled: Boolean(enpId),
+		purpose: "notarization",
+		sessionMode: sessionMode ?? undefined,
+	})
 	const timeZone = slotsQ.data?.timeZone ?? "Asia/Manila"
 	const slots = slotsQ.data?.slots ?? []
 

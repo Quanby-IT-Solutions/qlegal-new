@@ -46,14 +46,31 @@ jest.mock("@repo/db/schema", () => {
 	}
 })
 
-jest.mock("@/common/database/database.client", () => ({
-	db: {
+jest.mock("@/common/database/database.client", () => {
+	const mockDb = {
 		select: jest.fn(),
 		selectDistinct: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
-	},
-}))
+		transaction: jest.fn(),
+	}
+	mockDb.transaction.mockImplementation(async callback => callback(mockDb))
+	return { db: mockDb }
+})
+
+// T-009 Fix A projection lookups: these fixtures are staff-view (ids and names as stored);
+// the client projection is covered by qchat-staff-leak.sentinel.integration.spec.ts.
+jest.mock("./lib/dm-pair-projection", () => {
+	const { STAFF_VIEW } = jest.requireActual("./lib/staff-projection")
+	return {
+		loadDmAudiences: jest.fn(async (conv: { lowUserId: string; highUserId: string }) => [
+			{ viewerUserId: conv.lowUserId, otherUserId: conv.highUserId, projection: STAFF_VIEW },
+			{ viewerUserId: conv.highUserId, otherUserId: conv.lowUserId, projection: STAFF_VIEW },
+		]),
+		loadDmViewerProjection: jest.fn(async () => STAFF_VIEW),
+		loadPlatformRole: jest.fn(async () => null),
+	}
+})
 
 jest.mock("@/utils/quanby-legal-system-user", () => ({
 	getOrCreateQuanbyLegalSystemUserId: jest.fn(async () => "system-1"),
@@ -138,6 +155,7 @@ function mockUpdateOnce() {
 describe("MessagesService content filtering", () => {
 	const events = {
 		emitToDm: jest.fn(),
+		emitToDmAudience: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -237,8 +255,10 @@ describe("MessagesService content filtering", () => {
 			expect.objectContaining({ lastMessagePreview: "hello *******" })
 		)
 		expect(result.content).toBe("hello *******")
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({ content: "hello *******" })
 		)
@@ -290,7 +310,7 @@ describe("MessagesService content filtering", () => {
 })
 
 describe("MessagesService welcome message", () => {
-	const events = { emitToDm: jest.fn(), emitToUser: jest.fn() }
+	const events = { emitToDm: jest.fn(), emitToDmAudience: jest.fn(), emitToUser: jest.fn() }
 	const contentFilter = {
 		scan: jest.fn(),
 		getActiveTerms: jest.fn(),
@@ -305,6 +325,11 @@ describe("MessagesService welcome message", () => {
 
 	/** The conversation lookup `ensureConversationForUsers` makes before anything else. */
 	function conversationExists() {
+		// Participant roles: neither side is team staff, so this stays a direct thread.
+		mockSelectWhereOnce([
+			{ id: "system-1", platformRole: "none" },
+			{ id: "user-1", platformRole: "none" },
+		])
 		mockSelectLimitOnce([
 			{ id: "conv-1", lowUserId: "system-1", highUserId: "user-1", convKey: "k" },
 		])
@@ -349,6 +374,7 @@ describe("MessagesService welcome message", () => {
 describe("MessagesService ticket-linked messages", () => {
 	const events = {
 		emitToDm: jest.fn(),
+		emitToDmAudience: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -458,6 +484,13 @@ describe("MessagesService ticket-linked messages", () => {
 	})
 
 	it("keeps file messages unlinked while preserving their file payload", async () => {
+		// Attachment ownership is covered by dm-attachment-ownership.integration.spec.ts.
+		const attachmentCheck = jest
+			.spyOn(
+				service as unknown as { assertAttachmentAllowed: () => Promise<void> },
+				"assertAttachmentAllowed"
+			)
+			.mockResolvedValue(undefined)
 		mockSelectLimitOnce([{ id: "conv-1", lowUserId: "client-1", highUserId: "admin-1" }])
 		const insert = mockInsertReturningOnce([
 			{
@@ -490,6 +523,13 @@ describe("MessagesService ticket-linked messages", () => {
 			ticketId: null,
 			ticketCode: null,
 		})
+		expect(attachmentCheck).toHaveBeenCalledWith(
+			"admin-1",
+			"conv-1",
+			"https://files.example.test/evidence.pdf",
+			undefined
+		)
+		attachmentCheck.mockRestore()
 	})
 
 	it("returns null ticket metadata when a ticket lookup is absent or ON DELETE SET NULL cleared it", async () => {
@@ -532,6 +572,7 @@ describe("MessagesService ticket-linked messages", () => {
 describe("MessagesService replies", () => {
 	const events = {
 		emitToDm: jest.fn(),
+		emitToDmAudience: jest.fn(),
 		emitToUser: jest.fn(),
 	}
 	const contentFilter = {
@@ -624,8 +665,10 @@ describe("MessagesService replies", () => {
 				unavailable: false,
 			})
 		)
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({
 				id: "msg-reply",
@@ -636,7 +679,7 @@ describe("MessagesService replies", () => {
 })
 
 describe("MessagesService guest invite QChat", () => {
-	const events = { emitToDm: jest.fn(), emitToUser: jest.fn() }
+	const events = { emitToDm: jest.fn(), emitToDmAudience: jest.fn(), emitToUser: jest.fn() }
 	const contentFilter = {
 		scan: jest.fn(),
 		getActiveTerms: jest.fn(),
@@ -650,6 +693,11 @@ describe("MessagesService guest invite QChat", () => {
 	})
 
 	function conversationExists() {
+		// Participant roles: neither side is team staff, so this stays a direct thread.
+		mockSelectWhereOnce([
+			{ id: "client-1", platformRole: "none" },
+			{ id: "witness-1", platformRole: "none" },
+		])
 		mockSelectLimitOnce([
 			{ id: "conv-1", lowUserId: "client-1", highUserId: "witness-1", convKey: "k" },
 		])
@@ -692,8 +740,10 @@ describe("MessagesService guest invite QChat", () => {
 		expect(values.content).toContain('I invited you as a witness for "Deed of Sale"')
 		expect(values.content).toContain("https://app.test/appointments/apt-1/meeting?guest=tok")
 		expect(values.dedupeKey).toContain("guest-invite-qchat:apt-1:witness@example.com:meeting:")
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({
 				senderId: "client-1",
@@ -750,6 +800,7 @@ describe("MessagesService guest invite QChat", () => {
 		)
 		expect(onConflictDoNothing).toHaveBeenCalled()
 		expect(events.emitToDm).not.toHaveBeenCalled()
+		expect(events.emitToDmAudience).not.toHaveBeenCalled()
 	})
 
 	it("skips a DM to the inviter themselves", async () => {
@@ -799,8 +850,10 @@ describe("MessagesService guest invite QChat", () => {
 		)
 
 		expect(delivered).toBe(1)
-		expect(events.emitToDm).toHaveBeenCalledWith(
+		expect(events.emitToDmAudience).toHaveBeenCalledWith(
 			"conv-1",
+			expect.any(Boolean),
+			expect.any(String),
 			"dm:message",
 			expect.objectContaining({ senderId: "client-1", senderName: "Ana Client" })
 		)

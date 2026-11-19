@@ -55,4 +55,15 @@ describe("formatUnreadBadgeCount", () => {
 		expect(formatUnreadBadgeCount(10)).toBe("9+")
 		expect(formatUnreadBadgeCount(42)).toBe("9+")
 	})
+
+	// T-009 L3: desks reach clients under one alias id. The server returns one conversation per
+	// desk with the group's unread total; if an older payload still has two threads with the
+	// same alias, the badge counts both (it never drops one).
+	it("counts a desk alias thread, and sums duplicate threads with the same alias", () => {
+		const team = [conversation("t1", ["me", "qlegal-tech-team"], 2)]
+		expect(unreadCountForPeer(team, "qlegal-tech-team")).toBe(2)
+		const duplicated = [...team, conversation("t2", ["qlegal-tech-team", "me"], 1)]
+		expect(unreadCountForPeer(duplicated, "qlegal-tech-team")).toBe(3)
+		expect(unreadCountForPeer(duplicated, "qlegal-sales-desk")).toBe(0)
+	})
 })

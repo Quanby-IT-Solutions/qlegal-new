@@ -177,6 +177,7 @@ export type {
 	RecordingAccessExtension,
 	RecordingAccessExtensionSummary,
 	RecordingAccessExtensionProofStatus,
+	AdminRecordingAccessExtensionProofStatus,
 	RecordingAccessExtensionProofUrl,
 	CreateRecordingAccessExtensionInput,
 	SubmitRecordingAccessExtensionProofInput,
@@ -204,6 +205,11 @@ export type {
 	ListAppointmentsInput,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
+	ListMyEnpBusyHoldsInput,
+	ListMyEnpBusyHoldsResult,
+	ListEnpBusyHoldsInput,
+	ListEnpBusyHoldsResult,
+	EnpBusyHoldInterval,
 	GetMyEnpAvailabilityInput,
 	GetMyEnpAvailabilityResult,
 	EnpWeeklyAvailability,
@@ -230,6 +236,11 @@ export {
 	DirectorySearchSchema,
 	ListEnpOpenSlotsInputSchema,
 	ListEnpOpenSlotsResultSchema,
+	ListMyEnpBusyHoldsInputSchema,
+	ListMyEnpBusyHoldsResultSchema,
+	ListEnpBusyHoldsInputSchema,
+	ListEnpBusyHoldsResultSchema,
+	EnpBusyHoldIntervalSchema,
 	GetMyEnpAvailabilityInputSchema,
 	GetMyEnpAvailabilityResultSchema,
 	UpdateMyEnpAvailabilitySchema,
@@ -240,6 +251,7 @@ export {
 	RECORDING_EXTENSION_PRICE_PHP,
 	RECORDING_EXPIRING_WITHIN_DAYS,
 	RecordingAccessExtensionProofStatusEnum,
+	AdminRecordingAccessExtensionProofStatusEnum,
 	AdminRecordingAccessExtensionFilterEnum,
 	AppointmentPurposeEnum,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
@@ -252,11 +264,23 @@ export {
 	formatQuotePaymentCountdown,
 	quoteRequiresClientPayment,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	FEE_REASON_REQUIRED_MESSAGE,
+	FEE_OTHER_REMARKS_REQUIRED_MESSAGE,
 	FEE_REMARKS_MAX_LENGTH,
 	NOTARIAL_FEE_RETAINER_REMARK,
+	NOTARIAL_FEE_RENOTARIZATION_REASON,
+	NOTARIAL_FEE_REASON_OTHER,
+	NOTARIAL_FEE_REASON_PRESETS,
+	NOTARIAL_FEE_REASON_OPTIONS,
 	NOTARIAL_FEE_WAIVER_REASONS,
 	normalizeFeeRemarks,
 	persistedNotarialQuoteFeeRemarks,
+	matchNotarialFeeReasonPreset,
+	isBareOtherFeeRemarks,
+	notarialFeeReasonDisplay,
+	parseStoredNotarialFeeRemarks,
+	validateNotarialFeeRemarks,
+	type NotarialFeeReasonPreset,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	EDST_AMOUNT_PHP,
@@ -368,6 +392,7 @@ export type {
 	JoinTokenPayload,
 	SaveHybridSignerSetupInput,
 	ListMeetingDocumentSignerAssignmentsResult,
+	ReorderMeetingDocumentSignersInput,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
 	MarkMeetingDocumentPlotCompleteResult,
@@ -467,6 +492,18 @@ export type {
 	SignedDocumentVoidRequest,
 } from "./modules/v1/signed/signed.schema.js"
 export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
+export {
+	GetPublicProfileInputSchema,
+	PUBLIC_PROFILE_ID_PATTERN,
+	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+	PublicProfileOnlineSchema,
+	PublicProfileSchema,
+} from "./modules/v1/public-profile/public-profile.schema.js"
+export type {
+	GetPublicProfileInput,
+	PublicProfile,
+	PublicProfileOnline,
+} from "./modules/v1/public-profile/public-profile.schema.js"
 export { ENF_ACCREDITATION_EMAIL } from "./modules/v1/registry/registry.schema.js"
 export { formatFeesCharged } from "./modules/v1/registry/fees-charged.js"
 export {
@@ -689,6 +726,39 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export { resolveAccountRoleBadge } from "./modules/v1/auth-profile/resolve-account-role-badge.js"
+export {
+	PLATFORM_ROLES,
+	ROLE_LABEL,
+	ROLE_LABEL_LONG,
+	ROLE_URL_SLUG,
+	roleFromUrlSlug,
+	roleLabel,
+	type DisplayRole,
+	type PlatformRole,
+} from "./modules/v1/shared/role-labels.js"
+export {
+	CAPABILITIES,
+	CAPABILITIES_BY_ROLE,
+	OPERATIONS_ADMIN_PATH_PREFIXES,
+	QCHAT_STAFF_ROLES,
+	can,
+	capabilitiesFor,
+	isOperationsAdminPathAllowed,
+	isQchatStaffRole,
+	type Capability,
+} from "./modules/v1/shared/capabilities.js"
+export {
+	SC_BLOCKED_STATUSES,
+	endOfManilaDay,
+	evaluateNotarizationEligibility,
+	isApprovedEnp,
+	isConsultationOnly,
+	resolveAccountRole,
+	type AccountRole,
+	type EnpSignals,
+	type NotarizationEligibility,
+	type NotarizationPausedReason,
+} from "./modules/v1/shared/account-role.js"
 export type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
@@ -789,7 +859,11 @@ export type {
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
-export type { AdminUserRole } from "./modules/v1/admin/admin.schema.js"
+export type {
+	AdminRoleEdit,
+	AdminRoleOption,
+	AdminUserRole,
+} from "./modules/v1/admin/admin.schema.js"
 export {
 	AdminGrantFreeQreditsWorkspaceEnum,
 	AdminUserRoleEnum,
@@ -806,6 +880,7 @@ export type {
 	IntegrationEnterpriseClientRelation,
 	IntegrationEnterpriseOrg,
 	IntegrationEnpReviewStatus,
+	IntegrationCommissionCertificateStatus,
 	IntegrationFirmSubOrg,
 	IntegrationEnpQreditUsageSummary,
 	IntegrationQreditService,
@@ -824,6 +899,7 @@ export {
 	GetIntegrationEnpInputSchema,
 	GetIntegrationEnterpriseClientInputSchema,
 	GetIntegrationQreditUsageSummaryInputSchema,
+	IntegrationCommissionCertificateStatusEnum,
 	IntegrationEnpCertificateStatusEnum,
 	IntegrationEnpGovernmentIdExpiryKindEnum,
 	IntegrationEnpIdentityStatusEnum,
@@ -1105,8 +1181,20 @@ export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
 	RequestEmailMfaOtpInput,
+	RequestEmailMfaOtpResult,
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
+export {
+	AccountSessionSchema,
+	AccountSessionListSchema,
+	RevokeAccountSessionInputSchema,
+	RevokeAccountSessionResultSchema,
+	RevokeOtherAccountSessionsResultSchema,
+	type AccountSession,
+	type AccountSessionList,
+	type RevokeAccountSessionInput,
+	type RevokeOtherAccountSessionsResult,
+} from "./modules/v1/account-sessions/account-sessions.schema.js"
 export {
 	ConnectEsnappedAccountInputSchema,
 	EsnappedAccountStatusSchema,
@@ -1180,6 +1268,8 @@ export type {
 	DocumentReviewQuicksignQueue,
 	DocumentReviewRequest,
 	DocumentReviewRequestFile,
+	ParticipantsTimelineDocument,
+	ParticipantsTimelineEntry,
 	DocumentSigningDetails,
 	DocumentSigningPartyDetail,
 	DocumentUploadLimitMb,
@@ -1195,6 +1285,8 @@ export {
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,
+	ParticipantsTimelineDocumentSchema,
+	ParticipantsTimelineEntrySchema,
 	ENP_SIGNING_PARTY_ROLE_MESSAGE,
 	PartySigningStatusSchema,
 	DocumentNotarizationModeSchema,
@@ -1222,7 +1314,10 @@ export {
 	isStaleAllUnsignedUnderPreSignedMode,
 	reconcileSigningDetailsForMode,
 	applyReplacementSignerStatuses,
+	replacementChangesSessionSignersMessage,
 	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP,
 	REPLACEMENT_SIGNER_STATUS_REQUIRED,
 	ReplacementSignerStatusSchema,
 	type ReplacementSignerStatus,
@@ -1314,16 +1409,47 @@ export {
 	AdminListEnpCommissionCertificatesInputSchema,
 	AdminEnpCommissionCertificatesPageSchema,
 	AdminRejectEnpCommissionCertificateSchema,
+	AdminReviewEnpCommissionCertificateConflictSchema,
+	AdminRevokeEnpCommissionCertificateConflictSchema,
+	AdminRevokeEnpCommissionCertificateSchema,
+	AdminUploadEnpCommissionCertificateFieldsSchema,
+	AdminUploadEnpCommissionCertificateResultSchema,
+	AdminVerifyNpnCommissionResultSchema,
+	ADMIN_CERTIFICATE_UPLOAD_CHANGED,
+	ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
+	ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED,
+	AdminVerifyNpnCommissionSchema,
+	COMMISSION_CERTIFICATE_REASON_MAX,
+	EnpCommissionCertificateRevocationSchema,
 	EnpCommissionCertificateSchema,
 	EnpCommissionCertificateStatusEnum,
+	normalizeNpnForLookup,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
+export {
+	commissionNotarizationGaps,
+	formatCannotNotarizeReason,
+	SC_BLOCKING_COMMISSION_STATUSES,
+} from "./modules/v1/enp-commission-certificates/commission-notarization-gaps.js"
+export type {
+	CommissionNotarizationGaps,
+	CommissionNotarizationGapsInput,
+} from "./modules/v1/enp-commission-certificates/commission-notarization-gaps.js"
 export type {
 	AdminApproveEnpCommissionCertificateInput,
 	AdminEnpCommissionCertificate,
 	AdminListEnpCommissionCertificatesInput,
 	AdminEnpCommissionCertificatesPage,
 	AdminRejectEnpCommissionCertificateInput,
+	AdminReviewEnpCommissionCertificateConflict,
+	AdminRevokeEnpCommissionCertificateConflict,
+	AdminRevokeEnpCommissionCertificateInput,
+	AdminUploadEnpCommissionCertificateFields,
+	AdminUploadEnpCommissionCertificateResult,
+	AdminVerifyNpnCommissionInput,
+	AdminVerifyNpnCommissionResult,
 	EnpCommissionCertificate,
+	EnpCommissionCertificateRevocation,
+	EnpCommissionCertificateStatus,
 } from "./modules/v1/enp-commission-certificates/enp-commission-certificates.schema.js"
 export {
 	AdminLawyerVerificationSchema,
@@ -1567,6 +1693,8 @@ export {
 	type AdminListPostpaidStatementsInput,
 	type AdminListPostpaidStatementsResult,
 	type AdminPostpaidBankProof,
+	type AdminMarkPostpaidStatementPaidInput,
+	type AdminPostpaidConflict,
 	type AdminPostpaidStatement,
 	type AdminSetPostpaidCreditLimitInput,
 	type AdminSetPostpaidCreditLimitResult,
@@ -1626,3 +1754,26 @@ export * from "./modules/v1/partner/partner-linking.schema.js"
 
 export * from "./notario-phase2.js"
 export * from "./notario-phase3.js"
+
+export {
+	AdminGetProfessionalInputSchema,
+	AdminListProfessionalsInputSchema,
+	AdminListProfessionalsResultSchema,
+	AdminProfessionalDocumentAccessInputSchema,
+	AdminProfessionalDocumentAccessResultSchema,
+	PROFESSIONAL_CREDENTIALS,
+	PROFESSIONAL_DOCUMENT_SLOTS,
+	PROFESSIONAL_ROLES,
+	ProfessionalDossierSchema,
+	ProfessionalListItemSchema,
+	type AdminListProfessionalsInput,
+	type AdminListProfessionalsResult,
+	type AdminProfessionalDocumentAccessInput,
+	type AdminProfessionalDocumentAccessResult,
+	type ProfessionalCertificateStatus,
+	type ProfessionalDocumentSlot,
+	type ProfessionalDossier,
+	type ProfessionalListItem,
+	type ProfessionalRole,
+	type ProfessionalValidity,
+} from "./modules/v1/admin/admin-professionals.schema.js"

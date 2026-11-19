@@ -35,7 +35,7 @@ import { EnpBionoteCard } from "@/features/profile/components/enp-bionote-card"
 import { EnpPaymentPolicyCard } from "@/features/profile/components/enp-payment-policy-card"
 import {
 	accountRoleBadgeLabel,
-	isLawyerAccount,
+	isConsultationOnlyAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
 import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
@@ -66,6 +66,7 @@ import { NotarialCredentialField } from "./notarial-credential-field"
 import { NotarialFieldLabel } from "./notarial-field-label"
 import { PrincipalProfileBento } from "./principal-profile-bento"
 import { ProfileDatePicker } from "./profile-date-picker"
+import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -366,7 +367,7 @@ export function ProfilePageContent({
 	const [savedFormSnapshot, setSavedFormSnapshot] =
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
-	const requireUlas = profile ? !isLawyerAccount(profile) : false
+	const requireUlas = profile ? !isConsultationOnlyAccount(profile) : false
 	const certificateMcleLine = mcleCertificateLine({
 		status: form.mcleStatus,
 		number: form.mcleNumber,
@@ -577,7 +578,7 @@ export function ProfilePageContent({
 	}
 
 	const isEnp = profile.role === "enp"
-	const isLawyer = isLawyerAccount(profile)
+	const isLawyer = isConsultationOnlyAccount(profile)
 	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||
@@ -1293,7 +1294,12 @@ export function ProfilePageContent({
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
-				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
+				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
 				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
@@ -1339,7 +1345,12 @@ export function ProfilePageContent({
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
-				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
+				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
 				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={

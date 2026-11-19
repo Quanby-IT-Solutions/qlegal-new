@@ -508,7 +508,7 @@ describe("declining an ENP-initiated quote", () => {
 		expect(state.updates.find(u => u.table === documentReviewRequests)).toBeUndefined()
 	})
 
-	it("cancels a direct booking instead of returning it to the pool", async () => {
+	it("closes a direct booking as declined instead of returning it to the pool", async () => {
 		const clientRow = {
 			...quotedRow,
 			initiatedBy: "client",
@@ -525,27 +525,29 @@ describe("declining an ENP-initiated quote", () => {
 
 		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
 		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
-		expect(reviewUpdate?.values).toMatchObject({ status: "cancelled" })
+		expect(reviewUpdate?.values).toMatchObject({ status: "declined" })
 		expect(reviewUpdate?.values).not.toHaveProperty("enpUserId")
 		expect(reviewUpdate?.values).not.toHaveProperty("directEnpUserId")
 		expect(events.emitToUser).toHaveBeenCalledWith(
 			"client-1",
 			"document-review:updated",
-			expect.objectContaining({ status: "cancelled" })
+			expect.objectContaining({ status: "declined" })
 		)
 		expect(internals.notifySecretaryUsersForEnp).toHaveBeenCalledWith(
 			"enp-1",
 			"document-review:updated",
-			expect.objectContaining({ status: "cancelled" })
+			expect.objectContaining({ status: "declined" })
 		)
-		expect(result).toMatchObject({ status: "cancelled" })
+		expect(result).toMatchObject({ status: "declined" })
 	})
 })
 
 describe("secretary createOnBehalfOfClient direct booking", () => {
 	it("stamps client acceptance and the targeted ENP", async () => {
 		state.selectByTable.set(clientProfiles, [{ userId: "client-1" }])
-		state.selectByTable.set(enpProfiles, [{ userId: "enp-1", certificateStatus: "certified" }])
+		state.selectByTable.set(enpProfiles, [
+			{ userId: "enp-1", certificateStatus: "certified", kind: "enp" },
+		])
 		const { service } = makeService()
 
 		await service.createOnBehalfOfClient(
@@ -572,7 +574,33 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 		})
 	})
 
-	it("cancels a secretary booking on ENP reject instead of returning it to the pool", async () => {
+	it("refuses a notarization booking aimed at a lawyer, and writes nothing", async () => {
+		state.selectByTable.set(clientProfiles, [{ userId: "client-1" }])
+		state.selectByTable.set(enpProfiles, [
+			{ userId: "lawyer-1", certificateStatus: "certified", kind: "lawyer" },
+		])
+		const { service } = makeService()
+
+		await expect(
+			service.createOnBehalfOfClient(
+				{ userId: "secretary-1" } as never,
+				{
+					clientUserId: "client-1",
+					enpId: "lawyer-1",
+					title: "Affidavit of loss",
+					sessionMode: "remote",
+					documents: [{ fileObjectId: "file-1", displayName: "Affidavit.pdf" }],
+				} as never
+			)
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: expect.stringContaining("consultations only"),
+		})
+
+		expect(state.inserts.find(insert => insert.table === documentReviewRequests)).toBeUndefined()
+	})
+
+	it("marks a secretary booking as rejected on ENP decline instead of returning it to the pool", async () => {
 		const row = {
 			id: "rev-1",
 			clientUserId: "client-1",
@@ -590,8 +618,8 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 
 		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
 		const reviewUpdate = state.updates.find(update => update.table === documentReviewRequests)
-		expect(reviewUpdate?.values).toMatchObject({ status: "cancelled" })
-		expect(result).toMatchObject({ status: "cancelled" })
+		expect(reviewUpdate?.values).toMatchObject({ status: "rejected" })
+		expect(result).toMatchObject({ status: "rejected" })
 	})
 
 	it("cancels a secretary booking when the client withdraws it", async () => {

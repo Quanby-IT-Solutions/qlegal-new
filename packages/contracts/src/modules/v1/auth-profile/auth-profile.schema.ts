@@ -3,6 +3,7 @@ import { z } from "zod"
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import { LawyerVerificationSchema } from "../lawyer-verification/lawyer-verification.schema.js"
+import { CAPABILITIES } from "../shared/capabilities.js"
 import {
 	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
@@ -19,6 +20,18 @@ import { LegalSpecializationsSchema } from "./legal-specializations.js"
 import { NotarialActRatesSchema } from "./notarial-act-rates.js"
 import { collectNotarialCredentialIssues, MCLE_STATUSES } from "./notarial-credential-patterns.js"
 
+/**
+ * T-008 §3.7: "can they notarize right now?" (display mirror of the server guard). Separate from
+ * the `accountRoleBadge` label; ENP portal gating reads this, never the label.
+ */
+export const NotarizationEligibilitySchema = z.object({
+	available: z.boolean(),
+	reason: z
+		.enum(["not_enp", "missing_roll", "missing_npn", "commission_expired", "sc_blocked"])
+		.nullable(),
+})
+export type NotarizationEligibilityDto = z.infer<typeof NotarizationEligibilitySchema>
+
 export const UserProfileSchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
@@ -33,6 +46,8 @@ export const UserProfileSchema = z.object({
 	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
 	 */
 	accountRoleBadge: AccountRoleBadgeEnum,
+	/** T-008 §3.7: notarization capability; optional so stale cached payloads still parse. */
+	notarization: NotarizationEligibilitySchema.optional(),
 	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
 	phone: z.string().nullable(),
@@ -440,10 +455,19 @@ export const SessionBootstrapSchema = z.object({
 	name: z.string(),
 	role: UserRoleEnum,
 	/**
+	 * T-008 §3.1: display label for `role` from the shared role-label map. Render this, never the
+	 * raw `role` (the internal Operations Admin value is never shown).
+	 */
+	roleLabel: z.string().optional(),
+	/** T-008 §3.2: server-computed capabilities; nav, page guards and buttons read these. */
+	capabilities: z.array(z.enum(CAPABILITIES)).optional(),
+	/**
 	 * Display badge: Client | Lawyer | ENP.
 	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
 	 */
 	accountRoleBadge: AccountRoleBadgeEnum,
+	/** T-008 §3.7: notarization capability; optional so stale cached payloads still parse. */
+	notarization: NotarizationEligibilitySchema.optional(),
 	avatarUrl: z.string().nullable(),
 	termsAcceptedAt: z.string().nullable(),
 	hasEnpProfile: z.boolean(),

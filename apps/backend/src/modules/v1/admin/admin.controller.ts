@@ -16,6 +16,7 @@ import { FirmClientInviteService } from "../firm-client-invite/firm-client-invit
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
 import { AdminService } from "./admin.service"
+import { NpnCommissionVerificationService } from "./lib/npn-commission-verification.service"
 import { listAdminQreditUsageEnps } from "./lib/list-admin-qredit-usage-enps"
 import { resolveQreditUsagePeriod } from "./lib/qredit-usage-period"
 
@@ -31,7 +32,8 @@ export class AdminController {
 		private readonly service: AdminService,
 		private readonly firmClients: FirmClientInviteService,
 		private readonly externalApi: ExternalApiService,
-		private readonly hypervergeReviewSync: HypervergeManualReviewSyncService
+		private readonly hypervergeReviewSync: HypervergeManualReviewSyncService,
+		private readonly npnVerification: NpnCommissionVerificationService
 	) {}
 
 	@Roles(...TENANT_ADMIN_ROLES)
@@ -44,7 +46,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles("admin", "super_admin")
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.listUsers)
 	async listUsers(@Req() req: Request) {
 		return implement(v1.admin.listUsers).handler(async ({ input }) => {
@@ -185,6 +187,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.updateUserRole)
 	async updateUserRole(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateUserRole).handler(async ({ input }) => {
@@ -192,7 +195,12 @@ export class AdminController {
 			applyCommonScenario(scenario, "User Role")
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateUserRole(input.userId, input.role, actorId)
+			return this.service.updateUserRole(
+				input.userId,
+				input.role,
+				actorId,
+				input.expectedCurrentRole
+			)
 		})
 	}
 
@@ -246,6 +254,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.listEnpCommissionCertificates)
 	listEnpCommissionCertificates() {
 		return implement(v1.admin.listEnpCommissionCertificates).handler(async ({ input }) =>
@@ -253,21 +262,52 @@ export class AdminController {
 		)
 	}
 
+	/**
+	 * Admin and super_admin, as before. Re-approving a revoked certificate's replacement needs
+	 * super_admin; the service checks that against the role from the authenticated session.
+	 */
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.approveEnpCommissionCertificate)
-	approveEnpCommissionCertificate(@Session() session: UserSession) {
+	approveEnpCommissionCertificate(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.approveEnpCommissionCertificate).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.approveEnpCommissionCertificate(input.userId, actorId)
+			return this.service.approveEnpCommissionCertificate(input.userId, actorId, {
+				actorRole: req.qlegalSessionContext?.role ?? null,
+				expectedRevision: input.expectedRevision,
+			})
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.rejectEnpCommissionCertificate)
 	rejectEnpCommissionCertificate(@Session() session: UserSession) {
 		return implement(v1.admin.rejectEnpCommissionCertificate).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.rejectEnpCommissionCertificate(input.userId, input.reason, actorId)
+			return this.service.rejectEnpCommissionCertificate(input.userId, input.reason, actorId, {
+				expectedRevision: input.expectedRevision,
+			})
+		})
+	}
+
+	@Roles("super_admin", "maxwell")
+	@Implement(v1.admin.revokeEnpCommissionCertificate)
+	async revokeEnpCommissionCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.revokeEnpCommissionCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.revokeEnpCommissionCertificate(input, actorId)
+		})
+	}
+
+	@Roles("super_admin", "maxwell")
+	@Implement(v1.admin.verifyNpnCommission)
+	async verifyNpnCommission(@Session() session: UserSession) {
+		return implement(v1.admin.verifyNpnCommission).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.npnVerification.verify(input, actorId)
 		})
 	}
 
@@ -366,6 +406,7 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin", "maxwell")
 	@Implement(v1.admin.listUserAudits)
 	async listUserAudits() {
 		return implement(v1.admin.listUserAudits).handler(async ({ input }) => {

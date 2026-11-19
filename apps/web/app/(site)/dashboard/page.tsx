@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
-import { isAdminRole } from "@/features/auth/lib/admin-role"
+import { homeHrefForRole, isAdminRole } from "@/features/auth/lib/admin-role"
 import { DashboardContent } from "@/features/dashboard/components/dashboard-content"
 import { DashboardHeader } from "@/features/dashboard/components/dashboard-header"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
@@ -19,7 +19,7 @@ export default async function DashboardPage() {
 	])
 	const role = bootstrap?.role ?? initialProfile?.role
 	if (isAdminRole(role)) {
-		redirect("/admin")
+		redirect(homeHrefForRole(role))
 	}
 	if (role === "secretary") {
 		redirect("/secretary")

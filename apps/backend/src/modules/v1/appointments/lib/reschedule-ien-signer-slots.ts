@@ -138,3 +138,34 @@ export function sessionSignerSlotsSignedFlags(
 ): boolean[] {
 	return slots.map((_, index) => sessionSignerSlotHasSignedMsr(slots, index, msrRows))
 }
+
+/**
+ * Earliest schedule among signers who still need to sign.
+ * Mid-session REN/IEN reschedule must not pin `appointments.scheduled_at` (and Start REN)
+ * to already-signed slots that kept their old time.
+ */
+export function earliestOpenSessionSignerScheduledAt(
+	slots: SessionSignerSlot[],
+	msrRows: ReadonlyArray<MeetingSignatureSignedCheckRow>
+): string | null {
+	if (slots.length === 0) return null
+	const openIndexes = slots
+		.map((_, index) => index)
+		.filter(index => !sessionSignerSlotHasSignedMsr(slots, index, msrRows))
+	const openNonEnp = openIndexes.filter(index => slots[index]?.role !== "enp")
+	const candidateIndexes =
+		openNonEnp.length > 0
+			? openNonEnp
+			: openIndexes.length > 0
+				? openIndexes
+				: slots.map((_, index) => index)
+
+	let earliest = slots[candidateIndexes[0]!]!
+	for (const index of candidateIndexes) {
+		const slot = slots[index]!
+		if (new Date(slot.scheduledAt).getTime() < new Date(earliest.scheduledAt).getTime()) {
+			earliest = slot
+		}
+	}
+	return earliest.scheduledAt
+}

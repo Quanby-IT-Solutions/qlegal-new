@@ -19,7 +19,13 @@ describe("enpRemarksForNotarialBook", () => {
 				status: "notarized",
 				remark: "  Re-notarization after the notary's own error  ",
 			})
-		).toBe("Re-notarization after the notary's own error")
+		).toBe("Re-notarization")
+		expect(
+			enpRemarksForNotarialBook({
+				status: "notarized",
+				remark: "Re-notarization after the notary’s own error",
+			})
+		).toBe("Re-notarization")
 	})
 
 	it("leaves other statuses unchanged", () => {
@@ -44,5 +50,20 @@ describe("enpRemarksForNotarialBook", () => {
 		expect(enpRemarksForNotarialBook({ status: "void", remark: null, empty: "—" })).toBe("—")
 		expect(enpRemarksForNotarialBook({ status: "incomplete", remark: "-", empty: "—" })).toBe("-")
 		expect(enpRemarksForNotarialBook({ status: "cancelled", remark: "—", empty: "-" })).toBe("—")
+	})
+
+	it("passes custom remarks and new rate labels through unchanged", () => {
+		expect(
+			enpRemarksForNotarialBook({ status: "notarized", remark: "Standard Rate" })
+		).toBe("Standard Rate")
+		expect(
+			enpRemarksForNotarialBook({ status: "completed", remark: "Discounted Rate" })
+		).toBe("Discounted Rate")
+		expect(
+			enpRemarksForNotarialBook({
+				status: "notarized",
+				remark: "Staff family courtesy at the branch",
+			})
+		).toBe("Staff family courtesy at the branch")
 	})
 })

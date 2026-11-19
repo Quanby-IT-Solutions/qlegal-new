@@ -92,4 +92,9 @@ describe("dev-admin-bootstrap.service (ATH-1)", () => {
 		expect(source).toMatch(/provisionOperator\(db/)
 		expect(source).toMatch(/rotatePassword: false/)
 	})
+
+	it("only creates missing operator accounts at boot and never re-sets an existing role (T-009 L4)", () => {
+		const source = readFileSync(join(__dirname, "dev-admin-bootstrap.service.ts"), "utf8")
+		expect(source).toMatch(/existingUser: "createOnly"/)
+	})
 })

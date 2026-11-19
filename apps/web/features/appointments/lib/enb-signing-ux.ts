@@ -1,6 +1,6 @@
 import type { Appointment } from "@repo/contracts"
 
-import { enbSignActionLabel, NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { ENB_SIGN_ACTION_LABEL, NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 
 export function enbActShortName(
 	notarizationType: Appointment["notarizationType"] = "acknowledgment"
@@ -8,38 +8,46 @@ export function enbActShortName(
 	return NOTARIZATION_TYPE_LABELS[notarizationType]
 }
 
+export const ENB_SIGN_ERROR_TOAST = "We couldn't save your ENB signature. Please try again."
+
+function forDocumentSuffix(documentTitle?: string | null): string {
+	const title = documentTitle?.trim()
+	return title ? ` for ${title}` : ""
+}
+
 /** Client banner when a pad signature on the notarial book is still required. */
 export function clientPendingEnbBannerCopy(input: {
 	notarizationType: Appointment["notarizationType"]
-}): { title: string; body: string; actionLabel: string } {
-	const act = enbActShortName(input.notarizationType)
-	const actionLabel = enbSignActionLabel(input.notarizationType)
+	documentTitle?: string | null
+}): { title: string; body: string; actionLabel: string; requestToast: string } {
+	const forDocument = forDocumentSuffix(input.documentTitle)
 	return {
-		title: `${act} signature required`,
-		body: `Sign the ${act} (notarial book entry) before this session can be completed. Use ${actionLabel} now.`,
-		actionLabel,
+		title: "ENB signature required",
+		body: `Please sign your ENB entry${forDocument} before this session can be completed. Use ${ENB_SIGN_ACTION_LABEL} now.`,
+		actionLabel: ENB_SIGN_ACTION_LABEL,
+		requestToast: `Please sign your ENB entry${forDocument}.`,
 	}
 }
 
 /** ENP banner / toast when End session is blocked on a pending client book signature. */
-export function enpWaitingForClientEnbMessage(input: {
+export function enpWaitingForClientEnbMessage(_input: {
 	notarizationType: Appointment["notarizationType"]
 }): string {
-	const act = enbActShortName(input.notarizationType)
-	return `Cannot end session. Waiting for the Client to sign the ${act}.`
+	return "Cannot end session. Waiting for the client to sign their ENB entry."
 }
 
 export function clientEnbSignedConfirmation(input: {
 	notarizationType: Appointment["notarizationType"]
 	remainingPendingCount: number
+	documentTitle?: string | null
 }): string {
-	const act = enbActShortName(input.notarizationType)
+	const signed = `Your ENB entry${forDocumentSuffix(input.documentTitle)} has been signed.`
 	if (input.remainingPendingCount > 0) {
-		return `${act} entry signed. Please sign the remaining notarial book ${
+		return `${signed} Please sign the remaining ENB ${
 			input.remainingPendingCount === 1 ? "entry" : "entries"
 		}.`
 	}
-	return `${act} signed. The notary can finish and end the session once everything else is complete.`
+	return signed
 }
 
 export function shouldPromptClientForPendingEnb(input: {

@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import {
+	ArrowUp01Icon,
 	Edit02Icon,
 	Loading03Icon,
 	MapsIcon,
@@ -29,13 +30,19 @@ import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
+	useReorderMeetingDocumentSignersMutation,
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
-import { shouldShowAddSigners, shouldShowPlotSignatureFields } from "./add-signers-visibility"
+import {
+	shouldShowAddSigners,
+	shouldShowChangeSigningOrder,
+	shouldShowPlotSignatureFields,
+} from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
+import { ReorderSigningOrderDialog } from "./reorder-signing-order-dialog"
 import { SignerManagementModal } from "./signer-management-modal"
 
 function assignmentAppearancesFromApi(
@@ -133,6 +140,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const canManageSigning = canManageSigningProp ?? isEnp
 	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
+	const [isReorderOpen, setIsReorderOpen] = React.useState(false)
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
@@ -140,6 +148,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		pollWhileSigning: false,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
+	const reorderSigners = useReorderMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
 	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
 		presignedEnpDoconchain ? meetingId : undefined,
@@ -306,6 +315,32 @@ export const DocumentActions = React.memo(function DocumentActions({
 		signersConfirmed,
 	})
 
+	const pendingNonNotaryCount = React.useMemo(
+		() =>
+			rosterSigners.filter(
+				s => s.status !== "signed" && s.role !== "notary" && !s.isViewer
+			).length,
+		[rosterSigners]
+	)
+
+	const showChangeSigningOrder = shouldShowChangeSigningOrder({
+		canManageSigning,
+		hasDoconchainProject,
+		signerUserIdsLength: signerUserIds.length,
+		pendingNonNotaryCount,
+		allSignersDone,
+		declined,
+		signerAdmissionMode,
+	})
+
+	const handleReorderSave = React.useCallback(
+		async (pendingSignerUserIds: string[]) => {
+			await reorderSigners.mutateAsync({ pendingSignerUserIds })
+			toast.success("Signing order updated")
+		},
+		[reorderSigners]
+	)
+
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
 	const signLoading = isSigningThisDocument
@@ -439,6 +474,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 				<AssignedSignerList signers={rosterSigners} compact={allSignersDone} />
 			) : null}
 
+			{showChangeSigningOrder ? (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="h-9 w-full text-xs"
+					onClick={() => setIsReorderOpen(true)}
+				>
+					<HugeiconsIcon icon={ArrowUp01Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					Change signing order
+				</Button>
+			) : null}
+
 			{statusMessage ? (
 				<p className={cn("text-xs font-medium leading-relaxed", statusTone)}>{statusMessage}</p>
 			) : null}
@@ -549,6 +597,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={canManageSigning}
 					onSignersChange={handleSignersChange}
+				/>
+			) : null}
+
+			{showChangeSigningOrder ? (
+				<ReorderSigningOrderDialog
+					open={isReorderOpen}
+					onOpenChange={setIsReorderOpen}
+					signers={rosterSigners}
+					enpUserId={enpUserId}
+					sessionMode={sessionMode}
+					clientUserId={clientUserId}
+					isSaving={reorderSigners.isPending}
+					onSave={handleReorderSave}
 				/>
 			) : null}
 		</div>

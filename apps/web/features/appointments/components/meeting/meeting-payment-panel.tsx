@@ -18,6 +18,14 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
@@ -31,6 +39,10 @@ import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
+import {
+	clientShouldSeeExtensionCashRejectedNotice,
+	EXTENSION_CASH_REJECTED_NOTICE,
+} from "@/features/appointments/lib/extension-cash-rejection"
 import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
 
 import {
@@ -39,6 +51,7 @@ import {
 	useCreateMeetingPaymentMutation,
 	useCreateRenExtensionCashPaymentMutation,
 	useCreateRenExtensionExternalPaymentMutation,
+	useRejectRenExtensionCashPaymentMutation,
 	useMeetingPaymentBrandsQuery,
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
@@ -261,7 +274,9 @@ export function MeetingPaymentPanel({
 	const createExtensionCash = useCreateRenExtensionCashPaymentMutation(appointmentId)
 	const createExtensionExternal = useCreateRenExtensionExternalPaymentMutation(appointmentId)
 	const confirmExtensionCash = useConfirmRenExtensionCashPaymentMutation(appointmentId)
+	const rejectExtensionCash = useRejectRenExtensionCashPaymentMutation(appointmentId)
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
+	const [rejectCashOpen, setRejectCashOpen] = React.useState(false)
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
@@ -457,6 +472,13 @@ export function MeetingPaymentPanel({
 								{extensionDueLabel}, then upload proof if you pay by transfer.
 							</p>
 						) : null}
+						{isClient &&
+						clientShouldSeeExtensionCashRejectedNotice(status ?? {}) &&
+						!extensionChannelOpen ? (
+							<p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200" role="status">
+								{EXTENSION_CASH_REJECTED_NOTICE}
+							</p>
+						) : null}
 						{settlesOutside ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs leading-relaxed">
@@ -517,29 +539,89 @@ export function MeetingPaymentPanel({
 										: `The client chose to pay the extra ${extensionDueLabel} in cash. Confirming starts the next ${extensionUnit.durationPhrase}.`}
 								</p>
 								{isEnp ? (
-									<Button
-										type="button"
-										size="sm"
-										className="w-full"
-										disabled={confirmExtensionCash.isPending}
-										onClick={() =>
-											confirmExtensionCash.mutate(undefined as never, {
-												onSuccess: () =>
-													toast.success(
-														`Cash received. The next ${extensionUnit.durationPhrase} have started.`
-													),
-												onError: err =>
-													toast.error(
-														getOrpcMutationErrorMessage(err, "Could not confirm the cash payment")
-													),
-											})
-										}
-									>
-										{confirmExtensionCash.isPending
-											? "Confirming…"
-											: `Confirm ${extensionDueLabel} cash received`}
-									</Button>
+									<div className="flex flex-col gap-2 sm:flex-row">
+										<Button
+											type="button"
+											size="sm"
+											className="w-full sm:flex-1"
+											disabled={confirmExtensionCash.isPending || rejectExtensionCash.isPending}
+											onClick={() =>
+												confirmExtensionCash.mutate(undefined as never, {
+													onSuccess: () =>
+														toast.success(
+															`Cash received. The next ${extensionUnit.durationPhrase} have started.`
+														),
+													onError: err =>
+														toast.error(
+															getOrpcMutationErrorMessage(
+																err,
+																"Could not confirm the cash payment"
+															)
+														),
+												})
+											}
+										>
+											{confirmExtensionCash.isPending
+												? "Confirming…"
+												: `Confirm ${extensionDueLabel} cash received`}
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="text-destructive w-full sm:flex-1"
+											disabled={confirmExtensionCash.isPending || rejectExtensionCash.isPending}
+											onClick={() => setRejectCashOpen(true)}
+										>
+											Reject
+										</Button>
+									</div>
 								) : null}
+								<Dialog open={rejectCashOpen} onOpenChange={setRejectCashOpen}>
+									<DialogContent>
+										<DialogHeader>
+											<DialogTitle>Reject cash payment?</DialogTitle>
+											<DialogDescription>
+												The client will be asked to choose Pay cash or Pay externally again.
+											</DialogDescription>
+										</DialogHeader>
+										<DialogFooter className="flex-col gap-2 sm:flex-row">
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() => setRejectCashOpen(false)}
+												disabled={rejectExtensionCash.isPending}
+											>
+												Cancel
+											</Button>
+											<Button
+												type="button"
+												variant="destructive"
+												disabled={rejectExtensionCash.isPending}
+												onClick={() =>
+													rejectExtensionCash.mutate(undefined as never, {
+														onSuccess: () => {
+															setRejectCashOpen(false)
+															void refetchStatus()
+															toast.success(
+																"Cash rejected. The client can choose another payment method."
+															)
+														},
+														onError: err =>
+															toast.error(
+																getOrpcMutationErrorMessage(
+																	err,
+																	"Could not reject the cash payment"
+																)
+															),
+													})
+												}
+											>
+												{rejectExtensionCash.isPending ? "Rejecting…" : "Reject cash"}
+											</Button>
+										</DialogFooter>
+									</DialogContent>
+								</Dialog>
 							</div>
 						) : isClient ? (
 							<div className="space-y-2">

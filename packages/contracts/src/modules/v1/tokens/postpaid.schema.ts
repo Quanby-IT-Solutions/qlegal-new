@@ -290,6 +290,11 @@ export const AdminPostpaidStatementSchema = PostpaidStatementSchema.extend({
 	isDefaultLimit: z.boolean(),
 	/** Bank-transfer proofs toward this monthly bill (newest last). */
 	bankProofs: z.array(AdminPostpaidBankProofSchema).default([]),
+	/**
+	 * Per-row actions (T-008 R7). `markPaid` is false once the statement is paid, settled or
+	 * void, so the button is hidden rather than disabled.
+	 */
+	actions: z.object({ markPaid: z.boolean() }).default({ markPaid: false }),
 })
 
 export const AdminListPostpaidStatementsResultSchema = z.object({
@@ -301,6 +306,17 @@ export const AdminPostpaidStatementActionInputSchema = z.object({
 	statementId: z.string().min(1),
 	note: z.string().max(500).optional(),
 })
+
+/**
+ * Mark paid (T-008 §3.3). `expectedStatus` is the status the admin saw; a different current
+ * status is a `CONFLICT` whose `data.currentStatus` carries the new one.
+ */
+export const AdminMarkPostpaidStatementPaidInputSchema = AdminPostpaidStatementActionInputSchema.extend({
+	expectedStatus: PostpaidStatementStatusEnum,
+})
+
+/** `CONFLICT` data for post-paid mark-paid and waive decisions. */
+export const AdminPostpaidConflictSchema = z.object({ currentStatus: z.string() })
 
 export const AdminLiftPostpaidSuspensionInputSchema = z.object({
 	userId: z.string().min(1),
@@ -495,11 +511,15 @@ export const AdminPostpaidWaiveRequestDetailSchema = z.object({
 
 export const AdminApprovePostpaidWaiveRequestInputSchema = z.object({
 	requestId: z.string().min(1),
+	/** CAS (T-008 §3.3): the request must still be pending. */
+	expectedStatus: z.literal("pending"),
 })
 
 export const AdminRejectPostpaidWaiveRequestInputSchema = z.object({
 	requestId: z.string().min(1),
 	reason: z.string().trim().min(1).max(500),
+	/** CAS (T-008 §3.3): the request must still be pending. */
+	expectedStatus: z.literal("pending"),
 })
 
 export type PostpaidWaiveRequestStatus = z.infer<typeof PostpaidWaiveRequestStatusEnum>
@@ -552,3 +572,7 @@ export type AdminSetPostpaidCreditLimitResult = z.infer<
 	typeof AdminSetPostpaidCreditLimitResultSchema
 >
 export type PostpaidDefaultCreditLimit = z.infer<typeof PostpaidDefaultCreditLimitSchema>
+export type AdminMarkPostpaidStatementPaidInput = z.infer<
+	typeof AdminMarkPostpaidStatementPaidInputSchema
+>
+export type AdminPostpaidConflict = z.infer<typeof AdminPostpaidConflictSchema>

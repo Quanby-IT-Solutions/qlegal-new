@@ -5,6 +5,7 @@ import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import { Calendar03Icon, Clock01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -15,6 +16,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { sanitizePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { ConsultationDisclaimer } from "@/features/consultation/components/consultation-disclaimer"
 import { writeEnpClientInviteTarget } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
@@ -23,6 +25,10 @@ import {
 	consultationBookingHref,
 	type BookingPurpose,
 } from "../lib/consultation-booking"
+import {
+	NOTARIZATION_WITHDRAWN_MESSAGE,
+	readNotarizationAvailability,
+} from "../lib/notarization-availability"
 import type { ConsultationSlotSelection } from "./consultation-schedule-grid"
 
 export interface ConsultationBookingSelection extends ConsultationSlotSelection {
@@ -34,7 +40,18 @@ interface ConsultationBookingDialogProps {
 	selection: ConsultationBookingSelection | null
 	isLoggedIn: boolean
 	purpose?: BookingPurpose
+	/**
+	 * Where a guest comes back to after signing up or logging in (a same-site path). Without it the
+	 * dialog behaves exactly as it always has: guests go on to the upload step. The public profile
+	 * page `/u/{userId}` sets it so the booking is finished on the page it started from.
+	 */
+	returnHref?: string
 	onOpenChange: (open: boolean) => void
+	/**
+	 * Notarization was withdrawn since the page loaded (T-007 §9): the re-check before moving on
+	 * found it gone. The public profile switches to consultation-only; without it the dialog closes.
+	 */
+	onNotarizationWithdrawn?: () => void
 }
 
 export function ConsultationBookingDialog({ selection, ...props }: ConsultationBookingDialogProps) {
@@ -55,15 +72,33 @@ function ConsultationBookingDialogContent({
 	selection,
 	isLoggedIn,
 	purpose = "consultation",
+	returnHref,
 	onOpenChange,
+	onNotarizationWithdrawn,
 }: ConsultationBookingDialogProps) {
 	const router = useRouter()
+	// Only a same-site path is ever used as the post-login destination; anything else is ignored
+	// and the guest continues exactly as they do on /consultation.
+	const safeReturnHref = sanitizePostLoginRedirect(returnHref)
 	const [disclaimerAccepted, setDisclaimerAccepted] = useState(false)
 	const isNotarization = purpose === "notarization"
-	const canContinue = disclaimerAccepted
+	const [checking, setChecking] = useState(false)
+	const canContinue = disclaimerAccepted && !checking
 
-	function continueTo(kind: "booking" | "login" | "register") {
+	async function continueTo(kind: "booking" | "login" | "register") {
 		if (!selection || !canContinue) return
+		if (isNotarization) {
+			// T-007 §9: the ENP may have been revoked since the page loaded. Re-read before moving on.
+			setChecking(true)
+			const availability = await readNotarizationAvailability(selection.enpId)
+			setChecking(false)
+			if (availability === "withdrawn") {
+				toast.message(NOTARIZATION_WITHDRAWN_MESSAGE)
+				if (onNotarizationWithdrawn) onNotarizationWithdrawn()
+				else onOpenChange(false)
+				return
+			}
+		}
 		writeEnpClientInviteTarget({
 			enpId: selection.enpId,
 			enpDisplayName: selection.enpDisplayName,
@@ -75,7 +110,8 @@ function ConsultationBookingDialogContent({
 			durationMinutes: selection.durationMinutes,
 			purpose,
 		})
-		const href = kind === "booking" ? bookingHref : consultationAuthHref(kind, bookingHref)
+		const href =
+			kind === "booking" ? bookingHref : consultationAuthHref(kind, safeReturnHref ?? bookingHref)
 		router.push(href as Route)
 	}
 
@@ -131,7 +167,7 @@ function ConsultationBookingDialogContent({
 								<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 									Cancel
 								</Button>
-								<Button type="button" disabled={!canContinue} onClick={() => continueTo("booking")}>
+								<Button type="button" disabled={!canContinue} onClick={() => void continueTo("booking")}>
 									{isNotarization ? "Upload notarization documents" : "Continue booking"}
 								</Button>
 							</DialogFooter>
@@ -139,15 +175,17 @@ function ConsultationBookingDialogContent({
 							<div className="space-y-3">
 								<p className="text-muted-foreground text-center text-xs">
 									Create a free account or log in to confirm this schedule. We&apos;ll bring you{" "}
-									{isNotarization
-										? "directly to upload your notarization documents for this ENP."
-										: "right back to finish booking with this lawyer."}
+									{safeReturnHref
+										? "right back to this page to finish booking."
+										: isNotarization
+											? "directly to upload your notarization documents for this ENP."
+											: "right back to finish booking with this lawyer."}
 								</p>
 								<div className="flex flex-col gap-2 sm:flex-row">
 									<Button
 										type="button"
 										className="flex-1"
-										onClick={() => continueTo("register")}
+										onClick={() => void continueTo("register")}
 										disabled={!canContinue}
 									>
 										Sign up to book
@@ -156,7 +194,7 @@ function ConsultationBookingDialogContent({
 										type="button"
 										variant="outline"
 										className="flex-1"
-										onClick={() => continueTo("login")}
+										onClick={() => void continueTo("login")}
 										disabled={!canContinue}
 									>
 										Log in

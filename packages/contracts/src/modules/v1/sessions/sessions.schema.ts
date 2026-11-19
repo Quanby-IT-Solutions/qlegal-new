@@ -63,6 +63,11 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),
 	z.object({ kind: z.literal("guest_invite_expired") }),
+	/**
+	 * Notarization meeting whose assigned ENP no longer has an approved commission certificate
+	 * (revoked or under re-review). No one is admitted; consultations never get this.
+	 */
+	z.object({ kind: z.literal("notarization_unavailable"), detail: z.string() }),
 	z.object({
 		kind: z.literal("ok"),
 		sessionRoomId: z.string(),
@@ -223,6 +228,11 @@ export const JoinTokenPayloadSchema = z.object({
 	displayName: z.string(),
 	/** When set, all participants share the same REN session time limit. */
 	meetingEndsAt: z.string().datetime().nullable().optional(),
+	/**
+	 * When set, the ENP has left mid-session and the meeting timer is frozen at this instant
+	 * until they rejoin (`meetingEndsAt` is then extended by the pause duration).
+	 */
+	meetingPausedAt: z.string().datetime().nullable().optional(),
 	/** When the ENP started the LiveKit session (`session_rooms.started_at`). */
 	sessionStartedAt: z.string().datetime().nullable().optional(),
 	/** Minutes after session start before ENP may cancel as client no-show. */
@@ -275,11 +285,18 @@ export const StartSessionRecordingResultSchema = z.object({
 			"ended",
 			"finalized",
 			"failed",
+			"finalizing",
 			"skipped",
 		])
 		.optional(),
 	message: z.string().nullable().optional(),
 	recordingStartedAt: z.string().datetime().nullable().optional(),
+	/**
+	 * The room's current meeting run (same numbering as `MeetingRecording.sessionRun`, 1 = first
+	 * meeting). After a reschedule it is higher than every saved recording's run, which is how the
+	 * panel places the live row in a new meeting instead of the last saved one.
+	 */
+	sessionRun: z.number().int().positive().nullable().optional(),
 })
 
 export const StopSessionRecordingResultSchema = z.object({
@@ -292,6 +309,8 @@ export const SessionMeetingPauseStateSchema = z.object({
 	paused: z.boolean(),
 	pausedAt: z.string().datetime().nullable(),
 	pausedByUserId: z.string().nullable(),
+	/** Current meeting end; after resume this includes pause time added back. */
+	meetingEndsAt: z.string().datetime().nullable().optional(),
 })
 
 /** ENP: read the REN timer, or ask for another 30-minute block. */
@@ -627,6 +646,16 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 		.min(1),
 })
 
+/**
+ * Mid-session: reorder only unsigned non-notary signers.
+ * Signed rows stay fixed ahead; notary stays last. Same assignee set (permutation only).
+ */
+export const ReorderMeetingDocumentSignersInputSchema = z.object({
+	meetingId: z.coerce.string(),
+	documentId: z.string().min(1),
+	pendingSignerUserIds: z.array(z.string().min(1)).min(1),
+})
+
 /** ENP/secretary: recreate the DocOnChain draft after a recipient decline (same appointment + signers). */
 export const RestartMeetingDocumentSigningInputSchema = z.object({
 	meetingId: z.string().min(1),
@@ -700,6 +729,9 @@ export type SessionMeetingTimeBlockWsEvent = z.infer<typeof SessionMeetingTimeBl
 export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema
+>
+export type ReorderMeetingDocumentSignersInput = z.infer<
+	typeof ReorderMeetingDocumentSignersInputSchema
 >
 export type ListMeetingDocumentSignersResult = z.infer<
 	typeof ListMeetingDocumentSignersResultSchema

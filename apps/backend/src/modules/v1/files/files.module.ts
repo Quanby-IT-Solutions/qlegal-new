@@ -1,5 +1,6 @@
 import { Logger, Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { env } from "@/config/env.config"
 import { FileObjectTenancyGuard } from "@/shared/guards/file-object-tenancy.guard"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
@@ -27,6 +28,7 @@ const fileStorageLog = new Logger("FileStorage")
 		AiCompressionAgentService,
 		FileObjectTenancyGuard,
 		QlegalSessionGuard,
+		emailAdapterProvider,
 		{
 			provide: FILE_STORAGE_ADAPTER,
 			useFactory: () => {

@@ -787,8 +787,19 @@ export const ReplacementSignerStatusSchema = z.object({
 export type ReplacementSignerStatus = z.infer<typeof ReplacementSignerStatusSchema>
 
 /** QUA-266: after payment a new version cannot change the quoted signing mode. */
+export const REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE = "REPLACEMENT_CHANGES_SESSION_SIGNERS"
 export const REPLACEMENT_CHANGES_SESSION_SIGNERS =
 	"This change affects who signs during the session. Ask your notary to send an updated quote."
+export const REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP =
+	"This change affects who signs during the session. Update the quote first, then replace the document."
+
+export function replacementChangesSessionSignersMessage(
+	viewer: "client" | "assigned-enp"
+): string {
+	return viewer === "assigned-enp"
+		? REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP
+		: REPLACEMENT_CHANGES_SESSION_SIGNERS
+}
 
 export const REPLACEMENT_SIGNER_STATUS_REQUIRED =
 	"Confirm whether each signer has already signed the new document."
@@ -1037,6 +1048,33 @@ export const DocumentReviewQuicksignQueueSchema = z.object({
 	hasMore: z.boolean(),
 })
 
+export const ParticipantsTimelineDocumentSchema = z.object({
+	fileObjectId: z.string(),
+	displayName: z.string().nullable(),
+	/** ISO datetime for a live session signature. Null when that file was only pre-signed or unsigned. */
+	signedAt: z.string().nullable(),
+	/** Calendar date (YYYY-MM-DD) when this party pre-signed this file. */
+	preSignedOn: z.string().nullable().optional(),
+})
+export type ParticipantsTimelineDocument = z.infer<typeof ParticipantsTimelineDocumentSchema>
+
+export const ParticipantsTimelineEntrySchema = z.object({
+	userId: z.string().nullable(),
+	email: z.string().nullable(),
+	partyIndex: z.number().int().nullable(),
+	name: z.string(),
+	role: z.enum(["principal", "witness", "notary"]),
+	mode: z.enum(["in_person", "remote"]).nullable(),
+	joinedAt: z.string().nullable(),
+	geolocationAt: z.string().nullable(),
+	/** Earliest live session signature ISO across documents. Null when none was recorded. */
+	signedAt: z.string().nullable(),
+	/** Calendar date (YYYY-MM-DD) when this party pre-signed at least one document. */
+	preSignedOn: z.string().nullable().optional(),
+	documents: z.array(ParticipantsTimelineDocumentSchema).optional().default([]),
+})
+export type ParticipantsTimelineEntry = z.infer<typeof ParticipantsTimelineEntrySchema>
+
 export const DocumentReviewRequestSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
@@ -1146,6 +1184,11 @@ export const DocumentReviewRequestSchema = z.object({
 	pendingEnbSignAppointmentId: z.string().nullable().optional().default(null),
 	/** True when all documents in this request have finished notarization (QuickSign + ENB for IEN, or REN session ended). */
 	notarizationComplete: z.boolean().default(false),
+	/**
+	 * Per-party session record for a completed notarization (join, IEN geolocation, live sign).
+	 * Empty until notarizationComplete; never populated for consultations.
+	 */
+	participantsTimeline: z.array(ParticipantsTimelineEntrySchema).optional().default([]),
 	/** Total signers expected in session (ENP + principal + co-signers). */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT

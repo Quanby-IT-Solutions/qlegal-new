@@ -1,4 +1,7 @@
-import { FEE_REMARKS_REQUIRED_MESSAGE } from "@repo/contracts"
+import {
+	FEE_OTHER_REMARKS_REQUIRED_MESSAGE,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+} from "@repo/contracts"
 import {
 	documentReviewOffers,
 	documentReviewRequestFiles,
@@ -32,6 +35,17 @@ function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 		Promise.resolve().then(result).then(resolve, reject)
 	return node
 }
+
+// T-007 re-review: the offer path checks the offering ENP before the claim; these fixtures don't
+// model certificates (covered in drr-offer-and-approved-reentry-freeze.spec.ts).
+jest.mock("../auth-profile/lib/assert-notarization-not-frozen", () => ({
+	...jest.requireActual("../auth-profile/lib/assert-notarization-not-frozen"),
+	assertAppointmentNotarizationNotFrozen: jest.fn(async () => undefined),
+}))
+jest.mock("../appointments/lib/assert-enp-can-notarize", () => ({
+	...jest.requireActual("../appointments/lib/assert-enp-can-notarize"),
+	assertEnpCanNotarize: jest.fn(async () => undefined),
+}))
 
 jest.mock("@/config/env.config", () => {
 	const exports = { __esModule: true, env: new Proxy({}, { get: () => undefined }) }
@@ -185,6 +199,34 @@ describe("sendQuote fee remarks", () => {
 				values: expect.objectContaining({
 					feePhp: 0,
 					feeRemarks: "Pro bono or legal aid",
+				}),
+			}),
+		])
+	})
+
+	it("requires a rate or reason on a charged line and remarks when Other is selected", async () => {
+		await expect(send([{ fileObjectId: "file-a", feePhp: 100 }])).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+		})
+		expect(fileUpdates()).toHaveLength(0)
+
+		await expect(
+			send([{ fileObjectId: "file-a", feePhp: 250, feeRemarks: "Other" }])
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: FEE_OTHER_REMARKS_REQUIRED_MESSAGE,
+		})
+		expect(fileUpdates()).toHaveLength(0)
+
+		await expect(
+			send([{ fileObjectId: "file-a", feePhp: 250, feeRemarks: "Standard Rate" }])
+		).rejects.toThrow("Quote update failed")
+		expect(fileUpdates()).toEqual([
+			expect.objectContaining({
+				values: expect.objectContaining({
+					feePhp: 250,
+					feeRemarks: "Standard Rate",
 				}),
 			}),
 		])

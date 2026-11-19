@@ -12,6 +12,7 @@ import { AppointmentsService } from "./appointments.service"
  *   saw the countdown and the 5- and 1-minute warnings. Consultations always auto-end.
  *   Notarization meetings auto-end only after notarization is complete (docs + ENB + sealed PDFs);
  *   unfinished notarizations stay open so the ENP can extend or finish signing.
+ *   Rooms paused because the ENP left mid-session are skipped (timer frozen until rejoin).
  *
  * A client or ENP no-show is not cancelled here. The meeting stays open until that party
  * cancels it from the session.

@@ -1,4 +1,7 @@
-import { FEE_REMARKS_REQUIRED_MESSAGE } from "@repo/contracts"
+import {
+	FEE_OTHER_REMARKS_REQUIRED_MESSAGE,
+	FEE_REMARKS_REQUIRED_MESSAGE,
+} from "@repo/contracts"
 import { appointmentDocuments, appointments } from "@repo/db/schema"
 
 import { AppointmentsService } from "./appointments.service"
@@ -150,6 +153,34 @@ describe("sendBookingQuote fee remarks", () => {
 				values: expect.objectContaining({
 					feePhp: 0,
 					feeRemarks: "Pro bono or legal aid",
+				}),
+			}),
+		])
+	})
+
+	it("requires a rate or reason on a charged line and remarks when Other is selected", async () => {
+		await expect(send([{ fileObjectId: "file-a", feePhp: 100 }])).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: FEE_REMARKS_REQUIRED_MESSAGE,
+		})
+		expect(documentUpdates()).toHaveLength(0)
+
+		await expect(
+			send([{ fileObjectId: "file-a", feePhp: 250, feeRemarks: "Other" }])
+		).rejects.toMatchObject({
+			code: "BAD_REQUEST",
+			message: FEE_OTHER_REMARKS_REQUIRED_MESSAGE,
+		})
+		expect(documentUpdates()).toHaveLength(0)
+
+		await expect(
+			send([{ fileObjectId: "file-a", feePhp: 250, feeRemarks: "Standard Rate" }])
+		).rejects.toThrow("Quote update failed")
+		expect(documentUpdates()).toEqual([
+			expect.objectContaining({
+				values: expect.objectContaining({
+					feePhp: 250,
+					feeRemarks: "Standard Rate",
 				}),
 			}),
 		])

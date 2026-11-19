@@ -41,7 +41,7 @@ interface ExtendRecordingAccessDialogProps {
 	onOpenChange: (open: boolean) => void
 }
 
-/** Bank-transfer flow to extend one recording's access by 365 days for ₱50. */
+/** Bank-transfer flow to extend an appointment's recordings (all parts) by 365 days for ₱50. */
 export function ExtendRecordingAccessDialog({
 	recording,
 	open,
@@ -94,7 +94,8 @@ export function ExtendRecordingAccessDialog({
 	}, [appointmentId, createAsync, fileObjectId, open, resetCreate])
 
 	const proofStatus = extension?.externalPayment.proofStatus ?? "awaiting_proof"
-	const busy = bootstrapping || uploading || submit.isPending || cancel.isPending || create.isPending
+	const busy =
+		bootstrapping || uploading || submit.isPending || cancel.isPending || create.isPending
 
 	function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
 		const next = e.target.files?.[0] ?? null
@@ -164,8 +165,9 @@ export function ExtendRecordingAccessDialog({
 					<DialogTitle>Extend recording access</DialogTitle>
 					<DialogDescription>
 						Pay 1 Qredit (₱{RECORDING_EXTENSION_PRICE_PHP}) by bank transfer to Quanby Solutions,
-						Inc. to keep &ldquo;{title}&rdquo; accessible for 365 more days. Qredit prices are
-						exclusive of VAT, which is added on top.
+						Inc. to keep all recordings of &ldquo;{title}&rdquo; accessible for 365 more days. One
+						payment covers every part and any rescheduled meeting of this appointment. Qredit prices
+						are exclusive of VAT, which is added on top.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -188,7 +190,8 @@ export function ExtendRecordingAccessDialog({
 							</AlertTitle>
 							<AlertDescription>
 								<p className="text-muted-foreground text-left text-xs leading-relaxed">
-									Quanby confirmed your bank transfer. This recording is available for another year.
+									Quanby confirmed your bank transfer. All recordings of this appointment are
+									available for another year.
 								</p>
 							</AlertDescription>
 						</Alert>
@@ -215,8 +218,8 @@ export function ExtendRecordingAccessDialog({
 					<div className="space-y-3">
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							Transfer ₱{RECORDING_EXTENSION_PRICE_PHP} (1 Qredit, plus VAT) to Quanby Solutions,
-							Inc. (Landbank), then upload your receipt. Access is extended once Quanby confirms
-							the transfer.
+							Inc. (Landbank), then upload your receipt. Access is extended once Quanby confirms the
+							transfer.
 						</p>
 						<QuanbyBankAccountsList amountDuePhp={RECORDING_EXTENSION_PRICE_PHP} />
 

@@ -62,7 +62,9 @@ function resolveRoleAndIdentity(
 	enp: typeof enpProfiles.$inferSelect | undefined,
 	client: typeof clientProfiles.$inferSelect | undefined
 ) {
-	const role = qlegalRoleFromProfiles(platformRole, enp, client)
+	const appRole = qlegalRoleFromProfiles(platformRole, enp, client)
+	// T-008: the partner API has no Operations Admin value; a staff account is not a partner user.
+	const role = appRole === "maxwell" ? ("none" as const) : appRole
 	const profile = role === "enp" && enp ? enp : (client ?? null)
 	const identityStatus: IdentityStatus = profile
 		? mapIdentityStatus(profile.identityStatus)

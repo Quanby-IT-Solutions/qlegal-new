@@ -473,3 +473,67 @@ describe("quote lifecycle transactional emails", () => {
 		expect(mail.text).toContain("30 minutes from now")
 	})
 })
+
+describe("enp_commission_certificate_revoked transactional email (T-007)", () => {
+	const vars = {
+		name: "Ana Cruz",
+		revokedAtIso: "2026-11-17T01:41:00.000Z",
+		reason: 'Mismatch <script>alert("x")</script> & SC record',
+	}
+
+	it("renders the exact copy, PHT time, reason and replacement link", () => {
+		const mail = renderTransactionalEmail("enp_commission_certificate_revoked", vars)
+		expect(mail.subject).toBe("Your ENP commission certificate approval was revoked")
+		expect(mail.text).toContain("Your commission certificate approval was revoked")
+		expect(mail.text).toContain(
+			"Hello Ana, your platform approval for notarization was revoked. You can still hold consultations."
+		)
+		expect(mail.text).toContain("9:41 AM")
+		expect(mail.text).toContain("PHT")
+		expect(mail.text).toContain("Unavailable. No new notarial steps or room admission.")
+		expect(mail.text).toContain("Available as usual.")
+		expect(mail.text).toContain("Kept. Bookings are not cancelled or refunded automatically.")
+		expect(mail.text).toContain("Submit replacement certificate")
+		expect(mail.text).toContain("/profile?focus=commission-certificate")
+		expect(mail.text).toContain("This is a one-time notice.")
+	})
+
+	it("escapes the superadmin's reason", () => {
+		const mail = renderTransactionalEmail("enp_commission_certificate_revoked", vars)
+		expect(mail.html).not.toContain("<script>")
+		expect(mail.html).toContain("&lt;script&gt;")
+	})
+})
+
+describe("enp_commission_certificate_uploaded_for_you transactional email (T-007)", () => {
+	it("says it was uploaded and approved, and what still pauses notarization", () => {
+		const mail = renderTransactionalEmail("enp_commission_certificate_uploaded_for_you", {
+			name: "Lito Reyes",
+			approvedAtIso: "2026-11-17T04:10:00.000Z",
+			missing: "Roll number, NPN number, Validity date",
+		})
+		expect(mail.subject).toBe("Your ENP commission certificate was uploaded and approved")
+		expect(mail.text).toContain("Your commission certificate was uploaded and approved")
+		expect(mail.text).toContain(
+			"Hello Lito, the QLegal team uploaded your commission status certificate for you and approved it. You don't need to upload it yourself."
+		)
+		expect(mail.text).toContain("12:10 PM")
+		expect(mail.text).toContain("Paused until you add: Roll number, NPN number, Validity date.")
+		expect(mail.text).toContain("Available as usual.")
+		expect(mail.text).toContain("Complete your credentials")
+		expect(mail.text).toContain("/profile?focus=commission-certificate")
+		expect(mail.text).toContain(
+			"This is a one-time notice. If you didn't expect this, contact support."
+		)
+	})
+
+	it("reads as ready when nothing is missing", () => {
+		const mail = renderTransactionalEmail("enp_commission_certificate_uploaded_for_you", {
+			name: "Lito",
+			approvedAtIso: "2026-11-17T04:10:00.000Z",
+			missing: "",
+		})
+		expect(mail.text).toContain("Available once your other notarial credentials are complete.")
+		expect(mail.text).toContain("Review your certificate")
+	})
+})

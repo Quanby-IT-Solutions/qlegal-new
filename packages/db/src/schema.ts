@@ -29,6 +29,7 @@ export const users = createTable("users", t => ({
 			| "none"
 			| "admin"
 			| "super_admin"
+			| "maxwell"
 			| "sub_org_admin"
 			| "secretary"
 			| "warehouse"
@@ -245,13 +246,15 @@ export const emailVerificationOtps = createTable(
 		/** Next time a resend is allowed (5 min window to match frontend timer). */
 		resendAvailableAt: t.timestamp("resend_available_at").notNull(),
 		sendCount: t.integer("send_count").notNull().default(1),
+		/** Wrong codes entered for this challenge (T-008 review: step-up attempt cap). */
+		failedAttempts: t.integer("failed_attempts").notNull().default(0),
 		requestIp: t.text("request_ip"),
 		/** Purpose of the OTP (email verification vs login MFA). */
 		purpose: t
 			.text("purpose")
 			.notNull()
 			.default("email_verification")
-			.$type<"email_verification" | "login_mfa">(),
+			.$type<"email_verification" | "login_mfa" | "mfa_step_up">(),
 		sessionId: t.text("session_id"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -1973,13 +1976,42 @@ export const enpProfiles = createTable(
 			.text("commission_certificate_status")
 			.notNull()
 			.default("none")
-			.$type<"none" | "pending" | "approved" | "rejected">(),
+			.$type<"none" | "pending" | "approved" | "rejected" | "revoked">(),
 		commissionCertificateSubmittedAt: t.timestamp("commission_certificate_submitted_at"),
 		commissionCertificateReviewedAt: t.timestamp("commission_certificate_reviewed_at"),
 		commissionCertificateReviewedByUserId: t
 			.text("commission_certificate_reviewed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
 		commissionCertificateRejectionReason: t.text("commission_certificate_rejection_reason"),
+		/**
+		 * Bumped on every certificate transition (upload, approve, reject, revoke, commission grant).
+		 * Revoke compares it so a stale admin tab can not act on a newer review cycle.
+		 */
+		commissionCertificateRevision: t
+			.integer("commission_certificate_revision")
+			.notNull()
+			.default(0),
+		/**
+		 * Active superadmin revocation. Kept through a replacement upload and re-review; only a
+		 * superadmin re-approval clears it. History lives in `audit_events`.
+		 */
+		commissionCertificateRevokedAt: t.timestamp("commission_certificate_revoked_at"),
+		commissionCertificateRevokedByUserId: t
+			.text("commission_certificate_revoked_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Shown to the ENP; never on public pages. Separate from the ordinary rejection reason. */
+		commissionCertificateRevocationReason: t.text("commission_certificate_revocation_reason"),
+		/** Set once the one revocation email for the current revision has been sent. */
+		commissionCertificateRevocationNotifiedAt: t.timestamp(
+			"commission_certificate_revocation_notified_at"
+		),
+		/**
+		 * A superadmin who uploaded the current certificate file for this user (T-007 upload on
+		 * behalf), which approves it at once. Null when the user uploaded it themselves.
+		 */
+		commissionCertificateUploadedByUserId: t
+			.text("commission_certificate_uploaded_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		/** One-time advisory dismissal for course-complete Lawyer accounts. */
 		commissionCertificateNoticeDismissedAt: t.timestamp(
 			"commission_certificate_notice_dismissed_at"
@@ -2334,6 +2366,35 @@ export const partnerDocumentReturns = createTable(
 		uniqueIndex("partner_document_returns_file_uidx").on(t.handoffId, t.sourceFileObjectId),
 		index("partner_document_returns_due_idx").on(t.status, t.nextAttemptAt),
 	]
+)
+
+
+/** Certificate snapshots and receipts survive backend restarts and replica changes. */
+export const partnerDocumentCertificateReturns = createTable(
+	"partner_document_certificate_returns",
+	t => ({
+		deliveryId: t
+			.text("delivery_id")
+			.primaryKey()
+			.references(() => partnerDocumentReturns.id, { onDelete: "restrict" }),
+		projectId: t
+			.text("project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "restrict" }),
+		status: t.text("status").notNull().default("pending"),
+		snapshotKey: t.text("snapshot_key"),
+		checksumSha256: t.text("checksum_sha256"),
+		byteSize: t.integer("byte_size"),
+		attempts: t.integer("attempts").notNull().default(0),
+		nextAttemptAt: t.timestamp("next_attempt_at", { withTimezone: true }).defaultNow(),
+		leaseToken: t.text("lease_token"),
+		leaseExpiresAt: t.timestamp("lease_expires_at", { withTimezone: true }),
+		lastError: t.text("last_error"),
+		receipt: t.jsonb("receipt").$type<Record<string, unknown>>(),
+		createdAt: t.timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+	}),
+	t => [index("partner_certificate_returns_due_idx").on(t.status, t.nextAttemptAt)]
 )
 
 export const partnerDocumentReturnAttempts = createTable(
@@ -5194,6 +5255,12 @@ export const appointmentDocuments = createTable(
 		 * Set when a recording-access-extension bank transfer is confirmed.
 		 */
 		accessUntil: t.timestamp("access_until"),
+		/**
+		 * Session recordings only: the meeting run (`session_rooms.recording_session_seq`) this file
+		 * was recorded in. Null on other documents and on recordings from before runs were tracked
+		 * (read as run 1).
+		 */
+		recordingSessionSeq: t.integer("recording_session_seq"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -6354,7 +6421,29 @@ export const sessionRooms = createTable(
 			onDelete: "set null",
 		}),
 		recordingStoppedAt: t.timestamp("recording_stopped_at"),
-		/** Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running. */
+		/**
+		 * Which run of this appointment's meeting the room is on. Starts at 1 and goes up by one each
+		 * time an ended room is reopened (a reschedule), so every run records into its own segment
+		 * group. Recordings are stamped with it when they are linked.
+		 */
+		recordingSessionSeq: t.integer("recording_session_seq").notNull().default(1),
+		/**
+		 * The run (`recording_session_seq`) the current recording segment started in. Stamped when the
+		 * segment is claimed and carried to finalize, so a finalize that lands after a reschedule
+		 * reopen still links the recording to the run it was recorded in. Null on rows from before.
+		 */
+		recordingEgressSessionSeq: t.integer("recording_egress_session_seq"),
+		/**
+		 * Egress minutes (each segment rounded up) of the recording segments that already ended and
+		 * were moved out of the recording_* columns, which only describe the current segment. Usage
+		 * billing adds this to the current segment so every segment of every run is counted once.
+		 */
+		recordingPriorEgressMinutes: t.integer("recording_prior_egress_minutes").notNull().default(0),
+		/**
+		 * Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running.
+		 * While set, the "Time left" countdown freezes; on resume `meetingEndsAt` is
+		 * extended by the pause duration so unused time is restored.
+		 */
 		meetingPausedAt: t.timestamp("meeting_paused_at"),
 		meetingPausedByUserId: t.text("meeting_paused_by_user_id").references(() => users.id, {
 			onDelete: "set null",
@@ -6557,12 +6646,57 @@ export const dmConversations = createTable(
 		superAdminDeletedAt: t.timestamp("super_admin_deleted_at"),
 		lowUserLastReadAt: t.timestamp("low_user_last_read_at"),
 		highUserLastReadAt: t.timestamp("high_user_last_read_at"),
+		/**
+		 * T-008 §6.1: `team` = the shared "QLegal Tech Team" thread for one customer, visible to
+		 * every current super_admin and Operations Admin. Everything else stays `direct`.
+		 */
+		kind: t.text("kind").notNull().default("direct").$type<"direct" | "team">(),
+		/** The non-staff participant of a team thread (null for direct threads). */
+		customerUserId: t.text("customer_user_id").references(() => users.id, { onDelete: "cascade" }),
+		/** Team-level archive (hides for all staff; cleared by a new customer message). */
+		teamArchivedAt: t.timestamp("team_archived_at"),
+		teamArchivedByUserId: t
+			.text("team_archived_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Legacy thread merged into a team thread by M3 (kept for provenance and rollback). */
+		mergedIntoConversationId: t
+			.text("merged_into_conversation_id")
+			.references((): AnyPgColumn => dmConversations.id, { onDelete: "set null" }),
+		/** Set by the M3 dry-run categories Ken keeps; drives the "Shared with QLegal staff" banner. */
+		sensitiveFlag: t.boolean("sensitive_flag").notNull().default(false),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("dm_conversations_low_user_id_idx").on(t.lowUserId),
 		index("dm_conversations_high_user_id_idx").on(t.highUserId),
+		uniqueIndex("dm_conversations_team_customer_uidx")
+			.on(t.customerUserId)
+			.where(sql`${t.kind} = 'team'`),
+		index("dm_conversations_merged_into_idx")
+			.on(t.mergedIntoConversationId)
+			.where(sql`${t.mergedIntoConversationId} is not null`),
+	]
+)
+
+/** T-008 §6.1 (Q10): per-staff read cursor on team threads. */
+export const dmConversationStaffReads = createTable(
+	"dm_conversation_staff_reads",
+	t => ({
+		conversationId: t
+			.text("conversation_id")
+			.notNull()
+			.references(() => dmConversations.id, { onDelete: "cascade" }),
+		staffUserId: t
+			.text("staff_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		lastReadAt: t.timestamp("last_read_at").notNull(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		primaryKey({ columns: [t.conversationId, t.staffUserId] }),
+		index("dm_conversation_staff_reads_staff_idx").on(t.staffUserId),
 	]
 )
 
@@ -6605,6 +6739,18 @@ export const dmMessages = createTable(
 		 * time.
 		 */
 		dedupeKey: t.text("dedupe_key"),
+		/** T-008 §6.1: `automation` messages are credited to the team, never to a person. */
+		senderKind: t.text("sender_kind").notNull().default("human").$type<"human" | "automation">(),
+		/** Staff sender snapshots, shown to staff viewers only (never projected to customers). */
+		senderEmailSnapshot: t.text("sender_email_snapshot"),
+		senderNameSnapshot: t.text("sender_name_snapshot"),
+		senderRoleSnapshot: t.text("sender_role_snapshot"),
+		/** Merge provenance (M3): the legacy thread this message came from. */
+		originConversationId: t
+			.text("origin_conversation_id")
+			.references((): AnyPgColumn => dmConversations.id, { onDelete: "set null" }),
+		/** Rev 1 R5: stored client-facing name for team-side attachments (`QLegal-document-…`). */
+		customerFileName: t.text("customer_file_name"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -7222,6 +7368,7 @@ export const relations = defineRelations(
 		partnerDocumentStatusEvents,
 		partnerDocumentReturns,
 		partnerDocumentReturnAttempts,
+		partnerDocumentCertificateReturns,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,
@@ -8646,6 +8793,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		partnerDocumentStatusEvents,
 		partnerDocumentReturns,
 		partnerDocumentReturnAttempts,
+		partnerDocumentCertificateReturns,
 		dmsUserProvisioning,
 		notarioBillingWebhookEvents,
 		notarioBillingInvoices,

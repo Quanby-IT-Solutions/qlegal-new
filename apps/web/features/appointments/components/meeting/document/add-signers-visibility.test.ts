@@ -1,4 +1,8 @@
-import { shouldShowAddSigners, shouldShowPlotSignatureFields } from "./add-signers-visibility"
+import {
+	shouldShowAddSigners,
+	shouldShowChangeSigningOrder,
+	shouldShowPlotSignatureFields,
+} from "./add-signers-visibility"
 
 const ready = {
 	canManageSigning: true,
@@ -83,6 +87,33 @@ describe("shouldShowAddSigners", () => {
 		expect(
 			shouldShowAddSigners({ ...ready, presignedEnpDoconchain: true, hasDoconchainProject: false })
 		).toBe(false)
+	})
+})
+
+describe("shouldShowChangeSigningOrder", () => {
+	const reorderReady = {
+		canManageSigning: true,
+		hasDoconchainProject: true,
+		signerUserIdsLength: 5,
+		pendingNonNotaryCount: 3,
+		allSignersDone: false,
+	}
+
+	it("shows when two or more pending non-notary signers remain", () => {
+		expect(shouldShowChangeSigningOrder(reorderReady)).toBe(true)
+		expect(
+			shouldShowChangeSigningOrder({ ...reorderReady, signerAdmissionMode: "shared_room" })
+		).toBe(true)
+	})
+
+	it("hides when fewer than two pending remain, queued, done, or unmanaged", () => {
+		expect(shouldShowChangeSigningOrder({ ...reorderReady, pendingNonNotaryCount: 1 })).toBe(false)
+		expect(
+			shouldShowChangeSigningOrder({ ...reorderReady, signerAdmissionMode: "queued_1to1" })
+		).toBe(false)
+		expect(shouldShowChangeSigningOrder({ ...reorderReady, allSignersDone: true })).toBe(false)
+		expect(shouldShowChangeSigningOrder({ ...reorderReady, canManageSigning: false })).toBe(false)
+		expect(shouldShowChangeSigningOrder({ ...reorderReady, declined: true })).toBe(false)
 	})
 })
 

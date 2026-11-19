@@ -4,11 +4,14 @@ import { and, desc, eq, isNull } from "drizzle-orm"
 
 import { claimPendingSubOrgAdminInvite } from "@repo/auth"
 import {
+	capabilitiesFor,
+	evaluateNotarizationEligibility,
 	formatEnpTin,
 	normalizeEnpServices,
 	normalizeLegalSpecializations,
 	normalizeNotarialActRates,
 	resolveAccountRoleBadge,
+	roleLabel,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -290,6 +293,37 @@ export interface DoconchainParentOrgSyncResult {
 	status: DoconchainParentOrgSyncStatus
 	message: string | null
 	organizationId: string | null
+}
+
+/**
+ * The active certificate revocation as the ENP sees it (T-007): when and why, never who. Stays
+ * set through a pending or rejected replacement; a superadmin re-approval clears it.
+ */
+function applicantCommissionRevocation(enp: {
+	commissionCertificateRevokedAt: Date | null
+	commissionCertificateRevocationReason: string | null
+}): { revokedAt: string; reason: string } | null {
+	if (!enp.commissionCertificateRevokedAt) return null
+	return {
+		revokedAt: enp.commissionCertificateRevokedAt.toISOString(),
+		reason: enp.commissionCertificateRevocationReason ?? "",
+	}
+}
+
+/**
+ * When a superadmin uploaded (and so approved) the current certificate for this user (T-007 upload
+ * on behalf). Never says which admin.
+ */
+function applicantCommissionUploadedForYouAt(
+	userId: string,
+	enp: {
+		commissionCertificateUploadedByUserId: string | null
+		commissionCertificateReviewedAt: Date | null
+	}
+): string | null {
+	const by = enp.commissionCertificateUploadedByUserId
+	if (!by || by === userId || !enp.commissionCertificateReviewedAt) return null
+	return enp.commissionCertificateReviewedAt.toISOString()
 }
 
 @Injectable()
@@ -826,6 +860,16 @@ export class AuthProfileService {
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
+		// T-008 §3.7: capability, computed separately from the label (never derived from it).
+		const notarization = evaluateNotarizationEligibility({
+			hasEnpProfile,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+		})
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const [
 			commissionApplicationsModuleEnabled,
@@ -877,6 +921,7 @@ export class AuthProfileService {
 				lastName: accountName.lastName,
 				role,
 				accountRoleBadge,
+				notarization,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: enpRow.phoneE164 ?? null,
@@ -930,6 +975,8 @@ export class AuthProfileService {
 					noticeDismissedAt: dateToIsoOrNull(
 						enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 					),
+					revocation: applicantCommissionRevocation(enpRow),
+					uploadedForYouAt: applicantCommissionUploadedForYouAt(userId, enpRow),
 				},
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
@@ -986,6 +1033,7 @@ export class AuthProfileService {
 				nameSuffix: accountName.suffix,
 				role,
 				accountRoleBadge,
+				notarization,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: clientRow.phoneE164 ?? null,
@@ -1040,6 +1088,8 @@ export class AuthProfileService {
 							noticeDismissedAt: dateToIsoOrNull(
 								enpRow.commissionCertificateNoticeDismissedAt ?? undefined
 							),
+							revocation: applicantCommissionRevocation(enpRow),
+							uploadedForYouAt: applicantCommissionUploadedForYouAt(userId, enpRow),
 						}
 					: null,
 				lawyerVerification:
@@ -1090,6 +1140,7 @@ export class AuthProfileService {
 			lastName: accountName.lastName,
 			role,
 			accountRoleBadge,
+			notarization,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: userRow.phoneE164 ?? null,
@@ -1178,7 +1229,10 @@ export class AuthProfileService {
 				email: loadedUser.email,
 				name: loadedUser.name,
 				role: "client",
+				roleLabel: roleLabel("client"),
+				capabilities: [],
 				accountRoleBadge: "client",
+				notarization: { available: false, reason: "not_enp" },
 				avatarUrl: loadedUser.image ?? null,
 				termsAcceptedAt: dateToIsoOrNull(loadedUser.termsAcceptedAt ?? undefined),
 				hasEnpProfile: false,
@@ -1275,6 +1329,16 @@ export class AuthProfileService {
 			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
 			lawyerVerificationStatus: enpRow?.lawyerVerificationStatus ?? null,
 		})
+		// T-008 §3.7: capability, computed separately from the label (never derived from it).
+		const notarization = evaluateNotarizationEligibility({
+			hasEnpProfile,
+			commissionCertificateStatus: enpRow?.commissionCertificateStatus ?? null,
+			courseCompletedAt: enpRow?.courseCompletedAt ?? null,
+			rollNumber: enpRow?.rollNo ?? null,
+			npnCommissionNo: enpRow?.npnCommissionNo ?? null,
+			commissionValidUntil: enpRow?.commissionValidUntil ?? null,
+			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
+		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
 		const firmBranding =
@@ -1297,7 +1361,10 @@ export class AuthProfileService {
 			email: userRow.email,
 			name: accountDisplayName,
 			role,
+			roleLabel: roleLabel(role),
+			capabilities: capabilitiesFor(role),
 			accountRoleBadge,
+			notarization,
 			secretaryKind,
 			avatarUrl: userRow.image ?? null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
