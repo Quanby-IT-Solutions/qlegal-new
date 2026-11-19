@@ -18,6 +18,7 @@ import {
 	DmsNotarizedResultsController,
 	DocumentReviewRequestsController,
 } from "./document-review-requests.controller"
+import { DocumentReviewOpenPoolRetentionCron } from "./document-review-open-pool-retention.cron"
 import { DocumentReviewQuoteSendExpiryCron } from "./document-review-quote-send-expiry.cron"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
@@ -41,6 +42,7 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 	providers: [
 		DocumentReviewRequestsService,
 		DocumentReviewQuoteSendExpiryCron,
+		DocumentReviewOpenPoolRetentionCron,
 		emailAdapterProvider,
 	],
 	exports: [DocumentReviewRequestsService],

@@ -31,14 +31,14 @@ const orbitItems = [
 		label: "Compliant",
 		shortLabel: "Compliant",
 		angle: 0,
-		className: "text-[var(--brand-royal-soft)]",
+		className: "text-[var(--brand-royal-soft)] dark:text-white",
 	},
 	{
 		icon: SignatureIcon,
 		label: "E-sign",
 		shortLabel: "E-sign",
 		angle: 72,
-		className: "text-[var(--brand-royal)]",
+		className: "text-[var(--brand-royal)] dark:text-white",
 	},
 	{
 		icon: Certificate01Icon,
@@ -52,14 +52,14 @@ const orbitItems = [
 		label: "Registry",
 		shortLabel: "Registry",
 		angle: 216,
-		className: "text-[var(--brand-royal-soft)]",
+		className: "text-[var(--brand-royal-soft)] dark:text-white",
 	},
 	{
 		icon: UserGroupIcon,
 		label: "Sessions",
 		shortLabel: "Sessions",
 		angle: 288,
-		className: "text-[var(--brand-red)]",
+		className: "text-[var(--brand-red)] dark:text-white",
 	},
 ] as const
 

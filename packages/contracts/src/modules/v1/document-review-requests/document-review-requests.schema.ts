@@ -110,9 +110,8 @@ export {
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
 /**
- * How long an assigned ENP has to send a quote after approving / being booked,
- * and how long an open-pool competing-quote window stays open.
- * Server may roll open-pool windows forward until the client accepts an offer.
+ * How long an assigned ENP has to send a quote after approving / being booked.
+ * Open-pool availability uses {@link DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS} instead.
  */
 export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
 
@@ -121,6 +120,36 @@ export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = DOCUMENT_REVIEW_QUOTE
 
 export function documentReviewQuoteSendExpiresAt(from: Date = new Date()): Date {
 	return new Date(from.getTime() + DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS)
+}
+
+/**
+ * How long an unclaimed open-pool upload stays on Available Documents.
+ * Measured from the request `createdAt` (original client upload).
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS = 24 * 60 * 60 * 1000
+
+/**
+ * When to email the client a completeness follow-up while the upload is still
+ * in the open pool (halfway through the retention window).
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS =
+	12 * 60 * 60 * 1000
+
+export function documentReviewOpenPoolExpiresAt(from: Date = new Date()): Date {
+	return new Date(from.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
+}
+
+/** True while an open-pool upload is still within the 24-hour Available Documents window. */
+export function isOpenPoolUploadWithinRetention(
+	createdAt: string | Date | null | undefined,
+	nowMs: number,
+	retentionMs: number = DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS
+): boolean {
+	if (createdAt == null) return false
+	const createdMs =
+		createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
+	if (!Number.isFinite(createdMs)) return false
+	return createdMs + retentionMs > nowMs
 }
 
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
