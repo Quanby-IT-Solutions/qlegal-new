@@ -3,10 +3,11 @@
  * Find certificates minted by the old `quanby-ca` `serial()`.
  *
  * Dry run is the default. It prints affected certificates and writes nothing.
- * `--apply` reissues affected ENP custody rows. It is refused unless
- * `QUA726_REISSUE_CONFIRM=1` is set and `DATABASE_URL` points at localhost.
- * Do not point this script at staging or production. This change does not
- * run it.
+ * `--apply` reissues affected ENP custody rows on localhost only. It is
+ * refused unless `QUA726_REISSUE_CONFIRM=1` is set. The host is the one
+ * `pg-connection-string` parses, including a `?host=` override. `PGHOST` or
+ * `PGHOSTADDR` set to anything other than `localhost` also refuses. This
+ * change does not run the script, and it does not reissue production.
  *
  * Why a serial is affected
  * -------------------------
@@ -32,9 +33,14 @@
  * PEM paths are extra certificates (a CA root, the issuing CA, or a seal)
  * checked the same way. They are never rewritten.
  *
- * `--apply` replaces each affected, unrevoked custody row with a new leaf
- * from `issueEnpSigningKeyMaterial`. It needs a built `@repo/signing` package
- * and these environment variables, the same ones the backend uses to issue:
+ * `--apply` reissues inside one transaction. `enp_user_id` is unique and
+ * references `users`, so the old leaf cannot remain as a second row. The
+ * transaction sets `revoked_at` on that row, writes an `audit_events` row
+ * for the previous serial, then stores the new leaf on the same row with
+ * `revoked_at` cleared. Output is the row id, the serial, and the kind.
+ * Names, roll numbers, and email addresses are not printed.
+ *
+ * It needs a built `@repo/signing` package and these environment variables:
  *
  *   SIGNING_CA_ISSUING_CERT_PEM
  *   SIGNING_CA_ROOT_CERT_PEM
@@ -76,9 +82,44 @@ function subjectPart(cert, name) {
 
 function printRow(row) {
 	const mark = row.affected ? "AFFECTED" : "ok"
-	console.log(
-		`${mark}\t${row.kind}\t${row.id}\t${row.serial}\t${row.subject}${row.note ? `\t${row.note}` : ""}`
-	)
+	console.log(`${mark}\t${row.kind}\t${row.id}\t${row.serial}`)
+}
+
+function bareHost(host) {
+	const trimmed = String(host ?? "")
+		.trim()
+		.toLowerCase()
+	return trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed
+}
+
+function isLocalHost(host) {
+	const bare = bareHost(host)
+	return bare === "localhost" || bare === "127.0.0.1" || bare === "::1"
+}
+
+export function assertApplyAllowed(databaseUrl, env = process.env) {
+	if (env[CONFIRM] !== "1") {
+		throw new Error(`Refusing --apply without ${CONFIRM}=1. Dry run changes nothing.`)
+	}
+	for (const name of ["PGHOST", "PGHOSTADDR"]) {
+		const value = env[name]
+		if (value !== undefined && value.trim() !== "" && value.trim().toLowerCase() !== "localhost") {
+			throw new Error(`Refusing --apply because ${name} is not localhost`)
+		}
+	}
+	const requireBackend = createRequire(resolve("apps/backend/package.json"))
+	const requirePg = createRequire(requireBackend.resolve("pg"))
+	const { parse } = requirePg("pg-connection-string")
+	let parsed
+	try {
+		parsed = parse(databaseUrl)
+	} catch {
+		throw new Error("DATABASE_URL could not be parsed, so --apply is refused")
+	}
+	const host = bareHost(parsed.host)
+	if (!isLocalHost(host)) {
+		throw new Error(`Refusing --apply against ${host || "(no host)"}. Only localhost is accepted.`)
+	}
 }
 
 function pemRows(paths) {
@@ -96,27 +137,6 @@ function pemRows(paths) {
 		})
 	}
 	return rows
-}
-
-function assertApplyAllowed(databaseUrl) {
-	if (process.env[CONFIRM] !== "1") {
-		throw new Error(`Refusing --apply without ${CONFIRM}=1. Dry run changes nothing.`)
-	}
-	let hostname = ""
-	try {
-		hostname = new URL(databaseUrl.replace(/^postgres(?:ql)?:/i, "http:")).hostname
-	} catch {
-		throw new Error("DATABASE_URL is not a URL, so --apply is refused")
-	}
-	const lowered = `${hostname} ${databaseUrl}`.toLowerCase()
-	const banned = ["stg", "staging", "prod", "production", "amazonaws", "neon.tech", "supabase"]
-	if (banned.some(part => lowered.includes(part))) {
-		throw new Error("Refusing --apply: DATABASE_URL looks like staging or production")
-	}
-	const local = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1"
-	if (!local) {
-		throw new Error(`Refusing --apply against ${hostname}. Only localhost is accepted.`)
-	}
 }
 
 async function loadCustodyRows(databaseUrl) {
@@ -164,27 +184,55 @@ async function reissueRow(client, row) {
 		now: new Date(),
 	})
 	const encryptedPrivateKey = wrapPkcs8(material.privateKeyPem, kek)
-	await client.query(
-		`update enp_signing_certificates
-		 set certificate_pem = $1,
-		     chain_pem = $2,
-		     encrypted_private_key = $3,
-		     serial_number = $4,
-		     subject = $5,
-		     valid_until = $6,
-		     updated_at = now()
-		 where id = $7 and revoked_at is null`,
-		[
-			material.certificatePem,
-			material.chainPem.join("\n"),
-			encryptedPrivateKey,
-			material.serialNumber,
-			material.subject,
-			validUntil,
-			row.id,
-		]
-	)
-	return `reissued ${material.serialNumber}`
+	const previousSerial = serialOfPem(row.certificate_pem)
+	try {
+		await client.query("BEGIN")
+		await client.query(
+			`update enp_signing_certificates set revoked_at = now(), updated_at = now() where id = $1`,
+			[row.id]
+		)
+		await client.query(
+			`insert into audit_events (actor_user_id, event_type, target_table, target_id, payload)
+			 values ($1, 'enp_custody_serial_reissued', 'enp_signing_certificates', $2, $3::jsonb)`,
+			[
+				row.enp_user_id,
+				row.id,
+				JSON.stringify({
+					kind: "enp-custody",
+					previousSerial,
+					newSerial: material.serialNumber,
+					previousRevoked: true,
+				}),
+			]
+		)
+		const updated = await client.query(
+			`update enp_signing_certificates
+			 set certificate_pem = $1,
+			     chain_pem = $2,
+			     encrypted_private_key = $3,
+			     serial_number = $4,
+			     subject = $5,
+			     valid_until = $6,
+			     revoked_at = null,
+			     updated_at = now()
+			 where id = $7`,
+			[
+				material.certificatePem,
+				material.chainPem.join("\n"),
+				encryptedPrivateKey,
+				material.serialNumber,
+				material.subject,
+				validUntil,
+				row.id,
+			]
+		)
+		if (updated.rowCount !== 1) throw new Error("The certificate row was not replaced")
+		await client.query("COMMIT")
+	} catch (error) {
+		await client.query("ROLLBACK")
+		throw error
+	}
+	return material.serialNumber
 }
 
 async function main() {
@@ -247,7 +295,7 @@ async function main() {
 		}
 		for (const row of affected) {
 			const outcome = await reissueRow(client, row.raw)
-			console.log(`apply\t${row.id}\t${outcome}`)
+			console.log(`apply\tenp-custody\t${row.id}\t${outcome}`)
 		}
 	} finally {
 		await client?.end()

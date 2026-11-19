@@ -35,8 +35,13 @@ const files = {
 const force = process.argv.includes("--force")
 
 function serial() {
-	// Positive, 16 random bytes: a leading 00 keeps the DER integer unsigned.
-	return "00" + forge.util.bytesToHex(forge.random.getBytesSync(16))
+	// Same rule as certificateSerial() in quanby-ca.ts. Sixteen bytes, first
+	// forced into 0x01-0x7F, no 00 prefix. A leading 00 is stripped again on
+	// verify when the next byte is below 0x80.
+	const bytes = forge.random.getBytesSync(16)
+	const cleared = bytes.charCodeAt(0) & 0x7f
+	const first = cleared === 0 ? 0x01 : cleared
+	return forge.util.bytesToHex(String.fromCharCode(first) + bytes.substring(1))
 }
 
 function years(from, count) {
