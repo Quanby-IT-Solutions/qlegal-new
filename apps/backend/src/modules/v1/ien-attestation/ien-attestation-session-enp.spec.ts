@@ -2,6 +2,8 @@ import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
+import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
 import { IenAttestationService } from "./ien-attestation.service"
 
@@ -72,6 +74,10 @@ jest.mock("@/modules/v1/quicksign/lib/pre-signed-meeting-document", () => ({
 	ensurePreSignedMeetingQuicksignRow: jest.fn(),
 }))
 
+jest.mock("@/modules/v1/quicksign/lib/complete-pre-signed-document-signing", () => ({
+	markQsignPreSignedPartiesSigned: jest.fn(),
+}))
+
 jest.mock("@/modules/v1/sessions/session-presence.service", () => ({
 	hasCapturedInPersonPresence: jest.fn(),
 	isPresenceGateOpenForUser: jest.fn(),
@@ -111,6 +117,13 @@ type Internals = {
 	loadAppointment: jest.Mock
 	assertCanViewAppointmentAttestations: jest.Mock
 	buildListResponse: jest.Mock
+	loadAppointmentOptional: jest.Mock
+	listPreSignedPartyAttestations: jest.Mock
+	assertPreSignedPartyAttestationsComplete: jest.Mock
+	assertNonNotarySignersComplete: jest.Mock
+	handOffPreSignedQsignDocumentToEnp: jest.Mock
+	assertRoleAllowedForUser: jest.Mock
+	resolveSignerDisplayName: jest.Mock
 }
 
 const apt = {
@@ -367,5 +380,281 @@ describe("IEN ENP notarial certification: once per session", () => {
 			priorEnpRow
 		)
 		expect(limit).toHaveBeenCalledWith(1)
+	})
+})
+
+/** Session G: a pre-signed QSign document, sealed on its QuickSign copy. */
+const projectG = {
+	id: "project-g",
+	appointmentId: "apt-1",
+	enpUserId: "enp-1",
+	documentFileObjectId: "file-g",
+	signingMode: "pre_signed",
+	signingProvider: "qsign",
+	status: "pending_signatures",
+	enpSigningInviteSentAt: null,
+}
+
+const principalRowG = { userId: "client-1", role: "principal", quicksignProjectId: "project-g" }
+
+function mockProjectLookup(row: unknown) {
+	const limit = jest.fn().mockResolvedValue(row ? [row] : [])
+	const where = jest.fn().mockReturnValue({ limit })
+	const from = jest.fn().mockReturnValue({ where })
+	mockDb.select.mockReturnValueOnce({ from })
+}
+
+describe("pre-signed documents: the ENP certification before the seal on the QuickSign copy", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.insert.mockReset()
+		mockDb.select.mockReset()
+	})
+
+	function setupPreSigned(opts: { sessionRow?: unknown; enpRowOnDocument?: boolean }) {
+		const service = createService()
+		const internals = service as unknown as Internals
+		mockProjectLookup({
+			appointmentId: projectG.appointmentId,
+			documentFileObjectId: projectG.documentFileObjectId,
+			enpUserId: projectG.enpUserId,
+		})
+		jest.spyOn(internals, "loadAppointmentOptional" as never).mockResolvedValue(apt as never)
+		jest
+			.spyOn(internals, "assertTemplatesReadyForAppointmentDocument" as never)
+			.mockResolvedValue(undefined as never)
+		jest.spyOn(internals, "resolveUserAttestationRole" as never).mockResolvedValue("enp" as never)
+		jest
+			.spyOn(internals, "loadProjectForAppointmentDocument" as never)
+			.mockResolvedValue(projectG as never)
+		jest
+			.spyOn(internals, "loadAttestationRows" as never)
+			.mockResolvedValue(
+				(opts.enpRowOnDocument
+					? [principalRowG, { userId: "enp-1", role: "enp" }]
+					: [principalRowG]) as never
+			)
+		jest
+			.spyOn(internals, "assertPreSignedPartyAttestationsComplete" as never)
+			.mockResolvedValue(undefined as never)
+		jest
+			.spyOn(internals, "listPreSignedPartyAttestations" as never)
+			.mockResolvedValue([
+				{ userId: "client-1", role: "principal", name: "Juan", attested: true },
+			] as never)
+		jest
+			.spyOn(internals, "assertNonNotarySignersComplete" as never)
+			.mockResolvedValue(undefined as never)
+		const find = jest
+			.spyOn(internals, "findEnpSessionAttestation" as never)
+			.mockResolvedValue((opts.sessionRow ?? null) as never)
+		jest
+			.spyOn(internals, "resolveDocumentAttestationSignerCount" as never)
+			.mockResolvedValue("individual" as never)
+		jest
+			.spyOn(internals, "resolveAttestationText" as never)
+			.mockResolvedValue("I certify that Juan Dela Cruz appeared before me." as never)
+		const onConflictDoNothing = jest.fn().mockResolvedValue(undefined)
+		const values = jest.fn().mockReturnValue({ onConflictDoNothing })
+		mockDb.insert.mockReturnValue({ values })
+		return { service, find, values }
+	}
+
+	it("refuses to seal a pre-signed document when the ENP has no certification this session (session G)", async () => {
+		const { service, find, values } = setupPreSigned({ sessionRow: null })
+		await expect(
+			service.assertEnpAttestationBeforeQuicksignSign({
+				quicksignProjectId: "project-g",
+				signerUserId: "enp-1",
+			})
+		).rejects.toThrow("Acknowledge the notarial certification before signing this document")
+		expect(find).toHaveBeenCalledWith("apt-1", "enp-1")
+		expect(values).not.toHaveBeenCalled()
+	})
+
+	it("carries the ENP's certification from another document of the same session onto the pre-signed document", async () => {
+		const { service, values } = setupPreSigned({ sessionRow: priorEnpRow })
+		await expect(
+			service.assertEnpAttestationBeforeQuicksignSign({
+				quicksignProjectId: "project-g",
+				signerUserId: "enp-1",
+			})
+		).resolves.toBeUndefined()
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				quicksignProjectId: "project-g",
+				appointmentId: "apt-1",
+				documentFileObjectId: "file-g",
+				role: "enp",
+				userId: "enp-1",
+				confirmedAt: priorEnpRow.confirmedAt,
+			})
+		)
+	})
+
+	it("accepts the ENP's certification recorded on the pre-signed document itself", async () => {
+		const { service, find, values } = setupPreSigned({ enpRowOnDocument: true })
+		await expect(
+			service.assertEnpAttestationBeforeQuicksignSign({
+				quicksignProjectId: "project-g",
+				signerUserId: "enp-1",
+			})
+		).resolves.toBeUndefined()
+		expect(find).not.toHaveBeenCalled()
+		expect(values).not.toHaveBeenCalled()
+	})
+
+	it("leaves other signers and projects with no IEN appointment to the project's own rules", async () => {
+		const service = createService()
+		const internals = service as unknown as Internals
+		const gate = jest.spyOn(service, "assertUserAttestationBeforeMeetingSign")
+		const loadApt = jest.spyOn(internals, "loadAppointmentOptional" as never)
+
+		mockProjectLookup({
+			appointmentId: "apt-1",
+			documentFileObjectId: "file-g",
+			enpUserId: "enp-1",
+		})
+		await service.assertEnpAttestationBeforeQuicksignSign({
+			quicksignProjectId: "project-g",
+			signerUserId: "client-1",
+		})
+		mockProjectLookup({ appointmentId: null, documentFileObjectId: "file-g", enpUserId: "enp-1" })
+		await service.assertEnpAttestationBeforeQuicksignSign({
+			quicksignProjectId: "project-g",
+			signerUserId: "enp-1",
+		})
+		mockProjectLookup({
+			appointmentId: "apt-ren",
+			documentFileObjectId: "file-g",
+			enpUserId: "enp-1",
+		})
+		loadApt.mockResolvedValueOnce({ ...apt, id: "apt-ren", kind: "standard" } as never)
+		await service.assertEnpAttestationBeforeQuicksignSign({
+			quicksignProjectId: "project-g",
+			signerUserId: "enp-1",
+		})
+		expect(gate).not.toHaveBeenCalled()
+	})
+})
+
+describe("pre-signed QSign: hand-off to the ENP once every party attested", () => {
+	const afterPreSignedPartiesAttested = jest.fn()
+	const markParties = markQsignPreSignedPartiesSigned as jest.Mock
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		afterPreSignedPartiesAttested.mockResolvedValue(undefined)
+	})
+
+	function serviceWithParties(parties: { attested: boolean }[]) {
+		const service = new IenAttestationService({ afterPreSignedPartiesAttested } as never)
+		const internals = service as unknown as Internals
+		jest
+			.spyOn(internals, "listPreSignedPartyAttestations" as never)
+			.mockResolvedValue(
+				parties.map((p, i) => ({ userId: `p-${i}`, role: "principal", name: "P", ...p })) as never
+			)
+		return service
+	}
+
+	it("stamps the parties signed and gives the ENP their turn (email + refresh)", async () => {
+		markParties.mockResolvedValue(1)
+		const service = serviceWithParties([{ attested: true }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(apt as never, "file-g", projectG as never, [])
+		).resolves.toBe(true)
+		expect(markParties).toHaveBeenCalledWith({
+			projectId: "project-g",
+			appointmentId: "apt-1",
+			documentFileId: "file-g",
+		})
+		expect(afterPreSignedPartiesAttested).toHaveBeenCalledWith({
+			appointmentId: "apt-1",
+			documentFileObjectId: "file-g",
+			quicksignProjectId: "project-g",
+			signingUpdated: true,
+		})
+	})
+
+	it("waits while a party has not attested", async () => {
+		const service = serviceWithParties([{ attested: true }, { attested: false }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(apt as never, "file-g", projectG as never, [])
+		).resolves.toBe(false)
+		expect(markParties).not.toHaveBeenCalled()
+		expect(afterPreSignedPartiesAttested).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		["DocOnChain", { signingProvider: "doconchain" }],
+		["live", { signingMode: "live" }],
+		["sealed", { status: "completed" }],
+	])("leaves %s documents alone", async (_label, patch) => {
+		const service = serviceWithParties([{ attested: true }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(
+				apt as never,
+				"file-g",
+				{ ...projectG, ...patch } as never,
+				[]
+			)
+		).resolves.toBe(false)
+		expect(markParties).not.toHaveBeenCalled()
+		expect(afterPreSignedPartiesAttested).not.toHaveBeenCalled()
+	})
+
+	it("does nothing more once the parties are stamped and the ENP was invited", async () => {
+		markParties.mockResolvedValue(0)
+		const service = serviceWithParties([{ attested: true }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(
+				apt as never,
+				"file-g",
+				{ ...projectG, enpSigningInviteSentAt: new Date() } as never,
+				[]
+			)
+		).resolves.toBe(false)
+		expect(afterPreSignedPartiesAttested).not.toHaveBeenCalled()
+	})
+
+	it("never fails the attestation when the hand-off fails", async () => {
+		markParties.mockRejectedValue(new Error("db down"))
+		const service = serviceWithParties([{ attested: true }])
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(apt as never, "file-g", projectG as never, [])
+		).resolves.toBe(false)
+	})
+
+	it("runs after a party records their attestation (lobby flow)", async () => {
+		const service = new IenAttestationService({ afterPreSignedPartiesAttested } as never)
+		const internals = service as unknown as Internals
+		jest.spyOn(internals, "loadAppointment" as never).mockResolvedValue(apt as never)
+		jest
+			.spyOn(internals, "loadProjectForAppointmentDocument" as never)
+			.mockResolvedValue(projectG as never)
+		jest.spyOn(internals, "assertRoleAllowedForUser" as never).mockResolvedValue(undefined as never)
+		jest.spyOn(internals, "resolveSignerDisplayName" as never).mockResolvedValue("Juan" as never)
+		jest.spyOn(internals, "resolveAttestationText" as never).mockResolvedValue("text" as never)
+		jest
+			.spyOn(internals, "loadAttestationRows" as never)
+			.mockResolvedValue([principalRowG] as never)
+		jest
+			.spyOn(internals, "buildListResponse" as never)
+			.mockResolvedValue({ attestations: [] } as never)
+		const handOff = jest
+			.spyOn(internals, "handOffPreSignedQsignDocumentToEnp" as never)
+			.mockResolvedValue(true as never)
+		;(isPresenceGateOpenForUser as jest.Mock).mockResolvedValue(true)
+		const limit = jest.fn().mockResolvedValue([{ email: "client@example.test" }])
+		const where = jest.fn().mockReturnValue({ limit })
+		mockDb.select.mockReturnValueOnce({ from: jest.fn().mockReturnValue({ where }) })
+		const onConflictDoUpdate = jest.fn().mockResolvedValue(undefined)
+		mockDb.insert.mockReturnValue({ values: jest.fn().mockReturnValue({ onConflictDoUpdate }) })
+
+		const clientCtx = { ...ctx, userId: "client-1", role: "client" } as QlegalSessionContext
+		await service.recordAppointmentAttestation(clientCtx, "apt-1", "file-g", "principal")
+		expect(onConflictDoUpdate).toHaveBeenCalled()
+		expect(handOff).toHaveBeenCalledWith(apt, "file-g", projectG, [principalRowG])
 	})
 })

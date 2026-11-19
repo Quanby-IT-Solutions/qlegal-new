@@ -50,19 +50,22 @@ export async function completePreSignedDocumentSigning(args: {
 		.where(and(eq(quicksignProjects.id, args.projectId), ne(quicksignProjects.status, "completed")))
 }
 
-/** QSign pre-signed: stamp only the upload's parties; never the notary, never the project. */
-async function markQsignPreSignedPartiesSigned(args: {
+/**
+ * QSign pre-signed: stamp only the upload's parties; never the notary, never the project.
+ * Returns how many rows it stamped (0 when every party was already signed).
+ */
+export async function markQsignPreSignedPartiesSigned(args: {
 	projectId: string
 	appointmentId: string
 	documentFileId: string
-}): Promise<void> {
+}): Promise<number> {
 	const partyUserIds = [
 		...(await loadQsignPreSignedPartyUserIds(args.appointmentId, args.documentFileId)),
 	]
-	if (partyUserIds.length === 0) return
+	if (partyUserIds.length === 0) return 0
 
 	const now = new Date()
-	await db
+	const requests = await db
 		.update(meetingSignatureRequests)
 		.set({ status: "signed", signedAt: now, updatedAt: now })
 		.where(
@@ -74,6 +77,7 @@ async function markQsignPreSignedPartiesSigned(args: {
 				inArray(meetingSignatureRequests.signerUserId, partyUserIds)
 			)
 		)
+		.returning({ id: meetingSignatureRequests.id })
 
 	const emailRows = await db
 		.select({ email: users.email })
@@ -81,7 +85,7 @@ async function markQsignPreSignedPartiesSigned(args: {
 		.where(inArray(users.id, partyUserIds))
 	const emails = emailRows.map(row => row.email.trim().toLowerCase()).filter(Boolean)
 
-	await db
+	const slots = await db
 		.update(quicksignSigners)
 		.set({ signedAt: now, updatedAt: now })
 		.where(
@@ -97,4 +101,6 @@ async function markQsignPreSignedPartiesSigned(args: {
 					: inArray(quicksignSigners.userId, partyUserIds)
 			)
 		)
+		.returning({ id: quicksignSigners.id })
+	return requests.length + slots.length
 }

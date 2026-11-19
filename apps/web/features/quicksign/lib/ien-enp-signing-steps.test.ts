@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	enpCertificationGuide,
 	enpCertificationRequired,
 	enpPresenceSatisfied,
 	resolveIenDocumentSteps,
@@ -10,7 +11,7 @@ describe("enpCertificationRequired", () => {
 	it("is owed on a meeting-scope document until the ENP certified anywhere in the session", () => {
 		expect(
 			enpCertificationRequired({
-				meetingScope: true,
+				ienDocument: true,
 				attestationRequired: true,
 				sessionAttested: false,
 			})
@@ -18,35 +19,55 @@ describe("enpCertificationRequired", () => {
 		// List still loading: assume owed.
 		expect(
 			enpCertificationRequired({
-				meetingScope: true,
+				ienDocument: true,
 				attestationRequired: undefined,
 				sessionAttested: false,
 			})
 		).toBe(true)
 		expect(
 			enpCertificationRequired({
-				meetingScope: true,
+				ienDocument: true,
 				attestationRequired: true,
 				sessionAttested: true,
 			})
 		).toBe(false)
 	})
 
-	it("is never asked when attestations do not apply, or off meeting scope", () => {
+	it("is never asked when attestations do not apply, or off an IEN document", () => {
 		expect(
 			enpCertificationRequired({
-				meetingScope: true,
+				ienDocument: true,
 				attestationRequired: false,
 				sessionAttested: false,
 			})
 		).toBe(false)
 		expect(
 			enpCertificationRequired({
-				meetingScope: false,
+				ienDocument: false,
 				attestationRequired: true,
 				sessionAttested: false,
 			})
 		).toBe(false)
+	})
+})
+
+describe("enpCertificationGuide", () => {
+	const base = {
+		ienDocument: true,
+		attestationRequired: true,
+		sessionAttested: false,
+		loading: false,
+	}
+
+	it("says 'already confirmed' only after a real certification this session", () => {
+		expect(enpCertificationGuide(base)).toBe("owed")
+		expect(enpCertificationGuide({ ...base, loading: true, sessionAttested: true })).toBe("owed")
+		expect(enpCertificationGuide({ ...base, sessionAttested: true })).toBe("confirmed")
+	})
+
+	it("is not part of the ceremony when attestations do not apply or no IEN document", () => {
+		expect(enpCertificationGuide({ ...base, attestationRequired: false })).toBe("not_applicable")
+		expect(enpCertificationGuide({ ...base, ienDocument: false })).toBe("not_applicable")
 	})
 })
 

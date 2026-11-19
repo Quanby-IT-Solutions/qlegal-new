@@ -2115,6 +2115,12 @@ export function IenReviewDocumentCard({
 					documentTitle={documentTitle}
 					notarizationType={notarizationType}
 					attestationSignerCount={attestationSignerCountFromSigners(meetingSigners?.signers)}
+					// Pre-signed documents seal on their QuickSign copy; the certification is still owed.
+					attestationDocument={
+						appointmentId && documentFileId
+							? { appointmentId, documentFileObjectId: documentFileId }
+							: null
+					}
 					onPoll={() => {
 						void projectQ.refetch()
 						void meetingSignersQ.refetch()

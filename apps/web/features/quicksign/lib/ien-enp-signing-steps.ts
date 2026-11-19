@@ -5,20 +5,39 @@
 /**
  * Whether the ENP still owes the notarial certification before a field opens.
  *
- * Only meeting-scope ceremonies are gated server-side (qsign-signing assertMeetingAttestation).
- * The ENP certifies ONCE PER IEN SESSION: the server reports `viewerEnpSessionAttested` once any
- * document of the session has their certification, and accepts it for the other documents.
- * `attestationRequired: false` means attestations do not apply. Until the list loads we assume
- * it is owed, so a tap never reaches the server without one (the card waits for the list).
+ * `ienDocument`: the ceremony signs a document of an IEN appointment, either its meeting copy
+ * or (pre-signed) its QuickSign copy. The server gates both (qsign-signing
+ * assertMeetingAttestation). The ENP certifies ONCE PER IEN SESSION: the server reports
+ * `viewerEnpSessionAttested` once any document of the session has their certification, and
+ * accepts it for the other documents. `attestationRequired: false` means attestations do not
+ * apply. Until the list loads we assume it is owed, so a tap never reaches the server without
+ * one (the card waits for the list).
  */
 export function enpCertificationRequired(args: {
-	meetingScope: boolean
+	ienDocument: boolean
 	attestationRequired: boolean | undefined
 	sessionAttested: boolean
 }): boolean {
-	if (!args.meetingScope) return false
+	if (!args.ienDocument) return false
 	if (args.attestationRequired === false) return false
 	return !args.sessionAttested
+}
+
+/**
+ * What the step guide says about the certification: still owed, confirmed earlier this
+ * session, or not part of this ceremony at all (never "already confirmed" when it was not).
+ */
+export type EnpCertificationGuide = "owed" | "confirmed" | "not_applicable"
+
+export function enpCertificationGuide(args: {
+	ienDocument: boolean
+	attestationRequired: boolean | undefined
+	sessionAttested: boolean
+	loading: boolean
+}): EnpCertificationGuide {
+	if (!args.ienDocument || args.attestationRequired === false) return "not_applicable"
+	if (args.loading || !args.sessionAttested) return "owed"
+	return "confirmed"
 }
 
 /** The ENP passed today's liveness + location for this session (same rule as /ien-sign). */

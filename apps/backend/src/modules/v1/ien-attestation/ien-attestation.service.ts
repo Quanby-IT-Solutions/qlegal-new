@@ -41,6 +41,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/complete-pre-signed-document-signing"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import {
@@ -413,6 +414,10 @@ export class IenAttestationService {
 			response.viewerEnpSessionAttested = Boolean(
 				await this.findEnpSessionAttestation(apt.id, ctx.userId)
 			)
+			// Heals a pre-signed document whose parties attested before the hand-off existed.
+			if (response.partyAttestationsComplete === true) {
+				await this.handOffPreSignedQsignDocumentToEnp(apt, documentFileId, project)
+			}
 		}
 		return response
 	}
@@ -510,7 +515,10 @@ export class IenAttestationService {
 				},
 			})
 
-		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+		const rows = await this.loadAttestationRows(project.id)
+		if (role !== "enp")
+			await this.handOffPreSignedQsignDocumentToEnp(apt, documentFileId, project, rows)
+		return this.buildListResponse(project, rows, apt)
 	}
 
 	async previewAppointmentAttestation(
@@ -652,6 +660,7 @@ export class IenAttestationService {
 					acknowledgmentText,
 				},
 			})
+		await this.handOffPreSignedQsignDocumentToEnp(apt, documentFileId, project)
 	}
 
 	async resolveSignUrl(
@@ -851,6 +860,82 @@ export class IenAttestationService {
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Acknowledge the notarial certification before signing this document",
 		})
+	}
+
+	/**
+	 * The QuickSign-project copy of a document (pre-signed IEN documents are signed and sealed
+	 * there, not on the meeting copy): the appointment's ENP owes the same notarial
+	 * certification as on the meeting copy, on this document or carried from this session.
+	 * Projects with no IEN appointment, and every other signer, keep the project's own rules.
+	 */
+	async assertEnpAttestationBeforeQuicksignSign(args: {
+		quicksignProjectId: string
+		signerUserId: string
+	}): Promise<void> {
+		const [project] = await db
+			.select({
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				enpUserId: quicksignProjects.enpUserId,
+			})
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+			.limit(1)
+		if (!project?.appointmentId || !project.documentFileObjectId) return
+		if (args.signerUserId !== project.enpUserId) return
+		const apt = await this.loadAppointmentOptional(project.appointmentId)
+		if (!apt || apt.kind !== "quicksign" || apt.enpUserId !== args.signerUserId) return
+		await this.assertUserAttestationBeforeMeetingSign({
+			apt,
+			documentFileId: project.documentFileObjectId,
+			signerUserId: args.signerUserId,
+		})
+	}
+
+	/**
+	 * QSign pre-signed: once every party kept on the document has attested, the parties who
+	 * signed the upload are stamped signed (the ENP signs last against those rows) and the ENP
+	 * gets their turn: the "your turn" email with the /ien-session link, and a signing-updated
+	 * event so open cards refetch. DocOnChain and live documents are untouched. Idempotent: the
+	 * stamps skip signed rows and the email is claimed once. Never fails the caller.
+	 */
+	async handOffPreSignedQsignDocumentToEnp(
+		apt: AppointmentRow,
+		documentFileId: string,
+		project: typeof quicksignProjects.$inferSelect,
+		rows?: (typeof ienNotarialAttestations.$inferSelect)[]
+	): Promise<boolean> {
+		if (project.signingMode !== "pre_signed" || project.signingProvider !== "qsign") return false
+		if (project.status === "completed" || project.status === "cancelled") return false
+		try {
+			const attestationRows = rows ?? (await this.loadAttestationRows(project.id))
+			const parties = await this.listPreSignedPartyAttestations(
+				apt,
+				documentFileId,
+				attestationRows
+			)
+			if (!parties.length || parties.some(party => !party.attested)) return false
+			const stamped = await markQsignPreSignedPartiesSigned({
+				projectId: project.id,
+				appointmentId: apt.id,
+				documentFileId,
+			})
+			if (stamped === 0 && project.enpSigningInviteSentAt) return false
+			await this.meetingSigners.afterPreSignedPartiesAttested({
+				appointmentId: apt.id,
+				documentFileObjectId: documentFileId,
+				quicksignProjectId: project.id,
+				signingUpdated: stamped > 0,
+			})
+			return true
+		} catch (error) {
+			this.log.warn(
+				`Pre-signed ENP hand-off for project ${project.id}: ${
+					error instanceof Error ? error.message.slice(0, 240) : String(error)
+				}`
+			)
+			return false
+		}
 	}
 
 	/**

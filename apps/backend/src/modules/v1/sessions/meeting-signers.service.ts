@@ -3682,6 +3682,27 @@ export class MeetingSignersService {
 		await this.emitMeetingSigningUpdated(args.appointmentId)
 	}
 
+	/**
+	 * QSign pre-signed: every party attested and was stamped signed, so it is the ENP's turn.
+	 * Sends the ENP "your turn" email (claimed once) and tells open cards to refetch.
+	 */
+	async afterPreSignedPartiesAttested(args: {
+		appointmentId: string
+		documentFileObjectId: string
+		quicksignProjectId: string
+		signingUpdated: boolean
+	}): Promise<void> {
+		try {
+			await this.quicksign.sendSequentialIenInvitesIfDue(args.quicksignProjectId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`ENP invite after pre-signed attestations: ${msg.slice(0, 200)}`)
+		}
+		if (args.signingUpdated) {
+			await this.emitMeetingSigningUpdated(args.appointmentId, args.documentFileObjectId)
+		}
+	}
+
 	async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {
 		const payload = {
 			appointmentId,

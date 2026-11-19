@@ -207,9 +207,20 @@ export class QsignSigningService {
 		private readonly accessRevoked?: QsignSignerAccessRevokedNotifier
 	) {}
 
-	/** IEN notarial attestation before ink/complete on meeting documents. */
+	/**
+	 * IEN notarial attestation before ink/complete: meeting documents, and the QuickSign copy
+	 * of an IEN document (pre-signed documents are sealed there), where the ENP owes it too.
+	 */
 	private async assertMeetingAttestation(userId: string, scope: SigningScope): Promise<void> {
-		if (scope.kind !== "meeting" || !this.attestation) return
+		if (!this.attestation) return
+		if (scope.kind === "quicksign") {
+			await this.attestation.assertBeforeQuicksignSign?.({
+				quicksignProjectId: scope.quicksignProjectId,
+				signerUserId: userId,
+			})
+			return
+		}
+		if (scope.kind !== "meeting") return
 		await this.attestation.assertBeforeMeetingSign({
 			appointmentId: scope.appointmentId,
 			documentFileObjectId: scope.documentFileObjectId,

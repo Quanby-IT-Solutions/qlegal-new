@@ -39,15 +39,22 @@ import {
 } from "@/features/qsign-signing/components/qsign-signer-ceremony"
 import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "@/features/qsign-signing/lib/assent"
 
-import { enpCertificationRequired, enpPresenceSatisfied } from "../lib/ien-enp-signing-steps"
+import {
+	enpCertificationGuide,
+	enpCertificationRequired,
+	enpPresenceSatisfied,
+	type EnpCertificationGuide,
+} from "../lib/ien-enp-signing-steps"
 
 /** The step guide; the certification line only while it is still owed this session. */
-export function ienEnpSigningSteps(certificationOwed: boolean): string[] {
+export function ienEnpSigningSteps(certification: EnpCertificationGuide): string[] {
 	return [
 		"Confirm your presence",
-		certificationOwed
+		certification === "owed"
 			? "Tap your field: accept the terms and confirm the certification (once per session)"
-			: "Tap your field: accept the signing terms (certification already confirmed this session)",
+			: certification === "confirmed"
+				? "Tap your field: accept the signing terms (certification already confirmed this session)"
+				: "Tap your field: accept the signing terms",
 		"Sign your field (one signature fills your other fields)",
 		"Complete signature to seal",
 	]
@@ -73,6 +80,7 @@ export function IenEnpSigningDialog({
 	documentTitle,
 	notarizationType,
 	attestationSignerCount = "individual",
+	attestationDocument,
 	onPoll,
 	onCompleted,
 }: {
@@ -86,17 +94,26 @@ export function IenEnpSigningDialog({
 	notarizationType?: string | null
 	/** The document's principals: the certification's "individual" or "multiple" text. */
 	attestationSignerCount?: AttestationSignerCount
+	/**
+	 * The IEN appointment document behind a QuickSign-scope ceremony (pre-signed documents are
+	 * sealed on their QuickSign copy). The certification is owed there just as on the meeting
+	 * copy; the server refuses the seal without it.
+	 */
+	attestationDocument?: { appointmentId: string; documentFileObjectId: string } | null
 	onPoll?: () => void
 	onCompleted?: () => void
 }) {
 	const meeting = scope.kind === "meeting" ? scope : null
-	const appointmentId = meeting?.appointmentId ?? null
-	const documentFileId = meeting?.documentFileObjectId ?? null
+	const certificationDocument = meeting ?? attestationDocument ?? null
+	const appointmentId = certificationDocument?.appointmentId ?? null
+	const documentFileId = certificationDocument?.documentFileObjectId ?? null
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
-		enabled: open && Boolean(meeting),
+		enabled: open && Boolean(certificationDocument),
 	})
+	const attestationsListed = attestationsQ.data as ListIenAttestationsResponse | undefined
 	const previewQ = usePreviewAppointmentIenAttestationQuery(appointmentId, documentFileId, "enp", {
-		enabled: open && Boolean(meeting),
+		enabled:
+			open && Boolean(certificationDocument) && attestationsListed?.attestationRequired !== false,
 		signerCount: attestationSignerCount,
 	})
 	const presenceQ = usePresenceStatusQuery(appointmentId ?? undefined, {
@@ -113,17 +130,23 @@ export function IenEnpSigningDialog({
 		if (open) completedRef.current = false
 	}, [open])
 
-	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
+	const attestations = attestationsListed
 	const sessionAttested =
 		certifiedLocally ||
 		attestations?.viewerEnpSessionAttested === true ||
 		Boolean(attestations?.attestations.some(a => a.role === "enp" && a.userId === signer.id))
 	const certificationRequired = enpCertificationRequired({
-		meetingScope: Boolean(meeting),
+		ienDocument: Boolean(certificationDocument),
 		attestationRequired: attestations?.attestationRequired,
 		sessionAttested,
 	})
-	const certificationLoading = Boolean(meeting) && attestationsQ.isPending
+	const certificationLoading = Boolean(certificationDocument) && attestationsQ.isPending
+	const certificationGuide = enpCertificationGuide({
+		ienDocument: Boolean(certificationDocument),
+		attestationRequired: attestations?.attestationRequired,
+		sessionAttested,
+		loading: certificationLoading,
+	})
 	const attestationText =
 		(previewQ.data as { content?: string } | undefined)?.content?.trim() ||
 		IEN_ATTESTATION_TEXTS.enp
@@ -173,10 +196,10 @@ export function IenEnpSigningDialog({
 				onCancel={onCancel}
 				onConfirm={async text => {
 					if (needsAssent) await acceptAssent()
-					if (certificationRequired && meeting) {
+					if (certificationRequired && certificationDocument) {
 						await recordAttestation.mutateAsync({
-							id: meeting.appointmentId,
-							documentFileId: meeting.documentFileObjectId,
+							id: certificationDocument.appointmentId,
+							documentFileId: certificationDocument.documentFileObjectId,
 							role: "enp",
 							acknowledged: true,
 							acknowledgmentText: text.trim() || undefined,
@@ -206,10 +229,7 @@ export function IenEnpSigningDialog({
 				title="Sign & seal as notary (ENP)"
 				description={documentTitle}
 				headerExtra={
-					<EnpSigningStepGuide
-						presenceDone={presenceOk}
-						certificationOwed={certificationRequired || certificationLoading}
-					/>
+					<EnpSigningStepGuide presenceDone={presenceOk} certification={certificationGuide} />
 				}
 				body={presenceBody}
 				scope={scope}
@@ -251,17 +271,17 @@ export function IenEnpSigningDialog({
 
 function EnpSigningStepGuide({
 	presenceDone,
-	certificationOwed,
+	certification,
 }: {
 	presenceDone: boolean
-	certificationOwed: boolean
+	certification: EnpCertificationGuide
 }) {
 	return (
 		<ol
 			aria-label="How to sign as ENP"
 			className="text-muted-foreground mt-1 hidden flex-wrap gap-x-4 gap-y-1 text-xs sm:flex"
 		>
-			{ienEnpSigningSteps(certificationOwed).map((step, index) => (
+			{ienEnpSigningSteps(certification).map((step, index) => (
 				<li
 					key={step}
 					aria-current={(presenceDone ? index === 1 : index === 0) ? "step" : undefined}

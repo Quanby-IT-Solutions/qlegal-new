@@ -4481,6 +4481,14 @@ export class QuicksignService {
 				)
 
 			const notary = reqRows.find(r => r.signerRole === "notary")
+			// QSign pre-signed: the ENP's turn starts once every party kept on the document has
+			// attested (the hand-off stamps them signed). DocOnChain keeps its own rule.
+			if (
+				row.signingProvider === "qsign" &&
+				(await this.ienAttestation.listForProject(row.id)).partyAttestationsComplete === false
+			) {
+				return
+			}
 			if (notary?.status !== "signed" && !row.enpSigningInviteSentAt) {
 				const claimedAt = await this.claimInviteSentFlag(row.id, "enpSigningInviteSentAt")
 				if (!claimedAt) return

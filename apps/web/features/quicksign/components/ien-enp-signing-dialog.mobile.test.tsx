@@ -233,6 +233,62 @@ describe("IenEnpSigningDialog on a phone", () => {
 		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
 	})
 
+	it("pre-signed (QuickSign copy) with no ENP certification this session: asks for it and records it on the appointment document", async () => {
+		attestationHooks.preview.mockClear()
+		attestationHooks.record.mockClear()
+		const user = userEvent.setup()
+		render(
+			<IenEnpSigningDialog
+				open
+				onOpenChange={vi.fn()}
+				scope={{ kind: "quicksign", quicksignProjectId: "project-g" }}
+				attestationDocument={{ appointmentId: "apt-g", documentFileObjectId: "file-g" }}
+				signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
+				fieldOwnerId="notary-1"
+				otherSignersPending={false}
+				documentTitle="Pre-signed deed"
+			/>
+		)
+		expect(screen.getByText(/confirm the certification \(once per session\)/)).toBeInTheDocument()
+		expect(screen.queryByText(/already confirmed this session/)).toBeNull()
+		expect(attestationHooks.preview).toHaveBeenCalledWith(
+			"apt-g",
+			"file-g",
+			"enp",
+			expect.objectContaining({ enabled: true })
+		)
+
+		const fields = await screen.findAllByTestId("signing-field-content-field-enp")
+		await waitFor(() => expect(fields.at(-1)).toBeEnabled())
+		await user.click(fields.at(-1)!)
+		const sheet = await screen.findByTestId("anchored-field-card")
+		expect(within(sheet).getByText("Before you sign as notary")).toBeInTheDocument()
+		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(2)
+		for (const box of within(sheet).getAllByRole("checkbox")) await user.click(box)
+		await user.click(within(sheet).getByRole("button", { name: "Confirm & sign" }))
+		await waitFor(() =>
+			expect(attestationHooks.record).toHaveBeenCalledWith(
+				expect.objectContaining({ id: "apt-g", documentFileId: "file-g", role: "enp" })
+			)
+		)
+	})
+
+	it("never claims the certification was confirmed when the ceremony has no IEN document", () => {
+		render(
+			<IenEnpSigningDialog
+				open
+				onOpenChange={vi.fn()}
+				scope={{ kind: "quicksign", quicksignProjectId: "project-ren" }}
+				signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
+				fieldOwnerId="notary-1"
+				otherSignersPending={false}
+				documentTitle="Remote deed"
+			/>
+		)
+		expect(screen.getByText("Tap your field: accept the signing terms")).toBeInTheDocument()
+		expect(screen.queryByText(/already confirmed this session/)).toBeNull()
+	})
+
 	it.each([
 		["individual", undefined],
 		["multiple", "multiple"],
