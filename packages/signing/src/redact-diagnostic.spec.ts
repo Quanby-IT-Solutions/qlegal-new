@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import { describe, expect, it } from "vitest"
 
 import { EncryptedKeyError } from "./encrypted-signing-key.js"
@@ -53,6 +54,54 @@ describe("redactDiagnostic", () => {
 		const kek = "A".repeat(44)
 		expect(redactDiagnostic(`kek bytes ${kek}`)).toBe("kek bytes [redacted]")
 		expect(redactDiagnostic(`short ${"A".repeat(39)}`)).toContain("A".repeat(39))
+	})
+
+	it("redacts unpadded base64 and base64url secrets, including those with slashes", () => {
+		for (const bytes of [30, 33, 48]) {
+			for (let i = 0; i < 80; i++) {
+				const standard = randomBytes(bytes).toString("base64").replace(/=+$/, "")
+				const url = randomBytes(bytes).toString("base64url")
+				expect(redactDiagnostic(`kek ${standard}`)).not.toContain(standard)
+				expect(redactDiagnostic(`kek ${url}`)).not.toContain(url)
+			}
+		}
+	})
+
+	it("redacts a Slack webhook token and a bare double slash", () => {
+		const webhook = "https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX"
+		const redacted = redactDiagnostic(`post ${webhook}`)
+		expect(redacted).not.toContain("XXXXXXXXXXXXXXXXXXXXXXXX")
+		expect(redacted).not.toContain("T00000000/B00000000")
+		const slashes = `//${"A".repeat(48)}`
+		expect(redactDiagnostic(`see ${slashes}`)).not.toContain("A".repeat(40))
+		expect(redactDiagnostic(`see /${"B".repeat(48)}`)).not.toContain("B".repeat(40))
+	})
+
+	it("redacts an unclosed quote, a spaced header, a prefixed key, and URL userinfo", () => {
+		expect(redactDiagnostic('{"password":"a b c')).toBe('{"password=[redacted]')
+		expect(redactDiagnostic("X-Api-Key: a b")).toBe("X-Api-Key=[redacted]")
+		expect(redactDiagnostic("Authorization: Basic dXNlcjpwYXNz")).toBe("Authorization=[redacted]")
+		expect(redactDiagnostic("Cookie: session=abc; theme=dark")).toBe("Cookie=[redacted]")
+		expect(redactDiagnostic("Set-Cookie: id=1; HttpOnly")).toBe("Set-Cookie=[redacted]")
+		expect(redactDiagnostic("DB_PASSWORD=hunter2")).toBe("DB_PASSWORD=[redacted]")
+		expect(redactDiagnostic("dbPassword=hunter2")).toBe("dbPassword=[redacted]")
+		expect(redactDiagnostic("SIGNING_CA_KEY_PASSPHRASE=hunter2")).toBe(
+			"SIGNING_CA_KEY_PASSPHRASE=[redacted]"
+		)
+		expect(redactDiagnostic("postgres://user:pw@host/db")).toBe(
+			"postgres://user:[REDACTED]@host/db"
+		)
+	})
+
+	it("finishes a 100KB repeated key or email within 100ms", () => {
+		const keys = "x-api-".repeat(Math.ceil(100_000 / "x-api-".length))
+		const emails = "aaaa@bbbb.".repeat(Math.ceil(100_000 / "aaaa@bbbb.".length))
+		const keyStart = performance.now()
+		redactDiagnostic(keys)
+		expect(performance.now() - keyStart).toBeLessThan(100)
+		const emailStart = performance.now()
+		redactDiagnostic(emails)
+		expect(performance.now() - emailStart).toBeLessThan(100)
 	})
 
 	it("keeps a long file path and still redacts a real base64 secret", () => {
@@ -165,8 +214,9 @@ describe("diagnosticMessageAllowed", () => {
 		const installed = new TypeError("push of undefined")
 		installed.stack =
 			"TypeError: push of undefined\n    at stamp (/app/node_modules/@repo/signing/dist/ltv.js:40:2)"
-		expect(diagnosticMessageAllowed(installed)).toBe(true)
-		expect(diagnosticText(installed)).toContain("push of undefined")
+		expect(diagnosticMessageAllowed(installed)).toBe(false)
+		expect(diagnosticText(installed)).toBe("TypeError")
+		expect(diagnosticText(installed)).not.toContain("push of undefined")
 
 		const otherPackage = new TypeError("library secret phrase")
 		otherPackage.stack =

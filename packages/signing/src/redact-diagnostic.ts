@@ -16,13 +16,20 @@ import { CertificateError } from "./types.js"
  * `_`, and its `=` padding has to be consumed with the run or the padding
  * stays in the log. A path with `/` separators is not a secret.
  */
+/**
+ * A key is any identifier that contains one of these words, so `DB_PASSWORD`,
+ * `dbPassword`, and `SIGNING_CA_KEY_PASSPHRASE` match as well as `password`.
+ * The prefix and suffix are bounded so a long repeat cannot backtrack.
+ */
 const SECRET_KEY =
-	"[_-]?(?:client[_-]?secret|access[_-]?token|refresh[_-]?token|(?:x[_-])?api[_-]?key|passphrase|password|private[_-]?key|authorization|cookie|secret|token|kek)"
-const QUOTED_VALUE = "\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'"
+	"[A-Za-z0-9_.-]{0,64}(?:passphrase|password|api[_-]?key|authorization|secret|token|cookie|kek)[A-Za-z0-9_.-]{0,64}"
+/** A quoted value runs to its closer, or to the end of the input when the closer is missing. */
+const QUOTED_VALUE = "\"(?:[^\"\\\\]|\\\\.)*(?:\"|$)|'(?:[^'\\\\]|\\\\.)*(?:'|$)"
 const SECRET_ASSIGNMENT = new RegExp(
-	`\\b(${SECRET_KEY})\\b["']?\\s*[:=]\\s*(?:${QUOTED_VALUE}|\\S+)`,
+	`\\b(${SECRET_KEY})\\b["']?\\s*[:=]\\s*(?:${QUOTED_VALUE}|[^\\r\\n]*)`,
 	"gi"
 )
+const URL_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^/\s:@]+):([^@\s/]+)@/gi
 
 /** Three base64url segments. Long enough that `1.2.3` is not a token. */
 const JWT = /\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g
@@ -52,9 +59,13 @@ const LABELED_DIGEST = /\b(sha-?1|sha-?256|digest)\b(\s*[:=]?\s*)([0-9a-fA-F]+)\
 
 const DIGEST_TOKEN = /«digest(\d+)»/g
 
+/** Long diagnostic text is cut before matching so a repeated key cannot force backtracking. */
+const MAX_DIAGNOSTIC_CHARS = 4096
+
 export function redactDiagnostic(value: string): string {
+	const clipped = value.length > MAX_DIAGNOSTIC_CHARS ? value.slice(0, MAX_DIAGNOSTIC_CHARS) : value
 	const digests: string[] = []
-	const parked = value.replace(
+	const parked = clipped.replace(
 		LABELED_DIGEST,
 		(match, label: string, _sep: string, hex: string) => {
 			if (!labeledDigestKept(label, hex)) return match
@@ -63,12 +74,16 @@ export function redactDiagnostic(value: string): string {
 			return token
 		}
 	)
-	const redacted = parked
+	const prepared = parked
 		.replace(/-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----/g, "[redacted key]")
 		.replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+		.replace(URL_USERINFO, "$1$2:[REDACTED]@")
 		.replace(JWT, "[redacted jwt]")
 		.replace(SECRET_ASSIGNMENT, "$1=[redacted]")
-		.replace(BASE64_RUN, match => (isPathLike(match) ? match : "[redacted]"))
+	const redacted = prepared
+		.replace(BASE64_RUN, (match, offset: number) =>
+			isRealPath(match, prepared, offset) ? match : "[redacted]"
+		)
 		.replace(HEX_RUN, "[redacted]")
 		.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]")
 		.replace(/\b\d{3}-\d{2}-\d{4}\b/g, "[redacted id]")
@@ -85,17 +100,34 @@ export function redactDiagnostic(value: string): string {
 	return restored.length > 300 ? `${restored.slice(0, 297)}...` : restored
 }
 
+const KNOWN_PATH_PREFIX =
+	/^(?:\/(?:workspace|app|usr|home|tmp|var|opt)(?:\/|$)|node_modules(?:\/|$)|file:\/\/|\.\.\/|\.\/)/
+const PATH_SEGMENT = /^[A-Za-z0-9._-]+$/
+const BASE64_SEGMENT = /^[A-Za-z0-9+/_=-]+$/
+
 /**
- * A filesystem path is a long run of the base64 alphabet only because `/`
- * is a base64 character. Directory separators, or a leading `/`, mark a path.
- * Padding or a `+` keeps a real base64 secret in the redaction.
+ * Keep a base64-shaped run only when it is a real path.
+ *
+ * A slash is a base64 character, so a secret that happens to contain one is
+ * not a path. A run is exempt when it starts at a known directory prefix
+ * (`/home`, `/usr`, `node_modules`, `file://`, `./`, `../`) or when it has
+ * two or more short path segments and at least one of those looks like a
+ * name (a dot or a dash). A segment of 40 or more base64 or base64url
+ * characters is never exempt, and neither is a bare `//` or a webhook token.
  */
-function isPathLike(run: string): boolean {
-	if (run.endsWith("=") || !run.includes("/")) return false
-	if (run.startsWith("/") || run.startsWith("./") || run.includes("//")) return true
-	const segments = run.split("/")
-	if (segments.length < 3 || run.includes("+")) return false
-	return segments.every(segment => /^[A-Za-z0-9_-]*$/.test(segment))
+function isRealPath(run: string, source: string, index: number): boolean {
+	if (!run.includes("/")) return false
+	const segments = run.split("/").filter(segment => segment.length > 0)
+	if (segments.some(segment => segment.length >= 40 && BASE64_SEGMENT.test(segment))) return false
+	if (KNOWN_PATH_PREFIX.test(run) || relativePathBefore(source, index)) return true
+	if (segments.length < 2) return false
+	if (!segments.every(segment => segment.length < 40 && PATH_SEGMENT.test(segment))) return false
+	return segments.some(segment => segment.includes(".") || segment.includes("-"))
+}
+
+function relativePathBefore(source: string, index: number): boolean {
+	const before = source.slice(Math.max(0, index - 4), index)
+	return /(?:^|[\s"'`(])\.\.?$/.test(before) || /(?:^|[\s"'`(])\.\.?\//.test(before)
 }
 
 function labeledDigestKept(label: string, hex: string): boolean {
@@ -123,12 +155,12 @@ export function diagnosticText(error: unknown): string {
  *
  * The check is `instanceof` on our own classes. A copied `name` does not
  * count. Otherwise only the top stack frame is considered, and it has to be
- * this package's source or its built `dist/` (`packages/signing/dist` or
- * `node_modules/@repo/signing/dist`). Any other `node_modules` frame, or a
- * caller frame above a pdf-lib frame, does not.
+ * this package's source or its built `dist/` under `packages/signing/`.
+ * Anything under `node_modules/` is rejected, including a copy of this
+ * package installed there. A caller frame above a pdf-lib frame does not
+ * count either.
  */
-const SIGNING_FRAME =
-	/(?:^|\/)(?:packages\/signing\/(?:src|dist)\/|node_modules\/@repo\/signing\/dist\/)/
+const SIGNING_FRAME = /(?:^|\/)packages\/signing\/(?:src|dist)\//
 
 export function diagnosticMessageAllowed(error: Error): boolean {
 	if (
@@ -140,7 +172,7 @@ export function diagnosticMessageAllowed(error: Error): boolean {
 		return true
 	}
 	const frame = topStackFrame(error.stack)
-	if (frame === null || !SIGNING_FRAME.test(frame)) return false
+	if (frame === null || frame.includes("node_modules/") || !SIGNING_FRAME.test(frame)) return false
 	// A test file lives under src/ too. It is not a signing module.
 	return !/\.(?:spec|test)\.[cm]?[jt]s(?:[?:]|$)/.test(frame)
 }
