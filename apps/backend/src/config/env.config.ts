@@ -461,16 +461,12 @@ export const env = createEnv({
 		 * What an unreachable authority means.
 		 *
 		 * `proceed` (the default) keeps the notarial act and records the PAdES
-		 * level actually reached. The document is already signed by the time a
-		 * timestamp is attempted, and voiding the act because a third party is
-		 * down serves nobody. The achieved level and the failed step are written
-		 * to the `sealed` audit event either way.
+		 * level actually reached (B-B, B-T, or B-LT). The document is already
+		 * signed by the time a timestamp is attempted.
 		 *
-		 * `refuse` no longer rolls the seal back. A timestamp, CRL, DSS, or
-		 * document-timestamp failure degrades the level instead, so Complete is
-		 * not left In Session with no PDF. The value is still accepted so an
-		 * existing deployment needs no environment change; it only adds a
-		 * sentence to the note.
+		 * `refuse`, only when set explicitly, fails the seal. A TSA, CRL, DSS,
+		 * or document-timestamp failure rolls the signing transaction back.
+		 * Any other value degrades, the same as the default.
 		 */
 		SIGNING_TSA_OUTAGE_POLICY: z.enum(["proceed", "refuse"]).default("proceed"),
 

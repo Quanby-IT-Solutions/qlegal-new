@@ -545,7 +545,7 @@ describe("qsign notarized package PAdES", () => {
 							)
 						},
 					},
-					policy: "refuse",
+					policy: "proceed",
 				}),
 		})
 
@@ -557,6 +557,30 @@ describe("qsign notarized package PAdES", () => {
 		const verified = verifyPadesSignatures(composed.bytes, { anchors })
 		expect(verified.signatures).toHaveLength(1)
 		expect(verified.signatures[0]?.signatureIntact).toBe(true)
+	})
+
+	it("fails the package when a timestamp step fails and the policy is refuse", async () => {
+		await expect(
+			composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: null,
+				ltv: () =>
+					new PadesArchiver({
+						tsa: {
+							stamp() {
+								return Promise.reject(
+									new TimestampError("UNREACHABLE", "The timestamp authority could not be reached.")
+								)
+							},
+						},
+						policy: "refuse",
+					}),
+			})
+		).rejects.toBeInstanceOf(TimestampError)
 	})
 
 	it("still fails the package when the platform seal cannot be loaded", async () => {

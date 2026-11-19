@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 
 import { NotarialRenderError } from "@repo/notarial-pdf"
-import { PdfSanitizeError, redactDiagnostic } from "@repo/signing"
+import { diagnosticMessageAllowed, PdfSanitizeError, redactDiagnostic } from "@repo/signing"
 
 import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { StepTimeoutError } from "@/common/signing/pdf-limits"
@@ -113,8 +113,12 @@ function diagnosticChain(error: unknown): string {
 		}
 		seen.add(current)
 		if (current instanceof Error) {
-			const message = redactDiagnostic(current.message)
-			parts.push(`${current.name}: ${message || "no message"}`)
+			if (diagnosticMessageAllowed(current)) {
+				const message = redactDiagnostic(current.message)
+				parts.push(`${current.name}: ${message || "no message"}`)
+			} else {
+				parts.push(current.name)
+			}
 			current = current.cause
 			continue
 		}

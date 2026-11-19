@@ -337,20 +337,11 @@ describe("PadesArchiver, when the authority is down", () => {
 		expect(archiver.level).toBe("B-B")
 	})
 
-	it("keeps the act under the refuse policy and says the level dropped", async () => {
-		// refuse used to throw and roll the seal back, which left the appointment
-		// In Session with no PDF. The policy still names the failure; it does not
-		// discard the signature that is already on the file.
+	it("refuses the seal when the timestamp authority is down and the policy is refuse", async () => {
 		const archiver = new PadesArchiver({ tsa: downAuthority(), policy: "refuse" })
 		const signed = await signOnce(unsignedPdf)
 
-		const stamped = await archiver.timestampSignature(signed)
-
-		expect(Buffer.from(stamped)).toEqual(Buffer.from(signed))
-		expect(archiver.level).toBe("B-B")
-		expect(archiver.notes.join("\n")).toContain("Reached PAdES B-B.")
-		expect(archiver.notes.join("\n")).toContain("UNREACHABLE")
-		expect(archiver.notes.join("\n")).toContain("kept at a lower PAdES level")
+		await expect(archiver.timestampSignature(signed)).rejects.toBeInstanceOf(TimestampError)
 	})
 
 	it("degrades when the timestamp step throws something other than a timestamp error", async () => {
@@ -398,7 +389,30 @@ describe("PadesArchiver, when the authority is down", () => {
 		expect(notes).toContain("[redacted id]")
 	})
 
-	it("drops a document-timestamp failure to B-LT and keeps the signed bytes", async () => {
+	it("drops a document-timestamp failure to B-LT under proceed and keeps the signed bytes", async () => {
+		let calls = 0
+		const archiver = new PadesArchiver({
+			tsa: {
+				async stamp() {
+					calls += 1
+					if (calls > 1) throw new TypeError("catalog rewrite blew up")
+					return { der: fixtureTokenDer("ok"), genTime: new Date("2026-08-01T10:00:00Z") }
+				},
+			},
+			policy: "proceed",
+		})
+		const signed = await archiver.timestampSignature(await signOnce(unsignedPdf))
+		const archived = await archiver.archive(signed, { certificatePems: [leafPem, caPem] })
+
+		expect(archiver.level).toBe("B-LT")
+		expect(Buffer.from(archived).length).toBeGreaterThan(signed.length)
+		const notes = archiver.notes.join("\n")
+		expect(notes).toContain("Reached PAdES B-LT.")
+		expect(notes).toContain("document timestamp")
+		expect(notes).toContain("catalog rewrite blew up")
+	})
+
+	it("refuses the seal when the document timestamp fails and the policy is refuse", async () => {
 		let calls = 0
 		const archiver = new PadesArchiver({
 			tsa: {
@@ -411,15 +425,23 @@ describe("PadesArchiver, when the authority is down", () => {
 			policy: "refuse",
 		})
 		const signed = await archiver.timestampSignature(await signOnce(unsignedPdf))
-		const archived = await archiver.archive(signed, { certificatePems: [leafPem, caPem] })
 
-		expect(archiver.level).toBe("B-LT")
-		expect(Buffer.from(archived).length).toBeGreaterThan(signed.length)
-		const notes = archiver.notes.join("\n")
-		expect(notes).toContain("Reached PAdES B-LT.")
-		expect(notes).toContain("document timestamp")
-		expect(notes).toContain("catalog rewrite blew up")
-		expect(notes).toContain("kept at a lower PAdES level")
+		await expect(archiver.archive(signed, { certificatePems: [leafPem, caPem] })).rejects.toThrow(
+			/catalog rewrite blew up/
+		)
+	})
+
+	it("refuses the seal when the CRL step failed and the policy is refuse", async () => {
+		const archiver = new PadesArchiver({
+			tsa: workingAuthority(),
+			policy: "refuse",
+			revocationGap: true,
+			notes: ["CRL step failed: the list is not available."],
+		})
+
+		await expect(archiver.timestampSignature(await signOnce(unsignedPdf))).rejects.toThrow(
+			/CRL step failed/
+		)
 	})
 
 	it("does not claim B-LT when the CRL step failed", async () => {

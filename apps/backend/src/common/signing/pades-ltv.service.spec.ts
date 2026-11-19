@@ -6,7 +6,7 @@
 
 import "@/test-support/signing-spec-env"
 
-import { HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
+import { CertificateError, HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
 
 import { env } from "@/config/env.config"
 
@@ -134,8 +134,8 @@ describe("PadesLtvService, configured", () => {
 	})
 
 	it("passes the outage policy through to the archiver", async () => {
-		// Same input to both. Neither policy voids the act. `refuse` only adds
-		// the sentence that says the act was kept; `proceed` records the drop.
+		// Same input to both. `refuse` throws. `proceed` keeps the bytes and
+		// records why the level is lower.
 		const notAPdf = new Uint8Array(Buffer.from("not a pdf"))
 
 		const refusing = new TestLtv({
@@ -143,9 +143,7 @@ describe("PadesLtvService, configured", () => {
 			tsaUrl: TSA_URL,
 			tsaOutagePolicy: "refuse",
 		}).createArchiver({})
-		await expect(refusing.timestampSignature(notAPdf)).resolves.toEqual(notAPdf)
-		expect(refusing.level).toBe("B-B")
-		expect(refusing.notes.join("\n")).toContain("kept at a lower PAdES level")
+		await expect(refusing.timestampSignature(notAPdf)).rejects.toBeInstanceOf(CertificateError)
 
 		const proceeding = new TestLtv({
 			nodeEnv: "test",
@@ -155,7 +153,6 @@ describe("PadesLtvService, configured", () => {
 		await expect(proceeding.timestampSignature(notAPdf)).resolves.toEqual(notAPdf)
 		expect(proceeding.level).toBe("B-B")
 		expect(proceeding.notes.join("\n")).toContain("Reached PAdES B-B.")
-		expect(proceeding.notes.join("\n")).not.toContain("kept at a lower PAdES level")
 	})
 })
 

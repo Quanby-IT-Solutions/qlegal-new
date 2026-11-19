@@ -33,7 +33,7 @@ Sentry.init({
 			name.startsWith("moz-extension://") ||
 			name.startsWith("safari-extension://") ||
 			name.startsWith("edge-extension://") ||
-			name.includes("/executors/200.js")
+			/^(?:chrome-extension|moz-extension):\/\/[^/]+\/executors\/200\.js(?:$|\?)/.test(name)
 		if (filenames.length > 0 && filenames.every(extensionFrame)) return null
 		return event
 	},
