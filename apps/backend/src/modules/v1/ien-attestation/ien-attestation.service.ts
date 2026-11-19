@@ -64,6 +64,7 @@ import {
 
 import {
 	formatAttestationDate,
+	joinPrincipalNames,
 	resolveAttestationPlaceholders,
 } from "./lib/resolve-attestation-placeholders"
 
@@ -1476,6 +1477,7 @@ export class IenAttestationService {
 		content: string,
 		args: {
 			enpUserId: string
+			role?: IenAttestationRole
 			appointmentId?: string | null
 			documentFileId: string
 			signerUserId: string
@@ -1494,14 +1496,49 @@ export class IenAttestationService {
 			.where(eq(clientProfiles.userId, principalUserId))
 			.limit(1)
 		const now = new Date()
+		// The ENP's "multiple" certification names every principal of the document.
+		const principalName =
+			(args.role === "enp" && args.signerCount === "multiple"
+				? await this.resolveDocumentPrincipalNames(args.appointmentId, args.documentFileId)
+				: null) ?? (await this.resolveSignerDisplayName(principalUserId, "principal"))
 		return resolveAttestationPlaceholders(content, {
 			notarizationDate: formatAttestationDate(now),
-			principalName: await this.resolveSignerDisplayName(principalUserId, "principal"),
+			principalName,
 			enpName: await this.resolveSignerDisplayName(args.enpUserId, "enp"),
 			idUsedForVerification:
 				principal?.governmentIdType?.trim() || "competent evidence of identity",
 			enpSigningDate: formatAttestationDate(now),
 		})
+	}
+
+	/**
+	 * Every principal of one document, in signing order, joined for {{PRINCIPAL_NAME}}
+	 * ("A and B", "A, B and C"). Null when the document has fewer than two principals.
+	 */
+	private async resolveDocumentPrincipalNames(
+		appointmentId: string | null | undefined,
+		documentFileId: string
+	): Promise<string | null> {
+		if (!appointmentId) return null
+		const rows = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+		const userIds = [
+			...new Set(rows.map(row => row.signerUserId?.trim()).filter((id): id is string => Boolean(id))),
+		]
+		if (userIds.length < 2) return null
+		const names = await Promise.all(
+			userIds.map(userId => this.resolveSignerDisplayName(userId, "principal"))
+		)
+		return joinPrincipalNames(names)
 	}
 
 	private async resolvePrincipalUserId(

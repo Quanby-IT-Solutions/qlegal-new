@@ -20,6 +20,7 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@repo/contracts", () => ({
 	meetingAttestationRoleForUser: jest.fn(),
+	normalizeNotarialAttestationText: (text: string) => text,
 	notarialActAttestationHeading: ({
 		notarizationType,
 		role,
@@ -124,6 +125,7 @@ type Internals = {
 	handOffPreSignedQsignDocumentToEnp: jest.Mock
 	assertRoleAllowedForUser: jest.Mock
 	resolveSignerDisplayName: jest.Mock
+	resolveAttestationTextPlaceholders: jest.Mock
 }
 
 const apt = {
@@ -656,5 +658,87 @@ describe("pre-signed QSign: hand-off to the ENP once every party attested", () =
 		await service.recordAppointmentAttestation(clientCtx, "apt-1", "file-g", "principal")
 		expect(onConflictDoUpdate).toHaveBeenCalled()
 		expect(handOff).toHaveBeenCalledWith(apt, "file-g", projectG, [principalRowG])
+	})
+})
+
+describe("{{PRINCIPAL_NAME}} in the ENP's certification", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mockDb.select.mockReset()
+	})
+
+	const names: Record<string, string> = {
+		"client-1": "QA ClientOne",
+		"client-2": "QA ClientTwo",
+		"client-3": "QA ClientThree",
+		"enp-1": "Atty. Elena Reyes",
+	}
+
+	function arrange(principalRequests: string[]) {
+		const service = createService()
+		const internals = service as unknown as Internals
+		jest
+			.spyOn(internals, "resolveSignerDisplayName" as never)
+			.mockImplementation((async (userId: string) => names[userId] ?? userId) as never)
+		// The principal's ID type (clientProfiles), then the document's principal requests.
+		const limit = jest.fn().mockResolvedValue([{ governmentIdType: "passport" }])
+		mockDb.select.mockReturnValueOnce({
+			from: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ limit }) }),
+		})
+		const orderBy = jest
+			.fn()
+			.mockResolvedValue(principalRequests.map(signerUserId => ({ signerUserId })))
+		mockDb.select.mockReturnValueOnce({
+			from: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ orderBy }) }),
+		})
+		return (args: { role: string; signerCount: string }) =>
+			(
+				internals.resolveAttestationTextPlaceholders as unknown as (
+					content: string,
+					args: unknown
+				) => Promise<string>
+			).call(service, "personally appeared {{PRINCIPAL_NAME}}, who", {
+				enpUserId: "enp-1",
+				appointmentId: "apt-1",
+				documentFileId: "file-1",
+				signerUserId: "enp-1",
+				principalUserId: "client-1",
+				...args,
+			})
+	}
+
+	it.each([
+		[["client-1", "client-2"], "QA ClientOne and QA ClientTwo"],
+		[
+			["client-1", "client-2", "client-3", "client-2"],
+			"QA ClientOne, QA ClientTwo and QA ClientThree",
+		],
+	])("a 'multiple' certification names every principal (%j)", async (requests, expected) => {
+		const resolve = arrange(requests)
+		await expect(resolve({ role: "enp", signerCount: "multiple" })).resolves.toBe(
+			`personally appeared ${expected}, who`
+		)
+	})
+
+	it("keeps the one principal for 'individual' (no extra lookup)", async () => {
+		const resolve = arrange(["client-1", "client-2"])
+		await expect(resolve({ role: "enp", signerCount: "individual" })).resolves.toBe(
+			"personally appeared QA ClientOne, who"
+		)
+		expect(mockDb.select).toHaveBeenCalledTimes(1)
+	})
+
+	it("falls back to the one principal when the document lists fewer than two", async () => {
+		const resolve = arrange(["client-1"])
+		await expect(resolve({ role: "enp", signerCount: "multiple" })).resolves.toBe(
+			"personally appeared QA ClientOne, who"
+		)
+	})
+
+	it("leaves a party's own statement alone", async () => {
+		const resolve = arrange(["client-1", "client-2"])
+		await expect(resolve({ role: "principal", signerCount: "multiple" })).resolves.toBe(
+			"personally appeared QA ClientOne, who"
+		)
 	})
 })
