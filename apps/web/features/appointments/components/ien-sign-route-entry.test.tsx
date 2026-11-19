@@ -24,11 +24,12 @@ vi.mock("@/services/better-auth/auth-client", () => ({
 vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
 
 let appointment: Record<string, unknown> | undefined
+let appointmentLoading = false
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({
-		data: appointment,
-		isPending: false,
-		isLoading: false,
+		data: appointmentLoading ? undefined : appointment,
+		isPending: appointmentLoading,
+		isLoading: appointmentLoading,
 		isError: false,
 	}),
 	usePendingPrincipalIenQuicksignQuery: () => ({ data: undefined, isLoading: false }),
@@ -203,6 +204,20 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 		render(<IenSignRouteEntry appointmentId="apt-1" />)
 		await waitFor(() => expect(replace).toHaveBeenCalledWith(ienSessionDeepLink))
 		expect(recordAttestation).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		["enp", "Opening the notary session…"],
+		["principal", "Loading…"],
+	])("while the appointment loads, a role=%s link says %s", (role, label) => {
+		appointmentLoading = true
+		search = new URLSearchParams({ documentFileId: "file-1", role })
+		try {
+			render(<IenSignRouteEntry appointmentId="apt-1" />)
+			expect(screen.getByText(label)).toBeTruthy()
+		} finally {
+			appointmentLoading = false
+		}
 	})
 
 	it("waits (no gate, no record) while the document's signing provider loads", () => {

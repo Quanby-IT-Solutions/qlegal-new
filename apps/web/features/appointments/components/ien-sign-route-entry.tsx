@@ -706,6 +706,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		userId,
 	])
 
+	// An ENP link (role=enp) usually ends on /ien-session: say so while the redirect is decided.
+	const pendingLabel = role === "enp" && documentFileId ? "Opening the notary session…" : "Loading…"
+
 	if (holdForIenSessionRedirect) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
@@ -747,7 +750,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
-				Loading…
+				{pendingLabel}
 			</div>
 		)
 	}
@@ -766,7 +769,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
-				Loading…
+				{pendingLabel}
 			</div>
 		)
 	}
