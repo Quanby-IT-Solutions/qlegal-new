@@ -42,7 +42,8 @@ const TOKEN_RESERVATION = 16384
  */
 export async function addDocumentTimestamp(
 	pdfBytes: Uint8Array,
-	tsa: TimestampAuthority
+	tsa: TimestampAuthority,
+	options: { pdfa?: boolean } = {}
 ): Promise<{ bytes: Uint8Array; genTime: Date | null }> {
 	const pdf = Buffer.from(pdfBytes)
 	const layout = readLayout(pdf)
@@ -88,9 +89,12 @@ export async function addDocumentTimestamp(
 
 	// A hidden widget so conformant readers list the timestamp as a field.
 	// Zero-sized and flagged hidden: it is evidence, not something to look at.
+	// PDF/A forbids the Hidden flag and requires Print (ISO 19005-2, 6.3.2); the widget is
+	// still zero-sized, so nothing is drawn either way.
+	const widgetFlags = options.pdfa ? 4 : 2
 	emit(
 		fieldNumber,
-		`<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /F 2 /T (DocumentTimestamp) /V ${sigNumber} 0 R /P ${layout.firstPageNumber} 0 R >>`
+		`<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /F ${widgetFlags} /T (DocumentTimestamp) /V ${sigNumber} 0 R /P ${layout.firstPageNumber} 0 R >>`
 	)
 
 	emit(

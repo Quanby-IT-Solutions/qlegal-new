@@ -53,6 +53,8 @@ export type PadesArchiverOptions = {
 	revocationGap?: boolean
 	/** Failures already known before the first timestamp, such as a CRL that would not build. */
 	notes?: readonly string[]
+	/** The package is PDF/A: the document timestamp widget is written with PDF/A flags. */
+	pdfa?: boolean
 }
 
 /**
@@ -97,6 +99,7 @@ export class PadesArchiver {
 	 */
 	private authorityFailed = false
 	private readonly revocationGap: boolean
+	private readonly pdfa: boolean
 	private readonly recorded: string[] = []
 
 	constructor(options: PadesArchiverOptions) {
@@ -106,6 +109,7 @@ export class PadesArchiver {
 		this.ocspResponses = options.ocspResponses ?? []
 		this.archiveAllowed = options.allowArchive ?? true
 		this.revocationGap = options.revocationGap ?? false
+		this.pdfa = options.pdfa ?? false
 		for (const note of options.notes ?? []) {
 			const clean = note.trim()
 			if (clean) this.recorded.push(clean)
@@ -252,7 +256,7 @@ export class PadesArchiver {
 		}
 
 		try {
-			const stamped = await addDocumentTimestamp(bytes, this.tsa)
+			const stamped = await addDocumentTimestamp(bytes, this.tsa, { pdfa: this.pdfa })
 			this.documentTimestamped = true
 			return stamped.bytes
 		} catch (error) {
