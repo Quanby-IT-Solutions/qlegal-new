@@ -723,13 +723,23 @@ export const env = createEnv({
 			}),
 
 		/**
-		 * Password-protect newly sealed qsign packages with their per-document open password
-		 * (qpdf AES-256, applied BEFORE the ENP and seal PAdES signatures so both stay valid).
-		 * Off by default: sealing is byte-for-byte what it was. Needs qpdf on the host
-		 * (apps/backend/Dockerfile installs it; QPDF_PATH overrides) and DATA_ENCRYPTION_KEY,
-		 * because the password must stay recoverable for the ENB and delivery email.
+		 * RETIRED, ignored. It used to password-protect newly sealed qsign PDFs with their open
+		 * password. New seals never carry a PDF open password (the notarized file is a normal PDF,
+		 * PDF/A-2b with QSIGN_PDFA_ENABLED). The verification-page password is unchanged.
+		 * Packages already sealed with a password keep it and still open with it. Kept in the
+		 * schema only so existing env files stay valid.
 		 */
 		QSIGN_ENCRYPT_NOTARIZED_PDF: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * Seal QuickSign packages as PDF/A-2b. The composed package is converted with Ghostscript
+		 * (GHOSTSCRIPT_PATH overrides the lookup), repaired, finalized as PDF/A-2b (XMP, sRGB
+		 * OutputIntent, trailer /ID) and then signed. A failed or slow conversion
+		 * (QSIGN_PDFA_TIMEOUT_MS, default 45 s) falls back to the plain signed PDF and is recorded
+		 * on the sealed audit event. Off by default: the package is signed as composed. Never
+		 * encrypted either way.
+		 */
+		QSIGN_PDFA_ENABLED: z.enum(["true", "false"]).default("false"),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),

@@ -44,6 +44,7 @@ describe("PDF caps for signing (QUA-631 AC1)", () => {
 					QSIGN_PDF_SANITIZE_TIMEOUT_MS: "5000",
 					QSIGN_SEAL_TIMEOUT_MS: "9000",
 					QSIGN_LOCK_WAIT_MS: "1500",
+					QSIGN_PDFA_TIMEOUT_MS: "7000",
 				})
 			).toEqual({
 				maxBytes: 1048576,
@@ -51,6 +52,7 @@ describe("PDF caps for signing (QUA-631 AC1)", () => {
 				sanitizeMs: 5000,
 				sealMs: 9000,
 				lockWaitMs: 1500,
+				pdfaMs: 7000,
 			})
 			for (const bad of ["0", "-5", "12.5", "ten", "", "1e9"]) {
 				expect(pdfLimits({ QSIGN_PDF_MAX_PAGES: bad }).maxPages).toBe(PDF_LIMIT_DEFAULTS.maxPages)
