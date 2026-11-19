@@ -48,6 +48,7 @@ import {
 	NOTARY_SIGNATURE_MISSING,
 	NOTARY_SIGNATURE_MISSING_MESSAGE,
 	withNotaryCertificateInk,
+	type NotarizedPackageInput,
 } from "./qsign-notarize-package"
 
 /**
@@ -755,6 +756,101 @@ describe("qsign notarized package PAdES", () => {
 			})
 			expect(Buffer.from(bytes).subarray(0, 4).toString("ascii")).toBe("%PDF")
 		})
+	})
+
+	describe("PDF/A-2b seal, never encrypted (QSIGN_PDFA_ENABLED)", () => {
+		function composeWithPdfa(pdfa: NotarizedPackageInput["pdfa"]) {
+			return composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal,
+				pdfa,
+			})
+		}
+		const ENCRYPT = /\/Encrypt[\s/<\d]/
+
+		it("flag off: signed as composed, no PDF/A outcome, no open password", async () => {
+			const composed = await composeWithPdfa(null)
+			expect(composed.pdfa).toBeUndefined()
+			expect(Buffer.from(composed.bytes).toString("latin1")).not.toMatch(ENCRYPT)
+			expect(verifyPadesSignatures(composed.bytes, { anchors }).signatures).toHaveLength(2)
+		})
+
+		it("converted: PDF/A-2b, unencrypted, and both signatures verify", async () => {
+			// Ghostscript is not on CI, so the conversion hands back the stamped bytes; the repair,
+			// PDF/A finalize and the PDF/A signing options still run for real.
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert: async pdf => ({ ok: true as const, bytes: pdf }),
+			})
+			expect(composed.pdfa).toEqual({ status: "pdfa_2b" })
+			const text = Buffer.from(composed.bytes).toString("latin1")
+			expect(text).not.toMatch(ENCRYPT)
+			expect(text).toContain("pdfaid:part")
+			const verified = verifyPadesSignatures(composed.bytes, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+			expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
+		})
+
+		it("a failed conversion falls back to a plain signed PDF and says why", async () => {
+			const convert = jest.fn(async () => ({ ok: false as const, reason: "gs missing" }))
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert,
+			})
+			expect(convert).toHaveBeenCalledTimes(1)
+			expect(composed.pdfa).toEqual({
+				status: "fallback",
+				error: "PDF/A conversion failed: gs missing",
+			})
+			const text = Buffer.from(composed.bytes).toString("latin1")
+			expect(text).not.toMatch(ENCRYPT)
+			expect(text).not.toContain("pdfaid:part")
+			const verified = verifyPadesSignatures(composed.bytes, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+		})
+
+		it("a conversion that throws is caught and falls back, never thrown", async () => {
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert: async () => {
+					throw new Error("boom")
+				},
+			})
+			expect(composed.pdfa).toEqual({ status: "fallback", error: "PDF/A conversion failed: boom" })
+			expect(Buffer.from(composed.bytes).subarray(0, 4).toString("ascii")).toBe("%PDF")
+		})
+
+		it("too little time left before the seal cap: no conversion, plain signed PDF", async () => {
+			const convert = jest.fn()
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 1_000,
+				timeoutMs: 30_000,
+				convert,
+			})
+			expect(convert).not.toHaveBeenCalled()
+			expect(composed.pdfa?.status).toBe("fallback")
+		})
+
+		it("a conversion past its budget times out and falls back", async () => {
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 5_000,
+				convert: () => new Promise(() => undefined),
+			})
+			expect(composed.pdfa).toEqual({
+				status: "fallback",
+				error: "PDF/A conversion timed out after 5000 ms",
+			})
+		}, 15_000)
 	})
 })
 

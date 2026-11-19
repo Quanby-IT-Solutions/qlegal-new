@@ -123,6 +123,7 @@ import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.j
 import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
+import { pdfIsEncrypted } from "@/common/signing/pdf-encryption"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
@@ -4274,7 +4275,15 @@ export class RegistryService {
 				message =>
 					this.log.warn(`Sealed QSIGN PDF unreadable for act ${row.id}: ${message.slice(0, 200)}`)
 			)
-			return sealed ? { bytes: sealed, fileName } : null
+			if (!sealed) return null
+			// Older packages sealed with a PDF open password still go to the Supreme Court as before;
+			// only log it.
+			if (pdfIsEncrypted(sealed)) {
+				this.log.warn(
+					`Sealed QSIGN PDF for act ${row.id} is password-encrypted (older seal); uploading as before.`
+				)
+			}
+			return { bytes: sealed, fileName }
 		}
 
 		// Stored DocOnChain links are pre-signed and expire; resolve a fresh one from the file object.

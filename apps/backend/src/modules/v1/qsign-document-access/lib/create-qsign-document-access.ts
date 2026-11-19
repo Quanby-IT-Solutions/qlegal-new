@@ -15,9 +15,10 @@ import {
  * printed link and the stored row can never disagree. A rollback of the seal removes the
  * row with the package. The password is never stored in plaintext.
  *
- * `password` is the one the seal already generated when the PDF was encrypted with it
- * (QSIGN_ENCRYPT_NOTARIZED_PDF); it must be this exact value or nobody could open the
- * file. Without it a fresh password is generated here, as before.
+ * `password` is the verification-page password. The seal passes none, so a fresh one is
+ * generated here; it gates `/verify/document/{code}` and is not a PDF open password (new
+ * notarized PDFs have none). Packages sealed earlier with QSIGN_ENCRYPT_NOTARIZED_PDF used this
+ * same value as their PDF open password and still open with it.
  */
 export async function createQsignDocumentAccess(
 	tx: SigningTx,

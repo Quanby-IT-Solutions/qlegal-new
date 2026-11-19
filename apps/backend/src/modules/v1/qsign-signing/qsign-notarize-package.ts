@@ -30,7 +30,6 @@ import {
 	keystoreSigningKey,
 	PdfSanitizeError,
 	releaseKeystore,
-	sanitizePdfForSigning,
 	signPdfPades,
 	type CertificateSource,
 	type CertificateSummary,
@@ -46,8 +45,10 @@ import {
 	type KycLogsSource,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { certificateErrorToHttp } from "@/common/signing/enp-keystore"
+import { StepTimeoutError, withTimeout } from "@/common/signing/pdf-limits"
+import { convertPdfToPdfA, type PdfaConversion } from "@/common/signing/pdfa/convert-to-pdfa"
+import { finalizePdfA } from "@/common/signing/pdfa/finalize-pdfa"
 import { pdfSanitizeToOrpc, sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
-import { encryptPdfWithOpenPassword } from "@/utils/encrypt-qsign-pdf"
 
 import {
 	NOTARY_CERTIFICATE_PURPOSE,
@@ -64,7 +65,7 @@ export const NOTARY_SIGNATURE_MISSING = "NOTARY_SIGNATURE_MISSING"
 export const NOTARY_SIGNATURE_MISSING_MESSAGE = `Add your notary signature in your ENP profile before completing in ${NOTARIO_PRODUCT_NAME}.`
 
 const notarySignatureLog = new Logger("QsignNotarizeSeal")
-const encryptionLog = new Logger("QsignNotarizeEncryption")
+const pdfaLog = new Logger("QsignNotarizePdfa")
 
 /**
  * Refuse before any PDF is merged, rendered, or signed.
@@ -109,11 +110,10 @@ export type NotarizedPackageInput = {
 	 */
 	preSanitized?: boolean
 	/**
-	 * The document's open password (QSIGN_ENCRYPT_NOTARIZED_PDF). When set, the stamped
-	 * package is sanitized, encrypted with qpdf (AES-256) and only then signed by the ENP
-	 * and the platform seal. Absent: signed unencrypted, exactly as before.
+	 * QSIGN_PDFA_ENABLED: convert the composed package to PDF/A-2b before signing. Absent: the
+	 * package is signed as composed. The notarized PDF never carries an open password either way.
 	 */
-	openPassword?: string | null
+	pdfa?: PdfaOptions | null
 	/**
 	 * Raises the signed package towards PAdES B-LTA: a timestamp on each
 	 * signature, then the certificate chain, the CRL and a document timestamp.
@@ -125,21 +125,44 @@ export type NotarizedPackageInput = {
 	 * one was supplied.
 	 *
 	 * A factory rather than an instance because an archiver counts what it
-	 * attempted, and the encrypted path may sign twice: once encrypted, then —
-	 * if the encrypted file is structurally refused — again without a password.
-	 * The second attempt needs its own counters, and an `encrypted: false`
-	 * archiver, or it would both double-count and skip the validation store the
-	 * unencrypted fallback can actually carry.
+	 * attempted, and the PDF/A path may sign twice: once as PDF/A, then, if the
+	 * signer structurally refuses that file, again on the plain package. The
+	 * second attempt needs its own counters and its own (non-PDF/A) options.
+	 * `encrypted` is always false for new seals; it stays in the signature for
+	 * the archiver's own rule (no incremental update on an encrypted file).
 	 */
-	ltv?: ((options: { encrypted: boolean }) => PadesArchiver) | null
+	ltv?: ((options: { encrypted: boolean; pdfa?: boolean }) => PadesArchiver) | null
 }
+
+/** How the seal converts the package to PDF/A-2b (QSIGN_PDFA_ENABLED). */
+export type PdfaOptions = {
+	/**
+	 * Wall-clock time (ms since epoch) the conversion must finish by. The seal sets it inside its
+	 * own cap, leaving room to sign and store, so a slow conversion falls back instead of timing
+	 * the whole seal out.
+	 */
+	deadlineAt: number
+	/** Longest the conversion may run (QSIGN_PDFA_TIMEOUT_MS). */
+	timeoutMs: number
+	/** Ghostscript conversion. Injected by tests and the trial; defaults to `convertPdfToPdfA`. */
+	convert?: (pdf: Uint8Array, options: { timeoutMs: number }) => Promise<PdfaConversion>
+}
+
+/**
+ * What the PDF/A step did. `fallback` means the notarized PDF is a normal (non-PDF/A) signed PDF,
+ * still without an open password; `error` says why. Recorded on the `sealed` audit event.
+ */
+export type PdfaOutcome = { status: "pdfa_2b" } | { status: "fallback"; error: string }
+
+/** Below this much time left before the deadline, the conversion is not started. */
+const PDFA_MIN_MS = 5_000
 
 /**
  * Merge ink, append the FEAT-007 certificate, resolve it, then PAdES-sign.
  *
- * Order is fixed: images, certificate and seal card, (optional) encryption, ENP
- * signature, then the platform seal signature. A later visual edit would sit outside
- * the signed byte range, and encrypting after signing would invalidate both signatures.
+ * Order is fixed: images, certificate and seal card, (optional) PDF/A conversion, ENP
+ * signature, then the platform seal signature. A later visual edit or conversion would sit
+ * outside the signed byte range and invalidate both signatures. Never encrypted.
  */
 export async function composeQsignNotarizedPackage(
 	input: NotarizedPackageInput
@@ -156,8 +179,11 @@ export type ComposedQsignPackage = {
 	 * exactly this value, so `/verify/document/{code}` resolves to this package.
 	 */
 	verificationCode: string
-	/** True when `bytes` is password-protected with `openPassword`. */
-	encrypted?: boolean
+	/**
+	 * The PDF/A step's outcome (QSIGN_PDFA_ENABLED). Absent when the flag is off. `bytes` never
+	 * carries an open password.
+	 */
+	pdfa?: PdfaOutcome
 	/**
 	 * The PAdES level this package actually reached, and why it is not higher.
 	 *
@@ -238,59 +264,98 @@ async function composeQsignNotarizedPackageBytes(
 	const packageBytes = stamped.bytes
 	const frameSkips = stamped.frameSkips
 
-	const openPassword = input.openPassword?.trim()
-	if (openPassword) {
-		const encrypted = await encryptForSigning(packageBytes, openPassword)
-		if (encrypted) {
+	// QSIGN_PDFA_ENABLED: Ghostscript, repair, PDF/A-2b finalize, then sign with the PDF/A
+	// options. Any failure before signing, or a structural refusal by the signer, falls back to
+	// signing the plain package. Never encrypted.
+	if (input.pdfa) {
+		const converted = await convertPackageToPdfA(packageBytes, input.pdfa)
+		if (converted.ok) {
 			try {
-				const signed = await signPackage(input, encrypted, { password: openPassword })
+				const signed = await signPackage(input, converted.bytes, true)
 				return {
 					bytes: signed.bytes,
 					frameSkips,
 					verificationCode: code,
-					encrypted: true,
+					pdfa: { status: "pdfa_2b" },
 					padesLevel: signed.padesLevel,
 					padesNotes: signed.padesNotes,
 				}
 			} catch (error) {
-				// Only a structural refusal of the encrypted file falls back; certificate,
-				// key and keystore errors propagate exactly as they do unencrypted.
+				// Certificate, key and keystore errors propagate exactly as on the plain path.
 				if (!(error instanceof PdfSanitizeError)) throw error
-				encryptionLog.warn(
-					`Encrypted signing refused the package (${error.pdfCode}); sealing it without a PDF password.`
-				)
+				return signPlain(input, packageBytes, frameSkips, code, {
+					status: "fallback",
+					error: pdfaFallbackReason(`the signer refused the PDF/A file (${error.pdfCode})`),
+				})
 			}
 		}
+		return signPlain(input, packageBytes, frameSkips, code, {
+			status: "fallback",
+			error: pdfaFallbackReason(converted.reason),
+		})
 	}
 
+	return signPlain(input, packageBytes, frameSkips, code)
+}
+
+/** The package signed as composed: no PDF/A, no open password. */
+async function signPlain(
+	input: NotarizedPackageInput,
+	packageBytes: Uint8Array,
+	frameSkips: FrameSkipReport[],
+	code: string,
+	pdfa?: PdfaOutcome
+): Promise<ComposedQsignPackage> {
 	const signed = await signPackage(input, packageBytes)
 	return {
 		bytes: signed.bytes,
 		frameSkips,
 		verificationCode: code,
-		encrypted: false,
+		...(pdfa ? { pdfa } : {}),
 		padesLevel: signed.padesLevel,
 		padesNotes: signed.padesNotes,
 	}
 }
 
 /**
- * Sanitize (the encrypted path skips it at signing time), then encrypt with qpdf. Null
- * when the host cannot encrypt (qpdf missing or failing): the package is then sealed
- * without a PDF password rather than not sealed at all, and the reason is logged.
+ * Ghostscript (it embeds every font and writes the PDF/A-2 structure), the shared repair, then
+ * the PDF/A-2b finalize (XMP and Info in step, sRGB OutputIntent, printable annotations, trailer
+ * /ID). Bounded by its own budget and the seal's deadline; every failure, timeout included, comes
+ * back as `{ ok: false }` and never throws.
  */
-async function encryptForSigning(
+async function convertPackageToPdfA(
 	packageBytes: Uint8Array,
-	openPassword: string
-): Promise<Uint8Array | null> {
-	const sanitized = await sanitizePdfForSigning(packageBytes)
-	try {
-		return new Uint8Array(await encryptPdfWithOpenPassword(sanitized.bytes, openPassword))
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error)
-		encryptionLog.warn(`PDF encryption skipped: ${message.slice(0, 200)}`)
-		return null
+	options: PdfaOptions
+): Promise<PdfaConversion> {
+	const budgetMs = Math.min(options.timeoutMs, options.deadlineAt - Date.now())
+	if (budgetMs < PDFA_MIN_MS) {
+		return { ok: false, reason: "not enough time left in the seal for the PDF/A conversion" }
 	}
+	const convert = options.convert ?? convertPdfToPdfA
+	try {
+		return await withTimeout(
+			(async (): Promise<PdfaConversion> => {
+				const converted = await convert(packageBytes, { timeoutMs: budgetMs })
+				if (!converted.ok)
+					return { ok: false, reason: `PDF/A conversion failed: ${converted.reason}` }
+				const repaired = await sanitizePdfBytes(converted.bytes, "complete")
+				return { ok: true, bytes: await finalizePdfA(repaired) }
+			})(),
+			budgetMs
+		)
+	} catch (error) {
+		if (error instanceof StepTimeoutError) {
+			return { ok: false, reason: `PDF/A conversion timed out after ${budgetMs} ms` }
+		}
+		const message = error instanceof Error ? error.message : String(error)
+		return { ok: false, reason: `PDF/A conversion failed: ${message}` }
+	}
+}
+
+function pdfaFallbackReason(reason: string): string {
+	const error = reason.slice(0, 500)
+	pdfaLog.warn(`Sealing without PDF/A (plain signed PDF, no password): ${error}`)
+	return error
 }
 
 /**
@@ -311,9 +376,9 @@ async function encryptForSigning(
 async function signPackage(
 	input: NotarizedPackageInput,
 	pdf: Uint8Array,
-	encryption?: { password: string }
+	pdfa = false
 ): Promise<SignedPackage> {
-	const ltv = input.ltv?.({ encrypted: Boolean(encryption) }) ?? null
+	const ltv = input.ltv?.(pdfa ? { encrypted: false, pdfa } : { encrypted: false }) ?? null
 	const enpSigned = await runSealStage("enp-signature", () =>
 		signPdfPades({
 			pdf,
@@ -321,7 +386,7 @@ async function signPackage(
 			certificate: input.certificate,
 			reason: NOTARY_REASON,
 			name: input.certificate.subjectCommonName ?? undefined,
-			encryption,
+			...(pdfa ? { pdfa } : {}),
 		})
 	)
 
@@ -344,7 +409,7 @@ async function signPackage(
 					// label — a verifier reads the certificate subject — so the two
 					// must not disagree about who sealed the document.
 					name: NOTARIO_ACCREDITED_FACILITY,
-					encryption,
+					...(pdfa ? { pdfa } : {}),
 				})
 			)
 			bytes = await applyLtvStep(ltv, sealed.bytes, "signature timestamp", archiver =>
