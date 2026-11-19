@@ -31,7 +31,7 @@ describe("MeetingSignersService persistPlotCompleteAndNotify", () => {
 			set: (values: Record<string, unknown>) => {
 				sets.push(values)
 				const where = jest.fn().mockReturnValue(
-					Object.assign(Promise.resolve(undefined), {
+					Object.assign(Promise.resolve(lockRows), {
 						returning: jest.fn().mockResolvedValue(lockRows),
 					})
 				)
@@ -74,16 +74,15 @@ describe("MeetingSignersService persistPlotCompleteAndNotify", () => {
 		expect(sets[1]?.hybridSignersLockedAt).toBeInstanceOf(Date)
 		expect((sets[1]?.hybridSignersLockedAt as Date).toISOString()).toBe(iso)
 		expect(emit).toHaveBeenCalledWith("apt-1", "doc-1")
-		// Locking is the moment in-person signers get their signing links.
 		expect(sendLinks).toHaveBeenCalledWith("apt-1", "doc-1")
 	})
 
-	it("sends no hybrid links when no hybrid appointment was newly locked", async () => {
+	it("still sends hybrid IEN links for later documents after modes are already locked", async () => {
 		const { persist, sendLinks } = setup([])
 
-		await persist({ quicksignProjectId: "qs-1", appointmentId: "apt-2", documentId: "doc-2" })
+		await persist({ quicksignProjectId: "qs-2", appointmentId: "apt-2", documentId: "doc-2" })
 
-		expect(sendLinks).not.toHaveBeenCalled()
+		expect(sendLinks).toHaveBeenCalledWith("apt-2", "doc-2")
 	})
 
 	it("still completes plotting when sending the hybrid links fails", async () => {
