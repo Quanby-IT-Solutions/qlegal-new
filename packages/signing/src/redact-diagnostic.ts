@@ -11,12 +11,18 @@ import { CertificateError } from "./types.js"
  * in CloudWatch or in `padesNotes`. The shape of the failure stays.
  *
  * A JSON key may be quoted (`{"password":"x y"}`). The optional quote after
- * the name is what lets that form match. A base64url KEK uses `-` and `_`,
- * and its `=` padding has to be consumed with the run or the padding stays
- * in the log.
+ * the name is what lets that form match, and a quoted value keeps escaped
+ * quotes (`"a\"b c d"`) inside the redaction. A base64url KEK uses `-` and
+ * `_`, and its `=` padding has to be consumed with the run or the padding
+ * stays in the log. A path with `/` separators is not a secret.
  */
-const SECRET_ASSIGNMENT =
-	/\b(password|passphrase|secret|token|authorization|cookie|kek|private[_-]?key)\b["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|\S+)/gi
+const SECRET_KEY =
+	"[_-]?(?:client[_-]?secret|access[_-]?token|refresh[_-]?token|(?:x[_-])?api[_-]?key|passphrase|password|private[_-]?key|authorization|cookie|secret|token|kek)"
+const QUOTED_VALUE = "\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'"
+const SECRET_ASSIGNMENT = new RegExp(
+	`\\b(${SECRET_KEY})\\b["']?\\s*[:=]\\s*(?:${QUOTED_VALUE}|\\S+)`,
+	"gi"
+)
 
 /** Three base64url segments. Long enough that `1.2.3` is not a token. */
 const JWT = /\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g
@@ -62,7 +68,7 @@ export function redactDiagnostic(value: string): string {
 		.replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
 		.replace(JWT, "[redacted jwt]")
 		.replace(SECRET_ASSIGNMENT, "$1=[redacted]")
-		.replace(BASE64_RUN, "[redacted]")
+		.replace(BASE64_RUN, match => (isPathLike(match) ? match : "[redacted]"))
 		.replace(HEX_RUN, "[redacted]")
 		.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]")
 		.replace(/\b\d{3}-\d{2}-\d{4}\b/g, "[redacted id]")
@@ -77,6 +83,19 @@ export function redactDiagnostic(value: string): string {
 		(_token, index: string) => digests[Number(index)] ?? ""
 	)
 	return restored.length > 300 ? `${restored.slice(0, 297)}...` : restored
+}
+
+/**
+ * A filesystem path is a long run of the base64 alphabet only because `/`
+ * is a base64 character. Directory separators, or a leading `/`, mark a path.
+ * Padding or a `+` keeps a real base64 secret in the redaction.
+ */
+function isPathLike(run: string): boolean {
+	if (run.endsWith("=") || !run.includes("/")) return false
+	if (run.startsWith("/") || run.startsWith("./") || run.includes("//")) return true
+	const segments = run.split("/")
+	if (segments.length < 3 || run.includes("+")) return false
+	return segments.every(segment => /^[A-Za-z0-9_-]*$/.test(segment))
 }
 
 function labeledDigestKept(label: string, hex: string): boolean {
@@ -104,9 +123,13 @@ export function diagnosticText(error: unknown): string {
  *
  * The check is `instanceof` on our own classes. A copied `name` does not
  * count. Otherwise only the top stack frame is considered, and it has to be
- * a file under `packages/signing/src/`. A `node_modules` frame named
- * `timestamp.js`, or a caller frame above a pdf-lib frame, does not.
+ * this package's source or its built `dist/` (`packages/signing/dist` or
+ * `node_modules/@repo/signing/dist`). Any other `node_modules` frame, or a
+ * caller frame above a pdf-lib frame, does not.
  */
+const SIGNING_FRAME =
+	/(?:^|\/)(?:packages\/signing\/(?:src|dist)\/|node_modules\/@repo\/signing\/dist\/)/
+
 export function diagnosticMessageAllowed(error: Error): boolean {
 	if (
 		error instanceof TimestampError ||
@@ -117,8 +140,8 @@ export function diagnosticMessageAllowed(error: Error): boolean {
 		return true
 	}
 	const frame = topStackFrame(error.stack)
-	if (frame === null || !/(?:^|\/)packages\/signing\/src\//.test(frame)) return false
-	// A test file lives under that directory too. It is not a signing module.
+	if (frame === null || !SIGNING_FRAME.test(frame)) return false
+	// A test file lives under src/ too. It is not a signing module.
 	return !/\.(?:spec|test)\.[cm]?[jt]s(?:[?:]|$)/.test(frame)
 }
 

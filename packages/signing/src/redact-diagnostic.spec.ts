@@ -20,10 +20,49 @@ describe("redactDiagnostic", () => {
 		expect(redactDiagnostic('{"passphrase": "a b c"}')).not.toContain("a b c")
 	})
 
+	it("swallows a quoted value that contains an escaped quote", () => {
+		const input = '{"password":"a\\"b c d"}'
+		expect(redactDiagnostic(input)).toBe('{"password=[redacted]}')
+		expect(redactDiagnostic(input)).not.toContain("b c d")
+		expect(redactDiagnostic(input)).not.toContain("a\\")
+	})
+
+	it("redacts api keys, access tokens, refresh tokens, and client secrets", () => {
+		const keys = [
+			"apiKey",
+			"api_key",
+			"api-key",
+			"x-api-key",
+			"access_token",
+			"accessToken",
+			"refresh_token",
+			"client_secret",
+			"clientSecret",
+			"_apiKey",
+			"API-KEY",
+		]
+		for (const key of keys) {
+			const redacted = redactDiagnostic(`${key}=super-secret-value`)
+			expect(redacted).not.toContain("super-secret-value")
+			expect(redacted).toContain("[redacted]")
+		}
+		expect(redactDiagnostic('{"x-api-key":"a b"}')).toBe('{"x-api-key=[redacted]}')
+	})
+
 	it("redacts a bare base64 run of 40 or more characters", () => {
 		const kek = "A".repeat(44)
 		expect(redactDiagnostic(`kek bytes ${kek}`)).toBe("kek bytes [redacted]")
 		expect(redactDiagnostic(`short ${"A".repeat(39)}`)).toContain("A".repeat(39))
+	})
+
+	it("keeps a long file path and still redacts a real base64 secret", () => {
+		const path =
+			"/home/ubuntu/.cursor/projects/agent-repos-qlegal-new/packages/signing/src/redact-diagnostic.ts"
+		expect(redactDiagnostic(`open ${path}`)).toBe(`open ${path}`)
+		const relative = "packages/signing/src/redact-diagnostic-module-file-name"
+		expect(redactDiagnostic(`open ${relative}`)).toBe(`open ${relative}`)
+		const withSlash = `${"A".repeat(20)}+/${"B".repeat(22)}`
+		expect(redactDiagnostic(`kek ${withSlash}`)).toBe("kek [redacted]")
 	})
 
 	it("redacts a base64url KEK and swallows its padding", () => {
@@ -95,7 +134,7 @@ describe("diagnosticMessageAllowed", () => {
 		expect(diagnosticText(spoofed)).not.toContain("secret")
 	})
 
-	it("reads only the top stack frame, and only under packages/signing/src", () => {
+	it("reads only the top stack frame under this package's src or dist", () => {
 		const ours = new TypeError("push")
 		ours.stack = "TypeError: push\n    at stamp (/app/packages/signing/src/timestamp.ts:12:4)"
 		expect(diagnosticMessageAllowed(ours)).toBe(true)
@@ -116,10 +155,24 @@ describe("diagnosticMessageAllowed", () => {
 		expect(diagnosticText(callerWrapsPdfLib)).toBe("TypeError")
 		expect(diagnosticText(callerWrapsPdfLib)).not.toContain("Ada Lovelace")
 
-		const compiled = new TypeError("from dist")
+		const compiled = new TypeError('Passphrase="my secret phrase"')
 		compiled.stack =
-			"TypeError: from dist\n    at stamp (/app/packages/signing/dist/timestamp.js:12:4)"
-		expect(diagnosticMessageAllowed(compiled)).toBe(false)
+			"TypeError: Passphrase\n    at stamp (/app/packages/signing/dist/timestamp.js:12:4)"
+		expect(diagnosticMessageAllowed(compiled)).toBe(true)
+		expect(diagnosticText(compiled)).toContain("Passphrase=[redacted]")
+		expect(diagnosticText(compiled)).not.toContain("my secret phrase")
+
+		const installed = new TypeError("push of undefined")
+		installed.stack =
+			"TypeError: push of undefined\n    at stamp (/app/node_modules/@repo/signing/dist/ltv.js:40:2)"
+		expect(diagnosticMessageAllowed(installed)).toBe(true)
+		expect(diagnosticText(installed)).toContain("push of undefined")
+
+		const otherPackage = new TypeError("library secret phrase")
+		otherPackage.stack =
+			"TypeError: library secret phrase\n    at timestamp (/app/node_modules/pdf-lib/dist/timestamp.js:1:1)"
+		expect(diagnosticMessageAllowed(otherPackage)).toBe(false)
+		expect(diagnosticText(otherPackage)).not.toContain("library secret phrase")
 		expect(diagnosticMessageAllowed(new TypeError("from the spec"))).toBe(false)
 	})
 
