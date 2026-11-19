@@ -13,13 +13,17 @@ export function buildDocumentPasswordNoticeEmail(args: {
 	const verifyUrl = args.verifyUrl?.trim()
 	const subject = `Document password — ${title}`
 	const usage = verifyUrl
-		? `Use this password to open the document and its verification record at ${verifyUrl}`
+		? `Use this password to open the document's verification record at ${verifyUrl}. The PDF file itself has no password.`
 		: "Use this password when opening the sealed PDF attachment (or any downloaded copy from Quanby Legal)."
+	// qsign: the password gates the verification record; the PDF file opens without one.
+	const protectedWhat = verifyUrl
+		? "has a password-protected verification record"
+		: "is password-protected"
 
 	const text = [
 		"Hello,",
 		"",
-		`The notarized document "${title}" from ${args.enpName} is password-protected.`,
+		`The notarized document "${title}" from ${args.enpName} ${protectedWhat}.`,
 		"",
 		`Document password: ${password}`,
 		"",
@@ -43,7 +47,7 @@ export function buildDocumentPasswordNoticeEmail(args: {
             <p style="margin:0 0 12px;">Hello,</p>
             <p style="margin:0 0 16px;color:#8892a4;">
               <strong style="color:#f1f5f9;">${escapeHtml(title)}</strong> notarized by
-              <strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> is password-protected.
+              <strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> ${protectedWhat}.
             </p>
             <p style="margin:0;padding:12px;background:rgba(167,139,250,0.12);border:1px solid rgba(167,139,250,0.35);border-radius:8px;color:#e9d5ff;font-size:14px;line-height:1.5;">
               <strong style="color:#f1f5f9;">Document password:</strong>
@@ -52,8 +56,9 @@ export function buildDocumentPasswordNoticeEmail(args: {
 							verifyUrl
 								? `
             <p style="margin:12px 0 0;color:#8892a4;font-size:13px;">
-              Use it to open the document and its verification record:
-              <a href="${escapeHtml(verifyUrl)}" style="color:#c4b5fd;">${escapeHtml(verifyUrl)}</a>
+              Use it to open the document's verification record:
+              <a href="${escapeHtml(verifyUrl)}" style="color:#c4b5fd;">${escapeHtml(verifyUrl)}</a>.
+              The PDF file itself has no password.
             </p>`
 								: ""
 						}
