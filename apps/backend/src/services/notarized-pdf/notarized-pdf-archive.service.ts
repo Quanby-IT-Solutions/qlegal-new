@@ -659,14 +659,17 @@ export class NotarizedPdfArchiveService {
 		streamOpts: { asAttachment: boolean; filename: string }
 	): void {
 		const password = row.documentPassword?.trim() || undefined
-		if (password && !pdfBufferLooksEncrypted(pdf)) {
+		const encrypted = pdfBufferLooksEncrypted(pdf)
+		if (password && !encrypted) {
 			this.log.warn(
 				`Notarized PDF stream: document_password is set but PDF has no /Encrypt dictionary (${streamOpts.filename})`
 			)
 		}
 		this.dc.streamPdfBufferToExpressResponse(res, pdf, {
 			...streamOpts,
-			documentPasswordForViewer: !streamOpts.asAttachment ? password : undefined,
+			// Only an encrypted file needs the viewer password; a password-free PDF (every new
+			// qsign seal) never sends one.
+			documentPasswordForViewer: !streamOpts.asAttachment && encrypted ? password : undefined,
 		})
 	}
 
@@ -1061,7 +1064,8 @@ export class NotarizedPdfArchiveService {
 		if (!row.notarizedFileObjectId) return { applies: true, bytes: null, password: null }
 		const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 		const bytes = this.isValidPdfBuffer(stored) ? stored : null
-		// Packages sealed with QSIGN_ENCRYPT_NOTARIZED_PDF open with the document password.
+		// Older packages sealed with the retired QSIGN_ENCRYPT_NOTARIZED_PDF open with the document
+		// password. New seals have no open password, so this stays null for them.
 		// The bytes are never rewritten; in-app viewers and bundles get the password instead.
 		const password =
 			bytes && pdfBufferLooksEncrypted(bytes) ? await this.qsignOpenPassword(projectId) : null
