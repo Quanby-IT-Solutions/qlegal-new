@@ -28,7 +28,11 @@ import {
 	type Rect,
 } from "./certificate-layout.js"
 import { certificateNotarialRegistryId } from "./certificate-values.js"
-import { drawClauseParagraphs, type ClauseMetrics } from "./clause-paragraphs.js"
+import {
+	clauseSignerCountFromRows,
+	drawClauseParagraphs,
+	type ClauseMetrics,
+} from "./clause-paragraphs.js"
 import { NotarialRenderError } from "./errors.js"
 import { sanitizeWinAnsi, wrapText } from "./render-jurat.js"
 import type {
@@ -100,7 +104,7 @@ export type V11Values = Pick<
 	| "ipLocation"
 	| "signerRows"
 > & {
-	clauseFacts?: { totalPages: number; parcels: number }
+	clauseFacts?: { totalPages: number; parcels: number; signerCount?: number }
 	clauseOverride?: string
 	/** Act title. Omitted prints the layout's own (JURAT). */
 	title?: string
@@ -536,6 +540,7 @@ export function drawCertificateValuesV11(
 		date: values.swornDate || "                              ",
 		totalPages: values.clauseFacts?.totalPages ?? 2,
 		parcels: values.clauseFacts?.parcels ?? 1,
+		signerCount: values.clauseFacts?.signerCount ?? clauseSignerCountFromRows(values.signerRows),
 	}
 	const sections = certificateClauseSections(clause, facts)
 	const title = values.title?.trim() || sections.title

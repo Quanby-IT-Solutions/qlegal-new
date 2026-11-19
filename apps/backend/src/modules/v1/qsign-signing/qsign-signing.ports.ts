@@ -159,4 +159,12 @@ export type QsignAttestationGate = {
 		documentFileObjectId: string
 		signerUserId: string
 	}): Promise<void>
+	/**
+	 * The QuickSign-project copy (pre-signed IEN documents are signed and sealed there):
+	 * the appointment's ENP owes the same certification as on the meeting copy.
+	 */
+	assertBeforeQuicksignSign?(args: {
+		quicksignProjectId: string
+		signerUserId: string
+	}): Promise<void>
 }

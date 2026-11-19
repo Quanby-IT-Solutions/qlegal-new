@@ -173,18 +173,13 @@ function ensureConsent(root: HTMLElement) {
 	expect(within(root).getByText(ACCEPTED_TEXT)).toBeInTheDocument()
 }
 
-/** The one-time Review and accept step opens by itself when signing opens. */
+/** QUA-666 consent: the rail checkbox, replaced by a confirmation line once recorded. */
 async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
-	if (screen.queryAllByText(ACCEPTED_TEXT).length > 0) return
-	const gate = await screen.findByRole("dialog", { name: "Review and accept" })
-	const accept = within(gate).getByRole("button", { name: "Accept and continue" })
-	expect(accept).toBeDisabled()
-	await user.click(within(gate).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
-	await user.click(accept)
-	await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalled())
-	await waitFor(() => {
-		expect(screen.queryByRole("dialog", { name: "Review and accept" })).toBeNull()
-	})
+	const accepted = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
+	if (screen.queryAllByText(accepted).length > 0) return
+	const boxes = await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
+	await user.click(boxes[0]!)
+	await waitFor(() => expect(screen.queryAllByText(accepted).length).toBeGreaterThan(0))
 }
 
 /** The collapsed phone dock (desktop rail and phone dock both mount in jsdom). */
@@ -289,12 +284,16 @@ describe("QsignSignerCeremony", () => {
 		const user = userEvent.setup()
 		renderEnp(false)
 
-		// Review and accept opens once when signing opens, with the same wording and version.
-		const gate = await screen.findByRole("dialog", { name: "Review and accept" })
-		expect(within(gate).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING })).toBeInTheDocument()
-		expect(within(gate).getByText(`Assent version ${QSIGN_ASSENT_VERSION_ID}`)).toBeInTheDocument()
-		expect(within(gate).getByText("Notario.PH by Qlegal", { exact: false })).toBeInTheDocument()
-		expect(within(gate).getByText("Quanby Solutions, Inc.", { exact: false })).toBeInTheDocument()
+		// The rail asks for the terms with the same wording and version.
+		const box = (await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))[0]!
+		expect(box).toBeInTheDocument()
+		expect(screen.getAllByText(`Assent version ${QSIGN_ASSENT_VERSION_ID}`).length).toBeGreaterThan(
+			0
+		)
+		expect(screen.getAllByText("Notario.PH by Qlegal", { exact: false }).length).toBeGreaterThan(0)
+		expect(screen.getAllByText("Quanby Solutions, Inc.", { exact: false }).length).toBeGreaterThan(
+			0
+		)
 
 		await applyTypedSignature(user)
 		// Consent is recorded through the same endpoint and payload as before.
@@ -376,15 +375,13 @@ describe("QsignSignerCeremony", () => {
 			await within(mobileDock()).findByRole("button", { name: "Next field" })
 		).toBeInTheDocument()
 		expect(within(mobileDock()).queryByRole("button", { name: "Sign this field" })).toBeNull()
-		// Consent is recorded only on the signer's turn, so the step stays closed.
-		expect(screen.queryByRole("dialog", { name: "Review and accept" })).toBeNull()
+		expect(acceptSigningAssent).not.toHaveBeenCalled()
 
 		const sheet = await openFieldsSheet(user)
 		expect(within(sheet).getByRole("status")).toHaveTextContent("Waiting for signers")
 		expect(
 			within(sheet).getByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
 		).toBeDisabled()
-		expect(within(sheet).queryByRole("button", { name: "Review and accept" })).toBeNull()
 		expect(within(sheet).getByRole("button", { name: "Complete signature" })).toBeDisabled()
 
 		view.rerender(
@@ -398,38 +395,30 @@ describe("QsignSignerCeremony", () => {
 		await waitFor(() => {
 			expect(screen.queryByRole("status")).toBeNull()
 		})
-		// Signing opened: Review and accept appears once.
+		// Signing opened: accept the terms, then the field can be signed.
 		await acceptConsent(user)
 		expect(
 			within(sheet).getByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
 		).toBeEnabled()
 	})
 
-	it("Not now leaves fields tappable; tapping one asks for consent, then opens that field", async () => {
+	it("before the terms are accepted, the dock offers Accept terms and the sheet's Sign stays off", async () => {
 		const user = userEvent.setup()
 		renderEnp(false)
 
-		const gate = await screen.findByRole("dialog", { name: "Review and accept" })
-		await user.click(within(gate).getByRole("button", { name: "Not now" }))
-		await waitFor(() => {
-			expect(screen.queryByRole("dialog", { name: "Review and accept" })).toBeNull()
-		})
-		expect(acceptSigningAssent).not.toHaveBeenCalled()
-
-		const sheet = await openFieldsSheet(user)
+		const accept = await within(mobileDock()).findByRole("button", { name: "Accept terms" })
+		expect(within(mobileDock()).queryByRole("button", { name: "Sign this field" })).toBeNull()
+		await user.click(accept)
+		const sheet = screen.getByRole("dialog", { name: "Signing tools" })
 		const sign = within(sheet).getByRole("button", { name: "Sign Atty. Elena Reyes — Signature" })
-		expect(sign).toBeEnabled()
-		expect(within(sheet).getByRole("button", { name: "Complete signature" })).toBeDisabled()
-		await user.click(sign)
-
-		// Unchecked consent blocks Accept, and nothing is recorded or signed.
-		const again = await screen.findByRole("dialog", { name: "Review and accept" })
-		expect(within(again).getByRole("button", { name: "Accept and continue" })).toBeDisabled()
+		expect(sign).toBeDisabled()
 		expect(acceptSigningAssent).not.toHaveBeenCalled()
 		expect(autoFillSigningFields).not.toHaveBeenCalled()
 
-		await acceptConsent(user)
-		// Carries straight on to the field that was tapped.
+		await user.click(within(sheet).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
+		await waitFor(() => expect(acceptSigningAssent).toHaveBeenCalled())
+		await waitFor(() => expect(sign).toBeEnabled())
+		await user.click(sign)
 		expect(await screen.findByRole("button", { name: "Provide signature" })).toBeInTheDocument()
 	})
 

@@ -103,17 +103,15 @@ function viewerFields() {
 }
 
 /**
- * Signing opens with the one-time "Review and accept" step, which is modal: while it is up the
- * ceremony behind it is inert, so no rotate control is reachable by role. Clear it first — these
- * tests are about rotation, and QUA-666 consent has its own coverage in the ceremony spec.
+ * Record QUA-666 consent through the rail checkbox first — these tests are about rotation, and
+ * consent has its own coverage in the ceremony spec.
  */
 async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
-	const gate = await screen.findByRole("dialog", { name: "Review and accept" })
-	await user.click(within(gate).getByRole("checkbox", { name: QSIGN_ASSENT_WORDING }))
-	await user.click(within(gate).getByRole("button", { name: "Accept and continue" }))
-	await waitFor(() => {
-		expect(screen.queryByRole("dialog", { name: "Review and accept" })).toBeNull()
-	})
+	const accepted = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
+	if (screen.queryAllByText(accepted).length > 0) return
+	const boxes = await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
+	await user.click(boxes[0]!)
+	await waitFor(() => expect(screen.queryAllByText(accepted).length).toBeGreaterThan(0))
 }
 
 describe("Signer rotates their own mark (AD4)", () => {

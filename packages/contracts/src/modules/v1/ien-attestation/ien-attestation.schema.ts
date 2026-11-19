@@ -84,6 +84,11 @@ export const ListIenAttestationsResponseSchema = z.object({
 	/** Pre-signed: principals and witnesses who must attest before the ENP can sign. */
 	partyAttestations: z.array(IenPartyAttestationStatusSchema).optional(),
 	partyAttestationsComplete: z.boolean().optional(),
+	/**
+	 * Set for the session's assigned ENP: true once they recorded the notarial certification on
+	 * any document of this IEN session (one certification per session covers every document).
+	 */
+	viewerEnpSessionAttested: z.boolean().optional(),
 })
 
 export const ResolveIenSignUrlResponseSchema = z.object({

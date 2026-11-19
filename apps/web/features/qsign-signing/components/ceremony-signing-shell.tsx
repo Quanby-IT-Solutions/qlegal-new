@@ -9,6 +9,7 @@ import {
 	Tick02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import { PdfViewerWithOverlay, type FieldOverlay, type SigningUiField } from "@repo/signing-ui"
 
@@ -16,9 +17,10 @@ import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Progress } from "@/core/components/ui/progress"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 
-import { QSIGN_ASSENT_VERSION_ID } from "../lib/assent"
+import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
 import { canRotateCeremonyField, nextUnsignedFieldId } from "../lib/ceremony-fields"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 
@@ -33,6 +35,15 @@ export type CeremonyShellApi = {
 	) => Promise<void>
 	complete: () => Promise<unknown>
 	acceptedVersionId: string | null
+	/**
+	 * IEN ENP: the signing terms are accepted in the card pinned to the first tapped field, so
+	 * fields are tappable before assent and the rail hides its checkbox (until every field is
+	 * signed and the terms are still not on record, so Complete is never stranded).
+	 */
+	assentInGate?: boolean
+	/** Previous / Next cursor over the signer's fields. */
+	focusedFieldId?: string | null
+	focusField?: (fieldId: string) => void
 	acceptAssent: (versionId: string) => void
 	waitingForSigners: boolean
 	/**
@@ -60,6 +71,11 @@ export type CeremonyShellApi = {
 	redoField?: (fieldId: string) => void
 }
 
+/** Page, then top to bottom, then left to right: the order a reader meets the fields. */
+function inDocumentOrder(fields: readonly SigningUiField[]): SigningUiField[] {
+	return [...fields].sort((a, b) => a.pageNumber - b.pageNumber || a.y - b.y || a.x - b.x)
+}
+
 function toOverlayFields(
 	fields: readonly SigningUiField[],
 	interactive: boolean,
@@ -82,28 +98,6 @@ function toOverlayFields(
 	}))
 }
 
-/**
- * Next field: which of the signer's fields the document is scrolled to and
- * highlighted. Jumping to the field that is already current clears it for a
- * frame so the viewer scrolls back to it (the viewer scrolls on change).
- */
-function useFieldFocus(fields: readonly SigningUiField[]) {
-	const [focusedFieldId, setFocusedFieldId] = React.useState<string | null>(null)
-	const focusField = React.useCallback((fieldId: string) => {
-		setFocusedFieldId(current => {
-			if (current !== fieldId) return fieldId
-			requestAnimationFrame(() => setFocusedFieldId(fieldId))
-			return null
-		})
-	}, [])
-	const jumpToNextField = React.useCallback(() => {
-		const next = nextUnsignedFieldId(fields, focusedFieldId)
-		if (next) focusField(next)
-	}, [fields, focusedFieldId, focusField])
-	const focused = fields.find(field => field.id === focusedFieldId) ?? null
-	return { focusedFieldId, focused, focusField, jumpToNextField }
-}
-
 /** Whether the signer can rotate right now: their turn, nothing else in flight. */
 function rotationOpen(api: CeremonyShellApi, signing: boolean, completing: boolean): boolean {
 	return Boolean(api.rotateField) && !api.waitingForSigners && !signing && !completing
@@ -120,8 +114,7 @@ export function CeremonySigningRail({
 	onClose,
 	onSignField,
 	onComplete,
-	onOpenAssent,
-	onNextField,
+	onRecordAssent,
 }: {
 	signerHeading: string
 	documentUrl: string | null
@@ -131,13 +124,10 @@ export function CeremonySigningRail({
 	compact?: boolean
 	hideReturn?: boolean
 	onClose?: () => void
-	/** Opens a field's signature dialog (or the one-time Review and accept step first). */
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
-	/** Opens the one-time Review and accept step that records consent. */
-	onOpenAssent: () => void
-	/** Desktop: scroll the document to the next unsigned field. */
-	onNextField?: () => void
+	/** Persists consent before any signature. Resolves only after the audit row exists. */
+	onRecordAssent: () => Promise<void>
 }) {
 	const assentChecked = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
 	const allFieldsSigned = api.fields.length > 0 && api.fields.every(field => field.signed)
@@ -146,9 +136,43 @@ export function CeremonySigningRail({
 	const totalFields = api.fields.length
 	const dense = compact || api.fields.length >= 3
 	const canRotate = rotationOpen(api, signing, completing)
-	// Consent is asked once, by the Review and accept step that opens before the first
-	// signature, so fields are never gated behind a checkbox here.
-	const canSign = !api.waitingForSigners && !signing && !completing
+	const [recordingAssent, setRecordingAssent] = React.useState(false)
+	const consentReady = assentChecked || Boolean(api.assentInGate)
+	const canSign = consentReady && !api.waitingForSigners && !signing && !completing
+	// Once the terms are on record the checkbox gives way to a confirmation line. IEN ENP: the
+	// terms are accepted in the card at the field, so the checkbox shows only if every field
+	// got signed without them (Complete is never stranded).
+	const showAssentCheckbox = !assentChecked && (!api.assentInGate || allFieldsSigned)
+	// Previous / Next walk the fields in document order; Sign next field goes to the next
+	// unsigned one after the current field (signed and auto-filled fields are skipped).
+	const ordered = inDocumentOrder(api.fields)
+	const focusedIndex = ordered.findIndex(field => field.id === api.focusedFieldId)
+	const focused = focusedIndex >= 0 ? ordered[focusedIndex] : undefined
+	const nextUnsignedId = nextUnsignedFieldId(ordered, api.focusedFieldId)
+	const nextUnsigned = ordered.find(field => field.id === nextUnsignedId)
+	const primaryTarget = focused && !focused.signed ? focused : nextUnsigned
+	function moveFocus(step: 1 | -1) {
+		if (!api.focusField || ordered.length === 0) return
+		const from = focusedIndex >= 0 ? focusedIndex : step === 1 ? -1 : 0
+		const next = (from + step + ordered.length) % ordered.length
+		const target = ordered[next]
+		if (target) api.focusField(target.id)
+	}
+
+	function recordAssent(checked: boolean) {
+		if (!checked || assentChecked || recordingAssent) return
+		setRecordingAssent(true)
+		void onRecordAssent()
+			.then(() => {
+				api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
+			})
+			.catch(error => {
+				toast.error(getOrpcMutationErrorMessage(error, "Could not record signing consent."))
+			})
+			.finally(() => {
+				setRecordingAssent(false)
+			})
+	}
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
@@ -165,17 +189,10 @@ export function CeremonySigningRail({
 						</h2>
 						{totalFields > 0 ? (
 							<span className="text-muted-foreground shrink-0 text-xs tabular-nums">
-								{signedCount} of {totalFields} fields
+								{signedCount}/{totalFields}
 							</span>
 						) : null}
 					</div>
-					{totalFields > 0 ? (
-						<Progress
-							value={Math.round((signedCount / totalFields) * 100)}
-							aria-label="Signing progress"
-							className="mt-1.5 gap-0 [&_[data-slot=progress-track]]:h-1"
-						/>
-					) : null}
 					{documentUrl ? (
 						<a
 							href={documentUrl}
@@ -187,44 +204,109 @@ export function CeremonySigningRail({
 						</a>
 					) : null}
 					<p className="text-muted-foreground mt-1 text-xs">
-						Tap a field on the PDF or Sign below. You review and accept the signing terms once,
-						before your first signature. Your first signature fills your other signature fields, and
-						your first initials fill your other initials. Use Redo to change one field.
+						{api.assentInGate
+							? "Tap a field on the PDF or use Sign below. The first time, you accept the signing terms and confirm the notarial certification right at that field."
+							: "Accept the terms first. Then click a field on the PDF or Sign below."}{" "}
+						Your first signature fills your other signature fields, and your first initials fill
+						your other initials. Use Redo to change one field.
 					</p>
-					{onNextField && !allFieldsSigned && !api.turnNotice ? (
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							className="mt-2 h-8 gap-1.5 text-xs"
-							onClick={onNextField}
-						>
-							Next field
-							<HugeiconsIcon icon={ArrowRight01Icon} className="size-3.5" strokeWidth={2} />
-						</Button>
-					) : null}
 				</div>
 
-				{assentChecked ? (
+				{showAssentCheckbox ? (
+					<>
+						<label className="flex items-start gap-2 text-sm leading-snug">
+							<input
+								type="checkbox"
+								className="mt-0.5 size-4 shrink-0"
+								checked={assentChecked}
+								disabled={completing || recordingAssent || assentChecked}
+								onChange={event => {
+									recordAssent(event.target.checked)
+								}}
+							/>
+							<span>{QSIGN_ASSENT_WORDING}</span>
+						</label>
+						<p className="text-muted-foreground text-xs">
+							Assent version {QSIGN_ASSENT_VERSION_ID}
+						</p>
+						{!assentChecked ? (
+							<p className="text-center text-xs text-amber-700 dark:text-amber-400">
+								Accept the terms before you sign.
+							</p>
+						) : null}
+					</>
+				) : assentChecked ? (
 					<p className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
 						<HugeiconsIcon icon={Tick02Icon} className="size-3.5 shrink-0" strokeWidth={2} />
 						Signing terms accepted (version {QSIGN_ASSENT_VERSION_ID})
 					</p>
-				) : !api.waitingForSigners ? (
-					<div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-2.5">
-						<p className="text-xs leading-snug">
-							Review and accept the signing terms once before your first signature.
-						</p>
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							className="h-8 text-xs"
-							disabled={completing}
-							onClick={onOpenAssent}
-						>
-							Review and accept
-						</Button>
+				) : null}
+
+				{totalFields > 0 && !api.turnNotice ? (
+					<div className="space-y-2 rounded-lg border p-2.5">
+						<div className="flex items-center justify-between gap-2 text-xs">
+							<span className="font-medium">
+								{signedCount} of {totalFields} field{totalFields === 1 ? "" : "s"} signed
+							</span>
+						</div>
+						<Progress
+							value={Math.round((signedCount / totalFields) * 100)}
+							aria-label="Signing progress"
+							className="gap-0 [&_[data-slot=progress-track]]:h-1.5"
+						/>
+						{api.focusField && totalFields > 1 ? (
+							<div className="flex items-center gap-1.5">
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="h-7 px-2 text-xs"
+									aria-label="Previous field"
+									onClick={() => moveFocus(-1)}
+								>
+									Previous
+								</Button>
+								<p className="text-muted-foreground min-w-0 flex-1 truncate text-center text-xs">
+									{focused
+										? `Field ${focusedIndex + 1} of ${totalFields}: ${focused.label}`
+										: `${totalFields} fields`}
+								</p>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									className="h-7 px-2 text-xs"
+									aria-label="Next field"
+									onClick={() => moveFocus(1)}
+								>
+									Next
+								</Button>
+							</div>
+						) : null}
+						{primaryTarget ? (
+							<Button
+								type="button"
+								size="sm"
+								className="w-full gap-1.5"
+								disabled={!canSign}
+								onClick={() => onSignField(primaryTarget.id)}
+							>
+								<HugeiconsIcon icon={Pen01Icon} className="size-3.5" strokeWidth={2} />
+								{primaryTarget === focused ? "Sign this field" : "Sign next field"}
+								<HugeiconsIcon icon={ArrowRight01Icon} className="size-3.5" strokeWidth={2} />
+							</Button>
+						) : focused && api.redoField && !api.waitingForSigners ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="w-full"
+								disabled={signing || completing}
+								onClick={() => api.redoField?.(focused.id)}
+							>
+								Redo this field
+							</Button>
+						) : null}
 					</div>
 				) : null}
 
@@ -287,7 +369,7 @@ export function CeremonySigningRail({
 									<div className="min-w-0 flex-1">
 										<p
 											className={cn(
-												"truncate font-medium leading-tight",
+												"truncate leading-tight font-medium",
 												dense ? "text-xs" : "text-sm"
 											)}
 										>
@@ -404,8 +486,8 @@ function CeremonyPdfPane({
 	fields,
 	peerFields,
 	fieldsInteractive,
-	currentFieldId,
 	className,
+	highlightFieldId,
 	onFieldClick,
 	onFieldRotate,
 }: {
@@ -413,9 +495,9 @@ function CeremonyPdfPane({
 	fields: SigningUiField[]
 	peerFields: SigningUiField[]
 	fieldsInteractive: boolean
-	/** Highlighted and scrolled into view (Next field). */
-	currentFieldId?: string
 	className?: string
+	/** Pulses and scrolls to this field (the one being signed or confirmed). */
+	highlightFieldId?: string
 	onFieldClick: (fieldId: string) => void
 	/** Set only while the signer may rotate; other signers' ink never gets a control. */
 	onFieldRotate?: (fieldId: string) => void
@@ -440,9 +522,9 @@ function CeremonyPdfPane({
 				...toOverlayFields(fields, fieldsInteractive, Boolean(onFieldRotate)),
 				...toOverlayFields(peerFields, false, false, true),
 			]}
-			currentFieldId={currentFieldId}
 			fitMode="width"
 			bare
+			currentFieldId={highlightFieldId}
 			className={className}
 			onFieldClick={onFieldClick}
 			onFieldRotate={onFieldRotate}
@@ -461,7 +543,8 @@ export function CeremonyDesktopShell({
 	onClose,
 	onSignField,
 	onComplete,
-	onOpenAssent,
+	onRecordAssent,
+	highlightFieldId,
 }: {
 	signerHeading: string
 	documentUrl: string | null
@@ -473,11 +556,13 @@ export function CeremonyDesktopShell({
 	onClose?: () => void
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
-	onOpenAssent: () => void
+	onRecordAssent: () => Promise<void>
+	/** The field being signed or confirmed: pulsed and scrolled into view on the PDF. */
+	highlightFieldId?: string
 }) {
-	// Fields stay tappable; the first tap opens Review and accept when consent is not recorded yet.
-	const fieldsInteractive = !api.waitingForSigners
-	const { focusedFieldId, focusField, jumpToNextField } = useFieldFocus(api.fields)
+	const fieldsInteractive =
+		!api.waitingForSigners &&
+		(api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID || Boolean(api.assentInGate))
 
 	return (
 		<div
@@ -498,13 +583,12 @@ export function CeremonyDesktopShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
-					currentFieldId={focusedFieldId ?? undefined}
+					highlightFieldId={highlightFieldId}
 					className="h-full min-h-0 flex-1"
 					onFieldClick={fieldId => {
-						if (api.waitingForSigners) return
+						if (api.waitingForSigners || !fieldsInteractive) return
 						const target = api.fields.find(field => field.id === fieldId)
 						if (!target || target.signed) return
-						focusField(fieldId)
 						onSignField(fieldId)
 					}}
 					onFieldRotate={rotationOpen(api, signing, completing) ? api.rotateField : undefined}
@@ -525,8 +609,7 @@ export function CeremonyDesktopShell({
 					onClose={onClose}
 					onSignField={onSignField}
 					onComplete={onComplete}
-					onOpenAssent={onOpenAssent}
-					onNextField={jumpToNextField}
+					onRecordAssent={onRecordAssent}
 				/>
 			</aside>
 		</div>
@@ -551,7 +634,8 @@ export function CeremonyMobileShell({
 	onClose,
 	onSignField,
 	onComplete,
-	onOpenAssent,
+	onRecordAssent,
+	highlightFieldId,
 }: {
 	signerHeading: string
 	documentUrl: string | null
@@ -563,20 +647,32 @@ export function CeremonyMobileShell({
 	onClose?: () => void
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
-	onOpenAssent: () => void
+	onRecordAssent: () => Promise<void>
+	/** The field being signed or confirmed: pulsed and scrolled into view on the PDF. */
+	highlightFieldId?: string
 }) {
 	const [dockExpanded, setDockExpanded] = React.useState(false)
 	const grabStartYRef = React.useRef<number | null>(null)
 	const grabMovedRef = React.useRef(false)
-	// Fields stay tappable; the first tap opens Review and accept when consent is not recorded yet.
-	const fieldsInteractive = !api.waitingForSigners
-	const { focusedFieldId, focused, focusField, jumpToNextField } = useFieldFocus(api.fields)
+	const consentRecorded =
+		api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID || Boolean(api.assentInGate)
+	const fieldsInteractive = !api.waitingForSigners && consentRecorded
 	// Auto-filled fields come back signed from the server, so they count as done here.
 	const signedCount = api.fields.filter(field => field.signed).length
 	const allSigned = api.fields.length > 0 && api.fields.every(field => field.signed)
+	const focused = api.fields.find(field => field.id === api.focusedFieldId) ?? null
 	const focusedUnsigned = focused && !focused.signed ? focused : null
+	function jumpToNextField() {
+		const next = nextUnsignedFieldId(api.fields, api.focusedFieldId)
+		if (next) api.focusField?.(next)
+	}
 	const progressValue =
 		api.fields.length > 0 ? Math.round((signedCount / api.fields.length) * 100) : 0
+
+	// A field was picked (or its before-sign card opened): get the dock out of the way.
+	React.useEffect(() => {
+		if (highlightFieldId) setDockExpanded(false)
+	}, [highlightFieldId])
 
 	function expandDock() {
 		setDockExpanded(true)
@@ -598,8 +694,8 @@ export function CeremonyMobileShell({
 			<header className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shrink-0 border-b backdrop-blur-md">
 				<div className="flex items-center gap-2 px-3 py-2">
 					<div className="min-w-0 flex-1">
-						<p className="truncate text-sm font-semibold leading-tight">{signerHeading}</p>
-						<p className="text-muted-foreground mt-0.5 text-[11px] tabular-nums leading-none">
+						<p className="truncate text-sm leading-tight font-semibold">{signerHeading}</p>
+						<p className="text-muted-foreground mt-0.5 text-[11px] leading-none tabular-nums">
 							{signedCount}/{api.fields.length} signed
 						</p>
 					</div>
@@ -633,13 +729,12 @@ export function CeremonyMobileShell({
 					fields={api.fields}
 					peerFields={peerFields}
 					fieldsInteractive={fieldsInteractive}
-					currentFieldId={focusedFieldId ?? undefined}
+					highlightFieldId={highlightFieldId}
 					className="size-full min-h-0"
 					onFieldClick={fieldId => {
-						if (api.waitingForSigners) return
+						if (api.waitingForSigners || !consentRecorded) return
 						const target = api.fields.find(field => field.id === fieldId)
 						if (!target || target.signed) return
-						focusField(fieldId)
 						onSignField(fieldId)
 					}}
 					onFieldRotate={rotationOpen(api, signing, completing) ? api.rotateField : undefined}
@@ -716,7 +811,7 @@ export function CeremonyMobileShell({
 					}}
 				>
 					<span
-						className="bg-muted-foreground/50 absolute left-1/2 top-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+						className="bg-muted-foreground/50 absolute top-1/2 left-1/2 h-1.5 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
 						aria-hidden
 					/>
 				</button>
@@ -736,10 +831,7 @@ export function CeremonyMobileShell({
 								onSignField(fieldId)
 							}}
 							onComplete={onComplete}
-							onOpenAssent={() => {
-								collapseDock()
-								onOpenAssent()
-							}}
+							onRecordAssent={onRecordAssent}
 						/>
 					</div>
 				) : (
@@ -788,12 +880,23 @@ export function CeremonyMobileShell({
 								>
 									{api.turnNotice}
 								</p>
+							) : !consentRecorded && !api.waitingForSigners ? (
+								// Terms are accepted in the sheet (non-IEN signers): open it rather than
+								// offering a Sign button that cannot work yet.
+								<Button
+									type="button"
+									className="h-10 shrink-0 gap-1.5 rounded-full px-3 text-sm font-semibold"
+									onClick={expandDock}
+								>
+									Accept terms
+								</Button>
 							) : (
 								<>
 									<Button
 										type="button"
 										variant={focusedUnsigned ? "outline" : "default"}
 										className="h-10 shrink-0 gap-1 rounded-full px-3 text-sm font-semibold"
+										disabled={!api.focusField}
 										onClick={jumpToNextField}
 									>
 										<span>Next field</span>

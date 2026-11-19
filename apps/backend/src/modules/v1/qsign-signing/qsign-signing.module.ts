@@ -77,6 +77,12 @@ import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-n
 						signerUserId,
 					})
 				},
+				async assertBeforeQuicksignSign({ quicksignProjectId, signerUserId }) {
+					await attestation.assertEnpAttestationBeforeQuicksignSign({
+						quicksignProjectId,
+						signerUserId,
+					})
+				},
 			}),
 			inject: [IenAttestationService],
 		},

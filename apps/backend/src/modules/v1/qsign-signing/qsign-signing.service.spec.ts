@@ -289,6 +289,16 @@ describe("qsign signing placement", () => {
 		expect(method).toMatch(/userId === party\.enpUserId \|\| party\.secretaryViewer/)
 	})
 
+	it("draws no 'Digitally signed on' stamp on the backdrop before anyone signs", () => {
+		const source = readFileSync(join(__dirname, "qsign-signing.service.ts"), "utf8")
+		const method = source.slice(
+			source.indexOf("async getNotarialBackdrop("),
+			source.indexOf("private async ensureNotaryCertificateSignatureField(")
+		)
+		expect(method).toMatch(/\.\.\.unsignedBackdropPrefill\(placement\.prefill\)/)
+		expect(method).not.toMatch(/\.\.\.placement\.prefill/)
+	})
+
 	beforeAll(async () => {
 		const pdf = await PDFDocument.create()
 		pdf.addPage([612, 792])
@@ -2795,5 +2805,56 @@ describe("a failed placement backdrop leaves as a typed error with a stable code
 		await expect(
 			new QsignSigningService(files as never).getNotarialBackdrop("stranger-1", quicksignScope)
 		).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 })
+	})
+})
+
+describe("IEN attestation gate covers the QuickSign copy (pre-signed seal)", () => {
+	type Gate = {
+		assertBeforeMeetingSign: jest.Mock
+		assertBeforeQuicksignSign: jest.Mock
+	}
+	function withGate(gate: Gate) {
+		const signing = new QsignSigningService({} as never)
+		;(signing as unknown as { attestation: Gate }).attestation = gate
+		return signing as unknown as {
+			assertMeetingAttestation(userId: string, scope: unknown): Promise<void>
+		}
+	}
+
+	it("asks the gate about the ENP on a QuickSign-scope document, and refuses with it", async () => {
+		const refusal = new Error("Acknowledge the notarial certification before signing this document")
+		const gate = {
+			assertBeforeMeetingSign: jest.fn(),
+			assertBeforeQuicksignSign: jest.fn().mockRejectedValue(refusal),
+		}
+		await expect(
+			withGate(gate).assertMeetingAttestation("enp-1", {
+				kind: "quicksign",
+				quicksignProjectId: "project-g",
+			})
+		).rejects.toBe(refusal)
+		expect(gate.assertBeforeQuicksignSign).toHaveBeenCalledWith({
+			quicksignProjectId: "project-g",
+			signerUserId: "enp-1",
+		})
+		expect(gate.assertBeforeMeetingSign).not.toHaveBeenCalled()
+	})
+
+	it("keeps the meeting-scope gate", async () => {
+		const gate = {
+			assertBeforeMeetingSign: jest.fn().mockResolvedValue(undefined),
+			assertBeforeQuicksignSign: jest.fn(),
+		}
+		await withGate(gate).assertMeetingAttestation("enp-1", {
+			kind: "meeting",
+			appointmentId: "apt-1",
+			documentFileObjectId: "file-1",
+		})
+		expect(gate.assertBeforeMeetingSign).toHaveBeenCalledWith({
+			appointmentId: "apt-1",
+			documentFileObjectId: "file-1",
+			signerUserId: "enp-1",
+		})
+		expect(gate.assertBeforeQuicksignSign).not.toHaveBeenCalled()
 	})
 })

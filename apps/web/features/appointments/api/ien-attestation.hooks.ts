@@ -77,11 +77,11 @@ export function useRecordAppointmentIenAttestationMutation() {
 			signerCount?: AttestationSignerCount
 			principalCapacity?: AttestationPrincipalCapacity
 		}) => (orpcClient as any).appointment.recordIenAttestation(input),
-		onSuccess: async (_data, variables) => {
+		onSuccess: async () => {
+			// Every document of the session: the ENP's certification covers the whole session
+			// (viewerEnpSessionAttested), so sibling documents' lists change too.
 			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listIenAttestations.key({
-					input: { id: variables.id, documentFileId: variables.documentFileId },
-				}),
+				queryKey: api.appointment.listIenAttestations.key(),
 			})
 		},
 	})
@@ -91,7 +91,12 @@ export function usePreviewAppointmentIenAttestationQuery(
 	appointmentId: string | null,
 	documentFileId: string | null,
 	role: IenAttestationRole,
-	options?: { enabled?: boolean; signingMode?: SigningMode }
+	options?: {
+		enabled?: boolean
+		signingMode?: SigningMode
+		/** The document's principals: picks the "individual" or "multiple" template. */
+		signerCount?: AttestationSignerCount
+	}
 ) {
 	return useQuery({
 		...api.appointment.previewIenAttestation.queryOptions({
@@ -100,6 +105,7 @@ export function usePreviewAppointmentIenAttestationQuery(
 				documentFileId: documentFileId ?? "__skip__",
 				role,
 				signingMode: options?.signingMode ?? "live",
+				...(options?.signerCount ? { signerCount: options.signerCount } : {}),
 			},
 		}),
 		enabled: Boolean(appointmentId && documentFileId) && (options?.enabled ?? true),

@@ -218,9 +218,10 @@ export type CertificatePrefill = {
 	swornDate: string
 	/**
 	 * A v7 clause's page and parcel blanks. The page count includes the
-	 * certificate page being composed. Ignored on v3-v6.
+	 * certificate page being composed. Ignored on v3-v6. `signerCount` picks
+	 * the singular wording for one affiant; omitted, the printed rows decide.
 	 */
-	clauseFacts?: { totalPages: number; parcels: number }
+	clauseFacts?: { totalPages: number; parcels: number; signerCount?: number }
 	/** `Digitally signed on …` and `IP Geolocation: …`, as of composition. */
 	signedStamp: string
 	ipLocation: string

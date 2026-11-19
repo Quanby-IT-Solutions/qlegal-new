@@ -183,7 +183,8 @@ export const ACT_FIXTURES: ReadonlyArray<{
 		clause: "ACKNOWLEDGMENT",
 		key: "DEED_OF_SALE_ACKNOWLEDGMENT",
 		title: "ACKNOWLEDGMENT",
-		signature: "acknowledged that the same is their free act and voluntary deed",
+		// Both the plural ("their free act…") and the one-signer ("the affiant's free act…") wording.
+		signature: "free act and voluntary deed",
 	},
 	{
 		clause: "ACKNOWLEDGMENT_LAND",

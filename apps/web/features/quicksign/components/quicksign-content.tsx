@@ -56,6 +56,7 @@ import {
 	type WitnessPayload,
 	type WizardStep,
 } from "../lib/fixtures"
+import { pickDeepLinkedProject, readIenSessionDeepLink } from "../lib/ien-session-deep-link"
 import { exitIenSession } from "../lib/ien-session-exit"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
 import { hasQuicksignSigningProject } from "../lib/quicksign-plot-ready"
@@ -69,6 +70,7 @@ import {
 	mergeQuickSignStateFromProject,
 	persistedSessionIsIenFromReview,
 	pickResumableProject,
+	primeQuicksignProjectResume,
 	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
@@ -119,6 +121,14 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		// sessionStorage, and review queue metadata merges when the list arrives.
 		if (sessionReady || projectsQ.isPending) return
 
+		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
+		// /ien-session?appointmentId=…&documentFileId=… (ENP email / old ENP page): open that
+		// appointment's session, like Resume on the sessions list, instead of the last one here.
+		if (ienSessionMode) {
+			const deepLinked = pickDeepLinkedProject(projects, readIenSessionDeepLink())
+			if (deepLinked) primeQuicksignProjectResume(deepLinked.id, { ienFromReview: true })
+		}
+
 		let reviewBootstrap = loadReviewQuicksignBootstrap()
 		let persisted = loadPersistedQuicksignSession()
 		// Saved state for a project cancelled in this tab would GET 409; start from the server list.
@@ -130,7 +140,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			clearPersistedQuicksignSession()
 			persisted = null
 		}
-		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
 		const reviews = reviewListQ.data ?? []
 
@@ -221,7 +230,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			})
 		}
 		setSessionReady(true)
-	}, [projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
+	}, [ienSessionMode, projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
 
 	React.useEffect(() => {
 		if (
