@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto"
 import { describe, expect, it } from "vitest"
 
 import { EncryptedKeyError } from "./encrypted-signing-key.js"
@@ -20,10 +21,97 @@ describe("redactDiagnostic", () => {
 		expect(redactDiagnostic('{"passphrase": "a b c"}')).not.toContain("a b c")
 	})
 
+	it("swallows a quoted value that contains an escaped quote", () => {
+		const input = '{"password":"a\\"b c d"}'
+		expect(redactDiagnostic(input)).toBe('{"password=[redacted]}')
+		expect(redactDiagnostic(input)).not.toContain("b c d")
+		expect(redactDiagnostic(input)).not.toContain("a\\")
+	})
+
+	it("redacts api keys, access tokens, refresh tokens, and client secrets", () => {
+		const keys = [
+			"apiKey",
+			"api_key",
+			"api-key",
+			"x-api-key",
+			"access_token",
+			"accessToken",
+			"refresh_token",
+			"client_secret",
+			"clientSecret",
+			"_apiKey",
+			"API-KEY",
+		]
+		for (const key of keys) {
+			const redacted = redactDiagnostic(`${key}=super-secret-value`)
+			expect(redacted).not.toContain("super-secret-value")
+			expect(redacted).toContain("[redacted]")
+		}
+		expect(redactDiagnostic('{"x-api-key":"a b"}')).toBe('{"x-api-key=[redacted]}')
+	})
+
 	it("redacts a bare base64 run of 40 or more characters", () => {
 		const kek = "A".repeat(44)
 		expect(redactDiagnostic(`kek bytes ${kek}`)).toBe("kek bytes [redacted]")
 		expect(redactDiagnostic(`short ${"A".repeat(39)}`)).toContain("A".repeat(39))
+	})
+
+	it("redacts unpadded base64 and base64url secrets, including those with slashes", () => {
+		for (const bytes of [30, 33, 48]) {
+			for (let i = 0; i < 80; i++) {
+				const standard = randomBytes(bytes).toString("base64").replace(/=+$/, "")
+				const url = randomBytes(bytes).toString("base64url")
+				expect(redactDiagnostic(`kek ${standard}`)).not.toContain(standard)
+				expect(redactDiagnostic(`kek ${url}`)).not.toContain(url)
+			}
+		}
+	})
+
+	it("redacts a Slack webhook token and a bare double slash", () => {
+		const webhook = "https://hooks.slack.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX"
+		const redacted = redactDiagnostic(`post ${webhook}`)
+		expect(redacted).not.toContain("XXXXXXXXXXXXXXXXXXXXXXXX")
+		expect(redacted).not.toContain("T00000000/B00000000")
+		const slashes = `//${"A".repeat(48)}`
+		expect(redactDiagnostic(`see ${slashes}`)).not.toContain("A".repeat(40))
+		expect(redactDiagnostic(`see /${"B".repeat(48)}`)).not.toContain("B".repeat(40))
+	})
+
+	it("redacts an unclosed quote, a spaced header, a prefixed key, and URL userinfo", () => {
+		expect(redactDiagnostic('{"password":"a b c')).toBe('{"password=[redacted]')
+		expect(redactDiagnostic("X-Api-Key: a b")).toBe("X-Api-Key=[redacted]")
+		expect(redactDiagnostic("Authorization: Basic dXNlcjpwYXNz")).toBe("Authorization=[redacted]")
+		expect(redactDiagnostic("Cookie: session=abc; theme=dark")).toBe("Cookie=[redacted]")
+		expect(redactDiagnostic("Set-Cookie: id=1; HttpOnly")).toBe("Set-Cookie=[redacted]")
+		expect(redactDiagnostic("DB_PASSWORD=hunter2")).toBe("DB_PASSWORD=[redacted]")
+		expect(redactDiagnostic("dbPassword=hunter2")).toBe("dbPassword=[redacted]")
+		expect(redactDiagnostic("SIGNING_CA_KEY_PASSPHRASE=hunter2")).toBe(
+			"SIGNING_CA_KEY_PASSPHRASE=[redacted]"
+		)
+		expect(redactDiagnostic("postgres://user:pw@host/db")).toBe(
+			"postgres://user:[REDACTED]@host/db"
+		)
+	})
+
+	it("finishes a 100KB repeated key or email within 100ms", () => {
+		const keys = "x-api-".repeat(Math.ceil(100_000 / "x-api-".length))
+		const emails = "aaaa@bbbb.".repeat(Math.ceil(100_000 / "aaaa@bbbb.".length))
+		const keyStart = performance.now()
+		redactDiagnostic(keys)
+		expect(performance.now() - keyStart).toBeLessThan(100)
+		const emailStart = performance.now()
+		redactDiagnostic(emails)
+		expect(performance.now() - emailStart).toBeLessThan(100)
+	})
+
+	it("keeps a long file path and still redacts a real base64 secret", () => {
+		const path =
+			"/home/ubuntu/.cursor/projects/agent-repos-qlegal-new/packages/signing/src/redact-diagnostic.ts"
+		expect(redactDiagnostic(`open ${path}`)).toBe(`open ${path}`)
+		const relative = "packages/signing/src/redact-diagnostic-module-file-name"
+		expect(redactDiagnostic(`open ${relative}`)).toBe(`open ${relative}`)
+		const withSlash = `${"A".repeat(20)}+/${"B".repeat(22)}`
+		expect(redactDiagnostic(`kek ${withSlash}`)).toBe("kek [redacted]")
 	})
 
 	it("redacts a base64url KEK and swallows its padding", () => {
@@ -95,7 +183,7 @@ describe("diagnosticMessageAllowed", () => {
 		expect(diagnosticText(spoofed)).not.toContain("secret")
 	})
 
-	it("reads only the top stack frame, and only under packages/signing/src", () => {
+	it("reads only the top stack frame under this package's src or dist", () => {
 		const ours = new TypeError("push")
 		ours.stack = "TypeError: push\n    at stamp (/app/packages/signing/src/timestamp.ts:12:4)"
 		expect(diagnosticMessageAllowed(ours)).toBe(true)
@@ -116,10 +204,25 @@ describe("diagnosticMessageAllowed", () => {
 		expect(diagnosticText(callerWrapsPdfLib)).toBe("TypeError")
 		expect(diagnosticText(callerWrapsPdfLib)).not.toContain("Ada Lovelace")
 
-		const compiled = new TypeError("from dist")
+		const compiled = new TypeError('Passphrase="my secret phrase"')
 		compiled.stack =
-			"TypeError: from dist\n    at stamp (/app/packages/signing/dist/timestamp.js:12:4)"
-		expect(diagnosticMessageAllowed(compiled)).toBe(false)
+			"TypeError: Passphrase\n    at stamp (/app/packages/signing/dist/timestamp.js:12:4)"
+		expect(diagnosticMessageAllowed(compiled)).toBe(true)
+		expect(diagnosticText(compiled)).toContain("Passphrase=[redacted]")
+		expect(diagnosticText(compiled)).not.toContain("my secret phrase")
+
+		const installed = new TypeError("push of undefined")
+		installed.stack =
+			"TypeError: push of undefined\n    at stamp (/app/node_modules/@repo/signing/dist/ltv.js:40:2)"
+		expect(diagnosticMessageAllowed(installed)).toBe(false)
+		expect(diagnosticText(installed)).toBe("TypeError")
+		expect(diagnosticText(installed)).not.toContain("push of undefined")
+
+		const otherPackage = new TypeError("library secret phrase")
+		otherPackage.stack =
+			"TypeError: library secret phrase\n    at timestamp (/app/node_modules/pdf-lib/dist/timestamp.js:1:1)"
+		expect(diagnosticMessageAllowed(otherPackage)).toBe(false)
+		expect(diagnosticText(otherPackage)).not.toContain("library secret phrase")
 		expect(diagnosticMessageAllowed(new TypeError("from the spec"))).toBe(false)
 	})
 
