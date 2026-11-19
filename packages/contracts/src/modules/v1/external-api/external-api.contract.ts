@@ -9,6 +9,8 @@ import {
 	IntegrationQreditUsageSummaryResultSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
+	ListIntegrationEnpTaxStatusInputSchema,
+	ListIntegrationEnpTaxStatusResultSchema,
 	ListIntegrationEnterpriseClientsInputSchema,
 	ListIntegrationEnterpriseClientsResultSchema,
 	ListIntegrationQreditUsageInputSchema,
@@ -85,4 +87,17 @@ export const externalApiContract = {
 		})
 		.input(GetIntegrationQreditUsageSummaryInputSchema)
 		.output(IntegrationQreditUsageSummaryResultSchema),
+
+	listEnpTaxStatus: oc
+		.route({
+			method: "GET",
+			path: "/external/billing/enp-tax-status",
+			summary:
+				"List ENP VAT registration and TIN for external billing (API key auth, billing:read)",
+			description:
+				"Same page and limit as GET /external/enps, and the same ENPs as that list with includeDeleted false. enpId is items[].id from GET /external/enps. vatRate is 0.12 when vatRegistrationType is vat, otherwise 0.",
+			tags: ["External API"],
+		})
+		.input(ListIntegrationEnpTaxStatusInputSchema)
+		.output(ListIntegrationEnpTaxStatusResultSchema),
 }
