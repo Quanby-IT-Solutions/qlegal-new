@@ -94,4 +94,25 @@ describe("EncryptedSigningKey", () => {
 			})
 		).rejects.toThrow(/SIGNING_SEAL_KEK/)
 	})
+
+	it("names the custody KEK when that key will not open, and not the seal KEK", async () => {
+		await expect(
+			assertEncryptedKeyMatchesCertificate({
+				certificatePem,
+				chainPem,
+				encryptedPrivateKey: wrapped,
+				kek: randomBytes(32),
+				subject: "enp-custody",
+			})
+		).rejects.toThrow(/SIGNING_ENP_CUSTODY_KEK/)
+		await expect(
+			assertEncryptedKeyMatchesCertificate({
+				certificatePem,
+				chainPem,
+				encryptedPrivateKey: wrapped,
+				kek: randomBytes(32),
+				subject: "enp-custody",
+			})
+		).rejects.not.toThrow(/SIGNING_SEAL_KEK/)
+	})
 })

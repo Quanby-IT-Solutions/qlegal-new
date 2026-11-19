@@ -18,9 +18,16 @@ vi.mock("@repo/signing-ui", async importOriginal => {
 	const actual = await importOriginal<typeof import("@repo/signing-ui")>()
 	return {
 		...actual,
-		PdfViewerWithOverlay: ({ fields }: { fields: { id: string; signed?: boolean }[] }) => (
+		PdfViewerWithOverlay: ({
+			fields,
+			currentFieldId,
+		}: {
+			fields: { id: string; signed?: boolean }[]
+			currentFieldId?: string
+		}) => (
 			<div
 				data-testid="qsign-pdf-viewer"
+				data-current={currentFieldId ?? ""}
 				data-fields={fields.map(f => `${f.id}${f.signed ? ":signed" : ""}`).join(",")}
 			/>
 		),
@@ -116,12 +123,13 @@ function viewerFields() {
 	return screen.getAllByTestId("qsign-pdf-viewer")[0]?.getAttribute("data-fields")
 }
 
+/** QUA-666 consent: the rail checkbox, replaced by a confirmation line once recorded. */
 async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
-	const boxes = screen.getAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
-	const open = boxes.find(box => !(box as HTMLInputElement).disabled)
-	if (!open) return
-	await user.click(open)
-	await waitFor(() => expect((open as HTMLInputElement).checked).toBe(true))
+	const accepted = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
+	if (screen.queryAllByText(accepted).length > 0) return
+	const boxes = await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
+	await user.click(boxes[0]!)
+	await waitFor(() => expect(screen.queryAllByText(accepted).length).toBeGreaterThan(0))
 }
 
 async function typeMark(user: ReturnType<typeof userEvent.setup>, text = "Elena Reyes") {
@@ -160,7 +168,9 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 	afterEach(() => cleanup())
 
 	it("no longer offers a Sign all my fields button", async () => {
+		const user = userEvent.setup()
 		renderEnp()
+		await acceptConsent(user)
 		await screen.findAllByRole("button", { name: "Sign Atty. Elena Reyes — Signature 1" })
 		expect(screen.queryByRole("button", { name: /Sign all my fields/ })).toBeNull()
 		expect(screen.queryByText(/highlighted on the document/)).toBeNull()
@@ -196,6 +206,16 @@ describe("Auto-fill a signer's fields from their first mark", () => {
 		expect(signAllSigningFields).not.toHaveBeenCalled()
 		// The witness's field is a peer field (#1009): listed read-only, never filled.
 		await waitFor(() => expect(viewerFields()).toBe("p-1:signed,p-2:signed,p-3,other"))
+		// Progress and Next field treat the auto-filled field as done.
+		expect(screen.getAllByText("2 of 3 fields").length).toBeGreaterThan(0)
+		const dock = screen.getByRole("dialog", { name: "Signing dock" })
+		await user.click(within(dock).getByRole("button", { name: "Next field" }))
+		await waitFor(() =>
+			expect(screen.getAllByTestId("qsign-pdf-viewer").at(-1)).toHaveAttribute(
+				"data-current",
+				"p-3"
+			)
+		)
 	})
 
 	it("principal: the first initials fill only their other initials", async () => {

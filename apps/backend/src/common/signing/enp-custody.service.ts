@@ -1,25 +1,29 @@
 import { Inject, Injectable, Logger, Optional, type OnModuleInit } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
 import { eq } from "drizzle-orm"
 
 import { enpProfiles, enpSigningCertificates, users } from "@repo/db/schema"
 import {
+	assertEncryptedPrivateKeyOpens,
 	assertUsableForSigning,
 	CertificateError,
+	EncryptedKeyError,
 	EncryptedSealSource,
 	issueEnpSigningKeyMaterial,
 	sealKekFromBase64,
 	TrustAnchorStore,
 	wrapPkcs8,
 	type CertificateSummary,
+	type EncryptedSigningKeyMaterial,
 	type SigningKey,
 } from "@repo/signing"
 
 import { db } from "@/common/database/database.client"
+import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-adapter"
 
 import { certificateErrorToHttp } from "./enp-keystore"
 import { splitChain } from "./seal.provider"
-import type { SigningHostConfig } from "./signing-host.config"
-import { signingHostConfigFromEnv } from "./signing-host.config"
+import { signingHostConfigFromEnv, type SigningHostConfig } from "./signing-host.config"
 import { TRUST_ANCHORS } from "./signing.tokens"
 
 /** Reissue when the custodied leaf is this close to its notAfter. */
@@ -112,12 +116,14 @@ export class EnpCustodyService implements OnModuleInit {
 			row = await this.issue(enpUserId, config, now)
 		}
 
-		const source = new EncryptedSealSource({
+		const material: EncryptedSigningKeyMaterial = {
 			certificatePem: row.certificatePem,
 			chainPem: splitChain(row.chainPem),
 			encryptedPrivateKey: row.encryptedPrivateKey,
 			kek: config.kek,
-		})
+			subject: "enp-custody",
+		}
+		const source = new EncryptedSealSource(material)
 		const keystore = await source.load()
 		try {
 			const anchors = this.anchors ?? TrustAnchorStore.empty()
@@ -126,10 +132,21 @@ export class EnpCustodyService implements OnModuleInit {
 				now,
 				requireTrustedChain: anchors.isConfigured,
 			})
+			// The certificate check above does not touch the private key. Decrypt
+			// here, before the signing transaction, so a wrong custody KEK is a
+			// typed refusal instead of SEAL_FAILED inside the seal.
+			assertEncryptedPrivateKeyOpens(material)
 		} catch (error) {
 			if (error instanceof CertificateError) {
 				this.logger.warn(`Custodied ENP certificate refused: ${error.code}. ${error.message}`)
 				throw certificateErrorToHttp(error)
+			}
+			if (error instanceof EncryptedKeyError) {
+				this.logger.error(`Custodied ENP signing key could not be opened: ${error.message}`)
+				throw new ORPCError("UNPROCESSABLE_CONTENT", {
+					message: `${NOTARIO_PRODUCT_NAME} could not open the ENP signing key. Nothing was changed. Try again once the signing key is restored.`,
+					data: { code: "ENP_CUSTODY_KEY" },
+				})
 			}
 			throw error
 		}

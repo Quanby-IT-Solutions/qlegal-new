@@ -74,6 +74,17 @@ import { liveNotarialRegistryId } from "@/modules/v1/qsign-document-access/lib/p
  */
 export const NOTARIO_PRODUCT_NAME = "Notario.PH by Qlegal"
 export const NOTARIO_COMPANY_NAME = "Quanby Solutions, Inc."
+/**
+ * The Supreme Court-accredited Electronic Notarization Facility, spelled as the
+ * accreditation reads.
+ *
+ * Distinct from {@link NOTARIO_COMPANY_NAME}, which is the operator. The seal
+ * on a notarized instrument belongs to the facility; the company runs it under
+ * a licensing agreement. The platform seal's certificate subject carries the
+ * same split (`CN` the facility, `O` the operator), so the visible reason and
+ * the certificate agree rather than naming two different entities.
+ */
+export const NOTARIO_ACCREDITED_FACILITY = "Quanby Legal"
 
 /**
  * `NotarialRenderInput.sealImage` is required. The Rule I painter does not
@@ -529,7 +540,10 @@ export function chooseAffiantProfile<T>(client: T | undefined, enp: T | undefine
  */
 export function pickAffiantIdentityTxn<
 	T extends { id: string; rawResponseJson: unknown; ocrJson: unknown },
->(profile: { latestHypervergeTxnId: string | null } | undefined, txns: readonly T[]): T | undefined {
+>(
+	profile: { latestHypervergeTxnId: string | null } | undefined,
+	txns: readonly T[]
+): T | undefined {
 	const idTxns = txns.filter(
 		txn => !isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))
 	)

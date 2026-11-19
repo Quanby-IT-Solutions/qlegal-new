@@ -52,8 +52,29 @@ export type IssueEnpResult = {
 	outPath: string
 }
 
-/** Common name on the organization seal leaf. Not an ENP. */
-export const SEAL_COMMON_NAME = "Quanby Solutions, Inc. organization seal"
+/**
+ * Common name on the organization seal leaf. Not an ENP.
+ *
+ * The Supreme Court-accredited Electronic Notarization Facility, spelled
+ * exactly as the accreditation reads. The seal sits on a notarial instrument,
+ * and what a relying party needs to see there is the accredited facility —
+ * not the company that operates it, which is what `organizationName` carries.
+ * The two are different entities under a licensing agreement.
+ *
+ * A certificate subject is permanent on every document signed with it, so this
+ * string must match the accreditation and not a brand abbreviation.
+ */
+export const SEAL_COMMON_NAME = "Quanby Legal"
+
+/**
+ * Operator named in the seal's `organizationName`.
+ *
+ * Separate from {@link QUANBY_CA_ORGANIZATION} only in meaning: the CA
+ * certificates are the operator's own infrastructure, while the seal belongs to
+ * the facility and merely records who runs it. Same string today; a change to
+ * either must not silently move the other.
+ */
+export const SEAL_ORGANIZATION = "Quanby Solutions, Inc."
 
 export type IssueSealInput = {
 	caDir: string
@@ -176,9 +197,12 @@ export function issueEnpCertificate(input: IssueEnpInput): IssueEnpResult {
 	leaf.validity.notAfter = new Date(input.validUntil.getTime())
 	const subject = [
 		{ name: "commonName", value: input.name },
+		// The roll number IS the notary's identifier. No organizationName: an
+		// independently commissioned ENP is not part of the operator's
+		// organization, and asserting otherwise in a subject misstates who
+		// performed the act.
 		{ name: "serialNumber", value: input.rollNumber },
 		{ name: "emailAddress", value: input.email },
-		{ name: "organizationName", value: QUANBY_CA_ORGANIZATION },
 		{ name: "countryName", value: "PH" },
 	]
 	leaf.setSubject(subject)
@@ -249,7 +273,8 @@ export function issueSealCertificate(input: IssueSealInput): IssueSealResult {
 	leaf.validity.notAfter = new Date(input.validUntil.getTime())
 	const subject = [
 		{ name: "commonName", value: SEAL_COMMON_NAME },
-		{ name: "organizationName", value: QUANBY_CA_ORGANIZATION },
+		{ name: "organizationalUnitName", value: "Electronic Notarization Facility" },
+		{ name: "organizationName", value: SEAL_ORGANIZATION },
 		{ name: "countryName", value: "PH" },
 	]
 	leaf.setSubject(subject)
@@ -318,11 +343,15 @@ export function issueEnpSigningKeyMaterial(input: IssueEnpCustodyInput): IssueEn
 		throw new Error("The issuing CA key passphrase is required")
 	}
 	if (!(input.validUntil instanceof Date) || Number.isNaN(input.validUntil.getTime())) {
-		throw new Error("The ENP custody certificate requires a valid-until date after the current time")
+		throw new Error(
+			"The ENP custody certificate requires a valid-until date after the current time"
+		)
 	}
 	const now = input.now ?? new Date()
 	if (input.validUntil.getTime() <= now.getTime()) {
-		throw new Error("The ENP custody certificate requires a valid-until date after the current time")
+		throw new Error(
+			"The ENP custody certificate requires a valid-until date after the current time"
+		)
 	}
 
 	const issuing = forge.pki.certificateFromPem(input.issuingCertPem)
@@ -343,9 +372,12 @@ export function issueEnpSigningKeyMaterial(input: IssueEnpCustodyInput): IssueEn
 	leaf.validity.notAfter = new Date(input.validUntil.getTime())
 	const subject = [
 		{ name: "commonName", value: input.name },
+		// The roll number IS the notary's identifier. No organizationName: an
+		// independently commissioned ENP is not part of the operator's
+		// organization, and asserting otherwise in a subject misstates who
+		// performed the act.
 		{ name: "serialNumber", value: input.rollNumber },
 		{ name: "emailAddress", value: input.email },
-		{ name: "organizationName", value: QUANBY_CA_ORGANIZATION },
 		{ name: "countryName", value: "PH" },
 	]
 	leaf.setSubject(subject)

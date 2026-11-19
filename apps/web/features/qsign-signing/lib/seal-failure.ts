@@ -8,6 +8,8 @@ export type QsignSealFailure = {
 	fileName: string | null
 	/** A sentence a person can act on. */
 	reason: string
+	/** Support reference for a generic seal failure. Null when the server sent none. */
+	incidentId: string | null
 }
 
 /** Used only when the server sent no message of its own (a bare 500 or a network failure). */
@@ -46,7 +48,9 @@ export function describeSealFailure(error: unknown, fallback: string): QsignSeal
 		message && !GENERIC.test(message)
 			? message
 			: ((code && REASON_BY_CODE[code]) ?? (message || fallback))
-	return { code, fileName, reason }
+	const incidentId =
+		typeof data.incidentId === "string" && data.incidentId.trim() ? data.incidentId.trim() : null
+	return { code, fileName, reason, incidentId }
 }
 
 /** One line for a toast: the file, then why. */

@@ -9,6 +9,9 @@ const VERSION = 1
 const IV_LENGTH = 12
 const TAG_LENGTH = 16
 
+/** Which wrapped key this ciphertext is. The default is the organization seal. */
+export type EncryptedKeySubject = "org-seal" | "enp-custody"
+
 export type EncryptedSigningKeyMaterial = {
 	certificatePem: string
 	chainPem: readonly string[]
@@ -16,6 +19,40 @@ export type EncryptedSigningKeyMaterial = {
 	encryptedPrivateKey: string
 	/** 32-byte key-encryption key. */
 	kek: Uint8Array
+	/**
+	 * Selects the env var named when the ciphertext will not open.
+	 * ENP custody reuses this wrapper, and naming the seal KEK there is wrong.
+	 */
+	subject?: EncryptedKeySubject
+}
+
+/**
+ * The wrapped private key did not open. The message names the env var and
+ * never the key, the passphrase, or the ciphertext.
+ */
+export class EncryptedKeyError extends Error {
+	readonly code = "ENCRYPTED_KEY_DECRYPT_FAILED" as const
+
+	constructor(
+		readonly subject: EncryptedKeySubject,
+		message = decryptFailureMessage(subject)
+	) {
+		super(message)
+		this.name = "EncryptedKeyError"
+	}
+}
+
+function subjectOf(material: EncryptedSigningKeyMaterial): EncryptedKeySubject {
+	return material.subject ?? "org-seal"
+}
+
+function kekName(subject: EncryptedKeySubject): string {
+	return subject === "enp-custody" ? "SIGNING_ENP_CUSTODY_KEK" : "SIGNING_SEAL_KEK"
+}
+
+function decryptFailureMessage(subject: EncryptedKeySubject): string {
+	const who = subject === "enp-custody" ? "ENP signing key" : "organization seal"
+	return `The ${who} could not be decrypted. ${kekName(subject)} does not match the key that wrapped it.`
 }
 
 /**
@@ -25,7 +62,7 @@ export type EncryptedSigningKeyMaterial = {
  * not stored with the ciphertext.
  */
 export function wrapPkcs8(privateKeyPem: string, kek: Uint8Array): string {
-	assertKek(kek)
+	assertKek(kek, "org-seal")
 	const pkcs8 = Buffer.from(forge.pem.decode(privateKeyPem)[0]?.body ?? "", "binary")
 	if (pkcs8.length === 0) {
 		throw new Error("The seal private key is not a PEM")
@@ -45,7 +82,7 @@ export function wrapPkcs8(privateKeyPem: string, kek: Uint8Array): string {
  * decrypted key is not stored on the object.
  */
 export function encryptedSigningKey(material: EncryptedSigningKeyMaterial): SigningKey {
-	assertKek(material.kek)
+	assertKek(material.kek, subjectOf(material))
 	const certificate = forge.pki.certificateFromPem(material.certificatePem)
 	const publicKey = certificate.publicKey as { n?: { bitLength(): number } }
 	const bits = publicKey.n?.bitLength()
@@ -55,7 +92,7 @@ export function encryptedSigningKey(material: EncryptedSigningKeyMaterial): Sign
 		chainPem: material.chainPem,
 		algorithm: bits ? `RSA-${bits}` : "RSA",
 		async sign(digest: Uint8Array): Promise<Uint8Array> {
-			const pkcs8 = unwrapPkcs8(material.encryptedPrivateKey, material.kek)
+			const pkcs8 = unwrapPkcs8(material.encryptedPrivateKey, material.kek, subjectOf(material))
 			let pem = ""
 			try {
 				pem = forge.pem.encode({ type: "PRIVATE KEY", body: pkcs8.toString("binary") })
@@ -82,10 +119,9 @@ export async function assertEncryptedKeyMatchesCertificate(
 	let signature: Uint8Array
 	try {
 		signature = await key.sign(new Uint8Array(digest))
-	} catch {
-		throw new Error(
-			"The organization seal could not be decrypted. SIGNING_SEAL_KEK does not match the key that wrapped it."
-		)
+	} catch (error) {
+		if (error instanceof EncryptedKeyError) throw error
+		throw new EncryptedKeyError(subjectOf(material))
 	}
 	const certificate = forge.pki.certificateFromPem(material.certificatePem)
 	const verified = (certificate.publicKey as forge.pki.rsa.PublicKey).verify(
@@ -129,11 +165,25 @@ export class EncryptedSealSource implements CertificateSource {
 	}
 }
 
-function unwrapPkcs8(encryptedPrivateKey: string, kek: Uint8Array): Buffer {
-	assertKek(kek)
+/**
+ * Decrypt the wrapped key and wipe the plaintext. Throws {@link EncryptedKeyError}
+ * when the KEK does not open it. Call this before a signing transaction so a
+ * bad custody key never becomes a generic seal failure.
+ */
+export function assertEncryptedPrivateKeyOpens(material: EncryptedSigningKeyMaterial): void {
+	const pkcs8 = unwrapPkcs8(material.encryptedPrivateKey, material.kek, subjectOf(material))
+	pkcs8.fill(0)
+}
+
+function unwrapPkcs8(
+	encryptedPrivateKey: string,
+	kek: Uint8Array,
+	subject: EncryptedKeySubject
+): Buffer {
+	assertKek(kek, subject)
 	const packed = Buffer.from(encryptedPrivateKey, "base64")
 	if (packed.length < 1 + IV_LENGTH + TAG_LENGTH || packed[0] !== VERSION) {
-		throw new Error("The organization seal ciphertext is not a wrapped PKCS#8 key")
+		throw new EncryptedKeyError(subject, "The wrapped private key is not a valid ciphertext.")
 	}
 	const iv = packed.subarray(1, 1 + IV_LENGTH)
 	const tag = packed.subarray(1 + IV_LENGTH, 1 + IV_LENGTH + TAG_LENGTH)
@@ -143,9 +193,7 @@ function unwrapPkcs8(encryptedPrivateKey: string, kek: Uint8Array): Buffer {
 		decipher.setAuthTag(tag)
 		return Buffer.concat([decipher.update(ciphertext), decipher.final()])
 	} catch {
-		throw new Error(
-			"The organization seal could not be decrypted. SIGNING_SEAL_KEK does not match the key that wrapped it."
-		)
+		throw new EncryptedKeyError(subject)
 	}
 }
 
@@ -158,8 +206,8 @@ export function sealKekFromBase64(value: string): Uint8Array {
 	return key
 }
 
-function assertKek(kek: Uint8Array): void {
+function assertKek(kek: Uint8Array, subject: EncryptedKeySubject): void {
 	if (kek.byteLength !== 32) {
-		throw new Error("SIGNING_SEAL_KEK must be 32 bytes")
+		throw new Error(`${kekName(subject)} must be 32 bytes`)
 	}
 }

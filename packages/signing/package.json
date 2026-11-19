@@ -23,6 +23,8 @@
 		"pki:local": "node scripts/local-pki.mjs",
 		"ca:init": "node scripts/ca-init.mjs",
 		"ca:issue-enp": "node scripts/ca-issue-enp.mjs",
+		"p12:inspect": "node scripts/p12-inspect.mjs",
+		"seal:issue": "node scripts/seal-issue.mjs",
 		"format": "prettier --check \"src/**/*.ts\"",
 		"format:fix": "prettier --write \"src/**/*.ts\"",
 		"lint": "eslint --flag unstable_native_nodejs_ts_config \"src/**/*.ts\" --fix",

@@ -3,6 +3,13 @@ import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
+/**
+ * `proceed` degrades a long-term-validation step. `refuse` fails the seal.
+ * Any other string, including `REFUSE` and `""`, fails validation. The
+ * default applies only when the variable is unset.
+ */
+export const signingTsaOutagePolicySchema = z.enum(["proceed", "refuse"]).default("proceed")
+
 /** Blank Compose values are unset. Never log the original string. */
 const optionalEnvText = z.preprocess(
 	value => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -436,6 +443,42 @@ export const env = createEnv({
 		SIGNING_CA_KEY_PASSPHRASE: optionalEnvText,
 		/** AES-256 key-encryption key, base64 32 bytes, wrapping custodied ENP keys. */
 		SIGNING_ENP_CUSTODY_KEK: optionalEnvText,
+
+		/**
+		 * RFC 3161 timestamp authority for PAdES long-term signatures.
+		 *
+		 * Unset is the shipped default and keeps notarized packages at PAdES
+		 * B-B, exactly as before: the signing time is the server clock. Set it
+		 * and each signature gets a timestamp from this authority (B-T), the
+		 * certificate chain and CRL are embedded (B-LT), and the package is
+		 * sealed with a document timestamp (B-LTA) — so the signature stays
+		 * verifiable after the ENP's certificate expires.
+		 *
+		 * Only the SHA-256 digest of a signature is sent, never the document.
+		 */
+		SIGNING_TSA_URL: z.string().url().optional(),
+		/**
+		 * Per-request timeout, ms. Deliberately short: these calls run inside the
+		 * signing transaction, which holds the ceremony lock, and the seal has its
+		 * own cap (QSIGN_SEAL_TIMEOUT_MS, 120s). The first failure stops the
+		 * remaining attempts, so an outage costs one timeout, not three.
+		 */
+		SIGNING_TSA_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(5_000),
+		/**
+		 * What an unreachable authority means.
+		 *
+		 * `proceed` (the default) keeps the notarial act and records the PAdES
+		 * level actually reached (B-B, B-T, or B-LT). The document is already
+		 * signed by the time a timestamp is attempted.
+		 *
+		 * `refuse`, only when set explicitly, fails the seal. A TSA, CRL, DSS,
+		 * or document-timestamp failure rolls the signing transaction back.
+		 *
+		 * The process accepts only `proceed` and `refuse`. `REFUSE`, a blank
+		 * value, and any other string fail validation at boot. The default
+		 * applies when the variable is unset.
+		 */
+		SIGNING_TSA_OUTAGE_POLICY: signingTsaOutagePolicySchema,
 
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),

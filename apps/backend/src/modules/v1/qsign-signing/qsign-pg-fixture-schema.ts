@@ -227,6 +227,7 @@ function splitSqlComma(body: string): string[] {
 }
 
 export const QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION = "20261117120000_qsign_signer_email_reassign"
+export const SIGNING_SEAL_FAILED_EVENT_MIGRATION = "20261118230000_signing_seal_failed_event"
 
 /**
  * quicksign_signers invite / revocation columns from QUA-711 and
@@ -256,6 +257,7 @@ export const SIGNING_AUDIT_EVENTS_EVENTS = [
 	"notarized",
 	"sealed",
 	"fields_confirmed",
+	"seal_failed",
 	"signer_email_corrected",
 ] as const
 

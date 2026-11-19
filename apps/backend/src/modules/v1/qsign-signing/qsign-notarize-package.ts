@@ -34,12 +34,14 @@ import {
 	signPdfPades,
 	type CertificateSource,
 	type CertificateSummary,
+	type PadesArchiver,
+	type PadesLevel,
 	type SigningKey,
 } from "@repo/signing"
 
 import {
 	notarialRenderInputFor,
-	NOTARIO_COMPANY_NAME,
+	NOTARIO_ACCREDITED_FACILITY,
 	NOTARIO_PRODUCT_NAME,
 	type KycLogsSource,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
@@ -51,10 +53,11 @@ import {
 	NOTARY_CERTIFICATE_PURPOSE,
 	readNotaryCertificateField,
 } from "./qsign-notary-certificate-field"
+import { runSealStage } from "./qsign-seal-stage"
 import type { SigningTx } from "./qsign-signing.lock"
 
 const NOTARY_REASON = `Notarized in ${NOTARIO_PRODUCT_NAME}`
-const SEAL_REASON = `Platform seal by ${NOTARIO_COMPANY_NAME}`
+const SEAL_REASON = `Platform seal by ${NOTARIO_ACCREDITED_FACILITY}`
 
 /** Shown by the ceremony toast. The ENP ledger image was never saved. */
 export const NOTARY_SIGNATURE_MISSING = "NOTARY_SIGNATURE_MISSING"
@@ -111,6 +114,24 @@ export type NotarizedPackageInput = {
 	 * and the platform seal. Absent: signed unencrypted, exactly as before.
 	 */
 	openPassword?: string | null
+	/**
+	 * Raises the signed package towards PAdES B-LTA: a timestamp on each
+	 * signature, then the certificate chain, the CRL and a document timestamp.
+	 *
+	 * Absent, or returning an archiver with no authority configured, leaves the
+	 * package at B-B — the signing time is the server clock, which is what every
+	 * package sealed before this existed carries. The level actually reached is
+	 * read back off the archiver and recorded; it is never assumed from the fact
+	 * one was supplied.
+	 *
+	 * A factory rather than an instance because an archiver counts what it
+	 * attempted, and the encrypted path may sign twice: once encrypted, then —
+	 * if the encrypted file is structurally refused — again without a password.
+	 * The second attempt needs its own counters, and an `encrypted: false`
+	 * archiver, or it would both double-count and skip the validation store the
+	 * unencrypted fallback can actually carry.
+	 */
+	ltv?: ((options: { encrypted: boolean }) => PadesArchiver) | null
 }
 
 /**
@@ -137,6 +158,16 @@ export type ComposedQsignPackage = {
 	verificationCode: string
 	/** True when `bytes` is password-protected with `openPassword`. */
 	encrypted?: boolean
+	/**
+	 * The PAdES level this package actually reached, and why it is not higher.
+	 *
+	 * Always reported, never inferred from configuration: a deployment with a
+	 * timestamp authority still emits B-B while that authority is down, and the
+	 * `sealed` audit event records which it was.
+	 */
+	padesLevel: PadesLevel
+	/** What the archiver skipped and why. Empty when nothing was skipped. */
+	padesNotes: string[]
 }
 
 export async function composeQsignNotarizedPackageWithReport(
@@ -212,8 +243,15 @@ async function composeQsignNotarizedPackageBytes(
 		const encrypted = await encryptForSigning(packageBytes, openPassword)
 		if (encrypted) {
 			try {
-				const bytes = await signPackage(input, encrypted, { password: openPassword })
-				return { bytes, frameSkips, verificationCode: code, encrypted: true }
+				const signed = await signPackage(input, encrypted, { password: openPassword })
+				return {
+					bytes: signed.bytes,
+					frameSkips,
+					verificationCode: code,
+					encrypted: true,
+					padesLevel: signed.padesLevel,
+					padesNotes: signed.padesNotes,
+				}
 			} catch (error) {
 				// Only a structural refusal of the encrypted file falls back; certificate,
 				// key and keystore errors propagate exactly as they do unencrypted.
@@ -225,8 +263,15 @@ async function composeQsignNotarizedPackageBytes(
 		}
 	}
 
-	const bytes = await signPackage(input, packageBytes)
-	return { bytes, frameSkips, verificationCode: code, encrypted: false }
+	const signed = await signPackage(input, packageBytes)
+	return {
+		bytes: signed.bytes,
+		frameSkips,
+		verificationCode: code,
+		encrypted: false,
+		padesLevel: signed.padesLevel,
+		padesNotes: signed.padesNotes,
+	}
 }
 
 /**
@@ -248,38 +293,104 @@ async function encryptForSigning(
 	}
 }
 
-/** ENP signature, then the platform seal when one is configured. */
+/**
+ * ENP signature, then the platform seal when one is configured, then the
+ * long-term validation data.
+ *
+ * Each signature is timestamped immediately after it is made and before the
+ * next one, which is the only order that works: a signature timestamp rewrites
+ * the `/Contents` of its own signature, and the platform seal covers those
+ * bytes. Timestamping the ENP signature after the seal existed would therefore
+ * break the seal. The rewrite is padded to the identical length, so doing it in
+ * this order moves nothing.
+ *
+ * The chain PEMs handed to `archive` are the ones the signing keys carry, so
+ * the embedded material describes the certificates that actually signed rather
+ * than whatever the deployment currently holds.
+ */
 async function signPackage(
 	input: NotarizedPackageInput,
 	pdf: Uint8Array,
 	encryption?: { password: string }
-): Promise<Uint8Array> {
-	const enpSigned = await signPdfPades({
-		pdf,
-		signingKey: input.signingKey,
-		certificate: input.certificate,
-		reason: NOTARY_REASON,
-		name: input.certificate.subjectCommonName ?? undefined,
-		encryption,
-	})
-
-	if (!input.orgSeal) return enpSigned.bytes
-
-	const sealKeystore = await input.orgSeal.load()
-	try {
-		const sealKey = await signingKeyForSeal(input.orgSeal)
-		const sealed = await signPdfPades({
-			pdf: enpSigned.bytes,
-			signingKey: sealKey,
-			certificate: sealKeystore.summary,
-			reason: SEAL_REASON,
-			name: NOTARIO_COMPANY_NAME,
+): Promise<SignedPackage> {
+	const ltv = input.ltv?.({ encrypted: Boolean(encryption) }) ?? null
+	const enpSigned = await runSealStage("enp-signature", () =>
+		signPdfPades({
+			pdf,
+			signingKey: input.signingKey,
+			certificate: input.certificate,
+			reason: NOTARY_REASON,
+			name: input.certificate.subjectCommonName ?? undefined,
 			encryption,
 		})
-		return sealed.bytes
-	} finally {
-		releaseKeystore(sealKeystore)
+	)
+
+	let bytes = await applyLtvStep(ltv, enpSigned.bytes, "signature timestamp", archiver =>
+		archiver.timestampSignature(enpSigned.bytes)
+	)
+	const certificatePems = [input.signingKey.certificatePem, ...input.signingKey.chainPem]
+
+	if (input.orgSeal) {
+		const sealKeystore = await runSealStage("seal-material", () => input.orgSeal!.load())
+		try {
+			const sealKey = await runSealStage("seal-material", () => signingKeyForSeal(input.orgSeal!))
+			const sealed = await runSealStage("platform-signature", () =>
+				signPdfPades({
+					pdf: bytes,
+					signingKey: sealKey,
+					certificate: sealKeystore.summary,
+					reason: SEAL_REASON,
+					// Matches the seal certificate's CN. The /Name entry is only a
+					// label — a verifier reads the certificate subject — so the two
+					// must not disagree about who sealed the document.
+					name: NOTARIO_ACCREDITED_FACILITY,
+					encryption,
+				})
+			)
+			bytes = await applyLtvStep(ltv, sealed.bytes, "signature timestamp", archiver =>
+				archiver.timestampSignature(sealed.bytes)
+			)
+			certificatePems.push(sealKey.certificatePem, ...sealKey.chainPem)
+		} finally {
+			releaseKeystore(sealKeystore)
+		}
 	}
+
+	if (!ltv) return { bytes, padesLevel: "B-B", padesNotes: [] }
+
+	const archived = await applyLtvStep(ltv, bytes, "validation material", archiver =>
+		archiver.archive(bytes, { certificatePems })
+	)
+	return { bytes: archived, padesLevel: ltv.level, padesNotes: [...ltv.notes] }
+}
+
+/**
+ * A timestamp, DSS, or document-timestamp failure keeps the bytes from the
+ * previous step when the policy is `proceed`. The ENP and platform signatures
+ * are not optional; these are. `refuse` lets the error out so the signing
+ * transaction rolls back.
+ */
+async function applyLtvStep(
+	ltv: PadesArchiver | null,
+	pdf: Uint8Array,
+	step: string,
+	run: (archiver: PadesArchiver) => Promise<Uint8Array>
+): Promise<Uint8Array> {
+	if (!ltv) return pdf
+	try {
+		return await run(ltv)
+	} catch (error) {
+		if (ltv.refuses) throw error
+		ltv.noteStepFailure(step, error)
+		return pdf
+	}
+}
+
+/** The signed bytes plus the PAdES level that attempt reached. */
+type SignedPackage = {
+	bytes: Uint8Array
+	padesLevel: PadesLevel
+	padesNotes: string[]
 }
 
 /**

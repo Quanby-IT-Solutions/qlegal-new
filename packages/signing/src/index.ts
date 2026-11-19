@@ -25,10 +25,13 @@ export {
 export { keystoreSigningKey, rsaSignSha256Digest } from "./signing-key.js"
 export {
 	assertEncryptedKeyMatchesCertificate,
+	assertEncryptedPrivateKeyOpens,
+	EncryptedKeyError,
 	EncryptedSealSource,
 	encryptedSigningKey,
 	sealKekFromBase64,
 	wrapPkcs8,
+	type EncryptedKeySubject,
 	type EncryptedSigningKeyMaterial,
 } from "./encrypted-signing-key.js"
 export { kmsSigningKey, KMS_SIGN_ALGORITHM, type KmsClient } from "./kms-signing-key.js"
@@ -53,6 +56,7 @@ export {
 	issueSealCertificate,
 	QUANBY_CA_ORGANIZATION,
 	SEAL_COMMON_NAME,
+	SEAL_ORGANIZATION,
 	type InitQuanbyCaInput,
 	type InitQuanbyCaResult,
 	type IssueEnpCustodyInput,
@@ -102,7 +106,9 @@ export {
 export {
 	buildTimestampRequest,
 	digestForTimestamp,
+	genTimeOfTimestampToken,
 	HttpTimestampAuthority,
+	imprintOfTimestampToken,
 	parseTimestampResponse,
 	TimestampError,
 	TIMESTAMP_TOKEN_OID,
@@ -110,6 +116,14 @@ export {
 	type TimestampFailureCode,
 	type TimestampToken,
 } from "./timestamp.js"
+export {
+	PadesArchiver,
+	validationMaterialFrom,
+	type PadesArchiverOptions,
+	type PadesLevel,
+	type TsaOutagePolicy,
+} from "./ltv.js"
+export { diagnosticMessageAllowed, diagnosticText, redactDiagnostic } from "./redact-diagnostic.js"
 export {
 	verifyPadesSignatures,
 	type PadesSignatureVerdict,

@@ -26,6 +26,7 @@ import * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter
 import { compareHistoryNewestFirst } from "../qsign-document-access/lib/history-order"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import * as notaryField from "./qsign-notary-certificate-field"
+import { sealFailure } from "./qsign-seal-failure"
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
 import { setOpenValidEnpKeystoreForTest } from "./qsign-signing.enp"
 import { setSigningGapsForTest } from "./qsign-signing.lock"
@@ -1975,6 +1976,83 @@ describe("qsign signing placement", () => {
 		expect(JSON.stringify({ inserts: state.inserts, updates: state.updates })).not.toContain(
 			p12Base64
 		)
+	})
+
+	it("a failed seal leaves the notary unsigned so Complete can be retried", async () => {
+		ownerProject()
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				id: "field-n",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		setOpenValidEnpKeystoreForTest(async () => undefined)
+		let calls = 0
+		const signing = new QsignSigningService(files as never, undefined, undefined, undefined, {
+			complete: async (_ctx, persistCeremony) => {
+				calls += 1
+				if (calls === 1) {
+					throw sealFailure(new TypeError("cms rewrite failed"), {
+						projectId: "project-1",
+						title: "Deed of Sale.pdf",
+					})
+				}
+				await persistCeremony()
+			},
+		})
+		const input = {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+			p12Base64: "not-a-real-keystore-base64",
+			passphrase: "pw",
+		}
+
+		let failure: { data?: { incidentId?: string } } | undefined
+		try {
+			await signing.completeSigning("enp-1", "session-1", input)
+		} catch (error) {
+			failure = error as { data?: { incidentId?: string } }
+		}
+		expect(failure).toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			data: { code: "SEAL_FAILED" },
+		})
+		const incidentId = failure?.data?.incidentId
+		expect(incidentId).toEqual(expect.any(String))
+		expect(state.updates.filter(update => update.table === "quicksign_signers")).toEqual([])
+		expect(state.updates.filter(update => update.table === "appointments")).toEqual([])
+		expect(state.inserts.filter(insert => insert.table === "signing_audit_events")).toEqual([
+			expect.objectContaining({
+				table: "signing_audit_events",
+				values: expect.objectContaining({
+					event: "seal_failed",
+					quicksignProjectId: "project-1",
+					metadata: { incidentId, code: "SEAL_FAILED" },
+				}),
+			}),
+		])
+		expect(JSON.stringify(state.inserts)).not.toContain("cms rewrite failed")
+		expect(state.appointment).toMatchObject({ status: "in_session" })
+
+		const result = await signing.completeSigning("enp-1", "session-1", input)
+		expect(calls).toBe(2)
+		expect(result.role).toBe("notary")
+		expect(state.updates).toEqual([
+			{
+				table: "quicksign_signers",
+				values: { signedAt: expect.any(Date), updatedAt: expect.any(Date) },
+			},
+		])
+		expect(state.appointment).toMatchObject({ status: "in_session" })
 	})
 	describe("pre-session placement by the ENP and their assigned secretary", () => {
 		const meetingScope = {

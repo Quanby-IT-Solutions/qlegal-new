@@ -25,12 +25,16 @@ import {
 	issueEnpCertificate,
 	issueSealCertificate,
 	keystoreSigningKey,
+	PadesArchiver,
 	parseP12,
 	releaseKeystore,
+	SEAL_COMMON_NAME,
 	SessionKeystoreSource,
+	TimestampError,
 	TrustAnchorStore,
 	verifyPadesSignatures,
 	wrapPkcs8,
+	type CertificateSource,
 } from "@repo/signing"
 
 import {
@@ -499,15 +503,106 @@ describe("qsign notarized package PAdES", () => {
 		expect(verified.signatures.every(signature => signature.chainTrusted)).toBe(true)
 		expect(verified.signatures.every(signature => signature.failureReason === null)).toBe(true)
 		expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
-		expect(verified.signatures.map(signature => signature.certificate?.subjectCommonName)).toEqual(
-			expect.arrayContaining([ENP_NAME, expect.stringContaining("Quanby Solutions, Inc.")])
+		// The seal names the accredited FACILITY, the ENP names the notary. Checked
+		// through the real signing path, because these two strings are what a
+		// relying party reads off a notarized document — permanently.
+		const commonNames = verified.signatures.map(
+			signature => signature.certificate?.subjectCommonName
 		)
+		expect(commonNames).toEqual(expect.arrayContaining([ENP_NAME, SEAL_COMMON_NAME]))
+		expect(commonNames).not.toContain("Quanby Solutions, Inc.")
+		// The operator still appears, in the field that means it.
+		const sealDn = verified.signatures.find(
+			signature => signature.certificate?.subjectCommonName === SEAL_COMMON_NAME
+		)?.certificate?.subjectDistinguishedName
+		expect(sealDn).toContain("O=Quanby Solutions, Inc.")
+		// And an ENP is not asserted to belong to the operator's organization.
+		const enpDn = verified.signatures.find(
+			signature => signature.certificate?.subjectCommonName === ENP_NAME
+		)?.certificate?.subjectDistinguishedName
+		expect(enpDn).not.toContain("Quanby Solutions, Inc.")
 
 		const tampered = new Uint8Array(bytes)
 		tampered[200] = tampered[200]! ^ 0xff
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.filter(signature => signature.signatureIntact)).toHaveLength(0)
 	})
+
+	it("keeps the ENP signature when a timestamp step fails, and records the lower level", async () => {
+		const composed = await composeQsignNotarizedPackageWithReport({
+			originalPdf: original,
+			signatures: [],
+			renderInput: qlegalRowsToNotarialRenderInput(rows()),
+			signingKey,
+			certificate,
+			orgSeal: null,
+			ltv: () =>
+				new PadesArchiver({
+					tsa: {
+						stamp() {
+							return Promise.reject(
+								new TimestampError("UNREACHABLE", "The timestamp authority could not be reached.")
+							)
+						},
+					},
+					policy: "proceed",
+				}),
+		})
+
+		expect(composed.padesLevel).toBe("B-B")
+		const notes = composed.padesNotes.join("\n")
+		expect(notes).toContain("Reached PAdES B-B.")
+		expect(notes).toContain("signature timestamp")
+		expect(notes).toContain("UNREACHABLE")
+		const verified = verifyPadesSignatures(composed.bytes, { anchors })
+		expect(verified.signatures).toHaveLength(1)
+		expect(verified.signatures[0]?.signatureIntact).toBe(true)
+	})
+
+	it("fails the package when a timestamp step fails and the policy is refuse", async () => {
+		await expect(
+			composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: null,
+				ltv: () =>
+					new PadesArchiver({
+						tsa: {
+							stamp() {
+								return Promise.reject(
+									new TimestampError("UNREACHABLE", "The timestamp authority could not be reached.")
+								)
+							},
+						},
+						policy: "refuse",
+					}),
+			})
+		).rejects.toBeInstanceOf(TimestampError)
+	})
+
+	it("still fails the package when the platform seal cannot be loaded", async () => {
+		const brokenSeal: CertificateSource = {
+			kind: "org-seal",
+			load() {
+				return Promise.reject(new Error("The organization seal could not be decrypted."))
+			},
+		}
+
+		await expect(
+			composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: brokenSeal,
+			})
+		).rejects.toThrow(/organization seal could not be decrypted/)
+	})
+
 	describe("the frame goes on every content page, over anything (QUA-630 round 2)", () => {
 		async function originalWith(
 			draw: (page: PDFPage, font: PDFFont) => void,

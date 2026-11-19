@@ -77,7 +77,10 @@ const PASSPHRASE = "spec-ca-pass"
 let host: SigningHostConfig
 
 class TestCustody extends EnpCustodyService {
-	constructor(anchors?: TrustAnchorStore, private readonly overrides: SigningHostConfig = host) {
+	constructor(
+		anchors?: TrustAnchorStore,
+		private readonly overrides: SigningHostConfig = host
+	) {
 		super(anchors)
 	}
 	protected override hostConfig(): SigningHostConfig {
@@ -153,4 +156,20 @@ describe("EnpCustodyService", () => {
 		await service.heldKeystoreFor("enp-1")
 		expect(state.inserts).toHaveLength(2)
 	}, 60_000)
+
+	it("refuses a stored key the custody KEK cannot open, before a signature", async () => {
+		const service = new TestCustody(anchors())
+		await service.heldKeystoreFor("enp-1")
+		const stored = String(state.certificateRow?.encryptedPrivateKey)
+		state.certificateRow = {
+			...(state.certificateRow as Row),
+			encryptedPrivateKey: `${stored.slice(0, -8)}AAAAAAAA`,
+		}
+
+		await expect(service.heldKeystoreFor("enp-1")).rejects.toMatchObject({
+			code: "UNPROCESSABLE_CONTENT",
+			data: { code: "ENP_CUSTODY_KEY" },
+		})
+		await expect(service.heldKeystoreFor("enp-1")).rejects.not.toThrow(/SIGNING_SEAL_KEK/)
+	}, 30_000)
 })

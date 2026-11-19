@@ -17,7 +17,10 @@ import {
 	formatIssueLog,
 	initQuanbyCa,
 	issueEnpCertificate,
+	issueSealCertificate,
 	QUANBY_CA_ORGANIZATION,
+	SEAL_COMMON_NAME,
+	SEAL_ORGANIZATION,
 } from "./quanby-ca.js"
 import { TrustAnchorStore } from "./trust-anchors.js"
 
@@ -94,8 +97,11 @@ describe("issueEnpCertificate", () => {
 	it("packages a leaf that chains to the throwaway CA and ends at valid-until", () => {
 		const keystore = parseP12(readFileSync(issuedPath), P12_PASSPHRASE)
 		expect(keystore.summary.subjectCommonName).toBe("Ada Notary")
-		expect(keystore.summary.subjectDistinguishedName).toContain(QUANBY_CA_ORGANIZATION)
 		expect(keystore.summary.subjectDistinguishedName).toContain("29395")
+		// An independently commissioned ENP is NOT part of the operator's
+		// organization, and a subject that said so would misstate who performed
+		// the notarial act. The roll number is the identifier that matters.
+		expect(keystore.summary.subjectDistinguishedName).not.toContain(QUANBY_CA_ORGANIZATION)
 		expect(keystore.summary.keyAlgorithm).toContain("3072")
 		expect(keystore.summary.allowsDigitalSignature).toBe(true)
 		expect(keystore.summary.validTo.getTime()).toBe(validUntil.getTime())
@@ -157,3 +163,59 @@ function loadBundleFrom(directory: string) {
 	})
 	return { pems }
 }
+
+describe("issueSealCertificate", () => {
+	/**
+	 * The seal's subject is the one string in this package that ends up on every
+	 * notarized document forever, and it cannot be corrected afterwards. These
+	 * cases exist so a rename has to be deliberate.
+	 */
+	const seal = () =>
+		issueSealCertificate({ caDir, keyDir, keyPassphrase: PASSPHRASE, validUntil, now })
+
+	it("names the accredited facility in CN and the operator in O", () => {
+		// A relying party reading a seal on a notarial instrument needs the
+		// Supreme Court-accredited facility, not the company that runs it. The
+		// two are different entities under a licensing agreement, so both appear
+		// — in the fields that mean what they say.
+		const leaf = forge.pki.certificateFromPem(seal().certificatePem)
+		const field = (name: string) => leaf.subject.getField(name)?.value
+
+		expect(field("CN")).toBe(SEAL_COMMON_NAME)
+		expect(field("CN")).toBe("Quanby Legal")
+		expect(field("O")).toBe(SEAL_ORGANIZATION)
+		expect(field("OU")).toBe("Electronic Notarization Facility")
+		expect(field("C")).toBe("PH")
+	})
+
+	it("does not name the operator as the facility", () => {
+		// The regression this guards: the seal used to be issued as
+		// "Quanby Solutions, Inc. organization seal", which put the operator
+		// where the accredited facility belongs.
+		const leaf = forge.pki.certificateFromPem(seal().certificatePem)
+		expect(leaf.subject.getField("CN")?.value).not.toContain(QUANBY_CA_ORGANIZATION)
+	})
+
+	it("chains to the CA and carries a signing key usage", () => {
+		const issued = seal()
+		const anchors = TrustAnchorStore.fromPem([
+			readFileSync(join(caDir, "root.pem"), "utf8"),
+			readFileSync(join(caDir, "issuing.pem"), "utf8"),
+		])
+
+		expect(anchors.verifyChain(issued.certificatePem, issued.chainPem)).toBe(true)
+		expect(issued.chainPem).toHaveLength(2)
+
+		const leaf = forge.pki.certificateFromPem(issued.certificatePem)
+		const keyUsage = leaf.extensions.find(e => e.name === "keyUsage")
+		expect(keyUsage?.digitalSignature).toBe(true)
+		expect(leaf.extensions.find(e => e.name === "basicConstraints")?.cA).toBe(false)
+		expect(leaf.validity.notAfter.getTime()).toBe(validUntil.getTime())
+	})
+
+	it("hands back a private key it does not retain", () => {
+		// The script wraps this immediately under a KEK. The contract is that it
+		// comes out once, as PKCS#8, and the caller owns it from there.
+		expect(seal().privateKeyPem).toContain("PRIVATE KEY")
+	})
+})
