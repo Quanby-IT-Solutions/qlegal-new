@@ -200,6 +200,7 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import { resolveAdminIdentityStatus } from "./lib/admin-identity-status"
 import {
 	approveEnpCommissionCertificate,
 	listEnpCommissionCertificates,
@@ -1648,13 +1649,9 @@ export class AdminService {
 		const role = this.deriveAppRole(u.platformRole ?? "none", enp, Boolean(client))
 		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
-		let identityStatus: AdminUser["identityStatus"] = "unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
-
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2152,8 +2149,7 @@ export class AdminService {
 			targetSubOrgName: await this.ownedFirmName(userId),
 		})
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -2164,9 +2160,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2539,8 +2532,7 @@ export class AdminService {
 			.limit(1)
 		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -2551,9 +2543,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
