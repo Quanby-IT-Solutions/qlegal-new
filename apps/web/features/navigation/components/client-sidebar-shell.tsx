@@ -25,7 +25,10 @@ import { motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
-import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
+import {
+	EnotarizationPhNotice,
+	PhNoticeHeaderButton,
+} from "@/core/components/enotarization-ph-notice"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -129,7 +132,7 @@ const clientNavTourAnchorByHref: Record<string, string> = {
 
 function ClientSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold uppercase tracking-widest">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -237,7 +240,7 @@ function ClientUserMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				className={cn(
-					"ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors",
+					"ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors",
 					"focus-visible:ring-2",
 					"group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2"
 				)}
@@ -249,7 +252,7 @@ function ClientUserMenu({
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-					<p className="truncate text-sm font-medium leading-tight">{user.name}</p>
+					<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
 					<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
 						{user.email}
 					</p>
@@ -385,6 +388,7 @@ export function ClientSidebarShell({
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
 							<WhatsNewMenu />
+							<PhNoticeHeaderButton initiallyHidden={phNoticeHidden} />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
 							{user ? (
@@ -400,7 +404,8 @@ export function ClientSidebarShell({
 
 					<main
 						className={cn(
-							"flex min-w-0 flex-1 flex-col overflow-x-hidden",
+							"flex min-w-0 flex-1 flex-col",
+							pathname === "/transactions/create" ? "overflow-x-clip" : "overflow-x-hidden",
 							fullBleedContent && "min-h-0 overflow-hidden"
 						)}
 					>
@@ -412,9 +417,10 @@ export function ClientSidebarShell({
 									: "px-4 py-4 sm:px-5 lg:px-6"
 							)}
 						>
-							<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
-								<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
-							</div>
+							<EnotarizationPhNotice
+								initiallyHidden={phNoticeHidden}
+								className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
+							/>
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}

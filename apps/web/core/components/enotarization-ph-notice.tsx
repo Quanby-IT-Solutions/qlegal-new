@@ -1,12 +1,62 @@
 "use client"
 
 import * as React from "react"
-import { InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { Cancel01Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
 import { persistPhNoticeHidden, PH_NOTICE_COOKIE } from "@/core/lib/ph-notice-preference"
 import { cn } from "@/core/lib/utils"
+
+const NOTICE_CHANGE = "qlegal:ph-notice-change"
+
+function usePhNotice(initiallyHidden: boolean) {
+	const [hidden, setHidden] = React.useState(initiallyHidden)
+	React.useEffect(() => {
+		const sync = () => {
+			try {
+				const stored = localStorage.getItem(PH_NOTICE_COOKIE)
+				if (stored === "hidden" || stored === "shown") setHidden(stored === "hidden")
+			} catch {
+				/* Keep server preference when storage is unavailable. */
+			}
+		}
+		const change = (event: Event) => setHidden((event as CustomEvent<boolean>).detail)
+		sync()
+		window.addEventListener(NOTICE_CHANGE, change)
+		window.addEventListener("storage", sync)
+		return () => {
+			window.removeEventListener(NOTICE_CHANGE, change)
+			window.removeEventListener("storage", sync)
+		}
+	}, [])
+	const update = (next: boolean) => {
+		setHidden(next)
+		persistPhNoticeHidden(next)
+		window.dispatchEvent(new CustomEvent(NOTICE_CHANGE, { detail: next }))
+	}
+	return [hidden, update] as const
+}
+
+export function PhNoticeHeaderButton({ initiallyHidden = false }: { initiallyHidden?: boolean }) {
+	const [hidden, update] = usePhNotice(initiallyHidden)
+	return (
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon"
+			className="size-10 shrink-0"
+			aria-label={
+				hidden ? "Show Philippines availability notice" : "Hide Philippines availability notice"
+			}
+			title="Philippines availability notice"
+			aria-expanded={!hidden}
+			onClick={() => update(!hidden)}
+		>
+			<HugeiconsIcon icon={InformationCircleIcon} className="size-5" />
+		</Button>
+	)
+}
 
 export function EnotarizationPhNotice({
 	initiallyHidden = false,
@@ -15,31 +65,8 @@ export function EnotarizationPhNotice({
 	initiallyHidden?: boolean
 	className?: string
 }) {
-	const [hidden, setHidden] = React.useState(initiallyHidden)
-
-	React.useEffect(() => {
-		try {
-			const stored = localStorage.getItem(PH_NOTICE_COOKIE)
-			if (stored === "hidden" || stored === "shown") setHidden(stored === "hidden")
-		} catch {
-			// Keep the server value when storage is unavailable.
-		}
-	}, [])
-
-	function setNoticeHidden(next: boolean) {
-		setHidden(next)
-		persistPhNoticeHidden(next)
-	}
-
-	if (hidden) {
-		return (
-			<div className={cn("flex justify-end", className)}>
-				<Button type="button" variant="outline" size="sm" onClick={() => setNoticeHidden(false)}>
-					Show banner
-				</Button>
-			</div>
-		)
-	}
+	const [hidden, setNoticeHidden] = usePhNotice(initiallyHidden)
+	if (hidden) return null
 	return (
 		<div
 			role="status"
@@ -67,11 +94,13 @@ export function EnotarizationPhNotice({
 			<Button
 				type="button"
 				variant="ghost"
-				size="sm"
-				className="shrink-0"
+				size="icon"
+				aria-label="Close Philippines availability notice"
+				title="Close notice"
+				className="size-10 shrink-0"
 				onClick={() => setNoticeHidden(true)}
 			>
-				Hide
+				<HugeiconsIcon icon={Cancel01Icon} className="size-4" />
 			</Button>
 		</div>
 	)

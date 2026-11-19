@@ -99,7 +99,7 @@ import {
 	type NotarizationDocumentDetails,
 	type NotarizationRequestDetails,
 } from "../lib/notarization-request-details"
-import { revealAndFocusFirstInvalidField } from "../lib/scroll-form-error"
+import { firstInvalidField, revealAndFocusFirstInvalidField } from "../lib/scroll-form-error"
 import {
 	canShowNextQuoteDocument,
 	canShowPreviousQuoteDocument,
@@ -149,6 +149,7 @@ import {
 	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	SessionDurationPicker,
 } from "./session-duration-picker"
+import { TransactionDocumentPreview } from "./transaction-document-preview"
 import { UploadDocumentDetailsCard } from "./upload-document-details-card"
 import { UploadGuideBar, UploadGuideOverlay, UploadGuideSpacer } from "./upload-guide-ui"
 import { UploadModeSection } from "./upload-mode-section"
@@ -206,6 +207,7 @@ function mutationErrorMessage(error: unknown): string {
 }
 
 interface PrincipalUploadDocumentFormProps {
+	pageLayout?: boolean
 	rmsHandoffToken?: string
 	onCancel?: () => void
 	onSubmitted?: () => void
@@ -261,7 +263,26 @@ function SectionHeading({
 	)
 }
 
+function revealPageField(target: HTMLElement) {
+	target.style.scrollMarginTop = "6rem"
+	target.scrollIntoView({
+		block: "center",
+		behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+	})
+	const control = target.matches("input,textarea,select,button,[tabindex]")
+		? target
+		: target.querySelector<HTMLElement>(
+				'input:not([type="hidden"]):not(:disabled),textarea:not(:disabled),select:not(:disabled),button:not(:disabled),[tabindex="0"]'
+			)
+	if (control) control.focus({ preventScroll: true })
+	else {
+		target.tabIndex = -1
+		target.focus({ preventScroll: true })
+	}
+}
+
 export function PrincipalUploadDocumentForm({
+	pageLayout = false,
 	onCancel,
 	onSubmitted,
 	rmsHandoffToken,
@@ -285,6 +306,7 @@ export function PrincipalUploadDocumentForm({
 	const hasPhone = phoneReady || hasProfileMobile(profile?.phone)
 	const isFirmClient = Boolean(profile?.firmBranding)
 	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
+	const [changingNotary, setChangingNotary] = React.useState(false)
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
 	/** Required before a consultation request can be sent; see `ConsultationDisclaimer`. */
@@ -490,6 +512,7 @@ export function PrincipalUploadDocumentForm({
 	 * Consultation keeps its single combined step.
 	 */
 	const [wizardStep, setWizardStep] = React.useState<"request" | "details">("request")
+	const [managingDocuments, setManagingDocuments] = React.useState(false)
 	const [detailsAttempted, setDetailsAttempted] = React.useState(false)
 	const [detailsErrorAttempt, setDetailsErrorAttempt] = React.useState(0)
 	/** Multi-doc details: one card at a time (same pattern as Send quote). */
@@ -567,8 +590,11 @@ export function PrincipalUploadDocumentForm({
 		if (detailsErrorAttempt === 0) return
 		const container = detailsScrollRef.current
 		if (!container) return
-		revealAndFocusFirstInvalidField(container, container)
-	}, [detailsErrorAttempt])
+		if (pageLayout) {
+			const target = firstInvalidField(container)?.focus
+			if (target) revealPageField(target)
+		} else revealAndFocusFirstInvalidField(container, container)
+	}, [detailsErrorAttempt, pageLayout])
 
 	function changeClientAppearanceMode(next: WizardClientAppearanceMode) {
 		setClientAppearanceMode(next)
@@ -837,6 +863,24 @@ export function PrincipalUploadDocumentForm({
 		!docsUploading &&
 		(!requiresNotaryPick || Boolean(notary)) &&
 		(!lockedEnp || Boolean(lockedEnp.id))
+	// Advance only for newly attached files, so Back to upload remains usable.
+	const advancedFileIds = React.useRef(new Set<string>())
+	React.useEffect(() => {
+		if (uploadedDocs.length === 0) advancedFileIds.current.clear()
+		if (
+			!pageLayout ||
+			managingDocuments ||
+			isConsultation ||
+			!uploadStepReady ||
+			wizardStep !== "request"
+		)
+			return
+		if (!uploadedDocs.some(doc => !advancedFileIds.current.has(doc.fileObjectId))) return
+		advancedFileIds.current = new Set(uploadedDocs.map(doc => doc.fileObjectId))
+		setDetailsAttempted(false)
+		setDocumentPageIndex(0)
+		setWizardStep("details")
+	}, [pageLayout, managingDocuments, isConsultation, uploadStepReady, wizardStep, uploadedDocs])
 	const wizardSteps = isConsultation
 		? [{ key: "request" as const, label: "Request details" }]
 		: [
@@ -970,8 +1014,42 @@ export function PrincipalUploadDocumentForm({
 		router.push(bookAppointmentHref("find-lawyer") as Route)
 	}
 
+	function revealMissingPageFields(): boolean {
+		if (!pageLayout) return false
+		if (!isConsultation && wizardStep === "details" && collectDocumentDetailErrors().length > 0) {
+			const index = firstInvalidDocumentIndex()
+			if (index !== null) setDocumentPageIndex(index)
+			setDetailsAttempted(true)
+			setDetailsErrorAttempt(attempt => attempt + 1)
+			toast.error(collectDocumentDetailErrors()[0])
+			return true
+		}
+		const ready = wizardStep === "request" && !isConsultation ? uploadStepReady : isValid
+		if (ready) return false
+		let selector = '[data-guide-field="notary"]'
+		if (!hasPhone) selector = 'input[type="tel"]'
+		else if (requiresNotaryPick && !notary) selector = '[data-guide-field="notary"]'
+		else if (!isConsultation && uploadedDocs.length === 0) selector = '[data-guide-field="files"]'
+		else if (requiresOfflineSchedule && !scheduledSlotIso)
+			selector = '[data-guide-field="offline-slot"]'
+		else if ((isConsultation || lockNotarizationRen) && !isFutureSlot(scheduledSlotIso)) {
+			setScheduleError("Choose an available appointment date and time.")
+			selector = "#consultation-schedule"
+		} else if (isConsultation && !disclaimerAccepted)
+			selector = '[aria-labelledby="e-consultation-disclaimer-title"]'
+		const root = guideRootRef.current
+		const target =
+			root?.querySelector<HTMLElement>(selector) ??
+			(root ? firstInvalidField(root)?.focus : null) ??
+			detailsScrollRef.current
+		if (target) revealPageField(target)
+		toast.error(submissionBlockers[0] ?? "Complete the required fields before continuing.")
+		return true
+	}
+
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
+		if (revealMissingPageFields()) return
 		if (
 			!kycVerified ||
 			!hasPhone ||
@@ -1199,6 +1277,135 @@ export function PrincipalUploadDocumentForm({
 		)
 	}
 
+	const notarySection = lockedEnp ? (
+		<section className="space-y-3">
+			<SectionHeading
+				icon={UserMultiple02Icon}
+				title="Your notary"
+				description="This upload goes directly to your selected notary."
+			/>
+			<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
+				<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
+				<p className="text-muted-foreground mt-0.5 text-xs">
+					No approval needed — they receive your upload automatically.
+				</p>
+			</div>
+		</section>
+	) : isFirmClient ? (
+		<section className="space-y-3" data-guide-field="notary">
+			<SectionHeading
+				icon={UserMultiple02Icon}
+				title={pageLayout && notary ? "Your selected notary" : "Your firm’s notaries"}
+				description={
+					pageLayout && notary
+						? "Your documents will be sent to this notary."
+						: "Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
+				}
+			/>
+			{pageLayout && notary && !changingNotary ? (
+				<div
+					className="bg-primary/5 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"
+					aria-live="polite"
+				>
+					<div>
+						<p className="font-medium">
+							{notary.firstName} {notary.lastName}
+						</p>
+						<p className="text-muted-foreground text-sm">
+							Selected from {profile?.firmBranding?.name ?? "your firm"}
+						</p>
+					</div>
+					<Button
+						type="button"
+						variant="outline"
+						disabled={docsUploading || createMutation.isPending}
+						onClick={() => setChangingNotary(true)}
+					>
+						Change notary
+					</Button>
+				</div>
+			) : (
+				<>
+					<NotaryPickerStep
+						selectedId={notary?.id ?? null}
+						onSelect={next => {
+							setNotary(next)
+							setChangingNotary(false)
+						}}
+						pollPresence
+					/>
+					{pageLayout && changingNotary && (
+						<Button type="button" variant="outline" onClick={() => setChangingNotary(false)}>
+							Keep current notary
+						</Button>
+					)}
+				</>
+			)}
+		</section>
+	) : null
+	const uploadSection = (
+		<section id={tourAnchors.documentUpload} className="space-y-3">
+			<SectionHeading
+				icon={File01Icon}
+				title={isConsultation ? "Attach documents (optional for Consultation)" : "Attach documents"}
+				description={
+					isConsultation
+						? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
+						: pageLayout
+							? "Upload files, then continue to document details."
+							: "Upload your PDF first. For notarial requests such as Certified True Copy, use the already notarized document, then fill out the form details on the next step."
+				}
+			/>
+			{rmsHandoffToken && (
+				<div className="rounded-lg border p-3 text-sm">
+					<p className="font-medium">{rmsDocument?.fileName ?? "Document from RMS"}</p>
+					<p className="text-muted-foreground">
+						{requiresNotaryPick && !targetEnpId
+							? "PDF received from RMS. Choose your firm's notary below to attach it."
+							: docsUploading
+								? "Attaching your RMS PDF…"
+								: "Your RMS document is included in this upload."}
+					</p>
+					{rmsError && (
+						<>
+							<p role="alert" className="text-destructive">
+								{rmsError}
+							</p>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setRmsRetry(value => value + 1)}
+							>
+								Retry attaching PDF
+							</Button>
+						</>
+					)}
+				</div>
+			)}
+			<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
+				{requiresNotaryPick && !notary ? (
+					<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+						Select your firm’s notary to continue to document upload.
+					</p>
+				) : (
+					<DocumentsUploadStep
+						compact={pageLayout}
+						notaryId={targetEnpId}
+						notaryUploadPurpose={isConsultation ? "consultation" : "notarization"}
+						uploaded={uploadedDocs}
+						onChange={setUploadedDocs}
+						onUploadingChange={setDocsUploading}
+						skipTotalUploadLimit={isConsultation}
+						uploadLimitMb={uploadLimitMb}
+						allowUploadLimitChoice={!isConsultation}
+						onUploadLimitChange={setUploadLimitMb}
+						showNotarialRequestUploadNotice={!isConsultation}
+					/>
+				)}
+			</ClientUploadPhoneGate>
+		</section>
+	)
+
 	const stepTwoDetailErrors =
 		detailsAttempted && !isConsultation && wizardStep === "details"
 			? collectDocumentDetailErrors()
@@ -1208,679 +1415,667 @@ export function PrincipalUploadDocumentForm({
 		<form
 			ref={guideRootRef}
 			onSubmit={handleSubmit}
-			className="flex min-h-0 flex-1 flex-col"
+			onInvalidCapture={event => {
+				if (pageLayout) {
+					const first = event.currentTarget.querySelector<HTMLElement>(":invalid")
+					if (first) revealPageField(first)
+				}
+			}}
+			className={cn(
+				"flex min-h-0 flex-1 flex-col",
+				pageLayout &&
+					"min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)] lg:items-start lg:gap-6 [&_input]:min-h-11 [&_input]:text-base lg:[&_input]:text-sm [&_select]:min-h-11 [&_select]:text-base lg:[&_select]:text-sm [&_textarea]:text-base lg:[&_textarea]:text-sm"
+			)}
 			{...(guide.enabled ? guide.handlers : {})}
 		>
+			{pageLayout && (
+				<div className="min-w-0 space-y-4 lg:self-stretch">
+					{notarySection && (
+						<div className="bg-card space-y-5 rounded-2xl border p-4 sm:p-5">{notarySection}</div>
+					)}
+					{(wizardStep === "request" || isConsultation) && (
+						<div className="bg-card rounded-2xl border p-4 sm:p-5">{uploadSection}</div>
+					)}
+					{uploadedDocs.length > 0 && (
+						<TransactionDocumentPreview
+							documents={uploadedDocs}
+							selectedIndex={documentPageIndex}
+							onSelect={setDocumentPageIndex}
+						/>
+					)}
+				</div>
+			)}
 			<div
-				ref={detailsScrollRef}
 				className={cn(
-					"min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6",
-					guide.enabled && "relative"
+					"flex min-h-0 flex-1 flex-col",
+					pageLayout && "bg-card min-w-0 rounded-2xl border"
 				)}
 			>
-				<UploadGuideOverlay guide={guide} />
-				<nav aria-label="Upload request progress">
-					{wizardSteps.length > 1 ? (
-						<p className="text-muted-foreground mb-2 text-xs">
-							{activeWizardIndex + 1} of {wizardSteps.length}
-						</p>
-					) : null}
-					<ol className="flex items-center">
-						{wizardSteps.map((step, index) => (
-							<React.Fragment key={step.key}>
-								<li
-									aria-current={index === activeWizardIndex ? "step" : undefined}
-									className={cn(
-										"flex min-w-0 items-center gap-2 text-xs font-medium",
-										index === activeWizardIndex
-											? "text-foreground"
-											: index < activeWizardIndex
-												? "text-primary"
-												: "text-muted-foreground"
-									)}
-								>
-									<span
+				<div
+					ref={detailsScrollRef}
+					className={cn(
+						"min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6",
+						guide.enabled && "relative",
+						pageLayout && "overflow-visible px-3 sm:px-6"
+					)}
+				>
+					<UploadGuideOverlay guide={guide} />
+					<nav aria-label="Upload request progress">
+						{wizardSteps.length > 1 ? (
+							<p className="text-muted-foreground mb-2 text-xs">
+								{activeWizardIndex + 1} of {wizardSteps.length}
+							</p>
+						) : null}
+						<ol className="flex items-center">
+							{wizardSteps.map((step, index) => (
+								<React.Fragment key={step.key}>
+									<li
+										aria-current={index === activeWizardIndex ? "step" : undefined}
 										className={cn(
-											"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs",
+											"flex min-w-0 items-center gap-2 text-xs font-medium",
 											index === activeWizardIndex
-												? "border-primary bg-primary text-primary-foreground"
+												? "text-foreground"
 												: index < activeWizardIndex
-													? "border-primary bg-primary/10"
-													: "border-border bg-muted/40"
+													? "text-primary"
+													: "text-muted-foreground"
 										)}
 									>
-										{index + 1}
-									</span>
-									<span className="truncate">{step.label}</span>
-								</li>
-								{index < wizardSteps.length - 1 ? (
-									<span
-										aria-hidden="true"
-										className={cn(
-											"mx-2 h-px min-w-5 flex-1",
-											index < activeWizardIndex ? "bg-primary/50" : "bg-border"
-										)}
-									/>
-								) : null}
-							</React.Fragment>
-						))}
-					</ol>
-				</nav>
-				{wizardStep === "request" || isConsultation ? (
-					<>
-						{/* Step 1 holds only the files (plus the firm notary they go to). */}
-						<section id={tourAnchors.documentUpload} className="space-y-3">
-							<SectionHeading
-								icon={File01Icon}
-								title={
-									isConsultation
-										? "Attach documents (optional for Consultation)"
-										: "Attach documents"
-								}
-								description={
-									isConsultation
-										? "You can request a consultation without files. Attach PDFs if they help the lawyer prepare."
-										: "Upload your PDF first. For notarial requests such as Certified True Copy, use the already notarized document, then fill out the form details on the next step."
-								}
-							/>
-							{rmsHandoffToken && (
-								<div className="rounded-lg border p-3 text-sm">
-									<p className="font-medium">{rmsDocument?.fileName ?? "Document from RMS"}</p>
-									<p className="text-muted-foreground">
-										{requiresNotaryPick && !targetEnpId
-											? "PDF received from RMS. Choose your firm's notary below to attach it."
-											: docsUploading
-												? "Attaching your RMS PDF…"
-												: "Your RMS document is included in this upload."}
-									</p>
-									{rmsError && (
-										<>
-											<p role="alert" className="text-destructive">
-												{rmsError}
-											</p>
-											<Button
-												type="button"
-												variant="outline"
-												onClick={() => setRmsRetry(value => value + 1)}
-											>
-												Retry attaching PDF
-											</Button>
-										</>
-									)}
-								</div>
-							)}
-							<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
-								{requiresNotaryPick && !notary ? (
-									<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-										Select one of your firm’s notaries below before attaching files.
-									</p>
-								) : (
-									<DocumentsUploadStep
-										notaryId={targetEnpId}
-										notaryUploadPurpose={isConsultation ? "consultation" : "notarization"}
-										uploaded={uploadedDocs}
-										onChange={setUploadedDocs}
-										onUploadingChange={setDocsUploading}
-										skipTotalUploadLimit={isConsultation}
-										uploadLimitMb={uploadLimitMb}
-										allowUploadLimitChoice={!isConsultation}
-										onUploadLimitChange={setUploadLimitMb}
-										showNotarialRequestUploadNotice={!isConsultation}
-									/>
-								)}
-							</ClientUploadPhoneGate>
-						</section>
-						{lockedEnp ? (
-							<section className="space-y-3">
-								<SectionHeading
-									icon={UserMultiple02Icon}
-									title="Your notary"
-									description="This upload goes directly to your selected notary."
-								/>
-								<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
-									<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
-									<p className="text-muted-foreground mt-0.5 text-xs">
-										No approval needed — they receive your upload automatically.
-									</p>
-								</div>
-							</section>
-						) : isFirmClient ? (
-							<section className="space-y-3" data-guide-field="notary">
-								<SectionHeading
-									icon={UserMultiple02Icon}
-									title="Your firm’s notaries"
-									description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
-								/>
-								<NotaryPickerStep
-									selectedId={notary?.id ?? null}
-									onSelect={setNotary}
-									pollPresence
-								/>
-							</section>
-						) : null}
-						{showCompanyRetainerField ? (
-							<section className="space-y-1.5">
-								<Label htmlFor="upload-company-retainer">Company retainer (optional)</Label>
-								<Input
-									id="upload-company-retainer"
-									value={companyRetainerName}
-									onChange={e => setCompanyRetainerName(e.target.value)}
-									placeholder="Company name"
-									maxLength={200}
-									disabled={createMutation.isPending}
-									autoComplete="organization"
-								/>
-								<p className="text-muted-foreground text-xs">
-									Optional. Name the company if this is covered by a retainer. Your notary still
-									chooses the billing arrangement when they send the quote.
+										<span
+											className={cn(
+												"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs",
+												index === activeWizardIndex
+													? "border-primary bg-primary text-primary-foreground"
+													: index < activeWizardIndex
+														? "border-primary bg-primary/10"
+														: "border-border bg-muted/40"
+											)}
+										>
+											{index + 1}
+										</span>
+										<span className="truncate">{step.label}</span>
+									</li>
+									{index < wizardSteps.length - 1 ? (
+										<span
+											aria-hidden="true"
+											className={cn(
+												"mx-2 h-px min-w-5 flex-1",
+												index < activeWizardIndex ? "bg-primary/50" : "bg-border"
+											)}
+										/>
+									) : null}
+								</React.Fragment>
+							))}
+						</ol>
+					</nav>
+					{wizardStep === "request" || isConsultation ? (
+						<>
+							{/* Step 1 holds only the files (plus the firm notary they go to). */}
+
+							{pageLayout && (
+								<p className="text-muted-foreground text-sm">
+									Manage files and the upload limit in the documents panel, then continue when
+									ready.
 								</p>
-							</section>
-						) : null}
-						{isConsultation ? (
-							<>
-								<UploadModeSection
-									appointmentPurpose={appointmentPurpose}
-									sessionMode={sessionMode}
-									lockedToConsultationRen={lockConsultationRen}
-									lockedPurpose={lockedPurpose}
-									lockedToNotarizationRen={lockNotarizationRen}
-									onAppointmentPurposeChange={purpose => {
-										if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
-										if (
-											appointmentPurpose === "consultation" &&
-											purpose !== "consultation" &&
-											!requiresOfflineSchedule &&
-											!initialScheduledAtIso?.trim()
-										) {
-											setScheduledSlotIso(null)
-										}
-										setAppointmentPurpose(purpose)
-										setSessionMode(purpose === "consultation" ? "remote" : null)
-										setWizardStep("request")
-									}}
-									onSessionModeChange={mode => {
-										if (lockConsultationRen || lockNotarizationRen) return
-										if (appointmentPurpose === "consultation" && mode !== "remote") return
-										setSessionMode(mode)
-									}}
-									clientAppearanceMode={clientAppearanceMode}
-									onClientAppearanceModeChange={changeClientAppearanceMode}
-									hybridParticipants={hybridParticipants}
-									onHybridParticipantsChange={setHybridParticipants}
-									hybridParticipantsDisabled={createMutation.isPending}
-								/>
+							)}
+							{!pageLayout && (
+								<>
+									{uploadSection}
+									{notarySection}
+								</>
+							)}
+							{showCompanyRetainerField ? (
+								<section className="space-y-1.5">
+									<Label htmlFor="upload-company-retainer">Company retainer (optional)</Label>
+									<Input
+										id="upload-company-retainer"
+										value={companyRetainerName}
+										onChange={e => setCompanyRetainerName(e.target.value)}
+										placeholder="Company name"
+										maxLength={200}
+										disabled={createMutation.isPending}
+										autoComplete="organization"
+									/>
+									<p className="text-muted-foreground text-xs">
+										Optional. Name the company if this is covered by a retainer. Your notary still
+										chooses the billing arrangement when they send the quote.
+									</p>
+								</section>
+							) : null}
+							{isConsultation ? (
+								<>
+									<UploadModeSection
+										appointmentPurpose={appointmentPurpose}
+										sessionMode={sessionMode}
+										lockedToConsultationRen={lockConsultationRen}
+										lockedPurpose={lockedPurpose}
+										lockedToNotarizationRen={lockNotarizationRen}
+										onAppointmentPurposeChange={purpose => {
+											if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
+											if (
+												appointmentPurpose === "consultation" &&
+												purpose !== "consultation" &&
+												!requiresOfflineSchedule &&
+												!initialScheduledAtIso?.trim()
+											) {
+												setScheduledSlotIso(null)
+											}
+											setAppointmentPurpose(purpose)
+											setSessionMode(purpose === "consultation" ? "remote" : null)
+											setWizardStep("request")
+										}}
+										onSessionModeChange={mode => {
+											if (lockConsultationRen || lockNotarizationRen) return
+											if (appointmentPurpose === "consultation" && mode !== "remote") return
+											setSessionMode(mode)
+										}}
+										clientAppearanceMode={clientAppearanceMode}
+										onClientAppearanceModeChange={changeClientAppearanceMode}
+										hybridParticipants={hybridParticipants}
+										onHybridParticipantsChange={setHybridParticipants}
+										hybridParticipantsDisabled={createMutation.isPending}
+									/>
 
-								{lockNotarizationRen && scheduledSlotIso ? (
-									<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
-										<p className="text-sm font-semibold">Requested notarization schedule</p>
-										<p className="text-muted-foreground text-sm">
-											{formatConsultationSchedule(scheduledSlotIso, sessionDurationMinutes)}
-										</p>
-										<p className="text-muted-foreground text-xs">
-											Your ENP will confirm this time after reviewing your document.
-										</p>
-									</section>
-								) : null}
+									{lockNotarizationRen && scheduledSlotIso ? (
+										<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
+											<p className="text-sm font-semibold">Requested notarization schedule</p>
+											<p className="text-muted-foreground text-sm">
+												{formatConsultationSchedule(scheduledSlotIso, sessionDurationMinutes)}
+											</p>
+											<p className="text-muted-foreground text-xs">
+												Your ENP will confirm this time after reviewing your document.
+											</p>
+										</section>
+									) : null}
 
-								{consultationNeedsLawyer ? (
-									<section className="space-y-3">
-										<SectionHeading
-											icon={UserMultiple02Icon}
-											title="Choose your professional"
-											description="A consultation is booked directly with a lawyer or ENP. Pick one from the directory to see their schedule and continue."
-										/>
-										<Button type="button" variant="outline" onClick={browseProfessionals}>
-											<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" aria-hidden />
-											Browse Professionals
-										</Button>
-									</section>
-								) : (
-									<>
-										<ConsultationDurationPicker
-											value={consultationDurationMinutes}
-											onChange={mins => {
-												setScheduleError(null)
-												setConsultationDurationMinutes(mins)
-											}}
-										/>
-
-										{/* A firm client picks one of the firm's notaries above before the slots load. */}
-										{!requiresNotaryPick || notary ? (
-											<ConsultationSchedulePicker
-												value={scheduledSlotIso}
-												onChange={iso => {
-													setScheduleError(null)
-													setScheduledSlotIso(iso)
-												}}
-												durationMinutes={consultationDurationMinutes}
-												enpId={targetEnpId}
-												error={scheduleError}
-											/>
-										) : null}
-
-										<ConsultationDisclaimer
-											accepted={disclaimerAccepted}
-											onAcceptedChange={setDisclaimerAccepted}
-										/>
-
+									{consultationNeedsLawyer ? (
 										<section className="space-y-3">
 											<SectionHeading
-												icon={NoteIcon}
-												title="Description"
-												description="Anything the lawyer should know when they contact you."
+												icon={UserMultiple02Icon}
+												title="Choose your professional"
+												description="A consultation is booked directly with a lawyer or ENP. Pick one from the directory to see their schedule and continue."
 											/>
-											<div id={tourAnchors.notesOptional} className="space-y-1.5">
-												<Label htmlFor="upload-note">Description (optional)</Label>
-												<Textarea
-													id="upload-note"
-													placeholder="What would you like to discuss with the lawyer…"
-													value={note}
-													onChange={e => setNote(e.target.value)}
-													rows={3}
-													className="min-h-20 resize-y"
-												/>
-											</div>
+											<Button type="button" variant="outline" onClick={browseProfessionals}>
+												<HugeiconsIcon icon={UserMultiple02Icon} className="size-4" aria-hidden />
+												Browse Professionals
+											</Button>
 										</section>
+									) : (
+										<>
+											<ConsultationDurationPicker
+												value={consultationDurationMinutes}
+												onChange={mins => {
+													setScheduleError(null)
+													setConsultationDurationMinutes(mins)
+												}}
+											/>
 
-										<LegalExpertiseFieldsPicker
-											value={legalSpecializations}
-											onChange={setLegalSpecializations}
-										/>
-										<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
-									</>
-								)}
-							</>
-						) : null}
-					</>
-				) : (
-					<div className="space-y-8">
-						{requiresOfflineSchedule && notary && !isConsultation ? (
-							<div data-guide-field="offline-slot">
-								<FirmEnpScheduleSlots
-									enpId={notary.id}
-									selectedSlotIso={scheduledSlotIso}
-									onSelectSlot={setScheduledSlotIso}
-									sessionMode={requestSessionMode}
-								/>
-							</div>
-						) : null}
-						<UploadModeSection
-							purposeOnly
-							appointmentPurpose={appointmentPurpose}
-							sessionMode={sessionMode}
-							lockedToConsultationRen={lockConsultationRen}
-							lockedPurpose={lockedPurpose}
-							lockedToNotarizationRen={lockNotarizationRen}
-							onAppointmentPurposeChange={purpose => {
-								if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
-								if (purpose === appointmentPurpose) return
-								setAppointmentPurpose(purpose)
-								setSessionMode(purpose === "consultation" ? "remote" : null)
-								setDetailsAttempted(false)
-								setWizardStep("request")
-							}}
-							onSessionModeChange={() => {}}
-						/>
+											{/* A firm client picks one of the firm's notaries above before the slots load. */}
+											{!requiresNotaryPick || notary ? (
+												<ConsultationSchedulePicker
+													value={scheduledSlotIso}
+													onChange={iso => {
+														setScheduleError(null)
+														setScheduledSlotIso(iso)
+													}}
+													durationMinutes={consultationDurationMinutes}
+													enpId={targetEnpId}
+													error={scheduleError}
+												/>
+											) : null}
 
-						{lockNotarizationRen && scheduledSlotIso ? (
-							<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
-								<p className="text-sm font-semibold">Requested notarization schedule</p>
-								<p className="text-muted-foreground text-sm">
-									{formatConsultationSchedule(scheduledSlotIso, sessionDurationMinutes)}
-								</p>
-								<p className="text-muted-foreground text-xs">
-									Your ENP will confirm this time after reviewing your document.
-								</p>
-							</section>
-						) : null}
-						{stepTwoDetailErrors.length > 0 ? (
-							<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
-								{stepTwoDetailErrors.map((error, index) => (
-									<li key={`${index}-${error}`}>{error}</li>
-								))}
-							</ul>
-						) : null}
-						<section id={tourAnchors.documentDetails} className="space-y-4">
-							<h3 className="text-sm font-semibold">Document details</h3>
-							{/* QUA-382 owns requiring the Copy Request letter. This checkbox does not copy that letter. */}
-							{uploadedDocs.length >= 2 ? (
-								<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
-									<Checkbox
-										checked={autofillAllDocuments}
-										disabled={createMutation.isPending}
-										onCheckedChange={value => requestAutofill(value === true)}
-										aria-labelledby="autofill-all-documents-label"
-										aria-describedby="autofill-all-documents-help"
-										className="mt-0.5"
+											<ConsultationDisclaimer
+												accepted={disclaimerAccepted}
+												onAcceptedChange={setDisclaimerAccepted}
+											/>
+
+											<section className="space-y-3">
+												<SectionHeading
+													icon={NoteIcon}
+													title="Description"
+													description="Anything the lawyer should know when they contact you."
+												/>
+												<div id={tourAnchors.notesOptional} className="space-y-1.5">
+													<Label htmlFor="upload-note">Description (optional)</Label>
+													<Textarea
+														id="upload-note"
+														placeholder="What would you like to discuss with the lawyer…"
+														value={note}
+														onChange={e => setNote(e.target.value)}
+														rows={3}
+														className="min-h-20 resize-y"
+													/>
+												</div>
+											</section>
+
+											<LegalExpertiseFieldsPicker
+												value={legalSpecializations}
+												onChange={setLegalSpecializations}
+											/>
+											<EnpSessionPolicyNotice
+												highlighted={pageLayout}
+												enpName={enpDisplayName}
+												enpPolicy={enpPolicy}
+											/>
+										</>
+									)}
+								</>
+							) : null}
+						</>
+					) : (
+						<div className="space-y-8">
+							{requiresOfflineSchedule && notary && !isConsultation ? (
+								<div data-guide-field="offline-slot">
+									<FirmEnpScheduleSlots
+										enpId={notary.id}
+										selectedSlotIso={scheduledSlotIso}
+										onSelectSlot={setScheduledSlotIso}
+										sessionMode={requestSessionMode}
 									/>
-									<div className="min-w-0 space-y-1">
-										<span
-											id="autofill-all-documents-label"
-											className="text-sm leading-none font-medium"
-										>
-											Autofill all documents
-										</span>
-										<p
-											id="autofill-all-documents-help"
-											className="text-muted-foreground text-xs leading-relaxed"
-										>
-											Automatically copies the document type, name, notarial act, purpose, who
-											signs, meeting mode, and signer details from the first document to all other
-											documents. Any files added while this option is enabled will use the same
-											details. You can still edit each document afterward. Copy Request forms must
-											be completed separately for each document.
-										</p>
-									</div>
 								</div>
 							) : null}
-							{paginateDocuments ? (
-								<nav
-									aria-label="Uploaded documents"
-									className="flex w-full flex-wrap items-center justify-between gap-2"
-								>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="shrink-0"
-										disabled={
-											!canShowPreviousQuoteDocument(safeDocumentPage) || createMutation.isPending
-										}
-										onClick={() => goToUploadDocument(safeDocumentPage - 1)}
-										aria-label="Show previous document"
-									>
-										Previous
-									</Button>
-									<p
-										aria-live="polite"
-										aria-atomic="true"
-										className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
-									>
-										{quoteDocumentPositionLabel(safeDocumentPage, uploadedDocs.length)}
-									</p>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="shrink-0"
-										disabled={
-											!canShowNextQuoteDocument(safeDocumentPage, uploadedDocs.length) ||
-											createMutation.isPending
-										}
-										onClick={() => goToUploadDocument(safeDocumentPage + 1)}
-										aria-label="Show next document"
-									>
-										Next
-									</Button>
-								</nav>
-							) : null}
-							{renderedUploadDocs.map(({ doc, index }) => {
-								const isActive = !paginateDocuments || index === safeDocumentPage
-								return (
-									<div
-										key={doc.fileObjectId}
-										className={isActive ? undefined : "hidden"}
-										aria-hidden={isActive ? undefined : true}
-									>
-										<UploadDocumentDetailsCard
-											index={index}
-											documentName={doc.displayName?.trim() || `Document ${index + 1}`}
-											info={notarizationDetailsFor(doc.fileObjectId)}
-											onInfoChange={value =>
-												setNotarizationByFile(current => {
-													const withUpdate = {
-														...current,
-														[doc.fileObjectId]: value,
-													}
-													const sourceId = uploadedDocs[0]?.fileObjectId
-													// Only push from the first document. Editing a later page must
-													// not pull source values back into a field the user just cleared.
-													if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
-														return withUpdate
-													}
-													const propagated = propagateAutofillDetailsWhileEnabled({
-														autofillEnabled: true,
-														documents: uploadedDocs,
-														detailsByFile: withUpdate,
-														pinnedIds: autofillPinnedDetailsIdsRef.current,
-														lastMirroredSource: autofillMirroredSourceRef.current,
-													})
-													autofillMirroredSourceRef.current = propagated.lastMirroredSource
-													return propagated.detailsByFile
-												})
-											}
-											draft={draftFor(doc.fileObjectId)}
-											onDraftChange={next =>
-												setDraftByFile(current => {
-													const previous = current[doc.fileObjectId] ?? draftFor(doc.fileObjectId)
-													let withUpdate = {
-														...current,
-														[doc.fileObjectId]: next,
-													}
-													const previousUploaderSigner = previous.signers[0]
-													const nextUploaderSigner = next.signers[0]
-													if (
-														previousUploaderSigner?.isUploader &&
-														nextUploaderSigner?.isUploader &&
-														!legalNamePartsEqual(
-															legalNamePartsFromSigner(previousUploaderSigner),
-															legalNamePartsFromSigner(nextUploaderSigner)
-														)
-													) {
-														withUpdate = propagateUploaderLegalName(
-															withUpdate,
-															legalNamePartsFromSigner(nextUploaderSigner)
-														)
-													}
-													const sourceId = uploadedDocs[0]?.fileObjectId
-													if (!autofillAllDocuments || !sourceId || doc.fileObjectId !== sourceId) {
-														return withUpdate
-													}
-													const propagated = propagateUploadDraftAutofillWhileEnabled({
-														autofillEnabled: true,
-														documents: uploadedDocs,
-														draftsByFile: withUpdate,
-														uploader,
-														lockedMode: lockedDocumentMode,
-														pinnedIds: autofillPinnedDraftIdsRef.current,
-														lastMirroredSource: autofillMirroredDraftRef.current,
-													})
-													autofillMirroredDraftRef.current = propagated.lastMirroredSource
-													return propagated.draftsByFile
-												})
-											}
-											uploaderNameEditable
-											uploader={uploader}
-											notarizationType="acknowledgment"
-											lockedMode={lockedDocumentMode}
-											errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
-											showErrors={detailsAttempted}
-											disabled={createMutation.isPending}
-											enpName={enpDisplayName}
-											guided={guide.enabled}
-											holdPurposeError={guide.active}
-										/>
-									</div>
-								)
-							})}
-						</section>
-						<NotarizationAppointmentCard
-							scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
-							onScheduleChange={scheduledNotarizationAt => {
-								setScheduleError(null)
-								setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
-							}}
-							disabled={createMutation.isPending}
-							showErrors={detailsAttempted}
-							scheduleError={scheduleError}
-							enpId={lockedEnp?.inviteToken ? lockedEnp.id : null}
-							inviteToken={lockedEnp?.inviteToken ?? null}
-							sessionMode={
-								requestSessionMode === "remote" ||
-								requestSessionMode === "in_person" ||
-								requestSessionMode === "hybrid"
-									? requestSessionMode
-									: null
-							}
-							holdMinutes={sessionDurationMinutes}
-						/>
-						<SessionDurationPicker
-							value={sessionDurationMinutes}
-							onChange={mins => {
-								setScheduleError(null)
-								setSessionDurationMinutes(mins)
-							}}
-							documentCount={uploadedDocs.length}
-							disabled={createMutation.isPending}
-						/>
-						{renRecordingAvailable({
-							sessionMode: requestSessionMode,
-							appointmentPurpose,
-						}) ? (
-							<RenRecordingPreferenceCheckbox
-								id="client-request-recording"
-								checked={clientRecordingRequested}
-								onCheckedChange={setClientRecordingRequested}
-								disabled={createMutation.isPending}
-								label="Request a recording of the meeting"
-								description="Your ENP will see this request before sending the quote and may turn recording off. Recording is available for remote or hybrid notarization meetings."
+							<UploadModeSection
+								purposeOnly
+								appointmentPurpose={appointmentPurpose}
+								sessionMode={sessionMode}
+								lockedToConsultationRen={lockConsultationRen}
+								lockedPurpose={lockedPurpose}
+								lockedToNotarizationRen={lockNotarizationRen}
+								onAppointmentPurposeChange={purpose => {
+									if (lockConsultationRen || lockNotarizationRen || lockedPurpose) return
+									if (purpose === appointmentPurpose) return
+									setAppointmentPurpose(purpose)
+									setSessionMode(purpose === "consultation" ? "remote" : null)
+									setDetailsAttempted(false)
+									setWizardStep("request")
+								}}
+								onSessionModeChange={() => {}}
 							/>
-						) : null}
-						<EnpSessionPolicyNotice enpName={enpDisplayName} enpPolicy={enpPolicy} />
-					</div>
-				)}
-				<UploadGuideSpacer guide={guide} />
-			</div>
-			<UploadGuideBar guide={guide} wizard={wizardStep} />
-			<div
-				id={tourAnchors.submitUpload}
-				className="border-border/70 bg-popover flex shrink-0 flex-wrap justify-end gap-2 border-t px-5 py-4 sm:px-6"
-			>
-				{onCancel ? (
-					<Button type="button" variant="outline" onClick={onCancel}>
-						Cancel
-					</Button>
-				) : null}
-				{wizardStep === "details" && !isConsultation ? (
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							setDetailsAttempted(false)
-							setWizardStep("request")
-						}}
-						disabled={createMutation.isPending}
-					>
-						Back to upload
-					</Button>
-				) : null}
-				{(wizardStep === "details" || isConsultation) && submissionBlockers.length > 0 ? (
-					<div role="status" className="text-destructive basis-full text-sm">
-						<p className="font-medium">Before you can submit:</p>
-						<ul className="list-inside list-disc">
-							{submissionBlockers.map(message => (
-								<li key={message}>{message}</li>
-							))}
-						</ul>
-					</div>
-				) : null}
-				<Button
-					type={
-						wizardStep === "details" && onLastUploadDocument && !isConsultation
-							? "submit"
-							: isConsultation
-								? "submit"
-								: "button"
-					}
-					onClick={event => {
-						if (wizardStep === "request" && !isConsultation) {
-							event.preventDefault()
-							advanceFromRequestStep()
-							return
-						}
-						if (
-							wizardStep === "details" &&
-							!isConsultation &&
-							paginateDocuments &&
-							!onLastUploadDocument
-						) {
-							event.preventDefault()
-							goToUploadDocument(safeDocumentPage + 1)
-							return
-						}
-						// Continue and Submit are the same button. The second click of a
-						// double-click arrives after step 2 opens and must not send the request.
-						if (event.detail > 1) event.preventDefault()
-					}}
-					disabled={
-						!kycVerified ||
-						!hasPhone ||
-						(isConsultation
-							? !isValid
-							: wizardStep === "request"
-								? !uploadStepReady
-								: paginateDocuments && !onLastUploadDocument
-									? false
-									: !isValid) ||
-						createMutation.isPending ||
-						docsUploading
-					}
-					className="min-w-28"
-					data-guide-field={guide.enabled && wizardStep === "request" ? "next" : undefined}
-				>
-					{createMutation.isPending
-						? "Submitting…"
-						: docsUploading
-							? "Uploading…"
-							: wizardStep === "request" && !isConsultation
-								? "Next: Document details"
-								: wizardStep === "details" &&
-									  !isConsultation &&
-									  paginateDocuments &&
-									  !onLastUploadDocument
-									? "Next document"
-									: "Submit request"}
-				</Button>
-			</div>
-			<AlertDialog
-				open={autofillPreview !== null}
-				onOpenChange={open => {
-					if (!open) setAutofillPreview(null)
-				}}
-			>
-				<AlertDialogContent className="data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
-					<AlertDialogHeader>
-						<AlertDialogTitle>Overwrite document details?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Some documents already have details that differ from the first document. Autofill
-							replaces only the fields listed here.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
-						{groupAutofillOverwrites([
-							...(autofillPreview?.details.overwrites ?? []),
-							...(autofillPreview?.drafts.overwrites ?? []),
-						]).map(group => (
-							<li key={group.fileObjectId}>
-								<p className="font-medium">{group.documentName}</p>
-								<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
-									{group.rows.map(row => (
-										<li key={`${row.field}-${row.label}`}>
-											{row.label}: {row.fromLabel} → {row.toLabel}
-										</li>
+
+							{lockNotarizationRen && scheduledSlotIso ? (
+								<section className="border-primary/25 bg-primary/5 space-y-1 rounded-xl border px-4 py-3">
+									<p className="text-sm font-semibold">Requested notarization schedule</p>
+									<p className="text-muted-foreground text-sm">
+										{formatConsultationSchedule(scheduledSlotIso, sessionDurationMinutes)}
+									</p>
+									<p className="text-muted-foreground text-xs">
+										Your ENP will confirm this time after reviewing your document.
+									</p>
+								</section>
+							) : null}
+							{stepTwoDetailErrors.length > 0 ? (
+								<ul className="text-destructive list-disc space-y-1 pl-5 text-sm" role="alert">
+									{stepTwoDetailErrors.map((error, index) => (
+										<li key={`${index}-${error}`}>{error}</li>
 									))}
 								</ul>
-							</li>
-						))}
-					</ul>
-					<AlertDialogFooter>
-						<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
-						<AlertDialogAction type="button" onClick={confirmAutofill}>
-							Autofill and overwrite
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+							) : null}
+							<section id={tourAnchors.documentDetails} className="space-y-4">
+								<h3 className="text-sm font-semibold">Document details</h3>
+								{/* QUA-382 owns requiring the Copy Request letter. This checkbox does not copy that letter. */}
+								{uploadedDocs.length >= 2 ? (
+									<div className="border-border/80 bg-muted/20 flex items-start gap-3 rounded-xl border px-3.5 py-3">
+										<Checkbox
+											checked={autofillAllDocuments}
+											disabled={createMutation.isPending}
+											onCheckedChange={value => requestAutofill(value === true)}
+											aria-labelledby="autofill-all-documents-label"
+											aria-describedby="autofill-all-documents-help"
+											className="mt-0.5"
+										/>
+										<div className="min-w-0 space-y-1">
+											<span
+												id="autofill-all-documents-label"
+												className="text-sm leading-none font-medium"
+											>
+												Autofill all documents
+											</span>
+											<p
+												id="autofill-all-documents-help"
+												className="text-muted-foreground text-xs leading-relaxed"
+											>
+												Automatically copies the document type, name, notarial act, purpose, who
+												signs, meeting mode, and signer details from the first document to all other
+												documents. Any files added while this option is enabled will use the same
+												details. You can still edit each document afterward. Copy Request forms must
+												be completed separately for each document.
+											</p>
+										</div>
+									</div>
+								) : null}
+								{paginateDocuments ? (
+									<nav
+										aria-label="Uploaded documents"
+										className="flex w-full flex-wrap items-center justify-between gap-2"
+									>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											disabled={
+												!canShowPreviousQuoteDocument(safeDocumentPage) || createMutation.isPending
+											}
+											onClick={() => goToUploadDocument(safeDocumentPage - 1)}
+											aria-label="Show previous document"
+										>
+											Previous
+										</Button>
+										<p
+											aria-live="polite"
+											aria-atomic="true"
+											className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
+										>
+											{quoteDocumentPositionLabel(safeDocumentPage, uploadedDocs.length)}
+										</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											disabled={
+												!canShowNextQuoteDocument(safeDocumentPage, uploadedDocs.length) ||
+												createMutation.isPending
+											}
+											onClick={() => goToUploadDocument(safeDocumentPage + 1)}
+											aria-label="Show next document"
+										>
+											Next
+										</Button>
+									</nav>
+								) : null}
+								{renderedUploadDocs.map(({ doc, index }) => {
+									const isActive = !paginateDocuments || index === safeDocumentPage
+									return (
+										<div
+											key={doc.fileObjectId}
+											className={isActive ? undefined : "hidden"}
+											aria-hidden={isActive ? undefined : true}
+										>
+											<UploadDocumentDetailsCard
+												index={index}
+												documentName={doc.displayName?.trim() || `Document ${index + 1}`}
+												info={notarizationDetailsFor(doc.fileObjectId)}
+												onInfoChange={value =>
+													setNotarizationByFile(current => {
+														const withUpdate = {
+															...current,
+															[doc.fileObjectId]: value,
+														}
+														const sourceId = uploadedDocs[0]?.fileObjectId
+														// Only push from the first document. Editing a later page must
+														// not pull source values back into a field the user just cleared.
+														if (
+															!autofillAllDocuments ||
+															!sourceId ||
+															doc.fileObjectId !== sourceId
+														) {
+															return withUpdate
+														}
+														const propagated = propagateAutofillDetailsWhileEnabled({
+															autofillEnabled: true,
+															documents: uploadedDocs,
+															detailsByFile: withUpdate,
+															pinnedIds: autofillPinnedDetailsIdsRef.current,
+															lastMirroredSource: autofillMirroredSourceRef.current,
+														})
+														autofillMirroredSourceRef.current = propagated.lastMirroredSource
+														return propagated.detailsByFile
+													})
+												}
+												draft={draftFor(doc.fileObjectId)}
+												onDraftChange={next =>
+													setDraftByFile(current => {
+														const previous = current[doc.fileObjectId] ?? draftFor(doc.fileObjectId)
+														let withUpdate = {
+															...current,
+															[doc.fileObjectId]: next,
+														}
+														const previousUploaderSigner = previous.signers[0]
+														const nextUploaderSigner = next.signers[0]
+														if (
+															previousUploaderSigner?.isUploader &&
+															nextUploaderSigner?.isUploader &&
+															!legalNamePartsEqual(
+																legalNamePartsFromSigner(previousUploaderSigner),
+																legalNamePartsFromSigner(nextUploaderSigner)
+															)
+														) {
+															withUpdate = propagateUploaderLegalName(
+																withUpdate,
+																legalNamePartsFromSigner(nextUploaderSigner)
+															)
+														}
+														const sourceId = uploadedDocs[0]?.fileObjectId
+														if (
+															!autofillAllDocuments ||
+															!sourceId ||
+															doc.fileObjectId !== sourceId
+														) {
+															return withUpdate
+														}
+														const propagated = propagateUploadDraftAutofillWhileEnabled({
+															autofillEnabled: true,
+															documents: uploadedDocs,
+															draftsByFile: withUpdate,
+															uploader,
+															lockedMode: lockedDocumentMode,
+															pinnedIds: autofillPinnedDraftIdsRef.current,
+															lastMirroredSource: autofillMirroredDraftRef.current,
+														})
+														autofillMirroredDraftRef.current = propagated.lastMirroredSource
+														return propagated.draftsByFile
+													})
+												}
+												uploaderNameEditable
+												uploader={uploader}
+												notarizationType="acknowledgment"
+												lockedMode={lockedDocumentMode}
+												errors={draftErrorsByFile[doc.fileObjectId] ?? {}}
+												showErrors={detailsAttempted}
+												disabled={createMutation.isPending}
+												enpName={enpDisplayName}
+												guided={guide.enabled}
+												holdPurposeError={guide.active}
+											/>
+										</div>
+									)
+								})}
+							</section>
+							<NotarizationAppointmentCard
+								scheduledNotarizationAt={notarizationRequest.scheduledNotarizationAt}
+								onScheduleChange={scheduledNotarizationAt => {
+									setScheduleError(null)
+									setNotarizationRequest(current => ({ ...current, scheduledNotarizationAt }))
+								}}
+								disabled={createMutation.isPending}
+								showErrors={detailsAttempted}
+								scheduleError={scheduleError}
+								enpId={lockedEnp?.inviteToken ? lockedEnp.id : null}
+								inviteToken={lockedEnp?.inviteToken ?? null}
+								sessionMode={
+									requestSessionMode === "remote" ||
+									requestSessionMode === "in_person" ||
+									requestSessionMode === "hybrid"
+										? requestSessionMode
+										: null
+								}
+								holdMinutes={sessionDurationMinutes}
+							/>
+							<SessionDurationPicker
+								value={sessionDurationMinutes}
+								onChange={mins => {
+									setScheduleError(null)
+									setSessionDurationMinutes(mins)
+								}}
+								documentCount={uploadedDocs.length}
+								disabled={createMutation.isPending}
+							/>
+							{renRecordingAvailable({
+								sessionMode: requestSessionMode,
+								appointmentPurpose,
+							}) ? (
+								<RenRecordingPreferenceCheckbox
+									id="client-request-recording"
+									checked={clientRecordingRequested}
+									onCheckedChange={setClientRecordingRequested}
+									disabled={createMutation.isPending}
+									label="Request a recording of the meeting"
+									description="Your ENP will see this request before sending the quote and may turn recording off. Recording is available for remote or hybrid notarization meetings."
+								/>
+							) : null}
+							<EnpSessionPolicyNotice
+								highlighted={pageLayout}
+								enpName={enpDisplayName}
+								enpPolicy={enpPolicy}
+							/>
+						</div>
+					)}
+					<UploadGuideSpacer guide={guide} />
+				</div>
+				<UploadGuideBar guide={guide} wizard={wizardStep} />
+				<div
+					id={tourAnchors.submitUpload}
+					className={cn(
+						"border-border/70 bg-popover shrink-0 space-y-3 border-t px-5 py-4 sm:px-6",
+						pageLayout &&
+							"sticky bottom-0 z-20 rounded-b-2xl px-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-sm lg:static"
+					)}
+				>
+					{(wizardStep === "details" || isConsultation) && submissionBlockers.length > 0 ? (
+						<div role="status" className="text-destructive text-sm">
+							<p className="font-medium">Before you can submit:</p>
+							<ul className="list-inside list-disc">
+								{submissionBlockers.map(message => (
+									<li key={message}>{message}</li>
+								))}
+							</ul>
+						</div>
+					) : null}
+					<div className="flex flex-wrap items-center justify-end gap-2 [&>button]:min-h-11 [&>button]:flex-1 sm:[&>button]:flex-none">
+						{onCancel ? (
+							<Button type="button" variant="outline" onClick={onCancel}>
+								Cancel
+							</Button>
+						) : null}
+						{wizardStep === "details" && !isConsultation ? (
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => {
+									setDetailsAttempted(false)
+									setManagingDocuments(true)
+									setWizardStep("request")
+								}}
+								disabled={createMutation.isPending}
+							>
+								Back to documents
+							</Button>
+						) : null}
+
+						<Button
+							type={
+								wizardStep === "details" && onLastUploadDocument && !isConsultation
+									? "submit"
+									: isConsultation
+										? "submit"
+										: "button"
+							}
+							onClick={event => {
+								if (revealMissingPageFields()) {
+									event.preventDefault()
+									return
+								}
+								if (wizardStep === "request" && !isConsultation) {
+									event.preventDefault()
+									advanceFromRequestStep()
+									return
+								}
+								if (
+									wizardStep === "details" &&
+									!isConsultation &&
+									paginateDocuments &&
+									!onLastUploadDocument
+								) {
+									event.preventDefault()
+									goToUploadDocument(safeDocumentPage + 1)
+									return
+								}
+								// Continue and Submit are the same button. The second click of a
+								// double-click arrives after step 2 opens and must not send the request.
+								if (event.detail > 1) event.preventDefault()
+							}}
+							disabled={
+								!kycVerified ||
+								(!pageLayout &&
+									(!hasPhone ||
+										(isConsultation
+											? !isValid
+											: wizardStep === "request"
+												? !uploadStepReady
+												: paginateDocuments && !onLastUploadDocument
+													? false
+													: !isValid))) ||
+								createMutation.isPending ||
+								docsUploading
+							}
+							className="min-w-28"
+							data-guide-field={guide.enabled && wizardStep === "request" ? "next" : undefined}
+						>
+							{createMutation.isPending
+								? "Submitting…"
+								: docsUploading
+									? "Uploading…"
+									: wizardStep === "request" && !isConsultation
+										? "Next: Document details"
+										: wizardStep === "details" &&
+											  !isConsultation &&
+											  paginateDocuments &&
+											  !onLastUploadDocument
+											? "Next document"
+											: "Submit request"}
+						</Button>
+					</div>
+				</div>
+				<AlertDialog
+					open={autofillPreview !== null}
+					onOpenChange={open => {
+						if (!open) setAutofillPreview(null)
+					}}
+				>
+					<AlertDialogContent className="data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
+						<AlertDialogHeader>
+							<AlertDialogTitle>Overwrite document details?</AlertDialogTitle>
+							<AlertDialogDescription>
+								Some documents already have details that differ from the first document. Autofill
+								replaces only the fields listed here.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
+							{groupAutofillOverwrites([
+								...(autofillPreview?.details.overwrites ?? []),
+								...(autofillPreview?.drafts.overwrites ?? []),
+							]).map(group => (
+								<li key={group.fileObjectId}>
+									<p className="font-medium">{group.documentName}</p>
+									<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
+										{group.rows.map(row => (
+											<li key={`${row.field}-${row.label}`}>
+												{row.label}: {row.fromLabel} → {row.toLabel}
+											</li>
+										))}
+									</ul>
+								</li>
+							))}
+						</ul>
+						<AlertDialogFooter>
+							<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+							<AlertDialogAction type="button" onClick={confirmAutofill}>
+								Autofill and overwrite
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			</div>
 		</form>
 	)
 }
