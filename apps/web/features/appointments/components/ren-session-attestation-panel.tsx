@@ -60,10 +60,9 @@ export function useRenLobbyAttestationState(
 	const [acknowledged, setAcknowledged] = React.useState(false)
 
 	React.useLayoutEffect(() => {
-		if (!enabled) {
-			setAcknowledged(false)
-			return
-		}
+		// Do not clear on enabled=false — lobby query flicker on iPhone refresh was wiping the
+		// checked state (and sessionStorage restore) mid-tap / after HyperVerge return.
+		if (!enabled) return
 		setAcknowledged(hasRenLobbyAttestationAck(appointmentId, role))
 	}, [appointmentId, enabled, role])
 
