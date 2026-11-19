@@ -367,11 +367,25 @@ describe("PadesArchiver, when the authority is down", () => {
 		expect(notes).toContain("Reached PAdES B-B.")
 		expect(notes).toContain("signature timestamp")
 		expect(notes).toContain("TypeError")
-		expect(notes).toContain("reading 'push'")
+		expect(notes).not.toContain("reading 'push'")
+		expect(notes).not.toContain("undefined")
 	})
 
-	it("does not copy a passphrase from an unexpected timestamp error into the note", async () => {
-		const archiver = new PadesArchiver({
+	it("redacts an allowlisted timestamp error and omits a foreign message", async () => {
+		const allowlisted = new PadesArchiver({
+			tsa: {
+				stamp() {
+					return Promise.reject(new TimestampError("UNREACHABLE", '{"passphrase": "a b c"}'))
+				},
+			},
+			policy: "proceed",
+		})
+		await allowlisted.timestampSignature(await signOnce(unsignedPdf))
+		const kept = allowlisted.notes.join("\n")
+		expect(kept).toContain("passphrase=[redacted]")
+		expect(kept).not.toContain("a b c")
+
+		const foreign = new PadesArchiver({
 			tsa: {
 				stamp() {
 					return Promise.reject(new Error("password=hunter2 TIN 123-456-789"))
@@ -379,14 +393,12 @@ describe("PadesArchiver, when the authority is down", () => {
 			},
 			policy: "proceed",
 		})
-
-		await archiver.timestampSignature(await signOnce(unsignedPdf))
-
-		const notes = archiver.notes.join("\n")
+		await foreign.timestampSignature(await signOnce(unsignedPdf))
+		const notes = foreign.notes.join("\n")
+		expect(notes).toContain("Error")
 		expect(notes).not.toContain("hunter2")
 		expect(notes).not.toContain("123-456-789")
-		expect(notes).toContain("password=[redacted]")
-		expect(notes).toContain("[redacted id]")
+		expect(notes).not.toContain("password=")
 	})
 
 	it("drops a document-timestamp failure to B-LT under proceed and keeps the signed bytes", async () => {
@@ -409,7 +421,8 @@ describe("PadesArchiver, when the authority is down", () => {
 		const notes = archiver.notes.join("\n")
 		expect(notes).toContain("Reached PAdES B-LT.")
 		expect(notes).toContain("document timestamp")
-		expect(notes).toContain("catalog rewrite blew up")
+		expect(notes).toContain("TypeError")
+		expect(notes).not.toContain("catalog rewrite blew up")
 	})
 
 	it("refuses the seal when the document timestamp fails and the policy is refuse", async () => {

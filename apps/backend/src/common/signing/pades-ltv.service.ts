@@ -1,9 +1,9 @@
 import { Injectable, Logger, Optional } from "@nestjs/common"
 
 import {
+	diagnosticText,
 	HttpTimestampAuthority,
 	PadesArchiver,
-	redactDiagnostic,
 	type TimestampAuthority,
 } from "@repo/signing"
 
@@ -63,7 +63,7 @@ export class PadesLtvService {
 		try {
 			return { crls: [await this.crl.issuingCaCrl()], note: null }
 		} catch (error) {
-			const reason = redactDiagnostic(error instanceof Error ? error.message : "unknown error")
+			const reason = diagnosticText(error)
 			this.logger.warn(
 				`The Quanby Signing CA CRL could not be built, so the sealed package will carry no revocation answer: ${reason}`
 			)

@@ -3,6 +3,13 @@ import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
+/**
+ * `proceed` degrades a long-term-validation step. `refuse` fails the seal.
+ * Any other string, including `REFUSE` and `""`, fails validation. The
+ * default applies only when the variable is unset.
+ */
+export const signingTsaOutagePolicySchema = z.enum(["proceed", "refuse"]).default("proceed")
+
 /** Blank Compose values are unset. Never log the original string. */
 const optionalEnvText = z.preprocess(
 	value => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -466,9 +473,12 @@ export const env = createEnv({
 		 *
 		 * `refuse`, only when set explicitly, fails the seal. A TSA, CRL, DSS,
 		 * or document-timestamp failure rolls the signing transaction back.
-		 * Any other value degrades, the same as the default.
+		 *
+		 * The process accepts only `proceed` and `refuse`. `REFUSE`, a blank
+		 * value, and any other string fail validation at boot. The default
+		 * applies when the variable is unset.
 		 */
-		SIGNING_TSA_OUTAGE_POLICY: z.enum(["proceed", "refuse"]).default("proceed"),
+		SIGNING_TSA_OUTAGE_POLICY: signingTsaOutagePolicySchema,
 
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),

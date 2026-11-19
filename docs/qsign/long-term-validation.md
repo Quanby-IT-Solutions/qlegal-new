@@ -42,7 +42,10 @@ timestamped stays at **B-T**. A document timestamp that cannot be written stays 
 `refuse`, only when `SIGNING_TSA_OUTAGE_POLICY` is set to that value, rolls the seal back. A TSA
 timestamp, a CRL step, the validation store (DSS), or the document timestamp failing fails the
 seal. The signing transaction rolls back, so the appointment stays In Session and Complete can be
-retried. The default is `proceed`. Any value other than the explicit `refuse` degrades.
+retried. The default, when the variable is unset, is `proceed`.
+
+The process accepts only `proceed` and `refuse`. `REFUSE`, an empty string, and any other value
+fail validation at boot.
 
 The first timestamp failure still stops the remaining timestamp attempts under `proceed`, so an
 outage costs one timeout rather than three. The timeout is deliberately short because these calls

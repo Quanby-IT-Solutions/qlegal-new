@@ -8,7 +8,7 @@ import "@/test-support/signing-spec-env"
 
 import { CertificateError, HttpTimestampAuthority, type TimestampAuthority } from "@repo/signing"
 
-import { env } from "@/config/env.config"
+import { env, signingTsaOutagePolicySchema } from "@/config/env.config"
 
 import { PadesLtvService, TSA_FALLBACKS } from "./pades-ltv.service"
 import type { SigningHostConfig } from "./signing-host.config"
@@ -116,7 +116,25 @@ describe("PadesLtvService, configured", () => {
 		const revocation = await service.revocationMaterial()
 		expect(revocation.crls).toEqual([])
 		expect(revocation.note).toContain("CRL step failed")
-		expect(revocation.note).toContain("not available")
+		expect(revocation.note).toContain("Error")
+		expect(revocation.note).not.toContain("not available")
+	})
+
+	it("redacts an allowlisted CRL failure and omits a foreign message", async () => {
+		const service = new TestLtv(
+			{ nodeEnv: "test", tsaUrl: TSA_URL },
+			{
+				issuingCaCrl: async () => {
+					throw new CertificateError("MALFORMED", '{"password":"x y"} 639171234567')
+				},
+			}
+		)
+
+		const revocation = await service.revocationMaterial()
+		expect(revocation.note).toContain("password=[redacted]")
+		expect(revocation.note).toContain("[redacted phone]")
+		expect(revocation.note).not.toContain("x y")
+		expect(revocation.note).not.toContain("639171234567")
 	})
 
 	it("suppresses the incremental-update steps for an encrypted package", async () => {
@@ -153,6 +171,17 @@ describe("PadesLtvService, configured", () => {
 		await expect(proceeding.timestampSignature(notAPdf)).resolves.toEqual(notAPdf)
 		expect(proceeding.level).toBe("B-B")
 		expect(proceeding.notes.join("\n")).toContain("Reached PAdES B-B.")
+	})
+})
+
+describe("SIGNING_TSA_OUTAGE_POLICY", () => {
+	it("accepts proceed and refuse, and rejects REFUSE and a blank value", () => {
+		expect(signingTsaOutagePolicySchema.parse(undefined)).toBe("proceed")
+		expect(signingTsaOutagePolicySchema.parse("proceed")).toBe("proceed")
+		expect(signingTsaOutagePolicySchema.parse("refuse")).toBe("refuse")
+		expect(signingTsaOutagePolicySchema.safeParse("REFUSE").success).toBe(false)
+		expect(signingTsaOutagePolicySchema.safeParse("").success).toBe(false)
+		expect(signingTsaOutagePolicySchema.safeParse("degrade").success).toBe(false)
 	})
 })
 

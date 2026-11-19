@@ -1,7 +1,7 @@
 import { addDocumentTimestamp } from "./document-timestamp.js"
 import { addDocumentSecurityStore, certificatePemToDer, type ValidationMaterial } from "./dss.js"
 import { addSignatureTimestamp } from "./embed-timestamp.js"
-import { redactDiagnostic } from "./redact-diagnostic.js"
+import { diagnosticText } from "./redact-diagnostic.js"
 import { TimestampError, type TimestampAuthority } from "./timestamp.js"
 import { CertificateError } from "./types.js"
 
@@ -347,6 +347,5 @@ function materialIsEmpty(material: ValidationMaterial): boolean {
 }
 
 function describe(error: unknown): string {
-	const raw = error instanceof Error ? error.message : "unknown error"
-	return redactDiagnostic(raw)
+	return diagnosticText(error)
 }
