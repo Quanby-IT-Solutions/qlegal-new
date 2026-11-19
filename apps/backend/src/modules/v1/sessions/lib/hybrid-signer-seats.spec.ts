@@ -1,5 +1,6 @@
 import {
 	buildHybridSetupSlots,
+	expandGuestRolesForPartyGuests,
 	hybridSignerSeats,
 	validateHybridGuests,
 } from "./hybrid-signer-seats"
@@ -50,6 +51,8 @@ describe("buildHybridSetupSlots", () => {
 				invitedAt: null,
 				name: null,
 				principalCapacity: null,
+				signingStatus: null,
+				attendsSession: true,
 			},
 			{
 				role: "principal",
@@ -59,6 +62,8 @@ describe("buildHybridSetupSlots", () => {
 				invitedAt: null,
 				name: null,
 				principalCapacity: null,
+				signingStatus: null,
+				attendsSession: true,
 			},
 			{
 				role: "witness",
@@ -68,11 +73,13 @@ describe("buildHybridSetupSlots", () => {
 				invitedAt: updatedAt.toISOString(),
 				name: null,
 				principalCapacity: null,
+				signingStatus: null,
+				attendsSession: true,
 			},
 		])
 	})
 
-	it("prefills email and name from upload parties when no invite exists yet", () => {
+	it("prefills email, name, and IEN/REN from upload parties when no invite exists yet", () => {
 		const slots = buildHybridSetupSlots({
 			hasBookingClientSeat: true,
 			guestRoles: ["principal", "witness"],
@@ -84,12 +91,14 @@ describe("buildHybridSetupSlots", () => {
 					intendedRole: "principal",
 					name: "Ana Reyes",
 					principalCapacity: "individual",
+					appearanceMode: "in_person",
 				},
 				{
 					email: "witness@example.com",
 					intendedRole: "witness",
 					name: "Jose Cruz",
 					principalCapacity: null,
+					appearanceMode: "remote",
 				},
 			],
 		})
@@ -102,29 +111,35 @@ describe("buildHybridSetupSlots", () => {
 				invitedAt: null,
 				name: null,
 				principalCapacity: null,
+				signingStatus: null,
+				attendsSession: true,
 			},
 			{
 				role: "principal",
 				isBookingClient: false,
 				email: "principal2@qlegal.local",
-				appearanceMode: null,
+				appearanceMode: "in_person",
 				invitedAt: null,
 				name: "Ana Reyes",
 				principalCapacity: "individual",
+				signingStatus: null,
+				attendsSession: true,
 			},
 			{
 				role: "witness",
 				isBookingClient: false,
 				email: "witness@example.com",
-				appearanceMode: null,
+				appearanceMode: "remote",
 				invitedAt: null,
 				name: "Jose Cruz",
 				principalCapacity: null,
+				signingStatus: null,
+				attendsSession: true,
 			},
 		])
 	})
 
-	it("keeps an existing invite and attaches the matching upload name", () => {
+	it("fills IEN/REN from the upload when a backfilled invite still has no mode", () => {
 		const updatedAt = new Date("2026-09-28T01:00:00.000Z")
 		const slots = buildHybridSetupSlots({
 			hasBookingClientSeat: true,
@@ -144,6 +159,7 @@ describe("buildHybridSetupSlots", () => {
 					intendedRole: "principal",
 					name: "Ana Reyes",
 					principalCapacity: "representative",
+					appearanceMode: "in_person",
 				},
 			],
 		})
@@ -151,11 +167,164 @@ describe("buildHybridSetupSlots", () => {
 			email: "principal2@qlegal.local",
 			name: "Ana Reyes",
 			principalCapacity: "representative",
-			appearanceMode: null,
+			appearanceMode: "in_person",
+			invitedAt: null,
+		})
+	})
+
+	it("does not overwrite a mode the notary already saved", () => {
+		const updatedAt = new Date("2026-09-28T01:00:00.000Z")
+		const slots = buildHybridSetupSlots({
+			hasBookingClientSeat: true,
+			guestRoles: ["principal"],
+			clientAppearanceMode: null,
+			invites: [
+				{
+					inviteeEmail: "principal2@qlegal.local",
+					intendedRole: "principal",
+					appearanceMode: "remote",
+					updatedAt,
+				},
+			],
+			partyGuests: [
+				{
+					email: "principal2@qlegal.local",
+					intendedRole: "principal",
+					name: "Ana Reyes",
+					appearanceMode: "in_person",
+				},
+			],
+		})
+		expect(slots[1]).toMatchObject({
+			appearanceMode: "remote",
 			invitedAt: updatedAt.toISOString(),
 		})
 	})
 })
+
+
+	it("shows every additional upload signer even when the quote only reserved one guest seat", () => {
+		const slots = buildHybridSetupSlots({
+			hasBookingClientSeat: true,
+			guestRoles: ["witness"],
+			clientAppearanceMode: null,
+			invites: [],
+			partyGuests: [
+				{
+					email: "p2@qlegal.local",
+					intendedRole: "principal",
+					name: "Principal Two",
+					appearanceMode: "in_person",
+				},
+				{
+					email: "p3@qlegal.local",
+					intendedRole: "principal",
+					name: "Principal Three",
+					appearanceMode: "remote",
+				},
+				{
+					email: "w1@qlegal.local",
+					intendedRole: "witness",
+					name: "Witness One",
+					appearanceMode: "in_person",
+				},
+				{
+					email: "w2@qlegal.local",
+					intendedRole: "witness",
+					name: "Witness Two",
+					appearanceMode: "remote",
+				},
+				{
+					email: "p4@qlegal.local",
+					intendedRole: "principal",
+					name: "Principal Four",
+					appearanceMode: "in_person",
+				},
+			],
+		})
+		expect(slots.filter(slot => !slot.isBookingClient).map(slot => slot.email)).toEqual([
+			"w1@qlegal.local",
+			"p2@qlegal.local",
+			"p3@qlegal.local",
+			"w2@qlegal.local",
+			"p4@qlegal.local",
+		])
+		expect(slots.map(slot => slot.appearanceMode)).toEqual([
+			null,
+			"in_person",
+			"in_person",
+			"remote",
+			"remote",
+			"in_person",
+		])
+		expect(slots.every(slot => slot.attendsSession)).toBe(true)
+	})
+
+	it("appends pre-signed parties as display-only rows that do not consume a seat", () => {
+		const slots = buildHybridSetupSlots({
+			hasBookingClientSeat: true,
+			guestRoles: ["witness"],
+			clientAppearanceMode: null,
+			invites: [],
+			partyGuests: [
+				{
+					email: "live@qlegal.local",
+					intendedRole: "witness",
+					name: "Live Witness",
+					appearanceMode: "remote",
+					signingStatus: "to_sign",
+					attendsSession: true,
+				},
+				{
+					email: "signed@qlegal.local",
+					intendedRole: "principal",
+					name: "Already Signed",
+					appearanceMode: "in_person",
+					signingStatus: "pre_signed",
+					attendsSession: false,
+				},
+			],
+		})
+		expect(slots).toHaveLength(3)
+		expect(slots[1]).toMatchObject({
+			email: "live@qlegal.local",
+			appearanceMode: "remote",
+			attendsSession: true,
+			signingStatus: "to_sign",
+			invitedAt: null,
+		})
+		expect(slots[2]).toMatchObject({
+			email: "signed@qlegal.local",
+			name: "Already Signed",
+			appearanceMode: "in_person",
+			attendsSession: false,
+			signingStatus: "pre_signed",
+			invitedAt: null,
+		})
+	})
+
+	it("keeps a party without an email visible", () => {
+		const slots = buildHybridSetupSlots({
+			hasBookingClientSeat: true,
+			guestRoles: [],
+			clientAppearanceMode: null,
+			invites: [],
+			partyGuests: [
+				{
+					email: null,
+					intendedRole: "witness",
+					name: "No Email Witness",
+					attendsSession: true,
+				},
+			],
+		})
+		expect(slots[1]).toMatchObject({
+			role: "witness",
+			email: null,
+			name: "No Email Witness",
+			attendsSession: true,
+		})
+	})
 
 describe("validateHybridGuests", () => {
 	it("rejects more guests of a role than the quote allows", () => {
@@ -184,5 +353,45 @@ describe("validateHybridGuests", () => {
 
 	it("allows leaving seats empty", () => {
 		expect(validateHybridGuests(["principal", "witness"], [])).toBeNull()
+	})
+
+	it("allows every attending upload signer after the quoted seats are expanded", () => {
+		const roles = expandGuestRolesForPartyGuests(
+			["witness"],
+			[
+				{ email: "a@example.com", intendedRole: "principal", attendsSession: true },
+				{ email: "b@example.com", intendedRole: "principal", attendsSession: true },
+				{ email: "c@example.com", intendedRole: "witness", attendsSession: true },
+				{ email: "d@example.com", intendedRole: "witness", attendsSession: true },
+			]
+		)
+		expect(
+			validateHybridGuests(roles, [
+				{ role: "principal", email: "a@example.com" },
+				{ role: "principal", email: "b@example.com" },
+				{ role: "witness", email: "c@example.com" },
+				{ role: "witness", email: "d@example.com" },
+			])
+		).toBeNull()
+	})
+})
+
+describe("expandGuestRolesForPartyGuests", () => {
+	it("appends attending upload roles that do not fit the quoted seats", () => {
+		expect(
+			expandGuestRolesForPartyGuests(
+				["witness"],
+				[
+					{ email: "w@example.com", intendedRole: "witness", attendsSession: true },
+					{ email: "p2@example.com", intendedRole: "principal", attendsSession: true },
+					{ email: "p3@example.com", intendedRole: "principal", attendsSession: true },
+					{
+						email: "signed@example.com",
+						intendedRole: "principal",
+						attendsSession: false,
+					},
+				]
+			)
+		).toEqual(["witness", "principal", "principal"])
 	})
 })

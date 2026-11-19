@@ -6,7 +6,7 @@ import {
 } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { EXPECTED_SESSION_SIGNER_COUNT_MAX, TimestampFields } from "../shared/schemas.js"
 
 export const SessionParticipantRoleSchema = z.enum(["enp", "client", "guest_signer"])
 
@@ -161,6 +161,10 @@ export const HybridSignerSetupSlotSchema = z.object({
 	name: z.string().nullable().optional().default(null),
 	/** Signing capacity entered at document upload, when known. */
 	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional().default(null),
+	/** Upload signing status when this party already signed or still needs to. */
+	signingStatus: z.enum(["pre_signed", "to_sign"]).nullable().optional().default(null),
+	/** False when this party already signed and does not attend the session. */
+	attendsSession: z.boolean().optional().default(true),
 })
 
 export const HybridSignerSetupSchema = z.object({
@@ -194,7 +198,7 @@ export const SaveHybridSignerSetupInputSchema = z.object({
 				appearanceMode: SignerAppearanceModeEnum.optional(),
 			})
 		)
-		.max(10),
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 })
 
 export const IssueJoinTokenInputSchema = z.object({
