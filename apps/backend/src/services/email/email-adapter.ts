@@ -39,6 +39,8 @@ export type TransactionalEmailTemplate =
 	| "upload_needs_quote"
 	| "upload_needs_quote_enp"
 	| "upload_not_accepted"
+	| "open_pool_upload_completeness_reminder"
+	| "open_pool_upload_expired"
 	| "quote_sent"
 	| "quote_sent_enp"
 	| "quote_payment_deadline"
@@ -153,6 +155,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	upload_needs_quote: "Your upload is waiting for a quote",
 	upload_needs_quote_enp: "An upload needs a quote from you",
 	upload_not_accepted: "A notary did not accept your upload",
+	open_pool_upload_completeness_reminder: "Please review your uploaded document",
+	open_pool_upload_expired: "Your upload expired — please upload again",
 	quote_sent: "Your notary sent a quote",
 	quote_sent_enp: "Your quote was sent to the client",
 	quote_payment_deadline: "Your notary sent a payment notice",
