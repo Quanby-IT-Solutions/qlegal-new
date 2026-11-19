@@ -10,6 +10,7 @@ import {
 
 import { type NotarialAssets } from "./assets.js"
 import { NotarialRenderError } from "./errors.js"
+import { embedNotarialFont } from "./font-provider.js"
 import {
 	formatCalendarDate,
 	formatManilaSignedStamp,
@@ -246,10 +247,10 @@ export async function renderJuratPage(
 }
 
 async function loadFonts(pdf: PDFDocument): Promise<Fonts> {
-	const times = await pdf.embedFont(StandardFonts.TimesRoman)
-	const timesBold = await pdf.embedFont(StandardFonts.TimesRomanBold)
-	const helvetica = await pdf.embedFont(StandardFonts.Helvetica)
-	const helveticaBold = await pdf.embedFont(StandardFonts.HelveticaBold)
+	const times = await embedNotarialFont(pdf, StandardFonts.TimesRoman)
+	const timesBold = await embedNotarialFont(pdf, StandardFonts.TimesRomanBold)
+	const helvetica = await embedNotarialFont(pdf, StandardFonts.Helvetica)
+	const helveticaBold = await embedNotarialFont(pdf, StandardFonts.HelveticaBold)
 	return {
 		times,
 		timesBold,
