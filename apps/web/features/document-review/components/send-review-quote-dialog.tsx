@@ -345,7 +345,10 @@ function focusQuoteDocumentTarget(
 
 function scrollQuoteTarget(element: HTMLElement | null) {
 	if (!element || typeof element.scrollIntoView !== "function") return
-	element.scrollIntoView({ block: "nearest" })
+	element.scrollIntoView({
+		block: "center",
+		behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+	})
 }
 
 export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
@@ -974,7 +977,7 @@ export function SendReviewQuoteDialog({
 		})
 		if (fieldIssue) {
 			toast.error(quoteSubmitToastForIssue(fieldIssue, lines, isConsultation))
-			if (lines.length >= 2) {
+			{
 				const nextIndex = lines.findIndex(line => line.fileObjectId === fieldIssue.fileObjectId)
 				pendingQuoteFocus.current = {
 					kind: "field",
@@ -987,6 +990,16 @@ export function SendReviewQuoteDialog({
 			return
 		}
 		if (quoteFieldError) setQuoteFieldError(null)
+		if (quoteGate.sessionBlockers.length) {
+			toast.error(quoteGate.sessionBlockers[0])
+			const form = document.getElementById("send-review-quote-form")
+			const invalid = form?.querySelector<HTMLElement>(
+				'[aria-invalid="true"], input:invalid, textarea:invalid, select:invalid'
+			)
+			invalid?.focus({ preventScroll: true })
+			scrollQuoteTarget(invalid ?? null)
+			return
+		}
 
 		const lineItems = []
 		for (const line of lines) {
@@ -1272,10 +1285,6 @@ export function SendReviewQuoteDialog({
 			: []
 		: lines.map((line, index) => ({ line, index }))
 	const onLastQuoteDocument = !paginateDocuments || safeDocumentPage >= lines.length - 1
-	const sendLocked =
-		quoteGate.sessionBlockers.length > 0 ||
-		(!paginateDocuments && quoteGate.documentBlockers.length > 0)
-	const quoteBlockers = [...quoteGate.sessionBlockers, ...quoteGate.documentBlockers]
 	const quotePrimaryLabel = sendPending
 		? "Sending…"
 		: !onLastQuoteDocument
@@ -1335,7 +1344,7 @@ export function SendReviewQuoteDialog({
 						{request && (
 							<form
 								id="send-review-quote-form"
-								noValidate={paginateDocuments}
+								noValidate
 								onSubmit={handleSubmit}
 								className="mt-4 space-y-5"
 							>
@@ -2359,30 +2368,6 @@ export function SendReviewQuoteDialog({
 								>
 									{quotePrimaryLabel}
 								</Button>
-							) : sendLocked ? (
-								<TooltipProvider delay={200}>
-									<Tooltip>
-										<TooltipTrigger
-											render={<span className="inline-flex cursor-not-allowed" tabIndex={0} />}
-										>
-											<Button type="submit" form="send-review-quote-form" disabled>
-												{quotePrimaryLabel}
-											</Button>
-										</TooltipTrigger>
-										<TooltipContent
-											side="top"
-											align="end"
-											className="max-w-80 flex-col items-start gap-1 p-3"
-										>
-											<p className="font-semibold">Complete before sending</p>
-											<ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed">
-												{quoteBlockers.map(blocker => (
-													<li key={blocker}>{blocker}</li>
-												))}
-											</ul>
-										</TooltipContent>
-									</Tooltip>
-								</TooltipProvider>
 							) : (
 								<Button type="submit" form="send-review-quote-form" disabled={sendPending}>
 									{quotePrimaryLabel}
