@@ -4,7 +4,7 @@ export type SessionSignerRole = "enp" | "principal" | "witness"
 
 const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
 const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
-const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
+const EXPECTED_SESSION_SIGNER_COUNT_MAX = 100 as const
 const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 type SessionSigningMode = "live" | "pre_signed"

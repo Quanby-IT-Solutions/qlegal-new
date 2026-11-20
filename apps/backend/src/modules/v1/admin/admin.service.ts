@@ -21,6 +21,7 @@ import {
 	isNotNull,
 	isNull,
 	lte,
+	max,
 	notInArray,
 	or,
 	sql,
@@ -128,12 +129,13 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
+import { brandForUser } from "@/common/brand/brand-account"
+import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
-import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -200,6 +202,11 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import {
+	resolveAdminIdentityStatus,
+	shouldIncludeIdentityAuditTxn,
+	userHasVerifiedIdentity,
+} from "./lib/admin-identity-status"
 import {
 	approveEnpCommissionCertificate,
 	listEnpCommissionCertificates,
@@ -1648,13 +1655,9 @@ export class AdminService {
 		const role = this.deriveAppRole(u.platformRole ?? "none", enp, Boolean(client))
 		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
-		let identityStatus: AdminUser["identityStatus"] = "unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
-
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2152,8 +2155,7 @@ export class AdminService {
 			targetSubOrgName: await this.ownedFirmName(userId),
 		})
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -2164,9 +2166,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2539,8 +2538,7 @@ export class AdminService {
 			.limit(1)
 		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -2551,9 +2549,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2576,6 +2571,78 @@ export class AdminService {
 		}
 	}
 
+	async notifyIdentityAudit(txnId: string, actorUserId: string) {
+		const [txn] = await db
+			.select({
+				id: hypervergeTransactions.id,
+				userId: hypervergeTransactions.userId,
+				deletedAt: hypervergeTransactions.deletedAt,
+			})
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, txnId))
+			.limit(1)
+		if (!txn || txn.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "KYC record not found" })
+		}
+
+		const [account] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, txn.userId))
+			.limit(1)
+		if (!account?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "This user has no email address on file." })
+		}
+
+		const brand = await brandForUser(txn.userId)
+		const supportUrl =
+			brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
+
+		await this.email.sendTransactional(
+			account.email,
+			"kyc_incomplete_outreach",
+			{
+				name: account.name ?? "",
+				supportUrl,
+				supportEmail: brand.supportEmail,
+				profileUrl: `${brand.appUrl.replace(/\/$/, "")}/profile?focus=kyc`,
+				brandName: brand.name,
+				brandShortName: brand.shortName,
+				brandOperator: brand.operator,
+				appUrl: brand.appUrl,
+				logoPath: brand.emailLogoPath,
+			},
+			{ fromName: brand.emailFromName }
+		)
+
+		const emailedAt = new Date()
+		await this.insertAudit(
+			actorUserId,
+			"admin_identity_audit_outreach_emailed",
+			"hyperverge_transactions",
+			txn.id,
+			{ targetUserId: txn.userId, email: account.email }
+		)
+
+		const [outreach] = await db
+			.select({ n: count() })
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+					eq(auditEvents.targetTable, "hyperverge_transactions"),
+					eq(auditEvents.targetId, txn.id)
+				)
+			)
+
+		return {
+			ok: true as const,
+			email: account.email,
+			emailedAt: emailedAt.toISOString(),
+			outreachEmailCount: Number(outreach?.n ?? 1),
+		}
+	}
+
 	async listIdentityAudits() {
 		const rows = await db
 			.select()
@@ -2584,20 +2651,81 @@ export class AdminService {
 			.orderBy(desc(hypervergeTransactions.createdAt))
 
 		const userIds = [...new Set(rows.map(t => t.userId))]
-		const userRows = userIds.length
-			? await db
-					.select({ id: users.id, name: users.name, email: users.email })
-					.from(users)
-					.where(inArray(users.id, userIds))
-			: []
+		const txnIds = rows.map(t => t.id)
+		const [userRows, enpRows, clientRows, outreachRows] = userIds.length
+			? await Promise.all([
+					db
+						.select({ id: users.id, name: users.name, email: users.email })
+						.from(users)
+						.where(inArray(users.id, userIds)),
+					db
+						.select({
+							userId: enpProfiles.userId,
+							identityStatus: enpProfiles.identityStatus,
+						})
+						.from(enpProfiles)
+						.where(inArray(enpProfiles.userId, userIds)),
+					db
+						.select({
+							userId: clientProfiles.userId,
+							identityStatus: clientProfiles.identityStatus,
+						})
+						.from(clientProfiles)
+						.where(inArray(clientProfiles.userId, userIds)),
+					txnIds.length
+						? db
+								.select({
+									targetId: auditEvents.targetId,
+									lastEmailedAt: max(auditEvents.occurredAt),
+									emailCount: count(),
+								})
+								.from(auditEvents)
+								.where(
+									and(
+										eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+										eq(auditEvents.targetTable, "hyperverge_transactions"),
+										inArray(auditEvents.targetId, txnIds)
+									)
+								)
+								.groupBy(auditEvents.targetId)
+						: Promise.resolve([]),
+				])
+			: [[], [], [], []]
 		const usersById = new Map(userRows.map(u => [u.id, u]))
+		const enpByUserId = new Map(enpRows.map(row => [row.userId, row]))
+		const clientByUserId = new Map(clientRows.map(row => [row.userId, row]))
+		const outreachByTxnId = new Map(
+			outreachRows
+				.filter((row): row is typeof row & { targetId: string } => Boolean(row.targetId))
+				.map(row => [
+					row.targetId,
+					{
+						emailedAt: row.lastEmailedAt?.toISOString() ?? null,
+						emailCount: Number(row.emailCount ?? 0),
+					},
+				])
+		)
 
 		const out = []
 		for (const t of rows) {
 			const u = usersById.get(t.userId)
 			const meta = readTxnMeta(t.rawResponseJson)
 			const apiStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
+			const userVerified = userHasVerifiedIdentity(
+				enpByUserId.get(t.userId),
+				clientByUserId.get(t.userId)
+			)
+			if (
+				!shouldIncludeIdentityAuditTxn({
+					workflowRaw: t.rawResponseJson,
+					adminStatus: apiStatus,
+					userVerified,
+				})
+			) {
+				continue
+			}
 			const reviewed = t.status === "success" || t.status === "fail"
+			const outreach = outreachByTxnId.get(t.id)
 			out.push({
 				id: t.id,
 				userId: t.userId,
@@ -2611,6 +2739,8 @@ export class AdminService {
 				reviewerNotes: meta.reason ?? null,
 				hvDecisionReady: hvManualDecisionReady(t.rawResponseJson),
 				kycArtifactsMissing: kycArtifactsMissing(t),
+				outreachEmailedAt: outreach?.emailedAt ?? null,
+				outreachEmailCount: outreach?.emailCount ?? 0,
 			})
 		}
 		return out

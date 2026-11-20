@@ -27,8 +27,8 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
+import { isMeetingSigningParticipant } from "./lib/is-assigned-meeting-signer"
 import { isDevSessionLivenessBypass } from "./lib/is-dev-session-liveness-bypass"
-import { isIenQuicksignWitnessOnAppointment } from "./lib/is-ien-quicksign-witness"
 import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
 import { calculateDistanceKm } from "./lib/location-verification"
 import { manilaCalendarDate } from "./lib/manila-calendar-date"
@@ -81,8 +81,12 @@ function resolveRole(userId: string, apt: AppointmentParties): PresenceRole {
 	return apt.enpUserId === userId ? "enp" : "client"
 }
 
-/** ENP, principal (client), or IEN QuickSign witness may use the presence gate. */
-async function assertPresenceAccess(
+/**
+ * ENP, booking client, session-room guests, and IEN meeting participants
+ * (assigned principals/witnesses/viewers, including additional QuickSign parties)
+ * may use the presence gate.
+ */
+export async function assertPresenceAccess(
 	userId: string,
 	apt: AppointmentParties,
 	appointmentId: string
@@ -91,7 +95,12 @@ async function assertPresenceAccess(
 
 	if (isSequentialIenQuicksign(apt)) {
 		if (await isSessionRoomGuestForAppointment(appointmentId, userId)) return
-		if (await isIenQuicksignWitnessOnAppointment({ id: appointmentId, ...apt }, userId)) {
+		if (
+			await isMeetingSigningParticipant(
+				{ id: appointmentId, kind: apt.kind, sessionMode: apt.sessionMode },
+				userId
+			)
+		) {
 			return
 		}
 	}

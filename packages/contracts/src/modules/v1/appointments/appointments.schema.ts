@@ -20,6 +20,7 @@ import {
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	ExpectedSessionSignerCountSchema,
 	inferSessionSigningModeFromRoles,
 	PaginatedResponseMeta,
@@ -1106,7 +1107,7 @@ const BookingQuoteLineItemBaseSchema = z.object({
 				signedLocation: z.string().trim().nullable().optional(),
 			})
 		)
-		.max(20)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 		.optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
