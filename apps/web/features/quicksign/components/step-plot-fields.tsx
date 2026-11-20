@@ -379,16 +379,16 @@ export function StepPlotFields({
 			) : null}
 			<Card
 				className={
-					showReviewDocumentsPanel
-						? "w-full"
-						: isQsignPlacement
-							? "mx-auto w-full max-w-6xl"
-							: ienFromReview
-								? "mx-auto w-full max-w-4xl"
+					ienFromReview
+						? "text-foreground w-full gap-4 rounded-none bg-transparent py-0 ring-0"
+						: showReviewDocumentsPanel
+							? "w-full"
+							: isQsignPlacement
+								? "mx-auto w-full max-w-6xl"
 								: "mx-auto max-w-lg"
 				}
 			>
-				<CardHeader>
+				<CardHeader className={ienFromReview ? "px-0" : undefined}>
 					<CardTitle>{ienSessionHeadlineTitle(sessionPhase)}</CardTitle>
 					{reviewQueue ? (
 						showReviewDocumentsPanel || isPreSignedReview ? (
@@ -438,7 +438,7 @@ export function StepPlotFields({
 						)}
 					</CardDescription>
 				</CardHeader>
-				<CardContent className="space-y-4">
+				<CardContent className={ienFromReview ? "space-y-4 px-0" : "space-y-4"}>
 					{multiDocReview && !showReviewDocumentsPanel ? (
 						<p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs leading-relaxed">
 							{`This review has ${reviewQueue!.totalDocuments} documents. Signing projects are prepared automatically. After that, plot and send links for each file.`}
@@ -579,7 +579,9 @@ export function StepPlotFields({
 						</p>
 					) : null}
 
-					<div className="flex items-center justify-between gap-2">
+					<div
+						className={`flex items-center gap-2 ${onBack || !ienFromReview ? "justify-between" : "justify-end"}`}
+					>
 						{onBack ? (
 							<Button
 								type="button"
@@ -589,7 +591,7 @@ export function StepPlotFields({
 							>
 								Back
 							</Button>
-						) : (
+						) : !ienFromReview ? (
 							<Button
 								type="button"
 								variant="outline"
@@ -598,7 +600,7 @@ export function StepPlotFields({
 							>
 								Exit
 							</Button>
-						)}
+						) : null}
 						{showReviewDocumentsPanel ? (
 							<Button
 								type="button"
