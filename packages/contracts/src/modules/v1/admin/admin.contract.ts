@@ -138,6 +138,8 @@ import {
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
+	AdminNotifyIdentityAuditResultSchema,
+	AdminNotifyIdentityAuditSchema,
 	AdminSyncIdentityAuditResultSchema,
 	AdminSyncIdentityAuditSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
@@ -490,6 +492,16 @@ export const adminContract = {
 		})
 		.input(AdminSyncIdentityAuditSchema)
 		.output(AdminSyncIdentityAuditResultSchema),
+	notifyIdentityAudit: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/notify",
+			summary:
+				"Email the user about an incomplete identity verification and how to reach support",
+			tags: ["Admin"],
+		})
+		.input(AdminNotifyIdentityAuditSchema)
+		.output(AdminNotifyIdentityAuditResultSchema),
 	scSyncStatus: oc
 		.route({
 			method: "GET",
