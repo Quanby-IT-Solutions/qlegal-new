@@ -551,11 +551,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 				})
 				return
 			}
-			setIenProgressPhase("plotting")
-			setIenPlotterOpen(false)
-			setIenAllLinksSent(false)
-			setIenEnpTurnReady(false)
-			setIenSigningComplete(false)
 			saveReviewQuicksignBootstrap({ ...result.quicksign, fromReview: true })
 			clearPersistedQuicksignSession()
 			const bootstrap = result.quicksign
