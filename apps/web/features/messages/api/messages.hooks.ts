@@ -143,14 +143,23 @@ export function useResolveDmPeerByEmailMutation() {
 	})
 }
 
-export function useSearchDmPeersQuery(query: string) {
+export function useSearchDmPeersQuery(
+	query: string,
+	options?: {
+		enabled?: boolean
+		staleTime?: number
+		refetchInterval?: number | false
+	}
+) {
 	const normalized = query.trim()
+	const enabled = (options?.enabled ?? true) && normalized.length >= 2
 	return useQuery({
 		...api.message.searchPeers.queryOptions({
 			input: { query: normalized.length >= 2 ? normalized : "aa" },
 		}),
-		enabled: normalized.length >= 2,
-		staleTime: 20 * 1000,
+		enabled,
+		staleTime: options?.staleTime ?? 20 * 1000,
+		refetchInterval: options?.refetchInterval,
 	})
 }
 

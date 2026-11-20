@@ -299,6 +299,31 @@ async function withUserIdsByEmail(
 }
 
 /**
+ * How many principals/witnesses the notarial certificate table should list for this
+ * instrument. Used to refuse Create Project when parties exist but the stamp would
+ * ship `signers: []` (pre-signed assign used to sync Viewers only and never rebuild).
+ */
+export async function countDoconchainCertificatePartyCandidates(args: {
+	enpUserId: string
+	fileObjectId: string
+	appointmentId?: string | null
+	pendingAffiants?: readonly DoconchainPendingAffiant[]
+}): Promise<number> {
+	const doc = await loadDocumentContext({
+		enpUserId: args.enpUserId,
+		fileObjectId: args.fileObjectId,
+		appointmentId: trimmed(args.appointmentId) || null,
+	})
+	const candidates = await loadSignerCandidates({
+		fileObjectId: args.fileObjectId,
+		appointmentId: doc.appointmentId,
+		quicksignProjectId: doc.quicksignProjectId,
+		pendingAffiants: args.pendingAffiants ?? [],
+	})
+	return candidates.length
+}
+
+/**
  * Party signers on the notarial certificate table: principals and witnesses.
  * Includes an ENP when they were invited as a party signer (principal/witness).
  * The session notary (`notary` role) stays on the seal block, not this table.

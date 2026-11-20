@@ -1850,8 +1850,12 @@ export class QuicksignService {
 		const now = new Date()
 		let projectUuid = row.doconchainProjectUuid?.trim() ?? ""
 		const signers = await this.loadSigners(id)
+		const partySigners = signers.filter(s => s.role === "principal" || s.role === "witness")
+		// Stamp signers are immutable after Create Project. Always rebuild when parties exist so
+		// an earlier empty certificate table cannot be sealed (pre-signed Viewer sync alone does not update it).
+		const mustRebuildStamp = !projectUuid || partySigners.length > 0
 
-		if (!projectUuid) {
+		if (mustRebuildStamp) {
 			try {
 				const created = await createDoconchainProjectWithEnbStamp(
 					this.registry,

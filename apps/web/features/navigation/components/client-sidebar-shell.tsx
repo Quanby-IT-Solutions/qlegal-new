@@ -332,7 +332,7 @@ export function ClientSidebarShell({
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
-	const fullBleedContent = isMessagesPath(pathname)
+	const fullBleedContent = isMessagesPath(pathname) || pathname === "/settings"
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
