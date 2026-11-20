@@ -126,6 +126,10 @@ describe("EnbSigningModal signature methods", () => {
 			"aria-checked",
 			"true"
 		)
+		expect(screen.getByRole("radio", { name: "Draw signature" })).toHaveTextContent("Draw")
+		expect(screen.getByRole("radio", { name: "Upload signature" })).toHaveTextContent("Upload")
+		expect(screen.queryByRole("radio", { name: "Use saved signature" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: "Type signature" })).not.toBeInTheDocument()
 		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
 		expect(screen.getByRole("alert")).toHaveTextContent("Please draw your signature in the pad.")
 		expect(onSign).not.toHaveBeenCalled()
@@ -220,10 +224,19 @@ describe("EnbSigningModal saved signature prefill", () => {
 			initials: null,
 		}
 		const { onSign } = renderModal({ pending: [request({ preSignedForSigner: true })] })
+		expect(
+			screen.getByText(
+				"Review your Electronic Notarial Book (ENB) entry, then use your saved signature, draw, upload, or type to sign it."
+			)
+		).toBeVisible()
 		expect(screen.getByRole("radio", { name: "Use saved signature" })).toHaveAttribute(
 			"aria-checked",
 			"true"
 		)
+		expect(screen.getByRole("radio", { name: "Use saved signature" })).toHaveTextContent("Saved")
+		expect(screen.getByRole("radio", { name: "Draw signature" })).toHaveTextContent("Draw")
+		expect(screen.getByRole("radio", { name: "Upload signature" })).toHaveTextContent("Upload")
+		expect(screen.getByRole("radio", { name: "Type signature" })).toHaveTextContent("Type")
 		expect(screen.getByAltText("Saved signature preview")).toHaveAttribute("src", SAVED)
 		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
 		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), SAVED)
