@@ -241,6 +241,10 @@ export const AdminIdentityAuditSchema = z.object({
 	hvDecisionReady: z.boolean(),
 	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
 	kycArtifactsMissing: z.boolean(),
+	/** Latest incomplete-KYC support outreach email for this transaction, if any. */
+	outreachEmailedAt: z.string().nullable(),
+	/** How many outreach emails admins have sent for this transaction. */
+	outreachEmailCount: z.number().int().nonnegative(),
 })
 
 export const AdminSyncIdentityAuditSchema = z.object({
@@ -256,6 +260,18 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 		"artifacts_unavailable",
 	]),
 	status: z.string().optional(),
+})
+
+/** Super/admin outreach when a KYC attempt looks incomplete or stuck. */
+export const AdminNotifyIdentityAuditSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminNotifyIdentityAuditResultSchema = z.object({
+	ok: z.literal(true),
+	email: z.string().email(),
+	emailedAt: z.string(),
+	outreachEmailCount: z.number().int().positive(),
 })
 
 export const AdminScSyncStatusSchema = z.object({
@@ -900,6 +916,34 @@ export const AdminCancellationAnalyticsSchema = z.object({
 	recent: z.array(AdminCancellationRecentItemSchema),
 })
 
+/** Inclusive Asia/Manila calendar dates (`YYYY-MM-DD`). */
+export const AdminDailyDocumentAppointmentAnalyticsInputSchema = z.object({
+	from: z.string().min(1),
+	to: z.string().min(1),
+})
+
+export const AdminDailyDocumentAppointmentTrendPointSchema = z.object({
+	date: z.string(),
+	availableDocuments: z.number().int().nonnegative(),
+	newDocuments: z.number().int().nonnegative(),
+	notarizedDocuments: z.number().int().nonnegative(),
+	cancelledAppointments: z.number().int().nonnegative(),
+	declinedRequests: z.number().int().nonnegative(),
+})
+
+export const AdminDailyDocumentAppointmentAnalyticsSchema = z.object({
+	/** Live open-pool documents waiting for a notary right now (not date-filtered). */
+	currentlyAvailable: z.number().int().nonnegative(),
+	totals: z.object({
+		availableDocuments: z.number().int().nonnegative(),
+		newDocuments: z.number().int().nonnegative(),
+		notarizedDocuments: z.number().int().nonnegative(),
+		cancelledAppointments: z.number().int().nonnegative(),
+		declinedRequests: z.number().int().nonnegative(),
+	}),
+	trend: z.array(AdminDailyDocumentAppointmentTrendPointSchema),
+})
+
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
 export type AdminListChatbotKnowledgeResult = z.infer<typeof AdminListChatbotKnowledgeResultSchema>
@@ -927,6 +971,15 @@ export type AdminCancellationReasonBreakdown = z.infer<
 	typeof AdminCancellationReasonBreakdownSchema
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
+export type AdminDailyDocumentAppointmentAnalyticsInput = z.infer<
+	typeof AdminDailyDocumentAppointmentAnalyticsInputSchema
+>
+export type AdminDailyDocumentAppointmentAnalytics = z.infer<
+	typeof AdminDailyDocumentAppointmentAnalyticsSchema
+>
+export type AdminDailyDocumentAppointmentTrendPoint = z.infer<
+	typeof AdminDailyDocumentAppointmentTrendPointSchema
+>
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
 
 export const AdminSalesLeadSchema = z.object({
@@ -1240,6 +1293,7 @@ export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResu
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
+export type AdminNotifyIdentityAuditResult = z.infer<typeof AdminNotifyIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminSyncQlearnEnpProfilesResult = z.infer<
 	typeof AdminSyncQlearnEnpProfilesResultSchema

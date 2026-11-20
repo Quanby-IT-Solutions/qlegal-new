@@ -31,7 +31,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			icon: tourIcon.flash,
 			title: "Initiate signing process",
 			content:
-				"Create the Blockchain signing project for this document before you can plot signature fields.",
+				"Create the signing project for this document before you can plot signature fields.",
 			selector: `#${tourAnchors.ienInitiateSigning}`,
 			side: "bottom",
 		},

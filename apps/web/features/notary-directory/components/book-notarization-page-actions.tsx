@@ -97,11 +97,29 @@ export function BookNotarizationPageActions({
 	// From here `upload=1` is spent; the ENP params stay for the dialog.
 	const handleDialogOpened = React.useCallback(() => {
 		const params = new URLSearchParams(searchParams.toString())
+		if (pathname === "/transactions") {
+			params.delete("upload")
+			params.set(
+				"purpose",
+				searchParams.get("purpose") === "consultation" ? "consultation" : purpose
+			)
+			if (lockRen) params.set("mode", "remote")
+			router.push(`/transactions/create?${params.toString()}`)
+			return
+		}
 		if (!params.has("upload")) return
 		params.delete("upload")
 		const qs = params.toString()
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
-	}, [pathname, router, searchParams])
+	}, [pathname, router, searchParams, purpose, lockRen])
+
+	// Navigate first; only the create page owns location verification.
+	React.useEffect(() => {
+		if (open && pathname === "/transactions") {
+			setOpen(false)
+			handleDialogOpened()
+		}
+	}, [open, pathname, handleDialogOpened])
 
 	function handleOpenChange(next: boolean) {
 		setOpen(next)
@@ -170,26 +188,28 @@ export function BookNotarizationPageActions({
 						{label ?? (isConsultation ? "Book a Consultation" : "Upload a Document")}
 					</Button>
 				) : null}
-				<GatedUploadDocumentDialog
-					open={open}
-					onOpenChange={handleOpenChange}
-					onDialogOpened={handleDialogOpened}
-					lockedEnp={
-						lockedEnp
-							? {
-									id: lockedEnp.enpId,
-									displayName: lockedEnp.enpDisplayName,
-									inviteToken: lockedEnp.inviteToken,
-									source: lockedEnp.source,
-								}
-							: null
-					}
-					initialScheduledAtIso={searchParams.get("scheduledAt")}
-					lockConsultationRen={lockConsultationRen}
-					lockedPurpose={handoffPurpose}
-					lockNotarizationRen={lockNotarizationRen}
-					initialDurationMinutes={initialDurationMinutes}
-				/>
+				{pathname !== "/transactions" && (
+					<GatedUploadDocumentDialog
+						open={open}
+						onOpenChange={handleOpenChange}
+						onDialogOpened={handleDialogOpened}
+						lockedEnp={
+							lockedEnp
+								? {
+										id: lockedEnp.enpId,
+										displayName: lockedEnp.enpDisplayName,
+										inviteToken: lockedEnp.inviteToken,
+										source: lockedEnp.source,
+									}
+								: null
+						}
+						initialScheduledAtIso={searchParams.get("scheduledAt")}
+						lockConsultationRen={lockConsultationRen}
+						lockedPurpose={handoffPurpose}
+						lockNotarizationRen={lockNotarizationRen}
+						initialDurationMinutes={initialDurationMinutes}
+					/>
+				)}
 			</span>
 		</span>
 	)

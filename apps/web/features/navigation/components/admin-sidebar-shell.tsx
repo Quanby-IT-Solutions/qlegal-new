@@ -65,7 +65,6 @@ import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { AdminAccessDenied } from "@/features/admin/components/admin-access-denied"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
@@ -126,6 +125,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/doconchain-parent-org": UserGroupIcon,
 	"/admin/chatbot": Message01FreeIcons,
 	"/admin/cancellation-analytics": Chart01Icon,
+	"/admin/daily-document-appointment-analytics": Chart01Icon,
 	"/admin/session-usage": Chart01Icon,
 	"/admin/doconchain-credits": CreditCardIcon,
 }
@@ -185,6 +185,7 @@ const adminNavGroups = [
 			"/admin/session-usage",
 			"/admin/doconchain-credits",
 			"/admin/cancellation-analytics",
+			"/admin/daily-document-appointment-analytics",
 		],
 	},
 ] as const
@@ -472,9 +473,6 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="text-sm font-semibold md:hidden">
-								{profile?.firmBranding?.name ?? LANDING_BRAND.name}
-							</span>
 							<div className="min-w-0 flex-1" />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />

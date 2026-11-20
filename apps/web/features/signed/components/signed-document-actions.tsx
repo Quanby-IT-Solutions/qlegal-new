@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { SignedDocumentCtcRequest, SignedDocumentVoidRequest } from "@repo/contracts"
 
@@ -13,6 +15,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { Spinner } from "@/core/components/ui/spinner"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
@@ -21,9 +29,9 @@ import {
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
-import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
 import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
+import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { env } from "@/env"
 
 import { CtcPaymentPanel } from "./ctc-payment-panel"
@@ -126,9 +134,7 @@ export function VoidRequestStatusBadge({
 
 function StatusNote({ children }: { children: React.ReactNode }) {
 	return (
-		<p className="text-muted-foreground max-w-xl text-[0.6875rem] leading-relaxed lg:text-right">
-			{children}
-		</p>
+		<p className="text-muted-foreground max-w-xl text-[0.6875rem] leading-relaxed">{children}</p>
 	)
 }
 
@@ -234,104 +240,100 @@ export function SignedDocumentActions({
 	}
 
 	return (
-		<div className="flex w-full flex-col gap-2.5 lg:items-end">
+		<div className="flex w-full flex-col gap-2.5">
 			<DocumentPasswordCopy password={documentPassword} className="w-full max-w-sm lg:max-w-xs" />
-			<div className="flex flex-wrap items-center gap-2 lg:justify-end">
-				{!isVoided ? (
-					<>
-						<Button
-							type="button"
-							size="sm"
-							title="Sealed notarized PDF from Blockchain"
-							disabled={actionsBusy}
-							onClick={() => void handleViewNotarizedPdf()}
+			<div className="absolute top-4 right-4">
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						render={
+							<Button
+								type="button"
+								variant="outline"
+								size="icon"
+								className="size-11 shrink-0 rounded-lg"
+								aria-label={`Actions for ${documentTitle}`}
+							/>
+						}
+					>
+						<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-4" />
+					</DropdownMenuTrigger>
+					<DropdownMenuContent align="end" className="min-w-56">
+						{!isVoided ? (
+							<>
+								<DropdownMenuItem
+									title="Sealed notarized PDF from Blockchain"
+									disabled={actionsBusy}
+									onClick={() => void handleViewNotarizedPdf()}
+								>
+									{notarizedView.pending ? (
+										<>
+											<Spinner className="mr-1.5 size-3.5" />
+											{notarizedView.onCooldown ? "Pending…" : "Loading PDF…"}
+										</>
+									) : (
+										"View"
+									)}
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									title="Sealed notarized PDF from Blockchain"
+									disabled={actionsBusy}
+									onClick={() => void handleDownloadNotarizedPdf()}
+								>
+									{downloading ? "Downloading…" : "Download"}
+								</DropdownMenuItem>
+							</>
+						) : null}
+						{paymentDue && ctcRequest ? (
+							<DropdownMenuItem onClick={() => setPayOpen(true)}>Pay fee</DropdownMenuItem>
+						) : null}
+						{canRequestCtc && !isVoided ? (
+							<DropdownMenuItem
+								onClick={onRequestCertifiedTrueCopy}
+								title="Request a copy of this document from your notary"
+							>
+								Copy request
+							</DropdownMenuItem>
+						) : null}
+						<DropdownMenuItem
+							render={
+								<a href={verifyDocumentPageHref({})} target="_blank" rel="noopener noreferrer" />
+							}
 						>
-							{notarizedView.pending ? (
-								<>
-									<Spinner className="mr-1.5 size-3.5" />
-									{notarizedView.onCooldown ? "Pending…" : "Loading PDF…"}
-								</>
-							) : (
-								"View"
-							)}
-						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							title="Sealed notarized PDF from Blockchain"
-							disabled={actionsBusy}
-							onClick={() => void handleDownloadNotarizedPdf()}
-						>
-							{downloading ? "Downloading…" : "Download"}
-						</Button>
-					</>
-				) : null}
-				{paymentDue && ctcRequest ? (
-					<Button type="button" size="sm" onClick={() => setPayOpen(true)}>
-						Pay fee
-					</Button>
-				) : null}
-				{canRequestCtc && !isVoided ? (
-					<Button
-						type="button"
-						size="sm"
-						onClick={onRequestCertifiedTrueCopy}
-						title="Request a copy of this document from your notary"
-					>
-						Copy request
-					</Button>
-				) : null}
-				<VerifyDocumentLink variant="outline" size="sm">
-					Verify
-				</VerifyDocumentLink>
-				{qsignVerificationCode && !isVoided ? (
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => setViewSettingOpen(true)}
-						title="Choose whether people who scan the QR can open the full document"
-					>
-						Who can view
-					</Button>
-				) : null}
-				{qsignVerificationCode ? (
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => setTrailOpen(true)}
-						title="See who verified or viewed this document"
-					>
-						Verification trail
-					</Button>
-				) : null}
-				{canRequestVoid && !voidPending && !isVoided ? (
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-						onClick={onRequestVoid}
-						title="Request that your notary void this registry entry"
-					>
-						Void request
-					</Button>
-				) : null}
-				{ctcRequest?.outcome === "refused" ? (
-					<Button
-						type="button"
-						variant="link"
-						size="sm"
-						className="h-8 px-2 text-xs"
-						onClick={onRequestCertifiedTrueCopy}
-					>
-						Submit a new request
-					</Button>
-				) : null}
+							Verify
+						</DropdownMenuItem>
+						{qsignVerificationCode && !isVoided ? (
+							<DropdownMenuItem
+								onClick={() => setViewSettingOpen(true)}
+								title="Choose whether people who scan the QR can open the full document"
+							>
+								Who can view
+							</DropdownMenuItem>
+						) : null}
+						{qsignVerificationCode ? (
+							<DropdownMenuItem
+								onClick={() => setTrailOpen(true)}
+								title="See who verified or viewed this document"
+							>
+								Verification trail
+							</DropdownMenuItem>
+						) : null}
+						{canRequestVoid && !voidPending && !isVoided ? (
+							<DropdownMenuItem
+								className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+								onClick={onRequestVoid}
+								title="Request that your notary void this registry entry"
+							>
+								Void request
+							</DropdownMenuItem>
+						) : null}
+						{ctcRequest?.outcome === "refused" ? (
+							<DropdownMenuItem className="h-8 px-2 text-xs" onClick={onRequestCertifiedTrueCopy}>
+								Submit a new request
+							</DropdownMenuItem>
+						) : null}
+					</DropdownMenuContent>
+				</DropdownMenu>
 			</div>
-
 			{statusNotes.length > 0 ? <div className="space-y-1">{statusNotes}</div> : null}
 
 			{qsignVerificationCode ? (

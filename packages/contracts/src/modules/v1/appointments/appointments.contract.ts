@@ -143,7 +143,8 @@ export const appointmentsContract = {
 		.route({
 			method: "GET",
 			path: "/appointments/enp-busy-holds",
-			summary: "List an ENP busy/hold windows for one day via a valid client QR invite",
+			summary:
+				"List an ENP busy/hold windows for one day (QR invite token or signed-in bookable ENP)",
 			tags: ["Appointments"],
 		})
 		.input(ListEnpBusyHoldsInputSchema)

@@ -40,6 +40,8 @@ import {
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
+	AdminDailyDocumentAppointmentAnalyticsInputSchema,
+	AdminDailyDocumentAppointmentAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
 	AdminChatbotDocumentExtractSchema,
 	AdminChatbotDocumentUploadIdSchema,
@@ -136,6 +138,8 @@ import {
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
+	AdminNotifyIdentityAuditResultSchema,
+	AdminNotifyIdentityAuditSchema,
 	AdminSyncIdentityAuditResultSchema,
 	AdminSyncIdentityAuditSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
@@ -488,6 +492,16 @@ export const adminContract = {
 		})
 		.input(AdminSyncIdentityAuditSchema)
 		.output(AdminSyncIdentityAuditResultSchema),
+	notifyIdentityAudit: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/notify",
+			summary:
+				"Email the user about an incomplete identity verification and how to reach support",
+			tags: ["Admin"],
+		})
+		.input(AdminNotifyIdentityAuditSchema)
+		.output(AdminNotifyIdentityAuditResultSchema),
 	scSyncStatus: oc
 		.route({
 			method: "GET",
@@ -921,6 +935,17 @@ export const adminContract = {
 		})
 		.input(AdminCancellationAnalyticsInputSchema)
 		.output(AdminCancellationAnalyticsSchema),
+
+	dailyDocumentAppointmentAnalytics: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/daily-documents-appointments",
+			summary:
+				"Daily counts for available/new/notarized documents and cancelled/declined requests",
+			tags: ["Admin"],
+		})
+		.input(AdminDailyDocumentAppointmentAnalyticsInputSchema)
+		.output(AdminDailyDocumentAppointmentAnalyticsSchema),
 
 	listChatbotKnowledge: oc
 		.route({

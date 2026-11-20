@@ -578,6 +578,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					currentUserEmail={profile?.email}
 				/>
 			) : null}
+
+			{showHybridSignerSetup ? (
+				<HybridSignerSetupCard
+					appointmentId={appointment.id}
+					fallbackClientAppearance={appointment.clientAppearanceMode ?? null}
+				/>
+			) : null}
+
 			<AppointmentDocumentsCard
 				appointment={appointment}
 				viewer={isEnpForAppointment ? "assigned-enp" : isClientForAppointment ? "client" : "other"}
@@ -652,12 +660,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									Separate signer meetings are scheduled for this appointment.
 								</p>
 							</div>
-						) : null}
-						{showHybridSignerSetup ? (
-							<HybridSignerSetupCard
-								appointmentId={appointment.id}
-								fallbackClientAppearance={appointment.clientAppearanceMode ?? null}
-							/>
 						) : null}
 						{showGuestInviteActions ? (
 							<AppointmentGuestInviteActions

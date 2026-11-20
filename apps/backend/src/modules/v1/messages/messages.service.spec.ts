@@ -50,14 +50,17 @@ jest.mock("@repo/db/schema", () => {
 	}
 })
 
-jest.mock("@/common/database/database.client", () => ({
-	db: {
+jest.mock("@/common/database/database.client", () => {
+	const mockDb = {
 		select: jest.fn(),
 		selectDistinct: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
-	},
-}))
+		transaction: jest.fn(),
+	}
+	mockDb.transaction.mockImplementation(async callback => callback(mockDb))
+	return { db: mockDb }
+})
 
 // T-009 Fix A projection lookups: these fixtures are staff-view (ids and names as stored);
 // the client projection is covered by qchat-staff-leak.sentinel.integration.spec.ts.
@@ -326,6 +329,11 @@ describe("MessagesService welcome message", () => {
 
 	/** The conversation lookup `ensureConversationForUsers` makes before anything else. */
 	function conversationExists() {
+		// Participant roles: neither side is team staff, so this stays a direct thread.
+		mockSelectWhereOnce([
+			{ id: "system-1", platformRole: "none" },
+			{ id: "user-1", platformRole: "none" },
+		])
 		mockSelectLimitOnce([
 			{ id: "conv-1", lowUserId: "system-1", highUserId: "user-1", convKey: "k" },
 		])
@@ -689,6 +697,11 @@ describe("MessagesService guest invite QChat", () => {
 	})
 
 	function conversationExists() {
+		// Participant roles: neither side is team staff, so this stays a direct thread.
+		mockSelectWhereOnce([
+			{ id: "client-1", platformRole: "none" },
+			{ id: "witness-1", platformRole: "none" },
+		])
 		mockSelectLimitOnce([
 			{ id: "conv-1", lowUserId: "client-1", highUserId: "witness-1", convKey: "k" },
 		])

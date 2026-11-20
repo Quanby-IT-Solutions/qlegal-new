@@ -10,10 +10,11 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { brand } from "@/core/brand/brand"
+import { brand, isNotarioPh } from "@/core/brand/brand"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { EnpCampaignShowcase } from "@/features/home/enp-campaign-showcase"
 import {
 	exploreBusinessSolutionsHref,
 	exploreForEnpsHref,
@@ -59,6 +60,8 @@ const toneClassName = {
 } as const
 
 export function HelpPaths(_props: { isLoggedIn?: boolean; homeHref?: HomeHref }) {
+	if (isNotarioPh) return <EnpCampaignShowcase />
+
 	return (
 		<section
 			id="help-paths"

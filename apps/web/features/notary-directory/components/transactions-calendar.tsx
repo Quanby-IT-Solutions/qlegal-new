@@ -74,14 +74,6 @@ export function TransactionsCalendar({
 		return next
 	}, [byDay, visibleStatuses])
 
-	const statusCounts = React.useMemo(() => {
-		const counts: Record<TransactionStatus, number> = { paid: 0, rescheduled: 0, cancelled: 0 }
-		for (const list of byDay.values()) {
-			for (const t of list) if (isSameMonth(t.start, month)) counts[t.status]++
-		}
-		return counts
-	}, [byDay, month])
-
 	const days = React.useMemo(() => monthGridDays(month), [month])
 	const selectedTransactions = visibleByDay.get(transactionDayKey(selected)) ?? []
 
@@ -136,7 +128,7 @@ export function TransactionsCalendar({
 					<div
 						role="group"
 						aria-label="Show statuses"
-						className="ml-auto flex flex-wrap items-center gap-1.5"
+						className="ml-auto grid w-full grid-cols-3 gap-1 sm:flex sm:w-auto sm:items-center"
 					>
 						{TRANSACTION_STATUSES.map(status => {
 							const on = visibleStatuses.has(status.key)
@@ -147,7 +139,7 @@ export function TransactionsCalendar({
 									aria-pressed={on}
 									onClick={() => toggleStatus(status.key)}
 									className={cn(
-										"focus-visible:ring-ring/50 inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px]",
+										"focus-visible:ring-ring/50 inline-flex h-9 min-w-0 items-center justify-center gap-1 rounded-full border px-2 text-[0.6875rem] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] sm:text-xs",
 										on
 											? "border-border bg-background text-foreground"
 											: "text-muted-foreground border-dashed opacity-60 hover:opacity-100"
@@ -158,9 +150,6 @@ export function TransactionsCalendar({
 										aria-hidden
 									/>
 									{status.label}
-									<span className="text-muted-foreground tabular-nums">
-										{statusCounts[status.key]}
-									</span>
 								</button>
 							)
 						})}

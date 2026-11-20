@@ -144,7 +144,7 @@ suite("T-008 professionals dossier (local test database)", () => {
 		items.filter(i => USERS.includes(i.userId))
 
 	it("classifies ENP / Applicant / Lawyer and never lists credential numbers or TIN", async () => {
-		const { items } = await service.list({ search: P, page: 0, pageSize: 100 })
+		const { items } = await service.list({ search: P, page: 1, pageSize: 100 })
 		const byId = Object.fromEntries(mine(items).map(i => [i.userId, i]))
 		expect(byId[IDS.enp]).toMatchObject({ role: "enp", roleLabel: "ENP", validity: "expiring" })
 		expect(byId[IDS.enp]?.credentials).toEqual({ present: 6, total: 6, missing: [] })
@@ -161,7 +161,7 @@ suite("T-008 professionals dossier (local test database)", () => {
 
 	it("filters by role, SC status, expiring and missing credential; exact Roll search", async () => {
 		const ids = async (i: Record<string, unknown>) =>
-			mine((await service.list({ page: 0, pageSize: 100, ...i })).items)
+			mine((await service.list({ page: 1, pageSize: 100, ...i })).items)
 				.map(x => x.userId)
 				.sort()
 		expect(await ids({ search: P, role: "applicant" })).toEqual([IDS.app])

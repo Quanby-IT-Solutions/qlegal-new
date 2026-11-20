@@ -26,6 +26,7 @@ import {
 	type SessionSigningMode,
 } from "@repo/contracts"
 
+import { Button } from "@/core/components/ui/button"
 import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -181,7 +182,9 @@ export function SessionSignerRolesField({
 	signerNames,
 	showTakenSchedules = false,
 	excludeReviewId,
+	addSignerButtons = false,
 }: {
+	addSignerButtons?: boolean
 	id?: string
 	value: SessionSignerSlot[]
 	onChange: (next: SessionSignerSlot[]) => void
@@ -255,55 +258,84 @@ export function SessionSignerRolesField({
 
 	return (
 		<div className="space-y-3">
-			<div className="space-y-2">
-				<Label htmlFor={`${id}-count`}>
-					{isPreSigned
-						? "How many people will sign during this session?"
-						: "How many people will sign this document, including you and the principal?"}
-				</Label>
-				<Select
-					value={String(slots.length)}
-					disabled={disabled}
-					onValueChange={next => {
-						if (!next) return
-						emitSlots(
-							resizeSlotsForMode(slots, Number.parseInt(next, 10), signingMode, fallbackScheduledAt)
-						)
-					}}
-				>
-					<SelectTrigger id={`${id}-count`} className="w-full max-w-xs">
-						<SelectValue>{signerOptionLabel(slots.length)}</SelectValue>
-					</SelectTrigger>
-					<SelectContent>
-						{countOptions.map(count => (
-							<SelectItem key={count} value={String(count)}>
-								{signerOptionLabel(count)}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-				{isPreSigned ? (
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						{
-							"The client's signature is already on the document. Assign ENP and any witnesses who still need to sign during the session."
-						}
-					</p>
-				) : null}
-			</div>
+			{!addSignerButtons && (
+				<div className="space-y-2">
+					<Label htmlFor={`${id}-count`}>
+						{isPreSigned
+							? "How many people will sign during this session?"
+							: "How many people will sign this document, including you and the principal?"}
+					</Label>
+					<Select
+						value={String(slots.length)}
+						disabled={disabled}
+						onValueChange={next => {
+							if (!next) return
+							emitSlots(
+								resizeSlotsForMode(
+									slots,
+									Number.parseInt(next, 10),
+									signingMode,
+									fallbackScheduledAt
+								)
+							)
+						}}
+					>
+						<SelectTrigger id={`${id}-count`} className="w-full max-w-xs">
+							<SelectValue>{signerOptionLabel(slots.length)}</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{countOptions.map(count => (
+								<SelectItem key={count} value={String(count)}>
+									{signerOptionLabel(count)}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+					{isPreSigned ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							{
+								"The client's signature is already on the document. Assign ENP and any witnesses who still need to sign during the session."
+							}
+						</p>
+					) : null}
+				</div>
+			)}
 
 			<div className="space-y-2">
-				<p className="text-sm font-medium">
-					{HIDE_SCHEDULE_TIMES ? "Signer roles" : "Assign Signer Roles and Select Schedule"}
-				</p>
+				<div className="flex items-start justify-between gap-3">
+					<p className="text-sm font-medium">
+						{HIDE_SCHEDULE_TIMES ? "Signer roles" : "Assign Signer Roles and Select Schedule"}
+					</p>
+					{addSignerButtons && (
+						<Button
+							type="button"
+							variant="outline"
+							className="h-9 shrink-0"
+							disabled={disabled || slots.length >= EXPECTED_SESSION_SIGNER_COUNT_MAX}
+							onClick={() =>
+								emitSlots(
+									resizeSlotsForMode(
+										slots,
+										slots.length + 1,
+										signingMode,
+										sharedSchedule ? meetingTime : fallbackScheduledAt
+									)
+								)
+							}
+						>
+							Add signer
+						</Button>
+					)}
+				</div>
 				{HIDE_SCHEDULE_TIMES || sharedSchedule ? null : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{queueBySchedule
-								? "Each signer joins at their own time. The earliest schedule signs first. You sign last, after the last client or witness."
-								: hideEnpSchedule
-									? isRenMeeting
-										? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
-										: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
-									: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
+							? "Each signer joins at their own time. The earliest schedule signs first. You sign last, after the last client or witness."
+							: hideEnpSchedule
+								? isRenMeeting
+									? "One REN meeting and one document. Each signer can only join at their own time; you sign last after everyone else — set schedules for other signers only."
+									: "Same time = one session. Different times = separate signing windows. You always sign last — set schedules for clients and witnesses only."
+								: "Same time = one session. Different times = separate signing windows (IEN), or one REN meeting where each signer joins at their own time."}
 						{schedulesShared ? null : " Different schedules detected."}
 					</p>
 				)}
@@ -324,9 +356,29 @@ export function SessionSignerRolesField({
 								}
 							>
 								<div className="space-y-1.5">
-									<Label htmlFor={`${id}-role-${index}`} className="text-muted-foreground text-xs">
-										{signerName ? `Signer ${index + 1} — ${signerName}` : `Signer ${index + 1}`}
-									</Label>
+									<div className="flex items-center justify-between gap-2">
+										<Label
+											htmlFor={`${id}-role-${index}`}
+											className="text-muted-foreground text-xs"
+										>
+											{signerName ? `Signer ${index + 1} — ${signerName}` : `Signer ${index + 1}`}
+										</Label>
+										{addSignerButtons && index >= minCount && index === slots.length - 1 && (
+											<Button
+												type="button"
+												variant="ghost"
+												size="icon-sm"
+												aria-label={`Remove signer ${index + 1}`}
+												className="text-destructive"
+												disabled={disabled}
+												onClick={() =>
+													emitSlots(slots.filter((_, slotIndex) => slotIndex !== index))
+												}
+											>
+												×
+											</Button>
+										)}
+									</div>
 									<Select
 										value={index === 0 ? "enp" : slot.role}
 										disabled={disabled || index === 0}

@@ -123,6 +123,13 @@ export function NotarizationDocumentInfoFields({
 
 	return (
 		<div className="space-y-4">
+			<NotarialCategoryField
+				idPrefix={`${idPrefix}notarial`}
+				value={value.notarizationType}
+				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
+				disabled={disabled}
+				guideAnchor={anchor("act")}
+			/>
 			<div className="space-y-1.5" data-guide-field={anchor("doc-type")}>
 				<Label htmlFor={`${idPrefix}document-type`}>Select Document Type</Label>
 				<p className="text-muted-foreground text-xs">
@@ -151,13 +158,6 @@ export function NotarizationDocumentInfoFields({
 					</JuratUnsignedReminder>
 				) : null}
 			</div>
-			<NotarialCategoryField
-				idPrefix={`${idPrefix}notarial`}
-				value={value.notarizationType}
-				onChange={nextType => onChange({ ...value, notarizationType: nextType })}
-				disabled={disabled}
-				guideAnchor={anchor("act")}
-			/>
 			{isCopyRequest ? (
 				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
 					<p className="text-muted-foreground text-xs leading-relaxed">
@@ -232,7 +232,10 @@ export function NotarizationAppointmentCard({
 	showErrors?: boolean
 	/** Server slot conflict (e.g. CONSULTATION_SLOT_TAKEN_MESSAGE) after submit. */
 	scheduleError?: string | null
-	/** QR invite: show Taken on this day for this ENP when both are set. */
+	/**
+	 * Locked ENP for Taken on this day. Invite token optional (QR); directory /
+	 * Book Notarization lock uses enpId alone.
+	 */
 	enpId?: string | null
 	inviteToken?: string | null
 	sessionMode?: "remote" | "in_person" | "hybrid" | null
@@ -247,7 +250,7 @@ export function NotarizationAppointmentCard({
 	const conflictError = scheduleError?.trim() || undefined
 	const appointmentError = conflictError ?? validationError
 	const scheduledAtIso = manilaDateTimeLocalToIso(scheduledNotarizationAt)
-	const showTakenSchedules = Boolean(enpId?.trim() && inviteToken?.trim())
+	const showTakenSchedules = Boolean(enpId?.trim())
 	return (
 		<Card data-guide-field="appointment">
 			<CardHeader>

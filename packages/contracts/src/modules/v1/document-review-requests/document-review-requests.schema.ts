@@ -110,9 +110,8 @@ export {
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
 /**
- * How long an assigned ENP has to send a quote after approving / being booked,
- * and how long an open-pool competing-quote window stays open.
- * Server may roll open-pool windows forward until the client accepts an offer.
+ * How long an assigned ENP has to send a quote after approving / being booked.
+ * Open-pool availability uses {@link DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS} instead.
  */
 export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
 
@@ -121,6 +120,36 @@ export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = DOCUMENT_REVIEW_QUOTE
 
 export function documentReviewQuoteSendExpiresAt(from: Date = new Date()): Date {
 	return new Date(from.getTime() + DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS)
+}
+
+/**
+ * How long an unclaimed open-pool upload stays on Available Documents.
+ * Measured from the request `createdAt` (original client upload).
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS = 24 * 60 * 60 * 1000
+
+/**
+ * When to email the client a completeness follow-up while the upload is still
+ * in the open pool (halfway through the retention window).
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS =
+	12 * 60 * 60 * 1000
+
+export function documentReviewOpenPoolExpiresAt(from: Date = new Date()): Date {
+	return new Date(from.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
+}
+
+/** True while an open-pool upload is still within the 24-hour Available Documents window. */
+export function isOpenPoolUploadWithinRetention(
+	createdAt: string | Date | null | undefined,
+	nowMs: number,
+	retentionMs: number = DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS
+): boolean {
+	if (createdAt == null) return false
+	const createdMs =
+		createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
+	if (!Number.isFinite(createdMs)) return false
+	return createdMs + retentionMs > nowMs
 }
 
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
@@ -421,7 +450,7 @@ const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
 	partyStructure: z.enum(["individual", "multiple"]),
 	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
-	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 	/**
 	 * This document's own notarization mode. Missing on older rows and single-document
 	 * uploads, which follow the request's session mode.
@@ -1814,7 +1843,10 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new file. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
+	signerStatuses: z
+		.array(ReplacementSignerStatusSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.optional(),
 })
 
 /** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
@@ -1824,7 +1856,10 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new version. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
+	signerStatuses: z
+		.array(ReplacementSignerStatusSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.optional(),
 })
 
 /** Assigned ENP soft-removes one document. The stored file is kept. */

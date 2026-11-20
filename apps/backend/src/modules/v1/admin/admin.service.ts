@@ -21,6 +21,7 @@ import {
 	isNotNull,
 	isNull,
 	lte,
+	max,
 	notInArray,
 	or,
 	sql,
@@ -41,6 +42,8 @@ import {
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminDailyDocumentAppointmentAnalytics,
+	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
@@ -101,6 +104,8 @@ import {
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enbAccessRequests,
 	enpPartnerApplications,
 	enpProfiles,
@@ -111,6 +116,7 @@ import {
 	integrationUserLinks,
 	partnerOrders,
 	paymentIntents,
+	quicksignProjects,
 	registryActs,
 	salesLeads,
 	salesPreparedEnterpriseForms,
@@ -123,12 +129,13 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
+import { brandForUser } from "@/common/brand/brand-account"
+import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
-import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -195,6 +202,11 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import {
+	resolveAdminIdentityStatus,
+	shouldIncludeIdentityAuditTxn,
+	userHasVerifiedIdentity,
+} from "./lib/admin-identity-status"
 import {
 	approveEnpCommissionCertificate,
 	listEnpCommissionCertificates,
@@ -1643,13 +1655,9 @@ export class AdminService {
 		const role = this.deriveAppRole(u.platformRole ?? "none", enp, Boolean(client))
 		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
-		let identityStatus: AdminUser["identityStatus"] = "unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
-
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2147,8 +2155,7 @@ export class AdminService {
 			targetSubOrgName: await this.ownedFirmName(userId),
 		})
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -2159,9 +2166,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2534,8 +2538,7 @@ export class AdminService {
 			.limit(1)
 		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -2546,9 +2549,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2571,6 +2571,78 @@ export class AdminService {
 		}
 	}
 
+	async notifyIdentityAudit(txnId: string, actorUserId: string) {
+		const [txn] = await db
+			.select({
+				id: hypervergeTransactions.id,
+				userId: hypervergeTransactions.userId,
+				deletedAt: hypervergeTransactions.deletedAt,
+			})
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, txnId))
+			.limit(1)
+		if (!txn || txn.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "KYC record not found" })
+		}
+
+		const [account] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, txn.userId))
+			.limit(1)
+		if (!account?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "This user has no email address on file." })
+		}
+
+		const brand = await brandForUser(txn.userId)
+		const supportUrl =
+			brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
+
+		await this.email.sendTransactional(
+			account.email,
+			"kyc_incomplete_outreach",
+			{
+				name: account.name ?? "",
+				supportUrl,
+				supportEmail: brand.supportEmail,
+				profileUrl: `${brand.appUrl.replace(/\/$/, "")}/profile?focus=kyc`,
+				brandName: brand.name,
+				brandShortName: brand.shortName,
+				brandOperator: brand.operator,
+				appUrl: brand.appUrl,
+				logoPath: brand.emailLogoPath,
+			},
+			{ fromName: brand.emailFromName }
+		)
+
+		const emailedAt = new Date()
+		await this.insertAudit(
+			actorUserId,
+			"admin_identity_audit_outreach_emailed",
+			"hyperverge_transactions",
+			txn.id,
+			{ targetUserId: txn.userId, email: account.email }
+		)
+
+		const [outreach] = await db
+			.select({ n: count() })
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+					eq(auditEvents.targetTable, "hyperverge_transactions"),
+					eq(auditEvents.targetId, txn.id)
+				)
+			)
+
+		return {
+			ok: true as const,
+			email: account.email,
+			emailedAt: emailedAt.toISOString(),
+			outreachEmailCount: Number(outreach?.n ?? 1),
+		}
+	}
+
 	async listIdentityAudits() {
 		const rows = await db
 			.select()
@@ -2579,20 +2651,81 @@ export class AdminService {
 			.orderBy(desc(hypervergeTransactions.createdAt))
 
 		const userIds = [...new Set(rows.map(t => t.userId))]
-		const userRows = userIds.length
-			? await db
-					.select({ id: users.id, name: users.name, email: users.email })
-					.from(users)
-					.where(inArray(users.id, userIds))
-			: []
+		const txnIds = rows.map(t => t.id)
+		const [userRows, enpRows, clientRows, outreachRows] = userIds.length
+			? await Promise.all([
+					db
+						.select({ id: users.id, name: users.name, email: users.email })
+						.from(users)
+						.where(inArray(users.id, userIds)),
+					db
+						.select({
+							userId: enpProfiles.userId,
+							identityStatus: enpProfiles.identityStatus,
+						})
+						.from(enpProfiles)
+						.where(inArray(enpProfiles.userId, userIds)),
+					db
+						.select({
+							userId: clientProfiles.userId,
+							identityStatus: clientProfiles.identityStatus,
+						})
+						.from(clientProfiles)
+						.where(inArray(clientProfiles.userId, userIds)),
+					txnIds.length
+						? db
+								.select({
+									targetId: auditEvents.targetId,
+									lastEmailedAt: max(auditEvents.occurredAt),
+									emailCount: count(),
+								})
+								.from(auditEvents)
+								.where(
+									and(
+										eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+										eq(auditEvents.targetTable, "hyperverge_transactions"),
+										inArray(auditEvents.targetId, txnIds)
+									)
+								)
+								.groupBy(auditEvents.targetId)
+						: Promise.resolve([]),
+				])
+			: [[], [], [], []]
 		const usersById = new Map(userRows.map(u => [u.id, u]))
+		const enpByUserId = new Map(enpRows.map(row => [row.userId, row]))
+		const clientByUserId = new Map(clientRows.map(row => [row.userId, row]))
+		const outreachByTxnId = new Map(
+			outreachRows
+				.filter((row): row is typeof row & { targetId: string } => Boolean(row.targetId))
+				.map(row => [
+					row.targetId,
+					{
+						emailedAt: row.lastEmailedAt?.toISOString() ?? null,
+						emailCount: Number(row.emailCount ?? 0),
+					},
+				])
+		)
 
 		const out = []
 		for (const t of rows) {
 			const u = usersById.get(t.userId)
 			const meta = readTxnMeta(t.rawResponseJson)
 			const apiStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
+			const userVerified = userHasVerifiedIdentity(
+				enpByUserId.get(t.userId),
+				clientByUserId.get(t.userId)
+			)
+			if (
+				!shouldIncludeIdentityAuditTxn({
+					workflowRaw: t.rawResponseJson,
+					adminStatus: apiStatus,
+					userVerified,
+				})
+			) {
+				continue
+			}
 			const reviewed = t.status === "success" || t.status === "fail"
+			const outreach = outreachByTxnId.get(t.id)
 			out.push({
 				id: t.id,
 				userId: t.userId,
@@ -2606,6 +2739,8 @@ export class AdminService {
 				reviewerNotes: meta.reason ?? null,
 				hvDecisionReady: hvManualDecisionReady(t.rawResponseJson),
 				kycArtifactsMissing: kycArtifactsMissing(t),
+				outreachEmailedAt: outreach?.emailedAt ?? null,
+				outreachEmailCount: outreach?.emailCount ?? 0,
 			})
 		}
 		return out
@@ -5601,6 +5736,196 @@ export class AdminService {
 		})
 
 		return { totals, reasonBreakdown, trend, recent }
+	}
+
+	/**
+	 * Daily document + appointment metrics for Admin Reports.
+	 * Days are Asia/Manila calendar dates (same as notarization logs).
+	 */
+	async dailyDocumentAppointmentAnalytics(
+		input: AdminDailyDocumentAppointmentAnalyticsInput
+	): Promise<AdminDailyDocumentAppointmentAnalytics> {
+		const from = input.from.trim()
+		const to = input.to.trim()
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+			throw new ORPCError("BAD_REQUEST", { message: "from/to must be YYYY-MM-DD" })
+		}
+		if (from > to) {
+			throw new ORPCError("BAD_REQUEST", { message: "`from` must be on or before `to`" })
+		}
+
+		const fromDate = new Date(`${from}T00:00:00.000Z`)
+		const toDate = new Date(`${to}T00:00:00.000Z`)
+		const daySpan =
+			Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
+		if (daySpan > 366) {
+			throw new ORPCError("BAD_REQUEST", { message: "Date range cannot exceed 366 days" })
+		}
+
+		const endExclusive = new Date(toDate)
+		endExclusive.setUTCDate(endExclusive.getUTCDate() + 1)
+		const endExclusiveIso = endExclusive.toISOString().slice(0, 10)
+
+		const manilaDay = (column: SQL) =>
+			sql<string>`to_char((${column} at time zone 'UTC') at time zone 'Asia/Manila', 'YYYY-MM-DD')`
+
+		const inManilaRange = (column: SQL) =>
+			and(
+				sql`${column} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+				sql`${column} < ((${endExclusiveIso}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`
+			)
+
+		const notarizationPurpose = eq(documentReviewRequests.appointmentPurpose, "notarization")
+		const activeFile = isNull(documentReviewRequestFiles.removedAt)
+		const fileCreatedAt = sql`${documentReviewRequestFiles.createdAt}`
+		const fileCreatedDay = manilaDay(fileCreatedAt)
+		const qsCompletedAt = sql`${quicksignProjects.completedAt}`
+		const qsCompletedDay = manilaDay(qsCompletedAt)
+		const aptUpdatedAt = sql`${appointments.updatedAt}`
+		const aptUpdatedDay = manilaDay(aptUpdatedAt)
+		const declinedAt = sql`coalesce(${documentReviewRequests.respondedAt}, ${documentReviewRequests.updatedAt})`
+		const declinedDay = manilaDay(declinedAt)
+
+		const [currentlyAvailableRow] = await db
+			.select({ n: count() })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					notarizationPurpose,
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					activeFile
+				)
+			)
+
+		// Daily "available" = open-pool uploads that day (marketplace), not only rows still open now.
+		const availableRows = await db
+			.select({
+				date: fileCreatedDay,
+				n: count(),
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					notarizationPurpose,
+					isNull(documentReviewRequests.directEnpUserId),
+					eq(documentReviewRequests.initiatedBy, "client"),
+					activeFile,
+					inManilaRange(fileCreatedAt)
+				)
+			)
+			.groupBy(fileCreatedDay)
+
+		const newRows = await db
+			.select({
+				date: fileCreatedDay,
+				n: count(),
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(and(notarizationPurpose, activeFile, inManilaRange(fileCreatedAt)))
+			.groupBy(fileCreatedDay)
+
+		const notarizedRows = await db
+			.select({
+				date: qsCompletedDay,
+				n: count(),
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.status, "completed"),
+					isNotNull(quicksignProjects.completedAt),
+					inManilaRange(qsCompletedAt)
+				)
+			)
+			.groupBy(qsCompletedDay)
+
+		const cancelledRows = await db
+			.select({
+				date: aptUpdatedDay,
+				n: count(),
+			})
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.status, "cancelled"),
+					eq(appointments.appointmentPurpose, "notarization"),
+					inManilaRange(aptUpdatedAt)
+				)
+			)
+			.groupBy(aptUpdatedDay)
+
+		const declinedRows = await db
+			.select({
+				date: declinedDay,
+				n: count(),
+			})
+			.from(documentReviewRequests)
+			.where(
+				and(
+					notarizationPurpose,
+					inArray(documentReviewRequests.status, ["declined", "rejected"]),
+					inManilaRange(declinedAt)
+				)
+			)
+			.groupBy(declinedDay)
+
+		const toMap = (rows: { date: string; n: number }[]) => {
+			const map = new Map<string, number>()
+			for (const row of rows) {
+				if (!row.date) continue
+				map.set(row.date, Number(row.n) || 0)
+			}
+			return map
+		}
+
+		const availableMap = toMap(availableRows)
+		const newMap = toMap(newRows)
+		const notarizedMap = toMap(notarizedRows)
+		const cancelledMap = toMap(cancelledRows)
+		const declinedMap = toMap(declinedRows)
+
+		const trend: AdminDailyDocumentAppointmentAnalytics["trend"] = []
+		const cursor = new Date(fromDate)
+		while (cursor <= toDate) {
+			const date = cursor.toISOString().slice(0, 10)
+			trend.push({
+				date,
+				availableDocuments: availableMap.get(date) ?? 0,
+				newDocuments: newMap.get(date) ?? 0,
+				notarizedDocuments: notarizedMap.get(date) ?? 0,
+				cancelledAppointments: cancelledMap.get(date) ?? 0,
+				declinedRequests: declinedMap.get(date) ?? 0,
+			})
+			cursor.setUTCDate(cursor.getUTCDate() + 1)
+		}
+
+		const sum = (key: keyof AdminDailyDocumentAppointmentAnalytics["totals"]) =>
+			trend.reduce((acc, point) => acc + point[key], 0)
+
+		return {
+			currentlyAvailable: Number(currentlyAvailableRow?.n) || 0,
+			totals: {
+				availableDocuments: sum("availableDocuments"),
+				newDocuments: sum("newDocuments"),
+				notarizedDocuments: sum("notarizedDocuments"),
+				cancelledAppointments: sum("cancelledAppointments"),
+				declinedRequests: sum("declinedRequests"),
+			},
+			trend,
+		}
 	}
 
 	private toChatbotKnowledgeItem(

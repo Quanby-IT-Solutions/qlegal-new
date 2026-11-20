@@ -15,7 +15,7 @@ describe("FeeRemarksField", () => {
 	it("hides remarks until Other is selected and shows the renamed Re-notarization label", () => {
 		const onChange = vi.fn()
 		const { rerender } = render(<FeeRemarksField id="enb-remarks" value="" onChange={onChange} />)
-		expect(screen.getByRole("combobox", { name: "Rate or reason" })).toBeInTheDocument()
+		expect(screen.getByRole("combobox", { name: "Remarks" })).toBeInTheDocument()
 		expect(screen.queryByLabelText("Required remarks")).not.toBeInTheDocument()
 		expect(screen.getByText("Choose a rate or reason")).toBeInTheDocument()
 
@@ -26,7 +26,7 @@ describe("FeeRemarksField", () => {
 				onChange={onChange}
 			/>
 		)
-		expect(screen.getByRole("combobox", { name: "Rate or reason" })).toHaveTextContent(
+		expect(screen.getByRole("combobox", { name: "Remarks" })).toHaveTextContent(
 			"Re-notarization"
 		)
 		expect(screen.queryByText(/after the notary/)).not.toBeInTheDocument()
@@ -41,7 +41,7 @@ describe("FeeRemarksField", () => {
 		const user = userEvent.setup()
 		const onChange = vi.fn()
 		const { rerender } = render(<FeeRemarksField id="enb-remarks" value="" onChange={onChange} />)
-		await user.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+		await user.click(screen.getByRole("combobox", { name: "Remarks" }))
 		await user.click(await screen.findByRole("option", { name: "Standard Rate" }))
 		expect(onChange).toHaveBeenCalledWith("Standard Rate")
 
@@ -49,7 +49,7 @@ describe("FeeRemarksField", () => {
 		expect(screen.queryByLabelText("Required remarks")).not.toBeInTheDocument()
 
 		rerender(<FeeRemarksField id="enb-remarks" value="" onChange={onChange} />)
-		await user.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+		await user.click(screen.getByRole("combobox", { name: "Remarks" }))
 		await user.click(await screen.findByRole("option", { name: "Other" }))
 		expect(onChange).toHaveBeenCalledWith("Other")
 

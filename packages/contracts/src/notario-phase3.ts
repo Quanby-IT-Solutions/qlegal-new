@@ -9,6 +9,7 @@ const checksum = z.string().regex(/^[a-f0-9]{64}$/)
 export const NotarioReturnMetadataSchema = z
 	.object({
 		schemaVersion: z.literal(1),
+		pdfPassword: z.string().min(1).max(512).optional(),
 		deliveryId: z.string().uuid(),
 		dmsDocumentId: identity,
 		dmsSubmissionId: z.string().uuid(),

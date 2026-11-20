@@ -13,7 +13,7 @@ export function hybridSessionSignerMinimumMessage(signerCount: number): string |
 	if (signerCount >= HYBRID_MIN_SESSION_SIGNERS) return null
 	return `Hybrid sessions need at least ${HYBRID_MIN_SESSION_SIGNERS} signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.`
 }
-export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
+export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 100 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 
 /** Pre-signed IEN: principal already signed; session may only need ENP (+ witnesses). */
