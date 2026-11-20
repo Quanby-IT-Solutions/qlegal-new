@@ -82,9 +82,14 @@ WITH candidates AS (
 		SELECT 1 FROM canonical c WHERE c.customer_user_id = f.customer_user_id
 	)
 )
+-- dedupe_key is cleared on moved messages: two source threads can hold the same
+-- (sender_user_id, dedupe_key), which would collide in the canonical thread on
+-- dm_messages_sender_dedupe_key_uidx. The key only guards retried sends in the
+-- original thread; origin_conversation_id keeps the provenance.
 UPDATE dm_messages m
 SET origin_conversation_id = m.conversation_id,
-	conversation_id = chosen.canonical_id
+	conversation_id = chosen.canonical_id,
+	dedupe_key = NULL
 FROM candidates source
 JOIN chosen ON chosen.customer_user_id = source.customer_user_id
 WHERE source.id <> chosen.canonical_id
