@@ -788,6 +788,7 @@ export type {
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminNotifyIdentityAuditResult,
 	AdminSyncIdentityAuditResult,
 	AdminResendSubOrgAdminInviteResult,
 	AdminInviteFirmClient,

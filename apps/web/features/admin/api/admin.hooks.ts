@@ -29,6 +29,7 @@ import type {
 	AdminGrantQreditsToEnpInput,
 	AdminGrantQreditsToEnpResult,
 	AdminIdentityAudit,
+	AdminNotifyIdentityAuditResult,
 	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
@@ -141,6 +142,19 @@ export function useSyncIdentityAuditMutation() {
 		onSettled: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
 		},
+	})
+}
+
+export function useNotifyIdentityAuditMutation() {
+	return useMutation({
+		mutationFn: (input: { id: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						notifyIdentityAudit: (input: { id: string }) => Promise<AdminNotifyIdentityAuditResult>
+					}
+				}
+			).admin.notifyIdentityAudit(input),
 	})
 }
 

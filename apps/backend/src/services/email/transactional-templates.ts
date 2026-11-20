@@ -1378,6 +1378,33 @@ function renderMonthlyNotarialBookSubmittedEmail(
  * One notice per committed revocation (T-007). The reason is the superadmin's own words, so it is
  * escaped like every value here; the revoker is never named. No attachment.
  */
+function renderKycIncompleteOutreachEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const brand = brandForRender(vars)
+	const name = firstName(String(vars.name ?? ""))
+	const supportUrl =
+		vars.supportUrl?.trim() ||
+		(brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`)
+	const supportEmail = vars.supportEmail?.trim() || brand.supportEmail
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(brand)}/profile?focus=kyc`
+
+	return renderNoticeEmail({
+		subject:
+			subjectFallback ?? `Help with your identity verification — ${brand.shortName}`,
+		heading: "We can help finish your identity verification",
+		intro: `Good day ${name}, this is Technical Support from ${brand.name}. We noticed you signed up on our platform, but your identity verification did not complete. If anything blocked you during KYC — camera access, an unclear ID scan, or a stuck review — please reach out and we will help you finish verification.`,
+		rows: [
+			{ label: "Support Center", value: supportUrl },
+			{ label: "Support email", value: supportEmail },
+		],
+		cta: { label: "Retry identity verification", url: profileUrl },
+		footerNote: `You can reply to this email or contact us at ${supportEmail}. Our team is glad to help.`,
+	})
+}
+
 function renderEnpCommissionCertificateRevokedEmail(
 	vars: Vars,
 	subjectFallback?: string
@@ -1652,6 +1679,10 @@ export function renderTransactionalEmail(
 
 	if (template === "enp_commission_certificate_uploaded_for_you") {
 		return renderEnpCommissionCertificateUploadedForYouEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "kyc_incomplete_outreach") {
+		return renderKycIncompleteOutreachEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

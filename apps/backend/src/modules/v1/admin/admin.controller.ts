@@ -356,6 +356,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin")
+	@Implement(v1.admin.notifyIdentityAudit)
+	async notifyIdentityAudit(@Session() session: UserSession) {
+		return implement(v1.admin.notifyIdentityAudit).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.notifyIdentityAudit(input.id, actorId)
+		})
+	}
+
 	@Implement(v1.admin.scSyncStatus)
 	async scSyncStatus(@Req() req: Request) {
 		return implement(v1.admin.scSyncStatus).handler(async () => {

@@ -257,6 +257,16 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 	status: z.string().optional(),
 })
 
+/** Super/admin outreach when a KYC attempt looks incomplete or stuck. */
+export const AdminNotifyIdentityAuditSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminNotifyIdentityAuditResultSchema = z.object({
+	ok: z.literal(true),
+	email: z.string().email(),
+})
+
 export const AdminScSyncStatusSchema = z.object({
 	id: z.string(),
 	actNumber: z.string(),
@@ -1276,6 +1286,7 @@ export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResu
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
+export type AdminNotifyIdentityAuditResult = z.infer<typeof AdminNotifyIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminSyncQlearnEnpProfilesResult = z.infer<
 	typeof AdminSyncQlearnEnpProfilesResultSchema

@@ -3,7 +3,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { AdminIdentityAudit, AdminSyncIdentityAuditResult } from "@repo/contracts"
+import type {
+	AdminIdentityAudit,
+	AdminNotifyIdentityAuditResult,
+	AdminSyncIdentityAuditResult,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -34,6 +38,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import {
 	useAdminIdentityAuditsQuery,
+	useNotifyIdentityAuditMutation,
 	useSyncIdentityAuditMutation,
 } from "@/features/admin/api/admin.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -119,6 +124,10 @@ function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentit
 	}
 }
 
+function announceNotifyResult(entry: AdminIdentityAudit, outcome: AdminNotifyIdentityAuditResult) {
+	toast.success(`Support email sent to ${entry.userName} (${outcome.email})`)
+}
+
 function matchesSearch(entry: AdminIdentityAudit, query: string): boolean {
 	if (!query) return true
 	return [entry.userName, entry.userEmail, entry.hvTransactionId ?? "", entry.documentType]
@@ -132,8 +141,12 @@ export function AdminIdentityAuditContent() {
 	const audits = (auditsQ.data ?? []) as AdminIdentityAudit[]
 	const profileQ = useAuthProfileMeQuery()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
+	const canEmailOutreach =
+		profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
 	const syncAudit = useSyncIdentityAuditMutation()
+	const notifyAudit = useNotifyIdentityAuditMutation()
 	const syncingId = syncAudit.isPending ? syncAudit.variables?.id : undefined
+	const notifyingId = notifyAudit.isPending ? notifyAudit.variables?.id : undefined
 	const [queue, setQueue] = React.useState<QueueFilter>("waiting")
 	const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
 	const [search, setSearch] = React.useState("")
@@ -187,7 +200,19 @@ export function AdminIdentityAuditContent() {
 		)
 	}
 
-	const columnCount = isSuperAdmin ? 8 : 7
+	const handleNotify = (entry: AdminIdentityAudit) => {
+		notifyAudit.mutate(
+			{ id: entry.id },
+			{
+				onSuccess: outcome => announceNotifyResult(entry, outcome),
+				onError: err =>
+					toast.error(err instanceof Error ? err.message : "Could not send support email"),
+			}
+		)
+	}
+
+	const showActions = canEmailOutreach || isSuperAdmin
+	const columnCount = showActions ? 8 : 7
 
 	return (
 		<Card>
@@ -257,7 +282,7 @@ export function AdminIdentityAuditContent() {
 										<TableHead>Status</TableHead>
 										<TableHead>Submitted</TableHead>
 										<TableHead>Reviewed</TableHead>
-										{isSuperAdmin ? <TableHead className="text-right">Actions</TableHead> : null}
+										{showActions ? <TableHead className="text-right">Actions</TableHead> : null}
 									</TableRow>
 								</TableHeader>
 								<TableBody>
@@ -306,23 +331,37 @@ export function AdminIdentityAuditContent() {
 												<TableCell className="text-muted-foreground text-sm">
 													{formatDate(entry.reviewedAt)}
 												</TableCell>
-												{isSuperAdmin ? (
+												{showActions ? (
 													<TableCell className="text-right">
-														{canSyncFromHyperverge(entry) ? (
-															<Button
-																type="button"
-																size="sm"
-																variant={entry.hvDecisionReady ? "default" : "outline"}
-																disabled={syncAudit.isPending}
-																onClick={() => handleSync(entry)}
-															>
-																{syncingId === entry.id
-																	? "Syncing…"
-																	: entry.kycArtifactsMissing
-																		? "Fetch ID images"
-																		: "Sync from HyperVerge"}
-															</Button>
-														) : null}
+														<div className="flex flex-wrap items-center justify-end gap-2">
+															{canEmailOutreach ? (
+																<Button
+																	type="button"
+																	size="sm"
+																	variant="outline"
+																	disabled={notifyAudit.isPending}
+																	onClick={() => handleNotify(entry)}
+																	title={`Email ${entry.userEmail} about incomplete KYC`}
+																>
+																	{notifyingId === entry.id ? "Sending…" : "Email support help"}
+																</Button>
+															) : null}
+															{isSuperAdmin && canSyncFromHyperverge(entry) ? (
+																<Button
+																	type="button"
+																	size="sm"
+																	variant={entry.hvDecisionReady ? "default" : "outline"}
+																	disabled={syncAudit.isPending}
+																	onClick={() => handleSync(entry)}
+																>
+																	{syncingId === entry.id
+																		? "Syncing…"
+																		: entry.kycArtifactsMissing
+																			? "Fetch ID images"
+																			: "Sync from HyperVerge"}
+																</Button>
+															) : null}
+														</div>
 													</TableCell>
 												) : null}
 											</TableRow>

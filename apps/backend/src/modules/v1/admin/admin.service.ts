@@ -128,12 +128,13 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
+import { brandForUser } from "@/common/brand/brand-account"
+import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
-import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -2567,6 +2568,61 @@ export class AdminService {
 			isActive: after!.deletedAt === null,
 			createdAt: after!.createdAt.toISOString(),
 		}
+	}
+
+	async notifyIdentityAudit(txnId: string, actorUserId: string) {
+		const [txn] = await db
+			.select({
+				id: hypervergeTransactions.id,
+				userId: hypervergeTransactions.userId,
+				deletedAt: hypervergeTransactions.deletedAt,
+			})
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, txnId))
+			.limit(1)
+		if (!txn || txn.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "KYC record not found" })
+		}
+
+		const [account] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, txn.userId))
+			.limit(1)
+		if (!account?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "This user has no email address on file." })
+		}
+
+		const brand = await brandForUser(txn.userId)
+		const supportUrl =
+			brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
+
+		await this.email.sendTransactional(
+			account.email,
+			"kyc_incomplete_outreach",
+			{
+				name: account.name ?? "",
+				supportUrl,
+				supportEmail: brand.supportEmail,
+				profileUrl: `${brand.appUrl.replace(/\/$/, "")}/profile?focus=kyc`,
+				brandName: brand.name,
+				brandShortName: brand.shortName,
+				brandOperator: brand.operator,
+				appUrl: brand.appUrl,
+				logoPath: brand.emailLogoPath,
+			},
+			{ fromName: brand.emailFromName }
+		)
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_identity_audit_outreach_emailed",
+			"hyperverge_transactions",
+			txn.id,
+			{ targetUserId: txn.userId, email: account.email }
+		)
+
+		return { ok: true as const, email: account.email }
 	}
 
 	async listIdentityAudits() {
