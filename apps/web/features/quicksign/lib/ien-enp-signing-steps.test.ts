@@ -152,9 +152,9 @@ describe("resolveIenDocumentSteps", () => {
 		expect(r.nextAction).toBeNull()
 	})
 
-	it("reads Attestation on pre-signed documents", () => {
+	it("keeps the Parties sign stage label for pre-signed documents", () => {
 		const r = resolveIenDocumentSteps({ ...base, isPreSigned: true })
-		expect(r.steps[2]?.label).toBe("Attestation")
+		expect(r.steps[2]?.label).toBe("Parties sign")
 		expect(r.steps[2]?.hint).toBe("Waiting on attestations")
 		expect(r.steps[3]?.hint).toBe("After attestation")
 	})

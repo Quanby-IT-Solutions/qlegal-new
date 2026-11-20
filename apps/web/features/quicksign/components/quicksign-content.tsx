@@ -59,8 +59,8 @@ import {
 import { pickDeepLinkedProject, readIenSessionDeepLink } from "../lib/ien-session-deep-link"
 import { exitIenSession } from "../lib/ien-session-exit"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
-import { hasQuicksignSigningProject } from "../lib/quicksign-plot-ready"
 import { resolveQuickSignPageMode, type QuickSignPageMode } from "../lib/quicksign-page-mode"
+import { hasQuicksignSigningProject } from "../lib/quicksign-plot-ready"
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
@@ -753,7 +753,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		ienFromReview: state.ienFromReview,
 		pendingIenChrome,
 	})
-	const { showAsIenSession, showStandaloneWizard } = pageMode
+	const { showAsIenSession, showStandaloneWizard, showWizardProgress } = pageMode
 
 	return (
 		<div className="space-y-4">
@@ -845,7 +845,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 					</p>
 				)}
 
-				{sessionReady && !state.meetingCreated && (
+				{sessionReady && showWizardProgress && !state.meetingCreated && (
 					<nav
 						aria-label="Wizard progress"
 						className={

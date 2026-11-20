@@ -63,8 +63,8 @@ export type IenDocumentStep = {
 }
 
 /**
- * The per-document stepper on /ien-session: witnesses → plot fields → parties sign
- * ("Attestation" on pre-signed documents) → ENP seal, each with a status or lock reason, plus
+ * The per-document stepper on /ien-session: witnesses → plot fields → parties sign → ENP seal,
+ * each with a status or lock reason, plus
  * the one thing to do next. Notarial book (ENB) confirmations run separately.
  */
 export function resolveIenDocumentSteps(args: {
@@ -81,7 +81,6 @@ export function resolveIenDocumentSteps(args: {
 	nextAction: "sign_enp" | null
 } {
 	const witnessesDone = args.signersReady || args.plotDone
-	const partiesLabel = args.isPreSigned ? "Attestation" : "Parties sign"
 	const steps: IenDocumentStep[] = [
 		{
 			key: "witnesses",
@@ -101,7 +100,7 @@ export function resolveIenDocumentSteps(args: {
 		},
 		{
 			key: "parties",
-			label: partiesLabel,
+			label: "Parties sign",
 			state: args.partiesDone ? "done" : args.plotDone ? "current" : "locked",
 			hint: args.partiesDone
 				? args.isPreSigned

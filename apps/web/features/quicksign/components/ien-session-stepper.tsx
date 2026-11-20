@@ -19,22 +19,24 @@ export function IenSessionStepper({
 	nextAction,
 	onSignAsEnp,
 	signAsEnpBusy = false,
+	onSelectedStageChange,
 }: IenDocumentSteps & {
 	onSignAsEnp?: () => void
 	signAsEnpBusy?: boolean
+	onSelectedStageChange?: (stage: IenDocumentSteps["steps"][number]["key"]) => void
 }) {
 	const done = currentIndex >= steps.length
 	return (
 		<div className="space-y-2 pt-1">
 			<HorizontalStepper
 				ariaLabel="Document progress"
-				size="sm"
 				steps={steps.map(step => ({
 					key: step.key,
 					label: step.label,
 					hint: step.hint,
 				}))}
 				currentIndex={currentIndex}
+				onStepClick={index => onSelectedStageChange?.(steps[index]!.key)}
 			/>
 			<div
 				role="status"
