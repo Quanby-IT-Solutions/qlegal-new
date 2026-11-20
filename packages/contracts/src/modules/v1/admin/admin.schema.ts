@@ -240,6 +240,10 @@ export const AdminIdentityAuditSchema = z.object({
 	hvDecisionReady: z.boolean(),
 	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
 	kycArtifactsMissing: z.boolean(),
+	/** Latest incomplete-KYC support outreach email for this transaction, if any. */
+	outreachEmailedAt: z.string().nullable(),
+	/** How many outreach emails admins have sent for this transaction. */
+	outreachEmailCount: z.number().int().nonnegative(),
 })
 
 export const AdminSyncIdentityAuditSchema = z.object({
@@ -255,6 +259,18 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 		"artifacts_unavailable",
 	]),
 	status: z.string().optional(),
+})
+
+/** Super/admin outreach when a KYC attempt looks incomplete or stuck. */
+export const AdminNotifyIdentityAuditSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminNotifyIdentityAuditResultSchema = z.object({
+	ok: z.literal(true),
+	email: z.string().email(),
+	emailedAt: z.string(),
+	outreachEmailCount: z.number().int().positive(),
 })
 
 export const AdminScSyncStatusSchema = z.object({
@@ -1276,6 +1292,7 @@ export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResu
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
+export type AdminNotifyIdentityAuditResult = z.infer<typeof AdminNotifyIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminSyncQlearnEnpProfilesResult = z.infer<
 	typeof AdminSyncQlearnEnpProfilesResultSchema
