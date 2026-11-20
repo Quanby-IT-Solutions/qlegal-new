@@ -1726,7 +1726,11 @@ export function IenReviewDocumentCard({
 											{useReviewAddSigners ? (
 												<IenReviewAddSignersControl
 													parties={reviewParties}
-													party0Email={principal.email}
+													party0Email={
+														reviewParties.find(party => party.partyIndex === 0)?.email?.trim() ||
+														documentPrincipal.email ||
+														principal.email
+													}
 													enp={{
 														userId: profileQ.data?.id ?? `qs-enp:${sessionEnp.email || "self"}`,
 														email: sessionEnp.email,
