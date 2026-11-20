@@ -147,6 +147,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
 	const [hasHydrated, setHasHydrated] = React.useState(false)
+	const [qsignReady, setQsignReady] = React.useState(false)
 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
@@ -1100,6 +1101,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							}
 							setError(null)
 							setRedirecting(false)
+							if (isQsignSigning) {
+								setQsignReady(true)
+								return
+							}
 							void redirectToSign()
 						}}
 					>
@@ -1192,6 +1197,39 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 				</CardContent>
 			</Card>
+		)
+	}
+
+	if (
+		isQsignSigning &&
+		userId &&
+		documentFileId &&
+		!isPreSignedParty &&
+		(qsignReady || (!isInPersonQuickSign && attestationSatisfied))
+	) {
+		const otherPending = (meetingSignerResult?.signers ?? []).some(
+			signer => signer.role !== "notary" && signer.status !== "signed"
+		)
+		return (
+			<QsignSignerCeremony
+				scope={{
+					kind: "meeting",
+					appointmentId,
+					documentFileObjectId: documentFileId,
+				}}
+				signer={{
+					id: userId,
+					name: session?.user?.name?.trim() || "Signer",
+					role,
+				}}
+				fieldOwnerId={userId}
+				otherSignersPending={role === "enp" && otherPending}
+				onPoll={() => {
+					void meetingSignersQ.refetch()
+				}}
+				onClose={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+				onCompleted={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+			/>
 		)
 	}
 
