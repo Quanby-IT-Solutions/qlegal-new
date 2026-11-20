@@ -90,6 +90,7 @@ import { AppointmentDocumentsCard } from "./appointment-documents-card"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
 import { AppointmentGuestInviteActions } from "./appointment-guest-invite-actions"
+import { AppointmentIenDocumentPreviewCard } from "./appointment-ien-document-preview-card"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
@@ -276,6 +277,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	})
 	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
+	const showClientIenDocumentPreview =
+		isClientForAppointment &&
+		appointmentSupportsIenSigning(appointment) &&
+		(isInPersonQuicksignAppointment(appointment) ||
+			viewerIsHybridIenBookingClient(appointment, profile?.id)) &&
+		(appointment.status === "confirmed" ||
+			appointment.status === "in_session" ||
+			appointment.status === "ended")
 	// The payment card only earns its column when it has something to say: a proof to review,
 	// a billing arrangement, a saved credit, a cancellation's money, or a finished session's
 	// receipt. Otherwise the details take the full width.
@@ -652,6 +661,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 				<HybridSignerSetupCard
 					appointmentId={appointment.id}
 					fallbackClientAppearance={appointment.clientAppearanceMode ?? null}
+				/>
+			) : null}
+
+			{showClientIenDocumentPreview ? (
+				<AppointmentIenDocumentPreviewCard
+					appointmentId={appointment.id}
+					appointmentStatus={appointment.status}
 				/>
 			) : null}
 
