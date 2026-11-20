@@ -288,7 +288,7 @@ export function QuicksignNotarizedPdfActions({
 				downloadPdfSourceUrl={notarizedDownloadHref}
 				downloadFilename={notarizedDownloadName}
 				documentPassword={documentPassword}
-				displayName={docName}
+				displayName={servesOriginalUpload ? docName : notarizedDownloadName}
 				description={previewDescription}
 				kyc={previewKyc}
 				viewerHash="#view=FitH"
