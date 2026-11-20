@@ -21,6 +21,7 @@ import {
 	isNotNull,
 	isNull,
 	lte,
+	max,
 	notInArray,
 	or,
 	sql,
@@ -2614,6 +2615,7 @@ export class AdminService {
 			{ fromName: brand.emailFromName }
 		)
 
+		const emailedAt = new Date()
 		await this.insertAudit(
 			actorUserId,
 			"admin_identity_audit_outreach_emailed",
@@ -2622,7 +2624,23 @@ export class AdminService {
 			{ targetUserId: txn.userId, email: account.email }
 		)
 
-		return { ok: true as const, email: account.email }
+		const [outreach] = await db
+			.select({ n: count() })
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+					eq(auditEvents.targetTable, "hyperverge_transactions"),
+					eq(auditEvents.targetId, txn.id)
+				)
+			)
+
+		return {
+			ok: true as const,
+			email: account.email,
+			emailedAt: emailedAt.toISOString(),
+			outreachEmailCount: Number(outreach?.n ?? 1),
+		}
 	}
 
 	async listIdentityAudits() {
@@ -2633,7 +2651,8 @@ export class AdminService {
 			.orderBy(desc(hypervergeTransactions.createdAt))
 
 		const userIds = [...new Set(rows.map(t => t.userId))]
-		const [userRows, enpRows, clientRows] = userIds.length
+		const txnIds = rows.map(t => t.id)
+		const [userRows, enpRows, clientRows, outreachRows] = userIds.length
 			? await Promise.all([
 					db
 						.select({ id: users.id, name: users.name, email: users.email })
@@ -2653,11 +2672,39 @@ export class AdminService {
 						})
 						.from(clientProfiles)
 						.where(inArray(clientProfiles.userId, userIds)),
+					txnIds.length
+						? db
+								.select({
+									targetId: auditEvents.targetId,
+									lastEmailedAt: max(auditEvents.occurredAt),
+									emailCount: count(),
+								})
+								.from(auditEvents)
+								.where(
+									and(
+										eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+										eq(auditEvents.targetTable, "hyperverge_transactions"),
+										inArray(auditEvents.targetId, txnIds)
+									)
+								)
+								.groupBy(auditEvents.targetId)
+						: Promise.resolve([]),
 				])
-			: [[], [], []]
+			: [[], [], [], []]
 		const usersById = new Map(userRows.map(u => [u.id, u]))
 		const enpByUserId = new Map(enpRows.map(row => [row.userId, row]))
 		const clientByUserId = new Map(clientRows.map(row => [row.userId, row]))
+		const outreachByTxnId = new Map(
+			outreachRows
+				.filter((row): row is typeof row & { targetId: string } => Boolean(row.targetId))
+				.map(row => [
+					row.targetId,
+					{
+						emailedAt: row.lastEmailedAt?.toISOString() ?? null,
+						emailCount: Number(row.emailCount ?? 0),
+					},
+				])
+		)
 
 		const out = []
 		for (const t of rows) {
@@ -2678,6 +2725,7 @@ export class AdminService {
 				continue
 			}
 			const reviewed = t.status === "success" || t.status === "fail"
+			const outreach = outreachByTxnId.get(t.id)
 			out.push({
 				id: t.id,
 				userId: t.userId,
@@ -2691,6 +2739,8 @@ export class AdminService {
 				reviewerNotes: meta.reason ?? null,
 				hvDecisionReady: hvManualDecisionReady(t.rawResponseJson),
 				kycArtifactsMissing: kycArtifactsMissing(t),
+				outreachEmailedAt: outreach?.emailedAt ?? null,
+				outreachEmailCount: outreach?.emailCount ?? 0,
 			})
 		}
 		return out

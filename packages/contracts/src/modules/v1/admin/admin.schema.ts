@@ -240,6 +240,10 @@ export const AdminIdentityAuditSchema = z.object({
 	hvDecisionReady: z.boolean(),
 	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
 	kycArtifactsMissing: z.boolean(),
+	/** Latest incomplete-KYC support outreach email for this transaction, if any. */
+	outreachEmailedAt: z.string().nullable(),
+	/** How many outreach emails admins have sent for this transaction. */
+	outreachEmailCount: z.number().int().nonnegative(),
 })
 
 export const AdminSyncIdentityAuditSchema = z.object({
@@ -265,6 +269,8 @@ export const AdminNotifyIdentityAuditSchema = z.object({
 export const AdminNotifyIdentityAuditResultSchema = z.object({
 	ok: z.literal(true),
 	email: z.string().email(),
+	emailedAt: z.string(),
+	outreachEmailCount: z.number().int().positive(),
 })
 
 export const AdminScSyncStatusSchema = z.object({

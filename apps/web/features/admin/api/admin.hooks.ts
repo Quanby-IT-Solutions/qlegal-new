@@ -146,6 +146,7 @@ export function useSyncIdentityAuditMutation() {
 }
 
 export function useNotifyIdentityAuditMutation() {
+	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: (input: { id: string }) =>
 			(
@@ -155,6 +156,9 @@ export function useNotifyIdentityAuditMutation() {
 					}
 				}
 			).admin.notifyIdentityAudit(input),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+		},
 	})
 }
 

@@ -93,6 +93,15 @@ function formatDate(value: string | null): string {
 	return new Date(value).toLocaleString()
 }
 
+function formatShortDate(value: string): string {
+	return new Date(value).toLocaleString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})
+}
+
 function waitingOnKycReview(status: AdminIdentityAudit["status"]): boolean {
 	return status === "needs_review" || status === "pending" || status === "in_progress"
 }
@@ -125,7 +134,8 @@ function announceSyncResult(entry: AdminIdentityAudit, outcome: AdminSyncIdentit
 }
 
 function announceNotifyResult(entry: AdminIdentityAudit, outcome: AdminNotifyIdentityAuditResult) {
-	toast.success(`Support email sent to ${entry.userName} (${outcome.email})`)
+	const again = outcome.outreachEmailCount > 1 ? " again" : ""
+	toast.success(`Support email sent${again} to ${entry.userName} (${outcome.email})`)
 }
 
 function matchesSearch(entry: AdminIdentityAudit, query: string): boolean {
@@ -211,8 +221,7 @@ export function AdminIdentityAuditContent() {
 		)
 	}
 
-	const showActions = canEmailOutreach || isSuperAdmin
-	const columnCount = showActions ? 8 : 7
+	const columnCount = 7 + (canEmailOutreach ? 1 : 0) + (isSuperAdmin ? 1 : 0)
 
 	return (
 		<Card>
@@ -282,7 +291,8 @@ export function AdminIdentityAuditContent() {
 										<TableHead>Status</TableHead>
 										<TableHead>Submitted</TableHead>
 										<TableHead>Reviewed</TableHead>
-										{showActions ? <TableHead className="text-right">Actions</TableHead> : null}
+										{canEmailOutreach ? <TableHead className="min-w-[12rem]">Outreach</TableHead> : null}
+										{isSuperAdmin ? <TableHead className="text-right">Actions</TableHead> : null}
 									</TableRow>
 								</TableHeader>
 								<TableBody>
@@ -302,51 +312,75 @@ export function AdminIdentityAuditContent() {
 											</TableCell>
 										</TableRow>
 									) : (
-										visible.map(entry => (
-											<TableRow key={entry.id}>
-												<TableCell className="font-medium">{entry.userName}</TableCell>
-												<TableCell className="text-muted-foreground text-sm">
-													{entry.userEmail}
-												</TableCell>
-												<TableCell className="font-mono text-xs">
-													{entry.hvTransactionId ?? "—"}
-												</TableCell>
-												<TableCell className="text-sm">{entry.documentType}</TableCell>
-												<TableCell>
-													<div className="flex flex-wrap items-center gap-1.5">
-														<Badge variant={STATUS_BADGE[entry.status] ?? "outline"}>
-															{formatStatus(entry.status)}
-														</Badge>
-														{entry.hvDecisionReady ? (
-															<Badge variant="outline">Decision ready</Badge>
-														) : null}
-														{entry.kycArtifactsMissing ? (
-															<Badge variant="outline">No ID images</Badge>
-														) : null}
-													</div>
-												</TableCell>
-												<TableCell className="text-muted-foreground text-sm">
-													{formatDate(entry.submittedAt)}
-												</TableCell>
-												<TableCell className="text-muted-foreground text-sm">
-													{formatDate(entry.reviewedAt)}
-												</TableCell>
-												{showActions ? (
-													<TableCell className="text-right">
-														<div className="flex flex-wrap items-center justify-end gap-2">
-															{canEmailOutreach ? (
+										visible.map(entry => {
+											const alreadyEmailed = Boolean(entry.outreachEmailedAt)
+											return (
+												<TableRow key={entry.id}>
+													<TableCell className="font-medium">{entry.userName}</TableCell>
+													<TableCell className="text-muted-foreground text-sm">
+														{entry.userEmail}
+													</TableCell>
+													<TableCell className="font-mono text-xs">
+														{entry.hvTransactionId ?? "—"}
+													</TableCell>
+													<TableCell className="text-sm">{entry.documentType}</TableCell>
+													<TableCell>
+														<div className="flex flex-wrap items-center gap-1.5">
+															<Badge variant={STATUS_BADGE[entry.status] ?? "outline"}>
+																{formatStatus(entry.status)}
+															</Badge>
+															{entry.hvDecisionReady ? (
+																<Badge variant="outline">Decision ready</Badge>
+															) : null}
+															{entry.kycArtifactsMissing ? (
+																<Badge variant="outline">No ID images</Badge>
+															) : null}
+														</div>
+													</TableCell>
+													<TableCell className="text-muted-foreground text-sm">
+														{formatDate(entry.submittedAt)}
+													</TableCell>
+													<TableCell className="text-muted-foreground text-sm">
+														{formatDate(entry.reviewedAt)}
+													</TableCell>
+													{canEmailOutreach ? (
+														<TableCell>
+															<div className="flex flex-col items-start gap-2">
+																{alreadyEmailed && entry.outreachEmailedAt ? (
+																	<div className="space-y-0.5">
+																		<Badge variant="secondary" className="font-normal">
+																			Emailed
+																			{entry.outreachEmailCount > 1
+																				? ` · ${entry.outreachEmailCount}×`
+																				: ""}
+																		</Badge>
+																		<p className="text-muted-foreground text-xs">
+																			Last sent {formatShortDate(entry.outreachEmailedAt)}
+																		</p>
+																	</div>
+																) : (
+																	<p className="text-muted-foreground text-xs">Not emailed yet</p>
+																)}
 																<Button
 																	type="button"
 																	size="sm"
-																	variant="outline"
+																	variant={alreadyEmailed ? "ghost" : "outline"}
 																	disabled={notifyAudit.isPending}
 																	onClick={() => handleNotify(entry)}
 																	title={`Email ${entry.userEmail} about incomplete KYC`}
 																>
-																	{notifyingId === entry.id ? "Sending…" : "Email support help"}
+																	{notifyingId === entry.id
+																		? "Sending…"
+																		: alreadyEmailed
+																			? "Email again"
+																			: "Email support help"}
 																</Button>
-															) : null}
-															{isSuperAdmin && canSyncFromHyperverge(entry) ? (
+															</div>
+														</TableCell>
+													) : null}
+													{isSuperAdmin ? (
+														<TableCell className="text-right">
+															{canSyncFromHyperverge(entry) ? (
 																<Button
 																	type="button"
 																	size="sm"
@@ -360,12 +394,14 @@ export function AdminIdentityAuditContent() {
 																			? "Fetch ID images"
 																			: "Sync from HyperVerge"}
 																</Button>
-															) : null}
-														</div>
-													</TableCell>
-												) : null}
-											</TableRow>
-										))
+															) : (
+																<span className="text-muted-foreground text-xs">—</span>
+															)}
+														</TableCell>
+													) : null}
+												</TableRow>
+											)
+										})
 									)}
 								</TableBody>
 							</Table>
