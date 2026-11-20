@@ -628,23 +628,35 @@ export function SignaturePad({
 			<Tabs value={activeTab} onValueChange={value => handleTabChange(String(value))}>
 				<TabsList
 					variant="muted"
-					className="grid h-auto w-full grid-cols-4 gap-0.5 [&_button]:h-10 [&_button]:px-1 sm:[&_button]:h-9 sm:[&_button]:px-2"
+					className="grid h-auto w-full min-w-0 grid-cols-4 gap-0.5 [&_button]:h-10 [&_button]:min-w-0 [&_button]:shrink [&_button]:overflow-hidden [&_button]:px-1 sm:[&_button]:h-9 sm:[&_button]:px-2"
 				>
-					<TabsTrigger value="draw" className="flex items-center gap-1.5 text-xs sm:text-sm">
+					<TabsTrigger
+						value="draw"
+						className="flex min-w-0 items-center justify-center gap-1.5 text-xs sm:text-sm"
+					>
 						<PenTool className="size-3.5 shrink-0" />
-						Draw
+						<span className="truncate" title="Draw signature">Draw</span>
 					</TabsTrigger>
-					<TabsTrigger value="type" className="flex items-center gap-1.5 text-xs sm:text-sm">
+					<TabsTrigger
+						value="type"
+						className="flex min-w-0 items-center justify-center gap-1.5 text-xs sm:text-sm"
+					>
 						<Type className="size-3.5 shrink-0" />
-						Type
+						<span className="truncate" title="Type signature">Type</span>
 					</TabsTrigger>
-					<TabsTrigger value="upload" className="flex items-center gap-1.5 text-xs sm:text-sm">
+					<TabsTrigger
+						value="upload"
+						className="flex min-w-0 items-center justify-center gap-1.5 text-xs sm:text-sm"
+					>
 						<Upload className="size-3.5 shrink-0" />
-						Upload
+						<span className="truncate" title="Upload signature">Upload</span>
 					</TabsTrigger>
-					<TabsTrigger value="default" className="flex items-center gap-1.5 text-xs sm:text-sm">
+					<TabsTrigger
+						value="default"
+						className="flex min-w-0 items-center justify-center gap-1.5 text-xs sm:text-sm"
+					>
 						<User className="size-3.5 shrink-0" />
-						Default
+						<span className="truncate" title="Use saved signature">Default</span>
 					</TabsTrigger>
 				</TabsList>
 

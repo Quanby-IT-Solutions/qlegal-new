@@ -1,7 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { Loading03Icon } from "@hugeicons/core-free-icons"
+import {
+	Loading03Icon,
+	PencilEdit02Icon,
+	SignatureIcon,
+	TextFontIcon,
+	Upload04Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -37,6 +43,16 @@ import {
 import { EnbSignaturePad, type EnbSignaturePadHandle } from "../enb-signature-pad"
 
 type SignatureMethod = "saved" | "draw" | "attach" | "type"
+
+const METHOD_COPY: Record<
+	SignatureMethod,
+	{ short: string; full: string; icon: typeof SignatureIcon }
+> = {
+	saved: { short: "Saved", full: "Use saved signature", icon: SignatureIcon },
+	draw: { short: "Draw", full: "Draw signature", icon: PencilEdit02Icon },
+	attach: { short: "Upload", full: "Upload signature", icon: Upload04Icon },
+	type: { short: "Type", full: "Type signature", icon: TextFontIcon },
+}
 
 /** Same accepted types as the register signature upload (`prepareUploadedLedgerSignature`). */
 const SIGNATURE_UPLOAD_ACCEPT = "image/png,image/jpeg,image/webp"
@@ -207,14 +223,18 @@ export function EnbSigningModal({
 	const remainingEntries = pending.length
 	const coversAllDocs = remainingEntries > 1
 	const showTypeTab = preSignedForSigner && hasSaved
-	const methodOptions: Array<readonly [SignatureMethod, string]> = [
-		...(hasSaved ? ([["saved", "Use saved signature"]] as const) : []),
-		["draw", "Draw signature"],
-		["attach", "Upload signature"],
-		...(showTypeTab ? ([["type", "Type signature"]] as const) : []),
+	const methodOptions: SignatureMethod[] = [
+		...(hasSaved ? (["saved"] as const) : []),
+		"draw",
+		"attach",
+		...(showTypeTab ? (["type"] as const) : []),
 	]
 	const methodGridClass =
-		methodOptions.length > 2 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"
+		methodOptions.length <= 2
+			? "grid-cols-2"
+			: methodOptions.length === 3
+				? "grid-cols-3"
+				: "grid-cols-4"
 
 	const currentSignatureImage = (): string | null => {
 		if (method === "saved") {
@@ -263,7 +283,9 @@ export function EnbSigningModal({
 								: `Confirm the ENB entry below — we will record the signature you already used on the document.`
 							: coversAllDocs
 								? `Sign once — your signature applies to all ${remainingEntries} ENB entries.`
-								: `Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it.`}
+								: hasSaved
+									? `Review your Electronic Notarial Book (ENB) entry, then use your saved signature, draw, upload, or type to sign it.`
+									: `Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -304,25 +326,37 @@ export function EnbSigningModal({
 							<div
 								role="radiogroup"
 								aria-label="Signature method"
-								className={`bg-muted/50 grid ${methodGridClass} gap-1 rounded-md border p-1`}
+								className={`bg-muted/50 grid w-full min-w-0 ${methodGridClass} gap-1 rounded-md border p-1`}
 							>
-								{methodOptions.map(([value, label]) => (
-									<Button
-										key={value}
-										type="button"
-										role="radio"
-										aria-checked={method === value}
-										size="sm"
-										variant={method === value ? "default" : "ghost"}
-										disabled={Boolean(signingRequestId) || readingUpload}
-										onClick={() => {
-											setSignatureError(null)
-											setMethod(value)
-										}}
-									>
-										{label}
-									</Button>
-								))}
+								{methodOptions.map(value => {
+									const copy = METHOD_COPY[value]
+									return (
+										<Button
+											key={value}
+											type="button"
+											role="radio"
+											aria-label={copy.full}
+											title={copy.full}
+											aria-checked={method === value}
+											size="sm"
+											variant={method === value ? "default" : "ghost"}
+											disabled={Boolean(signingRequestId) || readingUpload}
+											onClick={() => {
+												setSignatureError(null)
+												setMethod(value)
+											}}
+											className="h-8 min-w-0 w-full shrink justify-center gap-1 overflow-hidden px-1.5 text-xs"
+										>
+											<HugeiconsIcon
+												icon={copy.icon}
+												className="size-3 shrink-0"
+												strokeWidth={2}
+												aria-hidden
+											/>
+											<span className="truncate whitespace-nowrap">{copy.short}</span>
+										</Button>
+									)
+								})}
 							</div>
 							{preSignedForSigner && savedQuery.isLoading ? (
 								<p className="text-muted-foreground text-sm">Loading saved signature…</p>
