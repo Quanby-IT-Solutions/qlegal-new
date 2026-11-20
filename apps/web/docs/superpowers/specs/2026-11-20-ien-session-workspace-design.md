@@ -40,6 +40,8 @@ For live IEN, ENP location verification and attestation are prerequisites to sen
 
 On in-session live IEN appointments, inspect every attached document's signer status. When every required non-ENP signer is complete and the ENP is still pending, replace the generic Join session banner copy with a waiting state that says the ENP is next. Keep the existing join action in the appointment actions.
 
+In that same verified ENP-turn state, update the appointment status summary so it does not tell the client to return to a meeting lobby. Say that the client has signed and the ENP is next to sign and seal. Keep the existing summary copy in every other state.
+
 ## Constraints and calls
 
 - Reuse existing query/mutation hooks and visual components; no new backend contract is expected.

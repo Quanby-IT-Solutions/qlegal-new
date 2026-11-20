@@ -86,9 +86,12 @@
 
 **Files:**
 - Modify: `features/appointments/components/appointment-detail-page-content.tsx`
+- Modify: `features/appointments/components/appointment-status-summary.tsx`
+- Modify: `features/appointments/lib/appointment-lifecycle.ts`
 - Modify: `features/session-flow/lib/next-step-guidance.ts`
 - Create: `features/appointments/lib/ien-client-signing-turn.ts`
 - Test: `features/appointments/components/appointment-detail-page-content.test.tsx`
+- Test: `features/appointments/lib/appointment-lifecycle.test.ts`
 - Test: `features/session-flow/lib/next-step-guidance.test.ts`
 - Create: `features/appointments/lib/ien-client-signing-turn.test.ts`
 
@@ -99,6 +102,7 @@
 - [ ] Add `clientAppointmentNextStep` coverage for a verified ENP turn and for current guidance when the turn is false or unknown.
 - [ ] Add `resolveIenClientSigningTurn` coverage for all parties signed/ENP pending, one pending party, one incomplete document in a multi-document session, pre-signed documents, and missing signer data.
 - [ ] Add appointment page coverage that shows the ENP waiting state only after all required non-ENP signers are complete across attachments, and retains the join action.
+- [ ] Update the appointment status summary in that verified ENP-turn state to say the client has signed and the ENP is next to sign and seal; preserve its existing copy in other states.
 - [ ] Query attachment signer status only for the assigned client on active live IEN appointments.
 - [ ] Show a waiting banner naming the ENP's next action only when every required non-ENP signer is complete across all relevant documents.
 - [ ] Keep the existing Join session control and ENB action available.
