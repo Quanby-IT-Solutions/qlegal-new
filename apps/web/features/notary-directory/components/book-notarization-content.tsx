@@ -265,9 +265,11 @@ export function BookNotarizationContent() {
 	}
 
 	return (
-		<div className="space-y-6">
+		<div className="flex flex-col gap-4">
 			<LandingUploadResumeHandler />
-			<BookNotarizationPageActions showButton={false} />
+			<div className="hidden">
+				<BookNotarizationPageActions showButton={false} />
+			</div>
 			{directory === null && view === "uploads" && service !== "consultation" ? (
 				<BookNotarizationBookingQuotes />
 			) : null}
