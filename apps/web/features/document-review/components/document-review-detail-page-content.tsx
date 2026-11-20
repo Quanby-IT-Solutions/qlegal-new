@@ -465,15 +465,28 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	const totalPhp = requestTotalPhp(request)
 	const activeIenSigning = request.activeIenSigning
+	// Prefer the review's signer-specific ENB target. If it has not refreshed yet, mirror the
+	// appointment page only when this approved IEN appointment is the client's and ENB is active.
+	const approvedActiveEnbAppointmentId =
+		request.approvedPath === "quicksign" &&
+		approvedMeeting &&
+		approvedMeeting.clientId === request.clientId &&
+		approvedMeeting.enbSigningStatus === "active"
+			? approvedMeeting.id
+			: null
+	const pendingEnbSignAppointmentId =
+		request.pendingEnbSignAppointmentId ?? approvedActiveEnbAppointmentId
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
-	const clientStep = isEnp ? null : clientReviewNextStep(request)
+	const clientStep = isEnp
+		? null
+		: clientReviewNextStep({ ...request, pendingEnbSignAppointmentId })
 	const clientStepAction = (() => {
 		if (
 			clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
-			request.pendingEnbSignAppointmentId
+			pendingEnbSignAppointmentId
 		) {
 			return () =>
-				router.push(`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route)
+				router.push(`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route)
 		}
 		if (clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION && activeIenSigning) {
 			return () =>
@@ -893,9 +906,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							{!isEnp && request.pendingEnbSignAppointmentId ? (
+							{!isEnp && pendingEnbSignAppointmentId ? (
 								<Link
-									href={`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route}
+									href={`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route}
 									className={buttonVariants()}
 								>
 									{CONFIRM_NOTARIAL_BOOK_ACTION}
