@@ -49,6 +49,7 @@ interface IenReviewDocumentsPanelProps {
 	onAllLinksSentChange?: (allSent: boolean) => void
 	onAppointmentIdsChange?: (appointmentIds: string[]) => void
 	onHeadlinePhaseChange?: (phase: IenSessionHeadlinePhase) => void
+	onPlotterOpenChange?: (open: boolean) => void
 }
 
 function resolveDocumentTitle(
@@ -103,6 +104,7 @@ export function IenReviewDocumentsPanel({
 	onAllLinksSentChange,
 	onAppointmentIdsChange,
 	onHeadlinePhaseChange,
+	onPlotterOpenChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
@@ -369,6 +371,7 @@ export function IenReviewDocumentsPanel({
 							onStatusChange={handleStatusChange}
 							onDocumentCompleteChange={handleDocumentCompleteChange}
 							onSessionPhaseChange={handleSessionPhaseChange}
+							onPlotterOpenChange={onPlotterOpenChange}
 						/>
 					))}
 				</div>

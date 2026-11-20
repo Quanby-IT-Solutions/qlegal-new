@@ -68,6 +68,8 @@ interface StepPlotFieldsProps {
 	onContinue: () => void
 	onStartAnother: () => void
 	onBack?: () => void
+	onIenProgressChange?: (phase: IenSessionHeadlinePhase, allLinksSent: boolean) => void
+	onIenPlotterOpenChange?: (open: boolean) => void
 }
 
 function reviewInitiatedStorageKey(reviewRequestId: string) {
@@ -108,6 +110,8 @@ export function StepPlotFields({
 	onContinue,
 	onStartAnother,
 	onBack,
+	onIenProgressChange,
+	onIenPlotterOpenChange,
 }: StepPlotFieldsProps) {
 	const queryClient = useQueryClient()
 	const [allReviewInitiated, setAllReviewInitiated] = React.useState(() => {
@@ -127,6 +131,10 @@ export function StepPlotFields({
 	})
 	const sessionEdstIncomplete = sessionStartBlockedByIncompleteEdst(sessionEdstQ.data?.documents)
 	const sessionEdstHasDocuments = (sessionEdstQ.data?.documents?.length ?? 0) > 0
+
+	React.useEffect(() => {
+		if (ienFromReview) onIenProgressChange?.(headlinePhase, allLinksSent)
+	}, [allLinksSent, headlinePhase, ienFromReview, onIenProgressChange])
 
 	const plotting = useQuicksignPlotting(projectId)
 	const initiateSigning = useInitiateQuicksignSigningMutation()
@@ -526,6 +534,7 @@ export function StepPlotFields({
 							onAllLinksSentChange={setAllLinksSent}
 							onAppointmentIdsChange={setReviewAppointmentIds}
 							onHeadlinePhaseChange={setHeadlinePhase}
+							onPlotterOpenChange={onIenPlotterOpenChange}
 						/>
 					) : needsInitiate ? null : (
 						<>
