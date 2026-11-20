@@ -377,6 +377,16 @@ export function SecretaryRequestsContent() {
 						/>
 					</div>
 
+					{view === "needs_quote" && !enterprise ? (
+						<Button
+							nativeButton={false}
+							render={<Link href={"/secretary/requests/create" as Route} />}
+							className="h-10 shrink-0 rounded-xl"
+						>
+							<HugeiconsIcon icon={File02Icon} className="size-4" />
+							Upload for client
+						</Button>
+					) : null}
 					<Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
 						<DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
 							<DialogHeader>

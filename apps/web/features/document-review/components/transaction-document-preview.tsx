@@ -11,10 +11,14 @@ export function TransactionDocumentPreview({
 	documents,
 	selectedIndex,
 	onSelect,
+	loadFile = fetchReviewFileBlob,
+	sticky = true,
 }: {
 	documents: UploadedDocument[]
 	selectedIndex: number
 	onSelect: (index: number) => void
+	loadFile?: (id: string) => Promise<Blob>
+	sticky?: boolean
 }) {
 	const [mobileOpen, setMobileOpen] = React.useState(false)
 	const [desktop, setDesktop] = React.useState(false)
@@ -37,7 +41,7 @@ export function TransactionDocumentPreview({
 		setError("")
 		setPreview(null)
 		if (selectedId && (desktop || mobileOpen))
-			void fetchReviewFileBlob(selectedId)
+			void loadFile(selectedId)
 				.then(blob => {
 					if (!active) return
 					url = URL.createObjectURL(blob)
@@ -51,12 +55,12 @@ export function TransactionDocumentPreview({
 			active = false
 			if (url) URL.revokeObjectURL(url)
 		}
-	}, [selectedId, retry, desktop, mobileOpen])
+	}, [selectedId, retry, desktop, mobileOpen, loadFile])
 	const url = preview?.id === selected?.fileObjectId ? preview?.url : undefined
 	return (
 		<section
 			aria-label="Document preview"
-			className="bg-muted/30 mb-4 min-w-0 overflow-hidden rounded-2xl border lg:sticky lg:top-20 lg:mb-0 lg:flex lg:h-[calc(100dvh-6rem)] lg:flex-col"
+			className={`bg-muted/30 mb-4 min-w-0 overflow-hidden rounded-2xl border lg:mb-0 lg:flex lg:h-[calc(100dvh-6rem)] lg:flex-col ${sticky ? "lg:sticky lg:top-20" : ""}`}
 		>
 			<div className="bg-card flex shrink-0 flex-wrap items-center gap-3 border-b p-4">
 				<h2 className="font-semibold">Document preview</h2>
