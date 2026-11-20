@@ -1,7 +1,7 @@
 /**
- * Meeting plot/sign opens in a separate browser tab so LiveKit stays up.
- * Done closes this tab and focuses the opener; BroadcastChannel refreshes
- * the meeting roster when the opener is still around.
+ * QSign plot/sign work opens in a separate browser tab so the session page stays available.
+ * Done closes this tab and focuses the opener; BroadcastChannel refreshes the session when
+ * the opener is still around.
  */
 
 import type { QsignPlotReturnTo } from "./field-placement-access"
