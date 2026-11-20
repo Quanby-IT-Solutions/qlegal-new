@@ -18,7 +18,7 @@ export default async function AvailableDocumentsPage() {
 	}
 
 	return (
-		<div className="w-full space-y-4">
+		<div className="dark:text-foreground w-full space-y-4 text-[#0b2a68]">
 			<PageHeader
 				title="Available Documents"
 				titleClassName="text-3xl font-bold"

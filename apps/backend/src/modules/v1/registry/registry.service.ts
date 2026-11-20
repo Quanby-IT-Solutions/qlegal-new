@@ -94,19 +94,19 @@ import {
 } from "@repo/db/schema"
 
 import {
-	DoconchainAdapterService,
+	type DoconchainAdapterService,
 	fetchDoconchainNoProjectDownload,
 	isDoconchainAbsentProjectRoute,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
-import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { type DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { isSmtpEmailConfigured } from "@/services/email/smtp-config"
-import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { type HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { type NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
-	ScRegistryAdapterService,
+	type ScRegistryAdapterService,
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
@@ -123,22 +123,22 @@ import {
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
 import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
-import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
+import { type EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { FilesService } from "@/modules/v1/files/files.service"
+import { type EventsService } from "@/modules/v1/events/events.service"
+import { type FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
-import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
+import { type QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { attachQuotedEdstAmounts } from "@/modules/v1/registry/attach-quoted-edst"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
-	TokensService,
+	type TokensService,
 	type SessionQreditRedeem,
 } from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
@@ -2075,7 +2075,9 @@ export class RegistryService {
 			})
 
 		const submittedOnFile =
-			values.emailedAt != null || values.scpStatus === "submitted" || values.scpSubmittedAt != null
+			values.emailedAt !== null ||
+			values.scpStatus === "submitted" ||
+			values.scpSubmittedAt !== null
 		if (submittedOnFile && !existing?.confirmationEmailedAt) {
 			await this.notifyMonthlyBookSubmittedIfNeeded({
 				enpUserId,
@@ -3078,15 +3080,25 @@ export class RegistryService {
 		documentFileObjectId: string,
 		appointmentId?: string | null
 	) {
+		const qsSelect = {
+			id: quicksignProjects.id,
+			doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			status: quicksignProjects.status,
+			notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+		} as const
+		// Same preference as MeetingSignersService: a document can have a UUID-less draft plus the
+		// DocOnChain-provisioned project. Without ordering, LIMIT 1 is nondeterministic and ENB
+		// View/Download throws "DocOnChain project is required" when the empty row wins.
+		const preferDoconchainProject = [
+			desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+			desc(sql`(${quicksignProjects.notarizedFileObjectId} is not null)`),
+			desc(quicksignProjects.updatedAt),
+		] as const
+
 		if (appointmentId) {
 			const [byAppointmentDoc] = await db
-				.select({
-					id: quicksignProjects.id,
-					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-					status: quicksignProjects.status,
-					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-					documentFileObjectId: quicksignProjects.documentFileObjectId,
-				})
+				.select(qsSelect)
 				.from(quicksignProjects)
 				.where(
 					and(
@@ -3094,32 +3106,25 @@ export class RegistryService {
 						eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 					)
 				)
+				.orderBy(...preferDoconchainProject)
 				.limit(1)
 			if (byAppointmentDoc) return byAppointmentDoc
 
 			const [byAppointment] = await db
-				.select({
-					id: quicksignProjects.id,
-					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-					status: quicksignProjects.status,
-					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-					documentFileObjectId: quicksignProjects.documentFileObjectId,
-				})
+				.select(qsSelect)
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
-				.orderBy(desc(quicksignProjects.createdAt))
+				.orderBy(
+					desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+					desc(sql`(${quicksignProjects.notarizedFileObjectId} is not null)`),
+					desc(quicksignProjects.createdAt)
+				)
 				.limit(1)
 			if (byAppointment?.documentFileObjectId === documentFileObjectId) return byAppointment
 		}
 
 		const [row] = await db
-			.select({
-				id: quicksignProjects.id,
-				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-				status: quicksignProjects.status,
-				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-				documentFileObjectId: quicksignProjects.documentFileObjectId,
-			})
+			.select(qsSelect)
 			.from(quicksignProjects)
 			.where(
 				and(
@@ -3127,7 +3132,7 @@ export class RegistryService {
 					eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 				)
 			)
-			.orderBy(desc(quicksignProjects.createdAt))
+			.orderBy(...preferDoconchainProject)
 			.limit(1)
 		return row
 	}
@@ -3271,7 +3276,11 @@ export class RegistryService {
 			documentFileObjectId,
 			row.appointmentId
 		)
-		if (!qs?.doconchainProjectUuid?.trim()) {
+		if (!qs?.id) {
+			throw new BadRequestException("QuickSign project is required")
+		}
+		// Prefer DocOnChain UUID, but allow an already-archived / pre-signed sealed PDF.
+		if (!qs.doconchainProjectUuid?.trim() && !qs.notarizedFileObjectId?.trim()) {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 

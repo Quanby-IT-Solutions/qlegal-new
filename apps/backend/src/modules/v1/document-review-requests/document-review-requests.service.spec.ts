@@ -84,6 +84,26 @@ describe("DocumentReviewRequestsService source contract", () => {
 		)
 	})
 
+	it("skips open-pool marketplace broadcasts for firm / enterprise workspace ENPs", () => {
+		expect(source).toContain("shouldSkipOpenPoolBroadcast")
+		const helper = source.slice(
+			source.indexOf("private shouldSkipOpenPoolBroadcast("),
+			source.indexOf("private async notifyCertifiedEnpsOfExpiredOpenUpload(")
+		)
+		expect(helper).toContain('enp.kind === "firm"')
+		expect(helper).toContain("enp.firmSubOrgId")
+		expect(helper).toContain('enp.activeWorkspace !== "personal"')
+
+		const openNotify = source.slice(
+			source.indexOf("private async notifyCertifiedEnpsOfOpenUpload("),
+			source.indexOf("private async notifyCertifiedEnpsOfClaimedUpload(")
+		)
+		expect(openNotify).toContain("firmSubOrgId: enpProfiles.firmSubOrgId")
+		expect(openNotify).toContain("activeWorkspace: users.activeWorkspace")
+		expect(openNotify).toContain("this.shouldSkipOpenPoolBroadcast(enp)")
+		expect(openNotify).not.toMatch(/if \(enp\.kind === "firm" \|\| enp\.userId === clientId\)/)
+	})
+
 	it("stamps quote staging appointments with the review workspace", () => {
 		expect(source).toMatch(
 			/insert\(appointments\)\s*\.values\(\{\s*clientUserId:\s*row\.clientUserId,\s*enpUserId,\s*workspaceSubOrgId:\s*row\.workspaceSubOrgId\s*\?\?\s*null/

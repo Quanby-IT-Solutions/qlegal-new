@@ -8,7 +8,9 @@ import {
 	type AvailabilityDays,
 	type AvailabilitySchedule,
 } from "@cla404/full-calendar-availability"
+
 import "@cla404/full-calendar-availability/styles.css"
+
 import { Calendar03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -83,7 +85,10 @@ function buildAvailabilityPatch(
 }
 
 /** Overlay explicit draft patches onto effective (booking) hours for display. */
-function mergeDisplayDays(effective: AvailabilityDays, explicit: AvailabilityDays): AvailabilityDays {
+function mergeDisplayDays(
+	effective: AvailabilityDays,
+	explicit: AvailabilityDays
+): AvailabilityDays {
 	return { ...effective, ...explicit }
 }
 
@@ -290,6 +295,7 @@ export function EnpAvailabilityCalendarCard({
 					</div>
 				) : (
 					<AvailabilityMonthCalendar
+						className="[&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:border-input! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:bg-background! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button:hover]:bg-accent! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button:focus-visible]:outline-ring [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:h-9! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:shrink-0 [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:rounded-lg [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:border! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:px-3! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:py-2! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:text-sm! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:leading-5! [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:font-medium [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button]:shadow-xs [&_:is(.fca-day-panel__header,.fca-day-editor__header)>button:focus-visible]:outline-2 [&_:is(.fca-day-panel__header,.fca-day-editor__header)>div]:min-w-0 [&_:is(.fca-day-panel__header,.fca-day-editor__header)>div]:flex-1"
 						schedules={schedules}
 						onSchedulesChange={handleSchedulesChange}
 						month={month}

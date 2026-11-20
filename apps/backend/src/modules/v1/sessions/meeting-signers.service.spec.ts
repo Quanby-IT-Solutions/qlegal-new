@@ -125,6 +125,23 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/every principal\/witness appears on the notarial cert/)
 	})
 
+	it("rebuilds the DocOnChain draft after pre-signed assign so the certificate stamp lists parties", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(
+			/Certificate signers are baked into Create Project\. Rebuilding the draft after every/
+		)
+		expect(method).toMatch(/isPreSigned && presignedHasDoconchainProject\(quicksignProject\)/)
+		expect(method).toMatch(/recreateDraftDoconchainProjectForMeetingDocument/)
+		expect(method).toMatch(/Could not refresh the notarial certificate for the assigned signers/)
+		expect(method).toMatch(/Skipping pre-signed DC stamp rebuild for completed project/)
+	})
+
 	it("rebuilds the draft before first plot when more than one party signer is assigned", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("private async runGenerateMeetingDocumentPlotLink(")

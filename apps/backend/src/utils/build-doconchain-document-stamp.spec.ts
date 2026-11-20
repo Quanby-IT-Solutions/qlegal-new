@@ -177,6 +177,44 @@ describe("DocOnChain seal date formatting", () => {
 		expect(truncateSealField("abcdefghijklmnopqrstuvwxyz", 20)).toBe("abcdefghijklmnopqrs…")
 	})
 
+	it("keeps the full ENP business address without ellipsis", () => {
+		const longAddress =
+			"Prince Tower, Tordesillas Street, Salcedo Village, Makati City, Metro Manila 1227"
+		const stamp = JSON.parse(
+			buildDoconchainStampJsonFromEnpRow(
+				{
+					prefix: "Atty.",
+					firstName: "Alyssa",
+					lastName: "Banatin",
+					suffix: null,
+					sealDisplayName: null,
+					email: "alyssabanatin@gmail.com",
+					rollNo: "80675",
+					rollDate: null,
+					npnCommissionNo: "NPN-2026-00036",
+					commissionValidUntil: null,
+					ptrNo: null,
+					ptrLocation: null,
+					ptrDate: null,
+					ibpNo: null,
+					ibpDate: null,
+					ibpChapter: null,
+					mcleNo: null,
+					mclePeriod: null,
+					mcleDate: null,
+					mcleStatus: null,
+					ulasCompliance: null,
+					notaryAddress: longAddress,
+				},
+				{ layout: "presigned", sessionMode: "remote" }
+			)
+		) as { notary_info: { business_address: string; address: string } }
+
+		expect(stamp.notary_info.business_address).toBe(longAddress)
+		expect(stamp.notary_info.address).toBe(longAddress)
+		expect(stamp.notary_info.business_address).not.toMatch(/…|\.\.\./)
+	})
+
 	it("builds live seal payload for REN/IEN plotting and signing", () => {
 		const json = buildDoconchainStampJsonFromEnpRow(
 			{
@@ -340,6 +378,7 @@ describe("DocOnChain seal date formatting", () => {
 			},
 		])
 		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 31 December 2027")
+
 		expect(stamp.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
 		expect(stamp.notary_info.edst_header).toBe("eDST PAID")
 		expect(stamp.notary_info.edst_amount_paid).toBe("PHP 63,000.00")
@@ -348,6 +387,57 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.notary_info.edst_atc_code).toBe("DS200")
 		expect(stamp.notary_info.edst_document_type).toBe("Affidavit of Loss")
 		expect(stamp).not.toHaveProperty("description")
+	})
+
+	it("defaults blank signer ID type and number to N/A", () => {
+		const json = buildDoconchainDocumentStampJson(
+			{
+				prefix: null,
+				firstName: "Jocelyn",
+				lastName: "Isanan Racho",
+				suffix: null,
+				email: "attyjocelyn@gmail.com",
+				rollNo: "123456",
+				rollDate: null,
+				npnCommissionNo: "34864565256",
+				commissionValidUntil: new Date("2027-12-31T12:00:00.000Z"),
+				ptrNo: null,
+				ptrLocation: null,
+				ptrDate: null,
+				ibpNo: null,
+				ibpDate: null,
+				mcleNo: null,
+				mclePeriod: null,
+				mcleDate: null,
+				notaryAddress: null,
+			},
+			{
+				sessionMode: "remote",
+				layout: "live",
+				signers: [
+					{
+						name: "Guest Affiant",
+						email: "guest@example.com",
+						validIdType: null,
+						validIdNumber: "   ",
+						idDateOfIssuance: null,
+						idPlaceOfIssuance: null,
+					},
+				],
+			}
+		)
+		const stamp = JSON.parse(json) as { signers: Record<string, string>[] }
+		expect(stamp.signers).toEqual([
+			{
+				type: "signer",
+				signer_name: "Guest Affiant",
+				valid_id_type: "N/A",
+				valid_id_number: "N/A",
+				id_date_of_issuance: "",
+				id_place_of_issuance: "",
+				email: "guest@example.com",
+			},
+		])
 	})
 
 	it("includes certificate description and additional texts when a template is selected", () => {
@@ -494,19 +584,21 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.seal.enp_role_number).toBe("94942")
 		expect(stamp.notary_info.atty_name).toBe("Jocelyn Isanan Racho")
 		expect(stamp.notary_info.roll_no).toBe("94942")
-		expect(stamp.notary_info.roll_no_date).toBe("")
-		expect(stamp.notary_info.commission_no_valid_until).toBe("2025-03-13")
-		expect(stamp.notary_info.IBP_no_date).toBe("")
+		expect(stamp.notary_info.roll_no_date).toBe("5 June 2018")
+		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 13 March 2025")
+		expect(stamp.notary_info.IBP_no).toBe("583375 | Dec 18, 2024 (for 2025)")
+		expect(stamp.notary_info.IBP_no_date).toBe("Dec 18, 2024 (for 2025)")
 		expect(stamp.notary_info.email_address).toBe("attyjocelyn@gmail.com")
 		expect(stamp.notary_info.business_address).toBe("Uranus St Dreamland, Mandaluyong City")
 		expect(stamp.notary_info.email).toBe("attyjocelyn@gmail.com")
 		expect(stamp.notary_info.address).toBe("Uranus St Dreamland, Mandaluyong City")
+		expect(stamp.notary_info.PTR_no).toBe("6034312 | 30 September 2025 | Mandaluyong City")
 		expect(stamp.notary_info.PTR_no_date).toBe("09/30/2025")
-		expect(stamp.notary_info.MCLE_no).toBe("123456")
+		expect(stamp.notary_info.MCLE_no).toBe("123456 | 30 September 2025")
 		expect(stamp.notary_info.MCLE_no_date_valid).toBe("09/30/2025")
 		expect(stamp.notary_info.MCLE_no_date_until).toBe("12/30/2026")
-		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 12/30/2026")
-		expect(stamp.notary_info.mode_of_notarization).toBe("IEN")
+		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 12/…")
+		expect(stamp.notary_info.mode_of_notarization).toBe("IEN (In-Person Electronic Notarization)")
 		expect(stamp.notary_info.doc_no).toBe("1")
 		expect(stamp.notary_info.page_no).toBe("1")
 		expect(stamp.notary_info.book_no).toBe("561")
@@ -524,7 +616,7 @@ describe("DocOnChain seal date formatting", () => {
 		expect(stamp.seal.quanby_url).toBe(stamp.notary_info.quanby_url)
 	})
 
-	it("omits roll/IBP dates and uses compact MCLE for exempt ENP (presigned)", () => {
+	it("matches live certificate detail lines for exempt ENP (presigned)", () => {
 		const json = buildDoconchainDocumentStampJson(
 			{
 				prefix: "Atty.",
@@ -551,13 +643,16 @@ describe("DocOnChain seal date formatting", () => {
 		const stamp = JSON.parse(json) as { notary_info: Record<string, string> }
 		expect(stamp.notary_info.email_address).toBe("mavismontesor@gmail.com")
 		expect(stamp.notary_info.business_address).toBe("DOSC Legazpi")
-		expect(stamp.notary_info.roll_no_date).toBe("")
-		expect(stamp.notary_info.IBP_no_date).toBe("")
-		expect(stamp.notary_info.MCLE_no).toBe("Exempt")
+		expect(stamp.notary_info.roll_no_date).toBe("10 October 2026")
+		expect(stamp.notary_info.commission_no_valid_until).toBe("Valid until 13 March 2027")
+		expect(stamp.notary_info.PTR_no).toBe("6034312 | 30 September 2026 | Mandaluyong City")
+		expect(stamp.notary_info.IBP_no).toBe("583375 | Dec 18, 2024 (for 2025)")
+		expect(stamp.notary_info.IBP_no_date).toBe("Dec 18, 2024 (for 2025)")
+		expect(stamp.notary_info.MCLE_no).toBe("Exempt | 3 September 2026")
 		expect(stamp.notary_info.MCLE_no_date_valid).toBe("09/03/2026")
 		expect(stamp.notary_info.MCLE_no_date_until).toBe("01/24/2025")
-		expect(stamp.notary_info.MCLE_no_period).toBe("Valid until 01/24/2025")
-		expect(stamp.notary_info.mode_of_notarization).toBe("REN")
+		expect(stamp.notary_info.MCLE_no_period).toBe("MCLE Exempt — A…")
+		expect(stamp.notary_info.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
 	})
 })
 
