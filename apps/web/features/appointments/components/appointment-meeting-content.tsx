@@ -3169,6 +3169,11 @@ export function AppointmentMeetingContent({
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
 				useDoconchainPrincipalSignature={false}
+				autoSignSavedSignature={Boolean(
+					apt?.sessionMode === "in_person" &&
+					enbModalPending[0]?.signerRole === "principal" &&
+					enbModalPending[0]?.preSignedForSigner
+				)}
 				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}

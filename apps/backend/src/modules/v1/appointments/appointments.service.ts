@@ -687,6 +687,8 @@ export class AppointmentsService {
 			return { ended: false, reason: "Not an in-person (IEN) signing appointment." }
 		}
 
+		await this.meetingEnbSigning.autoApplySavedQsignPrincipalEnbSignatures(appointmentId)
+
 		const now = new Date()
 
 		if (row.status === "ended") {

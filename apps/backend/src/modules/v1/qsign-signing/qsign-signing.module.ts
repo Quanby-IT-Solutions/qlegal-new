@@ -87,6 +87,6 @@ import { SignerEmailCorrectionNoticesService } from "./signer-email-correction-n
 			inject: [IenAttestationService],
 		},
 	],
-	exports: [QsignSigningService],
+	exports: [QsignSigningService, QsignSavedSignatureService],
 })
 export class QsignSigningModule {}
