@@ -45,10 +45,7 @@ import {
 	useListMeetingDocumentSignersQuery,
 } from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
-import {
-	clearEnpSignPending,
-	ienEnpSignPendingStorageKey,
-} from "@/features/appointments/api/use-ien-enp-sign-completion"
+import { clearEnpSignPending } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
@@ -65,8 +62,6 @@ import {
 } from "@/features/appointments/lib/meeting-access"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
-import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
 
 import { isAppointmentTerminalForIenResume } from "../lib/ien-session-cancel-guards"
 
@@ -143,7 +138,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
 	const [hasHydrated, setHasHydrated] = React.useState(false)
-	const [qsignReady, setQsignReady] = React.useState(false)
 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
@@ -233,7 +227,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		{ pollWhileSigning: role !== "principal" }
 	)
 	const meetingSignerResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
-	const isQsignSigning = isQsignSigningProvider(meetingSignerResult?.signingProvider)
 	const signingProviderKnown = !meetingSignersQ.isPending || meetingSignerResult !== undefined
 	const assignedMeetingSigner = userId
 		? meetingSignerResult?.signers?.find(s => s.userId === userId)
@@ -545,12 +538,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const handlePresenceGateOpen = React.useCallback(() => {
 		if (redirectAttemptedRef.current || presenceGateCompletedRef.current) return
 		presenceGateCompletedRef.current = true
-		if (isQsignSigning) {
-			setQsignReady(true)
-			return
-		}
 		void redirectToSign()
-	}, [isQsignSigning, redirectToSign])
+	}, [redirectToSign])
 
 	const ensureAttestationRecorded = React.useCallback(async (): Promise<boolean> => {
 		if (userAttested && !enpMustConfirmOnSignPage) return true
@@ -593,15 +582,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		try {
 			const ok = await ensureAttestationRecorded()
 			if (!ok) return
-			if (isQsignSigning) {
-				setQsignReady(true)
-				return
-			}
 			await redirectToSign()
 		} finally {
 			recordThenRedirectInFlightRef.current = false
 		}
-	}, [ensureAttestationRecorded, isQsignSigning, redirectToSign])
+	}, [ensureAttestationRecorded, redirectToSign])
 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !apt) return
@@ -610,7 +595,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!signingProviderKnown) return
 		if (preSignedViewerStatusPending || isPreSignedParty) return
 		if (!isInPersonQuickSign) {
-			if (isQsignSigning) return
 			if (!attestationSatisfied) return
 			// Must persist attestation before resolveSignUrl; otherwise the backend
 			// returns attestationRequired and the Continue-to-sign card reappears.
@@ -646,7 +630,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		enpPresenceSatisfied,
 		isInPersonQuickSign,
 		isPreSignedParty,
-		isQsignSigning,
 		preSignedViewerStatusPending,
 		signingProviderKnown,
 		meetingSignersQ.isError,
@@ -1014,10 +997,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							}
 							setError(null)
 							setRedirecting(false)
-							if (isQsignSigning) {
-								setQsignReady(true)
-								return
-							}
 							void redirectToSign()
 						}}
 					>
@@ -1116,39 +1095,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 				</CardContent>
 			</Card>
-		)
-	}
-
-	if (
-		isQsignSigning &&
-		userId &&
-		documentFileId &&
-		!isPreSignedParty &&
-		(qsignReady || (!isInPersonQuickSign && attestationSatisfied))
-	) {
-		const otherPending = (meetingSignerResult?.signers ?? []).some(
-			signer => signer.role !== "notary" && signer.status !== "signed"
-		)
-		return (
-			<QsignSignerCeremony
-				scope={{
-					kind: "meeting",
-					appointmentId,
-					documentFileObjectId: documentFileId,
-				}}
-				signer={{
-					id: userId,
-					name: session?.user?.name?.trim() || "Signer",
-					role,
-				}}
-				fieldOwnerId={userId}
-				otherSignersPending={role === "enp" && otherPending}
-				onPoll={() => {
-					void meetingSignersQ.refetch()
-				}}
-				onClose={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
-				onCompleted={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
-			/>
 		)
 	}
 

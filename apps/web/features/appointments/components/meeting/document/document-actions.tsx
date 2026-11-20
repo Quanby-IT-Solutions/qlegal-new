@@ -804,10 +804,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 							: currentUserId && signerRoles[currentUserId] === "witness"
 								? "witness"
 								: "principal"
-						if (isQsignPlacement) {
-							openQsignSignTab(role === "enp" ? "enp" : role)
-							return
-						}
 						const ownAppearance = currentUserId ? signerAppearances[currentUserId] : undefined
 						const useIenSign =
 							isInPersonQuickSign || (sessionMode === "hybrid" && ownAppearance === "in_person")
@@ -815,6 +811,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 							router.push(
 								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
 							)
+							return
+						}
+						if (isQsignPlacement) {
+							openQsignSignTab(role === "enp" ? "enp" : role)
 							return
 						}
 						if (!currentUserEmail) return
@@ -855,6 +855,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 						enpUserId,
 					})}
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
+					allowEnpOnly={presignedEnpDoconchain}
 					signerAdmissionMode={signerAdmissionMode}
 					sessionSignerSlots={sessionSignerSlots}
 					isOpen={isSignerModalOpen}
