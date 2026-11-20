@@ -18,6 +18,7 @@ import {
 	Message01Icon,
 	SecurityCheckFreeIcons,
 	Shield01FreeIcons,
+	StampFreeIcons,
 	Upload04Icon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
@@ -486,6 +487,7 @@ export function ClientActivityBento({
 	const uploadsHref = bookAppointmentHref("uploads") as Route
 	const signingHref = bookAppointmentHref("ien-signing") as Route
 	const findLawyerHref = bookAppointmentHref("find-lawyer") as Route
+	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: pendingSignatures > 0
@@ -495,34 +497,41 @@ export function ClientActivityBento({
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 items-center gap-4">
-				<Avatar className="size-12">
-					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
-						{initialsFrom(displayName || profile.name || "")}
-					</AvatarFallback>
-				</Avatar>
-				<div className="min-w-0">
-					<div className="flex w-full items-start justify-between gap-3">
-						<div className="min-w-0">
-							<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>
-								{welcome}
-							</h1>
-						</div>
-						<PageNoticeButton />
-					</div>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-						{welcomeDetail}
-					</p>
-					{profile.firmBranding?.name ? (
-						<p className="text-muted-foreground mt-1 text-sm break-words">
-							Client of{" "}
-							<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
+			<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+				<div className="flex min-w-0 flex-1 items-center gap-4">
+					<Avatar className="size-12 shrink-0">
+						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
+						<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
+							{initialsFrom(displayName || profile.name || "")}
+						</AvatarFallback>
+					</Avatar>
+					<div className="min-w-0 flex-1">
+						<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>
+							{welcome}
+						</h1>
+						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
+							{welcomeDetail}
 						</p>
-					) : null}
-					<div className="mt-3">
-						<ClientDashboardGuidesMenu />
+						{profile.firmBranding?.name ? (
+							<p className="text-muted-foreground mt-1 text-sm break-words">
+								Client of{" "}
+								<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
+							</p>
+						) : null}
+						<div className="mt-3">
+							<ClientDashboardGuidesMenu />
+						</div>
 					</div>
+				</div>
+				<div className="flex w-full min-w-0 shrink-0 items-center justify-end gap-2 sm:w-auto">
+					<PageNoticeButton />
+					<Link
+						href={bookNotarizationHref}
+						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 sm:flex-none")}
+					>
+						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
+						Book a Notarization
+					</Link>
 				</div>
 			</div>
 

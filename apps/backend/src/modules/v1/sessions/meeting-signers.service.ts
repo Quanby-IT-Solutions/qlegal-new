@@ -891,57 +891,75 @@ export class MeetingSignersService {
 		)
 
 		if (isPreSigned && presignedHasDoconchainProject(quicksignProject)) {
-			// Invited/assigned pre-signed parties must appear as DocOnChain Viewers (QUA-297
-			// unsigned parties stay Signers). Sync on assign — not only at plot complete.
-			// Prefer ensure/replace over removeSignersExceptOwner so a sent envelope is not mutated.
-			const projectUuid = quicksignProject.doconchainProjectUuid!.trim()
-			const guestSigners = orderedSigners
-				.filter(s => s.userId !== apt.enpUserId)
-				.map(s => ({
-					userId: s.userId,
-					role: s.role as MeetingSignerRole,
-				}))
-			// Only people the ENP selected on this document — do not auto-assign other invitees.
-			const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))
-			const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
-			const sequences = buildDoconchainSignerSequences({
-				liveSignerUserIdsInOrder: unsignedSigners.map(s => s.userId),
-				enpUserId: apt.enpUserId,
-			})
-			const enpSequence = enpDoconchainSequence(sequences, apt.enpUserId)
-			const viewerSequence = viewerDoconchainSequence(enpSequence)
-			const viewerSequences = new Map(viewers.map(v => [v.userId, viewerSequence] as const))
-			try {
-				if (viewers.length) {
-					await this.syncDoconchainProjectSigners({
-						enpUserId: apt.enpUserId,
-						projectUuid,
-						signers: viewers,
-						userMeta,
-						signerRole: "Viewer",
-						sequenceByUserId: viewerSequences,
+			// Certificate signers are baked into Create Project. Rebuilding the draft after every
+			// pre-signed assign (same as live) so principals/witnesses appear on the notarial cert.
+			// Then sync invited parties as DocOnChain Viewers (QUA-297 unsigned stay Signers).
+			if (quicksignProject.status === "completed") {
+				this.log.warn(
+					`Skipping pre-signed DC stamp rebuild for completed project appointment=${apt.id} document=${documentId} uuid=…${quicksignProject.doconchainProjectUuid!.trim().slice(-12)}`
+				)
+			} else {
+				let projectUuid = quicksignProject.doconchainProjectUuid!.trim()
+				try {
+					projectUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+						apt,
+						documentId,
+						qsId: quicksignProject.id,
+					})
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Could not refresh the notarial certificate for the assigned signers: ${msg.slice(0, 240)}`,
 					})
 				}
-				if (unsignedSigners.length) {
-					await this.syncDoconchainProjectSigners({
-						enpUserId: apt.enpUserId,
-						projectUuid,
-						signers: unsignedSigners,
-						userMeta,
-						signerRole: "Signer",
-						sequenceByUserId: sequences,
-					})
-				}
-				await this.ensureEnpDoconchainSequenceLast({
+				const guestSigners = orderedSigners
+					.filter(s => s.userId !== apt.enpUserId)
+					.map(s => ({
+						userId: s.userId,
+						role: s.role as MeetingSignerRole,
+					}))
+				// Only people the ENP selected on this document — do not auto-assign other invitees.
+				const viewers = guestSigners.filter(s => !toSignUserIds.has(s.userId))
+				const unsignedSigners = guestSigners.filter(s => toSignUserIds.has(s.userId))
+				const sequences = buildDoconchainSignerSequences({
+					liveSignerUserIdsInOrder: unsignedSigners.map(s => s.userId),
 					enpUserId: apt.enpUserId,
-					projectUuid,
-					sequence: enpSequence,
 				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				throw new ORPCError("BAD_REQUEST", {
-					message: `Could not register pre-signed parties as DocOnChain Viewers: ${msg.slice(0, 240)}`,
-				})
+				const enpSequence = enpDoconchainSequence(sequences, apt.enpUserId)
+				const viewerSequence = viewerDoconchainSequence(enpSequence)
+				const viewerSequences = new Map(viewers.map(v => [v.userId, viewerSequence] as const))
+				try {
+					if (viewers.length) {
+						await this.syncDoconchainProjectSigners({
+							enpUserId: apt.enpUserId,
+							projectUuid,
+							signers: viewers,
+							userMeta,
+							signerRole: "Viewer",
+							sequenceByUserId: viewerSequences,
+						})
+					}
+					if (unsignedSigners.length) {
+						await this.syncDoconchainProjectSigners({
+							enpUserId: apt.enpUserId,
+							projectUuid,
+							signers: unsignedSigners,
+							userMeta,
+							signerRole: "Signer",
+							sequenceByUserId: sequences,
+						})
+					}
+					await this.ensureEnpDoconchainSequenceLast({
+						enpUserId: apt.enpUserId,
+						projectUuid,
+						sequence: enpSequence,
+					})
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					throw new ORPCError("BAD_REQUEST", {
+						message: `Could not register pre-signed parties as DocOnChain Viewers: ${msg.slice(0, 240)}`,
+					})
+				}
 			}
 		} else if (!isPreSigned && hadPlotted && options?.preservePlottedProject) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
