@@ -177,6 +177,44 @@ describe("DocOnChain seal date formatting", () => {
 		expect(truncateSealField("abcdefghijklmnopqrstuvwxyz", 20)).toBe("abcdefghijklmnopqrs…")
 	})
 
+	it("keeps the full ENP business address without ellipsis", () => {
+		const longAddress =
+			"Prince Tower, Tordesillas Street, Salcedo Village, Makati City, Metro Manila 1227"
+		const stamp = JSON.parse(
+			buildDoconchainStampJsonFromEnpRow(
+				{
+					prefix: "Atty.",
+					firstName: "Alyssa",
+					lastName: "Banatin",
+					suffix: null,
+					sealDisplayName: null,
+					email: "alyssabanatin@gmail.com",
+					rollNo: "80675",
+					rollDate: null,
+					npnCommissionNo: "NPN-2026-00036",
+					commissionValidUntil: null,
+					ptrNo: null,
+					ptrLocation: null,
+					ptrDate: null,
+					ibpNo: null,
+					ibpDate: null,
+					ibpChapter: null,
+					mcleNo: null,
+					mclePeriod: null,
+					mcleDate: null,
+					mcleStatus: null,
+					ulasCompliance: null,
+					notaryAddress: longAddress,
+				},
+				{ layout: "presigned", sessionMode: "remote" }
+			)
+		) as { notary_info: { business_address: string; address: string } }
+
+		expect(stamp.notary_info.business_address).toBe(longAddress)
+		expect(stamp.notary_info.address).toBe(longAddress)
+		expect(stamp.notary_info.business_address).not.toMatch(/…|\.\.\./)
+	})
+
 	it("builds live seal payload for REN/IEN plotting and signing", () => {
 		const json = buildDoconchainStampJsonFromEnpRow(
 			{

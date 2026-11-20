@@ -94,19 +94,19 @@ import {
 } from "@repo/db/schema"
 
 import {
-	type DoconchainAdapterService,
+	DoconchainAdapterService,
 	fetchDoconchainNoProjectDownload,
 	isDoconchainAbsentProjectRoute,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
-import { type DocusignEsignService } from "@/services/docusign/docusign-esign.service"
+import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { isSmtpEmailConfigured } from "@/services/email/smtp-config"
-import { type HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { type NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { buildEnbBookPdf } from "@/services/sc-registry/enb-book-pdf.js"
 import {
-	type ScRegistryAdapterService,
+	ScRegistryAdapterService,
 	type ScRegistryEnpCredentials,
 	type ScRegistrySubmitResult,
 } from "@/services/sc-registry/sc-registry-adapter.service"
@@ -123,22 +123,22 @@ import {
 import type { ScUploadOutcome } from "@/services/sc-registry/sync-notarial-act.js"
 import { currentBrand } from "@/common/brand/brand-context"
 import { db } from "@/common/database/database.client"
-import { type EnbBackupService } from "@/common/enb-backup/enb-backup.service"
+import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { resolveEnpQuoteVatApplied } from "@/modules/v1/appointments/lib/enp-quote-vat"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { type EventsService } from "@/modules/v1/events/events.service"
-import { type FilesService } from "@/modules/v1/files/files.service"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
-import { type QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
+import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 import { attachQuotedEdstAmounts } from "@/modules/v1/registry/attach-quoted-edst"
 import { TOKEN_PHP_PER_TOKEN } from "@/modules/v1/tokens/lib/token-purchase"
 import {
 	billerooRedeemLedgerMetadata,
-	type TokensService,
+	TokensService,
 	type SessionQreditRedeem,
 } from "@/modules/v1/tokens/tokens.service"
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
