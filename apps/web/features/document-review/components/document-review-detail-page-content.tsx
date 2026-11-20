@@ -128,7 +128,6 @@ import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
 import { ContactDetailsCard } from "./contact-details-card"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
-import { SessionRecord } from "./session-record"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
@@ -139,6 +138,7 @@ import {
 	ReplaceReviewFileVersionButton,
 } from "./replace-review-file-version-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SessionRecord } from "./session-record"
 import { SigningPartyStatusList } from "./signing-party-status-list"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
 import {
@@ -476,17 +476,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: null
 	const pendingEnbSignAppointmentId =
 		request.pendingEnbSignAppointmentId ?? approvedActiveEnbAppointmentId
+	const enbHandledInIenFlow = Boolean(
+		!isEnp && request.approvedPath === "quicksign" && pendingEnbSignAppointmentId
+	)
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
-	const clientStep = isEnp
-		? null
-		: clientReviewNextStep({ ...request, pendingEnbSignAppointmentId })
+	let clientStep = isEnp ? null : clientReviewNextStep({ ...request, pendingEnbSignAppointmentId })
+	if (enbHandledInIenFlow && clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
+		clientStep = {
+			action: null,
+			instruction:
+				"Your notarial book step is handled in the IEN signing flow after your attestation and location check.",
+			waitingOnOthers: true,
+		}
+	}
 	const clientStepAction = (() => {
-		if (
-			clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
-			pendingEnbSignAppointmentId
-		) {
-			return () =>
-				router.push(`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route)
+		if (clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION && pendingEnbSignAppointmentId) {
+			return () => router.push(`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route)
 		}
 		if (clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION && activeIenSigning) {
 			return () =>
@@ -679,9 +684,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const ienSignCurrentIndex = (() => {
 		const activeId = activeIenSigningForLiveSign?.documentFileId
 		if (!activeId) return 1
-		const matched = ienSignDocuments.findIndex(doc =>
-			documentMatchesActiveSigning(doc, activeId)
-		)
+		const matched = ienSignDocuments.findIndex(doc => documentMatchesActiveSigning(doc, activeId))
 		return matched >= 0 ? matched + 1 : 1
 	})()
 	const showClientIenSignActions = showClientStartIen && ienSignDocuments.length > 0
@@ -828,9 +831,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				<div className="min-w-0 space-y-3">
 					<div className="min-w-0 space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold text-pretty">
-								{request.title}
-							</h1>
+							<h1 className="text-2xl leading-tight font-semibold text-pretty">{request.title}</h1>
 							{isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
@@ -880,10 +881,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							appointmentPurpose: request.appointmentPurpose,
 							entries: request.participantsTimeline,
 						}) ? (
-							<SessionRecord
-								entries={request.participantsTimeline ?? []}
-								className="max-w-2xl"
-							/>
+							<SessionRecord entries={request.participantsTimeline ?? []} className="max-w-2xl" />
 						) : null}
 					</div>
 
@@ -906,7 +904,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							{!isEnp && pendingEnbSignAppointmentId ? (
+							{!isEnp && pendingEnbSignAppointmentId && !enbHandledInIenFlow ? (
 								<Link
 									href={`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route}
 									className={buttonVariants()}

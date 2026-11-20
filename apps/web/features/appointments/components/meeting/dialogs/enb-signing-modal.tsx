@@ -36,8 +36,8 @@ import { renderTypedSignatureImage } from "@/features/appointments/lib/render-ty
 import {
 	savedPadImage,
 	savedTypedText,
-	useSaveSavedSignatureMutation,
 	useSavedSignaturesQuery,
+	useSaveSavedSignatureMutation,
 } from "@/features/qsign-signing/api/saved-signature.hooks"
 
 import { EnbSignaturePad, type EnbSignaturePadHandle } from "../enb-signature-pad"
@@ -58,7 +58,7 @@ const METHOD_COPY: Record<
 const SIGNATURE_UPLOAD_ACCEPT = "image/png,image/jpeg,image/webp"
 
 /** Book-entry confirmation — not the pre-sign act acknowledgment. */
-const ENB_ACK_TEXT =
+export const ENB_ACK_TEXT =
 	"I acknowledge that the foregoing entry in the Electronic Notarial Book is true and correct, and I electronically sign this entry through the Electronic Notarization Facility (ENF)."
 
 /**
@@ -133,6 +133,8 @@ export function EnbSigningModal({
 	sessionMode: _sessionMode,
 	/** IEN/REN live meeting: record the party's DocOnChain document signature (no pad). */
 	useDoconchainPrincipalSignature = false,
+	/** For pre-signed IEN principals, record a saved profile signature without asking for another click. */
+	autoSignSavedSignature = false,
 	onSign,
 	renderTypedSignature = renderTypedSignatureImage,
 }: {
@@ -144,6 +146,7 @@ export function EnbSigningModal({
 	notarizationType: NotarialAttestationActType
 	sessionMode: NotarialAttestationSessionMode
 	useDoconchainPrincipalSignature?: boolean
+	autoSignSavedSignature?: boolean
 	onSign: (
 		requestId: string,
 		acknowledgment: string,
@@ -175,6 +178,7 @@ export function EnbSigningModal({
 	const savedImage = preSignedForSigner ? savedPadImage(savedQuery.data?.signature) : null
 	const savedText = preSignedForSigner ? savedTypedText(savedQuery.data?.signature) : null
 	const hasSaved = Boolean(savedImage || savedText)
+	const autoSignedRequestRef = React.useRef<string | null>(null)
 
 	React.useEffect(() => {
 		if (!open) {
@@ -201,6 +205,35 @@ export function EnbSigningModal({
 		setMethod(hasSaved ? "saved" : "draw")
 		prefilledForOpenRef.current = active.id
 	}, [open, active, preSignedForSigner, savedQuery.isLoading, hasSaved])
+
+	React.useEffect(() => {
+		if (
+			!open ||
+			!autoSignSavedSignature ||
+			!active ||
+			!preSignedForSigner ||
+			savedQuery.isLoading ||
+			!hasSaved ||
+			autoSignedRequestRef.current === active.id
+		)
+			return
+		const signatureImageData = savedImage ?? (savedText ? renderTypedSignature(savedText) : null)
+		if (!signatureImageData) return
+		autoSignedRequestRef.current = active.id
+		onSign(active.id, acknowledgmentText, signatureImageData)
+	}, [
+		acknowledgmentText,
+		active,
+		autoSignSavedSignature,
+		hasSaved,
+		onSign,
+		open,
+		preSignedForSigner,
+		renderTypedSignature,
+		savedImage,
+		savedQuery.isLoading,
+		savedText,
+	])
 
 	const handleAttach = async (file: File | undefined) => {
 		if (!file) return
@@ -314,8 +347,8 @@ export function EnbSigningModal({
 					<div className="space-y-4">
 						{enbPrompt}
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Your document signature from Blockchain will be saved on this ENB entry and
-							shown in the registry.
+							Your document signature from Blockchain will be saved on this ENB entry and shown in
+							the registry.
 						</p>
 					</div>
 				) : (
@@ -345,7 +378,7 @@ export function EnbSigningModal({
 												setSignatureError(null)
 												setMethod(value)
 											}}
-											className="h-8 min-w-0 w-full shrink justify-center gap-1 overflow-hidden px-1.5 text-xs"
+											className="h-8 w-full min-w-0 shrink justify-center gap-1 overflow-hidden px-1.5 text-xs"
 										>
 											<HugeiconsIcon
 												icon={copy.icon}

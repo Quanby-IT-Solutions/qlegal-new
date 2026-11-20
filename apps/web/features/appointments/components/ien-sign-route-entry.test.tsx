@@ -65,12 +65,17 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 		isLoading: signers.isPending,
 		isError: false,
 	}),
+	useMeetingEnbSigningStatusQuery: () => ({ data: undefined, isPending: false, refetch: vi.fn() }),
+	useSignMeetingEnbEntryMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 	usePresenceStatusQuery: () => ({ data: undefined }),
 }))
 vi.mock("@/features/appointments/components/ien-presence-gate", () => ({
 	IenPresenceGate: () => <div data-testid="presence-gate" />,
+}))
+vi.mock("@/features/appointments/components/meeting/dialogs/enb-signing-modal", () => ({
+	EnbSigningModal: () => null,
 }))
 vi.mock("@/features/appointments/components/ien-attestation-prompt", () => ({
 	IenAttestationPrompt: () => <div data-testid="attestation-prompt" />,
@@ -287,12 +292,12 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 			expect(screen.queryByRole("button", { name: "Confirm notarial book" })).toBeNull()
 		})
 
-		it("opens the existing ENB signing route once the appointment reports active", () => {
+		it("does not show a separate book-confirmation button when ENB signing opens", () => {
 			setPreSignedClientState("active")
 			render(<IenSignRouteEntry appointmentId="apt-1" />)
 
-			fireEvent.click(screen.getByRole("button", { name: "Confirm notarial book" }))
-			expect(push).toHaveBeenCalledWith("/appointments/apt-1/enb-sign")
+			expect(screen.queryByRole("button", { name: "Confirm notarial book" })).toBeNull()
+			expect(push).not.toHaveBeenCalledWith("/appointments/apt-1/enb-sign")
 			expect(screen.getByRole("button", { name: "Back to meeting" })).toBeTruthy()
 		})
 
@@ -342,7 +347,7 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 
 				appointment = inPersonAppointment({ enbSigningStatus: "active" })
 				rerender(<IenSignRouteEntry appointmentId="apt-1" />)
-				expect(screen.getByRole("button", { name: "Confirm notarial book" })).toBeTruthy()
+				expect(screen.queryByRole("button", { name: "Confirm notarial book" })).toBeNull()
 			} finally {
 				vi.useRealTimers()
 			}

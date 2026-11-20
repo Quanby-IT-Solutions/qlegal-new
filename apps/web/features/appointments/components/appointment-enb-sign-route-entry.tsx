@@ -247,6 +247,11 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					sessionMode={apt?.sessionMode ?? "in_person"}
 					useDoconchainPrincipalSignature={false}
+					autoSignSavedSignature={Boolean(
+						apt?.sessionMode === "in_person" &&
+						myEnbPending[0]?.signerRole === "principal" &&
+						myEnbPending[0]?.preSignedForSigner
+					)}
 					onSign={onSignEnbEntry}
 				/>
 			</>
