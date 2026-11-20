@@ -115,8 +115,6 @@ import {
 	isIenSessionDeepLinkTarget,
 	readIenSessionDeepLink,
 } from "../lib/ien-session-deep-link"
-import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
-import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenDocumentPreview } from "./ien-document-preview"
 import { IenEnpSigningDialog } from "./ien-enp-signing-dialog"
 import {
