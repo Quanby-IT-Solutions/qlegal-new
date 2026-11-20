@@ -304,7 +304,7 @@ export function IenReviewDocumentsPanel({
 
 			{notarizationComplete ? (
 				<div
-					className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5"
+					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
 					role="status"
 				>
 					<HugeiconsIcon
@@ -328,7 +328,7 @@ export function IenReviewDocumentsPanel({
 				</div>
 			) : allDocumentsSealed && isPreSignedReview && !allEnbComplete ? (
 				<div
-					className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5"
+					className="flex items-start gap-2.5 rounded-2xl bg-amber-500/10 px-4 py-3"
 					role="status"
 				>
 					<div className="min-w-0">
@@ -343,7 +343,7 @@ export function IenReviewDocumentsPanel({
 				</div>
 			) : null}
 
-			<div className="grid w-full gap-4">
+			<div className="grid w-full grid-cols-1 gap-8">
 				{rows.map(row => (
 					<IenReviewDocumentCard
 						key={row.projectId}

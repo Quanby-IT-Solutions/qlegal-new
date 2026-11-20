@@ -41,12 +41,8 @@ export function IenSessionStepper({
 			<div
 				role="status"
 				className={cn(
-					"flex flex-col gap-2 rounded-md border px-2.5 py-2 sm:flex-row sm:items-center",
-					done
-						? "border-emerald-500/30 bg-emerald-500/5"
-						: nextAction
-							? "border-primary/30 bg-primary/5"
-							: "bg-muted/30"
+					"flex flex-col gap-2 rounded-xl px-3 py-2.5 sm:flex-row sm:items-center",
+					done ? "bg-emerald-500/10" : nextAction ? "bg-primary/10" : "bg-background/70"
 				)}
 			>
 				<div className="min-w-0 flex-1">
