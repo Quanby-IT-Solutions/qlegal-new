@@ -295,6 +295,8 @@ export function IenReviewDocumentCard({
 	const quoteSignersSnapshotRef = React.useRef<QuoteSignerFormState | null>(null)
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
+	/** Optimistic: DocOnChain can clear project.plotCompletedAt after a successful plot. */
+	const [localPlotCompletedAt, setLocalPlotCompletedAt] = React.useState<string | null>(null)
 
 	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
@@ -317,7 +319,6 @@ export function IenReviewDocumentCard({
 			lastName: parts.slice(1).join(" "),
 		}
 	}, [profileQ.data])
-	const plotDone = Boolean(project?.plotCompletedAt)
 	const isPreSigned =
 		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
 	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
@@ -333,11 +334,12 @@ export function IenReviewDocumentCard({
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
 	)
 	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
+	const projectPlotDone = Boolean(project?.plotCompletedAt)
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
 		Boolean(project?.doconchainProjectUuid?.trim()) &&
-		(project?.status === "draft" || project?.status === "pending_signatures" || plotDone)
+		(project?.status === "draft" || project?.status === "pending_signatures" || projectPlotDone)
 	const savedWitnessCount = witnessesFromProject(project).length
 	const savedAdditionalPrincipalCount = signatoryPayloadsFromProject(project, "principal", {
 		skipFirst: true,
@@ -634,6 +636,28 @@ export function IenReviewDocumentCard({
 		inviteLinksSent,
 		meetingSigners: meetingSigners?.signers,
 	})
+	React.useEffect(() => {
+		const serverAt = meetingSigners?.plotCompletedAt ?? project?.plotCompletedAt
+		if (!serverAt) return
+		setLocalPlotCompletedAt(prev => prev ?? String(serverAt))
+	}, [meetingSigners?.plotCompletedAt, project?.plotCompletedAt])
+	React.useEffect(() => {
+		// Presigned session already past plotting (links/attestation) — lock plot as done.
+		if (!isPreSigned) return
+		if (!(effectiveLinksSent || inviteLinksSent)) return
+		setLocalPlotCompletedAt(prev => prev ?? new Date().toISOString())
+	}, [effectiveLinksSent, inviteLinksSent, isPreSigned])
+	/**
+	 * Plot is done when any of: optimistic local confirm, project/meeting timestamp,
+	 * or (presigned) signing links / session already advanced past the plot step.
+	 * DocOnChain recreate can null `project.plotCompletedAt` after a successful plot.
+	 */
+	const plotDone = Boolean(
+		localPlotCompletedAt ||
+			meetingSigners?.plotCompletedAt ||
+			project?.plotCompletedAt ||
+			(isPreSigned && (effectiveLinksSent || inviteLinksSent))
+	)
 	const partyAttestationsQ = useListAppointmentIenAttestationsQuery(
 		appointmentId ?? null,
 		documentFileId ?? null,
@@ -1172,7 +1196,10 @@ export function IenReviewDocumentCard({
 			return false
 		}
 		const ok = await plotting.handleConfirmPlotDone()
-		if (ok) onStatusChange?.()
+		if (ok) {
+			setLocalPlotCompletedAt(new Date().toISOString())
+			onStatusChange?.()
+		}
 		return ok
 	}
 
@@ -1398,6 +1425,7 @@ export function IenReviewDocumentCard({
 								}}
 								savedEmails={reviewSignerEmails}
 								signersConfirmedAt={project?.signersConfirmedAt}
+								plotDone={plotDone}
 								disabled={signersLocked || plotDone}
 								saving={setQuoteSignersMutation.isPending}
 								onSave={handleSaveReviewSigners}
@@ -1515,6 +1543,7 @@ export function IenReviewDocumentCard({
 
 				{!plotDone || isPreSigned || !effectiveLinksSent ? (
 					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+						{/* Never show Plot after it succeeded or the session moved to attestation / seal. */}
 						{!plotDone ? (
 							<Button
 								type="button"

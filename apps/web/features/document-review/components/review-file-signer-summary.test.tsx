@@ -79,10 +79,10 @@ const mixedParties = [
 ]
 
 describe("ReviewFileSignerSummary", () => {
-	it("shows the pre-signed count and hides signer rows until expanded", () => {
+	it("shows the already-signed count and hides signer rows until expanded", () => {
 		render(<ReviewFileSignerSummary parties={mixedParties} signingMode="live" />)
 
-		expect(screen.getByText("2 of 3 pre-signed")).toBeVisible()
+		expect(screen.getByText("2 of 3 already signed")).toBeVisible()
 		expect(screen.getByRole("button", { name: /View signers/i })).toHaveAttribute(
 			"aria-expanded",
 			"false"
@@ -143,7 +143,7 @@ describe("ReviewFileSignerSummary", () => {
 		}))
 		render(<ReviewFileSignerSummary parties={parties} signingMode="live" />)
 
-		expect(screen.getByText("0 of 8 pre-signed")).toBeVisible()
+		expect(screen.getByText("0 of 8 already signed")).toBeVisible()
 		expect(screen.getByText("+2")).toBeVisible()
 		expect(screen.getByTitle("2 more signers")).toBeInTheDocument()
 	})
