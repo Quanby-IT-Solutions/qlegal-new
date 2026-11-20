@@ -65,6 +65,7 @@ import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { NotarialFieldLabel } from "./notarial-field-label"
 import { PrincipalProfileBento } from "./principal-profile-bento"
+import { SavedSignatureCard } from "./saved-signature-card"
 import { ProfileDatePicker } from "./profile-date-picker"
 import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
 
@@ -1377,6 +1378,7 @@ export function ProfilePageContent({
 						/>
 					) : null
 				}
+				signatureCard={<SavedSignatureCard />}
 			/>
 		)
 	}
@@ -1401,6 +1403,7 @@ export function ProfilePageContent({
 					</div>
 				) : undefined
 			}
+			signatureCard={<SavedSignatureCard />}
 			walletCard={
 				isClient ? (
 					<div
