@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type {
@@ -49,6 +51,7 @@ import {
 } from "@/core/components/ui/table"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { downloadAdminQreditBankTransfersPdf } from "@/features/admin/lib/export-admin-qredit-bank-transfers"
 import {
 	useAdminConfirmExternalTokenPurchaseMutation,
 	useAdminExternalTokenPurchasesQuery,
@@ -103,6 +106,7 @@ export function AdminQreditBankTransfersContent() {
 	const [confirmAmount, setConfirmAmount] = React.useState("")
 	const [rejectTarget, setRejectTarget] = React.useState<AdminExternalTokenPurchase | null>(null)
 	const [rejectReason, setRejectReason] = React.useState("")
+	const [exportingPdf, setExportingPdf] = React.useState(false)
 
 	const closeProof = React.useCallback((open: boolean) => {
 		if (!open) setProofTarget(null)
@@ -112,6 +116,27 @@ export function AdminQreditBankTransfersContent() {
 	const total = listQ.data?.total ?? 0
 	const pageSize = listQ.data?.pageSize ?? 20
 	const pageCount = Math.max(1, Math.ceil(total / pageSize))
+	const filterLabel = FILTER_OPTIONS.find(o => o.value === filter)?.label ?? filter
+
+	async function handleExportPdf() {
+		if (items.length === 0) {
+			toast.error("No loaded bank transfers to export.")
+			return
+		}
+		setExportingPdf(true)
+		try {
+			await downloadAdminQreditBankTransfersPdf(items, {
+				scopeLabel: `Status: ${filterLabel} · Loaded page ${page} (${items.length} of ${total} transfers)`,
+			})
+			toast.success(
+				`Exported ${items.length} transfer${items.length === 1 ? "" : "s"} as PDF.`
+			)
+		} catch {
+			toast.error("Could not generate PDF.")
+		} finally {
+			setExportingPdf(false)
+		}
+	}
 
 	const confirmRemainingPhp = confirmTarget
 		? Math.max(
@@ -196,7 +221,7 @@ export function AdminQreditBankTransfersContent() {
 		<Card>
 			<CardHeader className="flex flex-row flex-wrap items-end justify-between gap-3 space-y-0">
 				<CardTitle className="text-base">Bank transfers</CardTitle>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Label htmlFor="qredit-transfer-filter" className="text-muted-foreground text-xs">
 						Status
 					</Label>
@@ -221,6 +246,25 @@ export function AdminQreditBankTransfersContent() {
 							))}
 						</SelectContent>
 					</Select>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={exportingPdf || listQ.isPending || items.length === 0}
+						onClick={() => void handleExportPdf()}
+						aria-label="Export loaded bank transfers page as PDF"
+					>
+						{exportingPdf ? (
+							<HugeiconsIcon
+								icon={Loading03Icon}
+								className="size-3.5 animate-spin"
+								strokeWidth={2}
+							/>
+						) : (
+							<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+						)}
+						Save as PDF
+					</Button>
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-3">
