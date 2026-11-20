@@ -9,9 +9,13 @@ import { AdminQreditBankTransfersContent } from "./admin-qredit-bank-transfers-c
 const confirmMutate = vi.fn()
 const rejectMutate = vi.fn()
 const proofMutate = vi.fn()
+const downloadPdf = vi.fn()
 let items: AdminExternalTokenPurchase[] = []
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock("@/features/admin/lib/export-admin-qredit-bank-transfers", () => ({
+	downloadAdminQreditBankTransfersPdf: (...args: unknown[]) => downloadPdf(...args),
+}))
 vi.mock("@/features/tokens/api/tokens.hooks", () => ({
 	useAdminExternalTokenPurchasesQuery: () => ({
 		isPending: false,
@@ -52,6 +56,8 @@ describe("AdminQreditBankTransfersContent", () => {
 		confirmMutate.mockReset()
 		rejectMutate.mockReset()
 		proofMutate.mockReset()
+		downloadPdf.mockReset()
+		downloadPdf.mockResolvedValue(undefined)
 		items = [submittedTransfer()]
 	})
 
@@ -136,5 +142,31 @@ describe("AdminQreditBankTransfersContent", () => {
 		expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "View proof" })).not.toBeInTheDocument()
+	})
+
+	it("exports the loaded transfers as PDF", async () => {
+		render(<AdminQreditBankTransfersContent />)
+
+		await userEvent.click(
+			screen.getByRole("button", { name: "Export loaded bank transfers page as PDF" })
+		)
+
+		await waitFor(() =>
+			expect(downloadPdf).toHaveBeenCalledWith(
+				[expect.objectContaining({ paymentIntentId: "pi-1" })],
+				expect.objectContaining({
+					scopeLabel: expect.stringContaining("Submitted (to review)"),
+				})
+			)
+		)
+	})
+
+	it("disables Save as PDF when the list is empty", () => {
+		items = []
+		render(<AdminQreditBankTransfersContent />)
+
+		expect(
+			screen.getByRole("button", { name: "Export loaded bank transfers page as PDF" })
+		).toBeDisabled()
 	})
 })
