@@ -200,3 +200,68 @@ export async function reviewFileSigningDetailsForAppointmentFile(
 	}
 	return files.length === 1 ? (files[0]!.clientSigningDetails ?? null) : null
 }
+
+/** ENP-confirmed signing verdict for one meeting file (matched by id, then sha256). */
+export async function reviewFileSigningVerdictForAppointmentFile(
+	appointmentId: string,
+	fileObjectId: string
+): Promise<{
+	signingMode: SigningMode | null
+	signingStatusConfirmedAt: Date | null
+	clientSigningDetails: unknown
+} | null> {
+	const files = await db
+		.select({
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			signingMode: documentReviewRequestFiles.signingMode,
+			signingStatusConfirmedAt: documentReviewRequestFiles.signingStatusConfirmedAt,
+			clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
+		})
+		.from(documentReviewRequestFiles)
+		.innerJoin(
+			documentReviewRequests,
+			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+		)
+		.where(
+			and(eq(documentReviewRequests.approvedAppointmentId, appointmentId), activeReviewFileSql())
+		)
+	if (files.length === 0) return null
+
+	const pick = (
+		file: (typeof files)[number]
+	): {
+		signingMode: SigningMode | null
+		signingStatusConfirmedAt: Date | null
+		clientSigningDetails: unknown
+	} => ({
+		signingMode:
+			file.signingMode === "pre_signed" || file.signingMode === "live" ? file.signingMode : null,
+		signingStatusConfirmedAt: file.signingStatusConfirmedAt ?? null,
+		clientSigningDetails: file.clientSigningDetails ?? null,
+	})
+
+	const direct = files.find(f => f.fileObjectId === fileObjectId)
+	if (direct) return pick(direct)
+
+	const [target] = await db
+		.select({ sha256: fileObjects.sha256 })
+		.from(fileObjects)
+		.where(eq(fileObjects.id, fileObjectId))
+		.limit(1)
+	if (target?.sha256) {
+		const sources = await db
+			.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+			.from(fileObjects)
+			.where(
+				inArray(
+					fileObjects.id,
+					files.map(f => f.fileObjectId)
+				)
+			)
+		const match = files.find(
+			f => sources.find(s => s.id === f.fileObjectId)?.sha256 === target.sha256
+		)
+		if (match) return pick(match)
+	}
+	return files.length === 1 ? pick(files[0]!) : null
+}
