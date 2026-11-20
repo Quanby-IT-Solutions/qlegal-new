@@ -864,6 +864,13 @@ export const MeetingEnbSignatureRequestSchema = z.object({
 	/** PNG data URL captured from the in-app signature pad. */
 	signatureImageData: z.string().nullable(),
 	signedAt: z.string().nullable(),
+	/**
+	 * True when the ENP has confirmed this document as pre-signed for this signer.
+	 * Uses the review-file `signingMode` + `signingStatusConfirmedAt` (and any
+	 * per-party status the ENP confirmed), not the client's original upload claim.
+	 * The Sign ENB pad prefills a saved profile signature only when this is true.
+	 */
+	preSignedForSigner: z.boolean().default(false),
 })
 
 export const MeetingEnbSigningStatusSchema = z.object({

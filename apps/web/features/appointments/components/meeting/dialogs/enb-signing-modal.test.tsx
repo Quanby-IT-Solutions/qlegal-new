@@ -3,12 +3,18 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { MeetingEnbSignatureRequest } from "@repo/contracts"
+import type { MeetingEnbSignatureRequest, SavedSignatures } from "@repo/contracts"
 
 import { EnbSigningModal } from "./enb-signing-modal"
 
 const padState = vi.hoisted(() => ({ value: null as string | null }))
 const prepareMock = vi.hoisted(() => vi.fn())
+const savedState = vi.hoisted(() => ({
+	data: undefined as SavedSignatures | undefined,
+	isLoading: false,
+}))
+const saveMutate = vi.hoisted(() => vi.fn())
+const typedImage = "data:image/png;base64,TYPEDSIGNATUREDATAURLXXXXXXXXXXXXXXXXX"
 
 vi.mock("../enb-signature-pad", () => ({
 	EnbSignaturePad: React.forwardRef(function MockPad(_props, ref) {
@@ -26,16 +32,48 @@ vi.mock("@/features/appointments/lib/normalize-enb-signature-image", () => ({
 	prepareUploadedLedgerSignature: prepareMock,
 }))
 
+vi.mock("@/features/qsign-signing/api/saved-signature.hooks", async () => {
+	const actual = await vi.importActual<
+		typeof import("@/features/qsign-signing/api/saved-signature.hooks")
+	>("@/features/qsign-signing/api/saved-signature.hooks")
+	return {
+		...actual,
+		useSavedSignaturesQuery: () => ({
+			data: savedState.data,
+			isLoading: savedState.isLoading,
+			isError: false,
+		}),
+		useSaveSavedSignatureMutation: () => ({
+			mutateAsync: saveMutate,
+			isPending: false,
+		}),
+	}
+})
+
 const ATTACHED = "data:image/png;base64,ATTACHEDSIGNATUREDATAURLXXXXXXXXXXXXXXXX"
 const DRAWN = "data:image/png;base64,DRAWNSIGNATUREDATAURLXXXXXXXXXXXXXXXXXXX"
+const SAVED = "data:image/png;base64,SAVEDSIGNATUREDATAURLXXXXXXXXXXXXXXXXXXX"
 
-const request = {
-	id: "req-1",
-	entryNumber: "2026-0001",
-	documentTitle: "Affidavit",
-	signerName: "Juan Dela Cruz",
-	signerRole: "principal",
-} as unknown as MeetingEnbSignatureRequest
+function request(
+	overrides: Partial<MeetingEnbSignatureRequest> = {}
+): MeetingEnbSignatureRequest {
+	return {
+		id: "req-1",
+		appointmentId: "apt-1",
+		registryActId: "act-1",
+		signerUserId: "user-1",
+		signerRole: "principal",
+		signerName: "Juan Dela Cruz",
+		entryNumber: "2026-0001",
+		documentTitle: "Affidavit",
+		status: "pending",
+		signatureAcknowledgment: null,
+		signatureImageData: null,
+		signedAt: null,
+		preSignedForSigner: false,
+		...overrides,
+	}
+}
 
 function renderModal(overrides: Partial<React.ComponentProps<typeof EnbSigningModal>> = {}) {
 	const onSign = vi.fn()
@@ -44,11 +82,12 @@ function renderModal(overrides: Partial<React.ComponentProps<typeof EnbSigningMo
 		<EnbSigningModal
 			open
 			onOpenChange={onOpenChange}
-			pending={[request]}
+			pending={[request()]}
 			signingRequestId={null}
 			attestationRequired={false}
 			notarizationType={"jurat" as never}
 			sessionMode={"ren" as never}
+			renderTypedSignature={() => typedImage}
 			onSign={onSign}
 			{...overrides}
 		/>
@@ -65,6 +104,9 @@ describe("EnbSigningModal signature methods", () => {
 	beforeEach(() => {
 		padState.value = null
 		prepareMock.mockReset()
+		saveMutate.mockReset()
+		savedState.data = undefined
+		savedState.isLoading = false
 	})
 
 	it("uses a static Sign ENB title for every act type", () => {
@@ -154,5 +196,129 @@ describe("EnbSigningModal signature methods", () => {
 		await userEvent.click(screen.getByRole("button", { name: "Later" }))
 		expect(onOpenChange).toHaveBeenCalledWith(false)
 		expect(onSign).not.toHaveBeenCalled()
+	})
+})
+
+describe("EnbSigningModal saved signature prefill", () => {
+	beforeEach(() => {
+		padState.value = null
+		prepareMock.mockReset()
+		saveMutate.mockReset()
+		saveMutate.mockResolvedValue({})
+		savedState.data = undefined
+		savedState.isLoading = false
+	})
+
+	it("prefills the saved image when the ENP confirmed the document is pre-signed", async () => {
+		savedState.data = {
+			signature: {
+				kind: "signature",
+				signatureType: "uploaded",
+				value: SAVED,
+				updatedAt: "2026-11-20T00:00:00.000Z",
+			},
+			initials: null,
+		}
+		const { onSign } = renderModal({ pending: [request({ preSignedForSigner: true })] })
+		expect(screen.getByRole("radio", { name: "Use saved signature" })).toHaveAttribute(
+			"aria-checked",
+			"true"
+		)
+		expect(screen.getByAltText("Saved signature preview")).toHaveAttribute("src", SAVED)
+		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), SAVED)
+	})
+
+	it("does not prefill when the ENP has not marked the document pre-signed", () => {
+		savedState.data = {
+			signature: {
+				kind: "signature",
+				signatureType: "uploaded",
+				value: SAVED,
+				updatedAt: "2026-11-20T00:00:00.000Z",
+			},
+			initials: null,
+		}
+		renderModal({ pending: [request({ preSignedForSigner: false })] })
+		expect(screen.queryByRole("radio", { name: "Use saved signature" })).not.toBeInTheDocument()
+		expect(screen.queryByAltText("Saved signature preview")).not.toBeInTheDocument()
+		expect(screen.getByRole("radio", { name: "Draw signature" })).toHaveAttribute(
+			"aria-checked",
+			"true"
+		)
+	})
+
+	it("keeps the empty pad when the document is pre-signed but the signer has no saved mark", () => {
+		savedState.data = { signature: null, initials: null }
+		renderModal({ pending: [request({ preSignedForSigner: true })] })
+		expect(screen.queryByRole("radio", { name: "Use saved signature" })).not.toBeInTheDocument()
+		expect(screen.getByRole("radio", { name: "Draw signature" })).toHaveAttribute(
+			"aria-checked",
+			"true"
+		)
+	})
+
+	it("lets the signer change the mark and revert to the saved signature", async () => {
+		savedState.data = {
+			signature: {
+				kind: "signature",
+				signatureType: "drawn",
+				value: SAVED,
+				updatedAt: "2026-11-20T00:00:00.000Z",
+			},
+			initials: null,
+		}
+		padState.value = DRAWN
+		const { onSign } = renderModal({ pending: [request({ preSignedForSigner: true })] })
+
+		await userEvent.click(screen.getByRole("radio", { name: "Draw signature" }))
+		expect(screen.getByTestId("signature-pad")).toBeVisible()
+		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), DRAWN)
+
+		onSign.mockClear()
+		await userEvent.click(screen.getByRole("radio", { name: "Use saved signature" }))
+		expect(screen.getByAltText("Saved signature preview")).toBeVisible()
+		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), SAVED)
+	})
+
+	it("renders a saved typed name and submits the rasterized image", async () => {
+		savedState.data = {
+			signature: {
+				kind: "signature",
+				signatureType: "typed",
+				value: "Elena Reyes",
+				updatedAt: "2026-11-20T00:00:00.000Z",
+			},
+			initials: null,
+		}
+		const { onSign } = renderModal({ pending: [request({ preSignedForSigner: true })] })
+		expect(screen.getByTestId("enb-saved-typed-preview")).toHaveTextContent("Elena Reyes")
+		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), typedImage)
+	})
+
+	it("submits a newly typed name and can save it to the profile", async () => {
+		savedState.data = {
+			signature: {
+				kind: "signature",
+				signatureType: "uploaded",
+				value: SAVED,
+				updatedAt: "2026-11-20T00:00:00.000Z",
+			},
+			initials: null,
+		}
+		const { onSign } = renderModal({ pending: [request({ preSignedForSigner: true })] })
+		await userEvent.click(screen.getByRole("radio", { name: "Type signature" }))
+		await userEvent.type(screen.getByLabelText("Typed signature name"), "New Name")
+		await userEvent.click(screen.getByLabelText("Save this signature to my profile"))
+		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), typedImage)
+		expect(saveMutate).toHaveBeenCalledWith({
+			kind: "signature",
+			signatureType: "typed",
+			value: "New Name",
+		})
 	})
 })
