@@ -94,6 +94,7 @@ import {
 	CONFIRM_NOTARIAL_BOOK_ACTION,
 	enpReviewNextStep,
 	OPEN_QCHAT_ACTION,
+	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
 
 import {
@@ -463,8 +464,32 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
+	const activeIenSigning = request.activeIenSigning
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
 	const clientStep = isEnp ? null : clientReviewNextStep(request)
+	const clientStepAction = (() => {
+		if (
+			clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
+			request.pendingEnbSignAppointmentId
+		) {
+			return () =>
+				router.push(`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route)
+		}
+		if (clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION && activeIenSigning) {
+			return () =>
+				router.push(
+					buildIenSignHref({
+						appointmentId: activeIenSigning.appointmentId,
+						documentFileId: activeIenSigning.documentFileId,
+						role: "principal",
+					}) as Route
+				)
+		}
+		if (clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId) {
+			return () => setChatOpen(true)
+		}
+		return undefined
+	})()
 	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
 	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
 	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
@@ -861,17 +886,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							<NextStepBanner
 								className="w-full min-w-0"
 								step={clientStep}
-								onAction={
-									clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
-									request.pendingEnbSignAppointmentId
-										? () =>
-												router.push(
-													`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route
-												)
-										: clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
-											? () => setChatOpen(true)
-											: undefined
-								}
+								onAction={clientStepAction}
 							/>
 						) : null
 					) : null}

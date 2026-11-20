@@ -860,9 +860,18 @@ export function IenReviewDocumentCard({
 	const activeStepDescription = {
 		witnesses: "Confirm the parties before continuing.",
 		plot: "Place each signer’s fields in the right spot on the document.",
-		parties: "Choose the signing location, then share a link with each party.",
+		parties: isPreSigned
+			? "Set the signing location so parties can verify presence and attest."
+			: "Choose the signing location, then share a link with each party.",
 		enp: "Review the document and apply your electronic notarial seal.",
 	}[activeStage]
+	const showEnpLocationAnchor =
+		(activeStage === "parties" && (isPreSigned ? effectiveLinksSent : !effectiveLinksSent)) ||
+		(activeStage === "enp" &&
+			isPreSigned &&
+			effectiveLinksSent &&
+			!enpSigned &&
+			partyAttestationsComplete)
 
 	React.useEffect(() => {
 		if (!selectedStage) return
@@ -1604,28 +1613,7 @@ export function IenReviewDocumentCard({
 					</div>
 				</div>
 				<div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
-					{activeStage === "parties" &&
-					!isPreSigned &&
-					appointmentId &&
-					!effectiveLinksSent ? (
-						<EnpLocationAnchorCard
-							appointmentId={appointmentId}
-							documentFileId={documentFileId ?? undefined}
-							requireEnpAttestation
-							notarizationType={notarizationType}
-							signerCount={attestationSignerCount}
-							returnPath={anchorReturnPath}
-							enabled
-							onReady={setEnpAnchorReady}
-							className="col-span-full"
-						/>
-					) : null}
-					{activeStage === "enp" &&
-					isPreSigned &&
-					appointmentId &&
-					effectiveLinksSent &&
-					!enpSigned &&
-					partyAttestationsComplete ? (
+					{showEnpLocationAnchor && appointmentId ? (
 						<EnpLocationAnchorCard
 							appointmentId={appointmentId}
 							documentFileId={documentFileId ?? undefined}
@@ -2231,9 +2219,11 @@ export function IenReviewDocumentCard({
 											</div>
 										)}
 										<p className="text-muted-foreground text-center text-[0.625rem]">
-											{partiesDocumentComplete
-												? "You can review previous steps at any time."
-												: "The ENP seal unlocks after the parties finish signing."}
+											{documentSteps.steps[3]?.state === "locked"
+												? isPreSigned
+													? "The ENP seal unlocks after required parties attest and any live signatures are complete."
+													: "The ENP seal unlocks after the parties finish signing."
+												: "You can review previous steps at any time."}
 										</p>
 									</div>
 								) : null}

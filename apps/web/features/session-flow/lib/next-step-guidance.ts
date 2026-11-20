@@ -186,6 +186,9 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 /** SE-6: the action label screens bind to their QChat control. */
 export const OPEN_QCHAT_ACTION = "Open QChat"
 
+/** Client action when an in-person QuickSign document is ready for presence verification. */
+export const VERIFY_PRESENCE_AND_SIGN_ACTION = "Verify presence and sign"
+
 /** Principal still owes an electronic notarial book confirmation (IEN). */
 export const CONFIRM_NOTARIAL_BOOK_ACTION = "Confirm notarial book"
 
@@ -238,12 +241,14 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 		}
 		if (request.approvedPath === "quicksign") {
 			// SE-6: the signing link lands in QChat the moment the ENP sends it
-			// (activeIenSigning.linksSentAt). Once the client signs, the project
-			// completes and activeIenSigning drops back to null, so this stops showing.
+			// (activeIenSigning.linksSentAt). Link directly to the signing flow so the client can
+			// complete presence verification and signing without first opening QChat. Once the
+			// client signs, the project completes and activeIenSigning drops back to null.
 			if (request.activeIenSigning) {
 				return {
-					action: OPEN_QCHAT_ACTION,
-					instruction: "Your session link is in QChat. Open it to verify presence and sign.",
+					action: VERIFY_PRESENCE_AND_SIGN_ACTION,
+					instruction:
+						"Your signing session is ready. Verify your presence, then sign the document.",
 					waitingOnOthers: false,
 				}
 			}
