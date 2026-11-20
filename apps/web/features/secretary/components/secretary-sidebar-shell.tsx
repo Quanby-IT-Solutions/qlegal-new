@@ -228,7 +228,7 @@ function SecretarySidebarNav({
 					<React.Fragment key={group.label}>
 						{index > 0 ? <SidebarSeparator className="my-2" /> : null}
 						<SidebarGroup>
-							<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.7rem] uppercase tracking-wide group-data-[collapsible=icon]:sr-only">
+							<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[0.7rem] tracking-wide uppercase group-data-[collapsible=icon]:sr-only">
 								{group.label}
 							</SidebarGroupLabel>
 							<SidebarGroupContent>
@@ -268,7 +268,7 @@ function SecretaryAccountMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				aria-label="Open account menu"
-				className="ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex items-center gap-2 rounded-lg p-1.5 text-left text-sm transition-colors focus-visible:ring-2 sm:gap-2.5 sm:p-2"
+				className="ring-sidebar-ring hover:bg-sidebar-accent flex items-center gap-2 rounded-lg p-1.5 text-left text-sm outline-hidden transition-colors focus-visible:ring-2 sm:gap-2.5 sm:p-2"
 			>
 				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
 					<AvatarImage src={user.image ?? undefined} alt={user.name} />
@@ -277,7 +277,7 @@ function SecretaryAccountMenu({
 					</AvatarFallback>
 				</Avatar>
 				<div className="hidden min-w-0 text-left sm:block">
-					<p className="max-w-32 truncate text-sm font-medium leading-tight">{user.name}</p>
+					<p className="max-w-32 truncate text-sm leading-tight font-medium">{user.name}</p>
 					<p className="text-muted-foreground max-w-40 truncate text-[0.6875rem] leading-tight">
 						{user.email}
 					</p>
@@ -434,7 +434,9 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 									: overviewContent
 										? "min-h-0 min-w-0 flex-1 overflow-auto"
 										: requestsContent
-											? "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
+											? pathname === "/secretary/requests/create"
+												? "bg-muted/20 min-h-0 min-w-0 flex-1 overflow-visible p-4 md:p-8"
+												: "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
 											: "min-h-0 flex-1 p-4 md:p-6"
 							)}
 						>
