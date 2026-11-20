@@ -123,6 +123,8 @@ export type SignerManagementModalProps = {
 	maxSignerCount?: number
 	/** Max participants for the session (includes notary and principal), from the quote. */
 	sessionSignerCap?: number
+	/** A pre-signed document may be sealed by the ENP alone when no live party remains. */
+	allowEnpOnly?: boolean
 	signerAdmissionMode?: SignerAdmissionMode
 	/** Seat times from the quote. Selection order pairs people to these seats. */
 	sessionSignerSlots?: SessionSignerSlot[]
@@ -147,6 +149,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	clientAppearanceMode,
 	maxSignerCount = 99,
 	sessionSignerCap = 99,
+	allowEnpOnly = false,
 	signerAdmissionMode,
 	sessionSignerSlots,
 	isOpen,
@@ -308,7 +311,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			toast.error("Wait until invited people join (or have an account) before assigning them.")
 			return
 		}
-		if (nonEnp.length === 0) {
+		if (nonEnp.length === 0 && !allowEnpOnly) {
 			toast.error("Select at least one signer besides the ENP (notary).")
 			return
 		}
@@ -319,9 +322,10 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			nextRoles[id] = defaultRoleForParticipant(p, nextRoles[id])
 		}
 		setRoles(nextRoles)
-		setOrderedUserIds(buildSigningOrder(withEnp, scheduleOrderOptions(nextRoles)))
-		setStep("roles")
-	}, [selectedUserIds, roles, enpUserId, participants, scheduleOrderOptions])
+		const nextOrder = buildSigningOrder(withEnp, scheduleOrderOptions(nextRoles))
+		setOrderedUserIds(nextOrder)
+		setStep(allowEnpOnly && nonEnp.length === 0 ? "order" : "roles")
+	}, [allowEnpOnly, selectedUserIds, roles, enpUserId, participants, scheduleOrderOptions])
 
 	const goNextFromRoles = React.useCallback(() => {
 		setOrderedUserIds(buildSigningOrder(selectedUserIds, scheduleOrderOptions(roles)))
@@ -422,7 +426,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				? `This session is capped at ${sessionSignerCap} participants from your quote. Select who signs this document.`
 				: "Invite anyone who must sign as Witness or Principal before you select them on this document."
 			: step === "select"
-				? `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
+				? allowEnpOnly
+					? `The principal already signed. Select any additional parties who still need to sign, or leave ENP only to seal this document (up to ${maxSignerCount} signers).`
+					: `Choose who must sign this instrument (up to ${maxSignerCount} signers including the notary).`
 				: step === "roles"
 					? isHybrid
 						? "Roles from document upload or invite stay locked. Assign each signer IEN (signing link) or REN (meeting link)."
@@ -501,7 +507,15 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 					{step === "select" ? (
 						<div className="space-y-3">
-							{!canInviteParticipants ? (
+							{allowEnpOnly ? (
+								<Alert className="border-border bg-muted/40">
+									<AlertTitle className="text-sm">Pre-signed document</AlertTitle>
+									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
+										The principal has already signed this upload. The ENP can seal it alone, or you can
+										select any additional parties who still need to sign.
+									</AlertDescription>
+								</Alert>
+							) : !canInviteParticipants ? (
 								<Alert className="border-border bg-muted/40">
 									<AlertTitle className="text-sm">Parties from this document</AlertTitle>
 									<AlertDescription className="text-muted-foreground text-xs leading-relaxed">

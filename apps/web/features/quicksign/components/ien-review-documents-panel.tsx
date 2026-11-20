@@ -49,6 +49,7 @@ interface IenReviewDocumentsPanelProps {
 	onAllLinksSentChange?: (allSent: boolean) => void
 	onAppointmentIdsChange?: (appointmentIds: string[]) => void
 	onHeadlinePhaseChange?: (phase: IenSessionHeadlinePhase) => void
+	onPlotterOpenChange?: (open: boolean) => void
 }
 
 function resolveDocumentTitle(

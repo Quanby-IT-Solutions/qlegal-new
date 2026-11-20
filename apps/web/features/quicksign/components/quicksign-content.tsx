@@ -115,7 +115,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	const setWitnesses = useSetQuicksignWitnessesMutation()
 	const setSigningMode = useSetQuicksignSigningModeMutation(state.projectId)
 	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
-
 	React.useEffect(() => {
 		// Do not block restore on the review list — IEN branding / bootstrap can proceed from
 		// sessionStorage, and review queue metadata merges when the list arrives.
@@ -552,6 +551,11 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 				})
 				return
 			}
+			setIenProgressPhase("plotting")
+			setIenPlotterOpen(false)
+			setIenAllLinksSent(false)
+			setIenEnpTurnReady(false)
+			setIenSigningComplete(false)
 			saveReviewQuicksignBootstrap({ ...result.quicksign, fromReview: true })
 			clearPersistedQuicksignSession()
 			const bootstrap = result.quicksign

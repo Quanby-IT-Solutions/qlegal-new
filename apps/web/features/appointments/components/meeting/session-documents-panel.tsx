@@ -1305,7 +1305,7 @@ function DocumentInstrumentCard({
 							downloadPdfSourceUrl={notarizedDownloadHref}
 							downloadFilename={notarizedDownloadName}
 							documentPassword={documentPassword}
-							displayName={docName}
+							displayName={notarizedDownloadName}
 							description={notarizedPreviewDescription}
 							kyc={previewKycPanel}
 						/>

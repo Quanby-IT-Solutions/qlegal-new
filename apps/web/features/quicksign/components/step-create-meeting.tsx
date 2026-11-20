@@ -97,6 +97,7 @@ interface StepCreateMeetingProps {
 	signingMode?: SigningMode
 	sessionMode?: QuickSignSessionMode
 	onSessionModeChange?: (sessionMode: QuickSignSessionMode) => void
+	onIenSigningStatusChange?: (status: { enpTurnReady: boolean; signingComplete: boolean }) => void
 }
 
 function ReviewQueueBadge({ reviewQueue }: { reviewQueue: DocumentReviewQuicksignQueue }) {
@@ -151,6 +152,7 @@ export function StepCreateMeeting({
 	signingMode = "live",
 	sessionMode = "in_person",
 	onSessionModeChange,
+	onIenSigningStatusChange,
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
 
@@ -284,6 +286,10 @@ export function StepCreateMeeting({
 
 	const enpTurnReady =
 		isIenSession && !signingComplete && !enpHasSigned && (isPreSigned || priorSignersCompleteForEnp)
+	React.useEffect(() => {
+		if (!isIenSession) return
+		onIenSigningStatusChange?.({ enpTurnReady, signingComplete })
+	}, [enpTurnReady, isIenSession, onIenSigningStatusChange, signingComplete])
 
 	const prevPrincipalSignedRef = React.useRef(principalHasSigned)
 	React.useEffect(() => {
