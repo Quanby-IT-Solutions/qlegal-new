@@ -68,6 +68,10 @@ describe("EnpLocationAnchorCard", () => {
 				signerCount="individual"
 				returnPath="/ien-session"
 				enabled
+				open
+				onOpenChange={vi.fn()}
+				continueToEnpSeal={false}
+				onContinueToEnpSeal={vi.fn()}
 				onReady={vi.fn()}
 			/>
 		)
@@ -102,6 +106,10 @@ describe("EnpLocationAnchorCard", () => {
 				signerCount="individual"
 				returnPath="/ien-session"
 				enabled
+				open
+				onOpenChange={vi.fn()}
+				continueToEnpSeal={false}
+				onContinueToEnpSeal={vi.fn()}
 				onReady={onReady}
 			/>
 		)
@@ -124,6 +132,10 @@ describe("EnpLocationAnchorCard", () => {
 				signerCount="individual"
 				returnPath="/ien-session"
 				enabled
+				open
+				onOpenChange={vi.fn()}
+				continueToEnpSeal={false}
+				onContinueToEnpSeal={vi.fn()}
 				onReady={onReady}
 			/>
 		)
@@ -137,6 +149,10 @@ describe("EnpLocationAnchorCard", () => {
 				appointmentId="apt-1"
 				returnPath="/appointments/apt-1/meeting"
 				enabled
+				open
+				onOpenChange={vi.fn()}
+				continueToEnpSeal={false}
+				onContinueToEnpSeal={vi.fn()}
 				onReady={vi.fn()}
 			/>
 		)

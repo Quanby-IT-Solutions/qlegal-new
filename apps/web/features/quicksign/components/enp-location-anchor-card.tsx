@@ -17,12 +17,13 @@ import type {
 
 import { Button } from "@/core/components/ui/button"
 import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
@@ -53,6 +54,10 @@ interface EnpLocationAnchorCardProps {
 	signerCount?: AttestationSignerCount
 	returnPath: string
 	enabled: boolean
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	continueToEnpSeal: boolean
+	onContinueToEnpSeal: () => void
 	onReady: (ready: boolean) => void
 	className?: string
 }
@@ -65,6 +70,10 @@ export function EnpLocationAnchorCard({
 	signerCount = "individual",
 	returnPath: _returnPath,
 	enabled,
+	open,
+	onOpenChange,
+	continueToEnpSeal,
+	onContinueToEnpSeal,
 	onReady,
 	className,
 }: EnpLocationAnchorCardProps) {
@@ -253,125 +262,146 @@ export function EnpLocationAnchorCard({
 	if (!enabled || !appointmentId) return null
 
 	return (
-		<Card className={cn("border-primary/20 bg-primary/5", className)}>
-			<CardHeader className="space-y-1">
-				<div className="flex items-start gap-3">
-					<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-full">
-						<HugeiconsIcon icon={MapPinFreeIcons} className="size-5" />
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent
+				className={cn(
+					"max-h-[92vh] max-w-[min(100vw-1.5rem,58rem)] overflow-y-auto sm:max-w-[min(100vw-2rem,58rem)]",
+					className
+				)}
+			>
+				<DialogHeader className="space-y-1 text-left">
+					<div className="flex items-start gap-3">
+						<div className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-full">
+							<HugeiconsIcon icon={MapPinFreeIcons} className="size-5" />
+						</div>
+						<div className="min-w-0 space-y-1">
+							<DialogTitle>Confirm signing location</DialogTitle>
+							<DialogDescription>
+								Your signing location will be recorded for this session. Turn off any VPN and make
+								sure your IP and GPS location are available.
+							</DialogDescription>
+						</div>
 					</div>
-					<div className="min-w-0 space-y-1">
-						<CardTitle className="text-base">Confirm signing location</CardTitle>
-						<CardDescription>
-							Your signing location is captures in the system. Turn off any VPN. Make sure your IP
-							location or geo location is accessible during this process to proceed for
-							notarization.
-						</CardDescription>
-					</div>
-				</div>
-			</CardHeader>
-			<CardContent className="space-y-3">
-				{certificationRequired ? (
-					<div className="space-y-2">
-						{certificationLoading || previewQ.isPending ? (
-							<div className="text-muted-foreground flex items-center gap-2 text-sm">
-								<HugeiconsIcon icon={Loading01FreeIcons} className="size-4 animate-spin" />
-								Loading notarial certification…
-							</div>
-						) : (
-							<IenAttestationPrompt
-								role="enp"
-								notarizationType={
-									(notarizationType ?? "acknowledgment") as NotarialAttestationActType
-								}
-								attestationText={attestationText}
-								editable
-								editableText={editableAttestationText}
-								onEditableTextChange={setEditableAttestationText}
-								acknowledged={acknowledged}
-								onAcknowledgedChange={setAcknowledged}
-								disabled={recordAttestation.isPending}
-								compact
-							/>
-						)}
-						{certificationError ? (
-							<p className="text-destructive text-sm" role="alert">
-								{certificationError}
-							</p>
-						) : null}
-						<Button
-							type="button"
-							size="sm"
-							disabled={
-								!acknowledged ||
-								certificationLoading ||
-								previewQ.isPending ||
-								recordAttestation.isPending
-							}
-							onClick={() => void recordCertification()}
-						>
-							{recordAttestation.isPending ? (
-								<HugeiconsIcon icon={Loading01FreeIcons} className="mr-2 size-4 animate-spin" />
+				</DialogHeader>
+				<div className="space-y-3">
+					{certificationRequired ? (
+						<div className="space-y-2">
+							{certificationLoading || previewQ.isPending ? (
+								<div className="text-muted-foreground flex items-center gap-2 text-sm">
+									<HugeiconsIcon icon={Loading01FreeIcons} className="size-4 animate-spin" />
+									Loading notarial certification…
+								</div>
+							) : (
+								<IenAttestationPrompt
+									role="enp"
+									notarizationType={
+										(notarizationType ?? "acknowledgment") as NotarialAttestationActType
+									}
+									attestationText={attestationText}
+									editable
+									editableText={editableAttestationText}
+									onEditableTextChange={setEditableAttestationText}
+									acknowledged={acknowledged}
+									onAcknowledgedChange={setAcknowledged}
+									disabled={recordAttestation.isPending}
+									compact
+								/>
+							)}
+							{certificationError ? (
+								<p className="text-destructive text-sm" role="alert">
+									{certificationError}
+								</p>
 							) : null}
-							Confirm notarial certification
-						</Button>
-					</div>
-				) : requireEnpAttestation && attestationDocumentReady && sessionAttested ? (
-					<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-						<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
-						Notarial certification confirmed for this session
-					</div>
-				) : null}
+							<Button
+								type="button"
+								size="sm"
+								disabled={
+									!acknowledged ||
+									certificationLoading ||
+									previewQ.isPending ||
+									recordAttestation.isPending
+								}
+								onClick={() => void recordCertification()}
+							>
+								{recordAttestation.isPending ? (
+									<HugeiconsIcon icon={Loading01FreeIcons} className="mr-2 size-4 animate-spin" />
+								) : null}
+								Confirm notarial certification
+							</Button>
+						</div>
+					) : requireEnpAttestation && attestationDocumentReady && sessionAttested ? (
+						<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+							<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
+							Notarial certification confirmed for this session
+						</div>
+					) : null}
 
-				{locationReady ? (
-					<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
-						<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
-						Signing location set
-					</div>
-				) : certificationSatisfied ? (
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-						<DailyLivenessSessionGate
-							onVerifiedChange={setLivenessVerified}
-							compact
-							title="Today's liveness"
-							description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
-							className="bg-background h-full"
-						/>
-						<LobbyLocationBlocker
-							appointmentId={appointmentId}
-							role="enp"
-							livenessVerified={livenessVerified}
-							onVerifiedChange={setLocationVerified}
-							compact
-							title="Confirm anchor location"
-							compactDescription="After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
-							description="After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
-							awaitingLivenessMessage="Complete today's liveness above first. Location access will be requested after that."
-							permissionPromptMessage="Allow location access so we can save this ENP anchor."
-							geolocationTimeoutMs={60_000}
-							onVerifiedLocationChange={setVerifiedLocation}
-							className="bg-background h-full"
-						/>
-					</div>
-				) : null}
+					{locationReady ? (
+						<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+							<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
+							Signing location set
+						</div>
+					) : certificationSatisfied ? (
+						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+							<DailyLivenessSessionGate
+								onVerifiedChange={setLivenessVerified}
+								compact
+								title="Today's liveness"
+								description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
+								className="bg-background h-full"
+							/>
+							<LobbyLocationBlocker
+								appointmentId={appointmentId}
+								role="enp"
+								livenessVerified={livenessVerified}
+								onVerifiedChange={setLocationVerified}
+								compact
+								title="Confirm anchor location"
+								compactDescription="After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
+								description="After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
+								awaitingLivenessMessage="Complete today's liveness above first. Location access will be requested after that."
+								permissionPromptMessage="Allow location access so we can save this ENP anchor."
+								geolocationTimeoutMs={60_000}
+								onVerifiedLocationChange={setVerifiedLocation}
+								className="bg-background h-full"
+							/>
+						</div>
+					) : null}
 
-				{capturing ? (
-					<div className="text-muted-foreground flex items-center gap-2 text-sm">
-						<HugeiconsIcon icon={Loading01FreeIcons} className="size-4 animate-spin" />
-						Recording signing location...
-					</div>
-				) : null}
+					{capturing ? (
+						<div className="text-muted-foreground flex items-center gap-2 text-sm">
+							<HugeiconsIcon icon={Loading01FreeIcons} className="size-4 animate-spin" />
+							Recording signing location...
+						</div>
+					) : null}
 
-				{captureError ? (
-					<div className="space-y-2">
-						<p className="text-destructive text-sm" role="alert">
-							{captureError}
-						</p>
-						<Button type="button" variant="outline" size="sm" onClick={() => capture(true)}>
-							Retry signing location
-						</Button>
-					</div>
-				) : null}
-			</CardContent>
-		</Card>
+					{captureError ? (
+						<div className="space-y-2">
+							<p className="text-destructive text-sm" role="alert">
+								{captureError}
+							</p>
+							<Button type="button" variant="outline" size="sm" onClick={() => capture(true)}>
+								Retry signing location
+							</Button>
+						</div>
+					) : null}
+				</div>
+				<DialogFooter>
+					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+						Cancel
+					</Button>
+					<Button
+						type="button"
+						disabled={!ready || capturing || recordAttestation.isPending}
+						onClick={() => {
+							if (continueToEnpSeal) onContinueToEnpSeal()
+							else onOpenChange(false)
+						}}
+					>
+						{continueToEnpSeal ? "Continue to ENP seal" : "Done"}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 	)
 }

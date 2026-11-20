@@ -398,8 +398,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			: formatAppointmentDate(appointment.scheduledAt)
 	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
 
+	const clientEnbManagedInIenFlow = Boolean(
+		isClientForAppointment &&
+		appointment.enbSigningStatus === "active" &&
+		appointment.sessionMode === "in_person" &&
+		appointmentSupportsIenSigning(appointment)
+	)
 	const showConfirmNotarialBook =
-		isClientForAppointment && appointment.enbSigningStatus === "active"
+		isClientForAppointment &&
+		appointment.enbSigningStatus === "active" &&
+		!clientEnbManagedInIenFlow
 
 	const headerActions = (
 		<>
@@ -601,10 +609,18 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						/>
 					) : isClientForAppointment ? (
 						(() => {
-							const clientStep = clientAppointmentNextStep(appointment.status, {
+							let clientStep = clientAppointmentNextStep(appointment.status, {
 								...appointment,
 								verifiedIenEnpTurn,
 							})
+							if (clientEnbManagedInIenFlow && clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
+								clientStep = {
+									action: null,
+									instruction:
+										"Your notarial book step is handled in the IEN signing flow after presence verification.",
+									waitingOnOthers: true,
+								}
+							}
 							return (
 								<NextStepBanner
 									step={clientStep}

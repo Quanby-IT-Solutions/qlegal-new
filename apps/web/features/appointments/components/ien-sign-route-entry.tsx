@@ -10,10 +10,12 @@ import {
 	appointmentSupportsIenSigning,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
+	requiresNotarialAttestation,
 	type Appointment,
 	type IenAttestationRole,
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
+	type MeetingEnbSigningStatus,
 	type PresenceStatusResult,
 	type ResolveIenSignUrlResponse,
 } from "@repo/contracts"
@@ -43,11 +45,14 @@ import {
 import {
 	useAppointmentAttachmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useMeetingEnbSigningStatusQuery,
+	useSignMeetingEnbEntryMutation,
 } from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import { clearEnpSignPending } from "@/features/appointments/api/use-ien-enp-sign-completion"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
+import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { attestationSignerCountFromSigners } from "@/features/appointments/lib/attestation-signer-count"
 import {
@@ -315,6 +320,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const [waitingForPrincipal, setWaitingForPrincipal] = React.useState(false)
 	const [showEnpSignConfirm, setShowEnpSignConfirm] = React.useState(false)
 	const [confirmingEnpSign, setConfirmingEnpSign] = React.useState(false)
+	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
+	const [dismissedEnbForLater, setDismissedEnbForLater] = React.useState(false)
+	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
+	const [enbPresenceVerified, setEnbPresenceVerified] = React.useState(false)
 	const [readySignUrl, setReadySignUrl] = React.useState<string | null>(null)
 	const [signingInOtherTab, setSigningInOtherTab] = React.useState(false)
 	const redirectAttemptedRef = React.useRef(false)
@@ -435,11 +444,41 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		isPreSignedParty &&
 		userAttested
 	)
-	const showEnbSigningAction = isAttestedPresignedClient && apt?.enbSigningStatus === "active"
+	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
+		enabled: isAttestedPresignedClient && apt?.enbSigningStatus === "active",
+	})
+	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
+	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
+	const pendingEnbEntries = enbSigningData?.myPending ?? []
+	const hasPendingEnbEntries = pendingEnbEntries.length > 0
+	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
+	const enbNeedsPresence = Boolean(
+		isAttestedPresignedClient &&
+		enbSigningData?.myPendingRequiresPresence &&
+		hasPendingEnbEntries &&
+		!presenceGateAlreadyOpen &&
+		!enbPresenceVerified
+	)
+	const enbModalReady = Boolean(
+		isAttestedPresignedClient &&
+		enbSigningStatus === "active" &&
+		hasPendingEnbEntries &&
+		!enbNeedsPresence
+	)
 	const shouldPollEnbSigningStatus =
 		isAttestedPresignedClient &&
 		apt?.enbSigningStatus !== "active" &&
 		apt?.enbSigningStatus !== "completed"
+
+	React.useEffect(() => {
+		if (!presenceGateAlreadyOpen) return
+		setEnbPresenceVerified(true)
+	}, [presenceGateAlreadyOpen])
+
+	React.useEffect(() => {
+		if (!enbModalReady || dismissedEnbForLater) return
+		setEnbModalOpen(true)
+	}, [dismissedEnbForLater, enbModalReady])
 
 	React.useEffect(() => {
 		if (!shouldPollEnbSigningStatus) return
@@ -646,6 +685,29 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		attestationDraft,
 		userAttested,
 	])
+
+	const handleSignEnbEntry = React.useCallback(
+		async (requestId: string, acknowledgment: string, signatureImageData: string | undefined) => {
+			setSigningEnbRequestId(requestId)
+			try {
+				const result = await signEnbEntry.mutateAsync({
+					requestId,
+					signatureAcknowledgment: acknowledgment,
+					signatureImageData,
+				})
+				if (result.status.myPending.length === 0) {
+					setEnbModalOpen(false)
+					setDismissedEnbForLater(false)
+					toast.success("Your notarial book signature has been recorded.")
+				}
+			} catch (e) {
+				toast.error(getOrpcMutationErrorMessage(e, "Could not sign the notarial book entry."))
+			} finally {
+				setSigningEnbRequestId(null)
+			}
+		},
+		[signEnbEntry]
+	)
 
 	React.useEffect(() => {
 		if (!waitingForPrincipal || role !== "witness") return
@@ -901,34 +963,83 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		const busy = recordAttestation.isPending
 
 		if (userAttested) {
+			if (enbNeedsPresence) {
+				return (
+					<IenPresenceGate
+						appointmentId={appointmentId}
+						role="principal"
+						returnPath={returnPath}
+						target="notarial_book"
+						completion="manual"
+						onGateOpen={() => setEnbPresenceVerified(true)}
+						onBack={() => router.push(sessionReturnPath)}
+					/>
+				)
+			}
+
+			const enbStatusPending =
+				isAttestedPresignedClient && apt?.enbSigningStatus === "active" && enbSigningQ.isPending
+			const enbSignatureComplete =
+				isAttestedPresignedClient &&
+				enbSigningStatus === "active" &&
+				!hasPendingEnbEntries &&
+				!enbSigningQ.isPending
+
 			return (
-				<Card className="mx-auto max-w-lg">
-					<CardHeader>
-						<CardTitle className="text-base">Attestation recorded</CardTitle>
-						<CardDescription>
-							Thank you. Your attestation as {roleLabel.toLowerCase()} has been recorded. The notary
-							can sign and seal the document once every party has attested. You will then receive
-							the notarial book signing link by email and Messages.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="flex flex-col gap-2">
-						{showEnbSigningAction ? (
+				<>
+					<Card className="mx-auto max-w-lg">
+						<CardHeader>
+							<CardTitle className="text-base">
+								{enbSignatureComplete ? "Notarial book signature recorded" : "Attestation recorded"}
+							</CardTitle>
+							<CardDescription>
+								{enbSignatureComplete
+									? "Your signature is on the notarial book. The ENP can complete the remaining session steps."
+									: hasPendingEnbEntries
+										? "Your attestation and location check are complete. If you have a saved profile signature, it will be added to the notarial book automatically. Otherwise, sign the entry here."
+										: enbStatusPending
+											? "Your attestation is recorded. Checking whether the notarial book needs your signature."
+											: `Thank you. Your attestation as ${roleLabel.toLowerCase()} has been recorded. The notary can sign and seal the document once every party has attested.`}
+							</CardDescription>
+						</CardHeader>
+						<CardContent className="flex flex-col gap-2">
+							{dismissedEnbForLater && hasPendingEnbEntries ? (
+								<Button
+									className="w-full"
+									onClick={() => {
+										setDismissedEnbForLater(false)
+										setEnbModalOpen(true)
+									}}
+								>
+									Continue ENB signature
+								</Button>
+							) : null}
 							<Button
+								variant="outline"
 								className="w-full"
-								onClick={() => router.push(`/appointments/${appointmentId}/enb-sign` as Route)}
+								onClick={() => router.push(sessionReturnPath)}
 							>
-								Confirm notarial book
+								Back to meeting
 							</Button>
-						) : null}
-						<Button
-							variant="outline"
-							className="w-full"
-							onClick={() => router.push(sessionReturnPath)}
-						>
-							Back to meeting
-						</Button>
-					</CardContent>
-				</Card>
+						</CardContent>
+					</Card>
+					<EnbSigningModal
+						open={enbModalOpen && enbModalReady}
+						onOpenChange={open => {
+							setEnbModalOpen(open)
+							if (!open) setDismissedEnbForLater(true)
+						}}
+						pending={pendingEnbEntries}
+						signingRequestId={signingEnbRequestId}
+						attestationRequired={Boolean(
+							apt && requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
+						)}
+						notarizationType={apt?.notarizationType ?? "acknowledgment"}
+						sessionMode={apt?.sessionMode ?? "in_person"}
+						autoSignSavedSignature
+						onSign={handleSignEnbEntry}
+					/>
+				</>
 			)
 		}
 

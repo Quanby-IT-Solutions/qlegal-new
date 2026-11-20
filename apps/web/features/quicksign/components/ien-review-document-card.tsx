@@ -62,7 +62,6 @@ import {
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
-import { clampScheduleToNotPast } from "@/features/appointments/components/session-signer-roles-field"
 import { attestationSignerCountFromSigners } from "@/features/appointments/lib/attestation-signer-count"
 import {
 	closeDoconchainTab,
@@ -108,13 +107,13 @@ import {
 	savedIenReviewSignerCounts,
 	splitIenReviewPartyName,
 } from "../lib/ien-review-add-signers"
-import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
-import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import {
 	clearIenSessionDeepLinkAction,
 	isIenSessionDeepLinkTarget,
 	readIenSessionDeepLink,
 } from "../lib/ien-session-deep-link"
+import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
+import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenDocumentPreview } from "./ien-document-preview"
 import { IenEnpSigningDialog } from "./ien-enp-signing-dialog"
 import {
@@ -174,6 +173,7 @@ type QuoteSignerFormState = {
 }
 
 type IenDocumentStage = ReturnType<typeof resolveIenDocumentSteps>["steps"][number]["key"]
+type EnpLocationDialogAction = "setup" | "continue-to-enp"
 
 function payloadFromMeetingSigner(signer: {
 	email: string
@@ -327,6 +327,9 @@ export function IenReviewDocumentCard({
 	const [additionalPrincipals, setAdditionalPrincipals] = React.useState<WitnessPayload[]>([])
 	const [additionalEnps, setAdditionalEnps] = React.useState<WitnessPayload[]>([])
 	const [enpAnchorReady, setEnpAnchorReady] = React.useState(false)
+	const [enpLocationDialogOpen, setEnpLocationDialogOpen] = React.useState(false)
+	const [enpLocationDialogAction, setEnpLocationDialogAction] =
+		React.useState<EnpLocationDialogAction>("setup")
 	const [witnesses, setWitnesses] = React.useState<WitnessPayload[]>([])
 	const [quoteSignersDirty, setQuoteSignersDirty] = React.useState(false)
 	const [quoteSignersPersisted, setQuoteSignersPersisted] = React.useState(false)
@@ -858,20 +861,18 @@ export function IenReviewDocumentCard({
 	)
 	const activeStep = documentSteps.steps[activeStepIndex]
 	const activeStepDescription = {
-		witnesses: "Confirm the parties before continuing.",
+		witnesses: appointmentId
+			? "Review the signers and adjust pending signing times here, even for urgent sessions."
+			: "Confirm the parties and schedules before continuing.",
 		plot: "Place each signer’s fields in the right spot on the document.",
 		parties: isPreSigned
 			? "Set the signing location so parties can verify presence and attest."
 			: "Choose the signing location, then share a link with each party.",
-		enp: "Review the document and apply your electronic notarial seal.",
+		enp: "Review the document and sign it as the ENP.",
 	}[activeStage]
 	const showEnpLocationAnchor =
-		(activeStage === "parties" && (isPreSigned ? effectiveLinksSent : !effectiveLinksSent)) ||
-		(activeStage === "enp" &&
-			isPreSigned &&
-			effectiveLinksSent &&
-			!enpSigned &&
-			partyAttestationsComplete)
+		Boolean(appointmentId && documentFileId && !enpSigned) &&
+		(activeStage === "parties" || activeStage === "enp")
 
 	React.useEffect(() => {
 		if (!selectedStage) return
@@ -1200,24 +1201,24 @@ export function IenReviewDocumentCard({
 
 	async function handleUpdateSchedules() {
 		if (!appointmentId || !schedulesDirty || !draftSignerSlots.length) return
-		const clamped = draftSignerSlots.map(slot => ({
+		const sessionSignerSlots = draftSignerSlots.map(slot => ({
 			...slot,
-			scheduledAt: clampScheduleToNotPast(slot.scheduledAt.trim()),
+			scheduledAt: slot.scheduledAt.trim(),
 		}))
-		const sessionSignerSlots =
-			nonEnpSessionSignerSlots(clamped).length > 0
-				? syncEnpScheduledAtFromNonEnpSigners(clamped)
-				: clamped
-		if (sessionSignerSlots.some(slot => !slot.scheduledAt || !slot.role)) {
+		const normalizedSlots =
+			nonEnpSessionSignerSlots(sessionSignerSlots).length > 0
+				? syncEnpScheduledAtFromNonEnpSigners(sessionSignerSlots)
+				: sessionSignerSlots
+		if (normalizedSlots.some(slot => !slot.scheduledAt || !slot.role)) {
 			toast.error("Each signer needs a valid schedule before updating.")
 			return
 		}
 		try {
 			await rescheduleSlotsMutation.mutateAsync({
 				id: appointmentId,
-				sessionSignerSlots,
+				sessionSignerSlots: normalizedSlots,
 			})
-			setDraftSignerSlots(sessionSignerSlots)
+			setDraftSignerSlots(normalizedSlots)
 			setSchedulesDirty(false)
 			void appointmentQ.refetch()
 			void meetingSignersQ.refetch()
@@ -1252,8 +1253,8 @@ export function IenReviewDocumentCard({
 		if (effectiveLinksSent) {
 			return
 		}
-		if (!isPreSigned && appointmentId && !enpAnchorReady) {
-			toast.error("Set the ENP signing location before sending signing links.")
+		if (appointmentId && !enpAnchorReady) {
+			openEnpLocationDialog("setup")
 			return
 		}
 
@@ -1401,6 +1402,11 @@ export function IenReviewDocumentCard({
 			.catch(() => toast.error("Could not save the fields before changing steps."))
 	}
 
+	function openEnpLocationDialog(action: EnpLocationDialogAction = "setup") {
+		setEnpLocationDialogAction(action)
+		setEnpLocationDialogOpen(true)
+	}
+
 	async function handlePlotClick() {
 		if (quoteSignersDirty) {
 			toast.error("Save signers for this document before plotting.")
@@ -1453,10 +1459,8 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
-		if (isPreSigned && !enpAnchorReady) {
-			toast.error(
-				"Confirm the notarial certification and signing location before sealing this document."
-			)
+		if (!enpAnchorReady) {
+			openEnpLocationDialog("setup")
 			return
 		}
 		if (enpCeremonyQsign) {
@@ -1613,19 +1617,6 @@ export function IenReviewDocumentCard({
 					</div>
 				</div>
 				<div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
-					{showEnpLocationAnchor && appointmentId ? (
-						<EnpLocationAnchorCard
-							appointmentId={appointmentId}
-							documentFileId={documentFileId ?? undefined}
-							requireEnpAttestation
-							notarizationType={notarizationType}
-							signerCount={attestationSignerCount}
-							returnPath={anchorReturnPath}
-							enabled
-							onReady={setEnpAnchorReady}
-							className="col-span-full"
-						/>
-					) : null}
 					<div className="min-w-0">
 						{activeStage === "plot" &&
 						qsignPlacementActive &&
@@ -1664,6 +1655,38 @@ export function IenReviewDocumentCard({
 								</p>
 							</header>
 							<div className="space-y-4 p-4">
+								{activeStage === "parties" && appointmentId ? (
+									<div className="space-y-2 border-b pb-4">
+										<div className="flex items-start justify-between gap-3">
+											<div className="space-y-1">
+												<p className="text-xs font-medium">Signing location and ENP attestation</p>
+												<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+													{enpAnchorReady
+														? "Your notarial certification and signing location are ready for this session."
+														: "Confirm your notarial certification and signing location so parties can verify their presence."}
+												</p>
+											</div>
+											<Badge
+												variant={enpAnchorReady ? "default" : "outline"}
+												className="shrink-0 text-[0.625rem] font-normal"
+											>
+												{enpAnchorReady ? "Ready" : "Required"}
+											</Badge>
+										</div>
+										<Button
+											type="button"
+											size="sm"
+											variant="outline"
+											className="w-full"
+											onClick={() => openEnpLocationDialog("setup")}
+										>
+											{enpAnchorReady
+												? "Review location and attestation"
+												: "Confirm location and attestation"}
+										</Button>
+									</div>
+								) : null}
+
 								{activeStage === "witnesses" ? (
 									<Collapsible
 										id={tourAnchors.ienAddWitnesses}
@@ -1748,6 +1771,7 @@ export function IenReviewDocumentCard({
 													idPrefix={`ien-doc-${documentIndex}`}
 													sessionSignerSlots={displaySignerSlots}
 													schedulesEditable={schedulesEditable}
+													allowAnyScheduleTime={Boolean(appointmentId)}
 													slotSignedByIndex={slotSignedByIndex}
 													onSessionSignerSlotsChange={next => {
 														setDraftSignerSlots(next)
@@ -1912,8 +1936,7 @@ export function IenReviewDocumentCard({
 												sendLoading ||
 												quoteSignersDirty ||
 												quoteSignersBlockPlot ||
-												reviewSignersBlockPlot ||
-												(!isPreSigned && appointmentPrepared && !enpAnchorReady)
+												reviewSignersBlockPlot
 											}
 											onClick={() => void handleSendSignLink()}
 										>
@@ -1939,9 +1962,9 @@ export function IenReviewDocumentCard({
 										  (isQsignSigningProvider(project?.signingProvider) || enpSignUrl) ? (
 											<>
 												<div className="space-y-1">
-													<p className="text-sm font-medium">Ready for the ENP seal</p>
+													<p className="text-sm font-medium">Ready to sign document</p>
 													<p className="text-muted-foreground text-xs leading-relaxed">
-														Apply your electronic notarial seal to complete the session.
+														Review the document and sign it as the ENP to complete the session.
 													</p>
 												</div>
 												<div className="flex flex-col gap-2 sm:flex-row">
@@ -1949,21 +1972,17 @@ export function IenReviewDocumentCard({
 														type="button"
 														size="sm"
 														className="aria-disabled:opacity-50"
-														disabled={
-															enpCeremonyLoading ||
-															enpCeremonyError ||
-															(isPreSigned && !enpAnchorReady)
-														}
+														disabled={enpCeremonyLoading || enpCeremonyError}
 														onClick={openEnpSign}
 													>
-														Apply ENP seal
+														Sign document
 													</Button>
 													{enpSignUrl ? (
 														<Button
 															type="button"
 															size="sm"
 															variant="outline"
-															disabled={isPreSigned && !enpAnchorReady}
+															disabled={!enpAnchorReady}
 															onClick={() => {
 																navigator.clipboard
 																	.writeText(enpSignUrl)
@@ -2209,7 +2228,11 @@ export function IenReviewDocumentCard({
 												type="button"
 												className="w-full"
 												disabled={documentSteps.steps[3]?.state === "locked"}
-												onClick={() => handleStageChange("enp")}
+												onClick={() =>
+													showEnpLocationAnchor
+														? openEnpLocationDialog("continue-to-enp")
+														: handleStageChange("enp")
+												}
 											>
 												Continue to ENP seal <span aria-hidden>›</span>
 											</Button>
@@ -2249,6 +2272,30 @@ export function IenReviewDocumentCard({
 					</div>
 				</div>
 			</div>
+
+			{showEnpLocationAnchor && appointmentId ? (
+				<EnpLocationAnchorCard
+					appointmentId={appointmentId}
+					documentFileId={documentFileId ?? undefined}
+					requireEnpAttestation
+					notarizationType={notarizationType}
+					signerCount={attestationSignerCount}
+					returnPath={anchorReturnPath}
+					enabled
+					open={enpLocationDialogOpen}
+					onOpenChange={open => {
+						setEnpLocationDialogOpen(open)
+						if (!open) setEnpLocationDialogAction("setup")
+					}}
+					continueToEnpSeal={enpLocationDialogAction === "continue-to-enp"}
+					onContinueToEnpSeal={() => {
+						setEnpLocationDialogOpen(false)
+						setEnpLocationDialogAction("setup")
+						handleStageChange("enp")
+					}}
+					onReady={setEnpAnchorReady}
+				/>
+			) : null}
 
 			<SignConfirmDialog
 				open={enpSignCompletion.signConfirmOpen}
