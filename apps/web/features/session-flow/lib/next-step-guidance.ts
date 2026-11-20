@@ -311,6 +311,13 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 				waitingOnOthers: false,
 			}
 		}
+		if (appointment.verifiedIenEnpTurn === true) {
+			return {
+				action: null,
+				instruction: "You have signed. Your ENP is next to sign and seal the document.",
+				waitingOnOthers: true,
+			}
+		}
 		return {
 			action: "Join session",
 			instruction: "Your session is live. Join it from this page.",
@@ -361,6 +368,8 @@ type ClientAppointmentGuidanceInput = Pick<
 > & {
 	/** Linked document-review upload finished notarization (same signal as the transactions list). */
 	notarizationComplete?: boolean | null
+	/** True only when live IEN signer statuses verify the ENP's seal is next. */
+	verifiedIenEnpTurn?: boolean | null
 }
 
 export function clientAppointmentNextStep(

@@ -23,7 +23,8 @@ export function getAppointmentStatusSummary(
 	appointment: Pick<
 		Appointment,
 		"status" | "confirmedAt" | "declineReason" | "quoteTotalPhp" | "quoteNotes"
-	>
+	>,
+	options?: { verifiedIenEnpTurn?: boolean }
 ): AppointmentStatusSummary {
 	const quoteTotalPhp =
 		typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
@@ -55,7 +56,10 @@ export function getAppointmentStatusSummary(
 	if (appointment.status === "in_session") {
 		return {
 			title: "Session in progress",
-			description: "Return to the lobby when the meeting is active.",
+			description:
+				options?.verifiedIenEnpTurn === true
+					? "You have signed. Your ENP is next to sign and seal the document."
+					: "Return to the lobby when the meeting is active.",
 			quoteTotalPhp: null,
 			quoteNotes: null,
 		}
