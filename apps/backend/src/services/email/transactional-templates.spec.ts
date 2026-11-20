@@ -502,6 +502,27 @@ describe("quote lifecycle transactional emails", () => {
 	})
 })
 
+describe("kyc_incomplete_outreach transactional email", () => {
+	it("explains incomplete KYC and points to support center plus support email", () => {
+		const mail = renderTransactionalEmail("kyc_incomplete_outreach", {
+			name: "Maria Santos",
+			supportUrl: "https://support.notario.ph/",
+			supportEmail: "support@notario.ph",
+			profileUrl: "https://notario.ph/profile?focus=kyc",
+			brandName: "Notario.PH by QLegal",
+			brandShortName: "Notario.PH",
+		})
+		expect(mail.subject).toBe("Help with your identity verification — Notario.PH")
+		expect(mail.text).toContain("We can help finish your identity verification")
+		expect(mail.text).toContain("Good day Maria, this is Technical Support from Notario.PH by QLegal.")
+		expect(mail.text).toContain("identity verification did not complete")
+		expect(mail.text).toContain("https://support.notario.ph/")
+		expect(mail.text).toContain("support@notario.ph")
+		expect(mail.text).toContain("Retry identity verification")
+		expect(mail.text).toContain("https://notario.ph/profile?focus=kyc")
+	})
+})
+
 describe("enp_commission_certificate_revoked transactional email (T-007)", () => {
 	const vars = {
 		name: "Ana Cruz",

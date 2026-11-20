@@ -9,6 +9,7 @@ import { cn } from "@/core/lib/utils"
 import { pageCount, pageWindow } from "../lib/document-review-pagination"
 
 interface DocumentReviewPaginationProps {
+	ariaLabel?: string
 	page: number
 	pageSize: number
 	total: number
@@ -23,6 +24,7 @@ export function DocumentReviewPagination({
 	total,
 	onPageChange,
 	variant = "default",
+	ariaLabel = "Uploads pages",
 }: DocumentReviewPaginationProps) {
 	const totalPages = pageCount(total, pageSize)
 	const first = (page - 1) * pageSize + 1
@@ -34,7 +36,7 @@ export function DocumentReviewPagination({
 
 	return (
 		<nav
-			aria-label="Uploads pages"
+			aria-label={ariaLabel}
 			className={cn(
 				"flex flex-col justify-between gap-3 pt-4 sm:flex-row sm:items-center",
 				flat ? "items-start" : "items-center"

@@ -210,16 +210,29 @@ export function SecretaryConsoleContent() {
 						if (date) replaceOverviewDate(localYmdFromDate(date))
 					}}
 					className="mt-3 w-full p-0 [--cell-size:--spacing(8)]"
-					classNames={{ root: "w-full", month: "w-full" }}
+					classNames={{
+						root: "w-full",
+						months: "relative w-full",
+						month: "flex w-full flex-col gap-3",
+						month_grid: "w-full table-fixed border-collapse",
+						weekdays: "grid w-full grid-cols-7",
+						weekday: "text-muted-foreground py-2 text-center text-xs font-normal",
+						week: "grid w-full grid-cols-7 gap-y-1",
+						day: "group/day relative flex min-w-0 items-center justify-center p-0 text-center [&_button]:mx-auto [&_button]:size-9 lg:[&_button]:size-8",
+					}}
 				/>
 
-				<div className="mt-5 border-t pt-5">
+				<div className="mt-4 border-t pt-4">
 					<label htmlFor="secretary-overview-enp" className="text-muted-foreground text-xs">
 						Showing work for
 					</label>
 					<Select value={enpUserId} onValueChange={handleEnpChange}>
 						<SelectTrigger id="secretary-overview-enp" className="mt-2 w-full">
-							<SelectValue />
+							<SelectValue>
+								{enpUserId === "all"
+									? "All assigned ENPs"
+									: (assignedEnps.find(enp => enp.id === enpUserId)?.name ?? "Select ENP")}
+							</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value="all">All assigned ENPs</SelectItem>
@@ -236,7 +249,7 @@ export function SecretaryConsoleContent() {
 					<p className="text-muted-foreground text-[0.68rem] font-medium tracking-wide uppercase">
 						This week
 					</p>
-					<div className="mt-4 space-y-4">
+					<div className="mt-3 grid grid-cols-3 gap-3 lg:grid-cols-1 lg:gap-4">
 						{WEEKLY_ACTIVITY.map(([key, label]) => {
 							const count = weeklyMetrics?.[key] ?? 0
 							const share = weeklyActivityTotal === 0 ? 0 : (count / weeklyActivityTotal) * 100

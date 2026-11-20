@@ -3,25 +3,26 @@
 import * as React from "react"
 import {
 	ArrowDown01Icon,
-	ArrowLeft01Icon,
-	ArrowRight01Icon,
 	Calendar03Icon,
 	Cancel01Icon,
-	Clock01Icon,
-	Copy01Icon,
-	File01Icon,
 	MoreHorizontalIcon,
-	Pdf01Icon,
 	Search01Icon,
-	ViewIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { addDays, addWeeks, format, isSameDay, isToday, startOfWeek } from "date-fns"
+import { format, isSameDay } from "date-fns"
 import { toast } from "sonner"
 
 import type { Appointment } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { Calendar } from "@/core/components/ui/calendar"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -36,6 +37,7 @@ import {
 	InputGroupButton,
 	InputGroupInput,
 } from "@/core/components/ui/input-group"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn } from "@/core/lib/utils"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
@@ -86,21 +88,38 @@ export function TransactionsList({
 	appointments,
 	loading,
 	viewerId,
-	uploadAction,
+	viewControls,
+	renderCalendar,
 	onViewDetails,
 }: {
 	appointments: Appointment[]
 	loading: boolean
 	viewerId: string | undefined
-	uploadAction: React.ReactNode
+	renderCalendar?: (filters: {
+		matches: (appointment: Appointment) => boolean
+		day: Date | null
+	}) => React.ReactNode
+	viewControls?: React.ReactNode
 	onViewDetails: (appointment: Appointment) => void
 }) {
+	const [filtersOpen, setFiltersOpen] = React.useState(false)
 	const [search, setSearch] = React.useState("")
 	const deferredSearch = React.useDeferredValue(search)
-	const [weekStart, setWeekStart] = React.useState(() => startOfWeek(new Date()))
+	const [datePickerOpen, setDatePickerOpen] = React.useState(false)
 	const [day, setDay] = React.useState<Date | null>(null)
 	const [sort, setSort] = React.useState<SortOrder>("newest")
 	const [page, setPage] = React.useState(1)
+
+	const matches = React.useCallback(
+		(appointment: Appointment) => {
+			const start = transactionStart(appointment)
+			return (
+				(!day || Boolean(start && isSameDay(start, day))) &&
+				matchesSearch(appointment, deferredSearch)
+			)
+		},
+		[day, deferredSearch]
+	)
 
 	const transactions = React.useMemo(() => {
 		const rows: ListedTransaction[] = []
@@ -108,8 +127,7 @@ export function TransactionsList({
 			const status = transactionStatus(appointment)
 			const start = transactionStart(appointment)
 			if (!status || !start) continue
-			if (day && !isSameDay(start, day)) continue
-			if (!matchesSearch(appointment, deferredSearch)) continue
+			if (!matches(appointment)) continue
 			rows.push({ appointment, status, start })
 		}
 		rows.sort((a, b) =>
@@ -118,7 +136,7 @@ export function TransactionsList({
 				: a.start.getTime() - b.start.getTime()
 		)
 		return rows
-	}, [appointments, day, deferredSearch, sort])
+	}, [appointments, matches, sort])
 
 	React.useEffect(() => {
 		setPage(1)
@@ -126,12 +144,34 @@ export function TransactionsList({
 
 	const currentPage = clampPage(page, transactions.length, PAGE_SIZE)
 	const pageRows = transactions.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-	const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+	const activeFilters = Number(day !== null) + Number(sort !== "newest")
 
 	return (
 		<div className="space-y-4">
-			<div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-				<InputGroup className="bg-card h-12 w-full rounded-xl xl:max-w-md xl:flex-1">
+			<div className="flex flex-row flex-wrap items-center gap-2">
+				<Button
+					variant="outline"
+					className="h-10 shrink-0 gap-2"
+					onClick={() => setFiltersOpen(true)}
+				>
+					<svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="1.75"
+						className="size-4"
+						aria-hidden="true"
+					>
+						<path d="M4 6h16M7 12h10M10 18h4" strokeLinecap="round" />
+					</svg>
+					Filters
+					{activeFilters > 0 && (
+						<span className="bg-primary/10 text-primary rounded-full px-1.5 text-xs font-semibold">
+							{activeFilters}
+						</span>
+					)}
+				</Button>
+				<InputGroup className="bg-card h-10 min-w-0 flex-1 rounded-xl">
 					<InputGroupAddon aria-hidden>
 						<HugeiconsIcon icon={Search01Icon} className="size-4" />
 					</InputGroupAddon>
@@ -159,71 +199,7 @@ export function TransactionsList({
 					) : null}
 				</InputGroup>
 
-				<div className="border-border bg-card flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-xl border px-3 py-2">
-					<HugeiconsIcon
-						icon={Calendar03Icon}
-						className="text-muted-foreground size-5 shrink-0"
-						aria-hidden
-					/>
-					<span className="w-28 shrink-0 text-sm font-medium">
-						{format(addDays(weekStart, 3), "MMMM yyyy")}
-					</span>
-					<div className="flex shrink-0">
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label="Previous week"
-							onClick={() => setWeekStart(w => addWeeks(w, -1))}
-						>
-							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label="Next week"
-							onClick={() => setWeekStart(w => addWeeks(w, 1))}
-						>
-							<HugeiconsIcon icon={ArrowRight01Icon} className="size-4" />
-						</Button>
-					</div>
-					<div
-						role="group"
-						aria-label="Pick a day"
-						className="grid min-w-0 flex-1 grid-cols-7 gap-0.5"
-					>
-						{weekDays.map(date => {
-							const selected = day !== null && isSameDay(date, day)
-							return (
-								<button
-									key={date.toISOString()}
-									type="button"
-									aria-pressed={selected}
-									aria-label={format(date, "EEEE, MMMM d")}
-									onClick={() => setDay(selected ? null : date)}
-									className={cn(
-										"focus-visible:ring-ring/50 flex flex-col items-center rounded-lg px-1 py-1 text-xs transition-colors outline-none focus-visible:ring-[3px]",
-										selected
-											? "bg-primary/10 text-primary"
-											: "text-muted-foreground hover:bg-muted hover:text-foreground"
-									)}
-								>
-									<span>{format(date, "EEE")}</span>
-									<span
-										className={cn(
-											"text-base font-semibold tabular-nums",
-											!selected && "text-foreground",
-											isToday(date) && !selected && "text-primary"
-										)}
-									>
-										{format(date, "d")}
-									</span>
-								</button>
-							)
-						})}
-					</div>
-				</div>
-
-				<div className="shrink-0">{uploadAction}</div>
+				<div className="hidden shrink-0 lg:block">{viewControls}</div>
 			</div>
 
 			<div className="flex flex-wrap items-center justify-between gap-2">
@@ -246,31 +222,106 @@ export function TransactionsList({
 						</>
 					) : null}
 				</p>
-				<div className="flex items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Sort by</span>
-					<DropdownMenu>
-						<DropdownMenuTrigger
-							render={
-								<Button variant="outline" size="sm" className="h-9 gap-2">
-									{SORT_LABELS[sort]}
-									<HugeiconsIcon icon={ArrowDown01Icon} className="size-4 opacity-60" />
-								</Button>
-							}
-						/>
-						<DropdownMenuContent align="end" className="w-44">
-							<DropdownMenuRadioGroup value={sort} onValueChange={v => setSort(v as SortOrder)}>
-								{(Object.keys(SORT_LABELS) as SortOrder[]).map(key => (
-									<DropdownMenuRadioItem key={key} value={key}>
-										{SORT_LABELS[key]}
-									</DropdownMenuRadioItem>
-								))}
-							</DropdownMenuRadioGroup>
-						</DropdownMenuContent>
-					</DropdownMenu>
-				</div>
 			</div>
 
-			{loading ? (
+			<Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+				<DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Filter transactions</DialogTitle>
+						<DialogDescription>
+							Choose a date and sort order. Changes apply immediately.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="lg:hidden" onClick={() => setFiltersOpen(false)}>
+						{viewControls}
+					</div>
+					<div className="space-y-2">
+						<label htmlFor="enp-transaction-filter-date" className="text-sm font-medium">
+							Date
+						</label>
+						<Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+							<PopoverTrigger
+								render={
+									<Button
+										id="enp-transaction-filter-date"
+										variant="outline"
+										className="h-10 w-full justify-start gap-2 text-left font-normal"
+									/>
+								}
+							>
+								<HugeiconsIcon icon={Calendar03Icon} className="size-4 shrink-0" aria-hidden />
+								<span className="flex-1">{day ? format(day, "MMM d, yyyy") : "All dates"}</span>
+								<HugeiconsIcon
+									icon={ArrowDown01Icon}
+									className="text-muted-foreground size-4"
+									aria-hidden
+								/>
+							</PopoverTrigger>
+							<PopoverContent align="start" className="w-auto max-w-[calc(100vw-3rem)] p-0">
+								<Calendar
+									mode="single"
+									selected={day ?? undefined}
+									defaultMonth={day ?? new Date()}
+									onSelect={date => {
+										setDay(date ?? null)
+										setDatePickerOpen(false)
+									}}
+								/>
+							</PopoverContent>
+						</Popover>
+						<div className="flex gap-2">
+							<Button variant="ghost" size="sm" aria-pressed={!day} onClick={() => setDay(null)}>
+								All dates
+							</Button>
+							<Button
+								variant="ghost"
+								size="sm"
+								aria-pressed={Boolean(day && isSameDay(day, new Date()))}
+								onClick={() => setDay(new Date())}
+							>
+								Today
+							</Button>
+						</div>
+					</div>
+					<div className="space-y-2 text-sm">
+						<span className="block font-medium">Sort by</span>
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={
+									<Button variant="outline" size="sm" className="h-10 w-full justify-between gap-2">
+										{SORT_LABELS[sort]}
+										<HugeiconsIcon icon={ArrowDown01Icon} className="size-4 opacity-60" />
+									</Button>
+								}
+							/>
+							<DropdownMenuContent align="end" className="w-44">
+								<DropdownMenuRadioGroup value={sort} onValueChange={v => setSort(v as SortOrder)}>
+									{(Object.keys(SORT_LABELS) as SortOrder[]).map(key => (
+										<DropdownMenuRadioItem key={key} value={key}>
+											{SORT_LABELS[key]}
+										</DropdownMenuRadioItem>
+									))}
+								</DropdownMenuRadioGroup>
+							</DropdownMenuContent>
+						</DropdownMenu>
+					</div>
+					<div className="flex items-center justify-between gap-2 border-t pt-4">
+						<Button
+							variant="outline"
+							onClick={() => {
+								setDay(null)
+								setSort("newest")
+							}}
+						>
+							Reset filters
+						</Button>
+						<Button onClick={() => setFiltersOpen(false)}>Done</Button>
+					</div>
+				</DialogContent>
+			</Dialog>
+			{renderCalendar ? (
+				renderCalendar({ matches, day })
+			) : loading ? (
 				<div className="space-y-3">
 					{[0, 1, 2].map(i => (
 						<Skeleton key={i} className="h-32 w-full rounded-2xl" />
@@ -286,7 +337,38 @@ export function TransactionsList({
 				</div>
 			) : (
 				<>
-					<ul className="space-y-3">
+					<div className="bg-card hidden overflow-x-auto rounded-2xl border lg:block">
+						<table className="w-full text-sm">
+							<thead className="text-muted-foreground border-b">
+								<tr>
+									{[
+										"Document / Service",
+										"Type",
+										"Client / ENP",
+										"Date & Time",
+										"Status",
+										"Actions",
+									].map(label => (
+										<th key={label} className="px-4 py-3 text-left font-medium last:text-right">
+											{label}
+										</th>
+									))}
+								</tr>
+							</thead>
+							<tbody>
+								{pageRows.map(row => (
+									<TransactionRow
+										key={row.appointment.id}
+										transaction={row}
+										viewerId={viewerId}
+										onViewDetails={onViewDetails}
+										table
+									/>
+								))}
+							</tbody>
+						</table>
+					</div>
+					<ul className="grid gap-3 md:grid-cols-2 lg:hidden">
 						{pageRows.map(row => (
 							<li key={row.appointment.id}>
 								<TransactionRow
@@ -310,10 +392,12 @@ export function TransactionsList({
 }
 
 function TransactionRow({
+	table = false,
 	transaction,
 	viewerId,
 	onViewDetails,
 }: {
+	table?: boolean
 	transaction: ListedTransaction
 	viewerId: string | undefined
 	onViewDetails: (appointment: Appointment) => void
@@ -332,86 +416,96 @@ function TransactionRow({
 		}
 	}
 
-	return (
-		<article className="border-border bg-card flex flex-col gap-4 rounded-2xl border p-4 sm:flex-row sm:items-center sm:p-5">
-			<div className="flex min-w-0 flex-1 gap-4">
-				<span
-					className={cn(
-						"flex size-14 shrink-0 items-center justify-center rounded-xl",
-						status === "paid"
-							? "bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400"
-							: "bg-primary/10 text-primary"
-					)}
-					aria-hidden
+	const [receiptOpen, setReceiptOpen] = React.useState(false)
+	const [receiptAvailable, setReceiptAvailable] = React.useState(false)
+	const actions = (
+		<>
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={
+						<Button variant="outline" size="icon" aria-label={"Actions for " + appointment.title} />
+					}
 				>
-					<HugeiconsIcon icon={Pdf01Icon} className="size-7" strokeWidth={1.6} />
-				</span>
-				<div className="min-w-0 space-y-1">
-					<h3 className="truncate text-base font-semibold sm:text-lg">
-						<button
-							type="button"
-							onClick={openDetails}
-							className={cn("text-left hover:underline", STATUS_STYLES[status].title)}
-						>
-							{appointment.title}
-						</button>
-					</h3>
-					<p className="text-muted-foreground truncate text-sm">
+					<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end">
+					<DropdownMenuItem onClick={openDetails}>View details</DropdownMenuItem>
+					{receiptAvailable && (
+						<DropdownMenuItem onClick={() => setReceiptOpen(true)}>
+							Payment receipt
+						</DropdownMenuItem>
+					)}
+					<DropdownMenuItem onClick={() => void copyReference()}>
+						Copy reference ID
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
+			{appointment.status === "ended" && (
+				<AppointmentPaymentReceiptDisclosure
+					appointmentId={appointment.id}
+					appointmentTitle={appointment.title}
+					status={appointment.status}
+					isConsultation={consultation}
+					billingArrangementFeePhp={appointment.quoteExternalPaidFeePhp}
+					presentation="dialog"
+					open={receiptOpen}
+					onOpenChange={setReceiptOpen}
+					onAvailableChange={setReceiptAvailable}
+				/>
+			)}
+		</>
+	)
+	const title = (
+		<button
+			type="button"
+			onClick={openDetails}
+			className={cn(
+				"text-left font-semibold break-words hover:underline",
+				STATUS_STYLES[status].title
+			)}
+		>
+			{appointment.title}
+		</button>
+	)
+	const date = (
+		<div className="whitespace-nowrap">
+			{format(start, "MMM d, yyyy")}
+			<div className="text-muted-foreground text-xs">{format(start, "h:mm a")}</div>
+		</div>
+	)
+	if (table)
+		return (
+			<tr className="hover:bg-muted/30 border-b last:border-0">
+				<td className="max-w-xs px-4 py-4">{title}</td>
+				<td className="px-4 py-4">{consultation ? "Consultation" : "Notarization"}</td>
+				<td className="px-4 py-4">
+					{counterpart.name}
+					<div className="text-muted-foreground text-xs">{counterpart.role}</div>
+				</td>
+				<td className="px-4 py-4">{date}</td>
+				<td className="px-4 py-4">
+					<TransactionStatusBadge status={status} />
+				</td>
+				<td className="px-4 py-4 text-right">{actions}</td>
+			</tr>
+		)
+	return (
+		<article className="bg-card space-y-4 rounded-2xl border p-4">
+			<div className="flex items-start justify-between gap-3">
+				<div className="min-w-0">
+					{title}
+					<p className="text-muted-foreground text-sm">
 						{counterpart.role}: {counterpart.name}
 					</p>
-					<p className="text-muted-foreground flex flex-wrap items-center gap-x-5 gap-y-1 pt-1 text-sm">
-						<span className="inline-flex items-center gap-1.5">
-							<HugeiconsIcon icon={File01Icon} className="size-4" aria-hidden />
-							{consultation ? "Consultation" : "Notarization"}
-						</span>
-						<span className="inline-flex items-center gap-1.5">
-							<HugeiconsIcon icon={Calendar03Icon} className="size-4" aria-hidden />
-							{format(start, "MMM d, yyyy")}
-						</span>
-						<span className="inline-flex items-center gap-1.5 tabular-nums">
-							<HugeiconsIcon icon={Clock01Icon} className="size-4" aria-hidden />
-							{format(start, "h:mm a")}
-						</span>
-					</p>
 				</div>
+				<div className="shrink-0">{actions}</div>
 			</div>
-
-			<div className="flex shrink-0 flex-col items-stretch gap-3 sm:items-end">
-				<TransactionStatusBadge status={status} className="self-start sm:self-end" />
-				<div className="flex flex-wrap items-center gap-2">
-					<Button variant="outline" className="gap-2" onClick={openDetails}>
-						<HugeiconsIcon icon={ViewIcon} className="size-4" aria-hidden />
-						View details
-					</Button>
-					{appointment.status === "ended" ? (
-						<AppointmentPaymentReceiptDisclosure
-							isConsultation={appointment.appointmentPurpose === "consultation"}
-							appointmentId={appointment.id}
-							appointmentTitle={appointment.title}
-							status={appointment.status}
-							variant="compact"
-							presentation="dialog"
-							billingArrangementFeePhp={appointment.quoteExternalPaidFeePhp}
-						/>
-					) : null}
-					<DropdownMenu>
-						<DropdownMenuTrigger
-							render={<Button variant="outline" size="icon" aria-label="More actions" />}
-						>
-							<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" className="w-48">
-							<DropdownMenuItem onClick={openDetails}>
-								<HugeiconsIcon icon={ViewIcon} className="size-4" />
-								View details
-							</DropdownMenuItem>
-							<DropdownMenuItem onClick={() => void copyReference()}>
-								<HugeiconsIcon icon={Copy01Icon} className="size-4" />
-								Copy reference ID
-							</DropdownMenuItem>
-						</DropdownMenuContent>
-					</DropdownMenu>
-				</div>
+			<div className="grid grid-cols-2 gap-3 text-sm">
+				<div>{consultation ? "Consultation" : "Notarization"}</div>
+				{date}
+			</div>
+			<div className="border-t pt-3">
+				<TransactionStatusBadge status={status} />
 			</div>
 		</article>
 	)
