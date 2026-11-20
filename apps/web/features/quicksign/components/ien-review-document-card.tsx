@@ -1369,6 +1369,7 @@ export function IenReviewDocumentCard({
 		placementFlushRef.current = null
 		setQsignPlacementActive(false)
 		setSelectedStage("parties")
+		onStatusChange?.()
 	}
 
 	function handleStageChange(stage: IenDocumentStage) {
@@ -1376,6 +1377,10 @@ export function IenReviewDocumentCard({
 			placementFlushRef.current = null
 			setQsignPlacementActive(false)
 			setSelectedStage(stage)
+			if (qsignPlacementActive) {
+				void projectQ.refetch()
+				onStatusChange?.()
+			}
 		}
 		const flush = placementFlushRef.current
 		if (!qsignPlacementActive || !flush) {
@@ -1611,7 +1616,6 @@ export function IenReviewDocumentCard({
 									fill
 									className="h-full"
 									doneLabel="Complete plotting"
-									requireSignaturesToComplete
 									onSaved={() => void projectQ.refetch()}
 									onRegisterFlush={flush => {
 										placementFlushRef.current = flush
@@ -1866,26 +1870,37 @@ export function IenReviewDocumentCard({
 											</p>
 										</div>
 										{!plotDone ? (
-											<Button
-												type="button"
-												size="sm"
-												className="w-full"
-												disabled={
-													!plotReady ||
-													plotting.isPlottingPending ||
-													qsignPlacementActive ||
-													sendLoading ||
-													quoteSignersDirty ||
-													quoteSignersBlockPlot ||
-													reviewSignersBlockPlot
-												}
-												onClick={() => void handlePlotClick()}
-											>
-												{plotting.isPlottingPending && <Spinner className="mr-2" />}
-												{isQsignSigningProvider(project?.signingProvider)
-													? "Place signature field"
-													: "Plot signature fields"}
-											</Button>
+											isQsignSigningProvider(project?.signingProvider) && qsignPlacementActive ? (
+												<Button
+													type="button"
+													size="sm"
+													variant="outline"
+													className="w-full"
+													onClick={() => handleStageChange("plot")}
+												>
+													Done
+												</Button>
+											) : (
+												<Button
+													type="button"
+													size="sm"
+													className="w-full"
+													disabled={
+														!plotReady ||
+														plotting.isPlottingPending ||
+														sendLoading ||
+														quoteSignersDirty ||
+														quoteSignersBlockPlot ||
+														reviewSignersBlockPlot
+													}
+													onClick={() => void handlePlotClick()}
+												>
+													{plotting.isPlottingPending && <Spinner className="mr-2" />}
+													{isQsignSigningProvider(project?.signingProvider)
+														? "Place signature field"
+														: "Plot signature fields"}
+												</Button>
+											)
 										) : (
 											<p className="text-muted-foreground text-xs">
 												Fields are plotted for this document.
