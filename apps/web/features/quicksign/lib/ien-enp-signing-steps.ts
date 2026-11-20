@@ -23,23 +23,6 @@ export function enpCertificationRequired(args: {
 	return !args.sessionAttested
 }
 
-/**
- * What the step guide says about the certification: still owed, confirmed earlier this
- * session, or not part of this ceremony at all (never "already confirmed" when it was not).
- */
-export type EnpCertificationGuide = "owed" | "confirmed" | "not_applicable"
-
-export function enpCertificationGuide(args: {
-	ienDocument: boolean
-	attestationRequired: boolean | undefined
-	sessionAttested: boolean
-	loading: boolean
-}): EnpCertificationGuide {
-	if (!args.ienDocument || args.attestationRequired === false) return "not_applicable"
-	if (args.loading || !args.sessionAttested) return "owed"
-	return "confirmed"
-}
-
 /** The ENP passed today's liveness + location for this session (same rule as /ien-sign). */
 export function enpPresenceSatisfied(
 	presence:

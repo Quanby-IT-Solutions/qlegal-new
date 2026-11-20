@@ -501,6 +501,7 @@ export function IenReviewDocumentCard({
 		}
 	)
 	const meetingSigners = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	const attestationSignerCount = attestationSignerCountFromSigners(meetingSigners?.signers)
 
 	const onSigningStatusChange = React.useCallback(() => {
 		void meetingSignersQ.refetch()
@@ -1394,6 +1395,12 @@ export function IenReviewDocumentCard({
 	}
 
 	function openEnpSign() {
+		if (isPreSigned && !enpAnchorReady) {
+			toast.error(
+				"Confirm the notarial certification and signing location before sealing this document."
+			)
+			return
+		}
 		if (enpCeremonyQsign) {
 			if (enpCeremony.status === "error") {
 				retryEnpCeremony()
@@ -1448,6 +1455,7 @@ export function IenReviewDocumentCard({
 	const deepLinkEnpSignReady =
 		isQsignSigningProvider(project?.signingProvider) &&
 		(isPreSigned ? effectiveLinksSent : plotDone) &&
+		(!isPreSigned || enpAnchorReady) &&
 		enpReadyToSign &&
 		enpCeremony.status === "ready"
 	React.useEffect(() => {
@@ -1478,6 +1486,9 @@ export function IenReviewDocumentCard({
 			{activeStage === "parties" && !isPreSigned && appointmentId && !effectiveLinksSent ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
+					documentFileId={documentFileId ?? undefined}
+					notarizationType={notarizationType}
+					signerCount={attestationSignerCount}
 					returnPath={anchorReturnPath}
 					enabled
 					onReady={setEnpAnchorReady}
@@ -1492,6 +1503,9 @@ export function IenReviewDocumentCard({
 			partyAttestationsComplete ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
+					documentFileId={documentFileId ?? undefined}
+					notarizationType={notarizationType}
+					signerCount={attestationSignerCount}
 					returnPath={anchorReturnPath}
 					enabled
 					onReady={setEnpAnchorReady}
@@ -1840,7 +1854,9 @@ export function IenReviewDocumentCard({
 										type="button"
 										size="sm"
 										className="aria-disabled:opacity-50"
-										aria-disabled={enpCeremonyLoading || enpCeremonyError || undefined}
+										disabled={
+											enpCeremonyLoading || enpCeremonyError || (isPreSigned && !enpAnchorReady)
+										}
 										onClick={openEnpSign}
 									>
 										Sign &amp; seal (ENP)
@@ -1850,6 +1866,7 @@ export function IenReviewDocumentCard({
 											type="button"
 											size="sm"
 											variant="outline"
+											disabled={isPreSigned && !enpAnchorReady}
 											onClick={() => {
 												navigator.clipboard
 													.writeText(enpSignUrl)
@@ -2062,8 +2079,8 @@ export function IenReviewDocumentCard({
 
 			{isQsignSigningProvider(project?.signingProvider) && enpCeremony.status === "ready" ? (
 				// Full-size modal (same ceremony the parties use on /ien-sign) instead of the old
-				// inline panel. On a meeting-scope document the notarial certification pops up at
-				// the field the ENP taps, and is recorded before any ENP ink.
+				// inline panel. The location verification card records the session certification
+				// before the ENP opens this ceremony.
 				<IenEnpSigningDialog
 					open={qsignCeremonyOpen}
 					onOpenChange={setQsignCeremonyOpen}
@@ -2080,14 +2097,6 @@ export function IenReviewDocumentCard({
 						signer => signer.role !== "notary" && !signer.signedAt
 					)}
 					documentTitle={documentTitle}
-					notarizationType={notarizationType}
-					attestationSignerCount={attestationSignerCountFromSigners(meetingSigners?.signers)}
-					// Pre-signed documents seal on their QuickSign copy; the certification is still owed.
-					attestationDocument={
-						appointmentId && documentFileId
-							? { appointmentId, documentFileObjectId: documentFileId }
-							: null
-					}
 					onPoll={() => {
 						void projectQ.refetch()
 						void meetingSignersQ.refetch()

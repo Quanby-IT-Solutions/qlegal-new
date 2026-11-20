@@ -2,22 +2,20 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { EnpCertificationCard } from "./ien-enp-signing-dialog"
+import { EnpSigningTermsCard } from "./ien-enp-signing-dialog"
 
 vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
 
 afterEach(() => cleanup())
 
-describe("EnpCertificationCard", () => {
-	it("keeps Confirm & sign off until the ENP checks the certification, then records the (edited) text", async () => {
+describe("EnpSigningTermsCard", () => {
+	it("keeps Confirm & sign off until the ENP accepts the signing terms", async () => {
 		const user = userEvent.setup()
 		const onConfirm = vi.fn(async () => {})
 		render(
-			<EnpCertificationCard
+			<EnpSigningTermsCard
 				fieldLabel="Notary — Signature"
-				notarizationType="acknowledgment"
-				attestationText="Before me personally appeared the principal."
-				loading={false}
+				needsAssent
 				pending={false}
 				onCancel={vi.fn()}
 				onConfirm={onConfirm}
@@ -29,21 +27,18 @@ describe("EnpCertificationCard", () => {
 		await user.click(screen.getByRole("checkbox"))
 		expect(confirm).toBeEnabled()
 		await user.click(confirm)
-		await waitFor(() =>
-			expect(onConfirm).toHaveBeenCalledWith("Before me personally appeared the principal.")
-		)
+		await waitFor(() => expect(onConfirm).toHaveBeenCalledWith())
 	})
 
-	it("shows the server's refusal inline instead of a toast", async () => {
+	it("shows a signing-terms refusal inline instead of a toast", async () => {
 		const user = userEvent.setup()
 		const onConfirm = vi.fn(async () => {
-			throw new Error("Set required notarial attestation template text")
+			throw new Error("Could not accept the signing terms")
 		})
 		render(
-			<EnpCertificationCard
+			<EnpSigningTermsCard
 				fieldLabel="Notary — Signature"
-				attestationText="Text"
-				loading={false}
+				needsAssent
 				pending={false}
 				onCancel={vi.fn()}
 				onConfirm={onConfirm}
@@ -51,45 +46,33 @@ describe("EnpCertificationCard", () => {
 		)
 		await user.click(screen.getByRole("checkbox"))
 		await user.click(screen.getByRole("button", { name: "Confirm & sign" }))
-		expect(await screen.findByRole("alert")).toHaveTextContent(/attestation template/)
+		expect(await screen.findByRole("alert")).toHaveTextContent(/signing terms/)
 	})
 
-	it("asks for the signing terms and the certification in the same card", async () => {
-		const user = userEvent.setup()
-		const onConfirm = vi.fn(async () => {})
+	it("does not duplicate the location card's certification prompt in the seal ceremony", () => {
 		render(
-			<EnpCertificationCard
+			<EnpSigningTermsCard
 				fieldLabel="Notary — Signature"
 				needsAssent
-				needsCertification
-				attestationText="Text"
-				loading={false}
 				pending={false}
 				onCancel={vi.fn()}
-				onConfirm={onConfirm}
+				onConfirm={vi.fn(async () => {})}
 			/>
 		)
-		const boxes = screen.getAllByRole("checkbox")
-		expect(boxes).toHaveLength(2)
-		const confirm = screen.getByRole("button", { name: "Confirm & sign" })
-		await user.click(boxes[0]!)
-		expect(confirm).toBeDisabled()
-		await user.click(boxes[1]!)
-		expect(confirm).toBeEnabled()
-		await user.click(confirm)
-		await waitFor(() => expect(onConfirm).toHaveBeenCalled())
+		expect(screen.getAllByRole("checkbox")).toHaveLength(1)
+		expect(screen.getByText("Accept the signing terms")).toBeInTheDocument()
+		expect(
+			screen.queryByText(/notarial certification once for this session/i)
+		).not.toBeInTheDocument()
 	})
 
-	it("shows only the terms when the ENP already certified this session", async () => {
+	it("shows only the terms after the location card recorded the session certification", async () => {
 		const user = userEvent.setup()
 		const onConfirm = vi.fn(async () => {})
 		render(
-			<EnpCertificationCard
+			<EnpSigningTermsCard
 				fieldLabel="Notary — Signature"
 				needsAssent
-				needsCertification={false}
-				attestationText="Text"
-				loading={false}
 				pending={false}
 				onCancel={vi.fn()}
 				onConfirm={onConfirm}
@@ -106,10 +89,8 @@ describe("EnpCertificationCard", () => {
 		const user = userEvent.setup()
 		const onCancel = vi.fn()
 		render(
-			<EnpCertificationCard
+			<EnpSigningTermsCard
 				fieldLabel="Notary — Signature"
-				attestationText="Text"
-				loading={false}
 				pending={false}
 				onCancel={onCancel}
 				onConfirm={vi.fn(async () => {})}

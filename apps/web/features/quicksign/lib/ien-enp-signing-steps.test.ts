@@ -1,22 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import {
-	enpCertificationGuide,
 	enpCertificationRequired,
 	enpPresenceSatisfied,
 	resolveIenDocumentSteps,
 } from "./ien-enp-signing-steps"
 
 describe("enpCertificationRequired", () => {
-	it("is owed on a meeting-scope document until the ENP certified anywhere in the session", () => {
-		expect(
-			enpCertificationRequired({
-				ienDocument: true,
-				attestationRequired: true,
-				sessionAttested: false,
-			})
-		).toBe(true)
-		// List still loading: assume owed.
+	it("requires certification while the later document's attestation list is still loading", () => {
 		expect(
 			enpCertificationRequired({
 				ienDocument: true,
@@ -24,6 +15,18 @@ describe("enpCertificationRequired", () => {
 				sessionAttested: false,
 			})
 		).toBe(true)
+	})
+
+	it("accepts the server's session attestation for a later IEN document", () => {
+		expect(
+			enpCertificationRequired({
+				ienDocument: true,
+				attestationRequired: true,
+				sessionAttested: false,
+			})
+		).toBe(true)
+
+		// The later document gets this session-scoped result after the ENP certifies once.
 		expect(
 			enpCertificationRequired({
 				ienDocument: true,
@@ -48,26 +51,6 @@ describe("enpCertificationRequired", () => {
 				sessionAttested: false,
 			})
 		).toBe(false)
-	})
-})
-
-describe("enpCertificationGuide", () => {
-	const base = {
-		ienDocument: true,
-		attestationRequired: true,
-		sessionAttested: false,
-		loading: false,
-	}
-
-	it("says 'already confirmed' only after a real certification this session", () => {
-		expect(enpCertificationGuide(base)).toBe("owed")
-		expect(enpCertificationGuide({ ...base, loading: true, sessionAttested: true })).toBe("owed")
-		expect(enpCertificationGuide({ ...base, sessionAttested: true })).toBe("confirmed")
-	})
-
-	it("is not part of the ceremony when attestations do not apply or no IEN document", () => {
-		expect(enpCertificationGuide({ ...base, attestationRequired: false })).toBe("not_applicable")
-		expect(enpCertificationGuide({ ...base, ienDocument: false })).toBe("not_applicable")
 	})
 })
 

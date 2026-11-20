@@ -55,7 +55,6 @@ vi.mock("@/features/qsign-signing/api/saved-signature.hooks", async importOrigin
 	useDeleteSavedSignatureMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
-const sessionAttested = vi.hoisted(() => ({ value: false }))
 const attestationHooks = vi.hoisted(() => ({
 	preview: vi.fn((..._args: unknown[]) => ({
 		data: { content: "Before me personally appeared the principal." },
@@ -71,7 +70,7 @@ vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
 			requiredRoles: ["enp", "principal"],
 			attestationRequired: true,
 			signingMode: "live",
-			viewerEnpSessionAttested: sessionAttested.value,
+			viewerEnpSessionAttested: false,
 		},
 		isPending: false,
 		refetch: vi.fn(),
@@ -166,7 +165,8 @@ function renderDialog(onCommit: () => void) {
 describe("IenEnpSigningDialog on a phone", () => {
 	beforeEach(() => {
 		mockPhoneViewport()
-		sessionAttested.value = false
+		attestationHooks.preview.mockClear()
+		attestationHooks.record.mockClear()
 		vi.stubGlobal(
 			"URL",
 			Object.assign(URL, {
@@ -181,7 +181,7 @@ describe("IenEnpSigningDialog on a phone", () => {
 		vi.unstubAllGlobals()
 	})
 
-	it("tapping the ENP field opens the terms + certification as a bottom sheet above the phone shell, without a render loop", async () => {
+	it("tapping the ENP field opens the signing terms as a bottom sheet above the phone shell, without a render loop", async () => {
 		const user = userEvent.setup()
 		const consoleError = vi.spyOn(console, "error")
 		let commits = 0
@@ -199,8 +199,8 @@ describe("IenEnpSigningDialog on a phone", () => {
 		expect(sheet.className).toMatch(/\bz-\[120\]/)
 		expect(sheet.className).toMatch(/\bfixed\b/)
 		expect(sheet.className).not.toMatch(/\binvisible\b/)
-		expect(within(sheet).getByText("Before you sign as notary")).toBeInTheDocument()
-		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(2)
+		expect(within(sheet).getByText("Accept the signing terms")).toBeInTheDocument()
+		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
 		expect(within(sheet).getByRole("button", { name: "Confirm & sign" })).toBeDisabled()
 
 		// Settled: several animation frames later nothing keeps re-rendering.
@@ -211,29 +211,12 @@ describe("IenEnpSigningDialog on a phone", () => {
 			consoleError.mock.calls.some(call => String(call[0]).includes("Maximum update depth"))
 		).toBe(false)
 
-		// The sheet answers: checking both boxes enables Confirm & sign.
+		// The sheet answers: accepting the signing terms enables Confirm & sign.
 		for (const box of within(sheet).getAllByRole("checkbox")) await user.click(box)
 		expect(within(sheet).getByRole("button", { name: "Confirm & sign" })).toBeEnabled()
 	})
 
-	it("after this session's certification, the sheet asks only for the signing terms and the guide says so", async () => {
-		sessionAttested.value = true
-		const user = userEvent.setup()
-		renderDialog(() => {})
-		expect(
-			screen.getByText(/accept the signing terms \(certification already confirmed this session\)/)
-		).toBeInTheDocument()
-		expect(screen.queryByText(/confirm the certification \(once per session\)/)).toBeNull()
-
-		const fields = await screen.findAllByTestId("signing-field-content-field-enp")
-		await waitFor(() => expect(fields.at(-1)).toBeEnabled())
-		await user.click(fields.at(-1)!)
-		const sheet = await screen.findByTestId("anchored-field-card")
-		expect(within(sheet).getByText("Accept the signing terms")).toBeInTheDocument()
-		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
-	})
-
-	it("pre-signed (QuickSign copy) with no ENP certification this session: asks for it and records it on the appointment document", async () => {
+	it("pre-signed QuickSign copy keeps certification out of the mobile seal sheet", async () => {
 		attestationHooks.preview.mockClear()
 		attestationHooks.record.mockClear()
 		const user = userEvent.setup()
@@ -242,93 +225,23 @@ describe("IenEnpSigningDialog on a phone", () => {
 				open
 				onOpenChange={vi.fn()}
 				scope={{ kind: "quicksign", quicksignProjectId: "project-g" }}
-				attestationDocument={{ appointmentId: "apt-g", documentFileObjectId: "file-g" }}
 				signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
 				fieldOwnerId="notary-1"
 				otherSignersPending={false}
 				documentTitle="Pre-signed deed"
 			/>
 		)
-		expect(screen.getByText(/confirm the certification \(once per session\)/)).toBeInTheDocument()
-		expect(screen.queryByText(/already confirmed this session/)).toBeNull()
-		expect(attestationHooks.preview).toHaveBeenCalledWith(
-			"apt-g",
-			"file-g",
-			"enp",
-			expect.objectContaining({ enabled: true })
-		)
-
 		const fields = await screen.findAllByTestId("signing-field-content-field-enp")
 		await waitFor(() => expect(fields.at(-1)).toBeEnabled())
 		await user.click(fields.at(-1)!)
 		const sheet = await screen.findByTestId("anchored-field-card")
-		expect(within(sheet).getByText("Before you sign as notary")).toBeInTheDocument()
-		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(2)
+		expect(within(sheet).getByText("Accept the signing terms")).toBeInTheDocument()
+		expect(within(sheet).getAllByRole("checkbox")).toHaveLength(1)
 		for (const box of within(sheet).getAllByRole("checkbox")) await user.click(box)
 		await user.click(within(sheet).getByRole("button", { name: "Confirm & sign" }))
-		await waitFor(() =>
-			expect(attestationHooks.record).toHaveBeenCalledWith(
-				expect.objectContaining({ id: "apt-g", documentFileId: "file-g", role: "enp" })
-			)
-		)
+		expect(attestationHooks.preview).not.toHaveBeenCalled()
+		expect(attestationHooks.record).not.toHaveBeenCalled()
 	})
-
-	it("never claims the certification was confirmed when the ceremony has no IEN document", () => {
-		render(
-			<IenEnpSigningDialog
-				open
-				onOpenChange={vi.fn()}
-				scope={{ kind: "quicksign", quicksignProjectId: "project-ren" }}
-				signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
-				fieldOwnerId="notary-1"
-				otherSignersPending={false}
-				documentTitle="Remote deed"
-			/>
-		)
-		expect(screen.getByText("Tap your field: accept the signing terms")).toBeInTheDocument()
-		expect(screen.queryByText(/already confirmed this session/)).toBeNull()
-	})
-
-	it.each([
-		["individual", undefined],
-		["multiple", "multiple"],
-	] as const)(
-		"previews and records the %s certification text for the document's principals",
-		async (expected, prop) => {
-			attestationHooks.preview.mockClear()
-			attestationHooks.record.mockClear()
-			const user = userEvent.setup()
-			render(
-				<IenEnpSigningDialog
-					open
-					onOpenChange={vi.fn()}
-					scope={{ kind: "meeting", appointmentId: "apt-1", documentFileObjectId: "file-2" }}
-					signer={{ id: "enp-user", name: "Atty. Elena Reyes", role: "enp" }}
-					fieldOwnerId="notary-1"
-					otherSignersPending={false}
-					documentTitle="Live 2"
-					{...(prop ? { attestationSignerCount: prop } : {})}
-				/>
-			)
-			expect(attestationHooks.preview).toHaveBeenCalledWith(
-				"apt-1",
-				"file-2",
-				"enp",
-				expect.objectContaining({ signerCount: expected })
-			)
-			const fields = await screen.findAllByTestId("signing-field-content-field-enp")
-			await waitFor(() => expect(fields.at(-1)).toBeEnabled())
-			await user.click(fields.at(-1)!)
-			const sheet = await screen.findByTestId("anchored-field-card")
-			for (const box of within(sheet).getAllByRole("checkbox")) await user.click(box)
-			await user.click(within(sheet).getByRole("button", { name: "Confirm & sign" }))
-			await waitFor(() =>
-				expect(attestationHooks.record).toHaveBeenCalledWith(
-					expect.objectContaining({ role: "enp", signerCount: expected })
-				)
-			)
-		}
-	)
 
 	it.each(["Cancel", "Escape", "Escape outside the sheet", "the dialog close button"])(
 		"%s on the sheet closes only the sheet: no leave prompt, the dialog stays open",
