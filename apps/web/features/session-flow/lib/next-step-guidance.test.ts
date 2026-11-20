@@ -8,6 +8,7 @@ import {
 	CONFIRM_NOTARIAL_BOOK_ACTION,
 	enpAppointmentNextStep,
 	enpReviewNextStep,
+	VERIFY_PRESENCE_AND_SIGN_ACTION,
 } from "./next-step-guidance"
 
 const openGates = { detailsReviewBlocked: false }
@@ -163,7 +164,7 @@ describe("client next-step guidance map", () => {
 		expect(clientAppointmentNextStep("quote_sent", baseAppointment).action).toBe("Review quote")
 	})
 
-	it("points at QChat once the IEN signing link was sent, until signing completes (SE-6)", () => {
+	it("offers direct presence verification once the IEN signing link was sent", () => {
 		const linkSent = clientReviewNextStep({
 			...baseReview,
 			status: "approved",
@@ -174,8 +175,8 @@ describe("client next-step guidance map", () => {
 				linksSentAt: "2026-11-02T01:00:00.000Z",
 			},
 		})
-		expect(linkSent.action).toBe("Open QChat")
-		expect(linkSent.instruction).toMatch(/session link is in QChat/)
+		expect(linkSent.action).toBe(VERIFY_PRESENCE_AND_SIGN_ACTION)
+		expect(linkSent.instruction).toMatch(/signing session is ready/)
 		expect(linkSent.waitingOnOthers).toBe(false)
 
 		const beforeLink = clientReviewNextStep({
