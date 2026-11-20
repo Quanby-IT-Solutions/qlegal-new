@@ -350,6 +350,7 @@ export function IenReviewDocumentsPanel({
 						projectId={row.projectId}
 						documentIndex={row.documentIndex}
 						documentTitle={row.documentTitle}
+						edstReviewRequestId={row.documentIndex === 1 ? reviewRequestId : null}
 						principal={principal}
 						sessionSignerRoles={row.sessionSignerRoles}
 						sessionSignerSlots={row.sessionSignerSlots}
