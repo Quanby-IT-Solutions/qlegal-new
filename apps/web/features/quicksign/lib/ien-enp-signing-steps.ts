@@ -3,15 +3,15 @@
  */
 
 /**
- * Whether the ENP still owes the notarial certification before a field opens.
+ * Whether the ENP still owes the notarial certification before location verification is ready.
  *
  * `ienDocument`: the ceremony signs a document of an IEN appointment, either its meeting copy
  * or (pre-signed) its QuickSign copy. The server gates both (qsign-signing
  * assertMeetingAttestation). The ENP certifies ONCE PER IEN SESSION: the server reports
  * `viewerEnpSessionAttested` once any document of the session has their certification, and
  * accepts it for the other documents. `attestationRequired: false` means attestations do not
- * apply. Until the list loads we assume it is owed, so a tap never reaches the server without
- * one (the card waits for the list).
+ * apply. Until the list loads we assume it is owed, so the location card stays locked until the
+ * list confirms the ENP's session attestation.
  */
 export function enpCertificationRequired(args: {
 	ienDocument: boolean

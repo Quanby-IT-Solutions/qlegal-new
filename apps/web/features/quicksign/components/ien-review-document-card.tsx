@@ -1441,7 +1441,8 @@ export function IenReviewDocumentCard({
 
 	// /ien-session?appointmentId=…&documentFileId=…&action=enp-sign (ENP email / old ENP page):
 	// scroll to and highlight this document's card, and open its ENP signing modal once ready.
-	// The modal still runs the presence check and the notarial certification.
+	// The location card verifies certification before this modal opens; the modal keeps its
+	// presence and signing-assent checks.
 	const [deepLink] = React.useState(readIenSessionDeepLink)
 	const deepLinkTarget = isIenSessionDeepLinkTarget(deepLink, { appointmentId, documentFileId })
 	const deepLinkCardRef = React.useRef<HTMLDivElement>(null)
