@@ -80,6 +80,7 @@ const SIGN_VERIFY_ATTEMPTS = 3
 const SIGN_VERIFY_RETRY_MS = 1500
 const SIGN_TAB_POLL_MS = 800
 const SIGN_TAB_MIN_OPEN_MS = 1500
+const ENB_STATUS_POLL_MS = 5000
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -429,6 +430,27 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId) return false
 		return attestations.some(a => a.role === role && a.userId === userId)
 	}, [attestations, role, userId])
+	const isAttestedPresignedClient = Boolean(
+		role === "principal" &&
+		userId &&
+		apt?.clientId === userId &&
+		attestationResponse?.signingMode === "pre_signed" &&
+		isPreSignedParty &&
+		userAttested
+	)
+	const showEnbSigningAction = isAttestedPresignedClient && apt?.enbSigningStatus === "active"
+	const shouldPollEnbSigningStatus =
+		isAttestedPresignedClient &&
+		apt?.enbSigningStatus !== "active" &&
+		apt?.enbSigningStatus !== "completed"
+
+	React.useEffect(() => {
+		if (!shouldPollEnbSigningStatus) return
+		const intervalId = window.setInterval(() => {
+			void aptQ.refetch()
+		}, ENB_STATUS_POLL_MS)
+		return () => window.clearInterval(intervalId)
+	}, [aptQ.refetch, shouldPollEnbSigningStatus])
 
 	// ENP re-confirms the notarial statement on the presence gate; principal/witness can reuse a prior row.
 	const enpMustConfirmOnSignPage = role === "enp"
@@ -892,7 +914,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							the notarial book signing link by email and Messages.
 						</CardDescription>
 					</CardHeader>
-					<CardContent>
+					<CardContent className="flex flex-col gap-2">
+						{showEnbSigningAction ? (
+							<Button
+								className="w-full"
+								onClick={() => router.push(`/appointments/${appointmentId}/enb-sign` as Route)}
+							>
+								Confirm notarial book
+							</Button>
+						) : null}
 						<Button
 							variant="outline"
 							className="w-full"
@@ -1083,10 +1113,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					>
 						Try again
 					</Button>
-					<Button
-						variant="outline"
-						onClick={() => router.push(sessionReturnPath)}
-					>
+					<Button variant="outline" onClick={() => router.push(sessionReturnPath)}>
 						Back to session
 					</Button>
 				</CardContent>
@@ -1116,10 +1143,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					>
 						Retry
 					</Button>
-					<Button
-						variant="outline"
-						onClick={() => router.push(sessionReturnPath)}
-					>
+					<Button variant="outline" onClick={() => router.push(sessionReturnPath)}>
 						Back to meeting
 					</Button>
 				</CardContent>
@@ -1274,8 +1298,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<CardHeader>
 						<CardTitle className="text-base">Acknowledge before signing</CardTitle>
 						<CardDescription>
-							Your in-person location check is complete. As the {roleLabel.toLowerCase()}, confirm the
-							notarial statement before signing this document.
+							Your in-person location check is complete. As the {roleLabel.toLowerCase()}, confirm
+							the notarial statement before signing this document.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
