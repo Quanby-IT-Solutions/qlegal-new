@@ -51,6 +51,7 @@ export type TransactionalEmailTemplate =
 	| "monthly_notarial_book_submitted"
 	| "enp_commission_certificate_revoked"
 	| "enp_commission_certificate_uploaded_for_you"
+	| "kyc_incomplete_outreach"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -168,6 +169,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	enp_commission_certificate_revoked: "Your ENP commission certificate approval was revoked",
 	enp_commission_certificate_uploaded_for_you:
 		"Your ENP commission certificate was uploaded and approved",
+	kyc_incomplete_outreach: "Help with your identity verification — {brandShortName}",
 }
 
 /**
