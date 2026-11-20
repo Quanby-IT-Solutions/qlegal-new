@@ -151,12 +151,14 @@ function SignerScheduleField({
 	scheduledAt,
 	disabled,
 	signed,
+	allowAnyTime,
 	onChange,
 }: {
 	id: string
 	scheduledAt: string | undefined
 	disabled?: boolean
 	signed?: boolean
+	allowAnyTime?: boolean
 	onChange?: (nextIso: string) => void
 }) {
 	if (HIDE_SCHEDULE_TIMES) {
@@ -164,7 +166,7 @@ function SignerScheduleField({
 			<p className="text-[0.625rem] font-medium text-emerald-700 dark:text-emerald-400">Signed</p>
 		) : null
 	}
-	const scheduleMin = minDatetimeLocalValue()
+	const scheduleMin = allowAnyTime ? undefined : minDatetimeLocalValue()
 	const value = scheduledAt?.trim() ? toDatetimeLocalValue(scheduledAt) : ""
 	return (
 		<div className="space-y-1">
@@ -186,9 +188,11 @@ function SignerScheduleField({
 				size="sm"
 				disabled={disabled || !onChange}
 				min={scheduleMin}
+				allowAnyDateRange={allowAnyTime}
 				value={value}
 				onChange={nextValue => {
-					onChange?.(clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)))
+					const nextIso = fromDatetimeLocalValue(nextValue)
+					onChange?.(allowAnyTime ? nextIso : clampScheduleToNotPast(nextIso))
 				}}
 			/>
 		</div>
@@ -203,6 +207,7 @@ function LockedSignerBlock({
 	scheduleEditable,
 	signed,
 	scheduleFollowsOthers,
+	allowAnyScheduleTime,
 	onScheduleChange,
 }: {
 	label: string
@@ -213,6 +218,7 @@ function LockedSignerBlock({
 	signed?: boolean
 	/** IEN: ENP always signs last — no schedule picker; time follows other signers. */
 	scheduleFollowsOthers?: boolean
+	allowAnyScheduleTime?: boolean
 	onScheduleChange?: (nextIso: string) => void
 }) {
 	const name = [signer.firstName, signer.lastName].filter(Boolean).join(" ").trim()
@@ -236,6 +242,7 @@ function LockedSignerBlock({
 					scheduledAt={scheduledAt}
 					disabled={!scheduleEditable}
 					signed={signed}
+					allowAnyTime={allowAnyScheduleTime}
 					onChange={scheduleEditable ? onScheduleChange : undefined}
 				/>
 			) : null}
@@ -261,6 +268,7 @@ function EditableSignerFields({
 	scheduleAts,
 	scheduleEditableFlags,
 	scheduleSignedFlags,
+	allowAnyScheduleTime,
 	onScheduleChange,
 }: {
 	title: string
@@ -272,6 +280,7 @@ function EditableSignerFields({
 	scheduleAts?: Array<string | undefined>
 	scheduleEditableFlags?: boolean[]
 	scheduleSignedFlags?: boolean[]
+	allowAnyScheduleTime?: boolean
 	onScheduleChange?: (signerIndex: number, nextIso: string) => void
 }) {
 	function updateSigner(index: number, patch: Partial<WitnessPayload>) {
@@ -335,6 +344,7 @@ function EditableSignerFields({
 							scheduledAt={scheduleAts[index]}
 							disabled={!scheduleEditableFlags?.[index]}
 							signed={scheduleSignedFlags?.[index]}
+							allowAnyTime={allowAnyScheduleTime}
 							onChange={
 								scheduleEditableFlags?.[index] && onScheduleChange
 									? next => onScheduleChange(index, next)
@@ -361,6 +371,8 @@ interface IenQuoteSignerFieldsProps {
 	sessionSignerSlots?: SessionSignerSlot[]
 	/** When true, pending signers' schedules can be edited (appointment exists). */
 	schedulesEditable?: boolean
+	/** Existing sessions may be rescheduled to any date/time, including an already-open window. */
+	allowAnyScheduleTime?: boolean
 	/** Per full slot index: true when that signer already signed (locks schedule). */
 	slotSignedByIndex?: boolean[]
 	onSessionSignerSlotsChange?: (next: SessionSignerSlot[]) => void
@@ -381,6 +393,7 @@ export function IenQuoteSignerFields({
 	idPrefix = "ien-signer",
 	sessionSignerSlots,
 	schedulesEditable = false,
+	allowAnyScheduleTime = false,
 	slotSignedByIndex,
 	onSessionSignerSlotsChange,
 	onAdditionalPrincipalsChange,
@@ -446,6 +459,7 @@ export function IenQuoteSignerFields({
 				scheduleFollowsOthers={hideEnpSchedule}
 				scheduleEditable={scheduleEditableAt(indexes.enp[0])}
 				signed={scheduleSignedAt(indexes.enp[0])}
+				allowAnyScheduleTime={allowAnyScheduleTime}
 				onScheduleChange={
 					indexes.enp[0] !== null && indexes.enp[0] !== undefined
 						? next => updateSlotSchedule(indexes.enp[0]!, next)
@@ -464,6 +478,7 @@ export function IenQuoteSignerFields({
 					}
 					scheduleEditable={scheduleEditableAt(indexes.principal[0])}
 					signed={scheduleSignedAt(indexes.principal[0])}
+					allowAnyScheduleTime={allowAnyScheduleTime}
 					onScheduleChange={
 						indexes.principal[0] !== null && indexes.principal[0] !== undefined
 							? next => updateSlotSchedule(indexes.principal[0]!, next)
@@ -507,6 +522,7 @@ export function IenQuoteSignerFields({
 					scheduleSignedFlags={
 						hideEnpSchedule ? undefined : indexes.enp.slice(1).map(i => scheduleSignedAt(i))
 					}
+					allowAnyScheduleTime={allowAnyScheduleTime}
 					onScheduleChange={
 						hideEnpSchedule
 							? undefined
@@ -530,6 +546,7 @@ export function IenQuoteSignerFields({
 					scheduleAts={indexes.principal.slice(1).map(i => scheduleSlots[i]?.scheduledAt)}
 					scheduleEditableFlags={indexes.principal.slice(1).map(i => scheduleEditableAt(i))}
 					scheduleSignedFlags={indexes.principal.slice(1).map(i => scheduleSignedAt(i))}
+					allowAnyScheduleTime={allowAnyScheduleTime}
 					onScheduleChange={(signerIndex, next) => {
 						const slotIndex = indexes.principal[signerIndex + 1]
 						if (slotIndex !== null && slotIndex !== undefined) updateSlotSchedule(slotIndex, next)
@@ -548,6 +565,7 @@ export function IenQuoteSignerFields({
 					scheduleAts={indexes.witness.map(i => scheduleSlots[i]?.scheduledAt)}
 					scheduleEditableFlags={indexes.witness.map(i => scheduleEditableAt(i))}
 					scheduleSignedFlags={indexes.witness.map(i => scheduleSignedAt(i))}
+					allowAnyScheduleTime={allowAnyScheduleTime}
 					onScheduleChange={(signerIndex, next) => {
 						const slotIndex = indexes.witness[signerIndex]
 						if (slotIndex !== null && slotIndex !== undefined) updateSlotSchedule(slotIndex, next)
