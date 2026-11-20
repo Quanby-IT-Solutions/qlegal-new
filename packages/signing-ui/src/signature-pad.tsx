@@ -47,6 +47,11 @@ export interface SignaturePadProps {
 	 */
 	defaultSignature?: string | null
 	/**
+	 * The signer's saved typed name, when the saved mark is a typed signature
+	 * rather than an image. Shown on the Default tab in a signature-style font.
+	 */
+	defaultTypedText?: string | null
+	/**
 	 * Whether that saved signature is still being fetched.
 	 *
 	 * Drives the Default tab's spinner. Without it the tab would show "no
@@ -71,6 +76,7 @@ export function SignaturePad({
 	ref,
 	onSignatureChange,
 	defaultSignature,
+	defaultTypedText,
 	isLoadingDefaultSignature = false,
 	onSaveAsDefault,
 	className,
@@ -105,8 +111,10 @@ export function SignaturePad({
 	 * that from an effect would be a cascading render — deriving it costs
 	 * nothing and cannot fall out of step.
 	 */
+	const savedTypedText = defaultTypedText?.trim() ?? ""
+	const hasSavedDefault = Boolean(defaultSignature) || Boolean(savedTypedText)
 	const [chosenTab, setChosenTab] = useState<SignatureTab | null>(null)
-	const activeTab: SignatureTab = chosenTab ?? (defaultSignature ? "default" : "draw")
+	const activeTab: SignatureTab = chosenTab ?? (hasSavedDefault ? "default" : "draw")
 
 	// Mirror for the callbacks below, which run before React has re-rendered
 	// (and, in `checkHasSignature`'s case, from a timeout scheduled during a tab
@@ -128,7 +136,7 @@ export function SignaturePad({
 	 * detection pass to set state. Everything else (ink on the canvas, typed
 	 * text, an upload) is detected and recorded in `detectedSignature`.
 	 */
-	const hasSignature = detectedSignature || (activeTab === "default" && Boolean(defaultSignature))
+	const hasSignature = detectedSignature || (activeTab === "default" && hasSavedDefault)
 
 	/**
 	 * The last drawing, kept so it survives the Draw tab being unmounted.
@@ -201,9 +209,12 @@ export function SignaturePad({
 		}
 		if (tab === "type") return signatureTextRef.current.trim().length > 0 ? "typed" : null
 		if (tab === "upload") return uploadedImageRef.current !== null ? "uploaded" : null
-		if (tab === "default") return defaultSignature ? "default" : null
+		if (tab === "default") {
+			if (defaultSignature) return "default"
+			return savedTypedText ? "typed" : null
+		}
 		return null
-	}, [defaultSignature])
+	}, [defaultSignature, savedTypedText])
 
 	useImperativeHandle(
 		ref,
@@ -220,10 +231,14 @@ export function SignaturePad({
 			},
 			isEmpty: () => !hasSignature,
 			getSignatureData: readSignatureData,
-			getSignatureText: () => signatureTextRef.current,
+			getSignatureText: () => {
+				const tab = activeTabRef.current
+				if (tab === "default" && !defaultSignature && savedTypedText) return savedTypedText
+				return signatureTextRef.current
+			},
 			getSignatureType: readSignatureType,
 		}),
-		[hasSignature, clearCanvas, notify, readSignatureData, readSignatureType]
+		[hasSignature, clearCanvas, notify, readSignatureData, readSignatureType, defaultSignature, savedTypedText]
 	)
 
 	const getCanvasCoordinates = (
@@ -276,18 +291,22 @@ export function SignaturePad({
 			hasData = uploadedImageRef.current !== null
 		} else if (tab === "default") {
 			// The saved signature is ready to apply as soon as the tab is open.
-			hasData = Boolean(defaultSignature)
+			hasData = Boolean(defaultSignature) || Boolean((defaultTypedText ?? "").trim())
 		}
 
 		notify(hasData)
-	}, [defaultSignature, notify])
+	}, [defaultSignature, defaultTypedText, notify])
 
 	// The saved mark is selected as soon as Default opens, including when the
 	// query resolves after mount. Notify after the imperative handle commits so
 	// the dialog can read the selected mark and enable Apply without another click.
 	useEffect(() => {
-		if (activeTab === "default") onSignatureChangeRef.current?.(Boolean(defaultSignature))
-	}, [activeTab, defaultSignature])
+		if (activeTab === "default") {
+			onSignatureChangeRef.current?.(
+				Boolean(defaultSignature) || Boolean((defaultTypedText ?? "").trim())
+			)
+		}
+	}, [activeTab, defaultSignature, defaultTypedText])
 
 	const startDrawing = (
 		event: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>
@@ -412,8 +431,27 @@ export function SignaturePad({
 			const file = input.files?.[0]
 			if (!file) return
 
-			if (!file.type.startsWith("image/")) {
-				toast.error("Please choose an image file")
+			const allowedTypes = new Set(["image/png", "image/jpeg", "image/jpg"])
+			if (!allowedTypes.has(file.type)) {
+				const heic =
+					file.type === "image/heic" ||
+					file.type === "image/heif" ||
+					/\.heic$/i.test(file.name)
+				if (heic) {
+					toast.error("That image could not be read", {
+						description:
+							"Photos from an iPhone are often HEIC, which browsers cannot " +
+							"display. Choose a PNG or JPG, or draw your signature instead.",
+					})
+				} else {
+					toast.error("Please choose a PNG or JPG image")
+				}
+				input.value = ""
+				return
+			}
+			const maxBytes = 5 * 1024 * 1024
+			if (file.size > maxBytes) {
+				toast.error("That image is too large. Please choose a PNG or JPG up to 5 MB.")
 				input.value = ""
 				return
 			}
@@ -699,11 +737,11 @@ export function SignaturePad({
 					<Input
 						id="signature-upload"
 						type="file"
-						accept="image/png,image/jpeg,image/gif,image/webp"
+						accept="image/png,image/jpeg"
 						onChange={handleFileUpload}
 						className="h-11 cursor-pointer"
 					/>
-					<p className="text-muted-foreground text-xs">PNG, JPG, GIF, or WebP.</p>
+					<p className="text-muted-foreground text-xs">PNG or JPG, up to 5 MB. A transparent PNG works best.</p>
 					{uploadedImage ? (
 						<div className="bg-muted/30 space-y-3 rounded-xl border p-3">
 							<div className="bg-background flex justify-center rounded-lg p-2 dark:bg-gray-100">
@@ -747,6 +785,15 @@ export function SignaturePad({
 								</p>
 							</div>
 						</>
+					) : savedTypedText ? (
+						<div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+							<div className="bg-muted/40 rounded-lg px-3 py-5 text-center">
+								<p className="text-foreground font-serif text-2xl font-semibold">{savedTypedText}</p>
+							</div>
+							<p className="mt-2 text-center text-sm font-medium text-emerald-600 dark:text-emerald-400">
+								Default signature selected
+							</p>
+						</div>
 					) : isLoadingDefaultSignature ? (
 						<div className="text-muted-foreground py-10 text-center">
 							<div className="border-primary mx-auto mb-3 size-8 animate-spin rounded-full border-b-2" />
@@ -756,7 +803,7 @@ export function SignaturePad({
 						<div className="text-muted-foreground py-10 text-center">
 							<User className="text-muted-foreground/40 mx-auto mb-3 size-10" />
 							<p className="mb-1 text-sm font-medium">No default signature</p>
-							<p className="text-xs">Set one in your profile settings.</p>
+							<p className="text-xs">Set one in your profile.</p>
 						</div>
 					)}
 				</TabsContent>

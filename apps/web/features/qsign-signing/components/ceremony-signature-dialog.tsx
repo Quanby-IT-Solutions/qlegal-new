@@ -20,6 +20,7 @@ import { cn } from "@/core/lib/utils"
 
 import {
 	savedPadImage,
+	savedTypedText,
 	savedSignatureKindForField,
 	useDeleteSavedSignatureMutation,
 	useSavedSignaturesQuery,
@@ -104,18 +105,15 @@ export function CeremonySignatureDialog({
 
 	// Runs after the mark is applied, so a failed save never blocks signing.
 	async function rememberMark(payload: CeremonySignaturePayload) {
-		if (!saveForNext || !savedKind || payload.type === "default") return
-		if (payload.type === "typed") {
-			toast.info(`Typed ${kindWord} is not saved. Draw or upload one to save it for next time.`)
-			return
-		}
+		if (!saveForNext || !savedKind) return
+		if (payload.type !== "drawn" && payload.type !== "typed" && payload.type !== "uploaded") return
 		try {
 			await saveSaved.mutateAsync({
 				kind: savedKind,
 				signatureType: payload.type,
 				value: payload.dataUrl,
 			})
-			toast.success(`Your ${kindWord} is saved for next time.`)
+			toast.success(`Your ${kindWord} is saved to your profile.`)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, `Could not save your ${kindWord}.`))
 		}
@@ -189,6 +187,7 @@ export function CeremonySignatureDialog({
 							ref={padRef}
 							className="w-full"
 							defaultSignature={savedImage}
+							defaultTypedText={savedTypedText(saved)}
 							isLoadingDefaultSignature={savedKind !== null && savedQuery.isLoading}
 							onSignatureChange={hasSignature => {
 								const type = padRef.current?.getSignatureType()
@@ -206,7 +205,7 @@ export function CeremonySignatureDialog({
 									onCheckedChange={value => setSaveForNext(value === true)}
 								/>
 								<Label htmlFor="ceremony-save-signature" className="text-sm font-normal">
-									Save {kindWord} for next time
+									Save this {kindWord} to my profile
 								</Label>
 							</div>
 							{saved ? (
