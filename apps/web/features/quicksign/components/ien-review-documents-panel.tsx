@@ -343,35 +343,26 @@ export function IenReviewDocumentsPanel({
 				</div>
 			) : null}
 
-			<div className="max-h-[min(75vh,900px)] overflow-auto pr-1">
-				<div
-					className={
-						rows.length > 1
-							? "grid gap-4 md:grid-cols-2"
-							: // Match one column of the 2-col layout so a lone card doesn't stretch full width
-								"w-full max-w-xl"
-					}
-				>
-					{rows.map(row => (
-						<IenReviewDocumentCard
-							key={row.projectId}
-							projectId={row.projectId}
-							documentIndex={row.documentIndex}
-							documentTitle={row.documentTitle}
-							principal={principal}
-							sessionSignerRoles={row.sessionSignerRoles}
-							sessionSignerSlots={row.sessionSignerSlots}
-							reviewParties={row.reviewParties}
-							signingMode={row.signingMode}
-							reviewSessionMode={reviewQ.data?.sessionMode}
-							notarizationType={row.notarizationType}
-							meeting={meeting}
-							onStatusChange={handleStatusChange}
-							onDocumentCompleteChange={handleDocumentCompleteChange}
-							onSessionPhaseChange={handleSessionPhaseChange}
-						/>
-					))}
-				</div>
+			<div className="grid w-full gap-4">
+				{rows.map(row => (
+					<IenReviewDocumentCard
+						key={row.projectId}
+						projectId={row.projectId}
+						documentIndex={row.documentIndex}
+						documentTitle={row.documentTitle}
+						principal={principal}
+						sessionSignerRoles={row.sessionSignerRoles}
+						sessionSignerSlots={row.sessionSignerSlots}
+						reviewParties={row.reviewParties}
+						signingMode={row.signingMode}
+						reviewSessionMode={reviewQ.data?.sessionMode}
+						notarizationType={row.notarizationType}
+						meeting={meeting}
+						onStatusChange={handleStatusChange}
+						onDocumentCompleteChange={handleDocumentCompleteChange}
+						onSessionPhaseChange={handleSessionPhaseChange}
+					/>
+				))}
 			</div>
 		</div>
 	)

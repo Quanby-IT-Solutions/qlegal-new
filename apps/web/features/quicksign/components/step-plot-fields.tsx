@@ -380,9 +380,7 @@ export function StepPlotFields({
 			<Card
 				className={
 					showReviewDocumentsPanel
-						? multiDocReview
-							? "w-full"
-							: "mx-auto w-full max-w-xl"
+						? "w-full"
 						: isQsignPlacement
 							? "mx-auto w-full max-w-6xl"
 							: ienFromReview

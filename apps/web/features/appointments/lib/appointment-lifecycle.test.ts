@@ -27,6 +27,17 @@ describe("appointment lifecycle", () => {
 		})
 	})
 
+	it("names the ENP's next signing and sealing step for a verified IEN client turn", () => {
+		expect(
+			getAppointmentStatusSummary(appointment({ status: "in_session" }), {
+				verifiedIenEnpTurn: true,
+			})
+		).toMatchObject({
+			title: "Session in progress",
+			description: "You have signed. Your ENP is next to sign and seal the document.",
+		})
+	})
+
 	it("uses the cancellation reason and terminal copy for cancelled appointments", () => {
 		expect(
 			getAppointmentStatusSummary(

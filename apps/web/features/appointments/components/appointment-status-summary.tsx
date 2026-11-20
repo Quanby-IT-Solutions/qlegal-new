@@ -4,8 +4,14 @@ import { CardDescription, CardTitle } from "@/core/components/ui/card"
 
 import { getAppointmentStatusSummary } from "../lib/appointment-lifecycle"
 
-export function AppointmentStatusSummary({ appointment }: { appointment: Appointment }) {
-	const summary = getAppointmentStatusSummary(appointment)
+export function AppointmentStatusSummary({
+	appointment,
+	verifiedIenEnpTurn,
+}: {
+	appointment: Appointment
+	verifiedIenEnpTurn?: boolean
+}) {
+	const summary = getAppointmentStatusSummary(appointment, { verifiedIenEnpTurn })
 
 	return (
 		<>

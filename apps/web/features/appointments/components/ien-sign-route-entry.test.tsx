@@ -1,5 +1,5 @@
 import * as React from "react"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { IenSignRouteEntry } from "./ien-sign-route-entry"
@@ -25,21 +25,27 @@ vi.mock("@/services/orpc/client", () => ({ orpc: {}, orpcClient: {} }))
 
 let appointment: Record<string, unknown> | undefined
 let appointmentLoading = false
+const refetchAppointment = vi.fn()
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({
 		data: appointmentLoading ? undefined : appointment,
 		isPending: appointmentLoading,
 		isLoading: appointmentLoading,
 		isError: false,
+		refetch: refetchAppointment,
 	}),
 	usePendingPrincipalIenQuicksignQuery: () => ({ data: undefined, isLoading: false }),
 }))
 
 const recordAttestation = vi.fn()
 const previewAttestation = vi.fn((..._args: unknown[]) => ({ data: { content: "I attest." } }))
+let attestationResponse: {
+	attestations: { role: string; userId: string }[]
+	signingMode: string
+}
 vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
 	useListAppointmentIenAttestationsQuery: () => ({
-		data: { attestations: [], signingMode: "live" },
+		data: attestationResponse,
 		isPending: false,
 		refetch: vi.fn(),
 	}),
@@ -133,6 +139,8 @@ describe("IenSignRouteEntry: attestation template variant", () => {
 		sessionUserId = "enp-1"
 		search = new URLSearchParams({ documentFileId: "file-1", role: "enp" })
 		appointment = inPersonAppointment()
+		attestationResponse = { attestations: [], signingMode: "live" }
+		refetchAppointment.mockReset()
 	})
 
 	function lastPreviewOptions() {
@@ -184,6 +192,8 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 		sessionUserId = "enp-1"
 		search = new URLSearchParams({ documentFileId: "file-1", role: "enp" })
 		appointment = inPersonAppointment()
+		attestationResponse = { attestations: [], signingMode: "live" }
+		refetchAppointment.mockReset()
 		signers = signersResult("qsign")
 	})
 
@@ -240,5 +250,102 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 		expect(await screen.findByTestId("presence-gate")).toBeTruthy()
 		expect(screen.queryByText("Opening the notary session…")).toBeNull()
 		expect(replace).not.toHaveBeenCalledWith(ienSessionDeepLink)
+	})
+
+	describe("pre-signed principal ENB action", () => {
+		function setPreSignedClientState(enbSigningStatus: string) {
+			sessionUserId = "client-1"
+			search = new URLSearchParams({ documentFileId: "file-1", role: "principal" })
+			appointment = inPersonAppointment({ enbSigningStatus })
+			attestationResponse = {
+				signingMode: "pre_signed",
+				attestations: [{ role: "principal", userId: "client-1" }],
+			}
+			signers = {
+				data: {
+					signingProvider: "qsign",
+					signers: [
+						{
+							userId: "client-1",
+							role: "principal",
+							signerRole: "principal",
+							status: "signed",
+							isViewer: true,
+						},
+					],
+				},
+				isPending: false,
+			}
+		}
+
+		it("keeps the completion message and return action, but hides ENB before sealing", () => {
+			setPreSignedClientState("not_started")
+			render(<IenSignRouteEntry appointmentId="apt-1" />)
+
+			expect(screen.getByText("Attestation recorded")).toBeTruthy()
+			expect(screen.getByRole("button", { name: "Back to meeting" })).toBeTruthy()
+			expect(screen.queryByRole("button", { name: "Confirm notarial book" })).toBeNull()
+		})
+
+		it("opens the existing ENB signing route once the appointment reports active", () => {
+			setPreSignedClientState("active")
+			render(<IenSignRouteEntry appointmentId="apt-1" />)
+
+			fireEvent.click(screen.getByRole("button", { name: "Confirm notarial book" }))
+			expect(push).toHaveBeenCalledWith("/appointments/apt-1/enb-sign")
+			expect(screen.getByRole("button", { name: "Back to meeting" })).toBeTruthy()
+		})
+
+		it.each([
+			["a witness", "witness", "pre_signed", "witness-1"],
+			["a live signing principal", "principal", "live", "client-1"],
+		])("does not offer ENB signing to %s", (_label, role, signingMode, userId) => {
+			setPreSignedClientState("active")
+			sessionUserId = userId
+			search = new URLSearchParams({ documentFileId: "file-1", role })
+			attestationResponse = {
+				signingMode,
+				attestations: [{ role, userId }],
+			}
+			;(
+				signers.data as {
+					signers: {
+						userId: string
+						role: string
+						signerRole: string
+						status: string
+						isViewer: boolean
+					}[]
+				}
+			).signers[0] = {
+				userId,
+				role,
+				signerRole: role,
+				status: "signed",
+				isViewer: true,
+			}
+			render(<IenSignRouteEntry appointmentId="apt-1" />)
+
+			expect(screen.queryByRole("button", { name: "Confirm notarial book" })).toBeNull()
+		})
+
+		it("refreshes appointment status while the attested page waits for ENB signing", async () => {
+			vi.useFakeTimers()
+			try {
+				setPreSignedClientState("not_started")
+				const { rerender } = render(<IenSignRouteEntry appointmentId="apt-1" />)
+
+				await act(async () => {
+					await vi.advanceTimersByTimeAsync(5000)
+				})
+				expect(refetchAppointment).toHaveBeenCalledTimes(1)
+
+				appointment = inPersonAppointment({ enbSigningStatus: "active" })
+				rerender(<IenSignRouteEntry appointmentId="apt-1" />)
+				expect(screen.getByRole("button", { name: "Confirm notarial book" })).toBeTruthy()
+			} finally {
+				vi.useRealTimers()
+			}
+		})
 	})
 })
