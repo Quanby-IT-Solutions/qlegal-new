@@ -1604,6 +1604,40 @@ export function IenReviewDocumentCard({
 					</div>
 				</div>
 				<div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+					{activeStage === "parties" &&
+					!isPreSigned &&
+					appointmentId &&
+					!effectiveLinksSent ? (
+						<EnpLocationAnchorCard
+							appointmentId={appointmentId}
+							documentFileId={documentFileId ?? undefined}
+							requireEnpAttestation
+							notarizationType={notarizationType}
+							signerCount={attestationSignerCount}
+							returnPath={anchorReturnPath}
+							enabled
+							onReady={setEnpAnchorReady}
+							className="col-span-full"
+						/>
+					) : null}
+					{activeStage === "enp" &&
+					isPreSigned &&
+					appointmentId &&
+					effectiveLinksSent &&
+					!enpSigned &&
+					partyAttestationsComplete ? (
+						<EnpLocationAnchorCard
+							appointmentId={appointmentId}
+							documentFileId={documentFileId ?? undefined}
+							requireEnpAttestation
+							notarizationType={notarizationType}
+							signerCount={attestationSignerCount}
+							returnPath={anchorReturnPath}
+							enabled
+							onReady={setEnpAnchorReady}
+							className="col-span-full"
+						/>
+					) : null}
 					<div className="min-w-0">
 						{activeStage === "plot" &&
 						qsignPlacementActive &&
@@ -1642,41 +1676,6 @@ export function IenReviewDocumentCard({
 								</p>
 							</header>
 							<div className="space-y-4 p-4">
-								{activeStage === "parties" &&
-								!isPreSigned &&
-								appointmentId &&
-								!effectiveLinksSent ? (
-									<EnpLocationAnchorCard
-										appointmentId={appointmentId}
-										documentFileId={documentFileId ?? undefined}
-										requireEnpAttestation
-										notarizationType={notarizationType}
-										signerCount={attestationSignerCount}
-										returnPath={anchorReturnPath}
-										enabled
-										onReady={setEnpAnchorReady}
-										className="border-0 bg-transparent p-0 shadow-none ring-0"
-									/>
-								) : null}
-								{activeStage === "enp" &&
-								isPreSigned &&
-								appointmentId &&
-								effectiveLinksSent &&
-								!enpSigned &&
-								partyAttestationsComplete ? (
-									<EnpLocationAnchorCard
-										appointmentId={appointmentId}
-										documentFileId={documentFileId ?? undefined}
-										requireEnpAttestation
-										notarizationType={notarizationType}
-										signerCount={attestationSignerCount}
-										returnPath={anchorReturnPath}
-										enabled
-										onReady={setEnpAnchorReady}
-										className="border-0 bg-transparent p-0 shadow-none ring-0"
-									/>
-								) : null}
-
 								{activeStage === "witnesses" ? (
 									<Collapsible
 										id={tourAnchors.ienAddWitnesses}
