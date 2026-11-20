@@ -123,8 +123,6 @@ import { UploadDocumentModal } from "./upload-document-modal"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-function noopAnchorReady(_ready: boolean) {}
-
 function formatBytes(bytes: number | undefined): string {
 	if (!bytes || bytes <= 0) return "Unknown size"
 	if (bytes < 1024) return `${bytes} B`
@@ -1383,6 +1381,8 @@ export function SessionDocumentsPanel({
 		total: number
 		name: string
 	} | null>(null)
+	const [hybridEnpAnchorOpen, setHybridEnpAnchorOpen] = React.useState(false)
+	const [hybridEnpAnchorReady, setHybridEnpAnchorReady] = React.useState(false)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
 	const isConsultationViewOnly =
@@ -1761,12 +1761,37 @@ export function SessionDocumentsPanel({
 						</div>
 					) : null}
 					{showHybridEnpAnchor ? (
-						<EnpLocationAnchorCard
-							appointmentId={appointmentId}
-							returnPath={`/appointments/${appointmentId}/meeting`}
-							enabled
-							onReady={noopAnchorReady}
-						/>
+						<>
+							<div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+								<div className="space-y-1">
+									<p className="text-sm font-medium">ENP signing location</p>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{hybridEnpAnchorReady
+											? "Your signing location is ready for in-person participants."
+											: "Confirm your signing location so in-person participants can verify their presence."}
+									</p>
+								</div>
+								<Button
+									type="button"
+									size="sm"
+									variant={hybridEnpAnchorReady ? "outline" : "default"}
+									className="shrink-0"
+									onClick={() => setHybridEnpAnchorOpen(true)}
+								>
+									{hybridEnpAnchorReady ? "Review location" : "Confirm location"}
+								</Button>
+							</div>
+							<EnpLocationAnchorCard
+								appointmentId={appointmentId}
+								returnPath={`/appointments/${appointmentId}/meeting`}
+								enabled
+								open={hybridEnpAnchorOpen}
+								onOpenChange={setHybridEnpAnchorOpen}
+								continueToEnpSeal={false}
+								onContinueToEnpSeal={() => setHybridEnpAnchorOpen(false)}
+								onReady={setHybridEnpAnchorReady}
+							/>
+						</>
 					) : null}
 					{!isConsultationViewOnly ? (
 						<details className="bg-muted/40 rounded-md border px-3 py-2">

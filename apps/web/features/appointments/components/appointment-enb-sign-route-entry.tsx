@@ -250,7 +250,9 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 					autoSignSavedSignature={Boolean(
 						apt?.sessionMode === "in_person" &&
 						myEnbPending[0]?.signerRole === "principal" &&
-						myEnbPending[0]?.preSignedForSigner
+						myEnbPending[0] &&
+						"preSignedForSigner" in myEnbPending[0] &&
+						myEnbPending[0].preSignedForSigner
 					)}
 					onSign={onSignEnbEntry}
 				/>

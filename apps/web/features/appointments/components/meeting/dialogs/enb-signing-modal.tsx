@@ -169,7 +169,9 @@ export function EnbSigningModal({
 	const recordFromDoconchain = useDoconchainPrincipalSignature
 	const acknowledgmentText = ENB_ACK_TEXT
 	const enbSignLabel = enbSignActionLabel(notarizationType)
-	const preSignedForSigner = Boolean(active?.preSignedForSigner) && !recordFromDoconchain
+	const preSignedForSigner =
+		Boolean(active && "preSignedForSigner" in active && active.preSignedForSigner) &&
+		!recordFromDoconchain
 
 	const savedQuery = useSavedSignaturesQuery({
 		enabled: open && preSignedForSigner,
