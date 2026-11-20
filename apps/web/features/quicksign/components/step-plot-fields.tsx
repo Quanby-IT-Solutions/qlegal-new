@@ -361,6 +361,13 @@ export function StepPlotFields({
 				toast.success("Notarization complete — the entries are now in your notarial book.")
 				return
 			}
+			if (pending.every(result => result.reason === "Appointment is confirmed, not in session.")) {
+				toast.info(
+					"The appointment is confirmed. Its notarial-book entry will be recorded after the IEN session is completed.",
+					{ duration: 10000 }
+				)
+				return
+			}
 			const reasons = [...new Set(pending.map(r => r.reason).filter(Boolean))]
 			toast.info(
 				`Not in the notarial book yet. ${reasons.join(" ") || "Signing is still in progress."}`,

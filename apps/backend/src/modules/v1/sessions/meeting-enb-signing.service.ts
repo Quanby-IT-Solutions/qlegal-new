@@ -9,6 +9,7 @@ import {
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 	type NotarialAttestationActType,
+	type SavedSignature,
 	type SignMeetingEnbEntryInput,
 } from "@repo/contracts"
 import {
@@ -48,6 +49,7 @@ import {
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningVerdictForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import { QsignSavedSignatureService } from "@/modules/v1/qsign-signing/qsign-saved-signature.service"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
@@ -68,6 +70,15 @@ const ENB_AUTO_RECORD_RETRY_DELAYS_MS = [0, 2_000, 5_000, 10_000] as const
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+function savedQsignSignatureToImageData(signature: SavedSignature): string | null {
+	// ENB PDF rendering accepts raster images only. Typed profile marks fall back to the
+	// raster signature captured on the QSign document itself.
+	if (signature.signatureType === "typed") return null
+	const dataUrl = qsignRasterSignatureDataUrl(signature.value)
+	if (!dataUrl || dataUrl.length < 32 || dataUrl.length > 600_000) return null
+	return dataUrl
 }
 
 function parseFileObjectIdFromDescription(description: string | null | undefined): string | null {
@@ -135,8 +146,107 @@ export class MeetingEnbSigningService {
 		private readonly appointments: AppointmentsService,
 		@Inject(forwardRef(lazyMeetingSignersService))
 		private readonly meetingSigners: MeetingSignersService,
-		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+		@Inject(forwardRef(() => QsignSavedSignatureService))
+		private readonly qsignSavedSignatures: QsignSavedSignatureService
 	) {}
+
+	/**
+	 * Apply a principal's opted-in QSign profile mark to ENP-confirmed pre-signed IEN entries.
+	 * Keep the normal invite path for witnesses, missing marks, or principals who have not
+	 * completed the required IEN attestation.
+	 */
+	async autoApplySavedQsignPrincipalEnbSignatures(appointmentId: string): Promise<number> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (
+			!apt ||
+			!this.isIenQuicksignAppointment(apt) ||
+			(apt.status !== "confirmed" && apt.status !== "in_session" && apt.status !== "ended")
+		) {
+			return 0
+		}
+
+		const pending = (await this.loadAllRequests(appointmentId)).filter(
+			request =>
+				request.status === "pending" &&
+				request.signerRole === "principal" &&
+				request.preSignedForSigner
+		)
+		if (!pending.length) return 0
+		const actRows = await db
+			.select({ id: registryActs.id, description: registryActs.description })
+			.from(registryActs)
+			.where(inArray(registryActs.id, [...new Set(pending.map(request => request.registryActId))]))
+		const fileIdByAct = new Map(
+			actRows.map(act => [act.id, parseFileObjectIdFromDescription(act.description)])
+		)
+
+		let signedCount = 0
+		const now = new Date()
+		for (const request of pending) {
+			if (await this.pendingEntriesRequirePresence(apt, request.signerUserId, [request])) continue
+
+			const saved = (await this.qsignSavedSignatures.getSavedSignatures(request.signerUserId))
+				.signature
+			let signatureImageData = saved ? savedQsignSignatureToImageData(saved) : null
+			const fileId = fileIdByAct.get(request.registryActId)
+			if (!signatureImageData && fileId) {
+				try {
+					signatureImageData = await this.resolveQsignPrincipalSignatureDataUrl({
+						apt,
+						documentFileId: fileId,
+						signerUserId: request.signerUserId,
+					})
+				} catch {
+					// Keep the invite path when QSign has no usable raster mark yet.
+				}
+			}
+			if (!signatureImageData) continue
+
+			const updated = await db
+				.update(meetingEnbSignatureRequests)
+				.set({
+					status: "signed",
+					signatureAcknowledgment: enbSignatureAckTextFor({
+						notarizationType: apt.notarizationType ?? "acknowledgment",
+						role: "principal",
+					}),
+					signatureImageData,
+					signedAt: now,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingEnbSignatureRequests.id, request.id),
+						eq(meetingEnbSignatureRequests.status, "pending")
+					)
+				)
+				.returning({ id: meetingEnbSignatureRequests.id })
+			if (updated.length > 0) signedCount += 1
+		}
+
+		if (signedCount === 0) return 0
+		const [freshApt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (freshApt) {
+			await this.maybeCompleteSigning(freshApt)
+			const [latestApt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			const status = await this.buildStatus(latestApt ?? freshApt, apt.enpUserId)
+			await this.emitSigningUpdate(appointmentId, status)
+		}
+		return signedCount
+	}
 
 	async getStatus(
 		ctx: QlegalSessionContext | null,
@@ -2647,6 +2757,7 @@ export class MeetingEnbSigningService {
 		apt: typeof appointments.$inferSelect,
 		opts?: { forceResend?: boolean }
 	): Promise<void> {
+		await this.autoApplySavedQsignPrincipalEnbSignatures(apt.id)
 		const all = await this.loadAllRequests(apt.id)
 		const pending = all.filter(r => r.status === "pending")
 		if (!pending.length) return
