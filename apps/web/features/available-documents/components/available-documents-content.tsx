@@ -3,14 +3,13 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
-import { MoreVerticalIcon } from "@hugeicons/core-free-icons"
+import { FilterHorizontalIcon, MoreVerticalIcon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
 	availableDocumentQuoteWindowOpen,
 	availableDocumentUploadedAt,
-	countAvailableDocumentCategories,
 	matchesAvailableDocumentCategory,
 	PH_NOTARIAL_DOCUMENT_TYPES,
 	type AvailableDocument,
@@ -22,6 +21,13 @@ import {
 import { EmptyState, ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
@@ -30,6 +36,13 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import {
 	Table,
 	TableBody,
@@ -47,6 +60,10 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useClaimDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { EnpReviewDocumentDialog } from "@/features/document-review/components/enp-review-document-dialog"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
+import {
+	matchesDocumentReviewDateFilter,
+	type DocumentReviewDatePreset,
+} from "@/features/document-review/lib/document-review-date-filter"
 import { pageWindow } from "@/features/document-review/lib/document-review-pagination"
 import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
 import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
@@ -171,10 +188,7 @@ function AvailableDocumentRowActions({
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="min-w-44">
 				{singleDocument ? (
-					<DropdownMenuItem
-						disabled={reviewPending}
-						onClick={() => onReview(singleDocument)}
-					>
+					<DropdownMenuItem disabled={reviewPending} onClick={() => onReview(singleDocument)}>
 						{reviewPending ? "Opening…" : "Review"}
 					</DropdownMenuItem>
 				) : (
@@ -246,6 +260,10 @@ export function AvailableDocumentsContent() {
 	const [reviewPendingKey, setReviewPendingKey] = React.useState<string | null>(null)
 	const [chatTarget, setChatTarget] = React.useState<AvailableDocument | null>(null)
 	const [filter, setFilter] = React.useState<AvailableDocumentCategoryFilter>("all")
+	const [filtersOpen, setFiltersOpen] = React.useState(false)
+	const [date, setDate] = React.useState<DocumentReviewDatePreset>("all")
+	const [search, setSearch] = React.useState("")
+	const activeFilterCount = Number(filter !== "all") + Number(date !== "all")
 	const [page, setPage] = React.useState(1)
 	const [pageSize, setPageSize] = React.useState<AvailableDocumentPageSize>(
 		DEFAULT_AVAILABLE_DOCUMENT_PAGE_SIZE
@@ -286,11 +304,24 @@ export function AvailableDocumentsContent() {
 		})
 	}, [consultationsOnly, nowMs, sourceRows])
 
-	const counts = React.useMemo(() => countAvailableDocumentCategories(openRows), [openRows])
-	const visibleRows = React.useMemo(
-		() => openRows.filter(row => matchesAvailableDocumentCategory(row, filter)),
-		[filter, openRows]
-	)
+	const visibleRows = React.useMemo(() => {
+		const query = search.trim().toLocaleLowerCase()
+		return openRows.filter(
+			row =>
+				matchesAvailableDocumentCategory(row, filter) &&
+				matchesDocumentReviewDateFilter(availableDocumentUploadedAt(row), date) &&
+				(!query ||
+					[
+						row.clientName,
+						row.reviewRequestId,
+						formatUploadedAt(availableDocumentUploadedAt(row)),
+						...row.documents.flatMap(document => [
+							document.documentName,
+							availableDocumentTypeLabel(document),
+						]),
+					].some(value => value.toLocaleLowerCase().includes(query)))
+		)
+	}, [date, filter, openRows, search])
 	const safePage = clampAvailableDocumentPage(page, visibleRows.length, pageSize)
 	const pageRows = React.useMemo(
 		() => sliceAvailableDocumentPage(visibleRows, safePage, pageSize),
@@ -343,11 +374,7 @@ export function AvailableDocumentsContent() {
 					}
 				}
 			).documentReviewRequest.get({ id: row.reviewRequestId })) as DocumentReviewRequest
-			const target = availableDocumentReviewTarget(
-				request.files,
-				document,
-				request.signingMode
-			)
+			const target = availableDocumentReviewTarget(request.files, document, request.signingMode)
 			if (!target) {
 				toast.error("Could not open this document")
 				return
@@ -393,32 +420,124 @@ export function AvailableDocumentsContent() {
 	}
 
 	return (
-		<div className="space-y-4">
-			<div className="flex flex-wrap gap-2" role="group" aria-label="Document type">
-				<CategoryFilterButton
-					label="All"
-					count={counts.all}
-					pressed={filter === "all"}
-					onClick={() => selectCategory("all")}
-				/>
-				{PH_NOTARIAL_DOCUMENT_TYPES.map(category => (
-					<CategoryFilterButton
-						key={category}
-						label={availableDocumentCategoryShortLabel(category)}
-						count={counts[category]}
-						pressed={filter === category}
-						onClick={() => selectCategory(category)}
+		<div className="dark:text-foreground space-y-4 text-[#0b2a68]">
+			<div className="flex flex-wrap items-center gap-2">
+				<Button
+					type="button"
+					variant="outline"
+					className="dark:text-foreground dark:hover:text-foreground h-10 rounded-xl text-[#0b2a68] hover:text-[#0b2a68]"
+					onClick={() => setFiltersOpen(true)}
+				>
+					<HugeiconsIcon icon={FilterHorizontalIcon} className="size-4" aria-hidden />
+					Filters
+					{activeFilterCount > 0 ? (
+						<span className="bg-primary/10 text-primary rounded-full px-1.5 text-xs tabular-nums">
+							{activeFilterCount}
+						</span>
+					) : null}
+				</Button>
+				<label className="relative min-w-0 grow basis-52">
+					<span className="sr-only">Search available documents</span>
+					<input
+						type="search"
+						value={search}
+						onChange={event => {
+							setSearch(event.target.value)
+							setPage(1)
+						}}
+						placeholder="Search by document name, client, date, or reference..."
+						className="border-border bg-card dark:text-foreground placeholder:text-muted-foreground focus-visible:ring-ring h-10 w-full rounded-xl border pr-3 pl-10 text-sm text-[#0b2a68] outline-none focus-visible:ring-2"
 					/>
-				))}
+					<HugeiconsIcon
+						icon={Search01Icon}
+						className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+						aria-hidden
+					/>
+				</label>
 			</div>
+			<Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+				<DialogContent className="dark:text-foreground max-h-[85dvh] overflow-y-auto text-[#0b2a68] sm:max-w-lg">
+					<DialogHeader>
+						<DialogTitle>Filter available documents</DialogTitle>
+						<DialogDescription>
+							Choose filters to narrow your available documents. Changes apply immediately.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="grid gap-4 sm:grid-cols-2">
+						<Select
+							value={date}
+							onValueChange={value => {
+								if (value) {
+									setDate(value as DocumentReviewDatePreset)
+									setPage(1)
+								}
+							}}
+						>
+							<SelectTrigger aria-label="Upload date" className="bg-card h-10 w-full rounded-xl">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Dates</SelectItem>
+								<SelectItem value="today">Today</SelectItem>
+								<SelectItem value="yesterday">Yesterday</SelectItem>
+								<SelectItem value="week">Past week</SelectItem>
+							</SelectContent>
+						</Select>
+						<Select
+							value={filter}
+							onValueChange={value => {
+								if (value) selectCategory(value as AvailableDocumentCategoryFilter)
+							}}
+						>
+							<SelectTrigger aria-label="Document type" className="bg-card h-10 w-full rounded-xl">
+								<SelectValue>
+									{filter === "all"
+										? "All Document Types"
+										: availableDocumentCategoryShortLabel(filter)}
+								</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="all">All Document Types</SelectItem>
+								{PH_NOTARIAL_DOCUMENT_TYPES.map(category => (
+									<SelectItem key={category} value={category}>
+										{availableDocumentCategoryShortLabel(category)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex items-center justify-between gap-3 border-t pt-4">
+						<Button
+							type="button"
+							variant="outline"
+							onClick={() => {
+								selectCategory("all")
+								setDate("all")
+								setSearch("")
+							}}
+						>
+							Reset filters
+						</Button>
+						<Button type="button" onClick={() => setFiltersOpen(false)}>
+							Done
+						</Button>
+					</div>
+				</DialogContent>
+			</Dialog>
 
 			{visibleRows.length === 0 ? (
 				<EmptyState
-					title="No documents in this category"
+					title={
+						search.trim() || date !== "all"
+							? "No documents match your filters"
+							: "No documents in this category"
+					}
 					message={
-						filter === "all"
-							? "Client uploads in the open pool show up here for up to 24 hours. Claimed requests, expired uploads, and closed quote windows leave this list."
-							: `No ${availableDocumentCategoryShortLabel(filter)} documents are open for quotes.`
+						search.trim() || date !== "all"
+							? "Try another search or reset filters to see more available documents."
+							: filter === "all"
+								? "Client uploads in the open pool show up here for up to 24 hours. Claimed requests, expired uploads, and closed quote windows leave this list."
+								: `No ${availableDocumentCategoryShortLabel(filter)} documents are open for quotes.`
 					}
 				/>
 			) : (
@@ -458,10 +577,7 @@ export function AvailableDocumentsContent() {
 												isGroupContinuation && "border-border/40"
 											)}
 										>
-											<TableCell
-												className={cn(textCellClass, "align-top")}
-												title={typeLabel}
-											>
+											<TableCell className={cn(textCellClass, "align-top")} title={typeLabel}>
 												{withSlashBreaks(typeLabel)}
 											</TableCell>
 											<TableCell
@@ -472,10 +588,7 @@ export function AvailableDocumentsContent() {
 											</TableCell>
 											{index === 0 ? (
 												<>
-											<TableCell
-												className={cn(textCellClass, "align-top")}
-												rowSpan={span}
-											>
+													<TableCell className={cn(textCellClass, "align-top")} rowSpan={span}>
 														{formatUploadedAt(availableDocumentUploadedAt(row))}
 													</TableCell>
 													<TableCell
@@ -485,10 +598,7 @@ export function AvailableDocumentsContent() {
 													>
 														{row.clientName}
 													</TableCell>
-											<TableCell
-												className={cn(textCellClass, "align-top")}
-												rowSpan={span}
-											>
+													<TableCell className={cn(textCellClass, "align-top")} rowSpan={span}>
 														<div className="flex flex-wrap items-center gap-2">
 															<span>Open for quotes</span>
 															{row.offersOpenUntil ? (
@@ -500,10 +610,7 @@ export function AvailableDocumentsContent() {
 															) : null}
 														</div>
 													</TableCell>
-											<TableCell
-												className={cn(actionCellClass, "align-top")}
-												rowSpan={span}
-											>
+													<TableCell className={cn(actionCellClass, "align-top")} rowSpan={span}>
 														<div className="flex justify-end">
 															<AvailableDocumentRowActions
 																row={row}
@@ -554,9 +661,7 @@ export function AvailableDocumentsContent() {
 				}}
 				peerUserId={chatTarget?.clientId ?? null}
 				peerName={chatTarget?.clientName ?? "Client"}
-				contextLabel={
-					chatTarget ? availableDocumentChatLabel(chatTarget.documents) : undefined
-				}
+				contextLabel={chatTarget ? availableDocumentChatLabel(chatTarget.documents) : undefined}
 			/>
 		</div>
 	)
@@ -653,28 +758,5 @@ function AvailableDocumentsPagination({
 				</Button>
 			</nav>
 		</div>
-	)
-}
-
-function CategoryFilterButton({
-	label,
-	count,
-	pressed,
-	onClick,
-}: {
-	label: string
-	count: number
-	pressed: boolean
-	onClick: () => void
-}) {
-	return (
-		<Button
-			type="button"
-			variant={pressed ? "default" : "outline"}
-			aria-pressed={pressed}
-			onClick={onClick}
-		>
-			{label} <span className="tabular-nums">{count}</span>
-		</Button>
 	)
 }
