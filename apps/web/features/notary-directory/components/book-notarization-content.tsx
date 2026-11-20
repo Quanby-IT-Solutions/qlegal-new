@@ -265,7 +265,7 @@ export function BookNotarizationContent() {
 	}
 
 	return (
-		<div className="flex flex-col gap-4">
+		<div className="flex flex-col gap-4 [--primary-foreground:#fff] [--primary:#0047ff] dark:[--primary:#2563eb]">
 			<LandingUploadResumeHandler />
 			<div className="hidden">
 				<BookNotarizationPageActions showButton={false} />

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next"
 import localFont from "next/font/local"
+import Script from "next/script"
 
 import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
@@ -113,8 +114,12 @@ export default function RootLayout({
 				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning
 			>
-				{/* Before any content paints, so a saved text size never causes a visible resize. */}
-				<script dangerouslySetInnerHTML={{ __html: fontSizeInitScript }} />
+				{/* Apply the saved text size before hydration through Next.js script loading. */}
+				<Script
+					id="font-size-preference-init"
+					strategy="beforeInteractive"
+					dangerouslySetInnerHTML={{ __html: fontSizeInitScript }}
+				/>
 				<GoogleAnalytics
 					adsConversionId={env.NEXT_PUBLIC_GOOGLE_ADS_CONVERSION_ID}
 					measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID}
