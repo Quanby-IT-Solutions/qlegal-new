@@ -21,6 +21,7 @@ describe("resolveIenClientSigningTurn", () => {
 		expect(
 			resolveIenClientSigningTurn({
 				attachments: [liveAttachment, { ...liveAttachment, fileObjectId: "document-2" }],
+				clientUserId: "client",
 				signerStatuses: {
 					"document-1": signedClientAndPendingEnp,
 					"document-2": signedClientAndPendingEnp,
@@ -33,6 +34,7 @@ describe("resolveIenClientSigningTurn", () => {
 		expect(
 			resolveIenClientSigningTurn({
 				attachments: [liveAttachment],
+				clientUserId: "client",
 				signerStatuses: {
 					"document-1": {
 						signers: [
@@ -50,6 +52,7 @@ describe("resolveIenClientSigningTurn", () => {
 		expect(
 			resolveIenClientSigningTurn({
 				attachments: [liveAttachment, { ...liveAttachment, fileObjectId: "document-2" }],
+				clientUserId: "client",
 				signerStatuses: {
 					"document-1": signedClientAndPendingEnp,
 					"document-2": {
@@ -67,6 +70,7 @@ describe("resolveIenClientSigningTurn", () => {
 		expect(
 			resolveIenClientSigningTurn({
 				attachments: [{ ...liveAttachment, signingMode: "pre_signed" }],
+				clientUserId: "client",
 				signerStatuses: { "document-1": signedClientAndPendingEnp },
 			})
 		).toBe(false)
@@ -76,6 +80,7 @@ describe("resolveIenClientSigningTurn", () => {
 		expect(
 			resolveIenClientSigningTurn({
 				attachments: [{ ...liveAttachment, signingMode: undefined }],
+				clientUserId: "client",
 				signerStatuses: { "document-1": signedClientAndPendingEnp },
 			})
 		).toBe(false)
@@ -85,7 +90,40 @@ describe("resolveIenClientSigningTurn", () => {
 		expect(
 			resolveIenClientSigningTurn({
 				attachments: [liveAttachment],
+				clientUserId: "client",
 				signerStatuses: {},
+			})
+		).toBe(false)
+	})
+
+	it("requires the assigned client principal to be signed", () => {
+		expect(
+			resolveIenClientSigningTurn({
+				attachments: [liveAttachment],
+				clientUserId: "client",
+				signerStatuses: {
+					"document-1": {
+						signers: [
+							{ userId: "other-client", role: "principal", status: "signed" },
+							{ userId: "enp", role: "notary", status: "current" },
+						],
+					},
+				},
+			})
+		).toBe(false)
+	})
+
+	it("keeps current guidance while any required signer invite is unlinked", () => {
+		expect(
+			resolveIenClientSigningTurn({
+				attachments: [liveAttachment],
+				clientUserId: "client",
+				signerStatuses: {
+					"document-1": {
+						...signedClientAndPendingEnp,
+						unlinkedSigners: [{ role: "witness" }],
+					},
+				},
 			})
 		).toBe(false)
 	})

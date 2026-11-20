@@ -190,6 +190,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		if (!clientIenSessionActive) return false
 		return resolveIenClientSigningTurn({
 			attachments: ienAttachments,
+			clientUserId: profile?.id,
 			signerStatuses: Object.fromEntries(
 				liveIenAttachments.map((attachment, index) => [
 					attachment.fileObjectId,
