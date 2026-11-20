@@ -10,32 +10,19 @@ import { env } from "@/config/env.config"
 import { generateDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 /**
- * The per-document open-password for a qsign-sealed package.
+ * The per-document password for a qsign-sealed package.
  *
  * Same 12-character URL-safe style as the DocOnChain `document_password`, so a holder
- * sees one kind of password whichever provider sealed the document. It always gates our
- * own verification page.
+ * sees one kind of password whichever provider sealed the document. It gates our own
+ * verification page (`/verify/document/{code}`).
  *
- * With QSIGN_ENCRYPT_NOTARIZED_PDF=true it is also the PDF's open password: the seal
- * generates it before composing, qpdf encrypts the package (AES-256) and only THEN are the
- * ENP and platform-seal PAdES signatures added, so both stay valid. Encrypting a file that
- * is already signed would invalidate its signatures, which is why packages sealed before
- * the flag was turned on stay unencrypted and are never rewritten.
+ * It is NOT a PDF open password: new notarized PDFs are sealed without one (PDF/A-2b with
+ * QSIGN_PDFA_ENABLED). Packages sealed earlier with the retired QSIGN_ENCRYPT_NOTARIZED_PDF
+ * used this value as their PDF open password too; they are never rewritten (that would break
+ * their signatures) and still open with it.
  */
 export function generateQsignDocumentPassword(): string {
 	return generateDoconchainDocumentPassword()
-}
-
-/**
- * Whether a new seal should password-protect its PDF. Needs the flag AND a valid
- * DATA_ENCRYPTION_KEY: without the key the password cannot be shown again or emailed, and
- * an encrypted file nobody can open must never be produced.
- */
-export function shouldEncryptQsignNotarizedPdf(): boolean {
-	return (
-		env.QSIGN_ENCRYPT_NOTARIZED_PDF === "true" &&
-		isValidEnvelopeEncryptionKey(env.DATA_ENCRYPTION_KEY)
-	)
 }
 
 export type StoredQsignDocumentPassword = {

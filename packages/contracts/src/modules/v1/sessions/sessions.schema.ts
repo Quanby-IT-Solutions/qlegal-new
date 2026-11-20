@@ -1,9 +1,12 @@
 import { z } from "zod"
 
-import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	AttestationPrincipalCapacityEnum,
+	SigningModeEnum,
+} from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { EXPECTED_SESSION_SIGNER_COUNT_MAX, TimestampFields } from "../shared/schemas.js"
 
 export const SessionParticipantRoleSchema = z.enum(["enp", "client", "guest_signer"])
 
@@ -154,6 +157,14 @@ export const HybridSignerSetupSlotSchema = z.object({
 	appearanceMode: SignerAppearanceModeEnum.nullable(),
 	/** When the signing or meeting link was last emailed for this seat. */
 	invitedAt: z.string().nullable(),
+	/** Legal name entered at document upload, when known. */
+	name: z.string().nullable().optional().default(null),
+	/** Signing capacity entered at document upload, when known. */
+	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional().default(null),
+	/** Upload signing status when this party already signed or still needs to. */
+	signingStatus: z.enum(["pre_signed", "to_sign"]).nullable().optional().default(null),
+	/** False when this party already signed and does not attend the session. */
+	attendsSession: z.boolean().optional().default(true),
 })
 
 export const HybridSignerSetupSchema = z.object({
@@ -187,7 +198,7 @@ export const SaveHybridSignerSetupInputSchema = z.object({
 				appearanceMode: SignerAppearanceModeEnum.optional(),
 			})
 		)
-		.max(10),
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 })
 
 export const IssueJoinTokenInputSchema = z.object({
@@ -689,6 +700,16 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 		.min(1),
 })
 
+/**
+ * Mid-session: reorder only unsigned non-notary signers.
+ * Signed rows stay fixed ahead; notary stays last. Same assignee set (permutation only).
+ */
+export const ReorderMeetingDocumentSignersInputSchema = z.object({
+	meetingId: z.coerce.string(),
+	documentId: z.string().min(1),
+	pendingSignerUserIds: z.array(z.string().min(1)).min(1),
+})
+
 /** ENP/secretary: recreate the DocOnChain draft after a recipient decline (same appointment + signers). */
 export const RestartMeetingDocumentSigningInputSchema = z.object({
 	meetingId: z.string().min(1),
@@ -793,6 +814,9 @@ export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSc
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema
 >
+export type ReorderMeetingDocumentSignersInput = z.infer<
+	typeof ReorderMeetingDocumentSignersInputSchema
+>
 export type ListMeetingDocumentSignersResult = z.infer<
 	typeof ListMeetingDocumentSignersResultSchema
 >
@@ -840,6 +864,13 @@ export const MeetingEnbSignatureRequestSchema = z.object({
 	/** PNG data URL captured from the in-app signature pad. */
 	signatureImageData: z.string().nullable(),
 	signedAt: z.string().nullable(),
+	/**
+	 * True when the ENP has confirmed this document as pre-signed for this signer.
+	 * Uses the review-file `signingMode` + `signingStatusConfirmedAt` (and any
+	 * per-party status the ENP confirmed), not the client's original upload claim.
+	 * The Sign ENB pad prefills a saved profile signature only when this is true.
+	 */
+	preSignedForSigner: z.boolean().default(false),
 })
 
 export const MeetingEnbSigningStatusSchema = z.object({

@@ -13,6 +13,11 @@ import {
 	ReassignSignerEmailResultSchema,
 	ReassignSignerEmailSchema,
 	RotateSigningFieldSchema,
+	SaveSavedSignatureSchema,
+	SavedSignatureSchema,
+	SavedSignaturesSchema,
+	DeleteSavedSignatureSchema,
+	DeleteSavedSignatureResultSchema,
 	SignAllSigningFieldsSchema,
 } from "./qsign-signing.schema.js"
 
@@ -237,5 +242,73 @@ describe("ReassignSignerEmail (QUA-713)", () => {
 		// QUA-715: the caller learns whether the two notices actually went out.
 		expect(parsed.noticesSent).toBe(true)
 		expect(Object.keys(ReassignSignerEmailResultSchema.shape)).not.toContain("inviteToken")
+	})
+})
+
+describe("saved signature contracts", () => {
+	const png = "data:image/png;base64,aGVsbG8="
+	const updatedAt = "2026-11-20T02:00:00.000Z"
+
+	it("accepts drawn, uploaded, and typed saved marks", () => {
+		expect(
+			SavedSignatureSchema.parse({
+				kind: "signature",
+				signatureType: "drawn",
+				value: png,
+				updatedAt,
+			}).signatureType
+		).toBe("drawn")
+		expect(
+			SavedSignatureSchema.parse({
+				kind: "signature",
+				signatureType: "uploaded",
+				value: png,
+				updatedAt,
+			}).signatureType
+		).toBe("uploaded")
+		expect(
+			SavedSignatureSchema.parse({
+				kind: "initials",
+				signatureType: "typed",
+				value: "Elena Reyes",
+				updatedAt,
+			}).value
+		).toBe("Elena Reyes")
+	})
+
+	it("saves one kind at a time and rejects an empty value", () => {
+		expect(
+			SaveSavedSignatureSchema.parse({
+				kind: "signature",
+				signatureType: "typed",
+				value: "Elena Reyes",
+			})
+		).toEqual({ kind: "signature", signatureType: "typed", value: "Elena Reyes" })
+		expect(
+			SaveSavedSignatureSchema.safeParse({
+				kind: "signature",
+				signatureType: "uploaded",
+				value: "",
+			}).success
+		).toBe(false)
+		expect(
+			SaveSavedSignatureSchema.safeParse({
+				kind: "signature",
+				signatureType: "default",
+				value: png,
+			}).success
+		).toBe(false)
+	})
+
+	it("returns both marks, each nullable, and can delete one or both", () => {
+		expect(
+			SavedSignaturesSchema.parse({ signature: null, initials: null })
+		).toEqual({ signature: null, initials: null })
+		expect(DeleteSavedSignatureSchema.parse({}).kind).toBeUndefined()
+		expect(DeleteSavedSignatureSchema.parse({ kind: "signature" }).kind).toBe("signature")
+		expect(DeleteSavedSignatureResultSchema.parse({ deleted: 1 }).deleted).toBe(1)
+		expect(qsignSigningContract.getSavedSignatures).toBeDefined()
+		expect(qsignSigningContract.saveSavedSignature).toBeDefined()
+		expect(qsignSigningContract.deleteSavedSignature).toBeDefined()
 	})
 })

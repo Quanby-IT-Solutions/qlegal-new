@@ -129,6 +129,7 @@ import {
 } from "@/modules/v1/sessions/lib/doconchain-signing-sequence"
 import { isEnpPresentInMeeting } from "@/modules/v1/sessions/lib/enp-meeting-presence"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
+import { computePendingSignerReorder } from "@/modules/v1/sessions/lib/reorder-meeting-document-signers"
 import {
 	getMeetingClientKycIdForEnp,
 	openMeetingClientKycImageForEnp,
@@ -1172,6 +1173,87 @@ export class MeetingSignersService {
 		}
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
 
+		return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
+	}
+
+	/**
+	 * Mid-session: permute unsigned non-notary signingOrder only.
+	 * Does not delete MSR rows, clear plot, or recreate DocOnChain projects.
+	 */
+	async reorderMeetingDocumentSigners(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string,
+		pendingSignerUserIds: string[]
+	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		await this.assertCanManageMeetingSigning(ctx, apt)
+		await this.assertEnpCommissionActiveForNotarialActs(apt.enpUserId)
+		if (
+			!(await canPrepareMeetingSigning({
+				appointmentStatus: apt.status,
+				actorUserId: ctx.userId,
+				enpUserId: apt.enpUserId,
+			}))
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Signing order can only be changed during an active session, or by an assigned secretary after the booking is confirmed",
+			})
+		}
+		if (isQueuedSignerAdmission(apt.signerAdmissionMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Queued one-at-a-time sessions follow each signer’s schedule — order cannot be changed manually",
+			})
+		}
+
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+
+		const rows = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				signingOrder: meetingSignatureRequests.signingOrder,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+
+		if (rows.length === 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Assign signers before changing signing order",
+			})
+		}
+
+		const computed = computePendingSignerReorder({
+			rows,
+			pendingSignerUserIds,
+			sessionMode: apt.sessionMode,
+			clientUserId: apt.clientUserId,
+		})
+		if (!computed.ok) {
+			throw new ORPCError("BAD_REQUEST", { message: computed.message })
+		}
+
+		const now = new Date()
+		for (const update of computed.updates) {
+			await db
+				.update(meetingSignatureRequests)
+				.set({ signingOrder: update.signingOrder, updatedAt: now })
+				.where(eq(meetingSignatureRequests.id, update.id))
+		}
+
+		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		return this.listMeetingDocumentSignerAssignments(ctx, meetingId, documentId)
 	}
 
@@ -3196,7 +3278,9 @@ export class MeetingSignersService {
 			})
 			.where(eq(quicksignProjects.id, args.quicksignProjectId))
 		// Hybrid: once plotting is confirmed, IEN/REN modes can no longer change.
-		const lockedNow = await db
+		// Lock once per appointment — but still send IEN links for every plotted document.
+		// Gating link sends on the first lock skipped email/QChat/toast for docs 2+ in multi-doc hybrids.
+		await db
 			.update(appointments)
 			.set({ hybridSignersLockedAt: now, updatedAt: now })
 			.where(
@@ -3206,18 +3290,15 @@ export class MeetingSignersService {
 					sql`${appointments.hybridSignersLockedAt} is null`
 				)
 			)
-			.returning({ id: appointments.id })
-		if (lockedNow.length > 0) {
-			// Plotting is the moment in-person (IEN) signers have something to sign, so their
-			// links go out now; remote (REN) signers already hold their meeting link.
-			try {
-				await this.quicksign.sendHybridPlotCompleteLinks(args.appointmentId, args.documentId)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.error(
-					`Hybrid signing links after plot appointment=${args.appointmentId}: ${msg.slice(0, 200)}`
-				)
-			}
+		// Plotting is the moment in-person (IEN) signers have something to sign on THIS document;
+		// remote (REN) signers already hold their meeting link. No-op when the appointment is not hybrid.
+		try {
+			await this.quicksign.sendHybridPlotCompleteLinks(args.appointmentId, args.documentId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(
+				`Hybrid signing links after plot appointment=${args.appointmentId} document=${args.documentId}: ${msg.slice(0, 200)}`
+			)
 		}
 		await this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
 		return now.toISOString()
@@ -3680,6 +3761,27 @@ export class MeetingSignersService {
 		}
 		// The remaining parties re-read the roster so the corrected address shows.
 		await this.emitMeetingSigningUpdated(args.appointmentId)
+	}
+
+	/**
+	 * QSign pre-signed: every party attested and was stamped signed, so it is the ENP's turn.
+	 * Sends the ENP "your turn" email (claimed once) and tells open cards to refetch.
+	 */
+	async afterPreSignedPartiesAttested(args: {
+		appointmentId: string
+		documentFileObjectId: string
+		quicksignProjectId: string
+		signingUpdated: boolean
+	}): Promise<void> {
+		try {
+			await this.quicksign.sendSequentialIenInvitesIfDue(args.quicksignProjectId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`ENP invite after pre-signed attestations: ${msg.slice(0, 200)}`)
+		}
+		if (args.signingUpdated) {
+			await this.emitMeetingSigningUpdated(args.appointmentId, args.documentFileObjectId)
+		}
 	}
 
 	async emitMeetingSigningUpdated(appointmentId: string, documentFileObjectId?: string) {

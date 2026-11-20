@@ -16,7 +16,7 @@ import {
 	EncryptedSealSource,
 	wrapPkcs8,
 } from "./encrypted-signing-key.js"
-import { initQuanbyCa, issueEnpSigningKeyMaterial, QUANBY_CA_ORGANIZATION } from "./quanby-ca.js"
+import { initQuanbyCa, issueEnpSigningKeyMaterial } from "./quanby-ca.js"
 import { assertUsableForSigning, TrustAnchorStore } from "./trust-anchors.js"
 
 const PASSPHRASE = "throwaway-ca-pass"
@@ -59,7 +59,9 @@ describe("issueEnpSigningKeyMaterial", () => {
 		const leaf = forge.pki.certificateFromPem(material.certificatePem)
 		expect(material.subject).toContain("commonName=Ada Notary")
 		expect(material.subject).toContain("serialNumber=29395")
-		expect(material.subject).toContain(`organizationName=${QUANBY_CA_ORGANIZATION}`)
+		// Same rule as the uploaded-.p12 path: custody must not stamp the
+		// operator's organization onto a notary who does not belong to it.
+		expect(material.subject).not.toContain("organizationName")
 		expect(leaf.validity.notAfter.getTime()).toBe(validUntil.getTime())
 		expect(material.chainPem).toHaveLength(2)
 

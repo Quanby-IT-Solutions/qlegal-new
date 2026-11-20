@@ -203,6 +203,37 @@ describe("client next-step guidance map", () => {
 			enbSigningStatus: "active",
 		})
 		expect(ended.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+
+		const inSession = clientAppointmentNextStep("in_session", {
+			...baseAppointment,
+			enbSigningStatus: "active",
+			verifiedIenEnpTurn: true,
+		})
+		expect(inSession.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+	})
+
+	it("waits for the ENP to sign and seal after a verified IEN client turn", () => {
+		const step = clientAppointmentNextStep("in_session", {
+			...baseAppointment,
+			verifiedIenEnpTurn: true,
+		})
+
+		expect(step).toEqual({
+			action: null,
+			instruction: "You have signed. Your ENP is next to sign and seal the document.",
+			waitingOnOthers: true,
+		})
+	})
+
+	it("keeps current in-session guidance when the IEN ENP turn is false or unknown", () => {
+		for (const verifiedIenEnpTurn of [false, undefined]) {
+			const step = clientAppointmentNextStep("in_session", {
+				...baseAppointment,
+				verifiedIenEnpTurn,
+			})
+			expect(step.action).toBe("Join session")
+			expect(step.instruction).toBe("Your session is live. Join it from this page.")
+		}
 	})
 
 	it("says the session link arrives in QChat once a meeting is approved", () => {

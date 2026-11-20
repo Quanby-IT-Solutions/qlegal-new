@@ -13,6 +13,7 @@ import {
 import { db } from "@/common/database/database.client"
 
 import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
+import { resolveEffectiveQuicksignSigningMode } from "./lib/ensure-review-quicksign-link"
 import { QuicksignService } from "./quicksign.service"
 
 jest.mock("@orpc/server", () => ({
@@ -916,6 +917,64 @@ describe("QuicksignService", () => {
 			expect(result.enpSignDocumentUrl).toBe(result.signDocumentUrl)
 		})
 
+		describe("ENP sign link (finalize results)", () => {
+			type BuildUrls = (args: {
+				appointmentId: string
+				documentFileId: string
+				isPreSigned: boolean
+				lobbyUrl: string
+				signingProvider: string | null
+				sessionMode: string | null | undefined
+			}) => { signDocumentUrl: string; clientSignDocumentUrl: string; enpSignDocumentUrl: string }
+			const build = (
+				service: unknown,
+				args: { isPreSigned: boolean; signingProvider: string | null; sessionMode: string | null }
+			) =>
+				(service as { buildLinkedProjectSignUrls: BuildUrls }).buildLinkedProjectSignUrls.call(
+					service,
+					{
+						appointmentId: "apt-1",
+						documentFileId: "file-1",
+						lobbyUrl: "https://app.test/appointments/apt-1/lobby",
+						...args,
+					}
+				)
+			const deepLink =
+				"https://app.test/ien-session?appointmentId=apt-1&documentFileId=file-1&action=enp-sign"
+
+			it.each([true, false])(
+				"QSign in person (pre-signed=%s): the /ien-session deep link",
+				isPreSigned => {
+					const { service } = createService()
+					const urls = build(service, {
+						isPreSigned,
+						signingProvider: "qsign",
+						sessionMode: "in_person",
+					})
+					expect(urls.enpSignDocumentUrl).toBe(deepLink)
+					// Unchanged links.
+					expect(urls.signDocumentUrl).toBe(
+						isPreSigned
+							? "https://app.test/ien/apt-1/file-1/enp"
+							: "https://app.test/ien/apt-1/file-1/principal"
+					)
+				}
+			)
+
+			it.each([
+				[true, "doconchain", "in_person"],
+				[false, "doconchain", "in_person"],
+				[false, "qsign", "hybrid"],
+			])(
+				"pre-signed=%s, %s / %s: keeps the old ENP page",
+				(isPreSigned, signingProvider, sessionMode) => {
+					const { service } = createService()
+					const urls = build(service, { isPreSigned, signingProvider, sessionMode })
+					expect(urls.enpSignDocumentUrl).toBe("https://app.test/ien/apt-1/file-1/enp")
+				}
+			)
+		})
+
 		it("sends the principal link for linked live in-person IEN after anchor capture", async () => {
 			const { service, email } = createService()
 			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
@@ -1635,6 +1694,75 @@ describe("QuicksignService", () => {
 				(service as any).assertEnpLocationReadyForInvites("qs-1")
 			).resolves.toBeUndefined()
 			expect(anchor).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("pre-signed QSign: the ENP's turn email after attestation", () => {
+		// The invite round stamps enpSigningInviteSentAt on the row it is given: a fresh row per test.
+		const preSignedRow = () => ({
+			...baseProject,
+			id: "qs-pre",
+			appointmentId: "appt-1",
+			documentFileObjectId: "file-pre",
+			signingMode: "pre_signed",
+			signingProvider: "qsign",
+			plotCompletedAt: new Date("2026-06-15T01:00:00.000Z"),
+			enpSigningInviteSentAt: null as Date | null,
+		})
+
+		function arrange(partyAttestationsComplete: boolean | undefined) {
+			const ctxService = createService()
+			const { service, ienAttestation, email } = ctxService
+			;(resolveEffectiveQuicksignSigningMode as jest.Mock).mockResolvedValueOnce("pre_signed")
+			const limit = jest
+				.fn()
+				.mockResolvedValue([
+					{ sessionMode: "in_person", kind: "quicksign", notarizationType: "acknowledgment" },
+				])
+			mockDb.select.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({ where: jest.fn().mockReturnValue({ limit }) }),
+			})
+			mockSelectRows([
+				{ status: "signed", signerRole: "principal" },
+				{ status: "pending", signerRole: "notary" },
+			])
+			jest.spyOn(service as any, "isIenSequentialInviteAppointment").mockResolvedValue(true)
+			const claim = jest
+				.spyOn(service as any, "claimInviteSentFlag")
+				.mockResolvedValue(new Date("2026-06-15T02:00:00.000Z"))
+			;(ienAttestation as Record<string, jest.Mock>).listForProject = jest
+				.fn()
+				.mockResolvedValue({ attestations: [], partyAttestationsComplete })
+			return { service, email, claim, ienAttestation }
+		}
+
+		it("emails the ENP once every party attested, with the /ien-session deep link", async () => {
+			const { service, email, claim } = arrange(true)
+			await (service as any).maybeSendSequentialIenSigningInvites(preSignedRow(), "enp@example.com")
+			expect(claim).toHaveBeenCalledWith("qs-pre", "enpSigningInviteSentAt")
+			expect(email.sendQuicksignSessionInvite).toHaveBeenCalledTimes(1)
+			const [to, invite] = email.sendQuicksignSessionInvite.mock.calls[0]
+			expect(to).toBe("enp@example.com")
+			expect(JSON.stringify(invite)).toContain(
+				"https://app.test/ien-session?appointmentId=appt-1&documentFileId=file-pre&action=enp-sign"
+			)
+		})
+
+		it("waits while a party has not attested", async () => {
+			const { service, email, claim } = arrange(false)
+			await (service as any).maybeSendSequentialIenSigningInvites(preSignedRow(), "enp@example.com")
+			expect(claim).not.toHaveBeenCalled()
+			expect(email.sendQuicksignSessionInvite).not.toHaveBeenCalled()
+		})
+
+		it("keeps the DocOnChain pre-signed rule (no attestation lookup)", async () => {
+			const { service, email, ienAttestation } = arrange(false)
+			await (service as any).maybeSendSequentialIenSigningInvites(
+				{ ...preSignedRow(), signingProvider: "doconchain" },
+				"enp@example.com"
+			)
+			expect((ienAttestation as Record<string, jest.Mock>).listForProject).not.toHaveBeenCalled()
+			expect(email.sendQuicksignSessionInvite).toHaveBeenCalledTimes(1)
 		})
 	})
 

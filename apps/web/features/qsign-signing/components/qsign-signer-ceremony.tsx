@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import type * as React from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import {
@@ -43,17 +44,18 @@ import {
 	type CeremonyRole,
 } from "../lib/ceremony-fields"
 import { isQsignNotaryNotPresent, isQsignStepUp } from "../lib/is-step-up"
+import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	isAccessWithdrawnError,
 	revokesOpenCeremony,
 	SIGNER_ACCESS_WITHDRAWN_MESSAGE,
 } from "../lib/signer-access-revoked"
-import { describeSealFailure, sealFailureText, type QsignSealFailure } from "../lib/seal-failure"
 import {
 	frameSkipsFromCompleteResult,
 	loadQsignNotarialBackdropOutcome,
 	type QsignNotarialBackdrop,
 } from "../lib/signing-ui-data-source"
+import { AnchoredFieldCard } from "./anchored-field-card"
 import { CeremonySignatureDialog } from "./ceremony-signature-dialog"
 import { CeremonyDesktopShell, CeremonyMobileShell } from "./ceremony-signing-shell"
 import {
@@ -103,6 +105,34 @@ export type QsignCeremonySigner = {
 	role: CeremonyRole
 }
 
+/**
+ * A step that has to pass before the signature dialog opens for a field, shown as a card
+ * pinned to that field on the PDF. IEN uses it for the ENP's notarial certification: the
+ * server refuses ENP ink on a meeting document until that attestation is recorded.
+ */
+export type CeremonyBeforeSign = {
+	/** True while the step is still owed. False lets taps go straight to the signature dialog. */
+	required: boolean
+	/**
+	 * The signing terms (assent) are asked in the same card instead of the rail checkbox
+	 * (IEN ENP). Field taps work before assent; the card records it first.
+	 */
+	includeAssent?: boolean
+	/** Accessible name of the pinned card. */
+	title: string
+	render: (args: {
+		/** The field that was tapped, e.g. "Notary — Signature". */
+		fieldLabel: string
+		/** The signing terms still need accepting in this card. */
+		needsAssent: boolean
+		/** Records the signing terms (audit row first), then marks them accepted on screen. */
+		acceptAssent: () => Promise<void>
+		/** Call once the step is recorded: the signature dialog then opens for that field. */
+		onConfirmed: () => void
+		onCancel: () => void
+	}) => React.ReactNode
+}
+
 type CeremonyProps = {
 	scope: SigningScope
 	signer: QsignCeremonySigner
@@ -136,6 +166,8 @@ type CeremonyProps = {
 	className?: string
 	/** Fill the dialog body height. */
 	fill?: boolean
+	/** Optional per-field step before signing (IEN ENP notarial certification). */
+	beforeSign?: CeremonyBeforeSign
 }
 
 const POLL_MS = 3000
@@ -179,6 +211,7 @@ export function QsignSignerCeremony({
 	onClose,
 	className,
 	fill = false,
+	beforeSign,
 }: CeremonyProps) {
 	const scopeRef = useRef(scope)
 	useEffect(() => {
@@ -263,12 +296,10 @@ export function QsignSignerCeremony({
 		const signing = client.qsignSigning
 		return {
 			loadDocument: async () => {
-				const document = await signing
-					.getSigningDocument(scopeRef.current)
-					.catch(error => {
-						failOnAccessWithdrawn(error)
-						throw error
-					})
+				const document = await signing.getSigningDocument(scopeRef.current).catch(error => {
+					failOnAccessWithdrawn(error)
+					throw error
+				})
 				return { url: document.url }
 			},
 			listFields: async () => {
@@ -481,7 +512,6 @@ export function QsignSignerCeremony({
 			aria-label={`${signer.name} signing`}
 			className={cn(fill && "flex h-full min-h-0 flex-1 flex-col", className)}
 		>
-			<QsignSealFailureNotice failure={sealFailure} className="mb-2" />
 			<QsignBackdropFailureNotice failure={backdropFailure} className="mb-2" />
 			{signer.role === "enp" ? <QsignFrameSkipNotice skips={frameSkips} className="mb-2" /> : null}
 			{accessWithdrawn ? (
@@ -527,11 +557,13 @@ export function QsignSignerCeremony({
 									})
 								}}
 								signer={signer}
+								sealFailure={sealFailure}
 								documentUrl={documentUrl}
 								peerFields={peerFields}
 								fill={fill}
 								onClose={onClose}
 								onCompleteFailed={setSealFailure}
+								beforeSign={readOnly ? undefined : beforeSign}
 								onClearField={readOnly ? undefined : clearField}
 								onRotateField={readOnly ? undefined : rotateField}
 								waitingForText={waitingForText}
@@ -603,33 +635,71 @@ export function QsignSignerCeremony({
 	)
 }
 
+/**
+ * While a before-sign card (the ENP's terms/certification sheet) is open, the dialog's own
+ * close requests (Escape, the close button) close that card instead of the dialog, so the
+ * host's "leave signing?" prompt is not raised on top of it.
+ */
+const CeremonySheetGuardContext = createContext<React.MutableRefObject<(() => void) | null> | null>(
+	null
+)
+
 export function QsignCeremonyDialog({
 	open,
 	onOpenChange,
+	title,
+	description,
+	headerExtra,
+	body,
 	...rest
 }: CeremonyProps & {
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	title?: string
+	description?: React.ReactNode
+	/** Optional strip under the description (IEN: the ENP's step guide). */
+	headerExtra?: React.ReactNode
+	/** Replaces the ceremony while a step must come first (IEN: the ENP's presence check). */
+	body?: React.ReactNode
 }) {
+	const closeSheetRef = useRef<(() => void) | null>(null)
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex h-[min(92dvh,960px)] w-[min(96vw,1200px)] max-w-none flex-col gap-3 overflow-hidden p-4 sm:max-w-none">
+		<Dialog
+			open={open}
+			onOpenChange={(next, details) => {
+				const closeSheet = closeSheetRef.current
+				if (!next && closeSheet) {
+					details?.cancel()
+					closeSheet()
+					return
+				}
+				onOpenChange(next)
+			}}
+		>
+			<DialogContent className="flex h-[100dvh] w-screen max-w-none flex-col gap-3 overflow-hidden rounded-none p-3 sm:h-[min(94dvh,1000px)] sm:w-[min(97vw,1280px)] sm:max-w-none sm:rounded-xl sm:p-4">
 				<DialogHeader className="pr-8">
-					<DialogTitle>{ceremonyDialogTitle(rest.signer.role)}</DialogTitle>
+					<DialogTitle>{title ?? ceremonyDialogTitle(rest.signer.role)}</DialogTitle>
 					<DialogDescription>
-						Review the document, accept the terms, apply your signature, then complete.
+						{description ??
+							"Review the document, accept the terms, apply your signature, then complete."}
 					</DialogDescription>
+					{headerExtra}
 				</DialogHeader>
-				{open ? (
-					<QsignSignerCeremony
-						{...rest}
-						fill
-						onClose={() => onOpenChange(false)}
-						onCompleted={() => {
-							onOpenChange(false)
-							rest.onCompleted?.()
-						}}
-					/>
+				{open && body ? (
+					<div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
+				) : open ? (
+					<CeremonySheetGuardContext.Provider value={closeSheetRef}>
+						<QsignSignerCeremony
+							{...rest}
+							fill
+							onClose={() => onOpenChange(false)}
+							onCompleted={() => {
+								// Report completion first so a host that confirms on close knows it finished.
+								rest.onCompleted?.()
+								onOpenChange(false)
+							}}
+						/>
+					</CeremonySheetGuardContext.Provider>
 				) : null}
 			</DialogContent>
 		</Dialog>
@@ -645,12 +715,14 @@ function CeremonyBody({
 	peerFields,
 	fill,
 	onClose,
+	sealFailure,
 	onCompleteFailed,
 	onClearField,
 	onRotateField,
 	turnNotice,
 	waitingForText,
 	recordAssent,
+	beforeSign,
 }: {
 	api: {
 		signField: (
@@ -672,6 +744,8 @@ function CeremonyBody({
 	peerFields: SigningUiField[]
 	fill?: boolean
 	onClose?: () => void
+	/** The seal failure the parent is showing. Null when Complete has not failed. */
+	sealFailure?: QsignSealFailure | null
 	/** Complete was refused: which file and why. Called with null when Complete is tried again. */
 	onCompleteFailed?: (failure: QsignSealFailure | null) => void
 	/** Per-field redo: clear one of the signer's fields before it is signed again. */
@@ -683,6 +757,7 @@ function CeremonyBody({
 	/** Roster/attestation banner when ENP is waiting on parties (not turn-order). */
 	waitingForText?: string | null
 	recordAssent: () => Promise<void>
+	beforeSign?: CeremonyBeforeSign
 }) {
 	const [activeFieldId, setActiveFieldId] = useState<string | null>(null)
 	// Set while the open dialog replaces the mark on one signed field (per-field redo).
@@ -690,10 +765,55 @@ function CeremonyBody({
 	const [signing, setSigning] = useState(false)
 	const [completing, setCompleting] = useState(false)
 	const [rotatingFieldId, setRotatingFieldId] = useState<string | null>(null)
+	// The field whose before-sign step (ENP notarial certification) is showing, pinned to it.
+	const [gate, setGate] = useState<{ fieldId: string; redo: boolean } | null>(null)
+	// Previous / Next / Next field move this cursor; the PDF scrolls to it and highlights it.
+	const [focusedFieldId, setFocusedFieldId] = useState<string | null>(null)
+	// Focusing the field that is already current clears it for a frame so the viewer scrolls
+	// back to it (the viewer scrolls on change).
+	const focusField = useCallback((fieldId: string) => {
+		setFocusedFieldId(current => {
+			if (current !== fieldId) return fieldId
+			requestAnimationFrame(() => setFocusedFieldId(fieldId))
+			return null
+		})
+	}, [])
+	const layoutRef = useRef<HTMLDivElement>(null)
+	const assentInGate = Boolean(beforeSign?.includeAssent)
+	const assentAccepted = api.acceptedVersionId === QSIGN_ASSENT_VERSION_ID
+	const gateNeeded = Boolean(
+		beforeSign && (beforeSign.required || (assentInGate && !assentAccepted))
+	)
 
 	const activeField = api.fields.find(field => field.id === activeFieldId) ?? null
 	const waiting = api.waitingForSigners || Boolean(turnNotice)
 	const signerHeading = `${roleHeading(signer.role)}: ${signer.name}`
+
+	// Inside QsignCeremonyDialog: while the card is open, a dialog close request closes the card.
+	const sheetGuard = useContext(CeremonySheetGuardContext)
+	const gateOpen = gate !== null
+	useEffect(() => {
+		if (!sheetGuard || !gateOpen) return
+		sheetGuard.current = () => setGate(null)
+		return () => {
+			sheetGuard.current = null
+		}
+	}, [gateOpen, sheetGuard])
+
+	// Parties became pending again: drop a pinned before-sign card too.
+	useEffect(() => {
+		if (!waiting || !gate) return
+		setGate(null)
+	}, [waiting, gate])
+
+	// The step stopped being owed while its card was open (server state loaded, e.g. the ENP
+	// already certified this session): carry on to the field.
+	useEffect(() => {
+		if (!gate || gateNeeded) return
+		setGate(null)
+		setRedoing(gate.redo)
+		setActiveFieldId(gate.fieldId)
+	}, [gate, gateNeeded])
 
 	// Close an open mark dialog if parties/attestation become pending mid-apply.
 	useEffect(() => {
@@ -716,8 +836,12 @@ function CeremonyBody({
 
 	function openField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
-		if (!target || target.signed || waiting || api.acceptedVersionId !== QSIGN_ASSENT_VERSION_ID)
+		if (!target || target.signed || waiting || (!assentAccepted && !assentInGate)) return
+		setFocusedFieldId(fieldId)
+		if (gateNeeded) {
+			setGate({ fieldId, redo: false })
 			return
+		}
 		setRedoing(false)
 		setActiveFieldId(fieldId)
 	}
@@ -726,9 +850,16 @@ function CeremonyBody({
 	function redoField(fieldId: string) {
 		const target = api.fields.find(field => field.id === fieldId)
 		if (!target || !target.signed || waiting || !onClearField) return
+		setFocusedFieldId(fieldId)
+		if (gateNeeded) {
+			setGate({ fieldId, redo: true })
+			return
+		}
 		setRedoing(true)
 		setActiveFieldId(fieldId)
 	}
+
+	const gateField = gate ? (api.fields.find(field => field.id === gate.fieldId) ?? null) : null
 
 	const shellApi = {
 		...api,
@@ -740,6 +871,9 @@ function CeremonyBody({
 		rotatingFieldId,
 		turnNotice,
 		redoField: onClearField ? redoField : undefined,
+		assentInGate,
+		focusedFieldId,
+		focusField,
 	}
 
 	function runComplete() {
@@ -759,7 +893,16 @@ function CeremonyBody({
 
 	return (
 		<>
-			<div className={cn("flex min-h-0 flex-col", fill && "h-full min-h-0 flex-1")}>
+			<QsignSealFailureNotice
+				failure={sealFailure ?? null}
+				className="mb-2"
+				onRetry={signer.role === "enp" ? runComplete : undefined}
+				retrying={completing}
+			/>
+			<div
+				ref={layoutRef}
+				className={cn("relative flex min-h-0 flex-col", fill && "h-full min-h-0 flex-1")}
+			>
 				<CeremonyDesktopShell
 					signerHeading={signerHeading}
 					documentUrl={documentUrl}
@@ -772,6 +915,7 @@ function CeremonyBody({
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}
+					highlightFieldId={gate?.fieldId ?? activeFieldId ?? focusedFieldId ?? undefined}
 				/>
 				<CeremonyMobileShell
 					signerHeading={signerHeading}
@@ -785,7 +929,36 @@ function CeremonyBody({
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}
+					highlightFieldId={gate?.fieldId ?? activeFieldId ?? focusedFieldId ?? undefined}
 				/>
+				{gate && gateField && beforeSign ? (
+					<AnchoredFieldCard
+						containerRef={layoutRef}
+						fieldId={gate.fieldId}
+						fixedSheet={fill}
+						labelledBy="ceremony-before-sign-title"
+						onEscape={() => setGate(null)}
+					>
+						<p id="ceremony-before-sign-title" className="sr-only">
+							{beforeSign.title}
+						</p>
+						{beforeSign.render({
+							fieldLabel: gateField.label,
+							needsAssent: assentInGate && !assentAccepted,
+							acceptAssent: async () => {
+								await recordAssent()
+								api.acceptAssent(QSIGN_ASSENT_VERSION_ID)
+							},
+							onCancel: () => setGate(null),
+							onConfirmed: () => {
+								const next = gate
+								setGate(null)
+								setRedoing(next.redo)
+								setActiveFieldId(next.fieldId)
+							},
+						})}
+					</AnchoredFieldCard>
+				) : null}
 			</div>
 
 			<CeremonySignatureDialog

@@ -236,6 +236,8 @@ export async function renderNotarialCertificate(
 		clauseFacts: {
 			totalPages: pdf.getPageCount() + layout.pageCount,
 			parcels: input.parcelCount ?? 1,
+			// One affiant prints the singular clause ("the person named below").
+			signerCount: input.affiants.length,
 		},
 		signedStamp: `Digitally signed on ${formatManilaSignedStamp(input.notarizedAt)}`,
 		ipLocation: input.ipLocation?.trim()

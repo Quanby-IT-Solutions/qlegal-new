@@ -15,6 +15,30 @@ const edstGate = vi.hoisted(() => ({
 	lastDetailsEnabled: undefined as boolean | undefined,
 }))
 const routerPush = vi.hoisted(() => vi.fn())
+const ienSigningTurn = vi.hoisted(() => ({
+	attachments: [] as Array<Record<string, unknown>>,
+	signerStatuses: [] as Array<Record<string, unknown>>,
+}))
+
+vi.mock("@tanstack/react-query", () => ({
+	useQueries: ({ queries }: { queries: unknown[] }) =>
+		queries.map((_query, index) => ({
+			data: ienSigningTurn.signerStatuses[index],
+			dataUpdatedAt: index,
+		})),
+}))
+
+vi.mock("@/services/orpc/client", () => ({
+	orpc: {
+		session: {
+			listMeetingDocumentSigners: {
+				queryOptions: ({ input }: { input: { documentId: string } }) => ({
+					queryKey: ["meeting-signers", input.documentId],
+				}),
+			},
+		},
+	},
+}))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
@@ -122,6 +146,10 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({
 		data: profileData,
 	}),
+}))
+
+vi.mock("@/features/appointments/api/meeting.hooks", () => ({
+	useAppointmentAttachmentsQuery: () => ({ data: ienSigningTurn.attachments }),
 }))
 
 const linkedReview = vi.hoisted(() => ({
@@ -270,6 +298,8 @@ describe("AppointmentDetailPageContent", () => {
 			identityStatus: "verified",
 		}
 		linkedReview.current = null
+		ienSigningTurn.attachments = []
+		ienSigningTurn.signerStatuses = []
 	})
 
 	it("shows the client's mobile number under their name", () => {
@@ -636,6 +666,58 @@ describe("AppointmentDetailPageContent", () => {
 			"/appointments/apt_123/lobby"
 		)
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
+	})
+
+	it("shows the ENP signing and sealing wait only after every live IEN document is client-complete", () => {
+		appointmentData = {
+			...appointmentFixture,
+			status: "in_session",
+			sessionMode: "in_person",
+			kind: "quicksign",
+			canRejoin: true,
+		}
+		ienSigningTurn.attachments = [
+			{
+				id: "attachment-1",
+				fileObjectId: "document-1",
+				mimeType: "application/pdf",
+				linkedAt: "2026-11-20T00:00:00.000Z",
+				quicksignProjectId: "project-1",
+				signingProvider: "qsign",
+				signingMode: "live",
+			},
+			{
+				id: "attachment-2",
+				fileObjectId: "document-2",
+				mimeType: "application/pdf",
+				linkedAt: "2026-11-20T00:00:00.000Z",
+				quicksignProjectId: "project-2",
+				signingProvider: "qsign",
+				signingMode: "live",
+			},
+		]
+		ienSigningTurn.signerStatuses = [
+			{
+				signers: [
+					{ userId: "client_123", role: "principal", status: "signed" },
+					{ userId: "enp_123", role: "notary", status: "current" },
+				],
+			},
+			{
+				signers: [
+					{ userId: "client_123", role: "principal", status: "signed" },
+					{ userId: "enp_123", role: "notary", status: "waiting" },
+				],
+			},
+		]
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(
+			screen.getAllByText("You have signed. Your ENP is next to sign and seal the document.")
+		).toHaveLength(2)
+		expect(screen.getByText("Waiting")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Join session" })).not.toBeInTheDocument()
 	})
 
 	it("warns that rescheduling a single live meeting ends it and banks leftover time", () => {

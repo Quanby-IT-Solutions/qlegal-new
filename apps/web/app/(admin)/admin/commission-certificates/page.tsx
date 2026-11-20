@@ -5,10 +5,9 @@ import { can } from "@repo/contracts"
 import { PageHeader } from "@/core/components/page-header"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
-import {
-	AdminEnpCommissionCertificatesContent,
-	certificateCapabilitiesFrom,
-} from "@/features/enp-commission-certificate/components/admin-enp-commission-certificates-content"
+import { AdminEnpCommissionCertificatesContent } from "@/features/enp-commission-certificate/components/admin-enp-commission-certificates-content"
+// Not from the "use client" module: a server component can't call a client export (React #441).
+import { certificateCapabilitiesFrom } from "@/features/enp-commission-certificate/lib/certificate-capabilities"
 
 export const metadata: Metadata = {
 	title: "Commission Certificates",

@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import {
+	ArrowUp01Icon,
 	Edit02Icon,
 	Loading03Icon,
 	MapsIcon,
@@ -54,13 +55,21 @@ import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
 	useMeetingSignerParticipantsQuery,
+	useReorderMeetingDocumentSignersMutation,
 	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
-import { shouldShowAddSigners, shouldShowPlotSignatureFields } from "./add-signers-visibility"
+import {
+	placedFieldsText,
+	shouldShowAddSigners,
+	shouldShowEditSignatureFields,
+	shouldShowChangeSigningOrder,
+	shouldShowPlotSignatureFields,
+} from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
+import { ReorderSigningOrderDialog } from "./reorder-signing-order-dialog"
 import { SignerManagementModal } from "./signer-management-modal"
 import { waitingForSignersText } from "./signing-turn"
 
@@ -180,6 +189,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
+	const [isReorderOpen, setIsReorderOpen] = React.useState(false)
 	const [qsignWorkTabOpen, setQsignWorkTabOpen] = React.useState(false)
 	const refreshMeetingSigners = React.useCallback(() => {
 		void queryClient.invalidateQueries({
@@ -284,6 +294,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		pollNotaryPresence: !isEnp,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
+	const reorderSigners = useReorderMeetingDocumentSignersMutation(meetingId, documentId)
 	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
 	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
 		presignedEnpDoconchain ? meetingId : undefined,
@@ -312,6 +323,24 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const placementStatus = isQsignPlacement ? placementStatusQ.data : undefined
 	const confirmFields = useConfirmSigningFieldsMutation(placementScope)
 	const fieldsConfirmationRequired = Boolean(placementStatus?.confirmationRequired)
+	// Hand-placed signer fields; the notary certificate slot is not counted by the server.
+	const placedFieldCount = placementStatus?.fieldCount ?? 0
+
+	// Fields saved from the plot tab (Save and close) leave plotCompletedAt null, so
+	// refetch the placement status whenever this window regains focus.
+	React.useEffect(() => {
+		if (!isQsignPlacement) return
+		const onFocus = () => refreshPlacementStatus()
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") refreshPlacementStatus()
+		}
+		window.addEventListener("focus", onFocus)
+		document.addEventListener("visibilitychange", onVisibility)
+		return () => {
+			window.removeEventListener("focus", onFocus)
+			document.removeEventListener("visibilitychange", onVisibility)
+		}
+	}, [isQsignPlacement, refreshPlacementStatus])
 
 	const signerUserIds = React.useMemo(() => {
 		const rows = assignments?.signers ?? []
@@ -441,17 +470,21 @@ export const DocumentActions = React.memo(function DocumentActions({
 		pendingLiveSignersLength: pendingLiveSigners.length,
 		// Require an explicit Add Signers save for qsign and DocOnChain alike.
 		signersConfirmed,
+		// Once qsign fields exist, Plot gives way to Edit signature fields.
+		placedFieldCount: isQsignPlacement ? placedFieldCount : 0,
 	})
 
 	// Fields are immutable once the ENP sends them for signing.
-	const showEditQsignFields =
-		!declined &&
-		isQsignPlacement &&
-		canManageSigning &&
-		!plotCompleted &&
-		!showPlotFields &&
-		!allSignersDone &&
-		canEditQsignFields(placementStatus)
+	const showEditQsignFields = shouldShowEditSignatureFields({
+		declined,
+		isQsignPlacement,
+		canManageSigning,
+		plotCompleted,
+		allSignersDone,
+		showPlotFields,
+		canEditFields: canEditQsignFields(placementStatus),
+	})
+	const qsignFieldsPlaced = isQsignPlacement && placedFieldCount > 0
 	const showConfirmFields =
 		!declined && isQsignPlacement && isEnp && fieldsConfirmationRequired && !allSignersDone
 	const fieldReviewMessage =
@@ -529,6 +562,32 @@ export const DocumentActions = React.memo(function DocumentActions({
 		[participantsForAssignment]
 	)
 
+	const pendingNonNotaryCount = React.useMemo(
+		() =>
+			rosterSigners.filter(
+				s => s.status !== "signed" && s.role !== "notary" && !s.isViewer
+			).length,
+		[rosterSigners]
+	)
+
+	const showChangeSigningOrder = shouldShowChangeSigningOrder({
+		canManageSigning,
+		hasDoconchainProject,
+		signerUserIdsLength: signerUserIds.length,
+		pendingNonNotaryCount,
+		allSignersDone,
+		declined,
+		signerAdmissionMode,
+	})
+
+	const handleReorderSave = React.useCallback(
+		async (pendingSignerUserIds: string[]) => {
+			await reorderSigners.mutateAsync({ pendingSignerUserIds })
+			toast.success("Signing order updated")
+		},
+		[reorderSigners]
+	)
+
 	const signLoading = isSigningThisDocument
 	const plotLoading = isPlottingThisDocument
 
@@ -572,6 +631,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
 				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
 			}
+			if (qsignFieldsPlaced) return placedFieldsText(placedFieldCount)
 			return mixedNeedsLiveSigners
 				? "Plot signature fields for live signers and the notary. Pre-signed parties are viewers only."
 				: "Plot notary signature fields on this pre-signed document."
@@ -580,7 +640,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 			return "All signatures recorded — preparing the notarized document."
 		}
 		if (canManageSigning && signerUserIds.length > 0 && !plotCompleted) {
-			return "Plot signature fields before signers can sign."
+			return qsignFieldsPlaced
+				? placedFieldsText(placedFieldCount)
+				: "Plot signature fields before signers can sign."
 		}
 		if (!canManageSigning && signerUserIds.length > 0 && !plotCompleted) {
 			return "Waiting for signature fields to be plotted."
@@ -622,6 +684,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 		presignedEnpDoconchain,
 		mixedNeedsLiveSigners,
 		pendingLiveSigners.length,
+		placedFieldCount,
+		qsignFieldsPlaced,
 		signingComplete,
 		signerUserIds.length,
 		signersStatusLoading,
@@ -688,6 +752,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 					invitedGuestUserIds={invitedGuestParticipants.map(p => p.userId)}
 					invitedGuestEmails={invitedGuestParticipants.map(p => p.email)}
 				/>
+			) : null}
+
+			{showChangeSigningOrder ? (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="h-9 w-full text-xs"
+					onClick={() => setIsReorderOpen(true)}
+				>
+					<HugeiconsIcon icon={ArrowUp01Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					Change signing order
+				</Button>
 			) : null}
 
 			{fieldReviewMessage ? (
@@ -779,7 +856,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onClick={() => openQsignPlotTab()}
 				>
 					<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
-					{showConfirmFields ? "Review fields" : "Edit fields"}
+					{showConfirmFields ? "Review fields" : "Edit signature fields"}
 				</Button>
 			) : null}
 
@@ -862,6 +939,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={canManageSigning}
 					onSignersChange={handleSignersChange}
+				/>
+			) : null}
+
+			{showChangeSigningOrder ? (
+				<ReorderSigningOrderDialog
+					open={isReorderOpen}
+					onOpenChange={setIsReorderOpen}
+					signers={rosterSigners}
+					enpUserId={enpUserId}
+					sessionMode={sessionMode}
+					clientUserId={clientUserId}
+					isSaving={reorderSigners.isPending}
+					onSave={handleReorderSave}
 				/>
 			) : null}
 		</div>

@@ -58,7 +58,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			icon: tourIcon.flash,
 			title: "Initiate Signing Process",
 			content:
-				"In the Docs panel, set the notarization fee then create the Blockchain signing project for the document.",
+				"In the Docs panel, set the notarization fee then create the signing project for the document.",
 			selector: `#${tourAnchors.renInitiateSigning}`,
 			side: "bottom",
 		},

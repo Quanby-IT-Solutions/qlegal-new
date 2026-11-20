@@ -842,3 +842,94 @@ describe("qlegal notarial render adapter", () => {
 		expect(error).toBeInstanceOf(NotFoundException)
 	})
 })
+
+describe("qlegal notarial render adapter: pre-signed (attestation path) affiants", () => {
+	jest.setTimeout(60_000)
+
+	function preSignedTables(extra: Record<string, Row[]>): Record<string, Row[]> {
+		const tables = quicksignTables()
+		return {
+			...tables,
+			quicksign_projects: [
+				{
+					id: "project-1",
+					enpUserId: "enp-1",
+					documentFileObjectId: "file-1",
+					appointmentId: "appt-1",
+					signingMode: "pre_signed",
+				},
+			],
+			// The attestation path never adds the principal to QSign.
+			quicksign_signers: [],
+			meeting_signature_requests: [],
+			ien_notarial_attestations: [],
+			...extra,
+		}
+	}
+
+	const ref = { kind: "quicksign" as const, projectId: "project-1" }
+	const options = { notarizedAt: NOTARIZED_AT, verifyOrigin: VERIFY_ORIGIN }
+
+	it("counts the principal assigned on the meeting document as the affiant", async () => {
+		installDb(
+			preSignedTables({
+				meeting_signature_requests: [
+					{
+						userId: "user-ada",
+						email: "ada@example.com",
+						name: "Ada Lovelace",
+						sequence: 1,
+						role: "principal",
+					},
+				],
+			})
+		)
+		const input = await notarialRenderInputFor(ref, options)
+		expect(input.affiants).toHaveLength(1)
+		expect(input.affiants[0]?.fullName).toContain("Ada")
+	})
+
+	it("counts a principal who recorded the party attestation on this document", async () => {
+		installDb(
+			preSignedTables({
+				ien_notarial_attestations: [
+					{ userId: "user-ada", email: "ada@example.com", name: "Ada Lovelace", role: "principal" },
+					// The ENP's own certification is never an affiant.
+					{ userId: "enp-1", email: "elena@notario.example", name: "Elena", role: "enp" },
+				],
+			})
+		)
+		const input = await notarialRenderInputFor(ref, options)
+		expect(input.affiants).toHaveLength(1)
+		expect(input.affiants[0]?.fullName).toContain("Ada")
+	})
+
+	it("falls back to the booking client when no principal is assigned yet", async () => {
+		const tables = preSignedTables({})
+		// The mocked db ignores WHERE: put the client first so the users lookup returns them.
+		tables.users = [...(tables.users ?? [])].reverse()
+		installDb(tables)
+		const input = await notarialRenderInputFor(ref, options)
+		expect(input.affiants).toHaveLength(1)
+		expect(input.affiants[0]?.fullName).toContain("Ada")
+	})
+
+	it("leaves the live path alone: a live document with no QSign parties still refuses", async () => {
+		const tables = preSignedTables({
+			meeting_signature_requests: [
+				{
+					userId: "user-ada",
+					email: "ada@example.com",
+					name: "Ada Lovelace",
+					sequence: 1,
+					role: "principal",
+				},
+			],
+		})
+		const project = tables.quicksign_projects?.[0]
+		if (project) project.signingMode = "live"
+		installDb(tables)
+		const error = await notarialRenderInputFor(ref, options).catch(caught => caught)
+		expect(String((error as Error).message)).toContain("At least one affiant is required")
+	})
+})

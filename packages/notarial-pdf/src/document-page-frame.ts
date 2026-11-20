@@ -16,6 +16,7 @@ import { CERTIFICATE_REFERENCE_LAYOUT_VERSION } from "./certificate-layout.js"
 import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
 import { pageFrameView, type UserRect } from "./frame-placement.js"
 import { embedNotarialLogos } from "./render-frame.js"
+import { sanitizeWinAnsi } from "./render-jurat.js"
 import { drawQrCode } from "./stamp-verification.js"
 
 /**
@@ -597,10 +598,13 @@ function fitImage(page: PDFPage, image: PDFImage, box: UserRect) {
 }
 
 function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
-	if (font.widthOfTextAtSize(text, size) <= maxWidth) return text
-	let end = text.length
+	// StandardFonts throw on a checkmark, an emoji, or a zero-width space.
+	// The other notarial painters already drop those characters.
+	const clean = sanitizeWinAnsi(text, font)
+	if (font.widthOfTextAtSize(clean, size) <= maxWidth) return clean
+	let end = clean.length
 	while (end > 0) {
-		const candidate = `${text.slice(0, end)}...`
+		const candidate = `${clean.slice(0, end)}...`
 		if (font.widthOfTextAtSize(candidate, size) <= maxWidth) return candidate
 		end -= 1
 	}

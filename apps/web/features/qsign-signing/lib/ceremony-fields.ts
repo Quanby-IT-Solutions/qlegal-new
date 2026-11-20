@@ -147,3 +147,26 @@ export function autoFillCount(
 	if (sameType.some(field => field.id !== target.id && field.signed)) return 0
 	return sameType.filter(field => field.id !== target.id && !field.signed).length
 }
+
+function documentOrder(a: SigningUiField, b: SigningUiField): number {
+	return a.pageNumber - b.pageNumber || a.y - b.y || a.x - b.x
+}
+
+/**
+ * The signer's next unsigned field after `currentId`, in document order (page,
+ * then top to bottom, then left to right), wrapping round to the first. Fields
+ * the server auto-filled come back signed, so they are skipped like any other
+ * signed field. Null once every field is signed.
+ */
+export function nextUnsignedFieldId(
+	fields: readonly SigningUiField[],
+	currentId: string | null | undefined
+): string | null {
+	const ordered = [...fields].sort(documentOrder)
+	const start = currentId ? ordered.findIndex(field => field.id === currentId) : -1
+	for (let step = 1; step <= ordered.length; step++) {
+		const field = ordered[(start + step + ordered.length) % ordered.length]
+		if (field && !field.signed) return field.id
+	}
+	return null
+}

@@ -11,7 +11,10 @@ import { AnimatePresence, motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
-import { EnotarizationPhNotice } from "@/core/components/enotarization-ph-notice"
+import {
+	EnotarizationPhNotice,
+	PhNoticeHeaderButton,
+} from "@/core/components/enotarization-ph-notice"
 import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -721,6 +724,9 @@ export function SiteNav({
 						{/* Notifications Bell */}
 						<HeaderExpiryWarningIndicator />
 						<WhatsNewMenu triggerClassName="rounded-full border border-border" />
+						{(isClientRole || isEnpRole) && pathname !== "/transactions/create" ? (
+							<PhNoticeHeaderButton initiallyHidden={phNoticeHidden} />
+						) : null}
 						<SiteNotificationsMenu triggerClassName="rounded-full border border-border" />
 
 						{/* Custom Pill-Switch Dark Mode Toggle */}
@@ -1041,9 +1047,10 @@ export function SiteNav({
 					)}
 				>
 					{isClientRole || isEnpRole ? (
-						<div className={cn("shrink-0", fullBleedContent ? "px-4 pt-4" : "mb-4")}>
-							<EnotarizationPhNotice initiallyHidden={phNoticeHidden} />
-						</div>
+						<EnotarizationPhNotice
+							initiallyHidden={phNoticeHidden}
+							className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
+						/>
 					) : null}
 					<motion.div
 						key={pathname}

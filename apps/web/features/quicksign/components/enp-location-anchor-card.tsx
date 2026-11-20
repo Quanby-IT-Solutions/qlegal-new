@@ -8,7 +8,12 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { PresenceAnchorStatusResult } from "@repo/contracts"
+import type {
+	AttestationSignerCount,
+	ListIenAttestationsResponse,
+	NotarialAttestationActType,
+	PresenceAnchorStatusResult,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -21,17 +26,31 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
+	useListAppointmentIenAttestationsQuery,
+	usePreviewAppointmentIenAttestationQuery,
+	useRecordAppointmentIenAttestationMutation,
+} from "@/features/appointments/api/ien-attestation.hooks"
+import {
 	useCaptureEnpAnchorMutation,
 	useEnpAnchorStatusQuery,
 } from "@/features/appointments/api/session-presence.hooks"
 import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
+import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
+import { IEN_ATTESTATION_TEXTS } from "@/features/appointments/lib/ien-attestation-texts"
 import {
 	LobbyLocationBlocker,
 	type VerifiedLobbyLocation,
 } from "@/features/sessions/components/lobby-location-blocker"
 
+import { enpCertificationRequired } from "../lib/ien-enp-signing-steps"
+
 interface EnpLocationAnchorCardProps {
 	appointmentId: string | undefined
+	documentFileId?: string | undefined
+	/** IEN workspace cards require certification before the signing location can be ready. */
+	requireEnpAttestation?: boolean
+	notarizationType?: string | null
+	signerCount?: AttestationSignerCount
 	returnPath: string
 	enabled: boolean
 	onReady: (ready: boolean) => void
@@ -40,6 +59,10 @@ interface EnpLocationAnchorCardProps {
 
 export function EnpLocationAnchorCard({
 	appointmentId,
+	documentFileId,
+	requireEnpAttestation = false,
+	notarizationType,
+	signerCount = "individual",
 	returnPath: _returnPath,
 	enabled,
 	onReady,
@@ -50,6 +73,12 @@ export function EnpLocationAnchorCard({
 	const [verifiedLocation, setVerifiedLocation] = React.useState<VerifiedLobbyLocation | null>(null)
 	const [captureError, setCaptureError] = React.useState<string | null>(null)
 	const [capturing, setCapturing] = React.useState(false)
+	const [acknowledged, setAcknowledged] = React.useState(false)
+	const [certifiedLocally, setCertifiedLocally] = React.useState(false)
+	const [certificationError, setCertificationError] = React.useState<string | null>(null)
+	const [editableAttestationText, setEditableAttestationText] = React.useState(
+		IEN_ATTESTATION_TEXTS.enp
+	)
 	/** Prevents auto-capture from re-firing when mutation/query objects change identity. */
 	const autoCaptureStartedRef = React.useRef(false)
 
@@ -58,8 +87,45 @@ export function EnpLocationAnchorCard({
 	})
 	const captureAnchor = useCaptureEnpAnchorMutation()
 	const anchorData = anchorStatus.data as PresenceAnchorStatusResult | undefined
+	const attestationDocumentReady = Boolean(appointmentId && documentFileId)
+	const attestationsQ = useListAppointmentIenAttestationsQuery(
+		appointmentId ?? null,
+		documentFileId ?? null,
+		{ enabled: enabled && requireEnpAttestation && attestationDocumentReady }
+	)
+	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
+	const sessionAttested = certifiedLocally || attestations?.viewerEnpSessionAttested === true
+	const certificationRequired = enpCertificationRequired({
+		ienDocument: requireEnpAttestation,
+		attestationRequired: attestations?.attestationRequired,
+		sessionAttested,
+	})
+	const certificationLoading =
+		requireEnpAttestation && (!attestationDocumentReady || attestationsQ.isPending)
+	const previewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId ?? null,
+		documentFileId ?? null,
+		"enp",
+		{
+			enabled:
+				enabled &&
+				requireEnpAttestation &&
+				attestationDocumentReady &&
+				attestations?.attestationRequired !== false,
+			signingMode: attestations?.signingMode,
+			signerCount,
+		}
+	)
+	const recordAttestation = useRecordAppointmentIenAttestationMutation()
+	const attestationText =
+		(previewQ.data as { content?: string } | undefined)?.content?.trim() ||
+		IEN_ATTESTATION_TEXTS.enp
+	const certificationSatisfied =
+		!requireEnpAttestation ||
+		(attestationDocumentReady && !certificationLoading && !certificationRequired)
 
-	const ready = Boolean(anchorData?.anchorCaptured && anchorData.anchorFresh)
+	const locationReady = Boolean(anchorData?.anchorCaptured && anchorData.anchorFresh)
+	const ready = locationReady && certificationSatisfied
 
 	React.useEffect(() => {
 		onReady(enabled && ready)
@@ -74,6 +140,12 @@ export function EnpLocationAnchorCard({
 			}
 			setCaptureError(null)
 			setCapturing(true)
+
+			if (!certificationSatisfied) {
+				setCaptureError("Confirm the notarial certification before recording the signing location.")
+				setCapturing(false)
+				return
+			}
 
 			if (!verifiedLocation) {
 				setCaptureError("Confirm anchor location before recording the signing location.")
@@ -111,16 +183,72 @@ export function EnpLocationAnchorCard({
 				}
 			})()
 		},
-		[anchorStatus, appointmentId, captureAnchor, capturing, enabled, verifiedLocation]
+		[
+			anchorStatus,
+			appointmentId,
+			captureAnchor,
+			capturing,
+			certificationSatisfied,
+			enabled,
+			verifiedLocation,
+		]
 	)
 
 	React.useEffect(() => {
-		if (!enabled || !appointmentId || !locationVerified || !verifiedLocation || ready) return
+		if (
+			!enabled ||
+			!appointmentId ||
+			!certificationSatisfied ||
+			!locationVerified ||
+			!verifiedLocation ||
+			locationReady
+		)
+			return
 		if (autoCaptureStartedRef.current) return
 		autoCaptureStartedRef.current = true
 		capture()
 		// Only auto-capture once when location verification flips true — not on every mutation/query update.
-	}, [appointmentId, capture, enabled, locationVerified, ready, verifiedLocation])
+	}, [
+		appointmentId,
+		capture,
+		certificationSatisfied,
+		enabled,
+		locationReady,
+		locationVerified,
+		verifiedLocation,
+	])
+
+	React.useEffect(() => {
+		setEditableAttestationText(attestationText)
+	}, [attestationText])
+
+	async function recordCertification() {
+		if (
+			!requireEnpAttestation ||
+			!appointmentId ||
+			!documentFileId ||
+			!acknowledged ||
+			!certificationRequired
+		)
+			return
+		setCertificationError(null)
+		try {
+			await recordAttestation.mutateAsync({
+				id: appointmentId,
+				documentFileId,
+				role: "enp",
+				acknowledged: true,
+				acknowledgmentText: editableAttestationText.trim() || undefined,
+				signerCount,
+			})
+			setCertifiedLocally(true)
+			await attestationsQ.refetch()
+		} catch (error) {
+			setCertificationError(
+				getOrpcMutationErrorMessage(error, "Could not record your notarial certification.")
+			)
+		}
+	}
 
 	if (!enabled || !appointmentId) return null
 
@@ -142,12 +270,64 @@ export function EnpLocationAnchorCard({
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-3">
-				{ready ? (
+				{certificationRequired ? (
+					<div className="space-y-2">
+						{certificationLoading || previewQ.isPending ? (
+							<div className="text-muted-foreground flex items-center gap-2 text-sm">
+								<HugeiconsIcon icon={Loading01FreeIcons} className="size-4 animate-spin" />
+								Loading notarial certification…
+							</div>
+						) : (
+							<IenAttestationPrompt
+								role="enp"
+								notarizationType={
+									(notarizationType ?? "acknowledgment") as NotarialAttestationActType
+								}
+								attestationText={attestationText}
+								editable
+								editableText={editableAttestationText}
+								onEditableTextChange={setEditableAttestationText}
+								acknowledged={acknowledged}
+								onAcknowledgedChange={setAcknowledged}
+								disabled={recordAttestation.isPending}
+								compact
+							/>
+						)}
+						{certificationError ? (
+							<p className="text-destructive text-sm" role="alert">
+								{certificationError}
+							</p>
+						) : null}
+						<Button
+							type="button"
+							size="sm"
+							disabled={
+								!acknowledged ||
+								certificationLoading ||
+								previewQ.isPending ||
+								recordAttestation.isPending
+							}
+							onClick={() => void recordCertification()}
+						>
+							{recordAttestation.isPending ? (
+								<HugeiconsIcon icon={Loading01FreeIcons} className="mr-2 size-4 animate-spin" />
+							) : null}
+							Confirm notarial certification
+						</Button>
+					</div>
+				) : requireEnpAttestation && attestationDocumentReady && sessionAttested ? (
+					<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+						<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
+						Notarial certification confirmed for this session
+					</div>
+				) : null}
+
+				{locationReady ? (
 					<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
 						<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
 						Signing location set
 					</div>
-				) : (
+				) : certificationSatisfied ? (
 					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
 						<DailyLivenessSessionGate
 							onVerifiedChange={setLivenessVerified}
@@ -172,7 +352,7 @@ export function EnpLocationAnchorCard({
 							className="bg-background h-full"
 						/>
 					</div>
-				)}
+				) : null}
 
 				{capturing ? (
 					<div className="text-muted-foreground flex items-center gap-2 text-sm">

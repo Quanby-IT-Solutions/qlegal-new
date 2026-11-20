@@ -51,7 +51,7 @@ describe("ListMyEnpBusyHolds schemas", () => {
 })
 
 describe("ListEnpBusyHolds schemas", () => {
-	it("requires enpId, date, and inviteToken", () => {
+	it("requires enpId and date; inviteToken is optional", () => {
 		expect(
 			ListEnpBusyHoldsInputSchema.parse({
 				enpId: "enp_1",
@@ -66,11 +66,14 @@ describe("ListEnpBusyHolds schemas", () => {
 			sessionMode: "remote",
 		})
 		expect(
-			ListEnpBusyHoldsInputSchema.safeParse({
+			ListEnpBusyHoldsInputSchema.parse({
 				enpId: "enp_1",
 				date: "2026-11-17",
-			}).success
-		).toBe(false)
+			})
+		).toEqual({
+			enpId: "enp_1",
+			date: "2026-11-17",
+		})
 	})
 
 	it("rejects an invalid date key", () => {

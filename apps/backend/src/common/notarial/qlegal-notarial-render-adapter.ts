@@ -11,6 +11,7 @@ import {
 	documentReviewRequests,
 	enpProfiles,
 	hypervergeTransactions,
+	ienNotarialAttestations,
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
@@ -73,6 +74,17 @@ import { liveNotarialRegistryId } from "@/modules/v1/qsign-document-access/lib/p
  */
 export const NOTARIO_PRODUCT_NAME = "Notario.PH by Qlegal"
 export const NOTARIO_COMPANY_NAME = "Quanby Solutions, Inc."
+/**
+ * The Supreme Court-accredited Electronic Notarization Facility, spelled as the
+ * accreditation reads.
+ *
+ * Distinct from {@link NOTARIO_COMPANY_NAME}, which is the operator. The seal
+ * on a notarized instrument belongs to the facility; the company runs it under
+ * a licensing agreement. The platform seal's certificate subject carries the
+ * same split (`CN` the facility, `O` the operator), so the visible reason and
+ * the certificate agree rather than naming two different entities.
+ */
+export const NOTARIO_ACCREDITED_FACILITY = "Quanby Legal"
 
 /**
  * `NotarialRenderInput.sealImage` is required. The Rule I painter does not
@@ -528,7 +540,10 @@ export function chooseAffiantProfile<T>(client: T | undefined, enp: T | undefine
  */
 export function pickAffiantIdentityTxn<
 	T extends { id: string; rawResponseJson: unknown; ocrJson: unknown },
->(profile: { latestHypervergeTxnId: string | null } | undefined, txns: readonly T[]): T | undefined {
+>(
+	profile: { latestHypervergeTxnId: string | null } | undefined,
+	txns: readonly T[]
+): T | undefined {
 	const idTxns = txns.filter(
 		txn => !isLivenessWorkflowKind(workflowKindFromTxnRaw(txn.rawResponseJson))
 	)
@@ -979,6 +994,7 @@ async function loadQuicksign(
 			enpUserId: quicksignProjects.enpUserId,
 			documentFileObjectId: quicksignProjects.documentFileObjectId,
 			appointmentId: quicksignProjects.appointmentId,
+			signingMode: quicksignProjects.signingMode,
 		})
 		.from(quicksignProjects)
 		.where(eq(quicksignProjects.id, projectId))
@@ -992,6 +1008,7 @@ async function loadQuicksign(
 				firstName: quicksignSigners.firstName,
 				lastName: quicksignSigners.lastName,
 				sequence: quicksignSigners.sequenceOrder,
+				role: quicksignSigners.role,
 			})
 			.from(quicksignSigners)
 			.where(
@@ -1053,15 +1070,38 @@ async function loadQuicksign(
 		: null
 
 	const receiptSource = appointmentDoc ?? reviewFile
+	let affiantSigners: SignerRow[] = signers.map(signer => ({
+		userId: null,
+		email: signer.email,
+		name: `${signer.firstName} ${signer.lastName}`.trim(),
+		sequence: signer.sequence,
+	}))
+	// Pre-signed (attestation path): the principal attests on the meeting instead of signing in
+	// QSign, so `quicksign_signers` has no principal. Read the parties from where that path keeps
+	// them. A live document keeps the QSign signers above unchanged.
+	if (
+		project.signingMode === "pre_signed" &&
+		project.appointmentId &&
+		!signers.some(signer => signer.role === "principal")
+	) {
+		affiantSigners = mergePreSignedAffiants(
+			await loadPreSignedAttestationParties(
+				{
+					projectId: project.id,
+					appointmentId: project.appointmentId,
+					documentFileObjectId: project.documentFileObjectId,
+					enpUserId: project.enpUserId,
+					clientUserId: appointment?.clientUserId ?? null,
+				},
+				x
+			),
+			affiantSigners
+		)
+	}
 	return rowsFromParties({
 		kind: "quicksign",
 		enpUserId: project.enpUserId,
-		signers: signers.map(signer => ({
-			userId: null,
-			email: signer.email,
-			name: `${signer.firstName} ${signer.lastName}`.trim(),
-			sequence: signer.sequence,
-		})),
+		signers: affiantSigners,
 		receipt: receiptSource
 			? {
 					transactionNo: receiptSource.transactionNo,
@@ -1082,6 +1122,115 @@ async function loadQuicksign(
 		kycLogs,
 		executor: x,
 	})
+}
+
+type PreSignedParty = SignerRow & { userId: string; role: "principal" | "witness" }
+
+/**
+ * The affiants of a pre-signed (attestation-path) IEN document: the principals and witnesses
+ * assigned on the meeting document, anyone who recorded a party attestation on this project,
+ * and the booking client when no principal is assigned (the same parties the ENP waits on
+ * before sealing). Principals first, then witnesses; never the ENP.
+ */
+async function loadPreSignedAttestationParties(
+	args: {
+		projectId: string
+		appointmentId: string
+		documentFileObjectId: string
+		enpUserId: string
+		clientUserId: string | null
+	},
+	x: ReadExecutor
+): Promise<PreSignedParty[]> {
+	const [requests, attested] = await Promise.all([
+		x
+			.select({
+				userId: meetingSignatureRequests.signerUserId,
+				email: users.email,
+				name: users.name,
+				sequence: meetingSignatureRequests.signingOrder,
+				role: meetingSignatureRequests.signerRole,
+			})
+			.from(meetingSignatureRequests)
+			.innerJoin(users, eq(users.id, meetingSignatureRequests.signerUserId))
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, args.documentFileObjectId),
+					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"])
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder)),
+		x
+			.select({
+				userId: ienNotarialAttestations.userId,
+				email: ienNotarialAttestations.signerEmail,
+				name: ienNotarialAttestations.signerName,
+				role: ienNotarialAttestations.role,
+			})
+			.from(ienNotarialAttestations)
+			.where(
+				and(
+					eq(ienNotarialAttestations.quicksignProjectId, args.projectId),
+					inArray(ienNotarialAttestations.role, ["principal", "witness"])
+				)
+			)
+			.orderBy(asc(ienNotarialAttestations.confirmedAt)),
+	])
+
+	const parties: PreSignedParty[] = []
+	const add = (row: {
+		userId: string | null
+		email: string | null
+		name: string | null
+		role: string | null
+		sequence?: number | null
+	}) => {
+		const userId = row.userId?.trim()
+		if (!userId || userId === args.enpUserId) return
+		if (row.role !== "principal" && row.role !== "witness") return
+		if (parties.some(party => party.userId === userId)) return
+		parties.push({
+			userId,
+			email: row.email?.trim() ?? "",
+			name: row.name?.trim() ?? "",
+			sequence: row.sequence ?? parties.length + 1,
+			role: row.role,
+		})
+	}
+	for (const request of requests) add(request)
+	for (const row of attested) add(row)
+
+	const clientUserId = args.clientUserId?.trim()
+	if (clientUserId && !parties.some(party => party.role === "principal")) {
+		const [client] = await x
+			.select({ id: users.id, email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, clientUserId))
+			.limit(1)
+		if (client && client.id !== args.enpUserId) {
+			parties.unshift({
+				userId: client.id,
+				email: client.email,
+				name: client.name,
+				sequence: 0,
+				role: "principal",
+			})
+		}
+	}
+	const principals = parties.filter(party => party.role === "principal")
+	const witnesses = parties.filter(party => party.role === "witness")
+	return [...principals, ...witnesses]
+}
+
+/** Pre-signed parties first, then any QSign witness not already among them; renumbered. */
+function mergePreSignedAffiants(parties: PreSignedParty[], qsign: SignerRow[]): SignerRow[] {
+	const emails = new Set(parties.map(party => party.email.toLowerCase()).filter(Boolean))
+	const merged: SignerRow[] = [
+		...parties.map(({ role: _role, ...party }) => party),
+		...qsign.filter(signer => !emails.has(signer.email.toLowerCase())),
+	]
+	return merged.map((signer, index) => ({ ...signer, sequence: index + 1 }))
 }
 
 async function loadMeeting(

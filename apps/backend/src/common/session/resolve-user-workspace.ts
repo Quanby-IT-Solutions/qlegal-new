@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { and, asc, eq, isNull } from "drizzle-orm"
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm"
 
 import {
 	clientProfiles,
@@ -123,6 +123,14 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 		.where(eq(users.id, userId))
 		.limit(1)
 
+	// A firm-only user (an enterprise ENP still on their firm org, a firm admin) lands in the
+	// firm workspace only because no personal org exists yet. Background callers create one
+	// (the shared free-Qredit pool needs it on an enterprise ENP's first cancellation charge),
+	// and without pinning the preference that silently flipped the user to Personal mid-flow:
+	// the firm appointments and reviews vanished and the shell lost the firm workspace.
+	// An explicit switch to Personal still wins because switchUserWorkspace writes afterwards.
+	await pinFirmWorkspaceBeforePersonalCreated(userId)
+
 	const now = new Date()
 	const personalId = randomUUID()
 	const label = (user?.name?.trim() || "Personal") + " (Personal)"
@@ -154,6 +162,29 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 	}
 
 	return personalId
+}
+
+/**
+ * Keep a user who currently resolves to the firm workspace there once a personal org exists.
+ * Sessions are pinned too: their stored preference overrides the user row.
+ */
+async function pinFirmWorkspaceBeforePersonalCreated(userId: string): Promise<void> {
+	const current = await resolveUserWorkspace(userId)
+	if (current.activeContext !== "firm" || current.personalSubOrgId) return
+	const now = new Date()
+	await db
+		.update(users)
+		.set({ activeWorkspace: "firm", updatedAt: now })
+		.where(eq(users.id, userId))
+	await db
+		.update(sessions)
+		.set({ activeWorkspace: "firm", updatedAt: now })
+		.where(
+			and(
+				eq(sessions.userId, userId),
+				or(isNull(sessions.activeWorkspace), ne(sessions.activeWorkspace, "firm"))
+			)
+		)
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { TrustAnchorStore } from "@repo/signing"
+import type { TrustAnchorStore, TsaOutagePolicy } from "@repo/signing"
 
 import { env } from "@/config/env.config"
 
@@ -17,6 +17,16 @@ export type SigningHostConfig = {
 	caIssuingKeyPem?: string
 	caKeyPassphrase?: string
 	enpCustodyKek?: string
+	/** RFC 3161 endpoint. Unset keeps notarized packages at PAdES B-B. */
+	tsaUrl?: string
+	/**
+	 * Optional like every other field here, so a test can build this bag from
+	 * `{ nodeEnv }` alone. `signingHostConfigFromEnv` always fills both — the
+	 * zod schema in env.config gives them defaults — and
+	 * {@link PadesLtvService} applies the same ones when they are absent.
+	 */
+	tsaTimeoutMs?: number
+	tsaOutagePolicy?: TsaOutagePolicy
 }
 
 export function signingHostConfigFromEnv(): SigningHostConfig {
@@ -35,6 +45,9 @@ export function signingHostConfigFromEnv(): SigningHostConfig {
 		caIssuingKeyPem: env.SIGNING_CA_ISSUING_KEY_PEM,
 		caKeyPassphrase: env.SIGNING_CA_KEY_PASSPHRASE,
 		enpCustodyKek: env.SIGNING_ENP_CUSTODY_KEK,
+		tsaUrl: env.SIGNING_TSA_URL,
+		tsaTimeoutMs: env.SIGNING_TSA_TIMEOUT_MS,
+		tsaOutagePolicy: env.SIGNING_TSA_OUTAGE_POLICY,
 	}
 }
 

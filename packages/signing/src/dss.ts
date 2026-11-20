@@ -229,7 +229,8 @@ export function isDssOnlyUpdate(pdfBytes: Uint8Array, signedThrough: number): bo
 	if (tail.trim().length === 0) return true
 
 	// Every object defined in the tail must be a DSS, a stream of validation
-	// material, or the re-issued catalog.
+	// material, an archival document timestamp, or the re-issued catalog and
+	// form that register them.
 	const bodies = [...tail.matchAll(/\d+\s+0\s+obj([\s\S]*?)endobj/g)].map(match => match[1]!.trim())
 	if (bodies.length === 0) return false
 
@@ -237,7 +238,22 @@ export function isDssOnlyUpdate(pdfBytes: Uint8Array, signedThrough: number): bo
 		const isValidationStream = /^<<\s*\/Length\s+\d+\s*>>\s*stream/.test(body)
 		const isDss = /\/(Certs|OCSPs|CRLs|VRI)\b/.test(body)
 		const isCatalog = /\/Type\s*\/Catalog/.test(body)
-		return isValidationStream || isDss || isCatalog
+		// A B-LTA document timestamp is validation data too, and it brings its
+		// own widget and AcroForm. Without these three a freshly archived file
+		// would report its own archival revision as a content change — the one
+		// thing `laterRevisionIsValidationDataOnly` exists to rule out.
+		const isDocumentTimestamp = /\/Type\s*\/DocTimeStamp/.test(body)
+		const isTimestampWidget =
+			/\/Subtype\s*\/Widget/.test(body) && /\/T\s*\(DocumentTimestamp\)/.test(body)
+		const isAcroForm = /\/Fields\s*\[/.test(body) && /\/SigFlags\b/.test(body)
+		return (
+			isValidationStream ||
+			isDss ||
+			isCatalog ||
+			isDocumentTimestamp ||
+			isTimestampWidget ||
+			isAcroForm
+		)
 	})
 }
 

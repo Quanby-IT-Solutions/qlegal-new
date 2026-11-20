@@ -472,6 +472,55 @@ describe("quote lifecycle transactional emails", () => {
 		expect(mail.text).toContain("replaced the payment window")
 		expect(mail.text).toContain("30 minutes from now")
 	})
+
+	it("reminds the client to complete an open-pool upload before it expires", () => {
+		const mail = renderTransactionalEmail("open_pool_upload_completeness_reminder", {
+			name: "Ada Client",
+			title: "Deed of Absolute Sale",
+			hoursLeft: "12",
+			reviewUrl: "http://localhost:3001/upload-document/review_1",
+		})
+
+		expect(mail.subject).toBe("Please review your uploaded document")
+		expect(mail.text).toContain("update your information in the file")
+		expect(mail.text).toContain("ENP will be able to view your completed document")
+		expect(mail.text).toContain("about 12 hours remaining")
+		expect(mail.text).toContain("http://localhost:3001/upload-document/review_1")
+	})
+
+	it("tells the client to re-upload after open-pool retention expires", () => {
+		const mail = renderTransactionalEmail("open_pool_upload_expired", {
+			name: "Ada Client",
+			title: "Deed of Absolute Sale",
+			uploadUrl: "http://localhost:3001/upload-document",
+		})
+
+		expect(mail.subject).toBe("Your upload expired — please upload again")
+		expect(mail.text).toContain("not claimed by a notary within 24 hours")
+		expect(mail.text).toContain("upload a new document")
+		expect(mail.text).toContain("http://localhost:3001/upload-document")
+	})
+})
+
+describe("kyc_incomplete_outreach transactional email", () => {
+	it("explains incomplete KYC and points to support center plus support email", () => {
+		const mail = renderTransactionalEmail("kyc_incomplete_outreach", {
+			name: "Maria Santos",
+			supportUrl: "https://support.notario.ph/",
+			supportEmail: "support@notario.ph",
+			profileUrl: "https://notario.ph/profile?focus=kyc",
+			brandName: "Notario.PH by QLegal",
+			brandShortName: "Notario.PH",
+		})
+		expect(mail.subject).toBe("Help with your identity verification — Notario.PH")
+		expect(mail.text).toContain("We can help finish your identity verification")
+		expect(mail.text).toContain("Good day Maria, this is Technical Support from Notario.PH by QLegal.")
+		expect(mail.text).toContain("identity verification did not complete")
+		expect(mail.text).toContain("https://support.notario.ph/")
+		expect(mail.text).toContain("support@notario.ph")
+		expect(mail.text).toContain("Retry identity verification")
+		expect(mail.text).toContain("https://notario.ph/profile?focus=kyc")
+	})
 })
 
 describe("enp_commission_certificate_revoked transactional email (T-007)", () => {

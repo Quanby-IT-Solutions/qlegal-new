@@ -20,6 +20,8 @@ export type PdfLimitSettings = {
 	sealMs: number
 	/** Longest a ceremony waits for a lock another ceremony holds, in ms. `QSIGN_LOCK_WAIT_MS`. */
 	lockWaitMs: number
+	/** Longest the PDF/A conversion may run at seal, in ms. `QSIGN_PDFA_TIMEOUT_MS`. */
+	pdfaMs: number
 }
 
 export const PDF_LIMIT_DEFAULTS: PdfLimitSettings = {
@@ -28,6 +30,7 @@ export const PDF_LIMIT_DEFAULTS: PdfLimitSettings = {
 	sanitizeMs: 30_000,
 	sealMs: 120_000,
 	lockWaitMs: 30_000,
+	pdfaMs: 45_000,
 }
 
 function positiveInt(raw: string | undefined, fallback: number): number {
@@ -44,6 +47,7 @@ export function pdfLimits(env: NodeJS.ProcessEnv = process.env): PdfLimitSetting
 		sanitizeMs: positiveInt(env.QSIGN_PDF_SANITIZE_TIMEOUT_MS, PDF_LIMIT_DEFAULTS.sanitizeMs),
 		sealMs: positiveInt(env.QSIGN_SEAL_TIMEOUT_MS, PDF_LIMIT_DEFAULTS.sealMs),
 		lockWaitMs: positiveInt(env.QSIGN_LOCK_WAIT_MS, PDF_LIMIT_DEFAULTS.lockWaitMs),
+		pdfaMs: positiveInt(env.QSIGN_PDFA_TIMEOUT_MS, PDF_LIMIT_DEFAULTS.pdfaMs),
 	}
 }
 

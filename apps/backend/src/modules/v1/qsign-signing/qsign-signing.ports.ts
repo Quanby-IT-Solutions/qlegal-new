@@ -47,6 +47,20 @@ export type EnpHandoffPrepared = {
 	 * any lock is taken, so a refused file never queues behind or in front of another document.
 	 */
 	refusal?: Error
+	/**
+	 * DER CRLs to embed in the sealed package's validation store (PAdES B-LT).
+	 *
+	 * Prepared here rather than during the seal for the same reason as the rest
+	 * of this type: building the CRL reads the database, and the signing
+	 * transaction must not take a second pool connection while it holds the
+	 * ceremony lock. Absent when no timestamp authority is configured.
+	 */
+	ltvCrls?: Uint8Array[]
+	/**
+	 * Why revocation material is missing. Set when the CRL step failed before
+	 * the lock. The archiver copies it into `padesNotes` and stops at B-T.
+	 */
+	ltvRevocationNote?: string
 }
 
 /** What a seal reports back: the frame parts the sealed package went out without (QUA-630). */
@@ -143,6 +157,14 @@ export type QsignAttestationGate = {
 	assertBeforeMeetingSign(args: {
 		appointmentId: string
 		documentFileObjectId: string
+		signerUserId: string
+	}): Promise<void>
+	/**
+	 * The QuickSign-project copy (pre-signed IEN documents are signed and sealed there):
+	 * the appointment's ENP owes the same certification as on the meeting copy.
+	 */
+	assertBeforeQuicksignSign?(args: {
+		quicksignProjectId: string
 		signerUserId: string
 	}): Promise<void>
 }

@@ -86,6 +86,7 @@ import {
 } from "./lib/reassign-signer-email"
 import { mintSignerInviteToken } from "./lib/signer-invite-token"
 import { sessionCheckPlace, signingCapture, type SigningCapture } from "./lib/signing-capture"
+import { unsignedBackdropPrefill } from "./lib/unsigned-backdrop-prefill"
 import { BACKDROP_CODES, backdropStep, type BackdropStep } from "./qsign-backdrop-failure"
 import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
 import {
@@ -96,6 +97,7 @@ import {
 	notaryCertificateFieldLabel,
 	readNotaryCertificateField,
 } from "./qsign-notary-certificate-field"
+import { SEAL_FAILED, sealIncidentId } from "./qsign-seal-failure"
 import { autoFillFieldIds } from "./qsign-signing.auto-fill"
 import {
 	isHeldEnpKeystore,
@@ -148,6 +150,7 @@ import { asStepUpError, stepUpRequiredError } from "./qsign-signing.step-up"
 const SIGNED_URL_SECONDS = 300
 const backdropLog = new Logger("QsignNotarialBackdrop")
 const reassignLog = new Logger("QsignSignerEmailCorrection")
+const sealAuditLog = new Logger("QsignSealFailureAudit")
 const DECLINED_CONFLICT_MESSAGE = "This signing was declined in Notario.PH by Qlegal."
 const MEETING_SIGNING_REQUIRES_SESSION_MESSAGE =
 	"Join the live session before signing this document in Notario.PH by Qlegal."
@@ -207,9 +210,20 @@ export class QsignSigningService {
 		private readonly accessRevoked?: QsignSignerAccessRevokedNotifier
 	) {}
 
-	/** IEN notarial attestation before ink/complete on meeting documents. */
+	/**
+	 * IEN notarial attestation before ink/complete: meeting documents, and the QuickSign copy
+	 * of an IEN document (pre-signed documents are sealed there), where the ENP owes it too.
+	 */
 	private async assertMeetingAttestation(userId: string, scope: SigningScope): Promise<void> {
-		if (scope.kind !== "meeting" || !this.attestation) return
+		if (!this.attestation) return
+		if (scope.kind === "quicksign") {
+			await this.attestation.assertBeforeQuicksignSign?.({
+				quicksignProjectId: scope.quicksignProjectId,
+				signerUserId: userId,
+			})
+			return
+		}
+		if (scope.kind !== "meeting") return
 		await this.attestation.assertBeforeMeetingSign({
 			appointmentId: scope.appointmentId,
 			documentFileObjectId: scope.documentFileObjectId,
@@ -920,7 +934,9 @@ export class QsignSigningService {
 				}
 				if (party.caller.role === "notary") {
 					// The seal runs in this transaction. A throw rolls the notary
-					// signature and the ceremony audits back with it.
+					// signature, the sealed file, and the ceremony audits back with it.
+					// Complete stays retryable. seal_failed is written after that
+					// rollback, on the pool, so the incident survives.
 					const sealed = await handoff.complete(
 						{
 							tx,
@@ -938,6 +954,9 @@ export class QsignSigningService {
 					await persistCeremony()
 				}
 			})
+		} catch (error) {
+			await recordSealFailedAudit(input.scope, userId, error)
+			throw error
 		} finally {
 			held?.release()
 			held = undefined
@@ -2451,10 +2470,13 @@ export class QsignSigningService {
 			certificateLayout(layoutVersion, signerCount, placement.clause)
 		)
 		const prefill = {
-			...placement.prefill,
+			// Nothing may look signed before a signature is applied; the seal prints the stamp.
+			...unsignedBackdropPrefill(placement.prefill),
 			clauseFacts: {
 				totalPages: contentPageCount + layout.pageCount,
 				parcels: 1,
+				// One affiant previews the singular clause the sealed certificate prints.
+				...(placement.signerCount > 0 ? { signerCount: placement.signerCount } : {}),
 			},
 		}
 		const { certificatePages, composedNotary } = await step("compose", async () => {
@@ -2928,6 +2950,7 @@ type CeremonyEvent =
 	| "assent_accepted"
 	| "declined"
 	| "completed"
+	| "seal_failed"
 	| "signer_email_corrected"
 
 /** A refusal from the pure eligibility check, as the ORPC error the caller sees. */
@@ -2935,6 +2958,32 @@ function reassignRefusalError(refusal: SignerEmailReassignRefusal): ORPCError<st
 	const code =
 		refusal.status === 403 ? "FORBIDDEN" : refusal.status === 400 ? "BAD_REQUEST" : "CONFLICT"
 	return new ORPCError(code, { message: refusal.message, data: { code: refusal.code } })
+}
+
+/**
+ * After the signing transaction has rolled back. A failure to write this row
+ * must not hide the seal error the ENP is already about to see.
+ */
+async function recordSealFailedAudit(
+	scope: SigningScope,
+	userId: string,
+	error: unknown
+): Promise<void> {
+	const incidentId = sealIncidentId(error)
+	if (!incidentId) return
+	try {
+		await db.insert(signingAuditEvents).values(
+			auditRow(scope, userId, "seal_failed", new Date(), {
+				metadata: { incidentId, code: SEAL_FAILED },
+			})
+		)
+	} catch (writeError) {
+		sealAuditLog.warn(
+			`Could not record seal_failed incident ${incidentId}: ${
+				writeError instanceof Error ? writeError.name : "unknown"
+			}`
+		)
+	}
 }
 
 function auditRow(

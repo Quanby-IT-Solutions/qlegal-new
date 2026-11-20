@@ -211,6 +211,28 @@ describe("SignaturePad uploads", () => {
 		fireEvent.change(input)
 	}
 
+	it("rejects a file that is not a PNG or JPG", async () => {
+		renderPad()
+		await userEvent.click(tab("Upload"))
+		const input = screen.getByLabelText("Upload signature image")
+		const file = new File(["gif"], "signature.gif", { type: "image/gif" })
+		fireEvent.change(input, { target: { files: [file] } })
+		expect(toastError).toHaveBeenCalledWith("Please choose a PNG or JPG image")
+	})
+
+	it("rejects an image larger than 5 MB", async () => {
+		renderPad()
+		await userEvent.click(tab("Upload"))
+		const input = screen.getByLabelText("Upload signature image")
+		const file = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "signature.png", {
+			type: "image/png",
+		})
+		fireEvent.change(input, { target: { files: [file] } })
+		expect(toastError).toHaveBeenCalledWith(
+			"That image is too large. Please choose a PNG or JPG up to 5 MB."
+		)
+	})
+
 	it("rejects a non-image file before reading it", async () => {
 		const user = userEvent.setup()
 		const { ref } = renderPad()
@@ -218,7 +240,7 @@ describe("SignaturePad uploads", () => {
 		await user.click(tab("Upload"))
 		dropFile(new File(["not an image"], "contract.pdf", { type: "application/pdf" }))
 
-		expect(toastError).toHaveBeenCalledWith("Please choose an image file")
+		expect(toastError).toHaveBeenCalledWith("Please choose a PNG or JPG image")
 		expect(ref.current?.getSignatureType()).toBeNull()
 	})
 
@@ -325,6 +347,26 @@ describe("SignaturePad saved default", () => {
 		expect(screen.queryByText(/no default signature/i)).not.toBeInTheDocument()
 	})
 })
+
+
+	it("opens on Default and applies a saved typed name", () => {
+		const { ref, onSignatureChange } = renderPad({ defaultTypedText: "Elena Reyes" })
+		expect(tab("Default")).toHaveAttribute("aria-selected", "true")
+		expect(screen.getByText("Elena Reyes")).toBeInTheDocument()
+		expect(ref.current?.getSignatureType()).toBe("typed")
+		expect(ref.current?.getSignatureText()).toBe("Elena Reyes")
+		expect(ref.current?.getSignatureData()).toBeNull()
+		expect(onSignatureChange).toHaveBeenCalledWith(true)
+	})
+
+	it("prefers a saved image over typed text on the Default tab", () => {
+		const { ref } = renderPad({
+			defaultSignature: DEFAULT_SIGNATURE,
+			defaultTypedText: "Elena Reyes",
+		})
+		expect(ref.current?.getSignatureType()).toBe("default")
+		expect(ref.current?.getSignatureData()).toBe(DEFAULT_SIGNATURE)
+	})
 
 describe("SignaturePad save-as-default control", () => {
 	it("is absent entirely when the caller offers no handler", async () => {

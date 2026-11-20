@@ -5,33 +5,40 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DocumentActions } from "./document-actions"
 
-const { onPlotClick, onSignClick, signersState, openQsignWorkTab, workTabMessages } = vi.hoisted(
-	() => {
-		const listeners = new Set<() => void>()
-		const workTabMessages = new Set<(message: unknown) => void>()
-		return {
-			onPlotClick: vi.fn(),
-			onSignClick: vi.fn(),
-			openQsignWorkTab: vi.fn(() => ({ focus: vi.fn() })),
-			workTabMessages,
-			signersState: {
-				signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
-				plotCompletedAt: null as string | null,
-				signersConfirmedAt: null as string | null,
-				subscribe(listener: () => void) {
-					listeners.add(listener)
-					return () => {
-						listeners.delete(listener)
-					}
-				},
-				completePlot() {
-					signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
-					for (const listener of listeners) listener()
-				},
+const {
+	onPlotClick,
+	onSignClick,
+	signersState,
+	placementState,
+	openQsignWorkTab,
+	workTabMessages,
+} = vi.hoisted(() => {
+	const listeners = new Set<() => void>()
+	const workTabMessages = new Set<(message: unknown) => void>()
+	return {
+		// Hand-placed fields (the certificate slot is not counted). 0 = nothing plotted yet.
+		placementState: { fieldCount: 0, locked: false, confirmationRequired: false },
+		onPlotClick: vi.fn(),
+		onSignClick: vi.fn(),
+		openQsignWorkTab: vi.fn(() => ({ focus: vi.fn() })),
+		workTabMessages,
+		signersState: {
+			signingProvider: "qsign" as "qsign" | "doconchain" | "docusign" | null,
+			plotCompletedAt: null as string | null,
+			signersConfirmedAt: null as string | null,
+			subscribe(listener: () => void) {
+				listeners.add(listener)
+				return () => {
+					listeners.delete(listener)
+				}
 			},
-		}
+			completePlot() {
+				signersState.plotCompletedAt = "2026-11-11T12:00:00.000Z"
+				for (const listener of listeners) listener()
+			},
+		},
 	}
-)
+})
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
@@ -59,7 +66,7 @@ vi.mock("@/features/qsign-signing/lib/qsign-work-tab", async importOriginal => {
 	}
 })
 
-// Placement status is its own query; these tests cover ENP-placed fields (no review pending).
+// Placement status is its own query; these tests cover ENP-placed fields.
 vi.mock("@/features/qsign-signing/api/field-placement.hooks", () => ({
 	fieldPlacementStatusKey: () => ["field-placement-status"],
 	useFieldPlacementStatusQuery: () => ({
@@ -67,10 +74,10 @@ vi.mock("@/features/qsign-signing/api/field-placement.hooks", () => ({
 			canPlace: true,
 			actor: "enp",
 			blockedReason: null,
-			locked: false,
+			locked: placementState.locked,
 			appointmentStatus: "in_session",
-			fieldCount: 1,
-			confirmationRequired: false,
+			fieldCount: placementState.fieldCount,
+			confirmationRequired: placementState.confirmationRequired,
 			secretaryEditedAt: null,
 			secretaryEditedBy: null,
 			confirmedAt: null,
@@ -169,6 +176,9 @@ describe("DocumentActions qsign plotting", () => {
 		signersState.signingProvider = "qsign"
 		signersState.plotCompletedAt = null
 		signersState.signersConfirmedAt = null
+		placementState.fieldCount = 0
+		placementState.locked = false
+		placementState.confirmationRequired = false
 	})
 
 	afterEach(() => {
@@ -296,6 +306,54 @@ describe("DocumentActions qsign plotting", () => {
 
 		expect(screen.getByRole("button", { name: "Sign Document" })).toBeInTheDocument()
 		expect(screen.queryByText("Plot signature fields before signers can sign.")).toBeNull()
+	})
+
+	it("offers Edit signature fields once fields are saved without completing the plot", async () => {
+		const user = userEvent.setup()
+		// Pre-session Save and close: fields exist, plotCompletedAt stays null.
+		placementState.fieldCount = 3
+		renderActions()
+
+		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+		expect(screen.getByText("3 fields placed")).toBeInTheDocument()
+		expect(screen.queryByText("Plot signature fields before signers can sign.")).toBeNull()
+
+		await user.click(screen.getByRole("button", { name: "Edit signature fields" }))
+		expect(openQsignWorkTab).toHaveBeenCalledWith(
+			expect.stringContaining("/appointments/apt-1/qsign-plot?"),
+			"qsign-plot-apt-1-file-1"
+		)
+	})
+
+	it("says 1 field placed for a single field", () => {
+		placementState.fieldCount = 1
+		renderActions()
+		expect(screen.getByText("1 field placed")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Edit signature fields" })).toBeInTheDocument()
+	})
+
+	it("labels the button Review fields while the ENP must confirm secretary fields", () => {
+		placementState.fieldCount = 2
+		placementState.confirmationRequired = true
+		renderActions()
+		expect(screen.getByRole("button", { name: "Review fields" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+	})
+
+	it("hides both Plot and Edit once placement is locked", () => {
+		placementState.fieldCount = 2
+		placementState.locked = true
+		renderActions()
+		expect(screen.queryByRole("button", { name: /plot signature fields/i })).toBeNull()
+		expect(screen.queryByRole("button", { name: "Edit signature fields" })).toBeNull()
+	})
+
+	it("keeps DocOnChain on Plot Signature Fields regardless of qsign field counts", () => {
+		signersState.signingProvider = "doconchain"
+		placementState.fieldCount = 3
+		renderActions()
+		expect(screen.getByRole("button", { name: /plot signature fields/i })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Edit signature fields" })).toBeNull()
 	})
 
 	it("opens a new tab for qsign signing and leaves legacy signing on the pop-up", async () => {

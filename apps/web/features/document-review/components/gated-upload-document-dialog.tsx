@@ -16,6 +16,8 @@ import {
 export type GatedUploadDocumentDialogProps = UploadDocumentDialogProps & {
 	/** Runs when the upload dialog actually opens: after the gate passes, or at once when no gate applies. */
 	onDialogOpened?: () => void
+	/** Alternate page content, mounted only after verification. */
+	renderUpload?: (reverify: () => void) => React.ReactNode
 }
 
 /**
@@ -59,6 +61,7 @@ const WAITING_FOR_PROFILE_VIEW: UploadLocationGateView = {
 
 function AuthenticatedGatedUploadDocumentDialog({
 	onDialogOpened,
+	renderUpload,
 	...props
 }: GatedUploadDocumentDialogProps) {
 	const { open, onOpenChange, lockConsultationRen = false, lockedPurpose } = props
@@ -122,13 +125,19 @@ function AuthenticatedGatedUploadDocumentDialog({
 
 	return (
 		<>
-			<UploadDocumentDialog
-				{...props}
-				open={dialogOpen}
-				onLocationVerificationRequired={handleLocationVerificationRequired}
-				nestedDialogs={reverifying ? modal : null}
-			/>
-			{reverifying ? null : modal}
+			{renderUpload ? (
+				dialogOpen ? (
+					renderUpload(handleLocationVerificationRequired)
+				) : null
+			) : (
+				<UploadDocumentDialog
+					{...props}
+					open={dialogOpen}
+					onLocationVerificationRequired={handleLocationVerificationRequired}
+					nestedDialogs={reverifying ? modal : null}
+				/>
+			)}
+			{reverifying && !renderUpload ? null : modal}
 		</>
 	)
 }

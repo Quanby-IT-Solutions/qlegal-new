@@ -56,7 +56,7 @@ import {
 	type WitnessPayload,
 	type WizardStep,
 } from "../lib/fixtures"
-import type { IenSessionHeadlinePhase } from "../lib/ien-document-party-signing-status"
+import { pickDeepLinkedProject, readIenSessionDeepLink } from "../lib/ien-session-deep-link"
 import { exitIenSession } from "../lib/ien-session-exit"
 import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/quicksign-error"
 import { resolveQuickSignPageMode, type QuickSignPageMode } from "../lib/quicksign-page-mode"
@@ -70,13 +70,13 @@ import {
 	mergeQuickSignStateFromProject,
 	persistedSessionIsIenFromReview,
 	pickResumableProject,
+	primeQuicksignProjectResume,
 	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
 import { isIenProjectCancelled } from "../lib/refresh-after-ien-cancel"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
 import { IenSessionCancelActions } from "./ien-session-cancel-actions"
-import { IenSessionProgressStepper } from "./ien-session-progress-stepper"
 import { StepAssignSigner } from "./step-assign-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
@@ -92,12 +92,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	const ienSessionMode = mode === "ien-session"
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
 	const [sessionReady, setSessionReady] = React.useState(false)
-	const [ienProgressPhase, setIenProgressPhase] =
-		React.useState<IenSessionHeadlinePhase>("plotting")
-	const [ienPlotterOpen, setIenPlotterOpen] = React.useState(false)
-	const [ienAllLinksSent, setIenAllLinksSent] = React.useState(false)
-	const [ienEnpTurnReady, setIenEnpTurnReady] = React.useState(false)
-	const [ienSigningComplete, setIenSigningComplete] = React.useState(false)
 	/** Avoid QuickSign chrome flash while restoring an IEN session from appointments / review. */
 	const [pendingIenChrome, setPendingIenChrome] = React.useState(false)
 	const profileQ = useAuthProfileMeQuery()
@@ -121,25 +115,18 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	const setWitnesses = useSetQuicksignWitnessesMutation()
 	const setSigningMode = useSetQuicksignSigningModeMutation(state.projectId)
 	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
-	const handleIenProgressChange = React.useCallback(
-		(phase: IenSessionHeadlinePhase, allLinksSent: boolean) => {
-			setIenProgressPhase(phase)
-			setIenAllLinksSent(allLinksSent)
-		},
-		[]
-	)
-	const handleIenSigningStatusChange = React.useCallback(
-		(status: { enpTurnReady: boolean; signingComplete: boolean }) => {
-			setIenEnpTurnReady(status.enpTurnReady)
-			setIenSigningComplete(status.signingComplete)
-		},
-		[]
-	)
-
 	React.useEffect(() => {
 		// Do not block restore on the review list — IEN branding / bootstrap can proceed from
 		// sessionStorage, and review queue metadata merges when the list arrives.
 		if (sessionReady || projectsQ.isPending) return
+
+		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
+		// /ien-session?appointmentId=…&documentFileId=… (ENP email / old ENP page): open that
+		// appointment's session, like Resume on the sessions list, instead of the last one here.
+		if (ienSessionMode) {
+			const deepLinked = pickDeepLinkedProject(projects, readIenSessionDeepLink())
+			if (deepLinked) primeQuicksignProjectResume(deepLinked.id, { ienFromReview: true })
+		}
 
 		let reviewBootstrap = loadReviewQuicksignBootstrap()
 		let persisted = loadPersistedQuicksignSession()
@@ -152,7 +139,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			clearPersistedQuicksignSession()
 			persisted = null
 		}
-		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
 		const reviews = reviewListQ.data ?? []
 
@@ -243,7 +229,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 			})
 		}
 		setSessionReady(true)
-	}, [projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
+	}, [ienSessionMode, projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
 
 	React.useEffect(() => {
 		if (
@@ -658,19 +644,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 	const liveIenPlotPanel = Boolean(state.ienFromReview && state.signingMode === "live")
 	const wizardSteps = wizardStepsForFlow(state.ienFromReview, state.signingMode)
 	const stepIndex = wizardSteps.findIndex(s => s.key === state.step)
-	const ienSessionComplete =
-		ienSigningComplete || state.signingComplete || ienProgressPhase === "complete"
-	const ienProgressIndex = ienSessionComplete
-		? 4
-		: ienEnpTurnReady || ienProgressPhase === "enp_signing"
-			? 3
-			: state.step === "create_meeting" ||
-				  state.meetingCreated ||
-				  ienProgressPhase === "client_signing"
-				? 2
-				: ienPlotterOpen
-					? 1
-					: 0
 	const principalReady = state.ienFromReview
 		? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.signer.email.trim())
 		: state.signer.firstName.trim().length > 0 &&
@@ -784,7 +757,7 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		ienFromReview: state.ienFromReview,
 		pendingIenChrome,
 	})
-	const { showAsIenSession, showStandaloneWizard } = pageMode
+	const { showAsIenSession, showStandaloneWizard, showWizardProgress } = pageMode
 
 	return (
 		<div className="space-y-4">
@@ -876,51 +849,46 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 					</p>
 				)}
 
-				{sessionReady &&
-					(state.ienFromReview || !state.meetingCreated) &&
-					(state.ienFromReview ? (
-						<IenSessionProgressStepper
-							currentIndex={ienProgressIndex}
-							allLinksSent={ienAllLinksSent}
-							plotComplete={ienProgressPhase !== "plotting"}
-							sessionComplete={ienSessionComplete}
-						/>
-					) : (
-						<nav
-							aria-label="Wizard progress"
-							className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2"
-						>
-							{wizardSteps.map((ws, i) => {
-								const isCurrent = ws.key === state.step
-								const isCompleted = i < stepIndex
-								return (
-									<React.Fragment key={ws.key}>
-										{i > 0 && (
-											<div className={`h-px flex-1 ${isCompleted ? "bg-primary" : "bg-border"}`} />
-										)}
-										<div className="flex items-center gap-1.5">
-											<span
-												className={`flex size-6 items-center justify-center rounded-full text-xs font-medium ${
-													isCompleted
-														? "bg-primary text-primary-foreground"
-														: isCurrent
-															? "bg-primary/10 text-primary ring-primary ring-1"
-															: "bg-muted text-muted-foreground"
-												}`}
-											>
-												{isCompleted ? "✓" : ws.number}
-											</span>
-											<span
-												className={`hidden text-xs sm:inline ${isCurrent ? "font-medium" : "text-muted-foreground"}`}
-											>
-												{ws.label}
-											</span>
-										</div>
-									</React.Fragment>
-								)
-							})}
-						</nav>
-					))}
+				{sessionReady && showWizardProgress && !state.meetingCreated && (
+					<nav
+						aria-label="Wizard progress"
+						className={
+							showAsIenSession
+								? "flex w-full items-center justify-start gap-2"
+								: "mx-auto flex w-full max-w-3xl items-center justify-center gap-2"
+						}
+					>
+						{wizardSteps.map((ws, i) => {
+							const isCurrent = ws.key === state.step
+							const isCompleted = i < stepIndex
+							return (
+								<React.Fragment key={ws.key}>
+									{i > 0 && (
+										<div className={`h-px flex-1 ${isCompleted ? "bg-primary" : "bg-border"}`} />
+									)}
+									<div className="flex items-center gap-1.5">
+										<span
+											className={`flex size-6 items-center justify-center rounded-full text-xs font-medium ${
+												isCompleted
+													? "bg-primary text-primary-foreground"
+													: isCurrent
+														? "bg-primary/10 text-primary ring-primary ring-1"
+														: "bg-muted text-muted-foreground"
+											}`}
+										>
+											{isCompleted ? "✓" : ws.number}
+										</span>
+										<span
+											className={`hidden text-xs sm:inline ${isCurrent ? "font-medium" : "text-muted-foreground"}`}
+										>
+											{ws.label}
+										</span>
+									</div>
+								</React.Fragment>
+							)
+						})}
+					</nav>
+				)}
 
 				{sessionReady &&
 					state.step === "plot_fields" &&
@@ -962,8 +930,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 							error={state.error}
 							onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
 							onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
-							onIenProgressChange={handleIenProgressChange}
-							onIenPlotterOpenChange={setIenPlotterOpen}
 						/>
 					))}
 
@@ -1048,7 +1014,6 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 						signingMode={state.signingMode}
 						sessionMode={state.sessionMode}
 						onSessionModeChange={handleSessionModeChange}
-						onIenSigningStatusChange={handleIenSigningStatusChange}
 					/>
 				)}
 

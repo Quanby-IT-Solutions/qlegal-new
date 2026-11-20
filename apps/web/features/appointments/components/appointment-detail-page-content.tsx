@@ -4,12 +4,16 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { useQueries } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 
 import {
+	appointmentSupportsIenSigning,
 	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
 	type Appointment,
+	type AppointmentAttachment,
+	type ListMeetingDocumentSignersResult,
 	type UserProfile,
 } from "@repo/contracts"
 
@@ -31,10 +35,12 @@ import {
 } from "@/core/components/ui/tooltip"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import {
 	useAppointmentQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { SplitRenChildMeetingActions } from "@/features/document-review/components/split-ren-child-meeting-actions"
 import { formatConsultationDurationLabel } from "@/features/document-review/lib/consultation-duration"
@@ -63,6 +69,7 @@ import { SessionQreditsConsumedCard } from "@/features/tokens/components/session
 
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
 import { formatAppointmentTitleDisplay } from "../lib/format-appointment-title"
+import { resolveIenClientSigningTurn } from "../lib/ien-client-signing-turn"
 import {
 	appointmentStatusDisplayLabel,
 	isAppointmentRescheduledWaiting,
@@ -74,6 +81,7 @@ import {
 import {
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
@@ -112,6 +120,9 @@ const STATUS_VARIANT: Record<
 	cancelled: "outline",
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
+
 function formatAppointmentDate(iso: string): string {
 	return format(parseISO(iso), "MMM d, yyyy · h:mm a")
 }
@@ -136,9 +147,65 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	const profileQ = useAuthProfileMeQuery()
 	const appointmentPreview = appointmentQ.data
 	const profile = profileQ.data as UserProfile | undefined
-	const viewerIsAssignedEnp = Boolean(
-		profile?.id && appointmentPreview?.enpId === profile.id
+	const viewerIsAssignedEnp = Boolean(profile?.id && appointmentPreview?.enpId === profile.id)
+	const clientIenSessionActive = Boolean(
+		profile?.id &&
+		appointmentPreview?.clientId === profile.id &&
+		appointmentPreview.status === "in_session" &&
+		appointmentPreview.enbSigningStatus !== "active" &&
+		appointmentSupportsIenSigning(appointmentPreview) &&
+		(isInPersonQuicksignAppointment(appointmentPreview) ||
+			viewerIsHybridIenBookingClient(appointmentPreview, profile.id))
 	)
+	const ienAttachmentsQ = useAppointmentAttachmentsQuery(
+		clientIenSessionActive ? appointmentId : undefined,
+		{ enabled: clientIenSessionActive }
+	)
+	const ienAttachments = React.useMemo(
+		() =>
+			clientIenSessionActive
+				? ((ienAttachmentsQ.data as AppointmentAttachment[] | undefined) ?? [])
+				: [],
+		[clientIenSessionActive, ienAttachmentsQ.data]
+	)
+	const liveIenAttachments = React.useMemo(
+		() => ienAttachments.filter(attachment => attachment.signingMode === "live"),
+		[ienAttachments]
+	)
+	const ienSignerQueries = useQueries({
+		queries: liveIenAttachments.map(attachment => ({
+			...api.session.listMeetingDocumentSigners.queryOptions({
+				input: { meetingId: appointmentId, documentId: attachment.fileObjectId },
+			}),
+			enabled: clientIenSessionActive,
+			staleTime: 5 * 1000,
+			refetchOnMount: "always" as const,
+		})),
+	})
+	const ienSignerWakeKey = ienSignerQueries.reduce(
+		(max, query) => Math.max(max, query.dataUpdatedAt ?? 0),
+		0
+	)
+	const verifiedIenEnpTurn = React.useMemo(() => {
+		if (!clientIenSessionActive) return false
+		return resolveIenClientSigningTurn({
+			attachments: ienAttachments,
+			clientUserId: profile?.id,
+			signerStatuses: Object.fromEntries(
+				liveIenAttachments.map((attachment, index) => [
+					attachment.fileObjectId,
+					ienSignerQueries[index]?.data as ListMeetingDocumentSignersResult | undefined,
+				])
+			),
+		})
+		// eslint-disable-next-line @tanstack/query/no-unstable-deps
+	}, [
+		clientIenSessionActive,
+		ienAttachments,
+		ienSignerQueries,
+		ienSignerWakeKey,
+		liveIenAttachments,
+	])
 	const sessionStartable =
 		appointmentPreview?.status === "confirmed" || appointmentPreview?.status === "in_session"
 	const edstBlocksStartRen = useSessionStartBlockedByEdst(
@@ -525,14 +592,16 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						/>
 					) : isClientForAppointment ? (
 						(() => {
-							const clientStep = clientAppointmentNextStep(appointment.status, appointment)
+							const clientStep = clientAppointmentNextStep(appointment.status, {
+								...appointment,
+								verifiedIenEnpTurn,
+							})
 							return (
 								<NextStepBanner
 									step={clientStep}
 									onAction={
 										clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION
-											? () =>
-													router.push(`/appointments/${appointment.id}/enb-sign` as Route)
+											? () => router.push(`/appointments/${appointment.id}/enb-sign` as Route)
 											: clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
 												? () => setClientChatOpen(true)
 												: undefined
@@ -578,6 +647,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					currentUserEmail={profile?.email}
 				/>
 			) : null}
+
+			{showHybridSignerSetup ? (
+				<HybridSignerSetupCard
+					appointmentId={appointment.id}
+					fallbackClientAppearance={appointment.clientAppearanceMode ?? null}
+				/>
+			) : null}
+
 			<AppointmentDocumentsCard
 				appointment={appointment}
 				viewer={isEnpForAppointment ? "assigned-enp" : isClientForAppointment ? "client" : "other"}
@@ -591,7 +668,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			>
 				<Card className="min-w-0">
 					<CardHeader>
-						<AppointmentStatusSummary appointment={appointment} />
+						<AppointmentStatusSummary
+							appointment={appointment}
+							verifiedIenEnpTurn={verifiedIenEnpTurn}
+						/>
 						<AppointmentCancellationDetails appointment={appointment} />
 					</CardHeader>
 					<CardContent className="space-y-5">
@@ -652,12 +732,6 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 									Separate signer meetings are scheduled for this appointment.
 								</p>
 							</div>
-						) : null}
-						{showHybridSignerSetup ? (
-							<HybridSignerSetupCard
-								appointmentId={appointment.id}
-								fallbackClientAppearance={appointment.clientAppearanceMode ?? null}
-							/>
 						) : null}
 						{showGuestInviteActions ? (
 							<AppointmentGuestInviteActions

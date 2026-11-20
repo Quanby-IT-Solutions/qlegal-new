@@ -5,10 +5,10 @@
  */
 
 export const PASSWORD_PROTECTED_PDF_UPLOAD_MESSAGE =
-	"This PDF is password-protected or encrypted. Remove the password (export an unlocked PDF) and upload that version. Notarized downloads from this system are password-protected and cannot be re-uploaded as-is."
+	"This PDF is password-protected or encrypted. Remove the password (export an unlocked PDF) and upload that version. Password-protected notarized downloads (older seals) cannot be re-uploaded as-is."
 
 export const PASSWORD_PROTECTED_PDF_PREVIEW_MESSAGE =
-	"This PDF is password-protected or encrypted, so the preview cannot show its contents. Ask the client to re-upload an unlocked PDF — notarized downloads from this system require a password and cannot be previewed here."
+	"This PDF is password-protected or encrypted, so the preview cannot show its contents. Ask the client to re-upload an unlocked PDF — password-protected notarized downloads (older seals) cannot be previewed here."
 
 /** True when the PDF declares standard encryption (`/Encrypt`). */
 export function pdfBytesLookEncrypted(bytes: ArrayBuffer | Uint8Array): boolean {

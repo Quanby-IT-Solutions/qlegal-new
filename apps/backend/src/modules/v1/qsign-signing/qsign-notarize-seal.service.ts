@@ -5,7 +5,12 @@ import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 import type { SigningScope } from "@repo/contracts"
 import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
 import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
-import { PdfSanitizeError, type CertificateSource, type TrustAnchorStore } from "@repo/signing"
+import {
+	PdfSanitizeError,
+	type CertificateSource,
+	type PadesLevel,
+	type TrustAnchorStore,
+} from "@repo/signing"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
@@ -13,16 +18,14 @@ import {
 	NOTARIO_PRODUCT_NAME,
 	prefetchKycLogsForRender,
 } from "@/common/notarial/qlegal-notarial-render-adapter"
+import { PadesLtvService } from "@/common/signing/pades-ltv.service"
 import { pdfLimits, withTimeout } from "@/common/signing/pdf-limits"
+import { isQsignPdfaEnabled } from "@/common/signing/pdfa/pdfa-flag"
 import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
-import {
-	generateQsignDocumentPassword,
-	shouldEncryptQsignNotarizedPdf,
-} from "@/modules/v1/qsign-document-access/lib/document-access-password"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
 
@@ -38,6 +41,7 @@ import {
 	withNotaryCertificateInk,
 	type ComposedQsignPackage,
 	type NotarizedPackageInput,
+	type PdfaOutcome,
 } from "./qsign-notarize-package"
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
 import { sealFailure } from "./qsign-seal-failure"
@@ -76,10 +80,14 @@ type PackageBuilder = {
 		project: ProjectSealRow
 		material: HeldEnpKeystore
 		orgSeal: CertificateSource | null
-		/** Encrypt the package with this open password before signing (flag on). */
-		openPassword?: string | null
 	}): Promise<ComposedQsignPackage>
 }
+
+/**
+ * Time kept free at the end of the seal cap after the PDF/A conversion, for signing, storing and
+ * linking the package. The conversion falls back to the plain package before this point.
+ */
+const PDFA_RESERVE_MS = 30_000
 
 let notarizeGap: (() => Promise<void>) | null = null
 let notarizeUploadGap: (() => Promise<void>) | null = null
@@ -104,7 +112,8 @@ export function setNotarizeUploadGapForTest(gap: (() => Promise<void>) | null) {
 export class QsignNotarizedPackageBuilder implements PackageBuilder {
 	constructor(
 		private readonly files: FilesService,
-		@Optional() private readonly kycLogs?: HypervergeKycLogsService
+		@Optional() private readonly kycLogs?: HypervergeKycLogsService,
+		@Optional() private readonly ltv?: PadesLtvService
 	) {}
 
 	/** The `file_objects` row is read on the seal's transaction. Storage reads need no connection. */
@@ -153,7 +162,20 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 			prepared.kycLogs = await prefetchKycLogsForRender(ref, this.kycLogs).catch(() => undefined)
 		}
 		Object.assign(prepared, await this.preflightOriginal(scope))
-		return prepared.kycLogs || prepared.original || prepared.refusal ? prepared : undefined
+		// The CRL for the sealed package's validation store, read on the pool
+		// before any lock is taken. Already best-effort inside the service.
+		if (this.ltv?.configured()) {
+			const revocation = await this.ltv.revocationMaterial()
+			if (revocation.crls.length > 0) prepared.ltvCrls = revocation.crls
+			if (revocation.note) prepared.ltvRevocationNote = revocation.note
+		}
+		return prepared.kycLogs ||
+			prepared.original ||
+			prepared.refusal ||
+			prepared.ltvCrls ||
+			prepared.ltvRevocationNote
+			? prepared
+			: undefined
 	}
 
 	/** The primary project's file and title, read on the pool before any lock is taken. */
@@ -218,7 +240,6 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		project: ProjectSealRow
 		material: HeldEnpKeystore
 		orgSeal: CertificateSource | null
-		openPassword?: string | null
 	}): Promise<ComposedQsignPackage> {
 		const preflight = input.ctx.prepared?.original
 		const preSanitized = preflight?.fileObjectId === input.project.documentFileObjectId
@@ -244,6 +265,8 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		// Every read on `tx` is done. What is left is PDF work with no connection, so it can be
 		// abandoned at the cap without leaving a query running on a transaction that has rolled
 		// back. The caller turns the timeout into a friendly error and the lock is released.
+		const limits = pdfLimits()
+		const startedAt = Date.now()
 		return withTimeout(
 			this.composePackage({
 				originalPdf: original,
@@ -254,9 +277,28 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 				orgSeal: input.orgSeal,
 				layoutVersion,
 				preSanitized,
-				openPassword: input.openPassword ?? null,
+				// QSIGN_PDFA_ENABLED: PDF/A-2b, with a conversion that ends PDFA_RESERVE_MS before
+				// the seal cap. The notarized PDF never carries an open password.
+				pdfa: isQsignPdfaEnabled()
+					? {
+							deadlineAt: startedAt + limits.sealMs - PDFA_RESERVE_MS,
+							timeoutMs: limits.pdfaMs,
+						}
+					: null,
+				ltv: this.ltv
+					? ({ encrypted, pdfa }) =>
+							this.ltv!.createArchiver({
+								crls: input.ctx.prepared?.ltvCrls,
+								encrypted,
+								pdfa,
+								notes: input.ctx.prepared?.ltvRevocationNote
+									? [input.ctx.prepared.ltvRevocationNote]
+									: undefined,
+								revocationGap: Boolean(input.ctx.prepared?.ltvRevocationNote),
+							})
+					: null,
 			}),
-			pdfLimits().sealMs
+			limits.sealMs
 		)
 	}
 
@@ -318,26 +360,33 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 
 		const primary = primaryProject(ctx, projects)
 		await this.reserveRegistryActs(projects, ctx.tx)
-		// QSIGN_ENCRYPT_NOTARIZED_PDF: the open password exists before the PDF is composed so
-		// qpdf can encrypt the package ahead of both signatures. The same value is hashed and
-		// stored (scrypt + AES-256-GCM copy) by createQsignDocumentAccess below, on this tx.
-		const openPassword = shouldEncryptQsignNotarizedPdf() ? generateQsignDocumentPassword() : null
 		// One file's failure names that file and says why. The transaction rolls back, so the other
 		// documents in the session are untouched and the lock is released.
-		const { bytes, frameSkips, verificationCode, encrypted } = await this.builder()
-			.compose({
-				tx: ctx.tx,
-				ctx,
-				project: primary,
-				material,
-				orgSeal: this.orgSeal,
-				openPassword,
-			})
-			.catch((error: unknown) => {
-				throw sealFailure(error, { projectId: primary.id, title: primary.title })
-			})
-		if (openPassword && !encrypted) {
-			this.log.warn(`Sealed project ${primary.id} without a PDF password (encryption unavailable).`)
+		const { bytes, frameSkips, verificationCode, pdfa, padesLevel, padesNotes } =
+			await this.builder()
+				.compose({
+					tx: ctx.tx,
+					ctx,
+					project: primary,
+					material,
+					orgSeal: this.orgSeal,
+				})
+				.catch((error: unknown) => {
+					throw sealFailure(error, { projectId: primary.id, title: primary.title })
+				})
+		if (pdfa?.status === "fallback") {
+			this.log.warn(`Sealed project ${primary.id} without PDF/A (plain signed PDF): ${pdfa.error}`)
+		}
+		// A deployment that configured a timestamp authority and still emitted B-B
+		// needs to find out from its logs, not from a relying party years later.
+		//
+		// Defaulted rather than trusted. The seal is reached through the
+		// `PackageBuilder` seam, and a builder that reports no level is saying
+		// "B-B with nothing to note" — the state every package was in before this
+		// existed. A notarized document must never be lost over an audit field.
+		const sealedLevel: PadesLevel = padesLevel ?? "B-B"
+		for (const note of padesNotes ?? []) {
+			this.log.warn(`Sealed project ${primary.id} at PAdES ${sealedLevel}: ${note}`)
 		}
 		const sha256 = sha256Hex(bytes)
 		const profile = await this.enpSubOrg(ctx.tx, primary.enpUserId)
@@ -349,9 +398,19 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 			tx: ctx.tx,
 		})
 		if (notarizeUploadGap) await notarizeUploadGap()
-		await this.linkPackage(ctx, projects, uploaded.fileObjectId, sha256, frameSkips)
+		await this.linkPackage(
+			ctx,
+			projects,
+			uploaded.fileObjectId,
+			sha256,
+			frameSkips,
+			{ level: sealedLevel, notes: padesNotes ?? [] },
+			pdfa
+		)
 		// The access gate for `/verify/document/{code}`: the stamped code plus a fresh
-		// open-password (hash + encrypted copy). Same transaction, so it rolls back with the seal.
+		// verification-page password (hash + encrypted copy), generated by
+		// createQsignDocumentAccess. It is not a PDF open password: the notarized PDF has none.
+		// Same transaction, so it rolls back with the seal.
 		await createQsignDocumentAccess(ctx.tx, {
 			verificationCode,
 			notarizedFileObjectId: uploaded.fileObjectId,
@@ -360,7 +419,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 			enpUserId: primary.enpUserId,
 			sha256,
 			sealedAt: ctx.signedAt,
-			password: openPassword,
+			password: null,
 		})
 		await persistCeremony()
 		return { frameSkips }
@@ -455,7 +514,9 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		projects: ProjectSealRow[],
 		fileObjectId: string,
 		sha256: string,
-		frameSkips: readonly FrameSkipReport[]
+		frameSkips: readonly FrameSkipReport[],
+		pades: { level: PadesLevel; notes: readonly string[] },
+		pdfa?: PdfaOutcome
 	) {
 		const signedAt = ctx.signedAt
 		for (const project of projects) {
@@ -479,6 +540,17 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 					sha256,
 					fileObjectId,
 					platformSeal: Boolean(this.orgSeal),
+					/**
+					 * The PAdES level this package actually reached, and why it is not
+					 * higher. Recorded because the answer is not derivable later: a
+					 * document that went out at B-B during a timestamp-authority outage
+					 * is indistinguishable from one sealed before the authority existed.
+					 */
+					padesLevel: pades.level,
+					padesNotes: [...pades.notes],
+					// QSIGN_PDFA_ENABLED: PDF/A-2b, or the fallback to a plain signed PDF and why.
+					// Absent when the flag is off. Never an open password either way.
+					...(pdfa ? { pdfa } : {}),
 					// A durable record of what the sealed package went out without (QUA-630).
 					frameSkips: frameSkips.map(({ pageNumber, part, code, reason }) => ({
 						pageNumber,

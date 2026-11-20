@@ -13,7 +13,10 @@ vi.mock("../api/saved-signature.hooks", () => ({
 	useDeleteSavedSignatureMutation: () => ({ mutate: vi.fn(), isPending: false }),
 	savedSignatureKindForField: (field: SigningUiField | null) =>
 		field?.type === "INITIAL" ? "initials" : "signature",
-	savedPadImage: (saved: { value: string } | null) => saved?.value ?? null,
+	savedPadImage: (saved: { signatureType?: string; value: string } | null) =>
+		saved && saved.signatureType !== "typed" ? saved.value : null,
+	savedTypedText: (saved: { signatureType?: string; value: string } | null) =>
+		saved?.signatureType === "typed" ? saved.value : null,
 }))
 
 const savedImage = "data:image/png;base64,c2F2ZWQ="
@@ -37,7 +40,23 @@ describe("ceremony automatic saved signature selection", () => {
 		vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
 	})
 
-	it.each([
+	it("applies a saved typed signature immediately", async () => {
+		const user = userEvent.setup()
+		query.data = { signature: { signatureType: "typed", value: "Elena Reyes" } }
+		const onApply = vi.fn(async () => {})
+		render(
+			<CeremonySignatureDialog open field={field} onOpenChange={vi.fn()} onApply={onApply} />
+		)
+		const apply = await screen.findByRole("button", { name: "Apply signature" })
+		await waitFor(() => expect(apply).toBeEnabled())
+		expect(screen.getByText("Elena Reyes")).toBeInTheDocument()
+		await user.click(apply)
+		expect(onApply).toHaveBeenCalledWith(
+			expect.objectContaining({ type: "typed", dataUrl: "Elena Reyes" })
+		)
+	})
+
+		it.each([
 		["ENP", "drawn", "SIGNATURE"],
 		["ENP", "uploaded", "SIGNATURE"],
 		["principal", "drawn", "SIGNATURE"],

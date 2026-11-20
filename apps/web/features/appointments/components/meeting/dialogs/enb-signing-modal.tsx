@@ -1,8 +1,15 @@
 "use client"
 
 import * as React from "react"
-import { Loading03Icon } from "@hugeicons/core-free-icons"
+import {
+	Loading03Icon,
+	PencilEdit02Icon,
+	SignatureIcon,
+	TextFontIcon,
+	Upload04Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import {
 	type MeetingEnbSignatureRequest,
@@ -11,6 +18,7 @@ import {
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -19,12 +27,32 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
 import { prepareUploadedLedgerSignature } from "@/features/appointments/lib/normalize-enb-signature-image"
+import { renderTypedSignatureImage } from "@/features/appointments/lib/render-typed-signature-image"
+import {
+	savedPadImage,
+	savedTypedText,
+	useSaveSavedSignatureMutation,
+	useSavedSignaturesQuery,
+} from "@/features/qsign-signing/api/saved-signature.hooks"
 
 import { EnbSignaturePad, type EnbSignaturePadHandle } from "../enb-signature-pad"
 
-type SignatureMethod = "draw" | "attach"
+type SignatureMethod = "saved" | "draw" | "attach" | "type"
+
+const METHOD_COPY: Record<
+	SignatureMethod,
+	{ short: string; full: string; icon: typeof SignatureIcon }
+> = {
+	saved: { short: "Saved", full: "Use saved signature", icon: SignatureIcon },
+	draw: { short: "Draw", full: "Draw signature", icon: PencilEdit02Icon },
+	attach: { short: "Upload", full: "Upload signature", icon: Upload04Icon },
+	type: { short: "Type", full: "Type signature", icon: TextFontIcon },
+}
 
 /** Same accepted types as the register signature upload (`prepareUploadedLedgerSignature`). */
 const SIGNATURE_UPLOAD_ACCEPT = "image/png,image/jpeg,image/webp"
@@ -62,6 +90,38 @@ function EnbBookAckPrompt({
 	)
 }
 
+function SavedSignaturePreview({
+	image,
+	typedText,
+}: {
+	image: string | null
+	typedText: string | null
+}) {
+	if (image) {
+		return (
+			<div className="flex h-[180px] items-center justify-center rounded-md border bg-white p-3">
+				{/* eslint-disable-next-line @next/next/no-img-element -- data URL */}
+				<img
+					src={image}
+					alt="Saved signature preview"
+					className="max-h-full max-w-full object-contain"
+				/>
+			</div>
+		)
+	}
+	if (typedText) {
+		return (
+			<div
+				className="flex h-[180px] items-center justify-center rounded-md border bg-white p-3"
+				data-testid="enb-saved-typed-preview"
+			>
+				<p className="text-foreground font-serif text-2xl font-semibold">{typedText}</p>
+			</div>
+		)
+	}
+	return null
+}
+
 export function EnbSigningModal({
 	open,
 	onOpenChange,
@@ -74,6 +134,7 @@ export function EnbSigningModal({
 	/** IEN/REN live meeting: record the party's DocOnChain document signature (no pad). */
 	useDoconchainPrincipalSignature = false,
 	onSign,
+	renderTypedSignature = renderTypedSignatureImage,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
@@ -88,26 +149,58 @@ export function EnbSigningModal({
 		acknowledgment: string,
 		signatureImageData: string | undefined
 	) => void
+	/** Test seam for typed-name rasterization. Defaults to a serif PNG. */
+	renderTypedSignature?: (text: string) => string | null
 }) {
 	const active = pending[0]
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
 	const fileRef = React.useRef<HTMLInputElement | null>(null)
+	const prefilledForOpenRef = React.useRef<string | null>(null)
 	const [signatureError, setSignatureError] = React.useState<string | null>(null)
 	const [method, setMethod] = React.useState<SignatureMethod>("draw")
 	const [attached, setAttached] = React.useState<string | null>(null)
+	const [typedName, setTypedName] = React.useState("")
+	const [saveToProfile, setSaveToProfile] = React.useState(false)
 	const [readingUpload, setReadingUpload] = React.useState(false)
 
 	const recordFromDoconchain = useDoconchainPrincipalSignature
 	const acknowledgmentText = ENB_ACK_TEXT
 	const enbSignLabel = enbSignActionLabel(notarizationType)
+	const preSignedForSigner = Boolean(active?.preSignedForSigner) && !recordFromDoconchain
+
+	const savedQuery = useSavedSignaturesQuery({
+		enabled: open && preSignedForSigner,
+	})
+	const saveSaved = useSaveSavedSignatureMutation()
+	const savedImage = preSignedForSigner ? savedPadImage(savedQuery.data?.signature) : null
+	const savedText = preSignedForSigner ? savedTypedText(savedQuery.data?.signature) : null
+	const hasSaved = Boolean(savedImage || savedText)
 
 	React.useEffect(() => {
-		if (!open) return
+		if (!open) {
+			prefilledForOpenRef.current = null
+			return
+		}
 		setSignatureError(null)
-		setMethod("draw")
 		setAttached(null)
+		setTypedName("")
+		setSaveToProfile(false)
 		padRef.current?.clear()
+		prefilledForOpenRef.current = null
 	}, [open, active?.id])
+
+	React.useEffect(() => {
+		if (!open || !active) return
+		if (prefilledForOpenRef.current === active.id) return
+		if (!preSignedForSigner) {
+			setMethod("draw")
+			prefilledForOpenRef.current = active.id
+			return
+		}
+		if (savedQuery.isLoading) return
+		setMethod(hasSaved ? "saved" : "draw")
+		prefilledForOpenRef.current = active.id
+	}, [open, active, preSignedForSigner, savedQuery.isLoading, hasSaved])
 
 	const handleAttach = async (file: File | undefined) => {
 		if (!file) return
@@ -129,6 +222,43 @@ export function EnbSigningModal({
 	const signing = signingRequestId === active.id
 	const remainingEntries = pending.length
 	const coversAllDocs = remainingEntries > 1
+	const showTypeTab = preSignedForSigner && hasSaved
+	const methodOptions: SignatureMethod[] = [
+		...(hasSaved ? (["saved"] as const) : []),
+		"draw",
+		"attach",
+		...(showTypeTab ? (["type"] as const) : []),
+	]
+	const methodGridClass =
+		methodOptions.length <= 2
+			? "grid-cols-2"
+			: methodOptions.length === 3
+				? "grid-cols-3"
+				: "grid-cols-4"
+
+	const currentSignatureImage = (): string | null => {
+		if (method === "saved") {
+			if (savedImage) return savedImage
+			if (savedText) return renderTypedSignature(savedText)
+			return null
+		}
+		if (method === "attach") return attached
+		if (method === "type") return renderTypedSignature(typedName)
+		return padRef.current?.getSignatureDataUrl() ?? null
+	}
+
+	const rememberMark = (image: string) => {
+		if (!saveToProfile || method === "saved") return
+		const signatureType = method === "attach" ? "uploaded" : method === "type" ? "typed" : "drawn"
+		const value = method === "type" ? typedName.trim() : image
+		if (!value) return
+		void saveSaved
+			.mutateAsync({ kind: "signature", signatureType, value })
+			.then(() => toast.success("Your signature is saved to your profile."))
+			.catch(error =>
+				toast.error(getOrpcMutationErrorMessage(error, "Could not save your signature."))
+			)
+	}
 
 	const enbPrompt = <EnbBookAckPrompt roleLabel={roleLabel} documentTitle={active.documentTitle} />
 
@@ -153,7 +283,9 @@ export function EnbSigningModal({
 								: `Confirm the ENB entry below — we will record the signature you already used on the document.`
 							: coversAllDocs
 								? `Sign once — your signature applies to all ${remainingEntries} ENB entries.`
-								: `Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it.`}
+								: hasSaved
+									? `Review your Electronic Notarial Book (ENB) entry, then use your saved signature, draw, upload, or type to sign it.`
+									: `Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -194,38 +326,71 @@ export function EnbSigningModal({
 							<div
 								role="radiogroup"
 								aria-label="Signature method"
-								className="bg-muted/50 grid grid-cols-2 gap-1 rounded-md border p-1"
+								className={`bg-muted/50 grid w-full min-w-0 ${methodGridClass} gap-1 rounded-md border p-1`}
 							>
-								{(
-									[
-										["draw", "Draw signature"],
-										["attach", "Upload signature"],
-									] as const
-								).map(([value, label]) => (
-									<Button
-										key={value}
-										type="button"
-										role="radio"
-										aria-checked={method === value}
-										size="sm"
-										variant={method === value ? "default" : "ghost"}
-										disabled={Boolean(signingRequestId) || readingUpload}
-										onClick={() => {
-											setSignatureError(null)
-											setMethod(value)
-										}}
-									>
-										{label}
-									</Button>
-								))}
+								{methodOptions.map(value => {
+									const copy = METHOD_COPY[value]
+									return (
+										<Button
+											key={value}
+											type="button"
+											role="radio"
+											aria-label={copy.full}
+											title={copy.full}
+											aria-checked={method === value}
+											size="sm"
+											variant={method === value ? "default" : "ghost"}
+											disabled={Boolean(signingRequestId) || readingUpload}
+											onClick={() => {
+												setSignatureError(null)
+												setMethod(value)
+											}}
+											className="h-8 min-w-0 w-full shrink justify-center gap-1 overflow-hidden px-1.5 text-xs"
+										>
+											<HugeiconsIcon
+												icon={copy.icon}
+												className="size-3 shrink-0"
+												strokeWidth={2}
+												aria-hidden
+											/>
+											<span className="truncate whitespace-nowrap">{copy.short}</span>
+										</Button>
+									)
+								})}
 							</div>
-							{method === "draw" ? (
+							{preSignedForSigner && savedQuery.isLoading ? (
+								<p className="text-muted-foreground text-sm">Loading saved signature…</p>
+							) : null}
+							{method === "saved" ? (
+								<SavedSignaturePreview image={savedImage} typedText={savedText} />
+							) : method === "draw" ? (
 								<EnbSignaturePad
 									ref={padRef}
 									layoutKey={open ? active.id : null}
 									padHeight={180}
 									disabled={Boolean(signingRequestId)}
 								/>
+							) : method === "type" ? (
+								<div className="space-y-2">
+									<p className="text-muted-foreground text-sm">Type your name as your signature.</p>
+									<Input
+										value={typedName}
+										onChange={event => setTypedName(event.target.value)}
+										placeholder="Your full name"
+										aria-label="Typed signature name"
+										disabled={Boolean(signingRequestId)}
+										className="font-serif"
+									/>
+									<div className="flex h-[180px] items-center justify-center rounded-md border bg-white p-3">
+										{typedName.trim() ? (
+											<p className="text-foreground font-serif text-2xl font-semibold">
+												{typedName.trim()}
+											</p>
+										) : (
+											<p className="text-muted-foreground text-sm">Signature preview</p>
+										)}
+									</div>
+								</div>
 							) : (
 								<div className="space-y-2">
 									<p className="text-muted-foreground text-sm">
@@ -277,6 +442,19 @@ export function EnbSigningModal({
 									</div>
 								</div>
 							)}
+							{preSignedForSigner && method !== "saved" ? (
+								<div className="flex items-center gap-2">
+									<Checkbox
+										id="enb-save-signature"
+										checked={saveToProfile}
+										disabled={Boolean(signingRequestId)}
+										onCheckedChange={value => setSaveToProfile(value === true)}
+									/>
+									<Label htmlFor="enb-save-signature" className="text-sm font-normal">
+										Save this signature to my profile
+									</Label>
+								</div>
+							) : null}
 							{signatureError ? (
 								<p className="text-destructive text-sm" role="alert">
 									{signatureError}
@@ -311,17 +489,21 @@ export function EnbSigningModal({
 								onSign(active.id, acknowledgmentText, undefined)
 								return
 							}
-							const signatureImageData =
-								method === "attach" ? attached : padRef.current?.getSignatureDataUrl()
+							const signatureImageData = currentSignatureImage()
 							if (!signatureImageData) {
 								setSignatureError(
 									method === "attach"
 										? "Please upload an image of your signature."
-										: "Please draw your signature in the pad."
+										: method === "type"
+											? "Please type your name to sign."
+											: method === "saved"
+												? "Your saved signature could not be loaded."
+												: "Please draw your signature in the pad."
 								)
 								return
 							}
 							onSign(active.id, acknowledgmentText, signatureImageData)
+							rememberMark(signatureImageData)
 						}}
 					>
 						{signing ? (

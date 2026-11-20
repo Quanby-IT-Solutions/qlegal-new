@@ -10,10 +10,14 @@ export const metadata: Metadata = {
 
 export default async function AppointmentIenSignPage({
 	params,
+	searchParams,
 }: {
 	params: Promise<{ id: string }>
+	searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
 	const { id } = await params
+	// The appointment's ENP is sent on to /ien-session; say so from the first paint.
+	const enpLink = (await searchParams).role === "enp"
 
 	return (
 		<div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -21,7 +25,7 @@ export default async function AppointmentIenSignPage({
 				fallback={
 					<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 						<Spinner />
-						Loading…
+						{enpLink ? "Opening the notary session…" : "Loading…"}
 					</div>
 				}
 			>

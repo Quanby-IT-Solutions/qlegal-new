@@ -92,6 +92,7 @@ export function PrincipalProfileBento({
 	identityCard,
 	accountTypeCard,
 	walletCard,
+	signatureCard,
 }: {
 	profile: UserProfile
 	roleLabel: string
@@ -100,6 +101,8 @@ export function PrincipalProfileBento({
 	identityCard?: ReactNode
 	accountTypeCard: ReactNode
 	walletCard?: ReactNode
+	/** Saved notarization signature for this client or principal. */
+	signatureCard?: ReactNode
 }) {
 	const identity = IDENTITY_TILE[profile.identityStatus]
 
@@ -174,6 +177,7 @@ export function PrincipalProfileBento({
 			<div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-3">
 				<div className="flex min-w-0 flex-col gap-4 lg:col-span-6 lg:gap-3 xl:col-span-7">
 					{personalInformationCard}
+					{signatureCard}
 					{accountTypeCard}
 					{walletCard}
 				</div>

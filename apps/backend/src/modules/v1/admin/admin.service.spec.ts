@@ -2100,3 +2100,25 @@ describe("AdminService.buildAdminUserSummary", () => {
 		})
 	})
 })
+
+describe("AdminService.toAdminUser identityStatus", () => {
+	it("shows client KYC as verified when there is no ENP profile", () => {
+		const svc = Object.create(AdminService.prototype) as unknown as {
+			toAdminUser: (row: Record<string, unknown>) => AdminUser
+			deriveAppRole: AdminService["deriveAppRole"]
+			accountRoleOf: AdminService["accountRoleOf"]
+		}
+		svc.deriveAppRole = AdminService.prototype.deriveAppRole
+		svc.accountRoleOf = AdminService.prototype.accountRoleOf
+
+		const dto = svc.toAdminUser({
+			user: userRow({ id: "client-1", platformRole: "none" }),
+			enp: null,
+			client: { identityStatus: "verified", phoneE164: "+639171111111" },
+			subOrgName: null,
+		})
+
+		expect(dto.identityStatus).toBe("verified")
+		expect(dto.role).toBe("client")
+	})
+})

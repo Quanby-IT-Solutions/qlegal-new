@@ -69,10 +69,18 @@ export function savedSignatureKindForField(
 }
 
 /**
- * The saved value the signature pad can offer on its saved tab. The pad only shows
- * images there, so a typed saved mark is not offered.
+ * The saved image the signature pad can offer on its saved tab.
+ * Typed marks are returned separately by {@link savedTypedText}.
  */
 export function savedPadImage(saved: SavedSignature | null | undefined): string | null {
 	if (!saved || saved.signatureType === "typed") return null
 	return saved.value.startsWith("data:image") ? saved.value : null
+}
+
+/** The saved typed name, when the stored mark is a typed signature. */
+export function savedTypedText(saved: SavedSignature | null | undefined): string | null {
+	if (!saved || saved.signatureType !== "typed") return null
+	const text = saved.value.trim()
+	if (!text || text.startsWith("data:image") || text.startsWith("data:")) return null
+	return text
 }

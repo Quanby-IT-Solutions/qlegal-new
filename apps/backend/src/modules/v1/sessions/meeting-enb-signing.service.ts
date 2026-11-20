@@ -42,10 +42,12 @@ import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
 import { hasUnfinishedIenReviewQueueDocuments } from "@/modules/v1/quicksign/lib/ien-review-queue-unfinished-docs"
+import { resolveEnpConfirmedPreSignedForSigner } from "@/modules/v1/quicksign/lib/enp-confirmed-pre-signed-for-signer"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import { reviewFileSigningVerdictForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
@@ -1769,7 +1771,7 @@ export class MeetingEnbSigningService {
 			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
 			.orderBy(asc(meetingEnbSignatureRequests.createdAt))
 
-		return rows.map(r => ({
+		const mapped: MeetingEnbSignatureRequest[] = rows.map(r => ({
 			id: r.id,
 			appointmentId: r.appointmentId,
 			registryActId: r.registryActId,
@@ -1782,7 +1784,75 @@ export class MeetingEnbSigningService {
 			signatureAcknowledgment: r.signatureAcknowledgment ?? null,
 			signatureImageData: r.signatureImageData ?? null,
 			signedAt: r.signedAt?.toISOString() ?? null,
+			preSignedForSigner: false,
 		}))
+		return this.attachPreSignedForSigner(appointmentId, mapped)
+	}
+
+	/**
+	 * Stamp each ENB request with the ENP's confirmed pre-signed verdict for that
+	 * signer. The Sign ENB pad uses this flag only ? never the client's upload claim.
+	 */
+	private async attachPreSignedForSigner(
+		appointmentId: string,
+		requests: MeetingEnbSignatureRequest[]
+	): Promise<MeetingEnbSignatureRequest[]> {
+		if (requests.length === 0) return requests
+
+		const actIds = [...new Set(requests.map(r => r.registryActId))]
+		const acts = await db
+			.select({ id: registryActs.id, description: registryActs.description })
+			.from(registryActs)
+			.where(inArray(registryActs.id, actIds))
+		const fileIdByAct = new Map(
+			acts.map(act => [act.id, parseFileObjectIdFromDescription(act.description)])
+		)
+
+		const [apt] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		const emailByUserId = await this.loadUserEmails([
+			...new Set(requests.map(r => r.signerUserId)),
+		])
+
+		const reviewByFile = new Map<
+			string,
+			Awaited<ReturnType<typeof reviewFileSigningVerdictForAppointmentFile>>
+		>()
+		const preSignedDocByFile = new Map<string, boolean>()
+
+		const result: MeetingEnbSignatureRequest[] = []
+		for (const request of requests) {
+			const fileId = fileIdByAct.get(request.registryActId) ?? null
+			if (!fileId) {
+				result.push({ ...request, preSignedForSigner: false })
+				continue
+			}
+			if (!reviewByFile.has(fileId)) {
+				reviewByFile.set(
+					fileId,
+					await reviewFileSigningVerdictForAppointmentFile(appointmentId, fileId)
+				)
+			}
+			const reviewFile = reviewByFile.get(fileId) ?? null
+			if (!reviewFile && !preSignedDocByFile.has(fileId)) {
+				preSignedDocByFile.set(fileId, await isPreSignedMeetingDocument(appointmentId, fileId))
+			}
+			result.push({
+				...request,
+				preSignedForSigner: resolveEnpConfirmedPreSignedForSigner({
+					reviewFile,
+					isPreSignedDocument: preSignedDocByFile.get(fileId) === true,
+					signerUserId: request.signerUserId,
+					clientUserId: apt?.clientUserId ?? null,
+					emailByUserId,
+				}),
+			})
+		}
+		return result
 	}
 
 	private async emitSigningUpdate(appointmentId: string, status: MeetingEnbSigningStatus) {

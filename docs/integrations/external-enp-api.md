@@ -1,12 +1,12 @@
 # QLegal External ENP API — Usage Guide
 
-Machine-to-machine HTTP API for partners and external systems to **list** and **fetch** Electronic Notary Public (ENP) profiles, and to list enterprise clients who have no ENP profile.
+Machine-to-machine HTTP API for partners and external systems to **list** and **fetch** Electronic Notary Public (ENP) profiles, list enterprise clients who have no ENP profile, and read ENP VAT registration for billing.
 
 | Item | Value |
 |------|--------|
 | Base path | `{host}/api/v1` |
 | Auth | API key (`qleg_live_…`) |
-| Scope | `enps:read` for ENP routes; `billing:read` for enterprise-client routes |
+| Scope | `enps:read` for ENP directory routes; `billing:read` for enterprise-client routes and `GET /external/billing/enp-tax-status` |
 | Rate limit | 120 requests / 60 seconds per key |
 | Content type | `application/json` |
 
@@ -302,6 +302,61 @@ Requires the `billing:read` scope.
 
 ---
 
+### 5.5 List ENP tax status
+
+VAT registration and TIN for billing. Requires the `billing:read` scope. A key with only `enps:read` receives **401**.
+
+Returns the same ENPs as `GET /external/enps` with `includeDeleted` left at its default (`false`): soft-deleted users are omitted, and a profile must still have its user and practice org. `enpId` is that list's `items[].id` (the ENP user id), so billing can join the two feeds. `name` is the display name built from `prefix`, `firstName`, `middleName`, `lastName`, and `suffix`.
+
+`vatRegistrationType` is `enp_profiles.vat_registration_type` (`vat` or `non_vat`, default `non_vat`). `vatRegistered` is true only for `vat`. `vatRate` is `0.12` when VAT-registered and `0` otherwise. `tin` is the stored BIR TIN, or `null`. `updatedAt` is the profile `updated_at` in ISO-8601.
+
+```http
+GET /api/v1/external/billing/enp-tax-status
+```
+
+| Param | Type | Default | Description |
+|-------|------|---------|-------------|
+| `page` | integer ≥ 0 | `0` | 0-based page index, same as the ENP list |
+| `limit` | integer 1–100 | `20` | Page size, same as the ENP list |
+| `enpId` | string | — | Only this ENP (`items[].id` from `GET /external/enps`) |
+| `vatRegistrationType` | `vat` \| `non_vat` | — | Filter by BIR registration |
+| `updatedSince` | ISO-8601 | — | Profiles updated at or after this time |
+
+**Example request**
+
+```bash
+curl -sS \
+  -H "Authorization: Bearer $QLEGAL_API_KEY" \
+  -H "Accept: application/json" \
+  "$QLEGAL_API_BASE_URL/external/billing/enp-tax-status?limit=20&vatRegistrationType=vat"
+```
+
+**Example response**
+
+```json
+{
+  "items": [
+    {
+      "enpId": "user_abc123",
+      "userId": "user_abc123",
+      "name": "Atty. Juan Dela Cruz",
+      "vatRegistrationType": "vat",
+      "vatRegistered": true,
+      "vatRate": 0.12,
+      "tin": "123-456-789-000",
+      "updatedAt": "2026-03-01T00:00:00.000Z"
+    }
+  ],
+  "total": 1,
+  "page": 0,
+  "limit": 20
+}
+```
+
+A non-VAT ENP uses `"vatRegistrationType": "non_vat"`, `"vatRegistered": false`, `"vatRate": 0`, and `"tin": null` when no TIN is stored.
+
+---
+
 ## 6. Code examples
 
 ### TypeScript / Node
@@ -481,7 +536,7 @@ Display whatever subset you need; the API always returns the full profile object
 
 | HTTP | Meaning |
 |------|---------|
-| `401` | Missing / invalid / revoked / expired API key, or missing required scope (`enps:read` on ENP routes, `billing:read` on enterprise-client routes) |
+| `401` | Missing / invalid / revoked / expired API key, or missing required scope (`enps:read` on ENP directory routes, `billing:read` on enterprise-client routes and `GET /external/billing/enp-tax-status`) |
 | `404` | ENP or enterprise client not found (get-by-id) |
 | `429` | Rate limit exceeded (120 / min per key) |
 | `503` | Rate limiter unavailable (fail-closed when Redis is required) |
@@ -498,6 +553,7 @@ Treat 429 with backoff/retry. Do not share one key across many clients if you ex
 4. Cache list results if appropriate; respect rate limits.
 5. Use `id` from list results for `GET /external/enps/{id}`.
 6. Call `GET /external/enterprise-clients` with a key that includes the `billing:read` scope for enterprise clients who have no ENP profile.
+7. Call `GET /external/billing/enp-tax-status` with that same `billing:read` key for ENP VAT registration and TIN. Join rows on `enpId`, which matches `id` from `GET /external/enps`.
 
 ---
 

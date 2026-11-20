@@ -32,6 +32,8 @@ import {
 	type IntegrationQreditUsageSummaryResult,
 	type ListIntegrationEnpsInput,
 	type ListIntegrationEnpsResult,
+	type ListIntegrationEnpTaxStatusInput,
+	type ListIntegrationEnpTaxStatusResult,
 	type ListIntegrationEnterpriseClientsInput,
 	type ListIntegrationEnterpriseClientsResult,
 	type ListIntegrationQreditUsageInput,
@@ -50,14 +52,14 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-
-import { mapEnterpriseClient, type EnterpriseClientRow } from "./lib/map-enterprise-client"
-import { mapEnpRow, type EnpJoinRow } from "./lib/map-enp-row"
 import {
 	qreditUsageBillableAt,
 	qreditUsageEndedSessionFilter,
 } from "@/modules/v1/tokens/lib/qredit-usage-billable"
 
+import { mapEnpRow, type EnpJoinRow } from "./lib/map-enp-row"
+import { mapEnpTaxStatus, type EnpTaxStatusRow } from "./lib/map-enp-tax-status"
+import { mapEnterpriseClient, type EnterpriseClientRow } from "./lib/map-enterprise-client"
 import {
 	includesUnfinishedSessions,
 	mapQreditUsageItem,
@@ -238,6 +240,19 @@ const enpSelect = {
 	linkedFirmStatus: firmSubOrgTable.status,
 }
 
+/** Columns for the billing tax-status list. `userId` is also the `/external/enps` item id. */
+const enpTaxStatusSelect = {
+	userId: enpProfiles.userId,
+	prefix: enpProfiles.prefix,
+	firstName: enpProfiles.firstName,
+	middleName: enpProfiles.middleName,
+	lastName: enpProfiles.lastName,
+	suffix: enpProfiles.suffix,
+	vatRegistrationType: enpProfiles.vatRegistrationType,
+	tin: enpProfiles.tin,
+	updatedAt: enpProfiles.updatedAt,
+}
+
 /** Shallowest non-deleted firm this user owns. Same order as `firmSubOrgIdForOwner`. */
 const ownedFirm = db
 	.select({
@@ -340,6 +355,42 @@ export class ExternalApiService {
 		return mapEnpRow(row as EnpJoinRow)
 	}
 
+	/**
+	 * VAT registration and TIN for the same ENPs `listEnps` returns by default
+	 * (soft-deleted users omitted; profile must have its user and practice org).
+	 */
+	async listEnpTaxStatus(
+		input: ListIntegrationEnpTaxStatusInput
+	): Promise<ListIntegrationEnpTaxStatusResult> {
+		const page = input.page ?? 0
+		const limit = input.limit ?? 20
+		const where = and(...this.buildEnpTaxStatusFilters(input))
+
+		const [totalRow] = await db
+			.select({ total: count() })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(where)
+
+		const rows = await db
+			.select(enpTaxStatusSelect)
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(where)
+			.orderBy(desc(enpProfiles.createdAt))
+			.limit(limit)
+			.offset(page * limit)
+
+		return {
+			items: rows.map(row => mapEnpTaxStatus(row as EnpTaxStatusRow)),
+			total: Number(totalRow?.total ?? 0),
+			page,
+			limit,
+		}
+	}
+
 	async listEnterpriseClients(
 		input: ListIntegrationEnterpriseClientsInput
 	): Promise<ListIntegrationEnterpriseClientsResult> {
@@ -439,6 +490,21 @@ export class ExternalApiService {
 			)
 		}
 
+		return filters
+	}
+
+	/** Default `listEnps` visibility, plus optional tax-status filters. */
+	private buildEnpTaxStatusFilters(input: ListIntegrationEnpTaxStatusInput): SQL[] {
+		const filters: SQL[] = [isNull(users.deletedAt)]
+		if (input.enpId) {
+			filters.push(eq(enpProfiles.userId, input.enpId))
+		}
+		if (input.vatRegistrationType) {
+			filters.push(eq(enpProfiles.vatRegistrationType, input.vatRegistrationType))
+		}
+		if (input.updatedSince) {
+			filters.push(gte(enpProfiles.updatedAt, new Date(input.updatedSince)))
+		}
 		return filters
 	}
 

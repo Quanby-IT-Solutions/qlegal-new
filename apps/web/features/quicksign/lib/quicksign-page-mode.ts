@@ -17,6 +17,7 @@ export function resolveQuickSignPageMode({
 	return {
 		showAsIenSession,
 		showStandaloneWizard: !showAsIenSession,
+		showWizardProgress: !showAsIenSession,
 		shouldRedirectToAppointments: mode === "ien-session" && sessionReady && !ienFromReview,
 		title: showAsIenSession ? "IEN Session" : "QuickSign",
 		description: showAsIenSession

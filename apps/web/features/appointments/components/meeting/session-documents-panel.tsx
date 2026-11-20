@@ -57,7 +57,6 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
-import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { FeeRemarksField } from "@/features/appointments/components/external-paid-quote-statement"
@@ -1394,9 +1393,10 @@ export function SessionDocumentsPanel({
 	const sessionPollsDoconchain =
 		!isConsultationViewOnly &&
 		(appointment?.status === "in_session" || appointment?.status === "confirmed")
-	const socketConnected = useQlegalSocketConnected()
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
-		refetchIntervalMs: !socketConnected && appointment?.status === "in_session" ? 5_000 : false,
+		// WS should refresh Docs instantly; poll while in session as a fallback
+		// (covers missed events / reconnect races — same symptom as Chat↔Docs remount).
+		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
 	})
 	const queryClient = useQueryClient()
 
@@ -1726,7 +1726,7 @@ export function SessionDocumentsPanel({
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
 						{isConsultationViewOnly
-							? "Consultation session — you and the client can upload, view, and download documents here. Blockchain signing is not available."
+							? "Consultation session — you and the client can upload, view, and download documents here."
 							: uploadsLocked
 								? "Session payment is complete. You can continue signing and reviewing session documents."
 								: isEnp

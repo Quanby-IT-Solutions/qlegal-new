@@ -1076,15 +1076,7 @@ export function DocumentReviewCard({
 						</ReviewCallout>
 					) : null}
 
-					{/*
-					 * Why this upload stopped, in one place.
-					 *
-					 * `rejected` (the ENP turned it down) and `declined` (the client turned the
-					 * quote down) were separate callouts for separate statuses. Neither status is
-					 * written since uploads started returning to the open pool, so what remains is
-					 * legacy rows — and whichever of the two reason fields that row happens to
-					 * carry.
-					 */}
+					{/* Why this upload was declined — ENP (`rejected`) or client (`declined`). */}
 					{(r.status === "rejected" || r.status === "declined") &&
 						(r.rejectionReason ?? r.declineReason) && (
 							<ReviewCallout className="border-destructive/30 bg-destructive/5 text-destructive">

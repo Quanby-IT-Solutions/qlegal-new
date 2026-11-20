@@ -1,10 +1,17 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { QSIGN_ASSENT_VERSION_ID, QSIGN_ASSENT_WORDING } from "../lib/assent"
 import { QsignSignerCeremony } from "./qsign-signer-ceremony"
 
 const rotateSigningField = vi.fn()
+const acceptSigningAssent = vi.fn(async () => ({
+	acceptedAt: "2026-01-01T00:00:00.000Z",
+	assentVersionId: QSIGN_ASSENT_VERSION_ID,
+	role: "principal",
+	alreadyRecorded: false,
+}))
 let rows: Array<Record<string, unknown>> = []
 
 vi.mock("@repo/signing-ui", async importOriginal => {
@@ -51,6 +58,7 @@ vi.mock("@/services/orpc/client", () => ({
 			autoFillSigningFields: vi.fn(),
 			clearSigningField: vi.fn(),
 			rotateSigningField: (...args: unknown[]) => rotateSigningField(...args),
+			acceptSigningAssent: (...args: unknown[]) => acceptSigningAssent(...args),
 			declineSigning: vi.fn(),
 			completeSigning: vi.fn(),
 		},
@@ -94,6 +102,18 @@ function viewerFields() {
 	return screen.getAllByTestId("qsign-pdf-viewer")[0]?.getAttribute("data-fields")
 }
 
+/**
+ * Record QUA-666 consent through the rail checkbox first — these tests are about rotation, and
+ * consent has its own coverage in the ceremony spec.
+ */
+async function acceptConsent(user: ReturnType<typeof userEvent.setup>) {
+	const accepted = `Signing terms accepted (version ${QSIGN_ASSENT_VERSION_ID})`
+	if (screen.queryAllByText(accepted).length > 0) return
+	const boxes = await screen.findAllByRole("checkbox", { name: QSIGN_ASSENT_WORDING })
+	await user.click(boxes[0]!)
+	await waitFor(() => expect(screen.queryAllByText(accepted).length).toBeGreaterThan(0))
+}
+
 describe("Signer rotates their own mark (AD4)", () => {
 	beforeEach(() => {
 		rotateSigningField.mockReset()
@@ -112,13 +132,17 @@ describe("Signer rotates their own mark (AD4)", () => {
 	afterEach(() => cleanup())
 
 	it("offers rotate on signature fields only, on the document and in the list", async () => {
+		const user = userEvent.setup()
 		renderPrincipal()
 		await waitFor(() => expect(viewerFields()).toBe("p-1:0:rotatable:signed,p-2:0"))
 		expect(screen.getAllByTestId("qsign-pdf-viewer")[0]).toHaveAttribute("data-rotate-wired", "yes")
+		await acceptConsent(user)
 		expect(
-			screen.getAllByRole("button", {
-				name: "Rotate Maria Santos — Signature 90 degrees clockwise",
-			}).length
+			(
+				await screen.findAllByRole("button", {
+					name: "Rotate Maria Santos — Signature 90 degrees clockwise",
+				})
+			).length
 		).toBeGreaterThan(0)
 		expect(
 			screen.queryByRole("button", { name: "Rotate Maria Santos — Date 90 degrees clockwise" })
@@ -128,6 +152,7 @@ describe("Signer rotates their own mark (AD4)", () => {
 	it("saves the next 90° step and keeps the placed signature signed", async () => {
 		const user = userEvent.setup()
 		renderPrincipal()
+		await acceptConsent(user)
 		const [rotate] = await screen.findAllByRole("button", {
 			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
 		})
@@ -150,6 +175,7 @@ describe("Signer rotates their own mark (AD4)", () => {
 		const user = userEvent.setup()
 		rotateSigningField.mockRejectedValueOnce(new Error("Not now"))
 		renderPrincipal()
+		await acceptConsent(user)
 		const [rotate] = await screen.findAllByRole("button", {
 			name: "Rotate Maria Santos — Signature 90 degrees clockwise",
 		})

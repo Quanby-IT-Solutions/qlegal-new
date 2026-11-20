@@ -83,8 +83,20 @@ jest.mock("./location-verification.service", () => ({
 	getRecentAllowedLocationAudit: jest.fn(),
 }))
 
-const { hasFreshEnpPresenceAnchor } =
+jest.mock("./lib/is-session-room-guest", () => ({
+	isSessionRoomGuestForAppointment: jest.fn(),
+}))
+
+jest.mock("./lib/is-assigned-meeting-signer", () => ({
+	isMeetingSigningParticipant: jest.fn(),
+}))
+
+const { assertPresenceAccess, hasFreshEnpPresenceAnchor } =
 	require("./session-presence.service") as typeof import("./session-presence.service")
+const { isSessionRoomGuestForAppointment } =
+	require("./lib/is-session-room-guest") as typeof import("./lib/is-session-room-guest")
+const { isMeetingSigningParticipant } =
+	require("./lib/is-assigned-meeting-signer") as typeof import("./lib/is-assigned-meeting-signer")
 
 describe("hasFreshEnpPresenceAnchor", () => {
 	beforeEach(() => {
@@ -113,6 +125,44 @@ describe("hasFreshEnpPresenceAnchor", () => {
 		])
 
 		await expect(hasFreshEnpPresenceAnchor("appointment-1")).resolves.toBe(false)
+	})
+})
+
+describe("assertPresenceAccess", () => {
+	const ienApt = {
+		enpUserId: "enp-1",
+		clientUserId: "client-1",
+		kind: "quicksign" as const,
+		sessionMode: "in_person" as const,
+	}
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		;(isSessionRoomGuestForAppointment as jest.Mock).mockResolvedValue(false)
+		;(isMeetingSigningParticipant as jest.Mock).mockResolvedValue(false)
+	})
+
+	it("allows the ENP and booking client", async () => {
+		await expect(assertPresenceAccess("enp-1", ienApt, "apt-1")).resolves.toBeUndefined()
+		await expect(assertPresenceAccess("client-1", ienApt, "apt-1")).resolves.toBeUndefined()
+		expect(isMeetingSigningParticipant).not.toHaveBeenCalled()
+	})
+
+	it("allows an assigned additional principal / viewer via meeting signing participant", async () => {
+		;(isMeetingSigningParticipant as jest.Mock).mockResolvedValue(true)
+
+		await expect(assertPresenceAccess("principal-2", ienApt, "apt-1")).resolves.toBeUndefined()
+		expect(isMeetingSigningParticipant).toHaveBeenCalledWith(
+			{ id: "apt-1", kind: "quicksign", sessionMode: "in_person" },
+			"principal-2"
+		)
+	})
+
+	it("rejects strangers who are not meeting participants", async () => {
+		await expect(assertPresenceAccess("stranger", ienApt, "apt-1")).rejects.toMatchObject({
+			code: "FORBIDDEN",
+			message: "Not a party to this appointment",
+		})
 	})
 })
 

@@ -95,7 +95,8 @@ describe("ENP approval is final", () => {
 			"private async cancelDirectEnpBooking(",
 			"private async notifyClientDirectBookingClosed("
 		)
-		expect(direct).toContain('status: "cancelled"')
+		expect(direct).toContain("status: opts.status")
+		expect(direct).toContain('"rejected" | "declined" | "cancelled"')
 		expect(direct).not.toContain("enpUserId: null")
 		expect(direct).not.toContain("directEnpUserId: null")
 		expect(direct).not.toContain("advanceDeck")

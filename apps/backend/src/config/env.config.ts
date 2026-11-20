@@ -3,6 +3,13 @@ import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
+/**
+ * `proceed` degrades a long-term-validation step. `refuse` fails the seal.
+ * Any other string, including `REFUSE` and `""`, fails validation. The
+ * default applies only when the variable is unset.
+ */
+export const signingTsaOutagePolicySchema = z.enum(["proceed", "refuse"]).default("proceed")
+
 /** Blank Compose values are unset. Never log the original string. */
 const optionalEnvText = z.preprocess(
 	value => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -437,6 +444,42 @@ export const env = createEnv({
 		/** AES-256 key-encryption key, base64 32 bytes, wrapping custodied ENP keys. */
 		SIGNING_ENP_CUSTODY_KEK: optionalEnvText,
 
+		/**
+		 * RFC 3161 timestamp authority for PAdES long-term signatures.
+		 *
+		 * Unset is the shipped default and keeps notarized packages at PAdES
+		 * B-B, exactly as before: the signing time is the server clock. Set it
+		 * and each signature gets a timestamp from this authority (B-T), the
+		 * certificate chain and CRL are embedded (B-LT), and the package is
+		 * sealed with a document timestamp (B-LTA) — so the signature stays
+		 * verifiable after the ENP's certificate expires.
+		 *
+		 * Only the SHA-256 digest of a signature is sent, never the document.
+		 */
+		SIGNING_TSA_URL: z.string().url().optional(),
+		/**
+		 * Per-request timeout, ms. Deliberately short: these calls run inside the
+		 * signing transaction, which holds the ceremony lock, and the seal has its
+		 * own cap (QSIGN_SEAL_TIMEOUT_MS, 120s). The first failure stops the
+		 * remaining attempts, so an outage costs one timeout, not three.
+		 */
+		SIGNING_TSA_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(5_000),
+		/**
+		 * What an unreachable authority means.
+		 *
+		 * `proceed` (the default) keeps the notarial act and records the PAdES
+		 * level actually reached (B-B, B-T, or B-LT). The document is already
+		 * signed by the time a timestamp is attempted.
+		 *
+		 * `refuse`, only when set explicitly, fails the seal. A TSA, CRL, DSS,
+		 * or document-timestamp failure rolls the signing transaction back.
+		 *
+		 * The process accepts only `proceed` and `refuse`. `REFUSE`, a blank
+		 * value, and any other string fail validation at boot. The default
+		 * applies when the variable is unset.
+		 */
+		SIGNING_TSA_OUTAGE_POLICY: signingTsaOutagePolicySchema,
+
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
 		DOCUSIGN_USER_ID: z.string().optional(),
@@ -680,13 +723,23 @@ export const env = createEnv({
 			}),
 
 		/**
-		 * Password-protect newly sealed qsign packages with their per-document open password
-		 * (qpdf AES-256, applied BEFORE the ENP and seal PAdES signatures so both stay valid).
-		 * Off by default: sealing is byte-for-byte what it was. Needs qpdf on the host
-		 * (apps/backend/Dockerfile installs it; QPDF_PATH overrides) and DATA_ENCRYPTION_KEY,
-		 * because the password must stay recoverable for the ENB and delivery email.
+		 * RETIRED, ignored. It used to password-protect newly sealed qsign PDFs with their open
+		 * password. New seals never carry a PDF open password (the notarized file is a normal PDF,
+		 * PDF/A-2b with QSIGN_PDFA_ENABLED). The verification-page password is unchanged.
+		 * Packages already sealed with a password keep it and still open with it. Kept in the
+		 * schema only so existing env files stay valid.
 		 */
 		QSIGN_ENCRYPT_NOTARIZED_PDF: z.enum(["true", "false"]).default("false"),
+
+		/**
+		 * Seal QuickSign packages as PDF/A-2b. The composed package is converted with Ghostscript
+		 * (GHOSTSCRIPT_PATH overrides the lookup), repaired, finalized as PDF/A-2b (XMP, sRGB
+		 * OutputIntent, trailer /ID) and then signed. A failed or slow conversion
+		 * (QSIGN_PDFA_TIMEOUT_MS, default 45 s) falls back to the plain signed PDF and is recorded
+		 * on the sealed audit event. Off by default: the package is signed as composed. Never
+		 * encrypted either way.
+		 */
+		QSIGN_PDFA_ENABLED: z.enum(["true", "false"]).default("false"),
 
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),

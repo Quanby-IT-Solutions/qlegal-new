@@ -1,12 +1,15 @@
 import { Logger } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 
 import { NotarialRenderError } from "@repo/notarial-pdf"
-import { PdfSanitizeError } from "@repo/signing"
+import { diagnosticMessageAllowed, PdfSanitizeError, redactDiagnostic } from "@repo/signing"
 
 import { NOTARIO_PRODUCT_NAME } from "@/common/notarial/qlegal-notarial-render-adapter"
 import { StepTimeoutError } from "@/common/signing/pdf-limits"
 import { pdfSanitizeToOrpc } from "@/common/signing/sanitize-pdf"
+
+import { sealStageOf } from "./qsign-seal-stage"
 
 /** Stable codes, beside the PDF_* codes from the sanitize step. Public contract: add, never rename. */
 export const SEAL_TIMEOUT = "SEAL_TIMEOUT"
@@ -37,8 +40,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * Whatever stopped one document's seal, as an oRPC error that says which file failed and why:
  * the same code, status and message the step raised, plus `data.fileName`. Steps that raised a
- * bare error (a 500 with no text) become `SEAL_FAILED` with a plain message, and the cause goes to
- * the server log by class name only, never its message (it can quote document text).
+ * bare error (a 500 with no text) become `SEAL_FAILED` with a plain message and an incident id.
+ * The client never sees the cause. The server log gets the step, the error class, and a cleaned
+ * message of at most 300 characters — no stack, no file title, no key, no password, no document text.
  */
 export function sealFailure(
 	error: unknown,
@@ -72,10 +76,54 @@ export function sealFailure(
 			data: named({ code: SEAL_FAILED }),
 		})
 	}
-	const cause = error instanceof Error ? error.name : "unknown error"
-	log.error(`Seal failed for project ${file.projectId}: ${cause}`)
+	const incidentId = randomUUID()
+	logSealCause(error, file.projectId, incidentId)
 	return new ORPCError("INTERNAL_SERVER_ERROR", {
 		message: `${NOTARIO_PRODUCT_NAME} could not seal this document.`,
-		data: named({ code: SEAL_FAILED }),
+		data: named({ code: SEAL_FAILED, incidentId }),
 	})
+}
+
+/** The incident id on a generic seal failure, or null for every other error. */
+export function sealIncidentId(error: unknown): string | null {
+	if (!(error instanceof ORPCError) || !isRecord(error.data)) return null
+	if (error.data.code !== SEAL_FAILED) return null
+	const incidentId = error.data.incidentId
+	return typeof incidentId === "string" && incidentId.trim() ? incidentId : null
+}
+
+/** Server-only. The returned oRPC error stays generic and does not carry `cause`. */
+function logSealCause(error: unknown, projectId: string, incidentId: string): void {
+	const stage = sealStageOf(error)
+	const detail = diagnosticChain(error)
+	const clipped = detail.length > 300 ? `${detail.slice(0, 297)}...` : detail
+	log.error(
+		`Seal failed for project ${projectId} at stage ${stage} incident ${incidentId}: ${clipped}`
+	)
+}
+
+function diagnosticChain(error: unknown): string {
+	const parts: string[] = []
+	const seen = new Set<unknown>()
+	let current: unknown = error
+	for (let depth = 0; current !== undefined && current !== null && depth < 8; depth += 1) {
+		if (typeof current !== "object" || seen.has(current)) {
+			parts.push(redactDiagnostic(String(current)))
+			break
+		}
+		seen.add(current)
+		if (current instanceof Error) {
+			if (diagnosticMessageAllowed(current)) {
+				const message = redactDiagnostic(current.message)
+				parts.push(`${current.name}: ${message || "no message"}`)
+			} else {
+				parts.push(current.name)
+			}
+			current = current.cause
+			continue
+		}
+		parts.push(redactDiagnostic(String(current)))
+		break
+	}
+	return parts.join(" <- ") || "unknown error"
 }

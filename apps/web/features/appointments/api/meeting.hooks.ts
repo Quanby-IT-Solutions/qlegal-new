@@ -34,6 +34,24 @@ export function useAppointmentAttachmentsQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean; refetchIntervalMs?: number | false }
 ) {
+	const queryClient = useQueryClient()
+
+	useEffect(() => {
+		if (!appointmentId) return
+		const invalidate = (payload: { appointmentId: string }) => {
+			if (payload.appointmentId !== appointmentId) return
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		}
+		const offAdded = subscribeQlegalEvent("appointments:meeting-document-added", invalidate)
+		const offRemoved = subscribeQlegalEvent("appointments:meeting-document-removed", invalidate)
+		return () => {
+			offAdded()
+			offRemoved()
+		}
+	}, [appointmentId, queryClient])
+
 	return useQuery({
 		...api.appointment.listAttachments.queryOptions({
 			input: { id: appointmentId ?? "__skip__" },
@@ -814,6 +832,34 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 				meetingId,
 				documentId,
 				signers: input.signers,
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
+export function useReorderMeetingDocumentSignersMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { pendingSignerUserIds: string[] }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.reorderMeetingDocumentSigners({
+				meetingId,
+				documentId,
+				pendingSignerUserIds: input.pendingSignerUserIds,
 			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({

@@ -356,6 +356,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("admin", "super_admin")
+	@Implement(v1.admin.notifyIdentityAudit)
+	async notifyIdentityAudit(@Session() session: UserSession) {
+		return implement(v1.admin.notifyIdentityAudit).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.notifyIdentityAudit(input.id, actorId)
+		})
+	}
+
 	@Implement(v1.admin.scSyncStatus)
 	async scSyncStatus(@Req() req: Request) {
 		return implement(v1.admin.scSyncStatus).handler(async () => {
@@ -871,6 +881,28 @@ export class AdminController {
 			}
 			applyCommonScenario(scenario, "Cancellation analytics")
 			return this.service.cancellationAnalytics(input)
+		})
+	}
+
+	@Implement(v1.admin.dailyDocumentAppointmentAnalytics)
+	async dailyDocumentAppointmentAnalytics(@Req() req: Request) {
+		return implement(v1.admin.dailyDocumentAppointmentAnalytics).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					currentlyAvailable: 0,
+					totals: {
+						availableDocuments: 0,
+						newDocuments: 0,
+						notarizedDocuments: 0,
+						cancelledAppointments: 0,
+						declinedRequests: 0,
+					},
+					trend: [],
+				}
+			}
+			applyCommonScenario(scenario, "Daily document appointment analytics")
+			return this.service.dailyDocumentAppointmentAnalytics(input)
 		})
 	}
 

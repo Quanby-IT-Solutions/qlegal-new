@@ -3,7 +3,11 @@ import forge from "node-forge"
 
 import { isDssOnlyUpdate } from "./dss.js"
 import { summarizeCertificate } from "./parse-p12.js"
-import { genTimeOfTimestampToken, TIMESTAMP_TOKEN_OID } from "./timestamp.js"
+import {
+	genTimeOfTimestampToken,
+	imprintOfTimestampToken,
+	TIMESTAMP_TOKEN_OID,
+} from "./timestamp.js"
 import { type TrustAnchorStore } from "./trust-anchors.js"
 import { type CertificateSummary } from "./types.js"
 
@@ -43,6 +47,18 @@ export type PadesSignatureVerdict = {
 	signingTimeSource: SigningTimeSource | null
 	/** True when an RFC 3161 timestamp token is embedded (B-T and above). */
 	hasTimestamp: boolean
+	/**
+	 * True when this entry is a PAdES archival document timestamp
+	 * (`/Type /DocTimeStamp`) rather than somebody's signature.
+	 *
+	 * The distinction is not cosmetic. A document timestamp's CMS is a
+	 * TimeStampToken: its signed attributes digest the token's own TSTInfo, not
+	 * the PDF. Verifying it as a detached signature therefore always fails, and
+	 * a B-LTA file would report a broken signature it does not have. For these
+	 * entries `signatureIntact` means "the token's imprint matches the bytes it
+	 * covers", and `certificate` is the TSA's, not a signer's.
+	 */
+	isDocumentTimestamp: boolean
 	/** Why verification failed, when it did. */
 	failureReason: string | null
 }
@@ -54,9 +70,15 @@ export type PadesVerificationResult = {
 }
 
 /** Every `/ByteRange [a b c d]` in the file, with the `/Contents` between b and c. */
-function findSignatureRanges(pdf: Buffer): Array<{ byteRange: number[]; contentsHex: string }> {
+function findSignatureRanges(
+	pdf: Buffer
+): Array<{ byteRange: number[]; contentsHex: string; isDocumentTimestamp: boolean }> {
 	const text = pdf.toString("latin1")
-	const found: Array<{ byteRange: number[]; contentsHex: string }> = []
+	const found: Array<{
+		byteRange: number[]
+		contentsHex: string
+		isDocumentTimestamp: boolean
+	}> = []
 	const pattern = /\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g
 
 	for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
@@ -70,7 +92,17 @@ function findSignatureRanges(pdf: Buffer): Array<{ byteRange: number[]; contents
 		const hex = /<([0-9A-Fa-f]+)>/.exec(gap)?.[1]
 		if (!hex) continue
 
-		found.push({ byteRange, contentsHex: hex })
+		// `/Type` sits in the same dictionary, ahead of `/ByteRange`. Read back
+		// only as far as the enclosing `obj` so a neighbouring dictionary cannot
+		// lend this one its type.
+		const objectStart = text.lastIndexOf("obj", match.index)
+		const dictionary = objectStart === -1 ? "" : text.slice(objectStart, match.index)
+
+		found.push({
+			byteRange,
+			contentsHex: hex,
+			isDocumentTimestamp: /\/Type\s*\/DocTimeStamp/.test(dictionary),
+		})
 	}
 
 	return found
@@ -135,6 +167,7 @@ export function verifyPadesSignatures(
 			signingTime: null,
 			signingTimeSource: null,
 			hasTimestamp: false,
+			isDocumentTimestamp: range.isDocumentTimestamp,
 			failureReason: null,
 		}
 
@@ -143,28 +176,45 @@ export function verifyPadesSignatures(
 			const der = Buffer.from(range.contentsHex, "hex")
 			// Trailing zero padding fills the reserved /Contents space.
 			const trimmed = der.subarray(0, findDerEnd(der))
-			const asn1 = forge.asn1.fromDer(forge.util.createBuffer(trimmed.toString("binary")))
-			const message = forge.pkcs7.messageFromAsn1(asn1) as forge.pkcs7.PkcsSignedData & {
-				rawCapture?: { signature?: string; authenticatedAttributes?: unknown[] }
-				certificates?: forge.pki.Certificate[]
-			}
-
-			const signerCertificate = message.certificates?.[0]
-			if (signerCertificate) {
-				verdict.certificate = summarizeCertificate(signerCertificate)
-				verdict.chainTrusted = options.anchors.verifyChain(
-					forge.pki.certificateToPem(signerCertificate),
-					(message.certificates ?? []).slice(1).map(cert => forge.pki.certificateToPem(cert))
-				)
-			}
-
 			const covered = signedBytesFor(pdf, range.byteRange)
-			verdict.signatureIntact = verifySignedData(message, covered)
-			const claimed = claimedSigningTime(message, pdf, range.byteRange)
-			verdict.signingTimeSource = claimed.source
-			verdict.hasTimestamp = hasTimestampToken(trimmed)
-			const genTime = verdict.hasTimestamp ? timestampGenTime(trimmed) : null
-			verdict.signingTime = genTime ?? claimed.time
+
+			if (range.isDocumentTimestamp) {
+				// Judged WITHOUT forge's PKCS#7 reader. The token ties itself to the
+				// file through its TSTInfo messageImprint, which is readable straight
+				// out of the DER — and forge refuses several content types a real
+				// authority may legitimately use, which would otherwise turn a good
+				// archival timestamp into "this signature could not be read".
+				// `signingTimeSource` stays null: a TSA's genTime is evidence, not a
+				// claim read off `/M`.
+				verdict.hasTimestamp = true
+				verdict.signingTime = genTimeOfTimestampToken(trimmed)
+				const imprint = imprintOfTimestampToken(trimmed)
+				const expected = createHash("sha256").update(covered).digest()
+				verdict.signatureIntact = Boolean(imprint && Buffer.from(imprint).equals(expected))
+				verdict.certificate = timestampCertificate(trimmed)
+			} else {
+				const asn1 = forge.asn1.fromDer(forge.util.createBuffer(trimmed.toString("binary")))
+				const message = forge.pkcs7.messageFromAsn1(asn1) as forge.pkcs7.PkcsSignedData & {
+					rawCapture?: { signature?: string; authenticatedAttributes?: unknown[] }
+					certificates?: forge.pki.Certificate[]
+				}
+
+				const signerCertificate = message.certificates?.[0]
+				if (signerCertificate) {
+					verdict.certificate = summarizeCertificate(signerCertificate)
+					verdict.chainTrusted = options.anchors.verifyChain(
+						forge.pki.certificateToPem(signerCertificate),
+						(message.certificates ?? []).slice(1).map(cert => forge.pki.certificateToPem(cert))
+					)
+				}
+
+				verdict.signatureIntact = verifySignedData(message, covered)
+				const claimed = claimedSigningTime(message, pdf, range.byteRange)
+				verdict.signingTimeSource = claimed.source
+				verdict.hasTimestamp = hasTimestampToken(trimmed)
+				const genTime = verdict.hasTimestamp ? timestampGenTime(trimmed) : null
+				verdict.signingTime = genTime ?? claimed.time
+			}
 
 			if (!verdict.coversWholeDocument) {
 				// Say WHAT the later revision did, rather than leaving "the document
@@ -176,7 +226,9 @@ export function verifyPadesSignatures(
 			}
 
 			if (!verdict.signatureIntact) {
-				verdict.failureReason = "The signature does not match the bytes it covers."
+				verdict.failureReason = range.isDocumentTimestamp
+					? "The document timestamp does not cover the bytes it sits in."
+					: "The signature does not match the bytes it covers."
 			}
 		} catch (error) {
 			verdict.failureReason = `This signature could not be read: ${
@@ -188,6 +240,32 @@ export function verifyPadesSignatures(
 	})
 
 	return { hasSignatures: true, signatures }
+}
+
+/**
+ * The authority's own certificate out of a timestamp token, best effort.
+ *
+ * Best effort because it is a nicety, not the verdict: the token is judged by
+ * its imprint, and an authority that did not ship its certificate (no
+ * `certReq`) still produced a valid timestamp. Walked structurally rather than
+ * through forge's PKCS#7 reader, which rejects the token's inner content type.
+ */
+function timestampCertificate(tokenDer: Buffer): CertificateSummary | null {
+	try {
+		const root = forge.asn1.fromDer(forge.util.createBuffer(tokenDer.toString("binary")))
+		// ContentInfo { contentType, [0] { SignedData } }
+		const signedData = ((root.value as forge.asn1.Asn1[])[1]?.value as forge.asn1.Asn1[])?.[0]
+		if (!signedData) return null
+
+		// SignedData's certificates are its `[0] IMPLICIT` element.
+		const certificates = (signedData.value as forge.asn1.Asn1[]).find(
+			node => node.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && node.type === 0
+		)
+		const first = (certificates?.value as forge.asn1.Asn1[] | undefined)?.[0]
+		return first ? summarizeCertificate(forge.pki.certificateFromAsn1(first)) : null
+	} catch {
+		return null
+	}
 }
 
 /** Length of the DER structure at the head of a zero-padded buffer. */

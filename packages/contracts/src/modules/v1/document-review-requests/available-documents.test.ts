@@ -166,6 +166,26 @@ describe("toAvailableDocumentRows", () => {
 		).toHaveLength(1)
 	})
 
+	it("drops a request once it is older than the 24-hour open-pool retention window", () => {
+		expect(
+			toAvailableDocumentRows(
+				[request({ createdAt: "2026-10-30T07:59:00.000Z" })],
+				"enp-1",
+				NOW
+			)
+		).toEqual([])
+	})
+
+	it("keeps a request that is still inside the 24-hour retention window", () => {
+		expect(
+			toAvailableDocumentRows(
+				[request({ createdAt: "2026-10-30T08:01:00.000Z" })],
+				"enp-1",
+				NOW
+			)
+		).toHaveLength(1)
+	})
+
 	it("hides the viewer's own uploads and does not copy storage ids", () => {
 		const rows = toAvailableDocumentRows(
 			[request({ clientId: "enp-1", files: [{ documentKey: "file-object-secret" }] })],

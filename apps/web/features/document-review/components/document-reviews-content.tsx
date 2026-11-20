@@ -118,7 +118,7 @@ const api = orpc as any
 type StatusTab = ReviewStatusTab
 
 /** Tabs that mean "waiting on you, the notary". */
-const NOTARY_ACTION_TABS = new Set<StatusTab>(["for_approval", "open", "pending"])
+const NOTARY_ACTION_TABS = new Set<StatusTab>(["open", "pending"])
 
 function DocumentReviewStatusMobileFilter({
 	activeTab,
@@ -278,7 +278,7 @@ export function DocumentReviewsContent({
 	React.useEffect(() => {
 		if (!showEnpIenDemo) return
 		return registerSessionDemoHandlers({
-			switchToApprovedTab: () => setActiveTab("approved"),
+			switchToApprovedTab: () => setActiveTab("ongoing"),
 			navigateToQuicksign: () => router.push("/ien-session"),
 		})
 	}, [showEnpIenDemo, router, setActiveTab])
@@ -305,7 +305,7 @@ export function DocumentReviewsContent({
 				if (!match) return
 				if (status.paid || match.status === "approved") {
 					toast.success("Payment received — quote accepted")
-					setActiveTab("approved")
+					setActiveTab("ongoing")
 					setReviewQuoteTarget(null)
 					setReviewQuoteOpenPayment(false)
 					return
@@ -351,7 +351,7 @@ export function DocumentReviewsContent({
 	}, [queryClient])
 
 	// Principal: when list data flips to quote_sent / approved (WS or poll), toast + glow.
-	// ENP: when a client accepts our quote, leave Available/Quoted for Approved.
+	// ENP: when a client accepts our quote, leave Available for Ongoing.
 	const priorStatusByIdRef = React.useRef<Map<string, DocumentReviewRequest["status"]>>(new Map())
 	const statusBaselineReadyRef = React.useRef(false)
 
@@ -383,7 +383,7 @@ export function DocumentReviewsContent({
 					status: request.status,
 					docTitle: request.title,
 					onOpen: () => {
-						setActiveTab(request.status === "quote_sent" ? "quote_sent" : "approved")
+						setActiveTab(request.status === "quote_sent" ? "quote_sent" : "ongoing")
 					},
 				})
 				continue
@@ -394,8 +394,8 @@ export function DocumentReviewsContent({
 			if (previous !== "open" && previous !== "pending" && previous !== "quote_sent") continue
 			if (!request.enpId || !profile?.id || request.enpId !== profile.id) continue
 
-			// The site-wide payment toast announces it; here the list just moves to Approved.
-			setActiveTab("approved")
+			// The site-wide payment toast announces it; here the list just moves to Ongoing.
+			setActiveTab("ongoing")
 		}
 	}, [isEnp, listQuery.isLoading, profile?.id, requests, setActiveTab])
 
@@ -403,7 +403,7 @@ export function DocumentReviewsContent({
 		if (isEnp) return
 		return subscribePrincipalReviewAttention((_reviewRequestId, status) => {
 			if (status === "quote_sent") setActiveTab("quote_sent")
-			else if (status === "approved") setActiveTab("approved")
+			else if (status === "approved") setActiveTab("ongoing")
 			else setActiveTab("all")
 		})
 	}, [isEnp, setActiveTab])
@@ -426,7 +426,7 @@ export function DocumentReviewsContent({
 	)
 
 	// On a two-sided list the viewer's own uploads are waiting on someone else, so they stay
-	// out of the tabs that mean "waiting on you" — For approval, Available, Pending.
+	// out of the tabs that mean "waiting on you" — Available / Accepted.
 	const isOwnUpload = React.useCallback(
 		(r: DocumentReviewRequest) => bothSides && r.clientId === profile?.id,
 		[bothSides, profile?.id]
@@ -443,7 +443,6 @@ export function DocumentReviewsContent({
 		const theirs = countReviewStatusTabs(modeScopedRequests.filter(r => !isOwnUpload(r)))
 		return {
 			...all,
-			for_approval: theirs.for_approval,
 			open: theirs.open,
 			pending: theirs.pending,
 		}
@@ -471,28 +470,29 @@ export function DocumentReviewsContent({
 		[modeScopedRequests, activeTab, matchesTab]
 	)
 
-	// Uploads waiting on a notary that came in today — the ones most worth answering first.
+	// Available / Accepted uploads that came in today — the ones most worth answering first.
 	// Counted before the date and search filters so the shortcut keeps its number while the
 	// notary narrows the list some other way.
-	const forApprovalTodayCount = React.useMemo(() => {
+	const needsActionTodayCount = React.useMemo(() => {
 		if (!isEnp) return 0
 		return requests.filter(
 			r =>
 				matchesPurposeTab(r, purposeTab) &&
 				matchesSessionModeTab(r, sessionModeTab) &&
-				matchesTab(r, "for_approval") &&
+				(matchesTab(r, "open") || matchesTab(r, "pending")) &&
 				matchesDocumentReviewDateFilter(r.createdAt, "today")
 		).length
 	}, [isEnp, matchesTab, purposeTab, requests, sessionModeTab])
-	const showingTodaysApprovals = activeTab === "for_approval" && dateFilter === "today"
+	const showingTodaysNeedsAction =
+		(activeTab === "open" || activeTab === "pending") && dateFilter === "today"
 
-	function toggleTodaysApprovals() {
-		if (showingTodaysApprovals) {
+	function toggleTodaysNeedsAction() {
+		if (showingTodaysNeedsAction) {
 			setActiveTab("all")
 			setDateFilter("all")
 			return
 		}
-		setActiveTab("for_approval")
+		setActiveTab("open")
 		setDateFilter("today")
 	}
 
@@ -682,15 +682,15 @@ export function DocumentReviewsContent({
 					{isEnp ? (
 						<DocumentReviewDateFilterMenu value={dateFilter} onChange={setDateFilter} />
 					) : null}
-					{isEnp && forApprovalTodayCount > 0 ? (
+					{isEnp && needsActionTodayCount > 0 ? (
 						<button
 							type="button"
-							aria-pressed={showingTodaysApprovals}
-							title="Uploads waiting for your approval that came in today"
-							onClick={toggleTodaysApprovals}
+							aria-pressed={showingTodaysNeedsAction}
+							title="Available or accepted uploads that came in today"
+							onClick={toggleTodaysNeedsAction}
 							className={cn(
 								"focus-visible:ring-ring/50 inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-[3px]",
-								showingTodaysApprovals
+								showingTodaysNeedsAction
 									? "shadow-xs border-amber-500 bg-amber-500 text-white dark:border-amber-500 dark:bg-amber-500"
 									: "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
 							)}
@@ -700,10 +700,10 @@ export function DocumentReviewsContent({
 							<span
 								className={cn(
 									"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.6875rem] font-semibold tabular-nums leading-5",
-									showingTodaysApprovals ? "bg-white/25 text-white" : "bg-amber-500 text-white"
+									showingTodaysNeedsAction ? "bg-white/25 text-white" : "bg-amber-500 text-white"
 								)}
 							>
-								{forApprovalTodayCount}
+								{needsActionTodayCount}
 							</span>
 						</button>
 					) : null}
@@ -730,18 +730,19 @@ export function DocumentReviewsContent({
 									id={
 										t.key === "quote_sent" && showBookNotarizationActions && !isEnp
 											? tourAnchors.principalQuotedTab
-											: t.key === "approved" && showEnpIenDemo
+											: t.key === "ongoing" && showEnpIenDemo
 												? tourAnchors.ienSessionApprovedTab
 												: undefined
 									}
 									className={cn(
 										"group/status data-active:border-transparent! data-active:shadow-none! h-auto min-h-8 flex-none gap-2 rounded-lg px-3 py-1",
-										t.key === "for_approval"
+										t.key === "open" || t.key === "pending"
 											? "data-active:bg-amber-500! data-active:text-white! text-amber-800 hover:bg-amber-50 dark:text-amber-300 dark:hover:bg-amber-500/10"
 											: "data-active:bg-primary/10! data-active:text-primary!"
 									)}
 								>
-									{t.key === "for_approval" && counts.for_approval > 0 ? (
+									{(t.key === "open" && counts.open > 0) ||
+									(t.key === "pending" && counts.pending > 0) ? (
 										<span className="relative flex size-2" aria-hidden>
 											<span className="group-data-active/status:bg-white absolute inline-flex size-full animate-ping rounded-full bg-amber-400 opacity-75 motion-reduce:animate-none" />
 											<span className="group-data-active/status:bg-white relative inline-flex size-2 rounded-full bg-amber-500" />
@@ -751,7 +752,8 @@ export function DocumentReviewsContent({
 									<span
 										className={cn(
 											"inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[0.625rem] font-semibold tabular-nums leading-4",
-											t.key === "for_approval" && counts.for_approval > 0
+											(t.key === "open" && counts.open > 0) ||
+												(t.key === "pending" && counts.pending > 0)
 												? "group-data-active/status:bg-white/25 bg-amber-500 text-white"
 												: "bg-muted text-muted-foreground group-data-active/status:bg-primary/15 group-data-active/status:text-primary"
 										)}
@@ -809,7 +811,7 @@ export function DocumentReviewsContent({
 									.
 								</>
 							) : activeTab === "open" ? (
-								"No open uploads waiting for approval right now. Accepted quotes appear under Approved."
+								"No available uploads right now. Claimed work appears under Accepted; paid bookings under Ongoing."
 							) : (
 								`No ${
 									activeTab === "all"
@@ -895,7 +897,7 @@ export function DocumentReviewsContent({
 						setReviewQuoteOpenPayment(false)
 					}
 				}}
-				onResponded={() => setActiveTab("approved")}
+				onResponded={() => setActiveTab("ongoing")}
 			/>
 			<RejectReviewDialog
 				request={rejectTarget}

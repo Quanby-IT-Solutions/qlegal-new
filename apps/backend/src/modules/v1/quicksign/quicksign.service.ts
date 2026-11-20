@@ -114,6 +114,7 @@ import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
 } from "./lib/ensure-review-quicksign-link"
+import { resolveEnpSignDocumentUrl } from "./lib/ien-enp-sign-link"
 import { reopenEndedIenQuicksignAppointmentForRemainingDocs } from "./lib/ien-review-queue-unfinished-docs"
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import { ensureQsignNotarySignerRow, qsignPlotFieldsComplete } from "./lib/qsign-ien-plot"
@@ -4480,6 +4481,14 @@ export class QuicksignService {
 				)
 
 			const notary = reqRows.find(r => r.signerRole === "notary")
+			// QSign pre-signed: the ENP's turn starts once every party kept on the document has
+			// attested (the hand-off stamps them signed). DocOnChain keeps its own rule.
+			if (
+				row.signingProvider === "qsign" &&
+				(await this.ienAttestation.listForProject(row.id)).partyAttestationsComplete === false
+			) {
+				return
+			}
 			if (notary?.status !== "signed" && !row.enpSigningInviteSentAt) {
 				const claimedAt = await this.claimInviteSentFlag(row.id, "enpSigningInviteSentAt")
 				if (!claimedAt) return
@@ -4489,11 +4498,16 @@ export class QuicksignService {
 				const notarizationTypeLabel = this.formatNotarizationLabel(apt!.notarizationType)
 				const appBase = publicAppUrl()
 				const lobbyUrl = `${appBase}/appointments/${appointmentId}/lobby`
-				const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
+				// QSign in person: the ENP seals from the /ien-session modal, not the old page.
+				const signDocumentUrl = resolveEnpSignDocumentUrl({
+					appBaseUrl: appBase,
 					appointmentId,
-					row.documentFileObjectId,
-					"enp"
-				)
+					documentFileId: row.documentFileObjectId,
+					signingProvider: row.signingProvider,
+					sessionMode: apt?.sessionMode,
+					legacyUrl: () =>
+						this.ienAttestation.buildIenSignPageUrl(appointmentId, row.documentFileObjectId, "enp"),
+				})
 				const recipientName = enpRow ? formatEnpName(enpRow) : enpEmail
 				const invite = buildIenSigningTurnInviteEmail({
 					recipientName,
@@ -4580,11 +4594,16 @@ export class QuicksignService {
 			const claimedAt = await this.claimInviteSentFlag(row.id, "enpSigningInviteSentAt")
 			if (!claimedAt) return
 			row.enpSigningInviteSentAt = claimedAt
-			const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
+			// QSign in person: the ENP seals from the /ien-session modal, not the old page.
+			const signDocumentUrl = resolveEnpSignDocumentUrl({
+				appBaseUrl: appBase,
 				appointmentId,
-				row.documentFileObjectId,
-				"enp"
-			)
+				documentFileId: row.documentFileObjectId,
+				signingProvider: row.signingProvider,
+				sessionMode: apt?.sessionMode,
+				legacyUrl: () =>
+					this.ienAttestation.buildIenSignPageUrl(appointmentId, row.documentFileObjectId, "enp"),
+			})
 			const recipientName = enpRow ? formatEnpName(enpRow) : enpEmail
 			const invite = buildIenSigningTurnInviteEmail({
 				recipientName,
@@ -5769,6 +5788,8 @@ export class QuicksignService {
 				documentFileId: row.documentFileObjectId,
 				isPreSigned,
 				lobbyUrl: clientJoinUrl,
+				signingProvider: row.signingProvider,
+				sessionMode: await this.loadAppointmentSessionMode(sharedAppointmentId),
 			})
 
 		const principalSignerStatus =
@@ -5887,6 +5908,8 @@ export class QuicksignService {
 				documentFileId: row.documentFileObjectId,
 				isPreSigned,
 				lobbyUrl: clientJoinUrl,
+				signingProvider: row.signingProvider,
+				sessionMode: apt?.sessionMode,
 			})
 
 		let presignedInvitesSent = false
@@ -5937,24 +5960,42 @@ export class QuicksignService {
 		}
 	}
 
+	private async loadAppointmentSessionMode(appointmentId: string): Promise<string | null> {
+		const [apt] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return apt?.sessionMode ?? null
+	}
+
 	private buildLinkedProjectSignUrls(args: {
 		appointmentId: string
 		documentFileId: string
 		isPreSigned: boolean
 		lobbyUrl: string
+		signingProvider: string | null
+		sessionMode: string | null | undefined
 	}): {
 		signDocumentUrl: string
 		clientSignDocumentUrl: string
 		enpSignDocumentUrl: string
 	} {
+		const legacyEnpUrl = () =>
+			this.ienAttestation.buildIenSignPageUrl(args.appointmentId, args.documentFileId, "enp")
+		// QSign in person: the ENP seals from the /ien-session modal (deep link), not the old page.
+		const enpSignDocumentUrl = resolveEnpSignDocumentUrl({
+			appBaseUrl: publicAppUrl(),
+			appointmentId: args.appointmentId,
+			documentFileId: args.documentFileId,
+			signingProvider: args.signingProvider,
+			sessionMode: args.sessionMode,
+			legacyUrl: legacyEnpUrl,
+		})
 		if (args.isPreSigned) {
-			const enpSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				args.appointmentId,
-				args.documentFileId,
-				"enp"
-			)
 			return {
-				signDocumentUrl: enpSignDocumentUrl,
+				// Unchanged: the pre-signed project's generic sign link stays the old ENP page.
+				signDocumentUrl: legacyEnpUrl(),
 				clientSignDocumentUrl: args.lobbyUrl,
 				enpSignDocumentUrl,
 			}
@@ -5964,17 +6005,13 @@ export class QuicksignService {
 			args.documentFileId,
 			"principal"
 		)
-		const enpSignDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-			args.appointmentId,
-			args.documentFileId,
-			"enp"
-		)
 		return {
 			signDocumentUrl: clientSignDocumentUrl,
 			clientSignDocumentUrl,
 			enpSignDocumentUrl,
 		}
 	}
+
 
 	async finalize(
 		ctx: QlegalSessionContext | null,
@@ -6285,6 +6322,8 @@ export class QuicksignService {
 						documentFileId: row.documentFileObjectId,
 						isPreSigned,
 						lobbyUrl: clientJoinUrl,
+						signingProvider: row.signingProvider,
+						sessionMode: input.sessionMode,
 					}))
 			} else {
 				const primarySigner = this.getPrincipalSigner(signers)

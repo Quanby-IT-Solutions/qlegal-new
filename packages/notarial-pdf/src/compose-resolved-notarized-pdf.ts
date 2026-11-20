@@ -139,7 +139,13 @@ export async function composeResolvedNotarizedPdf(input: {
 		{
 			...resolvedCertificateValues(input.snapshot, { verifyUrl, layout }),
 			// Same facts composition printed: the whole file, certificate included.
-			clauseFacts: { totalPages: pages.length, parcels: input.parcelCount ?? 1 },
+			clauseFacts: {
+				totalPages: pages.length,
+				parcels: input.parcelCount ?? 1,
+				// The count the certificate was composed for, so the act keeps the
+				// singular/plural wording composition printed.
+				signerCount: input.signerCount ?? input.snapshot.signers.length,
+			},
 		},
 		// All four faces: v5 sets most of the certificate in Times, and an
 		// overlay that could only draw Helvetica would redraw every value in

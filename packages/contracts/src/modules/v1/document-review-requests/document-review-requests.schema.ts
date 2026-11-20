@@ -110,9 +110,8 @@ export {
 export type { DocumentUploadLimitMb } from "./document-upload-limit.js"
 
 /**
- * How long an assigned ENP has to send a quote after approving / being booked,
- * and how long an open-pool competing-quote window stays open.
- * Server may roll open-pool windows forward until the client accepts an offer.
+ * How long an assigned ENP has to send a quote after approving / being booked.
+ * Open-pool availability uses {@link DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS} instead.
  */
 export const DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS = 30 * 60 * 1000
 
@@ -121,6 +120,36 @@ export const DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS = DOCUMENT_REVIEW_QUOTE
 
 export function documentReviewQuoteSendExpiresAt(from: Date = new Date()): Date {
 	return new Date(from.getTime() + DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS)
+}
+
+/**
+ * How long an unclaimed open-pool upload stays on Available Documents.
+ * Measured from the request `createdAt` (original client upload).
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS = 24 * 60 * 60 * 1000
+
+/**
+ * When to email the client a completeness follow-up while the upload is still
+ * in the open pool (halfway through the retention window).
+ */
+export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS =
+	12 * 60 * 60 * 1000
+
+export function documentReviewOpenPoolExpiresAt(from: Date = new Date()): Date {
+	return new Date(from.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
+}
+
+/** True while an open-pool upload is still within the 24-hour Available Documents window. */
+export function isOpenPoolUploadWithinRetention(
+	createdAt: string | Date | null | undefined,
+	nowMs: number,
+	retentionMs: number = DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS
+): boolean {
+	if (createdAt == null) return false
+	const createdMs =
+		createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
+	if (!Number.isFinite(createdMs)) return false
+	return createdMs + retentionMs > nowMs
 }
 
 /** Max concurrent exclusive open-pool approvals an ENP may hold at once. */
@@ -421,7 +450,7 @@ const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
 	partyStructure: z.enum(["individual", "multiple"]),
 	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
-	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(20),
+	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
 	/**
 	 * This document's own notarization mode. Missing on older rows and single-document
 	 * uploads, which follow the request's session mode.
@@ -599,9 +628,118 @@ export function witnessPartyEmailErrors(
 	return errors
 }
 
+/**
+ * Whether an added upload party still needs to attend the hybrid session.
+ * Pre-signed parties do not attend. `to_sign` parties do.
+ * Legacy pre-signed documents without a per-party status keep the quoted rule:
+ * added principals already signed; witnesses still attend.
+ */
+export function partyAttendsHybridSession(
+	detailsMode: string | null | undefined,
+	party: { role?: string | null; signingStatus?: string | null }
+): boolean {
+	if (party.signingStatus === "pre_signed") return false
+	if (party.signingStatus === "to_sign") return true
+	if (detailsMode === "pre_signed") {
+		return guestInviteRoleForSigningParty(party.role) === "witness"
+	}
+	return true
+}
+
 export type AdditionalPartyInvite = {
 	email: string
 	intendedRole: "principal" | "witness"
+}
+
+type SigningPartyGuestRow = SigningPartyEmailRow & {
+	name?: string | null
+	firstName?: string | null
+	middleName?: string | null
+	lastName?: string | null
+	suffix?: string | null
+	principalCapacity?: "individual" | "representative" | null
+	appearanceMode?: "in_person" | "remote" | null
+	signingStatus?: "pre_signed" | "to_sign" | null
+}
+
+export type HybridSigningPartyGuest = {
+	email: string | null
+	intendedRole: "principal" | "witness"
+	name: string | null
+	principalCapacity: "individual" | "representative" | null
+	appearanceMode: "in_person" | "remote" | null
+	signingStatus: "pre_signed" | "to_sign" | null
+	attendsSession: boolean
+}
+
+function hybridPartyDedupeKey(
+	email: string | null,
+	intendedRole: "principal" | "witness",
+	name: string | null,
+	fileIndex: number,
+	partyIndex: number
+): string {
+	if (email) return `email:${email}`
+	const named = name?.trim().toLowerCase() ?? ""
+	if (named) return `noemail:${intendedRole}:${named}`
+	return `anon:${fileIndex}:${partyIndex}`
+}
+
+/**
+ * Additional upload parties for hybrid signer setup: email, role, legal name, capacity, IEN/REN,
+ * and whether they still attend. Unique across files, omitting the booking client.
+ * Legacy ENP parties are witnesses. Parties without an email are still included.
+ */
+export function hybridSigningPartyGuestsFromSigningDetails(
+	files: ReadonlyArray<{
+		clientSigningDetails?: {
+			mode?: string | null
+			parties?: ReadonlyArray<SigningPartyGuestRow>
+		} | null
+	}>,
+	clientEmail?: string | null
+): HybridSigningPartyGuest[] {
+	const reserved = clientEmail?.trim().toLowerCase() ?? ""
+	const seen = new Set<string>()
+	const guests: HybridSigningPartyGuest[] = []
+	files.forEach((file, fileIndex) => {
+		const details = file.clientSigningDetails
+		const detailsMode = details?.mode ?? null
+		const parties = details?.parties ?? []
+		parties.forEach((party, index) => {
+			if (index === 0) return
+			const intendedRole = guestInviteRoleForSigningParty(party.role)
+			if (!intendedRole) return
+			const email = normalizeWitnessEmail(party.email)
+			if (email && (email === reserved || seen.has(`email:${email}`))) return
+			const name = signingPartyDisplayName(party) || null
+			const key = hybridPartyDedupeKey(email, intendedRole, name, fileIndex, index)
+			if (seen.has(key)) return
+			seen.add(key)
+			const principalCapacity =
+				party.principalCapacity === "individual" || party.principalCapacity === "representative"
+					? party.principalCapacity
+					: null
+			const appearanceMode =
+				party.appearanceMode === "in_person" || party.appearanceMode === "remote"
+					? party.appearanceMode
+					: null
+			const signingStatus =
+				party.signingStatus === "pre_signed" || party.signingStatus === "to_sign"
+					? party.signingStatus
+					: null
+			guests.push({
+				email,
+				intendedRole,
+				name,
+				principalCapacity,
+				appearanceMode,
+				signingStatus,
+				attendsSession: partyAttendsHybridSession(detailsMode, party),
+			})
+		})
+	})
+	return guests
 }
 
 /** Unique client and witness invites across a review's files. Legacy ENP parties are witnesses. */
@@ -611,22 +749,9 @@ export function additionalPartyInvitesFromSigningDetails(
 	}>,
 	clientEmail?: string | null
 ): AdditionalPartyInvite[] {
-	const reserved = clientEmail?.trim().toLowerCase() ?? ""
-	const seen = new Set<string>()
-	const invites: AdditionalPartyInvite[] = []
-	for (const file of files) {
-		const parties = file.clientSigningDetails?.parties ?? []
-		parties.forEach((party, index) => {
-			if (index === 0) return
-			const intendedRole = guestInviteRoleForSigningParty(party.role)
-			if (!intendedRole) return
-			const email = normalizeWitnessEmail(party.email)
-			if (!email || email === reserved || seen.has(email)) return
-			seen.add(email)
-			invites.push({ email, intendedRole })
-		})
-	}
-	return invites
+	return hybridSigningPartyGuestsFromSigningDetails(files, clientEmail).flatMap(guest =>
+		guest.email ? [{ email: guest.email, intendedRole: guest.intendedRole }] : []
+	)
 }
 
 /** Unique witness emails across a review's files, omitting the booking client. */
@@ -1718,7 +1843,10 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new file. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
+	signerStatuses: z
+		.array(ReplacementSignerStatusSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.optional(),
 })
 
 /** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
@@ -1728,7 +1856,10 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new version. */
-	signerStatuses: z.array(ReplacementSignerStatusSchema).max(20).optional(),
+	signerStatuses: z
+		.array(ReplacementSignerStatusSchema)
+		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		.optional(),
 })
 
 /** Assigned ENP soft-removes one document. The stored file is kept. */

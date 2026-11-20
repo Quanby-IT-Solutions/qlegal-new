@@ -508,7 +508,7 @@ describe("declining an ENP-initiated quote", () => {
 		expect(state.updates.find(u => u.table === documentReviewRequests)).toBeUndefined()
 	})
 
-	it("cancels a direct booking instead of returning it to the pool", async () => {
+	it("closes a direct booking as declined instead of returning it to the pool", async () => {
 		const clientRow = {
 			...quotedRow,
 			initiatedBy: "client",
@@ -525,20 +525,20 @@ describe("declining an ENP-initiated quote", () => {
 
 		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
 		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
-		expect(reviewUpdate?.values).toMatchObject({ status: "cancelled" })
+		expect(reviewUpdate?.values).toMatchObject({ status: "declined" })
 		expect(reviewUpdate?.values).not.toHaveProperty("enpUserId")
 		expect(reviewUpdate?.values).not.toHaveProperty("directEnpUserId")
 		expect(events.emitToUser).toHaveBeenCalledWith(
 			"client-1",
 			"document-review:updated",
-			expect.objectContaining({ status: "cancelled" })
+			expect.objectContaining({ status: "declined" })
 		)
 		expect(internals.notifySecretaryUsersForEnp).toHaveBeenCalledWith(
 			"enp-1",
 			"document-review:updated",
-			expect.objectContaining({ status: "cancelled" })
+			expect.objectContaining({ status: "declined" })
 		)
-		expect(result).toMatchObject({ status: "cancelled" })
+		expect(result).toMatchObject({ status: "declined" })
 	})
 })
 
@@ -600,7 +600,7 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 		expect(state.inserts.find(insert => insert.table === documentReviewRequests)).toBeUndefined()
 	})
 
-	it("cancels a secretary booking on ENP reject instead of returning it to the pool", async () => {
+	it("marks a secretary booking as rejected on ENP decline instead of returning it to the pool", async () => {
 		const row = {
 			id: "rev-1",
 			clientUserId: "client-1",
@@ -618,8 +618,8 @@ describe("secretary createOnBehalfOfClient direct booking", () => {
 
 		expect(internals.releaseUploadToOpenPool).not.toHaveBeenCalled()
 		const reviewUpdate = state.updates.find(update => update.table === documentReviewRequests)
-		expect(reviewUpdate?.values).toMatchObject({ status: "cancelled" })
-		expect(result).toMatchObject({ status: "cancelled" })
+		expect(reviewUpdate?.values).toMatchObject({ status: "rejected" })
+		expect(result).toMatchObject({ status: "rejected" })
 	})
 
 	it("cancels a secretary booking when the client withdraws it", async () => {

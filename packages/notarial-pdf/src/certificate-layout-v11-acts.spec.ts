@@ -197,18 +197,29 @@ describe.each(ACT_FIXTURES)("v11 layout for $clause", act => {
 			regular: await pdf.embedFont(StandardFonts.TimesRoman),
 			bold: await pdf.embedFont(StandardFonts.TimesRomanBold),
 		}
-		const facts = { date: "23rd day of September, 2026", totalPages: 77, parcels: 77 }
-		const sections = certificateClauseSections(act.clause, facts)
-		const room = V.clause.x1 - V.clause.x0 + V.clause.wrapTolerance
-		for (const section of ["opening", "closing"] as const) {
-			const counts = sections[section].map(
-				paragraph => wrapClauseParagraph(paragraph, faces, V11_CLAUSE_METRICS.size, room).length
-			)
-			const reserved = CERTIFICATE_V11_CLAUSE_LINES[act.clause][section]
-			expect(counts.length, `${section} paragraphs`).toBe(reserved.length)
-			counts.forEach((count, index) =>
-				expect(count, `${section} paragraph ${index}`).toBeLessThanOrEqual(reserved[index]!)
-			)
+		// Plural (2+ signers) and the one-signer wording both fit.
+		for (const signerCount of [undefined, 1, 2]) {
+			const facts = {
+				date: "23rd day of September, 2026",
+				totalPages: 77,
+				parcels: 77,
+				signerCount,
+			}
+			const sections = certificateClauseSections(act.clause, facts)
+			const room = V.clause.x1 - V.clause.x0 + V.clause.wrapTolerance
+			for (const section of ["opening", "closing"] as const) {
+				const counts = sections[section].map(
+					paragraph => wrapClauseParagraph(paragraph, faces, V11_CLAUSE_METRICS.size, room).length
+				)
+				const reserved = CERTIFICATE_V11_CLAUSE_LINES[act.clause][section]
+				expect(counts.length, `${section} paragraphs`).toBe(reserved.length)
+				counts.forEach((count, index) =>
+					expect(
+						count,
+						`${section} paragraph ${index} (signers: ${signerCount ?? "unknown"})`
+					).toBeLessThanOrEqual(reserved[index]!)
+				)
+			}
 		}
 	})
 

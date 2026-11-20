@@ -2,6 +2,7 @@
 
 import type { AppointmentSessionMode } from "@repo/contracts"
 
+import { manilaTodayKey } from "@/core/lib/manila-date-bounds"
 import { cn } from "@/core/lib/utils"
 import {
 	useEnpBusyHoldsQuery,
@@ -30,8 +31,8 @@ export function TakenSchedulesForDay({
 	sessionMode?: AppointmentSessionMode | null
 	excludeReviewId?: string | null
 	/**
-	 * Client QR invite mode: when both are set, fetch that ENP's holds via invite
-	 * instead of the signed-in ENP's own holds.
+	 * Client mode: when set, fetch that ENP's holds (invite token optional for
+	 * directory / Book Notarization lock; required path still works for QR).
 	 */
 	enpId?: string | null
 	inviteToken?: string | null
@@ -40,13 +41,13 @@ export function TakenSchedulesForDay({
 	holdMinutes?: number
 	className?: string
 }) {
-	const date = manilaDateKeyFromIso(scheduledAt)
-	const inviteMode = Boolean(enpId?.trim() && inviteToken?.trim())
+	const date = manilaDateKeyFromIso(scheduledAt) || manilaTodayKey()
+	const clientMode = Boolean(enpId?.trim())
 	const myBusyQ = useMyEnpBusyHoldsQuery({
 		date,
 		sessionMode: sessionMode ?? undefined,
 		excludeReviewId,
-		enabled: enabled && Boolean(date) && !inviteMode,
+		enabled: enabled && Boolean(date) && !clientMode,
 		live,
 	})
 	const inviteBusyQ = useEnpBusyHoldsQuery({
@@ -54,10 +55,10 @@ export function TakenSchedulesForDay({
 		inviteToken,
 		date,
 		sessionMode: sessionMode ?? undefined,
-		enabled: enabled && Boolean(date) && inviteMode,
+		enabled: enabled && Boolean(date) && clientMode,
 		live,
 	})
-	const busyQ = inviteMode ? inviteBusyQ : myBusyQ
+	const busyQ = clientMode ? inviteBusyQ : myBusyQ
 
 	if (!enabled || !date) return null
 
@@ -84,10 +85,10 @@ export function TakenSchedulesForDay({
 			</div>
 
 			{busyQ.isPending ? (
-				<p className="text-muted-foreground text-xs">Loading taken times…</p>
+				<p className="text-muted-foreground text-xs">Loading scheduled appointments…</p>
 			) : busyQ.isError ? (
 				<p className="text-destructive text-xs" role="alert">
-					Could not load taken times.{" "}
+					Could not load scheduled appointments.{" "}
 					<button
 						type="button"
 						className="underline underline-offset-2"
@@ -97,7 +98,7 @@ export function TakenSchedulesForDay({
 					</button>
 				</p>
 			) : holds.length === 0 ? (
-				<p className="text-muted-foreground text-xs">No taken times on this day.</p>
+				<p className="text-muted-foreground text-xs">No appointment scheduled on this day.</p>
 			) : (
 				<ul className="flex flex-wrap gap-1.5">
 					{holds.map(hold => (
@@ -113,11 +114,11 @@ export function TakenSchedulesForDay({
 
 			{overlaps ? (
 				<p className="text-destructive text-xs leading-relaxed" role="alert">
-					This time overlaps a taken schedule. Pick a different time on this day.
+					This time overlaps a scheduled appointment. Pick a different time on this day.
 				</p>
 			) : holds.length > 0 ? (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					These times overlap existing appointments or holds.
+					This schedule is already Blocked, you can no longer schedule and appoint during this time of the day.
 				</p>
 			) : null}
 		</div>

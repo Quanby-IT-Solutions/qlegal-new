@@ -81,6 +81,7 @@ import {
 	isDmStaffAudience,
 	isQlegalTeamPeerId,
 	isStaffPlatformRole,
+	isTeamPlatformRole,
 	projectDmDisplayName,
 	projectDmMessage,
 	projectDmPeerEmail,
@@ -361,13 +362,67 @@ export class MessagesService {
 		userA: string,
 		userB: string
 	): Promise<typeof dmConversations.$inferSelect> {
+		// Support conversations are one shared room per customer. The first staff account
+		// remains in low/high for legacy pair semantics, while the team fields make every
+		// current superadmin and Operations Admin an audience of the same room.
+		const participantRows = await db
+			.select({ id: users.id, platformRole: users.platformRole })
+			.from(users)
+			.where(inArray(users.id, [userA, userB]))
+		const roleById = new Map(participantRows.map(row => [row.id, row.platformRole] as const))
+		const userARole = roleById.get(userA)
+		const userBRole = roleById.get(userB)
+		// Exactly one side must be team staff. Two team staff (super admin <-> Operations Admin)
+		// keep a private direct thread; they already share every customer's team thread.
+		const userAIsTeam = isTeamPlatformRole(userARole)
+		const userBIsTeam = isTeamPlatformRole(userBRole)
+		const customerUserId =
+			userAIsTeam && !userBIsTeam ? userB : userBIsTeam && !userAIsTeam ? userA : null
+		const findTeamConversation = async () => {
+			if (!customerUserId) return undefined
+			const [teamConversation] = await db
+				.select()
+				.from(dmConversations)
+				.where(
+					and(
+						eq(dmConversations.kind, "team"),
+						eq(dmConversations.customerUserId, customerUserId),
+						isNull(dmConversations.mergedIntoConversationId)
+					)
+				)
+				.limit(1)
+			return teamConversation
+		}
+		const teamConversation = await findTeamConversation()
+		if (teamConversation) return teamConversation
+
 		const key = convKeyFor(userA, userB)
-		const [existing] = await db
-			.select()
-			.from(dmConversations)
-			.where(eq(dmConversations.convKey, key))
-			.limit(1)
-		if (existing) return existing
+		const findByKey = async () => {
+			const [row] = await db
+				.select()
+				.from(dmConversations)
+				.where(eq(dmConversations.convKey, key))
+				.limit(1)
+			return row
+		}
+		const existing = await findByKey()
+		if (existing) {
+			if (customerUserId && existing.kind === "direct") {
+				try {
+					const [converted] = await db
+						.update(dmConversations)
+						.set({ kind: "team", customerUserId, updatedAt: new Date() })
+						.where(eq(dmConversations.id, existing.id))
+						.returning()
+					return converted ?? existing
+				} catch (error) {
+					// Another staff member's request made this customer's team thread first.
+					if (!isUniqueViolation(error)) throw error
+					return (await findTeamConversation()) ?? existing
+				}
+			}
+			return existing
+		}
 
 		const now = new Date()
 		const [low, high] = sortedUserPair(userA, userB)
@@ -377,12 +432,19 @@ export class MessagesService {
 				convKey: key,
 				lowUserId: low,
 				highUserId: high,
+				...(customerUserId ? { kind: "team" as const, customerUserId } : {}),
 				createdAt: now,
 				updatedAt: now,
 			})
+			// Two staff opening the same customer's Tech Support at once race on the one-team-
+			// thread-per-customer index (or the pair key): the loser reuses the winner's row
+			// instead of surfacing a unique-violation 500.
+			.onConflictDoNothing()
 			.returning()
-		if (!inserted) throw new Error("Failed to create DM conversation")
-		return inserted
+		if (inserted) return inserted
+		const winner = (await findTeamConversation()) ?? (await findByKey())
+		if (!winner) throw new Error("Failed to create DM conversation")
+		return winner
 	}
 
 	/** Creates the private contact relationship used by QChat. */
@@ -1324,32 +1386,11 @@ export class MessagesService {
 			.limit(1)
 		if (!peer) throw new NotFoundException("Peer user not found")
 
-		const key = convKeyFor(viewerUserId, peerUserId)
-		const [existing] = await db
-			.select()
-			.from(dmConversations)
-			.where(eq(dmConversations.convKey, key))
-			.limit(1)
-		const now = new Date()
-		let conv = existing
-		if (!conv) {
-			const [low, high] = sortedUserPair(viewerUserId, peerUserId)
-			const [inserted] = await db
-				.insert(dmConversations)
-				.values({
-					convKey: key,
-					lowUserId: low,
-					highUserId: high,
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning()
-			conv = inserted!
-		}
+		const conv = await this.ensureConversationForUsers(viewerUserId, peerUserId)
 
 		const { namesByUserId, verifiedByUserId, supportTagsByUserId, kindsByUserId, rolesByUserId } =
 			await this.getUsersMeta([conv.lowUserId, conv.highUserId])
-		if (peer.platformRole === "super_admin") {
+		if (isTeamPlatformRole(peer.platformRole)) {
 			await this.postAutomatedQChatMessage({
 				senderUserId: peer.id,
 				recipientUserId: viewerUserId,
@@ -1415,6 +1456,8 @@ export class MessagesService {
 		const peerIds = conversations.map(row =>
 			row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
 		)
+		const deskRoles: Array<DeskRole | "maxwell"> =
+			deskRole === "super_admin" ? ["super_admin", "maxwell"] : [deskRole]
 		const teamPeers =
 			peerIds.length === 0
 				? []
@@ -1424,7 +1467,7 @@ export class MessagesService {
 						.where(
 							and(
 								inArray(users.id, peerIds),
-								eq(users.platformRole, deskRole),
+								inArray(users.platformRole, deskRoles),
 								isNull(users.deletedAt)
 							)
 						)
@@ -1436,7 +1479,7 @@ export class MessagesService {
 			.from(users)
 			.where(
 				and(
-					eq(users.platformRole, deskRole),
+					inArray(users.platformRole, deskRoles),
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID)
@@ -1577,8 +1620,8 @@ export class MessagesService {
 		// Ordered: tech support, legal/ENA, sales, accounting, warehouse.
 		const allowedRoles =
 			viewerKind === "client"
-				? (["super_admin", "sales", "accounting", "warehouse"] as const)
-				: (["super_admin", "admin", "sales", "accounting", "warehouse"] as const)
+				? (["super_admin", "maxwell", "sales", "accounting", "warehouse"] as const)
+				: (["super_admin", "maxwell", "admin", "sales", "accounting", "warehouse"] as const)
 
 		// Capped per role so a long list of one role cannot hide the others.
 		const peersByRole = await Promise.all(
@@ -2074,44 +2117,54 @@ export class MessagesService {
 			teamSide && data.fileUrl
 				? await this.nextCustomerFileName(conv.id, data.fileUrl, safeContent, now)
 				: null
-		const [inserted] = await db
-			.insert(dmMessages)
-			.values({
-				conversationId: data.conversationId,
-				senderUserId,
-				type: msgType,
-				content: safeContent,
-				fileUrl: data.fileUrl ?? null,
-				ticketId: ticketLink?.id ?? null,
-				replyToMessageId: data.replyToMessageId ?? null,
-				// T-008 §6.1: staff see who replied, even after a rename or role change.
-				...(teamSide
-					? staffSenderSnapshot(sender ?? { email: null, name: null, platformRole: null })
-					: {}),
-				customerFileName,
-				createdAt: now,
-			})
-			.returning()
-		const m = inserted!
-
-		// T-008 review M1: the stored and customer-facing preview never carries a staff file name.
-		const preview = previewForViewer({ content: safeContent, customerFileName }, false)
-		const staffPreview = previewForViewer({ content: safeContent, customerFileName }, true)
-		await db
-			.update(dmConversations)
-			.set({
-				lastMessagePreview: preview,
-				lastMessageAt: now,
-				updatedAt: now,
-				// T-008 §6.3: a new customer message unarchives the team thread for everyone.
-				...(conv.kind === "team" && !teamSide
-					? { teamArchivedAt: null, teamArchivedByUserId: null }
-					: {}),
-			})
-			.where(eq(dmConversations.id, data.conversationId))
-
 		const peer = await this.findAutomationPeer(peerUserId)
-		const isTechTeamPeer = peer?.platformRole === "super_admin"
+		const isTechTeamPeer = isTeamPlatformRole(peer?.platformRole)
+		const messageAudiences = await loadDmAudiences(conv, [
+			senderUserId,
+			...(replyTo?.senderId ? [replyTo.senderId] : []),
+		])
+		const {
+			message: m,
+			preview,
+			staffPreview,
+		} = await db.transaction(async tx => {
+			const [inserted] = await tx
+				.insert(dmMessages)
+				.values({
+					conversationId: data.conversationId,
+					senderUserId,
+					type: msgType,
+					content: safeContent,
+					fileUrl: data.fileUrl ?? null,
+					ticketId: ticketLink?.id ?? null,
+					replyToMessageId: data.replyToMessageId ?? null,
+					// T-008 §6.1: staff see who replied, even after a rename or role change.
+					...(teamSide
+						? staffSenderSnapshot(sender ?? { email: null, name: null, platformRole: null })
+						: {}),
+					customerFileName,
+					createdAt: now,
+				})
+				.returning()
+			if (!inserted) throw new Error("Failed to store QChat message")
+
+			// T-008 review M1: the stored and customer-facing preview never carries a staff file name.
+			const preview = previewForViewer({ content: safeContent, customerFileName }, false)
+			const staffPreview = previewForViewer({ content: safeContent, customerFileName }, true)
+			await tx
+				.update(dmConversations)
+				.set({
+					lastMessagePreview: preview,
+					lastMessageAt: now,
+					updatedAt: now,
+					// T-008 §6.3: a new customer message unarchives the team thread for everyone.
+					...(conv.kind === "team" && !teamSide
+						? { teamArchivedAt: null, teamArchivedByUserId: null }
+						: {}),
+				})
+				.where(eq(dmConversations.id, data.conversationId))
+			return { message: inserted, preview, staffPreview }
+		})
 		const dto = {
 			id: m.id,
 			conversationId: data.conversationId,
@@ -2130,7 +2183,6 @@ export class MessagesService {
 			updatedAt: m.createdAt.toISOString(),
 		}
 
-		await this.emitDmMessagePerAudience(conv, dto, m)
 		const peerId = peerUserId
 		const updatedFor = (staffView: boolean) => ({
 			conversationId: data.conversationId,
@@ -2138,50 +2190,67 @@ export class MessagesService {
 			lastMessageAt: now.toISOString(),
 		})
 		const isStaffRecipient = (userId: string) => isTeamSideViewer(userId, conv)
-		// T-008 (Guard MED): a pair staff member who has lost their team role gets nothing.
-		if (await this.stillHasAccess(peerId, conv)) {
+		try {
+			await this.emitDmMessagePerAudience(conv, dto, m, messageAudiences)
+			// T-008 (Guard MED): a pair staff member who has lost their team role gets nothing.
+			if (await this.stillHasAccess(peerId, conv)) {
+				this.events.emitToUser(
+					peerId,
+					"dm:conversation-updated",
+					updatedFor(isStaffRecipient(peerId))
+				)
+			}
 			this.events.emitToUser(
-				peerId,
+				senderUserId,
 				"dm:conversation-updated",
-				updatedFor(isStaffRecipient(peerId))
+				updatedFor(isStaffRecipient(senderUserId))
 			)
-		}
-		this.events.emitToUser(
-			senderUserId,
-			"dm:conversation-updated",
-			updatedFor(isStaffRecipient(senderUserId))
-		)
-		// T-008 §6.3: every other active staff member sees the team thread move (in-app only).
-		if (conv.kind === "team") {
-			for (const staffId of await this.teamStaffUserIds()) {
-				if (staffId !== senderUserId && staffId !== peerId) {
-					this.events.emitToUser(staffId, "dm:conversation-updated", updatedFor(true))
+			// T-008 §6.3: every other active staff member sees the team thread move (in-app only).
+			if (conv.kind === "team") {
+				for (const staffId of await this.teamStaffUserIds()) {
+					if (staffId !== senderUserId && staffId !== peerId) {
+						this.events.emitToUser(staffId, "dm:conversation-updated", updatedFor(true))
+					}
 				}
 			}
+		} catch (error) {
+			this.logger.error(
+				`QChat message ${m.id} was stored, but realtime delivery failed: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
 		}
 
 		if (isQuanbyLegalSystemUserId(peerId) || isTechTeamPeer) {
-			await this.postAutomatedQChatMessage({
-				senderUserId: peerId,
-				recipientUserId: senderUserId,
-				senderName: isTechTeamPeer
-					? resolveSupportPeerDisplayName(
-							peer?.platformRole,
-							peer?.name ?? QUANBY_LEGAL_SYSTEM_SENDER
-						)
-					: QUANBY_LEGAL_SYSTEM_SENDER,
-				content:
-					QCHAT_FAQ_ANSWERS[safeContent.trim()] ??
-					"Thank you for your question. Our team will review the details and assist you shortly. Please include any relevant document links or additional context in this chat.",
-				type: isTechTeamPeer ? "text" : "notification",
-			})
+			try {
+				await this.postAutomatedQChatMessage({
+					senderUserId: peerId,
+					recipientUserId: senderUserId,
+					senderName: isTechTeamPeer
+						? resolveSupportPeerDisplayName(
+								peer?.platformRole,
+								peer?.name ?? QUANBY_LEGAL_SYSTEM_SENDER
+							)
+						: QUANBY_LEGAL_SYSTEM_SENDER,
+					content:
+						QCHAT_FAQ_ANSWERS[safeContent.trim()] ??
+						"Thank you for your question. Our team will review the details and assist you shortly. Please include any relevant document links or additional context in this chat.",
+					type: isTechTeamPeer ? "text" : "notification",
+				})
+			} catch (error) {
+				this.logger.error(
+					`QChat message ${m.id} was stored, but the automated reply failed: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
 		}
 
 		// The sender's own copy: a client's own message never names or ids staff either way. The
 		// quoted sender is loaded too, so a quoted teammate outside the pair is aliased (T-008).
-		const [senderAudience] = (
-			await loadDmAudiences(conv, replyTo?.senderId ? [replyTo.senderId] : [])
-		).filter(audience => audience.viewerUserId === senderUserId)
+		const [senderAudience] = messageAudiences.filter(
+			audience => audience.viewerUserId === senderUserId
+		)
 		if (!senderAudience) {
 			return {
 				...dto,
@@ -2209,10 +2278,11 @@ export class MessagesService {
 			replyTo?: { senderId: string; content: string; customerFileName?: string | null } | null
 		},
 		/** The stored row, for team-thread fields (T-008 §3.6); omitted for system messages. */
-		row?: Parameters<typeof projectTeamMessageFields>[0]
+		row?: Parameters<typeof projectTeamMessageFields>[0],
+		audiences?: Awaited<ReturnType<typeof loadDmAudiences>>
 	): Promise<void> {
 		const inFrame = [dto.senderId, ...(dto.replyTo?.senderId ? [dto.replyTo.senderId] : [])]
-		for (const audience of await loadDmAudiences(conv, inFrame)) {
+		for (const audience of audiences ?? (await loadDmAudiences(conv, inFrame))) {
 			const staffView = audience.projection.viewerIsStaff
 			const team = row ? projectTeamMessageFields(row, staffView) : {}
 			const replyTo = dto.replyTo ? projectReplyTo(dto.replyTo, staffView) : dto.replyTo
@@ -2590,4 +2660,13 @@ export class MessagesService {
 
 		return { ok: true as const }
 	}
+}
+
+/** Postgres unique_violation (23505), also when drizzle wraps the driver error in `cause`. */
+function isUniqueViolation(error: unknown): boolean {
+	for (let e: unknown = error, depth = 0; e && depth < 4; depth += 1) {
+		if (typeof e === "object" && (e as { code?: unknown }).code === "23505") return true
+		e = typeof e === "object" ? (e as { cause?: unknown }).cause : undefined
+	}
+	return false
 }

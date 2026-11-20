@@ -1,8 +1,11 @@
+import { clientProfiles, sessions, subOrgs, users } from "@repo/db/schema"
+
 import { db } from "@/common/database/database.client"
 import { firmSubOrgIdForOwner } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import {
 	effectiveFirmIdForWorkspace,
+	ensureClientPersonalSubOrgId,
 	resolveUserWorkspace,
 	type ResolvedWorkspace,
 } from "./resolve-user-workspace"
@@ -183,5 +186,78 @@ describe("resolveUserWorkspace secretary firm membership", () => {
 				firm: null,
 			},
 		})
+	})
+})
+
+describe("ensureClientPersonalSubOrgId keeps a firm-only user in the firm workspace", () => {
+	const dbWrites = db as unknown as { update: jest.Mock; insert: jest.Mock }
+	const updates: Array<{ table: unknown; set: Record<string, unknown> }> = []
+	const inserts: unknown[] = []
+	const order: string[] = []
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		updates.length = 0
+		inserts.length = 0
+		order.length = 0
+		firmSubOrgIdForOwnerMock.mockResolvedValue(null)
+		dbWrites.update.mockImplementation((table: unknown) => ({
+			set: (set: Record<string, unknown>) => {
+				updates.push({ table, set })
+				order.push("update")
+				return { where: jest.fn().mockResolvedValue(undefined) }
+			},
+		}))
+		dbWrites.insert.mockImplementation((table: unknown) => ({
+			values: jest.fn().mockImplementation(() => {
+				inserts.push(table)
+				order.push("insert")
+				return Promise.resolve(undefined)
+			}),
+		}))
+	})
+
+	// Enterprise repro: an ENP still on their firm org has no personal workspace. The ENP
+	// full-cancellation Qredit charge needs the shared free-Qredit pool, which creates one.
+	// That used to flip the ENP to Personal, so the cancelled firm appointment and review
+	// vanished from their lists mid-flow and the shell dropped the firm workspace.
+	it("pins users and sessions to firm before creating the personal org for an enterprise ENP", async () => {
+		queueSelectResults(
+			[], // ensure: client profile
+			[{ subOrgId: "firm-1", firstName: "Elena", lastName: "Reyes" }], // ensure: ENP profile
+			[{ id: "firm-1", kind: "firm", deletedAt: null }], // ensure: ENP org is a firm
+			[{ name: "Atty. Elena Reyes" }], // ensure: user name
+			[{ activeWorkspace: "personal", platformRole: null }], // resolve: user
+			[], // resolve: client profile
+			[{ subOrgId: "firm-1", firmSubOrgId: null }], // resolve: ENP profile
+			[{ kind: "firm", deletedAt: null }], // resolve: ENP org kind
+			[{ name: "Reyes Notarial Office", kind: "firm", deletedAt: null }] // resolve: legacy firm
+		)
+
+		const personalId = await ensureClientPersonalSubOrgId("enp-1")
+
+		expect(personalId).toEqual(expect.any(String))
+		expect(updates).toEqual([
+			{ table: users, set: expect.objectContaining({ activeWorkspace: "firm" }) },
+			{ table: sessions, set: expect.objectContaining({ activeWorkspace: "firm" }) },
+		])
+		expect(inserts).toEqual([subOrgs, clientProfiles])
+		expect(order).toEqual(["update", "update", "insert", "insert"])
+	})
+
+	it("leaves a personal-only (non-enterprise) user's preference alone", async () => {
+		queueSelectResults(
+			[], // ensure: client profile
+			[], // ensure: ENP profile
+			[{ name: "Maria Santos" }], // ensure: user name
+			[{ activeWorkspace: "personal", platformRole: null }], // resolve: user
+			[], // resolve: client profile
+			[] // resolve: ENP profile
+		)
+
+		await ensureClientPersonalSubOrgId("client-1")
+
+		expect(updates).toEqual([])
+		expect(inserts).toEqual([subOrgs, clientProfiles])
 	})
 })

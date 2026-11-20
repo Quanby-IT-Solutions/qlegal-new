@@ -247,6 +247,8 @@ describe("IenAttestationService attestation templates", () => {
 			},
 		])
 		selectRows([])
+		selectRows([]) // principal signature requests (signer count)
+		selectRows([]) // principal slots (signer count fallback)
 		selectRows([])
 
 		await expect(
@@ -284,6 +286,8 @@ describe("IenAttestationService attestation templates", () => {
 			},
 		])
 		selectRows([]) // quicksignSigners
+		selectRows([]) // principal signature requests (signer count)
+		selectRows([]) // principal slots (signer count fallback)
 		selectRows([]) // ENP custom templates (system defaults cover acknowledgment)
 
 		await expect(

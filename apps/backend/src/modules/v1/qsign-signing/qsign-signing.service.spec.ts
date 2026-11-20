@@ -26,6 +26,7 @@ import * as renderAdapter from "@/common/notarial/qlegal-notarial-render-adapter
 import { compareHistoryNewestFirst } from "../qsign-document-access/lib/history-order"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import * as notaryField from "./qsign-notary-certificate-field"
+import { sealFailure } from "./qsign-seal-failure"
 import { completeQsignSignatureRequestFromSignerFlow } from "./qsign-signing.assent"
 import { setOpenValidEnpKeystoreForTest } from "./qsign-signing.enp"
 import { setSigningGapsForTest } from "./qsign-signing.lock"
@@ -286,6 +287,16 @@ describe("qsign signing placement", () => {
 		// the cert field (#1005).
 		expect(method).toMatch(/await this\.loadPlacementViewer\(/)
 		expect(method).toMatch(/userId === party\.enpUserId \|\| party\.secretaryViewer/)
+	})
+
+	it("draws no 'Digitally signed on' stamp on the backdrop before anyone signs", () => {
+		const source = readFileSync(join(__dirname, "qsign-signing.service.ts"), "utf8")
+		const method = source.slice(
+			source.indexOf("async getNotarialBackdrop("),
+			source.indexOf("private async ensureNotaryCertificateSignatureField(")
+		)
+		expect(method).toMatch(/\.\.\.unsignedBackdropPrefill\(placement\.prefill\)/)
+		expect(method).not.toMatch(/\.\.\.placement\.prefill/)
 	})
 
 	beforeAll(async () => {
@@ -1966,6 +1977,83 @@ describe("qsign signing placement", () => {
 			p12Base64
 		)
 	})
+
+	it("a failed seal leaves the notary unsigned so Complete can be retried", async () => {
+		ownerProject()
+		state.appointment = { id: "appt-1", enpUserId: "enp-1", status: "in_session" }
+		state.signers = [
+			{ id: "signer-1", role: "principal", email: "ada@example.com", signedAt: new Date() },
+			{ id: "notary-1", role: "notary", email: "enp@example.com" },
+		]
+		state.user = { email: "enp@example.com" }
+		state.fields = [
+			signedField({
+				id: "field-n",
+				role: "notary",
+				quicksignSignerId: "notary-1",
+				signedAt: new Date(),
+				signatureValue: "ENP",
+			}),
+		]
+		setOpenValidEnpKeystoreForTest(async () => undefined)
+		let calls = 0
+		const signing = new QsignSigningService(files as never, undefined, undefined, undefined, {
+			complete: async (_ctx, persistCeremony) => {
+				calls += 1
+				if (calls === 1) {
+					throw sealFailure(new TypeError("cms rewrite failed"), {
+						projectId: "project-1",
+						title: "Deed of Sale.pdf",
+					})
+				}
+				await persistCeremony()
+			},
+		})
+		const input = {
+			scope: quicksignScope,
+			assentVersionId: "policy-v3",
+			p12Base64: "not-a-real-keystore-base64",
+			passphrase: "pw",
+		}
+
+		let failure: { data?: { incidentId?: string } } | undefined
+		try {
+			await signing.completeSigning("enp-1", "session-1", input)
+		} catch (error) {
+			failure = error as { data?: { incidentId?: string } }
+		}
+		expect(failure).toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			data: { code: "SEAL_FAILED" },
+		})
+		const incidentId = failure?.data?.incidentId
+		expect(incidentId).toEqual(expect.any(String))
+		expect(state.updates.filter(update => update.table === "quicksign_signers")).toEqual([])
+		expect(state.updates.filter(update => update.table === "appointments")).toEqual([])
+		expect(state.inserts.filter(insert => insert.table === "signing_audit_events")).toEqual([
+			expect.objectContaining({
+				table: "signing_audit_events",
+				values: expect.objectContaining({
+					event: "seal_failed",
+					quicksignProjectId: "project-1",
+					metadata: { incidentId, code: "SEAL_FAILED" },
+				}),
+			}),
+		])
+		expect(JSON.stringify(state.inserts)).not.toContain("cms rewrite failed")
+		expect(state.appointment).toMatchObject({ status: "in_session" })
+
+		const result = await signing.completeSigning("enp-1", "session-1", input)
+		expect(calls).toBe(2)
+		expect(result.role).toBe("notary")
+		expect(state.updates).toEqual([
+			{
+				table: "quicksign_signers",
+				values: { signedAt: expect.any(Date), updatedAt: expect.any(Date) },
+			},
+		])
+		expect(state.appointment).toMatchObject({ status: "in_session" })
+	})
 	describe("pre-session placement by the ENP and their assigned secretary", () => {
 		const meetingScope = {
 			kind: "meeting" as const,
@@ -2717,5 +2805,56 @@ describe("a failed placement backdrop leaves as a typed error with a stable code
 		await expect(
 			new QsignSigningService(files as never).getNotarialBackdrop("stranger-1", quicksignScope)
 		).rejects.toMatchObject({ code: "FORBIDDEN", status: 403 })
+	})
+})
+
+describe("IEN attestation gate covers the QuickSign copy (pre-signed seal)", () => {
+	type Gate = {
+		assertBeforeMeetingSign: jest.Mock
+		assertBeforeQuicksignSign: jest.Mock
+	}
+	function withGate(gate: Gate) {
+		const signing = new QsignSigningService({} as never)
+		;(signing as unknown as { attestation: Gate }).attestation = gate
+		return signing as unknown as {
+			assertMeetingAttestation(userId: string, scope: unknown): Promise<void>
+		}
+	}
+
+	it("asks the gate about the ENP on a QuickSign-scope document, and refuses with it", async () => {
+		const refusal = new Error("Acknowledge the notarial certification before signing this document")
+		const gate = {
+			assertBeforeMeetingSign: jest.fn(),
+			assertBeforeQuicksignSign: jest.fn().mockRejectedValue(refusal),
+		}
+		await expect(
+			withGate(gate).assertMeetingAttestation("enp-1", {
+				kind: "quicksign",
+				quicksignProjectId: "project-g",
+			})
+		).rejects.toBe(refusal)
+		expect(gate.assertBeforeQuicksignSign).toHaveBeenCalledWith({
+			quicksignProjectId: "project-g",
+			signerUserId: "enp-1",
+		})
+		expect(gate.assertBeforeMeetingSign).not.toHaveBeenCalled()
+	})
+
+	it("keeps the meeting-scope gate", async () => {
+		const gate = {
+			assertBeforeMeetingSign: jest.fn().mockResolvedValue(undefined),
+			assertBeforeQuicksignSign: jest.fn(),
+		}
+		await withGate(gate).assertMeetingAttestation("enp-1", {
+			kind: "meeting",
+			appointmentId: "apt-1",
+			documentFileObjectId: "file-1",
+		})
+		expect(gate.assertBeforeMeetingSign).toHaveBeenCalledWith({
+			appointmentId: "apt-1",
+			documentFileObjectId: "file-1",
+			signerUserId: "enp-1",
+		})
+		expect(gate.assertBeforeQuicksignSign).not.toHaveBeenCalled()
 	})
 })

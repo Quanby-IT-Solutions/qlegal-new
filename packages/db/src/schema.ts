@@ -2368,7 +2368,6 @@ export const partnerDocumentReturns = createTable(
 	]
 )
 
-
 /** Certificate snapshots and receipts survive backend restarts and replica changes. */
 export const partnerDocumentCertificateReturns = createTable(
 	"partner_document_certificate_returns",
@@ -4948,23 +4947,22 @@ export const signingAuditEvents = createTable(
 		appointmentId: t.text("appointment_id"),
 		documentFileObjectId: t.text("document_file_object_id"),
 		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
-		event: t
-			.text("event")
-			.notNull()
-			.$type<
-				| "field_placed"
-				| "field_signed"
-				| "field_cleared"
-				| "fields_batch_signed"
-				| "assent_accepted"
-				| "declined"
-				| "completed"
-				| "notarized"
-				| "sealed"
-				| "fields_confirmed"
-				/** A mistyped signer address was corrected and the old recipient revoked (QUA-711). */
-				| "signer_email_corrected"
-			>(),
+		event: t.text("event").notNull().$type<
+			| "field_placed"
+			| "field_signed"
+			| "field_cleared"
+			| "fields_batch_signed"
+			| "assent_accepted"
+			| "declined"
+			| "completed"
+			| "notarized"
+			| "sealed"
+			| "fields_confirmed"
+			/** The seal rolled back. Written after the transaction, keyed by incident id (QUA-724). */
+			| "seal_failed"
+			/** A mistyped signer address was corrected and the old recipient revoked (QUA-711). */
+			| "signer_email_corrected"
+		>(),
 		assentVersionId: t.text("assent_version_id"),
 		clientTimezone: t.text("client_timezone"),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
@@ -4977,7 +4975,7 @@ export const signingAuditEvents = createTable(
 		index("signing_audit_events_created_at_idx").on(t.createdAt),
 		check(
 			"signing_audit_events_event_chk",
-			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed', 'signer_email_corrected')`
+			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed', 'seal_failed', 'signer_email_corrected')`
 		),
 		check(
 			"signing_audit_events_scope_chk",
@@ -6024,8 +6022,10 @@ export const documentReviewRequests = createTable(
 		/** Aggregate client upload cap for this request (15 free; 25/50 after paid upgrade). */
 		uploadLimitMb: t.integer("upload_limit_mb").notNull().default(15),
 		/**
-		 * Open-pool marketplace: ENPs may send competing quotes until this time
-		 * (Asia/Manila wall clock is irrelevant — absolute UTC expiry from create).
+		 * Absolute UTC deadline for the current phase:
+		 * - unclaimed open-pool: 24-hour Available Documents retention from upload
+		 * - pending (ENP assigned): 30-minute quote-send window
+		 * - quote_sent+: usually null (payment uses quoteExpiresAt)
 		 */
 		offersOpenUntil: t.timestamp("offers_open_until"),
 		/**
@@ -6058,6 +6058,11 @@ export const documentReviewRequests = createTable(
 		 * Null before an ENP is assigned. Column kept so existing rows stay valid; no migration.
 		 */
 		clientAcceptedEnpAt: t.timestamp("client_accepted_enp_at"),
+		/**
+		 * Open-pool completeness follow-up email (mid retention window). Set once so the
+		 * retention cron does not re-send while the upload is still unclaimed.
+		 */
+		openPoolCompletenessReminderSentAt: t.timestamp("open_pool_completeness_reminder_sent_at"),
 		respondedAt: t.timestamp("responded_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -6072,6 +6077,11 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
 		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
+		index("document_review_requests_open_pool_retention_idx").on(
+			t.status,
+			t.enpUserId,
+			t.createdAt
+		),
 	]
 )
 

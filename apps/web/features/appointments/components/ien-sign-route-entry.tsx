@@ -49,6 +49,7 @@ import { clearEnpSignPending } from "@/features/appointments/api/use-ien-enp-sig
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
+import { attestationSignerCountFromSigners } from "@/features/appointments/lib/attestation-signer-count"
 import {
 	IEN_ATTESTATION_ROLE_LABELS,
 	IEN_ATTESTATION_TEXTS,
@@ -62,6 +63,13 @@ import {
 } from "@/features/appointments/lib/meeting-access"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { QsignSignerCeremony } from "@/features/qsign-signing/components/qsign-signer-ceremony"
+import { isQsignSigningProvider } from "@/features/qsign-signing/lib/signing-ui-data-source"
+import {
+	buildIenSessionHref,
+	IEN_SESSION_ENP_SIGN_ACTION,
+	shouldRedirectEnpToIenSession,
+} from "@/features/quicksign/lib/ien-session-deep-link"
 
 import { isAppointmentTerminalForIenResume } from "../lib/ien-session-cancel-guards"
 
@@ -69,6 +77,7 @@ const SIGN_VERIFY_ATTEMPTS = 3
 const SIGN_VERIFY_RETRY_MS = 1500
 const SIGN_TAB_POLL_MS = 800
 const SIGN_TAB_MIN_OPEN_MS = 1500
+const ENB_STATUS_POLL_MS = 5000
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -142,12 +151,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
 	})
-	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
-		appointmentId,
-		documentFileId,
-		role,
-		{ enabled: Boolean(userId && documentFileId) }
-	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
 	const aptLoading = aptQ.isPending || aptQ.isLoading
@@ -227,6 +230,19 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		{ pollWhileSigning: role !== "principal" }
 	)
 	const meetingSignerResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+	// The document's principals pick the "individual" or "multiple" template. Wait for the
+	// signers so the editable text is not swapped under the ENP once they load.
+	const attestationSignerCount = attestationSignerCountFromSigners(meetingSignerResult?.signers)
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		documentFileId,
+		role,
+		{
+			enabled: Boolean(userId && documentFileId) && !meetingSignersQ.isPending,
+			signerCount: attestationSignerCount,
+		}
+	)
+	const isQsignSigning = isQsignSigningProvider(meetingSignerResult?.signingProvider)
 	const signingProviderKnown = !meetingSignersQ.isPending || meetingSignerResult !== undefined
 	const assignedMeetingSigner = userId
 		? meetingSignerResult?.signers?.find(s => s.userId === userId)
@@ -351,8 +367,36 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		(apt?.sessionMode === "in_person" ||
 			(apt?.sessionMode === "hybrid" && assignedAppearance !== "remote"))
 
+	// QSign in person: the appointment's ENP signs and seals in the /ien-session modal (presence
+	// check + once-per-session notarial certification), so this old page sends them there and
+	// records nothing. DocOnChain/other providers and additional ENPs keep this page.
+	const viewerIsAppointmentEnp = Boolean(userId && apt?.enpId && apt.enpId === userId)
+	const redirectEnpToIenSession = shouldRedirectEnpToIenSession({
+		viewerIsAppointmentEnp,
+		sessionMode: apt?.sessionMode,
+		qsignSigning: signingProviderKnown && isQsignSigning,
+		documentFileId,
+	})
+	const enpIenSessionRedirectPending = Boolean(
+		viewerIsAppointmentEnp &&
+		apt?.sessionMode === "in_person" &&
+		documentFileId &&
+		!signingProviderKnown
+	)
+	const holdForIenSessionRedirect = redirectEnpToIenSession || enpIenSessionRedirectPending
+	React.useEffect(() => {
+		if (!redirectEnpToIenSession) return
+		router.replace(
+			buildIenSessionHref({
+				appointmentId,
+				documentFileId,
+				action: IEN_SESSION_ENP_SIGN_ACTION,
+			}) as Route
+		)
+	}, [appointmentId, documentFileId, redirectEnpToIenSession, router])
+
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
-		enabled: Boolean(userId && isInPersonQuickSign),
+		enabled: Boolean(userId && isInPersonQuickSign && !holdForIenSessionRedirect),
 	})
 	const presenceStatus = presenceStatusQ.data as PresenceStatusResult | undefined
 	const presenceGateAlreadyOpen = presenceStatus?.gateOpen === true
@@ -382,6 +426,27 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId) return false
 		return attestations.some(a => a.role === role && a.userId === userId)
 	}, [attestations, role, userId])
+	const isAttestedPresignedClient = Boolean(
+		role === "principal" &&
+		userId &&
+		apt?.clientId === userId &&
+		attestationResponse?.signingMode === "pre_signed" &&
+		isPreSignedParty &&
+		userAttested
+	)
+	const showEnbSigningAction = isAttestedPresignedClient && apt?.enbSigningStatus === "active"
+	const shouldPollEnbSigningStatus =
+		isAttestedPresignedClient &&
+		apt?.enbSigningStatus !== "active" &&
+		apt?.enbSigningStatus !== "completed"
+
+	React.useEffect(() => {
+		if (!shouldPollEnbSigningStatus) return
+		const intervalId = window.setInterval(() => {
+			void aptQ.refetch()
+		}, ENB_STATUS_POLL_MS)
+		return () => window.clearInterval(intervalId)
+	}, [aptQ.refetch, shouldPollEnbSigningStatus])
 
 	// ENP re-confirms the notarial statement on the presence gate; principal/witness can reuse a prior row.
 	const enpMustConfirmOnSignPage = role === "enp"
@@ -536,12 +601,19 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [appointmentId, documentFileId, openSignTab, resolveSignUrl, role])
 
 	const handlePresenceGateOpen = React.useCallback(() => {
+		if (holdForIenSessionRedirect) return
 		if (redirectAttemptedRef.current || presenceGateCompletedRef.current) return
 		presenceGateCompletedRef.current = true
+		if (isQsignSigning) {
+			setQsignReady(true)
+			return
+		}
 		void redirectToSign()
-	}, [redirectToSign])
+	}, [holdForIenSessionRedirect, isQsignSigning, redirectToSign])
 
 	const ensureAttestationRecorded = React.useCallback(async (): Promise<boolean> => {
+		// Never record an ENP attestation here for a document sealed from /ien-session.
+		if (holdForIenSessionRedirect) return false
 		if (userAttested && !enpMustConfirmOnSignPage) return true
 		if (!documentFileId) return false
 		try {
@@ -551,6 +623,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 				acknowledged: true,
 				acknowledgmentText: role === "enp" ? attestationDraft.trim() || undefined : undefined,
+				signerCount: attestationSignerCount,
 			})
 			writeIenAttestAck(ackStorageKey, false)
 			await attestationsQ.refetch()
@@ -562,9 +635,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [
 		ackStorageKey,
 		appointmentId,
+		attestationSignerCount,
 		attestationsQ,
 		documentFileId,
 		enpMustConfirmOnSignPage,
+		holdForIenSessionRedirect,
 		recordAttestation,
 		role,
 		attestationDraft,
@@ -582,19 +657,25 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		try {
 			const ok = await ensureAttestationRecorded()
 			if (!ok) return
+			if (isQsignSigning) {
+				setQsignReady(true)
+				return
+			}
 			await redirectToSign()
 		} finally {
 			recordThenRedirectInFlightRef.current = false
 		}
-	}, [ensureAttestationRecorded, redirectToSign])
+	}, [ensureAttestationRecorded, isQsignSigning, redirectToSign])
 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !apt) return
+		if (holdForIenSessionRedirect) return
 		if (error) return
 		if (attestationsQ.isPending) return
 		if (!signingProviderKnown) return
 		if (preSignedViewerStatusPending || isPreSignedParty) return
 		if (!isInPersonQuickSign) {
+			if (isQsignSigning) return
 			if (!attestationSatisfied) return
 			// Must persist attestation before resolveSignUrl; otherwise the backend
 			// returns attestationRequired and the Continue-to-sign card reappears.
@@ -628,8 +709,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		documentFileId,
 		error,
 		enpPresenceSatisfied,
+		holdForIenSessionRedirect,
 		isInPersonQuickSign,
 		isPreSignedParty,
+		isQsignSigning,
 		preSignedViewerStatusPending,
 		signingProviderKnown,
 		meetingSignersQ.isError,
@@ -640,6 +723,18 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		userAttested,
 		userId,
 	])
+
+	// An ENP link (role=enp) usually ends on /ien-session: say so while the redirect is decided.
+	const pendingLabel = role === "enp" && documentFileId ? "Opening the notary session…" : "Loading…"
+
+	if (holdForIenSessionRedirect) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Opening the notary session…
+			</div>
+		)
+	}
 
 	if (!documentFileId) {
 		const resolvingDefaultDocument =
@@ -673,7 +768,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
-				Loading…
+				{pendingLabel}
 			</div>
 		)
 	}
@@ -692,7 +787,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
-				Loading…
+				{pendingLabel}
 			</div>
 		)
 	}
@@ -815,7 +910,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							the notarial book signing link by email and Messages.
 						</CardDescription>
 					</CardHeader>
-					<CardContent>
+					<CardContent className="flex flex-col gap-2">
+						{showEnbSigningAction ? (
+							<Button
+								className="w-full"
+								onClick={() => router.push(`/appointments/${appointmentId}/enb-sign` as Route)}
+							>
+								Confirm notarial book
+							</Button>
+						) : null}
 						<Button
 							variant="outline"
 							className="w-full"
@@ -1002,10 +1105,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					>
 						Try again
 					</Button>
-					<Button
-						variant="outline"
-						onClick={() => router.push(sessionReturnPath)}
-					>
+					<Button variant="outline" onClick={() => router.push(sessionReturnPath)}>
 						Back to session
 					</Button>
 				</CardContent>
@@ -1035,10 +1135,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					>
 						Retry
 					</Button>
-					<Button
-						variant="outline"
-						onClick={() => router.push(sessionReturnPath)}
-					>
+					<Button variant="outline" onClick={() => router.push(sessionReturnPath)}>
 						Back to meeting
 					</Button>
 				</CardContent>
@@ -1160,8 +1257,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<CardHeader>
 						<CardTitle className="text-base">Acknowledge before signing</CardTitle>
 						<CardDescription>
-							Your in-person location check is complete. As the {roleLabel.toLowerCase()}, confirm the
-							notarial statement before signing this document.
+							Your in-person location check is complete. As the {roleLabel.toLowerCase()}, confirm
+							the notarial statement before signing this document.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
@@ -1201,7 +1298,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			<div className="mx-auto flex max-w-lg flex-col items-center gap-3 py-12 text-center">
 				<div className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
 					<Spinner />
-				Opening document signing…
+					Opening document signing…
 				</div>
 				{error ? (
 					<>

@@ -382,73 +382,62 @@ export function StepPlotFields({
 
 	return (
 		<>
-			{showSessionEdst && sessionEdstHasDocuments && sessionEdstIncomplete ? (
-				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} />
+			{showSessionEdst && sessionEdstHasDocuments && !showReviewDocumentsPanel ? (
+				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} collapseWhenSaved />
 			) : null}
 			<Card
 				className={
-					showReviewDocumentsPanel
-						? multiDocReview
+					ienFromReview
+						? "text-foreground w-full gap-4 rounded-none bg-transparent py-0 ring-0"
+						: showReviewDocumentsPanel
 							? "w-full"
-							: "mx-auto w-full max-w-xl"
-						: isQsignPlacement
-							? "mx-auto w-full max-w-6xl"
-							: ienFromReview
-								? "mx-auto w-full max-w-4xl"
+							: isQsignPlacement
+								? "mx-auto w-full max-w-6xl"
 								: "mx-auto max-w-lg"
 				}
 			>
-				<CardHeader>
-					<CardTitle>{ienSessionHeadlineTitle(sessionPhase)}</CardTitle>
-					{reviewQueue ? (
-						showReviewDocumentsPanel || isPreSignedReview ? (
-							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
-						) : (
-							<ReviewQueueBadge reviewQueue={reviewQueue} />
-						)
-					) : null}
-					<CardDescription>
-						{sessionComplete ? (
-							<>
-								Your document is notarized. An email copy is sent to{" "}
-								<strong>{signerEmail || "the principal"}</strong>.
-							</>
-						) : showReviewDocumentsPanel ? (
-							<>
-								{isPreSignedReview ? (
-									<>Add any witnesses, plot notary fields, and sign as ENP.</>
-								) : (
-									<>
-										Add any witnesses, then plot the fields. Once notarization is done, an email
-										copy will be sent to <strong>{signerEmail || "the principal"}</strong>.
-									</>
-								)}
-							</>
-						) : (
-							<>
-								{isPreSignedReview ? (
-									<>
-										Principal pre-signed the document <strong>{documentTitle || projectRef}</strong>
-										.
-										{multiDocReview
-											? " Initiate all documents, then plot notary fields and sign as ENP for each document."
-											: " Principal is required to attest."}
-									</>
-								) : (
-									<>
-										Place signature and date fields on{" "}
-										<strong>{documentTitle || projectRef}</strong> for{" "}
-										<strong>{signerEmail || "each signer"}</strong>
-										{multiDocReview
-											? ", then initiate every document."
-											: ", then continue to send signing links."}
-									</>
-								)}
-							</>
-						)}
-					</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-4">
+				{showReviewDocumentsPanel ? null : (
+					<CardHeader className={ienFromReview ? "px-0" : undefined}>
+						<CardTitle>{ienSessionHeadlineTitle(sessionPhase)}</CardTitle>
+						{reviewQueue ? (
+							showReviewDocumentsPanel || isPreSignedReview ? (
+								<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
+							) : (
+								<ReviewQueueBadge reviewQueue={reviewQueue} />
+							)
+						) : null}
+						<CardDescription>
+							{sessionComplete ? (
+								<>
+									Your document is notarized. An email copy is sent to{" "}
+									<strong>{signerEmail || "the principal"}</strong>.
+								</>
+							) : (
+								<>
+									{isPreSignedReview ? (
+										<>
+											Principal pre-signed the document{" "}
+											<strong>{documentTitle || projectRef}</strong>.
+											{multiDocReview
+												? " Initiate all documents, then plot notary fields and sign as ENP for each document."
+												: " Principal is required to attest."}
+										</>
+									) : (
+										<>
+											Place signature and date fields on{" "}
+											<strong>{documentTitle || projectRef}</strong> for{" "}
+											<strong>{signerEmail || "each signer"}</strong>
+											{multiDocReview
+												? ", then initiate every document."
+												: ", then continue to send signing links."}
+										</>
+									)}
+								</>
+							)}
+						</CardDescription>
+					</CardHeader>
+				)}
+				<CardContent className={ienFromReview ? "space-y-4 px-0" : "space-y-4"}>
 					{multiDocReview && !showReviewDocumentsPanel ? (
 						<p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs leading-relaxed">
 							{`This review has ${reviewQueue!.totalDocuments} documents. Signing projects are prepared automatically. After that, plot and send links for each file.`}
@@ -590,7 +579,9 @@ export function StepPlotFields({
 						</p>
 					) : null}
 
-					<div className="flex items-center justify-between gap-2">
+					<div
+						className={`flex items-center gap-2 ${onBack || !ienFromReview ? "justify-between" : "justify-end"}`}
+					>
 						{onBack ? (
 							<Button
 								type="button"
@@ -600,7 +591,7 @@ export function StepPlotFields({
 							>
 								Back
 							</Button>
-						) : (
+						) : !ienFromReview ? (
 							<Button
 								type="button"
 								variant="outline"
@@ -609,7 +600,7 @@ export function StepPlotFields({
 							>
 								Exit
 							</Button>
-						)}
+						) : null}
 						{showReviewDocumentsPanel ? (
 							<Button
 								type="button"
@@ -643,10 +634,6 @@ export function StepPlotFields({
 					</div>
 				</CardContent>
 			</Card>
-
-			{showSessionEdst && sessionEdstHasDocuments && !sessionEdstIncomplete ? (
-				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} collapseWhenSaved />
-			) : null}
 
 			{!showReviewDocumentsPanel && !isQsignPlacement ? (
 				<PlotConfirmDialog

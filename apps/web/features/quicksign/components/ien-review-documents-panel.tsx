@@ -104,7 +104,6 @@ export function IenReviewDocumentsPanel({
 	onAllLinksSentChange,
 	onAppointmentIdsChange,
 	onHeadlinePhaseChange,
-	onPlotterOpenChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
@@ -306,7 +305,7 @@ export function IenReviewDocumentsPanel({
 
 			{notarizationComplete ? (
 				<div
-					className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5"
+					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
 					role="status"
 				>
 					<HugeiconsIcon
@@ -330,7 +329,7 @@ export function IenReviewDocumentsPanel({
 				</div>
 			) : allDocumentsSealed && isPreSignedReview && !allEnbComplete ? (
 				<div
-					className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5"
+					className="flex items-start gap-2.5 rounded-2xl bg-amber-500/10 px-4 py-3"
 					role="status"
 				>
 					<div className="min-w-0">
@@ -345,36 +344,27 @@ export function IenReviewDocumentsPanel({
 				</div>
 			) : null}
 
-			<div className="max-h-[min(75vh,900px)] overflow-auto pr-1">
-				<div
-					className={
-						rows.length > 1
-							? "grid gap-4 md:grid-cols-2"
-							: // Match one column of the 2-col layout so a lone card doesn't stretch full width
-								"w-full max-w-xl"
-					}
-				>
-					{rows.map(row => (
-						<IenReviewDocumentCard
-							key={row.projectId}
-							projectId={row.projectId}
-							documentIndex={row.documentIndex}
-							documentTitle={row.documentTitle}
-							principal={principal}
-							sessionSignerRoles={row.sessionSignerRoles}
-							sessionSignerSlots={row.sessionSignerSlots}
-							reviewParties={row.reviewParties}
-							signingMode={row.signingMode}
-							reviewSessionMode={reviewQ.data?.sessionMode}
-							notarizationType={row.notarizationType}
-							meeting={meeting}
-							onStatusChange={handleStatusChange}
-							onDocumentCompleteChange={handleDocumentCompleteChange}
-							onSessionPhaseChange={handleSessionPhaseChange}
-							onPlotterOpenChange={onPlotterOpenChange}
-						/>
-					))}
-				</div>
+			<div className="grid w-full grid-cols-1 gap-8">
+				{rows.map(row => (
+					<IenReviewDocumentCard
+						key={row.projectId}
+						projectId={row.projectId}
+						documentIndex={row.documentIndex}
+						documentTitle={row.documentTitle}
+						edstReviewRequestId={row.documentIndex === 1 ? reviewRequestId : null}
+						principal={principal}
+						sessionSignerRoles={row.sessionSignerRoles}
+						sessionSignerSlots={row.sessionSignerSlots}
+						reviewParties={row.reviewParties}
+						signingMode={row.signingMode}
+						reviewSessionMode={reviewQ.data?.sessionMode}
+						notarizationType={row.notarizationType}
+						meeting={meeting}
+						onStatusChange={handleStatusChange}
+						onDocumentCompleteChange={handleDocumentCompleteChange}
+						onSessionPhaseChange={handleSessionPhaseChange}
+					/>
+				))}
 			</div>
 		</div>
 	)

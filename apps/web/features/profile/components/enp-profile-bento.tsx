@@ -5,6 +5,7 @@ import {
 	Calendar03Icon,
 	CheckmarkCircle02Icon,
 	File01Icon,
+	QuillWrite01Icon,
 	UserIcon,
 	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
@@ -64,6 +65,7 @@ export function EnpProfileBento({
 	documentTypesCard,
 	actRatesCard,
 	firmInviteCard,
+	signatureCard,
 	className,
 }: {
 	profile: UserProfile
@@ -86,6 +88,8 @@ export function EnpProfileBento({
 	documentTypesCard: ReactNode
 	actRatesCard?: ReactNode
 	firmInviteCard?: ReactNode
+	/** Saved notarization signature for this ENP. */
+	signatureCard?: ReactNode
 	className?: string
 }) {
 	const hasCompleteCta = Boolean(completeCta)
@@ -166,6 +170,18 @@ export function EnpProfileBento({
 					</aside>
 				</div>
 			</section>
+
+			{signatureCard ? (
+				<section className="space-y-3" aria-labelledby="enp-profile-signature">
+					<SectionLabel
+						icon={QuillWrite01Icon}
+						hint="Used when you sign a notarization. Draw, type, or upload a PNG or JPG."
+					>
+						<span id="enp-profile-signature">Signature</span>
+					</SectionLabel>
+					<BentoCell>{signatureCard}</BentoCell>
+				</section>
+			) : null}
 
 			<section className="space-y-3" aria-labelledby="enp-profile-schedule">
 				<SectionLabel

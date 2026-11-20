@@ -37,13 +37,13 @@ describe("professionals list filters (T-008 design §8)", () => {
 		expect(hasActiveFilters(parse("page=2"))).toBe(false)
 	})
 
-	it("maps to the API input; search needs two characters; pages are zero-based", () => {
-		expect(toListInput(parse("q=a&page=2"))).toEqual({ page: 1, pageSize: 25 })
+	it("maps to the API input; search needs two characters; pages are one-based", () => {
+		expect(toListInput(parse("q=a&page=2"))).toEqual({ page: 2, pageSize: 25 })
 		expect(toListInput(parse("q=12345&expiring=1&sc=blocked"))).toEqual({
 			search: "12345",
 			scStatus: "blocked",
 			expiringSoon: true,
-			page: 0,
+			page: 1,
 			pageSize: 25,
 		})
 	})

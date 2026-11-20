@@ -41,6 +41,13 @@ build
 # misc
 .DS_Store
 *.pem
+# Signing key material. A PNPKI .p12 can only be downloaded ONCE, so a key
+# committed here is both a disclosure and, after a history rewrite, a loss.
+*.p12
+*.pfx
+*.jks
+*.key
+*.keystore
 # Local ops exports (may include PII / restore inventories)
 /tmp/
 

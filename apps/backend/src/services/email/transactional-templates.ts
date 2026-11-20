@@ -629,6 +629,43 @@ function renderUploadNotAcceptedEmail(vars: Vars, subjectFallback?: string): Ren
 	return { subject, text }
 }
 
+function renderOpenPoolUploadCompletenessReminderEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const title = vars.title?.trim() || "your document"
+	const hoursLeft = vars.hoursLeft?.trim() || "12"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Please review your uploaded document"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`This is a follow-up about "${title}", which is still waiting for a notary in Available Documents.`,
+		"Kindly update your information in the file. Make sure that all necessary information in this document for notarization is in place so that an ENP will be able to view your completed document properly.",
+		`If anything is missing or outdated, re-upload or replace the file now. Unclaimed uploads leave the Available Documents list after 24 hours (about ${hoursLeft} hours remaining).`,
+		"Review or update your upload:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderOpenPoolUploadExpiredEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const title = vars.title?.trim() || "your document"
+	const uploadUrl = vars.uploadUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your upload expired — please upload again"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your upload "${title}" was removed from Available Documents because it was not claimed by a notary within 24 hours.`,
+		"Please upload a new document (or an updated version) so an ENP can review a complete file for notarization.",
+		"Upload a new document:",
+		uploadUrl,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const clientName = vars.clientName?.trim() || "A client"
@@ -1341,6 +1378,33 @@ function renderMonthlyNotarialBookSubmittedEmail(
  * One notice per committed revocation (T-007). The reason is the superadmin's own words, so it is
  * escaped like every value here; the revoker is never named. No attachment.
  */
+function renderKycIncompleteOutreachEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const brand = brandForRender(vars)
+	const name = firstName(String(vars.name ?? ""))
+	const supportUrl =
+		vars.supportUrl?.trim() ||
+		(brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`)
+	const supportEmail = vars.supportEmail?.trim() || brand.supportEmail
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(brand)}/profile?focus=kyc`
+
+	return renderNoticeEmail({
+		subject:
+			subjectFallback ?? `Help with your identity verification — ${brand.shortName}`,
+		heading: "We can help finish your identity verification",
+		intro: `Good day ${name}, this is Technical Support from ${brand.name}. We noticed you signed up on our platform, but your identity verification did not complete. If anything blocked you during KYC — camera access, an unclear ID scan, or a stuck review — please reach out and we will help you finish verification.`,
+		rows: [
+			{ label: "Support Center", value: supportUrl },
+			{ label: "Support email", value: supportEmail },
+		],
+		cta: { label: "Retry identity verification", url: profileUrl },
+		footerNote: `You can reply to this email or contact us at ${supportEmail}. Our team is glad to help.`,
+	})
+}
+
 function renderEnpCommissionCertificateRevokedEmail(
 	vars: Vars,
 	subjectFallback?: string
@@ -1550,6 +1614,14 @@ export function renderTransactionalEmail(
 		return renderUploadNotAcceptedEmail(vars, opts?.subjectFallback)
 	}
 
+	if (template === "open_pool_upload_completeness_reminder") {
+		return renderOpenPoolUploadCompletenessReminderEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "open_pool_upload_expired") {
+		return renderOpenPoolUploadExpiredEmail(vars, opts?.subjectFallback)
+	}
+
 	if (template === "quote_sent") {
 		return renderQuoteSentEmail(vars, opts?.subjectFallback)
 	}
@@ -1607,6 +1679,10 @@ export function renderTransactionalEmail(
 
 	if (template === "enp_commission_certificate_uploaded_for_you") {
 		return renderEnpCommissionCertificateUploadedForYouEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "kyc_incomplete_outreach") {
+		return renderKycIncompleteOutreachEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

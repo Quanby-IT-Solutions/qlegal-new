@@ -100,7 +100,7 @@ export type ResolvedCertificateValues = {
 	 * Ignored by v1-v6. Optional so callers that only ever see jurats need not
 	 * invent values.
 	 */
-	clauseFacts?: { totalPages: number; parcels: number }
+	clauseFacts?: { totalPages: number; parcels: number; signerCount?: number }
 	/** `Digitally signed on …`. */
 	signedStamp: string
 	/** `IP Geolocation: …`. */
@@ -816,6 +816,8 @@ export function drawCertificateActValues(
 			date: values.swornDate || "                              ",
 			totalPages: values.clauseFacts?.totalPages ?? 2,
 			parcels: values.clauseFacts?.parcels ?? 1,
+			// No signerCount: v7-v10 are frozen and keep the plural wording their
+			// signers were shown. Only v11 prints the singular for one affiant.
 		}
 		if (layout.rects.clauseClosing) {
 			drawClauseSections(page, layout, layout.clause, facts, fonts)

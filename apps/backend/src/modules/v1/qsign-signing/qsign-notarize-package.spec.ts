@@ -25,12 +25,16 @@ import {
 	issueEnpCertificate,
 	issueSealCertificate,
 	keystoreSigningKey,
+	PadesArchiver,
 	parseP12,
 	releaseKeystore,
+	SEAL_COMMON_NAME,
 	SessionKeystoreSource,
+	TimestampError,
 	TrustAnchorStore,
 	verifyPadesSignatures,
 	wrapPkcs8,
+	type CertificateSource,
 } from "@repo/signing"
 
 import {
@@ -44,6 +48,7 @@ import {
 	NOTARY_SIGNATURE_MISSING,
 	NOTARY_SIGNATURE_MISSING_MESSAGE,
 	withNotaryCertificateInk,
+	type NotarizedPackageInput,
 } from "./qsign-notarize-package"
 
 /**
@@ -499,15 +504,106 @@ describe("qsign notarized package PAdES", () => {
 		expect(verified.signatures.every(signature => signature.chainTrusted)).toBe(true)
 		expect(verified.signatures.every(signature => signature.failureReason === null)).toBe(true)
 		expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
-		expect(verified.signatures.map(signature => signature.certificate?.subjectCommonName)).toEqual(
-			expect.arrayContaining([ENP_NAME, expect.stringContaining("Quanby Solutions, Inc.")])
+		// The seal names the accredited FACILITY, the ENP names the notary. Checked
+		// through the real signing path, because these two strings are what a
+		// relying party reads off a notarized document — permanently.
+		const commonNames = verified.signatures.map(
+			signature => signature.certificate?.subjectCommonName
 		)
+		expect(commonNames).toEqual(expect.arrayContaining([ENP_NAME, SEAL_COMMON_NAME]))
+		expect(commonNames).not.toContain("Quanby Solutions, Inc.")
+		// The operator still appears, in the field that means it.
+		const sealDn = verified.signatures.find(
+			signature => signature.certificate?.subjectCommonName === SEAL_COMMON_NAME
+		)?.certificate?.subjectDistinguishedName
+		expect(sealDn).toContain("O=Quanby Solutions, Inc.")
+		// And an ENP is not asserted to belong to the operator's organization.
+		const enpDn = verified.signatures.find(
+			signature => signature.certificate?.subjectCommonName === ENP_NAME
+		)?.certificate?.subjectDistinguishedName
+		expect(enpDn).not.toContain("Quanby Solutions, Inc.")
 
 		const tampered = new Uint8Array(bytes)
 		tampered[200] = tampered[200]! ^ 0xff
 		const broken = verifyPadesSignatures(tampered, { anchors })
 		expect(broken.signatures.filter(signature => signature.signatureIntact)).toHaveLength(0)
 	})
+
+	it("keeps the ENP signature when a timestamp step fails, and records the lower level", async () => {
+		const composed = await composeQsignNotarizedPackageWithReport({
+			originalPdf: original,
+			signatures: [],
+			renderInput: qlegalRowsToNotarialRenderInput(rows()),
+			signingKey,
+			certificate,
+			orgSeal: null,
+			ltv: () =>
+				new PadesArchiver({
+					tsa: {
+						stamp() {
+							return Promise.reject(
+								new TimestampError("UNREACHABLE", "The timestamp authority could not be reached.")
+							)
+						},
+					},
+					policy: "proceed",
+				}),
+		})
+
+		expect(composed.padesLevel).toBe("B-B")
+		const notes = composed.padesNotes.join("\n")
+		expect(notes).toContain("Reached PAdES B-B.")
+		expect(notes).toContain("signature timestamp")
+		expect(notes).toContain("UNREACHABLE")
+		const verified = verifyPadesSignatures(composed.bytes, { anchors })
+		expect(verified.signatures).toHaveLength(1)
+		expect(verified.signatures[0]?.signatureIntact).toBe(true)
+	})
+
+	it("fails the package when a timestamp step fails and the policy is refuse", async () => {
+		await expect(
+			composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: null,
+				ltv: () =>
+					new PadesArchiver({
+						tsa: {
+							stamp() {
+								return Promise.reject(
+									new TimestampError("UNREACHABLE", "The timestamp authority could not be reached.")
+								)
+							},
+						},
+						policy: "refuse",
+					}),
+			})
+		).rejects.toBeInstanceOf(TimestampError)
+	})
+
+	it("still fails the package when the platform seal cannot be loaded", async () => {
+		const brokenSeal: CertificateSource = {
+			kind: "org-seal",
+			load() {
+				return Promise.reject(new Error("The organization seal could not be decrypted."))
+			},
+		}
+
+		await expect(
+			composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal: brokenSeal,
+			})
+		).rejects.toThrow(/organization seal could not be decrypted/)
+	})
+
 	describe("the frame goes on every content page, over anything (QUA-630 round 2)", () => {
 		async function originalWith(
 			draw: (page: PDFPage, font: PDFFont) => void,
@@ -660,6 +756,101 @@ describe("qsign notarized package PAdES", () => {
 			})
 			expect(Buffer.from(bytes).subarray(0, 4).toString("ascii")).toBe("%PDF")
 		})
+	})
+
+	describe("PDF/A-2b seal, never encrypted (QSIGN_PDFA_ENABLED)", () => {
+		function composeWithPdfa(pdfa: NotarizedPackageInput["pdfa"]) {
+			return composeQsignNotarizedPackageWithReport({
+				originalPdf: original,
+				signatures: [],
+				renderInput: qlegalRowsToNotarialRenderInput(rows()),
+				signingKey,
+				certificate,
+				orgSeal,
+				pdfa,
+			})
+		}
+		const ENCRYPT = /\/Encrypt[\s/<\d]/
+
+		it("flag off: signed as composed, no PDF/A outcome, no open password", async () => {
+			const composed = await composeWithPdfa(null)
+			expect(composed.pdfa).toBeUndefined()
+			expect(Buffer.from(composed.bytes).toString("latin1")).not.toMatch(ENCRYPT)
+			expect(verifyPadesSignatures(composed.bytes, { anchors }).signatures).toHaveLength(2)
+		})
+
+		it("converted: PDF/A-2b, unencrypted, and both signatures verify", async () => {
+			// Ghostscript is not on CI, so the conversion hands back the stamped bytes; the repair,
+			// PDF/A finalize and the PDF/A signing options still run for real.
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert: async pdf => ({ ok: true as const, bytes: pdf }),
+			})
+			expect(composed.pdfa).toEqual({ status: "pdfa_2b" })
+			const text = Buffer.from(composed.bytes).toString("latin1")
+			expect(text).not.toMatch(ENCRYPT)
+			expect(text).toContain("pdfaid:part")
+			const verified = verifyPadesSignatures(composed.bytes, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+			expect(verified.signatures.at(-1)?.coversWholeDocument).toBe(true)
+		})
+
+		it("a failed conversion falls back to a plain signed PDF and says why", async () => {
+			const convert = jest.fn(async () => ({ ok: false as const, reason: "gs missing" }))
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert,
+			})
+			expect(convert).toHaveBeenCalledTimes(1)
+			expect(composed.pdfa).toEqual({
+				status: "fallback",
+				error: "PDF/A conversion failed: gs missing",
+			})
+			const text = Buffer.from(composed.bytes).toString("latin1")
+			expect(text).not.toMatch(ENCRYPT)
+			expect(text).not.toContain("pdfaid:part")
+			const verified = verifyPadesSignatures(composed.bytes, { anchors })
+			expect(verified.signatures).toHaveLength(2)
+			expect(verified.signatures.every(signature => signature.signatureIntact)).toBe(true)
+		})
+
+		it("a conversion that throws is caught and falls back, never thrown", async () => {
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 30_000,
+				convert: async () => {
+					throw new Error("boom")
+				},
+			})
+			expect(composed.pdfa).toEqual({ status: "fallback", error: "PDF/A conversion failed: boom" })
+			expect(Buffer.from(composed.bytes).subarray(0, 4).toString("ascii")).toBe("%PDF")
+		})
+
+		it("too little time left before the seal cap: no conversion, plain signed PDF", async () => {
+			const convert = jest.fn()
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 1_000,
+				timeoutMs: 30_000,
+				convert,
+			})
+			expect(convert).not.toHaveBeenCalled()
+			expect(composed.pdfa?.status).toBe("fallback")
+		})
+
+		it("a conversion past its budget times out and falls back", async () => {
+			const composed = await composeWithPdfa({
+				deadlineAt: Date.now() + 60_000,
+				timeoutMs: 5_000,
+				convert: () => new Promise(() => undefined),
+			})
+			expect(composed.pdfa).toEqual({
+				status: "fallback",
+				error: "PDF/A conversion timed out after 5000 ms",
+			})
+		}, 15_000)
 	})
 })
 

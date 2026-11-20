@@ -11,14 +11,20 @@ import type { QsignSealFailure } from "../lib/seal-failure"
 export function QsignSealFailureNotice({
 	failure,
 	className,
+	onRetry,
+	retrying = false,
 }: {
 	failure: QsignSealFailure | null
 	className?: string
+	/** ENP only. Runs Complete again after a seal failure that changed nothing. */
+	onRetry?: () => void
+	retrying?: boolean
 }) {
 	if (!failure) return null
 	const busy = failure.code === "SIGNING_BUSY"
+	const sealFailed = failure.code === "SEAL_FAILED"
 	// Retryable: shown without a technical code, since there is nothing for the person to quote.
-	const retryable = busy || failure.code === "SEAL_TIMEOUT"
+	const retryable = busy || failure.code === "SEAL_TIMEOUT" || sealFailed
 	return (
 		<div
 			role="alert"
@@ -45,6 +51,22 @@ export function QsignSealFailureNotice({
 					Your other documents in this session are not affected.
 				</p>
 			)}
+			{sealFailed ? (
+				<p className="mt-0.5 text-xs opacity-80">Nothing was changed. You can try again.</p>
+			) : null}
+			{sealFailed && failure.incidentId ? (
+				<p className="mt-0.5 text-xs opacity-80">Reference {failure.incidentId}</p>
+			) : null}
+			{sealFailed && onRetry ? (
+				<button
+					type="button"
+					onClick={onRetry}
+					disabled={retrying}
+					className="border-destructive/40 mt-2 rounded-md border bg-transparent px-2 py-1 text-xs font-medium"
+				>
+					Try again
+				</button>
+			) : null}
 		</div>
 	)
 }
