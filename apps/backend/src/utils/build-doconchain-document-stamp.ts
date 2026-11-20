@@ -826,7 +826,8 @@ export function buildDoconchainDocumentStampJson(
 	const enpRoleNumber = roll || commission
 	const mcle = resolveDoconchainMcleStampFields(enp)
 	const email = truncateSealField(str(enp.email), 48)
-	const businessAddress = truncateSealField(str(enp.notaryAddress), 56)
+	/** Full address — do not ellipsize; DocOnChain wraps long business addresses on the cert. */
+	const businessAddress = str(enp.notaryAddress)
 
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
