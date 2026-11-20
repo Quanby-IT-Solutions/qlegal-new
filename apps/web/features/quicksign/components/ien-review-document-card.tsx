@@ -20,6 +20,7 @@ import {
 	type SessionSignerRole,
 	type SessionSignerSlot,
 	type SigningMode,
+	type SigningScope,
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
@@ -72,6 +73,14 @@ import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { QsignFieldPlacement } from "@/features/qsign-signing/components/qsign-field-placement"
 import {
+	notifyQsignWorkDone,
+	notifyQsignWorkOpened,
+	openQsignWorkTab,
+	QSIGN_WORK_POPUP_BLOCKED,
+	subscribeQsignWorkDone,
+	watchQsignWorkTab,
+} from "@/features/qsign-signing/lib/qsign-work-tab"
+import {
 	isQsignSigningProvider,
 	placementSignersFromQuicksign,
 } from "@/features/qsign-signing/lib/signing-ui-data-source"
@@ -115,7 +124,6 @@ import {
 import { hasQuicksignSigningProject, isQuicksignPlotReady } from "../lib/quicksign-plot-ready"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
 import { IenDocumentPreview } from "./ien-document-preview"
-import { IenEnpSigningDialog } from "./ien-enp-signing-dialog"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -140,6 +148,25 @@ function buildIenRoleSignUrl(
 
 function buildIenPrincipalSignUrl(appointmentId: string, documentFileId: string): string {
 	return buildIenRoleSignUrl(appointmentId, documentFileId, "principal")
+}
+
+function buildIenQsignSigningHref(input: {
+	projectId: string
+	appointmentId: string | null
+	documentFileId: string
+	documentTitle: string
+	scope: SigningScope
+}): string {
+	const sessionId = input.appointmentId ?? input.projectId
+	const params = new URLSearchParams({
+		scope: input.scope.kind,
+		sessionId,
+		projectId: input.projectId,
+		documentFileId: input.documentFileId,
+		documentTitle: input.documentTitle,
+	})
+	if (input.scope.kind === "meeting") params.set("appointmentId", input.scope.appointmentId)
+	return `/ien-session/sign?${params.toString()}`
 }
 
 function signatoryPayloadsFromProject(
@@ -340,9 +367,10 @@ export function IenReviewDocumentCard({
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
 	const [qsignPlacementActive, setQsignPlacementActive] = React.useState(false)
-	const [qsignCeremonyOpen, setQsignCeremonyOpen] = React.useState(false)
+	const [qsignSignTabOpen, setQsignSignTabOpen] = React.useState(false)
 	const [selectedStage, setSelectedStage] = React.useState<IenDocumentStage | null>(null)
 	const placementFlushRef = React.useRef<(() => Promise<void>) | null>(null)
+	const qsignSignTabWatchStopRef = React.useRef<(() => void) | null>(null)
 
 	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
@@ -521,6 +549,65 @@ export function IenReviewDocumentCard({
 		void refetchEnbSigning()
 		onStatusChange?.()
 	}, [meetingSignersQ, onStatusChange, projectQ, refetchEnbSigning])
+	const qsignWorkSessionId = appointmentId ?? projectId
+	const qsignSignDocumentId = documentFileId ?? project?.documentFileId ?? ""
+
+	React.useEffect(() => {
+		return subscribeQsignWorkDone(qsignWorkSessionId, message => {
+			if (message.documentId !== qsignSignDocumentId || message.kind !== "sign") return
+			setQsignSignTabOpen(false)
+			onSigningStatusChange()
+		})
+	}, [onSigningStatusChange, qsignSignDocumentId, qsignWorkSessionId])
+
+	React.useEffect(() => {
+		if (!qsignSignTabOpen) return
+		const refresh = () => {
+			void meetingSignersQ.refetch()
+			void projectQ.refetch()
+		}
+		const onVisibility = () => {
+			if (document.visibilityState === "visible") refresh()
+		}
+		window.addEventListener("focus", refresh)
+		document.addEventListener("visibilitychange", onVisibility)
+		return () => {
+			window.removeEventListener("focus", refresh)
+			document.removeEventListener("visibilitychange", onVisibility)
+		}
+	}, [meetingSignersQ, projectQ, qsignSignTabOpen])
+
+	React.useEffect(
+		() => () => {
+			qsignSignTabWatchStopRef.current?.()
+			qsignSignTabWatchStopRef.current = null
+		},
+		[]
+	)
+
+	const trackQsignSignTab = React.useCallback(
+		(tab: Window) => {
+			qsignSignTabWatchStopRef.current?.()
+			notifyQsignWorkOpened({
+				meetingId: qsignWorkSessionId,
+				documentId: qsignSignDocumentId,
+				kind: "sign",
+			})
+			setQsignSignTabOpen(true)
+			qsignSignTabWatchStopRef.current = watchQsignWorkTab(tab, () => {
+				qsignSignTabWatchStopRef.current = null
+				notifyQsignWorkDone({
+					meetingId: qsignWorkSessionId,
+					documentId: qsignSignDocumentId,
+					kind: "sign",
+				})
+				setQsignSignTabOpen(false)
+				onSigningStatusChange()
+			})
+			tab.focus()
+		},
+		[onSigningStatusChange, qsignSignDocumentId, qsignWorkSessionId]
+	)
 
 	useMeetingSigningUpdatedSync(appointmentId ?? undefined, documentFileId ?? undefined, {
 		enabled: linksSent && Boolean(appointmentId && documentFileId),
@@ -1382,25 +1469,29 @@ export function IenReviewDocumentCard({
 		onStatusChange?.()
 	}
 
-	function handleStageChange(stage: IenDocumentStage) {
-		const finishNavigation = () => {
-			placementFlushRef.current = null
-			setQsignPlacementActive(false)
-			setSelectedStage(stage)
-			if (qsignPlacementActive) {
-				void projectQ.refetch()
-				onStatusChange?.()
+	const refetchProject = projectQ.refetch
+	const handleStageChange = React.useCallback(
+		(stage: IenDocumentStage) => {
+			const finishNavigation = () => {
+				placementFlushRef.current = null
+				setQsignPlacementActive(false)
+				setSelectedStage(stage)
+				if (qsignPlacementActive) {
+					void refetchProject()
+					onStatusChange?.()
+				}
 			}
-		}
-		const flush = placementFlushRef.current
-		if (!qsignPlacementActive || !flush) {
-			finishNavigation()
-			return
-		}
-		void flush()
-			.then(finishNavigation)
-			.catch(() => toast.error("Could not save the fields before changing steps."))
-	}
+			const flush = placementFlushRef.current
+			if (!qsignPlacementActive || !flush) {
+				finishNavigation()
+				return
+			}
+			void flush()
+				.then(finishNavigation)
+				.catch(() => toast.error("Could not save the fields before changing steps."))
+		},
+		[onStatusChange, qsignPlacementActive, refetchProject]
+	)
 
 	function openEnpLocationDialog(action: EnpLocationDialogAction = "setup") {
 		setEnpLocationDialogAction(action)
@@ -1473,7 +1564,22 @@ export function IenReviewDocumentCard({
 				toast.info("Loading the session document. Try again in a moment.")
 				return
 			}
-			setQsignCeremonyOpen(true)
+			const href = buildIenQsignSigningHref({
+				projectId,
+				appointmentId,
+				documentFileId: qsignSignDocumentId,
+				documentTitle,
+				scope: enpCeremony.scope,
+			})
+			const tab = openQsignWorkTab(
+				href,
+				`qsign-ien-sign-${qsignWorkSessionId}-${qsignSignDocumentId}`
+			)
+			if (!tab) {
+				toast.error(QSIGN_WORK_POPUP_BLOCKED)
+				return
+			}
+			trackQsignSignTab(tab)
 			return
 		}
 		if (!enpSignUrl.trim()) {
@@ -1502,14 +1608,13 @@ export function IenReviewDocumentCard({
 	}, [effectiveLinksSent, isPreSigned, plotDone, sendLoading])
 
 	// /ien-session?appointmentId=…&documentFileId=…&action=enp-sign (ENP email / old ENP page):
-	// scroll to and highlight this document's card, and open its ENP signing modal once ready.
-	// The location card verifies certification before this modal opens; the modal keeps its
-	// presence and signing-assent checks.
+	// scroll to and highlight the card, then select the ENP step when signing is ready. The ENP
+	// opens the standalone signing tab from its button so the browser recognizes a user gesture.
 	const [deepLink] = React.useState(readIenSessionDeepLink)
 	const deepLinkTarget = isIenSessionDeepLinkTarget(deepLink, { appointmentId, documentFileId })
 	const deepLinkCardRef = React.useRef<HTMLDivElement>(null)
 	const deepLinkScrolledRef = React.useRef(false)
-	const deepLinkOpenedRef = React.useRef(false)
+	const deepLinkStageSelectedRef = React.useRef(false)
 	React.useEffect(() => {
 		if (!deepLinkTarget || deepLinkScrolledRef.current) return
 		deepLinkScrolledRef.current = true
@@ -1522,17 +1627,18 @@ export function IenReviewDocumentCard({
 		enpReadyToSign &&
 		enpCeremony.status === "ready"
 	React.useEffect(() => {
-		if (!deepLinkTarget || deepLink?.action !== "enp-sign" || deepLinkOpenedRef.current) return
+		if (!deepLinkTarget || deepLink?.action !== "enp-sign" || deepLinkStageSelectedRef.current)
+			return
 		if (enpSigned) {
-			deepLinkOpenedRef.current = true
+			deepLinkStageSelectedRef.current = true
 			clearIenSessionDeepLinkAction()
 			return
 		}
 		if (!deepLinkEnpSignReady) return
-		deepLinkOpenedRef.current = true
+		deepLinkStageSelectedRef.current = true
 		clearIenSessionDeepLinkAction()
-		setQsignCeremonyOpen(true)
-	}, [deepLink?.action, deepLinkEnpSignReady, deepLinkTarget, enpSigned])
+		handleStageChange("enp")
+	}, [deepLink?.action, deepLinkEnpSignReady, deepLinkTarget, enpSigned, handleStageChange])
 
 	return (
 		<div className="min-w-0">
@@ -1975,7 +2081,7 @@ export function IenReviewDocumentCard({
 														disabled={enpCeremonyLoading || enpCeremonyError}
 														onClick={openEnpSign}
 													>
-														Sign document
+														{qsignSignTabOpen ? "Continue signing" : "Sign document"}
 													</Button>
 													{enpSignUrl ? (
 														<Button
@@ -2305,38 +2411,6 @@ export function IenReviewDocumentCard({
 				onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
 				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
-
-			{isQsignSigningProvider(project?.signingProvider) && enpCeremony.status === "ready" ? (
-				// Full-size modal (same ceremony the parties use on /ien-sign) instead of the old
-				// inline panel. The location verification card records the session certification
-				// before the ENP opens this ceremony.
-				<IenEnpSigningDialog
-					open={qsignCeremonyOpen}
-					onOpenChange={setQsignCeremonyOpen}
-					// T-012: after Prepare the ENP signs and seals the same meeting-scope set as the
-					// parties on /ien-sign, so the seal reads every party's ink.
-					scope={enpCeremony.scope}
-					signer={{
-						id: profileQ.data?.id ?? project?.signatories?.find(s => s.role === "notary")?.id ?? "",
-						name: profileQ.data?.name?.trim() || "ENP",
-						role: "enp",
-					}}
-					fieldOwnerId={enpCeremony.fieldOwnerId}
-					otherSignersPending={(project?.signatories ?? []).some(
-						signer => signer.role !== "notary" && !signer.signedAt
-					)}
-					documentTitle={documentTitle}
-					onPoll={() => {
-						void projectQ.refetch()
-						void meetingSignersQ.refetch()
-					}}
-					onCompleted={() => {
-						setQsignCeremonyOpen(false)
-						void projectQ.refetch()
-						onStatusChange?.()
-					}}
-				/>
-			) : null}
 
 			<PlotConfirmDialog
 				open={Boolean(plotting.plotConfirmOpen)}

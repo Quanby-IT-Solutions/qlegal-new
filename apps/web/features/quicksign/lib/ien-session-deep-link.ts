@@ -6,8 +6,8 @@ import { isResumableQuicksignProject } from "./quicksign-session"
  * /ien-session deep link: `/ien-session?appointmentId=…&documentFileId=…&action=enp-sign`.
  *
  * The old /appointments/:id/ien-sign?role=enp page and the ENP's "your turn" email send the
- * session's ENP here for QSign documents in an in-person session, so they sign and seal in the
- * full-size signing modal (presence check + once-per-session notarial certification). The
+ * session's ENP here for QSign documents in an in-person session, so they can open the standalone
+ * signing tab after the session's presence check + once-per-session notarial certification. The
  * backend builds the same URL (apps/backend/.../quicksign/lib/ien-enp-sign-link.ts).
  */
 export const IEN_SESSION_PATH = "/ien-session"
@@ -16,7 +16,7 @@ export const IEN_SESSION_ENP_SIGN_ACTION = "enp-sign"
 export type IenSessionDeepLink = {
 	appointmentId: string
 	documentFileId: string | null
-	/** "enp-sign": open that document's ENP signing modal once it is ready. */
+	/** "enp-sign": select that document's ENP signing step once it is ready. */
 	action: typeof IEN_SESSION_ENP_SIGN_ACTION | null
 }
 
