@@ -7,8 +7,7 @@ import { toast } from "sonner"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
-import { orpc, orpcClient } from "@/services/orpc/client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
 import {
 	ensureNotificationServiceWorker,
@@ -19,6 +18,8 @@ import {
 	playDocumentUploadNotificationSound,
 	playDocumentUploadNotificationVoice,
 } from "@/features/settings/lib/play-notification-sound"
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -51,10 +52,16 @@ type UploadKind = "open" | "pending"
 /**
  * In-app toast + OS desktop notification (+ optional sound/voice) when a principal uploads.
  * Respects Settings → Notifications preferences (browser-local).
+ *
+ * Shared-pool (`document-review:open`) alerts are suppressed in firm / enterprise workspace:
+ * Available Documents hides open-pool rows there, so Open would land on an empty list.
+ * Directed (`pending`) uploads for this ENP still alert in either workspace.
  */
 export function EnpDocumentUploadNotifier() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
+	const profileQ = useSessionBootstrapQuery()
+	const activeContext = profileQ.data?.activeContext
 
 	React.useEffect(() => {
 		void ensureNotificationServiceWorker()
@@ -143,6 +150,8 @@ export function EnpDocumentUploadNotifier() {
 		}
 
 		const offOpen = subscribeQlegalEvent("document-review:open", payload => {
+			// Firm / enterprise workspace cannot browse or claim the shared pool.
+			if (activeContext === "firm") return
 			alertUpload("open", payload.reviewRequestId)
 		})
 		const offPending = subscribeQlegalEvent("document-review:pending", payload => {
@@ -153,7 +162,7 @@ export function EnpDocumentUploadNotifier() {
 			offOpen()
 			offPending()
 		}
-	}, [queryClient, router])
+	}, [activeContext, queryClient, router])
 
 	return null
 }

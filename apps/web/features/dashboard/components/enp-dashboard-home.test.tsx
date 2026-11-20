@@ -5,8 +5,6 @@ import { describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
-
 import { EnpDashboardHome } from "./enp-dashboard-home"
 
 vi.mock("@/features/guided-tours/components/start-enp-dashboard-tour-button", () => ({
@@ -116,14 +114,12 @@ function renderHome(overrides: Partial<UserProfile> = {}) {
 }
 
 describe("EnpDashboardHome welcome header", () => {
-	it("renders a Book a Notarization button to the Transactions find-notary tab", () => {
+	it("greets the ENP without a client Book a Notarization CTA", () => {
 		renderHome()
 
 		expect(
 			screen.getByRole("heading", { name: "Welcome back, Atty. Christian ENP!" })
 		).toBeVisible()
-		const link = screen.getByRole("link", { name: "Book a Notarization" })
-		expect(link).toHaveAttribute("href", bookAppointmentHref("find-notary"))
-		expect(link).toHaveAttribute("href", "/transactions?tab=find-notary")
+		expect(screen.queryByRole("link", { name: "Book a Notarization" })).not.toBeInTheDocument()
 	})
 })

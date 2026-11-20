@@ -21,6 +21,7 @@ describe("MeetingSignersService pre-signed viewer assignment", () => {
 		expect(method).not.toContain("ensurePresignedInvitedPartiesAsMeetingSigners")
 		expect(method).toContain("Only people the ENP selected on this document")
 		expect(method).toContain('signerRole: "Viewer"')
+		expect(method).toContain("recreateDraftDoconchainProjectForMeetingDocument")
 	})
 
 	it("marks pre-signed assignees as already signed so they do not block completion", () => {

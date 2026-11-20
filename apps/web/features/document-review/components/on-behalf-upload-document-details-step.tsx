@@ -644,6 +644,7 @@ export const OnBehalfUploadDocumentDetailsStep = React.forwardRef<
 							showErrors={detailsAttempted}
 							disabled={disabled}
 							enpName={enpName}
+							accountEmailSearch
 							guided={guided}
 							holdPurposeError={guide.active}
 						/>

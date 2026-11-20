@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
@@ -20,14 +19,7 @@ import {
 	useGrantFirmBillingAccountMutation,
 	useUpdateFirmBillingAccountMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
-
-function formatPhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
-}
-
-function accountTitle(account: { companyName: string | null; clientName: string | null }): string {
-	return account.companyName?.trim() || account.clientName?.trim() || "Billing account"
-}
+import { BillingAccountsTable } from "@/features/client-billing/components/billing-accounts-table"
 
 export function AdminBillingAccountsContent({
 	basePath = "/admin/billing-accounts",
@@ -45,12 +37,12 @@ export function AdminBillingAccountsContent({
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div className="space-y-1">
 					<p className="text-muted-foreground text-sm">
-						Grant companies a monthly retainer for your firm. Any firm ENP can select these companies
-						when sending a billing-arrangement quote.
+						Grant companies a monthly retainer for your firm. Any firm ENP can select these
+						companies when sending a billing-arrangement quote.
 					</p>
 					<p className="text-muted-foreground text-xs">
-						Companies migrated from individual ENPs may include the ENP&apos;s name in parentheses when
-						the same company name existed more than once.
+						Companies migrated from individual ENPs may include the ENP&apos;s name in parentheses
+						when the same company name existed more than once.
 					</p>
 				</div>
 				<Button type="button" onClick={() => setGrantOpen(true)}>
@@ -64,69 +56,20 @@ export function AdminBillingAccountsContent({
 			{accountsQ.isError ? (
 				<p className="text-destructive text-sm">Could not load billing companies.</p>
 			) : null}
-			{!accountsQ.isLoading && items.length === 0 ? (
-				<p className="text-muted-foreground text-sm">No billing companies yet.</p>
-			) : null}
+			{!accountsQ.isLoading && !accountsQ.isError && (
+				<BillingAccountsTable
+					items={items}
+					basePath={basePath}
+					pending={updateAccount.isPending}
+					onStatusChange={(accountId, status) =>
+						updateAccount.mutate(
+							{ accountId, status },
+							{ onError: () => toast.error("Could not update the company") }
+						)
+					}
+				/>
+			)}
 
-			<ul className="space-y-3">
-				{items.map(account => (
-					<li key={account.id} className="rounded-lg border p-4">
-						<div className="flex flex-wrap items-start justify-between gap-3">
-							<div>
-								<Link
-									href={`${basePath}/${account.id}`}
-									className="font-medium hover:underline"
-								>
-									{accountTitle(account)}
-								</Link>
-								<p className="mt-2 text-sm">
-									Outside fees not yet on a statement: {formatPhp(account.arrangementUnbilledPhp)}
-								</p>
-								{account.activeRetainer ? (
-									<p className="text-sm">
-										Retainer: {formatPhp(account.activeRetainer.remainingPhp)} of{" "}
-										{formatPhp(account.activeRetainer.monthlyAmountPhp)} left this month
-									</p>
-								) : null}
-							</div>
-							<div className="flex flex-wrap gap-2">
-								<span className="text-muted-foreground text-xs capitalize">{account.status}</span>
-								{account.status === "active" ? (
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										disabled={updateAccount.isPending}
-										onClick={() =>
-											updateAccount.mutate(
-												{ accountId: account.id, status: "suspended" },
-												{ onError: () => toast.error("Could not update the company") }
-											)
-										}
-									>
-										Suspend
-									</Button>
-								) : (
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										disabled={updateAccount.isPending}
-										onClick={() =>
-											updateAccount.mutate(
-												{ accountId: account.id, status: "active" },
-												{ onError: () => toast.error("Could not update the company") }
-											)
-										}
-									>
-										Reactivate
-									</Button>
-								)}
-							</div>
-						</div>
-					</li>
-				))}
-			</ul>
 			<GrantFirmBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />
 		</div>
 	)
@@ -156,8 +99,8 @@ function GrantFirmBillingCompanyDialog({
 				<DialogHeader>
 					<DialogTitle>Grant a billing company</DialogTitle>
 					<DialogDescription>
-						Any ENP in your firm can draw from this company&apos;s monthly retainer when quoting. Set
-						the retainer on the company detail page after granting.
+						Any ENP in your firm can draw from this company&apos;s monthly retainer when quoting.
+						Set the retainer on the company detail page after granting.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-3">

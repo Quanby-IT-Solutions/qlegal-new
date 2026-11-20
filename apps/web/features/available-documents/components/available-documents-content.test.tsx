@@ -7,6 +7,13 @@ import type { AvailableDocument, AvailableDocumentFile } from "@repo/contracts"
 
 import { AvailableDocumentsContent } from "./available-documents-content"
 
+async function selectDocumentType(user: ReturnType<typeof userEvent.setup>, name: string) {
+	await user.click(screen.getByRole("button", { name: /^Filters/ }))
+	await user.click(screen.getByRole("combobox", { name: "Document type" }))
+	await user.click(screen.getByRole("option", { name, exact: true }))
+	await user.click(screen.getByRole("button", { name: "Done" }))
+}
+
 function openActionsMenu(index = 0) {
 	fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[index]!)
 }
@@ -179,13 +186,11 @@ describe("AvailableDocumentsContent", () => {
 		vi.mocked(toast.error).mockReset()
 	})
 
-	it("defaults to All and filters to a category whose count matches the rows", async () => {
+	it("defaults to all documents and filters through the dialog", async () => {
 		const user = userEvent.setup()
 		render(<AvailableDocumentsContent />)
 
-		expect(screen.getByRole("button", { name: "All 2" })).toHaveAttribute("aria-pressed", "true")
-		expect(screen.getByRole("button", { name: "Deed 1" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Other 1" })).toBeInTheDocument()
+		expect(screen.queryByRole("group", { name: "Document type" })).not.toBeInTheDocument()
 		expect(screen.getByRole("columnheader", { name: "Document type" })).toBeInTheDocument()
 		expect(screen.getByRole("columnheader", { name: "Document name" })).toBeInTheDocument()
 		expect(screen.getByRole("columnheader", { name: "Uploaded" })).toBeInTheDocument()
@@ -201,12 +206,11 @@ describe("AvailableDocumentsContent", () => {
 		expect(screen.getByRole("cell", { name: "deed.pdf" })).toBeInTheDocument()
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(2)
 
-		await user.click(screen.getByRole("button", { name: "Deed 1" }))
+		await selectDocumentType(user, "Deed")
 
 		expect(screen.getByRole("cell", { name: "deed.pdf" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "clearance.pdf" })).not.toBeInTheDocument()
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
-		expect(screen.getByRole("button", { name: "Other 1" })).toBeInTheDocument()
 	})
 
 	it("shows an empty category and a loading state", () => {
@@ -223,10 +227,9 @@ describe("AvailableDocumentsContent", () => {
 		const user = userEvent.setup()
 		render(<AvailableDocumentsContent />)
 
-		await user.click(screen.getByRole("button", { name: "Affidavit 0" }))
+		await selectDocumentType(user, "Affidavit")
 
 		expect(screen.getByText("No documents in this category")).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "All 2" })).toBeInTheDocument()
 	})
 
 	it("hides a document after its quote window closes", () => {
@@ -267,7 +270,7 @@ describe("AvailableDocumentsContent", () => {
 		expect(approve).toHaveAttribute("title", "You can approve this upload again in 20 minutes")
 	})
 
-	it("pages 10 rows at a time and keeps tab counts for the full list", async () => {
+	it("pages 10 uploads at a time", async () => {
 		const user = userEvent.setup()
 		rows.current = [
 			...numberedDeeds(11),
@@ -286,8 +289,6 @@ describe("AvailableDocumentsContent", () => {
 
 		render(<AvailableDocumentsContent />)
 
-		expect(screen.getByRole("button", { name: "All 12" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Other 1" })).toBeInTheDocument()
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(10)
 		expect(screen.getByRole("cell", { name: "deed-01.pdf" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "clearance.pdf" })).not.toBeInTheDocument()
@@ -295,7 +296,6 @@ describe("AvailableDocumentsContent", () => {
 
 		await user.click(screen.getByRole("button", { name: "Next" }))
 
-		expect(screen.getByRole("button", { name: "All 12" })).toBeInTheDocument()
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(2)
 		expect(screen.getByRole("cell", { name: "deed-11.pdf" })).toBeInTheDocument()
 		expect(screen.getByRole("cell", { name: "Other · Barangay clearance" })).toBeInTheDocument()
@@ -308,7 +308,7 @@ describe("AvailableDocumentsContent", () => {
 		expect(screen.getByText("Page 1 of 2")).toBeInTheDocument()
 	})
 
-	it("returns to page 1 when the category tab changes", async () => {
+	it("returns to page 1 when the document type filter changes", async () => {
 		const user = userEvent.setup()
 		rows.current = [
 			...numberedDeeds(10),
@@ -328,12 +328,11 @@ describe("AvailableDocumentsContent", () => {
 		await user.click(screen.getByRole("button", { name: "Next" }))
 		expect(screen.getByRole("cell", { name: "affidavit.pdf" })).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: "Deed 10" }))
+		await selectDocumentType(user, "Deed")
 
 		expect(screen.getByText("Page 1 of 1")).toBeInTheDocument()
 		expect(screen.getByRole("cell", { name: "deed-01.pdf" })).toBeInTheDocument()
 		expect(screen.queryByRole("cell", { name: "affidavit.pdf" })).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "All 11" })).toBeInTheDocument()
 	})
 
 	it("returns to page 1 when the page size changes", async () => {
@@ -413,9 +412,6 @@ describe("AvailableDocumentsContent", () => {
 
 		render(<AvailableDocumentsContent />)
 
-		expect(screen.getByRole("button", { name: "All 1" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Affidavit 1" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Power of Attorney 1" })).toBeInTheDocument()
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
 
 		const affidavitRow = screen.getByRole("row", { name: /affidavit-of-loss\.pdf/ })
@@ -428,7 +424,7 @@ describe("AvailableDocumentsContent", () => {
 		expect(within(poaRow).getByText("notarials-spa.pdf")).toBeInTheDocument()
 		expect(within(poaRow).queryByText("affidavit-of-loss.pdf")).not.toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: "Affidavit 1" }))
+		await selectDocumentType(user, "Affidavit")
 		expect(screen.getAllByRole("button", { name: "Actions" })).toHaveLength(1)
 
 		openActionsMenu(0)
