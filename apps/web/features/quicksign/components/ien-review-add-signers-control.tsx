@@ -130,6 +130,7 @@ export function IenReviewAddSignersControl({
 				clientUserId={clientUserId}
 				maxSignerCount={maxSignerCount}
 				sessionSignerCap={participants.length}
+				allowEnpOnly
 				isOpen={isOpen}
 				onOpenChange={setIsOpen}
 				isEnp
