@@ -16,7 +16,7 @@ export default async function SettingsPage() {
 	if (profile?.role === "maxwell") redirect("/admin/security")
 
 	return (
-		<div className="w-full max-w-full min-w-0 space-y-6 overflow-x-hidden">
+		<div className="flex min-h-0 w-full max-w-full min-w-0 flex-1 flex-col gap-6 overflow-hidden px-4 py-4 sm:px-5 lg:px-6">
 			<PageHeader
 				title="Settings"
 				description="Manage your account, security, appearance, and notification preferences."

@@ -96,7 +96,7 @@ function PublicPageCardBody({ userId }: { userId: string }) {
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<p className="text-muted-foreground text-sm leading-relaxed">
-					Share this link so clients can see your profile, message you and book you online.
+					Let clients view your profile and book online.
 				</p>
 				<p
 					ref={urlRef}
@@ -127,27 +127,30 @@ function PublicPageCardBody({ userId }: { userId: string }) {
 						<span className="sr-only">(opens in a new tab)</span>
 					</a>
 				</div>
-				<p aria-live="polite" className="text-muted-foreground min-h-4 text-xs">
+				<p aria-live="polite" className="sr-only">
 					{copied ? "Link copied to clipboard" : ""}
 				</p>
-				<div className="grid gap-3 text-sm sm:grid-cols-2">
-					<div>
-						<p className="mb-1 font-medium">Shown</p>
-						<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
-							{SHOWN.map(item => (
-								<li key={item}>{item}</li>
-							))}
-						</ul>
+				<details className="rounded-lg border p-3">
+					<summary className="cursor-pointer text-sm font-medium">What clients can see</summary>
+					<div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+						<div>
+							<p className="mb-1 font-medium">Shown</p>
+							<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
+								{SHOWN.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ul>
+						</div>
+						<div>
+							<p className="mb-1 font-medium">Never shown</p>
+							<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
+								{NEVER_SHOWN.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ul>
+						</div>
 					</div>
-					<div>
-						<p className="mb-1 font-medium">Never shown</p>
-						<ul className="text-muted-foreground list-disc space-y-0.5 pl-4">
-							{NEVER_SHOWN.map(item => (
-								<li key={item}>{item}</li>
-							))}
-						</ul>
-					</div>
-				</div>
+				</details>
 				<a
 					href={`#${PUBLIC_PAGE_BIONOTE_ANCHOR}`}
 					className="text-primary text-sm font-medium underline-offset-4 hover:underline"
