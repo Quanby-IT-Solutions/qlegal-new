@@ -63,6 +63,7 @@ describe("EnpLocationAnchorCard", () => {
 			<EnpLocationAnchorCard
 				appointmentId="apt-1"
 				documentFileId="file-1"
+				requireEnpAttestation
 				notarizationType="acknowledgment"
 				signerCount="individual"
 				returnPath="/ien-session"
@@ -96,6 +97,7 @@ describe("EnpLocationAnchorCard", () => {
 			<EnpLocationAnchorCard
 				appointmentId="apt-1"
 				documentFileId="file-2"
+				requireEnpAttestation
 				notarizationType="acknowledgment"
 				signerCount="individual"
 				returnPath="/ien-session"
@@ -117,6 +119,7 @@ describe("EnpLocationAnchorCard", () => {
 			<EnpLocationAnchorCard
 				appointmentId="apt-1"
 				documentFileId="file-2"
+				requireEnpAttestation
 				notarizationType="acknowledgment"
 				signerCount="individual"
 				returnPath="/ien-session"
@@ -126,5 +129,19 @@ describe("EnpLocationAnchorCard", () => {
 		)
 
 		await waitFor(() => expect(onReady).toHaveBeenLastCalledWith(false))
+	})
+
+	it("keeps the shared hybrid anchor location-only when IEN certification does not apply", () => {
+		render(
+			<EnpLocationAnchorCard
+				appointmentId="apt-1"
+				returnPath="/appointments/apt-1/meeting"
+				enabled
+				onReady={vi.fn()}
+			/>
+		)
+
+		expect(screen.queryByText("Confirm notarial certification")).not.toBeInTheDocument()
+		expect(screen.getByText("Confirm anchor location")).toBeInTheDocument()
 	})
 })

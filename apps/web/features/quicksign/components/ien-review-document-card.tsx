@@ -1488,6 +1488,7 @@ export function IenReviewDocumentCard({
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
 					documentFileId={documentFileId ?? undefined}
+					requireEnpAttestation
 					notarizationType={notarizationType}
 					signerCount={attestationSignerCount}
 					returnPath={anchorReturnPath}
@@ -1505,6 +1506,7 @@ export function IenReviewDocumentCard({
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
 					documentFileId={documentFileId ?? undefined}
+					requireEnpAttestation
 					notarizationType={notarizationType}
 					signerCount={attestationSignerCount}
 					returnPath={anchorReturnPath}

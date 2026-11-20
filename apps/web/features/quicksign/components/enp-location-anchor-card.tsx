@@ -46,7 +46,9 @@ import { enpCertificationRequired } from "../lib/ien-enp-signing-steps"
 
 interface EnpLocationAnchorCardProps {
 	appointmentId: string | undefined
-	documentFileId: string | undefined
+	documentFileId?: string | undefined
+	/** IEN workspace cards require certification before the signing location can be ready. */
+	requireEnpAttestation?: boolean
 	notarizationType?: string | null
 	signerCount?: AttestationSignerCount
 	returnPath: string
@@ -58,6 +60,7 @@ interface EnpLocationAnchorCardProps {
 export function EnpLocationAnchorCard({
 	appointmentId,
 	documentFileId,
+	requireEnpAttestation = false,
 	notarizationType,
 	signerCount = "individual",
 	returnPath: _returnPath,
@@ -88,22 +91,27 @@ export function EnpLocationAnchorCard({
 	const attestationsQ = useListAppointmentIenAttestationsQuery(
 		appointmentId ?? null,
 		documentFileId ?? null,
-		{ enabled: enabled && attestationDocumentReady }
+		{ enabled: enabled && requireEnpAttestation && attestationDocumentReady }
 	)
 	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
 	const sessionAttested = certifiedLocally || attestations?.viewerEnpSessionAttested === true
 	const certificationRequired = enpCertificationRequired({
-		ienDocument: attestationDocumentReady,
+		ienDocument: requireEnpAttestation,
 		attestationRequired: attestations?.attestationRequired,
 		sessionAttested,
 	})
-	const certificationLoading = attestationDocumentReady && attestationsQ.isPending
+	const certificationLoading =
+		requireEnpAttestation && (!attestationDocumentReady || attestationsQ.isPending)
 	const previewQ = usePreviewAppointmentIenAttestationQuery(
 		appointmentId ?? null,
 		documentFileId ?? null,
 		"enp",
 		{
-			enabled: enabled && attestationDocumentReady && attestations?.attestationRequired !== false,
+			enabled:
+				enabled &&
+				requireEnpAttestation &&
+				attestationDocumentReady &&
+				attestations?.attestationRequired !== false,
 			signingMode: attestations?.signingMode,
 			signerCount,
 		}
@@ -112,7 +120,9 @@ export function EnpLocationAnchorCard({
 	const attestationText =
 		(previewQ.data as { content?: string } | undefined)?.content?.trim() ||
 		IEN_ATTESTATION_TEXTS.enp
-	const certificationSatisfied = attestationDocumentReady && !certificationRequired
+	const certificationSatisfied =
+		!requireEnpAttestation ||
+		(attestationDocumentReady && !certificationLoading && !certificationRequired)
 
 	const locationReady = Boolean(anchorData?.anchorCaptured && anchorData.anchorFresh)
 	const ready = locationReady && certificationSatisfied
@@ -213,7 +223,13 @@ export function EnpLocationAnchorCard({
 	}, [attestationText])
 
 	async function recordCertification() {
-		if (!appointmentId || !documentFileId || !acknowledged || certificationRequired === false)
+		if (
+			!requireEnpAttestation ||
+			!appointmentId ||
+			!documentFileId ||
+			!acknowledged ||
+			!certificationRequired
+		)
 			return
 		setCertificationError(null)
 		try {
@@ -299,7 +315,7 @@ export function EnpLocationAnchorCard({
 							Confirm notarial certification
 						</Button>
 					</div>
-				) : attestationDocumentReady && sessionAttested ? (
+				) : requireEnpAttestation && attestationDocumentReady && sessionAttested ? (
 					<div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
 						<HugeiconsIcon icon={CheckmarkCircle02FreeIcons} className="size-4" />
 						Notarial certification confirmed for this session
