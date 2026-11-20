@@ -190,7 +190,7 @@ function SettingsNavLink({
 			scroll={false}
 			aria-current={active ? "page" : undefined}
 			className={cn(
-				"flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm transition-colors lg:w-full",
+				"flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap transition-colors lg:w-full",
 				active
 					? "bg-primary/10 text-primary font-medium"
 					: "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -444,10 +444,10 @@ export function SettingsPageContent() {
 	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? false
 
 	return (
-		<div className="grid w-full min-w-0 max-w-full gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
-			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
-				<p className="text-muted-foreground mb-2 hidden px-3 text-[0.6875rem] font-semibold uppercase tracking-wide lg:block">
-					Settings
+		<div className="grid min-h-0 w-full max-w-full min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] items-start gap-6 overflow-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:grid-rows-1 lg:gap-8">
+			<nav aria-label="Settings sections" className="max-h-full min-w-0 overflow-y-auto">
+				<p className="text-muted-foreground mb-2 hidden px-3 text-[0.6875rem] font-semibold tracking-wide uppercase lg:block">
+					Preferences
 				</p>
 				<div className="flex w-full max-w-full gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
 					{sections.map(section => (
@@ -462,7 +462,13 @@ export function SettingsPageContent() {
 				</div>
 			</nav>
 
-			<div className="min-w-0 max-w-full space-y-6">
+			<div
+				key={activeSection}
+				role="region"
+				aria-label={`${sections.find(section => section.id === activeSection)?.label ?? "Settings"} settings`}
+				tabIndex={0}
+				className="h-full min-h-0 max-w-full min-w-0 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain p-1 [scrollbar-gutter:stable]"
+			>
 				{activeSection === "account" && (
 					<Card>
 						<CardHeader>
@@ -634,7 +640,7 @@ export function SettingsPageContent() {
 
 				{activeSection === "security" && (
 					<div className="space-y-6">
-						<ConnectedAppsCard />
+						{/* <ConnectedAppsCard /> */}
 						<Card>
 							<CardHeader>
 								<CardTitle>Email verification (MFA)</CardTitle>
