@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
 	normalizeSessionSignerRoles,
 	normalizeSessionSignerRolesForSigningMode,
+	type Appointment,
 	type DocumentReviewRequestFile,
 	type DocumentSigningPartyDetail,
 	type MeetingEnbSigningStatus,
@@ -17,6 +18,7 @@ import {
 
 import { Spinner } from "@/core/components/ui/spinner"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useMeetingEnbSigningStatusQuery } from "@/features/appointments/api/meeting.hooks"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.hooks"
@@ -49,6 +51,8 @@ interface IenReviewDocumentsPanelProps {
 	onAllLinksSentChange?: (allSent: boolean) => void
 	onAppointmentIdsChange?: (appointmentIds: string[]) => void
 	onHeadlinePhaseChange?: (phase: IenSessionHeadlinePhase) => void
+	/** True after ENP Done published every appointment (status ended). */
+	onNotarialBookPublishedChange?: (published: boolean) => void
 	onPlotterOpenChange?: (open: boolean) => void
 }
 
@@ -95,6 +99,24 @@ function EnbAppointmentStatusProbe({
 	return null
 }
 
+/** Tracks whether Done already ended this appointment (publish to notarial book). */
+function AppointmentEndedProbe({
+	appointmentId,
+	onEnded,
+}: {
+	appointmentId: string
+	onEnded: (appointmentId: string, ended: boolean) => void
+}) {
+	const appointmentQ = useAppointmentQuery(appointmentId)
+	const ended = (appointmentQ.data as Appointment | undefined)?.status === "ended"
+
+	React.useEffect(() => {
+		onEnded(appointmentId, ended)
+	}, [appointmentId, ended, onEnded])
+
+	return null
+}
+
 export function IenReviewDocumentsPanel({
 	reviewRequestId,
 	principal,
@@ -104,6 +126,7 @@ export function IenReviewDocumentsPanel({
 	onAllLinksSentChange,
 	onAppointmentIdsChange,
 	onHeadlinePhaseChange,
+	onNotarialBookPublishedChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
@@ -113,6 +136,7 @@ export function IenReviewDocumentsPanel({
 	const [enbStatusByAppointment, setEnbStatusByAppointment] = React.useState<
 		Record<string, MeetingEnbSigningStatus["status"] | undefined>
 	>({})
+	const [endedByAppointment, setEndedByAppointment] = React.useState<Record<string, boolean>>({})
 
 	const rows = React.useMemo((): ReviewDocumentRow[] => {
 		const review = reviewQ.data
@@ -216,6 +240,9 @@ export function IenReviewDocumentsPanel({
 		? allDocumentsSealed && allEnbComplete
 		: allDocumentsSealed
 
+	const notarialBookPublished =
+		appointmentIds.length > 0 && appointmentIds.every(id => endedByAppointment[id] === true)
+
 	const headlinePhase = React.useMemo(() => {
 		const phases = rows.map(row => phaseByProject[row.projectId] ?? "plotting")
 		return aggregateIenSessionHeadlinePhase(phases, notarizationComplete)
@@ -238,6 +265,10 @@ export function IenReviewDocumentsPanel({
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
 	}, [allLinksSent, onAllLinksSentChange])
+
+	React.useEffect(() => {
+		onNotarialBookPublishedChange?.(notarialBookPublished)
+	}, [notarialBookPublished, onNotarialBookPublishedChange])
 
 	const appointmentIdsKey = appointmentIds.join(",")
 	React.useEffect(() => {
@@ -268,6 +299,13 @@ export function IenReviewDocumentsPanel({
 		[]
 	)
 
+	const handleAppointmentEnded = React.useCallback((appointmentId: string, ended: boolean) => {
+		setEndedByAppointment(current => {
+			if (current[appointmentId] === ended) return current
+			return { ...current, [appointmentId]: ended }
+		})
+	}, [])
+
 	if (reviewQ.isLoading || (rows.length > 0 && projectsQ.isLoading)) {
 		return (
 			<div className="text-muted-foreground flex items-center gap-2 text-xs">
@@ -296,14 +334,37 @@ export function IenReviewDocumentsPanel({
 	return (
 		<div className="space-y-3">
 			{appointmentIds.map(appointmentId => (
-				<EnbAppointmentStatusProbe
-					key={appointmentId}
-					appointmentId={appointmentId}
-					onStatus={handleEnbStatus}
-				/>
+				<React.Fragment key={appointmentId}>
+					<EnbAppointmentStatusProbe appointmentId={appointmentId} onStatus={handleEnbStatus} />
+					<AppointmentEndedProbe
+						appointmentId={appointmentId}
+						onEnded={handleAppointmentEnded}
+					/>
+				</React.Fragment>
 			))}
 
-			{notarizationComplete ? (
+			{notarialBookPublished ? (
+				<div
+					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
+					role="status"
+				>
+					<HugeiconsIcon
+						icon={CheckmarkCircle02Icon}
+						className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-500"
+						strokeWidth={2}
+						aria-hidden
+					/>
+					<div className="min-w-0">
+						<p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+							Completed — synced to notarial book
+						</p>
+						<p className="text-muted-foreground text-xs leading-snug">
+							Entries are in your electronic notarial book. Download the sealed PDFs below or
+							return to Appointments.
+						</p>
+					</div>
+				</div>
+			) : notarizationComplete ? (
 				<div
 					className="flex items-start gap-2.5 rounded-2xl bg-emerald-500/10 px-4 py-3"
 					role="status"
@@ -322,8 +383,8 @@ export function IenReviewDocumentsPanel({
 						</p>
 						<p className="text-muted-foreground text-xs leading-snug">
 							{isPreSignedReview
-								? "All documents are sealed and ENB signing is finished. You can download the sealed PDFs or press Done."
-								: "You sealed every document as ENP. Notarization is finished — download the sealed PDFs below or return to Appointments."}
+								? "All documents are sealed and ENB signing is finished. Press Done to publish the entries to your notarial book."
+								: "You sealed every document as ENP. Press Done to publish the entries to your notarial book."}
 						</p>
 					</div>
 				</div>

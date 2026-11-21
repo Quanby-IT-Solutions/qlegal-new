@@ -178,6 +178,39 @@ describe("buildClientTransactionRows", () => {
 		expect(row?.status).toBe("scheduled")
 	})
 
+	it("keeps confirmed/in_session IEN as scheduled until the appointment ends via Done", () => {
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-ien-enb",
+					status: "confirmed",
+					sessionMode: "in_person",
+					enbSigningStatus: "completed",
+				})
+			)
+		).toBe("scheduled")
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-ien-session-enb",
+					status: "in_session",
+					sessionMode: "in_person",
+					enbSigningStatus: "completed",
+				})
+			)
+		).toBe("in_session")
+		expect(
+			clientStatusFromAppointment(
+				appointment({
+					id: "apt-ien-ended-enb",
+					status: "ended",
+					sessionMode: "in_person",
+					enbSigningStatus: "completed",
+				})
+			)
+		).toBe("completed")
+	})
+
 	it("labels a confirmed booking as rescheduled until the new start window opens", () => {
 		expect(
 			clientStatusFromAppointment(

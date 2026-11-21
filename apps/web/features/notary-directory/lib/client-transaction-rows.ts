@@ -174,6 +174,8 @@ export function clientStatusFromAppointment(
 		case "in_session":
 			return "in_session"
 		case "ended":
+			// Completed only after the appointment has ended (ENP Done / publish to book)
+			// and notarization work is finished.
 			return isClientEndedAppointmentComplete(appointment, opts) ? "completed" : "incomplete"
 		case "cancelled":
 		case "declined":

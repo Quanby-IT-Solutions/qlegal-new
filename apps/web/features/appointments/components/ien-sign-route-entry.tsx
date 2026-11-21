@@ -182,13 +182,15 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const isHybridIenBookingClient = Boolean(
 		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
 	)
+	// Hybrid Open signing often omits documentFileId; guests need the same attachment
+	// fallback as the booking client once appointment documents exist.
+	const allowHybridDocumentFallback = Boolean(needsDefaultDocument)
 	const pendingIenQ = usePendingPrincipalIenQuicksignQuery({ enabled: needsDefaultDocument })
 	const defaultDocAttachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
-		enabled: needsDefaultDocument && isHybridIenBookingClient,
+		enabled: needsDefaultDocument,
 	})
 	const defaultDocumentLoading =
-		needsDefaultDocument &&
-		(pendingIenQ.isLoading || (isHybridIenBookingClient && defaultDocAttachmentsQ.isLoading))
+		needsDefaultDocument && (pendingIenQ.isLoading || defaultDocAttachmentsQ.isLoading)
 	const defaultDocumentFileId = React.useMemo(() => {
 		if (!needsDefaultDocument) return null
 		const assigned = (pendingIenQ.data?.items ?? [])
@@ -196,6 +198,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			.map(item => item.documentFileId)
 		return resolveDefaultIenSignDocumentFileId({
 			isHybridIenBookingClient,
+			allowAppointmentDocumentFallback: allowHybridDocumentFallback,
 			assignedDocumentFileIds: assigned,
 			attachments:
 				(defaultDocAttachmentsQ.data as
@@ -203,6 +206,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					| undefined) ?? [],
 		})
 	}, [
+		allowHybridDocumentFallback,
 		appointmentId,
 		defaultDocAttachmentsQ.data,
 		isHybridIenBookingClient,
