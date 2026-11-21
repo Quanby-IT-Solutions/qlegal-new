@@ -325,6 +325,10 @@ function focusQuoteDocumentTarget(
 	}
 	const fieldId = quoteLineFieldFocusId(target.fileObjectId, target.field)
 	let field: HTMLElement | null = fieldId ? document.getElementById(fieldId) : null
+	// Remarks starts as a reason selector; its textarea exists only for "Other".
+	if (!field && target.field === "feeRemarks" && fieldId) {
+		field = document.getElementById(`${fieldId}-reason`)
+	}
 	if (
 		!field &&
 		(target.field === "edstCount" || target.field === "edstAmount" || target.field === "edstAtc")
@@ -339,7 +343,7 @@ function focusQuoteDocumentTarget(
 		field = root?.querySelector<HTMLElement>(selector) ?? null
 	}
 	const focusTarget = field ?? heading
-	focusTarget?.focus()
+	focusTarget?.focus({ preventScroll: true })
 	scrollQuoteTarget(focusTarget)
 }
 

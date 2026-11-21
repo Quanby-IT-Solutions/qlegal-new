@@ -326,9 +326,14 @@ export function ClientTransactionsContent({
 		.map(row => row.appointment)
 		.filter((appointment): appointment is Appointment => appointment !== null)
 
-	const uploadButtonClass = flatCardButtonClass("primary")
+	const transactionPrimaryColors =
+		"bg-[#0047ff] text-white hover:bg-[#003bd6] hover:text-white dark:bg-[#2563eb] dark:hover:bg-[#1d4ed8]"
+	const uploadButtonClass = cn(flatCardButtonClass("primary"), transactionPrimaryColors)
 	/** Both cards below the list share one full-width action button. */
-	const cardActionClass = flatCardButtonClass("primary", "mt-4 w-full")
+	const cardActionClass = cn(
+		flatCardButtonClass("primary", "mt-4 w-full"),
+		transactionPrimaryColors
+	)
 
 	return (
 		<div className="space-y-5">
@@ -425,7 +430,7 @@ export function ClientTransactionsContent({
 								className={cn(
 									"inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-medium transition-colors sm:gap-1.5 sm:px-3 sm:text-xs",
 									selected
-										? cn(surfaceSolid.navy, "shadow-sm")
+										? cn(transactionPrimaryColors, "border border-transparent shadow-sm")
 										: cn(
 												"border-border bg-card text-foreground border",
 												"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
@@ -462,8 +467,8 @@ export function ClientTransactionsContent({
 								// fourth grey tab: the split only helps if the eye can see it.
 								className={cn(
 									"h-11 w-full gap-2 border-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_28%,transparent)] px-4 text-sm dark:border-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_35%,transparent)]",
-									surfaceText.navy,
-									open && surfaceMark.navy
+									"text-[#0047ff] dark:text-[#60a5fa]",
+									open && "bg-blue-50 dark:bg-blue-950"
 								)}
 							>
 								<HugeiconsIcon icon={action.icon} className="size-4" aria-hidden />
@@ -1239,7 +1244,7 @@ function DocumentCell({ row }: { row: ClientTransactionRow }) {
 			<span
 				className={cn(
 					"flex size-8 shrink-0 items-center justify-center rounded-md",
-					surfaceMark[KIND_TONE[row.kind]]
+					"bg-[#0b2a68]/10 text-[#0b2a68] dark:bg-[#6b93ff]/15 dark:text-[#93b4ff]"
 				)}
 			>
 				<HugeiconsIcon

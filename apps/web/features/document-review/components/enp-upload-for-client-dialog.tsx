@@ -421,7 +421,15 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 
 	const clientFields = (
 		<>
-			<div className="space-y-2" data-guide-field="client">
+			<div
+				className={cn(
+					"space-y-2",
+					pageLayout &&
+						!selectedClient &&
+						"lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-2 lg:space-y-0 [&>input]:shrink-0 [&>label]:shrink-0"
+				)}
+				data-guide-field="client"
+			>
 				<Label htmlFor="enp-upload-client-search">Client</Label>
 				{selectedClient ? (
 					<div className="border-border/70 bg-muted/30 flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5">
@@ -455,7 +463,12 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 							}
 							autoComplete="off"
 						/>
-						<div className="border-border/70 max-h-48 overflow-y-auto rounded-xl border">
+						<div
+							className={cn(
+								"border-border/70 max-h-48 overflow-y-auto overscroll-contain rounded-xl border [scrollbar-gutter:stable]",
+								pageLayout && "lg:max-h-none lg:min-h-0 lg:flex-1"
+							)}
+						>
 							{clientsQ.isPending ? (
 								<p className="text-muted-foreground px-3 py-4 text-sm">Loading clients…</p>
 							) : clients.length === 0 ? (
@@ -467,14 +480,14 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 											: "No clients yet. Past clients appear here; new clients require their full email address."}
 								</p>
 							) : (
-								<ul className="divide-border/60 divide-y p-1" role="listbox">
+								<ul className="space-y-2 p-2" role="listbox" aria-label="Choose a client">
 									{clients.map(client => (
 										<li key={client.id}>
 											<button
 												type="button"
 												role="option"
 												aria-selected={false}
-												className="hover:bg-muted/60 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors"
+												className="group border-border hover:border-primary/50 hover:bg-primary/5 focus-visible:border-primary focus-visible:ring-primary/30 bg-card flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors outline-none focus-visible:ring-2"
 												onClick={() => {
 													setSelectedClient(client)
 													setUploadedDocs([])
@@ -631,14 +644,16 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 		if (profileQ.isPending) return <p role="status">Loading upload form…</p>
 		if (profileQ.data?.role !== "enp") return <p>This form is available to notaries.</p>
 		return (
-			<div ref={pageTopRef} className="scroll-mt-24">
-				<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)]">
-					<div className="min-w-0 lg:sticky lg:top-20">
+			<div ref={pageTopRef} className="flex min-h-0 flex-1 flex-col">
+				<div className="grid min-h-0 flex-1 gap-6 overflow-y-auto p-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+					<div className="min-h-0 min-w-0 lg:h-full lg:overflow-y-auto">
 						{step === "details" ? (
-							<section className="bg-card space-y-6 rounded-2xl border p-4 sm:p-6">
+							<section className="bg-card flex flex-col gap-6 rounded-2xl border p-4 sm:p-6 lg:h-full lg:min-h-0">
 								<h2 className="font-semibold">Client and documents</h2>
 								{clientFields}
-								<div data-upload-required>{uploadFields}</div>
+								<div className="shrink-0" data-upload-required>
+									{uploadFields}
+								</div>
 							</section>
 						) : (
 							<TransactionDocumentPreview
@@ -648,8 +663,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 							/>
 						)}
 					</div>
-					<section className="bg-card min-w-0 rounded-2xl border shadow-sm">
-						<div className="border-b p-4 sm:p-6">
+					<section className="bg-card flex min-h-0 min-w-0 flex-col self-start rounded-2xl border shadow-sm lg:max-h-full">
+						<div className="shrink-0 border-b p-4 sm:p-6">
 							<p className="text-muted-foreground mb-2 text-xs">
 								{step === "details" ? "1" : step === "documentDetails" ? "2" : "3"} of 3
 							</p>
@@ -661,11 +676,21 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 										: "Review quote"}
 							</h2>
 						</div>
-						<div className={cn("space-y-5 p-4 sm:p-6", step !== "details" && "hidden")}>
+						<div
+							className={cn(
+								"min-h-0 flex-1 space-y-5 p-4 sm:p-6 lg:overflow-y-auto",
+								step !== "details" && "hidden"
+							)}
+						>
 							{requestFields}
 						</div>
 						{clientUploader && (
-							<div className={cn("p-4 sm:p-6", step !== "documentDetails" && "hidden")}>
+							<div
+								className={cn(
+									"min-h-0 flex-1 p-4 sm:p-6 lg:overflow-y-auto",
+									step !== "documentDetails" && "hidden"
+								)}
+							>
 								<OnBehalfUploadDocumentDetailsStep
 									key={selectedClient?.id}
 									pageLayout
@@ -678,7 +703,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								/>
 							</div>
 						)}
-						<footer className="bg-card sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:p-6">
+						<footer className="bg-card sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:p-6">
 							<Button
 								className="h-10 w-auto flex-none px-3 text-sm sm:h-8"
 								type="button"

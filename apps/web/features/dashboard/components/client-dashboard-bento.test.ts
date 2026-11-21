@@ -59,6 +59,8 @@ describe("Client dashboard home", () => {
 		expect(clientBentoSource).toContain('"/billing-statements"')
 		expect(clientBentoSource).toContain('"/recordings"')
 		expect(clientBentoSource).toContain("bookAppointmentHref")
+		expect(clientBentoSource).toContain('bookAppointmentHref("find-notary")')
+		expect(clientBentoSource).toContain("Book a Notarization")
 		expect(clientBentoSource).toContain("ApplyAsEnpButton")
 		expect(clientBentoSource).toContain('"/enp-partner-network"')
 		expect(clientBentoSource).toContain("brand.supportHours")

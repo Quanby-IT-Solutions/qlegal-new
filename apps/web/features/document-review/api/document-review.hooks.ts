@@ -210,7 +210,9 @@ export function useEnpClientsQuery(q: string, enabled: boolean) {
 			input: { q: q.trim() || undefined, limit: 50 },
 		}),
 		enabled,
-		staleTime: 30_000,
+		/** Fresh while the upload modal is open — new sign-ups appear without a page reload. */
+		staleTime: 0,
+		refetchInterval: enabled ? 8_000 : false,
 	})
 }
 

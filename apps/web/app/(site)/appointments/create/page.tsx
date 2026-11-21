@@ -17,7 +17,7 @@ export default async function CreateAppointmentPage() {
 			/>
 		)
 	return (
-		<div className="w-full space-y-6">
+		<div className="flex min-h-0 flex-1 flex-col gap-6 overflow-hidden px-4 py-4 sm:px-5 lg:px-6">
 			<PageHeader
 				title="Upload for client"
 				titleClassName="text-xl font-bold sm:text-3xl"
