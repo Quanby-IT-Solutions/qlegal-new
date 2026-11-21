@@ -14,10 +14,10 @@ import QRCode from "qrcode"
 import { loadNotarialAssets } from "./assets.js"
 import { CERTIFICATE_REFERENCE_LAYOUT_VERSION } from "./certificate-layout.js"
 import { MIN_FRAME_SCALE, notarialFrameScale } from "./frame-geometry.js"
-import { pageFrameView, type UserRect } from "./frame-placement.js"
+import { mapVisualRect, pageFrameView, type UserRect } from "./frame-placement.js"
 import { embedNotarialLogos } from "./render-frame.js"
 import { sanitizeWinAnsi } from "./render-jurat.js"
-import { drawQrCode } from "./stamp-verification.js"
+import { drawLinkedQrCode } from "./stamp-verification.js"
 
 /**
  * Geometry measured from `owner-reference.pdf` (A4).
@@ -432,7 +432,7 @@ function drawDocumentPage(
 			code: "PAGE_TOO_SMALL",
 		})
 	} else {
-		drawSealCard(page, card, drawn)
+		drawSealCard(page, card, drawn, view)
 	}
 }
 
@@ -513,7 +513,12 @@ function headerLayout(
 	return null
 }
 
-function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
+function drawSealCard(
+	page: PDFPage,
+	card: UserRect,
+	drawn: StampDraw,
+	view: ReturnType<typeof pageFrameView>
+) {
 	const path = referenceCardBorderPath(card)
 	page.drawRectangle({
 		x: path.x,
@@ -540,7 +545,16 @@ function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
 		const quiet = 2
 		const boxSize = (span * (modules + quiet * 2)) / modules
 		const pad = (boxSize - span) / 2
-		drawQrCode(page, drawn.commissionUrl, { x: qr.x - pad, y: qr.y - pad, size: boxSize })
+		const box = { x: qr.x - pad, y: qr.y - pad, size: boxSize }
+		// Clickable as well as scannable. The card is drawn in the displayed page's
+		// space; the link's /Rect is user space, so it is mapped back.
+		const link = mapVisualRect(
+			{ x: box.x, y: box.y, width: box.size, height: box.size },
+			view.matrix
+		)
+		drawLinkedQrCode(page, drawn.commissionUrl, box, {
+			linkRect: [link.x, link.y, link.x + link.width, link.y + link.height],
+		})
 	}
 
 	const scale = card.width / REFERENCE_FRAME.cardWidth

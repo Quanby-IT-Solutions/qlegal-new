@@ -39,6 +39,10 @@ The SHA-256 column is the upstream bytes, before those rewrites. The script then
 - PDF/A-2b seal (`feat/qsign-pdfa-single-copy`, QSIGN_PDFA_ENABLED, default off). Retain these host patches on the next upstream sync; without the `pdfa` option every output is byte-identical to upstream. Fonts come from Ghostscript at seal, so `@repo/notarial-pdf` is not patched.
   - `packages/signing/src/plain-placeholder.ts`: `copyPreviousTrailerId()` copies the file `/ID` into the trailer `@signpdf/placeholder-plain` writes without one (ISO 19005-2, 6.1.3). `sign-pades.ts` applies it only with the new `pdfa` option.
   - `packages/signing/src/document-timestamp.ts`: `addDocumentTimestamp(pdf, tsa, { pdfa })` writes the DocTimeStamp widget with `/F 4` (Print) instead of `/F 2` (Hidden) when `pdfa` is set (6.3.2). `ltv.ts` forwards `PadesArchiverOptions.pdfa`.
+- Clickable QR codes in the notarized PDF. Retain this QLegal host patch on the next upstream sync.
+  - `packages/notarial-pdf/src/stamp-verification.ts`: `addLinkAnnotation` writes `/F 4` (Print) on every link. Without it Ghostscript's PDF/A-2b pass drops the links (PDF/A forbids non-printing annotations), so the sealed PDF/A copy had no clickable QR. The flag is harmless on non-PDF/A output. `drawLinkedQrCode` takes an optional `linkRect` for a QR drawn under a page transform, and the verification-sheet summary QR now uses it.
+  - `document-page-frame.ts` (footer card commission QR on every page, link mapped back to user space on rotated or cropped pages), `render-frame.ts` (legacy seal-card verify QR) and `render-jurat.ts` (legacy jurat QRs) draw with `drawLinkedQrCode` instead of `drawQrCode`. Same QR geometry and quiet zone; only the link annotation is added. Not linked: `render-certificate-template.ts` (render-time placeholder, redrawn and linked by the v11 resolve) and `rule-i-seal.ts` (the payload is name, roll number and verification text, not a URL).
+  - Documents sealed before this patch are signed and are not changed.
 
 ## Upstream bugs carried
 

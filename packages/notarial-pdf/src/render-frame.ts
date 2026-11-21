@@ -43,7 +43,7 @@ import {
 	drawRuleIElectronicSeal,
 	ruleIPageSealBox,
 } from "./rule-i-seal.js"
-import { drawQrCode } from "./stamp-verification.js"
+import { drawLinkedQrCode } from "./stamp-verification.js"
 
 export type NotarialFrameInput = {
 	notary: Pick<RenderedNotary, "name" | "rollNumber">
@@ -498,7 +498,7 @@ function drawPage(page: PDFPage, index: number, drawn: Drawn) {
 	const qrSize = slot
 	const qrX = cardX + cardWidth - pad - qrSize
 	const qrY = cardY + (cardHeight - qrSize) / 2
-	if (drawn.verifyUrl) drawQrCode(page, drawn.verifyUrl, { x: qrX, y: qrY, size: qrSize })
+	if (drawn.verifyUrl) drawLinkedQrCode(page, drawn.verifyUrl, { x: qrX, y: qrY, size: qrSize })
 
 	if (!drawn.times || drawn.lines.length === 0) return
 
