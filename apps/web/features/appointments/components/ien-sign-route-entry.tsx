@@ -1327,25 +1327,31 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			signer => signer.role !== "notary" && signer.status !== "signed"
 		)
 		return (
-			<QsignSignerCeremony
-				scope={{
-					kind: "meeting",
-					appointmentId,
-					documentFileObjectId: documentFileId,
-				}}
-				signer={{
-					id: userId,
-					name: session?.user?.name?.trim() || "Signer",
-					role,
-				}}
-				fieldOwnerId={userId}
-				otherSignersPending={role === "enp" && otherPending}
-				onPoll={() => {
-					void meetingSignersQ.refetch()
-				}}
-				onClose={() => router.push(sessionReturnPath)}
-				onCompleted={() => router.push(sessionReturnPath)}
-			/>
+			// Bounded height + fill, like the meeting and ENP signing pages: the PDF pane scrolls
+			// inside the viewport and keeps its zoom bar in view. Without a bounded parent the
+			// pane grew past the screen and clipped the document and its zoom controls.
+			<div className="flex h-[calc(100dvh-3rem)] min-h-[28rem] flex-col">
+				<QsignSignerCeremony
+					scope={{
+						kind: "meeting",
+						appointmentId,
+						documentFileObjectId: documentFileId,
+					}}
+					signer={{
+						id: userId,
+						name: session?.user?.name?.trim() || "Signer",
+						role,
+					}}
+					fieldOwnerId={userId}
+					otherSignersPending={role === "enp" && otherPending}
+					onPoll={() => {
+						void meetingSignersQ.refetch()
+					}}
+					onClose={() => router.push(sessionReturnPath)}
+					fill
+					onCompleted={() => router.push(sessionReturnPath)}
+				/>
+			</div>
 		)
 	}
 
