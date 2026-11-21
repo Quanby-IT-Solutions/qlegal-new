@@ -2608,6 +2608,7 @@ export class MeetingSignersService {
 		},
 		userId: string
 	): Promise<void> {
+		// Pure IEN only — hybrid IEN parties use `/ien-sign` presence; remote hybrid uses LiveKit.
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
 		const gateOpen = await isPresenceGateOpenForUser(userId, apt.id)
 		if (gateOpen) return

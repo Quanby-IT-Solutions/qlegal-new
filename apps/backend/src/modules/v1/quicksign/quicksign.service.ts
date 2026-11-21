@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, like, max, ne, sql } fr
 import type { Response } from "express"
 
 import {
+	appointmentSupportsIenSigning,
 	normalizeEdstCount,
 	normalizeSessionSignerRoles,
 	requiresNotarialAttestation,
@@ -4306,7 +4307,7 @@ export class QuicksignService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 
-		if (apt?.kind !== "quicksign" || apt.sessionMode !== "in_person") return false
+		if (!apt || !appointmentSupportsIenSigning(apt)) return false
 
 		// Completing document viewing/signing only makes the session ready. The live
 		// room must remain open until the ENP explicitly ends it.
@@ -5480,7 +5481,13 @@ export class QuicksignService {
 			)
 			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
 			.limit(1)
-		if (!review || review.sessionMode !== "in_person") return null
+		// Pure IEN and hybrid (IEN leg) share the paid review booking; remote stays on video-only.
+		if (
+			!review ||
+			(review.sessionMode !== "in_person" && review.sessionMode !== "hybrid")
+		) {
+			return null
+		}
 		if (enpUserId && review.enpUserId !== enpUserId) return null
 
 		const candidateId = review.approvedAppointmentId?.trim() ?? review.quoteAppointmentId?.trim()
@@ -5502,7 +5509,7 @@ export class QuicksignService {
 		if (apt.enpUserId !== review.enpUserId || apt.clientUserId !== review.clientUserId) {
 			return null
 		}
-		if (apt.sessionMode !== "in_person") return null
+		if (apt.sessionMode !== "in_person" && apt.sessionMode !== "hybrid") return null
 		return apt
 	}
 
@@ -6053,8 +6060,11 @@ export class QuicksignService {
 			if (!signers.length && !isPreSigned) {
 				throwQuicksign("INVALID_STATE", "Add at least one signer before finalizing")
 			}
+			const attachToReviewBooking =
+				input.sessionMode === "in_person" || input.sessionMode === "hybrid"
+
 			if (row.appointmentId) {
-				if (input.sessionMode === "in_person") {
+				if (attachToReviewBooking) {
 					const sharedAppointmentId = await this.resolveReviewQueueSharedAppointmentId(row.id)
 					if (sharedAppointmentId && sharedAppointmentId === row.appointmentId) {
 						if (row.signingMode !== "pre_signed" && !row.plotCompletedAt) {
@@ -6113,7 +6123,7 @@ export class QuicksignService {
 			}
 
 			const sharedAppointmentId =
-				input.sessionMode === "in_person" && !row.appointmentId
+				attachToReviewBooking && !row.appointmentId
 					? await this.resolveReviewQueueSharedAppointmentId(row.id)
 					: null
 			if (sharedAppointmentId) {

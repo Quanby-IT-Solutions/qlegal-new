@@ -205,4 +205,18 @@ describe("AppointmentsController source contract", () => {
 		)
 		expect(method).toContain("workspaceSubOrgId: source.workspaceSubOrgId ?? null")
 	})
+
+	it("publishes hybrid IEN QuickSign appointments to the notarial book like pure IEN", () => {
+		const method = serviceSource.slice(
+			serviceSource.indexOf("async publishIenQuicksignAppointmentToNotarialBook("),
+			serviceSource.indexOf("async repairCompletedIenQuicksignAppointmentsForEnp(")
+		)
+		expect(method).toContain("appointmentSupportsIenSigning(row)")
+		expect(method).not.toContain('sessionMode !== "in_person"')
+		const repair = serviceSource.slice(
+			serviceSource.indexOf("async repairCompletedIenQuicksignAppointmentsForEnp("),
+			serviceSource.indexOf("async repairCompletedIenQuicksignAppointmentsForEnp(") + 900
+		)
+		expect(repair).toContain('inArray(appointments.sessionMode, ["in_person", "hybrid"])')
+	})
 })

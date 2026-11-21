@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import {
+	appointmentSupportsIenSigning,
 	enbSignatureAckTextFor,
 	formatEnbEntryNumber,
 	requiresNotarialAttestation,
@@ -1367,7 +1368,8 @@ export class MeetingEnbSigningService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt) return
-		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
+		// Pure IEN QuickSign, or hybrid after the booking is linked as quicksign.
+		if (!appointmentSupportsIenSigning(apt) || apt.kind !== "quicksign") return
 		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
 
 		// Already in the notarial book — only backfill ENB signature images, skip heavy re-sync.
@@ -1610,7 +1612,11 @@ export class MeetingEnbSigningService {
 		userId: string,
 		pending: { registryActId: string }[]
 	): Promise<boolean> {
-		if (!pending.length || apt.kind !== "quicksign" || apt.sessionMode !== "in_person") {
+		if (
+			!pending.length ||
+			apt.kind !== "quicksign" ||
+			!appointmentSupportsIenSigning(apt)
+		) {
 			return false
 		}
 		for (const row of pending) {
@@ -2645,7 +2651,7 @@ export class MeetingEnbSigningService {
 	}
 
 	private isIenQuicksignAppointment(apt: typeof appointments.$inferSelect): boolean {
-		return apt.kind === "quicksign" && apt.sessionMode === "in_person"
+		return apt.kind === "quicksign" && appointmentSupportsIenSigning(apt)
 	}
 
 	/** Hybrid meetings require in_session; IEN QuickSign also allows ended until ENB completes. */
