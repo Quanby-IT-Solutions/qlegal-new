@@ -74,9 +74,28 @@ export function isSyntheticClientTransactionTitle(title: string | null | undefin
 	return SYNTHETIC_CLIENT_TRANSACTION_TITLE.test(title?.trim() ?? "")
 }
 
-/** Join / sign destination for an invited guest principal or witness. */
+/**
+ * True while an invited guest still has something to do: the booking is not cancelled,
+ * declined or ended and the notarial book is not complete. After that a "Join" or "Open
+ * signing" link only leads to an access-denied or "session ended" page.
+ */
+export function guestInviteIsOpen(
+	appointment: Pick<Appointment, "viewerIsGuestInvitee" | "status" | "enbSigningStatus">
+): boolean {
+	if (appointment.viewerIsGuestInvitee !== true) return false
+	if (
+		appointment.status === "ended" ||
+		appointment.status === "cancelled" ||
+		appointment.status === "declined"
+	) {
+		return false
+	}
+	return appointment.enbSigningStatus !== "completed"
+}
+
+/** Join / sign destination for an invited guest principal or witness; null once the invite is closed. */
 export function guestInviteJoinHref(appointment: Appointment): string | null {
-	if (appointment.viewerIsGuestInvitee !== true) return null
+	if (!guestInviteIsOpen(appointment)) return null
 	const role =
 		appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
 			? appointment.viewerInviteRole

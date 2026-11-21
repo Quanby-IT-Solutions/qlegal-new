@@ -47,8 +47,8 @@ import {
 } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
-import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
-import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
+import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
+import { viewerSessionEntry } from "@/features/appointments/lib/viewer-session-entry"
 import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { GatedUploadDocumentDialog } from "@/features/document-review/components/gated-upload-document-dialog"
@@ -76,6 +76,7 @@ import {
 	FlatAccentNote,
 	FlatAccentStat,
 } from "./dashboard-flat-accent"
+import { SignerInviteBanner } from "./signer-invite-banner"
 
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
@@ -463,6 +464,17 @@ export function ClientActivityBento({
 	const reviews = reviewsQ.data ?? []
 	const recordingCount = ((recordingsQ.data as MeetingRecording[] | undefined) ?? []).length
 	const pendingSignatures = pendingQ.data?.items.length ?? 0
+	// Invited guest principal / witness rows: which still need the viewer's signature.
+	const signingStates = useGuestInviteSigningStates(appointments)
+	const pendingInvites = appointments
+		.filter(
+			appointment =>
+				appointment.viewerIsGuestInvitee === true && signingStates.get(appointment.id) === "sign"
+		)
+		.map(appointment =>
+			viewerSessionEntry(appointment, { userId: profile.id, role: profile.role })
+		)
+		.filter((entry): entry is NonNullable<typeof entry> => entry !== null)
 	const identityBlocked = isIdentityBlockedAsDuplicate(profile)
 	const identityNeedsAction = identityBlocked || profile.identityStatus !== "verified"
 	const openQuotes = appointmentStatusCounts
@@ -470,7 +482,8 @@ export function ClientActivityBento({
 		: appointments.filter(
 				appointment => appointment.status === "pending" || appointment.status === "quote_sent"
 			).length
-	const actionCount = (identityNeedsAction ? 1 : 0) + openQuotes + pendingSignatures
+	const actionCount =
+		(identityNeedsAction ? 1 : 0) + openQuotes + pendingSignatures + pendingInvites.length
 	const documents = documentBuckets(reviews, appointments)
 	const appointmentCounts = appointmentSummary(appointmentStatusCounts, appointments)
 	const shownAppointments = upcomingAppointments(appointments)
@@ -490,9 +503,11 @@ export function ClientActivityBento({
 	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
-		: pendingSignatures > 0
-			? signingHref
-			: appointmentsHref
+		: pendingInvites[0]
+			? pendingInvites[0].href
+			: pendingSignatures > 0
+				? signingHref
+				: appointmentsHref
 	const supportHref = isNotarioPh ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
 
 	return (
@@ -534,6 +549,12 @@ export function ClientActivityBento({
 					</Link>
 				</div>
 			</div>
+
+			<SignerInviteBanner
+				appointments={appointments}
+				profile={profile}
+				signingStates={signingStates}
+			/>
 
 			<div id="client-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard
@@ -623,7 +644,12 @@ export function ClientActivityBento({
 						<ul>
 							{shownAppointments.map(appointment => {
 								const detailsHref = `/appointments/${appointment.id}` as Route
-								const canJoin = canAccessMeetingLobby(appointment, { viewerUserId: profile.id })
+								const signingState = signingStates.get(appointment.id)
+								const entry = viewerSessionEntry(appointment, {
+									userId: profile.id,
+									role: profile.role,
+									viewerSigned: signingState === "signed" || signingState === "notarized",
+								})
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
 										? "Hybrid"
@@ -669,15 +695,15 @@ export function ClientActivityBento({
 													{format(new Date(appointment.scheduledAt), "h:mm a")}
 												</p>
 											)}
-											{canJoin ? (
+											{entry ? (
 												<Link
-													href={appointmentLobbyPath(appointment.id, profile.role)}
+													href={entry.href}
 													className={cn(
 														buttonVariants({ size: "sm" }),
 														"w-full sm:w-auto sm:min-w-28"
 													)}
 												>
-													Join Session
+													{entry.kind === "sign" ? "Sign document" : "Join Session"}
 												</Link>
 											) : (
 												<Link
