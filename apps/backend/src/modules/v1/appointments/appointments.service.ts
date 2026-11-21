@@ -41,6 +41,7 @@ import {
 	persistedEdstQuote,
 	persistedNotarialQuoteFeeRemarks,
 	quoteRequiresClientPayment,
+	appointmentSupportsIenSigning,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
@@ -683,8 +684,9 @@ export class AppointmentsService {
 		if (!row || row.enpUserId !== enpUserId) {
 			return { ended: false, reason: "Appointment not found." }
 		}
-		if (row.kind !== "quicksign" || row.sessionMode !== "in_person") {
-			return { ended: false, reason: "Not an in-person (IEN) signing appointment." }
+		// Pure IEN QuickSign, or hybrid with an IEN leg (after finalize converts standard→quicksign).
+		if (!appointmentSupportsIenSigning(row) || row.kind !== "quicksign") {
+			return { ended: false, reason: "Not an IEN-capable signing appointment." }
 		}
 
 		await this.meetingEnbSigning.autoApplySavedQsignPrincipalEnbSignatures(appointmentId)
@@ -787,7 +789,7 @@ export class AppointmentsService {
 				and(
 					eq(appointments.enpUserId, enpUserId),
 					eq(appointments.kind, "quicksign"),
-					eq(appointments.sessionMode, "in_person"),
+					inArray(appointments.sessionMode, ["in_person", "hybrid"]),
 					inArray(appointments.status, ["in_session", "ended"])
 				)
 			)

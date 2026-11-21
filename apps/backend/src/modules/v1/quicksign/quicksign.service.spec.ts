@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
+
 import { ORPCError } from "@orpc/server"
 
 import {
@@ -461,6 +464,9 @@ function createService() {
 	jest.spyOn(service as any, "resolveSignDocumentUrl").mockResolvedValue("https://app.test/sign")
 	jest.spyOn(service as any, "resolveSessionSignerQuoteForProject").mockResolvedValue(null)
 	jest.spyOn(service as any, "loadReviewBookingAppointment").mockResolvedValue(null)
+	// Hybrid finalize now also tries the shared review-booking attach; default null keeps
+	// existing "create a fresh appointment" finalize fixtures working.
+	jest.spyOn(service as any, "resolveReviewQueueSharedAppointmentId").mockResolvedValue(null)
 
 	return {
 		service,
@@ -1143,6 +1149,60 @@ describe("QuicksignService", () => {
 					quoteAppointmentId: "apt-review",
 					enpUserId: "other-enp",
 					sessionMode: "in_person",
+				},
+			])
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({ innerJoin: () => ({ where: () => ({ limit }) }) }),
+			})
+			expect(await (service as any).loadReviewBookingAppointment("qs-1", "enp-1")).toBeNull()
+		})
+
+		it("completes in-person QuickSign docs via appointmentSupportsIenSigning (hybrid included)", () => {
+			const source = readFileSync(path.join(__dirname, "quicksign.service.ts"), "utf8")
+			const start = source.indexOf("private async tryCompleteInPersonQuicksignDocument(")
+			const end = source.indexOf("private async loadQuicksignRowForMeetingSignatureSync(")
+			expect(start).toBeGreaterThan(-1)
+			expect(end).toBeGreaterThan(start)
+			const method = source.slice(start, end)
+			expect(method).toContain("appointmentSupportsIenSigning(apt)")
+			expect(method).not.toContain('sessionMode !== "in_person"')
+			expect(source).toContain('input.sessionMode === "in_person" || input.sessionMode === "hybrid"')
+		})
+
+		it("attaches hybrid review bookings the same way as pure IEN", async () => {
+			const { service } = createService()
+			;(service as any).loadReviewBookingAppointment.mockRestore()
+			const hybridBooking = {
+				...booking,
+				sessionMode: "hybrid" as const,
+			}
+			const limit = jest.fn().mockResolvedValue([
+				{
+					approvedAppointmentId: null,
+					quoteAppointmentId: "apt-review",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+					sessionMode: "hybrid",
+				},
+			])
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({ innerJoin: () => ({ where: () => ({ limit }) }) }),
+			})
+			mockSelectLimitRows([hybridBooking])
+			expect(await (service as any).loadReviewBookingAppointment("qs-1", "enp-1")).toEqual(
+				hybridBooking
+			)
+		})
+
+		it("ignores remote review bookings for the IEN shared-appointment attach", async () => {
+			const { service } = createService()
+			;(service as any).loadReviewBookingAppointment.mockRestore()
+			const limit = jest.fn().mockResolvedValue([
+				{
+					quoteAppointmentId: "apt-review",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+					sessionMode: "remote",
 				},
 			])
 			mockDb.select.mockReturnValueOnce({

@@ -189,6 +189,17 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		expect(method).toMatch(/ensurePresignedInvitedPartiesAsMeetingSigners/)
 		expect(method).toMatch(/isPreSignedMeetingDocument/)
 	})
+
+	it("finalizes DocOnChain IEN after seal for hybrid as well as pure in-person", () => {
+		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
+		const start = source.indexOf("async finalizeDoconchainIenAfterEnpSeal(")
+		const end = source.indexOf("async resolveIenNotarialBookReadiness(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+		expect(method).toMatch(/appointmentSupportsIenSigning\(apt\)/)
+		expect(method).not.toMatch(/sessionMode !== "in_person"/)
+	})
 	it("stamps each ENB request with the ENP-confirmed preSignedForSigner flag", () => {
 		const source = readFileSync(join(__dirname, "meeting-enb-signing.service.ts"), "utf8")
 		expect(source).toMatch(/private async attachPreSignedForSigner\(/)
