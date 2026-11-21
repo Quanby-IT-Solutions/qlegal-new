@@ -40,7 +40,12 @@ import {
 	type CertificatePrefill,
 } from "./render-certificate-template.js"
 import { type RenderedNotaryProfile } from "./render-model.js"
+import { measurePdfStyle } from "./testing/pdf-style.js"
 import { extractPdfText } from "./testing/pdf-text.js"
+
+async function inspectPageStyle(pdf: PDFDocument, pageIndex: number) {
+	return measurePdfStyle(Buffer.from(await pdf.save()), pageIndex)
+}
 
 const NOTARY = { name: "Ada Lovelace", rollNumber: "10001" }
 const VERIFY = "https://verify.example.test/doc/FAKE-100"
@@ -537,6 +542,18 @@ describe("the frame shows on every content page, whatever it covers (QUA-630 rou
 		// The court seal is transparent outside its round mark; only the QR keeps a white backing.
 		const card = referenceCardBorderPath(referenceDocumentCard(A4[0], A4[1])!)
 		expect(contentPieces(pdf.getPages()[0]!).some(piece => near(piece, card, 1))).toBe(true)
+		// Card must be border-only (no opaque paper fill) so page ink stays visible under the seal.
+		const { rects } = await inspectPageStyle(pdf, 0)
+		expect(
+			rects.some(
+				rect =>
+					rect.filled &&
+					Math.abs(rect.width - card.width) < 1.5 &&
+					Math.abs(rect.height - card.height) < 1.5 &&
+					Math.abs(rect.x - card.x) < 1.5 &&
+					Math.abs(rect.y - card.y) < 1.5
+			)
+		).toBe(false)
 	})
 
 	it("a page too narrow for the smallest card (the QUA-567 rule) still reports it as too small", async () => {
