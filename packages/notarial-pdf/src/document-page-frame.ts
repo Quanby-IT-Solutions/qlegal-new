@@ -132,6 +132,8 @@ const CARD_INK = rgb(64 / 255, 64 / 255, 64 / 255)
 const CARD_RULE = rgb(38 / 255, 38 / 255, 38 / 255)
 const RULE_INK = rgb(0.2, 0.2, 0.2)
 const PAPER = rgb(1, 1, 1)
+/** Seal card ink (border, court mark, name lines) — QR stays fully opaque for scanners. */
+const SEAL_CARD_OPACITY = 0.72
 const SC_BORDER = rgb(0.12, 0.39, 0.98)
 const SC_INK = rgb(0.4, 0.4, 0.4)
 
@@ -521,16 +523,18 @@ function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
 		// No fill: only the border is drawn, leaving the document visible beneath the card.
 		borderColor: CARD_RULE,
 		borderWidth: path.borderWidth,
+		borderOpacity: SEAL_CARD_OPACITY,
 	})
 	if (!drawn.notary?.name.trim()) return
 
 	const seal = slot(card, REFERENCE_FRAME.seal)
-	fitImage(page, drawn.court, seal)
+	fitImage(page, drawn.court, seal, SEAL_CARD_OPACITY)
 	if (drawn.commissionUrl.trim()) {
 		const qr = slot(card, REFERENCE_FRAME.qr)
 		// The measured box is the dark modules. drawQrCode keeps a two-module
 		// quiet zone inside its box, so the box grows by that margin and the
-		// modules stay on the measured rectangle.
+		// modules stay on the measured rectangle. Drawn at full opacity so
+		// scanners can still read the commission URL through page ink beneath.
 		const span = Math.min(qr.width, qr.height)
 		const modules = QRCode.create(drawn.commissionUrl, { errorCorrectionLevel: "M" }).modules.size
 		const quiet = 2
@@ -560,6 +564,7 @@ function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
 		size: nameSize,
 		font: drawn.bold,
 		color: CARD_INK,
+		opacity: SEAL_CARD_OPACITY,
 	})
 	for (const line of lines) {
 		baseline -= gap
@@ -570,6 +575,7 @@ function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
 			size: lineSize,
 			font: drawn.helvetica,
 			color: CARD_INK,
+			opacity: SEAL_CARD_OPACITY,
 		})
 	}
 }
@@ -585,7 +591,7 @@ function slot(card: UserRect, frac: { x: number; top: number; w: number; h: numb
 	}
 }
 
-function fitImage(page: PDFPage, image: PDFImage, box: UserRect) {
+function fitImage(page: PDFPage, image: PDFImage, box: UserRect, opacity = 1) {
 	const aspect = image.width / image.height
 	const boxAspect = box.width / box.height
 	const width = aspect >= boxAspect ? box.width : box.height * aspect
@@ -595,6 +601,7 @@ function fitImage(page: PDFPage, image: PDFImage, box: UserRect) {
 		y: box.y + (box.height - height) / 2,
 		width,
 		height,
+		opacity,
 	})
 }
 
