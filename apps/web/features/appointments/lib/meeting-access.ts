@@ -2,6 +2,7 @@ import {
 	CLIENT_NO_SHOW_CANCEL_REASON,
 	ENP_NO_SHOW_CANCEL_REASON,
 	sessionUsesVideoMeeting,
+	signerUsesIenSigningPath,
 	type Appointment,
 	type MeetingPaymentStatus,
 } from "@repo/contracts"
@@ -13,7 +14,8 @@ export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-nota
  * True when the participant may open the lobby and join the LiveKit room.
  * Confirmed bookings always get a lobby path (ENP starts session from there); `canStart` is only a time-window hint from the API.
  * Pure in-person IEN appointments never use a LiveKit lobby.
- * Hybrid booking clients who chose IEN also skip the lobby (they use `/ien-sign`).
+ * Hybrid booking clients who chose IEN also skip the lobby (they use `/ien-sign`), and so do
+ * hybrid guest invitees whose seat is in-person.
  */
 export function canAccessMeetingLobby(
 	apt: Appointment,
@@ -21,7 +23,23 @@ export function canAccessMeetingLobby(
 ): boolean {
 	if (!sessionUsesVideoMeeting(apt.sessionMode)) return false
 	if (viewerIsHybridIenBookingClient(apt, opts?.viewerUserId)) return false
+	if (viewerIsHybridIenGuestInvitee(apt)) return false
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
+}
+
+/**
+ * Invited guest principal or witness on a hybrid session whose seat is in-person (IEN). They
+ * sign at `/ien-sign` and are never admitted to the LiveKit room, so the lobby would only
+ * answer "You do not have access to this session."
+ */
+export function viewerIsHybridIenGuestInvitee(
+	apt: Pick<Appointment, "sessionMode" | "viewerIsGuestInvitee" | "viewerAppearanceMode">
+): boolean {
+	return (
+		apt.sessionMode === "hybrid" &&
+		apt.viewerIsGuestInvitee === true &&
+		signerUsesIenSigningPath(apt.sessionMode, apt.viewerAppearanceMode)
+	)
 }
 
 /** Booking principal on a hybrid session who chose in-person (IEN) appearance. */
