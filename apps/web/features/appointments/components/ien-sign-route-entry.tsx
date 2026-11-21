@@ -165,6 +165,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		appointmentId,
 		appointment: apt,
 		isEnp: role === "enp",
+		fromIenSign: true,
 	}) as Route
 
 	// Links without `documentFileId` (e.g. the hybrid client's "Open signing link" button):
@@ -1342,8 +1343,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				onPoll={() => {
 					void meetingSignersQ.refetch()
 				}}
-				onClose={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
-				onCompleted={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+				onClose={() => router.push(sessionReturnPath)}
+				onCompleted={() => router.push(sessionReturnPath)}
 			/>
 		)
 	}

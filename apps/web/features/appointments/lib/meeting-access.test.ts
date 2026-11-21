@@ -169,14 +169,26 @@ describe("appointmentSessionReturnPath", () => {
 		).toBe("/appointments/apt_1")
 	})
 
-	it("keeps hybrid and remote sessions on the meeting route", () => {
+	it("sends hybrid /ien-sign finishers to appointment detail, not the LiveKit meeting", () => {
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: { kind: "quicksign", sessionMode: "hybrid" },
+				isEnp: false,
+				fromIenSign: true,
+			})
+		).toBe("/appointments/apt_1")
 		expect(
 			appointmentSessionReturnPath({
 				appointmentId: "apt_1",
 				appointment: { kind: "quicksign", sessionMode: "hybrid" },
 				isEnp: true,
+				fromIenSign: true,
 			})
-		).toBe("/appointments/apt_1/meeting")
+		).toBe("/ien-session")
+	})
+
+	it("keeps remote video sessions on the meeting route when not leaving /ien-sign", () => {
 		expect(
 			appointmentSessionReturnPath({
 				appointmentId: "apt_1",
