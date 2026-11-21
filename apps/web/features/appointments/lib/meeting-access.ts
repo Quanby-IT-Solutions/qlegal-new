@@ -94,22 +94,29 @@ export function ienInPersonReturnPath(args: { isEnp: boolean; appointmentId: str
 }
 
 /**
- * Post-sign / "back" target from IEN sign.
+ * Post-sign / "back" target from IEN sign (and qsign-sign fallback when the tab cannot close).
  *
  * Anyone finishing `/ien-sign` (pure IEN or hybrid in-person) goes to the appointment
  * detail page (ENP → `/ien-session`) — never `/meeting`, which is LiveKit-only.
- * Remote video parties that never used `/ien-sign` still return to `/meeting`.
+ * Hybrid booking clients who chose IEN also skip `/meeting` even if they landed on
+ * `/qsign-sign`. Remote video parties still return to `/meeting`.
  */
 export function appointmentSessionReturnPath(args: {
 	appointmentId: string
-	appointment?: Pick<Appointment, "kind" | "sessionMode"> | null
+	appointment?: Pick<
+		Appointment,
+		"kind" | "sessionMode" | "clientAppearanceMode" | "clientId"
+	> | null
 	isEnp: boolean
 	/** Set when leaving `/ien-sign` (includes hybrid in-person principals/witnesses). */
 	fromIenSign?: boolean
+	viewerUserId?: string | null
 }): string {
 	if (
 		args.fromIenSign ||
-		(args.appointment && isInPersonQuicksignAppointment(args.appointment))
+		(args.appointment && isInPersonQuicksignAppointment(args.appointment)) ||
+		(args.appointment &&
+			viewerIsHybridIenBookingClient(args.appointment, args.viewerUserId ?? null))
 	) {
 		return ienInPersonReturnPath({ isEnp: args.isEnp, appointmentId: args.appointmentId })
 	}

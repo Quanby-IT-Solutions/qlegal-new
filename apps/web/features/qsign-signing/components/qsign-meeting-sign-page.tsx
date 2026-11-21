@@ -13,9 +13,11 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useListAppointmentIenAttestationsQuery } from "@/features/appointments/api/ien-attestation.hooks"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
 import { waitingForSignersText } from "@/features/appointments/components/meeting/document/signing-turn"
+import { appointmentSessionReturnPath } from "@/features/appointments/lib/meeting-access"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
 	QsignSignerCeremony,
@@ -44,6 +46,7 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const documentId = searchParams.get("documentFileId")?.trim() ?? ""
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
+	const appointmentQ = useAppointmentQuery(meetingId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId || "__missing__", {
 		pollWhileSigning: true,
 		// Re-read while the ENP is not connected, so this page unlocks when they join.
@@ -57,6 +60,12 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 	const role = roleFromRoster(self?.role)
 	const displayName =
 		self?.displayName?.trim() || session?.user?.name?.trim() || session?.user?.email || "Signer"
+	const sessionReturnPath = appointmentSessionReturnPath({
+		appointmentId: meetingId,
+		appointment: appointmentQ.data ?? null,
+		isEnp: role === "enp",
+		viewerUserId: userId,
+	})
 
 	const isPreSigned = signersResult?.signingMode === "pre_signed"
 	const attestationsQ = useListAppointmentIenAttestationsQuery(meetingId, documentId || null, {
@@ -114,23 +123,25 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 
 	React.useEffect(() => {
 		if (!alreadySigned || !documentId) return
-		toast.success("Already signed. Returning to the meeting.")
+		toast.success("Already signed. Returning to the session.")
 		returnToMeetingSession({
 			meetingId,
 			documentId,
 			kind: "sign",
+			fallbackHref: sessionReturnPath,
 		})
-	}, [alreadySigned, documentId, meetingId])
+	}, [alreadySigned, documentId, meetingId, sessionReturnPath])
 
 	function finish() {
 		if (!documentId) {
-			window.location.assign(`/appointments/${meetingId}/meeting`)
+			window.location.assign(sessionReturnPath)
 			return
 		}
 		returnToMeetingSession({
 			meetingId,
 			documentId,
 			kind: "sign",
+			fallbackHref: sessionReturnPath,
 		})
 	}
 
@@ -147,11 +158,8 @@ export function QsignMeetingSignPage({ meetingId }: { meetingId: string }) {
 		return (
 			<div className="mx-auto max-w-lg space-y-3 py-16 text-center">
 				<p className="text-destructive text-sm">Missing document for signing.</p>
-				<Link
-					href={`/appointments/${meetingId}/meeting` as Route}
-					className={cn(buttonVariants({ variant: "outline" }))}
-				>
-					Back to meeting
+				<Link href={sessionReturnPath as Route} className={cn(buttonVariants({ variant: "outline" }))}>
+					Back to session
 				</Link>
 			</div>
 		)
