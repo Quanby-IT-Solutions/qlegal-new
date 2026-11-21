@@ -469,6 +469,25 @@ describe("resolveDefaultIenSignDocumentFileId", () => {
 		).toBeNull()
 	})
 
+	it("hybrid in-person guests can fall back to the oldest appointment document", () => {
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: true,
+				assignedDocumentFileIds: [],
+				attachments,
+			})
+		).toBe("file-old")
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: true,
+				assignedDocumentFileIds: ["file-new"],
+				attachments,
+			})
+		).toBe("file-new")
+	})
+
 	it("returns null when the hybrid client has no documents yet", () => {
 		expect(
 			resolveDefaultIenSignDocumentFileId({

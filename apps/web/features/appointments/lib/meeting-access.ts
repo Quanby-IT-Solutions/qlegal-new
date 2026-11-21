@@ -110,24 +110,31 @@ export function appointmentSessionReturnPath(args: {
 
 /**
  * Pick the document an IEN signer should sign when the sign link has no `documentFileId`
- * (e.g. the hybrid booking client's "Open signing link" button).
+ * (e.g. hybrid "Open signing" from Transactions).
  *
- * - A document assigned to the viewer wins (only when exactly one, unless the viewer is the
- *   hybrid IEN booking client, who takes the first assigned one).
- * - The hybrid IEN booking client otherwise falls back to the oldest appointment document,
- *   mirroring the backend invite link (`sendHybridClientIenSigningLink`).
- * - Anyone else gets `null` (keep the "Waiting for document assignment" card).
+ * - A document assigned to the viewer wins (only when exactly one, unless appointment-document
+ *   fallback is allowed, which takes the first assigned one).
+ * - With fallback (hybrid booking client or hybrid in-person guest), use the oldest appointment
+ *   document when nothing is assigned yet — same idea as `sendHybridClientIenSigningLink`.
+ * - Without fallback, `null` keeps the "Waiting for document assignment" card.
  */
 export function resolveDefaultIenSignDocumentFileId(args: {
 	isHybridIenBookingClient: boolean
+	/**
+	 * Also allow appointment-document fallback for hybrid in-person invitees (guest principals /
+	 * witnesses) who open `/ien-sign` without `documentFileId`.
+	 */
+	allowAppointmentDocumentFallback?: boolean
 	/** Documents with a pending signature request for this viewer + role on this appointment. */
 	assignedDocumentFileIds: readonly string[]
 	/** Appointment documents (any order). */
 	attachments: readonly { fileObjectId?: string | null; linkedAt?: string | null }[]
 }): string | null {
+	const allowFallback =
+		args.isHybridIenBookingClient || args.allowAppointmentDocumentFallback === true
 	const assigned = [...new Set(args.assignedDocumentFileIds.map(id => id.trim()).filter(Boolean))]
 	if (assigned.length === 1) return assigned[0]!
-	if (!args.isHybridIenBookingClient) return null
+	if (!allowFallback) return null
 	if (assigned.length > 0) return assigned[0]!
 
 	const docs = args.attachments

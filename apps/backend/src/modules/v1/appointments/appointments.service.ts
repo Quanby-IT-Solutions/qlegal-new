@@ -697,7 +697,9 @@ export class AppointmentsService {
 			return { ended: true, reason: null }
 		}
 
-		if (row.status !== "in_session") {
+		// IEN can finish sealing/ENB while still `confirmed` (e.g. after reschedule without
+		// re-entering the live room). Allow publish from confirmed or in_session when ready.
+		if (row.status !== "in_session" && row.status !== "confirmed") {
 			return { ended: false, reason: `Appointment is ${row.status}, not in session.` }
 		}
 
@@ -1645,7 +1647,14 @@ export class AppointmentsService {
 					eq(meetingSignatureRequests.status, "pending"),
 					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"]),
 					eq(appointments.kind, "quicksign"),
-					eq(appointments.sessionMode, "in_person"),
+					// Pure IEN, or hybrid in-person leg (remote hybrid parties use LiveKit, not /ien-sign).
+					or(
+						eq(appointments.sessionMode, "in_person"),
+						and(
+							eq(appointments.sessionMode, "hybrid"),
+							eq(meetingSignatureRequests.appearanceMode, "in_person")
+						)
+					),
 					inArray(appointments.status, ["in_session", "confirmed"]),
 					this.appointmentWorkspaceScope(ctx)
 				)

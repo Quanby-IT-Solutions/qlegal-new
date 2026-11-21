@@ -121,6 +121,7 @@ export function StepPlotFields({
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
 	const [headlinePhase, setHeadlinePhase] = React.useState<IenSessionHeadlinePhase>("plotting")
 	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
+	const [notarialBookPublished, setNotarialBookPublished] = React.useState(false)
 	const autoInitiateAttemptedRef = React.useRef(false)
 	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
 	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
@@ -358,12 +359,13 @@ export function StepPlotFields({
 			)
 			const pending = results.filter(r => !r.ended)
 			if (pending.length === 0) {
+				setNotarialBookPublished(true)
 				toast.success("Notarization complete — the entries are now in your notarial book.")
 				return
 			}
-			if (pending.every(result => result.reason === "Appointment is confirmed, not in session.")) {
+			if (pending.every(result => result.reason?.includes("not in session."))) {
 				toast.info(
-					"The appointment is confirmed. Its notarial-book entry will be recorded after the IEN session is completed.",
+					"This appointment is not ready to publish yet. Finish sealing and ENB sync first.",
 					{ duration: 10000 }
 				)
 				return
@@ -530,6 +532,7 @@ export function StepPlotFields({
 							onAllLinksSentChange={setAllLinksSent}
 							onAppointmentIdsChange={setReviewAppointmentIds}
 							onHeadlinePhaseChange={setHeadlinePhase}
+							onNotarialBookPublishedChange={setNotarialBookPublished}
 							onPlotterOpenChange={onIenPlotterOpenChange}
 						/>
 					) : needsInitiate ? null : (
@@ -609,16 +612,31 @@ export function StepPlotFields({
 							</Button>
 						) : null}
 						{showReviewDocumentsPanel ? (
-							<Button
-								type="button"
-								disabled={
-									!allLinksSent || isLoading || initiateLoading || publishToNotarialBook.isPending
-								}
-								onClick={() => void handleDone()}
-							>
-								{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
-								Done
-							</Button>
+							notarialBookPublished ? (
+								<div
+									className="flex items-center gap-2 rounded-full bg-emerald-500/10 px-3 py-1.5"
+									role="status"
+								>
+									<span className="size-1.5 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-500" />
+									<span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+										Completed · synced to notarial book
+									</span>
+								</div>
+							) : (
+								<Button
+									type="button"
+									disabled={
+										!allLinksSent ||
+										isLoading ||
+										initiateLoading ||
+										publishToNotarialBook.isPending
+									}
+									onClick={() => void handleDone()}
+								>
+									{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
+									Done
+								</Button>
+							)
 						) : autoPrepareReviewDocs && needsInitiate && !sessionEdstIncomplete ? null : (
 							<Button
 								type="button"

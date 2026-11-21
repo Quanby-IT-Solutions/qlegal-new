@@ -1415,11 +1415,7 @@ export class MeetingEnbSigningService {
 				.where(eq(appointments.id, appointmentId))
 		}
 
-		const [after] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
+		// Appointment stays open until the ENP presses Done (publishIenToNotarialBook).
 		void this.continueDoconchainEnbSignatureBackfill(appointmentId).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`IEN ENB signature backfill appointment=${appointmentId}: ${msg.slice(0, 200)}`)
