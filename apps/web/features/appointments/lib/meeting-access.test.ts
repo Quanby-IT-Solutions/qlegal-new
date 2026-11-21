@@ -188,6 +188,22 @@ describe("appointmentSessionReturnPath", () => {
 		).toBe("/ien-session")
 	})
 
+	it("sends hybrid IEN booking clients to appointment detail even from /qsign-sign", () => {
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: {
+					kind: "quicksign",
+					sessionMode: "hybrid",
+					clientAppearanceMode: "in_person",
+					clientId: "client_1",
+				},
+				isEnp: false,
+				viewerUserId: "client_1",
+			})
+		).toBe("/appointments/apt_1")
+	})
+
 	it("keeps remote video sessions on the meeting route when not leaving /ien-sign", () => {
 		expect(
 			appointmentSessionReturnPath({
