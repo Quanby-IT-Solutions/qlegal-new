@@ -497,7 +497,28 @@ describe("resolveDefaultIenSignDocumentFileId", () => {
 		).toBeNull()
 	})
 
-	it("hybrid in-person guests can fall back to the oldest appointment document", () => {
+	it("hybrid in-person guests wait for an assigned document instead of falling back", () => {
+		// /ien-sign no longer opts guests into the fallback: the server refuses their
+		// attestation until the notary assigns them.
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: false,
+				assignedDocumentFileIds: [],
+				attachments,
+			})
+		).toBeNull()
+		expect(
+			resolveDefaultIenSignDocumentFileId({
+				isHybridIenBookingClient: false,
+				allowAppointmentDocumentFallback: false,
+				assignedDocumentFileIds: ["file-new"],
+				attachments,
+			})
+		).toBe("file-new")
+	})
+
+	it("an explicit fallback opt-in still uses the oldest appointment document", () => {
 		expect(
 			resolveDefaultIenSignDocumentFileId({
 				isHybridIenBookingClient: false,
