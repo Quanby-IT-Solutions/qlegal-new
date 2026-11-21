@@ -2,12 +2,14 @@
  * Every user-facing string of the upload location gate lives here (one seam for later
  * localization). The repo has no i18n library, so this is English only.
  *
- * Rules (owner decisions): no consultation wording or link anywhere; the only action label is
- * exactly "Retry"; no reason codes, coordinates or addresses.
+ * Rules (owner decisions): notarization copy never mentions consultation; notarization’s only
+ * action label is exactly "Retry"; no reason codes, coordinates or addresses. Consultation soft
+ * continue lives in {@link consultationUploadLocationGateCopy}.
  */
 
 export const UPLOAD_LOCATION_GATE_RETRY_LABEL = "Retry"
 export const UPLOAD_LOCATION_GATE_CLOSE_LABEL = "Close"
+export const UPLOAD_LOCATION_GATE_CONTINUE_LABEL = "Continue"
 
 export type UploadLocationBrowser = "chrome" | "safari" | "firefox" | "edge" | "phone"
 
@@ -75,6 +77,24 @@ export const uploadLocationGateCopy = {
  */
 export const UPLOAD_LOCATION_LANDING_RESUME_MESSAGE =
 	"Your document is saved. Verify your location by starting an upload, then try again."
+
+/**
+ * Soft outside-PH copy for book-a-consultation. Kept separate so notarization copy never
+ * mentions consultation (see gate-copy tests).
+ */
+export const consultationUploadLocationGateCopy = {
+	outside_ph: {
+		title: "You’re outside the Philippines",
+		body: "You can still book a consultation. Outside the Philippines, the rate is 5 Qredits per 30 minutes.",
+		hint: "Already in the Philippines? Make sure your device’s location is accurate, then try again.",
+	},
+	verifyingHint: "We check your location to apply the right Qredit rate for your consultation.",
+	successOutside: {
+		title: "Location checked",
+		body: "You’re outside the Philippines. Overseas consultation rates will apply.",
+		status: "Opening your booking…",
+	},
+} as const
 
 export const uploadLocationBrowserLabels: Record<UploadLocationBrowser, string> = {
 	chrome: "Chrome",

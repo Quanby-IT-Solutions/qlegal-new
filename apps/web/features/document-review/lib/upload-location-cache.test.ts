@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import {
 	clearUploadLocationVerification,
+	getUploadLocationIsInPhilippines,
 	hasFreshUploadLocationVerification,
 	markUploadLocationVerified,
 	UPLOAD_LOCATION_CACHE_TTL_MS,
@@ -46,5 +47,13 @@ describe("upload location cache", () => {
 		expect(hasFreshUploadLocationVerification("u2")).toBe(true)
 		clearUploadLocationVerification()
 		expect(hasFreshUploadLocationVerification("u2")).toBe(false)
+	})
+
+	it("stores overseas soft-continue as isInPhilippines false", () => {
+		markUploadLocationVerified("u1", 1_000, { isInPhilippines: false })
+		expect(getUploadLocationIsInPhilippines("u1", 1_000)).toBe(false)
+		markUploadLocationVerified("u2", 1_000, { isInPhilippines: true })
+		expect(getUploadLocationIsInPhilippines("u2", 1_000)).toBe(true)
+		expect(getUploadLocationIsInPhilippines("missing", 1_000)).toBeNull()
 	})
 })

@@ -27,8 +27,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { cn } from "@/core/lib/utils"
 import type { UploadLocationGateView } from "@/features/document-review/hooks/use-upload-location-gate"
 import {
+	consultationUploadLocationGateCopy as consultationCopy,
 	uploadLocationGateCopy as copy,
 	detectUploadLocationBrowser,
+	UPLOAD_LOCATION_GATE_CONTINUE_LABEL,
 	UPLOAD_LOCATION_GATE_RETRY_LABEL,
 	uploadLocationBrowserLabels,
 	uploadLocationBrowserSteps,
@@ -45,6 +47,10 @@ export interface LocationVerificationModalProps {
 	onClose: () => void
 	onEnableLocation: (position: GeolocationPosition) => void
 	onEnableLocationDenied: () => void
+	/** Consultation soft continue when outside the Philippines. */
+	onContinueOutsidePh?: () => void
+	/** Softens verifying hint / outside-PH copy for consultation bookings. */
+	purpose?: "notarization" | "consultation"
 }
 
 const BROWSERS = Object.keys(uploadLocationBrowserLabels) as UploadLocationBrowser[]
@@ -88,7 +94,11 @@ interface Content {
 	srStatusPrefix?: string
 }
 
-function contentFor(view: UploadLocationGateView): Content {
+function contentFor(
+	view: UploadLocationGateView,
+	purpose: "notarization" | "consultation"
+): Content {
+	const isConsultation = purpose === "consultation"
 	switch (view.kind) {
 		case "verifying": {
 			const stages = copy.verifying.stages
@@ -102,11 +112,19 @@ function contentFor(view: UploadLocationGateView): Content {
 			return {
 				title: view.reverify ? copy.verifying.reverifyTitle : copy.verifying.title,
 				body: copy.verifying.body,
-				hint: copy.verifying.hint,
+				hint: isConsultation ? consultationCopy.verifyingHint : copy.verifying.hint,
 				status,
 			}
 		}
 		case "success":
+			if (isConsultation && view.outsidePh) {
+				return {
+					title: consultationCopy.successOutside.title,
+					body: consultationCopy.successOutside.body,
+					status: consultationCopy.successOutside.status,
+					srStatusPrefix: consultationCopy.successOutside.title + ".",
+				}
+			}
 			return {
 				title: copy.success.title,
 				body: copy.success.body,
@@ -114,7 +132,9 @@ function contentFor(view: UploadLocationGateView): Content {
 				srStatusPrefix: copy.success.srPrefix,
 			}
 		case "outside_ph":
-			return copy.outside_ph
+			return isConsultation && view.softContinue
+				? consultationCopy.outside_ph
+				: copy.outside_ph
 		case "vpn":
 			return copy.vpn
 		case "permission_denied":
@@ -174,12 +194,16 @@ export function LocationVerificationModal({
 	onClose,
 	onEnableLocation,
 	onEnableLocationDenied,
+	onContinueOutsidePh,
+	purpose = "notarization",
 }: LocationVerificationModalProps) {
-	const content = contentFor(view)
+	const content = contentFor(view, purpose)
 	const { icon, tone } = iconFor(view)
 	const blocked = view.kind !== "verifying" && view.kind !== "success"
 	const showEnableControl = view.kind === "permission_denied" && view.step === "enable"
-	const showRetry = blocked && !showEnableControl
+	const showSoftContinue =
+		view.kind === "outside_ph" && Boolean(view.softContinue) && Boolean(onContinueOutsidePh)
+	const showRetry = blocked && !showEnableControl && !showSoftContinue
 	const showHelp = view.kind === "permission_denied" && view.step === "help"
 
 	const [browser, setBrowser] = React.useState<UploadLocationBrowser>("chrome")
@@ -202,6 +226,9 @@ export function LocationVerificationModal({
 			return root.querySelector<HTMLElement>("geolocation button, geolocation")
 		}
 		if (current.kind === "permission_denied") return headingRef.current
+		if (current.kind === "outside_ph" && current.softContinue) {
+			return focusTarget("continue") ?? focusTarget("retry")
+		}
 		return focusTarget("retry")
 	}
 	const viewRef = React.useRef(view)
@@ -340,6 +367,25 @@ export function LocationVerificationModal({
 								onPosition={onEnableLocation}
 								onDenied={onEnableLocationDenied}
 							/>
+						</DialogFooter>
+					) : null}
+					{showSoftContinue ? (
+						<DialogFooter className="m-0 w-full flex-col gap-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-col">
+							<Button
+								data-gate-focus="continue"
+								onClick={onContinueOutsidePh}
+								className="h-11 w-full sm:h-9"
+							>
+								{UPLOAD_LOCATION_GATE_CONTINUE_LABEL}
+							</Button>
+							<Button
+								data-gate-focus="retry"
+								variant="outline"
+								onClick={onRetry}
+								className="h-11 w-full sm:h-9"
+							>
+								{UPLOAD_LOCATION_GATE_RETRY_LABEL}
+							</Button>
 						</DialogFooter>
 					) : null}
 					{showRetry ? (

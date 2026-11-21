@@ -59,6 +59,25 @@ describe("resolveMeetingTimeExtensionPolicy", () => {
 		expect(policy.tokens).toBe(3)
 	})
 
+	it("charges overseas consultation extensions at 5 Qredits per 30 minutes", () => {
+		expect(
+			resolveMeetingTimeExtensionPolicy({
+				appointmentPurpose: "consultation",
+				durationMinutes: 90,
+				sessionFeePhp: 150,
+				isInPhilippines: false,
+			}).tokens
+		).toBe(15)
+		expect(
+			resolveMeetingTimeExtensionPolicy({
+				appointmentPurpose: "consultation",
+				durationMinutes: 30,
+				sessionFeePhp: 50,
+				isInPhilippines: false,
+			}).tokens
+		).toBe(5)
+	})
+
 	it("defaults consultation duration to 30 minutes when missing", () => {
 		const policy = resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: "consultation",

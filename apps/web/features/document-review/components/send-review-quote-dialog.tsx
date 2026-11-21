@@ -2140,7 +2140,12 @@ export function SendReviewQuoteDialog({
 												isConsultationQuote
 													? consultationQreditCountLabel(
 															qreditPreviewQ.preview?.isEstimate ?? true,
-															consultationDurationMinutes
+															consultationDurationMinutes,
+															qreditPreviewQ.preview?.breakdown.some(row =>
+																row.label.includes("× 5 Qredit")
+															)
+																? false
+																: null
 														)
 													: null
 											}

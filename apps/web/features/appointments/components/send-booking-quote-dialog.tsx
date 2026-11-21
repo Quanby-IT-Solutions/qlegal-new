@@ -420,10 +420,14 @@ export function SendBookingQuoteDialog({
 		enpRecordingRequested,
 	})
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const consultationOverseasRate = qreditPreviewQ.preview?.breakdown.some(row =>
+		row.label.includes("× 5 Qredit")
+	)
 	const qreditSignerCountLabel = isConsultationQuote
 		? consultationQreditCountLabel(
 				qreditPreviewQ.preview?.isEstimate ?? true,
-				appointment?.durationMinutes
+				appointment?.durationMinutes,
+				consultationOverseasRate ? false : null
 			)
 		: `${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`
 	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"

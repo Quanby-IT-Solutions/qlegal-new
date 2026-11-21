@@ -2442,6 +2442,7 @@ export class DocumentReviewRequestsService {
 		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: openRow.clientUserId,
 			expectedSessionSignerCount: isConsultation ? 2 : declaredCount,
 			sessionSignerRoles: isConsultation
 				? defaultSessionSignerRoles(2)
@@ -2717,6 +2718,7 @@ export class DocumentReviewRequestsService {
 		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
@@ -3191,6 +3193,7 @@ export class DocumentReviewRequestsService {
 		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: quoteEnpId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,

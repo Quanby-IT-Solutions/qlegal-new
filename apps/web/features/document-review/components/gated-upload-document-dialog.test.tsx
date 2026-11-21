@@ -140,11 +140,11 @@ describe("GatedUploadDocumentDialog", () => {
 	it.each([
 		["lockedPurpose=consultation", { lockedPurpose: "consultation" as const }],
 		["lockConsultationRen", { lockConsultationRen: true }],
-	])("never gates a consultation (%s): no modal, no pipeline", async (_label, extra) => {
+	])("gates a consultation (%s) with the location check", async (_label, extra) => {
 		render(<Host {...extra} />)
-		expect(await screen.findByText("Upload form open")).toBeInTheDocument()
-		expect(screen.queryByRole("dialog", { name: /verifying/i })).not.toBeInTheDocument()
-		expect(state.pipelineActive.every(active => active === false)).toBe(true)
+		expect(await screen.findByRole("heading", { name: "Verifying location…" })).toBeInTheDocument()
+		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
+		expect(state.pipelineActive).toContain(true)
 	})
 
 	it("does not gate the guest dialog", async () => {

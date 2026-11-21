@@ -176,6 +176,7 @@ import {
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
+import { resolveClientIsInPhilippinesFromUploadAudit } from "../sessions/lib/upload-location-guard"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import {
 	assertAppointmentNotarizationNotFrozen,
@@ -7167,15 +7168,22 @@ export class AppointmentsService {
 			.select({
 				appointmentPurpose: appointments.appointmentPurpose,
 				durationMinutes: appointments.durationMinutes,
+				clientUserId: appointments.clientUserId,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		const sessionFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
+		const isConsultation = (row?.appointmentPurpose ?? "notarization") === "consultation"
+		const isInPhilippines =
+			isConsultation && row?.clientUserId
+				? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+				: null
 		return resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: row?.appointmentPurpose,
 			durationMinutes: row?.durationMinutes,
 			sessionFeePhp,
+			isInPhilippines,
 		})
 	}
 

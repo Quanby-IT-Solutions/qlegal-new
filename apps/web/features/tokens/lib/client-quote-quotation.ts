@@ -1,5 +1,6 @@
 import {
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	consultationQreditsPerBlock,
 	defaultSessionSignerRoles,
 	estimateSessionTokenCharge,
 	preferredQuotedSessionSignerRoles,
@@ -17,6 +18,8 @@ export type ClientQuoteQuotationInput = {
 	sessionSignerRoles?: SessionSignerRole[] | null
 	documentCount?: number
 	durationMinutes?: number | null
+	/** Consultation: false applies the overseas 5 Qredits / 30 min rate. */
+	isInPhilippines?: boolean | null
 	clientRecordingRequested?: boolean | null
 	enpRecordingRequested?: boolean | null
 	/** Client upload cap (+1 Qredit for 50 MB). */
@@ -75,14 +78,16 @@ export function buildClientQuoteQuotation(
 		sessionMode: input.sessionMode,
 		appointmentPurpose,
 		durationMinutes,
+		isInPhilippines: input.isInPhilippines,
 		clientRecordingRequested: Boolean(input.clientRecordingRequested),
 		enpRecordingRequested: Boolean(input.enpRecordingRequested),
 		uploadLimitMb: input.uploadLimitMb,
 		enpUserId: "client-preview",
 	})
 
+	const perBlock = consultationQreditsPerBlock(input.isInPhilippines)
 	const signerCountLabel = isConsultation
-		? `Estimated from a ${durationMinutes} min session (1 Qredit / 30 min).`
+		? `Estimated from a ${durationMinutes} min session (${perBlock} Qredit${perBlock === 1 ? "" : "s"} / 30 min).`
 		: `${estimate.expectedSessionSignerCount} signer${estimate.expectedSessionSignerCount === 1 ? "" : "s"} for this session (includes notary).`
 
 	return {
