@@ -35,13 +35,14 @@ function formatNotificationTime(iso: string | Date | null | undefined): string {
 
 /**
  * Guest principal/witness invites for the signed-in user (not the booking client). Each opens
- * the invite's next step (`/ien-sign` or the lobby). Closed invites, and invites the viewer has
- * already signed (`signingStates`), are left out.
+ * the invite's next step (`/ien-sign` or the lobby), or the appointment page while an in-person
+ * guest waits for the notary to assign them. Closed invites, and invites the viewer has already
+ * signed (`signingStates`), are left out.
  */
 export function buildGuestInviteNotifications(
 	appointments: Appointment[],
 	nowMs: number = Date.now(),
-	signingStates?: ReadonlyMap<string, "loading" | "notarized" | "signed" | "sign">
+	signingStates?: ReadonlyMap<string, "loading" | "notarized" | "signed" | "sign" | "waiting">
 ): GuestInviteNotificationItem[] {
 	return appointments
 		.filter(appointment => guestInviteJoinHref(appointment) !== null)
@@ -67,7 +68,10 @@ export function buildGuestInviteNotifications(
 				title: "You’re invited to sign",
 				body: `${appointment.enpName} · ${appointment.title} · as ${roleLabel}`,
 				time: formatNotificationTime(appointment.updatedAt ?? appointment.createdAt),
-				href: guestInviteJoinHref(appointment) ?? `/appointments/${appointment.id}`,
+				href:
+					(signingStates?.get(appointment.id) === "waiting"
+						? null
+						: guestInviteJoinHref(appointment)) ?? `/appointments/${appointment.id}`,
 				urgency: "critical" as const,
 				sortAt,
 			}

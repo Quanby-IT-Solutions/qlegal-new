@@ -21,25 +21,35 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import { guestInviteIsOpen } from "@/features/notary-directory/lib/client-transaction-rows"
 
-import { buildIenSignHref, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
+import {
+	buildIenSignHref,
+	viewerIsHybridIenBookingClient,
+	viewerIsHybridIenGuestInvitee,
+} from "../lib/meeting-access"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
 const PENDING_POLL_MS = 10_000
 
-export type IenGuestSessionState = "loading" | "notarized" | "signed" | "sign"
+export type IenGuestSessionState = "loading" | "notarized" | "signed" | "sign" | "waiting"
 
 /**
  * Where an in-person (IEN) guest stands on a hybrid session, from the documents they are
  * assigned to: notarized once every one is complete (the notary seals last), signed once
  * their own rows are all signed, otherwise still to sign.
+ *
+ * `requireAssignment` (hybrid in-person guest invitees): with no document listing the viewer yet, the
+ * state is "waiting". The server only accepts their attestation once the notary has assigned
+ * them, so there is nothing to sign until then. The booking client and remote invitees keep
+ * "sign".
  */
 export function ienGuestSessionState(args: {
 	appointment: Pick<Appointment, "status" | "enbSigningStatus">
 	viewerUserId: string | null | undefined
 	documents: readonly (ListMeetingDocumentSignersResult | undefined)[]
 	loading: boolean
+	requireAssignment?: boolean
 }): IenGuestSessionState {
 	if (args.appointment.enbSigningStatus === "completed" || args.appointment.status === "ended") {
 		return "notarized"
@@ -53,6 +63,7 @@ export function ienGuestSessionState(args: {
 		: []
 	const relevant = mine.length > 0 ? mine : loaded
 	if (relevant.length > 0 && relevant.every(doc => doc.completed)) return "notarized"
+	if (args.requireAssignment && mine.length === 0) return "waiting"
 	if (
 		mine.length > 0 &&
 		mine.every(doc =>
@@ -93,6 +104,8 @@ export function useGuestInviteSigningStates(
 		queries: open.map(appointment => ({
 			...api.appointment.listAttachments.queryOptions({ input: { id: appointment.id } }),
 			staleTime: 30_000,
+			// An in-person guest waits for the notary to add and assign a document.
+			refetchInterval: poll && viewerIsHybridIenGuestInvitee(appointment) ? PENDING_POLL_MS : false,
 		})),
 	})
 	const docKeys = open.flatMap((appointment, index) =>
@@ -137,6 +150,7 @@ export function useGuestInviteSigningStates(
 				loading:
 					Boolean(attachmentsQ?.isPending) ||
 					docIndexes.some(docIndex => signerQueries[docIndex]?.isPending),
+				requireAssignment: viewerIsHybridIenGuestInvitee(appointment),
 			}),
 		])
 	}
@@ -202,6 +216,21 @@ export function IenGuestSessionStatusCard({
 					>
 						Back to transactions
 					</Link>
+				</AlertDescription>
+			</Alert>
+		)
+	}
+
+	if (state === "waiting") {
+		return (
+			<Alert className={className}>
+				<HugeiconsIcon icon={Clock01Icon} strokeWidth={2} />
+				<AlertTitle>Waiting for the notary to assign you</AlertTitle>
+				<AlertDescription>
+					<p>
+						You are invited to sign in person. The notary has not assigned you to the document yet.
+						This page updates on its own; you can open signing as soon as they do.
+					</p>
 				</AlertDescription>
 			</Alert>
 		)

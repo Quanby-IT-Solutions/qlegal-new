@@ -1091,12 +1091,13 @@ function TransactionActions({
 		[invitee, row.appointment]
 	)
 	const signingState = useGuestInviteSigningStates(signingStateList).get(row.appointment?.id ?? "")
-	// An in-person signer who already signed has no signing left to open.
-	const inviteeFinishedIenSigning =
+	// An in-person signer who already signed has no signing left to open, nor does one the
+	// notary has not assigned to a document yet ("waiting").
+	const inviteeHasNoIenSigningToOpen =
 		Boolean(row.appointment && viewerIsIenGuestInvitee(row.appointment)) &&
-		(signingState === "signed" || signingState === "notarized")
+		(signingState === "signed" || signingState === "notarized" || signingState === "waiting")
 	const joinHref =
-		invitee && row.appointment && !inviteeFinishedIenSigning
+		invitee && row.appointment && !inviteeHasNoIenSigningToOpen
 			? guestInviteJoinHref(row.appointment)
 			: null
 	const completed = row.status === "completed"

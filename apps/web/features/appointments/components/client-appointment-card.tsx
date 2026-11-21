@@ -89,7 +89,13 @@ export function ClientAppointmentCard({
 	const invitee = a.viewerIsGuestInvitee === true
 	const signingState = useGuestInviteSigningState(a)
 	const viewerSigned = signingState === "signed" || signingState === "notarized"
-	const inviteEntry = invitee ? viewerSessionEntry(a, { userId: null, viewerSigned }) : null
+	const inviteEntry = invitee
+		? viewerSessionEntry(a, {
+				userId: null,
+				viewerSigned,
+				viewerAwaitingAssignment: signingState === "waiting",
+			})
+		: null
 	const canOpenMeetingLobby = !invitee && canAccessMeetingLobby(a, { viewerUserId: a.clientId })
 	const clientUsesIenSigning = !invitee && viewerIsHybridIenBookingClient(a, a.clientId)
 	const showIenSigning =
@@ -208,7 +214,11 @@ export function ClientAppointmentCard({
 					Review quote
 				</Button>
 			) : null}
-			{inviteEntry ? (
+			{inviteEntry?.kind === "waiting" ? (
+				<Button type="button" size={joinButtonSize} variant="outline" disabled>
+					Waiting for notary
+				</Button>
+			) : inviteEntry ? (
 				<Link
 					href={inviteEntry.href}
 					className={cn(

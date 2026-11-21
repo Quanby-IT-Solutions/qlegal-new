@@ -14,8 +14,11 @@ import {
 
 export type ViewerSessionEntry = {
 	href: Route
-	/** "sign" opens `/ien-sign`; "join" opens the LiveKit lobby. */
-	kind: "sign" | "join"
+	/**
+	 * "sign" opens `/ien-sign`; "join" opens the LiveKit lobby; "waiting" is an in-person guest
+	 * the notary has not assigned to a document yet, sent to the appointment page.
+	 */
+	kind: "sign" | "join" | "waiting"
 }
 
 /**
@@ -24,7 +27,9 @@ export type ViewerSessionEntry = {
  *
  * - Invited guest principal / witness: `/ien-sign` when their seat is in person (pure IEN or
  *   hybrid in-person), the lobby otherwise. Nothing once the invite is closed, or once they
- *   have signed (`viewerSigned`) on an IEN seat.
+ *   have signed (`viewerSigned`) on an IEN seat. An in-person guest not assigned to a document
+ *   yet (`viewerAwaitingAssignment`) goes to the appointment page: the server refuses their
+ *   attestation until the notary assigns them.
  * - Hybrid booking client who chose in person: `/ien-sign` as principal.
  * - Everyone else: the lobby, when `canAccessMeetingLobby` allows it.
  */
@@ -35,12 +40,17 @@ export function viewerSessionEntry(
 		role?: UserProfile["role"] | null
 		/** The viewer already signed every document assigned to them. */
 		viewerSigned?: boolean
+		/** In-person guest invitee whom no document lists as a signer yet. */
+		viewerAwaitingAssignment?: boolean
 	}
 ): ViewerSessionEntry | null {
 	if (appointment.viewerIsGuestInvitee === true) {
 		if (!guestInviteIsOpen(appointment)) return null
 		if (viewerIsIenGuestInvitee(appointment)) {
 			if (viewer.viewerSigned) return null
+			if (viewer.viewerAwaitingAssignment) {
+				return { href: `/appointments/${appointment.id}` as Route, kind: "waiting" }
+			}
 			const role = appointment.viewerInviteRole === "principal" ? "principal" : "witness"
 			return {
 				href: buildIenSignHref({ appointmentId: appointment.id, role }) as Route,
