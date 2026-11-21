@@ -22,6 +22,7 @@ import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
+import { IenGuestSessionStatusCard } from "@/features/appointments/components/ien-guest-session-status-card"
 import {
 	appointmentStatusDisplayLabel,
 	NOTARIZATION_TYPE_LABELS,
@@ -217,12 +218,15 @@ function TransactionDetailsBody({
 				) : null}
 				{appointment.viewerIsGuestInvitee
 					? (() => {
-							const joinHref = guestInviteJoinHref(appointment)
-							if (!joinHref) return null
 							const ien = signerUsesIenSigningPath(
 								appointment.sessionMode,
 								appointment.viewerAppearanceMode
 							)
+							// In-person signers: the shared status card (sign / signature recorded /
+							// notarization completed), so a finished signer is never sent back to sign.
+							if (ien) return <IenGuestSessionStatusCard appointment={appointment} />
+							const joinHref = guestInviteJoinHref(appointment)
+							if (!joinHref) return null
 							return (
 								<div className="bg-primary/5 border-primary/15 rounded-xl border p-4">
 									<p className="text-sm font-medium">
