@@ -649,6 +649,7 @@ export function ClientActivityBento({
 									userId: profile.id,
 									role: profile.role,
 									viewerSigned: signingState === "signed" || signingState === "notarized",
+									viewerAwaitingAssignment: signingState === "waiting",
 								})
 								const place = sessionUsesVideoMeeting(appointment.sessionMode)
 									? appointment.sessionMode === "hybrid"
@@ -695,7 +696,7 @@ export function ClientActivityBento({
 													{format(new Date(appointment.scheduledAt), "h:mm a")}
 												</p>
 											)}
-											{entry ? (
+											{entry && entry.kind !== "waiting" ? (
 												<Link
 													href={entry.href}
 													className={cn(

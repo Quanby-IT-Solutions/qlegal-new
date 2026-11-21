@@ -2,7 +2,7 @@
 
 import type { Route } from "next"
 import Link from "next/link"
-import { SignatureFreeIcons } from "@hugeicons/core-free-icons"
+import { Clock01Icon, SignatureFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format } from "date-fns"
 
@@ -45,11 +45,17 @@ export function SignerInviteBanner({
 	const invites = appointments
 		.filter(
 			appointment =>
-				appointment.viewerIsGuestInvitee === true && signingStates.get(appointment.id) === "sign"
+				appointment.viewerIsGuestInvitee === true &&
+				(signingStates.get(appointment.id) === "sign" ||
+					signingStates.get(appointment.id) === "waiting")
 		)
 		.map(appointment => ({
 			appointment,
-			entry: viewerSessionEntry(appointment, { userId: profile.id, role: profile.role }),
+			entry: viewerSessionEntry(appointment, {
+				userId: profile.id,
+				role: profile.role,
+				viewerAwaitingAssignment: signingStates.get(appointment.id) === "waiting",
+			}),
 		}))
 		.filter(
 			(invite): invite is { appointment: Appointment; entry: NonNullable<typeof invite.entry> } =>
@@ -128,12 +134,31 @@ export function SignerInviteBanner({
 								>
 									View details
 								</Link>
-								<Link
-									href={entry.href}
-									className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto sm:min-w-32")}
-								>
-									{entry.kind === "sign" ? "Proceed to signing" : "Join session"}
-								</Link>
+								{entry.kind === "waiting" ? (
+									<span
+										role="status"
+										title="The notary has not assigned you to the document yet. This updates on its own."
+										className={cn(
+											buttonVariants({ variant: "secondary", size: "sm" }),
+											"pointer-events-none w-full sm:w-auto sm:min-w-32"
+										)}
+									>
+										<HugeiconsIcon
+											icon={Clock01Icon}
+											className="size-4"
+											strokeWidth={2}
+											aria-hidden
+										/>
+										Waiting for notary
+									</span>
+								) : (
+									<Link
+										href={entry.href}
+										className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto sm:min-w-32")}
+									>
+										{entry.kind === "sign" ? "Proceed to signing" : "Join session"}
+									</Link>
+								)}
 							</div>
 						</li>
 					)

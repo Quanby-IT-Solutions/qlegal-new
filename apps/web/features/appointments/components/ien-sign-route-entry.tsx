@@ -43,10 +43,12 @@ import {
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import {
+	SIGNER_ASSIGNMENT_POLL_MS,
 	useAppointmentAttachmentsQuery,
 	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
 	useSignMeetingEnbEntryMutation,
+	useViewerAssignedMeetingDocuments,
 } from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import { clearEnpSignPending } from "@/features/appointments/api/use-ien-enp-sign-completion"
@@ -65,6 +67,7 @@ import {
 	buildIenSignHref,
 	resolveDefaultIenSignDocumentFileId,
 	viewerIsHybridIenBookingClient,
+	viewerIsHybridIenGuestInvitee,
 } from "@/features/appointments/lib/meeting-access"
 import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -83,6 +86,61 @@ const SIGN_VERIFY_RETRY_MS = 1500
 const SIGN_TAB_POLL_MS = 800
 const SIGN_TAB_MIN_OPEN_MS = 1500
 const ENB_STATUS_POLL_MS = 5000
+
+/** Appointment document ids, oldest link first (the order the default-document pick uses). */
+function attachmentIdsOldestFirst(
+	attachments: readonly { fileObjectId?: string | null; linkedAt?: string | null }[]
+): string[] {
+	return attachments
+		.map((attachment, index) => ({
+			id: attachment.fileObjectId?.trim() ?? "",
+			time: attachment.linkedAt ? new Date(attachment.linkedAt).getTime() : Number.NaN,
+			index,
+		}))
+		.filter(doc => doc.id)
+		.sort((a, b) => {
+			const at = Number.isNaN(a.time) ? Number.POSITIVE_INFINITY : a.time
+			const bt = Number.isNaN(b.time) ? Number.POSITIVE_INFINITY : b.time
+			return at === bt ? a.index - b.index : at - bt
+		})
+		.map(doc => doc.id)
+}
+
+/**
+ * Shown until the notary lists the viewer as a signer. The server refuses an attestation
+ * before that ("You cannot record the principal attestation…"), so the acknowledgment is not
+ * offered; the page re-reads the assignment and continues on its own.
+ */
+function WaitingForAssignmentCard({
+	backLabel,
+	onBack,
+}: {
+	backLabel?: string
+	onBack?: () => void
+}) {
+	return (
+		<Card className="mx-auto max-w-lg">
+			<CardHeader>
+				<CardTitle className="text-base">Waiting for document assignment</CardTitle>
+				<CardDescription>
+					You are invited to sign in person. The notary has not assigned you to a document yet. This
+					page checks again every few seconds and continues on its own once they do.
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-3">
+				<div className="text-muted-foreground flex items-center gap-2 text-sm">
+					<Spinner />
+					Waiting for the notary…
+				</div>
+				{backLabel && onBack ? (
+					<Button variant="outline" className="w-full" onClick={onBack}>
+						{backLabel}
+					</Button>
+				) : null}
+			</CardContent>
+		</Card>
+	)
+}
 
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
@@ -185,20 +243,50 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const isHybridIenBookingClient = Boolean(
 		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
 	)
-	// Hybrid Open signing often omits documentFileId; guests need the same attachment
-	// fallback as the booking client once appointment documents exist.
-	const allowHybridDocumentFallback = Boolean(needsDefaultDocument)
+	// An invited in-person guest on a hybrid booking (not the booking client). The server accepts
+	// their attestation only once the notary lists them as a signer on the document, so they
+	// sign assigned documents only and wait on the assignment otherwise.
+	const isIenGuestInvitee = Boolean(apt && role !== "enp" && viewerIsHybridIenGuestInvitee(apt))
+	// The oldest-attachment fallback is the booking client's alone: the server already treats
+	// them as the principal before any assignment, and a guest would hit a refused attestation.
+	const allowHybridDocumentFallback = isHybridIenBookingClient
 	const pendingIenQ = usePendingPrincipalIenQuicksignQuery({ enabled: needsDefaultDocument })
 	const defaultDocAttachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
 		enabled: needsDefaultDocument,
+		refetchIntervalMs:
+			needsDefaultDocument && isIenGuestInvitee ? SIGNER_ASSIGNMENT_POLL_MS : false,
+	})
+	// The pending-IEN list covers QuickSign appointments only; a guest on a standard hybrid
+	// booking is found on the documents' own signer lists, re-read until they appear.
+	const guestDocumentIds = React.useMemo(
+		() =>
+			attachmentIdsOldestFirst(
+				(defaultDocAttachmentsQ.data as
+					| { fileObjectId?: string | null; linkedAt?: string | null }[]
+					| undefined) ?? []
+			),
+		[defaultDocAttachmentsQ.data]
+	)
+	const guestAssignedDocs = useViewerAssignedMeetingDocuments({
+		appointmentId,
+		documentIds: guestDocumentIds,
+		userId,
+		enabled: needsDefaultDocument && isIenGuestInvitee,
 	})
 	const defaultDocumentLoading =
-		needsDefaultDocument && (pendingIenQ.isLoading || defaultDocAttachmentsQ.isLoading)
+		needsDefaultDocument &&
+		(pendingIenQ.isLoading ||
+			defaultDocAttachmentsQ.isLoading ||
+			(isIenGuestInvitee && guestAssignedDocs.loading))
 	const defaultDocumentFileId = React.useMemo(() => {
 		if (!needsDefaultDocument) return null
 		const assigned = (pendingIenQ.data?.items ?? [])
 			.filter(item => item.appointmentId === appointmentId && item.signerRole === role)
 			.map(item => item.documentFileId)
+		if (isIenGuestInvitee) {
+			// Their first document still to sign, else the first one they are on.
+			return [...assigned, ...guestAssignedDocs.documentIds][0] ?? null
+		}
 		return resolveDefaultIenSignDocumentFileId({
 			isHybridIenBookingClient,
 			allowAppointmentDocumentFallback: allowHybridDocumentFallback,
@@ -212,7 +300,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		allowHybridDocumentFallback,
 		appointmentId,
 		defaultDocAttachmentsQ.data,
+		guestAssignedDocs.documentIds,
 		isHybridIenBookingClient,
+		isIenGuestInvitee,
 		needsDefaultDocument,
 		pendingIenQ.data,
 		role,
@@ -240,7 +330,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId,
 		documentFileId || undefined,
-		{ pollWhileSigning: role !== "principal" }
+		{
+			pollWhileSigning: role !== "principal",
+			// A guest who opened a document link before the notary assigned them.
+			pollUntilSignerUserId: isIenGuestInvitee ? userId : null,
+		}
 	)
 	const meetingSignerResult = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	// The document's principals pick the "individual" or "multiple" template. Wait for the
@@ -260,6 +354,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const assignedMeetingSigner = userId
 		? meetingSignerResult?.signers?.find(s => s.userId === userId)
 		: undefined
+	// The acknowledgment is offered to a guest only once this document lists them.
+	const guestAssignmentLoading = Boolean(
+		isIenGuestInvitee && documentFileId && meetingSignersQ.isPending
+	)
+	const guestAwaitingAssignment = Boolean(
+		isIenGuestInvitee && documentFileId && !meetingSignersQ.isPending && !assignedMeetingSigner
+	)
 	// A principal or witness who already completed this document: the server refuses any
 	// further change, so never reopen the editable ceremony (Redo, terms, Complete) for them.
 	// Pre-signed parties keep their attestation / notarial book flow below.
@@ -748,6 +849,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId || !documentFileId || !apt) return
 		if (holdForIenSessionRedirect) return
 		if (viewerFinishedSigning) return
+		if (guestAssignmentLoading || guestAwaitingAssignment) return
 		if (error) return
 		if (attestationsQ.isPending) return
 		if (!signingProviderKnown) return
@@ -787,6 +889,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		documentFileId,
 		error,
 		enpPresenceSatisfied,
+		guestAssignmentLoading,
+		guestAwaitingAssignment,
 		holdForIenSessionRedirect,
 		isInPersonQuickSign,
 		isPreSignedParty,
@@ -831,15 +935,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			)
 		}
 		return (
-			<Card className="mx-auto max-w-lg">
-				<CardHeader>
-					<CardTitle className="text-base">Waiting for document assignment</CardTitle>
-					<CardDescription>
-						You are invited to sign in person. When the notary assigns you to a document, open this
-						link again from your invite email — or ask them for an updated signing link.
-					</CardDescription>
-				</CardHeader>
-			</Card>
+			<WaitingForAssignmentCard
+				backLabel={sessionReturnLabel}
+				onBack={() => router.push(sessionReturnPath)}
+			/>
 		)
 	}
 
@@ -913,6 +1012,24 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 				</CardContent>
 			</Card>
+		)
+	}
+
+	if (guestAssignmentLoading) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				{pendingLabel}
+			</div>
+		)
+	}
+
+	if (guestAwaitingAssignment) {
+		return (
+			<WaitingForAssignmentCard
+				backLabel={sessionReturnLabel}
+				onBack={() => router.push(sessionReturnPath)}
+			/>
 		)
 	}
 

@@ -160,15 +160,17 @@ export function appointmentSessionReturnPath(args: {
  *
  * - A document assigned to the viewer wins (only when exactly one, unless appointment-document
  *   fallback is allowed, which takes the first assigned one).
- * - With fallback (hybrid booking client or hybrid in-person guest), use the oldest appointment
- *   document when nothing is assigned yet — same idea as `sendHybridClientIenSigningLink`.
- * - Without fallback, `null` keeps the "Waiting for document assignment" card.
+ * - With fallback (the hybrid booking client), use the oldest appointment document when nothing
+ *   is assigned yet — same idea as `sendHybridClientIenSigningLink`. The server treats the
+ *   booking client as the principal before any assignment.
+ * - Without fallback, `null` keeps the "Waiting for document assignment" card. Invited guests
+ *   never get the fallback: the server refuses their attestation until the notary assigns them.
  */
 export function resolveDefaultIenSignDocumentFileId(args: {
 	isHybridIenBookingClient: boolean
 	/**
-	 * Also allow appointment-document fallback for hybrid in-person invitees (guest principals /
-	 * witnesses) who open `/ien-sign` without `documentFileId`.
+	 * Opt another viewer into the appointment-document fallback. `/ien-sign` passes it for the
+	 * hybrid booking client only; not for invited guests (see above).
 	 */
 	allowAppointmentDocumentFallback?: boolean
 	/** Documents with a pending signature request for this viewer + role on this appointment. */
