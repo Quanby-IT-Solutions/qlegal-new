@@ -34,7 +34,9 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 
 import { buildGuestMeetingPath } from "../lib/guest-session-url"
+import { viewerIsHybridIenGuestInvitee } from "../lib/meeting-access"
 import { GuestInviteAccountMismatch } from "./guest-invite-account-mismatch"
+import { IenGuestSessionStatusCard } from "./ien-guest-session-status-card"
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 
@@ -264,6 +266,25 @@ export function GuestMeetingPrejoinChecks({
 		lobbyQ.data.kind !== "ok" &&
 		lobbyQ.data.kind !== "identity_required" &&
 		lobbyQ.data.kind !== "unauthenticated"
+
+	// In-person (IEN) invitees on a hybrid session are never admitted to the live room, so the
+	// API answers forbidden (or ended once the notary closes the session). They are legitimate
+	// signers: show where they stand — usually "Notarization completed" — instead of access denied.
+	if (
+		blockingLobby &&
+		apt &&
+		viewerIsHybridIenGuestInvitee(apt) &&
+		(lobbyQ.data?.kind === "forbidden" ||
+			lobbyQ.data?.kind === "session_ended" ||
+			lobbyQ.data?.kind === "wrong_status")
+	) {
+		return (
+			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
+				<h1 className="text-lg font-semibold tracking-tight">Your notarization</h1>
+				<IenGuestSessionStatusCard appointment={apt} />
+			</div>
+		)
+	}
 
 	if (blockingLobby && lobbyErr) {
 		return (
