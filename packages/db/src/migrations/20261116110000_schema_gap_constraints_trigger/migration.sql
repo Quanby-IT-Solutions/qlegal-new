@@ -9,6 +9,8 @@
 --     sub_orgs_enterprise_path BEFORE INSERT trigger, plus its path backfill.
 -- Idempotent: each CHECK is added only when no constraint with that name exists on the
 -- table, as NOT VALID and then validated. The backfill only fills NULL or blank paths.
+-- path/status backfill is skipped when sub_orgs.path is not present yet (prod-shaped DBs
+-- apply enterprise_management loose SQL after folder migrations).
 
 DO $$
 BEGIN
@@ -94,28 +96,37 @@ END $$;
 ALTER TABLE "document_review_request_files" VALIDATE CONSTRAINT "document_review_request_files_ph_document_type_other_chk";
 --> statement-breakpoint
 
-CREATE OR REPLACE FUNCTION sub_orgs_set_enterprise_path() RETURNS trigger AS $$
+DO $$
 BEGIN
-	IF NEW.path IS NULL OR btrim(NEW.path) = '' THEN
-		NEW.path := '/' || NEW.id;
+	IF NOT EXISTS (
+		SELECT 1 FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = 'sub_orgs' AND column_name = 'path'
+	) THEN
+		RAISE NOTICE 'sub_orgs.path missing — skip enterprise path trigger/backfill';
+		RETURN;
 	END IF;
-	IF NEW.status IS NULL OR btrim(NEW.status) = '' THEN
-		NEW.status := 'active';
-	END IF;
-	RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
---> statement-breakpoint
 
-DROP TRIGGER IF EXISTS sub_orgs_enterprise_path ON "sub_orgs";
---> statement-breakpoint
+	EXECUTE $fn$
+		CREATE OR REPLACE FUNCTION sub_orgs_set_enterprise_path() RETURNS trigger AS $body$
+		BEGIN
+			IF NEW.path IS NULL OR btrim(NEW.path) = '' THEN
+				NEW.path := '/' || NEW.id;
+			END IF;
+			IF NEW.status IS NULL OR btrim(NEW.status) = '' THEN
+				NEW.status := 'active';
+			END IF;
+			RETURN NEW;
+		END;
+		$body$ LANGUAGE plpgsql;
+	$fn$;
 
-CREATE TRIGGER sub_orgs_enterprise_path
-	BEFORE INSERT ON "sub_orgs"
-	FOR EACH ROW
-	EXECUTE FUNCTION sub_orgs_set_enterprise_path();
---> statement-breakpoint
+	DROP TRIGGER IF EXISTS sub_orgs_enterprise_path ON "sub_orgs";
+	CREATE TRIGGER sub_orgs_enterprise_path
+		BEFORE INSERT ON "sub_orgs"
+		FOR EACH ROW
+		EXECUTE FUNCTION sub_orgs_set_enterprise_path();
 
-UPDATE "sub_orgs"
-SET "path" = '/' || "id"
-WHERE "path" IS NULL OR btrim("path") = '';
+	UPDATE "sub_orgs"
+	SET "path" = '/' || "id"
+	WHERE "path" IS NULL OR btrim("path") = '';
+END $$;

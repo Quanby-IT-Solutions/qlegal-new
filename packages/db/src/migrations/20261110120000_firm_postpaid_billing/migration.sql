@@ -96,47 +96,91 @@ WHERE ctl."postpaid_statement_id" = enp_stmt.id
 --> statement-breakpoint
 
 -- 3) Refresh firm statement totals from attached ledger, keep the most open status, sum paid pesos.
+-- Use scalar subqueries (not LEFT JOIN LATERAL on the UPDATE target): Postgres rejects
+-- referencing the update alias from that FROM shape ("invalid reference to FROM-clause entry").
 UPDATE "postpaid_statements" firm_stmt
 SET
 	"billing_scope" = 'firm',
-	"usage_tokens" = coalesce(agg.tokens, 0),
-	"subtotal_php" = coalesce(agg.tokens, 0) * 50,
-	"vat_php" = round(coalesce(agg.tokens, 0) * 50 * 0.12),
-	"amount_php" = coalesce(agg.tokens, 0) * 50 + round(coalesce(agg.tokens, 0) * 50 * 0.12),
-	"amount_paid_php" = coalesce(paid.paid_php, firm_stmt."amount_paid_php", 0),
-	"status" = coalesce(paid.best_status, firm_stmt."status"),
-	"issued_at" = coalesce(firm_stmt."issued_at", paid.issued_at),
-	"due_at" = coalesce(firm_stmt."due_at", paid.due_at),
-	"paid_at" = coalesce(firm_stmt."paid_at", paid.paid_at),
-	"updated_at" = now(),
-	"metadata" = coalesce(firm_stmt."metadata", '{}'::jsonb) || jsonb_build_object(
-		'migratedFromEnpFirmStatements', true
-	)
-FROM "sub_orgs" so
-LEFT JOIN LATERAL (
-	SELECT coalesce(sum(ctl."postpaid_tokens"), 0)::int AS tokens
-	FROM "client_token_ledger" ctl
-	WHERE ctl."postpaid_statement_id" = firm_stmt.id
-) agg ON true
-LEFT JOIN LATERAL (
-	SELECT
-		coalesce(sum(enp."amount_paid_php"), 0)::int AS paid_php,
-		CASE
+	"usage_tokens" = coalesce((
+		SELECT coalesce(sum(ctl."postpaid_tokens"), 0)::int
+		FROM "client_token_ledger" ctl
+		WHERE ctl."postpaid_statement_id" = firm_stmt.id
+	), 0),
+	"subtotal_php" = coalesce((
+		SELECT coalesce(sum(ctl."postpaid_tokens"), 0)::int
+		FROM "client_token_ledger" ctl
+		WHERE ctl."postpaid_statement_id" = firm_stmt.id
+	), 0) * 50,
+	"vat_php" = round(coalesce((
+		SELECT coalesce(sum(ctl."postpaid_tokens"), 0)::int
+		FROM "client_token_ledger" ctl
+		WHERE ctl."postpaid_statement_id" = firm_stmt.id
+	), 0) * 50 * 0.12),
+	"amount_php" = coalesce((
+		SELECT coalesce(sum(ctl."postpaid_tokens"), 0)::int
+		FROM "client_token_ledger" ctl
+		WHERE ctl."postpaid_statement_id" = firm_stmt.id
+	), 0) * 50 + round(coalesce((
+		SELECT coalesce(sum(ctl."postpaid_tokens"), 0)::int
+		FROM "client_token_ledger" ctl
+		WHERE ctl."postpaid_statement_id" = firm_stmt.id
+	), 0) * 50 * 0.12),
+	"amount_paid_php" = coalesce((
+		SELECT coalesce(sum(enp."amount_paid_php"), 0)::int
+		FROM "postpaid_statements" enp
+		INNER JOIN "sub_orgs" so ON so.id = firm_stmt."workspace_sub_org_id"
+		WHERE enp."workspace_sub_org_id" = firm_stmt."workspace_sub_org_id"
+			AND enp."period_start" = firm_stmt."period_start"
+			AND enp."user_id" <> so."owner_id"
+			AND enp."status" IN ('pending_issue', 'issued', 'overdue', 'paid')
+	), firm_stmt."amount_paid_php", 0),
+	"status" = coalesce((
+		SELECT CASE
 			WHEN bool_or(enp."status" = 'overdue') THEN 'overdue'
 			WHEN bool_or(enp."status" = 'issued') THEN 'issued'
 			WHEN bool_or(enp."status" = 'paid') THEN 'paid'
 			WHEN bool_or(enp."status" = 'pending_issue') THEN 'pending_issue'
 			ELSE firm_stmt."status"
-		END AS best_status,
-		min(enp."issued_at") AS issued_at,
-		min(enp."due_at") AS due_at,
-		min(enp."paid_at") AS paid_at
-	FROM "postpaid_statements" enp
-	WHERE enp."workspace_sub_org_id" = firm_stmt."workspace_sub_org_id"
-		AND enp."period_start" = firm_stmt."period_start"
-		AND enp."user_id" <> so."owner_id"
-		AND enp."status" IN ('pending_issue', 'issued', 'overdue', 'paid')
-) paid ON true
+		END
+		FROM "postpaid_statements" enp
+		INNER JOIN "sub_orgs" so ON so.id = firm_stmt."workspace_sub_org_id"
+		WHERE enp."workspace_sub_org_id" = firm_stmt."workspace_sub_org_id"
+			AND enp."period_start" = firm_stmt."period_start"
+			AND enp."user_id" <> so."owner_id"
+			AND enp."status" IN ('pending_issue', 'issued', 'overdue', 'paid')
+	), firm_stmt."status"),
+	"issued_at" = coalesce(firm_stmt."issued_at", (
+		SELECT min(enp."issued_at")
+		FROM "postpaid_statements" enp
+		INNER JOIN "sub_orgs" so ON so.id = firm_stmt."workspace_sub_org_id"
+		WHERE enp."workspace_sub_org_id" = firm_stmt."workspace_sub_org_id"
+			AND enp."period_start" = firm_stmt."period_start"
+			AND enp."user_id" <> so."owner_id"
+			AND enp."status" IN ('pending_issue', 'issued', 'overdue', 'paid')
+	)),
+	"due_at" = coalesce(firm_stmt."due_at", (
+		SELECT min(enp."due_at")
+		FROM "postpaid_statements" enp
+		INNER JOIN "sub_orgs" so ON so.id = firm_stmt."workspace_sub_org_id"
+		WHERE enp."workspace_sub_org_id" = firm_stmt."workspace_sub_org_id"
+			AND enp."period_start" = firm_stmt."period_start"
+			AND enp."user_id" <> so."owner_id"
+			AND enp."status" IN ('pending_issue', 'issued', 'overdue', 'paid')
+	)),
+	"paid_at" = coalesce(firm_stmt."paid_at", (
+		SELECT min(enp."paid_at")
+		FROM "postpaid_statements" enp
+		INNER JOIN "sub_orgs" so ON so.id = firm_stmt."workspace_sub_org_id"
+		WHERE enp."workspace_sub_org_id" = firm_stmt."workspace_sub_org_id"
+			AND enp."period_start" = firm_stmt."period_start"
+			AND enp."user_id" <> so."owner_id"
+			AND enp."status" IN ('pending_issue', 'issued', 'overdue', 'paid')
+	)),
+	"updated_at" = now(),
+	"metadata" = coalesce(firm_stmt."metadata", '{}'::jsonb) || jsonb_build_object(
+		'migratedFromEnpFirmStatements', true
+	)
+FROM "sub_orgs" so
 WHERE so.id = firm_stmt."workspace_sub_org_id"
 	AND so.kind = 'firm'
 	AND firm_stmt."user_id" = so."owner_id";
