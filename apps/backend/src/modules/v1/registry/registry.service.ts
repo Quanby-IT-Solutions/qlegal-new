@@ -193,6 +193,7 @@ import {
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./lib/reserve-enb-on-quote-paid"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
+import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	resolvePartySigningLocations,
@@ -1880,18 +1881,7 @@ export class RegistryService {
 	}
 
 	async getLedgerSignature(enpUserId: string): Promise<EnpLedgerSignature> {
-		const [row] = await db
-			.select({
-				imageData: enpProfiles.ledgerSignatureImageData,
-				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
-			})
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, enpUserId))
-			.limit(1)
-		return {
-			imageData: row?.imageData ?? null,
-			updatedAt: row?.updatedAt?.toISOString() ?? null,
-		}
+		return getEnpLedgerSignatureDto(enpUserId)
 	}
 
 	/** Super-admin list of ENPs who have book entries a principal was actually written onto. */
@@ -2278,7 +2268,8 @@ export class RegistryService {
 				commissionExpiry: enp.commissionValidUntil?.toISOString() ?? null,
 				officeAddress: enp.notaryAddress?.trim() || null,
 			},
-			ledgerSignatureImageData: enp.ledgerSignatureImageData ?? null,
+			ledgerSignatureImageData:
+				(await loadEnpDigitalSignature(enpUserId)).resolved?.imageDataUrl ?? null,
 			acts,
 		}
 	}
@@ -2301,7 +2292,7 @@ export class RegistryService {
 				updatedAt: enpProfiles.ledgerSignatureUpdatedAt,
 			})
 		if (!row) throw new NotFoundException("ENP profile not found")
-		return { imageData: row.imageData ?? null, updatedAt: row.updatedAt?.toISOString() ?? null }
+		return getEnpLedgerSignatureDto(enpUserId)
 	}
 
 	/** Acts left as mid-session drafts after their meeting ended belong in the book as completed. */
@@ -4522,6 +4513,7 @@ export class RegistryService {
 			return new Date(a.executedAt).getTime() - new Date(b.executedAt).getTime()
 		})
 
+		const digitalSignature = await loadEnpDigitalSignature(enpUserId)
 		return buildEnbBookPdf(orderedActs, {
 			enpName: formatEnpPartyName(prof),
 			rollNumber: scNormalizeId(prof.rollNo, "RN-") || "-",
@@ -4531,7 +4523,8 @@ export class RegistryService {
 			bookNumber: month,
 			year,
 			month,
-			enpSignatureImageData: prof.ledgerSignatureImageData,
+			enpSignatureImageData: digitalSignature.resolved?.imageDataUrl ?? null,
+			enpSignatureTypedText: digitalSignature.resolved?.typedText ?? null,
 			facilityName: enbFacilityNameForBrand(currentBrand().id),
 		})
 	}
@@ -4676,6 +4669,7 @@ export class RegistryService {
 			return new Date(a.executedAt).getTime() - new Date(b.executedAt).getTime()
 		})
 
+		const digitalSignature = await loadEnpDigitalSignature(enpUserId)
 		const pdfBytes = await buildEnbBookPdf(orderedActs, {
 			enpName: formatEnpPartyName(prof),
 			rollNumber: scNormalizeId(prof.rollNo, "RN-") || "-",
@@ -4685,7 +4679,8 @@ export class RegistryService {
 			bookNumber,
 			year,
 			month,
-			enpSignatureImageData: prof.ledgerSignatureImageData,
+			enpSignatureImageData: digitalSignature.resolved?.imageDataUrl ?? null,
+			enpSignatureTypedText: digitalSignature.resolved?.typedText ?? null,
 			facilityName: enbFacilityNameForBrand(currentBrand().id),
 		})
 

@@ -27,8 +27,10 @@ export type EnbBookPdfHeader = {
 	bookNumber: number
 	year: number
 	month: number
-	/** ENP ledger signature (PNG/JPEG data URL) printed in the certification box. */
+	/** ENP Digital Signature image (PNG/JPEG data URL) printed in the certification box. */
 	enpSignatureImageData?: string | null
+	/** Used when the resolved signature is a typed name that cannot be embedded as an image. */
+	enpSignatureTypedText?: string | null
 	/**
 	 * Platform/facility named in the header and certification. Defaults to the Quanby
 	 * Legal book string so existing callers and tests stay on that wording.
@@ -496,6 +498,7 @@ export async function buildEnbBookPdf(
 	const doc = await PDFDocument.create()
 	const font = await doc.embedFont(StandardFonts.Helvetica)
 	const bold = await doc.embedFont(StandardFonts.HelveticaBold)
+	const signatureItalic = await doc.embedFont(StandardFonts.TimesRomanItalic)
 	const monthName = new Date(header.year, header.month - 1, 1).toLocaleString("en-US", {
 		month: "long",
 	})
@@ -677,6 +680,7 @@ export async function buildEnbBookPdf(
 		borderWidth: 0.5,
 	})
 	const signature = await embedSignatureImage(doc, header.enpSignatureImageData)
+	const typedSignature = toWinAnsi(header.enpSignatureTypedText?.trim() ?? "")
 	if (signature) {
 		const scale = Math.min(
 			(sigBoxWidth - 8) / signature.width,
@@ -691,9 +695,23 @@ export async function buildEnbBookPdf(
 			width: w,
 			height: h,
 		})
+	} else if (typedSignature) {
+		let size = 13
+		while (size > 7 && signatureItalic.widthOfTextAtSize(typedSignature, size) > sigBoxWidth - 10) {
+			size -= 0.5
+		}
+		const textWidth = signatureItalic.widthOfTextAtSize(typedSignature, size)
+		page.drawText(typedSignature, {
+			x: sigX + (sigBoxWidth - textWidth) / 2,
+			y: y - sigBoxHeight / 2 - size / 3,
+			size,
+			font: signatureItalic,
+			color: rgb(0.07, 0.07, 0.07),
+		})
 	}
+	const hasSignature = Boolean(signature || typedSignature)
 	const sigCaption = toWinAnsi(
-		signature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature"
+		hasSignature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature"
 	)
 	page.drawText(sigCaption, {
 		x: sigX + (sigBoxWidth - font.widthOfTextAtSize(sigCaption, 6)) / 2,

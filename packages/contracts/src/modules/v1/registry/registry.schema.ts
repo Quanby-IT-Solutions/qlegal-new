@@ -295,9 +295,17 @@ export const RegistryExportContextSchema = z.object({
 })
 export type RegistryExportContext = z.infer<typeof RegistryExportContextSchema>
 
+export const EnpDigitalSignatureSourceSchema = z.enum(["ledger", "profile"])
+
 export const EnpLedgerSignatureSchema = z.object({
+	/** The signature stored on the ENP profile for the notarial register. */
 	imageData: z.string().nullable(),
 	updatedAt: z.string().nullable(),
+	/** Owner's profile saved signature, as an image or SVG data URL when typed. */
+	profileImageData: z.string().nullable().default(null),
+	/** Ledger image when present, otherwise the profile saved signature. */
+	resolvedImageData: z.string().nullable().default(null),
+	resolvedSource: EnpDigitalSignatureSourceSchema.nullable().default(null),
 })
 export type EnpLedgerSignature = z.infer<typeof EnpLedgerSignatureSchema>
 

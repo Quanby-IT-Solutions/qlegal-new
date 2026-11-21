@@ -12,9 +12,21 @@ export type EnbSignaturePadHandle = {
 	clear: () => void
 }
 
-const PAD_BACKGROUND = "#000000"
-/** Light ink on dark pad while drawing; export normalizes to black on white for storage. */
-const PEN_COLOR = "#f8fafc"
+const PAD_THEMES = {
+	dark: {
+		background: "#000000",
+		pen: "#f8fafc",
+		surfaceClass: "bg-black",
+		canvasClass: "block w-full touch-none bg-black",
+	},
+	/** Light pad for previews and the register-signature dialog. Sign ENB keeps the dark default. */
+	light: {
+		background: "#ffffff",
+		pen: "#111111",
+		surfaceClass: "bg-white",
+		canvasClass: "block w-full touch-none bg-white",
+	},
+} as const
 
 export const EnbSignaturePad = React.forwardRef<
 	EnbSignaturePadHandle,
@@ -22,10 +34,16 @@ export const EnbSignaturePad = React.forwardRef<
 		disabled?: boolean
 		className?: string
 		padHeight?: number
+		/** `dark` is the Sign ENB pad. `light` is a white canvas with dark ink. */
+		variant?: "dark" | "light"
 		/** Bump when a parent dialog opens so the canvas sizes after layout. */
 		layoutKey?: string | number | boolean | null
 	}
->(function EnbSignaturePad({ disabled, className, padHeight = 140, layoutKey = null }, ref) {
+>(function EnbSignaturePad(
+	{ disabled, className, padHeight = 140, variant = "dark", layoutKey = null },
+	ref
+) {
+	const theme = PAD_THEMES[variant]
 	const padRef = React.useRef<SignatureCanvas | null>(null)
 	const padInstanceKey = String(layoutKey ?? "default")
 
@@ -48,25 +66,26 @@ export const EnbSignaturePad = React.forwardRef<
 			<p className="text-muted-foreground text-sm">Draw your signature in the box below.</p>
 			<div
 				className={cn(
-					"border-border w-full overflow-hidden rounded-md border bg-black",
+					"border-border w-full overflow-hidden rounded-md border",
+					theme.surfaceClass,
 					disabled && "pointer-events-none opacity-60"
 				)}
-				style={{ height: padHeight, backgroundColor: PAD_BACKGROUND }}
+				style={{ height: padHeight, backgroundColor: theme.background }}
 			>
 				<SignatureCanvas
 					key={padInstanceKey}
 					ref={padRef}
-					penColor={PEN_COLOR}
-					backgroundColor={PAD_BACKGROUND}
+					penColor={theme.pen}
+					backgroundColor={theme.background}
 					minWidth={0.5}
 					maxWidth={2.5}
 					velocityFilterWeight={0.7}
 					canvasProps={{
-						"className": "block w-full touch-none bg-black",
+						"className": theme.canvasClass,
 						"style": {
 							width: "100%",
 							height: padHeight,
-							backgroundColor: PAD_BACKGROUND,
+							backgroundColor: theme.background,
 							display: "block",
 						},
 						"aria-label": "Signature pad",

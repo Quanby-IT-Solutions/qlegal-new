@@ -27,6 +27,7 @@ import {
 	useRegistryBulkScSyncMutation,
 	useRegistryExportContextQuery,
 } from "../api/registry.hooks"
+import { enpDigitalSignatureForExport } from "../lib/enp-digital-signature-for-export"
 import { generateCsvContent, type RegistryActType } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
 import {
@@ -80,6 +81,7 @@ export function RegistryContent({
 	// ENPs without waiting on the client profile request.
 	const listQ = useRegistryActsQuery(isEnp)
 	const ledgerSignatureQ = useLedgerSignatureQuery(isEnp)
+	const enpSignatureImageData = enpDigitalSignatureForExport(ledgerSignatureQ.data)
 	const exportContextQ = useRegistryExportContextQuery(isEnp)
 	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
@@ -242,12 +244,12 @@ export function RegistryContent({
 			const html = buildNotarialRegisterHtml(filtered, {
 				profile,
 				assetOrigin: window.location.origin,
-				enpSignatureImageData: ledgerSignatureQ.data?.imageData ?? null,
+				enpSignatureImageData,
 				enfAccreditationNo: exportContextQ.data?.enfAccreditationNo ?? undefined,
 				bookYearKey: resolvedBookKey,
 			})
 			openNotarialRegisterPrintWindow(html)
-			if (!ledgerSignatureQ.data?.imageData) {
+			if (!enpSignatureImageData) {
 				toast.info("No ENP signature on file — add one with the “ENP signature” button.")
 			}
 		} catch (e) {
@@ -257,7 +259,7 @@ export function RegistryContent({
 	}, [
 		filtered,
 		profile,
-		ledgerSignatureQ.data?.imageData,
+		enpSignatureImageData,
 		exportContextQ.data?.enfAccreditationNo,
 		resolvedBookKey,
 	])
@@ -416,7 +418,7 @@ export function RegistryContent({
 					bookYearKey={resolvedBookKey}
 					acts={monthlyBookForSubmit}
 					profile={profile}
-					enpSignatureImageData={ledgerSignatureQ.data?.imageData ?? null}
+					enpSignatureImageData={enpSignatureImageData}
 					enfAccreditationNo={exportContextQ.data?.enfAccreditationNo ?? null}
 				/>
 			) : null}
