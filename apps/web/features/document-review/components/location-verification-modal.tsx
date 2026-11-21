@@ -214,7 +214,7 @@ export function LocationVerificationModal({
 
 	const rootRef = React.useRef<HTMLDivElement>(null)
 	const headingRef = React.useRef<HTMLDivElement>(null)
-	const focusTarget = (name: "close" | "retry") =>
+	const focusTarget = (name: "close" | "retry" | "continue") =>
 		rootRef.current?.querySelector<HTMLElement>(`[data-gate-focus="${name}"]`) ?? null
 
 	const focusFor = (current: UploadLocationGateView): HTMLElement | null => {
