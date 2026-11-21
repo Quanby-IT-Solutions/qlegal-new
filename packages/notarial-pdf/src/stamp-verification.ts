@@ -164,7 +164,7 @@ export async function stampVerification(
 	}
 
 	if (summary) {
-		drawQrCode(summary.page, deepLink, { x: summary.qrX, y: summary.qrY, size: QR_SIZE })
+		drawLinkedQrCode(summary.page, deepLink, { x: summary.qrX, y: summary.qrY, size: QR_SIZE })
 		summary.page.drawText(
 			`This document has ${pages.length} pages, numbered in the footer of each.`,
 			{
@@ -217,6 +217,10 @@ export function addLinkAnnotation(
 			Rect: rect,
 			// No visible border: the footer text already reads as a link.
 			Border: [0, 0, 0],
+			// Print (bit 3). PDF/A forbids annotations without it, and the seal's
+			// Ghostscript PDF/A-2b pass (-dPDFACompatibilityPolicy=1) drops every
+			// link that lacks it, so the QR stopped being clickable in the sealed copy.
+			F: 4,
 			A: {
 				Type: "Action",
 				S: "URI",
@@ -246,15 +250,25 @@ export function addLinkAnnotation(
  * Call it only where `url` is final. A render-time placeholder that is later
  * erased and redrawn would leave its annotation behind, pointing at the
  * placeholder.
+ *
+ * `linkRect` is for a QR drawn under a transform (a rotated or cropped page):
+ * the annotation's `/Rect` is in default user space, which the content
+ * stream's `cm` does not move, so the caller passes the box mapped back.
  */
 export function drawLinkedQrCode(
 	page: ReturnType<PDFDocument["getPages"]>[number],
 	url: string,
-	box: { x: number; y: number; size: number }
+	box: { x: number; y: number; size: number },
+	options?: { linkRect?: [number, number, number, number] }
 ) {
 	drawQrCode(page, url, box)
 	if (!/^https?:\/\//i.test(url)) return
-	addLinkAnnotation(page.doc, page, url, [box.x, box.y, box.x + box.size, box.y + box.size])
+	addLinkAnnotation(
+		page.doc,
+		page,
+		url,
+		options?.linkRect ?? [box.x, box.y, box.x + box.size, box.y + box.size]
+	)
 }
 
 /**

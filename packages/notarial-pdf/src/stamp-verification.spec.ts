@@ -16,6 +16,7 @@ import {
 	PDFDict,
 	PDFDocument,
 	PDFName,
+	PDFNumber,
 	PDFRawStream,
 	PDFString,
 	rgb,
@@ -136,6 +137,24 @@ describe("stampVerification", () => {
 
 		// The pre-existing annotation plus the footer link.
 		expect(annots?.size()).toBe(2)
+	})
+
+	it("marks every link printable, so the PDF/A conversion keeps it clickable", async () => {
+		// Ghostscript's PDF/A pass drops any annotation without the Print flag
+		// (/F 4), which is how the sealed copy lost its clickable QR.
+		const pdf = await PDFDocument.load(await stampBytes(await samplePdf(1)))
+		const flags: number[] = []
+		for (const page of pdf.getPages()) {
+			const annots = page.node.Annots()
+			for (let i = 0; i < (annots?.size() ?? 0); i++) {
+				const flag = annots!.lookup(i, PDFDict).lookup(PDFName.of("F"), PDFNumber)
+				flags.push(flag?.asNumber() ?? 0)
+			}
+		}
+
+		// The footer link on each sheet plus the summary QR on the appended sheet.
+		expect(flags.length).toBe(3)
+		expect(flags.every(flag => (flag & 4) === 4)).toBe(true)
 	})
 
 	it("numbers every page, so a printed stack reveals a removed page", async () => {
