@@ -34,7 +34,7 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 
 import { buildGuestMeetingPath } from "../lib/guest-session-url"
-import { viewerIsHybridIenGuestInvitee } from "../lib/meeting-access"
+import { viewerIsIenGuestInvitee } from "../lib/meeting-access"
 import { GuestInviteAccountMismatch } from "./guest-invite-account-mismatch"
 import { IenGuestSessionStatusCard } from "./ien-guest-session-status-card"
 import { LobbyGuestKycCheck } from "./lobby-guest-kyc-check"
@@ -273,7 +273,7 @@ export function GuestMeetingPrejoinChecks({
 	if (
 		blockingLobby &&
 		apt &&
-		viewerIsHybridIenGuestInvitee(apt) &&
+		viewerIsIenGuestInvitee(apt) &&
 		(lobbyQ.data?.kind === "forbidden" ||
 			lobbyQ.data?.kind === "session_ended" ||
 			lobbyQ.data?.kind === "wrong_status")

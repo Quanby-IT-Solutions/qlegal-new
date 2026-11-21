@@ -2,8 +2,9 @@ import type { Appointment } from "@repo/contracts"
 
 import { formatDistanceToNowStrict } from "date-fns"
 
+import { guestInviteJoinHref } from "@/features/notary-directory/lib/client-transaction-rows"
+
 const INVITE_NOTIFICATION_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
-const TRANSACTIONS_HREF = "/transactions"
 
 export type GuestInviteNotificationItem = {
 	id: string
@@ -32,13 +33,22 @@ function formatNotificationTime(iso: string | Date | null | undefined): string {
 	}
 }
 
-/** Guest principal/witness invites for the signed-in user (not the booking client). */
+/**
+ * Guest principal/witness invites for the signed-in user (not the booking client). Each opens
+ * the invite's next step (`/ien-sign` or the lobby). Closed invites, and invites the viewer has
+ * already signed (`signingStates`), are left out.
+ */
 export function buildGuestInviteNotifications(
 	appointments: Appointment[],
-	nowMs: number = Date.now()
+	nowMs: number = Date.now(),
+	signingStates?: ReadonlyMap<string, "loading" | "notarized" | "signed" | "sign">
 ): GuestInviteNotificationItem[] {
 	return appointments
-		.filter(appointment => appointment.viewerIsGuestInvitee === true)
+		.filter(appointment => guestInviteJoinHref(appointment) !== null)
+		.filter(appointment => {
+			const state = signingStates?.get(appointment.id)
+			return state !== "signed" && state !== "notarized"
+		})
 		.filter(appointment => {
 			const sortAt = toTimestamp(appointment.updatedAt ?? appointment.createdAt)
 			return sortAt > 0 && nowMs - sortAt <= INVITE_NOTIFICATION_WINDOW_MS
@@ -57,7 +67,7 @@ export function buildGuestInviteNotifications(
 				title: "You’re invited to sign",
 				body: `${appointment.enpName} · ${appointment.title} · as ${roleLabel}`,
 				time: formatNotificationTime(appointment.updatedAt ?? appointment.createdAt),
-				href: TRANSACTIONS_HREF,
+				href: guestInviteJoinHref(appointment) ?? `/appointments/${appointment.id}`,
 				urgency: "critical" as const,
 				sortAt,
 			}

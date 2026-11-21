@@ -167,6 +167,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		isEnp: role === "enp",
 		fromIenSign: true,
 	}) as Route
+	// Principals and witnesses return to the appointment page, the ENP to the IEN session.
+	const sessionReturnLabel = role === "enp" ? "Back to IEN session" : "Back to appointment"
 
 	// Links without `documentFileId` (e.g. the hybrid client's "Open signing link" button):
 	// pick the viewer's document, then reopen this page with it in the query string.
@@ -258,6 +260,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const assignedMeetingSigner = userId
 		? meetingSignerResult?.signers?.find(s => s.userId === userId)
 		: undefined
+	// A principal or witness who already completed this document: the server refuses any
+	// further change, so never reopen the editable ceremony (Redo, terms, Complete) for them.
+	// Pre-signed parties keep their attestation / notarial book flow below.
+	const viewerFinishedSigning =
+		role !== "enp" &&
+		attestationResponse?.signingMode !== "pre_signed" &&
+		assignedMeetingSigner?.status === "signed"
 	// Pure pre-signed viewers only attest here. Mixed to-sign parties continue to DocOnChain.
 	const preSignedViewerStatusPending =
 		role !== "enp" &&
@@ -738,6 +747,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !apt) return
 		if (holdForIenSessionRedirect) return
+		if (viewerFinishedSigning) return
 		if (error) return
 		if (attestationsQ.isPending) return
 		if (!signingProviderKnown) return
@@ -790,6 +800,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		role,
 		userAttested,
 		userId,
+		viewerFinishedSigning,
 	])
 
 	// An ENP link (role=enp) usually ends on /ien-session: say so while the redirect is decided.
@@ -876,7 +887,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						className="w-full"
 						onClick={() => router.push(sessionReturnPath)}
 					>
-						Back to meeting
+						{sessionReturnLabel}
 					</Button>
 				</CardContent>
 			</Card>
@@ -899,6 +910,32 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						onClick={() => router.push("/appointments" as Route)}
 					>
 						Back to appointments
+					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (viewerFinishedSigning) {
+		const notarized =
+			meetingSignerResult?.completed === true ||
+			apt?.enbSigningStatus === "completed" ||
+			apt?.status === "ended"
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">
+						{notarized ? "Notarization completed" : "Your signature is recorded"}
+					</CardTitle>
+					<CardDescription>
+						{notarized
+							? "The notary has completed the notarization of this document. There is nothing left for you to sign."
+							: "You already signed this document, so your signature can no longer change. The notary will complete the notarization."}
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button className="w-full" onClick={() => router.push(sessionReturnPath)}>
+						{sessionReturnLabel}
 					</Button>
 				</CardContent>
 			</Card>
@@ -978,6 +1015,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						completion="manual"
 						onGateOpen={() => setEnbPresenceVerified(true)}
 						onBack={() => router.push(sessionReturnPath)}
+						backLabel={sessionReturnLabel}
 					/>
 				)
 			}
@@ -1024,7 +1062,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 								className="w-full"
 								onClick={() => router.push(sessionReturnPath)}
 							>
-								Back to meeting
+								{sessionReturnLabel}
 							</Button>
 						</CardContent>
 					</Card>
@@ -1071,6 +1109,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						}}
 						onGateOpen={() => {}}
 						onBack={() => router.push(sessionReturnPath)}
+						backLabel={sessionReturnLabel}
 					/>
 					{error ? (
 						<p className="text-destructive mx-auto mt-2 max-w-lg text-center text-sm" role="alert">
@@ -1176,7 +1215,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							className="w-full"
 							onClick={() => router.push(sessionReturnPath)}
 						>
-							Back to session
+							{sessionReturnLabel}
 						</Button>
 					</CardContent>
 				</Card>
@@ -1227,7 +1266,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						Try again
 					</Button>
 					<Button variant="outline" onClick={() => router.push(sessionReturnPath)}>
-						Back to session
+						{sessionReturnLabel}
 					</Button>
 				</CardContent>
 			</Card>
@@ -1257,7 +1296,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						Retry
 					</Button>
 					<Button variant="outline" onClick={() => router.push(sessionReturnPath)}>
-						Back to meeting
+						{sessionReturnLabel}
 					</Button>
 				</CardContent>
 			</Card>
@@ -1309,7 +1348,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						className="mt-2 w-full"
 						onClick={() => router.push(sessionReturnPath)}
 					>
-						Back to meeting
+						{sessionReturnLabel}
 					</Button>
 				</CardContent>
 			</Card>
@@ -1348,6 +1387,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						void meetingSignersQ.refetch()
 					}}
 					onClose={() => router.push(sessionReturnPath)}
+					closeLabel={sessionReturnLabel}
 					fill
 					onCompleted={() => router.push(sessionReturnPath)}
 				/>
@@ -1400,6 +1440,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							void handlePresenceGateOpen()
 						}}
 						onBack={() => router.push(sessionReturnPath)}
+						backLabel={sessionReturnLabel}
 					/>
 					{error ? (
 						<p className="text-destructive mx-auto mt-2 max-w-lg text-center text-sm" role="alert">
@@ -1486,7 +1527,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					size="sm"
 					onClick={() => router.push(sessionReturnPath)}
 				>
-					Back to meeting
+					{sessionReturnLabel}
 				</Button>
 			</div>
 		)
@@ -1553,7 +1594,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					disabled={busy}
 					onClick={() => router.push(sessionReturnPath)}
 				>
-					Back to meeting
+					{sessionReturnLabel}
 				</Button>
 			</CardContent>
 		</Card>

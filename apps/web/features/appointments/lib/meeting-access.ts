@@ -42,6 +42,19 @@ export function viewerIsHybridIenGuestInvitee(
 	)
 }
 
+/**
+ * Invited guest principal or witness who signs on `/ien-sign`: any guest on a pure in-person
+ * (IEN) booking, or a hybrid guest whose seat is in-person.
+ */
+export function viewerIsIenGuestInvitee(
+	apt: Pick<Appointment, "sessionMode" | "viewerIsGuestInvitee" | "viewerAppearanceMode">
+): boolean {
+	return (
+		apt.viewerIsGuestInvitee === true &&
+		signerUsesIenSigningPath(apt.sessionMode, apt.viewerAppearanceMode)
+	)
+}
+
 /** Booking principal on a hybrid session who chose in-person (IEN) appearance. */
 export function viewerIsHybridIenBookingClient(
 	apt: Pick<Appointment, "sessionMode" | "clientAppearanceMode" | "clientId">,

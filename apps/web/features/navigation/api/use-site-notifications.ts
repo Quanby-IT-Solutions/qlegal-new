@@ -18,6 +18,7 @@ import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
 import { isAdminRole } from "@/features/auth/lib/admin-role"
 import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
@@ -203,6 +204,8 @@ export function useSiteNotifications() {
 		() => selectAppointmentList(appointmentsQ.data)?.items ?? [],
 		[appointmentsQ.data]
 	)
+	// No polling here: the bell mounts on every page. Signing events refresh the list.
+	const inviteSigningStates = useGuestInviteSigningStates(appointments, { poll: false })
 
 	React.useEffect(() => {
 		const invalidateReviews = () => {
@@ -252,7 +255,7 @@ export function useSiteNotifications() {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
 		const versionItems = userId ? buildVersionNotifications(reviewsQ.data ?? [], userId) : []
 		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
-		const inviteItems = buildGuestInviteNotifications(appointments)
+		const inviteItems = buildGuestInviteNotifications(appointments, Date.now(), inviteSigningStates)
 		const messageItems = userId
 			? buildMessageNotifications(
 					(conversationsQ.data as Conversation[] | undefined) ?? [],
@@ -268,7 +271,15 @@ export function useSiteNotifications() {
 			...inviteItems,
 			...messageItems,
 		].sort((a, b) => b.sortAt - a.sortAt)
-	}, [reviewsQ.data, isEnp, appointments, conversationsQ.data, userId, messagesHref])
+	}, [
+		reviewsQ.data,
+		isEnp,
+		appointments,
+		inviteSigningStates,
+		conversationsQ.data,
+		userId,
+		messagesHref,
+	])
 
 	return {
 		notifications,

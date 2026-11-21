@@ -83,7 +83,6 @@ import {
 	canAccessMeetingLobby,
 	isInPersonQuicksignAppointment,
 	viewerIsHybridIenBookingClient,
-	viewerIsHybridIenGuestInvitee,
 } from "../lib/meeting-access"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentCancellationDetails } from "./appointment-cancellation-details"
@@ -104,7 +103,10 @@ import { EnpCancelAppointmentButton } from "./enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "./external-paid-quote-statement"
 import { ExternalPaymentReviewCard } from "./external-payment-review-card"
 import { HybridSignerSetupCard } from "./hybrid-signer-setup-card"
-import { IenGuestSessionStatusCard } from "./ien-guest-session-status-card"
+import {
+	IenGuestSessionStatusCard,
+	useGuestInviteSigningStates,
+} from "./ien-guest-session-status-card"
 import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
@@ -160,6 +162,13 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		(isInPersonQuicksignAppointment(appointmentPreview) ||
 			viewerIsHybridIenBookingClient(appointmentPreview, profile.id))
 	)
+	// Whether the viewer already signed (hybrid in-person booking client): their "Open signing
+	// link" would only reopen a finished ceremony.
+	const signingStateList = React.useMemo(
+		() => (appointmentPreview ? [appointmentPreview] : []),
+		[appointmentPreview]
+	)
+	const viewerSigningStates = useGuestInviteSigningStates(signingStateList)
 	const ienAttachmentsQ = useAppointmentAttachmentsQuery(
 		clientIenSessionActive ? appointmentId : undefined,
 		{ enabled: clientIenSessionActive }
@@ -279,6 +288,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 	})
 	const isClientForAppointment = Boolean(profile?.id && appointment.clientId === profile.id)
 	const isEnpForAppointment = Boolean(profile?.id && appointment.enpId === profile.id)
+	// Invited guest principal / witness: their signing status leads the page (see
+	// IenGuestSessionStatusCard), not the booking's "Session in progress" summary.
+	const viewerIsInvitedSigner =
+		!isClientForAppointment && !isEnpForAppointment && appointment.viewerIsGuestInvitee === true
 	const showClientIenDocumentPreview =
 		isClientForAppointment &&
 		appointmentSupportsIenSigning(appointment) &&
@@ -298,8 +311,11 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 		appointment.status === "cancelled" ||
 		appointment.status === "ended"
 	const clientUsesIenSigning = viewerIsHybridIenBookingClient(appointment, profile?.id)
+	const viewerSigningState = viewerSigningStates.get(appointment.id)
 	const showIenSigningAction =
 		clientUsesIenSigning &&
+		viewerSigningState !== "signed" &&
+		viewerSigningState !== "notarized" &&
 		kycVerified &&
 		(appointment.status === "confirmed" || appointment.status === "in_session")
 	const meetingStarted = appointment.status === "in_session" && appointment.canRejoin
@@ -638,11 +654,7 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 						})()
 					) : null}
 
-					{!isEnpForAppointment &&
-					!isClientForAppointment &&
-					viewerIsHybridIenGuestInvitee(appointment) ? (
-						<IenGuestSessionStatusCard appointment={appointment} />
-					) : null}
+					{viewerIsInvitedSigner ? <IenGuestSessionStatusCard appointment={appointment} /> : null}
 
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>
 				</div>
@@ -708,10 +720,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			>
 				<Card className="min-w-0">
 					<CardHeader>
-						<AppointmentStatusSummary
-							appointment={appointment}
-							verifiedIenEnpTurn={verifiedIenEnpTurn}
-						/>
+						{viewerIsInvitedSigner ? null : (
+							<AppointmentStatusSummary
+								appointment={appointment}
+								verifiedIenEnpTurn={verifiedIenEnpTurn}
+							/>
+						)}
 						<AppointmentCancellationDetails appointment={appointment} />
 					</CardHeader>
 					<CardContent className="space-y-5">

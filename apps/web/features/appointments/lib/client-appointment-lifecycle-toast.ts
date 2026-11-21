@@ -133,10 +133,18 @@ export function clientAppointmentCancelledToastCopy(
 
 export function clientRenSessionReadyToastCopy(
 	appointment: Pick<Appointment, "title" | "appointmentPurpose" | "sessionMode">,
-	kind: "join" | "signing"
+	kind: "join" | "signing" | "ien_signing"
 ): ClientSessionReadyToastCopy {
 	const title = appointment.title?.trim() || "Session"
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	// In-person (IEN) signers never join the video room: send them to their signing page.
+	if (kind === "ien_signing") {
+		return {
+			title: "Your signing is open",
+			description: `${title} is ready. Open the signing page to sign in person.`,
+			actionLabel: "Proceed to Signing",
+		}
+	}
 	if (kind === "signing") {
 		return {
 			title: "Document signing is ready",

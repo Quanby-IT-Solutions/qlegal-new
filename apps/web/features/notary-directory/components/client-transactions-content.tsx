@@ -83,9 +83,11 @@ import {
 import { cn } from "@/core/lib/utils"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
+import { useGuestInviteSigningStates } from "@/features/appointments/components/ien-guest-session-status-card"
 import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { canClientCancelAppointment } from "@/features/appointments/lib/can-client-cancel-appointment"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { viewerIsIenGuestInvitee } from "@/features/appointments/lib/meeting-access"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
@@ -1084,7 +1086,19 @@ function TransactionActions({
 	const [recordingPending, setRecordingPending] = React.useState(false)
 
 	const invitee = row.viewerIsGuestInvitee
-	const joinHref = invitee && row.appointment ? guestInviteJoinHref(row.appointment) : null
+	const signingStateList = React.useMemo(
+		() => (invitee && row.appointment ? [row.appointment] : []),
+		[invitee, row.appointment]
+	)
+	const signingState = useGuestInviteSigningStates(signingStateList).get(row.appointment?.id ?? "")
+	// An in-person signer who already signed has no signing left to open.
+	const inviteeFinishedIenSigning =
+		Boolean(row.appointment && viewerIsIenGuestInvitee(row.appointment)) &&
+		(signingState === "signed" || signingState === "notarized")
+	const joinHref =
+		invitee && row.appointment && !inviteeFinishedIenSigning
+			? guestInviteJoinHref(row.appointment)
+			: null
 	const completed = row.status === "completed"
 	const sessionClosed = completed || row.status === "incomplete"
 	const canCancelAppointment =

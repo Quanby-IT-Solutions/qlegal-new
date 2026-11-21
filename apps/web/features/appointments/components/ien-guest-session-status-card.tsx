@@ -7,10 +7,11 @@ import { CheckmarkCircle02Icon, Clock01Icon, Pen01Icon } from "@hugeicons/core-f
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueries } from "@tanstack/react-query"
 
-import type {
-	Appointment,
-	AppointmentAttachment,
-	ListMeetingDocumentSignersResult,
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type AppointmentAttachment,
+	type ListMeetingDocumentSignersResult,
 } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
@@ -18,9 +19,9 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
-import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
+import { guestInviteIsOpen } from "@/features/notary-directory/lib/client-transaction-rows"
 
-import { buildIenSignHref } from "../lib/meeting-access"
+import { buildIenSignHref, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -64,9 +65,102 @@ export function ienGuestSessionState(args: {
 }
 
 /**
- * Status for an invited guest principal or witness who signs in person on a hybrid session.
- * Shown instead of the LiveKit lobby, which never admits them: after notarization they see
- * that it is complete rather than "You do not have access to this session."
+ * The viewer's signing state per appointment, keyed by appointment id, for appointments where
+ * they sign as an invited guest principal / witness or as the hybrid booking client who chose
+ * in person. Only open ones are queried; finished ones read as "notarized", cancelled and
+ * declined ones are left out. Polls every 10 s until each document completes unless `poll` is
+ * false.
+ */
+export function useGuestInviteSigningStates(
+	appointments: readonly Appointment[],
+	options?: { poll?: boolean }
+): Map<string, IenGuestSessionState> {
+	const poll = options?.poll ?? true
+	const { data: session } = authClient.useSession()
+	const viewerUserId = session?.user?.id
+	const tracksViewer = (appointment: Appointment) =>
+		appointment.viewerIsGuestInvitee === true ||
+		viewerIsHybridIenBookingClient(appointment, viewerUserId)
+	const open = appointments.filter(
+		appointment =>
+			guestInviteIsOpen(appointment) ||
+			(appointment.viewerIsGuestInvitee !== true &&
+				viewerIsHybridIenBookingClient(appointment, viewerUserId) &&
+				(appointment.status === "confirmed" || appointment.status === "in_session") &&
+				appointment.enbSigningStatus !== "completed")
+	)
+	const attachmentQueries = useQueries({
+		queries: open.map(appointment => ({
+			...api.appointment.listAttachments.queryOptions({ input: { id: appointment.id } }),
+			staleTime: 30_000,
+		})),
+	})
+	const docKeys = open.flatMap((appointment, index) =>
+		((attachmentQueries[index]?.data as AppointmentAttachment[] | undefined) ?? []).map(
+			attachment => ({ appointmentId: appointment.id, documentId: attachment.fileObjectId })
+		)
+	)
+	const signerQueries = useQueries({
+		queries: docKeys.map(key => ({
+			...api.session.listMeetingDocumentSigners.queryOptions({
+				input: { meetingId: key.appointmentId, documentId: key.documentId },
+			}),
+			staleTime: 5_000,
+			refetchInterval: (query: {
+				state: { data: ListMeetingDocumentSignersResult | undefined }
+			}) => (poll && !query.state.data?.completed ? PENDING_POLL_MS : false),
+		})),
+	})
+
+	const entries: [string, IenGuestSessionState][] = []
+	for (const appointment of appointments) {
+		if (!tracksViewer(appointment)) continue
+		const index = open.indexOf(appointment)
+		if (index < 0) {
+			if (appointment.status === "ended" || appointment.enbSigningStatus === "completed") {
+				entries.push([appointment.id, "notarized"])
+			}
+			continue
+		}
+		const attachmentsQ = attachmentQueries[index]
+		const docIndexes = docKeys
+			.map((key, docIndex) => (key.appointmentId === appointment.id ? docIndex : -1))
+			.filter(docIndex => docIndex >= 0)
+		entries.push([
+			appointment.id,
+			ienGuestSessionState({
+				appointment,
+				viewerUserId,
+				documents: docIndexes.map(
+					docIndex => signerQueries[docIndex]?.data as ListMeetingDocumentSignersResult | undefined
+				),
+				loading:
+					Boolean(attachmentsQ?.isPending) ||
+					docIndexes.some(docIndex => signerQueries[docIndex]?.isPending),
+			}),
+		])
+	}
+	// Same identity while nothing changed, so callers can list it in memo / effect deps.
+	const signature = entries.map(([id, state]) => `${id}:${state}`).join("|")
+	// eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the signature above
+	return React.useMemo(() => new Map(entries), [signature])
+}
+
+/** {@link useGuestInviteSigningStates} for one appointment. */
+export function useGuestInviteSigningState(appointment: Appointment): IenGuestSessionState {
+	const list = React.useMemo(() => [appointment], [appointment])
+	const states = useGuestInviteSigningStates(list)
+	if (appointment.status === "ended" || appointment.enbSigningStatus === "completed") {
+		return "notarized"
+	}
+	return states.get(appointment.id) ?? "sign"
+}
+
+/**
+ * Status for an invited guest principal or witness. In-person (IEN) guests see it instead of
+ * the LiveKit lobby, which never admits them, and every guest sees it on the appointment page
+ * after signing: "Your signature is recorded", then "Notarization completed" — never "Session
+ * in progress" or a "Join meeting" prompt as the lead.
  */
 export function IenGuestSessionStatusCard({
 	appointment,
@@ -75,36 +169,11 @@ export function IenGuestSessionStatusCard({
 	appointment: Appointment
 	className?: string
 }) {
-	const { data: session } = authClient.useSession()
-	const viewerUserId = session?.user?.id
-	const terminal = appointment.enbSigningStatus === "completed" || appointment.status === "ended"
-	const enabled = !terminal && appointment.status !== "cancelled"
-	const attachmentsQ = useAppointmentAttachmentsQuery(appointment.id, { enabled })
-	const attachments = React.useMemo(
-		() => (enabled ? ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []) : []),
-		[attachmentsQ.data, enabled]
+	const state = useGuestInviteSigningState(appointment)
+	const inPerson = signerUsesIenSigningPath(
+		appointment.sessionMode,
+		appointment.viewerAppearanceMode
 	)
-	const signerQueries = useQueries({
-		queries: attachments.map(attachment => ({
-			...api.session.listMeetingDocumentSigners.queryOptions({
-				input: { meetingId: appointment.id, documentId: attachment.fileObjectId },
-			}),
-			enabled,
-			staleTime: 5_000,
-			refetchInterval: (query: {
-				state: { data: ListMeetingDocumentSignersResult | undefined }
-			}) => (query.state.data?.completed ? false : PENDING_POLL_MS),
-		})),
-	})
-	const documents = signerQueries.map(
-		query => query.data as ListMeetingDocumentSignersResult | undefined
-	)
-	const state = ienGuestSessionState({
-		appointment,
-		viewerUserId,
-		documents,
-		loading: enabled && (attachmentsQ.isPending || signerQueries.some(query => query.isPending)),
-	})
 
 	if (appointment.status === "cancelled") return null
 
@@ -124,8 +193,8 @@ export function IenGuestSessionStatusCard({
 				<AlertTitle>Notarization completed</AlertTitle>
 				<AlertDescription className="space-y-3">
 					<p>
-						The notary has completed the notarization of this document. You signed in person, so
-						there is no live session to join and nothing else you need to do.
+						The notary has completed the notarization of this document. There is nothing else you
+						need to do.
 					</p>
 					<Link
 						href={"/transactions" as Route}
@@ -145,8 +214,24 @@ export function IenGuestSessionStatusCard({
 				<AlertTitle>Your signature is recorded</AlertTitle>
 				<AlertDescription>
 					<p>
-						The notary will complete the notarization. This page updates when it is done; there is
-						no live session to join for in-person signers.
+						{inPerson
+							? "The notary will complete the notarization. This page updates when it is done; there is no live session to join for in-person signers."
+							: "The notary will complete the notarization. This page updates when it is done. If the live session is still running, you can rejoin it from this page."}
+					</p>
+				</AlertDescription>
+			</Alert>
+		)
+	}
+
+	if (!inPerson) {
+		return (
+			<Alert className={className}>
+				<HugeiconsIcon icon={Pen01Icon} strokeWidth={2} />
+				<AlertTitle>You sign in the live session</AlertTitle>
+				<AlertDescription>
+					<p>
+						You are invited to sign on video. Join the live session when the notary starts it; you
+						sign there.
 					</p>
 				</AlertDescription>
 			</Alert>
@@ -160,8 +245,8 @@ export function IenGuestSessionStatusCard({
 			<AlertTitle>You sign this document in person</AlertTitle>
 			<AlertDescription className="space-y-3">
 				<p>
-					Your seat on this hybrid session is in-person, so you sign in the signing page instead of
-					joining the live video session.
+					Your seat is in person, so you sign on the signing page instead of joining the live video
+					session.
 				</p>
 				<Link
 					href={buildIenSignHref({ appointmentId: appointment.id, role }) as Route}

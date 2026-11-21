@@ -36,6 +36,7 @@ import {
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
 import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
+import { viewerSessionEntry } from "../lib/viewer-session-entry"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -44,6 +45,7 @@ import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-h
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
+import { useGuestInviteSigningState } from "./ien-guest-session-status-card"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -82,10 +84,19 @@ export function ClientAppointmentCard({
 	const meetingStarted = a.status === "in_session" && a.canRejoin
 	const meetingConfirmed = a.status === "confirmed"
 	const startWindowOpen = a.canStart === true
-	const canOpenMeetingLobby = canAccessMeetingLobby(a, { viewerUserId: a.clientId })
-	const clientUsesIenSigning = viewerIsHybridIenBookingClient(a, a.clientId)
+	// The booking client's actions (start, IEN signing link, cancel, rate) are not an invited
+	// guest's: guests get their own join / sign button from viewerSessionEntry below.
+	const invitee = a.viewerIsGuestInvitee === true
+	const signingState = useGuestInviteSigningState(a)
+	const viewerSigned = signingState === "signed" || signingState === "notarized"
+	const inviteEntry = invitee ? viewerSessionEntry(a, { userId: null, viewerSigned }) : null
+	const canOpenMeetingLobby = !invitee && canAccessMeetingLobby(a, { viewerUserId: a.clientId })
+	const clientUsesIenSigning = !invitee && viewerIsHybridIenBookingClient(a, a.clientId)
 	const showIenSigning =
-		clientUsesIenSigning && kycVerified && (a.status === "confirmed" || a.status === "in_session")
+		clientUsesIenSigning &&
+		!viewerSigned &&
+		kycVerified &&
+		(a.status === "confirmed" || a.status === "in_session")
 	const showJoinSlot = canOpenMeetingLobby && (meetingStarted || meetingConfirmed) && kycVerified
 	const showClientStart = showJoinSlot && meetingConfirmed && startWindowOpen && !meetingStarted
 	const showClientWaitingForWindow =
@@ -115,7 +126,7 @@ export function ClientAppointmentCard({
 		void ratingTick
 		return getClientNotaryRating(a.id)
 	}, [a.id, ratingTick])
-	const canRate = a.status === "ended" && !existingRating
+	const canRate = !invitee && a.status === "ended" && !existingRating
 
 	let statusHint: string | null = null
 	if (a.status === "pending") {
@@ -197,6 +208,17 @@ export function ClientAppointmentCard({
 					Review quote
 				</Button>
 			) : null}
+			{inviteEntry ? (
+				<Link
+					href={inviteEntry.href}
+					className={cn(
+						buttonVariants({ size: joinButtonSize, variant: "default" }),
+						"inline-flex"
+					)}
+				>
+					{inviteEntry.kind === "sign" ? "Open signing" : joinMeetingLabel}
+				</Link>
+			) : null}
 			{showIenSigning ? (
 				<Link
 					href={buildIenSignHref({ appointmentId: a.id, role: "principal" }) as Route}
@@ -270,7 +292,7 @@ export function ClientAppointmentCard({
 				</span>
 			) : null}
 			{rateControls}
-			<ClientCancelAppointmentButton appointment={a} />
+			{invitee ? null : <ClientCancelAppointmentButton appointment={a} />}
 		</>
 	)
 
