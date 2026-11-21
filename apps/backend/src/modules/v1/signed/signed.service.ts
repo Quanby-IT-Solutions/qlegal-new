@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, exists, inArray, or, sql } from "drizzle-orm"
 
 import type {
 	CreateCtcPaymentResult,
@@ -22,6 +22,8 @@ import {
 	meetingSignatureRequests,
 	paymentIntents,
 	quicksignProjects,
+	quicksignSigners,
+	users,
 } from "@repo/db/schema"
 import { formatVerificationCode } from "@repo/notarial-pdf"
 
@@ -34,6 +36,7 @@ import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { CtcPaymentService } from "./ctc-payment.service"
+import { shouldRevealSignedDocumentPassword } from "./lib/signed-document-access"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -48,6 +51,46 @@ function formatEnpName(row: {
 function fileNameFromS3Key(key: string): string {
 	const parts = key.split("/")
 	return parts[parts.length - 1] ?? key
+}
+
+function assignedPrincipalOnDocumentExists(userId: string) {
+	return exists(
+		db
+			.select({ id: sql`1` })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointments.id),
+					eq(
+						meetingSignatureRequests.documentFileObjectId,
+						appointmentDocuments.fileObjectId
+					),
+					eq(meetingSignatureRequests.signerUserId, userId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+	)
+}
+
+function quicksignAssignedPrincipalOnDocumentExists(userId: string) {
+	return exists(
+		db
+			.select({ id: sql`1` })
+			.from(quicksignSigners)
+			.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
+			.innerJoin(users, eq(users.id, userId))
+			.where(
+				and(
+					eq(quicksignSigners.role, "principal"),
+					sql`lower(${quicksignSigners.email}) = lower(${users.email})`,
+					eq(quicksignProjects.documentFileObjectId, appointmentDocuments.fileObjectId),
+					or(
+						eq(quicksignProjects.appointmentId, appointments.id),
+						eq(quicksignProjects.enpUserId, appointments.enpUserId)
+					)
+				)
+			)
+	)
 }
 
 @Injectable()
@@ -107,6 +150,7 @@ export class SignedService {
 		const rows = await db
 			.select({
 				appointmentId: appointments.id,
+				clientUserId: appointments.clientUserId,
 				fileObjectId: appointmentDocuments.fileObjectId,
 				displayName: appointmentDocuments.displayName,
 				documentType: appointmentDocuments.documentType,
@@ -138,7 +182,13 @@ export class SignedService {
 					eq(sigAgg.documentFileObjectId, appointmentDocuments.fileObjectId)
 				)
 			)
-			.where(eq(appointments.clientUserId, ctx.userId))
+			.where(
+				or(
+					eq(appointments.clientUserId, ctx.userId),
+					assignedPrincipalOnDocumentExists(ctx.userId),
+					quicksignAssignedPrincipalOnDocumentExists(ctx.userId)
+				)
+			)
 			.orderBy(desc(appointments.createdAt), desc(appointmentDocuments.createdAt))
 
 		const candidateRows = rows.filter(r => (r.totalCount ?? 0) >= 1)
@@ -313,11 +363,15 @@ export class SignedService {
 			const meta = registryMeta.get(dedupeKey)
 			const qsignAccess = qsignAccessByDoc.get(`${r.enpUserId}:${r.fileObjectId}`)
 			// QuickSign seals keep the PDF password encrypted on the access row (not on the
-			// project), so reveal it for the booking client like the ENB does for the ENP.
-			// The helper returns null when the key cannot open it.
-			const documentPassword =
-				qs?.documentPassword ??
-				(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null)
+			// project), so reveal it for the booking client and for invited principals,
+			// like the ENB does for the ENP. The helper returns null when the key cannot
+			// open it. Witnesses are not listed here and never receive the password.
+			const viewerRelation =
+				r.clientUserId === ctx.userId ? "owner" : "invited_signer"
+			const documentPassword = shouldRevealSignedDocumentPassword(viewerRelation)
+				? (qs?.documentPassword ??
+					(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null))
+				: null
 
 			out.push({
 				id: dedupeKey,
@@ -337,6 +391,7 @@ export class SignedService {
 					? formatVerificationCode(qsignAccess.verificationCode)
 					: null,
 				documentPassword,
+				viewerRelation,
 				ctcRequest: ctc
 					? (() => {
 							const paymentStatus = succeededCtcRequestIds.has(ctc.id)

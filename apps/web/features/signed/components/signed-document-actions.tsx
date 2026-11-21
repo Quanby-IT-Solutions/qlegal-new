@@ -41,6 +41,8 @@ interface SignedDocumentActionsProps {
 	documentFileId: string
 	documentTitle: string
 	documentPassword: string | null
+	/** Booking clients may request CTC/void and change "Who can view". Invited signers cannot. */
+	viewerRelation?: "owner" | "invited_signer"
 	/** `QS-XXXXX-XXXXX` when sealed on our own verify page; enables "Who can view". */
 	qsignVerificationCode?: string | null
 	ctcRequest: SignedDocumentCtcRequest | null
@@ -143,6 +145,7 @@ export function SignedDocumentActions({
 	documentFileId,
 	documentTitle,
 	documentPassword,
+	viewerRelation = "owner",
 	qsignVerificationCode = null,
 	ctcRequest,
 	voidRequest,
@@ -168,7 +171,8 @@ export function SignedDocumentActions({
 	const quoteReady = Boolean(ctcRequest?.quoteSentAt)
 	const paymentDue = Boolean(quoteReady && !ctcRequest?.paymentPaid)
 	const awaitingQuote = Boolean(ctcPending && !quoteReady)
-	const canRequestCtc = !ctcPending && !ctcGranted
+	const isOwner = viewerRelation === "owner"
+	const canRequestCtc = isOwner && !ctcPending && !ctcGranted
 	const isVoided = voidRequest?.status === "voided"
 	const voidPending = voidRequest?.status === "pending"
 	const actionsBusy = notarizedView.pending || downloading
@@ -283,7 +287,7 @@ export function SignedDocumentActions({
 								</DropdownMenuItem>
 							</>
 						) : null}
-						{paymentDue && ctcRequest ? (
+						{isOwner && paymentDue && ctcRequest ? (
 							<DropdownMenuItem onClick={() => setPayOpen(true)}>Pay fee</DropdownMenuItem>
 						) : null}
 						{canRequestCtc && !isVoided ? (
@@ -301,7 +305,7 @@ export function SignedDocumentActions({
 						>
 							Verify
 						</DropdownMenuItem>
-						{qsignVerificationCode && !isVoided ? (
+						{isOwner && qsignVerificationCode && !isVoided ? (
 							<DropdownMenuItem
 								onClick={() => setViewSettingOpen(true)}
 								title="Choose whether people who scan the QR can open the full document"
@@ -317,7 +321,7 @@ export function SignedDocumentActions({
 								Verification trail
 							</DropdownMenuItem>
 						) : null}
-						{canRequestVoid && !voidPending && !isVoided ? (
+						{isOwner && canRequestVoid && !voidPending && !isVoided ? (
 							<DropdownMenuItem
 								className="text-destructive hover:bg-destructive/10 hover:text-destructive"
 								onClick={onRequestVoid}
@@ -326,7 +330,7 @@ export function SignedDocumentActions({
 								Void request
 							</DropdownMenuItem>
 						) : null}
-						{ctcRequest?.outcome === "refused" ? (
+						{isOwner && ctcRequest?.outcome === "refused" ? (
 							<DropdownMenuItem className="h-8 px-2 text-xs" onClick={onRequestCertifiedTrueCopy}>
 								Submit a new request
 							</DropdownMenuItem>

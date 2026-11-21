@@ -15,18 +15,36 @@ export type NotarizedDocumentLinkState =
 	| { kind: "ready"; href: string }
 
 /**
- * Completed client notarizations replace the original upload row.
- * Other statuses, consultations, guest invitees, and ENP viewers keep the original file.
+ * True when an invited guest may be offered the sealed notarized document.
+ * Only invited principals qualify — witnesses are viewers only and stay on the
+ * original upload (no /notarized listing, link, or download in this flow).
+ */
+export function guestInviteeCanOpenNotarizedDocument(input: {
+	viewerIsGuestInvitee: boolean
+	viewerInviteRole?: "principal" | "witness" | string | null
+}): boolean {
+	return input.viewerIsGuestInvitee === true && input.viewerInviteRole === "principal"
+}
+
+/**
+ * Completed notarizations replace the original upload row for the booking client
+ * and for invited principals. Consultations, witnesses, unfinished sessions, and
+ * ENP viewers keep the original file.
  */
 export function shouldReplaceOriginalDocumentRows(input: {
 	viewerIsClient: boolean
 	viewerIsGuestInvitee: boolean
+	viewerInviteRole?: "principal" | "witness" | string | null
 	appointmentPurpose: string | null | undefined
 	clientStatus: ClientTransactionStatus
 }): boolean {
 	if (!input.viewerIsClient) return false
-	if (input.viewerIsGuestInvitee) return false
 	if (isConsultationOnlyPurpose(input.appointmentPurpose)) return false
+	if (input.viewerIsGuestInvitee) {
+		return (
+			guestInviteeCanOpenNotarizedDocument(input) && input.clientStatus === "completed"
+		)
+	}
 	return input.clientStatus === "completed"
 }
 
