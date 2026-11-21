@@ -153,6 +153,50 @@ describe("Electronic Notarial Book ENP remarks", () => {
 	})
 })
 
+describe("Electronic Notarial Book ENP Digital Signature", () => {
+	const header = {
+		enpName: "Atty. Ana Cruz",
+		rollNumber: "12345",
+		notaryPublicNumber: "NPN-1",
+		commissionValidUntil: null,
+		notaryFacilityNumber: "ENF-1",
+		bookNumber: 10,
+		year: 2026,
+		month: 10,
+	}
+
+	beforeEach(() => {
+		jest.mocked(mapRegistryActTypeToSc).mockReturnValue("acknowledgments")
+		jest.mocked(resolveModeOfNotarization).mockReturnValue("REN")
+	})
+
+	it("prints a typed profile signature in the certification box", async () => {
+		const pdf = await buildEnbBookPdf([], {
+			...header,
+			enpSignatureTypedText: "Atty. Ana Cruz",
+		})
+		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+		expect(text).toContain("Atty. Ana Cruz")
+		expect(text).toContain("ENP Digital Signature - Atty. Ana Cruz")
+	})
+
+	it("labels the box when a raster signature is embedded", async () => {
+		const pdf = await buildEnbBookPdf([], {
+			...header,
+			enpSignatureImageData: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+		})
+		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+		expect(text).toContain("ENP Digital Signature - Atty. Ana Cruz")
+	})
+
+	it("leaves the box untitled when no signature is available", async () => {
+		const pdf = await buildEnbBookPdf([], header)
+		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
+		expect(text).toContain("ENP Digital Signature")
+		expect(text).not.toContain("ENP Digital Signature - Atty. Ana Cruz")
+	})
+})
+
 describe("Electronic Notarial Book facility name", () => {
 	const pageWidth = 841.89 - 48
 
