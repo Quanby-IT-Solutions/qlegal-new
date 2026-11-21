@@ -34,11 +34,30 @@ describe("RescheduleIenSignerSlotsSchema", () => {
 		expect(result.success).toBe(true)
 	})
 
-	it("rejects live payloads without a principal", () => {
+	it("accepts pre-signed ENP-only schedules", () => {
+		const parsed = RescheduleIenSignerSlotsSchema.parse({
+			id: "apt-pre-signed",
+			sessionSignerSlots: [{ role: "enp", scheduledAt: future }],
+		})
+		expect(parsed.sessionSignerSlots).toHaveLength(1)
+	})
+
+	it("accepts pre-signed ENP + witness schedules", () => {
+		const parsed = RescheduleIenSignerSlotsSchema.parse({
+			id: "apt-pre-signed",
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: future },
+				{ role: "witness", scheduledAt: future },
+			],
+		})
+		expect(parsed.sessionSignerSlots).toHaveLength(2)
+	})
+
+	it("rejects schedules without an ENP", () => {
 		const result = RescheduleIenSignerSlotsSchema.safeParse({
 			id: "apt-1",
 			sessionSignerSlots: [
-				{ role: "enp", scheduledAt: future },
+				{ role: "principal", scheduledAt: future },
 				{ role: "witness", scheduledAt: future },
 			],
 		})

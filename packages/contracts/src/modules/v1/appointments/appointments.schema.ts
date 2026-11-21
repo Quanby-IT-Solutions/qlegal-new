@@ -886,11 +886,14 @@ export const UpdateAppointmentStatusSchema = z.object({
 	reasonCode: z.string().min(1).max(64).optional(),
 })
 
-/** ENP reschedules per-signer IEN signing windows on a live QuickSign appointment. */
+/** ENP reschedules per-signer IEN signing windows on a QuickSign appointment (live or pre-signed). */
 export const RescheduleIenSignerSlotsSchema = AppointmentIdSchema.extend({
 	sessionSignerSlots: RequiredSessionSignerSlotsSchema,
 }).superRefine((data, ctx) => {
-	const slotError = validateSessionSignerSlotsForReschedule(data.sessionSignerSlots, "live")
+	const slotError = validateSessionSignerSlotsForReschedule(
+		data.sessionSignerSlots,
+		inferSessionSigningModeFromRoles(rolesFromSessionSignerSlots(data.sessionSignerSlots))
+	)
 	if (slotError) {
 		ctx.addIssue({
 			code: "custom",
