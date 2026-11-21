@@ -2,6 +2,33 @@ import { describe, expect, it } from "vitest"
 
 import { buildClientQuoteQuotation } from "./client-quote-quotation"
 
+describe("buildClientQuoteQuotation consultation location rates", () => {
+	it("bills 1 Qredit / 30 min in the Philippines", () => {
+		const model = buildClientQuoteQuotation({
+			notarialFeePhp: 100,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 90,
+			isInPhilippines: true,
+		})
+		expect(model.qreditsConsumed).toBe(3)
+		expect(model.signerCountLabel).toContain("1 Qredit / 30 min")
+	})
+
+	it("bills 5 Qredits / 30 min outside the Philippines (90 min → 15)", () => {
+		const model = buildClientQuoteQuotation({
+			notarialFeePhp: 100,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 90,
+			isInPhilippines: false,
+		})
+		expect(model.qreditsConsumed).toBe(15)
+		expect(model.signerCountLabel).toContain("5 Qredits / 30 min")
+		expect(model.qreditLines).toEqual([{ label: "3 × 30 min × 5 Qredits", tokens: 15 }])
+	})
+})
+
 describe("buildClientQuoteQuotation hybrid signer seats", () => {
 	it("bills doc1's three seats and does not charge an artificial doc2 witness", () => {
 		const model = buildClientQuoteQuotation({

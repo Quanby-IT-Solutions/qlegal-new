@@ -23,8 +23,8 @@ export type UploadLocationGateView =
 			vpnLane: boolean
 			reverify: boolean
 	  }
-	| { kind: "success" }
-	| { kind: "outside_ph" }
+	| { kind: "success"; outsidePh?: boolean }
+	| { kind: "outside_ph"; softContinue?: boolean }
 	| { kind: "vpn" }
 	| { kind: "permission_denied"; step: "enable" | "help" }
 	| { kind: "unavailable"; unsupported: boolean }
@@ -38,6 +38,11 @@ export interface UseUploadLocationGateOptions {
 	userId: string | null | undefined
 	holdMs?: number
 	slowHintMs?: number
+	/**
+	 * Consultation: outside the Philippines is allowed (soft continue) and cached as
+	 * `isInPhilippines: false` for overseas Qredit pricing. Notarization keeps the hard block.
+	 */
+	softAllowOutsidePh?: boolean
 }
 
 export interface UploadLocationGate {
@@ -58,6 +63,8 @@ export interface UploadLocationGate {
 	/** Close from X or Escape: abort the run and ignore any late result. */
 	cancel: () => void
 	retry: () => void
+	/** Consultation soft continue when outside the Philippines. */
+	continueOutsidePh: () => void
 	acceptBrowserLocation: (position: GeolocationPosition) => void
 	markRecoveryFailed: () => void
 }
@@ -69,12 +76,14 @@ function viewFor(
 	vpnLane: boolean,
 	reverify: boolean,
 	recoveryFailed: boolean,
-	unsupported: boolean
+	unsupported: boolean,
+	softAllowOutsidePh: boolean,
+	successOutsidePh: boolean
 ): UploadLocationGateView {
-	if (status === "success") return { kind: "success" }
+	if (status === "success") return { kind: "success", outsidePh: successOutsidePh || undefined }
 	switch (phase) {
 		case "outside_ph":
-			return { kind: "outside_ph" }
+			return { kind: "outside_ph", softContinue: softAllowOutsidePh || undefined }
 		case "vpn":
 			return { kind: "vpn" }
 		case "permission_denied":
@@ -102,18 +111,21 @@ function viewFor(
 }
 
 /**
- * Decides whether a notarization upload may proceed: a fresh in-memory success skips straight
+ * Decides whether an upload/booking may proceed: a fresh in-memory success skips straight
  * through, otherwise the verification modal runs the location pipeline.
+ * Consultation can soft-continue outside the Philippines (overseas Qredit rate).
  */
 export function useUploadLocationGate({
 	userId,
 	holdMs = UPLOAD_LOCATION_SUCCESS_HOLD_MS,
 	slowHintMs = UPLOAD_LOCATION_SLOW_HINT_MS,
+	softAllowOutsidePh = false,
 }: UseUploadLocationGateOptions): UploadLocationGate {
 	const [status, setStatus] = React.useState<GateStatus>("idle")
 	const [epoch, setEpoch] = React.useState(0)
 	const [reverify, setReverify] = React.useState(false)
 	const [slow, setSlow] = React.useState(false)
+	const [successOutsidePh, setSuccessOutsidePh] = React.useState(false)
 
 	const pipeline = useUploadLocationPipeline({
 		active: status === "running" || status === "success",
@@ -131,12 +143,14 @@ export function useUploadLocationGate({
 		clearUploadLocationVerification()
 		setStatus("idle")
 		setReverify(false)
+		setSuccessOutsidePh(false)
 	}, [userId])
 
 	// Pipeline success → cache it and hold the success state so it can be read.
 	React.useEffect(() => {
 		if (status !== "running" || pipeline.phase !== "verified") return
-		markUploadLocationVerified(userId)
+		markUploadLocationVerified(userId, Date.now(), { isInPhilippines: true })
+		setSuccessOutsidePh(false)
 		setStatus("success")
 	}, [pipeline.phase, status, userId])
 
@@ -174,13 +188,22 @@ export function useUploadLocationGate({
 	const reverifyNow = React.useCallback(() => {
 		clearUploadLocationVerification(userId)
 		setReverify(true)
+		setSuccessOutsidePh(false)
 		setStatus("running")
 	}, [userId])
 
 	const cancel = React.useCallback(() => {
 		setStatus("idle")
 		setReverify(false)
+		setSuccessOutsidePh(false)
 	}, [])
+
+	const continueOutsidePh = React.useCallback(() => {
+		if (!softAllowOutsidePh) return
+		markUploadLocationVerified(userId, Date.now(), { isInPhilippines: false })
+		setSuccessOutsidePh(true)
+		setStatus("success")
+	}, [softAllowOutsidePh, userId])
 
 	const view = viewFor(
 		pipeline.phase,
@@ -189,7 +212,9 @@ export function useUploadLocationGate({
 		pipeline.vpnLaneEnabled,
 		reverify,
 		pipeline.recoveryFailed,
-		pipeline.isUnsupportedGeolocation
+		pipeline.isUnsupportedGeolocation,
+		softAllowOutsidePh,
+		successOutsidePh
 	)
 
 	return {
@@ -201,6 +226,7 @@ export function useUploadLocationGate({
 		reverify: reverifyNow,
 		cancel,
 		retry: pipeline.retry,
+		continueOutsidePh,
 		acceptBrowserLocation: pipeline.acceptBrowserLocation,
 		markRecoveryFailed: pipeline.markRecoveryFailed,
 	}

@@ -161,7 +161,9 @@ export function SessionQuotationBreakdown({
 					</div>
 					{isEstimate && isConsultation ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends.
+							Consultation sessions charge by length: 1 Qredit / 30 min in the Philippines, 5
+							Qredits / 30 min overseas. Final total uses the actual meeting length when the
+							session ends.
 						</p>
 					) : null}
 					{shortfall > 0 && postpaidActive ? (

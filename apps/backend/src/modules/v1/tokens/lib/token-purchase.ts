@@ -128,9 +128,10 @@ function buildSignerSessionDebit(
 function buildConsultationSessionDebit(
 	enpUserId: string,
 	durationMinutes: number | null | undefined,
-	recordingTokens = 0
+	recordingTokens = 0,
+	isInPhilippines?: boolean | null
 ): SessionTokenDebit[] {
-	const timeTokens = consultationTimeBlockQredits(durationMinutes)
+	const timeTokens = consultationTimeBlockQredits(durationMinutes, { isInPhilippines })
 	const recording = Math.max(0, Math.floor(recordingTokens))
 	const amountTokens = timeTokens + recording
 	if (amountTokens <= 0) return []
@@ -157,6 +158,8 @@ export function buildSessionTokenDebits(input: {
 	appointmentPurpose?: "notarization" | "consultation"
 	/** Scheduled or actual duration for consultation time billing. */
 	durationMinutes?: number | null
+	/** Consultation only: overseas clients pay 5 Qredits / 30 min. */
+	isInPhilippines?: boolean | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	uploadLimitMb?: number | null
@@ -168,7 +171,12 @@ export function buildSessionTokenDebits(input: {
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		// Defensive: consultation is remote-only.
 		if (input.sessionMode === "in_person") return []
-		return buildConsultationSessionDebit(enpId, input.durationMinutes, addOnTokens)
+		return buildConsultationSessionDebit(
+			enpId,
+			input.durationMinutes,
+			addOnTokens,
+			input.isInPhilippines
+		)
 	}
 
 	const payers = new Set<string>()
@@ -196,6 +204,7 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
 	durationMinutes?: number | null
+	isInPhilippines?: boolean | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	uploadLimitMb?: number | null
@@ -206,7 +215,12 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
 		if (input.sessionMode === "in_person") return []
-		return buildConsultationSessionDebit(enpId, input.durationMinutes, addOnTokens)
+		return buildConsultationSessionDebit(
+			enpId,
+			input.durationMinutes,
+			addOnTokens,
+			input.isInPhilippines
+		)
 	}
 
 	return buildSignerSessionDebit(enpId, input.participantCount, addOnTokens)
@@ -222,31 +236,46 @@ export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
 /** @deprecated Prefer consultationTimeBlockQredits — not used for billing. */
 export const CONSULTATION_SESSION_PARTICIPANT_COUNT = 2 as const
 
-/** Consultation Qredit billing: 1 Qredit per 30 minutes (remote-only product). */
+/** Consultation Qredit billing block size (remote-only product). */
 export const CONSULTATION_TOKEN_BLOCK_MINUTES = 30 as const
 export const CONSULTATION_QREDITS_PER_BLOCK = 1 as const
+export const CONSULTATION_QREDITS_PER_BLOCK_OVERSEAS = 5 as const
 export const CONSULTATION_DEFAULT_DURATION_MINUTES = 30 as const
 
 /**
- * Consultation time Qredits: 1 per 30 minutes, minimum 1.
+ * Per-block consultation Qredit rate. Keep in sync with @repo/contracts.
+ */
+export function consultationQreditsPerBlock(isInPhilippines?: boolean | null): number {
+	return isInPhilippines === false
+		? CONSULTATION_QREDITS_PER_BLOCK_OVERSEAS
+		: CONSULTATION_QREDITS_PER_BLOCK
+}
+
+/**
+ * Consultation time Qredits: N blocks × rate per 30 minutes (minimum 1 block).
  * Keep in sync with @repo/contracts `consultationTimeBlockQredits`.
  */
-export function consultationTimeBlockQredits(durationMinutes?: number | null): number {
+export function consultationTimeBlockQredits(
+	durationMinutes?: number | null,
+	options?: { isInPhilippines?: boolean | null }
+): number {
 	const raw = Number(durationMinutes)
 	const mins =
 		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : CONSULTATION_DEFAULT_DURATION_MINUTES
-	return (
-		Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * CONSULTATION_QREDITS_PER_BLOCK
-	)
+	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
+	return Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * perBlock
 }
 
 export function buildConsultationTimeBlockBreakdown(
-	durationMinutes?: number | null
+	durationMinutes?: number | null,
+	options?: { isInPhilippines?: boolean | null }
 ): { label: string; tokens: number }[] {
-	const tokens = consultationTimeBlockQredits(durationMinutes)
+	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
+	const tokens = consultationTimeBlockQredits(durationMinutes, options)
+	const blocks = Math.max(1, Math.round(tokens / perBlock))
 	return [
 		{
-			label: `${tokens} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × 1 Qredit`,
+			label: `${blocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`,
 			tokens,
 		},
 	]
@@ -294,6 +323,7 @@ export type SessionTokenChargeEstimateInput = {
 	sessionMode: "remote" | "in_person" | "hybrid"
 	appointmentPurpose?: "notarization" | "consultation"
 	durationMinutes?: number | null
+	isInPhilippines?: boolean | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	uploadLimitMb?: number | null
@@ -380,7 +410,8 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
-	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
+	const locationOpts = { isInPhilippines: input.isInPhilippines }
+	const timeTokens = consultationTimeBlockQredits(input.durationMinutes, locationOpts)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
 	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
 	const totalTokens =
@@ -396,7 +427,7 @@ function estimateConsultationSessionTokenCharge(
 		kycTokens: 0,
 		totalTokens,
 		breakdown: [
-			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
+			...buildConsultationTimeBlockBreakdown(input.durationMinutes, locationOpts),
 			...recordingBreakdown,
 			...uploadBreakdown,
 		],

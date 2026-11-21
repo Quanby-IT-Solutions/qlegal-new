@@ -21,9 +21,9 @@ export type GatedUploadDocumentDialogProps = UploadDocumentDialogProps & {
 }
 
 /**
- * Drop-in for `UploadDocumentDialog` on the client entries. For a notarization upload it runs the
- * Philippines location check first and only opens the dialog after it passes. A consultation
- * (locked by `lockConsultationRen` or `lockedPurpose`) and a guest are not gated.
+ * Drop-in for `UploadDocumentDialog` on the client entries. Notarization and consultation both
+ * run the Philippines location check first. Consultation soft-allows outside PH (overseas Qredit
+ * rate). Guests are not gated.
  *
  * `open` means "the user asked to upload". The dialog is not mounted open until the gate passes,
  * so the form and file input do not exist around the gate.
@@ -69,8 +69,12 @@ function AuthenticatedGatedUploadDocumentDialog({
 	const userId = profileQ.data?.id
 	// A failed profile read must not leave the user stuck; verification still works without a cache key.
 	const profileReady = Boolean(userId) || profileQ.isError
-	const requiresGate = !(lockConsultationRen || lockedPurpose === "consultation")
-	const gate = useUploadLocationGate({ userId })
+	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
+	const requiresGate = true
+	const gate = useUploadLocationGate({
+		userId,
+		softAllowOutsidePh: isConsultation,
+	})
 	const [reverifying, setReverifying] = React.useState(false)
 
 	const { start, cancel, verifiedEpoch } = gate
@@ -94,7 +98,7 @@ function AuthenticatedGatedUploadDocumentDialog({
 		if (verifiedEpoch > 0) setReverifying(false)
 	}, [verifiedEpoch])
 
-	const dialogOpen = open && (!requiresGate || gate.verified || reverifying)
+	const dialogOpen = open && (gate.verified || reverifying)
 	useDialogOpened(dialogOpen, onDialogOpened)
 
 	const handleLocationVerificationRequired = React.useCallback(() => {
@@ -116,10 +120,12 @@ function AuthenticatedGatedUploadDocumentDialog({
 		<LocationVerificationModal
 			open={gate.modalOpen || waitingForProfile}
 			view={waitingForProfile ? WAITING_FOR_PROFILE_VIEW : gate.view}
+			purpose={isConsultation ? "consultation" : "notarization"}
 			onRetry={gate.retry}
 			onClose={handleGateClose}
 			onEnableLocation={gate.acceptBrowserLocation}
 			onEnableLocationDenied={gate.markRecoveryFailed}
+			onContinueOutsidePh={isConsultation ? gate.continueOutsidePh : undefined}
 		/>
 	)
 
