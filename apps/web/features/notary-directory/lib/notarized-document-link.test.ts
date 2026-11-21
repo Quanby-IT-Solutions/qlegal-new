@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	NOTARIZED_DOCUMENT_LINK_LABEL,
 	NOTARIZED_DOCUMENT_UNAVAILABLE_COPY,
+	guestInviteeCanOpenNotarizedDocument,
 	notarizedDocumentLinkState,
 	shouldReplaceOriginalDocumentRows,
 } from "./notarized-document-link"
@@ -19,6 +20,32 @@ describe("shouldReplaceOriginalDocumentRows", () => {
 		expect(shouldReplaceOriginalDocumentRows(completedClient)).toBe(true)
 	})
 
+	it("replaces the original row for a completed invited principal", () => {
+		expect(
+			shouldReplaceOriginalDocumentRows({
+				...completedClient,
+				viewerIsGuestInvitee: true,
+				viewerInviteRole: "principal",
+			})
+		).toBe(true)
+	})
+
+	it("gives an invited witness no notarized link, even after the document is complete", () => {
+		expect(
+			guestInviteeCanOpenNotarizedDocument({
+				viewerIsGuestInvitee: true,
+				viewerInviteRole: "witness",
+			})
+		).toBe(false)
+		expect(
+			shouldReplaceOriginalDocumentRows({
+				...completedClient,
+				viewerIsGuestInvitee: true,
+				viewerInviteRole: "witness",
+			})
+		).toBe(false)
+	})
+
 	it.each([
 		["scheduled", { clientStatus: "scheduled" as const }],
 		["in session", { clientStatus: "in_session" as const }],
@@ -27,7 +54,7 @@ describe("shouldReplaceOriginalDocumentRows", () => {
 		["pending", { clientStatus: "pending" as const }],
 		["quote sent", { clientStatus: "quote_sent" as const }],
 		["consultation", { appointmentPurpose: "consultation" }],
-		["guest invitee", { viewerIsGuestInvitee: true }],
+		["invited witness", { viewerIsGuestInvitee: true, viewerInviteRole: "witness" as const }],
 		["ENP or other viewer", { viewerIsClient: false }],
 	])("keeps the original documents for %s", (_label, overrides) => {
 		expect(shouldReplaceOriginalDocumentRows({ ...completedClient, ...overrides })).toBe(false)

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { ArrowDown01Icon, File01Icon } from "@hugeicons/core-free-icons"
+import { ArrowDown01Icon, File01Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -40,6 +40,14 @@ import {
 	resolveNotarizedHighlight,
 	type NotarizedHighlightTarget,
 } from "../lib/notarized-highlight"
+import {
+	NOTARIZED_INVITEE_EMPTY_COPY,
+	NOTARIZED_LIST_TABS,
+	NOTARIZED_OWNER_EMPTY_COPY,
+	defaultNotarizedListTab,
+	partitionSignedDocuments,
+	type NotarizedListTab,
+} from "../lib/notarized-tabs"
 import { NotarizedHighlight } from "./notarized-highlight"
 import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
 import { RequestVoidDialog } from "./request-void-dialog"
@@ -51,6 +59,22 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const signedApi = orpc as any
+
+const NOTARIZED_TAB_ICONS: Record<NotarizedListTab, typeof File01Icon> = {
+	owner: File01Icon,
+	invited_signer: PencilEdit02Icon,
+}
+
+const notarizedTabSelectedClass =
+	"bg-[#0047ff] text-white hover:bg-[#003bd6] hover:text-white dark:bg-[#2563eb] dark:hover:bg-[#1d4ed8] border border-transparent shadow-sm"
+
+function InvitedToSignBadge() {
+	return (
+		<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-medium">
+			Invited to sign
+		</Badge>
+	)
+}
 
 function formatCompletedAt(iso: string): string {
 	try {
@@ -140,11 +164,36 @@ export function SignedContent() {
 		() => (Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []),
 		[listQ.data]
 	)
-	const grouped = React.useMemo(() => groupByAppointment(signedDocuments), [signedDocuments])
+	const { owner: ownerDocuments, invitedSigner: invitedSignerDocuments } = React.useMemo(
+		() => partitionSignedDocuments(signedDocuments),
+		[signedDocuments]
+	)
 	const highlight = React.useMemo(
 		() => resolveNotarizedHighlight(parseNotarizedHighlightSearch(searchParams), signedDocuments),
 		[searchParams, signedDocuments]
 	)
+	const highlightedRelation = React.useMemo(() => {
+		if (highlight.kind !== "session" && highlight.kind !== "document") return null
+		const match = signedDocuments.find(doc => {
+			if (doc.appointmentId !== highlight.appointmentId) return false
+			if (highlight.kind === "document") return doc.documentFileId === highlight.documentFileId
+			return true
+		})
+		return match?.viewerRelation ?? null
+	}, [highlight, signedDocuments])
+	const suggestedTab = defaultNotarizedListTab({
+		ownerCount: ownerDocuments.length,
+		invitedSignerCount: invitedSignerDocuments.length,
+		highlightedRelation,
+	})
+	const [userTab, setUserTab] = React.useState<NotarizedListTab | null>(null)
+	const activeTab = userTab ?? suggestedTab
+	const visibleDocuments =
+		activeTab === "invited_signer" ? invitedSignerDocuments : ownerDocuments
+	const grouped = React.useMemo(() => groupByAppointment(visibleDocuments), [visibleDocuments])
+	React.useEffect(() => {
+		setPage(1)
+	}, [activeTab])
 
 	const pageSize = 8
 	const currentPage = Math.min(page, Math.max(1, Math.ceil(grouped.length / pageSize)))
@@ -252,24 +301,78 @@ export function SignedContent() {
 		)
 	}
 
-	if (grouped.length === 0) {
-		return (
-			<Card>
-				<CardContent className="text-muted-foreground py-10 text-sm">
-					Signed documents will appear here after your notarization session is complete.
-				</CardContent>
-			</Card>
-		)
+	const tabCounts: Record<NotarizedListTab, number> = {
+		owner: ownerDocuments.length,
+		invited_signer: invitedSignerDocuments.length,
 	}
 
 	return (
 		<div className="space-y-4">
-			<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
-				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-					Certified true copy requests are paid online on this page.
-				</p>
-				<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
+			<div
+				role="tablist"
+				aria-label="Notarized documents"
+				className="grid w-full min-w-0 grid-cols-2 gap-1.5 sm:w-auto sm:inline-grid"
+			>
+				{NOTARIZED_LIST_TABS.map(tab => {
+					const selected = activeTab === tab.key
+					const count = tabCounts[tab.key]
+					return (
+						<button
+							key={tab.key}
+							type="button"
+							role="tab"
+							aria-selected={selected}
+							onClick={() => setUserTab(tab.key)}
+							className={cn(
+								"inline-flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors",
+								selected
+									? notarizedTabSelectedClass
+									: cn(
+											"border-border bg-card text-foreground border",
+											"hover:bg-[color-mix(in_srgb,var(--brand-navy,#0b2a68)_6%,transparent)] dark:hover:bg-[color-mix(in_srgb,var(--brand-royal-soft,#6b93ff)_12%,transparent)]"
+										)
+							)}
+						>
+							<HugeiconsIcon
+								icon={NOTARIZED_TAB_ICONS[tab.key]}
+								className="size-3.5 shrink-0"
+								aria-hidden
+							/>
+							{tab.label}
+							<span
+								className={cn(
+									"tabular-nums rounded-full px-1.5 py-px text-[10px] font-semibold",
+									selected ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
+								)}
+							>
+								{count}
+							</span>
+						</button>
+					)
+				})}
 			</div>
+			{activeTab === "owner" ? (
+				<div className="bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3">
+					<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
+						Certified true copy requests are paid online on this page.
+					</p>
+					<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
+				</div>
+			) : (
+				<div className="flex justify-end">
+					<VerifyDocumentLink variant="secondary">Verify a document</VerifyDocumentLink>
+				</div>
+			)}
+			{grouped.length === 0 ? (
+				<Card>
+					<CardContent className="text-muted-foreground py-10 text-sm">
+						{activeTab === "invited_signer"
+							? NOTARIZED_INVITEE_EMPTY_COPY
+							: NOTARIZED_OWNER_EMPTY_COPY}
+					</CardContent>
+				</Card>
+			) : (
+				<>
 
 			<div className="grid items-start gap-4 md:grid-cols-2 lg:hidden">
 				{pageGroups.map(group => (
@@ -313,6 +416,8 @@ export function SignedContent() {
 				onPageChange={setPage}
 				variant="flat"
 			/>
+				</>
+			)}
 
 			<RequestCtcModal
 				open={Boolean(ctcTarget)}
@@ -380,6 +485,9 @@ function SignedSessionCard({
 								<Badge variant="outline" className="h-5 px-1.5 text-[0.625rem] font-medium">
 									QuickSign
 								</Badge>
+							) : null}
+							{group.documents[0]?.viewerRelation === "invited_signer" ? (
+								<InvitedToSignBadge />
 							) : null}
 							<Badge variant="secondary" className="h-5 px-1.5 text-[0.625rem] font-medium">
 								{group.documents.length} {group.documents.length === 1 ? "document" : "documents"}
@@ -451,10 +559,13 @@ function SignedSessionCard({
 													documentFileId={doc.documentFileId}
 													documentTitle={doc.documentTitle}
 													documentPassword={doc.documentPassword}
+													viewerRelation={doc.viewerRelation}
 													qsignVerificationCode={doc.qsignVerificationCode ?? null}
 													ctcRequest={doc.ctcRequest}
 													voidRequest={doc.voidRequest}
-													canRequestVoid={Boolean(doc.registryActId)}
+													canRequestVoid={
+														doc.viewerRelation === "owner" && Boolean(doc.registryActId)
+													}
 													onRequestCertifiedTrueCopy={() => onRequestCtc(doc)}
 													onRequestVoid={() => onRequestVoid(doc)}
 												/>
@@ -507,6 +618,11 @@ function SignedSessionTableRow(props: React.ComponentProps<typeof SignedSessionC
 							<p className="text-muted-foreground text-xs">
 								{group.documents.length} {group.documents.length === 1 ? "document" : "documents"}
 							</p>
+							{group.documents[0]?.viewerRelation === "invited_signer" ? (
+								<div className="mt-1">
+									<InvitedToSignBadge />
+								</div>
+							) : null}
 						</div>
 					</div>
 				</td>

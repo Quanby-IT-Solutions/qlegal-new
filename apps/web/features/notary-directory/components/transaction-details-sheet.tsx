@@ -116,6 +116,7 @@ function TransactionDetailsBody({
 	const replaceOriginals = shouldReplaceOriginalDocumentRows({
 		viewerIsClient,
 		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
+		viewerInviteRole: appointment.viewerInviteRole,
 		appointmentPurpose: appointment.appointmentPurpose,
 		clientStatus,
 	})

@@ -12,14 +12,24 @@ import {
 	type Appointment,
 	type AppointmentAttachment,
 	type ListMeetingDocumentSignersResult,
+	type SignedDocument,
 } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
+import {
+	downloadNotarizedPdfFromApiUrl,
+	notifyNotarizedPdfOpenFailure,
+	viewNotarizedPdfFromApiUrl,
+} from "@/features/appointments/lib/open-notarized-pdf"
 import { guestInviteIsOpen } from "@/features/notary-directory/lib/client-transaction-rows"
+import { guestInviteeCanOpenNotarizedDocument } from "@/features/notary-directory/lib/notarized-document-link"
+import { useSignedDocumentsQuery } from "@/features/signed/api/signed.hooks"
+import { notarizedDocumentHref } from "@/features/signed/lib/notarized-highlight"
+import { env } from "@/env"
 
 import {
 	buildIenSignHref,
@@ -210,6 +220,12 @@ export function IenGuestSessionStatusCard({
 						The notary has completed the notarization of this document. There is nothing else you
 						need to do.
 					</p>
+					{guestInviteeCanOpenNotarizedDocument({
+						viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
+						viewerInviteRole: appointment.viewerInviteRole,
+					}) ? (
+						<InvitedPrincipalNotarizedDownloads appointmentId={appointment.id} />
+					) : null}
 					<Link
 						href={"/transactions" as Route}
 						className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -285,5 +301,93 @@ export function IenGuestSessionStatusCard({
 				</Link>
 			</AlertDescription>
 		</Alert>
+	)
+}
+
+function InvitedPrincipalNotarizedDownloads({ appointmentId }: { appointmentId: string }) {
+	const listQ = useSignedDocumentsQuery(true)
+	const documents = (
+		Array.isArray(listQ.data) ? (listQ.data as SignedDocument[]) : []
+	).filter(
+		doc => doc.appointmentId === appointmentId && doc.viewerRelation === "invited_signer"
+	)
+
+	if (listQ.isPending) return null
+
+	if (documents.length === 0) {
+		return (
+			<p className="text-muted-foreground text-xs">
+				When the sealed file is ready, it will also appear on your{" "}
+				<Link href={"/notarized" as Route} className="text-foreground font-medium underline">
+					Notarized
+				</Link>{" "}
+				page.
+			</p>
+		)
+	}
+
+	return (
+		<div className="space-y-2">
+			{documents.map(doc => (
+				<InvitedPrincipalNotarizedDownloadRow key={doc.id} document={doc} />
+			))}
+			<Link
+				href={notarizedDocumentHref(appointmentId, documents[0]?.documentFileId) as Route}
+				className={buttonVariants({ variant: "ghost", size: "sm" })}
+			>
+				Open on Notarized page
+			</Link>
+		</div>
+	)
+}
+
+function InvitedPrincipalNotarizedDownloadRow({ document }: { document: SignedDocument }) {
+	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const notarizedPdfBase = `${apiBase}/v1/sessions/meetings/${document.appointmentId}/documents/${document.documentFileId}/notarized-pdf`
+	const docName = document.documentTitle.trim() || "document.pdf"
+	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
+	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
+	const [busy, setBusy] = React.useState<"view" | "download" | null>(null)
+
+	async function handleView() {
+		setBusy("view")
+		try {
+			await viewNotarizedPdfFromApiUrl(notarizedPdfBase, {
+				bypassCache: true,
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
+		} catch (e) {
+			notifyNotarizedPdfOpenFailure(e)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	async function handleDownload() {
+		setBusy("download")
+		try {
+			await downloadNotarizedPdfFromApiUrl(`${notarizedPdfBase}?download=1`, notarizedDownloadName, {
+				bypassCache: true,
+				maxAttempts: 1,
+				timeoutMs: 45_000,
+			})
+		} catch (e) {
+			notifyNotarizedPdfOpenFailure(e)
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	return (
+		<div className="flex flex-wrap items-center gap-2">
+			<p className="text-foreground min-w-0 flex-1 text-xs font-medium">{document.documentTitle}</p>
+			<Button type="button" size="sm" variant="secondary" disabled={busy !== null} onClick={() => void handleView()}>
+				{busy === "view" ? "Opening…" : "View"}
+			</Button>
+			<Button type="button" size="sm" disabled={busy !== null} onClick={() => void handleDownload()}>
+				{busy === "download" ? "Downloading…" : "Download"}
+			</Button>
+		</div>
 	)
 }

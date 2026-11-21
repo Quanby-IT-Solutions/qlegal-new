@@ -78,6 +78,12 @@ export const SignedDocumentSchema = z.object({
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
 	/** Client void request / ENP void status for this document's registry entry. */
 	voidRequest: SignedDocumentVoidRequestSchema.nullable(),
+	/**
+	 * How this document appears for the current user.
+	 * `owner` is the booking client. `invited_signer` is an assigned principal who
+	 * was invited to sign this document. Witnesses are not included.
+	 */
+	viewerRelation: z.enum(["owner", "invited_signer"]),
 })
 
 export const RequestCertifiedTrueCopySchema = z.object({

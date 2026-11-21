@@ -65,6 +65,7 @@ function signedDocument(overrides: Partial<SignedDocument> = {}): SignedDocument
 		documentPassword: null,
 		ctcRequest: null,
 		voidRequest: null,
+		viewerRelation: "owner",
 		...overrides,
 	}
 }
@@ -145,5 +146,53 @@ describe("SignedContent deep link", () => {
 		expect(document.querySelector("[data-notarized-highlight='true']")).toBeNull()
 		expect(screen.queryByText("foreign-file")).not.toBeInTheDocument()
 		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
+	})
+})
+
+describe("SignedContent invited-signer tab", () => {
+	beforeEach(() => {
+		Element.prototype.scrollIntoView = vi.fn()
+		nav.search = new URLSearchParams()
+	})
+
+	it("stays on My documents when the owner tab has rows", () => {
+		signed.data = [signedDocument()]
+		renderSigned()
+		const ownerTab = screen.getByRole("tab", { name: /My documents/i })
+		const inviteeTab = screen.getByRole("tab", { name: /Signed as invitee/i })
+		expect(ownerTab).toHaveAttribute("aria-selected", "true")
+		expect(inviteeTab).toHaveAttribute("aria-selected", "false")
+		expect(ownerTab).toHaveTextContent("1")
+		expect(inviteeTab).toHaveTextContent("0")
+		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
+	})
+
+	it("opens Signed as invitee when My documents is empty and invitee rows exist", () => {
+		signed.data = [
+			signedDocument({
+				id: "apt-9:file-9",
+				appointmentId: "apt-9",
+				documentFileId: "file-9",
+				documentTitle: "Hybrid Affidavit",
+				viewerRelation: "invited_signer",
+			}),
+		]
+		renderSigned()
+		expect(screen.getByRole("tab", { name: /Signed as invitee/i })).toHaveAttribute(
+			"aria-selected",
+			"true"
+		)
+		expect(screen.getByText("Hybrid Affidavit")).toBeInTheDocument()
+		expect(screen.getAllByText("Invited to sign").length).toBeGreaterThan(0)
+	})
+
+	it("shows the invitee empty state on that tab when it has no rows", () => {
+		signed.data = [signedDocument()]
+		renderSigned()
+		screen.getByRole("tab", { name: /Signed as invitee/i }).click()
+		expect(
+			screen.getByText(/Documents you were invited to sign will appear here/i)
+		).toBeInTheDocument()
+		expect(screen.queryByText("Affidavit of Loss")).not.toBeInTheDocument()
 	})
 })
