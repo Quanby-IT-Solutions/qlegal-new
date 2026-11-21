@@ -163,6 +163,8 @@ type CeremonyProps = {
 	onPoll?: () => void
 	onCompleted?: () => void
 	onClose?: () => void
+	/** Text of the rail's onClose button (default "Return to session"). */
+	closeLabel?: string
 	className?: string
 	/** Fill the dialog body height. */
 	fill?: boolean
@@ -209,6 +211,7 @@ export function QsignSignerCeremony({
 	onPoll,
 	onCompleted,
 	onClose,
+	closeLabel,
 	className,
 	fill = false,
 	beforeSign,
@@ -562,6 +565,7 @@ export function QsignSignerCeremony({
 								peerFields={peerFields}
 								fill={fill}
 								onClose={onClose}
+								closeLabel={closeLabel}
 								onCompleteFailed={setSealFailure}
 								beforeSign={readOnly ? undefined : beforeSign}
 								onClearField={readOnly ? undefined : clearField}
@@ -715,6 +719,7 @@ function CeremonyBody({
 	peerFields,
 	fill,
 	onClose,
+	closeLabel,
 	sealFailure,
 	onCompleteFailed,
 	onClearField,
@@ -744,6 +749,7 @@ function CeremonyBody({
 	peerFields: SigningUiField[]
 	fill?: boolean
 	onClose?: () => void
+	closeLabel?: string
 	/** The seal failure the parent is showing. Null when Complete has not failed. */
 	sealFailure?: QsignSealFailure | null
 	/** Complete was refused: which file and why. Called with null when Complete is tried again. */
@@ -912,6 +918,7 @@ function CeremonyBody({
 					completing={completing}
 					fill={fill}
 					onClose={onClose}
+					closeLabel={closeLabel}
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}
@@ -926,6 +933,7 @@ function CeremonyBody({
 					completing={completing}
 					fill={fill}
 					onClose={onClose}
+					closeLabel={closeLabel}
 					onSignField={openField}
 					onComplete={runComplete}
 					onRecordAssent={recordAssent}

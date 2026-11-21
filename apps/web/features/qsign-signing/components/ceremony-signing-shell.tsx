@@ -112,6 +112,7 @@ export function CeremonySigningRail({
 	compact = false,
 	hideReturn = false,
 	onClose,
+	closeLabel = "Return to session",
 	onSignField,
 	onComplete,
 	onRecordAssent,
@@ -124,6 +125,8 @@ export function CeremonySigningRail({
 	compact?: boolean
 	hideReturn?: boolean
 	onClose?: () => void
+	/** Text of the onClose button (default "Return to session"). */
+	closeLabel?: string
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
 	/** Persists consent before any signature. Resolves only after the audit row exists. */
@@ -473,7 +476,7 @@ export function CeremonySigningRail({
 						disabled={completing}
 						onClick={onClose}
 					>
-						Return to session
+						{closeLabel}
 					</Button>
 				) : null}
 			</div>
@@ -541,6 +544,7 @@ export function CeremonyDesktopShell({
 	completing,
 	fill,
 	onClose,
+	closeLabel,
 	onSignField,
 	onComplete,
 	onRecordAssent,
@@ -554,6 +558,7 @@ export function CeremonyDesktopShell({
 	completing: boolean
 	fill?: boolean
 	onClose?: () => void
+	closeLabel?: string
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
 	onRecordAssent: () => Promise<void>
@@ -607,6 +612,7 @@ export function CeremonyDesktopShell({
 					signing={signing}
 					completing={completing}
 					onClose={onClose}
+					closeLabel={closeLabel}
 					onSignField={onSignField}
 					onComplete={onComplete}
 					onRecordAssent={onRecordAssent}
@@ -632,6 +638,7 @@ export function CeremonyMobileShell({
 	completing,
 	fill = false,
 	onClose,
+	closeLabel,
 	onSignField,
 	onComplete,
 	onRecordAssent,
@@ -645,6 +652,7 @@ export function CeremonyMobileShell({
 	completing: boolean
 	fill?: boolean
 	onClose?: () => void
+	closeLabel?: string
 	onSignField: (fieldId: string) => void
 	onComplete: () => void
 	onRecordAssent: () => Promise<void>
@@ -826,6 +834,7 @@ export function CeremonyMobileShell({
 							signing={signing}
 							completing={completing}
 							onClose={onClose}
+							closeLabel={closeLabel}
 							onSignField={fieldId => {
 								collapseDock()
 								onSignField(fieldId)

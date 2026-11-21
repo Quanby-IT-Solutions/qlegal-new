@@ -51,6 +51,8 @@ interface IenPresenceGateProps {
 	/** Persist attestation (and any other prep) before opening DocOnChain. */
 	onBeforeGateOpen?: () => Promise<boolean>
 	onBack?: () => void
+	/** Text of the onBack button. */
+	backLabel?: string
 	/**
 	 * `manual`: once acknowledgment, liveness and location all pass, show a Done button instead of
 	 * opening automatically (pre-signed attestation — nothing is signed on this page).
@@ -91,6 +93,7 @@ export function IenPresenceGate({
 	attestation = null,
 	onBeforeGateOpen,
 	onBack,
+	backLabel = "Back to meeting",
 	completion = "auto",
 	target = "document",
 }: IenPresenceGateProps) {
@@ -354,7 +357,7 @@ export function IenPresenceGate({
 				{onBack ? (
 					<div className="pt-1">
 						<Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={onBack}>
-							Back to meeting
+							{backLabel}
 						</Button>
 					</div>
 				) : null}
