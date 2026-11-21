@@ -305,6 +305,7 @@ export function EnpLocationAnchorCard({
 									onAcknowledgedChange={setAcknowledged}
 									disabled={recordAttestation.isPending}
 									compact
+									expandText
 								/>
 							)}
 							{certificationError ? (
