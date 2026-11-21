@@ -323,7 +323,8 @@ export function referenceCardBorderPath(card: UserRect): UserRect & { borderWidt
  * Only v11 draws anything: v10 and earlier draw nothing. Every non-certificate page gets the
  * header logos, 'Page X of N' and the seal card wherever they fall, over source ink, footer
  * rules or background images (owner, QUA-630 round 2: the seal shows regardless of what it
- * blocks). The card is drawn last, on top, on an opaque background. The only thing left off is
+ * blocks). The card is drawn last; its seal and text are transparent over page content, while
+ * the QR keeps its white backing. The only thing left off is
  * what a page too small to hold it cannot fit (QUA-567), and that is reported.
  */
 export async function stampNotarialDocumentPages(
@@ -418,7 +419,7 @@ function drawDocumentPage(
 	drawPageLabel(page, index, drawn, skips, view)
 
 	// Last, so it sits on top of the header, the label and anything the page already drew.
-	// Its paper-white fill is opaque, which keeps the card legible over ink.
+	// The seal and text leave the page visible; drawQrCode supplies the QR's white backing.
 	const label = pageLabelBox(index, drawn, view).rect
 	const card = referenceDocumentCard(width, height, label.x + label.width)
 	if (!card) {
@@ -517,7 +518,7 @@ function drawSealCard(page: PDFPage, card: UserRect, drawn: StampDraw) {
 		y: path.y,
 		width: path.width,
 		height: path.height,
-		color: PAPER,
+		// No fill: only the border is drawn, leaving the document visible beneath the card.
 		borderColor: CARD_RULE,
 		borderWidth: path.borderWidth,
 	})

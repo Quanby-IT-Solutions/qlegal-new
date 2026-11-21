@@ -534,7 +534,7 @@ describe("the frame shows on every content page, whatever it covers (QUA-630 rou
 		// The background, both header logos and the court seal are all in the page resources.
 		const images = pdf.getPages()[0]!.node.Resources()?.lookup(PDFName.of("XObject"), PDFDict)
 		expect(images?.keys().length).toBeGreaterThanOrEqual(4)
-		// The card has an opaque white background so it stays legible on the image.
+		// The court seal is transparent outside its round mark; only the QR keeps a white backing.
 		const card = referenceCardBorderPath(referenceDocumentCard(A4[0], A4[1])!)
 		expect(contentPieces(pdf.getPages()[0]!).some(piece => near(piece, card, 1))).toBe(true)
 	})
