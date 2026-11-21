@@ -1593,19 +1593,19 @@ export function IenReviewDocumentCard({
 		finalizeMeeting.isPending || setQuoteSignersMutation.isPending || initiateSigning.isPending
 
 	React.useEffect(() => {
-		// Pre-signed: after plotting completes, immediately create the session so the ENP can sign & seal.
-		// This avoids an extra click ("Create session") and matches the intended presigned flow.
+		// Pre-signed: after plotting + location/attestation, create the session so the ENP can sign & seal.
 		if (!isPreSigned) {
 			presignedAutoSessionRef.current = false
 			return
 		}
 		if (!plotDone || effectiveLinksSent || sendLoading) return
+		if (appointmentId && !enpAnchorReady) return
 		if (presignedAutoSessionRef.current) return
 
 		presignedAutoSessionRef.current = true
 		void handleSendSignLink()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: we only auto-trigger on state edge
-	}, [effectiveLinksSent, isPreSigned, plotDone, sendLoading])
+	}, [appointmentId, effectiveLinksSent, enpAnchorReady, isPreSigned, plotDone, sendLoading])
 
 	// /ien-session?appointmentId=…&documentFileId=…&action=enp-sign (ENP email / old ENP page):
 	// scroll to and highlight the card, then select the ENP step when signing is ready. The ENP
@@ -2042,7 +2042,8 @@ export function IenReviewDocumentCard({
 												sendLoading ||
 												quoteSignersDirty ||
 												quoteSignersBlockPlot ||
-												reviewSignersBlockPlot
+												reviewSignersBlockPlot ||
+												(Boolean(appointmentId) && !enpAnchorReady)
 											}
 											onClick={() => void handleSendSignLink()}
 										>
@@ -2055,6 +2056,12 @@ export function IenReviewDocumentCard({
 													? "Send sign links"
 													: "Prepare signing session"}
 										</Button>
+										{appointmentId && !enpAnchorReady ? (
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+												Confirm signing location and ENP attestation above before sending
+												links.
+											</p>
+										) : null}
 									</div>
 								) : null}
 
