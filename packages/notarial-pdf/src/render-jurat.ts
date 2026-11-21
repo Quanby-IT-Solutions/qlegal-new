@@ -38,7 +38,7 @@ import {
 	type RenderedAffiant,
 	type RenderedNotary,
 } from "./render-model.js"
-import { addLinkAnnotation, drawQrCode, MUTED } from "./stamp-verification.js"
+import { addLinkAnnotation, drawLinkedQrCode, MUTED } from "./stamp-verification.js"
 
 const SC_PORTALS_URL = "https://sc.judiciary.gov.ph/accredited-enp-verification-portals"
 const SC_PORTALS_LABEL = "SC Microsite Page showing the ENP Verification Portals"
@@ -753,7 +753,7 @@ function drawNotaryBlock(
 		})
 	})
 	const qrX = notaryQrX()
-	drawQrCode(page, snapshot.verifyUrl, { x: qrX, y: bottom + 16, size: NOTARY_QR_SIZE })
+	drawLinkedQrCode(page, snapshot.verifyUrl, { x: qrX, y: bottom + 16, size: NOTARY_QR_SIZE })
 	const signatureX = notarySignatureX()
 	const signatureSlot = {
 		x: signatureX,
@@ -964,7 +964,7 @@ function drawEnbColumn(page: PDFPage, snapshot: JuratSnapshot, fonts: Fonts, top
 		color: INK,
 	})
 	// Same top as the previous 46pt code (edstTop - 18); the extra 44pt grows downward.
-	drawQrCode(page, snapshot.verifyUrl, {
+	drawLinkedQrCode(page, snapshot.verifyUrl, {
 		x: x + width * 0.52,
 		y: edstTop - 18 - VERIFY_QR_SIZE,
 		size: VERIFY_QR_SIZE,
