@@ -8,6 +8,7 @@ import {
 	compareCalendarYmd,
 	documentSigningInputFromUnknown,
 	expectedSessionSignerCountForDocumentSigning,
+	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
 	hybridSessionSignerMinimumMessage,
@@ -552,9 +553,11 @@ describe("ExpectedSessionSignerCountSchema", () => {
 		expect(ExpectedSessionSignerCountSchema.safeParse(10).success).toBe(true)
 	})
 
-	it("rejects counts below 1 or above 10", () => {
+	it("rejects counts below 1 or above the maximum", () => {
 		expect(ExpectedSessionSignerCountSchema.safeParse(0).success).toBe(false)
-		expect(ExpectedSessionSignerCountSchema.safeParse(11).success).toBe(false)
+		expect(
+			ExpectedSessionSignerCountSchema.safeParse(EXPECTED_SESSION_SIGNER_COUNT_MAX + 1).success
+		).toBe(false)
 		expect(ExpectedSessionSignerCountSchema.safeParse(2.5).success).toBe(false)
 	})
 })

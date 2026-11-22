@@ -131,6 +131,7 @@ export function buildDraftRequest(args: {
 			documentTypeConfirmedAt: null,
 			signingStatusConfirmedAt: null,
 			quicksignProjectId: null,
+			ctcRequestLetter: null,
 			createdAt: now,
 		}
 	})
@@ -152,6 +153,8 @@ export function buildDraftRequest(args: {
 		title: args.title,
 		note: args.note || null,
 		companyRetainerName: null,
+		requiresCtcDecision: false,
+		ctcDecision: null,
 		notarizationType: firstNotarizationType,
 		sessionMode: args.sessionMode,
 		signingMode: "live",

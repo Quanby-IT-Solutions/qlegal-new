@@ -2,6 +2,7 @@ import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@
 import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 
+import { renderCtcApprovedNotice, renderCtcDeniedNotice } from "./ctc-notice-templates"
 import type { TransactionalEmailTemplate } from "./email-adapter"
 
 export type RenderedEmail = { subject: string; text: string; html?: string }
@@ -1560,6 +1561,14 @@ export function renderTransactionalEmail(
 
 	if (template === "welcome") {
 		return renderWelcomeEmail(vars)
+	}
+
+	if (template === "ctc_request_approved") {
+		return renderCtcApprovedNotice(vars, opts?.subjectFallback)
+	}
+
+	if (template === "ctc_request_denied") {
+		return renderCtcDeniedNotice(vars, opts?.subjectFallback)
 	}
 
 	if (template === "password_reset") {

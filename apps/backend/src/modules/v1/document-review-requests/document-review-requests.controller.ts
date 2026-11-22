@@ -275,6 +275,35 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.approveCtc)
+	async approveCtc(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.approveCtc).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.approveCtc(qlegal, input)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.denyCtc)
+	async denyCtc(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.denyCtc).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.denyCtc(qlegal, input)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.getCtcRequestLetterPdf)
+	async getCtcRequestLetterPdf(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getCtcRequestLetterPdf).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.getCtcRequestLetterPdf(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.cancel)
 	async cancel(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.cancel).handler(async ({ input, context }) => {

@@ -579,6 +579,29 @@ describe("pre-signed QSign: hand-off to the ENP once every party attested", () =
 		})
 	})
 
+	it("hands a Certified True Copy (no parties) straight to the ENP (RON-129)", async () => {
+		markParties.mockResolvedValue(0)
+		const service = serviceWithParties([])
+		jest
+			.spyOn(service as unknown as Internals, "isCtcDocument" as never)
+			.mockResolvedValue(true as never)
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(apt as never, "file-g", projectG as never, [])
+		).resolves.toBe(true)
+		expect(afterPreSignedPartiesAttested).toHaveBeenCalled()
+	})
+
+	it("does not hand off a non-CTC document with no parties", async () => {
+		const service = serviceWithParties([])
+		jest
+			.spyOn(service as unknown as Internals, "isCtcDocument" as never)
+			.mockResolvedValue(false as never)
+		await expect(
+			service.handOffPreSignedQsignDocumentToEnp(apt as never, "file-g", projectG as never, [])
+		).resolves.toBe(false)
+		expect(afterPreSignedPartiesAttested).not.toHaveBeenCalled()
+	})
+
 	it("waits while a party has not attested", async () => {
 		const service = serviceWithParties([{ attested: true }, { attested: false }])
 		await expect(

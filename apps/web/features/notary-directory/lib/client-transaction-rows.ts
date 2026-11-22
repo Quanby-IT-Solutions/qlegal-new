@@ -37,6 +37,8 @@ export type ClientTransactionStatus =
 	| "cancelled"
 	| "pending"
 	| "quote_sent"
+	/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-128). */
+	| "awaiting_approval"
 export type ClientDateFilter = "all" | "upcoming" | "past" | "week" | "month"
 
 export type ClientTransactionRow = {
@@ -213,6 +215,9 @@ function clientStatusFromUpload(
 		case "open":
 		case "pending":
 			return "pending"
+		// Certified True Copy: paid, the ENP has not decided yet (RON-125 / RON-128).
+		case "awaiting_enp_approval":
+			return "awaiting_approval"
 		case "quote_sent":
 			return "quote_sent"
 		case "rejected":
@@ -258,9 +263,14 @@ function rowFromAppointment(
 		enpName: appointment.enpName?.trim() || "Unassigned",
 		start: parseDate(appointment.scheduledAt),
 		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
-		status: clientStatusFromAppointment(appointment, {
-			notarizationComplete: linkedUpload?.notarizationComplete,
-		}),
+		// RON-128: a paid Certified True Copy's quote appointment is confirmed, but nothing is
+		// scheduled until the ENP approves — show the upload's waiting state, not "Scheduled".
+		status:
+			linkedUpload?.status === "awaiting_enp_approval"
+				? "awaiting_approval"
+				: clientStatusFromAppointment(appointment, {
+						notarizationComplete: linkedUpload?.notarizationComplete,
+					}),
 		notarizationType: appointment.notarizationType,
 		notes: notes || null,
 		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
@@ -319,7 +329,10 @@ export function buildClientTransactionRows(
 	const appointmentIds = new Set(appointments.map(appointment => appointment.id))
 	const uploadByAppointmentId = new Map<string, DocumentReviewRequest>()
 	for (const upload of uploads) {
-		const linkedId = upload.approvedAppointmentId?.trim()
+		// A paid Certified True Copy is not approved yet: its quote appointment carries it (RON-128).
+		const linkedId =
+			upload.approvedAppointmentId?.trim() ||
+			(upload.status === "awaiting_enp_approval" ? upload.quoteAppointmentId?.trim() : undefined)
 		if (linkedId && !uploadByAppointmentId.has(linkedId)) {
 			uploadByAppointmentId.set(linkedId, upload)
 		}

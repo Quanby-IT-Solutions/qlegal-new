@@ -226,6 +226,8 @@ function reviewStatus(review: DocumentReviewRequest): ClientTransactionStatus {
 			return review.approvedPath === "meeting" ? "scheduled" : "incomplete"
 		case "quote_sent":
 			return "quote_sent"
+		case "awaiting_enp_approval":
+			return "awaiting_approval"
 		case "rejected":
 		case "declined":
 		case "cancelled":

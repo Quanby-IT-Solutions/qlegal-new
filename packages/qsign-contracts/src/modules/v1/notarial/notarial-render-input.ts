@@ -13,6 +13,8 @@ export const NOTARIAL_RENDER_ACTS = [
 	"ACKNOWLEDGMENT",
 	"OATH",
 	"SIGNATURE_WITNESSING",
+	/** Certified True Copy of an ENB entry (RON-129); the ENP certifies alone. */
+	"COPY_CERTIFICATION",
 ] as const
 
 export const NotarialRenderActSchema = z.enum(NOTARIAL_RENDER_ACTS)
@@ -101,6 +103,8 @@ export const NotarialClauseTextSchema = z.object({
 	acknowledgment: z.string().min(1).optional(),
 	oath: z.string().min(1).optional(),
 	signatureWitnessing: z.string().min(1).optional(),
+	/** Certified True Copy wording (RON-129). Absent: the template's COPY_CERTIFICATION text. */
+	copyCertification: z.string().min(1).optional(),
 })
 
 export type NotarialClauseText = z.infer<typeof NotarialClauseTextSchema>

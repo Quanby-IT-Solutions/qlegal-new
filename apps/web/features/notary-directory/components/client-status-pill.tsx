@@ -31,6 +31,12 @@ export const STATUS_PILL: Record<
 		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
 		icon: Clock01Icon,
 	},
+	// Certified True Copy: the client paid; the ENP approves or denies next (RON-128).
+	awaiting_approval: {
+		label: "Paid · awaiting approval",
+		className: "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100",
+		icon: Clock01Icon,
+	},
 	quote_sent: {
 		label: "Quote sent",
 		className: "bg-sky-100 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100",

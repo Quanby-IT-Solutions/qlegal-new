@@ -6,6 +6,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isValid, parse } from "date-fns"
 import { toast } from "sonner"
 
+import { SignaturePad, type SignaturePadRef } from "@repo/signing-ui"
+
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
@@ -304,6 +306,14 @@ function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificatio
 
 			<p className="mb-6">Very truly yours,</p>
 
+			{data.signature?.imageDataUrl ? (
+				// eslint-disable-next-line @next/next/no-img-element -- data URL from the signature pad
+				<img
+					src={data.signature.imageDataUrl}
+					alt="Signature of the requesting party"
+					className="mb-1 h-16 w-auto object-contain"
+				/>
+			) : null}
 			<div className="space-y-1">
 				<div className="font-semibold uppercase">
 					{b(data.requestingPartyName, "[NAME OF REQUESTING PARTY]")}
@@ -363,8 +373,27 @@ export function CopyRequestVerificationFormDialog({
 		else setUncontrolled(next)
 	}
 
+	const signaturePadRef = React.useRef<SignaturePadRef>(null)
+
+	const [padHasSignature, setPadHasSignature] = React.useState(false)
+
+	/** RON-127: place the pad's finished signature on the letter. */
+	function applySignature() {
+		const pad = signaturePadRef.current
+		const imageDataUrl = pad?.getSignatureData()
+		const signatureType = pad?.getSignatureType()
+		if (!imageDataUrl || !signatureType) {
+			toast.error("Draw, type or upload your signature first.")
+			return
+		}
+		setField("signature", { imageDataUrl, signatureType })
+		setPadHasSignature(false)
+	}
+
 	function saveAndClose() {
-		toast.success("Copy Request details saved.")
+		toast.success(
+			data.signature ? "Copy Request saved and signed." : "Copy Request saved. Sign it before submitting."
+		)
 		onOpenChange(false)
 	}
 
@@ -510,6 +539,41 @@ export function CopyRequestVerificationFormDialog({
 							value={data.contactNumber}
 							onChange={value => setField("contactNumber", value)}
 						/>
+						<p className="text-primary pt-1 text-sm font-semibold">E-signature</p>
+						<p className="text-muted-foreground -mt-2 text-xs leading-relaxed">
+							Sign as the requesting party. Your signature is placed on the letter and submitted
+							with your request.
+						</p>
+						{data.signature ? (
+							<div className="flex items-center justify-between gap-2 rounded-md border p-2">
+								{/* eslint-disable-next-line @next/next/no-img-element -- data URL */}
+								<img
+									src={data.signature.imageDataUrl}
+									alt="Your signature"
+									className="h-12 w-auto object-contain"
+								/>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => setField("signature", null)}
+								>
+									Sign again
+								</Button>
+							</div>
+						) : (
+							<div className="space-y-2">
+								<SignaturePad ref={signaturePadRef} onSignatureChange={setPadHasSignature} />
+								<Button
+									type="button"
+									size="sm"
+									onClick={applySignature}
+									disabled={!padHasSignature}
+								>
+									Use this signature
+								</Button>
+							</div>
+						)}
 						<div className="flex flex-wrap justify-end gap-2 pt-2">
 							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 								Close

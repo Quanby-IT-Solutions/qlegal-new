@@ -5906,7 +5906,15 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("pending")
 			.$type<
-				"open" | "pending" | "quote_sent" | "approved" | "rejected" | "declined" | "cancelled"
+				| "open"
+				| "pending"
+				| "quote_sent"
+				/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+				| "awaiting_enp_approval"
+				| "approved"
+				| "rejected"
+				| "declined"
+				| "cancelled"
 			>(),
 		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
 		proposedSlots: t
@@ -5942,6 +5950,18 @@ export const documentReviewRequests = createTable(
 		/** Reviewer-proposed alternative when the client time is rejected. */
 		quoteReviewerProposedSlot: t.timestamp("quote_reviewer_proposed_slot"),
 		rejectionReason: t.text("rejection_reason"),
+		/**
+		 * Certified True Copy decision (RON-125). A paid CTC review waits in
+		 * `awaiting_enp_approval` until the ENP approves (signing starts) or denies (no refund).
+		 * `ctcSelectedSlot` keeps the client's accepted slot so approval resumes the same schedule.
+		 */
+		ctcSelectedSlot: t.text("ctc_selected_slot"),
+		ctcDecision: t.text("ctc_decision").$type<"approved" | "denied">(),
+		ctcDecidedAt: t.timestamp("ctc_decided_at"),
+		ctcDecidedByUserId: t.text("ctc_decided_by_user_id"),
+		ctcDenialReasons: t.jsonb("ctc_denial_reasons").$type<string[]>(),
+		ctcDenialOtherReason: t.text("ctc_denial_other_reason"),
+		ctcDenialExplanation: t.text("ctc_denial_explanation"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
@@ -6416,6 +6436,28 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
 		feeRemarks: t.text("fee_remarks"),
+		/**
+		 * RON-127 — Certified True Copy: the Copy Request letter the principal e-signed at
+		 * submission (fields, signature image, `signedAt`). The PDF is rendered on request.
+		 */
+		ctcRequestLetter: t.jsonb("ctc_request_letter").$type<{
+			dateOfRequest: string
+			requestingPartyName: string
+			enpName: string
+			dateOfNotarization: string
+			commissionNo: string
+			documentType: string
+			principals: string
+			enfName: string
+			enbDocEntryNo: string
+			purpose: string
+			attachments: string
+			address: string
+			email: string
+			contactNumber: string
+			signature: { imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" | "default" }
+			signedAt: string
+		}>(),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */

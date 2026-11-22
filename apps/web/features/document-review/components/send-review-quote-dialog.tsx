@@ -416,10 +416,13 @@ export function SendReviewQuoteDialog({
 		| { kind: "field"; fileObjectId: string; field: QuoteLineField }
 		| null
 	>(null)
+	/** RON-126: a Certified True Copy is paid online or in cash before the ENP decides. */
+	const isCtcQuote = lines.some(line => line.notarizationType === "copy_certification")
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
+		allowExternal: !isCtcQuote,
 	})
 	const quoteEnpId = request?.enpId?.trim() || null
 	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
@@ -2169,14 +2172,21 @@ export function SendReviewQuoteDialog({
 											disabled={sendPending}
 											idPrefix="review-quote-payment"
 											showOutright={showOutrightPayments}
-											showWaiver={!isConsultationQuote && totalPhp === 0}
-											allowBilling={!isConsultationQuote}
+											showWaiver={!isConsultationQuote && !isCtcQuote && totalPhp === 0}
+											allowBilling={!isConsultationQuote && !isCtcQuote}
 											allowInlineGrant={canInlineGrant}
 											altpaynetEnabled={altpaynetEnabled}
 											allowCash={allowCashQuote}
+											allowExternal={!isCtcQuote}
 											availableCompanies={availableCompanies}
 											companiesLoading={availableCompaniesQ.isLoading}
 										/>
+										{isCtcQuote ? (
+											<p className="text-muted-foreground text-xs" role="note">
+												Certified True Copy: the client pays online or in cash first. You approve
+												or deny after payment. A ₱0 fee is not allowed.
+											</p>
+										) : null}
 									</QuoteSection>
 								) : null}
 								{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (

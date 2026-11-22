@@ -27,6 +27,7 @@ import {
 import type { WizardNotarizationType } from "../lib/constants"
 import {
 	NOTARIZATION_DOCUMENT_TYPE_OTHER_VALUE,
+	copyRequestLetterError,
 	notarizationDocumentDetailsFieldErrors,
 	notarizationDocumentTypeOptionsFor,
 	validateNotarizationAppointment,
@@ -104,18 +105,14 @@ export function NotarizationDocumentInfoFields({
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	const isCopyRequest = value.notarizationType === "copy_certification"
 	const [copyFormOpen, setCopyFormOpen] = React.useState(false)
-	const [copyFormData, setCopyFormData] = React.useState<CopyRequestVerificationData>(() => ({
+	// RON-127: the letter lives on the document's details so it is validated and submitted.
+	const copyFormData: CopyRequestVerificationData = value.copyRequest ?? {
 		...defaultCopyRequestVerification,
 		enpName: enpName?.trim() ?? "",
-	}))
-
-	React.useEffect(() => {
-		const nextEnp = enpName?.trim() ?? ""
-		if (!nextEnp) return
-		setCopyFormData(current =>
-			current.enpName.trim() ? current : { ...current, enpName: nextEnp }
-		)
-	}, [enpName])
+	}
+	const setCopyFormData = (next: CopyRequestVerificationData) =>
+		onChange({ ...value, copyRequest: next })
+	const copyRequestError = isCopyRequest && showErrors ? copyRequestLetterError(value) : null
 
 	React.useEffect(() => {
 		if (!isCopyRequest) setCopyFormOpen(false)
@@ -162,16 +159,28 @@ export function NotarizationDocumentInfoFields({
 				<div className="bg-muted/40 space-y-2 rounded-lg border px-3 py-3">
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						You should already have uploaded the notarized document. Fill out this Copy Request
-						letter next — the preview updates as you type — then submit as usual.
+						letter and e-sign it — the preview updates as you type — then submit as usual.
 					</p>
-					<Button
-						type="button"
-						variant="secondary"
-						disabled={disabled}
-						onClick={() => setCopyFormOpen(true)}
-					>
-						Fill out Form
-					</Button>
+					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							type="button"
+							variant="secondary"
+							disabled={disabled}
+							onClick={() => setCopyFormOpen(true)}
+						>
+							{copyFormData.signature ? "Edit Form" : "Fill out Form"}
+						</Button>
+						{copyFormData.signature ? (
+							<span className="text-xs text-green-700 dark:text-green-400" role="status">
+								Signed
+							</span>
+						) : null}
+					</div>
+					{copyRequestError ? (
+						<p className="text-destructive text-xs" role="alert">
+							{copyRequestError}
+						</p>
+					) : null}
 				</div>
 			) : null}
 			<CopyRequestVerificationFormDialog

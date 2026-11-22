@@ -13,6 +13,11 @@ import {
 	ConsultationQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
+import {
+	CtcDecisionSchema,
+	CtcRequestLetterInputSchema,
+	CtcRequestLetterSchema,
+} from "./ctc-decision.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import {
 	NewBookingSignerAdmissionModeSchema,
@@ -189,6 +194,8 @@ export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
 	"pending",
 	"quote_sent",
+	/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+	"awaiting_enp_approval",
 	"approved",
 	"rejected",
 	"declined",
@@ -1114,6 +1121,15 @@ export const DocumentReviewRequestFileSchema = z.object({
 	notarizedResult: DmsNotarizedResultSchema.optional(),
 	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
 	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
+	/**
+	 * Certified True Copy (RON-127): the signed Copy Request letter, without the signature
+	 * image (open the PDF for that). Null for every other act.
+	 */
+	ctcRequestLetter: CtcRequestLetterSchema.omit({ signature: true })
+		.extend({ signatureType: CtcRequestLetterInputSchema.shape.signature.shape.signatureType })
+		.nullable()
+		.optional()
+		.default(null),
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
@@ -1255,6 +1271,10 @@ export const DocumentReviewRequestSchema = z.object({
 		.default("no_client_time"),
 	reviewerProposedSlot: z.string().nullable().default(null),
 	rejectionReason: z.string().nullable(),
+	/** True when any document is a Certified True Copy: payment is followed by an ENP decision. */
+	requiresCtcDecision: z.boolean().default(false),
+	/** The ENP's Certified True Copy decision; null until decided (RON-125). */
+	ctcDecision: CtcDecisionSchema.nullable().default(null),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	/** Absolute payment deadline. Null until the ENP starts one. */
@@ -1394,6 +1414,11 @@ export const CreateDocumentReviewUploadFileBaseSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** Status and parties for this file. Omitted callers keep the request-level answer. */
 	signingDetails: DocumentSigningDetailsInputSchema.optional(),
+	/**
+	 * Certified True Copy only (RON-127): the Copy Request letter the principal e-signed.
+	 * Required when `notarizationType` is `copy_certification`; rejected otherwise.
+	 */
+	ctcRequestLetter: CtcRequestLetterInputSchema.optional(),
 })
 
 export const CreateDocumentReviewRequestSchema = z

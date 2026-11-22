@@ -9,6 +9,12 @@ import {
 } from "../appointments/edst.schema.js"
 import { AvailableDocumentSchema } from "./available-documents.js"
 import {
+	ApproveCtcReviewSchema,
+	CtcRequestLetterPdfSchema,
+	DenyCtcReviewSchema,
+	GetCtcRequestLetterPdfSchema,
+} from "./ctc-decision.schema.js"
+import {
 	AcceptAssignedEnpSchema,
 	AcceptDocumentReviewQuoteResponseSchema,
 	AcceptDocumentReviewQuoteSchema,
@@ -235,6 +241,39 @@ export const documentReviewRequestsContract = {
 		})
 		.input(RejectDocumentReviewRequestSchema)
 		.output(DocumentReviewRequestSchema),
+
+	approveCtc: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/approve",
+			summary:
+				"Assigned ENP approves a paid Certified True Copy request: signing starts and the client gets the Notice of Approval",
+			tags: ["Document Review Requests"],
+		})
+		.input(ApproveCtcReviewSchema)
+		.output(DocumentReviewRequestSchema),
+
+	denyCtc: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/deny",
+			summary:
+				"Assigned ENP denies a paid Certified True Copy request with reasons and an explanation; the client gets the Notice of Denial (no refund)",
+			tags: ["Document Review Requests"],
+		})
+		.input(DenyCtcReviewSchema)
+		.output(DocumentReviewRequestSchema),
+
+	getCtcRequestLetterPdf: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/ctc-request-letter/{fileObjectId}",
+			summary:
+				"The principal's e-signed Copy Request letter for a Certified True Copy document, as a PDF (client, assigned ENP or their secretary)",
+			tags: ["Document Review Requests"],
+		})
+		.input(GetCtcRequestLetterPdfSchema)
+		.output(CtcRequestLetterPdfSchema),
 
 	cancel: oc
 		.route({

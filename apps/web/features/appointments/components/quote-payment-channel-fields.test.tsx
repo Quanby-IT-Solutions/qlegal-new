@@ -1,6 +1,6 @@
 import * as React from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -46,6 +46,7 @@ function Harness({
 	allowCash = false,
 	allowBilling = true,
 	allowInlineGrant = true,
+	allowExternal = true,
 	onResolve,
 }: {
 	availableCompanies?: ClientBillingAvailableCompany[]
@@ -54,9 +55,10 @@ function Harness({
 	allowCash?: boolean
 	allowBilling?: boolean
 	allowInlineGrant?: boolean
+	allowExternal?: boolean
 	onResolve: (value: ReturnType<ReturnType<typeof useQuotePaymentChannelDraft>["resolve"]>) => void
 }) {
-	const state = useQuotePaymentChannelDraft({ open: true, saved: null })
+	const state = useQuotePaymentChannelDraft({ open: true, saved: null, allowExternal })
 	return (
 		<>
 			<QuotePaymentChannelFields
@@ -66,6 +68,7 @@ function Harness({
 				allowCash={allowCash}
 				allowBilling={allowBilling}
 				allowInlineGrant={allowInlineGrant}
+				allowExternal={allowExternal}
 				availableCompanies={availableCompanies}
 			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
@@ -76,6 +79,20 @@ function Harness({
 }
 
 describe("QuotePaymentChannelFields", () => {
+	it("Certified True Copy quotes offer only online and cash (RON-126)", async () => {
+		const onResolve = vi.fn()
+		renderWithQuery(
+			<Harness onResolve={onResolve} allowCash allowBilling={false} allowExternal={false} />
+		)
+		await userEvent.click(screen.getByRole("button", { name: "Resolve" }))
+		await waitFor(() => expect(onResolve).toHaveBeenLastCalledWith({ paymentChannel: "altpaynet" }))
+		expect(screen.getByRole("radio", { name: "Cash" })).toBeInTheDocument()
+		expect(
+			screen.queryByRole("radio", { name: "External (GCash, Maya, bank transfer)" })
+		).not.toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: /Billing arrangement/ })).not.toBeInTheDocument()
+	})
+
 	it("defaults to External (GCash, Maya, bank transfer)", () => {
 		renderWithQuery(<Harness onResolve={vi.fn()} />)
 		expect(

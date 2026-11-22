@@ -177,6 +177,7 @@ export const NotarizationUploadDrrStatusSchema = z.enum([
 	"open",
 	"pending",
 	"quote_sent",
+	"awaiting_enp_approval",
 	"approved",
 	"rejected",
 	"declined",
