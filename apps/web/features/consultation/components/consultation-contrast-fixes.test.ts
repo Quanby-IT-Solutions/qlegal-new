@@ -37,6 +37,11 @@ describe("approved contrast fixes", () => {
 		expect(disclaimer).toContain("border-yellow-700")
 		// The focus ring keeps its own yellow-600; only the resting border changed.
 		expect(disclaimer).not.toMatch(/(^|\s)border-yellow-600/)
+		// Dark mode must keep the yellow fill — shared Checkbox uses dark:data-checked:bg-primary
+		// (#eef1f6), which makes data-checked:text-white invisible without these overrides.
+		expect(disclaimer).toContain("dark:data-checked:border-yellow-700")
+		expect(disclaimer).toContain("dark:data-checked:bg-yellow-700")
+		expect(disclaimer).toContain("dark:data-checked:text-white")
 	})
 
 	it("T-1: an inactive tab is muted-foreground in light mode too", () => {

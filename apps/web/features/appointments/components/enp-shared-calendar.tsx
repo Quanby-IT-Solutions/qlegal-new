@@ -28,10 +28,7 @@ import { Button } from "@/core/components/ui/button"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { surfaceBar, surfaceMark, surfaceSolid } from "@/core/lib/surface-palette"
 import { cn } from "@/core/lib/utils"
-import {
-	selectAppointmentList,
-	useAppointmentsQuery,
-} from "@/features/appointments/api/appointments.hooks"
+import { useAllAppointmentsQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	buildEnpCalendarEntries,
 	groupEnpCalendarByDay,
@@ -114,20 +111,20 @@ export function EnpSharedCalendar({
 	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 
-	const scheduledQ = useAppointmentsQuery({ page: 1, limit: 100, excludeInPersonQuicksign: true })
-	const uploadedQ = useAppointmentsQuery({ page: 1, limit: 100, asPrincipal: true })
-	const loading = profileQ.isLoading || scheduledQ.isLoading || uploadedQ.isLoading
+	const scheduledQ = useAllAppointmentsQuery({ excludeInPersonQuicksign: true })
+	const uploadedQ = useAllAppointmentsQuery({ asPrincipal: true })
+	const loading = profileQ.isLoading || scheduledQ.isLoadingAll || uploadedQ.isLoadingAll
 
 	const entries = React.useMemo(() => {
-		const scheduled = selectAppointmentList(scheduledQ.data)?.items ?? []
-		const uploaded = selectAppointmentList(uploadedQ.data)?.items ?? []
+		const scheduled = scheduledQ.items
+		const uploaded = uploadedQ.items
 		const scheduledItems = consultationsOnly
 			? scheduled.filter(item => isConsultationOnlyPurpose(item.appointmentPurpose))
 			: scheduled
 		return buildEnpCalendarEntries(scheduledItems, uploaded, viewerId).filter(
 			entry => !filterAppointment || filterAppointment(entry.appointment)
 		)
-	}, [consultationsOnly, scheduledQ.data, uploadedQ.data, viewerId, filterAppointment])
+	}, [consultationsOnly, scheduledQ.items, uploadedQ.items, viewerId, filterAppointment])
 
 	const [visibleSources, setVisibleSources] = React.useState<Set<EnpCalendarSource>>(
 		() => new Set<EnpCalendarSource>(["scheduled", "uploaded"])
