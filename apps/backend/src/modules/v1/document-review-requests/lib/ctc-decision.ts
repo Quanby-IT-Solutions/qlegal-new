@@ -41,6 +41,45 @@ export async function reviewRowRequiresCtcDecision(
 	return reviewRequiresCtcDecision(row, files)
 }
 
+/**
+ * RON-126: a Certified True Copy must be paid before the ENP decides — online, or cash for
+ * in-person / remote notarization. Waived ₱0, billing arrangement and outside ("external")
+ * payment cannot be verified on the platform, so they are not allowed.
+ */
+export const CTC_ALLOWED_PAYMENT_CHANNELS = ["altpaynet", "cash"] as const
+
+export const CTC_PAYMENT_CHANNEL_MESSAGE =
+	"Certified True Copy requests must be paid online or in cash before you can approve them. Waived, billing arrangement and outside payments are not available."
+
+export const CTC_ZERO_FEE_MESSAGE =
+	"Certified True Copy requests need a fee above ₱0. The client pays before you approve or deny."
+
+export function ctcQuotePaymentError(args: {
+	paymentChannel: string | null | undefined
+	totalPhp: number
+}): string | null {
+	const channel = args.paymentChannel ?? "altpaynet"
+	if (!(CTC_ALLOWED_PAYMENT_CHANNELS as readonly string[]).includes(channel)) {
+		return CTC_PAYMENT_CHANNEL_MESSAGE
+	}
+	if (args.totalPhp <= 0) return CTC_ZERO_FEE_MESSAGE
+	return null
+}
+
+/**
+ * The act each document will carry once the quote is saved: the quote line item wins over the
+ * act the client picked at upload (the ENP may correct it).
+ */
+export function effectiveQuoteNotarizationTypes(
+	lineItems: ReadonlyArray<{ fileObjectId: string; notarizationType?: string | null }>,
+	files: ReadonlyArray<{ fileObjectId: string; notarizationType?: string | null }>
+): NotarizationTyped[] {
+	const byFile = new Map(lineItems.map(item => [item.fileObjectId, item.notarizationType]))
+	return files.map(file => ({
+		notarizationType: byFile.get(file.fileObjectId) ?? file.notarizationType ?? null,
+	}))
+}
+
 /** True once the ENP approved: the paid-quote paths may continue into signing. */
 export function ctcApprovalGranted(
 	row: Pick<typeof documentReviewRequests.$inferSelect, "ctcDecision">

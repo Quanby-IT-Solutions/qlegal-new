@@ -201,6 +201,8 @@ import { activeReviewFileSql } from "./lib/active-review-file"
 import {
 	ctcApprovalGranted,
 	ctcDenialReasonLines,
+	ctcQuotePaymentError,
+	effectiveQuoteNotarizationTypes,
 	reviewRequiresCtcDecision,
 	shapeCtcDecision,
 } from "./lib/ctc-decision"
@@ -3246,6 +3248,19 @@ export class DocumentReviewRequestsService {
 		}
 		if (isWaived && inputQuoteTotalPhp > 0) {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
+		}
+		// RON-126: a Certified True Copy is paid (online or cash) before the ENP decides.
+		if (
+			reviewRequiresCtcDecision(
+				{ notarizationType: input.notarizationType ?? null },
+				effectiveQuoteNotarizationTypes(input.lineItems, fileLinks)
+			)
+		) {
+			const ctcPaymentError = ctcQuotePaymentError({
+				paymentChannel: input.paymentChannel,
+				totalPhp: inputQuoteTotalPhp,
+			})
+			if (ctcPaymentError) throw new ORPCError("BAD_REQUEST", { message: ctcPaymentError })
 		}
 		const billingCompanyId = input.billingCompanyId?.trim() || null
 		if (isBillingArrangement) {

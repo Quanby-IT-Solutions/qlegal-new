@@ -1,6 +1,10 @@
 import {
+	CTC_PAYMENT_CHANNEL_MESSAGE,
+	CTC_ZERO_FEE_MESSAGE,
 	ctcApprovalGranted,
 	ctcDenialReasonLines,
+	ctcQuotePaymentError,
+	effectiveQuoteNotarizationTypes,
 	reviewRequiresCtcDecision,
 	shapeCtcDecision,
 } from "./ctc-decision"
@@ -31,6 +35,38 @@ describe("ctc-decision (RON-125)", () => {
 				])
 			).toBe(false)
 		})
+	})
+
+	describe("ctcQuotePaymentError (RON-126)", () => {
+		it("allows online and cash payment above ₱0", () => {
+			expect(ctcQuotePaymentError({ paymentChannel: "altpaynet", totalPhp: 500 })).toBeNull()
+			expect(ctcQuotePaymentError({ paymentChannel: "cash", totalPhp: 500 })).toBeNull()
+			expect(ctcQuotePaymentError({ paymentChannel: undefined, totalPhp: 500 })).toBeNull()
+		})
+
+		it.each(["waived", "billing_arrangement", "external"])("blocks %s", channel => {
+			expect(ctcQuotePaymentError({ paymentChannel: channel, totalPhp: 500 })).toBe(
+				CTC_PAYMENT_CHANNEL_MESSAGE
+			)
+		})
+
+		it("blocks a ₱0 fee", () => {
+			expect(ctcQuotePaymentError({ paymentChannel: "cash", totalPhp: 0 })).toBe(
+				CTC_ZERO_FEE_MESSAGE
+			)
+		})
+	})
+
+	it("effectiveQuoteNotarizationTypes lets the quote line override the upload act", () => {
+		expect(
+			effectiveQuoteNotarizationTypes(
+				[{ fileObjectId: "f1", notarizationType: "acknowledgment" }],
+				[
+					{ fileObjectId: "f1", notarizationType: "copy_certification" },
+					{ fileObjectId: "f2", notarizationType: "jurat" },
+				]
+			)
+		).toEqual([{ notarizationType: "acknowledgment" }, { notarizationType: "jurat" }])
 	})
 
 	it("ctcApprovalGranted is true only after an approval", () => {
