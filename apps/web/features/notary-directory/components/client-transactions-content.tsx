@@ -157,6 +157,7 @@ const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[
 	{ value: "cancelled", label: "Cancelled" },
 	{ value: "pending", label: "For Review" },
 	{ value: "quote_sent", label: "Quote sent" },
+	{ value: "awaiting_approval", label: "Awaiting approval" },
 ]
 
 const DATE_FILTERS: { value: ClientDateFilter; label: string }[] = [

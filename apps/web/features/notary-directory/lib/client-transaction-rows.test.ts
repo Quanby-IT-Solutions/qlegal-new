@@ -73,6 +73,27 @@ describe("buildClientTransactionRows", () => {
 		expect(rows.map(row => row.title)).toEqual(["Deed of Sale"])
 	})
 
+	it("shows a paid Certified True Copy as awaiting approval (RON-128)", () => {
+		const [standalone] = buildClientTransactionRows(
+			[],
+			[upload({ id: "up-ctc", status: "awaiting_enp_approval", notarizationType: "copy_certification" })]
+		)
+		expect(standalone?.status).toBe("awaiting_approval")
+
+		const rows = buildClientTransactionRows(
+			[appointment({ id: "apt-ctc", status: "confirmed", sessionMode: "in_person" })],
+			[
+				upload({
+					id: "up-ctc-2",
+					status: "awaiting_enp_approval",
+					notarizationType: "copy_certification",
+					quoteAppointmentId: "apt-ctc",
+				}),
+			]
+		)
+		expect(rows.every(row => row.status === "awaiting_approval")).toBe(true)
+	})
+
 	it("labels an ended REN without finished notarization as session ended", () => {
 		const [row] = buildClientTransactionRows(
 			[appointment({ id: "apt-1026001", status: "ended", sessionMode: "remote" })],
