@@ -51,6 +51,8 @@ export function clauseKeyForAct(act: NotarialRenderAct): CertificateClauseKey {
 			return "OATH_AFFIRMATION"
 		case "SIGNATURE_WITNESSING":
 			return "SIGNATURE_WITNESSING"
+		case "COPY_CERTIFICATION":
+			return "COPY_CERTIFICATION"
 		default:
 			return "JURAT"
 	}
@@ -67,6 +69,8 @@ export function clauseOverrideFor(input: NotarialRenderInput): string | undefine
 			return input.clauseText?.oath
 		case "SIGNATURE_WITNESSING":
 			return input.clauseText?.signatureWitnessing
+		case "COPY_CERTIFICATION":
+			return input.clauseText?.copyCertification
 	}
 }
 

@@ -249,8 +249,10 @@ export function mapQlegalActType(notarizationType: string | null | undefined): N
 	if (value === "acknowledgment") return "ACKNOWLEDGMENT"
 	if (value === "oath" || value === "oath_affirmation" || value === "affirmation") return "OATH"
 	if (value === "signature_witnessing") return "SIGNATURE_WITNESSING"
+	// RON-129: a Certified True Copy prints the CERTIFICATION OF TRUE COPY certificate.
+	if (value === "copy_certification" || value === "certified_true_copy") return "COPY_CERTIFICATION"
 	throw new NotarialRenderError(
-		`Notarial act "${notarizationType ?? ""}" is not a certificate act. Use JURAT, ACKNOWLEDGMENT, OATH, or SIGNATURE_WITNESSING.`
+		`Notarial act "${notarizationType ?? ""}" is not a certificate act. Use JURAT, ACKNOWLEDGMENT, OATH, SIGNATURE_WITNESSING, or COPY_CERTIFICATION.`
 	)
 }
 
@@ -649,6 +651,15 @@ function pickRegistryAct(
 	return acts.length === 1 ? (acts[0] ?? null) : null
 }
 
+/**
+ * RON-129 — official Certified True Copy certificate wording.
+ *
+ * PENDING: the requester is supplying the official text. While this is null the certificate
+ * prints the existing COPY_CERTIFICATION template ("CERTIFICATION OF TRUE COPY …"). Paste the
+ * official wording here (one string) before merging to dev.
+ */
+export const CTC_CERTIFICATE_CLAUSE_TEXT: string | null = null
+
 /** Pure mapping. Database rows enter {@link NotarialRenderInput} only through here. */
 export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): NotarialRenderInput {
 	const executedAt = asDate(rows.notarizedAt)
@@ -660,6 +671,7 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 	const origin = verifyOriginOf(rows.verifyOrigin)
 	const verifyUrl = qlegalNotarialVerifyUrl(entry, origin)
 	const notarialRegistryId = liveNotarialRegistryId(rows.act.scExternalRef, rows.act.scEnvironment)
+	const actType = mapQlegalActType(rows.notarizationType)
 	return {
 		enp: {
 			fullName: sealDisplayName(rows.enp),
@@ -683,7 +695,10 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 		enb,
 		edst: edstFromReceipt(rows.receipt, rows.act.title),
 		affiants: rows.affiants,
-		actType: mapQlegalActType(rows.notarizationType),
+		actType,
+		...(actType === "COPY_CERTIFICATION" && CTC_CERTIFICATE_CLAUSE_TEXT
+			? { clauseText: { copyCertification: CTC_CERTIFICATE_CLAUSE_TEXT } }
+			: {}),
 		verifyUrl,
 		qrPayload: verifyUrl,
 		sealImage: SCHEMA_SEAL_PLACEHOLDER,

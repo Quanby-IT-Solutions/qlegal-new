@@ -27,6 +27,7 @@ import {
 	type UpsertAttestationTemplate,
 } from "@repo/contracts"
 import {
+	appointmentDocuments,
 	appointments,
 	clientProfiles,
 	enpNotarialAttestationTemplates,
@@ -900,6 +901,24 @@ export class IenAttestationService {
 	 * event so open cards refetch. DocOnChain and live documents are untouched. Idempotent: the
 	 * stamps skip signed rows and the email is claimed once. Never fails the caller.
 	 */
+	/**
+	 * RON-129: the meeting document's own act decides — a mixed upload keeps attestation for its
+	 * other documents. Falls back to the appointment's act when the document has none.
+	 */
+	private async isCtcDocument(apt: AppointmentRow, documentFileId: string): Promise<boolean> {
+		const [doc] = await db
+			.select({ notarizationType: appointmentDocuments.notarizationType })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, apt.id),
+					eq(appointmentDocuments.fileObjectId, documentFileId)
+				)
+			)
+			.limit(1)
+		return (doc?.notarizationType ?? apt.notarizationType) === "copy_certification"
+	}
+
 	async handOffPreSignedQsignDocumentToEnp(
 		apt: AppointmentRow,
 		documentFileId: string,
@@ -915,7 +934,9 @@ export class IenAttestationService {
 				documentFileId,
 				attestationRows
 			)
-			if (!parties.length || parties.some(party => !party.attested)) return false
+			// RON-129: a Certified True Copy has no attesting parties; it goes straight to the ENP.
+			if (parties.some(party => !party.attested)) return false
+			if (!parties.length && !(await this.isCtcDocument(apt, documentFileId))) return false
 			const stamped = await markQsignPreSignedPartiesSigned({
 				projectId: project.id,
 				appointmentId: apt.id,
@@ -1063,6 +1084,9 @@ export class IenAttestationService {
 		documentFileId: string,
 		rows: (typeof ienNotarialAttestations.$inferSelect)[]
 	): Promise<{ userId: string; role: "principal" | "witness"; name: string; attested: boolean }[]> {
+		// RON-129: a Certified True Copy is certified by the ENP alone. The principal e-signed the
+		// Copy Request letter at submission, so no party attests or verifies presence here.
+		if (await this.isCtcDocument(apt, documentFileId)) return []
 		const assigned = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,

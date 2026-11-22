@@ -447,6 +447,18 @@ describe("qlegal notarial render adapter", () => {
 		expect(mapQlegalNotarizationMode(null)).toBe("REN")
 	})
 
+	it("prints the Certified True Copy certificate for copy_certification (RON-129)", () => {
+		expect(mapQlegalActType("copy_certification")).toBe("COPY_CERTIFICATION")
+		expect(mapQlegalActType("Certified True Copy")).toBe("COPY_CERTIFICATION")
+		const input = qlegalRowsToNotarialRenderInput({
+			...baseRows(),
+			notarizationType: "copy_certification",
+		})
+		expect(input.actType).toBe("COPY_CERTIFICATION")
+		// No official wording yet: the template's COPY_CERTIFICATION text is used.
+		expect(input.clauseText).toBeUndefined()
+	})
+
 	it("builds NotarialRenderInput from an ENP profile, registry act, eDST receipt, and KYC", () => {
 		const input = qlegalRowsToNotarialRenderInput(baseRows())
 		expect(input.enp.fullName).toBe(SEAL_NAME)

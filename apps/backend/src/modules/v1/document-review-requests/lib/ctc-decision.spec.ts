@@ -5,6 +5,7 @@ import {
 	ctcDenialReasonLines,
 	ctcQuotePaymentError,
 	effectiveQuoteNotarizationTypes,
+	isCtcOnlyUpload,
 	reviewRequiresCtcDecision,
 	shapeCtcDecision,
 } from "./ctc-decision"
@@ -67,6 +68,17 @@ describe("ctc-decision (RON-125)", () => {
 				]
 			)
 		).toEqual([{ notarizationType: "acknowledgment" }, { notarizationType: "jurat" }])
+	})
+
+	it("isCtcOnlyUpload: the ENP certifies alone only when every document is a CTC (RON-129)", () => {
+		expect(isCtcOnlyUpload([{ notarizationType: "copy_certification" }])).toBe(true)
+		expect(
+			isCtcOnlyUpload([
+				{ notarizationType: "copy_certification" },
+				{ notarizationType: "acknowledgment" },
+			])
+		).toBe(false)
+		expect(isCtcOnlyUpload([])).toBe(false)
 	})
 
 	it("ctcApprovalGranted is true only after an approval", () => {

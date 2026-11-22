@@ -80,6 +80,15 @@ export function effectiveQuoteNotarizationTypes(
 	}))
 }
 
+/**
+ * RON-129: the ENP certifies alone, with no session, only when every document is a Certified
+ * True Copy. Mixed uploads keep the normal session for their other acts (the CTC document in
+ * them still needs no party attestation).
+ */
+export function isCtcOnlyUpload(files: readonly NotarizationTyped[]): boolean {
+	return files.length > 0 && files.every(file => file.notarizationType === CTC_NOTARIZATION_TYPE)
+}
+
 /** True once the ENP approved: the paid-quote paths may continue into signing. */
 export function ctcApprovalGranted(
 	row: Pick<typeof documentReviewRequests.$inferSelect, "ctcDecision">

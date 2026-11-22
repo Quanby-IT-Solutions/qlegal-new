@@ -199,10 +199,12 @@ import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { activeReviewFileSql } from "./lib/active-review-file"
 import {
+	CTC_NOTARIZATION_TYPE,
 	ctcApprovalGranted,
 	ctcDenialReasonLines,
 	ctcQuotePaymentError,
 	effectiveQuoteNotarizationTypes,
+	isCtcOnlyUpload,
 	reviewRequiresCtcDecision,
 	shapeCtcDecision,
 } from "./lib/ctc-decision"
@@ -4603,7 +4605,7 @@ export class DocumentReviewRequestsService {
 
 		const now = new Date()
 		// Claim the decision first so a double click cannot start signing twice.
-		const [claimed] = await db
+		let [claimed] = await db
 			.update(documentReviewRequests)
 			.set({
 				ctcDecision: "approved",
@@ -4630,6 +4632,10 @@ export class DocumentReviewRequestsService {
 			"copy_certification"
 		const scheduledAt = claimed.quoteScheduledAt ?? resolveAcceptedQuoteSlot(claimed, undefined)
 		try {
+			// RON-129: a CTC-only upload is certified by the ENP alone — no meeting, no party signing.
+			if (isCtcOnlyUpload(fileLinks)) {
+				claimed = await this.prepareCtcEnpAloneSigning(claimed)
+			}
 			await this.completePaidQuoteAcceptance(claimed, {
 				scheduledAt,
 				selectedSlot: claimed.ctcSelectedSlot,
@@ -4662,6 +4668,40 @@ export class DocumentReviewRequestsService {
 		this.emitCtcStatus(current, current.status)
 		await this.sendCtcNotice(current, "ctc_request_approved", fileLinks)
 		return (await this.shapeMany([current], { viewerUserId: ctx!.userId }))[0]!
+	}
+
+	/**
+	 * RON-129: set a CTC-only review up for the ENP to certify alone.
+	 *
+	 * Every document becomes "Signed" (pre_signed): the principal already e-signed the Copy Request
+	 * letter, so the ENP is the only live signer. Remote / hybrid requests move to the in-person
+	 * QuickSign path, which needs no meeting — the ENP plots and seals from their own session.
+	 */
+	private async prepareCtcEnpAloneSigning(
+		row: DocumentReviewRequestRow
+	): Promise<DocumentReviewRequestRow> {
+		const now = new Date()
+		await db
+			.update(documentReviewRequestFiles)
+			.set({ signingMode: "pre_signed" })
+			.where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+		const movesOffMeeting = row.sessionMode !== "in_person"
+		if (movesOffMeeting && row.quoteAppointmentId) {
+			await db
+				.update(appointments)
+				.set({ sessionMode: "in_person", updatedAt: now })
+				.where(eq(appointments.id, row.quoteAppointmentId))
+		}
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				signingMode: "pre_signed",
+				...(movesOffMeeting ? { sessionMode: "in_person" as const } : {}),
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+		return updated ?? row
 	}
 
 	async denyCtc(
@@ -7090,13 +7130,21 @@ export class DocumentReviewRequestsService {
 			.where(
 				and(
 					eq(documentReviewRequests.enpUserId, enpUserId),
-					inArray(documentReviewRequests.status, ["pending", "quote_sent", "approved"])
+					inArray(documentReviewRequests.status, [
+						"pending",
+						"quote_sent",
+						"awaiting_enp_approval",
+						"approved",
+					])
 				)
 			)
 		if (rows.length === 0) return 0
 
 		const preApprovalCount = rows.filter(
-			(row) => row.status === "pending" || row.status === "quote_sent"
+			(row) =>
+				row.status === "pending" ||
+				row.status === "quote_sent" ||
+				row.status === "awaiting_enp_approval"
 		).length
 
 		const approvedRows = rows.filter((row) => row.status === "approved")
@@ -7107,6 +7155,7 @@ export class DocumentReviewRequestsService {
 				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 				sortOrder: documentReviewRequestFiles.sortOrder,
+				notarizationType: documentReviewRequestFiles.notarizationType,
 			})
 			.from(documentReviewRequestFiles)
 			.where(
@@ -7120,13 +7169,14 @@ export class DocumentReviewRequestsService {
 			)
 		const rawFilesByRequest = new Map<
 			string,
-			{ quicksignProjectId: string | null; sortOrder: number }[]
+			{ quicksignProjectId: string | null; sortOrder: number; notarizationType: string | null }[]
 		>()
 		for (const file of fileRows) {
 			const list = rawFilesByRequest.get(file.reviewRequestId) ?? []
 			list.push({
 				quicksignProjectId: file.quicksignProjectId ?? null,
 				sortOrder: file.sortOrder ?? 0,
+				notarizationType: file.notarizationType ?? null,
 			})
 			rawFilesByRequest.set(file.reviewRequestId, list)
 		}
@@ -8761,7 +8811,10 @@ export class DocumentReviewRequestsService {
 
 	private async resolveNotarizationCompleteByReviewId(
 		rows: DocumentReviewRequestRow[],
-		rawFilesByRequest: Map<string, { quicksignProjectId: string | null; sortOrder: number }[]>
+		rawFilesByRequest: Map<
+			string,
+			{ quicksignProjectId: string | null; sortOrder: number; notarizationType?: string | null }[]
+		>
 	): Promise<Map<string, boolean>> {
 		const result = new Map<string, boolean>()
 		for (const row of rows) {
@@ -8872,9 +8925,15 @@ export class DocumentReviewRequestsService {
 					continue
 				}
 
-				/** Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB. */
-				const requiresEnb = projectIds.some(
-					(id) => projectById.get(id)?.signingMode === "pre_signed"
+				/**
+				 * Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB.
+				 * RON-129: a Certified True Copy is certified by the ENP alone — no principal ENB
+				 * confirmation either, so the seal finishes it.
+				 */
+				const requiresEnb = files.some(
+					(file) =>
+						file.notarizationType !== CTC_NOTARIZATION_TYPE &&
+						projectById.get(file.quicksignProjectId?.trim() ?? "")?.signingMode === "pre_signed"
 				)
 				if (!requiresEnb) {
 					result.set(row.id, true)
@@ -9106,7 +9165,7 @@ export class DocumentReviewRequestsService {
 		const filesByRequest = new Map<string, DocumentReviewRequest["files"]>()
 		const rawFilesByRequest = new Map<
 			string,
-			{ quicksignProjectId: string | null; sortOrder: number }[]
+			{ quicksignProjectId: string | null; sortOrder: number; notarizationType: string | null }[]
 		>()
 		for (const f of fileRows) {
 			const arr = filesByRequest.get(f.reviewRequestId) ?? []
@@ -9184,6 +9243,7 @@ export class DocumentReviewRequestsService {
 			rawArr.push({
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				sortOrder: f.sortOrder ?? 0,
+				notarizationType: f.notarizationType ?? null,
 			})
 			rawFilesByRequest.set(f.reviewRequestId, rawArr)
 		}

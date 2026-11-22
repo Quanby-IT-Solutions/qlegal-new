@@ -685,6 +685,8 @@ function layoutKeyForAct(act: NotarialRenderAct): string {
 			return "OATH_AFFIRMATION"
 		case "SIGNATURE_WITNESSING":
 			return "SIGNATURE_WITNESSING"
+		case "COPY_CERTIFICATION":
+			return "COPY_CERTIFICATION"
 		default:
 			return "AFFIDAVIT_JURAT"
 	}
