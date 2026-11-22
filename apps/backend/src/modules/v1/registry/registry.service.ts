@@ -2075,7 +2075,9 @@ export class RegistryService {
 			})
 
 		const submittedOnFile =
-			values.emailedAt != null || values.scpStatus === "submitted" || values.scpSubmittedAt != null
+			values.emailedAt !== null ||
+			values.scpStatus === "submitted" ||
+			values.scpSubmittedAt !== null
 		if (submittedOnFile && !existing?.confirmationEmailedAt) {
 			await this.notifyMonthlyBookSubmittedIfNeeded({
 				enpUserId,
@@ -3078,15 +3080,25 @@ export class RegistryService {
 		documentFileObjectId: string,
 		appointmentId?: string | null
 	) {
+		const qsSelect = {
+			id: quicksignProjects.id,
+			doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+			status: quicksignProjects.status,
+			notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+		} as const
+		// Same preference as MeetingSignersService: a document can have a UUID-less draft plus the
+		// DocOnChain-provisioned project. Without ordering, LIMIT 1 is nondeterministic and ENB
+		// View/Download throws "DocOnChain project is required" when the empty row wins.
+		const preferDoconchainProject = [
+			desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+			desc(sql`(${quicksignProjects.notarizedFileObjectId} is not null)`),
+			desc(quicksignProjects.updatedAt),
+		] as const
+
 		if (appointmentId) {
 			const [byAppointmentDoc] = await db
-				.select({
-					id: quicksignProjects.id,
-					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-					status: quicksignProjects.status,
-					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-					documentFileObjectId: quicksignProjects.documentFileObjectId,
-				})
+				.select(qsSelect)
 				.from(quicksignProjects)
 				.where(
 					and(
@@ -3094,32 +3106,25 @@ export class RegistryService {
 						eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 					)
 				)
+				.orderBy(...preferDoconchainProject)
 				.limit(1)
 			if (byAppointmentDoc) return byAppointmentDoc
 
 			const [byAppointment] = await db
-				.select({
-					id: quicksignProjects.id,
-					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-					status: quicksignProjects.status,
-					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-					documentFileObjectId: quicksignProjects.documentFileObjectId,
-				})
+				.select(qsSelect)
 				.from(quicksignProjects)
 				.where(eq(quicksignProjects.appointmentId, appointmentId))
-				.orderBy(desc(quicksignProjects.createdAt))
+				.orderBy(
+					desc(sql`(${quicksignProjects.doconchainProjectUuid} is not null)`),
+					desc(sql`(${quicksignProjects.notarizedFileObjectId} is not null)`),
+					desc(quicksignProjects.createdAt)
+				)
 				.limit(1)
 			if (byAppointment?.documentFileObjectId === documentFileObjectId) return byAppointment
 		}
 
 		const [row] = await db
-			.select({
-				id: quicksignProjects.id,
-				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
-				status: quicksignProjects.status,
-				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-				documentFileObjectId: quicksignProjects.documentFileObjectId,
-			})
+			.select(qsSelect)
 			.from(quicksignProjects)
 			.where(
 				and(
@@ -3127,7 +3132,7 @@ export class RegistryService {
 					eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
 				)
 			)
-			.orderBy(desc(quicksignProjects.createdAt))
+			.orderBy(...preferDoconchainProject)
 			.limit(1)
 		return row
 	}
@@ -3271,7 +3276,11 @@ export class RegistryService {
 			documentFileObjectId,
 			row.appointmentId
 		)
-		if (!qs?.doconchainProjectUuid?.trim()) {
+		if (!qs?.id) {
+			throw new BadRequestException("QuickSign project is required")
+		}
+		// Prefer DocOnChain UUID, but allow an already-archived / pre-signed sealed PDF.
+		if (!qs.doconchainProjectUuid?.trim() && !qs.notarizedFileObjectId?.trim()) {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 

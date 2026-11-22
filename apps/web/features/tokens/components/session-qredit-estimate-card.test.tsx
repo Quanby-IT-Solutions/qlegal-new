@@ -118,7 +118,7 @@ describe("SessionQreditEstimateCard", () => {
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				/Based on session length \(1 Qredit \/ 30 min\)\. Final charge uses actual meeting length/
+				/Based on session length and client location\. Final charge uses actual meeting length/
 			)
 		).toBeInTheDocument()
 		expect(screen.queryByText(/signer/i)).not.toBeInTheDocument()

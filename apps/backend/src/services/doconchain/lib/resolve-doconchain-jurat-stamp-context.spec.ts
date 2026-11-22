@@ -50,4 +50,8 @@ describe("resolve-doconchain-jurat-stamp-context IEN file fork", () => {
 		expect(source).toMatch(/inArray\(quicksignSigners\.role, \["principal", "witness"\]\)/)
 		expect(source).not.toMatch(/Affiants only — witnesses and the ENP are not listed/)
 	})
+
+	it("exports a party-count helper for the create-time certificate guard", () => {
+		expect(source).toMatch(/export async function countDoconchainCertificatePartyCandidates/)
+	})
 })

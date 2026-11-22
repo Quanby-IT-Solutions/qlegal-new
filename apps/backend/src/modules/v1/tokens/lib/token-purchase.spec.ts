@@ -603,6 +603,9 @@ describe("consultation time-block Qredits", () => {
 		expect(consultationTimeBlockQredits(90)).toBe(3)
 		expect(consultationTimeBlockQredits(null)).toBe(1)
 		expect(consultationTimeBlockQredits(undefined)).toBe(1)
+		expect(consultationTimeBlockQredits(30, { isInPhilippines: false })).toBe(5)
+		expect(consultationTimeBlockQredits(60, { isInPhilippines: false })).toBe(10)
+		expect(consultationTimeBlockQredits(90, { isInPhilippines: false })).toBe(15)
 	})
 
 	it("prefers actual room elapsed minutes over scheduled duration", () => {

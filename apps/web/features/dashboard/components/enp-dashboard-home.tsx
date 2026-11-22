@@ -54,7 +54,6 @@ import { StartEnpDashboardTourButton } from "@/features/guided-tours/components/
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import { StatusPill } from "@/features/notary-directory/components/client-status-pill"
-import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { clientStatusFromAppointment } from "@/features/notary-directory/lib/client-transaction-rows"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
@@ -348,7 +347,6 @@ export function EnpDashboardHome({
 	const profileHref = profilePath(profile.role)
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = "/appointments" as Route
-	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: commissionBlocked
@@ -421,13 +419,6 @@ export function EnpDashboardHome({
 				<div className="flex w-full min-w-0 shrink-0 items-center justify-end gap-2 sm:w-auto">
 					<StartEnpDashboardTourButton />
 					<PageNoticeButton />
-					<Link
-						href={bookNotarizationHref}
-						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 sm:flex-none")}
-					>
-						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
-						Book a Notarization
-					</Link>
 				</div>
 			</div>
 

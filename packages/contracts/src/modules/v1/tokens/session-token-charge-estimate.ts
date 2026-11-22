@@ -37,23 +37,38 @@ export const SESSION_BLOCKCHAIN_STORAGE_QREDITS_PER_PARTICIPANT = 1 as const
 /** Consultation meetings: ENP + client only (no witnesses or signing). */
 export const CONSULTATION_SESSION_PARTICIPANT_COUNT = 2 as const
 
-/** Consultation Qredit billing: 1 Qredit per 30 minutes (remote-only product). */
+/** Consultation Qredit billing block size (remote-only product). */
 export const CONSULTATION_TOKEN_BLOCK_MINUTES = 30 as const
+/** In-Philippines rate: 1 Qredit per 30 minutes. */
 export const CONSULTATION_QREDITS_PER_BLOCK = 1 as const
+/** Outside-Philippines rate: 5 Qredits per 30 minutes. */
+export const CONSULTATION_QREDITS_PER_BLOCK_OVERSEAS = 5 as const
 /** Default scheduled duration when estimate input omits durationMinutes. */
 export const CONSULTATION_DEFAULT_DURATION_MINUTES = 30 as const
 
 /**
- * Consultation time Qredits: 1 per 30 minutes, minimum 1.
- * Example: 30 → 1, 60 → 2, 90 → 3.
+ * Per-block consultation Qredit rate. Unknown / missing location defaults to the
+ * in-Philippines rate so we never surprise a domestic booking.
  */
-export function consultationTimeBlockQredits(durationMinutes?: number | null): number {
+export function consultationQreditsPerBlock(isInPhilippines?: boolean | null): number {
+	return isInPhilippines === false
+		? CONSULTATION_QREDITS_PER_BLOCK_OVERSEAS
+		: CONSULTATION_QREDITS_PER_BLOCK
+}
+
+/**
+ * Consultation time Qredits: N blocks × rate per 30 minutes (minimum 1 block).
+ * In PH: 30 → 1, 60 → 2, 90 → 3. Overseas: 30 → 5, 60 → 10, 90 → 15.
+ */
+export function consultationTimeBlockQredits(
+	durationMinutes?: number | null,
+	options?: { isInPhilippines?: boolean | null }
+): number {
 	const raw = Number(durationMinutes)
 	const mins =
 		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : CONSULTATION_DEFAULT_DURATION_MINUTES
-	return (
-		Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * CONSULTATION_QREDITS_PER_BLOCK
-	)
+	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
+	return Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * perBlock
 }
 
 /**
@@ -96,6 +111,11 @@ export type SessionTokenChargeEstimateInput = {
 	 * Consultation: bills every 30 min (min 1). REN notarization: first 30 free, then +1 per 30 min.
 	 */
 	durationMinutes?: number | null
+	/**
+	 * Consultation only: client location at booking. `false` uses the overseas per-block rate.
+	 * Unknown / omitted uses the in-Philippines rate.
+	 */
+	isInPhilippines?: boolean | null
 	/**
 	 * Client recording opt-in (upload/booking). Adds {@link SESSION_RECORDING_QREDITS_CLIENT}
 	 * for video/REN sessions.
@@ -291,25 +311,33 @@ export function recordedLiveParticipantCount(
 }
 
 /**
- * Consultation time-block breakdown (1 Qredit / 30 min).
+ * Consultation time-block breakdown.
  * @deprecated Prefer {@link buildConsultationTimeBlockBreakdown}.
  */
-export function buildConsultationSessionTokenBreakdown(durationMinutes?: number | null): {
+export function buildConsultationSessionTokenBreakdown(
+	durationMinutes?: number | null,
+	options?: { isInPhilippines?: boolean | null }
+): {
 	label: string
 	tokens: number
 }[] {
-	return buildConsultationTimeBlockBreakdown(durationMinutes)
+	return buildConsultationTimeBlockBreakdown(durationMinutes, options)
 }
 
-/** Consultation: N × 30 min × 1 Qredit. */
-export function buildConsultationTimeBlockBreakdown(durationMinutes?: number | null): {
+/** Consultation: N blocks × per-block Qredit rate (1 in PH, 5 overseas). */
+export function buildConsultationTimeBlockBreakdown(
+	durationMinutes?: number | null,
+	options?: { isInPhilippines?: boolean | null }
+): {
 	label: string
 	tokens: number
 }[] {
-	const tokens = consultationTimeBlockQredits(durationMinutes)
+	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
+	const tokens = consultationTimeBlockQredits(durationMinutes, options)
+	const blocks = Math.max(1, Math.round(tokens / perBlock))
 	return [
 		{
-			label: `${tokens} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × 1 Qredit`,
+			label: `${blocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`,
 			tokens,
 		},
 	]
@@ -335,7 +363,8 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
-	const timeTokens = consultationTimeBlockQredits(input.durationMinutes)
+	const locationOpts = { isInPhilippines: input.isInPhilippines }
+	const timeTokens = consultationTimeBlockQredits(input.durationMinutes, locationOpts)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
 	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
 	const totalTokens =
@@ -351,7 +380,7 @@ function estimateConsultationSessionTokenCharge(
 		kycTokens: 0,
 		totalTokens,
 		breakdown: [
-			...buildConsultationTimeBlockBreakdown(input.durationMinutes),
+			...buildConsultationTimeBlockBreakdown(input.durationMinutes, locationOpts),
 			...recordingBreakdown,
 			...uploadBreakdown,
 		],

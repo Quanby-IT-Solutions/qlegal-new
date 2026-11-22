@@ -98,9 +98,13 @@ function isClosed(status: Appointment["status"]): boolean {
 export function EnpSharedCalendar({
 	onViewDetails,
 	initialSelectedDate,
+	filterAppointment,
+	filterDate,
 }: {
 	/** When set, the parent opens the booking. Otherwise this calendar opens the details sheet. */
 	onViewDetails?: (appointment: Appointment) => void
+	filterAppointment?: (appointment: Appointment) => boolean
+	filterDate?: Date | null
 	initialSelectedDate?: Date
 }) {
 	const router = useRouter()
@@ -120,8 +124,10 @@ export function EnpSharedCalendar({
 		const scheduledItems = consultationsOnly
 			? scheduled.filter(item => isConsultationOnlyPurpose(item.appointmentPurpose))
 			: scheduled
-		return buildEnpCalendarEntries(scheduledItems, uploaded, viewerId)
-	}, [consultationsOnly, scheduledQ.data, uploadedQ.data, viewerId])
+		return buildEnpCalendarEntries(scheduledItems, uploaded, viewerId).filter(
+			entry => !filterAppointment || filterAppointment(entry.appointment)
+		)
+	}, [consultationsOnly, scheduledQ.data, uploadedQ.data, viewerId, filterAppointment])
 
 	const [visibleSources, setVisibleSources] = React.useState<Set<EnpCalendarSource>>(
 		() => new Set<EnpCalendarSource>(["scheduled", "uploaded"])
@@ -129,6 +135,13 @@ export function EnpSharedCalendar({
 	const [month, setMonth] = React.useState(() => startOfMonth(initialSelectedDate ?? new Date()))
 	const [selected, setSelected] = React.useState(() => initialSelectedDate ?? new Date())
 	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
+
+	React.useEffect(() => {
+		if (filterDate) {
+			setSelected(filterDate)
+			setMonth(startOfMonth(filterDate))
+		}
+	}, [filterDate])
 
 	const byDay = React.useMemo(() => groupEnpCalendarByDay(entries), [entries])
 	const visibleByDay = React.useMemo(() => {

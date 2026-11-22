@@ -401,7 +401,8 @@ export function EnpSidebarShell({
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
-	const fullBleedContent = isMessagesPath(pathname)
+	const fullBleedContent =
+		isMessagesPath(pathname) || pathname === "/settings" || pathname === "/appointments/create"
 	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const portalLabel = consultationsOnly
 		? LANDING_BRAND.portalLabel.lawyer

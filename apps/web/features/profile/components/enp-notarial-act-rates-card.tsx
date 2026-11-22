@@ -77,8 +77,8 @@ export function EnpNotarialActRatesCard({
 				editing ? (
 					<div className="space-y-4">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Your default fee per notarial act, in whole pesos. It fills in the fee when you send a
-							quote; a document type price takes priority. Leave blank to enter the fee each time.
+							Default fees in whole pesos. Document prices take priority. Leave blank to price per
+							quote.
 						</p>
 						<div className="grid gap-3 sm:grid-cols-2">
 							{acts.map(act => (
@@ -109,7 +109,7 @@ export function EnpNotarialActRatesCard({
 					</ul>
 				) : (
 					<p className="text-muted-foreground text-sm">
-						No rates yet. Click Edit to set a default fee for each notarial act you offer.
+						No default rates set. Select Edit to add fees.
 					</p>
 				)
 			}

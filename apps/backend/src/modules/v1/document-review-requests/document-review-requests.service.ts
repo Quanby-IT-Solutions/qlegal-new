@@ -2442,6 +2442,7 @@ export class DocumentReviewRequestsService {
 		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: openRow.clientUserId,
 			expectedSessionSignerCount: isConsultation ? 2 : declaredCount,
 			sessionSignerRoles: isConsultation
 				? defaultSessionSignerRoles(2)
@@ -2717,6 +2718,7 @@ export class DocumentReviewRequestsService {
 		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
@@ -3191,6 +3193,7 @@ export class DocumentReviewRequestsService {
 		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: quoteEnpId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
@@ -7324,12 +7327,34 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	/**
+	 * Open-pool marketplace broadcasts skip firm / enterprise workspace notaries.
+	 * Legacy firm-homed ENPs (`subOrg.kind === "firm"`) never browse the pool.
+	 * Dual-workspace firm members only receive pool events while their preferred
+	 * workspace is Personal — firm context hides Available Documents open-pool rows.
+	 */
+	private shouldSkipOpenPoolBroadcast(enp: {
+		userId: string
+		kind: string
+		firmSubOrgId: string | null
+		activeWorkspace: "personal" | "firm" | null
+	}): boolean {
+		if (enp.kind === "firm") return true
+		if (enp.firmSubOrgId && enp.activeWorkspace !== "personal") return true
+		return false
+	}
+
 	private async notifyCertifiedEnpsOfExpiredOpenUpload(
 		reviewRequestId: string,
 		clientId: string
 	): Promise<void> {
 		const enpRows = await db
-			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
+			.select({
+				userId: enpProfiles.userId,
+				kind: subOrgs.kind,
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+				activeWorkspace: users.activeWorkspace,
+			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
@@ -7342,7 +7367,7 @@ export class DocumentReviewRequestsService {
 			)
 
 		for (const enp of enpRows) {
-			if (enp.kind === "firm" || enp.userId === clientId) continue
+			if (enp.userId === clientId || this.shouldSkipOpenPoolBroadcast(enp)) continue
 			this.events.emitToUser(enp.userId, "document-review:updated", {
 				reviewRequestId,
 				status: "cancelled",
@@ -7446,7 +7471,12 @@ export class DocumentReviewRequestsService {
 	): Promise<void> {
 		const excluded = new Set(opts?.excludeEnpUserIds ?? [])
 		const enpRows = await db
-			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
+			.select({
+				userId: enpProfiles.userId,
+				kind: subOrgs.kind,
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+				activeWorkspace: users.activeWorkspace,
+			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
@@ -7459,7 +7489,7 @@ export class DocumentReviewRequestsService {
 			)
 
 		for (const enp of enpRows) {
-			if (enp.kind === "firm" || enp.userId === clientId) continue
+			if (enp.userId === clientId || this.shouldSkipOpenPoolBroadcast(enp)) continue
 			if (excluded.has(enp.userId)) continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
@@ -7478,7 +7508,12 @@ export class DocumentReviewRequestsService {
 		approvedByEnpUserId: string
 	): Promise<void> {
 		const enpRows = await db
-			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
+			.select({
+				userId: enpProfiles.userId,
+				kind: subOrgs.kind,
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+				activeWorkspace: users.activeWorkspace,
+			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
@@ -7491,7 +7526,11 @@ export class DocumentReviewRequestsService {
 			)
 
 		for (const enp of enpRows) {
-			if (enp.kind === "firm" || enp.userId === clientId || enp.userId === approvedByEnpUserId) {
+			if (
+				enp.userId === clientId ||
+				enp.userId === approvedByEnpUserId ||
+				this.shouldSkipOpenPoolBroadcast(enp)
+			) {
 				continue
 			}
 			this.events.emitToUser(enp.userId, "document-review:updated", {

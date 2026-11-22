@@ -21,6 +21,7 @@ import {
 	createEmptySigner,
 	MAX_UPLOAD_SIGNERS,
 	signerUsesRen,
+	splitUploaderDisplayName,
 	uploaderDisplayName,
 	type UploadDocumentDraft,
 	type UploadDocumentDraftErrors,
@@ -28,6 +29,7 @@ import {
 	type UploadSignerDraft,
 } from "../lib/upload-document-draft"
 import { NotarizationDocumentInfoFields } from "./notarization-request-details-step"
+import { SignerAccountEmailField } from "./signer-account-email-field"
 
 interface ChoiceOption<T extends string> {
 	value: T
@@ -431,6 +433,7 @@ function SignerFields({
 	renForced,
 	unsignedOnly,
 	uploaderNameEditable,
+	accountEmailSearch,
 	guideKey,
 }: {
 	/** Guided upload: anchor prefix for this signer (`d0-s0`). */
@@ -440,6 +443,8 @@ function SignerFields({
 	renForced: boolean
 	/** Principal self-upload: the client can edit their legal name and save it to their profile. */
 	uploaderNameEditable: boolean
+	/** ENP on-behalf upload: searchable account email for additional parties. */
+	accountEmailSearch: boolean
 	idPrefix: string
 	index: number
 	signer: UploadSignerDraft
@@ -597,17 +602,37 @@ function SignerFields({
 							disabled={disabled}
 						/>
 					</div>
-					<TextField
-						id={id("email")}
-						label="Email"
-						helper="We'll send their signing invitation here. Use their own email, not yours."
-						type="email"
-						value={signer.email}
-						onChange={email => onChange({ email })}
-						disabled={disabled}
-						error={at("email")}
-						anchor={anchor("email")}
-					/>
+					{accountEmailSearch ? (
+						<SignerAccountEmailField
+							id={id("email")}
+							helper="We'll send their signing invitation here. Search an existing account, or type a new email."
+							value={signer.email}
+							onChange={email => onChange({ email })}
+							onPickAccount={({ email, name }) => {
+								const parts = splitUploaderDisplayName(name)
+								onChange({
+									email,
+									...(signer.firstName.trim() ? {} : { firstName: parts.firstName }),
+									...(signer.lastName.trim() ? {} : { lastName: parts.lastName }),
+								})
+							}}
+							disabled={disabled}
+							error={at("email")}
+							anchor={anchor("email")}
+						/>
+					) : (
+						<TextField
+							id={id("email")}
+							label="Email"
+							helper="We'll send their signing invitation here. Use their own email, not yours."
+							type="email"
+							value={signer.email}
+							onChange={email => onChange({ email })}
+							disabled={disabled}
+							error={at("email")}
+							anchor={anchor("email")}
+						/>
+					)}
 					<ChoiceGroup
 						label="What is this person's role?"
 						helper="Pick Principal if they are a party to the document, or Witness if they only watch the signing."
@@ -692,6 +717,7 @@ export function UploadDocumentDetailsCard({
 	id,
 	enpName,
 	uploaderNameEditable = false,
+	accountEmailSearch = false,
 	guided = false,
 	holdPurposeError = false,
 }: {
@@ -717,6 +743,8 @@ export function UploadDocumentDetailsCard({
 	enpName?: string | null
 	/** Principal self-upload only: the client can edit signer 1's legal name. */
 	uploaderNameEditable?: boolean
+	/** ENP on-behalf upload: searchable account email for additional parties. */
+	accountEmailSearch?: boolean
 }) {
 	const idPrefix = `upload-doc-${index}-`
 	const guideKey = guided ? `d${index}` : undefined
@@ -822,6 +850,7 @@ export function UploadDocumentDetailsCard({
 								renForced={signerUsesRen(draft, signer)}
 								unsignedOnly={mustBeUnsigned}
 								uploaderNameEditable={uploaderNameEditable}
+								accountEmailSearch={accountEmailSearch}
 								guideKey={guideKey ? `${guideKey}-s${signerIndex}` : undefined}
 								errors={shown}
 								disabled={disabled}
