@@ -71,6 +71,64 @@ export const DenyCtcReviewSchema = z
 
 export type DenyCtcReview = z.infer<typeof DenyCtcReviewSchema>
 
+/**
+ * RON-127 — the Copy Request letter the principal fills in and e-signs before submitting a
+ * Certified True Copy request. Saved per document; the backend renders it to a PDF.
+ */
+const letterText = (max: number) => z.string().trim().max(max)
+
+/** PNG/JPEG data URL from the signature pad. ~350 KB of base64 is ample for a signature. */
+export const CTC_SIGNATURE_DATA_URL_MAX = 350_000
+
+export const CtcRequestLetterInputSchema = z.object({
+	dateOfRequest: letterText(40).min(1, "Date of request is required"),
+	requestingPartyName: letterText(200).min(1, "Requesting party is required"),
+	enpName: letterText(200).default(""),
+	dateOfNotarization: letterText(40).default(""),
+	commissionNo: letterText(100).default(""),
+	documentType: letterText(200).default(""),
+	principals: letterText(500).default(""),
+	enfName: letterText(200).default(""),
+	enbDocEntryNo: letterText(100).default(""),
+	purpose: letterText(500).min(1, "Purpose is required"),
+	attachments: letterText(500).default(""),
+	address: letterText(300).default(""),
+	email: letterText(200).default(""),
+	contactNumber: letterText(50).default(""),
+	signature: z.object({
+		/** data:image/png;base64,… */
+		imageDataUrl: z
+			.string()
+			.max(CTC_SIGNATURE_DATA_URL_MAX, "Signature image is too large")
+			.regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/, "Signature must be a PNG or JPEG"),
+		signatureType: z.enum(["drawn", "typed", "uploaded", "default"]),
+	}),
+})
+
+export type CtcRequestLetterInput = z.infer<typeof CtcRequestLetterInputSchema>
+
+/**
+ * Stored / returned form: the input plus when the server accepted the signature.
+ * The PDF is rendered on request (`getCtcRequestLetterPdf`); it is never a review file, so it
+ * is never quoted or notarized.
+ */
+export const CtcRequestLetterSchema = CtcRequestLetterInputSchema.extend({
+	signedAt: z.string(),
+})
+
+export type CtcRequestLetter = z.infer<typeof CtcRequestLetterSchema>
+
+export const GetCtcRequestLetterPdfSchema = z.object({
+	id: z.coerce.string(),
+	fileObjectId: z.string().min(1),
+})
+
+export const CtcRequestLetterPdfSchema = z.object({
+	filename: z.string(),
+	/** application/pdf, base64-encoded. */
+	base64: z.string(),
+})
+
 /** The CTC decision as returned on a review request. Null until the ENP decides. */
 export const CtcDecisionSchema = z.object({
 	decision: z.enum(["approved", "denied"]),

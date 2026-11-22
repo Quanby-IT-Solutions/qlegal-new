@@ -25,6 +25,7 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 
 import {
+	openCtcRequestLetterPdf,
 	useApproveCtcReviewMutation,
 	useDenyCtcReviewMutation,
 	type DocumentReviewRequest,
@@ -33,7 +34,36 @@ import {
 type CtcDecisionRequest = Pick<
 	DocumentReviewRequest,
 	"id" | "status" | "requiresCtcDecision" | "ctcDecision" | "enpId"
->
+> & { files?: DocumentReviewRequest["files"] }
+
+/** RON-127: open each Certified True Copy document's e-signed Copy Request letter. */
+export function CtcRequestLetterLinks({ request }: { request: CtcDecisionRequest }) {
+	const letters = (request.files ?? []).filter(file => file.ctcRequestLetter)
+	if (letters.length === 0) return null
+	async function open(fileObjectId: string) {
+		try {
+			await openCtcRequestLetterPdf({ id: request.id, fileObjectId })
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not open the Copy Request letter")
+		}
+	}
+	return (
+		<div className="flex flex-wrap gap-2">
+			{letters.map(file => (
+				<Button
+					key={file.fileObjectId}
+					type="button"
+					variant="outline"
+					size="sm"
+					onClick={() => void open(file.fileObjectId)}
+				>
+					View signed Copy Request
+					{letters.length > 1 && file.displayName ? ` · ${file.displayName}` : ""}
+				</Button>
+			))}
+		</div>
+	)
+}
 
 /**
  * RON-125 — Certified True Copy decision.
@@ -95,6 +125,7 @@ export function CtcDecisionPanel({
 					with reasons. A denied request is not refunded.
 				</p>
 			</div>
+			<CtcRequestLetterLinks request={request} />
 			<div className="flex flex-wrap gap-2">
 				<Button onClick={() => void onApprove()} disabled={approve.isPending}>
 					{approve.isPending ? "Approving…" : "Approve"}

@@ -13,7 +13,11 @@ import {
 	ConsultationQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
-import { CtcDecisionSchema } from "./ctc-decision.schema.js"
+import {
+	CtcDecisionSchema,
+	CtcRequestLetterInputSchema,
+	CtcRequestLetterSchema,
+} from "./ctc-decision.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import {
 	NewBookingSignerAdmissionModeSchema,
@@ -1117,6 +1121,15 @@ export const DocumentReviewRequestFileSchema = z.object({
 	notarizedResult: DmsNotarizedResultSchema.optional(),
 	dmsReference: DmsDocumentReferenceSchema.nullable().optional(),
 	dmsMetadata: DmsDocumentMetadataSchema.nullable().optional(),
+	/**
+	 * Certified True Copy (RON-127): the signed Copy Request letter, without the signature
+	 * image (open the PDF for that). Null for every other act.
+	 */
+	ctcRequestLetter: CtcRequestLetterSchema.omit({ signature: true })
+		.extend({ signatureType: CtcRequestLetterInputSchema.shape.signature.shape.signatureType })
+		.nullable()
+		.optional()
+		.default(null),
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
 	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
@@ -1401,6 +1414,11 @@ export const CreateDocumentReviewUploadFileBaseSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** Status and parties for this file. Omitted callers keep the request-level answer. */
 	signingDetails: DocumentSigningDetailsInputSchema.optional(),
+	/**
+	 * Certified True Copy only (RON-127): the Copy Request letter the principal e-signed.
+	 * Required when `notarizationType` is `copy_certification`; rejected otherwise.
+	 */
+	ctcRequestLetter: CtcRequestLetterInputSchema.optional(),
 })
 
 export const CreateDocumentReviewRequestSchema = z

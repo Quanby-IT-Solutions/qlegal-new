@@ -6436,6 +6436,28 @@ export const documentReviewRequestFiles = createTable(
 		feePhp: t.integer("fee_php"),
 		/** ENP note for the notarial book. Required when the quoted fee is ₱0. */
 		feeRemarks: t.text("fee_remarks"),
+		/**
+		 * RON-127 — Certified True Copy: the Copy Request letter the principal e-signed at
+		 * submission (fields, signature image, `signedAt`). The PDF is rendered on request.
+		 */
+		ctcRequestLetter: t.jsonb("ctc_request_letter").$type<{
+			dateOfRequest: string
+			requestingPartyName: string
+			enpName: string
+			dateOfNotarization: string
+			commissionNo: string
+			documentType: string
+			principals: string
+			enfName: string
+			enbDocEntryNo: string
+			purpose: string
+			attachments: string
+			address: string
+			email: string
+			contactNumber: string
+			signature: { imageDataUrl: string; signatureType: "drawn" | "typed" | "uploaded" | "default" }
+			signedAt: string
+		}>(),
 		/** BIR eDST stamps the ENP attached when sending the quote. */
 		edstCount: t.integer("edst_count").notNull().default(0),
 		/** BIR eDST receipt details; kept in sync with `appointment_documents` by file. */

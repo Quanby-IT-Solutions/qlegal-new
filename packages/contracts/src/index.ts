@@ -1431,12 +1431,19 @@ export {
 	CTC_DENIAL_REASON_LABELS,
 	CtcDecisionSchema,
 	CtcDenialReasonEnum,
+	CTC_SIGNATURE_DATA_URL_MAX,
+	CtcRequestLetterInputSchema,
+	CtcRequestLetterPdfSchema,
+	CtcRequestLetterSchema,
 	DenyCtcReviewSchema,
+	GetCtcRequestLetterPdfSchema,
 } from "./modules/v1/document-review-requests/ctc-decision.schema.js"
 export type {
 	ApproveCtcReview,
 	CtcDecision,
 	CtcDenialReason,
+	CtcRequestLetter,
+	CtcRequestLetterInput,
 	DenyCtcReview,
 } from "./modules/v1/document-review-requests/ctc-decision.schema.js"
 export {

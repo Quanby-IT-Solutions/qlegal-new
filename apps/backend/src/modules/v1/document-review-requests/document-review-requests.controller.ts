@@ -293,6 +293,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.getCtcRequestLetterPdf)
+	async getCtcRequestLetterPdf(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getCtcRequestLetterPdf).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.getCtcRequestLetterPdf(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.cancel)
 	async cancel(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.cancel).handler(async ({ input, context }) => {

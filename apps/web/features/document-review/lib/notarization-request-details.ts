@@ -6,10 +6,12 @@ import {
 	PhNotarialDocumentTypeEnum,
 	SHARED_DOCUMENT_TYPES,
 	type Appointment,
+	type CtcRequestLetterInput,
 	type PhNotarialDocumentType,
 } from "@repo/contracts"
 
 import { isPastDateTimeLocal, PAST_APPOINTMENT_ERROR } from "@/core/lib/manila-date-bounds"
+import type { CopyRequestVerificationData } from "@/features/legal-templates/types"
 
 import { NOTARIAL_ACT_TYPE_OPTIONS, NOTARIAL_REQUEST_TYPE_OPTIONS } from "./notarial-category"
 
@@ -29,6 +31,39 @@ export interface NotarizationDocumentDetails {
 	customDocumentType: string
 	/** Notarial act or request the client selected for this file. */
 	notarizationType: Appointment["notarizationType"]
+	/** Certified True Copy only (RON-127): the Copy Request letter and the principal's e-signature. */
+	copyRequest?: CopyRequestVerificationData
+}
+
+export const COPY_REQUEST_INCOMPLETE_MESSAGE =
+	"Fill out the Copy Request letter (date, requesting party, purpose) and e-sign it."
+
+/** Missing pieces of a CTC Copy Request letter, or null when it can be submitted. */
+export function copyRequestLetterError(
+	value: Pick<NotarizationDocumentDetails, "notarizationType" | "copyRequest">
+): string | null {
+	if (value.notarizationType !== "copy_certification") return null
+	const letter = value.copyRequest
+	if (
+		!letter?.dateOfRequest.trim() ||
+		!letter.requestingPartyName.trim() ||
+		!letter.purpose.trim() ||
+		!letter.signature?.imageDataUrl
+	) {
+		return COPY_REQUEST_INCOMPLETE_MESSAGE
+	}
+	return null
+}
+
+/** Contract payload for a signed letter; undefined unless the document is a complete CTC. */
+export function copyRequestLetterPayload(
+	value: Pick<NotarizationDocumentDetails, "notarizationType" | "copyRequest">
+): CtcRequestLetterInput | undefined {
+	if (copyRequestLetterError(value) !== null || value.notarizationType !== "copy_certification") {
+		return undefined
+	}
+	const { signature, ...fields } = value.copyRequest!
+	return { ...fields, signature: signature! }
 }
 
 export interface NotarizationRequestDetails extends NotarizationDocumentDetails {
@@ -192,6 +227,7 @@ export function validateNotarizationDocumentDetails(value: NotarizationDocumentD
 		field.documentTypeSelection,
 		field.customDocumentType,
 		field.purposeOfNotarization,
+		copyRequestLetterError(value),
 	].filter((message): message is string => Boolean(message))
 	return { valid: errors.length === 0, errors }
 }

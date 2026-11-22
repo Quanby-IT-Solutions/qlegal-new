@@ -169,6 +169,19 @@ export function useDenyCtcReviewMutation() {
 	})
 }
 
+/** RON-127: fetch the principal's e-signed Copy Request letter and open it in a new tab. */
+export async function openCtcRequestLetterPdf(input: { id: string; fileObjectId: string }) {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+	const res = (await (orpcClient as any).documentReviewRequest.getCtcRequestLetterPdf(input)) as {
+		filename: string
+		base64: string
+	}
+	const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0))
+	const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
+	window.open(url, "_blank", "noopener")
+	setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
 export function useCancelDocumentReviewRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({

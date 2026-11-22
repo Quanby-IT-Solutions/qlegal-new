@@ -207,6 +207,12 @@ import {
 	shapeCtcDecision,
 } from "./lib/ctc-decision"
 import {
+	ctcRequestLetterError,
+	renderCtcRequestLetterPdf,
+	shapeCtcRequestLetterSummary,
+	toStoredCtcRequestLetter,
+} from "./lib/ctc-request-letter"
+import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
@@ -1396,6 +1402,9 @@ export class DocumentReviewRequestsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+		// RON-127: every Certified True Copy document carries the principal's e-signed letter.
+		const ctcLetterError = ctcRequestLetterError(uniqueDocuments, input.notarizationType)
+		if (ctcLetterError) throw new ORPCError("BAD_REQUEST", { message: ctcLetterError })
 		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
@@ -1563,6 +1572,10 @@ export class DocumentReviewRequestsService {
 					clientSigningDetails: signing.clientSigningDetails,
 					expectedSessionSignerCount: signers.expectedSessionSignerCount,
 					sessionSignerRoles: signers.sessionSignerRoles,
+					// RON-127: the e-signed Copy Request letter travels with its CTC document.
+					ctcRequestLetter: doc.ctcRequestLetter
+						? toStoredCtcRequestLetter(doc.ctcRequestLetter, now)
+						: null,
 					sortOrder: index,
 					createdAt: now,
 				}
@@ -4690,6 +4703,52 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([denied], { viewerUserId: ctx!.userId }))[0]!
 	}
 
+	/**
+	 * RON-127: the principal's e-signed Copy Request letter as a PDF. Readable by the client,
+	 * the assigned ENP, and any secretary who may view that ENP's reviews.
+	 */
+	async getCtcRequestLetterPdf(
+		ctx: QlegalSessionContext | null,
+		input: { id: string; fileObjectId: string }
+	): Promise<{ filename: string; base64: string }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select({
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+			})
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		const allowed =
+			row.clientUserId === ctx.userId ||
+			row.enpUserId === ctx.userId ||
+			(row.enpUserId ? await secretaryCanViewForEnp(ctx.userId, row.enpUserId) : false)
+		if (!allowed) {
+			throw new ORPCError("FORBIDDEN", { message: "You cannot view this Copy Request letter" })
+		}
+		const [file] = await db
+			.select({
+				ctcRequestLetter: documentReviewRequestFiles.ctcRequestLetter,
+				displayName: documentReviewRequestFiles.displayName,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, input.id),
+					eq(documentReviewRequestFiles.fileObjectId, input.fileObjectId)
+				)
+			)
+			.limit(1)
+		if (!file?.ctcRequestLetter) {
+			throw new ORPCError("NOT_FOUND", { message: "This document has no Copy Request letter" })
+		}
+		const pdf = await renderCtcRequestLetterPdf(file.ctcRequestLetter)
+		const base = (file.displayName?.trim() || "document").replace(/\.pdf$/i, "")
+		return { filename: `Copy-Request-Letter-${base}.pdf`, base64: pdf.toString("base64") }
+	}
+
 	/** Notice of Approval / Denial to the client. Never throws: the decision is already saved. */
 	private async sendCtcNotice(
 		row: DocumentReviewRequestRow,
@@ -4725,14 +4784,30 @@ export class DocumentReviewRequestsService {
 					day: "numeric",
 				})
 			const decidedAt = row.ctcDecidedAt ?? new Date()
+			// RON-127: the principal's signed Copy Request letter identifies the ENB entry.
+			const [letterRow] = await db
+				.select({ letter: documentReviewRequestFiles.ctcRequestLetter })
+				.from(documentReviewRequestFiles)
+				.where(
+					and(
+						eq(documentReviewRequestFiles.reviewRequestId, row.id),
+						isNotNull(documentReviewRequestFiles.ctcRequestLetter),
+						activeReviewFileSql()
+					)
+				)
+				.limit(1)
+			const letter = letterRow?.letter ?? null
 			await this.email.sendTransactional(clientUser.email, template, {
 				noticeDate: manilaDate(decidedAt),
 				referenceNo: `CTC-${row.id.slice(0, 8).toUpperCase()}`,
-				requesterName: await this.loadDisplayName(row.clientUserId),
+				requesterName:
+					letter?.requestingPartyName.trim() || (await this.loadDisplayName(row.clientUserId)),
 				company: row.companyRetainerName?.trim() ?? "",
 				requesterEmail: clientUser.email,
 				enpName: row.enpUserId ? await this.loadDisplayName(row.enpUserId) : "",
-				commissionNo: enp?.commissionNo?.trim() ?? "",
+				commissionNo: enp?.commissionNo?.trim() || letter?.commissionNo.trim() || "",
+				dateOfNotarization: letter?.dateOfNotarization.trim() ?? "",
+				enbEntryNo: letter?.enbDocEntryNo.trim() ?? "",
 				enpContact: enp?.email ?? "",
 				documentTitle: documentTitle || row.title?.trim() || "",
 				decisionDate: manilaDate(decidedAt),
@@ -8912,6 +8987,7 @@ export class DocumentReviewRequestsService {
 						reviewRequestId: documentReviewRequestFiles.reviewRequestId,
 						dmsReference: documentReviewRequestFiles.dmsReference,
 						dmsMetadata: documentReviewRequestFiles.dmsMetadata,
+						ctcRequestLetter: documentReviewRequestFiles.ctcRequestLetter,
 						fileObjectId: documentReviewRequestFiles.fileObjectId,
 						displayName: documentReviewRequestFiles.displayName,
 						documentType: documentReviewRequestFiles.documentType,
@@ -9065,6 +9141,7 @@ export class DocumentReviewRequestsService {
 				fileObjectId: f.fileObjectId,
 				dmsReference: f.dmsReference ?? null,
 				dmsMetadata: f.dmsMetadata ?? null,
+				ctcRequestLetter: shapeCtcRequestLetterSummary(f.ctcRequestLetter),
 				displayName: f.displayName ?? null,
 				documentType: f.documentType?.trim() || null,
 				phDocumentType: f.phDocumentType ?? null,

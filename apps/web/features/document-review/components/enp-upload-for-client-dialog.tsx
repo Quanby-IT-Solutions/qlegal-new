@@ -131,6 +131,7 @@ export function buildDraftRequest(args: {
 			documentTypeConfirmedAt: null,
 			signingStatusConfirmedAt: null,
 			quicksignProjectId: null,
+			ctcRequestLetter: null,
 			createdAt: now,
 		}
 	})
