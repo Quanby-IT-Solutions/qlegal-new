@@ -119,6 +119,27 @@ describe("LocationVerificationModal", () => {
 		expect(props.onRetry).toHaveBeenCalledTimes(1)
 	})
 
+	it("soft-continues outside PH for consultation with overseas rate copy", () => {
+		const onContinueOutsidePh = vi.fn()
+		render(
+			<LocationVerificationModal
+				open
+				view={{ kind: "outside_ph", softContinue: true }}
+				purpose="consultation"
+				onRetry={vi.fn()}
+				onClose={vi.fn()}
+				onEnableLocation={vi.fn()}
+				onEnableLocationDenied={vi.fn()}
+				onContinueOutsidePh={onContinueOutsidePh}
+			/>
+		)
+		expect(screen.getByRole("heading", { name: "You’re outside the Philippines" })).toBeInTheDocument()
+		expect(screen.getByText(/5 Qredits per 30 minutes/i)).toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Continue" }))
+		expect(onContinueOutsidePh).toHaveBeenCalledTimes(1)
+		expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
+	})
+
 	it.each(
 		VIEWS.filter(
 			([, view]) =>

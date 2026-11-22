@@ -271,7 +271,7 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.breakdown.some(row => row.label.startsWith("Extra meeting time"))).toBe(false)
 	})
 
-	it("charges 1 Qredit for default 30 min consultation (1 per 30 min)", () => {
+	it("charges 1 Qredit for default 30 min consultation (1 per 30 min in PH)", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -307,6 +307,32 @@ describe("estimateSessionTokenCharge", () => {
 		expect(sixty.breakdown).toEqual([{ label: "2 × 30 min × 1 Qredit", tokens: 2 }])
 		expect(ninety.totalTokens).toBe(3)
 		expect(ninety.breakdown).toEqual([{ label: "3 × 30 min × 1 Qredit", tokens: 3 }])
+	})
+
+	it("charges 5 Qredits per 30 min when the client is outside the Philippines", () => {
+		const thirty = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			isInPhilippines: false,
+			enpUserId: "enp-1",
+		})
+		const ninety = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 90,
+			isInPhilippines: false,
+			enpUserId: "enp-1",
+		})
+
+		expect(thirty.totalTokens).toBe(5)
+		expect(thirty.breakdown).toEqual([{ label: "1 × 30 min × 5 Qredits", tokens: 5 }])
+		expect(ninety.totalTokens).toBe(15)
+		expect(ninety.breakdown).toEqual([{ label: "3 × 30 min × 5 Qredits", tokens: 15 }])
 	})
 
 	it("adds recording opt-ins to consultation totals", () => {

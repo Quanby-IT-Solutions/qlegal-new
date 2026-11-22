@@ -76,7 +76,7 @@ export function ReviewFileSignerSummary({
 			>
 				<div className="flex items-center justify-between gap-2">
 					<p className="text-xs font-medium">
-						{preSigned} of {total} pre-signed
+						{preSigned} of {total} already signed
 					</p>
 					<span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-300">
 						{expanded ? "Hide signers" : "View signers"}
