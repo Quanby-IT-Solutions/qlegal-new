@@ -204,6 +204,8 @@ export function buildDraftRequest(args: {
 		offers: [],
 		clientAcceptedEnpAt: null,
 		alreadyApprovedByViewer: false,
+		declinedByViewer: false,
+		viewerDeclineReason: null,
 		reclaimAvailableAt: null,
 		viewerBusyWithExclusiveUpload: false,
 		claimToken: null,

@@ -82,7 +82,20 @@ export function EdstReceiptEditor({
 	}
 
 	return (
-		<div className={cn("min-w-0 space-y-4", className)}>
+		<section
+			className={cn("min-w-0 space-y-4", className)}
+			aria-label="Individual eDST details"
+		>
+			<div className="space-y-1">
+				<h3 className="text-sm font-semibold">
+					Individual eDST details{" "}
+					<span className="text-muted-foreground font-normal">(for each document)</span>
+				</h3>
+				<p className="text-muted-foreground text-xs leading-relaxed">
+					Select a document and fill in its eDST details separately, including the amount paid, ATC
+					code, entry number, payment date, and payment time.
+				</p>
+			</div>
 			<div className="flex flex-wrap items-start justify-between gap-2">
 				<div className="min-w-0 flex-1">
 					<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wide uppercase">
@@ -248,6 +261,6 @@ export function EdstReceiptEditor({
 					</Button>
 				</div>
 			) : null}
-		</div>
+		</section>
 	)
 }

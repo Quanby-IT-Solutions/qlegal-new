@@ -83,4 +83,24 @@ describe("matchesReviewStatusTab", () => {
 			false
 		)
 	})
+
+	it("keeps ENP open-pool declines in Declined, not Available", () => {
+		expect(
+			matchesReviewStatusTab(
+				{ status: "open", notarizationComplete: false, declinedByViewer: true },
+				"rejected"
+			)
+		).toBe(true)
+		expect(
+			matchesReviewStatusTab(
+				{ status: "open", notarizationComplete: false, declinedByViewer: true },
+				"open"
+			)
+		).toBe(false)
+		expect(
+			countReviewStatusTabs([
+				{ status: "open", notarizationComplete: false, declinedByViewer: true },
+			]).rejected
+		).toBe(1)
+	})
 })

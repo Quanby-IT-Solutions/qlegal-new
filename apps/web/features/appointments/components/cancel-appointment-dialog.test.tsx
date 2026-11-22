@@ -40,20 +40,36 @@ describe("CancelAppointmentDialog", () => {
 		)
 	})
 
-	it("submits actor-specific Conflict of Time / Schedule text for ENP", async () => {
+	it("submits ENP-specific schedule conflict reason", async () => {
 		const onConfirm = vi.fn()
 		render(
 			<CancelAppointmentDialog open onOpenChange={() => {}} actor="enp" onConfirm={onConfirm} />
 		)
-		await selectReason("Conflict of Time / Schedule")
+		await selectReason("Schedule Conflict / Unavailable")
 		expect(screen.getByText("You are unavailable at the scheduled time.")).toBeVisible()
 		await userEvent.click(screen.getByRole("button", { name: "Confirm Cancellation" }))
 		await waitFor(() =>
 			expect(onConfirm).toHaveBeenCalledWith({
-				reason: confirmedScheduleConflictReason("enp"),
+				reason: "Schedule Conflict / Unavailable",
 				reasonCode: "schedule_conflict",
 			})
 		)
+	})
+
+	it("lists ENP confirm reasons without Expensive", async () => {
+		const user = userEvent.setup()
+		render(
+			<CancelAppointmentDialog open onOpenChange={() => {}} actor="enp" onConfirm={() => {}} />
+		)
+		await user.click(screen.getByRole("combobox"))
+		expect(
+			await screen.findByRole("option", { name: "Incomplete or Invalid Documents" })
+		).toBeVisible()
+		expect(
+			screen.getByRole("option", { name: "Unable to Proceed with Notarization" })
+		).toBeVisible()
+		expect(screen.getByRole("option", { name: "Other (Please Specify)" })).toBeVisible()
+		expect(screen.queryByRole("option", { name: "Expensive" })).not.toBeInTheDocument()
 	})
 
 	it("submits Expensive for client without free-text", async () => {

@@ -5797,11 +5797,19 @@ export const documentReviewEnpApprovals = createTable(
 		 * A denial can be approved again after the cooldown elapses.
 		 */
 		clientDeniedAt: t.timestamp("client_denied_at"),
+		/**
+		 * Set when this ENP declines after claiming/approving an open-pool upload.
+		 * The request returns to `open` for other ENPs; this row keeps Declined history
+		 * (and the permanent re-approve lock) for the declining ENP.
+		 */
+		enpDeclinedAt: t.timestamp("enp_declined_at"),
+		enpDeclineReason: t.text("enp_decline_reason"),
 	}),
 	t => [
 		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
 		index("document_review_enp_approvals_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_enp_approvals_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_enp_approvals_enp_declined_at_idx").on(t.enpDeclinedAt),
 	]
 )
 
