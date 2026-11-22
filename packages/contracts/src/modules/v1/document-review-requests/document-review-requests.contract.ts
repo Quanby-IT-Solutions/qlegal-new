@@ -8,6 +8,7 @@ import {
 	UpdateAppointmentDocumentEdstSchema,
 } from "../appointments/edst.schema.js"
 import { AvailableDocumentSchema } from "./available-documents.js"
+import { ApproveCtcReviewSchema, DenyCtcReviewSchema } from "./ctc-decision.schema.js"
 import {
 	AcceptAssignedEnpSchema,
 	AcceptDocumentReviewQuoteResponseSchema,
@@ -234,6 +235,28 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(RejectDocumentReviewRequestSchema)
+		.output(DocumentReviewRequestSchema),
+
+	approveCtc: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/approve",
+			summary:
+				"Assigned ENP approves a paid Certified True Copy request: signing starts and the client gets the Notice of Approval",
+			tags: ["Document Review Requests"],
+		})
+		.input(ApproveCtcReviewSchema)
+		.output(DocumentReviewRequestSchema),
+
+	denyCtc: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc/deny",
+			summary:
+				"Assigned ENP denies a paid Certified True Copy request with reasons and an explanation; the client gets the Notice of Denial (no refund)",
+			tags: ["Document Review Requests"],
+		})
+		.input(DenyCtcReviewSchema)
 		.output(DocumentReviewRequestSchema),
 
 	cancel: oc

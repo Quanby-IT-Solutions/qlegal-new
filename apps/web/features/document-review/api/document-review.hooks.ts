@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
 	shouldSplitRenIntoChildMeetings,
 	type AcceptDocumentReviewQuote,
+	type ApproveCtcReview,
 	type ApproveDocumentReviewRequest,
+	type DenyCtcReview,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
@@ -135,6 +137,32 @@ export function useRejectDocumentReviewRequestMutation() {
 		mutationFn: async (input: RejectDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.reject(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/** RON-125: assigned ENP approves a paid Certified True Copy request. */
+export function useApproveCtcReviewMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: ApproveCtcReview) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.approveCtc(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/** RON-125: assigned ENP denies a paid Certified True Copy request (no refund). */
+export function useDenyCtcReviewMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DenyCtcReview) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.denyCtc(input) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

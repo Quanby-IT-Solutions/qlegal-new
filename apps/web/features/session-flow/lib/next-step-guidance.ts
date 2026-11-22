@@ -41,6 +41,9 @@ const CLOSED: EnpNextStep = {
 	waitingOnOthers: false,
 }
 
+/** ENP action on a paid Certified True Copy (RON-125); screens bind it to Approve / Deny. */
+export const CTC_DECISION_ACTION = "Approve or deny"
+
 type ReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
 	"status" | "approvedPath" | "notarizationComplete" | "appointmentPurpose"
@@ -64,6 +67,12 @@ const ENP_REVIEW_GUIDANCE: Record<
 		action: null,
 		instruction: "Waiting for the client to review and pay your quote.",
 		waitingOnOthers: true,
+	}),
+	awaiting_enp_approval: () => ({
+		action: CTC_DECISION_ACTION,
+		instruction:
+			"The client paid for this Certified True Copy request. Approve it to start certification, or deny it with reasons.",
+		waitingOnOthers: false,
 	}),
 	approved: (request, gates) => {
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
@@ -222,6 +231,12 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 		action: "Review quote",
 		instruction: "Your quote is ready. Review and pay it to confirm the session.",
 		waitingOnOthers: false,
+	}),
+	awaiting_enp_approval: () => ({
+		action: null,
+		instruction:
+			"Payment received. Waiting for the ENP to approve your Certified True Copy request. You will get an email with the decision.",
+		waitingOnOthers: true,
 	}),
 	approved: request => {
 		if (request.pendingEnbSignAppointmentId) {

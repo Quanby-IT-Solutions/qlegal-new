@@ -13,6 +13,7 @@ import {
 	ConsultationQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
+import { CtcDecisionSchema } from "./ctc-decision.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import {
 	NewBookingSignerAdmissionModeSchema,
@@ -189,6 +190,8 @@ export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
 	"pending",
 	"quote_sent",
+	/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+	"awaiting_enp_approval",
 	"approved",
 	"rejected",
 	"declined",
@@ -1255,6 +1258,10 @@ export const DocumentReviewRequestSchema = z.object({
 		.default("no_client_time"),
 	reviewerProposedSlot: z.string().nullable().default(null),
 	rejectionReason: z.string().nullable(),
+	/** True when any document is a Certified True Copy: payment is followed by an ENP decision. */
+	requiresCtcDecision: z.boolean().default(false),
+	/** The ENP's Certified True Copy decision; null until decided (RON-125). */
+	ctcDecision: CtcDecisionSchema.nullable().default(null),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	/** Absolute payment deadline. Null until the ENP starts one. */

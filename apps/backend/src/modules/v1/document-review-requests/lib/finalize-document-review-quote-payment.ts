@@ -14,6 +14,7 @@ import { env } from "@/config/env.config"
 import { computeCanStart } from "@/modules/v1/appointments/lib/compute-can-start"
 
 import { activeReviewFileSql } from "./active-review-file"
+import { ctcApprovalGranted, reviewRowRequiresCtcDecision } from "./ctc-decision"
 import { pairReviewFilesWithAppointmentDocuments } from "./pair-review-files-with-appointment-documents"
 import { resolveQuoteAppointmentPlaceholderSlot } from "./quote-proposed-slots"
 import {
@@ -24,7 +25,11 @@ import {
 export type DocumentReviewQuoteFinalizeEmitter = (
 	clientUserId: string,
 	enpUserId: string | null,
-	payload: { reviewRequestId: string; status: "approved"; appointmentId?: string }
+	payload: {
+		reviewRequestId: string
+		status: "approved" | "awaiting_enp_approval"
+		appointmentId?: string
+	}
 ) => void
 
 export type DocumentReviewQuoteFinalizeHooks = {
@@ -86,13 +91,20 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 		fallbackScheduledAt: scheduledAt.toISOString(),
 	})
 
-	const canStart = computeCanStart({
-		status: "confirmed",
-		scheduledAt,
-		durationMinutes,
-		now,
-		leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
-	})
+	// RON-125: a paid Certified True Copy waits for the ENP's approve / deny before the meeting
+	// can start. approveCtc resumes the approval through the service's accept path.
+	const awaitingCtcDecision =
+		!ctcApprovalGranted(review) && (await reviewRowRequiresCtcDecision(review))
+
+	const canStart =
+		!awaitingCtcDecision &&
+		computeCanStart({
+			status: "confirmed",
+			scheduledAt,
+			durationMinutes,
+			now,
+			leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+		})
 
 	await db
 		.update(appointments)
@@ -110,6 +122,24 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 	if (isHybrid) {
 		// Participants may have changed after the shell copied its documents; re-seat them.
 		await reseatQuoteShellDocuments(review.id, appointmentId, scheduledAt.toISOString())
+	}
+
+	if (awaitingCtcDecision) {
+		await db
+			.update(documentReviewRequests)
+			.set({
+				status: "awaiting_enp_approval",
+				quoteScheduledAt: scheduledAt,
+				...(isHybrid ? { hybridSetupLockedAt: now } : {}),
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, review.id))
+		emitUpdated(review.clientUserId, review.enpUserId, {
+			reviewRequestId: review.id,
+			status: "awaiting_enp_approval",
+			appointmentId,
+		})
+		return true
 	}
 
 	await db

@@ -125,6 +125,8 @@ export type ReviewRequestStatus =
 	| "open"
 	| "pending"
 	| "quote_sent"
+	/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+	| "awaiting_enp_approval"
 	| "approved"
 	| "rejected"
 	| "declined"
@@ -147,6 +149,8 @@ export function reviewStatusLabel(
 			return "Awaiting review"
 		case "quote_sent":
 			return "Quote sent"
+		case "awaiting_enp_approval":
+			return "Paid · awaiting ENP approval"
 		case "approved":
 			if (notarizationComplete) return "Completed"
 			return approvedPath === "meeting" ? "Scheduled" : "Approved"
@@ -171,7 +175,9 @@ export function reviewStatusBadgeClass(
 	if (status === "open") {
 		return "border-transparent bg-blue-500/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300"
 	}
-	if (status === "pending") return "border-transparent bg-orange-500 text-white"
+	if (status === "pending" || status === "awaiting_enp_approval") {
+		return "border-transparent bg-orange-500 text-white"
+	}
 	if (status === "approved" && !notarizationComplete && approvedPath !== "meeting") {
 		return "border-transparent bg-green-600 text-white"
 	}
@@ -185,6 +191,7 @@ export const REVIEW_STATUS_VARIANT: Record<
 	open: "secondary",
 	pending: "outline",
 	quote_sent: "secondary",
+	awaiting_enp_approval: "outline",
 	approved: "default",
 	rejected: "outline",
 	declined: "outline",

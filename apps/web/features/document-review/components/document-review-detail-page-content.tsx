@@ -132,6 +132,7 @@ import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
@@ -846,6 +847,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								</Badge>
 							)}
 						</div>
+						<CtcDecisionPanel request={request} viewerIsAssignedEnp={isAssignedProvider} />
 						<p className="text-muted-foreground text-sm">
 							{request.enpName
 								? request.enpName

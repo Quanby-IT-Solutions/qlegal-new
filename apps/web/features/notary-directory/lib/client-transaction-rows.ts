@@ -212,6 +212,8 @@ function clientStatusFromUpload(
 	switch (status) {
 		case "open":
 		case "pending":
+		// Certified True Copy: paid, the ENP has not decided yet (RON-125).
+		case "awaiting_enp_approval":
 			return "pending"
 		case "quote_sent":
 			return "quote_sent"

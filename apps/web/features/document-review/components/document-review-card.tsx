@@ -73,6 +73,7 @@ import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { clientCanReplaceReviewFiles, ReplaceReviewFileButton } from "./replace-review-file-button"
 import { shouldShowSessionRecord } from "../lib/session-record"
+import { CtcDecisionPanel } from "./ctc-decision-panel"
 import { ReviewFileSignerSummary } from "./review-file-signer-summary"
 import { SessionRecord } from "./session-record"
 
@@ -827,6 +828,10 @@ export function DocumentReviewCard({
 							</span>
 						) : null}
 					</div>
+
+					{r.status === "awaiting_enp_approval" || r.ctcDecision?.decision === "denied" ? (
+						<CtcDecisionPanel request={r} viewerIsAssignedEnp={isEnp} />
+					) : null}
 
 					{r.status === "open" && (
 						<ReviewCallout

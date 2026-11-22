@@ -19,6 +19,8 @@ export const REVIEW_STATUS_TABS: { key: ReviewStatusTab; label: string; enpOnly?
 	{ key: "open", label: "Available", enpOnly: true },
 	{ key: "pending", label: "Accepted", enpOnly: true },
 	{ key: "quote_sent", label: "Quoted" },
+	// Certified True Copy: paid, waiting for the ENP's approve / deny (RON-125).
+	{ key: "awaiting_enp_approval", label: "For approval" },
 	{ key: "rejected", label: "Declined" },
 	{ key: "ongoing", label: "Ongoing" },
 	{ key: "notarized", label: "Notarized" },
@@ -62,6 +64,7 @@ export function countReviewStatusTabs(
 		open: 0,
 		pending: 0,
 		quote_sent: 0,
+		awaiting_enp_approval: 0,
 		approved: 0,
 		ongoing: 0,
 		notarized: 0,

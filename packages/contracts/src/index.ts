@@ -1426,6 +1426,20 @@ export type {
 	SendDocumentReviewQuote,
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
+	ApproveCtcReviewSchema,
+	CTC_DENIAL_EXPLANATION_MAX,
+	CTC_DENIAL_REASON_LABELS,
+	CtcDecisionSchema,
+	CtcDenialReasonEnum,
+	DenyCtcReviewSchema,
+} from "./modules/v1/document-review-requests/ctc-decision.schema.js"
+export type {
+	ApproveCtcReview,
+	CtcDecision,
+	CtcDenialReason,
+	DenyCtcReview,
+} from "./modules/v1/document-review-requests/ctc-decision.schema.js"
+export {
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	DocumentSigningPartyDetailSchema,

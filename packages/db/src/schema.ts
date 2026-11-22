@@ -5906,7 +5906,15 @@ export const documentReviewRequests = createTable(
 			.notNull()
 			.default("pending")
 			.$type<
-				"open" | "pending" | "quote_sent" | "approved" | "rejected" | "declined" | "cancelled"
+				| "open"
+				| "pending"
+				| "quote_sent"
+				/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+				| "awaiting_enp_approval"
+				| "approved"
+				| "rejected"
+				| "declined"
+				| "cancelled"
 			>(),
 		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
 		proposedSlots: t
@@ -5942,6 +5950,18 @@ export const documentReviewRequests = createTable(
 		/** Reviewer-proposed alternative when the client time is rejected. */
 		quoteReviewerProposedSlot: t.timestamp("quote_reviewer_proposed_slot"),
 		rejectionReason: t.text("rejection_reason"),
+		/**
+		 * Certified True Copy decision (RON-125). A paid CTC review waits in
+		 * `awaiting_enp_approval` until the ENP approves (signing starts) or denies (no refund).
+		 * `ctcSelectedSlot` keeps the client's accepted slot so approval resumes the same schedule.
+		 */
+		ctcSelectedSlot: t.text("ctc_selected_slot"),
+		ctcDecision: t.text("ctc_decision").$type<"approved" | "denied">(),
+		ctcDecidedAt: t.timestamp("ctc_decided_at"),
+		ctcDecidedByUserId: t.text("ctc_decided_by_user_id"),
+		ctcDenialReasons: t.jsonb("ctc_denial_reasons").$type<string[]>(),
+		ctcDenialOtherReason: t.text("ctc_denial_other_reason"),
+		ctcDenialExplanation: t.text("ctc_denial_explanation"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
