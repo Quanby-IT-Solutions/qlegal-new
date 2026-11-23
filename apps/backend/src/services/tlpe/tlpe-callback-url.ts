@@ -25,6 +25,11 @@ export function tlpeBookingQuotePaymentCallbackUrl(appointmentId: string): strin
 	return appUrlWithPath(`/book-appointments?${params.toString()}`)
 }
 
+/** PayMongo Hosted Checkout return after quote payment (success or cancel). */
+export function paymongoBookingQuotePaymentCallbackUrl(appointmentId: string): string {
+	return tlpeBookingQuotePaymentCallbackUrl(appointmentId)
+}
+
 /** AltPayNet redirect after certified true copy fee checkout. */
 export function tlpeSignedCtcPaymentCallbackUrl(requestId: string): string {
 	const params = new URLSearchParams({ payment: "return", requestId })

@@ -76,12 +76,14 @@ function Harness({
 }
 
 describe("QuotePaymentChannelFields", () => {
-	it("defaults to External (GCash, Maya, bank transfer)", () => {
+	it("defaults to Credit / Debit Card (PayMongo)", () => {
 		renderWithQuery(<Harness onResolve={vi.fn()} />)
 		expect(
-			screen.getByRole("radio", { name: /External \(GCash, Maya, bank transfer\)/i })
+			screen.getByRole("radio", { name: /Credit or debit card via PayMongo/i })
 		).toBeChecked()
-		expect(screen.getByRole("radio", { name: /AltPayNet e-invoice/i })).not.toBeChecked()
+		expect(
+			screen.getByRole("radio", { name: /External \(GCash, Maya, bank transfer\)/i })
+		).not.toBeChecked()
 	})
 
 	it("lists companies under billing arrangement and omits one-transaction", async () => {

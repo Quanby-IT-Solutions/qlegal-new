@@ -135,6 +135,8 @@ export function SendBookingQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
 	const altpaynetEnabled = false
+	/** Platform PayMongo checkout — no ENP wallet required yet. */
+	const paymongoEnabled = true
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
@@ -147,6 +149,7 @@ export function SendBookingQuoteDialog({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
+		paymongoEnabled,
 	})
 	const quoteEnpId = appointment?.enpId?.trim() || null
 	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
@@ -852,6 +855,7 @@ export function SendBookingQuoteDialog({
 									allowBilling={!isConsultationQuote}
 									allowInlineGrant={canInlineGrant}
 									altpaynetEnabled={altpaynetEnabled}
+									paymongoEnabled={paymongoEnabled}
 									allowCash={allowCashQuote}
 									availableCompanies={availableCompanies}
 									companiesLoading={availableCompaniesQ.isLoading}

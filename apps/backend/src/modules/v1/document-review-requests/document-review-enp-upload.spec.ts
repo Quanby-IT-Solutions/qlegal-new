@@ -160,6 +160,7 @@ function makeService() {
 	}
 	const quoteEinvoice = { supersedeOpen: jest.fn(async () => undefined) }
 	const quoteExternalPayment = { supersedeOpen: jest.fn(async () => undefined) }
+	const quotePaymongo = { supersedeOpen: jest.fn(async () => undefined) }
 	const service = new DocumentReviewRequestsService(
 		{} as never,
 		events as never,
@@ -171,6 +172,7 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
+		quotePaymongo as never,
 		{} as never,
 		{} as never,
 		{} as never,
@@ -363,12 +365,12 @@ describe("DocumentReviewRequestsService.createByEnpWithQuote", () => {
 		})
 	})
 
-	it("refuses clients outside the ENP's past or firm clients", async () => {
+	it("refuses clients that are not registered client accounts", async () => {
 		mockCanUpload.mockResolvedValue(false)
 		const { service } = makeService()
 
 		await expect(service.createByEnpWithQuote(enpCtx, input as never)).rejects.toThrow(
-			"You can only upload for clients you have worked with or clients of your firm"
+			"You can only upload for a registered client account"
 		)
 		expect(state.inserts).toHaveLength(0)
 	})

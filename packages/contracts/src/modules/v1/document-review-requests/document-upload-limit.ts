@@ -6,8 +6,8 @@ export const DOCUMENT_UPLOAD_LIMIT_BASE_MB = 25 as const
 export const DOCUMENT_UPLOAD_LIMIT_MAX_MB = 50 as const
 
 /**
- * Max files on one document-review / quote. Upload `documents` and quote `lineItems`
- * must share this ceiling so Send quote never rejects a request the client could upload.
+ * Historical soft reference only — document/file counts are uncapped.
+ * Kept for export compatibility; schemas no longer enforce this as a hard max.
  */
 export const MAX_DOCUMENT_REVIEW_DOCUMENTS = 100 as const
 

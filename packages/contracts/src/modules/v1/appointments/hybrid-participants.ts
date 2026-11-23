@@ -12,7 +12,10 @@ import {
 } from "../shared/schemas.js"
 import type { SignerAppearanceMode } from "./session-mode.js"
 
-/** ENP + principal + one slot per participant must fit the session signer cap. */
+/**
+ * Soft UI reference only (dropdown-era). Hybrid participant lists are uncapped.
+ * Kept for export/test compatibility.
+ */
 export const MAX_HYBRID_PARTICIPANTS = EXPECTED_SESSION_SIGNER_COUNT_MAX - 2
 
 export const HYBRID_MODE_LABEL: Record<SignerAppearanceMode, string> = {
@@ -29,9 +32,7 @@ export const HybridParticipantSchema = z.object({
 })
 export type HybridParticipant = z.infer<typeof HybridParticipantSchema>
 
-export const HybridParticipantsSchema = z
-	.array(HybridParticipantSchema)
-	.max(MAX_HYBRID_PARTICIPANTS)
+export const HybridParticipantsSchema = z.array(HybridParticipantSchema)
 
 export function oppositeAppearance(mode: SignerAppearanceMode): SignerAppearanceMode {
 	return mode === "in_person" ? "remote" : "in_person"
@@ -63,9 +64,6 @@ export function validateHybridParticipants(
 	participants: HybridParticipant[],
 	reservedEmails: string[] = []
 ): string | null {
-	if (participants.length > MAX_HYBRID_PARTICIPANTS) {
-		return `You can add at most ${MAX_HYBRID_PARTICIPANTS} participants.`
-	}
 	const reserved = new Set(reservedEmails.map(e => e.trim().toLowerCase()))
 	const seen = new Set<string>()
 	for (const p of participants) {
