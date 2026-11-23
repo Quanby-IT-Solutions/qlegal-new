@@ -62,6 +62,7 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 import {
 	clientStatusFromAppointment,
 	isSyntheticClientTransactionTitle,
+	clientStatusFromCtcStage,
 	type ClientTransactionStatus,
 } from "@/features/notary-directory/lib/client-transaction-rows"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
@@ -219,6 +220,7 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
  * "Completed" when notarization (or a consultation) actually finished.
  */
 function reviewStatus(review: DocumentReviewRequest): ClientTransactionStatus {
+	if (review.ctc) return clientStatusFromCtcStage(review.ctc.stage)
 	switch (review.status) {
 		case "approved":
 			if (isConsultationOnlyPurpose(review.appointmentPurpose)) return "completed"
@@ -226,8 +228,6 @@ function reviewStatus(review: DocumentReviewRequest): ClientTransactionStatus {
 			return review.approvedPath === "meeting" ? "scheduled" : "incomplete"
 		case "quote_sent":
 			return "quote_sent"
-		case "awaiting_enp_approval":
-			return "awaiting_approval"
 		case "rejected":
 		case "declined":
 		case "cancelled":

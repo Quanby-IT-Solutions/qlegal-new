@@ -9,6 +9,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	CTC_STAGE_LABELS,
 	nonEnpSessionSignerSlots,
 	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
@@ -47,6 +48,7 @@ import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/com
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
 import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
+import { ExternalPaymentPanel } from "@/features/appointments/components/external-payment-panel"
 import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
 import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
@@ -835,7 +837,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					<div className="min-w-0 space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
 							<h1 className="text-2xl leading-tight font-semibold text-pretty">{request.title}</h1>
-							{isMeetingStopped(approvedMeeting) ? (
+							{request.ctc ? (
+								// RON-128: a Certified True Copy shows its own stage, never "Cancelled".
+								<Badge variant={request.ctc.stage === "denied" ? "destructive" : "outline"}>
+									{CTC_STAGE_LABELS[request.ctc.stage]}
+								</Badge>
+							) : isMeetingStopped(approvedMeeting) ? (
 								<Badge variant="outline" className="border-destructive/40 text-destructive">
 									Cancelled
 								</Badge>
@@ -850,6 +857,18 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 							)}
 						</div>
 						<CtcDecisionPanel request={request} viewerIsAssignedEnp={isAssignedProvider} />
+						{isRequestClient &&
+						request.ctc?.stage === "approved_awaiting_payment" &&
+						request.status === "quote_sent" &&
+						request.quoteAppointmentId &&
+						quotePaymentStatus?.externalPayment ? (
+							// RON-128: pay the approved CTC with proof of payment + reference number.
+							<ExternalPaymentPanel
+								appointmentId={request.quoteAppointmentId}
+								summary={quotePaymentStatus.externalPayment}
+								amountDuePhp={request.quoteTotalPhp ?? 0}
+							/>
+						) : null}
 						<p className="text-muted-foreground text-sm">
 							{request.enpName
 								? request.enpName
@@ -932,7 +951,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									Waiting for the ENP&apos;s approval
 								</span>
 							) : null}
-							{isRequestClient && request.status === "quote_sent" && !externalPaymentPending ? (
+							{isRequestClient &&
+							request.status === "quote_sent" &&
+							!externalPaymentPending &&
+							!request.ctc ? (
 								<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
 									Review quote
 								</Button>
