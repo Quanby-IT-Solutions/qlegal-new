@@ -1,0 +1,190 @@
+{
+	"sourceSha": "675fd19480a073aca76ade9e6221bd2bc2918e73",
+	"algorithm": "sha256",
+	"files": [
+		{
+			"path": "apps/backend/src/common/signing/pades-ltv.service.ts",
+			"sha256": "15730ffb547ad48a13fc0595b5c76235bc0de32dd488b5343845700526e238fc"
+		},
+		{
+			"path": "apps/backend/src/common/signing/pdf-limits.ts",
+			"sha256": "9bbac33686c5a9f8151dd685742d7909bd2cdefeab181d82436cf9d83bf1cc7d"
+		},
+		{
+			"path": "apps/backend/src/common/signing/pdfa/convert-to-pdfa.ts",
+			"sha256": "28f90a15e74f6124deede5afc179cbe62c7f982b46f03d6bdaee7bb2cf725ce7"
+		},
+		{
+			"path": "apps/backend/src/common/signing/pdfa/finalize-pdfa.ts",
+			"sha256": "4b4216f9c4e42e003c0988e4c50ae4ddd6f6867c93baaf8e3c87d5464cd48740"
+		},
+		{
+			"path": "apps/backend/src/common/signing/pdfa/pdfa-assets.ts",
+			"sha256": "727afcd3961bb051aea14615bf33a67a0de5447b7d74190570dac13d0216d193"
+		},
+		{
+			"path": "apps/backend/src/common/signing/pdfa/pdfa-flag.ts",
+			"sha256": "d4f6550d45bf7086ad52f22f78749bf869a1f5d67afc550451232a901db5011d"
+		},
+		{
+			"path": "apps/backend/src/common/signing/seal.provider.ts",
+			"sha256": "38adf51cda5b9b8bd61ff1f0ba41727e08c446973c7998827630ee6ce6021823"
+		},
+		{
+			"path": "apps/backend/src/modules/v1/qsign-signing/qsign-notarize-package.ts",
+			"sha256": "6fcef4a6aa6f3edc75850e40245b9862b8a6a018253e34a9b740c922e76d5dae"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/classic-direct-info.pdf",
+			"sha256": "d525ced7bb8edfde22dc7f632adfd2f27cfdfc6284a8ec2b9d4c75c7dca77a16"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/content-contains-word-trailer.pdf",
+			"sha256": "fe99cb26f9fdec0e9d0bd69a8a0349170323c3c0be81d2c6e9e846fce416ac94"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/direct-info-escaped-parens.pdf",
+			"sha256": "2bc6a8fb7c624564bf8f82bb9b069e3344d6c74b1640d8edd39bd1ebc15148b6"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/garbage-trailer-after-eof.pdf",
+			"sha256": "adfb631493933c051deef0adc4d007873c21913ee48e0405af6c84256b7708e8"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/incremental-root-generation-1-with-trans.pdf",
+			"sha256": "121ce22f65918be462231fe24a05b6f1461db60404ea969fc42f4e3b36c6052a"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/indirect-info-escaped-parens.pdf",
+			"sha256": "2c326ed0f2e3252f6b9ff34532947e9a602d1adc7b9873a6ad17db94fc9a43bc"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/moa-like-2page-with-footer.pdf",
+			"sha256": "99fb300d0b01451710d7b4746147381e39143795fee9e4c54f1868d43b7f9171"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/pages-xref-points-at-info-byterange-text.pdf",
+			"sha256": "735d9307e17dd156f5e10e8cc961ef64ee6e92c607e189dc28cfd0fa6ea16290"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/pages-xref-points-at-info.pdf",
+			"sha256": "70bc54954982544b00bafa1672052456db4ead3d68f97cbe015852e9e6dd61b3"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/pdflib-default-xref-stream.pdf",
+			"sha256": "fb716242c4edd5343046cdd7729f5d7313205e0d5835b7713426578a748c24b7"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/root-value-is-info-keys.pdf",
+			"sha256": "b50ac986881aa82a4073db31cbf974f650cb604f6d908bca386f2024499d6a0c"
+		},
+		{
+			"path": "packages/signing/src/__fixtures__/pdf-structure/slash-in-creator-before-root.pdf",
+			"sha256": "fcd70c9cb03d60e8b6498df4ec3872d4b1889e249b40a7fe6dc3659c62e36563"
+		},
+		{
+			"path": "packages/signing/src/anchor-bundle.ts",
+			"sha256": "bb50ca2c99360abddb9de841707d201b5eb05992c90edc1aaaf4b771a38de019"
+		},
+		{
+			"path": "packages/signing/src/cades.ts",
+			"sha256": "2f23177ded5b1cc41a0dada3bf51e7ca6dface9efc011d992938a6a7bfbba196"
+		},
+		{
+			"path": "packages/signing/src/crl.ts",
+			"sha256": "b57eee5233f591cf80025b63551231a35f7ff3895f3fe041d65065084f3ebd96"
+		},
+		{
+			"path": "packages/signing/src/document-timestamp.ts",
+			"sha256": "2a6a30224f0999c75e995bdb40eb5fdbbc9790f668843d230f1135206fc43815"
+		},
+		{
+			"path": "packages/signing/src/dss.ts",
+			"sha256": "ca18b62cfeed57fe2b132959db9ed0139a82011ac25f66c279e2c4def4cce97c"
+		},
+		{
+			"path": "packages/signing/src/embed-timestamp.ts",
+			"sha256": "2abe3c0d0cb7142f92a2e1137437d7be5e0628f853f7f126d61ff44efd122d3e"
+		},
+		{
+			"path": "packages/signing/src/encrypted-placeholder.ts",
+			"sha256": "e21d8dcfe6bc0fbf5f2749ee4feb371ed53a3af45b489c10bb7ed3f008c2aed0"
+		},
+		{
+			"path": "packages/signing/src/encrypted-signing-key.ts",
+			"sha256": "56e7fb61471204cdc0ad1a96e20d6e45e46822217eb4d9e10700e054ca40cc43"
+		},
+		{
+			"path": "packages/signing/src/index.ts",
+			"sha256": "263df7f40d105fdbb7d9cd70f31c4072638e758d889321d62b22753bb2b0ade4"
+		},
+		{
+			"path": "packages/signing/src/keystore-custody.ts",
+			"sha256": "feab593951c219f4c517f09fc2966c1e24bac6851f075cbe088528f1b28205e1"
+		},
+		{
+			"path": "packages/signing/src/kms-signing-key.ts",
+			"sha256": "995af9244f16f6a92ff6c68894747b02759fbcad6758e58848ca325d9fb0f248"
+		},
+		{
+			"path": "packages/signing/src/ltv.ts",
+			"sha256": "bc47d195e4ed47f06a0f32fcfb970f4d52622cd722801b9832723487a989e71a"
+		},
+		{
+			"path": "packages/signing/src/parse-p12.ts",
+			"sha256": "44d26691772860fea9f87ab4281490f7ee2468e9b9ff48cc2b0b481d288938a6"
+		},
+		{
+			"path": "packages/signing/src/pdf-sanitize.ts",
+			"sha256": "e48cba1c2380d9d470abe7e39cc00b3a3831308f865769c89453fd9da623dc9f"
+		},
+		{
+			"path": "packages/signing/src/pdf-standard-security.ts",
+			"sha256": "6dd01b4fed8720fcf66cba57e8a91bf6328088e78d0665c1a1ce8daa5b8506c0"
+		},
+		{
+			"path": "packages/signing/src/plain-placeholder.ts",
+			"sha256": "45289d504ae1ead08b04d929cbe3d428ff17475a09db005be7cd3ea657834b92"
+		},
+		{
+			"path": "packages/signing/src/quanby-ca.ts",
+			"sha256": "0232d9da923ac67037ed2c2359db2bd8491a322cc447b527dc0f36e0fd62efd3"
+		},
+		{
+			"path": "packages/signing/src/redact-diagnostic.ts",
+			"sha256": "4a2b6b6e5dcd05c2c9e9bd6511692eb1e9e7a6f68fa0b9baff852d4bc45bd87a"
+		},
+		{
+			"path": "packages/signing/src/revocation.ts",
+			"sha256": "569b07adcd54bfda6d7413a312c59dbf1273d888c56bb421efe1f8708fc4f334"
+		},
+		{
+			"path": "packages/signing/src/sign-pades.ts",
+			"sha256": "6688d4359c2f898a0c00bcc163d7f6f0cc6bb70e77abc7fa9813542c12b4eedf"
+		},
+		{
+			"path": "packages/signing/src/signing-key-signer.ts",
+			"sha256": "1a059e07a8a7cc485986ef01f1e5a45a9a31f9e86ff12e3a34f9db63eddda3f8"
+		},
+		{
+			"path": "packages/signing/src/signing-key.ts",
+			"sha256": "06ce82bbb986277ef1175c750feea93e5b1b12eb9e56cb104834a1a19811f26e"
+		},
+		{
+			"path": "packages/signing/src/timestamp.ts",
+			"sha256": "5a8015e83c93a021fe72bdadd446fcb0688622413e3d96b388c7c5b96001bce3"
+		},
+		{
+			"path": "packages/signing/src/trust-anchors.ts",
+			"sha256": "e296c85679fc44b9d8186c2a05f0e2f1adf712d942d4ea9fbf6d9fcb3fb88975"
+		},
+		{
+			"path": "packages/signing/src/types.ts",
+			"sha256": "142222ada78fcdc96ff416bbf76224f8bde8385cff188848efe10dc52d0ac66a"
+		},
+		{
+			"path": "packages/signing/src/verify-pades.ts",
+			"sha256": "c06c91b04bedd5b2633e8d2b394f90eb3849c5bccc2b50b330d15dcae94dec92"
+		}
+	]
+}
