@@ -90,6 +90,8 @@ import {
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
 	AdminListCtcRequestsInputSchema,
+	AdminListCtcReviewRequestsInputSchema,
+	AdminListCtcReviewRequestsResultSchema,
 	AdminListCtcRequestsResultSchema,
 	AdminListEnpPartnerApplicationsInputSchema,
 	AdminListEnpPartnerApplicationsResultSchema,
@@ -925,6 +927,17 @@ export const adminContract = {
 		})
 		.input(AdminListCtcRequestsInputSchema)
 		.output(AdminListCtcRequestsResultSchema),
+
+	listCtcReviewRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/ctc-review-requests",
+			summary:
+				"Read-only oversight of Certified True Copy requests (RON-124). Only the originating ENP acts on them.",
+			tags: ["Admin"],
+		})
+		.input(AdminListCtcReviewRequestsInputSchema)
+		.output(AdminListCtcReviewRequestsResultSchema),
 
 	cancellationAnalytics: oc
 		.route({

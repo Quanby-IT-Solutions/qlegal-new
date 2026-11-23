@@ -60,6 +60,8 @@ import {
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListCtcRequestsInput,
+	type AdminListCtcReviewRequestsInput,
+	type AdminListCtcReviewRequestsResult,
 	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
 	type AdminListFreeQreditsInput,
@@ -5485,6 +5487,86 @@ export class AdminService {
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)
+	}
+
+	/**
+	 * RON-124: read-only oversight of current Certified True Copy requests. Nothing here acts on a
+	 * request and nothing notifies admin, CEO or accounting accounts; only the originating ENP acts.
+	 */
+	async listCtcReviewRequests(
+		input: AdminListCtcReviewRequestsInput
+	): Promise<AdminListCtcReviewRequestsResult> {
+		const where = input.stage
+			? eq(documentReviewRequests.ctcStage, input.stage)
+			: isNotNull(documentReviewRequests.ctcStage)
+		const [totalRow, rows] = await Promise.all([
+			db.select({ n: count() }).from(documentReviewRequests).where(where),
+			db
+				.select({
+					id: documentReviewRequests.id,
+					referenceNo: documentReviewRequests.ctcReferenceNo,
+					stage: documentReviewRequests.ctcStage,
+					enpUserId: documentReviewRequests.enpUserId,
+					requesterUserId: documentReviewRequests.clientUserId,
+					requesterName: users.name,
+					registryActId: documentReviewRequests.ctcRegistryActId,
+					registryActTitle: registryActs.title,
+					entryNumber: registryActs.entryNumber,
+					actNumber: registryActs.actNumber,
+					createdAt: documentReviewRequests.createdAt,
+					decidedAt: documentReviewRequests.ctcDecidedAt,
+					releasedAt: documentReviewRequests.ctcReleasedAt,
+				})
+				.from(documentReviewRequests)
+				.innerJoin(users, eq(users.id, documentReviewRequests.clientUserId))
+				.leftJoin(registryActs, eq(registryActs.id, documentReviewRequests.ctcRegistryActId))
+				.where(where)
+				.orderBy(desc(documentReviewRequests.createdAt))
+				.limit(input.limit)
+				.offset(input.offset),
+		])
+		const ids = rows.map(row => row.id)
+		const fees = ids.length
+			? await db
+					.select({
+						reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+						feePhp: documentReviewRequestFiles.feePhp,
+					})
+					.from(documentReviewRequestFiles)
+					.where(inArray(documentReviewRequestFiles.reviewRequestId, ids))
+			: []
+		const feeByReview = new Map(fees.map(row => [row.reviewRequestId, row.feePhp ?? null]))
+		const enpIds = [...new Set(rows.map(row => row.enpUserId).filter((id): id is string => !!id))]
+		const enpNames = enpIds.length
+			? await db
+					.select({ id: users.id, name: users.name })
+					.from(users)
+					.where(inArray(users.id, enpIds))
+			: []
+		const enpNameById = new Map(enpNames.map(row => [row.id, row.name]))
+		return {
+			items: rows
+				.filter(row => row.stage && row.referenceNo)
+				.map(row => ({
+					id: row.id,
+					referenceNo: row.referenceNo!,
+					stage: row.stage!,
+					enpUserId: row.enpUserId,
+					enpName: (row.enpUserId && enpNameById.get(row.enpUserId)) || "ENP",
+					requesterUserId: row.requesterUserId,
+					requesterName: row.requesterName,
+					registryActId: row.registryActId,
+					registryActTitle: row.registryActTitle ?? null,
+					entryNumber: row.entryNumber ?? row.actNumber ?? null,
+					feePhp: feeByReview.get(row.id) ?? null,
+					requestedAt: row.createdAt.toISOString(),
+					decidedAt: row.decidedAt?.toISOString() ?? null,
+					releasedAt: row.releasedAt?.toISOString() ?? null,
+				})),
+			total: totalRow[0]?.n ?? 0,
+			limit: input.limit,
+			offset: input.offset,
+		}
 	}
 
 	async listCtcRequests(input: AdminListCtcRequestsInput): Promise<AdminListCtcRequestsResult> {

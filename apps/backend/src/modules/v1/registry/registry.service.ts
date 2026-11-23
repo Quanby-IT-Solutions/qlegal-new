@@ -573,6 +573,13 @@ function mergeDocumentCodeIntoDescription(
 	return base ? `${base}|${MEETING_DC_CODE_PREFIX}${code}` : `${MEETING_DC_CODE_PREFIX}${code}`
 }
 
+/**
+ * RON-124: Certified True Copy requests made on the earlier ENB-access flow stay read-only. New
+ * requests are made, decided, quoted and certified on the request itself.
+ */
+export const LEGACY_CTC_READ_ONLY_MESSAGE =
+	"This earlier certified true copy request is read-only. The principal can submit a new request from Notarized documents."
+
 function entryNumberForRow(row: typeof registryActs.$inferSelect): string {
 	return formatEnbEntryNumber({
 		actNumber: row.actNumber,
@@ -7328,6 +7335,9 @@ export class RegistryService {
 			.limit(1)
 		if (!existing) throw new NotFoundException("ENB access request not found")
 		await this.assertEnbAccessRequestOwnedByEnp(enpUserId, existing)
+		if (existing.certifiedTrueCopy) {
+			throw new BadRequestException(LEGACY_CTC_READ_ONLY_MESSAGE)
+		}
 		if (existing.registryActId && existing.enpUserId !== enpUserId) {
 			const { row: act } = await this.loadActRowForEnp(enpUserId, existing.registryActId)
 			await db
@@ -7474,6 +7484,8 @@ export class RegistryService {
 		if (!existing.certifiedTrueCopy) {
 			throw new BadRequestException("Quotes apply only to certified true copy requests")
 		}
+		// RON-124: the earlier flow is read-only; nothing below runs for a new quote any more.
+		if (existing.certifiedTrueCopy) throw new BadRequestException(LEGACY_CTC_READ_ONLY_MESSAGE)
 		if (existing.outcome !== "pending") {
 			throw new BadRequestException("This request has already been decided")
 		}
