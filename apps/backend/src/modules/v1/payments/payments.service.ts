@@ -371,7 +371,7 @@ export class PaymentsService {
 				and(
 					eq(paymentIntents.status, "succeeded"),
 					eq(paymentIntents.settlementStatus, "not_applicable"),
-					inArray(paymentIntents.provider, ["tlpe", "hitpay", "visa_src"]),
+					inArray(paymentIntents.provider, ["tlpe", "hitpay", "visa_src", "paymongo"]),
 					eq(paymentIntents.paidViaAdminOverride, false)
 				)
 			)

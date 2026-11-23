@@ -223,6 +223,7 @@ import {
 	isExternalPaymentIntent,
 } from "../quote-external-payment/external-quote-payment-state"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
+import { QuotePaymongoService } from "../quote-paymongo/quote-paymongo.service"
 import type { RegistryService } from "../registry/registry.service"
 import {
 	secretaryCanActForEnp,
@@ -521,6 +522,7 @@ export class AppointmentsService {
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		private readonly quotePaymongo: QuotePaymongoService,
 		private readonly clientBilling: ClientBillingService,
 		private readonly enpPresence: EnpPresenceService,
 		private readonly recordingAccessExtensions: RecordingAccessExtensionService
@@ -5107,8 +5109,20 @@ export class AppointmentsService {
 			!isWaived &&
 			!isCash
 		const useExternalPayment = needsOnlinePayment && input.paymentChannel === "external"
+		const usePaymongo = needsOnlinePayment && input.paymentChannel === "paymongo"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(row.enpUserId, input.externalPayment!)
+		} else if (usePaymongo) {
+			try {
+				await this.quotePaymongo.assertCanIssue(row.enpUserId, row.workspaceSubOrgId)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "PayMongo is not configured on this server",
+				})
+			}
 		} else if (needsOnlinePayment) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(row.enpUserId, row.workspaceSubOrgId)
 		}
@@ -7467,12 +7481,13 @@ export class AppointmentsService {
 
 	private intentPaymentProvider(
 		intent: typeof paymentIntents.$inferSelect | null
-	): MeetingPaymentProviderName | "esnapped" | "external" | "cash" {
+	): MeetingPaymentProviderName | "esnapped" | "paymongo" | "external" | "cash" {
 		if (
 			intent?.provider === "hitpay" ||
 			intent?.provider === "tlpe" ||
 			intent?.provider === "visa_src" ||
 			intent?.provider === "esnapped" ||
+			intent?.provider === "paymongo" ||
 			intent?.provider === "external" ||
 			intent?.provider === "cash"
 		) {
@@ -7881,7 +7896,28 @@ export class AppointmentsService {
 			this.emitMeetingPaymentRefresh(appointmentId, channelRow.clientUserId, channelRow.enpUserId)
 			return
 		}
+		if (channelRow?.quotePaymentChannel === "paymongo") {
+			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to PayMongo")
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId },
+				"Switched to PayMongo payment link"
+			)
+			try {
+				const intent = await this.quotePaymongo.issueForAppointment(appointmentId)
+				if (!intent) return
+				this.emitMeetingPaymentRefresh(
+					appointmentId,
+					channelRow.clientUserId,
+					channelRow.enpUserId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.error(`PayMongo quote payment failed for appointment ${appointmentId}: ${msg}`)
+			}
+			return
+		}
 		await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
+		await this.quotePaymongo.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
 		if (!this.quoteEinvoice.isEnabled()) return
 		try {
 			const intent = await this.quoteEinvoice.issueForAppointment(appointmentId)
@@ -8041,7 +8077,10 @@ export class AppointmentsService {
 			.limit(1)
 		if (
 			apt?.status === "quote_sent" &&
-			(this.quoteEinvoice.isEnabled() || apt.quotePaymentChannel === "external")
+			(this.quoteEinvoice.isEnabled() ||
+				this.quotePaymongo.isEnabled() ||
+				apt.quotePaymentChannel === "external" ||
+				apt.quotePaymentChannel === "paymongo")
 		) {
 			await this.issueQuoteEinvoice(appointmentId)
 			return
@@ -8353,7 +8392,10 @@ export class AppointmentsService {
 
 		if (
 			isClient &&
-			(this.quoteEinvoice.isEnabled() || row.quotePaymentChannel === "external") &&
+			(this.quoteEinvoice.isEnabled() ||
+				this.quotePaymongo.isEnabled() ||
+				row.quotePaymentChannel === "external" ||
+				row.quotePaymentChannel === "paymongo") &&
 			row.status === "quote_sent" &&
 			!row.bookingPaymentMethod &&
 			!(await this.findSucceededMeetingPaymentIntent(appointmentId)) &&

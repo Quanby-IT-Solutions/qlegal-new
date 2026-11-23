@@ -391,6 +391,8 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
 	const altpaynetEnabled = false
+	/** Platform PayMongo checkout — no ENP wallet required yet. */
+	const paymongoEnabled = true
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
@@ -420,6 +422,7 @@ export function SendReviewQuoteDialog({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
+		paymongoEnabled,
 	})
 	const quoteEnpId = request?.enpId?.trim() || null
 	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
@@ -2180,6 +2183,7 @@ export function SendReviewQuoteDialog({
 											allowBilling={!isConsultationQuote}
 											allowInlineGrant={canInlineGrant}
 											altpaynetEnabled={altpaynetEnabled}
+											paymongoEnabled={paymongoEnabled}
 											allowCash={allowCashQuote}
 											availableCompanies={availableCompanies}
 											companiesLoading={availableCompaniesQ.isLoading}

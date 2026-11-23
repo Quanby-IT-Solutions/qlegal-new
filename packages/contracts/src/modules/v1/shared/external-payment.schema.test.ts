@@ -75,6 +75,17 @@ describe("SendBookingQuoteSchema payment channel", () => {
 		expect(result.externalPayment).toBeUndefined()
 	})
 
+	it("accepts the PayMongo channel without external payment details", () => {
+		const result = SendBookingQuoteSchema.parse({
+			id: "apt-1",
+			...SECRETARY,
+			lineItems: [LINE_ITEM],
+			paymentChannel: "paymongo",
+		})
+		expect(result.paymentChannel).toBe("paymongo")
+		expect(result.externalPayment).toBeUndefined()
+	})
+
 	it("requires payment details for the external channel", () => {
 		const result = SendBookingQuoteSchema.safeParse({
 			id: "apt-1",

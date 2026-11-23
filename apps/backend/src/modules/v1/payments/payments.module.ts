@@ -1,5 +1,6 @@
 import { forwardRef, Module } from "@nestjs/common"
 
+import { PaymongoModule } from "@/services/paymongo/paymongo.module"
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
@@ -10,6 +11,8 @@ import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { PaymentIntentReaperCron } from "./payment-intent-reaper.cron"
 import { PaymentIntentSettlementCron } from "./payment-intent-settlement.cron"
+import { PaymentPaymongoWebhookController } from "./payment-paymongo-webhook.controller"
+import { PaymentPaymongoWebhookService } from "./payment-paymongo-webhook.service"
 import { PaymentRefundSyncCron } from "./payment-refund-sync.cron"
 import { PaymentRefundService } from "./payment-refund.service"
 import { PaymentTlpeWebhookController } from "./payment-tlpe-webhook.controller"
@@ -22,6 +25,7 @@ import { PaymentsService } from "./payments.service"
 @Module({
 	imports: [
 		TlpeModule,
+		PaymongoModule,
 		VisaSrcModule,
 		EventsModule,
 		GoogleCalendarModule,
@@ -34,12 +38,18 @@ import { PaymentsService } from "./payments.service"
 					.DocumentReviewRequestsModule
 		),
 	],
-	controllers: [PaymentsController, PaymentWebhookController, PaymentTlpeWebhookController],
+	controllers: [
+		PaymentsController,
+		PaymentWebhookController,
+		PaymentTlpeWebhookController,
+		PaymentPaymongoWebhookController,
+	],
 	providers: [
 		PaymentsService,
 		PaymentRefundService,
 		PaymentWebhookService,
 		PaymentTlpeWebhookService,
+		PaymentPaymongoWebhookService,
 		PaymentIntentReaperCron,
 		PaymentIntentSettlementCron,
 		PaymentRefundSyncCron,
