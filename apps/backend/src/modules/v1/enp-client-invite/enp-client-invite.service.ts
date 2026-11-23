@@ -14,6 +14,8 @@ import { notarioPhAppUrl } from "@/config/env.config"
 import { newFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
+import { ensureEnpClientDirectoryMembership } from "./lib/enp-client-directory.js"
+
 function formatEnpDisplayName(row: {
 	prefix: string | null
 	firstName: string
@@ -131,6 +133,31 @@ export class EnpClientInviteService {
 			enpId: row.userId,
 			enpDisplayName: formatEnpDisplayName(row),
 			photoUrl: row.image?.trim() || null,
+		}
+	}
+
+	/**
+	 * Signed-in client accepts an independent ENP invite and is added to that ENP's directory.
+	 */
+	async accept(ctx: QlegalSessionContext | null | undefined, token: string) {
+		if (!ctx?.userId) {
+			throw new ForbiddenException("Authentication required")
+		}
+
+		const invite = await this.resolve(token)
+		if (invite.enpId === ctx.userId) {
+			throw new BadRequestException("You cannot join your own client directory")
+		}
+
+		const { inserted } = await ensureEnpClientDirectoryMembership({
+			enpUserId: invite.enpId,
+			clientUserId: ctx.userId,
+		})
+
+		return {
+			enpId: invite.enpId,
+			enpDisplayName: invite.enpDisplayName,
+			alreadyJoined: !inserted,
 		}
 	}
 

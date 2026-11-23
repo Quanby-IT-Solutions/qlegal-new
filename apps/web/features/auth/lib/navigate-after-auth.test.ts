@@ -135,4 +135,27 @@ describe("navigateAfterAuth", () => {
 
 		expect(router.replace).toHaveBeenCalledWith("/admin")
 	})
+
+	it("keeps the stored redirect when authProfile.me fails after sign-in", async () => {
+		const profileReturn = "/u/enp_1?action=book&purpose=consultation"
+		sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, profileReturn)
+		mocks.authProfileMe.mockRejectedValue(new Error("me unavailable"))
+		const router = makeRouter()
+
+		await navigateAfterAuth(router, null)
+
+		expect(router.replace).toHaveBeenCalledWith(profileReturn)
+		expect(sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY)).toBe(profileReturn)
+	})
+
+	it("keeps a booking redirect when authProfile.me is missing terms/identity fields", async () => {
+		sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, BOOKING_PATH)
+		mocks.authProfileMe.mockResolvedValue({ role: "client" })
+		const router = makeRouter()
+
+		await navigateAfterAuth(router, null)
+
+		expect(router.replace).toHaveBeenCalledWith(BOOKING_PATH)
+		expect(sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY)).toBe(BOOKING_PATH)
+	})
 })

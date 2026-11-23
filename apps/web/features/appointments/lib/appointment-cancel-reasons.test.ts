@@ -36,7 +36,7 @@ describe("resolveAppointmentCancelReason", () => {
 })
 
 describe("request-detail confirmation reasons", () => {
-	it("exposes the three confirmation choices", () => {
+	it("exposes client confirmation choices including Expensive", () => {
 		expect(CONFIRM_CANCEL_REASON_OPTIONS.map(option => option.label)).toEqual([
 			"Expensive",
 			"Conflict of Time / Schedule",
@@ -44,11 +44,22 @@ describe("request-detail confirmation reasons", () => {
 		])
 	})
 
-	it("builds actor-specific schedule conflict copy", () => {
+	it("builds actor-specific confirmation copy", () => {
 		expect(resolveConfirmedCancellationReason("schedule_conflict", "", "client")).toBe(
 			confirmedScheduleConflictReason("client")
 		)
-		expect(validConfirmedCancellationReason("expensive", "Expensive", "enp")).toBe(true)
+		expect(resolveConfirmedCancellationReason("schedule_conflict", "", "enp")).toBe(
+			"Schedule Conflict / Unavailable"
+		)
+		expect(validConfirmedCancellationReason("expensive", "Expensive", "client")).toBe(true)
+		expect(validConfirmedCancellationReason("expensive", "Expensive", "enp")).toBe(false)
+		expect(
+			validConfirmedCancellationReason(
+				"technical_issues",
+				"Technical Issues",
+				"enp"
+			)
+		).toBe(true)
 		expect(validConfirmedCancellationReason("other", "", "client")).toBe(false)
 	})
 })

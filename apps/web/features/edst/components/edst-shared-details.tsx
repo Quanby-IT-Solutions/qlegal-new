@@ -33,13 +33,17 @@ export function EdstSharedDetails({
 	return (
 		<section
 			className="bg-muted/20 min-w-0 space-y-3 rounded-lg border p-4"
-			aria-label="Shared eDST details"
+			aria-label="Shared eDST transaction details"
 		>
 			<div className="space-y-1">
-				<h3 className="text-sm font-semibold">Shared details</h3>
+				<h3 className="text-sm font-semibold">
+					Shared eDST transaction details{" "}
+					<span className="text-muted-foreground font-normal">(for multiple documents)</span>
+				</h3>
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					Fill these once if several documents were paid on the same BIR receipt. Amount, ATC code,
-					and entry number always stay per document.
+					Use this section if multiple documents have the same eDST transaction number. Enter the
+					transaction number once and apply it to the selected documents. Amount paid, ATC code, and
+					entry number always stay per document on the right.
 				</p>
 			</div>
 			<div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">

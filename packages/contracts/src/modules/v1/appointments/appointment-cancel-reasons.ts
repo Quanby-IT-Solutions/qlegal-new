@@ -37,13 +37,23 @@ export const ENP_CANCEL_REASON_OPTIONS = [
 ] as const
 
 /**
- * Three-choice confirmation set for ENP + Client request-detail cancellation.
- * Persisted reason text for schedule conflict is actor-specific so both sides can read it.
+ * Client request-detail confirmation cancel reasons.
+ * Persisted schedule-conflict text is actor-specific so both sides can read it.
  */
 export const CONFIRM_CANCEL_REASON_OPTIONS = [
 	{ value: "expensive", label: "Expensive" },
 	{ value: "schedule_conflict", label: "Conflict of Time / Schedule" },
 	{ value: APPOINTMENT_CANCEL_REASON_OTHER, label: "Other" },
+] as const
+
+/** ENP request-detail / ongoing-session confirmation cancel reasons. */
+export const ENP_CONFIRM_CANCEL_REASON_OPTIONS = [
+	{ value: "schedule_conflict", label: "Schedule Conflict / Unavailable" },
+	{ value: "incomplete_or_invalid_documents", label: "Incomplete or Invalid Documents" },
+	{ value: "client_failed_requirements", label: "Client Failed to Meet Requirements" },
+	{ value: "technical_issues", label: "Technical Issues" },
+	{ value: "unable_to_proceed", label: "Unable to Proceed with Notarization" },
+	{ value: APPOINTMENT_CANCEL_REASON_OTHER, label: "Other (Please Specify)" },
 ] as const
 
 export const ENP_DECLINE_REASON_OPTIONS = [
@@ -58,10 +68,17 @@ export type ClientCancelReasonCode = (typeof CLIENT_CANCEL_REASON_OPTIONS)[numbe
 export type EnpCancelReasonCode = (typeof ENP_CANCEL_REASON_OPTIONS)[number]["value"]
 export type EnpDeclineReasonCode = (typeof ENP_DECLINE_REASON_OPTIONS)[number]["value"]
 export type ConfirmCancelReasonCode = (typeof CONFIRM_CANCEL_REASON_OPTIONS)[number]["value"]
+export type EnpConfirmCancelReasonCode = (typeof ENP_CONFIRM_CANCEL_REASON_OPTIONS)[number]["value"]
 
 type ReasonOption = { readonly value: string; readonly label: string }
 
-/** Actor-readable schedule-conflict text stored on cancel (no literal "User"). */
+export function confirmCancelReasonOptionsFor(
+	actor: "client" | "enp"
+): readonly ReasonOption[] {
+	return actor === "enp" ? ENP_CONFIRM_CANCEL_REASON_OPTIONS : CONFIRM_CANCEL_REASON_OPTIONS
+}
+
+/** Actor-readable schedule-conflict text stored on client confirm cancel (no literal "User"). */
 export function confirmedScheduleConflictReason(actor: "client" | "enp"): string {
 	const who = actor === "client" ? "Client" : "Notary"
 	return `Conflict of Time / Schedule — ${who} unavailable at the scheduled time.`
@@ -74,14 +91,17 @@ export function resolveConfirmedCancellationReason(
 	actor: "client" | "enp"
 ): string | null {
 	const selected = selectedValue.trim()
-	if (!CONFIRM_CANCEL_REASON_OPTIONS.some(option => option.value === selected)) return null
+	const options = confirmCancelReasonOptionsFor(actor)
+	if (!options.some(option => option.value === selected)) return null
 	if (selected === APPOINTMENT_CANCEL_REASON_OTHER) {
 		const custom = otherText.trim()
 		return custom.length > 0 ? custom : null
 	}
-	if (selected === "expensive") return "Expensive"
-	if (selected === "schedule_conflict") return confirmedScheduleConflictReason(actor)
-	return null
+	if (actor === "client") {
+		if (selected === "expensive") return "Expensive"
+		if (selected === "schedule_conflict") return confirmedScheduleConflictReason("client")
+	}
+	return options.find(option => option.value === selected)?.label ?? null
 }
 
 export function validConfirmedCancellationReason(
@@ -117,7 +137,7 @@ export function validLegacyEnpCancellationReason(
 }
 
 /**
- * Request-detail confirmation requires the three-choice payload.
+ * Request-detail confirmation requires the actor-specific confirmation payload.
  * Authorized ENP callers may also send a legacy preset that still normalizes to itself.
  */
 export function validAppointmentCancellationReason(
@@ -135,6 +155,7 @@ const PRESET_CANCEL_REASON_LABELS = new Set<string>(
 		...ENP_CANCEL_REASON_OPTIONS,
 		...ENP_DECLINE_REASON_OPTIONS,
 		...CONFIRM_CANCEL_REASON_OPTIONS,
+		...ENP_CONFIRM_CANCEL_REASON_OPTIONS,
 	]
 		.filter(option => option.value !== APPOINTMENT_CANCEL_REASON_OTHER)
 		.map(option => option.label)
@@ -186,15 +207,23 @@ export function normalizeAppointmentCancelReasonCode(
 }
 
 /**
- * Prefer confirmation codes when present so `expensive` is not collapsed to `other`
- * by legacy CLIENT/ENP option lists in finalizeCancellation.
+ * Prefer confirmation codes when present so `expensive` / ENP confirm codes are not
+ * collapsed to `other` by legacy CLIENT/ENP option lists in finalizeCancellation.
  */
 export function normalizePersistedCancelReasonCode(
 	selectedValue: string | undefined,
 	cancelledBy: "client" | "enp"
 ): string {
 	const raw = (selectedValue ?? "other").trim() || APPOINTMENT_CANCEL_REASON_OTHER
+	const confirmOptions = confirmCancelReasonOptionsFor(cancelledBy)
+	if (confirmOptions.some(option => option.value === raw)) {
+		return raw
+	}
+	// Historical client confirm code still valid when reading old ENP rows.
 	if (CONFIRM_CANCEL_REASON_OPTIONS.some(option => option.value === raw)) {
+		return raw
+	}
+	if (ENP_CONFIRM_CANCEL_REASON_OPTIONS.some(option => option.value === raw)) {
 		return raw
 	}
 	const legacy = cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
@@ -219,6 +248,11 @@ export function resolveCancelReasonCodeFromStored(input: {
 	if (reason === "Expensive") return "expensive"
 	if (reason.startsWith("Conflict of Time / Schedule")) return "schedule_conflict"
 
+	const confirmOptions =
+		input.cancelledBy === "enp" ? ENP_CONFIRM_CANCEL_REASON_OPTIONS : CONFIRM_CANCEL_REASON_OPTIONS
+	const confirmByLabel = confirmOptions.find(opt => opt.label === reason)
+	if (confirmByLabel) return confirmByLabel.value
+
 	const options =
 		input.cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
 	const byLabel = options.find(opt => opt.label === reason)
@@ -239,8 +273,13 @@ export function labelForCancelReasonCode(code: string, cancelledBy: "client" | "
 	) {
 		return legacy.label
 	}
-	const confirm = CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === trimmed)
+	const confirm = confirmCancelReasonOptionsFor(cancelledBy).find(opt => opt.value === trimmed)
 	if (confirm) return confirm.label
+	const otherConfirm =
+		cancelledBy === "enp"
+			? CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === trimmed)
+			: ENP_CONFIRM_CANCEL_REASON_OPTIONS.find(opt => opt.value === trimmed)
+	if (otherConfirm) return otherConfirm.label
 	if (legacy) return legacy.label
 	if (trimmed === APPOINTMENT_CANCEL_REASON_OTHER) return "Other"
 	return trimmed

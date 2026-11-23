@@ -100,6 +100,8 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		offersOpenUntil: null,
 		offers: [],
 		alreadyApprovedByViewer: false,
+		declinedByViewer: false,
+		viewerDeclineReason: null,
 		viewerBusyWithExclusiveUpload: false,
 		respondedAt: null,
 		files: [],
@@ -826,7 +828,7 @@ describe("document group file collapse", () => {
 		expect(screen.getByText("2.0 KB")).toBeVisible()
 		expect(screen.getByText("4.0 KB")).toBeVisible()
 		expect(screen.queryByText("512 B")).not.toBeInTheDocument()
-		expect(screen.getAllByText("0 of 1 pre-signed")).toHaveLength(2)
+		expect(screen.getAllByText("0 of 1 already signed")).toHaveLength(2)
 		expect(screen.getAllByText("REN")).toHaveLength(2)
 		expect(screen.queryByText(/Ana Cruz/)).not.toBeInTheDocument()
 		expect(screen.queryByText(/Notarization mode: REN/)).not.toBeInTheDocument()
@@ -857,7 +859,7 @@ describe("document group file collapse", () => {
 		expect(toggle).toHaveAccessibleName("View less")
 		expect(fileTitles()).toEqual(["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
 		expect(screen.getByText("512 B")).toBeVisible()
-		expect(screen.getAllByText("0 of 1 pre-signed")).toHaveLength(4)
+		expect(screen.getAllByText("0 of 1 already signed")).toHaveLength(4)
 		expect(screen.queryByText(/Ben Santos/)).not.toBeInTheDocument()
 		expect(screen.getByText("3.0 KB")).toBeVisible()
 		expect(within(list!).getByText("c.pdf")).toBeVisible()
@@ -1002,7 +1004,7 @@ describe("review file signer summary on the appointment card", () => {
 		/>
 	)
 
-		expect(screen.getByText("2 of 3 pre-signed")).toBeVisible()
+		expect(screen.getByText("2 of 3 already signed")).toBeVisible()
 		expect(screen.getByText("Mixed")).toBeVisible()
 		expect(screen.getByText("IEN")).toBeVisible()
 		expect(screen.getByText("₱130")).toBeVisible()

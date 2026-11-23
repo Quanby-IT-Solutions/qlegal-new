@@ -1017,8 +1017,10 @@ export {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	CLIENT_NO_SHOW_CANCEL_REASON,
 	CONFIRM_CANCEL_REASON_OPTIONS,
+	confirmCancelReasonOptionsFor,
 	confirmedScheduleConflictReason,
 	ENP_CANCEL_REASON_OPTIONS,
+	ENP_CONFIRM_CANCEL_REASON_OPTIONS,
 	ENP_DECLINE_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
 	labelForCancelReasonCode,
@@ -1059,6 +1061,8 @@ export type {
 	FirmClientLeaveOrganizationResult,
 } from "./modules/v1/firm-client-invite/firm-client-invite.schema.js"
 export type {
+	EnpClientInviteAccept,
+	EnpClientInviteAcceptResult,
 	EnpClientInviteResolve,
 	EnpClientJoinLink,
 } from "./modules/v1/enp-client-invite/enp-client-invite.schema.js"
@@ -1618,9 +1622,11 @@ export {
 	buildUploadLimitQreditBreakdown,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	CONSULTATION_QREDITS_PER_BLOCK,
+	CONSULTATION_QREDITS_PER_BLOCK_OVERSEAS,
 	CONSULTATION_SESSION_PARTICIPANT_COUNT,
 	CONSULTATION_TOKEN_BLOCK_MINUTES,
 	buildRenMeetingExtraTimeBreakdown,
+	consultationQreditsPerBlock,
 	consultationTimeBlockQredits,
 	estimateSessionTokenCharge,
 	recordedLiveParticipantCount,

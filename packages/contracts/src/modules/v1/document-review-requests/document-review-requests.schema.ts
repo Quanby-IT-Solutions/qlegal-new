@@ -1248,6 +1248,15 @@ export const DocumentReviewRequestSchema = z.object({
 	 */
 	alreadyApprovedByViewer: z.boolean().optional().default(false),
 	/**
+	 * True when this ENP declined the upload after claiming it from the open pool.
+	 * The shared request may still be `open` for other notaries; Declined history uses this flag.
+	 */
+	declinedByViewer: z.boolean().optional().default(false),
+	/**
+	 * Reason this ENP gave when declining an open-pool claim. Null when they did not decline.
+	 */
+	viewerDeclineReason: z.string().nullable().optional().default(null),
+	/**
 	 * ISO time the viewing ENP may approve this upload again after the client denied them.
 	 * Null when they were not denied, or the 30-minute cooldown has elapsed.
 	 */

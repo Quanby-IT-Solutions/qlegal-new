@@ -210,9 +210,11 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 		setMeridiem(splitTime12(time).meridiem)
 	}, [time])
 
-	function emit(nextText: string, nextMeridiem: Meridiem) {
+	/** Propagate only complete `hh:mm` (or "" after blur clear) — never wipe parent mid-keystroke. */
+	function emitComplete(nextText: string, nextMeridiem: Meridiem) {
 		const parsed = parseTime12Text(nextText)
-		const next = parsed ? joinTime12({ ...parsed, meridiem: nextMeridiem }) : ""
+		if (!parsed) return
+		const next = joinTime12({ ...parsed, meridiem: nextMeridiem })
 		if (next !== time) onChange(next)
 	}
 
@@ -234,13 +236,16 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 				onChange={e => {
 					const next = formatTime12Text(e.target.value)
 					setText(next)
-					emit(next, meridiem)
+					emitComplete(next, meridiem)
 				}}
 				onBlur={() => {
 					const next = normalizeTime12Text(text)
-					if (next === text) return
 					setText(next)
-					emit(next, meridiem)
+					if (!next) {
+						if (time) onChange("")
+						return
+					}
+					emitComplete(next, meridiem)
 				}}
 				className={cn(
 					"bg-background min-w-0 tabular-nums",
@@ -254,7 +259,7 @@ function TimeField({ id, time, minTime, disabled, ariaLabel, compact, onChange }
 				onChange={e => {
 					const next = e.target.value as Meridiem
 					setMeridiem(next)
-					emit(text, next)
+					emitComplete(text, next)
 				}}
 				className={cn(
 					"[&_select]:bg-background min-w-0 shrink-0 [&_select]:pr-7",
