@@ -659,13 +659,14 @@ function pickRegistryAct(
 }
 
 /**
- * RON-129 — official Certified True Copy certificate wording.
+ * RON-129 — Certified True Copy certificate wording.
  *
- * TODO(RON-129, BLOCKS MERGE): the official text is still pending. While this is null a Certified
- * True Copy prints CTC_INTERIM_CLAUSE_TEXT (followed by the record details); paste the official
- * wording here (one string) before merging to dev or staging.
+ * TODO(RON-129): SAMPLE TEXT ONLY. Replace with the official wording once it is supplied. The
+ * record details (original ENB entry no., original notarization date, certification date and
+ * request reference) are appended automatically, so the official text should not repeat them.
  */
-export const CTC_CERTIFICATE_CLAUSE_TEXT: string | null = null
+export const CTC_CERTIFICATE_CLAUSE_TEXT: string | null =
+	"I HEREBY CERTIFY that the foregoing electronic document is a true, exact, complete and unaltered copy of the electronically notarized document recorded in my Electronic Notarial Book, reproduced from the original electronic notarial record in accordance with the Rules on Electronic Notarization (A.M. No. 24-10-14-SC), and issued upon the request of the person named below."
 
 /** Pure mapping. Database rows enter {@link NotarialRenderInput} only through here. */
 export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): NotarialRenderInput {
