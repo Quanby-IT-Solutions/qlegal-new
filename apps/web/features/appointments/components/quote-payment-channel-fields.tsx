@@ -45,6 +45,7 @@ function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): Exter
 }
 
 export type QuotePaymentSelection =
+	| { paymentChannel: "paymongo" }
 	| { paymentChannel: "altpaynet" }
 	| { paymentChannel: "external"; externalPayment: ExternalPaymentDetails }
 	| { paymentChannel: "cash" }
@@ -53,21 +54,26 @@ export type QuotePaymentSelection =
 
 /**
  * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
- * external details each time the dialog opens. Default channel is always External
- * (GCash / Maya / bank transfer); AltPayNet remains available as an explicit choice.
+ * external details each time the dialog opens. Default is PayMongo when enabled,
+ * otherwise External (GCash / Maya / bank transfer).
  */
 export function useQuotePaymentChannelDraft({
 	open,
 	saved,
 	altpaynetEnabled = true,
+	paymongoEnabled = true,
 }: {
 	open: boolean
 	saved: ExternalPaymentDetails | null | undefined
 	/** When false, a selected AltPayNet channel moves to external. */
 	altpaynetEnabled?: boolean
+	/** When false, a selected PayMongo channel moves to external. */
+	paymongoEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
-	const [channel, setChannel] = React.useState<QuotePaymentChannel>("external")
+	const [channel, setChannel] = React.useState<QuotePaymentChannel>(() =>
+		paymongoEnabled ? "paymongo" : "external"
+	)
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [billingCompanyId, setBillingCompanyId] = React.useState<string | null>(null)
@@ -75,16 +81,21 @@ export function useQuotePaymentChannelDraft({
 	React.useEffect(() => {
 		if (!open) return
 		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
-		setChannel("external")
+		setChannel(paymongoEnabled ? "paymongo" : "external")
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setBillingCompanyId(null)
-	}, [open, savedKey])
+	}, [open, savedKey, paymongoEnabled])
 
 	React.useEffect(() => {
 		if (altpaynetEnabled) return
 		setChannel(current => (current === "altpaynet" ? "external" : current))
 	}, [altpaynetEnabled])
+
+	React.useEffect(() => {
+		if (paymongoEnabled) return
+		setChannel(current => (current === "paymongo" ? "external" : current))
+	}, [paymongoEnabled])
 
 	const patchDraft = React.useCallback((patch: Partial<ExternalPaymentDraft>) => {
 		setDraft(current => ({ ...current, ...patch }))
@@ -97,6 +108,7 @@ export function useQuotePaymentChannelDraft({
 
 	/** Validates the draft; returns null (and shows field errors) when invalid. */
 	const resolve = React.useCallback((): QuotePaymentSelection | null => {
+		if (channel === "paymongo") return { paymentChannel: "paymongo" }
 		if (channel === "altpaynet") return { paymentChannel: "altpaynet" }
 		if (channel === "cash") return { paymentChannel: "cash" }
 		if (channel === "billing_arrangement") {
@@ -237,6 +249,7 @@ export function QuotePaymentChannelFields({
 	showOutright = true,
 	showWaiver = false,
 	altpaynetEnabled = true,
+	paymongoEnabled = true,
 	allowCash = false,
 	availableCompanies = [],
 	companiesLoading = false,
@@ -251,6 +264,8 @@ export function QuotePaymentChannelFields({
 	/** Waive is available when the platform total is ₱0. */
 	showWaiver?: boolean
 	altpaynetEnabled?: boolean
+	/** PayMongo platform checkout (no ENP wallet required yet). */
+	paymongoEnabled?: boolean
 	/** Cash is available on remote and in-person notarization quotes. */
 	allowCash?: boolean
 	availableCompanies?: ClientBillingAvailableCompany[]
@@ -288,12 +303,14 @@ export function QuotePaymentChannelFields({
 			setChannel("external")
 		}
 		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
+		if (!paymongoEnabled && channel === "paymongo") setChannel("external")
 		if (!allowCash && channel === "cash") {
 			setChannel("external")
 		}
 	}, [
 		allowCash,
 		altpaynetEnabled,
+		paymongoEnabled,
 		channel,
 		setChannel,
 		showBilling,
@@ -332,6 +349,21 @@ export function QuotePaymentChannelFields({
 			>
 				{showOutright ? (
 					<>
+						{paymongoEnabled ? (
+							<label className="flex items-start gap-2 text-sm">
+								<RadioGroupItem
+									value="paymongo"
+									aria-label="Credit or debit card via PayMongo"
+									className="mt-0.5"
+								/>
+								<span>
+									<span className="font-medium">Credit / Debit Card (PayMongo)</span>
+									<span className="text-muted-foreground block text-xs">
+										Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout.
+									</span>
+								</span>
+							</label>
+						) : null}
 						{altpaynetEnabled ? (
 							<label className="flex items-start gap-2 text-sm">
 								<RadioGroupItem

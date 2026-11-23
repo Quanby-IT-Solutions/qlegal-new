@@ -197,6 +197,17 @@ export const env = createEnv({
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
 
+		/**
+		 * PayMongo (platform merchant account for quote/consultation checkout).
+		 * Dashboard: https://dashboard.paymongo.com — use sk_test_… locally.
+		 * Webhook URL: https://<api-host>/api/v1/payments/paymongo/webhook
+		 * Events: link.payment.paid
+		 * ENP connected wallets / payouts are not wired yet — funds settle to the platform account.
+		 */
+		PAYMONGO_SECRET_KEY: z.string().optional(),
+		PAYMONGO_WEBHOOK_SECRET: z.string().optional(),
+		PAYMONGO_API_URL: z.string().url().optional(),
+
 		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),
 		/** VAT on notarial + platform (Qredit ₱) + processing (basis points; 1200 = 12%). */

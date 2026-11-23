@@ -61,8 +61,15 @@ export function BookingQuotePaymentPanel({
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
 	const externalPayment = status?.externalPayment ?? null
+	const checkoutUrl = status?.checkoutUrl?.trim() || ""
+	const paymongoMode =
+		!externalPayment &&
+		(status?.paymentProvider === "paymongo" || Boolean(checkoutUrl)) &&
+		!status?.einvoice?.paymentUrl
 	const einvoiceMode =
-		!externalPayment && Boolean(status?.einvoiceEnabled || status?.einvoice?.paymentUrl)
+		!externalPayment &&
+		!paymongoMode &&
+		Boolean(status?.einvoiceEnabled || status?.einvoice?.paymentUrl)
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
@@ -199,6 +206,37 @@ export function BookingQuotePaymentPanel({
 					summary={externalPayment}
 					amountDuePhp={amountDuePhp}
 				/>
+			) : paymongoMode ? (
+				<div className="space-y-3 rounded-lg border p-3">
+					<p className="text-sm font-medium">Payment method</p>
+					<div className="border-foreground/15 space-y-2 rounded-md border px-3 py-2.5">
+						<p className="text-sm font-medium">Credit / Debit Card</p>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Visa · Mastercard · JCB via PayMongo. Amount due: {formatPhp(amountDuePhp)}.
+						</p>
+					</div>
+					{checkoutUrl ? (
+						<Button asChild className="w-full sm:w-auto">
+							<a href={checkoutUrl} target="_blank" rel="noopener noreferrer">
+								Pay with card
+							</a>
+						</Button>
+					) : (
+						<p className="text-muted-foreground text-xs">Preparing card checkout…</p>
+					)}
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						This page updates automatically when payment clears.
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={statusQ.isFetching}
+						onClick={() => void refetchStatus()}
+					>
+						{statusQ.isFetching ? "Checking…" : "Check payment status"}
+					</Button>
+				</div>
 			) : einvoiceMode ? (
 				<EinvoicePaymentStatus
 					einvoice={status?.einvoice}

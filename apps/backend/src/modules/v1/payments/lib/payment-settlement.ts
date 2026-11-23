@@ -9,7 +9,12 @@ export function requiresSettlementTracking(
 	paidViaAdminOverride?: boolean
 ): boolean {
 	if (paidViaAdminOverride) return false
-	return provider === "tlpe" || provider === "hitpay" || provider === "visa_src"
+	return (
+		provider === "tlpe" ||
+		provider === "hitpay" ||
+		provider === "visa_src" ||
+		provider === "paymongo"
+	)
 }
 
 function addCalendarDays(base: Date, days: number): Date {

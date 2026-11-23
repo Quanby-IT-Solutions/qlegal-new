@@ -4301,16 +4301,16 @@ export const appointments = createTable(
 			.text("quote_billing_company_id")
 			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
 		/**
-		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
-		 * ENP directly; `cash` means the client pays the notary in cash; `billing_arrangement` is
-		 * ₱0 on the platform and paid outside QLegal; `waived` collects nothing and records ₱0 on
-		 * the notarial book.
+		 * `paymongo` bills via platform PayMongo payment links; `altpaynet` via e-Snapped e-invoice;
+		 * `external` means the client pays the ENP directly; `cash` means the client pays the notary
+		 * in cash; `billing_arrangement` is ₱0 on the platform and paid outside QLegal; `waived`
+		 * collects nothing and records ₱0 on the notarial book.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
@@ -5471,14 +5471,15 @@ export const documentReviewRequests = createTable(
 			.text("quote_billing_company_id")
 			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
 		/**
-		 * How a sent quote is collected. `cash` is paid to the notary; `billing_arrangement`
-		 * draws from a company monthly retainer; `waived` collects nothing.
+		 * How a sent quote is collected. `paymongo` uses platform PayMongo links; `cash` is paid
+		 * to the notary; `billing_arrangement` draws from a company monthly retainer; `waived`
+		 * collects nothing.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
