@@ -15,5 +15,5 @@ export default async function RmsHandoffPage({ params }: { params: Promise<{ tok
 	const returnTo = `/rms-handoff/${encodeURIComponent(token)}`
 	const auth = await resolveProtectedSession()
 	if (auth.kind === "unauthenticated") redirect(`/login?redirect=${encodeURIComponent(returnTo)}`)
-	redirect(`/transactions?rmsHandoff=${encodeURIComponent(token)}`)
+	redirect(`/transactions/create?rmsHandoff=${encodeURIComponent(token)}`)
 }

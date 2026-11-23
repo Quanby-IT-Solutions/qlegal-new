@@ -64,8 +64,16 @@ export function BookingQuotePaymentContent({
 	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
 	const externalMode = Boolean(paymentStatus?.externalPayment)
+	const checkoutUrl = paymentStatus?.checkoutUrl?.trim() || ""
+	const paymongoMode =
+		!externalMode &&
+		(paymentStatus?.paymentProvider === "paymongo" ||
+			appointment.quotePaymentChannel === "paymongo" ||
+			Boolean(checkoutUrl))
 	const einvoiceMode =
-		!externalMode && Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice?.paymentUrl)
+		!externalMode &&
+		!paymongoMode &&
+		Boolean(paymentStatus?.einvoiceEnabled || paymentStatus?.einvoice?.paymentUrl)
 
 	React.useEffect(() => {
 		if (!enabled) {
@@ -195,11 +203,15 @@ export function BookingQuotePaymentContent({
 					<Button type="button" onClick={() => onConfirmed?.()}>
 						Done
 					</Button>
-				) : showOnlineFlow && (externalMode || einvoiceMode) ? (
+				) : showOnlineFlow && (externalMode || einvoiceMode || paymongoMode) ? (
 					<p className="text-muted-foreground self-center text-xs">
 						{externalMode
 							? "Upload your proof of payment so your notary can confirm"
-							: "Pay the e-invoice sent to your email to confirm"}
+							: paymongoMode
+								? checkoutUrl
+									? "Pay with card in the PayMongo checkout window to confirm"
+									: "Preparing card checkout…"
+								: "Pay the e-invoice sent to your email to confirm"}
 					</p>
 				) : null}
 			</div>
