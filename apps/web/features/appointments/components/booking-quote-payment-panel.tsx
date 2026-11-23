@@ -12,7 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	patchBookingQuotePaymentStatusCache,
@@ -78,12 +78,24 @@ export function BookingQuotePaymentPanel({
 	const amountDuePhp =
 		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
 	const refetchStatus = React.useCallback(async () => {
-		await statusQ.refetch()
+		/** Force remote sync (PayMongo retrieve) — poll alone only re-reads DB if webhook missed. */
+		const data = (await queryClient.fetchQuery({
+			...api.appointment.getBookingQuotePaymentStatus.queryOptions({
+				input: { id: appointmentId, syncFromRemote: true },
+			}),
+			queryFn: async () =>
+				(orpcClient as any).appointment.getBookingQuotePaymentStatus({
+					id: appointmentId,
+					syncFromRemote: true,
+				}) as Promise<BookingQuotePaymentStatus>,
+			staleTime: 0,
+		})) as BookingQuotePaymentStatus
+		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
-	}, [appointmentId, queryClient, statusQ])
+	}, [appointmentId, queryClient])
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
