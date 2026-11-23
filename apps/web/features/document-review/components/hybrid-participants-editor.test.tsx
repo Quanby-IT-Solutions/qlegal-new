@@ -1,8 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
-import { MAX_HYBRID_PARTICIPANTS } from "@repo/contracts"
-
 import { HybridParticipantsEditor } from "./hybrid-participants-editor"
 
 describe("HybridParticipantsEditor", () => {
@@ -60,15 +58,15 @@ describe("HybridParticipantsEditor", () => {
 		expect(onChange).toHaveBeenLastCalledWith([])
 	})
 
-	it("disables adding once the participant limit is reached", () => {
-		const rows = Array.from({ length: MAX_HYBRID_PARTICIPANTS }, (_, i) => ({
+	it("keeps add buttons enabled with many participants", () => {
+		const rows = Array.from({ length: 120 }, (_, i) => ({
 			role: "witness" as const,
 			email: `u${i}@x.com`,
 			appearanceMode: "remote" as const,
 			modeEdited: false,
 		}))
 		render(<HybridParticipantsEditor value={rows} onChange={vi.fn()} clientMode="in_person" />)
-		expect(screen.getByRole("button", { name: /add witness/i })).toBeDisabled()
-		expect(screen.getByRole("button", { name: /add principal/i })).toBeDisabled()
+		expect(screen.getByRole("button", { name: /add witness/i })).not.toBeDisabled()
+		expect(screen.getByRole("button", { name: /add principal/i })).not.toBeDisabled()
 	})
 })

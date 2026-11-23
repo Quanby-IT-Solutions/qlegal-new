@@ -2,7 +2,6 @@
 
 import {
 	HYBRID_MODE_LABEL,
-	MAX_HYBRID_PARTICIPANTS,
 	newHybridParticipant,
 	type HybridParticipant,
 	type SignerAppearanceMode,
@@ -36,7 +35,6 @@ export function HybridParticipantsEditor({
 	function add(role: HybridParticipant["role"]) {
 		onChange([...value, newHybridParticipant({ role, email: "", clientMode })])
 	}
-	const full = value.length >= MAX_HYBRID_PARTICIPANTS
 
 	return (
 		<div className="space-y-3">
@@ -102,7 +100,7 @@ export function HybridParticipantsEditor({
 					type="button"
 					size="sm"
 					variant="outline"
-					disabled={disabled || full}
+					disabled={disabled}
 					onClick={() => add("witness")}
 				>
 					Add witness
@@ -111,17 +109,12 @@ export function HybridParticipantsEditor({
 					type="button"
 					size="sm"
 					variant="outline"
-					disabled={disabled || full}
+					disabled={disabled}
 					onClick={() => add("principal")}
 				>
 					Add principal
 				</Button>
 			</div>
-			{full ? (
-				<p className="text-muted-foreground text-xs">
-					You can add up to {MAX_HYBRID_PARTICIPANTS} participants.
-				</p>
-			) : null}
 		</div>
 	)
 }
