@@ -15,6 +15,7 @@ import { brandForUser } from "@/common/brand/brand-account"
 import { createBrandContextMiddleware } from "@/common/brand/brand.middleware"
 import { db } from "@/common/database/database.client"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
+import { qsignRemoteLogLine } from "@/common/signing/engine-mode"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
 import { setupBetterAuth } from "@/config/auth.config"
@@ -453,6 +454,9 @@ export async function bootstrap(): Promise<void> {
 	const port = env.PORT
 
 	try {
+		const qsignRemoteLine = qsignRemoteLogLine()
+		if (qsignRemoteLine) logger.log(qsignRemoteLine)
+
 		if (env.LOAD_TEST_MODE === "true") {
 			assertSafeTestEnvironment(env)
 			logger.warn("Disposable load-test safeguards are active; external providers are disabled")
