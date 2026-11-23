@@ -211,6 +211,7 @@ export class QuoteEinvoiceService {
 		if (apt.bookingPaymentMethod === "cash") return null
 		if (
 			apt.quotePaymentChannel === "external" ||
+			apt.quotePaymentChannel === "paymongo" ||
 			apt.quotePaymentChannel === "billing_arrangement" ||
 			apt.quotePaymentChannel === "waived" ||
 			apt.quotePaymentChannel === "cash"

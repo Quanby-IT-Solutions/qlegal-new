@@ -13,6 +13,10 @@ export function hybridSessionSignerMinimumMessage(signerCount: number): string |
 	if (signerCount >= HYBRID_MIN_SESSION_SIGNERS) return null
 	return `Hybrid sessions need at least ${HYBRID_MIN_SESSION_SIGNERS} signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.`
 }
+/**
+ * Soft ceiling for signer-count dropdown options only.
+ * Not a hard product / API / DocOnChain limit — party and seat counts are uncapped.
+ */
 export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 100 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 
@@ -91,13 +95,13 @@ function mixedPreSignedLiveSignerRoles(details: {
 				: index
 		roles.push(roleForMixedToSignParty(party, partyIndex))
 	})
-	return roles.slice(0, EXPECTED_SESSION_SIGNER_COUNT_MAX)
+	return roles
 }
 
 function sessionSignerCountFromRoles(roles: SessionSignerRole[], mode: SessionSigningMode): number {
 	const minimum =
 		mode === "pre_signed" ? PRE_SIGNED_SESSION_SIGNER_COUNT_MIN : EXPECTED_SESSION_SIGNER_COUNT_MIN
-	return Math.min(EXPECTED_SESSION_SIGNER_COUNT_MAX, Math.max(minimum, roles.length))
+	return Math.max(minimum, roles.length)
 }
 
 /**
@@ -118,7 +122,7 @@ export function quotedSessionSignerRolesFromDocumentSigning(details: {
 			const role = signingPartyRoleFromUnknown(party) ?? "witness"
 			if (role === "witness") roles.push("witness")
 		}
-		return roles.slice(0, EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		return roles
 	}
 	const roles: SessionSignerRole[] = ["enp", "principal"]
 	for (const party of added) {
@@ -126,7 +130,7 @@ export function quotedSessionSignerRolesFromDocumentSigning(details: {
 		if (role === "client") roles.push("principal")
 		else if (role === "witness") roles.push("witness")
 	}
-	return roles.slice(0, EXPECTED_SESSION_SIGNER_COUNT_MAX)
+	return roles
 }
 
 export function quotedSessionSignerCountForDocumentSigning(details: {
@@ -177,7 +181,6 @@ export const ExpectedSessionSignerCountSchema = z
 	.number()
 	.int()
 	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
-	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 
 /** Session participant role chosen by the ENP when sending a quote. */
 export const SessionSignerRoleSchema = z.enum(["enp", "principal", "witness"])
@@ -284,7 +287,6 @@ export function sessionSignerDisplayNames(args: {
 export const SessionSignerRolesSchema = z
 	.array(SessionSignerRoleSchema)
 	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
-	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 
 /** Per-signer role + when that person is scheduled to sign. */
 export const SessionSignerSlotSchema = z.object({
@@ -294,9 +296,7 @@ export const SessionSignerSlotSchema = z.object({
 })
 export type SessionSignerSlot = z.infer<typeof SessionSignerSlotSchema>
 
-export const SessionSignerSlotsSchema = z
-	.array(SessionSignerSlotSchema)
-	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+export const SessionSignerSlotsSchema = z.array(SessionSignerSlotSchema)
 
 /** Quote payloads require at least one scheduled signer slot. */
 export const RequiredSessionSignerSlotsSchema = SessionSignerSlotsSchema.min(
@@ -576,10 +576,7 @@ export function inferSessionSigningModeFromRoles(roles: SessionSignerRole[]): Se
 
 export function clampExpectedSessionSignerCount(value: number | undefined): number {
 	const parsed = Math.floor(Number(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
-	return Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
-	)
+	return Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
 }
 
 /** Default roles: ENP + principal, then witnesses for additional signers. */
@@ -594,10 +591,7 @@ export function defaultSessionSignerRoles(
 
 export function clampPreSignedSessionSignerCount(value: number | undefined): number {
 	const parsed = Math.floor(Number(value) || PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
-	return Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
-	)
+	return Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
 }
 
 /** Pre-signed: ENP only, then witnesses for additional session signers. */
@@ -700,9 +694,6 @@ export function validateSessionSignerRoles(roles: SessionSignerRole[]): string |
 	if (roles.length < EXPECTED_SESSION_SIGNER_COUNT_MIN) {
 		return `At least ${EXPECTED_SESSION_SIGNER_COUNT_MIN} signers are required.`
 	}
-	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
-		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
-	}
 	const enpCount = roles.filter(role => role === "enp").length
 	const principalCount = roles.filter(role => role === "principal").length
 	if (enpCount !== 1) return "Exactly one ENP is required."
@@ -713,9 +704,6 @@ export function validateSessionSignerRoles(roles: SessionSignerRole[]): string |
 export function validatePreSignedSessionSignerRoles(roles: SessionSignerRole[]): string | null {
 	if (roles.length < PRE_SIGNED_SESSION_SIGNER_COUNT_MIN) {
 		return `At least ${PRE_SIGNED_SESSION_SIGNER_COUNT_MIN} signer is required.`
-	}
-	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
-		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
 	}
 	const enpCount = roles.filter(role => role === "enp").length
 	const principalCount = roles.filter(role => role === "principal").length

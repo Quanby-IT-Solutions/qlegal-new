@@ -54,6 +54,7 @@ import { ConsultationDisclaimer } from "@/features/consultation/components/consu
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
 	BOOK_NOTARIZATION_TOUR,
@@ -1453,7 +1454,7 @@ export function PrincipalUploadDocumentForm({
 			{...(guide.enabled ? guide.handlers : {})}
 		>
 			{pageLayout && (
-				<div className="min-w-0 space-y-4 lg:self-stretch">
+				<div data-create-guide="files" className="min-w-0 space-y-4 lg:self-stretch">
 					{notarySection && (
 						<div className="bg-card space-y-5 rounded-2xl border p-4 sm:p-5">{notarySection}</div>
 					)}
@@ -1476,6 +1477,7 @@ export function PrincipalUploadDocumentForm({
 				)}
 			>
 				<div
+					data-create-guide="details"
 					ref={detailsScrollRef}
 					className={cn(
 						"min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6",
@@ -1958,6 +1960,7 @@ export function PrincipalUploadDocumentForm({
 				</div>
 				<UploadGuideBar guide={guide} wizard={wizardStep} />
 				<div
+					data-create-guide="actions"
 					id={tourAnchors.submitUpload}
 					className={cn(
 						"border-border/70 bg-popover shrink-0 space-y-3 border-t px-5 py-4 sm:px-6",
@@ -2009,6 +2012,7 @@ export function PrincipalUploadDocumentForm({
 						</div>
 					) : null}
 					<div className="flex flex-wrap items-center justify-end gap-2 [&>button]:min-h-11 [&>button]:flex-1 sm:[&>button]:flex-none">
+						{pageLayout && <CreatePageGuide kind="transaction" />}
 						{onCancel ? (
 							<Button type="button" variant="outline" onClick={onCancel}>
 								Cancel
@@ -2084,12 +2088,12 @@ export function PrincipalUploadDocumentForm({
 								: docsUploading
 									? "Uploading…"
 									: wizardStep === "request" && !isConsultation
-										? "Next: Document details"
+										? "Next"
 										: wizardStep === "details" &&
 											  !isConsultation &&
 											  paginateDocuments &&
 											  !onLastUploadDocument
-											? "Next document"
+											? "Next"
 											: "Submit request"}
 						</Button>
 					</div>

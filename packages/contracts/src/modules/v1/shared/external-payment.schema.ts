@@ -1,11 +1,14 @@
 import { z } from "zod"
 
 /**
- * How the client pays an ENP quote: AltPayNet (e-Snapped e-invoice), directly to the ENP, cash
- * collected by the notary, a billing arrangement that is ₱0 on the platform and paid outside
- * QLegal, or a waived notarial fee where nothing is collected.
+ * How the client pays an ENP quote: PayMongo (platform hosted checkout), AltPayNet (e-Snapped
+ * e-invoice), directly to the ENP, cash collected by the notary, a billing arrangement that is
+ * ₱0 on the platform and paid outside QLegal, or a waived notarial fee where nothing is collected.
+ *
+ * PayMongo collects to the platform merchant account; ENP PayMongo wallets / payouts are separate.
  */
 export const QuotePaymentChannelEnum = z.enum([
+	"paymongo",
 	"altpaynet",
 	"external",
 	"cash",

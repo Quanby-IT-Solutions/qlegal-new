@@ -466,7 +466,7 @@ export class FilesService {
 			))
 		) {
 			throw new BadRequestException(
-				"You can only upload for clients you have worked with or clients of your firm"
+				"You can only upload for a registered client account"
 			)
 		}
 		return this.uploadAppointmentAttachmentForNotary({

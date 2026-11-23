@@ -17,10 +17,11 @@ jest.mock("@/config/env.config", () => ({
 describe("payment-settlement", () => {
 	const paidAt = new Date("2026-06-01T12:00:00.000Z")
 
-	it("tracks TLPE, HitPay, and Visa SRC captures as pending settlement", () => {
+	it("tracks TLPE, HitPay, Visa SRC, and PayMongo captures as pending settlement", () => {
 		expect(requiresSettlementTracking("tlpe")).toBe(true)
 		expect(requiresSettlementTracking("hitpay")).toBe(true)
 		expect(requiresSettlementTracking("visa_src")).toBe(true)
+		expect(requiresSettlementTracking("paymongo")).toBe(true)
 		expect(requiresSettlementTracking("stub")).toBe(false)
 		expect(requiresSettlementTracking("tlpe", true)).toBe(false)
 	})
