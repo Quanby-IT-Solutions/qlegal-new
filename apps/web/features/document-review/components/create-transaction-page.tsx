@@ -49,7 +49,9 @@ export function CreateTransactionPage() {
 						Upload your documents, review the preview and complete your request details.
 					</p>
 				</div>
-				<PageNoticeButton />
+				<div className="flex shrink-0 items-center gap-2">
+					<PageNoticeButton />
+				</div>
 			</header>
 			<GatedUploadDocumentDialog
 				open
