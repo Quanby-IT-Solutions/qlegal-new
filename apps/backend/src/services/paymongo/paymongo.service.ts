@@ -6,6 +6,10 @@ import {
 } from "./paymongo-checkout-session"
 import { createPaymongoPaymentLink, type CreatePaymongoPaymentLinkInput } from "./paymongo-payment-link"
 import {
+	retrievePaymongoCheckoutSession,
+	type PaymongoCheckoutPaidRemote,
+} from "./paymongo-retrieve-checkout"
+import {
 	parsePaymongoWebhookEvent,
 	verifyPaymongoWebhookSignature,
 	type PaymongoWebhookEvent,
@@ -42,6 +46,14 @@ export class PaymongoService {
 			`Creating PayMongo checkout session amountPhp=${input.amountPhp} methods=${(input.paymentMethodTypes ?? ["card"]).join(",")}`
 		)
 		return createPaymongoCheckoutSession(input)
+	}
+
+	/** Returns paid remote details when the Hosted Checkout session is already paid. */
+	async retrievePaidCheckoutSession(
+		checkoutSessionId: string
+	): Promise<PaymongoCheckoutPaidRemote | null> {
+		if (!this.isConfigured()) return null
+		return retrievePaymongoCheckoutSession(checkoutSessionId)
 	}
 
 	assertValidWebhookSignature(headers: Record<string, unknown>, rawBody: Buffer): boolean {

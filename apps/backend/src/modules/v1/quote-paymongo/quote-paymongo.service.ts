@@ -5,6 +5,7 @@ import type { MeetingFeeBreakdown } from "@repo/contracts"
 import { appointments, paymentIntents } from "@repo/db/schema"
 
 import { PaymongoService } from "@/services/paymongo/paymongo.service"
+import type { PaymongoCheckoutPaidRemote } from "@/services/paymongo/paymongo-retrieve-checkout"
 import { paymongoBookingQuotePaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { db } from "@/common/database/database.client"
 import {
@@ -44,6 +45,14 @@ export class QuotePaymongoService {
 
 	isEnabled(): boolean {
 		return this.paymongo.isConfigured()
+	}
+
+	/** Rollback when webhooks lag: retrieve Hosted Checkout and return paid details if settled. */
+	async retrievePaidCheckout(
+		checkoutSessionId: string
+	): Promise<PaymongoCheckoutPaidRemote | null> {
+		if (!this.isEnabled()) return null
+		return this.paymongo.retrievePaidCheckoutSession(checkoutSessionId)
 	}
 
 	async assertCanIssue(_enpUserId: string, _workspaceSubOrgId?: string | null): Promise<void> {

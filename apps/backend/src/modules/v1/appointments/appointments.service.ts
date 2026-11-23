@@ -7882,7 +7882,79 @@ export class AppointmentsService {
 			if (!polled?.paid) return polled?.intent ?? null
 			return this.markMeetingPaymentIntentSucceeded(polled.intent, apt.clientUserId, apt.enpUserId)
 		}
+		if (intent.provider === "paymongo") {
+			return this.trySyncMeetingPaymentFromPaymongo(intent, apt)
+		}
 		return null
+	}
+
+	/**
+	 * Rollback when PayMongo webhooks are delayed/missed: retrieve the Hosted Checkout
+	 * session and settle if already paid (Check payment status / return poll).
+	 */
+	private async trySyncMeetingPaymentFromPaymongo(
+		intent: typeof paymentIntents.$inferSelect,
+		apt: { clientUserId: string; enpUserId: string }
+	): Promise<typeof paymentIntents.$inferSelect | null> {
+		if (!this.quotePaymongo.isEnabled()) return null
+
+		const meta =
+			intent.metadata && typeof intent.metadata === "object"
+				? (intent.metadata as Record<string, unknown>)
+				: {}
+		const sessionId =
+			(typeof intent.externalId === "string" && intent.externalId.startsWith("cs_")
+				? intent.externalId
+				: null) ||
+			(typeof meta.paymongoCheckoutSessionId === "string" ? meta.paymongoCheckoutSessionId : null)
+		if (!sessionId) return null
+
+		let remote: Awaited<ReturnType<QuotePaymongoService["retrievePaidCheckout"]>> = null
+		try {
+			remote = await this.quotePaymongo.retrievePaidCheckout(sessionId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`PayMongo payment sync failed intent=${intent.id}: ${msg}`)
+			return null
+		}
+		if (!remote?.paid) return null
+
+		const amountPhp =
+			typeof remote.amountCentavos === "number"
+				? Math.floor(remote.amountCentavos / 100)
+				: undefined
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.paymentId,
+				merchantReferenceId: intent.id,
+				amountPhp,
+			},
+			actorUserId: apt.clientUserId,
+			source: "appointments.trySyncMeetingPaymentFromPaymongo",
+		})
+		if (!owned) return null
+
+		if (remote.paymentId && !String(meta.paymongoPaymentId ?? "").trim()) {
+			await db
+				.update(paymentIntents)
+				.set({
+					metadata: {
+						...meta,
+						paymongoCheckoutSessionId: sessionId,
+						paymongoPaymentId: remote.paymentId,
+					},
+					updatedAt: new Date(),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+		}
+
+		return this.markMeetingPaymentIntentSucceeded(
+			intent,
+			apt.clientUserId,
+			apt.enpUserId,
+			remote.paymentId
+		)
 	}
 
 	/**
