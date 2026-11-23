@@ -23,7 +23,8 @@
 		"email:resend:probe": "node scripts/resend-probe.mjs",
 		"location:proxycheck:probe": "node scripts/proxycheck-probe.mjs",
 		"sentry:sourcemaps": "sentry-cli sourcemaps inject dist && sentry-cli sourcemaps upload --release \"$SENTRY_RELEASE\" dist",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"engine:manifest": "tsx scripts/engine-manifest.ts"
 	},
 	"dependencies": {
 		"@aws-sdk/client-s3": "^3.1041.0",

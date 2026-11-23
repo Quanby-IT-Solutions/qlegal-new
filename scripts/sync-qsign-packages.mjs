@@ -416,6 +416,7 @@ The SHA-256 column is the upstream bytes, before those rewrites. The script then
 
 - \`pdfkit>crypto-js\` forced to \`4.2.0\` for GHSA-xwcq-pm8m-c4vf (\`>=4.2.0\`) and GHSA-rg76-677x-56q9 (\`>=4.0.0\`). Path: signing > \`@signpdf/placeholder-plain\` > \`@signpdf/placeholder-pdfkit010\` > pdfkit > crypto-js. \`@signpdf/placeholder-pdfkit010\` does not load pdfkit at runtime; pdfkit is only its auto-installed peer. The pin is in root \`package.json\` \`pnpm.overrides\` and mirrored in \`pnpm-workspace.yaml\` \`overrides\`, because pnpm 10.27 applies the root \`package.json\` map in this repo. Mirrors qsign-platform's existing crypto-js override. CHORE-005 / QUA-513. The sync script does not own these host files; re-sync leaves them in place.
 - \`packages/signing-ui/package.json\` \`jsdom\` \`^29.1.1\` to \`^29.0.1\` (D10). Same range as \`apps/web\`, so sherif does not report two jsdom ranges. \`scripts/sync-qsign-packages.mjs\` re-applies this replacement on every sync.
+- When this sync changes \`packages/signing\`, also mirror into qsign-api \`src/engine/\` and bump the manifest with \`pnpm --filter @repo/backend engine:manifest\`.
 
 ## Upstream bugs carried
 

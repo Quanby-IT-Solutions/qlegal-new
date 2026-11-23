@@ -1,0 +1,3 @@
+# In-process engine freeze
+
+Notario.PH by Qlegal keeps an in-process copy of the signing engine as the fallback while Quanby Solutions, Inc. runs signing through QSign API (decision D3). qsign-api owns engine changes. The SHA-256 manifest at `apps/backend/src/common/signing/engine-freeze.manifest.json` pins every non-spec file under `packages/signing/src` and the host seal steps. Text files are hashed after CRLF is normalized to LF. PDFs are hashed as raw bytes. A byte change fails `engine-freeze.spec.ts` until the same change is mirrored in qsign-api `src/engine/` and the manifest is bumped with `pnpm --filter @repo/backend engine:manifest`.
