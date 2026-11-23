@@ -9,7 +9,8 @@ import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -216,11 +217,14 @@ export function BookingQuotePaymentPanel({
 						</p>
 					</div>
 					{checkoutUrl ? (
-						<Button asChild className="w-full sm:w-auto">
-							<a href={checkoutUrl} target="_blank" rel="noopener noreferrer">
-								Pay with card
-							</a>
-						</Button>
+						<a
+							href={checkoutUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className={cn(buttonVariants(), "w-full sm:w-auto")}
+						>
+							Pay with card
+						</a>
 					) : (
 						<p className="text-muted-foreground text-xs">Preparing card checkout…</p>
 					)}
