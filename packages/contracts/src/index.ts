@@ -1061,6 +1061,8 @@ export type {
 	FirmClientLeaveOrganizationResult,
 } from "./modules/v1/firm-client-invite/firm-client-invite.schema.js"
 export type {
+	EnpClientInviteAccept,
+	EnpClientInviteAcceptResult,
 	EnpClientInviteResolve,
 	EnpClientJoinLink,
 } from "./modules/v1/enp-client-invite/enp-client-invite.schema.js"
