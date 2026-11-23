@@ -118,6 +118,7 @@ import {
 	subOrgs,
 	users,
 } from "@repo/db/schema"
+import type { CtcLetterSnapshot } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
@@ -203,7 +204,11 @@ import {
 	CTC_NOT_CLAIMABLE_MESSAGE,
 	CTC_NOTARIZATION_TYPE,
 	ctcApprovalGranted,
-	ctcDenialReasonLines,
+	CTC_DECISION_OPEN_STAGES,
+	ctcLetterContext,
+	ctcLetterFilename,
+	isCtcDecisionOpen,
+	normalizeCtcApproval,
 	ctcQuotePaymentError,
 	effectiveQuoteNotarizationTypes,
 	isCtcOnlyUpload,
@@ -219,6 +224,12 @@ import {
 	shapeCtcRequestLetterSummary,
 	toStoredCtcRequestLetter,
 } from "./lib/ctc-request-letter"
+import {
+	buildCtcApprovalLetter,
+	buildCtcDenialLetter,
+	ctcLetterDocument,
+	renderLetterPdf,
+} from "./lib/ctc-letters"
 import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
@@ -1055,7 +1066,9 @@ export class DocumentReviewRequestsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
 		await this.assertAccessOrOpenPool(ctx, row)
-		const relinked = await this.relinkAcceptedReassignment(row)
+		// RON-125: the originating ENP opening a Received CTC request puts it Under Review.
+		const opened = await this.markCtcUnderReviewIfOpenedByEnp(row, ctx.userId)
+		const relinked = await this.relinkAcceptedReassignment(opened)
 		const [current] = await this.promoteLegacyPendingClientAcceptances([relinked])
 		const [healed] = await this.healOrphanedCancelledMeetingReviews([current ?? relinked])
 		return (await this.shapeMany([healed ?? current ?? relinked], { viewerUserId: ctx.userId }))[0]!
@@ -4571,7 +4584,10 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	/** Only the assigned ENP decides a Certified True Copy; secretaries cannot (RON-125). */
+	/**
+	 * RON-125: only the originating ENP decides a Certified True Copy, while it is Received or
+	 * Under Review and before any fee is quoted. Secretaries and every other account are refused.
+	 */
 	private async loadCtcReviewForDecision(
 		ctx: QlegalSessionContext | null,
 		id: string
@@ -4583,20 +4599,54 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		if (!row.ctcStage) {
+			throw new ORPCError("BAD_REQUEST", { message: "This is not a Certified True Copy request" })
+		}
 		if (row.enpUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can approve or deny this Certified True Copy request",
+				message:
+					"Only the notary who notarized the record can approve or deny this Certified True Copy request",
 			})
 		}
-		if (row.status !== "awaiting_enp_approval") {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"This request is not waiting for your decision. Certified True Copy requests can be approved or denied only after the client pays.",
-			})
+		if (!isCtcDecisionOpen(row)) {
+			throw new ORPCError("CONFLICT", { message: "This request was already decided" })
 		}
 		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
 		return row
+	}
+
+	/**
+	 * RON-125: the originating ENP opening a Received request moves it to Under Review. Returns
+	 * the updated row (or the same row when nothing changed). Never throws.
+	 */
+	private async markCtcUnderReviewIfOpenedByEnp(
+		row: DocumentReviewRequestRow,
+		viewerUserId: string
+	): Promise<DocumentReviewRequestRow> {
+		if (row.ctcStage !== "received" || row.enpUserId !== viewerUserId) return row
+		try {
+			const [updated] = await db
+				.update(documentReviewRequests)
+				.set({ ctcStage: "under_review", updatedAt: new Date() })
+				.where(
+					and(
+						eq(documentReviewRequests.id, row.id),
+						eq(documentReviewRequests.ctcStage, "received")
+					)
+				)
+				.returning()
+			if (!updated) return row
+			this.emitCtcStatus(updated, updated.status)
+			return updated
+		} catch (error) {
+			this.log.warn(
+				`CTC under-review stamp failed for review=${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+			return row
+		}
 	}
 
 	async approveCtc(
@@ -4604,77 +4654,225 @@ export class DocumentReviewRequestsService {
 		input: ApproveCtcReview
 	): Promise<DocumentReviewRequest> {
 		const row = await this.loadCtcReviewForDecision(ctx, input.id)
-		const enpUserId = requireAssignedEnpUserId(row)
-		if (isNotarialAppointment(row)) {
-			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId })
-			await assertEnpCanNotarize(enpUserId)
-		}
-
 		const now = new Date()
-		// Claim the decision first so a double click cannot start signing twice.
-		let [claimed] = await db
+		const approval = normalizeCtcApproval(input)
+		const letterContext = await this.loadCtcLetterContext(row, now)
+		const letter = buildCtcApprovalLetter({
+			...letterContext,
+			approval: { ...approval, additionalAttachments: approval.additionalAttachments },
+		})
+		const [approved] = await db
 			.update(documentReviewRequests)
 			.set({
+				ctcStage: "approved_awaiting_payment",
 				ctcDecision: "approved",
 				ctcDecidedAt: now,
 				ctcDecidedByUserId: ctx!.userId,
+				ctcApprovalDetails: approval,
+				ctcLetter: letter,
+				respondedAt: now,
 				updatedAt: now,
 			})
 			.where(
 				and(
 					eq(documentReviewRequests.id, row.id),
-					eq(documentReviewRequests.status, "awaiting_enp_approval"),
+					inArray(documentReviewRequests.ctcStage, [...CTC_DECISION_OPEN_STAGES]),
 					isNull(documentReviewRequests.ctcDecision)
 				)
 			)
 			.returning()
-		if (!claimed) {
+		if (!approved) {
 			throw new ORPCError("CONFLICT", { message: "This request was already decided" })
 		}
+		this.emitCtcStatus(approved, approved.status)
+		await this.sendCtcLetter(approved, letter)
+		return (await this.shapeMany([approved], { viewerUserId: ctx!.userId }))[0]!
+	}
 
-		const fileLinks = await this.loadOrderedReviewFiles(claimed.id)
-		const primaryNotarizationType =
-			claimed.notarizationType ??
-			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
-			"copy_certification"
-		const scheduledAt = claimed.quoteScheduledAt ?? resolveAcceptedQuoteSlot(claimed, undefined)
-		try {
-			// RON-129: a CTC-only upload is certified by the ENP alone — no meeting, no party signing.
-			if (isCtcOnlyUpload(fileLinks)) {
-				claimed = await this.prepareCtcEnpAloneSigning(claimed)
-			}
-			await this.completePaidQuoteAcceptance(claimed, {
-				scheduledAt,
-				selectedSlot: claimed.ctcSelectedSlot,
-				feeTotal: this.resolveReviewQuoteFeeTotalPhp(claimed, fileLinks),
-				enpUserId,
-				primaryNotarizationType,
-				quoteDurationMinutes: claimed.quoteDurationMinutes ?? REN_DEFAULT_DURATION_MINUTES,
+	async denyCtc(
+		ctx: QlegalSessionContext | null,
+		input: DenyCtcReview
+	): Promise<DocumentReviewRequest> {
+		const row = await this.loadCtcReviewForDecision(ctx, input.id)
+		const reasons = [...new Set(input.reasons)]
+		const otherReason = reasons.includes("other") ? input.otherReason?.trim() || null : null
+		const explanation = input.explanation.trim()
+		const requirements = (input.additionalRequirements ?? []).map(item => item.trim()).filter(Boolean)
+		const now = new Date()
+		const letterContext = await this.loadCtcLetterContext(row, now)
+		const letter = buildCtcDenialLetter({
+			...letterContext,
+			denial: { reasons, otherReason, explanation, requirements },
+		})
+		const [denied] = await db
+			.update(documentReviewRequests)
+			.set({
+				// Denial ends the request: read-only, no quote, no payment.
+				status: "rejected",
+				ctcStage: "denied",
+				rejectionReason: explanation,
+				ctcDecision: "denied",
+				ctcDecidedAt: now,
+				ctcDecidedByUserId: ctx!.userId,
+				ctcDenialReasons: reasons,
+				ctcDenialOtherReason: otherReason,
+				ctcDenialExplanation: explanation,
+				ctcDenialRequirements: requirements,
+				ctcLetter: letter,
+				respondedAt: now,
+				updatedAt: now,
 			})
-		} catch (error) {
-			// Signing could not start: release the decision so the ENP can retry.
-			await db
-				.update(documentReviewRequests)
-				.set({
-					status: "awaiting_enp_approval",
-					ctcDecision: null,
-					ctcDecidedAt: null,
-					ctcDecidedByUserId: null,
-					updatedAt: new Date(),
-				})
-				.where(eq(documentReviewRequests.id, claimed.id))
-			throw error
+			.where(
+				and(
+					eq(documentReviewRequests.id, row.id),
+					inArray(documentReviewRequests.ctcStage, [...CTC_DECISION_OPEN_STAGES]),
+					isNull(documentReviewRequests.ctcDecision)
+				)
+			)
+			.returning()
+		if (!denied) {
+			throw new ORPCError("CONFLICT", { message: "This request was already decided" })
 		}
+		this.emitCtcStatus(denied, denied.status)
+		await this.sendCtcLetter(denied, letter)
+		return (await this.shapeMany([denied], { viewerUserId: ctx!.userId }))[0]!
+	}
 
-		const [approved] = await db
-			.select()
+	/**
+	 * Everything a CTC letter needs from the request, the Copy Request letter, the ENB record and
+	 * the originating ENP's profile. The ENP signs every letter; the facility is only the ENF line.
+	 */
+	private async loadCtcLetterContext(row: DocumentReviewRequestRow, issuedAt: Date) {
+		const enpUserId = requireAssignedEnpUserId(row)
+		const [files, [clientUser], [enp], act] = await Promise.all([
+			db
+				.select({
+					letter: documentReviewRequestFiles.ctcRequestLetter,
+					displayName: documentReviewRequestFiles.displayName,
+				})
+				.from(documentReviewRequestFiles)
+				.where(
+					and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql())
+				),
+			db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.clientUserId))
+				.limit(1),
+			db
+				.select({
+					prefix: enpProfiles.prefix,
+					firstName: enpProfiles.firstName,
+					middleName: enpProfiles.middleName,
+					lastName: enpProfiles.lastName,
+					suffix: enpProfiles.suffix,
+					commissionNo: enpProfiles.npnCommissionNo,
+					notaryAddress: enpProfiles.notaryAddress,
+					homeStreet: enpProfiles.homeStreet,
+					barangay: enpProfiles.barangay,
+					cityProvince: enpProfiles.cityProvince,
+					email: users.email,
+				})
+				.from(users)
+				.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+				.where(eq(users.id, enpUserId))
+				.limit(1),
+			row.ctcRegistryActId
+				? db
+						.select()
+						.from(registryActs)
+						.where(eq(registryActs.id, row.ctcRegistryActId))
+						.limit(1)
+						.then(rows => rows[0] ?? null)
+				: Promise.resolve(null),
+		])
+		const letter = files.find(file => file.letter)?.letter ?? null
+		const enpName = enp
+			? [enp.prefix, enp.firstName, enp.middleName, enp.lastName, enp.suffix]
+					.map(part => part?.trim())
+					.filter(Boolean)
+					.join(" ")
+			: ""
+		const enpAddress =
+			enp?.notaryAddress?.trim() ||
+			[enp?.homeStreet, enp?.barangay, enp?.cityProvince]
+				.map(part => part?.trim())
+				.filter(Boolean)
+				.join(", ")
+		return ctcLetterContext({
+			issuedAt,
+			referenceNo: row.ctcReferenceNo ?? `CTC-${row.id.slice(0, 8).toUpperCase()}`,
+			requestLetter: letter,
+			clientEmail: clientUser?.email ?? "",
+			clientName: await this.loadDisplayName(row.clientUserId),
+			act,
+			enp: {
+				name: enpName || (await this.loadDisplayName(enpUserId)),
+				commissionNo: enp?.commissionNo ?? null,
+				address: enpAddress,
+				email: enp?.email ?? "",
+			},
+		})
+	}
+
+	/** Email the issued letter, PDF attached. Never throws: the decision is already saved. */
+	private async sendCtcLetter(row: DocumentReviewRequestRow, letter: CtcLetterSnapshot) {
+		try {
+			const to = letter.to.email.trim()
+			if (!to) return
+			const pdf = await renderLetterPdf(ctcLetterDocument(letter))
+			await this.email.sendTransactional(
+				to,
+				letter.kind === "approval" ? "ctc_request_approved" : "ctc_request_denied",
+				{ letter: JSON.stringify(letter), reviewUrl: `${publicAppUrl()}/upload-document/${row.id}` },
+				{
+					attachments: [
+						{
+							filename: ctcLetterFilename(letter),
+							content: pdf,
+							contentType: "application/pdf",
+						},
+					],
+				}
+			)
+		} catch (error) {
+			this.log.warn(
+				`CTC ${letter.kind} letter email failed for review=${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
+	/**
+	 * RON-125: the issued Approval or Denial letter as a PDF, rendered from the stored snapshot
+	 * (never rebuilt). Readable by the client, the originating ENP and that ENP's secretaries.
+	 */
+	async getCtcLetterPdf(
+		ctx: QlegalSessionContext | null,
+		input: { id: string }
+	): Promise<{ filename: string; base64: string }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select({
+				clientUserId: documentReviewRequests.clientUserId,
+				enpUserId: documentReviewRequests.enpUserId,
+				ctcLetter: documentReviewRequests.ctcLetter,
+			})
 			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, claimed.id))
+			.where(eq(documentReviewRequests.id, input.id))
 			.limit(1)
-		const current = approved ?? claimed
-		this.emitCtcStatus(current, current.status)
-		await this.sendCtcNotice(current, "ctc_request_approved", fileLinks)
-		return (await this.shapeMany([current], { viewerUserId: ctx!.userId }))[0]!
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		const allowed =
+			row.clientUserId === ctx.userId ||
+			row.enpUserId === ctx.userId ||
+			(row.enpUserId ? await secretaryCanViewForEnp(ctx.userId, row.enpUserId) : false)
+		if (!allowed) throw new ORPCError("FORBIDDEN", { message: "You cannot view this letter" })
+		if (!row.ctcLetter) {
+			throw new ORPCError("NOT_FOUND", { message: "No letter has been issued for this request yet" })
+		}
+		const pdf = await renderLetterPdf(ctcLetterDocument(row.ctcLetter))
+		return { filename: ctcLetterFilename(row.ctcLetter), base64: pdf.toString("base64") }
 	}
 
 	/**
@@ -4709,45 +4907,6 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, row.id))
 			.returning()
 		return updated ?? row
-	}
-
-	async denyCtc(
-		ctx: QlegalSessionContext | null,
-		input: DenyCtcReview
-	): Promise<DocumentReviewRequest> {
-		const row = await this.loadCtcReviewForDecision(ctx, input.id)
-		const reasons = [...new Set(input.reasons)]
-		const otherReason = reasons.includes("other") ? input.otherReason?.trim() || null : null
-		const explanation = input.explanation.trim()
-		const now = new Date()
-		const [denied] = await db
-			.update(documentReviewRequests)
-			.set({
-				status: "rejected",
-				rejectionReason: explanation,
-				ctcDecision: "denied",
-				ctcDecidedAt: now,
-				ctcDecidedByUserId: ctx!.userId,
-				ctcDenialReasons: reasons,
-				ctcDenialOtherReason: otherReason,
-				ctcDenialExplanation: explanation,
-				respondedAt: now,
-				updatedAt: now,
-			})
-			.where(
-				and(
-					eq(documentReviewRequests.id, row.id),
-					eq(documentReviewRequests.status, "awaiting_enp_approval"),
-					isNull(documentReviewRequests.ctcDecision)
-				)
-			)
-			.returning()
-		if (!denied) {
-			throw new ORPCError("CONFLICT", { message: "This request was already decided" })
-		}
-		this.emitCtcStatus(denied, "rejected")
-		await this.sendCtcNotice(denied, "ctc_request_denied")
-		return (await this.shapeMany([denied], { viewerUserId: ctx!.userId }))[0]!
 	}
 
 	/**
@@ -4864,84 +5023,6 @@ export class DocumentReviewRequestsService {
 		const pdf = await renderCtcRequestLetterPdf(file.ctcRequestLetter)
 		const base = (file.displayName?.trim() || "document").replace(/\.pdf$/i, "")
 		return { filename: `Copy-Request-Letter-${base}.pdf`, base64: pdf.toString("base64") }
-	}
-
-	/** Notice of Approval / Denial to the client. Never throws: the decision is already saved. */
-	private async sendCtcNotice(
-		row: DocumentReviewRequestRow,
-		template: "ctc_request_approved" | "ctc_request_denied",
-		fileLinks?: ReadonlyArray<{ notarizationType?: string | null; displayName?: string | null }>
-	): Promise<void> {
-		try {
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			if (!clientUser?.email) return
-			const [enp] = row.enpUserId
-				? await db
-						.select({ commissionNo: enpProfiles.npnCommissionNo, email: users.email })
-						.from(users)
-						.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
-						.where(eq(users.id, row.enpUserId))
-						.limit(1)
-				: []
-			const files = fileLinks ?? (await this.loadOrderedReviewFiles(row.id))
-			const ctcFiles = files.filter((f) => f.notarizationType === "copy_certification")
-			const documentTitle = (ctcFiles.length ? ctcFiles : files)
-				.map((f) => f.displayName?.trim())
-				.filter(Boolean)
-				.join(", ")
-			const manilaDate = (date: Date) =>
-				date.toLocaleDateString("en-PH", {
-					timeZone: "Asia/Manila",
-					year: "numeric",
-					month: "long",
-					day: "numeric",
-				})
-			const decidedAt = row.ctcDecidedAt ?? new Date()
-			// RON-127: the principal's signed Copy Request letter identifies the ENB entry.
-			const [letterRow] = await db
-				.select({ letter: documentReviewRequestFiles.ctcRequestLetter })
-				.from(documentReviewRequestFiles)
-				.where(
-					and(
-						eq(documentReviewRequestFiles.reviewRequestId, row.id),
-						isNotNull(documentReviewRequestFiles.ctcRequestLetter),
-						activeReviewFileSql()
-					)
-				)
-				.limit(1)
-			const letter = letterRow?.letter ?? null
-			await this.email.sendTransactional(clientUser.email, template, {
-				noticeDate: manilaDate(decidedAt),
-				referenceNo: `CTC-${row.id.slice(0, 8).toUpperCase()}`,
-				requesterName:
-					letter?.requestingPartyName.trim() || (await this.loadDisplayName(row.clientUserId)),
-				company: row.companyRetainerName?.trim() ?? "",
-				requesterEmail: clientUser.email,
-				enpName: row.enpUserId ? await this.loadDisplayName(row.enpUserId) : "",
-				commissionNo: enp?.commissionNo?.trim() || letter?.commissionNo.trim() || "",
-				dateOfNotarization: letter?.dateOfNotarization.trim() ?? "",
-				enbEntryNo: letter?.enbDocEntryNo.trim() ?? "",
-				enpContact: enp?.email ?? "",
-				documentTitle: documentTitle || row.title?.trim() || "",
-				decisionDate: manilaDate(decidedAt),
-				denialReasons: ctcDenialReasonLines(
-					shapeCtcDecision(row)?.reasons ?? [],
-					row.ctcDenialOtherReason
-				).join("\n"),
-				explanation: row.ctcDenialExplanation ?? "",
-				reviewUrl: `${publicAppUrl()}/upload-document/${row.id}`,
-			})
-		} catch (error) {
-			this.log.warn(
-				`${template} email failed for review=${row.id}: ${
-					error instanceof Error ? error.message : String(error)
-				}`.slice(0, 280)
-			)
-		}
 	}
 
 	async declineQuote(

@@ -9,16 +9,29 @@ const denyMutateAsync = vi.fn()
 vi.mock("../api/document-review.hooks", () => ({
 	useApproveCtcReviewMutation: () => ({ mutateAsync: approveMutateAsync, isPending: false }),
 	useDenyCtcReviewMutation: () => ({ mutateAsync: denyMutateAsync, isPending: false }),
+	openCtcLetterPdf: vi.fn(),
+	openCtcRequestLetterPdf: vi.fn(),
 }))
 
+vi.mock("@/env", () => ({ env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" } }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const base = {
 	id: "review-1",
 	enpId: "enp-1",
-	status: "awaiting_enp_approval" as const,
-	requiresCtcDecision: true,
+	status: "pending" as const,
 	ctcDecision: null,
+	ctc: {
+		stage: "under_review" as const,
+		referenceNo: "CTC-20261123-ABCDEF",
+		registryActId: "act-1",
+		supportingFiles: {
+			validIdFileObjectId: "id-1",
+			actingOnBehalf: false,
+			authorityFileObjectId: null,
+			principalCopyFileObjectId: null,
+		},
+	},
 }
 
 describe("CtcDecisionPanel (RON-125)", () => {
@@ -29,82 +42,74 @@ describe("CtcDecisionPanel (RON-125)", () => {
 
 	it("renders nothing for requests that are not Certified True Copies", () => {
 		const { container } = render(
-			<CtcDecisionPanel request={{ ...base, requiresCtcDecision: false }} viewerIsAssignedEnp />
+			<CtcDecisionPanel request={{ ...base, ctc: null }} viewerIsAssignedEnp />
 		)
 		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("lets the assigned ENP approve a paid request", () => {
+	it("shows the reference and status, and lets the originating ENP approve or deny", () => {
 		render(<CtcDecisionPanel request={base} viewerIsAssignedEnp />)
-		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
-		expect(approveMutateAsync).toHaveBeenCalledWith({ id: "review-1" })
+		expect(screen.getByText(/CTC-20261123-ABCDEF · Under Review/)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Deny" })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Valid ID" })).toHaveAttribute(
+			"href",
+			"https://api.test/v1/files/id-1"
+		)
 	})
 
-	it("shows the client a waiting message instead of actions", () => {
+	it("never offers the decision to anyone else (principal, secretary)", () => {
 		render(<CtcDecisionPanel request={base} viewerIsAssignedEnp={false} />)
-		expect(screen.getByText(/Waiting for the ENP to approve/)).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(screen.getByText(/Waiting for the notary who notarized the record/)).toBeInTheDocument()
 	})
 
-	it("requires a reason and an explanation before denying", async () => {
+	it("blocks a denial until a reason and an explanation are given", () => {
 		render(<CtcDecisionPanel request={base} viewerIsAssignedEnp />)
 		fireEvent.click(screen.getByRole("button", { name: "Deny" }))
-
-		const submit = await screen.findByRole("button", { name: "Deny request" })
+		const submit = screen.getByRole("button", { name: "Deny and send letter" })
 		expect(submit).toBeDisabled()
-
-		fireEvent.click(
-			screen.getByLabelText("Required supporting documents have not been submitted")
-		)
+		fireEvent.click(screen.getByLabelText(/Lack of Authorization/))
 		expect(submit).toBeDisabled()
-
-		fireEvent.change(screen.getByLabelText("Explanation of decision"), {
-			target: { value: "The copy is not legible." },
+		fireEvent.change(screen.getByLabelText("III. Explanation"), {
+			target: { value: "No authority shown." },
 		})
 		expect(submit).toBeEnabled()
-
 		fireEvent.click(submit)
 		expect(denyMutateAsync).toHaveBeenCalledWith({
 			id: "review-1",
-			reasons: ["missing_documents"],
+			reasons: ["lack_of_authorization"],
 			otherReason: undefined,
-			explanation: "The copy is not legible.",
+			explanation: "No authority shown.",
+			additionalRequirements: [],
 		})
 	})
 
-	it("requires the typed reason when Other is picked", async () => {
-		render(<CtcDecisionPanel request={base} viewerIsAssignedEnp />)
-		fireEvent.click(screen.getByRole("button", { name: "Deny" }))
-		const submit = await screen.findByRole("button", { name: "Deny request" })
-
-		fireEvent.click(screen.getByLabelText("Other"))
-		fireEvent.change(screen.getByLabelText("Explanation of decision"), {
-			target: { value: "See reason." },
-		})
-		expect(submit).toBeDisabled()
-		fireEvent.change(screen.getByLabelText("Other reason"), { target: { value: "Wrong ENP" } })
-		expect(submit).toBeEnabled()
-	})
-
-	it("shows the denial reasons and explanation once denied", () => {
+	it("shows the denial and the letter once decided, with no payment due", () => {
 		render(
 			<CtcDecisionPanel
 				request={{
 					...base,
 					status: "rejected",
+					ctc: { ...base.ctc, stage: "denied" },
 					ctcDecision: {
 						decision: "denied",
-						decidedAt: "2026-11-22T05:00:00.000Z",
-						reasons: ["overly_broad", "other"],
-						otherReason: "Wrong ENP",
-						explanation: "Ask the ENP who notarized it.",
+						decidedAt: "2026-11-23T02:00:00.000Z",
+						reasons: ["no_matching_records"],
+						otherReason: null,
+						explanation: "Not found.",
+						additionalRequirements: ["The exact entry number"],
+						approval: null,
+						letterAvailable: true,
 					},
 				}}
 				viewerIsAssignedEnp={false}
 			/>
 		)
-		expect(screen.getByText("Certified True Copy request declined")).toBeInTheDocument()
-		expect(screen.getByText("Other: Wrong ENP")).toBeInTheDocument()
-		expect(screen.getByText("Ask the ENP who notarized it.")).toBeInTheDocument()
+		expect(screen.getByText(/No payment is due/)).toBeInTheDocument()
+		expect(screen.getByText("No Matching Records Located")).toBeInTheDocument()
+		expect(screen.getByText("The exact entry number")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Denial letter" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
 	})
 })

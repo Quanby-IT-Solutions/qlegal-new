@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto"
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
+import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib"
 
 import type { CtcRequestLetter, CtcRequestLetterInput } from "@repo/contracts"
 import type { documentReviewRequestFiles } from "@repo/db/schema"
 
 import { CTC_NOTARIZATION_TYPE } from "./ctc-decision"
+import { winAnsi, wrap } from "./pdf-text"
 
 /**
  * RON-127 — the Copy Request letter a principal e-signs before submitting a Certified True Copy.
@@ -84,34 +85,6 @@ export function shapeCtcRequestLetterSummary(
 }
 
 const PAGE = { width: 595.28, height: 841.89, margin: 56 } // A4 portrait, points
-
-function wrap(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-	const lines: string[] = []
-	for (const paragraph of text.split(/\r?\n/)) {
-		let line = ""
-		for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-			const next = line ? `${line} ${word}` : word
-			if (font.widthOfTextAtSize(next, size) <= maxWidth) {
-				line = next
-			} else {
-				if (line) lines.push(line)
-				line = word
-			}
-		}
-		lines.push(line)
-	}
-	return lines
-}
-
-/** pdf-lib standard fonts are WinAnsi only; replace what they cannot draw. */
-function winAnsi(text: string): string {
-	return text
-		.replace(/[‘’]/g, "'")
-		.replace(/[“”]/g, '"')
-		.replace(/[–—]/g, "-")
-		.replace(/₱/g, "PHP ")
-		.replace(/[^\x20-\x7E\xA0-\xFF\n]/g, "?")
-}
 
 export async function renderCtcRequestLetterPdf(letter: StoredCtcRequestLetter): Promise<Buffer> {
 	const pdf = await PDFDocument.create()

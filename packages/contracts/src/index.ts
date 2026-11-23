@@ -1451,10 +1451,21 @@ export type {
 } from "./modules/v1/document-review-requests/document-review-requests.schema.js"
 export {
 	ApproveCtcReviewSchema,
+	CTC_COMMISSION_VERIFICATION_LABELS,
 	CTC_DENIAL_EXPLANATION_MAX,
+	CTC_DENIAL_REASON_DESCRIPTIONS,
 	CTC_DENIAL_REASON_LABELS,
+	CTC_LIST_ITEM_MAX,
+	CTC_LIST_MAX_ITEMS,
+	CTC_RECORD_FOR_RELEASE_LABELS,
+	CTC_RECORD_VERIFICATION_LABELS,
+	CtcApprovalDetailsSchema,
+	CtcCommissionVerificationEnum,
 	CtcDecisionSchema,
 	CtcDenialReasonEnum,
+	CtcRecordForReleaseEnum,
+	CtcRecordVerificationEnum,
+	GetCtcLetterPdfSchema,
 	CTC_SIGNATURE_DATA_URL_MAX,
 	CtcRequestLetterInputSchema,
 	CtcRequestLetterPdfSchema,
@@ -1464,7 +1475,11 @@ export {
 } from "./modules/v1/document-review-requests/ctc-decision.schema.js"
 export type {
 	ApproveCtcReview,
+	CtcApprovalDetails,
+	CtcCommissionVerification,
 	CtcDecision,
+	CtcRecordForRelease,
+	CtcRecordVerification,
 	CtcDenialReason,
 	CtcRequestLetter,
 	CtcRequestLetterInput,

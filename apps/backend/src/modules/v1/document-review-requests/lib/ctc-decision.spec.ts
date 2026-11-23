@@ -2,7 +2,6 @@ import {
 	CTC_PAYMENT_CHANNEL_MESSAGE,
 	CTC_ZERO_FEE_MESSAGE,
 	ctcApprovalGranted,
-	ctcDenialReasonLines,
 	ctcQuotePaymentError,
 	effectiveQuoteNotarizationTypes,
 	isCtcOnlyUpload,
@@ -94,36 +93,36 @@ describe("ctc-decision (RON-125)", () => {
 			ctcDenialReasons: null,
 			ctcDenialOtherReason: null,
 			ctcDenialExplanation: null,
+			ctcDenialRequirements: null,
+			ctcApprovalDetails: null,
+			ctcLetter: null,
 		}
 
 		it("is null until decided", () => {
 			expect(shapeCtcDecision(base)).toBeNull()
 		})
 
-		it("shapes a denial and drops unknown stored reasons", () => {
+		it("shapes a denial with the official reasons and drops unknown ones", () => {
 			expect(
 				shapeCtcDecision({
 					...base,
 					ctcDecision: "denied",
 					ctcDecidedAt: new Date("2026-11-22T05:00:00.000Z"),
-					ctcDenialReasons: ["missing_documents", "not_a_reason", "other"],
+					ctcDenialReasons: ["lack_of_authorization", "missing_documents", "other"],
 					ctcDenialOtherReason: "Unreadable scan",
 					ctcDenialExplanation: "Upload a clearer copy.",
+					ctcDenialRequirements: ["Clear copy of a valid ID"],
 				})
 			).toEqual({
 				decision: "denied",
 				decidedAt: "2026-11-22T05:00:00.000Z",
-				reasons: ["missing_documents", "other"],
+				reasons: ["lack_of_authorization", "other"],
 				otherReason: "Unreadable scan",
 				explanation: "Upload a clearer copy.",
+				additionalRequirements: ["Clear copy of a valid ID"],
+				approval: null,
+				letterAvailable: false,
 			})
 		})
-	})
-
-	it("ctcDenialReasonLines uses the template wording and the typed Other reason", () => {
-		expect(ctcDenialReasonLines(["missing_documents", "other"], "Unreadable scan")).toEqual([
-			"Required supporting documents have not been submitted",
-			"Other: Unreadable scan",
-		])
 	})
 })

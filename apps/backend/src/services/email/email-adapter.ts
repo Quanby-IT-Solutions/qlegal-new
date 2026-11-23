@@ -54,6 +54,7 @@ export type TransactionalEmailTemplate =
 	| "kyc_incomplete_outreach"
 	| "ctc_request_approved"
 	| "ctc_request_denied"
+	| "ctc_release_notice"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -192,7 +193,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 		"Your ENP commission certificate was uploaded and approved",
 	kyc_incomplete_outreach: "Help with your identity verification — {brandShortName}",
 	ctc_request_approved: "Notice of Approval — Certified True Copy request",
-	ctc_request_denied: "Notice of Denial — Certified True Copy request",
+	ctc_request_denied: "Notice of Declined Request — Certified True Copy",
+	ctc_release_notice: "Your Certified True Copy is ready",
 }
 
 /**

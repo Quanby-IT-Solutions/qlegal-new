@@ -143,7 +143,7 @@ export function useRejectDocumentReviewRequestMutation() {
 	})
 }
 
-/** RON-125: assigned ENP approves a paid Certified True Copy request. */
+/** RON-125: the originating ENP approves a Certified True Copy request (Approval letter). */
 export function useApproveCtcReviewMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -156,7 +156,7 @@ export function useApproveCtcReviewMutation() {
 	})
 }
 
-/** RON-125: assigned ENP denies a paid Certified True Copy request (no refund). */
+/** RON-125: the originating ENP denies a Certified True Copy request (Denial letter, no fee). */
 export function useDenyCtcReviewMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -173,6 +173,19 @@ export function useDenyCtcReviewMutation() {
 export async function openCtcRequestLetterPdf(input: { id: string; fileObjectId: string }) {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 	const res = (await (orpcClient as any).documentReviewRequest.getCtcRequestLetterPdf(input)) as {
+		filename: string
+		base64: string
+	}
+	const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0))
+	const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
+	window.open(url, "_blank", "noopener")
+	setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/** RON-125: open the issued Approval or Denial letter in a new tab. */
+export async function openCtcLetterPdf(input: { id: string }) {
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+	const res = (await (orpcClient as any).documentReviewRequest.getCtcLetterPdf(input)) as {
 		filename: string
 		base64: string
 	}

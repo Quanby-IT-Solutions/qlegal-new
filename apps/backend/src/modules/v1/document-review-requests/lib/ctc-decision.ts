@@ -1,17 +1,27 @@
 import { and, eq } from "drizzle-orm"
 
 import {
-	CTC_DENIAL_REASON_LABELS,
+	type ApproveCtcReview,
+	CTC_ENF_NAME,
 	type CtcDecision,
+	CtcCommissionVerificationEnum,
 	type CtcDenialReason,
 	CtcDenialReasonEnum,
+	CtcRecordForReleaseEnum,
+	CtcRecordVerificationEnum,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
-import { documentReviewRequestFiles, type documentReviewRequests } from "@repo/db/schema"
+import {
+	type CtcLetterSnapshot,
+	documentReviewRequestFiles,
+	type documentReviewRequests,
+	type registryActs,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
 import { activeReviewFileSql } from "./active-review-file"
+import type { StoredCtcRequestLetter } from "./ctc-request-letter"
 
 /** RON-125: the notarial request type that pauses for an ENP decision after payment. */
 export const CTC_NOTARIZATION_TYPE = "copy_certification"
@@ -102,6 +112,11 @@ function parseReasons(raw: unknown): CtcDenialReason[] {
 	return raw.filter((value): value is CtcDenialReason => CtcDenialReasonEnum.safeParse(value).success)
 }
 
+function parseKeys<T extends string>(raw: unknown, allowed: readonly T[]): T[] {
+	if (!Array.isArray(raw)) return []
+	return raw.filter((value): value is T => (allowed as readonly unknown[]).includes(value))
+}
+
 export function shapeCtcDecision(
 	row: Pick<
 		typeof documentReviewRequests.$inferSelect,
@@ -110,28 +125,132 @@ export function shapeCtcDecision(
 		| "ctcDenialReasons"
 		| "ctcDenialOtherReason"
 		| "ctcDenialExplanation"
+		| "ctcDenialRequirements"
+		| "ctcApprovalDetails"
+		| "ctcLetter"
 	>
 ): CtcDecision | null {
 	if (!row.ctcDecision || !row.ctcDecidedAt) return null
+	const details = row.ctcApprovalDetails
 	return {
 		decision: row.ctcDecision,
 		decidedAt: row.ctcDecidedAt.toISOString(),
 		reasons: parseReasons(row.ctcDenialReasons),
 		otherReason: row.ctcDenialOtherReason ?? null,
 		explanation: row.ctcDenialExplanation ?? null,
+		additionalRequirements: Array.isArray(row.ctcDenialRequirements) ? row.ctcDenialRequirements : [],
+		approval: details
+			? {
+					commissionVerification: parseKeys(
+						details.commissionVerification,
+						CtcCommissionVerificationEnum.options
+					),
+					commissionValidFrom: details.commissionValidFrom ?? null,
+					commissionValidTo: details.commissionValidTo ?? null,
+					recordVerification: parseKeys(
+						details.recordVerification,
+						CtcRecordVerificationEnum.options
+					),
+					recordsApproved: parseKeys(details.recordsApproved, CtcRecordForReleaseEnum.options),
+					recordsApprovedOther: details.recordsApprovedOther ?? null,
+					additionalAttachments: details.additionalAttachments ?? [],
+				}
+			: null,
+		letterAvailable: Boolean(row.ctcLetter),
 	}
 }
 
-/** Human-readable reason lines for the Notice of Denial ("Other" carries the typed text). */
-export function ctcDenialReasonLines(
-	reasons: readonly CtcDenialReason[],
-	otherReason?: string | null
-): string[] {
-	return reasons.map(reason =>
-		reason === "other"
-			? `Other: ${otherReason?.trim() || "Not specified"}`
-			: CTC_DENIAL_REASON_LABELS[reason]
+/** RON-125: the originating ENP decides while the request is Received or Under Review. */
+export const CTC_DECISION_OPEN_STAGES = ["received", "under_review"] as const
+
+export function isCtcDecisionOpen(
+	row: Pick<typeof documentReviewRequests.$inferSelect, "ctcStage" | "ctcDecision">
+): boolean {
+	return (
+		!row.ctcDecision &&
+		(CTC_DECISION_OPEN_STAGES as readonly (string | null)[]).includes(row.ctcStage)
 	)
+}
+
+/** Approval inputs as stored (deduped, Other text only when Other is ticked). */
+export function normalizeCtcApproval(
+	input: ApproveCtcReview
+): NonNullable<(typeof documentReviewRequests.$inferSelect)["ctcApprovalDetails"]> {
+	const recordsApproved = [...new Set(input.recordsApproved)]
+	return {
+		commissionVerification: [...new Set(input.commissionVerification)],
+		commissionValidFrom: input.commissionValidFrom?.trim() || null,
+		commissionValidTo: input.commissionValidTo?.trim() || null,
+		recordVerification: [...new Set(input.recordVerification)],
+		recordsApproved,
+		recordsApprovedOther: recordsApproved.includes("other")
+			? input.recordsApprovedOther?.trim() || null
+			: null,
+		additionalAttachments: (input.additionalAttachments ?? []).map(a => a.trim()).filter(Boolean),
+	}
+}
+
+const LETTER_DATE = new Intl.DateTimeFormat("en-US", {
+	timeZone: "Asia/Manila",
+	month: "long",
+	day: "numeric",
+	year: "numeric",
+})
+
+/**
+ * Letter fields from their sources, in the order the ticket gives: the ENB record first, then the
+ * principal's Copy Request letter, then the profiles. The ENP signs; the facility is the ENF line.
+ */
+export function ctcLetterContext(args: {
+	issuedAt: Date
+	referenceNo: string
+	requestLetter: StoredCtcRequestLetter | null
+	clientEmail: string
+	clientName: string
+	act: Pick<typeof registryActs.$inferSelect, "executedAt" | "title" | "parties" | "entryNumber" | "actNumber"> | null
+	enp: { name: string; commissionNo: string | null; address: string; email: string }
+}) {
+	const letter = args.requestLetter
+	const principals = args.act
+		? (args.act.parties ?? [])
+				.filter(party => !["witness", "enp", "notary"].includes(party.role?.trim().toLowerCase() ?? ""))
+				.map(party => party.name?.trim())
+				.filter(Boolean)
+				.join(", ")
+		: ""
+	const requestAttachments = [
+		...(letter ? ["Copy Request letter of the requesting party"] : []),
+		...(letter?.attachments?.trim() ? [`Supporting documents: ${letter.attachments.trim()}`] : []),
+	]
+	return {
+		issuedAt: args.issuedAt,
+		referenceNo: args.referenceNo,
+		to: {
+			name: letter?.requestingPartyName?.trim() || args.clientName,
+			address: letter?.address?.trim() ?? "",
+			email: letter?.email?.trim() || args.clientEmail,
+		},
+		dateOfRequest: letter?.dateOfRequest?.trim() ?? "",
+		details: {
+			enpName: args.enp.name,
+			commissionNo: args.enp.commissionNo?.trim() || letter?.commissionNo?.trim() || "",
+			dateOfNotarization: args.act
+				? LETTER_DATE.format(args.act.executedAt)
+				: (letter?.dateOfNotarization?.trim() ?? ""),
+			documentType: args.act?.title?.trim() || letter?.documentType?.trim() || "",
+			principals: principals || letter?.principals?.trim() || "",
+			enf: CTC_ENF_NAME,
+			enbEntryNo:
+				args.act?.entryNumber?.trim() || letter?.enbDocEntryNo?.trim() || args.act?.actNumber || "",
+		},
+		signatory: { name: args.enp.name, address: args.enp.address, email: args.enp.email },
+		requestAttachments,
+	}
+}
+
+export function ctcLetterFilename(letter: Pick<CtcLetterSnapshot, "kind" | "referenceNo">): string {
+	const kind = letter.kind === "approval" ? "Notice-of-Approval" : "Notice-of-Declined-Request"
+	return `${kind}-${letter.referenceNo}.pdf`
 }
 
 export const CTC_NOT_CLAIMABLE_MESSAGE =

@@ -12,6 +12,7 @@ import {
 	ApproveCtcReviewSchema,
 	CtcRequestLetterPdfSchema,
 	DenyCtcReviewSchema,
+	GetCtcLetterPdfSchema,
 	GetCtcRequestLetterPdfSchema,
 } from "./ctc-decision.schema.js"
 import {
@@ -273,6 +274,17 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(GetCtcRequestLetterPdfSchema)
+		.output(CtcRequestLetterPdfSchema),
+
+	getCtcLetterPdf: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/ctc-letter",
+			summary:
+				"The issued Certified True Copy Approval or Denial letter, as a PDF (client, originating ENP or their secretary) (RON-125)",
+			tags: ["Document Review Requests"],
+		})
+		.input(GetCtcLetterPdfSchema)
 		.output(CtcRequestLetterPdfSchema),
 
 	cancel: oc

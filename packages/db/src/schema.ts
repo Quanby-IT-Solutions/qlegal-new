@@ -5823,6 +5823,59 @@ export const appointmentDocuments = createTable(
 // flow at /book-appointments; this is the "Upload Document" quick-action path.
 // ============================================================================
 
+/** Name, address and email lines of a CTC letter's addressee or signatory. */
+export type CtcLetterParty = { name: string; address: string; email: string }
+
+/**
+ * A Certified True Copy Approval or Denial letter as issued (RON-125). Option keys are stored;
+ * the official labels are printed from `@repo/contracts`.
+ */
+export type CtcLetterSnapshot = {
+	kind: "approval" | "denial"
+	issuedAt: string
+	dateLabel: string
+	referenceNo: string
+	to: CtcLetterParty
+	dateOfRequest: string
+	details: {
+		enpName: string
+		commissionNo: string
+		dateOfNotarization: string
+		documentType: string
+		principals: string
+		enf: string
+		enbEntryNo: string
+	}
+	approval?: {
+		commissionVerification: string[]
+		commissionValidFrom: string | null
+		commissionValidTo: string | null
+		recordVerification: string[]
+		recordsApproved: string[]
+		recordsApprovedOther: string | null
+		attachments: string[]
+	}
+	denial?: {
+		reasons: string[]
+		otherReason: string | null
+		explanation: string
+		requirements: string[]
+	}
+	signatory: CtcLetterParty
+}
+
+/** The short CTC release notice (RON-125 / RON-129). */
+export type CtcReleaseNoticeSnapshot = {
+	issuedAt: string
+	referenceNo: string
+	to: CtcLetterParty
+	documentTitle: string
+	modeOfRelease: string
+	dateOfRelease: string
+	downloadUrl: string
+	signatory: CtcLetterParty
+}
+
 export const documentReviewRequests = createTable(
 	"document_review_requests",
 	t => ({
@@ -5990,6 +6043,24 @@ export const documentReviewRequests = createTable(
 			authorityFileObjectId: string | null
 			principalCopyFileObjectId: string | null
 		}>(),
+		/** ENP inputs on approval: verification results and records approved for release (RON-125). */
+		ctcApprovalDetails: t.jsonb("ctc_approval_details").$type<{
+			commissionVerification: string[]
+			commissionValidFrom: string | null
+			commissionValidTo: string | null
+			recordVerification: string[]
+			recordsApproved: string[]
+			recordsApprovedOther: string | null
+			additionalAttachments: string[]
+		}>(),
+		/** Numbered requirements for resubmission on a denial (RON-125). */
+		ctcDenialRequirements: t.jsonb("ctc_denial_requirements").$type<string[]>(),
+		/** The issued Approval or Denial letter, frozen at decision time; never rewritten (RON-125). */
+		ctcLetter: t.jsonb("ctc_letter").$type<CtcLetterSnapshot>(),
+		/** The short release notice (Mode and Date of Release, download) sent on release (RON-129). */
+		ctcReleaseNotice: t.jsonb("ctc_release_notice").$type<CtcReleaseNoticeSnapshot>(),
+		/** When the certified copy was released to the principal (RON-129). */
+		ctcReleasedAt: t.timestamp("ctc_released_at"),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */

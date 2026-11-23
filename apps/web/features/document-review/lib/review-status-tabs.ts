@@ -7,7 +7,14 @@ export type ReviewStatusTab =
 	| "notarized"
 
 /** Request fields needed to bucket ENP appointment / review filters. */
-export type ReviewStatusTabRequest = Pick<DocumentReviewRequest, "status" | "notarizationComplete">
+export type ReviewStatusTabRequest = Pick<DocumentReviewRequest, "status" | "notarizationComplete"> &
+	Partial<Pick<DocumentReviewRequest, "ctc">>
+
+/** RON-125: a Certified True Copy waiting for the originating ENP to approve or deny. */
+function awaitsCtcDecision(request: ReviewStatusTabRequest): boolean {
+	const stage = request.ctc?.stage
+	return stage === "received" || stage === "under_review" || request.status === "awaiting_enp_approval"
+}
 
 /**
  * ENP Appointments → Document reviews analytics filters.
@@ -19,8 +26,8 @@ export const REVIEW_STATUS_TABS: { key: ReviewStatusTab; label: string; enpOnly?
 	{ key: "open", label: "Available", enpOnly: true },
 	{ key: "pending", label: "Accepted", enpOnly: true },
 	{ key: "quote_sent", label: "Quoted" },
-	// Certified True Copy: paid, waiting for the ENP's approve / deny (RON-125).
-	{ key: "awaiting_enp_approval", label: "For approval" },
+	// Certified True Copy: Received / Under Review, waiting for the ENP to approve or deny (RON-125).
+	{ key: "awaiting_enp_approval", label: "CTC for decision" },
 	{ key: "rejected", label: "Declined" },
 	{ key: "ongoing", label: "Ongoing" },
 	{ key: "notarized", label: "Notarized" },
@@ -28,6 +35,7 @@ export const REVIEW_STATUS_TABS: { key: ReviewStatusTab; label: string; enpOnly?
 ]
 
 function tabBucketForStatus(request: ReviewStatusTabRequest): ReviewStatusTab {
+	if (awaitsCtcDecision(request)) return "awaiting_enp_approval"
 	if (request.status === "declined") return "rejected"
 	if (request.status === "approved") {
 		return request.notarizationComplete === true ? "notarized" : "ongoing"
@@ -40,6 +48,8 @@ export function matchesReviewStatusTab(
 	tab: ReviewStatusTab
 ): boolean {
 	if (tab === "all") return true
+	if (tab === "awaiting_enp_approval") return awaitsCtcDecision(request)
+	if (awaitsCtcDecision(request)) return false
 	if (tab === "ongoing") {
 		return request.status === "approved" && request.notarizationComplete !== true
 	}
