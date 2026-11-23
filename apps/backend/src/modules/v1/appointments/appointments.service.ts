@@ -8399,6 +8399,33 @@ export class AppointmentsService {
 		return secretaryCanActForEnp(userId, enpUserId)
 	}
 
+	/**
+	 * RON-126: only the originating ENP confirms or rejects the payment for a Certified True Copy
+	 * (secretaries may view it). Other quote shells keep the usual ENP / secretary rule.
+	 */
+	private async assertCtcPaymentDecider(
+		userId: string,
+		row: typeof appointments.$inferSelect
+	): Promise<void> {
+		if (userId === row.enpUserId) return
+		const [ctc] = await db
+			.select({ id: documentReviewRequests.id })
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.quoteAppointmentId, row.id),
+					isNotNull(documentReviewRequests.ctcStage)
+				)
+			)
+			.limit(1)
+		if (ctc) {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"Only the notary who notarized the record can confirm or reject this Certified True Copy payment",
+			})
+		}
+	}
+
 	private async loadExternalQuoteAppointment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -8730,6 +8757,7 @@ export class AppointmentsService {
 		appointmentId: string
 	): Promise<BookingQuotePaymentStatus> {
 		const row = await this.loadExternalQuoteAppointment(ctx, appointmentId, "enp")
+		await this.assertCtcPaymentDecider(ctx!.userId, row)
 		const intent = assertCanConfirmExternalPayment(
 			await this.quoteExternalPayment.latestOpenIntent(row.id)
 		)
@@ -8794,6 +8822,7 @@ export class AppointmentsService {
 		input: RejectExternalQuotePayment
 	): Promise<BookingQuotePaymentStatus> {
 		const row = await this.loadExternalQuoteAppointment(ctx, input.id, "enp")
+		await this.assertCtcPaymentDecider(ctx!.userId, row)
 		const open = await this.quoteExternalPayment.latestOpenIntent(row.id)
 		const remainingMs = open ? externalIntentMetadata(open)?.pausedQuoteRemainingMs : undefined
 		await this.quoteExternalPayment.rejectProof(row.id, input.reason)

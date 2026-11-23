@@ -3,11 +3,9 @@ import { ORPCError } from "@orpc/server"
 import { and, desc, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm"
 
 import type {
-	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	CtcRecordPrefill,
 	CtcRecordRef,
-	MeetingPaymentBrands,
 	RegistryAct,
 	RequestVoidDocument,
 	SignedDocument,
@@ -673,34 +671,6 @@ export class SignedService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
 		return this.ctcPayment.getPaymentStatus(ctx, requestId)
-	}
-
-	async listCtcPaymentBrands(
-		ctx: QlegalSessionContext | null,
-		requestId: string
-	): Promise<MeetingPaymentBrands> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertClientAccess(ctx)
-		return this.ctcPayment.listPaymentBrands(ctx, requestId)
-	}
-
-	async createCtcPayment(
-		ctx: QlegalSessionContext | null,
-		requestId: string,
-		paymentOptionCode?: string
-	): Promise<CreateCtcPaymentResult> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertClientAccess(ctx)
-		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode)
-	}
-
-	async simulateCtcPayment(
-		ctx: QlegalSessionContext | null,
-		requestId: string
-	): Promise<CtcPaymentStatus> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		await this.assertClientAccess(ctx)
-		return this.ctcPayment.simulatePayment(ctx, requestId)
 	}
 }
 

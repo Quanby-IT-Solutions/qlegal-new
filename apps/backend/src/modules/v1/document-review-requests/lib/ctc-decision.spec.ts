@@ -1,8 +1,5 @@
 import {
-	CTC_PAYMENT_CHANNEL_MESSAGE,
-	CTC_ZERO_FEE_MESSAGE,
-	ctcApprovalGranted,
-	ctcQuotePaymentError,
+	ctcQuoteBlockedMessage,
 	effectiveQuoteNotarizationTypes,
 	isCtcOnlyUpload,
 	reviewRequiresCtcDecision,
@@ -37,22 +34,31 @@ describe("ctc-decision (RON-125)", () => {
 		})
 	})
 
-	describe("ctcQuotePaymentError (RON-126)", () => {
-		it("allows online and cash payment above ₱0", () => {
-			expect(ctcQuotePaymentError({ paymentChannel: "altpaynet", totalPhp: 500 })).toBeNull()
-			expect(ctcQuotePaymentError({ paymentChannel: "cash", totalPhp: 500 })).toBeNull()
-			expect(ctcQuotePaymentError({ paymentChannel: undefined, totalPhp: 500 })).toBeNull()
-		})
-
-		it.each(["waived", "billing_arrangement", "external"])("blocks %s", channel => {
-			expect(ctcQuotePaymentError({ paymentChannel: channel, totalPhp: 500 })).toBe(
-				CTC_PAYMENT_CHANNEL_MESSAGE
+	describe("ctcQuoteBlockedMessage (RON-126)", () => {
+		it("quotes only an approved request, until it is paid", () => {
+			expect(
+				ctcQuoteBlockedMessage({ ctcStage: "approved_awaiting_payment", status: "pending" })
+			).toBeNull()
+			expect(
+				ctcQuoteBlockedMessage({ ctcStage: "approved_awaiting_payment", status: "quote_sent" })
+			).toBeNull()
+			expect(ctcQuoteBlockedMessage({ ctcStage: "received", status: "pending" })).toMatch(
+				/Approve this Certified True Copy request first/
+			)
+			expect(ctcQuoteBlockedMessage({ ctcStage: "under_review", status: "pending" })).toMatch(
+				/Approve/
+			)
+			expect(ctcQuoteBlockedMessage({ ctcStage: "paid_ready", status: "approved" })).toMatch(
+				/already paid/
+			)
+			expect(ctcQuoteBlockedMessage({ ctcStage: null, status: "pending" })).toMatch(
+				/not a Certified True Copy/
 			)
 		})
 
-		it("blocks a ₱0 fee", () => {
-			expect(ctcQuotePaymentError({ paymentChannel: "cash", totalPhp: 0 })).toBe(
-				CTC_ZERO_FEE_MESSAGE
+		it("never quotes a denied request", () => {
+			expect(ctcQuoteBlockedMessage({ ctcStage: "denied", status: "rejected" })).toBe(
+				"A denied request is not quoted and collects no payment."
 			)
 		})
 	})
@@ -78,12 +84,6 @@ describe("ctc-decision (RON-125)", () => {
 			])
 		).toBe(false)
 		expect(isCtcOnlyUpload([])).toBe(false)
-	})
-
-	it("ctcApprovalGranted is true only after an approval", () => {
-		expect(ctcApprovalGranted({ ctcDecision: "approved" })).toBe(true)
-		expect(ctcApprovalGranted({ ctcDecision: "denied" })).toBe(false)
-		expect(ctcApprovalGranted({ ctcDecision: null })).toBe(false)
 	})
 
 	describe("shapeCtcDecision", () => {

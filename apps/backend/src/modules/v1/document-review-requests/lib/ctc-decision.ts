@@ -53,31 +53,6 @@ export async function reviewRowRequiresCtcDecision(
 }
 
 /**
- * RON-126: a Certified True Copy must be paid before the ENP decides — online, or cash for
- * in-person / remote notarization. Waived ₱0, billing arrangement and outside ("external")
- * payment cannot be verified on the platform, so they are not allowed.
- */
-export const CTC_ALLOWED_PAYMENT_CHANNELS = ["altpaynet", "cash"] as const
-
-export const CTC_PAYMENT_CHANNEL_MESSAGE =
-	"Certified True Copy requests must be paid online or in cash before you can approve them. Waived, billing arrangement and outside payments are not available."
-
-export const CTC_ZERO_FEE_MESSAGE =
-	"Certified True Copy requests need a fee above ₱0. The client pays before you approve or deny."
-
-export function ctcQuotePaymentError(args: {
-	paymentChannel: string | null | undefined
-	totalPhp: number
-}): string | null {
-	const channel = args.paymentChannel ?? "altpaynet"
-	if (!(CTC_ALLOWED_PAYMENT_CHANNELS as readonly string[]).includes(channel)) {
-		return CTC_PAYMENT_CHANNEL_MESSAGE
-	}
-	if (args.totalPhp <= 0) return CTC_ZERO_FEE_MESSAGE
-	return null
-}
-
-/**
  * The act each document will carry once the quote is saved: the quote line item wins over the
  * act the client picked at upload (the ENP may correct it).
  */
@@ -98,13 +73,6 @@ export function effectiveQuoteNotarizationTypes(
  */
 export function isCtcOnlyUpload(files: readonly NotarizationTyped[]): boolean {
 	return files.length > 0 && files.every(file => file.notarizationType === CTC_NOTARIZATION_TYPE)
-}
-
-/** True once the ENP approved: the paid-quote paths may continue into signing. */
-export function ctcApprovalGranted(
-	row: Pick<typeof documentReviewRequests.$inferSelect, "ctcDecision">
-): boolean {
-	return row.ctcDecision === "approved"
 }
 
 function parseReasons(raw: unknown): CtcDenialReason[] {
@@ -277,5 +245,40 @@ export function shapeCtcRequest(
 					principalCopyFileObjectId: files.principalCopyFileObjectId ?? null,
 				}
 			: null,
+	}
+}
+
+/** RON-126: a CTC quote has no session; this is the shell appointment's nominal length. */
+export const CTC_QUOTE_DURATION_MINUTES = 30
+
+export const CTC_BOOKING_QUOTE_MESSAGE =
+	"Certified True Copy requests are quoted from the request itself after you approve it, not with a booking quote."
+
+export const CTC_ACCEPT_QUOTE_MESSAGE =
+	"Pay this Certified True Copy quote from your request. Your notary confirms the payment; there is nothing to schedule."
+
+/**
+ * RON-126: why a CTC cannot be quoted right now, or null when it can. Only an approved request
+ * gets a quote, and only until it is paid. A denied request never does.
+ */
+export function ctcQuoteBlockedMessage(
+	row: Pick<typeof documentReviewRequests.$inferSelect, "ctcStage" | "status">
+): string | null {
+	switch (row.ctcStage) {
+		case null:
+		case undefined:
+			return "This is not a Certified True Copy request"
+		case "received":
+		case "under_review":
+			return "Approve this Certified True Copy request first, then send the fee quote."
+		case "denied":
+			return "A denied request is not quoted and collects no payment."
+		case "paid_ready":
+		case "certified_released":
+			return "This request is already paid."
+		case "approved_awaiting_payment":
+			return row.status === "pending" || row.status === "quote_sent"
+				? null
+				: "This request can no longer be quoted."
 	}
 }

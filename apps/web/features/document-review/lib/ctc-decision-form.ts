@@ -121,3 +121,13 @@ export function toDenyCtcInput(id: string, state: DenyCtcFormState): DenyCtcRevi
 		additionalRequirements: linesToList(state.additionalRequirements),
 	}
 }
+
+/** RON-126: the CTC fee is a whole peso amount above ₱0 (₱0 / waived are not allowed). */
+export function ctcFeeError(text: string): string | null {
+	if (!text.trim()) return "Enter the fee."
+	const fee = Number(text)
+	if (!Number.isInteger(fee) || fee < 1) {
+		return "Certified True Copy fees must be a whole peso amount above ₱0."
+	}
+	return null
+}

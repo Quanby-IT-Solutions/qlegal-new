@@ -39,7 +39,6 @@ import { QsignViewSettingControl } from "@/features/document-verification/qsign/
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { env } from "@/env"
 
-import { CtcPaymentPanel } from "./ctc-payment-panel"
 
 interface SignedDocumentActionsProps {
 	appointmentId: string
@@ -208,7 +207,6 @@ export function SignedDocumentActions({
 
 	const [downloading, setDownloading] = React.useState(false)
 	const notarizedView = useNotarizedPdfViewCooldown()
-	const [payOpen, setPayOpen] = React.useState(false)
 	const [viewSettingOpen, setViewSettingOpen] = React.useState(false)
 	const [trailOpen, setTrailOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
@@ -340,9 +338,6 @@ export function SignedDocumentActions({
 								</DropdownMenuItem>
 							</>
 						) : null}
-						{isOwner && paymentDue && ctcRequest ? (
-							<DropdownMenuItem onClick={() => setPayOpen(true)}>Pay fee</DropdownMenuItem>
-						) : null}
 						{canRequestCtc && !isVoided ? (
 							<DropdownMenuItem
 								onClick={onRequestCertifiedTrueCopy}
@@ -417,29 +412,6 @@ export function SignedDocumentActions({
 							</DialogDescription>
 						</DialogHeader>
 						{trailOpen ? <QsignVerificationTrail code={qsignVerificationCode} /> : null}
-					</DialogContent>
-				</Dialog>
-			) : null}
-
-			{ctcRequest && paymentDue ? (
-				<Dialog open={payOpen} onOpenChange={setPayOpen}>
-					<DialogContent className="sm:max-w-md">
-						<DialogHeader className="text-left">
-							<DialogTitle>Pay certified true copy fee</DialogTitle>
-							<DialogDescription>
-								Pay the quoted fee through the e-invoice emailed to you. Your notary can grant the
-								request after payment succeeds.
-							</DialogDescription>
-						</DialogHeader>
-						{docName ? (
-							<p
-								className="bg-muted/40 text-foreground truncate rounded-lg px-3 py-2 text-xs font-medium"
-								title={docName}
-							>
-								{docName}
-							</p>
-						) : null}
-						<CtcPaymentPanel requestId={ctcRequest.id} onPaid={() => setPayOpen(false)} />
 					</DialogContent>
 				</Dialog>
 			) : null}

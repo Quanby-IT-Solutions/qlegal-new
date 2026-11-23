@@ -73,6 +73,7 @@ import {
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type CtcRequestLetterInput,
+	type SendCtcReviewQuote,
 	type DeclineDocumentReviewQuote,
 	type DenyAssignedEnp,
 	type DocumentReviewClientKycId,
@@ -203,15 +204,16 @@ import { activeReviewFileSql } from "./lib/active-review-file"
 import {
 	CTC_NOT_CLAIMABLE_MESSAGE,
 	CTC_NOTARIZATION_TYPE,
-	ctcApprovalGranted,
+	CTC_ACCEPT_QUOTE_MESSAGE,
+	CTC_BOOKING_QUOTE_MESSAGE,
+	CTC_QUOTE_DURATION_MINUTES,
 	CTC_DECISION_OPEN_STAGES,
 	ctcLetterContext,
 	ctcLetterFilename,
 	isCtcDecisionOpen,
 	normalizeCtcApproval,
-	ctcQuotePaymentError,
+	ctcQuoteBlockedMessage,
 	effectiveQuoteNotarizationTypes,
-	isCtcOnlyUpload,
 	reviewRequiresCtcDecision,
 	shapeCtcDecision,
 	shapeCtcRequest,
@@ -761,6 +763,8 @@ export class DocumentReviewRequestsService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		if (!apt || apt.status !== "confirmed") return false
+		// RON-126: payment confirmed (the ENP confirmed the proof, or AltPayNet settled).
+		if (review.ctcStage) return this.markCtcPaidReady(review, appointmentId)
 
 		const enpUserId = requireAssignedEnpUserId(review)
 		const fileLinks = await this.loadOrderedReviewFiles(review.id)
@@ -3284,18 +3288,16 @@ export class DocumentReviewRequestsService {
 		if (isWaived && inputQuoteTotalPhp > 0) {
 			throw new ORPCError("BAD_REQUEST", { message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE })
 		}
-		// RON-126: a Certified True Copy is paid (online or cash) before the ENP decides.
+		// RON-126: a Certified True Copy is quoted only after approval, through sendCtcQuote. A
+		// booking quote can never turn a document into one.
 		if (
+			row.ctcStage ||
 			reviewRequiresCtcDecision(
 				{ notarizationType: input.notarizationType ?? null },
 				effectiveQuoteNotarizationTypes(input.lineItems, fileLinks)
 			)
 		) {
-			const ctcPaymentError = ctcQuotePaymentError({
-				paymentChannel: input.paymentChannel,
-				totalPhp: inputQuoteTotalPhp,
-			})
-			if (ctcPaymentError) throw new ORPCError("BAD_REQUEST", { message: ctcPaymentError })
+			throw new ORPCError("BAD_REQUEST", { message: CTC_BOOKING_QUOTE_MESSAGE })
 		}
 		const billingCompanyId = input.billingCompanyId?.trim() || null
 		if (isBillingArrangement) {
@@ -3602,6 +3604,127 @@ export class DocumentReviewRequestsService {
 				`quote-sent email failed for review=${shaped.id}: ${
 					err instanceof Error ? err.message : String(err)
 				}`
+			)
+		})
+		return shaped
+	}
+
+	/**
+	 * RON-126: after approving a Certified True Copy, the originating ENP sets the fee and sends
+	 * the quote. It reuses the booking-quote record and payment plumbing (quote shell appointment,
+	 * proof of payment + reference number that the ENP confirms, or AltPayNet), without the
+	 * session fields a CTC does not have (no meeting, no slots, the ENP signs alone).
+	 */
+	async sendCtcQuote(
+		ctx: QlegalSessionContext | null,
+		input: SendCtcReviewQuote
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, input.id))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		if (row.enpUserId !== ctx.userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the notary who notarized the record can quote this Certified True Copy",
+			})
+		}
+		const blocked = ctcQuoteBlockedMessage(row)
+		if (blocked) throw new ORPCError("BAD_REQUEST", { message: blocked })
+		await assertQuoteAppointmentPaymentNotInFlight(
+			row.quoteAppointmentId,
+			"The principal has already started paying this quote."
+		)
+
+		const enpUserId = requireAssignedEnpUserId(row)
+		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		if (fileLinks.length !== 1) {
+			throw new ORPCError("BAD_REQUEST", { message: "This request has no copy to certify" })
+		}
+		const useExternalPayment = input.paymentChannel === "external"
+		if (useExternalPayment) {
+			await this.quoteExternalPayment.saveEnpDetails(enpUserId, input.externalPayment!)
+		} else {
+			await this.quoteEinvoice.assertCanInvoiceQuote(enpUserId, row.workspaceSubOrgId)
+		}
+		const now = new Date()
+		const enpSlot = [{ role: "enp" as const, scheduledAt: now.toISOString() }]
+		await this.tokens.assertSufficientSessionQredits({
+			enpUserId,
+			expectedSessionSignerCount: 1,
+			sessionSignerRoles: ["enp"],
+			documentCount: 1,
+			sessionMode: "in_person",
+			appointmentPurpose: "notarization",
+			durationMinutes: CTC_QUOTE_DURATION_MINUTES,
+			clientRecordingRequested: false,
+			enpRecordingRequested: false,
+			uploadLimitMb: row.uploadLimitMb,
+			workspaceSubOrgId: await this.tokens.resolveEnpWalletWorkspaceForActor(ctx, enpUserId),
+		})
+
+		await db
+			.update(documentReviewRequestFiles)
+			.set({
+				feePhp: input.feePhp,
+				notarizationType: CTC_NOTARIZATION_TYPE,
+				signingMode: "pre_signed",
+				clientSigningMode: "pre_signed",
+				expectedSessionSignerCount: 1,
+				sessionSignerRoles: ["enp"],
+				sessionSignerSlots: enpSlot,
+				documentTypeConfirmedAt: now,
+			})
+			.where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({
+				status: "quote_sent",
+				notarizationType: CTC_NOTARIZATION_TYPE,
+				sessionMode: "in_person",
+				signingMode: "pre_signed",
+				expectedSessionSignerCount: 1,
+				sessionSignerRoles: ["enp"],
+				sessionSignerSlots: enpSlot,
+				quoteSentAt: now,
+				quoteExpiresAt: null,
+				offersOpenUntil: null,
+				quoteVatApplied: await resolveEnpQuoteVatApplied(enpUserId),
+				quoteNotes: input.notes?.trim() || null,
+				quoteProposedSlots: [],
+				quoteClientTimeDecision: "no_client_time",
+				quoteScheduledAt: now,
+				quoteDurationMinutes: CTC_QUOTE_DURATION_MINUTES,
+				quoteMeetingAddress: null,
+				quoteFeePhp: null,
+				quoteExternalPaidFeePhp: null,
+				quoteBillingCompanyId: null,
+				quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(documentReviewRequests.id, row.id),
+					eq(documentReviewRequests.ctcStage, "approved_awaiting_payment")
+				)
+			)
+			.returning()
+		if (!updated) throw new ORPCError("CONFLICT", { message: "This request changed. Reload it." })
+
+		await this.prepareQuotePaymentAfterSend(updated, useExternalPayment)
+		this.emitCtcStatus(updated, "quote_sent")
+		const [refreshed] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, row.id))
+			.limit(1)
+		const shaped = (await this.shapeMany([refreshed ?? updated], { viewerUserId: ctx.userId }))[0]!
+		// The principal is told in-app (realtime) and by the existing quote email.
+		void this.notifyQuoteSent(shaped).catch((err) => {
+			this.log.warn(
+				`CTC quote email failed for review=${shaped.id}: ${err instanceof Error ? err.message : String(err)}`
 			)
 		})
 		return shaped
@@ -4125,10 +4248,13 @@ export class DocumentReviewRequestsService {
 			}
 			return this.buildAcceptQuoteResponseForApproved(current)
 		}
-		// RON-125: a paid Certified True Copy waits for the ENP. Re-accepting is a no-op, not an error,
-		// because the payment webhook may have parked the review before the client's accept arrives.
-		if (row.status === "awaiting_enp_approval") {
-			return { reviewRequest: (await this.shapeMany([row]))[0]!, appointment: null, quicksign: null }
+		// RON-126: a Certified True Copy has no booking step. It is paid on its quote (proof the ENP
+		// confirms, or AltPayNet) and the payment hook moves it to Paid / Ready for Certification.
+		if (row.ctcStage) {
+			if (row.ctcStage === "paid_ready" || row.ctcStage === "certified_released") {
+				return { reviewRequest: (await this.shapeMany([row]))[0]!, appointment: null, quicksign: null }
+			}
+			throw new ORPCError("BAD_REQUEST", { message: CTC_ACCEPT_QUOTE_MESSAGE })
 		}
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -4296,15 +4422,6 @@ export class DocumentReviewRequestsService {
 				}
 			}
 			await tryReserveEnbEntriesForPaidQuote(quoteAppointmentId)
-		}
-
-		// RON-125: payment is settled. A Certified True Copy stops here until the ENP decides;
-		// approveCtc resumes completePaidQuoteAcceptance with the same slot.
-		if (reviewRequiresCtcDecision(row, fileLinks) && !ctcApprovalGranted(row)) {
-			return this.holdPaidCtcForEnpDecision(row, {
-				scheduledAt,
-				selectedSlot: input.selectedSlot ?? null,
-			})
 		}
 
 		return this.completePaidQuoteAcceptance(row, {
@@ -4547,32 +4664,35 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * RON-125: park a paid Certified True Copy until the assigned ENP approves or denies it.
-	 * Payment and ENB reservation already ran; no meeting is started and QuickSign is not booted.
+	 * RON-126: the payment for an approved Certified True Copy is confirmed (the ENP confirmed the
+	 * principal's proof, or AltPayNet settled). Status becomes Paid / Ready for Certification.
+	 * Certification itself (RON-129) is allowed only from here.
 	 */
-	private async holdPaidCtcForEnpDecision(
-		row: DocumentReviewRequestRow,
-		args: { scheduledAt: Date; selectedSlot: string | null }
-	): Promise<AcceptDocumentReviewQuoteResponse> {
+	private async markCtcPaidReady(
+		review: DocumentReviewRequestRow,
+		appointmentId: string
+	): Promise<boolean> {
+		if (review.ctcStage !== "approved_awaiting_payment") return false
 		const now = new Date()
-		const [held] = await db
+		const [paid] = await db
 			.update(documentReviewRequests)
 			.set({
-				status: "awaiting_enp_approval",
-				quoteScheduledAt: args.scheduledAt,
-				ctcSelectedSlot: args.selectedSlot,
+				ctcStage: "paid_ready",
+				status: "approved",
+				approvedAppointmentId: appointmentId,
+				respondedAt: now,
 				updatedAt: now,
 			})
 			.where(
 				and(
-					eq(documentReviewRequests.id, row.id),
-					inArray(documentReviewRequests.status, ["quote_sent", "awaiting_enp_approval"])
+					eq(documentReviewRequests.id, review.id),
+					eq(documentReviewRequests.ctcStage, "approved_awaiting_payment")
 				)
 			)
 			.returning()
-		const current = held ?? row
-		this.emitCtcStatus(current, "awaiting_enp_approval")
-		return { reviewRequest: (await this.shapeMany([current]))[0]!, appointment: null, quicksign: null }
+		if (!paid) return false
+		this.emitCtcStatus(paid, paid.status)
+		return true
 	}
 
 	private emitCtcStatus(row: DocumentReviewRequestRow, status: DocumentReviewRequestRow["status"]) {

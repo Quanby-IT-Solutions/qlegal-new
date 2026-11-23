@@ -6,6 +6,7 @@ import {
 	type ApproveCtcReview,
 	type ApproveDocumentReviewRequest,
 	type DenyCtcReview,
+	type SendCtcReviewQuote,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
@@ -180,6 +181,19 @@ export async function openCtcRequestLetterPdf(input: { id: string; fileObjectId:
 	const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }))
 	window.open(url, "_blank", "noopener")
 	setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+/** RON-126: the originating ENP sends the fee quote for an approved Certified True Copy. */
+export function useSendCtcQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SendCtcReviewQuote) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.sendCtcQuote(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
 }
 
 /** RON-125: open the issued Approval or Denial letter in a new tab. */

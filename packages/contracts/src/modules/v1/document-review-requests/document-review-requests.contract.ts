@@ -13,6 +13,7 @@ import {
 	CtcRequestLetterPdfSchema,
 	DenyCtcReviewSchema,
 	GetCtcLetterPdfSchema,
+	SendCtcReviewQuoteSchema,
 	GetCtcRequestLetterPdfSchema,
 } from "./ctc-decision.schema.js"
 import {
@@ -275,6 +276,17 @@ export const documentReviewRequestsContract = {
 		})
 		.input(GetCtcRequestLetterPdfSchema)
 		.output(CtcRequestLetterPdfSchema),
+
+	sendCtcQuote: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc-quote",
+			summary:
+				"Originating ENP sets the fee and sends the quote for an approved Certified True Copy (RON-126)",
+			tags: ["Document Review Requests"],
+		})
+		.input(SendCtcReviewQuoteSchema)
+		.output(DocumentReviewRequestSchema),
 
 	getCtcLetterPdf: oc
 		.route({

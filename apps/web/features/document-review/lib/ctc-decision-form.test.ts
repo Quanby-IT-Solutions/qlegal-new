@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	approveCtcFormError,
+	ctcFeeError,
 	denyCtcFormError,
 	EMPTY_APPROVE_CTC_FORM,
 	EMPTY_DENY_CTC_FORM,
@@ -77,5 +78,12 @@ describe("RON-125 decision forms", () => {
 		expect(toggleValue(["a"], "b", true)).toEqual(["a", "b"])
 		expect(toggleValue(["a", "b"], "a", false)).toEqual(["b"])
 		expect(linesToList(" a \r\n\nb")).toEqual(["a", "b"])
+	})
+
+	it("accepts only a whole peso fee above ₱0 (RON-126)", () => {
+		expect(ctcFeeError("")).toBe("Enter the fee.")
+		expect(ctcFeeError("0")).toMatch(/above ₱0/)
+		expect(ctcFeeError("12.5")).toMatch(/whole peso/)
+		expect(ctcFeeError("500")).toBeNull()
 	})
 })

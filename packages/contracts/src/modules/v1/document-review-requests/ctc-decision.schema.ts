@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
+
 /**
  * RON-125 — Certified True Copy (CTC) ENP decision, issued as the official letters.
  *
@@ -264,3 +266,35 @@ export type CtcDecision = z.infer<typeof CtcDecisionSchema>
 export const GetCtcLetterPdfSchema = z.object({
 	id: z.coerce.string(),
 })
+
+/**
+ * RON-126 — after approval, the originating ENP sets the CTC fee and sends the quote. The
+ * principal pays through the existing quote-payment flow: proof of payment + reference number
+ * (GCash, Maya, bank transfer) that the ENP confirms, or AltPayNet online. ₱0, waived, billing
+ * arrangement and cash are not available for a CTC.
+ */
+export const CtcQuotePaymentChannelEnum = z.enum(["external", "altpaynet"])
+
+export const SendCtcReviewQuoteSchema = z
+	.object({
+		id: z.coerce.string(),
+		feePhp: z.coerce
+			.number()
+			.int("Enter a whole peso amount")
+			.min(1, "Certified True Copy fees must be above ₱0")
+			.max(1_000_000),
+		paymentChannel: CtcQuotePaymentChannelEnum.default("external"),
+		externalPayment: ExternalPaymentDetailsSchema.optional(),
+		notes: z.string().trim().max(1000).optional(),
+	})
+	.superRefine((value, ctx) => {
+		if (value.paymentChannel === "external" && !value.externalPayment) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Add the account the principal pays into",
+				path: ["externalPayment"],
+			})
+		}
+	})
+
+export type SendCtcReviewQuote = z.infer<typeof SendCtcReviewQuoteSchema>

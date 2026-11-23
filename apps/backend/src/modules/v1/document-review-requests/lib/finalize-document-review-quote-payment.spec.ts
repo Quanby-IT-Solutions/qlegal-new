@@ -1,12 +1,6 @@
 import { db } from "@/common/database/database.client"
 
-import { reviewRowRequiresCtcDecision } from "./ctc-decision"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "./finalize-document-review-quote-payment"
-
-jest.mock("./ctc-decision", () => ({
-	ctcApprovalGranted: (row: { ctcDecision?: string | null }) => row.ctcDecision === "approved",
-	reviewRowRequiresCtcDecision: jest.fn().mockResolvedValue(false),
-}))
 
 jest.mock("@repo/contracts", () => ({
 	areSignerSchedulesShared: (slots: { scheduledAt: string }[]) => {
@@ -154,63 +148,6 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		// Drop queued once-values a failing case left behind.
 		;(db.select as jest.Mock).mockReset()
 		;(db.update as jest.Mock).mockReset()
-		;(reviewRowRequiresCtcDecision as jest.Mock).mockResolvedValue(false)
-	})
-
-	describe("Certified True Copy (RON-125)", () => {
-		it("parks a paid CTC in awaiting_enp_approval without starting the meeting", async () => {
-			const locked = new Date("2030-03-15T14:00:00.000Z")
-			jest.useFakeTimers()
-			jest.setSystemTime(new Date("2030-03-15T13:55:00.000Z"))
-			;(reviewRowRequiresCtcDecision as jest.Mock).mockResolvedValue(true)
-			const bootstrap = jest.fn()
-
-			mockSelectLimit([
-				createReview({ notarizationType: "copy_certification", quoteScheduledAt: locked }),
-			])
-			mockSelectLimit([{ status: "confirmed", scheduledAt: locked, durationMinutes: 60 }])
-			const appointmentUpdate = mockUpdateWhere()
-			const reviewUpdate = mockUpdateWhere()
-
-			await expect(
-				tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated, {
-					bootstrapQuicksignMeetings: bootstrap,
-				})
-			).resolves.toBe(true)
-
-			// Inside the join window, but the ENP has not approved yet.
-			expect(appointmentUpdate.set).toHaveBeenCalledWith(
-				expect.objectContaining({ scheduledAt: locked, canStart: false })
-			)
-			expect(reviewUpdate.set).toHaveBeenCalledWith(
-				expect.objectContaining({ status: "awaiting_enp_approval", quoteScheduledAt: locked })
-			)
-			expect(reviewUpdate.set).not.toHaveBeenCalledWith(
-				expect.objectContaining({ status: "approved" })
-			)
-			expect(bootstrap).not.toHaveBeenCalled()
-			expect(emitUpdated).toHaveBeenCalledWith("client-1", "enp-1", {
-				reviewRequestId: "review-1",
-				status: "awaiting_enp_approval",
-				appointmentId: "apt-1",
-			})
-			jest.useRealTimers()
-		})
-
-		it("approves normally once the ENP has approved the CTC", async () => {
-			;(reviewRowRequiresCtcDecision as jest.Mock).mockResolvedValue(true)
-			mockSelectLimit([
-				createReview({ notarizationType: "copy_certification", ctcDecision: "approved" }),
-			])
-			mockSelectLimit([{ status: "confirmed", scheduledAt: new Date(), durationMinutes: 60 }])
-			mockUpdateWhere()
-			const reviewUpdate = mockUpdateWhere()
-
-			await expect(tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)).resolves.toBe(
-				true
-			)
-			expect(reviewUpdate.set).toHaveBeenCalledWith(expect.objectContaining({ status: "approved" }))
-		})
 	})
 
 	it("returns false when no quote_sent review is linked to the appointment", async () => {

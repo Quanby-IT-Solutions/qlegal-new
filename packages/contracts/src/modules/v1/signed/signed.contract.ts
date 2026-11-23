@@ -1,7 +1,6 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import { RegistryActSchema } from "../registry/registry.schema.js"
 import {
 	CtcRecordPrefillSchema,
@@ -10,8 +9,6 @@ import {
 	SubmitCtcRequestSchema,
 } from "./ctc-request.schema.js"
 import {
-	CreateCtcPaymentInputSchema,
-	CreateCtcPaymentResultSchema,
 	CtcPaymentStatusSchema,
 	CtcRequestIdSchema,
 	RequestVoidDocumentSchema,
@@ -65,36 +62,6 @@ export const signedContract = {
 			method: "GET",
 			path: "/signed/ctc/{requestId}/payment",
 			summary: "Certified true copy AltPayNet payment status for the requesting client",
-			tags: ["Signed"],
-		})
-		.input(CtcRequestIdSchema)
-		.output(CtcPaymentStatusSchema),
-
-	listCtcPaymentBrands: oc
-		.route({
-			method: "GET",
-			path: "/signed/ctc/{requestId}/payment-brands",
-			summary: "AltPayNet TLPE payment brands for a certified true copy request",
-			tags: ["Signed"],
-		})
-		.input(CtcRequestIdSchema)
-		.output(MeetingPaymentBrandsSchema),
-
-	createCtcPayment: oc
-		.route({
-			method: "POST",
-			path: "/signed/ctc/{requestId}/payment",
-			summary: "Start AltPayNet checkout for a certified true copy request",
-			tags: ["Signed"],
-		})
-		.input(CreateCtcPaymentInputSchema)
-		.output(CreateCtcPaymentResultSchema),
-
-	simulateCtcPayment: oc
-		.route({
-			method: "POST",
-			path: "/signed/ctc/{requestId}/payment/simulate",
-			summary: "Mark CTC payment as paid in TLPE sandbox (development only)",
 			tags: ["Signed"],
 		})
 		.input(CtcRequestIdSchema)

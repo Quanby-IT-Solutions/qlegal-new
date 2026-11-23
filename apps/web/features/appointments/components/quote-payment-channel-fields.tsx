@@ -60,14 +60,11 @@ export function useQuotePaymentChannelDraft({
 	open,
 	saved,
 	altpaynetEnabled = true,
-	allowExternal = true,
 }: {
 	open: boolean
 	saved: ExternalPaymentDetails | null | undefined
 	/** When false, a selected AltPayNet channel moves to external. */
 	altpaynetEnabled?: boolean
-	/** When false (Certified True Copy), the default External channel moves to AltPayNet / cash. */
-	allowExternal?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
 	const [channel, setChannel] = React.useState<QuotePaymentChannel>("external")
@@ -88,15 +85,6 @@ export function useQuotePaymentChannelDraft({
 		if (altpaynetEnabled) return
 		setChannel(current => (current === "altpaynet" ? "external" : current))
 	}, [altpaynetEnabled])
-
-	// Runs after the reset above, so a quote that forbids External (Certified True Copy,
-	// RON-126) never lands on it — the fields' own fallback would be overwritten by the reset.
-	React.useEffect(() => {
-		if (allowExternal) return
-		setChannel(current =>
-			current === "external" ? (altpaynetEnabled ? "altpaynet" : "cash") : current
-		)
-	}, [allowExternal, altpaynetEnabled, open, savedKey])
 
 	const patchDraft = React.useCallback((patch: Partial<ExternalPaymentDraft>) => {
 		setDraft(current => ({ ...current, ...patch }))
@@ -254,7 +242,6 @@ export function QuotePaymentChannelFields({
 	companiesLoading = false,
 	allowBilling = true,
 	allowInlineGrant = true,
-	allowExternal = true,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
@@ -272,8 +259,6 @@ export function QuotePaymentChannelFields({
 	allowBilling?: boolean
 	/** Solo ENPs can grant a company inline; firm ENPs cannot. */
 	allowInlineGrant?: boolean
-	/** Outside payment with proof upload. Certified True Copy quotes hide it (RON-126). */
-	allowExternal?: boolean
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, billingCompanyId, setBillingCompanyId } =
 		state
@@ -293,32 +278,21 @@ export function QuotePaymentChannelFields({
 	}, [channel])
 
 	React.useEffect(() => {
-		const outrightFallback: QuotePaymentChannel = allowExternal
-			? "external"
-			: altpaynetEnabled
-				? "altpaynet"
-				: allowCash
-					? "cash"
-					: "external"
 		if (!showOutright && channel !== "waived") {
 			setChannel("waived")
 		}
 		if (!showBilling && channel === "billing_arrangement") {
-			setChannel(showOutright ? outrightFallback : "waived")
+			setChannel(showOutright ? "external" : "waived")
 		}
 		if (!showWaiver && channel === "waived") {
-			setChannel(outrightFallback)
+			setChannel("external")
 		}
-		if (!altpaynetEnabled && channel === "altpaynet") setChannel(outrightFallback)
+		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
 		if (!allowCash && channel === "cash") {
-			setChannel(outrightFallback)
-		}
-		if (!allowExternal && channel === "external" && outrightFallback !== "external") {
-			setChannel(outrightFallback)
+			setChannel("external")
 		}
 	}, [
 		allowCash,
-		allowExternal,
 		altpaynetEnabled,
 		channel,
 		setChannel,
@@ -384,21 +358,19 @@ export function QuotePaymentChannelFields({
 								</span>
 							</label>
 						) : null}
-						{allowExternal ? (
-							<label className="flex items-start gap-2 text-sm">
-								<RadioGroupItem
-									value="external"
-									aria-label="External (GCash, Maya, bank transfer)"
-									className="mt-0.5"
-								/>
-								<span>
-									<span className="font-medium">External (GCash, Maya, bank transfer)</span>
-									<span className="text-muted-foreground block text-xs">
-										The client pays you directly and uploads proof. You confirm the payment.
-									</span>
+						<label className="flex items-start gap-2 text-sm">
+							<RadioGroupItem
+								value="external"
+								aria-label="External (GCash, Maya, bank transfer)"
+								className="mt-0.5"
+							/>
+							<span>
+								<span className="font-medium">External (GCash, Maya, bank transfer)</span>
+								<span className="text-muted-foreground block text-xs">
+									The client pays you directly and uploads proof. You confirm the payment.
 								</span>
-							</label>
-						) : null}
+							</span>
+						</label>
 					</>
 				) : showWaiver ? (
 					<label className="flex items-start gap-2 text-sm">

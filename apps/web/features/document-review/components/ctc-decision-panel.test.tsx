@@ -9,10 +9,18 @@ const denyMutateAsync = vi.fn()
 vi.mock("../api/document-review.hooks", () => ({
 	useApproveCtcReviewMutation: () => ({ mutateAsync: approveMutateAsync, isPending: false }),
 	useDenyCtcReviewMutation: () => ({ mutateAsync: denyMutateAsync, isPending: false }),
+	useSendCtcQuoteMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	openCtcLetterPdf: vi.fn(),
 	openCtcRequestLetterPdf: vi.fn(),
 }))
 
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({ data: { externalPaymentDetails: null } }),
+}))
+vi.mock("@/features/appointments/components/quote-payment-channel-fields", () => ({
+	QuotePaymentChannelFields: () => null,
+	useQuotePaymentChannelDraft: () => ({ resolve: () => null }),
+}))
 vi.mock("@/env", () => ({ env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" } }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
@@ -111,5 +119,45 @@ describe("CtcDecisionPanel (RON-125)", () => {
 		expect(screen.getByText("The exact entry number")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Denial letter" })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+	})
+
+	it("lets only the originating ENP send the fee quote after approval (RON-126)", () => {
+		const approved = {
+			...base,
+			ctc: { ...base.ctc, stage: "approved_awaiting_payment" as const },
+			ctcDecision: {
+				decision: "approved" as const,
+				decidedAt: "2026-11-23T02:00:00.000Z",
+				reasons: [],
+				otherReason: null,
+				explanation: null,
+				additionalRequirements: [],
+				approval: null,
+				letterAvailable: true,
+			},
+		}
+		const { unmount } = render(<CtcDecisionPanel request={approved} viewerIsAssignedEnp />)
+		expect(screen.getByRole("button", { name: "Send fee quote" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Approval letter" })).toBeInTheDocument()
+		unmount()
+		render(<CtcDecisionPanel request={approved} viewerIsAssignedEnp={false} />)
+		expect(screen.queryByRole("button", { name: "Send fee quote" })).not.toBeInTheDocument()
+		expect(screen.getByText(/Your notary will send the fee quote/)).toBeInTheDocument()
+	})
+
+	it("tells the ENP certification waits for payment once the quote is out", () => {
+		render(
+			<CtcDecisionPanel
+				request={{
+					...base,
+					status: "quote_sent",
+					quoteTotalPhp: 500,
+					ctc: { ...base.ctc, stage: "approved_awaiting_payment" },
+				}}
+				viewerIsAssignedEnp
+			/>
+		)
+		expect(screen.getByText(/Waiting for payment of ₱500/)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Update fee quote" })).toBeInTheDocument()
 	})
 })

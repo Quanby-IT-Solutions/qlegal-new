@@ -649,8 +649,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		(isAssignedEnp || isClientForApprovedMeeting) &&
 		(approvedMeeting.status === "confirmed" || approvedMeeting.status === "in_session")
 	)
+	// RON-125/126: a Certified True Copy is denied with the official letter, not declined.
 	const canDeclineReview =
 		isEnp &&
+		!request.ctc &&
 		(request.status === "open" || request.status === "pending" || request.status === "quote_sent")
 	const viewerIsAssignedEnp = Boolean(profile?.id && profile.id === request.enpId)
 	const showClientStartIen =
@@ -955,12 +957,12 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									{claimMutation.isPending ? "Approving…" : "Approve"}
 								</Button>
 							) : null}
-							{!isEnp && request.status === "pending" && request.enpId ? (
+							{!isEnp && request.status === "pending" && request.enpId && !request.ctc ? (
 								<span className="text-muted-foreground text-sm">
 									{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
 								</span>
 							) : null}
-							{isEnp && request.status === "pending" ? (
+							{isEnp && request.status === "pending" && !request.ctc ? (
 								<Button type="button" onClick={openSendQuote}>
 									Send quote
 								</Button>

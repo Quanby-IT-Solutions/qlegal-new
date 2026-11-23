@@ -31,16 +31,23 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { env } from "@/env"
+import {
+	QuotePaymentChannelFields,
+	useQuotePaymentChannelDraft,
+} from "@/features/appointments/components/quote-payment-channel-fields"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	openCtcLetterPdf,
 	openCtcRequestLetterPdf,
 	useApproveCtcReviewMutation,
 	useDenyCtcReviewMutation,
+	useSendCtcQuoteMutation,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
 import {
 	approveCtcFormError,
+	ctcFeeError,
 	denyCtcFormError,
 	EMPTY_APPROVE_CTC_FORM,
 	EMPTY_DENY_CTC_FORM,
@@ -56,6 +63,7 @@ type CtcDecisionRequest = Pick<
 	"id" | "status" | "ctc" | "ctcDecision" | "enpId"
 > & {
 	files?: DocumentReviewRequest["files"]
+	quoteTotalPhp?: DocumentReviewRequest["quoteTotalPhp"]
 }
 
 /** RON-127: open the principal's e-signed Copy Request letter. */
@@ -162,6 +170,7 @@ export function CtcDecisionPanel({
 }) {
 	const [approveOpen, setApproveOpen] = React.useState(false)
 	const [denyOpen, setDenyOpen] = React.useState(false)
+	const [quoteOpen, setQuoteOpen] = React.useState(false)
 	const ctc = request.ctc
 	if (!ctc) return null
 	const decision = request.ctcDecision
@@ -199,6 +208,22 @@ export function CtcDecisionPanel({
 			</div>
 			<CtcSupportingFileLinks request={request} />
 			{decision?.decision === "denied" ? <CtcDenialSummary decision={decision} /> : null}
+			<CtcPaymentStageNote
+				stage={ctc.stage}
+				status={request.status}
+				viewerIsAssignedEnp={viewerIsAssignedEnp}
+				quoteTotalPhp={request.quoteTotalPhp ?? null}
+			/>
+			{viewerIsAssignedEnp &&
+			ctc.stage === "approved_awaiting_payment" &&
+			(request.status === "pending" || request.status === "quote_sent") ? (
+				<>
+					<Button onClick={() => setQuoteOpen(true)}>
+						{request.status === "quote_sent" ? "Update fee quote" : "Send fee quote"}
+					</Button>
+					<SendCtcQuoteDialog requestId={request.id} open={quoteOpen} onOpenChange={setQuoteOpen} />
+				</>
+			) : null}
 			{open && viewerIsAssignedEnp ? (
 				<>
 					<div className="flex flex-wrap gap-2">
@@ -216,6 +241,146 @@ export function CtcDecisionPanel({
 				</>
 			) : null}
 		</section>
+	)
+}
+
+/** RON-126: where the payment stands. Certification waits for the ENP to confirm payment. */
+function CtcPaymentStageNote({
+	stage,
+	status,
+	viewerIsAssignedEnp,
+	quoteTotalPhp,
+}: {
+	stage: NonNullable<DocumentReviewRequest["ctc"]>["stage"]
+	status: DocumentReviewRequest["status"]
+	viewerIsAssignedEnp: boolean
+	quoteTotalPhp: number | null
+}) {
+	if (stage === "approved_awaiting_payment") {
+		const fee = quoteTotalPhp ? ` of ₱${quoteTotalPhp.toLocaleString("en-PH")}` : ""
+		const text = viewerIsAssignedEnp
+			? status === "quote_sent"
+				? `Waiting for payment${fee}. Review the principal's proof of payment and confirm it. Certification unlocks only after you confirm.`
+				: "Approved. Set the fee and send the quote. No fee is collected until the principal pays and you confirm the payment."
+			: status === "quote_sent"
+				? `Approved. Pay the fee${fee} and upload your proof of payment with the reference number. The notary confirms it before certifying.`
+				: "Approved. Your notary will send the fee quote."
+		return (
+			<p className="text-muted-foreground text-sm" role="status">
+				{text}
+			</p>
+		)
+	}
+	if (stage === "paid_ready") {
+		return (
+			<p className="text-sm text-green-700 dark:text-green-400" role="status">
+				{viewerIsAssignedEnp
+					? "Payment confirmed. Ready for certification."
+					: "Payment confirmed. Your notary will certify and release the copy."}
+			</p>
+		)
+	}
+	return null
+}
+
+export function SendCtcQuoteDialog({
+	requestId,
+	open,
+	onOpenChange,
+}: {
+	requestId: string
+	open: boolean
+	onOpenChange: (open: boolean) => void
+}) {
+	const send = useSendCtcQuoteMutation()
+	const profileQ = useAuthProfileMeQuery()
+	// As for booking quotes today: direct payment (GCash, Maya, bank transfer) with proof the ENP confirms.
+	const payment = useQuotePaymentChannelDraft({
+		open,
+		saved: profileQ.data?.externalPaymentDetails,
+		altpaynetEnabled: false,
+	})
+	const [fee, setFee] = React.useState("")
+	const [notes, setNotes] = React.useState("")
+	React.useEffect(() => {
+		if (!open) return
+		setFee("")
+		setNotes("")
+	}, [open])
+	const feePhp = Number(fee)
+	const feeError = ctcFeeError(fee)
+
+	async function submit() {
+		if (feeError) return
+		const selection = payment.resolve()
+		if (!selection || selection.paymentChannel !== "external") return
+		try {
+			await send.mutateAsync({
+				id: requestId,
+				feePhp,
+				paymentChannel: "external",
+				externalPayment: selection.externalPayment,
+				notes: notes.trim() || undefined,
+			})
+			toast.success("Fee quote sent. The principal can now pay and upload proof of payment.")
+			onOpenChange(false)
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not send the quote")
+		}
+	}
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+				<DialogHeader>
+					<DialogTitle>Send Certified True Copy fee quote</DialogTitle>
+					<DialogDescription>
+						You decide the fee. The principal pays it directly and uploads proof of payment with a
+						reference number; you confirm it before you can certify.
+					</DialogDescription>
+				</DialogHeader>
+				<div className="space-y-1.5">
+					<Label htmlFor="ctc-fee">Fee (₱)</Label>
+					<Input
+						id="ctc-fee"
+						inputMode="numeric"
+						value={fee}
+						onChange={e => setFee(e.target.value.replace(/[^\d]/g, ""))}
+						placeholder="e.g. 500"
+					/>
+				</div>
+				<QuotePaymentChannelFields
+					state={payment}
+					altpaynetEnabled={false}
+					allowCash={false}
+					allowBilling={false}
+					showWaiver={false}
+					idPrefix="ctc-quote-payment"
+				/>
+				<div className="space-y-1.5">
+					<Label htmlFor="ctc-quote-notes">Notes to the principal (optional)</Label>
+					<Textarea
+						id="ctc-quote-notes"
+						value={notes}
+						onChange={e => setNotes(e.target.value)}
+						rows={2}
+					/>
+				</div>
+				{feeError ? (
+					<p className="text-muted-foreground text-xs" role="status">
+						Still needed: {feeError}
+					</p>
+				) : null}
+				<DialogFooter>
+					<Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending}>
+						Cancel
+					</Button>
+					<Button onClick={() => void submit()} disabled={Boolean(feeError) || send.isPending}>
+						{send.isPending ? "Sending…" : "Send quote"}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 	)
 }
 
