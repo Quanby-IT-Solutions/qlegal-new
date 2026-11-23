@@ -72,6 +72,7 @@ import {
 	type AvailableDocument,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
+	type CtcRequestLetterInput,
 	type DeclineDocumentReviewQuote,
 	type DenyAssignedEnp,
 	type DocumentReviewClientKycId,
@@ -199,6 +200,7 @@ import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { activeReviewFileSql } from "./lib/active-review-file"
 import {
+	CTC_NOT_CLAIMABLE_MESSAGE,
 	CTC_NOTARIZATION_TYPE,
 	ctcApprovalGranted,
 	ctcDenialReasonLines,
@@ -207,9 +209,12 @@ import {
 	isCtcOnlyUpload,
 	reviewRequiresCtcDecision,
 	shapeCtcDecision,
+	shapeCtcRequest,
 } from "./lib/ctc-decision"
 import {
-	ctcRequestLetterError,
+	CTC_BLANK_UPLOAD_MESSAGE,
+	isBlankUploadCtc,
+	newCtcReferenceNo,
 	renderCtcRequestLetterPdf,
 	shapeCtcRequestLetterSummary,
 	toStoredCtcRequestLetter,
@@ -1404,9 +1409,10 @@ export class DocumentReviewRequestsService {
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
-		// RON-127: every Certified True Copy document carries the principal's e-signed letter.
-		const ctcLetterError = ctcRequestLetterError(uniqueDocuments, input.notarizationType)
-		if (ctcLetterError) throw new ORPCError("BAD_REQUEST", { message: ctcLetterError })
+		// RON-127: a Certified True Copy starts from the notarized record, never a blank upload.
+		if (isBlankUploadCtc(uniqueDocuments, input.notarizationType)) {
+			throw new ORPCError("BAD_REQUEST", { message: CTC_BLANK_UPLOAD_MESSAGE })
+		}
 		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
@@ -1574,10 +1580,6 @@ export class DocumentReviewRequestsService {
 					clientSigningDetails: signing.clientSigningDetails,
 					expectedSessionSignerCount: signers.expectedSessionSignerCount,
 					sessionSignerRoles: signers.sessionSignerRoles,
-					// RON-127: the e-signed Copy Request letter travels with its CTC document.
-					ctcRequestLetter: doc.ctcRequestLetter
-						? toStoredCtcRequestLetter(doc.ctcRequestLetter, now)
-						: null,
 					sortOrder: index,
 					createdAt: now,
 				}
@@ -2432,12 +2434,17 @@ export class DocumentReviewRequestsService {
 				clientRecordingRequested: documentReviewRequests.clientRecordingRequested,
 				enpRecordingRequested: documentReviewRequests.enpRecordingRequested,
 				uploadLimitMb: documentReviewRequests.uploadLimitMb,
+				ctcStage: documentReviewRequests.ctcStage,
 			})
 			.from(documentReviewRequests)
 			.where(eq(documentReviewRequests.id, id))
 			.limit(1)
 		if (!openRow) {
 			throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
+		}
+		// RON-127: a Certified True Copy belongs to the ENP who notarized the record. Never claimable.
+		if (openRow.ctcStage) {
+			throw new ORPCError("FORBIDDEN", { message: CTC_NOT_CLAIMABLE_MESSAGE })
 		}
 		if (openRow.clientUserId === ctx.userId) {
 			throw new ORPCError("FORBIDDEN", { message: "You cannot claim your own upload" })
@@ -4741,6 +4748,76 @@ export class DocumentReviewRequestsService {
 		this.emitCtcStatus(denied, "rejected")
 		await this.sendCtcNotice(denied, "ctc_request_denied")
 		return (await this.shapeMany([denied], { viewerUserId: ctx!.userId }))[0]!
+	}
+
+	/**
+	 * RON-127: store a Certified True Copy request made from an existing ENB record. The caller
+	 * (SignedService) has already checked the principal, the record and the supporting files, and
+	 * made the fresh server-side copy of the original notarized PDF.
+	 *
+	 * The request is assigned to the act's ENP only: status `pending`, stage `received`, no claim
+	 * token, no pool fan-out, no quote window. Only that ENP and their secretaries are notified.
+	 */
+	async createCtcRequest(args: {
+		clientUserId: string
+		workspaceSubOrgId: string | null
+		enpUserId: string
+		registryActId: string
+		title: string
+		copyFileObjectId: string
+		copyDisplayName: string | null
+		letter: CtcRequestLetterInput
+		supportingFiles: NonNullable<DocumentReviewRequestRow["ctcSupportingFiles"]>
+	}): Promise<{ reviewRequestId: string; referenceNo: string; stage: "received" }> {
+		const now = new Date()
+		const referenceNo = newCtcReferenceNo(now)
+		const reviewRequestId = await db.transaction(async tx => {
+			const [inserted] = await tx
+				.insert(documentReviewRequests)
+				.values({
+					clientUserId: args.clientUserId,
+					enpUserId: args.enpUserId,
+					workspaceSubOrgId: args.workspaceSubOrgId,
+					title: args.title,
+					notarizationType: CTC_NOTARIZATION_TYPE,
+					// The ENP certifies alone; there is no live session for a CTC (RON-129).
+					sessionMode: "in_person",
+					signingMode: "pre_signed",
+					appointmentPurpose: "notarization",
+					status: "pending",
+					ctcStage: "received",
+					ctcRegistryActId: args.registryActId,
+					ctcReferenceNo: referenceNo,
+					ctcSupportingFiles: args.supportingFiles,
+					// Routed to the record's ENP: no acceptance step, never claimable from the pool.
+					clientAcceptedEnpAt: now,
+					directEnpUserId: args.enpUserId,
+					claimToken: null,
+					// The quote comes after approval (RON-126), so there is no quote-send window.
+					offersOpenUntil: null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning({ id: documentReviewRequests.id })
+			if (!inserted) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
+			await tx.insert(documentReviewRequestFiles).values({
+				reviewRequestId: inserted.id,
+				fileObjectId: args.copyFileObjectId,
+				displayName: args.copyDisplayName,
+				notarizationType: CTC_NOTARIZATION_TYPE,
+				signingMode: "pre_signed",
+				ctcRequestLetter: toStoredCtcRequestLetter(args.letter, now),
+				sortOrder: 0,
+				createdAt: now,
+			})
+			return inserted.id
+		})
+
+		await this.messages.ensureDirectContact(args.clientUserId, args.enpUserId)
+		const payload = { reviewRequestId, clientId: args.clientUserId, ctcStage: "received" }
+		this.events.emitToUser(args.enpUserId, "document-review:pending", payload)
+		this.notifySecretaryUsersForEnp(args.enpUserId, "document-review:pending", payload)
+		return { reviewRequestId, referenceNo, stage: "received" }
 	}
 
 	/**
@@ -9409,6 +9486,7 @@ export class DocumentReviewRequestsService {
 				rejectionReason: row.rejectionReason,
 				requiresCtcDecision: reviewRequiresCtcDecision(row, files),
 				ctcDecision: shapeCtcDecision(row),
+				ctc: shapeCtcRequest(row),
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
 				quoteExpiresAt: dateToIsoOrNull(row.quoteExpiresAt),

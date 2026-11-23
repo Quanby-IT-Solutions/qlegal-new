@@ -5962,6 +5962,34 @@ export const documentReviewRequests = createTable(
 		ctcDenialReasons: t.jsonb("ctc_denial_reasons").$type<string[]>(),
 		ctcDenialOtherReason: t.text("ctc_denial_other_reason"),
 		ctcDenialExplanation: t.text("ctc_denial_explanation"),
+		/**
+		 * Certified True Copy lifecycle (RON-124). Null for every non-CTC review. Tracked apart from
+		 * the generic `status` so the CTC order (approve, then quote, then pay) cannot be confused
+		 * with the booking flow.
+		 */
+		ctcStage: t
+			.text("ctc_stage")
+			.$type<
+				| "received"
+				| "under_review"
+				| "approved_awaiting_payment"
+				| "denied"
+				| "paid_ready"
+				| "certified_released"
+			>(),
+		/** The ENB record the CTC is a copy of. The request is routed to that act's ENP only. */
+		ctcRegistryActId: t
+			.text("ctc_registry_act_id")
+			.references(() => registryActs.id, { onDelete: "set null" }),
+		/** Request Reference No. printed on the letters and the certificate page. */
+		ctcReferenceNo: t.text("ctc_reference_no"),
+		/** Required supporting uploads (identity and record lookup only; never certified). */
+		ctcSupportingFiles: t.jsonb("ctc_supporting_files").$type<{
+			validIdFileObjectId: string
+			actingOnBehalf: boolean
+			authorityFileObjectId: string | null
+			principalCopyFileObjectId: string | null
+		}>(),
 		/** When the client declines an ENP quote (REN). */
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document quote to the client (REN). */
@@ -6097,6 +6125,8 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),
 		index("document_review_requests_approved_appointment_id_idx").on(t.approvedAppointmentId),
+		index("document_review_requests_ctc_registry_act_id_idx").on(t.ctcRegistryActId),
+		uniqueIndex("document_review_requests_ctc_reference_no_uidx").on(t.ctcReferenceNo),
 		index("document_review_requests_open_pool_retention_idx").on(
 			t.status,
 			t.enpUserId,

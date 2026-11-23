@@ -531,10 +531,34 @@ export type {
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "./modules/v1/secretary/secretary.schema.js"
+export {
+	CTC_AUTHORITY_REQUIRED_MESSAGE,
+	CTC_ENF_NAME,
+	CTC_STAGE_LABELS,
+	CTC_VALID_ID_REQUIRED_MESSAGE,
+	CtcCompleteLetterInputSchema,
+	CtcRecordPrefillSchema,
+	CtcRecordRefSchema,
+	CtcStageEnum,
+	CtcSupportingFilesInputSchema,
+	CtcSupportingFilesSchema,
+	SignedDocumentCtcReviewSchema,
+	SubmitCtcRequestResultSchema,
+	SubmitCtcRequestSchema,
+} from "./modules/v1/signed/ctc-request.schema.js"
+export type {
+	CtcCompleteLetterInput,
+	CtcRecordPrefill,
+	CtcRecordRef,
+	CtcStage,
+	CtcSupportingFilesInput,
+	SignedDocumentCtcReview,
+	SubmitCtcRequest,
+	SubmitCtcRequestResult,
+} from "./modules/v1/signed/ctc-request.schema.js"
 export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
-	RequestCertifiedTrueCopy,
 	RequestVoidDocument,
 	SignedDocument,
 	SignedDocumentCtcRequest,

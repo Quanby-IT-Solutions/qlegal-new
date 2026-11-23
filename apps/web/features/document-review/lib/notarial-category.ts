@@ -11,14 +11,20 @@ export const NOTARIAL_ACT_TYPE_OPTIONS = [
 	{ value: "signature_witnessing" as const, label: "Signature Witnessing" },
 ]
 
-/** Notarial requests (certified copy / inspection / reproduction). */
+/**
+ * Notarial requests (inspection / reproduction). A Certified True Copy is requested from the
+ * notarized record itself (Notarized documents → Request copy), never from a blank upload (RON-127).
+ */
 export const NOTARIAL_REQUEST_TYPE_OPTIONS = [
-	{ value: "copy_certification" as const, label: "Certified True Copy" },
 	{ value: "inspection_request" as const, label: "Inspection Request" },
 	{ value: "reproduction_request" as const, label: "Reproduction Request" },
 ]
 
-const REQUEST_VALUES = new Set<string>(NOTARIAL_REQUEST_TYPE_OPTIONS.map(o => o.value))
+// Existing CTC reviews still read as a request, though a new one is never offered here.
+const REQUEST_VALUES = new Set<string>([
+	"copy_certification",
+	...NOTARIAL_REQUEST_TYPE_OPTIONS.map(o => o.value),
+])
 
 export function notarialCategoryForType(type: string | null | undefined): NotarialCategory {
 	if (type && REQUEST_VALUES.has(type)) return "request"
@@ -30,7 +36,7 @@ export function optionsForNotarialCategory(category: NotarialCategory) {
 }
 
 export function defaultTypeForNotarialCategory(category: NotarialCategory): NotarizationType {
-	return category === "request" ? "copy_certification" : "acknowledgment"
+	return category === "request" ? "inspection_request" : "acknowledgment"
 }
 
 /** Jurat must be unsigned (live) — pre-signed is not offered. Document type alone never gates this. */

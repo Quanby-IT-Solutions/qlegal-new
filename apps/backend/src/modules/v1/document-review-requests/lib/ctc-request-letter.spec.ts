@@ -1,9 +1,9 @@
 import { PDFDocument } from "pdf-lib"
 
 import {
-	CTC_LETTER_REQUIRED_MESSAGE,
-	CTC_LETTER_UNEXPECTED_MESSAGE,
-	ctcRequestLetterError,
+	CTC_BLANK_UPLOAD_MESSAGE,
+	isBlankUploadCtc,
+	newCtcReferenceNo,
 	renderCtcRequestLetterPdf,
 	shapeCtcRequestLetterSummary,
 	toStoredCtcRequestLetter,
@@ -34,31 +34,31 @@ const letterInput = {
 }
 
 describe("ctc-request-letter (RON-127)", () => {
-	describe("ctcRequestLetterError", () => {
-		it("requires a letter on every Certified True Copy document", () => {
-			expect(ctcRequestLetterError([{ notarizationType: "copy_certification" }])).toBe(
-				CTC_LETTER_REQUIRED_MESSAGE
-			)
-		})
-
-		it("uses the request-level act when the document has none", () => {
-			expect(ctcRequestLetterError([{}], "copy_certification")).toBe(CTC_LETTER_REQUIRED_MESSAGE)
-		})
-
-		it("rejects a letter on any other act", () => {
+	describe("isBlankUploadCtc", () => {
+		it("refuses a blank upload that asks for a Certified True Copy (RON-127)", () => {
+			expect(isBlankUploadCtc([{ notarizationType: "copy_certification" }])).toBe(true)
+			expect(isBlankUploadCtc([{}], "copy_certification")).toBe(true)
 			expect(
-				ctcRequestLetterError([{ notarizationType: "jurat", ctcRequestLetter: letterInput }])
-			).toBe(CTC_LETTER_UNEXPECTED_MESSAGE)
-		})
-
-		it("accepts a CTC with its letter next to an ordinary act", () => {
-			expect(
-				ctcRequestLetterError([
-					{ notarizationType: "copy_certification", ctcRequestLetter: letterInput },
+				isBlankUploadCtc([
 					{ notarizationType: "acknowledgment" },
+					{ notarizationType: "copy_certification" },
 				])
-			).toBeNull()
+			).toBe(true)
 		})
+
+		it("lets every other act through", () => {
+			expect(isBlankUploadCtc([{ notarizationType: "jurat" }], "acknowledgment")).toBe(false)
+			expect(isBlankUploadCtc([{}])).toBe(false)
+			expect(CTC_BLANK_UPLOAD_MESSAGE).toMatch(/Notarized documents/)
+		})
+	})
+
+	it("builds a CTC-<date>-<6 chars> reference number", () => {
+		const ref = newCtcReferenceNo(new Date("2026-11-23T03:00:00.000Z"), () => 0)
+		expect(ref).toBe("CTC-20261123-AAAAAA")
+		expect(newCtcReferenceNo(new Date("2026-11-23T03:00:00.000Z"))).toMatch(
+			/^CTC-20261123-[A-Z2-9]{6}$/
+		)
 	})
 
 	it("stores the signing time and leaves the image out of the API summary", () => {

@@ -5,6 +5,7 @@ import {
 	type CtcDecision,
 	type CtcDenialReason,
 	CtcDenialReasonEnum,
+	type DocumentReviewRequest,
 } from "@repo/contracts"
 import { documentReviewRequestFiles, type documentReviewRequests } from "@repo/db/schema"
 
@@ -131,4 +132,31 @@ export function ctcDenialReasonLines(
 			? `Other: ${otherReason?.trim() || "Not specified"}`
 			: CTC_DENIAL_REASON_LABELS[reason]
 	)
+}
+
+export const CTC_NOT_CLAIMABLE_MESSAGE =
+	"Certified True Copy requests go only to the notary who notarized the record. They cannot be claimed."
+
+/** RON-124: the CTC request summary on a review; null for every non-CTC review. */
+export function shapeCtcRequest(
+	row: Pick<
+		typeof documentReviewRequests.$inferSelect,
+		"ctcStage" | "ctcReferenceNo" | "ctcRegistryActId" | "ctcSupportingFiles"
+	>
+): DocumentReviewRequest["ctc"] {
+	if (!row.ctcStage || !row.ctcReferenceNo) return null
+	const files = row.ctcSupportingFiles
+	return {
+		stage: row.ctcStage,
+		referenceNo: row.ctcReferenceNo,
+		registryActId: row.ctcRegistryActId ?? null,
+		supportingFiles: files
+			? {
+					validIdFileObjectId: files.validIdFileObjectId,
+					actingOnBehalf: files.actingOnBehalf,
+					authorityFileObjectId: files.authorityFileObjectId ?? null,
+					principalCopyFileObjectId: files.principalCopyFileObjectId ?? null,
+				}
+			: null,
+	}
 }

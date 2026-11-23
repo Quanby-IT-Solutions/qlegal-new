@@ -2060,17 +2060,23 @@ export class FilesService {
 		originalName: string
 		/** The caller's open transaction: the labels are read on it and the rows are written on it. */
 		tx?: Pick<typeof db, "insert"> & { select?: typeof db.select }
+		/**
+		 * `appointment_attachment` stores a Certified True Copy source (RON-127): the record's sealed
+		 * PDF, byte for byte (no compression), as the review file the ENP certifies.
+		 */
+		purpose?: "qs_signed" | "appointment_attachment"
 	}): Promise<{ fileObjectId: string }> {
 		const tmpPath = join(os.tmpdir(), `notarized-${randomUUID()}.pdf`)
 		const originalName = safeOriginalFileName(
 			args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
 		)
+		const purpose = args.purpose ?? "qs_signed"
 		try {
 			await writeFile(tmpPath, args.buffer)
 			assertMimeAllowedForBucket("qlegal-documents", "application/pdf")
-			assertMimeAllowedForPurpose("qs_signed", "application/pdf")
+			assertMimeAllowedForPurpose(purpose, "application/pdf")
 			assertFileSizeForBucket("qlegal-documents", args.buffer.length)
-			assertFileSizeForPurpose("qs_signed", args.buffer.length)
+			assertFileSizeForPurpose(purpose, args.buffer.length)
 
 			const sha256 = await sha256File(tmpPath)
 			const objectId = randomUUID()
@@ -2107,7 +2113,7 @@ export class FilesService {
 						mime: "application/pdf",
 						sizeBytes: args.buffer.length,
 						sha256,
-						purpose: "qs_signed",
+						purpose,
 						virusScanStatus: "pending",
 						createdAt: now,
 					})

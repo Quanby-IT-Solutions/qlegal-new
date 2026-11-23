@@ -43,7 +43,8 @@ vi.mock("../api/signed.hooks", () => ({
 		isLoading: false,
 		isPending: false,
 	}),
-	useRequestCertifiedTrueCopyMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useCtcRequestPrefillQuery: () => ({ data: undefined, isError: false }),
+	useSubmitCtcRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useRequestVoidDocumentMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useSignedCtcPaymentReturnFromAltPayNet: () => {},
 }))
@@ -64,6 +65,7 @@ function signedDocument(overrides: Partial<SignedDocument> = {}): SignedDocument
 		registryActId: null,
 		documentPassword: null,
 		ctcRequest: null,
+		ctcReview: null,
 		voidRequest: null,
 		viewerRelation: "owner",
 		...overrides,

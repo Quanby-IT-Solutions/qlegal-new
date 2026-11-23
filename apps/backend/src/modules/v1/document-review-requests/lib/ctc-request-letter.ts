@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto"
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
 
 import type { CtcRequestLetter, CtcRequestLetterInput } from "@repo/contracts"
@@ -16,26 +17,34 @@ export type StoredCtcRequestLetter = NonNullable<
 	(typeof documentReviewRequestFiles.$inferSelect)["ctcRequestLetter"]
 >
 
-export const CTC_LETTER_REQUIRED_MESSAGE =
-	"Fill in and e-sign the Copy Request letter for each Certified True Copy document before submitting."
+export const CTC_BLANK_UPLOAD_MESSAGE =
+	"Request a Certified True Copy from the notarized document itself: open Notarized documents and choose Request copy."
 
-export const CTC_LETTER_UNEXPECTED_MESSAGE =
-	"A Copy Request letter can only be attached to a Certified True Copy document."
-
-/** Returns the first validation error for the upload's documents, or null when valid. */
-export function ctcRequestLetterError(
-	documents: ReadonlyArray<{
-		notarizationType?: string | null
-		ctcRequestLetter?: CtcRequestLetterInput | null
-	}>,
+/**
+ * RON-127: a Certified True Copy starts from an existing ENB record (Notarized documents →
+ * Request copy). A blank upload that asks for one is refused, so a CTC can never reach the pool.
+ */
+export function isBlankUploadCtc(
+	documents: ReadonlyArray<{ notarizationType?: string | null }>,
 	requestNotarizationType?: string | null
-): string | null {
-	for (const doc of documents) {
-		const isCtc = (doc.notarizationType ?? requestNotarizationType) === CTC_NOTARIZATION_TYPE
-		if (isCtc && !doc.ctcRequestLetter) return CTC_LETTER_REQUIRED_MESSAGE
-		if (!isCtc && doc.ctcRequestLetter) return CTC_LETTER_UNEXPECTED_MESSAGE
-	}
-	return null
+): boolean {
+	if (requestNotarizationType === CTC_NOTARIZATION_TYPE) return true
+	return documents.some(doc => doc.notarizationType === CTC_NOTARIZATION_TYPE)
+}
+
+/**
+ * Request Reference No. for a CTC, e.g. `CTC-20261123-7F3K9Q`. The same number heads the Copy
+ * Request, the Approval or Denial letter and the certificate page. Unique in the database.
+ */
+export function newCtcReferenceNo(
+	now: Date,
+	pick: (max: number) => number = max => randomInt(max)
+): string {
+	const ymd = now.toISOString().slice(0, 10).replace(/-/g, "")
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	let suffix = ""
+	for (let i = 0; i < 6; i++) suffix += alphabet[pick(alphabet.length)]
+	return `CTC-${ymd}-${suffix}`
 }
 
 export function toStoredCtcRequestLetter(
@@ -138,11 +147,10 @@ export async function renderCtcRequestLetterPdf(letter: StoredCtcRequestLetter):
 		size: 11,
 		gap: 14,
 	})
+	// Same order as the form (RON-127): request, record details, purpose, attachments, contact
+	// details, then the e-signature last.
 	row("Date of Request", letter.dateOfRequest)
 	row("Requesting Party", letter.requestingPartyName)
-	row("Address", letter.address)
-	row("Email", letter.email)
-	row("Contact Number", letter.contactNumber)
 	y -= 8
 	text("Details of the notarized document", { bold: true })
 	row("Electronic Notary Public", letter.enpName)
@@ -159,6 +167,11 @@ export async function renderCtcRequestLetterPdf(letter: StoredCtcRequestLetter):
 		text("Attachments", { bold: true })
 		text(letter.attachments)
 	}
+	y -= 8
+	text("Contact details of the requesting party", { bold: true })
+	row("Address", letter.address)
+	row("Email", letter.email)
+	row("Contact Number", letter.contactNumber)
 	y -= 12
 	text(
 		"I certify that the information above is true and correct, and I request a Certified True Copy of the identified entry for the purpose stated.",

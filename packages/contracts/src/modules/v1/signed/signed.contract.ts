@@ -2,14 +2,18 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
-import { EnbAccessRequestSchema } from "../registry/enb-compliance.schema.js"
 import { RegistryActSchema } from "../registry/registry.schema.js"
+import {
+	CtcRecordPrefillSchema,
+	CtcRecordRefSchema,
+	SubmitCtcRequestResultSchema,
+	SubmitCtcRequestSchema,
+} from "./ctc-request.schema.js"
 import {
 	CreateCtcPaymentInputSchema,
 	CreateCtcPaymentResultSchema,
 	CtcPaymentStatusSchema,
 	CtcRequestIdSchema,
-	RequestCertifiedTrueCopySchema,
 	RequestVoidDocumentSchema,
 	SignedDocumentSchema,
 } from "./signed.schema.js"
@@ -24,15 +28,27 @@ export const signedContract = {
 		})
 		.output(z.array(SignedDocumentSchema)),
 
-	requestCertifiedTrueCopy: oc
+	getCtcRequestPrefill: oc
+		.route({
+			method: "GET",
+			path: "/signed/documents/certified-true-copy/prefill",
+			summary:
+				"Copy Request letter fields prefilled from the chosen ENB record (RON-127). Booking client only.",
+			tags: ["Signed"],
+		})
+		.input(CtcRecordRefSchema)
+		.output(CtcRecordPrefillSchema),
+
+	submitCtcRequest: oc
 		.route({
 			method: "POST",
 			path: "/signed/documents/certified-true-copy",
-			summary: "Request a certified true copy of a notarized document from the ENP",
+			summary:
+				"Submit an e-signed Copy Request letter with the required supporting files. Routed only to the ENP who notarized the record (RON-127).",
 			tags: ["Signed"],
 		})
-		.input(RequestCertifiedTrueCopySchema)
-		.output(EnbAccessRequestSchema),
+		.input(SubmitCtcRequestSchema)
+		.output(SubmitCtcRequestResultSchema),
 
 	requestVoid: oc
 		.route({

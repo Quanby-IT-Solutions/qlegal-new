@@ -61,11 +61,19 @@ export class SignedController {
 		})
 	}
 
-	@Implement(v1.signed.requestCertifiedTrueCopy)
-	async requestCertifiedTrueCopy(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.signed.requestCertifiedTrueCopy).handler(async ({ input, context }) => {
+	@Implement(v1.signed.getCtcRequestPrefill)
+	async getCtcRequestPrefill(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.getCtcRequestPrefill).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return this.service.requestCertifiedTrueCopy(ctx, input)
+			return this.service.getCtcRequestPrefill(ctx, input)
+		})
+	}
+
+	@Implement(v1.signed.submitCtcRequest)
+	async submitCtcRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.signed.submitCtcRequest).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return this.service.submitCtcRequest(ctx, input)
 		})
 	}
 
