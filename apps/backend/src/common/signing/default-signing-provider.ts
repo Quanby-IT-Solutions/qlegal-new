@@ -1,11 +1,11 @@
-import { env } from "@/config/env.config"
+import { qsignEngineMode } from "@/common/signing/engine-mode"
 
 /**
  * Provider stamped onto newly created signing rows (`quicksign_projects`,
- * `meeting_signature_requests`). "qsign" routes the document through the
- * in-app qsign ceremony; null keeps the legacy DocOnChain/DocuSign pop-up
- * flow the row-level readers fall back to.
+ * `meeting_signature_requests`). qsign and qsign-remote both stamp "qsign"
+ * so row-level readers stay on the in-app ceremony. null keeps the legacy
+ * DocOnChain/DocuSign pop-up flow those readers fall back to.
  */
 export function defaultSigningProviderForNewProjects(): "qsign" | null {
-	return env.DOCUMENT_SIGNING_PROVIDER === "qsign" ? "qsign" : null
+	return qsignEngineMode() === null ? null : "qsign"
 }

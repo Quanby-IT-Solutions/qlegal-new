@@ -2,6 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
 import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
+import { qsignRemoteEnvMessages } from "@/common/signing/qsign-remote-env"
 
 /**
  * `proceed` degrades a long-term-validation step. `refuse` fails the seal.
@@ -410,7 +411,49 @@ export const env = createEnv({
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
 		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
 		 */
-		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain", "qsign"]).default("doconchain"),
+		DOCUMENT_SIGNING_PROVIDER: z
+			.enum(["docusign", "doconchain", "qsign", "qsign-remote"])
+			.default("doconchain")
+			.superRefine((value, ctx) => {
+				for (const message of qsignRemoteEnvMessages({
+					DOCUMENT_SIGNING_PROVIDER: value,
+					QSIGN_API_BASE_URL: process.env.QSIGN_API_BASE_URL,
+					QSIGN_API_CLIENT_CERT_PEM: process.env.QSIGN_API_CLIENT_CERT_PEM,
+					QSIGN_API_CLIENT_CERT_PEM_FILE: process.env.QSIGN_API_CLIENT_CERT_PEM_FILE,
+					QSIGN_API_CLIENT_KEY_PEM: process.env.QSIGN_API_CLIENT_KEY_PEM,
+					QSIGN_API_CLIENT_KEY_PEM_FILE: process.env.QSIGN_API_CLIENT_KEY_PEM_FILE,
+					QSIGN_API_CA_PEM: process.env.QSIGN_API_CA_PEM,
+					QSIGN_API_CA_PEM_FILE: process.env.QSIGN_API_CA_PEM_FILE,
+				})) {
+					ctx.addIssue({ code: "custom", message })
+				}
+			}),
+
+		/**
+		 * QSign API client for DOCUMENT_SIGNING_PROVIDER=qsign-remote.
+		 * Optional and ignored for qsign, docusign, and doconchain.
+		 * PEM text or the matching _FILE path. The schema names missing names only.
+		 */
+		QSIGN_API_BASE_URL: optionalEnvText,
+		QSIGN_API_CLIENT_CERT_PEM: optionalEnvText,
+		QSIGN_API_CLIENT_CERT_PEM_FILE: optionalEnvText,
+		QSIGN_API_CLIENT_KEY_PEM: optionalEnvText,
+		QSIGN_API_CLIENT_KEY_PEM_FILE: optionalEnvText,
+		QSIGN_API_CA_PEM: optionalEnvText,
+		QSIGN_API_CA_PEM_FILE: optionalEnvText,
+		/** 0 means FEAT-011 uses the remaining seal budget. */
+		QSIGN_API_TIMEOUT_MS: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.coerce.number().int().nonnegative().default(0)
+		),
+		QSIGN_API_MAX_ATTEMPTS: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.coerce.number().int().positive().default(3)
+		),
+		QSIGN_REMOTE_DEFER_ON_OUTAGE: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.enum(["true", "false"]).default("true")
+		),
 
 		/** Named trust-anchor bundle shipped with @repo/signing, for example quanby-signing-ca. */
 		SIGNING_TRUST_ANCHORS_BUNDLE: optionalEnvText,
@@ -955,6 +998,19 @@ export const env = createEnv({
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
+	onValidationError: issues => {
+		const messages = issues
+			.map(issue => issue.message)
+			.filter((message): message is string => typeof message === "string" && message.length > 0)
+		const remote = messages.filter(
+			message =>
+				message.startsWith("QSIGN remote signing is missing") ||
+				message.startsWith("QSIGN_API_BASE_URL must be an https URL")
+		)
+		if (remote.length > 0) throw new Error(remote.join("\n"))
+		console.error("❌ Invalid environment variables:", issues)
+		throw new Error("Invalid environment variables")
+	},
 })
 
 /** Bank transfer instructions for firm token restock (offline payment to Quanby). */
@@ -1101,8 +1157,8 @@ export function docusignEmbeddedReturnUrl(opts?: {
 
 /**
  * Live IEN + REN (not pre-signed) use DocuSign when configured.
- * Pre-signed never uses DocuSign: it follows DOCUMENT_SIGNING_PROVIDER otherwise
- * (in-app QSign seal for "qsign", DocOnChain or the original upload for legacy rows).
+ * Pre-signed never uses DocuSign. qsign and qsign-remote are not DocuSign, so both
+ * take this false branch. The remote/in-process split is qsignEngineMode(), not here.
  */
 export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {
 	if (signingMode === "pre_signed") return false

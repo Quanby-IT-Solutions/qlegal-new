@@ -86,7 +86,7 @@ export async function isPreSignedMeetingDocument(
  * Used for ENB / attestation when the document was signed before the REN session.
  *
  * Legacy (DocOnChain): the row is completed at once and the original PDF is served.
- * QSign (`DOCUMENT_SIGNING_PROVIDER=qsign`): the row stays open until the ENP's QSign seal
+ * QSign (`qsignEngineMode()` is in-process or remote): the row stays open until the ENP's QSign seal
  * stores the notarized package; it is never completed here.
  */
 export async function ensurePreSignedMeetingQuicksignRow(

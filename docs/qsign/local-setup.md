@@ -109,6 +109,10 @@ The plotter uses pdf.js 5.4.296 from `@repo/signing-ui`, not the app's pdf.js 6.
 
 `GET http://127.0.0.1:3080/api/v1/health/live` is the liveness route.
 
+## QSign remote provider
+
+`DOCUMENT_SIGNING_PROVIDER=qsign-remote` stamps new quicksign projects and meeting signature requests as `qsign`, the same row value as `qsign`. Boot requires `QSIGN_API_BASE_URL` (an https URL) and the client certificate, client key, and CA, each as PEM text or the matching `_FILE` path (`QSIGN_API_CLIENT_CERT_PEM` / `QSIGN_API_CLIENT_CERT_PEM_FILE`, `QSIGN_API_CLIENT_KEY_PEM` / `QSIGN_API_CLIENT_KEY_PEM_FILE`, `QSIGN_API_CA_PEM` / `QSIGN_API_CA_PEM_FILE`). The in-process `SIGNING_SEAL_*`, `SIGNING_CA_*`, and `SIGNING_ENP_CUSTODY_KEK` variables stay optional so the process can roll back to `qsign`. This switch does not call QSign API.
+
 ## What each step is for
 
 `pnpm --filter @repo/contracts --filter @repo/qsign-contracts --filter @repo/signing --filter @repo/signing-ui build` rebuilds workspace packages after checkout. A stale `packages/contracts/dist` breaks the web build because `completeQsignSignatureRequestFromSignerFlow` is missing from the published entry.
