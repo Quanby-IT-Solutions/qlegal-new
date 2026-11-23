@@ -107,7 +107,12 @@ export function quoteRequiresClientPayment(input: {
 	if (typeof input.quoteExternalPaidFeePhp === "number" && input.quoteExternalPaidFeePhp > 0) {
 		return false
 	}
-	if (input.quotePaymentChannel === "altpaynet" && input.quoteTotalPhp === 0) return false
+	if (
+		(input.quotePaymentChannel === "altpaynet" || input.quotePaymentChannel === "paymongo") &&
+		input.quoteTotalPhp === 0
+	) {
+		return false
+	}
 	return true
 }
 
@@ -738,7 +743,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	qrStale: z.boolean().optional(),
 	/** Active or historical payment provider for meeting session fees. */
 	paymentProvider: z
-		.enum(["hitpay", "tlpe", "visa_src", "esnapped", "external", "cash"])
+		.enum(["hitpay", "tlpe", "visa_src", "esnapped", "paymongo", "external", "cash"])
 		.optional(),
 	/** Present when the quote is billed through an e-Snapped e-invoice. */
 	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),

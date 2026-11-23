@@ -178,6 +178,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
+import { QuotePaymongoService } from "../quote-paymongo/quote-paymongo.service"
 import { MID_SESSION_INCOMPLETE_REASON } from "../registry/lib/registry-act-populate-guard"
 import {
 	AWAITING_NOTARIZATION_REASON,
@@ -539,6 +540,7 @@ export class DocumentReviewRequestsService {
 		private readonly googleCalendar: GoogleCalendarService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		private readonly quotePaymongo: QuotePaymongoService,
 		private readonly clientBilling: ClientBillingService,
 		@Inject(forwardRef(() => HybridSignerSetupService))
 		private readonly hybridSignerSetup: HybridSignerSetupService,
@@ -3284,11 +3286,27 @@ export class DocumentReviewRequestsService {
 		}
 		const useExternalPayment =
 			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
+		const usePaymongo =
+			inputQuoteTotalPhp > 0 && input.paymentChannel === "paymongo" && !isBillingArrangement
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(
 				requireAssignedEnpUserId(row),
 				input.externalPayment!
 			)
+		} else if (usePaymongo) {
+			try {
+				await this.quotePaymongo.assertCanIssue(
+					requireAssignedEnpUserId(row),
+					row.workspaceSubOrgId
+				)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "PayMongo is not configured on this server",
+				})
+			}
 		} else if (inputQuoteTotalPhp > 0 && !isCash && !isBillingArrangement && !isWaived) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
@@ -3588,7 +3606,8 @@ export class DocumentReviewRequestsService {
 				updated.quotePaymentChannel === "cash" ||
 				updated.quotePaymentChannel === "billing_arrangement" ||
 				updated.quotePaymentChannel === "waived" ||
-				updated.quotePaymentChannel === "external"
+				updated.quotePaymentChannel === "external" ||
+				updated.quotePaymentChannel === "paymongo"
 					? updated.quotePaymentChannel
 					: useExternalPayment
 						? "external"
@@ -3696,7 +3715,7 @@ export class DocumentReviewRequestsService {
 	/** Issue (or keep) the client's payment link for a quote shell on its payment channel. */
 	private async issueQuotePayment(
 		appointmentId: string,
-		channel?: "altpaynet" | "external" | "billing_arrangement" | "waived" | "cash"
+		channel?: "paymongo" | "altpaynet" | "external" | "billing_arrangement" | "waived" | "cash"
 	): Promise<void> {
 		let resolvedChannel = channel
 		if (!resolvedChannel) {
@@ -3707,6 +3726,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			resolvedChannel =
 				apt?.quotePaymentChannel === "external" ||
+				apt?.quotePaymentChannel === "paymongo" ||
 				apt?.quotePaymentChannel === "billing_arrangement" ||
 				apt?.quotePaymentChannel === "waived" ||
 				apt?.quotePaymentChannel === "cash"
@@ -3722,19 +3742,31 @@ export class DocumentReviewRequestsService {
 		}
 		if (resolvedChannel === "external") {
 			await this.quoteExternalPayment.issueForAppointment(appointmentId)
-		} else {
-			await assertPaymentsModuleEnabled()
-			await this.quoteExternalPayment.supersedeOpen(
-				appointmentId,
-				"Switched to AltPayNet e-invoice"
-			)
-			await this.issueQuoteEinvoiceSafe(appointmentId)
+			return
 		}
+		if (resolvedChannel === "paymongo") {
+			await assertPaymentsModuleEnabled()
+			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to PayMongo")
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId },
+				"Switched to PayMongo payment link"
+			)
+			await this.issueQuotePaymongoSafe(appointmentId)
+			return
+		}
+		await assertPaymentsModuleEnabled()
+		await this.quoteExternalPayment.supersedeOpen(
+			appointmentId,
+			"Switched to AltPayNet e-invoice"
+		)
+		await this.quotePaymongo.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
+		await this.issueQuoteEinvoiceSafe(appointmentId)
 	}
 
-	/** Void every open payment link (e-invoice and external) for a quote shell. */
+	/** Void every open payment link (e-invoice, PayMongo, and external) for a quote shell. */
 	private async withdrawQuotePayment(appointmentId: string, reason: string): Promise<void> {
 		await this.quoteEinvoice.supersedeOpen({ appointmentId }, reason)
+		await this.quotePaymongo.supersedeOpen(appointmentId, reason)
 		await this.quoteExternalPayment.supersedeOpen(appointmentId, reason)
 	}
 
@@ -6236,6 +6268,20 @@ export class DocumentReviewRequestsService {
 			this.log.error(
 				`e-Snapped review quote e-invoice failed for appointment ${appointmentId}: ${msg}`
 			)
+		}
+	}
+
+	/** Issue a platform PayMongo payment link for a review quote shell. */
+	private async issueQuotePaymongoSafe(appointmentId: string): Promise<void> {
+		if (!this.quotePaymongo.isEnabled()) {
+			this.log.warn(`PayMongo not configured; skipped quote payment for ${appointmentId}`)
+			return
+		}
+		try {
+			await this.quotePaymongo.issueForAppointment(appointmentId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`PayMongo review quote payment failed for appointment ${appointmentId}: ${msg}`)
 		}
 	}
 
