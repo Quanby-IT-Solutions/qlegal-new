@@ -486,8 +486,8 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 									disabled={docsUploading || createMutation.isPending}
 									onClick={continueToDocumentDetails}
 								>
-									<span className="sm:hidden">Next: Details</span>
-									<span className="hidden sm:inline">Next: Document details</span>
+									<span className="sm:hidden">Next</span>
+									<span className="hidden sm:inline">Next</span>
 								</Button>
 							) : (
 								<>
@@ -557,7 +557,7 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 						disabled={docsUploading || createMutation.isPending}
 						onClick={continueToDocumentDetails}
 					>
-						Next: Document details
+						Next
 					</Button>
 				</div>
 			</UploadFormFrame>

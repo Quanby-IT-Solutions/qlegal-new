@@ -2084,12 +2084,12 @@ export function PrincipalUploadDocumentForm({
 								: docsUploading
 									? "Uploading…"
 									: wizardStep === "request" && !isConsultation
-										? "Next: Document details"
+										? "Next"
 										: wizardStep === "details" &&
 											  !isConsultation &&
 											  paginateDocuments &&
 											  !onLastUploadDocument
-											? "Next document"
+											? "Next"
 											: "Submit request"}
 						</Button>
 					</div>

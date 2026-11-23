@@ -725,8 +725,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 									disabled={docsUploading || createMutation.isPending}
 									onClick={continueToDocumentDetails}
 								>
-									<span className="sm:hidden">Next: Details</span>
-									<span className="hidden sm:inline">Next: Document details</span>
+									<span className="sm:hidden">Next</span>
+									<span className="hidden sm:inline">Next</span>
 								</Button>
 							) : (
 								<>
@@ -744,8 +744,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 										type="button"
 										onClick={continueToQuote}
 									>
-										<span className="sm:hidden">Continue to quote</span>
-										<span className="hidden sm:inline">Continue to quote</span>
+										<span className="sm:hidden">Next</span>
+										<span className="hidden sm:inline">Next</span>
 									</Button>
 								</>
 							)}
@@ -817,7 +817,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								onClick={continueToDocumentDetails}
 								data-guide-field={requestGuide.enabled ? "next" : undefined}
 							>
-								Next: Document details
+								Next
 							</Button>
 						</DialogFooter>
 					</div>
@@ -874,7 +874,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 							Back to upload
 						</Button>
 						<Button type="button" onClick={continueToQuote}>
-							Continue to quote
+							Next
 						</Button>
 					</DialogFooter>
 				</DialogContent>
