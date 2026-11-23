@@ -1440,6 +1440,7 @@ export function SendReviewQuoteDialog({
 													type="number"
 													min={0}
 													step={1}
+													inputMode="numeric"
 													className="w-full"
 													placeholder="e.g. 500"
 													value={consultationFeePhp}
@@ -1781,6 +1782,7 @@ export function SendReviewQuoteDialog({
 																		type="number"
 																		min={0}
 																		step={1}
+																		inputMode="numeric"
 																		className="h-10 w-full"
 																		placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
 																		value={line.feePhp}

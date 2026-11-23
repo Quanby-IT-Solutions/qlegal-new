@@ -866,50 +866,58 @@ function ViewOnlyLabel() {
 	return <span className="text-muted-foreground text-xs">View only</span>
 }
 
-function SecretarySendQuoteButton({ request }: { request: SecretaryDocumentReview }) {
-	const [open, setOpen] = React.useState(false)
-	const detailQ = useDocumentReviewRequestQuery(open ? request.id : undefined)
+/**
+ * Menu + dialogs as siblings so closing the actions menu does not unmount quote/payment
+ * UI, and an open menu cannot steal digit keystrokes from Fee / schedule fields.
+ */
+function DocumentReviewRequestActions({ row }: { row: SecretaryDocumentReview }) {
+	const [quoteOpen, setQuoteOpen] = React.useState(false)
+	const [paymentOpen, setPaymentOpen] = React.useState(false)
+	const detailQ = useDocumentReviewRequestQuery(quoteOpen ? row.id : undefined)
+	const canSendQuote = row.status === "pending"
+	const canReviewPayment = row.status === "quote_sent" && Boolean(row.quoteAppointmentId)
 
 	return (
 		<>
-			<DropdownMenuItem closeOnClick={false} onClick={() => setOpen(true)}>
-				Send quote
-			</DropdownMenuItem>
+			<RequestActions>
+				<SecretaryReviewFilesButton menuItem files={row.files} />
+				{/* Once a quote is out (from the ENP or this secretary), only payment/cancel
+				    flows remain — mirrors the ENP side, which also only quotes at "pending". */}
+				{canSendQuote ? (
+					<DropdownMenuItem onClick={() => setQuoteOpen(true)}>Send quote</DropdownMenuItem>
+				) : null}
+				{canReviewPayment ? (
+					<DropdownMenuItem onClick={() => setPaymentOpen(true)}>Review payment</DropdownMenuItem>
+				) : null}
+				<SecretaryMessageClientButton
+					menuItem
+					clientUserId={row.clientUserId}
+					sourceLabel={row.title}
+					attachments={reviewComposeAttachments(row)}
+				/>
+			</RequestActions>
 			<SendReviewQuoteDialog
 				request={detailQ.data ?? null}
-				open={open}
-				onOpenChange={setOpen}
-				onSent={() => setOpen(false)}
+				open={quoteOpen}
+				onOpenChange={setQuoteOpen}
+				onSent={() => setQuoteOpen(false)}
 			/>
-		</>
-	)
-}
-
-function SecretaryReviewPaymentButton({
-	appointmentId,
-	title,
-}: {
-	appointmentId: string
-	title: string
-}) {
-	const [open, setOpen] = React.useState(false)
-
-	return (
-		<>
-			<DropdownMenuItem closeOnClick={false} onClick={() => setOpen(true)}>
-				Review payment
-			</DropdownMenuItem>
-			<Dialog open={open} onOpenChange={setOpen}>
-				<DialogContent className="sm:max-w-md">
-					<DialogHeader>
-						<DialogTitle>Review payment</DialogTitle>
-						<DialogDescription>
-							Confirm or reject the client&apos;s proof for {title}.
-						</DialogDescription>
-					</DialogHeader>
-					<ExternalPaymentReviewCard appointmentId={appointmentId} enabled={open} />
-				</DialogContent>
-			</Dialog>
+			{row.quoteAppointmentId ? (
+				<Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
+					<DialogContent className="sm:max-w-md">
+						<DialogHeader>
+							<DialogTitle>Review payment</DialogTitle>
+							<DialogDescription>
+								Confirm or reject the client&apos;s proof for {row.title}.
+							</DialogDescription>
+						</DialogHeader>
+						<ExternalPaymentReviewCard
+							appointmentId={row.quoteAppointmentId}
+							enabled={paymentOpen}
+						/>
+					</DialogContent>
+				</Dialog>
+			) : null}
 		</>
 	)
 }
@@ -953,24 +961,7 @@ export function DocumentReviewsTable({
 				enterprise ? (
 					<ViewOnlyLabel key="actions" />
 				) : (
-					<RequestActions key="actions">
-						<SecretaryReviewFilesButton menuItem files={row.files} />
-						{/* Once a quote is out (from the ENP or this secretary), only payment/cancel
-						    flows remain — mirrors the ENP side, which also only quotes at "pending". */}
-						{row.status === "pending" ? <SecretarySendQuoteButton request={row} /> : null}
-						{row.status === "quote_sent" && row.quoteAppointmentId ? (
-							<SecretaryReviewPaymentButton
-								appointmentId={row.quoteAppointmentId}
-								title={row.title}
-							/>
-						) : null}
-						<SecretaryMessageClientButton
-							menuItem
-							clientUserId={row.clientUserId}
-							sourceLabel={row.title}
-							attachments={reviewComposeAttachments(row)}
-						/>
-					</RequestActions>
+					<DocumentReviewRequestActions key="actions" row={row} />
 				),
 			])}
 		/>

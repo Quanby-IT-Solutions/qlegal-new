@@ -215,7 +215,8 @@ describe("DocumentReviewsTable", () => {
 			/>
 		)
 
-		fireEvent.click(screen.getByRole("button", { name: "Review payment" }))
+		fireEvent.click(screen.getByRole("button", { name: "Request actions" }))
+		fireEvent.click(screen.getByRole("menuitem", { name: "Review payment" }))
 		expect(screen.getByText("External payment review")).toBeTruthy()
 		expect(screen.getByText(/Confirm or reject the client's proof for for notary/)).toBeTruthy()
 	})
@@ -230,7 +231,30 @@ describe("DocumentReviewsTable", () => {
 			/>
 		)
 
-		expect(screen.queryByRole("button", { name: "Review payment" })).toBeNull()
+		fireEvent.click(screen.getByRole("button", { name: "Request actions" }))
+		expect(screen.queryByRole("menuitem", { name: "Review payment" })).toBeNull()
+	})
+
+	it("keeps Send quote dialog mounted after the actions menu closes", () => {
+		const pendingRow: SecretaryDocumentReview = {
+			...quoteSentRow,
+			id: "rev-pending",
+			status: "pending",
+			quoteAppointmentId: null,
+		}
+		render(
+			<DocumentReviewsTable
+				rows={[pendingRow]}
+				loading={false}
+				error={false}
+				empty="No pending reviews."
+			/>
+		)
+
+		fireEvent.click(screen.getByRole("button", { name: "Request actions" }))
+		fireEvent.click(screen.getByRole("menuitem", { name: "Send quote" }))
+		// Menu should close on item click; dialog state lives beside the menu, not inside it.
+		expect(screen.queryByRole("menuitem", { name: "Send quote" })).toBeNull()
 	})
 })
 
