@@ -6,6 +6,7 @@ import {
 	CloudUploadIcon,
 	Copy01Icon,
 	Files01Icon,
+	FilterHorizontalIcon,
 	JusticeScale01Icon,
 	QuillWrite01Icon,
 } from "@hugeicons/core-free-icons"
@@ -15,9 +16,17 @@ import { allowedDefaultTemplateIds, PERSONAL_TEMPLATE_LIMIT } from "@repo/contra
 
 import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import {
 	useLegalTemplateFormsQuery,
 	type LegalTemplateSavedDocument,
@@ -236,6 +245,9 @@ export function LegalTemplatesHub() {
 		() => LEGAL_TEMPLATES.filter(template => allowedTemplateIds.has(template.id)),
 		[allowedTemplateIds]
 	)
+	const [filtersOpen, setFiltersOpen] = React.useState(false)
+	const [templatePage, setTemplatePage] = React.useState(1)
+	const templatesRef = React.useRef<HTMLElement>(null)
 	const [categoryFilter, setCategoryFilter] = React.useState<CategoryFilter>("all")
 	const [templateQuery, setTemplateQuery] = React.useState("")
 	const [templateSort, setTemplateSort] = React.useState<"default" | "name">("default")
@@ -264,6 +276,18 @@ export function LegalTemplatesHub() {
 				`${template.title} ${template.description}`.toLowerCase().includes(templateNeedle)
 		)
 		.sort((a, b) => (templateSort === "name" ? a.title.localeCompare(b.title) : 0))
+	const pageSize = 8
+	const currentPage = Math.min(
+		templatePage,
+		Math.max(1, Math.ceil(filteredTemplates.length / pageSize))
+	)
+	const pagedTemplates = filteredTemplates.slice(
+		(currentPage - 1) * pageSize,
+		currentPage * pageSize
+	)
+	React.useEffect(() => {
+		setTemplatePage(1)
+	}, [categoryFilter, templateQuery, templateSort])
 	const isEnp = profileQuery.data?.role === "enp"
 	const personalTemplatesQuery = usePersonalTemplatesQuery({ enabled: isEnp })
 	const personalTemplatesFull =
@@ -406,6 +430,7 @@ export function LegalTemplatesHub() {
 			) : null}
 
 			<section
+				ref={templatesRef}
 				aria-labelledby="templates-heading"
 				className="space-y-4 rounded-2xl border p-4 sm:p-5"
 			>
@@ -423,62 +448,113 @@ export function LegalTemplatesHub() {
 							</p>
 						</div>
 					</div>
-					<div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-						<SearchField
-							value={templateQuery}
-							onChange={setTemplateQuery}
-							placeholder="Search templates…"
-							label="Search templates"
-							className="min-w-48 flex-1 sm:w-64 sm:flex-none"
-						/>
-						<NativeSelect
-							size="sm"
-							value={templateSort}
-							onChange={event => setTemplateSort(event.target.value as "default" | "name")}
-							aria-label="Sort templates"
-							className="rounded-lg"
-						>
-							<NativeSelectOption value="default">Default order</NativeSelectOption>
-							<NativeSelectOption value="name">Name A–Z</NativeSelectOption>
-						</NativeSelect>
-					</div>
 				</div>
 
-				<div className="flex flex-wrap gap-2" role="group" aria-label="Filter by notarial act">
-					{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {
-						const count =
-							category.id === "all"
-								? visibleTemplates.length
-								: (templatesByCategory.get(category.id)?.length ?? 0)
-						const isActive = categoryFilter === category.id
-						return (
-							<button
-								key={category.id}
-								type="button"
-								aria-pressed={isActive}
-								onClick={() => setCategoryFilter(category.id)}
-								className={cn(
-									"flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors",
-									"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none",
-									isActive
-										? "border-primary bg-primary text-primary-foreground"
-										: "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
-								)}
-							>
-								<HugeiconsIcon icon={CATEGORY_ICONS[category.id]} className="size-4" />
-								{category.label}
-								<span
-									className={cn(
-										"text-xs tabular-nums",
-										isActive ? "text-primary-foreground/80" : "text-muted-foreground"
-									)}
-								>
-									{count}
-								</span>
-							</button>
-						)
-					})}
+				<div className="flex w-full items-center gap-3">
+					<Button
+						type="button"
+						variant="outline"
+						className="h-10 shrink-0 rounded-xl"
+						onClick={() => setFiltersOpen(true)}
+						aria-haspopup="dialog"
+					>
+						<HugeiconsIcon icon={FilterHorizontalIcon} className="size-4" />
+						Filters
+						{categoryFilter !== "all" || templateSort !== "default" ? (
+							<span className="bg-primary/10 text-primary rounded-full px-1.5 text-xs">
+								{Number(categoryFilter !== "all") + Number(templateSort !== "default")}
+							</span>
+						) : null}
+					</Button>
+					<SearchField
+						value={templateQuery}
+						onChange={setTemplateQuery}
+						placeholder="Search templates…"
+						label="Search templates"
+						className="min-w-0 flex-1"
+					/>
 				</div>
+				<Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+					<DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+						<DialogHeader>
+							<DialogTitle>Filter templates</DialogTitle>
+							<DialogDescription>
+								Choose a notarial act and sort order. Changes apply immediately.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-2">
+							<p className="text-sm font-medium">Sort order</p>
+							<NativeSelect
+								size="sm"
+								value={templateSort}
+								onChange={event => setTemplateSort(event.target.value as "default" | "name")}
+								aria-label="Sort templates"
+								className="w-full rounded-lg"
+							>
+								<NativeSelectOption value="default">Default order</NativeSelectOption>
+								<NativeSelectOption value="name">Name A–Z</NativeSelectOption>
+							</NativeSelect>
+						</div>
+						<div className="space-y-2">
+							<p className="text-sm font-medium">Notarial act</p>
+							<div
+								className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+								role="group"
+								aria-label="Filter by notarial act"
+							>
+								{[{ id: "all" as const, label: "All" }, ...offeredCategories].map(category => {
+									const count =
+										category.id === "all"
+											? visibleTemplates.length
+											: (templatesByCategory.get(category.id)?.length ?? 0)
+									const isActive = categoryFilter === category.id
+									return (
+										<button
+											key={category.id}
+											type="button"
+											aria-pressed={isActive}
+											onClick={() => setCategoryFilter(category.id)}
+											className={cn(
+												"flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors",
+												"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none",
+												isActive
+													? "border-primary bg-primary text-primary-foreground"
+													: "bg-card text-muted-foreground hover:border-primary/40 hover:text-foreground"
+											)}
+										>
+											<HugeiconsIcon icon={CATEGORY_ICONS[category.id]} className="size-4" />
+											{category.label}
+											<span
+												className={cn(
+													"text-xs tabular-nums",
+													isActive ? "text-primary-foreground/80" : "text-muted-foreground"
+												)}
+											>
+												{count}
+											</span>
+										</button>
+									)
+								})}
+							</div>
+						</div>
+						<div className="flex justify-between gap-3 border-t pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => {
+									setCategoryFilter("all")
+									setTemplateSort("default")
+									setTemplatePage(1)
+								}}
+							>
+								Reset filters
+							</Button>
+							<Button type="button" onClick={() => setFiltersOpen(false)}>
+								Done
+							</Button>
+						</div>
+					</DialogContent>
+				</Dialog>
 
 				{filteredTemplates.length === 0 ? (
 					<p className="text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm">
@@ -488,7 +564,7 @@ export function LegalTemplatesHub() {
 					</p>
 				) : (
 					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-						{filteredTemplates.map(template => (
+						{pagedTemplates.map(template => (
 							<TemplateCard
 								key={template.id}
 								title={template.title}
@@ -498,6 +574,18 @@ export function LegalTemplatesHub() {
 							/>
 						))}
 					</div>
+				)}
+				{filteredTemplates.length > 0 && (
+					<DocumentReviewPagination
+						ariaLabel="Template pages"
+						page={currentPage}
+						pageSize={pageSize}
+						total={filteredTemplates.length}
+						onPageChange={page => {
+							setTemplatePage(page)
+							templatesRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+						}}
+					/>
 				)}
 			</section>
 
