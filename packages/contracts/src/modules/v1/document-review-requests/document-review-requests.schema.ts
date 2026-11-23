@@ -451,6 +451,13 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
+	/**
+	 * QUA-762: an added signer whose email had no QLegal account when the uploader added
+	 * them ("No account found, add as new signer"). They are invited at this email with
+	 * the normal signing invitation, which is bound to the invited address. Missing on
+	 * older rows and on signers picked from a registered account.
+	 */
+	pendingInvite: z.boolean().optional(),
 })
 
 const DocumentSigningDetailsObjectSchema = z.object({
