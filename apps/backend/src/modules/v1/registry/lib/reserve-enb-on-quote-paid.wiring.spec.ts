@@ -78,4 +78,21 @@ describe("reserve ENB on quote paid wiring", () => {
 		expect(source).toContain("Quote payment already locks numbers")
 		expect(source).toContain("lockMissingEntryNumbers")
 	})
+
+	it("promotes sealed incomplete acts on cancel and unfinished end", () => {
+		const registrySource = readFileSync(join(__dirname, "../registry.service.ts"), "utf8")
+		expect(registrySource).toContain("sealedActCompletionPromotion")
+		const cancelFrom = registrySource.indexOf("async recordCancelledInSessionAct(")
+		const unfinishedFrom = registrySource.indexOf("async recordEndedWithoutNotarizationAct(")
+		const voidFrom = registrySource.indexOf("async voidAct(")
+		expect(cancelFrom).toBeGreaterThan(-1)
+		expect(unfinishedFrom).toBeGreaterThan(cancelFrom)
+		expect(voidFrom).toBeGreaterThan(unfinishedFrom)
+		expect(registrySource.slice(cancelFrom, unfinishedFrom)).toContain(
+			"sealedActCompletionPromotion(row)"
+		)
+		expect(registrySource.slice(unfinishedFrom, voidFrom)).toContain(
+			"sealedActCompletionPromotion(row)"
+		)
+	})
 })
