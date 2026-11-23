@@ -20,7 +20,6 @@ import {
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
-	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	ExpectedSessionSignerCountSchema,
 	inferSessionSigningModeFromRoles,
 	PaginatedResponseMeta,
@@ -34,7 +33,6 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
-import { MAX_DOCUMENT_REVIEW_DOCUMENTS } from "../document-review-requests/document-upload-limit.js"
 import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
@@ -1112,7 +1110,6 @@ const BookingQuoteLineItemBaseSchema = z.object({
 				signedLocation: z.string().trim().nullable().optional(),
 			})
 		)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 		.optional(),
 	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
 	edstCount: EdstCountSchema.optional().default(0),
@@ -1251,8 +1248,7 @@ export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	secretaryName: z.string().trim().max(120).default(""),
 	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
 	secretaryPhone: z.string().trim().max(40).default(""),
-	/** Same ceiling as document-review upload/quote line items. */
-	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1).max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
+	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
 	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),

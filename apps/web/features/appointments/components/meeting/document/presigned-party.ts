@@ -1,7 +1,4 @@
-import {
-	EXPECTED_SESSION_SIGNER_COUNT_MAX,
-	PRE_SIGNED_SESSION_SIGNER_COUNT_MIN,
-} from "@repo/contracts"
+import { PRE_SIGNED_SESSION_SIGNER_COUNT_MIN } from "@repo/contracts"
 
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 
@@ -35,10 +32,7 @@ export function effectiveAddSignerCap(args: {
 	const toSignCount = args.participants.filter(
 		party => party.signingStatus === "to_sign" && party.userId !== args.enpUserId
 	).length
-	const liveCap = Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, 1 + toSignCount)
-	)
+	const liveCap = Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, 1 + toSignCount)
 	return Math.max(args.storedCap, liveCap)
 }
 

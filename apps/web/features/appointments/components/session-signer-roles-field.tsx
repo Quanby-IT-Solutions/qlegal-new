@@ -216,7 +216,14 @@ export function SessionSignerRolesField({
 		signingMode,
 		{ sharedSchedule: Boolean(sharedSchedule) }
 	)
-	const countOptions = isPreSigned ? PRE_SIGNED_SIGNER_COUNT_OPTIONS : LIVE_SIGNER_COUNT_OPTIONS
+	const baseCountOptions = isPreSigned
+		? PRE_SIGNED_SIGNER_COUNT_OPTIONS
+		: LIVE_SIGNER_COUNT_OPTIONS
+	const countOptions =
+		slots.length > EXPECTED_SESSION_SIGNER_COUNT_MAX &&
+		!baseCountOptions.includes(slots.length)
+			? [...baseCountOptions, slots.length]
+			: baseCountOptions
 	const roleOptions = isPreSigned ? PRE_SIGNED_ROLE_OPTIONS : LIVE_ROLE_OPTIONS
 	const signerOptionLabel = isPreSigned ? preSignedSignerOptionLabel : liveSignerOptionLabel
 	const isRenMeeting = sessionMode !== undefined && sessionUsesVideoMeeting(sessionMode)
@@ -311,7 +318,7 @@ export function SessionSignerRolesField({
 							type="button"
 							variant="outline"
 							className="h-9 shrink-0"
-							disabled={disabled || slots.length >= EXPECTED_SESSION_SIGNER_COUNT_MAX}
+							disabled={disabled}
 							onClick={() =>
 								emitSlots(
 									resizeSlotsForMode(

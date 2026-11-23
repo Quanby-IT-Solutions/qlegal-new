@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 
-import { EXPECTED_SESSION_SIGNER_COUNT_MAX } from "../shared/schemas"
 import { estimateSessionTokenCharge } from "../tokens/session-token-charge-estimate"
 import {
 	alignSlotsWithParticipants,
@@ -46,7 +45,7 @@ describe("hybrid participants", () => {
 		expect(next.map(r => r.appearanceMode)).toEqual(["in_person", "remote"])
 	})
 
-	it("rejects duplicates, reserved emails and more than the cap rows", () => {
+	it("rejects duplicates and reserved emails; allows uncapped participant lists", () => {
 		const row = (email: string) =>
 			newHybridParticipant({ role: "witness", email, clientMode: "in_person" })
 		expect(validateHybridParticipants([row("a@x.com"), row("A@x.com")])).toMatch(/more than once/)
@@ -55,7 +54,7 @@ describe("hybrid participants", () => {
 			validateHybridParticipants(
 				Array.from({ length: MAX_HYBRID_PARTICIPANTS + 1 }, (_, i) => row(`u${i}@x.com`))
 			)
-		).toMatch(new RegExp(`at most ${MAX_HYBRID_PARTICIPANTS}`))
+		).toBeNull()
 		expect(validateHybridParticipants([row("ok@x.com")])).toBeNull()
 	})
 
@@ -75,16 +74,16 @@ describe("hybrid participants", () => {
 		expect(aligned[1]?.scheduledAt).toBe("2026-11-01T01:00:00.000Z")
 	})
 
-	it("max participants still fit the session signer cap", () => {
+	it("aligns many hybrid participants without truncating seats", () => {
 		const slots = [
 			{ role: "enp" as const, scheduledAt: "2026-11-01T01:00:00.000Z" },
 			{ role: "principal" as const, scheduledAt: "2026-11-01T01:00:00.000Z" },
 		]
-		const participants = Array.from({ length: MAX_HYBRID_PARTICIPANTS }, (_, i) =>
+		const participants = Array.from({ length: MAX_HYBRID_PARTICIPANTS + 5 }, (_, i) =>
 			newHybridParticipant({ role: "witness", email: `u${i}@x.com`, clientMode: "in_person" })
 		)
 		const aligned = alignSlotsWithParticipants(slots, participants, "2026-11-02T00:00:00.000Z")
-		expect(aligned.length).toBeLessThanOrEqual(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+		expect(aligned.length).toBe(2 + participants.length)
 	})
 
 	it("keeps doc2 at principal plus ENP while the session keeps doc1's two principals", () => {

@@ -460,11 +460,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 							id="enp-upload-client-search"
 							value={clientSearch}
 							onChange={event => setClientSearch(event.target.value)}
-							placeholder={
-								isFirmEnp
-									? "Search firm clients by name or email"
-									: "Search past clients by name, or enter a full email"
-							}
+							placeholder="Search clients by name or email"
 							autoComplete="off"
 						/>
 						<div
@@ -479,9 +475,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								<p className="text-muted-foreground px-3 py-4 text-sm">
 									{debouncedClientSearch
 										? "No clients match that search."
-										: isFirmEnp
-											? "No firm clients yet. Share your invite link below so they can join your firm."
-											: "No clients yet. Past clients and invitees appear here, or share your invite link below."}
+										: "Type a client name or email to search registered clients."}
 								</p>
 							) : (
 								<ul className="space-y-2 p-2" role="listbox" aria-label="Choose a client">
