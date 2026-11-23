@@ -23,6 +23,8 @@ import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoi
 import { ExternalPaymentPanel } from "@/features/appointments/components/external-payment-panel"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 
+import { PaymongoCardMethodLabel } from "./paymongo-card-brands"
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
@@ -211,10 +213,10 @@ export function BookingQuotePaymentPanel({
 				<div className="space-y-3 rounded-lg border p-3">
 					<p className="text-sm font-medium">Payment method</p>
 					<div className="border-foreground/15 space-y-2 rounded-md border px-3 py-2.5">
-						<p className="text-sm font-medium">Credit / Debit Card</p>
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							Visa · Mastercard · JCB via PayMongo. Amount due: {formatPhp(amountDuePhp)}.
-						</p>
+						<PaymongoCardMethodLabel
+							title="Credit / Debit Card"
+							subtitle={`Visa · Mastercard · JCB via PayMongo. Amount due: ${formatPhp(amountDuePhp)}.`}
+						/>
 					</div>
 					{checkoutUrl ? (
 						<a

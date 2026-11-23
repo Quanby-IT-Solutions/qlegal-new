@@ -22,6 +22,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/compone
 import { Textarea } from "@/core/components/ui/textarea"
 import { InlineGrantCompanyRetainerForm } from "@/features/client-billing/components/inline-grant-company-retainer-form"
 
+import { PaymongoCardMethodLabel } from "./paymongo-card-brands"
+
 const METHODS: ExternalPaymentMethod[] = ["gcash", "maya", "bank_transfer"]
 
 type ExternalPaymentDraft = {
@@ -356,12 +358,10 @@ export function QuotePaymentChannelFields({
 									aria-label="Credit or debit card via PayMongo"
 									className="mt-0.5"
 								/>
-								<span>
-									<span className="font-medium">Credit / Debit Card (PayMongo)</span>
-									<span className="text-muted-foreground block text-xs">
-										Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout.
-									</span>
-								</span>
+								<PaymongoCardMethodLabel
+									title="Credit / Debit Card (PayMongo)"
+									subtitle="Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout."
+								/>
 							</label>
 						) : null}
 						{altpaynetEnabled ? (
