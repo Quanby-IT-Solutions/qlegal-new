@@ -177,7 +177,9 @@ export function BookNotarizationPageActions({
 						onClick={() =>
 							isConsultation
 								? router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })
-								: setOpen(true)
+								: pathname === "/transactions"
+									? handleDialogOpened()
+									: setOpen(true)
 						}
 						className={cn(block && "w-full", className)}
 					>
