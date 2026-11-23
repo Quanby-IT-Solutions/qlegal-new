@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import forge from "node-forge"
-import { beforeAll, describe, expect, it } from "vitest"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import { buildCrl } from "./crl.js"
 import { initQuanbyCa } from "./quanby-ca.js"
@@ -150,5 +150,59 @@ describe("buildCrl", () => {
 				now,
 			})
 		).toThrow("passphrase is required")
+	})
+
+	it("wraps a forge Unparsed DER decrypt failure as could not be decrypted", () => {
+		const decrypt = vi.spyOn(forge.pki, "decryptRsaPrivateKey").mockImplementation(() => {
+			throw new Error("Unparsed DER bytes remain after ASN.1 parsing.")
+		})
+		try {
+			let caught: unknown
+			try {
+				buildCrl({
+					issuingCertPem: issuingPem,
+					encryptedIssuingKeyPem: issuingKeyPem,
+					keyPassphrase: "not-the-passphrase",
+					revoked: [],
+					now,
+				})
+			} catch (error) {
+				caught = error
+			}
+			expect(caught).toBeInstanceOf(Error)
+			const failure = caught as Error & { cause?: unknown }
+			expect(failure.message).toBe("The issuing CA key could not be decrypted")
+			expect(failure.message).not.toContain("Unparsed DER")
+			expect(failure.cause).toBeUndefined()
+			expect(decrypt).toHaveBeenCalled()
+		} finally {
+			decrypt.mockRestore()
+		}
+	})
+
+	it("refuses a wrong passphrase for 50 fresh salts", () => {
+		const key = forge.pki.decryptRsaPrivateKey(issuingKeyPem, PASSPHRASE)
+		expect(key).toBeTruthy()
+		for (let attempt = 0; attempt < 50; attempt++) {
+			const encrypted = forge.pki.encryptRsaPrivateKey(key!, PASSPHRASE)
+			let caught: unknown
+			try {
+				buildCrl({
+					issuingCertPem: issuingPem,
+					encryptedIssuingKeyPem: encrypted,
+					keyPassphrase: "not-the-passphrase",
+					revoked: [],
+					now,
+				})
+			} catch (error) {
+				caught = error
+			}
+			expect(caught).toBeInstanceOf(Error)
+			const failure = caught as Error & { cause?: unknown }
+			expect(failure.message).toBe("The issuing CA key could not be decrypted")
+			expect(failure.message).not.toContain("not-the-passphrase")
+			expect(failure.message).not.toContain("Unparsed DER")
+			expect(failure.cause).toBeUndefined()
+		}
 	})
 })
