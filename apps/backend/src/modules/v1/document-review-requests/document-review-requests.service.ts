@@ -1950,7 +1950,7 @@ export class DocumentReviewRequestsService {
 			))
 		) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "You can only upload for clients you have worked with or clients of your firm",
+				message: "You can only upload for a registered client account",
 			})
 		}
 
@@ -1966,8 +1966,7 @@ export class DocumentReviewRequestsService {
 				message: `This client cannot be notarized yet: ${clientGovId.detail}`,
 			})
 		}
-		// Client scope is enpCanUploadForClient. Firm pairing is the booking rule and
-		// rejects personal-workspace clients the ENP is otherwise allowed to upload for.
+		// Client scope is enpCanUploadForClient (any registered client).
 
 		const seenFileIds = new Set<string>()
 		const uniqueDocuments = input.documents.filter((doc) => {
@@ -3537,7 +3536,9 @@ export class DocumentReviewRequestsService {
 							? "cash"
 							: useExternalPayment
 								? "external"
-								: "altpaynet",
+								: usePaymongo
+									? "paymongo"
+									: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
