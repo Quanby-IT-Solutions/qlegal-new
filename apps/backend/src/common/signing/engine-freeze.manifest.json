@@ -96,7 +96,7 @@
 		},
 		{
 			"path": "packages/signing/src/crl.ts",
-			"sha256": "b57eee5233f591cf80025b63551231a35f7ff3895f3fe041d65065084f3ebd96"
+			"sha256": "639de20084808d1d3185902b2e38c3f92343675c1887fbb5662fa0928e537baa"
 		},
 		{
 			"path": "packages/signing/src/document-timestamp.ts",

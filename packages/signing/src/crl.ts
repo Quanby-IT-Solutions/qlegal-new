@@ -44,7 +44,15 @@ export function buildCrl(input: BuildCrlInput): BuiltCrl {
 		throw new Error("The issuing CA key passphrase is required")
 	}
 	const issuing = forge.pki.certificateFromPem(input.issuingCertPem)
-	const key = forge.pki.decryptRsaPrivateKey(input.encryptedIssuingKeyPem, input.keyPassphrase)
+	let key: forge.pki.rsa.PrivateKey | null
+	try {
+		key = forge.pki.decryptRsaPrivateKey(input.encryptedIssuingKeyPem, input.keyPassphrase)
+	} catch {
+		// A wrong passphrase can pass the padding check and then throw
+		// "Unparsed DER bytes remain after ASN.1 parsing." The cause is omitted:
+		// it would put the forge text, and possibly key material, back on the error.
+		throw new Error("The issuing CA key could not be decrypted")
+	}
 	if (!key) {
 		throw new Error("The issuing CA key could not be decrypted")
 	}
