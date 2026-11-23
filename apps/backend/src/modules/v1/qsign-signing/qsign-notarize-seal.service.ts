@@ -13,6 +13,7 @@ import {
 } from "@repo/signing"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requests/lib/ctc-certification"
 import { db } from "@/common/database/database.client"
 import {
 	NOTARIO_PRODUCT_NAME,
@@ -341,6 +342,11 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		await assertQuicksignCeremonyScopeOpen(ctx.tx, ctx.scope)
 
 		const projects = await this.loadProjects(ctx)
+		// RON-129: a Certified True Copy is certified only once approved and its payment confirmed.
+		await assertCtcCertificationAllowed(
+			ctx.tx,
+			projects.map(project => project.id)
+		)
 		if (projects.some(project => projectIsSealed(project))) {
 			throw new ORPCError("CONFLICT", {
 				message: ALREADY_NOTARIZED_MESSAGE,

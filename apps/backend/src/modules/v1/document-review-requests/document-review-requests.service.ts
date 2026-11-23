@@ -229,9 +229,15 @@ import {
 import {
 	buildCtcApprovalLetter,
 	buildCtcDenialLetter,
+	buildCtcReleaseNotice,
 	ctcLetterDocument,
 	renderLetterPdf,
 } from "./lib/ctc-letters"
+import {
+	CTC_CERTIFY_BEFORE_PAYMENT_MESSAGE,
+	ctcShouldRelease,
+	ctcStageAllowsCertification,
+} from "./lib/ctc-certification"
 import {
 	assertEnpCanViewClientKycForReview,
 	emptyClientKycIdPayload,
@@ -740,7 +746,7 @@ export class DocumentReviewRequestsService {
 	 * Safe to call repeatedly — no-ops when not applicable or already approved.
 	 */
 	async finalizeInPersonQuoteAfterOnlinePayment(appointmentId: string): Promise<boolean> {
-		const [review] = await db
+		let [review] = await db
 			.select()
 			.from(documentReviewRequests)
 			.where(
@@ -764,7 +770,12 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!apt || apt.status !== "confirmed") return false
 		// RON-126: payment confirmed (the ENP confirmed the proof, or AltPayNet settled).
-		if (review.ctcStage) return this.markCtcPaidReady(review, appointmentId)
+		// RON-129: the ENP then certifies alone, so the QuickSign project is prepared for the ENP
+		// only (no party signing, no meeting).
+		if (review.ctcStage) {
+			if (!(await this.markCtcPaidReady(review))) return false
+			review = await this.prepareCtcEnpAloneSigning({ ...review, ctcStage: "paid_ready" })
+		}
 
 		const enpUserId = requireAssignedEnpUserId(review)
 		const fileLinks = await this.loadOrderedReviewFiles(review.id)
@@ -4668,21 +4679,12 @@ export class DocumentReviewRequestsService {
 	 * principal's proof, or AltPayNet settled). Status becomes Paid / Ready for Certification.
 	 * Certification itself (RON-129) is allowed only from here.
 	 */
-	private async markCtcPaidReady(
-		review: DocumentReviewRequestRow,
-		appointmentId: string
-	): Promise<boolean> {
+	private async markCtcPaidReady(review: DocumentReviewRequestRow): Promise<boolean> {
 		if (review.ctcStage !== "approved_awaiting_payment") return false
 		const now = new Date()
 		const [paid] = await db
 			.update(documentReviewRequests)
-			.set({
-				ctcStage: "paid_ready",
-				status: "approved",
-				approvedAppointmentId: appointmentId,
-				respondedAt: now,
-				updatedAt: now,
-			})
+			.set({ ctcStage: "paid_ready", updatedAt: now })
 			.where(
 				and(
 					eq(documentReviewRequests.id, review.id),
@@ -5768,6 +5770,11 @@ export class DocumentReviewRequestsService {
 				message:
 					"Consultation sessions do not use QuickSign or DocOnChain. Documents stay view-only on the appointment.",
 			})
+		}
+
+		// RON-129: a Certified True Copy reaches QuickSign only once its payment is confirmed.
+		if (row.ctcStage && !ctcStageAllowsCertification(row.ctcStage)) {
+			throw new ORPCError("BAD_REQUEST", { message: CTC_CERTIFY_BEFORE_PAYMENT_MESSAGE })
 		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
@@ -9265,6 +9272,72 @@ export class DocumentReviewRequestsService {
 	}
 
 	private async shapeMany(
+		rows: (typeof documentReviewRequests.$inferSelect)[],
+		opts?: { viewerUserId?: string }
+	): Promise<DocumentReviewRequest[]> {
+		const shaped = await this.shapeManyRows(rows, opts)
+		// RON-129: a sealed Certified True Copy is released once (status, release notice).
+		for (const review of shaped) {
+			if (!review.ctc) continue
+			if (!ctcShouldRelease({ ctcStage: review.ctc.stage, notarizationComplete: review.notarizationComplete === true })) {
+				continue
+			}
+			const row = rows.find(candidate => candidate.id === review.id)
+			if (row && (await this.releaseCtc(row))) review.ctc = { ...review.ctc, stage: "certified_released" }
+		}
+		return shaped
+	}
+
+	/**
+	 * RON-129: the originating ENP sealed the certificate on the fresh copy. Move the request to
+	 * Certified / Released and send the short release notice (Mode of Release, Date of Release,
+	 * download). The Approval letter is never touched. Returns true only for the call that
+	 * released it, so the notice goes out once.
+	 */
+	private async releaseCtc(row: DocumentReviewRequestRow): Promise<boolean> {
+		const releasedAt = new Date()
+		const context = await this.loadCtcLetterContext(row, releasedAt)
+		const [file] = await this.loadOrderedReviewFiles(row.id)
+		const notice = buildCtcReleaseNotice({
+			releasedAt,
+			referenceNo: context.referenceNo,
+			to: context.to,
+			documentTitle: file?.displayName?.trim() || row.title,
+			downloadUrl: `${publicAppUrl()}/upload-document/${row.id}`,
+			signatory: context.signatory,
+		})
+		const [released] = await db
+			.update(documentReviewRequests)
+			.set({
+				ctcStage: "certified_released",
+				ctcReleasedAt: releasedAt,
+				ctcReleaseNotice: notice,
+				updatedAt: releasedAt,
+			})
+			.where(
+				and(eq(documentReviewRequests.id, row.id), eq(documentReviewRequests.ctcStage, "paid_ready"))
+			)
+			.returning()
+		if (!released) return false
+		this.emitCtcStatus(released, released.status)
+		try {
+			if (notice.to.email.trim()) {
+				await this.email.sendTransactional(notice.to.email.trim(), "ctc_release_notice", {
+					notice: JSON.stringify(notice),
+					reviewUrl: notice.downloadUrl,
+				})
+			}
+		} catch (error) {
+			this.log.warn(
+				`CTC release notice email failed for review=${row.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+		return true
+	}
+
+	private async shapeManyRows(
 		rows: (typeof documentReviewRequests.$inferSelect)[],
 		opts?: { viewerUserId?: string }
 	): Promise<DocumentReviewRequest[]> {

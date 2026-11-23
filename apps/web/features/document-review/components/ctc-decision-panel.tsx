@@ -280,6 +280,15 @@ function CtcPaymentStageNote({
 			</p>
 		)
 	}
+	if (stage === "certified_released") {
+		return (
+			<p className="text-sm text-green-700 dark:text-green-400" role="status">
+				{viewerIsAssignedEnp
+					? "Certified and released. The principal was sent the release notice."
+					: "Certified and released. Download the certified copy below."}
+			</p>
+		)
+	}
 	return null
 }
 

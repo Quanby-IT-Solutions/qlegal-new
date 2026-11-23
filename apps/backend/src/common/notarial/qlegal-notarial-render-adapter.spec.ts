@@ -459,6 +459,25 @@ describe("qlegal notarial render adapter", () => {
 		expect(input.clauseText).toBeUndefined()
 	})
 
+	it("prints the CTC record details on the certificate page (RON-129)", () => {
+		const input = qlegalRowsToNotarialRenderInput({
+			...baseRows(),
+			notarizationType: "copy_certification",
+			ctc: {
+				originalEntryNo: "62-23-11-2026",
+				originalNotarizedOn: "November 10, 2026",
+				certifiedOn: "November 25, 2026",
+				referenceNo: "CTC-20261123-ABCDEF",
+				requester: { userId: "client-1", name: "Juan Dela Cruz", email: "juan@example.com" },
+			},
+		})
+		const clause = input.clauseText?.copyCertification ?? ""
+		expect(clause).toContain("ENB Entry No. of the original: 62-23-11-2026")
+		expect(clause).toContain("Date of original notarization: November 10, 2026")
+		expect(clause).toContain("Date of certification: November 25, 2026")
+		expect(clause).toContain("Request Reference No.: CTC-20261123-ABCDEF")
+	})
+
 	it("builds NotarialRenderInput from an ENP profile, registry act, eDST receipt, and KYC", () => {
 		const input = qlegalRowsToNotarialRenderInput(baseRows())
 		expect(input.enp.fullName).toBe(SEAL_NAME)
