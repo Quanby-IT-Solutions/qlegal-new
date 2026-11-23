@@ -20,6 +20,7 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
 import { InlineGrantCompanyRetainerForm } from "@/features/client-billing/components/inline-grant-company-retainer-form"
 
 import { PaymongoCardMethodLabel } from "./paymongo-card-brands"
@@ -69,7 +70,7 @@ export function useQuotePaymentChannelDraft({
 	saved: ExternalPaymentDetails | null | undefined
 	/** When false, a selected AltPayNet channel moves to external. */
 	altpaynetEnabled?: boolean
-	/** When false, a selected PayMongo channel moves to external. */
+	/** When false, PayMongo stays visible but disabled; selection falls back to external. */
 	paymongoEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
@@ -266,7 +267,7 @@ export function QuotePaymentChannelFields({
 	/** Waive is available when the platform total is ₱0. */
 	showWaiver?: boolean
 	altpaynetEnabled?: boolean
-	/** PayMongo platform checkout (no ENP wallet required yet). */
+	/** When false, PayMongo stays listed but cannot be selected. */
 	paymongoEnabled?: boolean
 	/** Cash is available on remote and in-person notarization quotes. */
 	allowCash?: boolean
@@ -351,19 +352,27 @@ export function QuotePaymentChannelFields({
 			>
 				{showOutright ? (
 					<>
-						{paymongoEnabled ? (
-							<label className="flex items-start gap-2 text-sm">
-								<RadioGroupItem
-									value="paymongo"
-									aria-label="Credit or debit card via PayMongo"
-									className="mt-0.5"
-								/>
-								<PaymongoCardMethodLabel
-									title="Credit / Debit Card (PayMongo)"
-									subtitle="Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout."
-								/>
-							</label>
-						) : null}
+						<label
+							className={cn(
+								"flex items-start gap-2 text-sm",
+								!paymongoEnabled && "cursor-not-allowed opacity-60"
+							)}
+						>
+							<RadioGroupItem
+								value="paymongo"
+								aria-label="Credit or debit card via PayMongo"
+								className="mt-0.5"
+								disabled={!paymongoEnabled}
+							/>
+							<PaymongoCardMethodLabel
+								title="Credit / Debit Card (PayMongo)"
+								subtitle={
+									paymongoEnabled
+										? "Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout."
+										: "Temporarily unavailable — choose another payment method."
+								}
+							/>
+						</label>
 						{altpaynetEnabled ? (
 							<label className="flex items-start gap-2 text-sm">
 								<RadioGroupItem
