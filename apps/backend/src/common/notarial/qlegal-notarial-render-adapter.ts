@@ -1,5 +1,5 @@
 import { HttpException, HttpStatus, Logger, NotFoundException } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
 
 import { normalizeEdstAtcCode, resolveNotarialBookFooterFields } from "@repo/contracts"
 import {
@@ -60,6 +60,11 @@ import {
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+import {
+	buildCtcCertificateClause,
+	ctcCertificateDate,
+	type CtcCertificateContext,
+} from "@/common/notarial/ctc-certificate"
 import { idVerificationLabel } from "@/common/notarial/id-verification-label"
 import { mapQlegalNotarizationMode } from "@/common/notarial/notarization-mode"
 import { isHypervergeTxnPermanentlySkipped } from "@/modules/v1/onboarding/lib/hyperverge-txn-not-found"
@@ -237,6 +242,8 @@ export type QlegalNotarialRows = {
 	ipLocation: string | null
 	notarizedAt: Date
 	verifyOrigin: string
+	/** RON-129: set when the document certifies a Certified True Copy. */
+	ctc?: CtcCertificateContext | null
 }
 
 /** Document-type and notarial-act labels that select a certificate clause. */
@@ -652,13 +659,14 @@ function pickRegistryAct(
 }
 
 /**
- * RON-129 — official Certified True Copy certificate wording.
+ * RON-129 — Certified True Copy certificate wording.
  *
- * PENDING: the requester is supplying the official text. While this is null the certificate
- * prints the existing COPY_CERTIFICATION template ("CERTIFICATION OF TRUE COPY …"). Paste the
- * official wording here (one string) before merging to dev.
+ * TODO(RON-129): SAMPLE TEXT ONLY. Replace with the official wording once it is supplied. The
+ * record details (original ENB entry no., original notarization date, certification date and
+ * request reference) are appended automatically, so the official text should not repeat them.
  */
-export const CTC_CERTIFICATE_CLAUSE_TEXT: string | null = null
+export const CTC_CERTIFICATE_CLAUSE_TEXT: string | null =
+	"I HEREBY CERTIFY that the foregoing electronic document is a true, exact, complete and unaltered copy of the electronically notarized document recorded in my Electronic Notarial Book, reproduced from the original electronic notarial record in accordance with the Rules on Electronic Notarization (A.M. No. 24-10-14-SC), and issued upon the request of the person named below."
 
 /** Pure mapping. Database rows enter {@link NotarialRenderInput} only through here. */
 export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): NotarialRenderInput {
@@ -696,9 +704,15 @@ export function qlegalRowsToNotarialRenderInput(rows: QlegalNotarialRows): Notar
 		edst: edstFromReceipt(rows.receipt, rows.act.title),
 		affiants: rows.affiants,
 		actType,
-		...(actType === "COPY_CERTIFICATION" && CTC_CERTIFICATE_CLAUSE_TEXT
-			? { clauseText: { copyCertification: CTC_CERTIFICATE_CLAUSE_TEXT } }
-			: {}),
+		...(actType === "COPY_CERTIFICATION" && rows.ctc
+			? {
+					clauseText: {
+						copyCertification: buildCtcCertificateClause(CTC_CERTIFICATE_CLAUSE_TEXT, rows.ctc),
+					},
+				}
+			: actType === "COPY_CERTIFICATION" && CTC_CERTIFICATE_CLAUSE_TEXT
+				? { clauseText: { copyCertification: CTC_CERTIFICATE_CLAUSE_TEXT } }
+				: {}),
 		verifyUrl,
 		qrPayload: verifyUrl,
 		sealImage: SCHEMA_SEAL_PLACEHOLDER,
@@ -897,6 +911,56 @@ async function loadRegistryAct(
 	)
 }
 
+function isCopyCertificationAct(notarizationType: string | null | undefined): boolean {
+	try {
+		return mapQlegalActType(notarizationType) === "COPY_CERTIFICATION"
+	} catch {
+		return false
+	}
+}
+
+/**
+ * RON-129: the Certified True Copy a certificate on this appointment certifies, or null. The CTC
+ * review links to the quote appointment its QuickSign project is booked on.
+ */
+async function loadCtcCertificateContext(
+	appointmentId: string,
+	certifiedAt: Date,
+	x: ReadExecutor
+): Promise<CtcCertificateContext | null> {
+	const [row] = await x
+		.select({
+			referenceNo: documentReviewRequests.ctcReferenceNo,
+			clientUserId: documentReviewRequests.clientUserId,
+			clientName: users.name,
+			clientEmail: users.email,
+			originalEntryNo: registryActs.entryNumber,
+			originalActNumber: registryActs.actNumber,
+			originalExecutedAt: registryActs.executedAt,
+		})
+		.from(documentReviewRequests)
+		.innerJoin(users, eq(users.id, documentReviewRequests.clientUserId))
+		.leftJoin(registryActs, eq(registryActs.id, documentReviewRequests.ctcRegistryActId))
+		.where(
+			and(
+				isNotNull(documentReviewRequests.ctcStage),
+				or(
+					eq(documentReviewRequests.quoteAppointmentId, appointmentId),
+					eq(documentReviewRequests.approvedAppointmentId, appointmentId)
+				)
+			)
+		)
+		.limit(1)
+	if (!row?.referenceNo) return null
+	return {
+		originalEntryNo: text(row.originalEntryNo) || text(row.originalActNumber),
+		originalNotarizedOn: row.originalExecutedAt ? ctcCertificateDate(row.originalExecutedAt) : "",
+		certifiedOn: ctcCertificateDate(certifiedAt),
+		referenceNo: row.referenceNo,
+		requester: { userId: row.clientUserId, name: text(row.clientName), email: text(row.clientEmail) },
+	}
+}
+
 function requireAct(act: RegistryActRow | null): RegistryActRow {
 	if (!act || Number.isNaN(act.executedAt.getTime())) {
 		throw new NotarialRenderError(
@@ -933,15 +997,27 @@ async function rowsFromParties(args: {
 		.limit(1)
 	if (!enpRow) return null
 
+	// RON-129: a Certified True Copy is certified by the ENP alone; the requesting principal is the
+	// person who presented the record, so the certificate names them.
+	const ctc =
+		args.appointmentId &&
+		isCopyCertificationAct(args.receipt?.notarizationType || args.fallbackNotarizationType)
+			? await loadCtcCertificateContext(args.appointmentId, args.notarizedAt, x)
+			: null
+	const signers: SignerRow[] =
+		ctc && args.signers.length === 0
+			? [{ userId: ctc.requester.userId, email: ctc.requester.email, name: ctc.requester.name, sequence: 0 }]
+			: args.signers
+
 	const accounts = await loadAccounts(
 		args.enpUserId,
-		args.signers.map(signer => signer.email),
+		signers.map(signer => signer.email),
 		x
 	)
 	const enpAccount = accounts.find(account => account.id === args.enpUserId)
 	const signerIds = [
 		...new Set(
-			args.signers
+			signers
 				.map(
 					signer =>
 						signer.userId ??
@@ -956,7 +1032,7 @@ async function rowsFromParties(args: {
 		loadIpLocation(args.enpUserId, args.appointmentId, enpRow.cityProvince, x),
 	])
 	const affiants = await affiantsFromSigners(
-		args.signers,
+		signers,
 		accounts,
 		identity.clients,
 		identity.enps,
@@ -980,6 +1056,7 @@ async function rowsFromParties(args: {
 		ipLocation,
 		notarizedAt: args.notarizedAt,
 		verifyOrigin: args.verifyOrigin,
+		ctc,
 	}
 }
 

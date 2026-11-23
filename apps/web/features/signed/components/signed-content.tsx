@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { CtcComplianceForm, SignedDocument, UserProfile } from "@repo/contracts"
+import type { SignedDocument, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -28,7 +28,6 @@ import { VerifyDocumentLink } from "@/features/document-verification/components/
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
-	useRequestCertifiedTrueCopyMutation,
 	useRequestVoidDocumentMutation,
 	useSignedCtcPaymentReturnFromAltPayNet,
 	useSignedDocumentsQuery,
@@ -49,9 +48,10 @@ import {
 	type NotarizedListTab,
 } from "../lib/notarized-tabs"
 import { NotarizedHighlight } from "./notarized-highlight"
-import { defaultRequesterAddress, defaultRequesterName, RequestCtcModal } from "./request-ctc-modal"
+import { RequestCtcDialog } from "./request-ctc-dialog"
 import { RequestVoidDialog } from "./request-void-dialog"
 import {
+	CtcReviewStatusBadge,
 	CtcStatusBadge,
 	SignedDocumentActions,
 	VoidRequestStatusBadge,
@@ -133,7 +133,6 @@ export function SignedContent() {
 
 	useSignedCtcPaymentReturnFromAltPayNet()
 	const listQ = useSignedDocumentsQuery(Boolean(isPrincipal && !profileQ.isPending))
-	const requestCtc = useRequestCertifiedTrueCopyMutation()
 	const requestVoid = useRequestVoidDocumentMutation()
 	const [page, setPage] = React.useState(1)
 	const [ctcTarget, setCtcTarget] = React.useState<SignedDocument | null>(null)
@@ -203,33 +202,6 @@ export function SignedContent() {
 		const index = grouped.findIndex(group => group.appointmentId === highlight.appointmentId)
 		if (index >= 0) setPage(Math.floor(index / pageSize) + 1)
 	}, [highlight, grouped])
-
-	async function submitCtcRequest(input: {
-		requesterAddress: string
-		enbCompliance: CtcComplianceForm
-		signatureImageData: string
-	}) {
-		if (!ctcTarget) return
-		try {
-			await requestCtc.mutateAsync({
-				appointmentId: ctcTarget.appointmentId,
-				documentFileId: ctcTarget.documentFileId,
-				requesterAddress: input.requesterAddress,
-				enbCompliance: input.enbCompliance,
-				signatureImageData: input.signatureImageData,
-			})
-			if (input.enbCompliance.paymentMethod === "online") {
-				toast.success(
-					"Certified true copy request sent. Pay from this page after your notary approves."
-				)
-			} else {
-				toast.success("Certified true copy request sent to your notary.")
-			}
-			setCtcTarget(null)
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not submit your request."))
-		}
-	}
 
 	async function submitVoidRequest(reason: string, file: File | null) {
 		if (!voidTarget) return
@@ -419,18 +391,10 @@ export function SignedContent() {
 				</>
 			)}
 
-			<RequestCtcModal
-				open={Boolean(ctcTarget)}
+			<RequestCtcDialog
+				document={ctcTarget}
 				onOpenChange={open => !open && setCtcTarget(null)}
-				documentTitle={ctcTarget?.documentTitle ?? ""}
-				documentType={ctcTarget?.documentType}
-				enpName={ctcTarget?.enpName ?? "your notary"}
-				entryHint={ctcTarget?.registryEntryHint}
-				requesterName={defaultRequesterName(profile)}
-				defaultAddress={defaultRequesterAddress(profile)}
 				kycVerified={kycVerified}
-				isSubmitting={requestCtc.isPending}
-				onSubmit={submitCtcRequest}
 			/>
 
 			<RequestVoidDialog
@@ -545,9 +509,13 @@ function SignedSessionCard({
 												</div>
 											</div>
 											<div className="space-y-3 border-t pt-4">
-												{(doc.ctcRequest || doc.voidRequest) && (
+												{(doc.ctcRequest || doc.ctcReview || doc.voidRequest) && (
 													<div className="flex flex-wrap gap-1.5">
-														{doc.ctcRequest ? <CtcStatusBadge ctc={doc.ctcRequest} /> : null}
+														{doc.ctcReview ? (
+															<CtcReviewStatusBadge review={doc.ctcReview} />
+														) : doc.ctcRequest ? (
+															<CtcStatusBadge ctc={doc.ctcRequest} />
+														) : null}
 														{doc.voidRequest ? (
 															<VoidRequestStatusBadge voidRequest={doc.voidRequest} />
 														) : null}
@@ -562,6 +530,8 @@ function SignedSessionCard({
 													viewerRelation={doc.viewerRelation}
 													qsignVerificationCode={doc.qsignVerificationCode ?? null}
 													ctcRequest={doc.ctcRequest}
+													ctcReview={doc.ctcReview ?? null}
+													canRequestCtc={Boolean(doc.registryActId)}
 													voidRequest={doc.voidRequest}
 													canRequestVoid={
 														doc.viewerRelation === "owner" && Boolean(doc.registryActId)

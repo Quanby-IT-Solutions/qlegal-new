@@ -1,63 +1,169 @@
 import { z } from "zod"
 
+import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
+
 /**
- * RON-125 — Certified True Copy (CTC) ENP decision.
+ * RON-125 — Certified True Copy (CTC) ENP decision, issued as the official letters.
  *
- * A review that carries any `copy_certification` document pauses after payment in
- * `awaiting_enp_approval`. The ENP then approves (signing starts, Notice of Approval) or denies
- * (Notice of Denial; the fee is not refunded).
+ * The originating ENP approves or denies a request while it is Received / Under Review, before
+ * any fee is quoted. Approval issues the Notice of Approval and Confirmation (status Approved
+ * (Awaiting Payment)); denial issues the Notice of Declined Request (status Denied, no payment).
+ * Labels below are the official template wording, verbatim.
  */
+
+/** Approval letter, Section II.1 — Electronic Notarial Commission Verification. */
+export const CtcCommissionVerificationEnum = z.enum([
+	"valid_on_notarization_date",
+	"referred_to_oena",
+	"not_independently_established",
+])
+export type CtcCommissionVerification = z.infer<typeof CtcCommissionVerificationEnum>
+export const CTC_COMMISSION_VERIFICATION_LABELS: Record<CtcCommissionVerification, string> = {
+	valid_on_notarization_date:
+		"The available records indicate that the identified Electronic Notary Public held a valid and subsisting electronic notarial commission on the date of notarization.",
+	referred_to_oena:
+		"The commission details have been referred to the Office of the Electronic Notary Administrator for official confirmation.",
+	not_independently_established:
+		"The commission information could not be independently established from the records currently available to the Facility.",
+}
+
+/** Approval letter, Section II.2 — Electronic Notarial Record Verification. */
+export const CtcRecordVerificationEnum = z.enum([
+	"reflected_in_facility_records",
+	"enb_entry_matched",
+	"reflected_in_official_reporting",
+])
+export type CtcRecordVerification = z.infer<typeof CtcRecordVerificationEnum>
+export const CTC_RECORD_VERIFICATION_LABELS: Record<CtcRecordVerification, string> = {
+	reflected_in_facility_records:
+		"The identified electronic notarization is reflected in the available electronic notarial records maintained by the Facility.",
+	enb_entry_matched:
+		"The corresponding Electronic Notarial Book (ENB) entry has been located and matched with the transaction details provided.",
+	reflected_in_official_reporting:
+		"The electronic notarization record has been submitted to or reflected in the applicable official reporting records, subject to confirmation by the proper authority.",
+}
+
+/** Approval letter, Section III — Records approved for release. */
+export const CtcRecordForReleaseEnum = z.enum([
+	"notarized_document",
+	"enb_entry",
+	"transaction_record",
+	"notarization_certificate",
+	"other",
+])
+export type CtcRecordForRelease = z.infer<typeof CtcRecordForReleaseEnum>
+export const CTC_RECORD_FOR_RELEASE_LABELS: Record<CtcRecordForRelease, string> = {
+	notarized_document: "Copy of the electronically notarized document",
+	enb_entry: "Copy of the relevant Electronic Notarial Book (ENB) entry",
+	transaction_record: "Available electronic notarial transaction record",
+	notarization_certificate: "Available electronic notarization certificate",
+	other: "Other",
+}
+
+/** Denial letter, Section II — official reasons. */
 export const CtcDenialReasonEnum = z.enum([
-	"insufficient_identity",
-	"insufficient_authority",
-	"lawful_purpose_not_established",
-	"entry_not_identified",
-	"overly_broad",
-	"access_restricted",
-	"improper_purpose",
-	"missing_documents",
+	"insufficient_supporting_documents",
+	"lack_of_authorization",
+	"unverifiable_transaction_details",
+	"no_matching_records",
+	"restricted_or_confidential",
+	"outside_facility_authority",
 	"other",
 ])
 
 export type CtcDenialReason = z.infer<typeof CtcDenialReasonEnum>
 
-/** Wording from the client-provided Notice of Denial template, shared by the email and the UI. */
+/** Short reason titles (checkbox labels in the UI). */
 export const CTC_DENIAL_REASON_LABELS: Record<CtcDenialReason, string> = {
-	insufficient_identity: "Insufficient proof of identity of the requesting party",
-	insufficient_authority:
-		"Insufficient proof of authority to act on behalf of the interested person or organization",
-	lawful_purpose_not_established:
-		"Lawful purpose for the request has not been sufficiently established",
-	entry_not_identified:
-		"The requested ENB entry or entries have not been sufficiently identified",
-	overly_broad:
-		"The request is overly broad or seeks access beyond the specific entry permitted under applicable rules",
-	access_restricted:
-		"The requested copy is restricted under applicable rules or privacy requirements",
-	improper_purpose:
-		"There are reasonable grounds to believe that the request may be connected to an unlawful or improper purpose",
-	missing_documents: "Required supporting documents have not been submitted",
+	insufficient_supporting_documents: "Insufficient Supporting Documents",
+	lack_of_authorization: "Lack of Authorization",
+	unverifiable_transaction_details: "Unverifiable Transaction Details",
+	no_matching_records: "No Matching Records Located",
+	restricted_or_confidential: "Restricted or Confidential Information",
+	outside_facility_authority: "Outside the Facility's Authority",
 	other: "Other",
 }
 
-export const CTC_DENIAL_EXPLANATION_MAX = 4000
+/** Full official reason text printed on the Denial letter. */
+export const CTC_DENIAL_REASON_DESCRIPTIONS: Record<Exclude<CtcDenialReason, "other">, string> = {
+	insufficient_supporting_documents:
+		"The request does not contain sufficient documentation to establish the requesting party's identity, authority, or legitimate interest.",
+	lack_of_authorization:
+		"The requesting party has not provided the necessary authorization or legal authority to access the requested electronic notarial records.",
+	unverifiable_transaction_details:
+		"The information provided is insufficient to identify or locate the relevant electronic notarization or ENB entry.",
+	no_matching_records:
+		"No corresponding record was located within the electronic notarial records currently accessible to the Facility based on the information provided. This does not, by itself, establish that the notarization did not occur.",
+	restricted_or_confidential:
+		"The requested records contain information that cannot be disclosed or reproduced without the required legal authority, consent, or compliance with applicable privacy and confidentiality requirements.",
+	outside_facility_authority:
+		"The requested confirmation or certification must be obtained directly from the Supreme Court or the Office of the Electronic Notary Administrator.",
+}
 
-export const ApproveCtcReviewSchema = z.object({
-	id: z.coerce.string(),
-})
+export const CTC_DENIAL_EXPLANATION_MAX = 4000
+export const CTC_LIST_ITEM_MAX = 500
+export const CTC_LIST_MAX_ITEMS = 10
+
+const isoDate = z
+	.string()
+	.trim()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+
+const listItems = z
+	.array(z.string().trim().min(1).max(CTC_LIST_ITEM_MAX))
+	.max(CTC_LIST_MAX_ITEMS)
+	.default([])
+
+export const ApproveCtcReviewSchema = z
+	.object({
+		id: z.coerce.string(),
+		commissionVerification: z
+			.array(CtcCommissionVerificationEnum)
+			.min(1, "Tick at least one commission verification result"),
+		/** Commission validity period, if verified. Prefilled from the ENP profile. */
+		commissionValidFrom: isoDate.nullish(),
+		commissionValidTo: isoDate.nullish(),
+		recordVerification: z
+			.array(CtcRecordVerificationEnum)
+			.min(1, "Tick at least one record verification result"),
+		recordsApproved: z
+			.array(CtcRecordForReleaseEnum)
+			.min(1, "Pick the records approved for release"),
+		recordsApprovedOther: z.string().trim().max(CTC_LIST_ITEM_MAX).nullish(),
+		/** Extra attachments the ENP lists on the letter (the request's own files are listed already). */
+		additionalAttachments: listItems,
+	})
+	.superRefine((value, ctx) => {
+		if (value.recordsApproved.includes("other") && !value.recordsApprovedOther?.trim()) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Specify the other record",
+				path: ["recordsApprovedOther"],
+			})
+		}
+		if (
+			value.commissionValidFrom &&
+			value.commissionValidTo &&
+			value.commissionValidFrom > value.commissionValidTo
+		) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "The validity period ends before it starts",
+				path: ["commissionValidTo"],
+			})
+		}
+	})
 
 export type ApproveCtcReview = z.infer<typeof ApproveCtcReviewSchema>
 
 export const DenyCtcReviewSchema = z
 	.object({
 		id: z.coerce.string(),
-		reasons: z.array(CtcDenialReasonEnum).min(1, "Pick at least one reason").max(9),
-		otherReason: z.string().trim().max(500).optional(),
-		explanation: z
-			.string()
-			.trim()
-			.min(1, "Explain the decision")
-			.max(CTC_DENIAL_EXPLANATION_MAX),
+		reasons: z.array(CtcDenialReasonEnum).min(1, "Pick at least one reason").max(7),
+		otherReason: z.string().trim().max(CTC_LIST_ITEM_MAX).optional(),
+		explanation: z.string().trim().min(1, "Explain the decision").max(CTC_DENIAL_EXPLANATION_MAX),
+		/** What the principal must supply to resubmit (numbered on the letter). Optional. */
+		additionalRequirements: listItems,
 	})
 	.superRefine((value, ctx) => {
 		if (value.reasons.includes("other") && !value.otherReason?.trim()) {
@@ -129,6 +235,19 @@ export const CtcRequestLetterPdfSchema = z.object({
 	base64: z.string(),
 })
 
+/** Approval inputs as stored on the review (RON-125). */
+export const CtcApprovalDetailsSchema = z.object({
+	commissionVerification: z.array(CtcCommissionVerificationEnum),
+	commissionValidFrom: z.string().nullable(),
+	commissionValidTo: z.string().nullable(),
+	recordVerification: z.array(CtcRecordVerificationEnum),
+	recordsApproved: z.array(CtcRecordForReleaseEnum),
+	recordsApprovedOther: z.string().nullable(),
+	additionalAttachments: z.array(z.string()),
+})
+
+export type CtcApprovalDetails = z.infer<typeof CtcApprovalDetailsSchema>
+
 /** The CTC decision as returned on a review request. Null until the ENP decides. */
 export const CtcDecisionSchema = z.object({
 	decision: z.enum(["approved", "denied"]),
@@ -136,6 +255,46 @@ export const CtcDecisionSchema = z.object({
 	reasons: z.array(CtcDenialReasonEnum).default([]),
 	otherReason: z.string().nullable().default(null),
 	explanation: z.string().nullable().default(null),
+	additionalRequirements: z.array(z.string()).default([]),
+	approval: CtcApprovalDetailsSchema.nullable().default(null),
+	/** The issued Approval or Denial letter can be downloaded (`getCtcLetterPdf`). */
+	letterAvailable: z.boolean().default(false),
 })
 
 export type CtcDecision = z.infer<typeof CtcDecisionSchema>
+
+export const GetCtcLetterPdfSchema = z.object({
+	id: z.coerce.string(),
+})
+
+/**
+ * RON-126 — after approval, the originating ENP sets the CTC fee and sends the quote. The
+ * principal pays through the existing quote-payment flow: proof of payment + reference number
+ * (GCash, Maya, bank transfer) that the ENP confirms, or AltPayNet online. ₱0, waived, billing
+ * arrangement and cash are not available for a CTC.
+ */
+export const CtcQuotePaymentChannelEnum = z.enum(["external", "altpaynet"])
+
+export const SendCtcReviewQuoteSchema = z
+	.object({
+		id: z.coerce.string(),
+		feePhp: z.coerce
+			.number()
+			.int("Enter a whole peso amount")
+			.min(1, "Certified True Copy fees must be above ₱0")
+			.max(1_000_000),
+		paymentChannel: CtcQuotePaymentChannelEnum.default("external"),
+		externalPayment: ExternalPaymentDetailsSchema.optional(),
+		notes: z.string().trim().max(1000).optional(),
+	})
+	.superRefine((value, ctx) => {
+		if (value.paymentChannel === "external" && !value.externalPayment) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Add the account the principal pays into",
+				path: ["externalPayment"],
+			})
+		}
+	})
+
+export type SendCtcReviewQuote = z.infer<typeof SendCtcReviewQuoteSchema>

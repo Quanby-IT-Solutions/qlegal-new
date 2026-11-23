@@ -12,6 +12,8 @@ import {
 	ApproveCtcReviewSchema,
 	CtcRequestLetterPdfSchema,
 	DenyCtcReviewSchema,
+	GetCtcLetterPdfSchema,
+	SendCtcReviewQuoteSchema,
 	GetCtcRequestLetterPdfSchema,
 } from "./ctc-decision.schema.js"
 import {
@@ -273,6 +275,28 @@ export const documentReviewRequestsContract = {
 			tags: ["Document Review Requests"],
 		})
 		.input(GetCtcRequestLetterPdfSchema)
+		.output(CtcRequestLetterPdfSchema),
+
+	sendCtcQuote: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/{id}/ctc-quote",
+			summary:
+				"Originating ENP sets the fee and sends the quote for an approved Certified True Copy (RON-126)",
+			tags: ["Document Review Requests"],
+		})
+		.input(SendCtcReviewQuoteSchema)
+		.output(DocumentReviewRequestSchema),
+
+	getCtcLetterPdf: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/{id}/ctc-letter",
+			summary:
+				"The issued Certified True Copy Approval or Denial letter, as a PDF (client, originating ENP or their secretary) (RON-125)",
+			tags: ["Document Review Requests"],
+		})
+		.input(GetCtcLetterPdfSchema)
 		.output(CtcRequestLetterPdfSchema),
 
 	cancel: oc

@@ -58,6 +58,7 @@ import {
 	SessionSignerRolesSchema,
 	SessionSignerSlotsSchema,
 } from "../shared/schemas.js"
+import { CtcStageEnum, CtcSupportingFilesSchema } from "../signed/ctc-request.schema.js"
 import {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	isConsultationDurationMinutes,
@@ -1275,6 +1276,19 @@ export const DocumentReviewRequestSchema = z.object({
 	requiresCtcDecision: z.boolean().default(false),
 	/** The ENP's Certified True Copy decision; null until decided (RON-125). */
 	ctcDecision: CtcDecisionSchema.nullable().default(null),
+	/**
+	 * Certified True Copy request (RON-124). Null for every non-CTC review. Routed only to the ENP
+	 * who notarized `registryActId`; never offered to the ENP pool.
+	 */
+	ctc: z
+		.object({
+			stage: CtcStageEnum,
+			referenceNo: z.string(),
+			registryActId: z.string().nullable(),
+			supportingFiles: CtcSupportingFilesSchema.nullable(),
+		})
+		.nullable()
+		.default(null),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	/** Absolute payment deadline. Null until the ENP starts one. */
@@ -1414,11 +1428,6 @@ export const CreateDocumentReviewUploadFileBaseSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** Status and parties for this file. Omitted callers keep the request-level answer. */
 	signingDetails: DocumentSigningDetailsInputSchema.optional(),
-	/**
-	 * Certified True Copy only (RON-127): the Copy Request letter the principal e-signed.
-	 * Required when `notarizationType` is `copy_certification`; rejected otherwise.
-	 */
-	ctcRequestLetter: CtcRequestLetterInputSchema.optional(),
 })
 
 export const CreateDocumentReviewRequestSchema = z

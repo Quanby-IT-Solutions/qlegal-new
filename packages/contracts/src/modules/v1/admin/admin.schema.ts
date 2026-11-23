@@ -14,6 +14,7 @@ import {
 	PartnerOrderStatusSchema,
 } from "../partner-orders/partner-orders.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
+import { CtcStageEnum } from "../signed/ctc-request.schema.js"
 import {
 	SalesLeadHelpTopicSchema,
 	SalesLeadStatusSchema,
@@ -1797,3 +1798,41 @@ export type AdminListQreditUsageInput = z.infer<typeof AdminListQreditUsageInput
 export type AdminQreditUsageOverall = z.infer<typeof AdminQreditUsageOverallSchema>
 export type AdminQreditUsageSummaryResult = z.infer<typeof AdminQreditUsageSummaryResultSchema>
 export type AdminListQreditUsageResult = z.infer<typeof AdminListQreditUsageResultSchema>
+
+/**
+ * RON-124 — read-only oversight of Certified True Copy requests (current flow). Admins see who
+ * asked, which record, the originating ENP and the stage; only that ENP can act on a request.
+ */
+export const AdminListCtcReviewRequestsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+	offset: z.coerce.number().int().min(0).default(0),
+	stage: CtcStageEnum.optional(),
+})
+
+export const AdminCtcReviewRequestSchema = z.object({
+	id: z.string(),
+	referenceNo: z.string(),
+	stage: CtcStageEnum,
+	enpUserId: z.string().nullable(),
+	enpName: z.string(),
+	requesterUserId: z.string(),
+	requesterName: z.string(),
+	registryActId: z.string().nullable(),
+	registryActTitle: z.string().nullable(),
+	entryNumber: z.string().nullable(),
+	feePhp: z.number().nullable(),
+	requestedAt: z.string(),
+	decidedAt: z.string().nullable(),
+	releasedAt: z.string().nullable(),
+})
+
+export const AdminListCtcReviewRequestsResultSchema = z.object({
+	items: z.array(AdminCtcReviewRequestSchema),
+	total: z.number().int().nonnegative(),
+	limit: z.number().int().positive().max(100),
+	offset: z.number().int().nonnegative(),
+})
+
+export type AdminListCtcReviewRequestsInput = z.infer<typeof AdminListCtcReviewRequestsInputSchema>
+export type AdminCtcReviewRequest = z.infer<typeof AdminCtcReviewRequestSchema>
+export type AdminListCtcReviewRequestsResult = z.infer<typeof AdminListCtcReviewRequestsResultSchema>

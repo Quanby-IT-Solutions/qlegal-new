@@ -37,8 +37,13 @@ export type ClientTransactionStatus =
 	| "cancelled"
 	| "pending"
 	| "quote_sent"
-	/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-128). */
-	| "awaiting_approval"
+	/** Certified True Copy stages (RON-128). A denial is never shown as "Cancelled". */
+	| "ctc_received"
+	| "ctc_under_review"
+	| "ctc_awaiting_payment"
+	| "ctc_denied"
+	| "ctc_paid_ready"
+	| "ctc_released"
 export type ClientDateFilter = "all" | "upcoming" | "past" | "week" | "month"
 
 export type ClientTransactionRow = {
@@ -208,16 +213,35 @@ export function clientStatusFromAppointment(
 	}
 }
 
+/** RON-128: the principal sees the CTC stage, never the underlying booking status. */
+export function clientStatusFromCtcStage(
+	stage: NonNullable<DocumentReviewRequest["ctc"]>["stage"]
+): ClientTransactionStatus {
+	switch (stage) {
+		case "received":
+			return "ctc_received"
+		case "under_review":
+			return "ctc_under_review"
+		case "approved_awaiting_payment":
+			return "ctc_awaiting_payment"
+		case "denied":
+			return "ctc_denied"
+		case "paid_ready":
+			return "ctc_paid_ready"
+		case "certified_released":
+			return "ctc_released"
+	}
+}
+
 function clientStatusFromUpload(
 	status: DocumentReviewRequest["status"]
 ): ClientTransactionStatus | null {
 	switch (status) {
 		case "open":
 		case "pending":
-			return "pending"
-		// Certified True Copy: paid, the ENP has not decided yet (RON-125 / RON-128).
+		// Legacy pre-RON-124 CTC rows only; a current CTC shows its stage instead.
 		case "awaiting_enp_approval":
-			return "awaiting_approval"
+			return "pending"
 		case "quote_sent":
 			return "quote_sent"
 		case "rejected":
@@ -263,14 +287,11 @@ function rowFromAppointment(
 		enpName: appointment.enpName?.trim() || "Unassigned",
 		start: parseDate(appointment.scheduledAt),
 		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
-		// RON-128: a paid Certified True Copy's quote appointment is confirmed, but nothing is
-		// scheduled until the ENP approves — show the upload's waiting state, not "Scheduled".
-		status:
-			linkedUpload?.status === "awaiting_enp_approval"
-				? "awaiting_approval"
-				: clientStatusFromAppointment(appointment, {
-						notarizationComplete: linkedUpload?.notarizationComplete,
-					}),
+		status: linkedUpload?.ctc
+			? clientStatusFromCtcStage(linkedUpload.ctc.stage)
+			: clientStatusFromAppointment(appointment, {
+					notarizationComplete: linkedUpload?.notarizationComplete,
+				}),
 		notarizationType: appointment.notarizationType,
 		notes: notes || null,
 		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
@@ -282,7 +303,9 @@ function rowFromAppointment(
 }
 
 function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | null {
-	const status = clientStatusFromUpload(upload.status) ?? "scheduled"
+	const status = upload.ctc
+		? clientStatusFromCtcStage(upload.ctc.stage)
+		: (clientStatusFromUpload(upload.status) ?? "scheduled")
 	// Do not drop approved uploads here. buildClientTransactionRows already skips an upload
 	// when its linked appointment is in the list; if that appointment is staging-excluded or
 	// outside the page window, hiding the upload too makes the booking vanish from Transactions.
@@ -329,12 +352,14 @@ export function buildClientTransactionRows(
 	const appointmentIds = new Set(appointments.map(appointment => appointment.id))
 	const uploadByAppointmentId = new Map<string, DocumentReviewRequest>()
 	for (const upload of uploads) {
-		// A paid Certified True Copy is not approved yet: its quote appointment carries it (RON-128).
-		const linkedId =
-			upload.approvedAppointmentId?.trim() ||
-			(upload.status === "awaiting_enp_approval" ? upload.quoteAppointmentId?.trim() : undefined)
+		const linkedId = upload.approvedAppointmentId?.trim()
 		if (linkedId && !uploadByAppointmentId.has(linkedId)) {
 			uploadByAppointmentId.set(linkedId, upload)
+		}
+		// RON-128: a CTC's quote appointment carries its stage before the copy is certified.
+		const ctcQuoteId = upload.ctc ? upload.quoteAppointmentId?.trim() : undefined
+		if (ctcQuoteId && !uploadByAppointmentId.has(ctcQuoteId)) {
+			uploadByAppointmentId.set(ctcQuoteId, upload)
 		}
 	}
 	const rows = appointments

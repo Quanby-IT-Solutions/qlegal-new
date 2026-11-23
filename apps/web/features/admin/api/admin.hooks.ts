@@ -37,6 +37,8 @@ import type {
 	AdminListChatbotKnowledgeResult,
 	AdminListCtcRequestsInput,
 	AdminListCtcRequestsResult,
+	AdminListCtcReviewRequestsInput,
+	AdminListCtcReviewRequestsResult,
 	AdminListEnpPartnerApplicationsInput,
 	AdminListEnpPartnerApplicationsResult,
 	AdminListPartnerOrdersInput,
@@ -945,6 +947,16 @@ export function useAdminRegistryOversightQuery() {
 export function useAdminCtcRequestsQuery(input: AdminListCtcRequestsInput) {
 	return useQuery<AdminListCtcRequestsResult>({
 		...api.admin.listCtcRequests.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+/** RON-124: read-only oversight of current Certified True Copy requests. */
+export function useAdminCtcReviewRequestsQuery(input: AdminListCtcReviewRequestsInput) {
+	return useQuery<AdminListCtcReviewRequestsResult>({
+		...api.admin.listCtcReviewRequests.queryOptions({
 			input,
 			staleTime: 30 * 1000,
 		}),

@@ -7,12 +7,12 @@ import {
 } from "../appointments/appointments.schema.js"
 import { PaymentSettlementFieldsSchema } from "../payments/payments.schema.js"
 import {
-	CtcComplianceFormSchema,
 	CtcPaymentMethodEnum,
 	EnbAccessRequestOutcomeEnum,
 	type CtcPaymentMethod,
 } from "../registry/enb-compliance.schema.js"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import { SignedDocumentCtcReviewSchema } from "./ctc-request.schema.js"
 
 export type { CtcPaymentMethod }
 
@@ -74,8 +74,13 @@ export const SignedDocumentSchema = z.object({
 	qsignVerificationCode: z.string().nullable().optional(),
 	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
 	documentPassword: z.string().nullable(),
-	/** Latest certified true copy request for this document, if any. */
+	/**
+	 * Legacy ENB-access certified true copy request (pre-RON-124 flow). Read-only; new requests
+	 * appear in `ctcReview`.
+	 */
 	ctcRequest: SignedDocumentCtcRequestSchema.nullable(),
+	/** Latest Certified True Copy request (RON-124 flow) for this document, if any. */
+	ctcReview: SignedDocumentCtcReviewSchema.nullable().default(null),
 	/** Client void request / ENP void status for this document's registry entry. */
 	voidRequest: SignedDocumentVoidRequestSchema.nullable(),
 	/**
@@ -84,19 +89,6 @@ export const SignedDocumentSchema = z.object({
 	 * was invited to sign this document. Witnesses are not included.
 	 */
 	viewerRelation: z.enum(["owner", "invited_signer"]),
-})
-
-export const RequestCertifiedTrueCopySchema = z.object({
-	appointmentId: z.string().uuid(),
-	documentFileId: z.string().min(1),
-	requesterAddress: z.string().min(1).max(1000),
-	signatureImageData: z
-		.string()
-		.min(32)
-		.max(600_000)
-		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
-	/** Requester-completed ENB compliance form (template fields). */
-	enbCompliance: CtcComplianceFormSchema,
 })
 
 export const RequestVoidDocumentSchema = z.object({
@@ -146,7 +138,6 @@ export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>
 export type SignedDocumentCtcRequest = z.infer<typeof SignedDocumentCtcRequestSchema>
 export type SignedDocumentVoidRequest = z.infer<typeof SignedDocumentVoidRequestSchema>
-export type RequestCertifiedTrueCopy = z.infer<typeof RequestCertifiedTrueCopySchema>
 export type RequestVoidDocument = z.infer<typeof RequestVoidDocumentSchema>
 export type CtcPaymentStatus = z.infer<typeof CtcPaymentStatusSchema>
 export type CreateCtcPaymentResult = z.infer<typeof CreateCtcPaymentResultSchema>
