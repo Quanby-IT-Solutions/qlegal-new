@@ -5,6 +5,7 @@ import {
 	appointments,
 	clientProfiles,
 	documentReviewRequests,
+	enpClientDirectory,
 	enterpriseIntakeSubmissions,
 	users,
 } from "@repo/db/schema"
@@ -36,7 +37,8 @@ function activeEnterpriseIntakeClients(enpUserId: string) {
 /**
  * Clients the ENP may suggest / upload for.
  * Firm workspace: firm members + active enterprise-intake assignees only.
- * Personal workspace (incl. firm-affiliated ENPs): past document-review and appointment clients.
+ * Personal workspace (incl. firm-affiliated ENPs): invite-directory clients plus past
+ * document-review and appointment clients.
  */
 async function enpClientRelationshipScope(
 	enpUserId: string,
@@ -57,6 +59,10 @@ async function enpClientRelationshipScope(
 		}
 	}
 
+	const directoryClients = db
+		.selectDistinct({ id: enpClientDirectory.clientUserId })
+		.from(enpClientDirectory)
+		.where(eq(enpClientDirectory.enpUserId, enpUserId))
 	const pastReviewClients = db
 		.selectDistinct({ id: documentReviewRequests.clientUserId })
 		.from(documentReviewRequests)
@@ -69,6 +75,7 @@ async function enpClientRelationshipScope(
 	return {
 		inFirm: false,
 		scope: or(
+			inArray(clientProfiles.userId, directoryClients),
 			inArray(clientProfiles.userId, pastReviewClients),
 			inArray(clientProfiles.userId, pastAppointmentClients)
 		)!,

@@ -203,6 +203,7 @@ import {
 import { resolveClientUploadPhone } from "./lib/client-upload-phone"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import { classifyEnpApproval, denialCooldownMessage } from "./lib/enp-approval-block"
+import { ensureEnpClientDirectoryMembership } from "../enp-client-invite/lib/enp-client-directory.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import {
 	assertHybridParticipantsEditable,
@@ -1333,6 +1334,10 @@ export class DocumentReviewRequestsService {
 					throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
 				}
 				directEnpBooking = true
+				await ensureEnpClientDirectoryMembership({
+					enpUserId: targetEnpId,
+					clientUserId: ctx.userId,
+				})
 			}
 			// A directory or firm pick is the same explicit choice as an invite link.
 			if (input.enpSelectedByClient) {

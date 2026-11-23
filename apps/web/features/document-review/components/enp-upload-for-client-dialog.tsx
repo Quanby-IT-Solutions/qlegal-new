@@ -56,6 +56,7 @@ import { deriveGuidedSteps } from "../lib/guided-upload-steps"
 import { splitUploaderDisplayName, type UploaderIdentity } from "../lib/upload-document-draft"
 import { useUploadGuide } from "../lib/use-upload-guide"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { EnpUploadClientInvitePanel } from "./enp-upload-client-invite-panel"
 import {
 	OnBehalfUploadDocumentDetailsStep,
 	type OnBehalfUploadDocumentDetailsStepHandle,
@@ -478,8 +479,8 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 									{debouncedClientSearch
 										? "No clients match that search."
 										: isFirmEnp
-											? "No firm clients yet. Invite clients to your firm to upload for them here."
-											: "No clients yet. Past clients appear here; new clients require their full email address."}
+											? "No firm clients yet. Share your invite link below so they can join your firm."
+											: "No clients yet. Past clients and invitees appear here, or share your invite link below."}
 								</p>
 							) : (
 								<ul className="space-y-2 p-2" role="listbox" aria-label="Choose a client">
@@ -506,6 +507,7 @@ export function EnpUploadForClientDialog({ pageLayout = false }: { pageLayout?: 
 								</ul>
 							)}
 						</div>
+						<EnpUploadClientInvitePanel isFirmEnp={isFirmEnp} enabled={open} />
 					</>
 				)}
 			</div>

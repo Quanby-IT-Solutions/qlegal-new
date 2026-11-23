@@ -32,6 +32,7 @@ jest.mock("@repo/db/schema", () => {
 		appointments: table("appointments"),
 		clientProfiles: table("clientProfiles"),
 		documentReviewRequests: table("documentReviewRequests"),
+		enpClientDirectory: table("enpClientDirectory"),
 		enterpriseIntakeSubmissions: table("enterpriseIntakeSubmissions"),
 		users: table("users"),
 	}
@@ -183,6 +184,7 @@ describe("enp client firm scope", () => {
 		firmSubOrgIdForEnpUserMock.mockResolvedValue(null)
 		mockSelectDistinctSubquery()
 		mockSelectDistinctSubquery()
+		mockSelectDistinctSubquery()
 		const { where } = mockListQuery([
 			{
 				id: "new-client",
@@ -221,6 +223,7 @@ describe("enp client firm scope", () => {
 		firmSubOrgIdForEnpUserMock.mockResolvedValue(null)
 		mockSelectDistinctSubquery()
 		mockSelectDistinctSubquery()
+		mockSelectDistinctSubquery()
 		const { where } = mockCanUploadQuery([{ id: "new-client" }])
 
 		await expect(
@@ -233,6 +236,7 @@ describe("enp client firm scope", () => {
 
 	it("uses solo scope for a firm-affiliated ENP in personal workspace", async () => {
 		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-1")
+		mockSelectDistinctSubquery()
 		mockSelectDistinctSubquery()
 		mockSelectDistinctSubquery()
 		const { where } = mockListQuery([
@@ -266,6 +270,7 @@ describe("enp client firm scope", () => {
 
 	it("allows exact-email upload for a firm-affiliated ENP in personal workspace", async () => {
 		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-1")
+		mockSelectDistinctSubquery()
 		mockSelectDistinctSubquery()
 		mockSelectDistinctSubquery()
 		const { where } = mockCanUploadQuery([{ id: "public-client" }])

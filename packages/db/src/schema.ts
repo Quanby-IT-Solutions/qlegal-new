@@ -1737,6 +1737,37 @@ export const clientProfiles = createTable(
 	]
 )
 
+/**
+ * Personal ENP client directory: clients who joined via the independent ENP invite QR/link.
+ * Distinct from firm membership (`client_profiles.firm_sub_org_id`) so one client can belong
+ * to multiple independent ENP directories.
+ */
+export const enpClientDirectory = createTable(
+	"enp_client_directory",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		joinedAt: t.timestamp("joined_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enp_client_directory_enp_client_uidx").on(t.enpUserId, t.clientUserId),
+		index("enp_client_directory_enp_user_id_idx").on(t.enpUserId),
+		index("enp_client_directory_client_user_id_idx").on(t.clientUserId),
+	]
+)
+
 export const enpProfiles = createTable(
 	"enp_profiles",
 	t => ({
@@ -7377,6 +7408,7 @@ export const relations = defineRelations(
 		googleCalendarJobs,
 		hypervergeTransactions,
 		clientProfiles,
+		enpClientDirectory,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,
@@ -8802,6 +8834,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		fileScanJobs,
 		hypervergeTransactions,
 		clientProfiles,
+		enpClientDirectory,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,
