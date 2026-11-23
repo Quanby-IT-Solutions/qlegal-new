@@ -3536,7 +3536,9 @@ export class DocumentReviewRequestsService {
 							? "cash"
 							: useExternalPayment
 								? "external"
-								: "altpaynet",
+								: usePaymongo
+									? "paymongo"
+									: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
