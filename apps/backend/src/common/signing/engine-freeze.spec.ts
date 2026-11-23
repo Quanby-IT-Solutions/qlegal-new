@@ -58,6 +58,15 @@ describe("in-process engine freeze (QUA-728)", () => {
 		expect(icc?.sha256).toBe(hashEngineFile(path.join(repoRoot, ENGINE_FREEZE_ICC_PROFILE)))
 	})
 
+	it("treats a NUL-free .icc path as a raw hash", () => {
+		const bytes = Buffer.from("icc profile text\r\nno nul")
+		expect(bytes.includes(0)).toBe(false)
+		expect(engineFreezeHashesRaw("x.icc", bytes)).toBe(true)
+		expect(hashEngineBytes("x.icc", bytes)).not.toBe(
+			hashEngineBytes("x.icc", normalizeCrlfToLf(bytes))
+		)
+	})
+
 	it("hashes the ICC profile as raw bytes and names it when those bytes change", () => {
 		const iccBytes = readFileSync(path.join(repoRoot, ENGINE_FREEZE_ICC_PROFILE))
 		expect(engineFreezeHashesRaw(ENGINE_FREEZE_ICC_PROFILE, iccBytes)).toBe(true)
@@ -119,6 +128,35 @@ describe("in-process engine freeze (QUA-728)", () => {
 		expect(result.status).not.toBe(0)
 		expect(`${result.stderr}${result.stdout}`).toContain(ENGINE_FREEZE_SOURCE_SHA_INVALID)
 		expect(`${result.stderr}${result.stdout}`).not.toContain("notario-qsign")
+		expect(readFileSync(manifestPath).equals(before)).toBe(true)
+
+		for (const args of [
+			["--source-sha"],
+			["--source-sha", "--other"],
+			["--source-sha", "A".repeat(40)],
+		]) {
+			const refused = spawnSync(
+				process.execPath,
+				[require.resolve("tsx/cli"), "apps/backend/scripts/engine-manifest.ts", ...args],
+				{ cwd: repoRoot, encoding: "utf8" }
+			)
+			expect(refused.status).not.toBe(0)
+			expect(`${refused.stderr}${refused.stdout}`).toContain(ENGINE_FREEZE_SOURCE_SHA_INVALID)
+			expect(`${refused.stderr}${refused.stdout}`).not.toContain("needs a value")
+			expect(readFileSync(manifestPath).equals(before)).toBe(true)
+		}
+
+		const accepted = spawnSync(
+			process.execPath,
+			[
+				require.resolve("tsx/cli"),
+				"apps/backend/scripts/engine-manifest.ts",
+				"--source-sha",
+				ENGINE_FREEZE_SOURCE_SHA,
+			],
+			{ cwd: repoRoot, encoding: "utf8" }
+		)
+		expect(accepted.status).toBe(0)
 		expect(readFileSync(manifestPath).equals(before)).toBe(true)
 	})
 

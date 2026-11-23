@@ -69,7 +69,9 @@ function readArg(name: string): string | undefined {
 	if (index === -1) return undefined
 	const value = argv[index + 1]
 	if (value === undefined || value.startsWith("--")) {
-		console.error(`${name} needs a value`)
+		console.error(
+			name === "--source-sha" ? ENGINE_FREEZE_SOURCE_SHA_INVALID : `${name} needs a value`
+		)
 		process.exit(1)
 	}
 	return value
