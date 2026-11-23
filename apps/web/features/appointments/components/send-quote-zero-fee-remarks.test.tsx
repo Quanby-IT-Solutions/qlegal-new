@@ -218,7 +218,14 @@ function setFee(index: number, value: string) {
 	fireEvent.change(feeInputs()[index]!, { target: { value } })
 }
 
+function revealFeeHelp() {
+	for (const button of screen.queryAllByRole("button", { name: "About this fee" })) {
+		if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button)
+	}
+}
+
 function expectZeroHelper(count: number) {
+	revealFeeHelp()
 	expect(screen.getAllByText(ZERO_HELPER)).toHaveLength(count)
 	expect(screen.queryByText(/Remarks are required for the notarial book/)).not.toBeInTheDocument()
 }
@@ -230,7 +237,6 @@ function expectReasonSelect(count: number) {
 
 function expectNoRemarksTextarea() {
 	expect(screen.queryByLabelText("Required remarks")).not.toBeInTheDocument()
-	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
 }
 
 async function chooseRateOrReason(label: string, index = 0) {
@@ -249,7 +255,6 @@ async function setOtherRemarks(value: string, index = 0) {
 function expectNoRemarksControls() {
 	expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
 	expectNoRemarksTextarea()
-	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
 	expect(screen.queryByLabelText("Waiver reason")).not.toBeInTheDocument()
 }
 
@@ -262,7 +267,7 @@ function fillEdst(index: number, amount = "30") {
 
 function confirmReviewLines(count: number) {
 	const types = screen.getAllByRole("checkbox", {
-		name: "I confirm this is the correct document type.",
+		name: "I confirm the document type.",
 	})
 	const signing = screen.getAllByRole("checkbox", {
 		name: "I confirm that I have corrected and updated the Client Signing Status.",
@@ -274,6 +279,7 @@ function confirmReviewLines(count: number) {
 }
 
 beforeEach(() => {
+	Element.prototype.scrollIntoView = vi.fn()
 	quoteMutations.booking.mockClear()
 	quoteMutations.review.mockClear()
 	fixtures.attachments = [{ fileObjectId: "file_1", documentName: "Affidavit of Loss" }]
@@ -331,6 +337,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 	it("keeps the DST note on a charged line and with the ₱0 helper when the fee is waived", () => {
 		open()
 		fillEdst(0, "45")
+		revealFeeHelp()
 		expect(screen.getByText(/DST \(₱45\) stays on the document/)).toBeInTheDocument()
 		expect(screen.getByText(/DST \(₱45\) stays on the document/).textContent).not.toMatch(
 			ZERO_HELPER

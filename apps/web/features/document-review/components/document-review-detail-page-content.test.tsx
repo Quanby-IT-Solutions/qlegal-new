@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
-import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
-
 import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
 
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
 
@@ -147,6 +146,7 @@ vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 		isLoading: false,
 		isError: false,
 	}),
+	useApproveCtcReviewMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/services/ws/ws-client", () => ({
@@ -1527,10 +1527,9 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
-		const signLink = screen.getByRole("link", { name: "Sign IEN" })
-		expect(signLink).toHaveAttribute(
-			"href",
+		expect(screen.getByText(/Your signing session is ready/)).toBeVisible()
+		fireEvent.click(screen.getByRole("button", { name: "Verify presence and sign" }))
+		expect(routerPush).toHaveBeenCalledWith(
 			"/appointments/apt_1/ien-sign?documentFileId=copied-meeting-file&role=principal"
 		)
 		expect(screen.queryByText(/Available once your notary sends the signing link/)).toBeNull()

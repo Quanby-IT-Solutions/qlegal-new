@@ -30,11 +30,12 @@ const nav = vi.hoisted(() => {
 	}
 })
 
-const router = { replace: nav.replace }
+const router = { replace: nav.replace, push: vi.fn() }
+let pathname = "/transactions/create"
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => router,
-	usePathname: () => "/transactions",
+	usePathname: () => pathname,
 	useSearchParams: () => nav.getSearchParams(),
 }))
 
@@ -104,6 +105,7 @@ describe("ENP booking upload handoff", () => {
 		clearUploadLocationVerification()
 		markUploadLocationVerified("user-1")
 		nav.profile.id = "user-1"
+		pathname = "/transactions/create"
 		nav.setParams(handoffParams())
 	})
 
@@ -171,6 +173,7 @@ describe("ENP booking upload handoff", () => {
 	})
 
 	it("books a consultation through the directory, never the shared pool", async () => {
+		pathname = "/transactions"
 		// A consultation is always direct — booked with a chosen professional. The tab's verb
 		// therefore opens the directory to pick one; the dialog only opens afterwards, via the
 		// handoff with that professional locked. It must never open unlocked, because an
@@ -188,14 +191,18 @@ describe("ENP booking upload handoff", () => {
 		expect(screen.queryByText("Upload form open")).not.toBeInTheDocument()
 	})
 
-	it("stays an upload under the notarization tab, with no consultation directory in sight", () => {
+	it("stays an upload under the notarization tab, with no consultation directory in sight", async () => {
+		pathname = "/transactions"
 		nav.setParams()
 		render(<BookNotarizationPageActions />)
 
 		expect(screen.getByRole("button", { name: /upload a document/i })).toBeInTheDocument()
-		expect(handoffDialogCall() ?? nav.dialog.mock.calls.at(-1)?.[0]).toMatchObject({
-			lockedPurpose: "notarization",
-		})
+		await userEvent.click(screen.getByRole("button", { name: /upload a document/i }))
+		const createUrl = String(router.push.mock.calls.at(-1)?.[0] ?? "")
+		expect(createUrl.startsWith("/transactions/create")).toBe(true)
+		expect(new URL(createUrl, "https://example.com").searchParams.get("purpose")).toBe(
+			"notarization"
+		)
 		// The directory lists the professionals taking consultations; offering it here sent
 		// someone looking for a notary into the wrong list.
 		expect(screen.queryByRole("button", { name: /browse professionals/i })).not.toBeInTheDocument()

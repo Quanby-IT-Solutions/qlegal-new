@@ -15,6 +15,7 @@ import { db } from "@/common/database/database.client"
 import {
 	buildDirectoryFirmScopeClause,
 	buildDirectoryKindSelect,
+	buildDirectoryListableFilter,
 	buildDirectoryServiceClause,
 	resolveDirectoryFirmAudience,
 } from "../appointments/lib/directory-search-filters"
@@ -116,14 +117,14 @@ export class PublicProfileService {
 				and(
 					eq(enpProfiles.userId, id),
 					sql`${users.deletedAt} is null`,
-					buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(null))
+					buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(null)),
+					buildDirectoryListableFilter()
 				)
 			)
 			.limit(1)
 
-		if (!row) throw publicProfileNotFound()
+		if (!row || (row.kind !== "enp" && row.kind !== "lawyer")) throw publicProfileNotFound()
 
-		// Anything without an explicit `enp` is a lawyer: nobody is shown able to notarize by mistake.
 		const isEnp = row.kind === "enp"
 		const offers = {
 			// A lawyer never offers notarization, even when `servicesProvided` lists it.

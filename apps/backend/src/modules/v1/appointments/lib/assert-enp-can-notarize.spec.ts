@@ -2,6 +2,7 @@ import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 
 import { assertEnpCanNotarize, ENP_CANNOT_NOTARIZE_MESSAGE } from "./assert-enp-can-notarize"
+import { buildNotarizationReadyEnpFilter, startOfUtcDay } from "./directory-search-filters"
 
 const state: {
 	rows: Array<{ certificateStatus: string; kind: string }>
@@ -88,6 +89,7 @@ describe("assertEnpCanNotarize", () => {
 		const { sql: rendered } = new PgDialect().sqlToQuery(fields.kind!)
 		for (const column of [
 			"commission_certificate_status",
+			"course_completed_at",
 			"roll_no",
 			"npn_commission_no",
 			"commission_valid_until",
@@ -95,5 +97,29 @@ describe("assertEnpCanNotarize", () => {
 		]) {
 			expect(rendered).toContain(column)
 		}
+	})
+
+	it("excludes an expired commission and an SC-blocked suspended status", () => {
+		const now = new Date("2026-11-23T15:04:00.000Z")
+		const { sql: rendered, params } = new PgDialect().sqlToQuery(
+			buildNotarizationReadyEnpFilter(now)
+		)
+		expect(rendered).toContain("commission_valid_until")
+		expect(rendered).toContain("course_completed_at")
+		expect(rendered).toContain("regexp_replace(")
+		expect(rendered).toContain("<")
+		expect(rendered).toContain("sc_commission_status")
+		expect(rendered).toContain("'suspended'")
+		expect(rendered).toContain("'inactive'")
+		expect(rendered).toContain("'cancelled'")
+		expect(rendered).toContain("'canceled'")
+		expect(rendered).toContain("'revoked'")
+		expect(rendered).toContain("'disqualified'")
+		expect(rendered).toContain("'unknown'")
+		const cutoff = params.find(value => value instanceof Date)
+		expect(cutoff).toEqual(startOfUtcDay(now))
+		const expired = new Date("2026-11-22T23:00:00.000Z")
+		expect(expired.getTime()).toBeLessThan((cutoff as Date).getTime())
+		expect(rendered).not.toContain("now()")
 	})
 })

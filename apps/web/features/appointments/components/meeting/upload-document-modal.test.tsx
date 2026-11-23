@@ -64,7 +64,7 @@ describe("UploadDocumentModal ENB remarks", () => {
 		})
 		// A charged line needs a rate or reason, and free text only behind "Other",
 		// so Upload stays disabled until both are set.
-		await userEvent.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+		await userEvent.click(screen.getByRole("combobox", { name: "Remarks" }))
 		await userEvent.click(await screen.findByRole("option", { name: "Other" }))
 		fireEvent.change(screen.getByLabelText("Required remarks"), {
 			target: { value: "  Original signed copy reviewed.\nCollected at the office.  " },

@@ -9,6 +9,12 @@ import {
 
 const mutate = vi.fn()
 
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+	usePathname: () => "/secretary/requests",
+	useSearchParams: () => new URLSearchParams(),
+}))
+
 vi.mock("@/features/document-review/components/documents-upload-step", () => ({
 	DocumentsUploadStep: () => <div>Documents</div>,
 }))
@@ -69,7 +75,9 @@ vi.mock("@/features/secretary/api/secretary.hooks", () => ({
 
 vi.mock("@/features/document-review/lib/group-uploaded-documents-by-type", async importOriginal => {
 	const actual =
-		await importOriginal<typeof import("@/features/document-review/lib/group-uploaded-documents-by-type")>()
+		await importOriginal<
+			typeof import("@/features/document-review/lib/group-uploaded-documents-by-type")
+		>()
 	return {
 		...actual,
 		canSubmitDocumentUpload: () => true,
@@ -106,6 +114,7 @@ describe("hasCompleteOnBehalfDocumentPayloads", () => {
 
 describe("SecretaryUploadForClientDialog", () => {
 	beforeEach(() => {
+		Element.prototype.scrollIntoView = vi.fn()
 		mutate.mockClear()
 		validate.mockClear()
 		buildDocuments.mockClear()
@@ -119,7 +128,9 @@ describe("SecretaryUploadForClientDialog", () => {
 		expect(screen.getByText("All signers join one shared session.")).toBeVisible()
 		expect(screen.queryByLabelText("Signer admission (REN)")).not.toBeInTheDocument()
 		expect(screen.queryByText(/queued one-at-a-time/i)).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
+		const next = screen.getByRole("button", { name: "Next: Document details" })
+		expect(next).toBeEnabled()
+		await user.click(next)
 		expect(screen.queryByRole("button", { name: "Create request" })).not.toBeInTheDocument()
 	})
 

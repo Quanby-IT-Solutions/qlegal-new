@@ -1775,9 +1775,6 @@ export function SendReviewQuoteDialog({
 																		<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
 																			{documentFeeLabel}
 																		</Label>
-																		{feeHelpText ? (
-																			<FieldHelp label="About this fee">{feeHelpText}</FieldHelp>
-																		) : null}
 																	</div>
 																	<Input
 																		id={`rq-fee-${line.fileObjectId}`}
@@ -1791,6 +1788,9 @@ export function SendReviewQuoteDialog({
 																			patchLine(line.fileObjectId, { feePhp: e.target.value })
 																		}
 																	/>
+																	{feeHelpText ? (
+																		<p className="text-muted-foreground text-xs">{feeHelpText}</p>
+																	) : null}
 
 																	{showFeeRemarks ? (
 																		<FeeRemarksField

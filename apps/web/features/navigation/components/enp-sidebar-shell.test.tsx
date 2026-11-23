@@ -27,7 +27,10 @@ vi.mock("@/features/auth/api/session.hooks", () => ({
 	useSignOutMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 const { Null } = vi.hoisted(() => ({ Null: () => null }))
-vi.mock("@/core/components/enotarization-ph-notice", () => ({ EnotarizationPhNotice: Null }))
+vi.mock("@/core/components/enotarization-ph-notice", async importOriginal => {
+	const actual = await importOriginal()
+	return { ...actual, EnotarizationPhNotice: Null }
+})
 vi.mock("@/core/components/mode-toggle", () => ({ ThemeSwitcher: Null }))
 vi.mock("@/features/enp-client-invite/components/enp-client-invite-sidebar-qr", () => ({
 	EnpClientInviteSidebarQr: Null,

@@ -233,7 +233,7 @@ async function closeCopyRequestForm(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function backAndAdd(container: HTMLElement, name: string) {
-	fireEvent.click(screen.getByRole("button", { name: "Back to upload" }))
+	fireEvent.click(screen.getByRole("button", { name: "Back to documents" }))
 	await uploadFiles(container, [name])
 	const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
 	await waitFor(() => expect(continueButton).toBeEnabled())
@@ -506,7 +506,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 			expect(purposeInput(two)).toHaveValue("Alpha")
 		})
 
-		fireEvent.click(screen.getByRole("button", { name: "Back to upload" }))
+		fireEvent.click(screen.getByRole("button", { name: "Back to documents" }))
 		fireEvent.click(screen.getByRole("button", { name: "Remove one.pdf" }))
 		await uploadFiles(container, ["three.pdf"])
 		const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
@@ -760,8 +760,12 @@ describe("Principal upload autofill (QUA-380)", () => {
 		})
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(await screen.findByText("Document 2 (two.pdf): This field is required.")).toBeInTheDocument()
-		expect(screen.queryByText("Document 1 (one.pdf): This field is required.")).not.toBeInTheDocument()
+		expect(
+			await screen.findByText("Document 2 (two.pdf): This field is required.")
+		).toBeInTheDocument()
+		expect(
+			screen.queryByText("Document 1 (one.pdf): This field is required.")
+		).not.toBeInTheDocument()
 		expect(createRequest).not.toHaveBeenCalled()
 	}, 60_000)
 })

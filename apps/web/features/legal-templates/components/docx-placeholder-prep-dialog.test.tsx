@@ -51,7 +51,9 @@ describe("DocxPlaceholderPrepDialog", () => {
 		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
 
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /^insert$/i }))
+		const insert = screen.getByRole("button", { name: /^insert$/i })
+		await waitFor(() => expect(insert).toBeEnabled())
+		await user.click(insert)
 
 		expect(textarea).toHaveValue("Client:\n{{client_name}}")
 		expect(screen.getAllByText("{{client_name}}").length).toBeGreaterThan(0)
@@ -81,7 +83,9 @@ describe("DocxPlaceholderPrepDialog", () => {
 		expect(screen.getAllByText("Client:").length).toBeGreaterThan(0)
 
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /^insert$/i }))
+		const insert = screen.getByRole("button", { name: /^insert$/i })
+		await waitFor(() => expect(insert).toBeEnabled())
+		await user.click(insert)
 
 		expect(textarea).toHaveValue("Client:\n{{client_name}}")
 		expect(
@@ -106,7 +110,9 @@ describe("DocxPlaceholderPrepDialog", () => {
 		textarea.setSelectionRange(0, 3)
 		fireEvent.select(textarea)
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /^insert$/i }))
+		const insert = screen.getByRole("button", { name: /^insert$/i })
+		await waitFor(() => expect(insert).toBeEnabled())
+		await user.click(insert)
 
 		expect(textarea).toHaveValue("{{client_name}}ent:")
 	})

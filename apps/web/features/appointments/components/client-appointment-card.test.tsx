@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { render as renderWithClient, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { format, parseISO } from "date-fns"
 import { describe, expect, it, vi } from "vitest"
@@ -8,6 +9,17 @@ import type { Appointment } from "@repo/contracts"
 import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 
 import { ClientAppointmentCard } from "./client-appointment-card"
+
+vi.mock("@/services/better-auth/auth-client", () => ({
+	authClient: {
+		useSession: () => ({ data: null, isPending: false }),
+	},
+}))
+
+function render(ui: React.ReactElement) {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+	return renderWithClient(<QueryClientProvider client={client}>{ui}</QueryClientProvider>)
+}
 
 vi.mock("@/features/edst/api/edst.hooks", () => ({
 	useSessionStartBlockedByEdst: () => false,

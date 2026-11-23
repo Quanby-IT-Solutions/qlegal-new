@@ -1,4 +1,5 @@
 import * as React from "react"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
@@ -18,7 +19,10 @@ vi.mock("next/navigation", () => ({
 }))
 
 /** The bar is the subject; everything it sits above is scenery. */
-vi.mock("@/services/orpc/client", () => ({ orpcClient: {} }))
+vi.mock("@/services/orpc/client", async importOriginal => {
+	const actual = await importOriginal()
+	return { ...actual, orpcClient: {} }
+})
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => ({
 		data: [],
@@ -72,15 +76,18 @@ vi.mock("@/features/guided-tours/components/ren-principal-session-demo", () => (
 }))
 
 function renderBar(appointments: Appointment[] = []) {
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	return render(
-		<ClientTransactionsContent
-			appointments={appointments}
-			uploads={[]}
-			loading={false}
-			pendingPrincipalCount={0}
-			viewerId="client_1"
-			onViewDetails={vi.fn()}
-		/>
+		<QueryClientProvider client={client}>
+			<ClientTransactionsContent
+				appointments={appointments}
+				uploads={[]}
+				loading={false}
+				pendingPrincipalCount={0}
+				viewerId="client_1"
+				onViewDetails={vi.fn()}
+			/>
+		</QueryClientProvider>
 	)
 }
 
@@ -103,16 +110,14 @@ describe("client transaction cards keep the flat accent shell and the current co
 			screen.queryByText(/first cancellation you make during a notarization session is free/i)
 		).not.toBeInTheDocument()
 		expect(screen.getByText("Need to cancel or reschedule?")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Learn More" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Learn more" })).toBeVisible()
 		expect(screen.getByRole("heading", { name: "Start a New Notarization" })).toBeVisible()
 		expect(screen.getByRole("heading", { name: "Choose a Notary" })).toBeVisible()
 		expect(
 			screen.getByText("Upload your document and schedule a session with an ENP.")
 		).toBeVisible()
 		expect(
-			screen.getByText(
-				"Browse Supreme Court commissioned ENPs and book with the one you pick."
-			)
+			screen.getByText("Browse Supreme Court commissioned ENPs and book with the one you pick.")
 		).toBeVisible()
 		expect(document.body.innerHTML).not.toContain("border-l-4")
 		expect(document.body.innerHTML).toContain("flat-surface")
@@ -167,7 +172,7 @@ describe("completed client transactions show a payment receipt", () => {
 
 		// List and card layouts both mount the controlled receipt host + kebab.
 		expect(screen.getAllByTestId("payment-receipt-apt_ended").length).toBeGreaterThan(0)
-		const kebabs = screen.getAllByRole("button", { name: "Actions" })
+		const kebabs = screen.getAllByRole("button", { name: /^Actions for / })
 		expect(kebabs.length).toBeGreaterThan(0)
 		fireEvent.click(kebabs[0]!)
 		expect(screen.getByRole("menuitem", { name: /view details/i })).toBeInTheDocument()

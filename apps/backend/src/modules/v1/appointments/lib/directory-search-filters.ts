@@ -1,4 +1,15 @@
-import { and, eq, ilike, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm"
+import {
+	and,
+	eq,
+	ilike,
+	isNotNull,
+	isNull,
+	lte,
+	or,
+	sql,
+	type SQL,
+	type SQLWrapper,
+} from "drizzle-orm"
 
 import type { DirectorySearchInput } from "@repo/contracts"
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
@@ -74,17 +85,92 @@ export function buildCompleteNotarialCredentialsFilter(): SQL {
 	)`
 }
 
-/** The shared directory predicate for selecting an ENP to perform notarization. */
-export function buildNotarizationReadyEnpFilter(): SQL {
-	return and(buildApprovedEnpFilter(), buildCompleteNotarialCredentialsFilter()) ?? sql`false`
+/** UTC midnight of `now`. A commission stays valid through the end of its UTC day. */
+export function startOfUtcDay(now: Date): Date {
+	return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
 }
 
 /**
- * A directory lawyer is a course-completed profile that does not meet the same approved
- * certificate and credential requirements used to select an ENP for notarization.
+ * Edges stripped by JavaScript `String.prototype.trim`: Postgres `\s` (tab, newline,
+ * carriage return, form feed, vertical tab, space) plus NBSP and BOM, which `\s` misses.
+ * Passed as a bound pattern so Postgres sees `\s` plus NBSP and BOM, not an ASCII-only `btrim`.
  */
-export function buildDirectoryLawyerOnlyFilter(): SQL {
-	return sql`not coalesce((${buildNotarizationReadyEnpFilter()}), false)`
+export const JS_TRIM_EDGES = "^[\\s\u00a0\ufeff]+|[\\s\u00a0\ufeff]+$"
+
+function jsTrimText(value: SQLWrapper): SQL {
+	return sql`regexp_replace(coalesce(${value}, ''), ${JS_TRIM_EDGES}, '', 'g')`
+}
+
+/** SC `/cs` statuses that block the badge, trimmed like JS trim and compared case-insensitively. */
+function blockedScCommissionStatusSql(): SQL {
+	return sql`lower(${jsTrimText(enpProfiles.scCommissionStatus)}) in (
+		'inactive', 'cancelled', 'canceled', 'revoked', 'disqualified', 'suspended', 'unknown'
+	)`
+}
+
+/**
+ * Badge rules other than course completion. A null commission date is not blocked.
+ * Expiry is the UTC day of `commission_valid_until` ending before `now`
+ * (`< startOfUtcDay(now)`), never SQL `now()`.
+ */
+function buildBadgeEnpWithoutCourseFilter(now: Date): SQL {
+	const cutoff = startOfUtcDay(now)
+	return (
+		and(
+			buildApprovedEnpFilter(),
+			sql`nullif(${jsTrimText(enpProfiles.rollNo)}, '') is not null`,
+			sql`nullif(${jsTrimText(enpProfiles.npnCommissionNo)}, '') is not null`,
+			sql`not (
+				${blockedScCommissionStatusSql()}
+				or (
+					${enpProfiles.commissionValidUntil} is not null
+					and ${enpProfiles.commissionValidUntil} < ${cutoff}
+				)
+			)`
+		) ?? sql`false`
+	)
+}
+
+/**
+ * `resolveAccountRoleBadge` → `"enp"`.
+ * Course completed, approved `commission_certificate_status`, trimmed roll and NPN,
+ * and a commission that is not SC-blocked or past the end of its UTC day.
+ */
+export function buildBadgeEnpFilter(now: Date = new Date()): SQL {
+	return (
+		and(sql`${enpProfiles.courseCompletedAt} is not null`, buildBadgeEnpWithoutCourseFilter(now)) ??
+		sql`false`
+	)
+}
+
+/** Same predicate as {@link buildBadgeEnpFilter}. */
+export function buildNotarizationReadyEnpFilter(now: Date = new Date()): SQL {
+	return buildBadgeEnpFilter(now)
+}
+
+/**
+ * `resolveAccountRoleBadge` → `"lawyer"`: approved lawyer verification before the
+ * course, or a course graduate who is not yet an ENP.
+ */
+export function buildDirectoryLawyerOnlyFilter(now: Date = new Date()): SQL {
+	return sql`(
+		(
+			${enpProfiles.courseCompletedAt} is null
+			and ${enpProfiles.lawyerVerificationStatus} = 'approved'
+		)
+		or (
+			${enpProfiles.courseCompletedAt} is not null
+			and not coalesce((${buildBadgeEnpWithoutCourseFilter(now)}), false)
+		)
+	)`
+}
+
+/** Rows the directory lists: badge ENP or badge Lawyer. A client badge is neither. */
+export function buildDirectoryListableFilter(now: Date = new Date()): SQL {
+	return sql`(
+		coalesce((${buildBadgeEnpFilter(now)}), false)
+		or coalesce((${buildDirectoryLawyerOnlyFilter(now)}), false)
+	)`
 }
 
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
@@ -95,9 +181,9 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 	 * commission certificate is a separate ENP/notarization gate and may still be pending.
 	 */
 	if (input.listing === "lawyers") {
-		conditions.push(isNotNull(enpProfiles.courseCompletedAt))
 		conditions.push(buildDirectoryLawyerOnlyFilter())
 	} else if (input.purpose === "consultation") {
+		conditions.push(buildDirectoryListableFilter())
 		conditions.push(
 			or(
 				eq(enpProfiles.certificateStatus, "certified"),
@@ -147,9 +233,14 @@ export function buildDirectorySearchWhereClause(input: DirectorySearchInput): SQ
 	return and(...buildDirectorySearchConditions(input)) ?? sql`true`
 }
 
-/** `lawyer` when the row matches the Lawyer-only filter, otherwise `enp`. */
-export function buildDirectoryKindSelect(): SQL<"lawyer" | "enp"> {
-	return sql<
-		"lawyer" | "enp"
-	>`case when ${buildDirectoryLawyerOnlyFilter()} then 'lawyer' else 'enp' end`
+/**
+ * `enp` or `lawyer` only for those badge results. A client badge (no course, and no
+ * approved lawyer verification) is null so callers do not label it as either.
+ */
+export function buildDirectoryKindSelect(now: Date = new Date()): SQL<"lawyer" | "enp" | null> {
+	return sql<"lawyer" | "enp" | null>`case
+		when ${buildBadgeEnpFilter(now)} then 'enp'
+		when ${buildDirectoryLawyerOnlyFilter(now)} then 'lawyer'
+		else null
+	end`
 }

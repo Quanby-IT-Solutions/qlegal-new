@@ -266,11 +266,11 @@ describe("NotarioPH ENP campaign showcase", () => {
 			campaign.services = ["consultation"]
 			render(<HelpPaths />)
 			expect(
-				screen.queryByAltText(`${campaign.name} — NotarioPH professional campaign poster`)
+				screen.queryByAltText(`${campaign.name} — Notario.PH professional campaign poster`)
 			).not.toBeInTheDocument()
 			fireEvent.click(screen.getByRole("tab", { name: "Consultation" }))
 			expect(
-				screen.getByAltText(`${campaign.name} — NotarioPH professional campaign poster`)
+				screen.getByAltText(`${campaign.name} — Notario.PH professional campaign poster`)
 			).toBeInTheDocument()
 		} finally {
 			campaign.services = originalServices

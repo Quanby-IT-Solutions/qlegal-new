@@ -9,8 +9,13 @@ import { AvailableDocumentsContent } from "./available-documents-content"
 
 async function selectDocumentType(user: ReturnType<typeof userEvent.setup>, name: string) {
 	await user.click(screen.getByRole("button", { name: /^Filters/ }))
-	await user.click(screen.getByRole("combobox", { name: "Document type" }))
-	await user.click(screen.getByRole("option", { name, exact: true }))
+	const documentType = screen.getByRole("combobox", { name: "Document type" })
+	documentType.focus()
+	await user.keyboard("{ArrowDown}")
+	if (documentType.getAttribute("aria-expanded") !== "true") {
+		await user.click(documentType)
+	}
+	await user.click(await screen.findByRole("option", { name, exact: true }))
 	await user.click(screen.getByRole("button", { name: "Done" }))
 }
 

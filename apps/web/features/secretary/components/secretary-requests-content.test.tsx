@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { SecretaryAppointment, SecretaryDocumentReview, SecretaryQuicksignProject } from "@repo/contracts"
+import type {
+	SecretaryAppointment,
+	SecretaryDocumentReview,
+	SecretaryQuicksignProject,
+} from "@repo/contracts"
 
 import { DocumentReviewsTable, SecretaryRequestsContent } from "./secretary-requests-content"
 
@@ -215,7 +219,8 @@ describe("DocumentReviewsTable", () => {
 			/>
 		)
 
-		fireEvent.click(screen.getByRole("button", { name: "Review payment" }))
+		fireEvent.click(screen.getByRole("button", { name: "Request actions" }))
+		fireEvent.click(screen.getByRole("menuitem", { name: "Review payment" }))
 		expect(screen.getByText("External payment review")).toBeTruthy()
 		expect(screen.getByText(/Confirm or reject the client's proof for for notary/)).toBeTruthy()
 	})
@@ -230,12 +235,14 @@ describe("DocumentReviewsTable", () => {
 			/>
 		)
 
-		expect(screen.queryByRole("button", { name: "Review payment" })).toBeNull()
+		fireEvent.click(screen.getByRole("button", { name: "Request actions" }))
+		expect(screen.queryByRole("menuitem", { name: "Review payment" })).toBeNull()
 	})
 })
 
 describe("SecretaryRequestsContent completed view", () => {
 	beforeEach(() => {
+		Element.prototype.scrollIntoView = vi.fn()
 		mocks.searchParams = "view=completed"
 		mocks.replace.mockReset()
 	})
@@ -243,7 +250,11 @@ describe("SecretaryRequestsContent completed view", () => {
 	it("lists ended appointments and completed IEN sessions", () => {
 		render(<SecretaryRequestsContent />)
 
-		expect(screen.getByRole("button", { name: /Completed/ })).toBeTruthy()
+		fireEvent.click(screen.getByRole("button", { name: "Filters" }))
+		expect(screen.getByRole("button", { name: /Completed/ })).toHaveAttribute(
+			"aria-pressed",
+			"true"
+		)
 		expect(screen.getByText("Ended appointments")).toBeTruthy()
 		expect(screen.getByText("Finished acknowledgment")).toBeTruthy()
 		expect(screen.getByText("Completed IEN sessions")).toBeTruthy()

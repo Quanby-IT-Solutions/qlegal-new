@@ -52,9 +52,8 @@ describe("Client dashboard home", () => {
 	})
 
 	it("wires cards and actions to real destinations", () => {
-		expect(clientBentoSource).toContain("appointmentLobbyPath")
-		expect(clientBentoSource).toContain("canAccessMeetingLobby")
-		expect(clientBentoSource).toContain("UploadDocumentDialog")
+		expect(clientBentoSource).toContain("viewerSessionEntry")
+		expect(clientBentoSource).toContain("GatedUploadDocumentDialog")
 		expect(clientBentoSource).toContain('"/qchat"')
 		expect(clientBentoSource).toContain('"/billing-statements"')
 		expect(clientBentoSource).toContain('"/recordings"')

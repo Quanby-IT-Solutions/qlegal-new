@@ -6,6 +6,7 @@ import {
 	DOCUMENT_INSTRUMENT_OPTIONS,
 	DOCUMENT_INSTRUMENT_OTHER_VALUE,
 } from "@/features/legal-templates/lib/document-instrument-options"
+import { defaultCopyRequestVerification } from "@/features/legal-templates/types"
 
 import {
 	autofillPlansMatch,
@@ -166,7 +167,9 @@ describe("shared Document Type catalog (QUA-304)", () => {
 		)
 		expect(validateNotarizationDocumentDetails(value).valid).toBe(true)
 		expect(notarialActRequiresUnsigned(value.notarizationType)).toBe(false)
-		expect(notarizationDocumentTypeOptionsFor("Affidavits")).toBe(NOTARIZATION_DOCUMENT_TYPE_OPTIONS)
+		expect(notarizationDocumentTypeOptionsFor("Affidavits")).toBe(
+			NOTARIZATION_DOCUMENT_TYPE_OPTIONS
+		)
 		expect(notarizationDocumentTypeOptionsFor("Affidavit of Loss")).toContainEqual(
 			expect.objectContaining({ value: "Affidavit of Loss", label: "Affidavit of Loss" })
 		)
@@ -268,6 +271,30 @@ describe("notarization details autofill (QUA-380)", () => {
 		})
 		expect(plan?.nextDetails["doc-2"]?.documentTypeSelection).toBe("Affidavits")
 		expect(plan?.nextDetails["doc-2"]?.purposeOfNotarization).toBe("Court")
+	})
+
+	it("keeps each file's Copy Request letter when eligible fields are overwritten", () => {
+		const source = autofillDetails({
+			purposeOfNotarization: "Bank requirement",
+			copyRequest: {
+				...defaultCopyRequestVerification,
+				requestingPartyName: "Source Party",
+			},
+		})
+		const dest = autofillDetails({
+			purposeOfNotarization: "Keep me",
+			copyRequest: {
+				...defaultCopyRequestVerification,
+				requestingPartyName: "Dest Party Only",
+			},
+		})
+		const plan = planNotarizationDetailsAutofill(autofillDocs.slice(0, 2), {
+			"doc-1": source,
+			"doc-2": dest,
+		})
+		expect(plan?.nextDetails["doc-1"]?.copyRequest?.requestingPartyName).toBe("Source Party")
+		expect(plan?.nextDetails["doc-2"]?.copyRequest?.requestingPartyName).toBe("Dest Party Only")
+		expect(plan?.nextDetails["doc-2"]?.purposeOfNotarization).toBe("Bank requirement")
 	})
 
 	it("does not list a destination value that matches after trim, and still copies the source text", () => {

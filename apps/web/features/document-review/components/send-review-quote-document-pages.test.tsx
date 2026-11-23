@@ -161,14 +161,12 @@ function quotedTotal() {
  * only typed for "Other".
  */
 async function chooseRateOrReason(user: ReturnType<typeof userEvent.setup>, name: string) {
-	await user.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+	await user.click(screen.getByRole("combobox", { name: "Remarks" }))
 	await user.click(await screen.findByRole("option", { name }))
 }
 
 function confirmVisibleDocument() {
-	fireEvent.click(
-		screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-	)
+	fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the document type." }))
 	fireEvent.click(
 		screen.getByRole("checkbox", {
 			name: "I confirm that I have corrected and updated the Client Signing Status.",
@@ -179,6 +177,7 @@ function confirmVisibleDocument() {
 }
 
 beforeEach(() => {
+	Element.prototype.scrollIntoView = vi.fn()
 	quoteMutations.review.mockReset()
 	quoteMutations.remove.mockReset()
 	quoteMutations.remove.mockResolvedValue({})
@@ -230,9 +229,7 @@ describe("Send review quote document pages", () => {
 
 		const initialTotal = quotedTotal()
 		fireEvent.change(feeInput(), { target: { value: "800" } })
-		fireEvent.click(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		)
+		fireEvent.click(screen.getByRole("checkbox", { name: "I confirm the document type." }))
 		expect(quotedTotal()).not.toBe(initialTotal)
 
 		await user.click(screen.getByRole("button", { name: "Next document" }))
@@ -260,7 +257,7 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(0)
-		expect(screen.getByRole("combobox", { name: "Rate or reason" })).toHaveTextContent(
+		expect(screen.getByRole("combobox", { name: "Remarks" })).toHaveTextContent(
 			"Pro bono or legal aid"
 		)
 		expect(quotedTotal()).toBe(midTotal)
@@ -268,9 +265,7 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(800)
-		expect(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		).toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "I confirm the document type." })).toBeChecked()
 		expect(screen.getByRole("button", { name: "Show previous document" })).toBeDisabled()
 	})
 
@@ -329,9 +324,7 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(640)
-		expect(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		).toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "I confirm the document type." })).toBeChecked()
 		expect(screen.getByRole("button", { name: "Next document" })).toBeEnabled()
 	})
 
@@ -384,9 +377,7 @@ describe("Send review quote document pages", () => {
 			reviewFile("file_2", "Second.pdf", { documentType: "SPA" }),
 		])
 
-		expect(
-			screen.getByRole("checkbox", { name: "Autofill all documents" })
-		).not.toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).not.toBeChecked()
 
 		// Matching quote fields: apply immediately with no overwrite prompt.
 		await user.click(screen.getByRole("checkbox", { name: "Autofill all documents" }))
@@ -405,13 +396,9 @@ describe("Send review quote document pages", () => {
 		expect(screen.getByRole("checkbox", { name: "Autofill all documents" })).toBeChecked()
 
 		await user.click(screen.getByRole("button", { name: "Show next document" }))
-		expect(screen.getByRole("heading", { name: /Document 2 of 2/ })).toHaveTextContent(
-			"Second.pdf"
-		)
+		expect(screen.getByRole("heading", { name: /Document 2 of 2/ })).toHaveTextContent("Second.pdf")
 		expect(feeInput()).toHaveValue(777)
-		expect(
-			screen.getByRole("checkbox", { name: "I confirm this is the correct document type." })
-		).toBeChecked()
+		expect(screen.getByRole("checkbox", { name: "I confirm the document type." })).toBeChecked()
 		expect(
 			screen.getByRole("checkbox", {
 				name: "I confirm that I have corrected and updated the Client Signing Status.",

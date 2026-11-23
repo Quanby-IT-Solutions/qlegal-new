@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
+import { guestInviteJoinHref } from "@/features/notary-directory/lib/client-transaction-rows"
+
 import { buildGuestInviteNotifications } from "./guest-invite-notifications"
 
 function appointment(overrides: Partial<Appointment> & Pick<Appointment, "id">): Appointment {
@@ -48,12 +50,18 @@ describe("buildGuestInviteNotifications", () => {
 			now
 		)
 		expect(items).toHaveLength(1)
+		const invite = appointment({
+			id: "apt-1",
+			viewerIsGuestInvitee: true,
+			viewerInviteRole: "witness",
+			updatedAt: new Date("2026-10-24T12:00:00.000Z"),
+		})
 		expect(items[0]).toMatchObject({
 			id: "invite-apt-1",
 			kind: "invite",
 			title: "You’re invited to sign",
 			body: "Atty. Reyes · SPA · as witness",
-			href: "/transactions",
+			href: guestInviteJoinHref(invite),
 			urgency: "critical",
 		})
 	})

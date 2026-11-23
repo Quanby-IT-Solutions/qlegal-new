@@ -315,6 +315,18 @@ export function copyEligibleNotarizationDetails(
 	}
 }
 
+/**
+ * Eligible-field copies drop every other property. The Copy Request letter is
+ * per file (RON-127) and must survive an overwrite of purpose, type, or instrument.
+ */
+function withStoredCopyRequest(
+	next: NotarizationDocumentDetails,
+	stored: NotarizationDocumentDetails | undefined
+): NotarizationDocumentDetails {
+	if (!stored?.copyRequest) return next
+	return { ...next, copyRequest: stored.copyRequest }
+}
+
 /** Stored details, or the same initial value the details card shows when the key is absent. */
 export function resolveNotarizationDocumentDetails(
 	detailsByFile: Record<string, NotarizationDocumentDetails>,
@@ -433,7 +445,9 @@ export function mergeAutofillIntoDestination(
 ): NotarizationDocumentDetails {
 	if (
 		isUntouchedNotarizationDetails(dest) ||
-		(lastMirroredSource != null && detailsRawEqual(dest, lastMirroredSource))
+		(lastMirroredSource !== null &&
+			lastMirroredSource !== undefined &&
+			detailsRawEqual(dest, lastMirroredSource))
 	) {
 		return copyEligibleNotarizationDetails(source)
 	}
@@ -496,7 +510,7 @@ export function propagateAutofillDetailsWhileEnabled(input: {
 			continue
 		}
 		if (!next) next = { ...input.detailsByFile }
-		next[id] = merged
+		next[id] = withStoredCopyRequest(merged, input.detailsByFile[id])
 	}
 	return {
 		detailsByFile: next ?? input.detailsByFile,
@@ -535,7 +549,10 @@ export function planNotarizationDetailsAutofill(
 				toLabel: displayEligibleValue(field, source),
 			})
 		}
-		nextDetails[document.fileObjectId] = copyEligibleNotarizationDetails(source)
+		nextDetails[document.fileObjectId] = withStoredCopyRequest(
+			copyEligibleNotarizationDetails(source),
+			detailsByFile[document.fileObjectId]
+		)
 	})
 	return { sourceId, orderedIds, source, resolvedById, overwrites, nextDetails }
 }

@@ -211,11 +211,14 @@ describe("publicProfile.get offers", () => {
 		expect(profile.commission).toBeNull()
 	})
 
-	it("anything that is not explicitly `enp` is shown as a lawyer", async () => {
-		state.rows = [row({ kind: "something-else" })]
-		const profile = await makeService().service.get("usr_8Hk2xP4qLm9Z")
-		expect(profile.kind).toBe("lawyer")
-		expect(profile.offers.notarization).toBe(false)
+	it("a kind that is neither enp nor lawyer is the same not-found as a missing profile", async () => {
+		const { service } = makeService()
+		state.rows = []
+		const unknown = await errorOf(service.get("usr_unknown"))
+		state.rows = [row({ kind: null })]
+		const clientBadge = await errorOf(service.get("usr_8Hk2xP4qLm9Z"))
+		expect(clientBadge.code).toBe(unknown.code)
+		expect(clientBadge.message).toBe(unknown.message)
 	})
 
 	it("an ENP who turned consultation off offers notarization only", async () => {

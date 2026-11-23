@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest"
 
 import { EncryptedKeyError } from "./encrypted-signing-key.js"
 import { PdfSanitizeError } from "./pdf-sanitize.js"
-import { diagnosticMessageAllowed, diagnosticText, redactDiagnostic } from "./redact-diagnostic.js"
+import {
+	diagnosticMessageAllowed,
+	diagnosticText,
+	REDACT_DIAGNOSTIC_STAGES,
+	redactDiagnostic,
+	redactStageQuantifierRisk,
+} from "./redact-diagnostic.js"
 import { TimestampError } from "./timestamp.js"
 import { CertificateError } from "./types.js"
 
@@ -93,15 +99,19 @@ describe("redactDiagnostic", () => {
 		)
 	})
 
-	it("finishes a 100KB repeated key or email within 100ms", () => {
-		const keys = "x-api-".repeat(Math.ceil(100_000 / "x-api-".length))
-		const emails = "aaaa@bbbb.".repeat(Math.ceil(100_000 / "aaaa@bbbb.".length))
-		const keyStart = performance.now()
-		redactDiagnostic(keys)
-		expect(performance.now() - keyStart).toBeLessThan(100)
-		const emailStart = performance.now()
-		redactDiagnostic(emails)
-		expect(performance.now() - emailStart).toBeLessThan(100)
+	it("rejects nested or overlapping unbounded quantifiers in every redact stage", () => {
+		expect(REDACT_DIAGNOSTIC_STAGES.length).toBeGreaterThan(0)
+		for (const stage of REDACT_DIAGNOSTIC_STAGES) {
+			expect(redactStageQuantifierRisk(stage.source), stage.source).toBeNull()
+		}
+		for (const pattern of [
+			String.raw`^[\s\S]{3936}(?:.*x)+$`,
+			"(a+)+",
+			"(.*)*x",
+			String.raw`\s*\s*`,
+		]) {
+			expect(redactStageQuantifierRisk(pattern), pattern).not.toBeNull()
+		}
 	})
 
 	it("keeps a long file path and still redacts a real base64 secret", () => {

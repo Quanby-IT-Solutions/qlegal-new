@@ -67,6 +67,7 @@ vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	}),
 	useMeetingEnbSigningStatusQuery: () => ({ data: undefined, isPending: false, refetch: vi.fn() }),
 	useSignMeetingEnbEntryMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useViewerAssignedMeetingDocuments: () => ({ documentIds: [], loading: false }),
 }))
 vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 	usePresenceStatusQuery: () => ({ data: undefined }),
@@ -288,7 +289,7 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 			render(<IenSignRouteEntry appointmentId="apt-1" />)
 
 			expect(screen.getByText("Attestation recorded")).toBeTruthy()
-			expect(screen.getByRole("button", { name: "Back to meeting" })).toBeTruthy()
+			expect(screen.getByRole("button", { name: "Back to appointment" })).toBeTruthy()
 			expect(screen.queryByRole("button", { name: "Confirm notarial book" })).toBeNull()
 		})
 
@@ -298,7 +299,7 @@ describe("IenSignRouteEntry: old ENP page for QSign documents", () => {
 
 			expect(screen.queryByRole("button", { name: "Confirm notarial book" })).toBeNull()
 			expect(push).not.toHaveBeenCalledWith("/appointments/apt-1/enb-sign")
-			expect(screen.getByRole("button", { name: "Back to meeting" })).toBeTruthy()
+			expect(screen.getByRole("button", { name: "Back to appointment" })).toBeTruthy()
 		})
 
 		it.each([

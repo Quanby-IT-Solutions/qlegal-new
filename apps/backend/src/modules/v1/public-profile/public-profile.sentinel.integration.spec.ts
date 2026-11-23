@@ -1,10 +1,19 @@
-import { inArray } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 
-import { PUBLIC_PROFILE_NOT_FOUND_MESSAGE, PublicProfileSchema } from "@repo/contracts"
+import {
+	PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+	PublicProfileSchema,
+	resolveAccountRoleBadge,
+} from "@repo/contracts"
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import {
+	buildDirectoryKindSelect,
+	buildDirectorySearchWhereClause,
+	buildNotarizationReadyEnpFilter,
+} from "@/modules/v1/appointments/lib/directory-search-filters"
 
 import { PublicProfileService } from "./public-profile.service"
 
@@ -209,6 +218,263 @@ suite("publicProfile.get seeded allow-list", () => {
 		expect(json.toLowerCase()).not.toContain("email")
 		// Strict output rejects an extra key; it does not strip one into the response.
 		expect(PublicProfileSchema.safeParse({ ...profile, email: SENTINEL_EMAIL }).success).toBe(false)
+	})
+
+	it("agrees with the account badge for the solo ENP, the firm-member ENP, and the lawyer", async () => {
+		const now = new Date()
+		for (const userId of [IDS.soloUser, IDS.firmUser, IDS.lawyerUser]) {
+			const profile = await service().get(userId)
+			const [row] = await db
+				.select({
+					rollNo: enpProfiles.rollNo,
+					npnCommissionNo: enpProfiles.npnCommissionNo,
+					courseCompletedAt: enpProfiles.courseCompletedAt,
+					commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
+					scCommissionStatus: enpProfiles.scCommissionStatus,
+					commissionValidUntil: enpProfiles.commissionValidUntil,
+				})
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, userId))
+			const badge = resolveAccountRoleBadge({
+				hasEnpProfile: true,
+				rollNumber: row?.rollNo,
+				npnCommissionNo: row?.npnCommissionNo,
+				courseCompletedAt: row?.courseCompletedAt,
+				commissionCertificateStatus: row?.commissionCertificateStatus,
+				scCommissionStatus: row?.scCommissionStatus,
+				commissionValidUntil: row?.commissionValidUntil,
+				now,
+			})
+			expect(profile.kind).toBe(badge === "enp" ? "enp" : "lawyer")
+		}
+		expect((await service().get(IDS.soloUser)).kind).toBe("enp")
+		expect((await service().get(IDS.firmUser)).kind).toBe("enp")
+	})
+
+	it("trims a padded SC status the same way as the badge", async () => {
+		const now = new Date()
+		try {
+			for (const padded of [" Suspended ", "REVOKED ", " canceled "]) {
+				await db
+					.update(enpProfiles)
+					.set({ scCommissionStatus: padded })
+					.where(eq(enpProfiles.userId, IDS.soloUser))
+				const profile = await service().get(IDS.soloUser)
+				const [row] = await db
+					.select({
+						rollNo: enpProfiles.rollNo,
+						npnCommissionNo: enpProfiles.npnCommissionNo,
+						courseCompletedAt: enpProfiles.courseCompletedAt,
+						commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
+						scCommissionStatus: enpProfiles.scCommissionStatus,
+						commissionValidUntil: enpProfiles.commissionValidUntil,
+					})
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, IDS.soloUser))
+				const badge = resolveAccountRoleBadge({
+					hasEnpProfile: true,
+					rollNumber: row?.rollNo,
+					npnCommissionNo: row?.npnCommissionNo,
+					courseCompletedAt: row?.courseCompletedAt,
+					commissionCertificateStatus: row?.commissionCertificateStatus,
+					scCommissionStatus: row?.scCommissionStatus,
+					commissionValidUntil: row?.commissionValidUntil,
+					now,
+				})
+				expect(profile.kind).toBe(badge === "enp" ? "enp" : "lawyer")
+				expect(badge).toBe("lawyer")
+			}
+		} finally {
+			await db
+				.update(enpProfiles)
+				.set({ scCommissionStatus: "active" })
+				.where(eq(enpProfiles.userId, IDS.soloUser))
+		}
+	})
+
+	it("serves an ENP only when the course is complete, and not-found for a client badge", async () => {
+		const now = new Date("2026-11-23T15:04:00.000Z")
+		const future = new Date("2028-06-01T00:00:00.000Z")
+		const course = new Date("2024-01-01T00:00:00.000Z")
+		const cases: Array<{
+			courseCompletedAt: Date | null
+			lawyerVerificationStatus: "none" | "approved"
+			commissionCertificateStatus: "none" | "approved"
+			rollNo: string | null
+			npnCommissionNo: string | null
+			scCommissionStatus: string | null
+			commissionValidUntil: Date | null
+		}> = [
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "active",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: null,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "active",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: " Suspended ",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "REVOKED ",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "\tSUSPENDED",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "suspended\n",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "\t",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "active",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: "\n",
+				scCommissionStatus: "active",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "ROLL-864201",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "\u00a0SUSPENDED",
+				commissionValidUntil: future,
+			},
+			{
+				courseCompletedAt: course,
+				lawyerVerificationStatus: "none",
+				commissionCertificateStatus: "approved",
+				rollNo: "\ufeff",
+				npnCommissionNo: SENTINEL_NPN,
+				scCommissionStatus: "active",
+				commissionValidUntil: future,
+			},
+		]
+		const mismatches: Array<Record<string, unknown>> = []
+		try {
+			for (const row of cases) {
+				await db.update(enpProfiles).set(row).where(eq(enpProfiles.userId, IDS.soloUser))
+				const badge = resolveAccountRoleBadge({
+					hasEnpProfile: true,
+					courseCompletedAt: row.courseCompletedAt,
+					lawyerVerificationStatus: row.lawyerVerificationStatus,
+					commissionCertificateStatus: row.commissionCertificateStatus,
+					rollNumber: row.rollNo,
+					npnCommissionNo: row.npnCommissionNo,
+					scCommissionStatus: row.scCommissionStatus,
+					commissionValidUntil: row.commissionValidUntil,
+					now,
+				})
+				const [selected] = await db
+					.select({
+						kind: buildDirectoryKindSelect(now),
+						ready: buildNotarizationReadyEnpFilter(now),
+					})
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, IDS.soloUser))
+				const listed = await db
+					.select({ userId: enpProfiles.userId })
+					.from(enpProfiles)
+					.innerJoin(users, eq(users.id, enpProfiles.userId))
+					.where(and(eq(enpProfiles.userId, IDS.soloUser), buildDirectorySearchWhereClause({})))
+				const expectedKind = badge === "client" ? null : badge
+				if (selected?.ready !== (badge === "enp") || selected?.kind !== expectedKind) {
+					mismatches.push({
+						badge,
+						kind: selected?.kind,
+						ready: selected?.ready,
+						scCommissionStatus: row.scCommissionStatus,
+						rollNo: row.rollNo,
+						npnCommissionNo: row.npnCommissionNo,
+					})
+					continue
+				}
+				if (badge === "client") {
+					expect(selected?.kind).toBeNull()
+					expect(listed).toHaveLength(0)
+					const consultation = await db
+						.select({ userId: enpProfiles.userId })
+						.from(enpProfiles)
+						.innerJoin(users, eq(users.id, enpProfiles.userId))
+						.where(
+							and(
+								eq(enpProfiles.userId, IDS.soloUser),
+								buildDirectorySearchWhereClause({ purpose: "consultation" })
+							)
+						)
+					expect(consultation).toHaveLength(0)
+					const missing = await errorOf(service().get(IDS.soloUser))
+					expect(missing).toMatchObject({
+						code: "NOT_FOUND",
+						message: PUBLIC_PROFILE_NOT_FOUND_MESSAGE,
+					})
+				} else {
+					expect(selected?.kind).toBe(badge)
+					const profile = await service().get(IDS.soloUser)
+					expect(profile.kind).toBe(badge)
+				}
+			}
+		} finally {
+			await db
+				.update(enpProfiles)
+				.set({
+					courseCompletedAt: course,
+					lawyerVerificationStatus: "none",
+					commissionCertificateStatus: "approved",
+					rollNo: "ROLL-864201",
+					npnCommissionNo: SENTINEL_NPN,
+					scCommissionStatus: "active",
+					commissionValidUntil: future,
+				})
+				.where(eq(enpProfiles.userId, IDS.soloUser))
+		}
+		expect(mismatches).toEqual([])
 	})
 
 	it("gives a lawyer consultation only, even when servicesProvided lists notarization", async () => {

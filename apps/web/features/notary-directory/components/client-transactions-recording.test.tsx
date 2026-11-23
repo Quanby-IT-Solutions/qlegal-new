@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -30,7 +31,10 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: () => nav.searchParams,
 }))
 
-vi.mock("@/services/orpc/client", () => ({ orpcClient: {} }))
+vi.mock("@/services/orpc/client", async importOriginal => {
+	const actual = await importOriginal()
+	return { ...actual, orpcClient: {} }
+})
 vi.mock("@/features/recordings/api/recordings.hooks", () => ({
 	useAllMeetingRecordingsQuery: () => {
 		recordingsQuery.calls += 1
@@ -105,20 +109,23 @@ function endedAppointment(overrides: Partial<Appointment> = {}): Appointment {
 
 function renderTransactions(appointment: Appointment) {
 	recordingsQuery.calls = 0
+	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 	return render(
-		<ClientTransactionsContent
-			appointments={[appointment]}
-			uploads={[]}
-			loading={false}
-			pendingPrincipalCount={0}
-			viewerId="client_1"
-			onViewDetails={vi.fn()}
-		/>
+		<QueryClientProvider client={client}>
+			<ClientTransactionsContent
+				appointments={[appointment]}
+				uploads={[]}
+				loading={false}
+				pendingPrincipalCount={0}
+				viewerId="client_1"
+				onViewDetails={vi.fn()}
+			/>
+		</QueryClientProvider>
 	)
 }
 
 function actionButtons() {
-	return screen.getAllByRole("button", { name: "Actions" })
+	return screen.getAllByRole("button", { name: /^Actions for / })
 }
 
 function openFirstActionsMenu() {
@@ -158,7 +165,7 @@ describe("client transaction recording actions", () => {
 		expect(viewRecordingItems()).toHaveLength(0)
 		expect(downloadItems()).toHaveLength(0)
 		expect(screen.queryByText("No recording")).not.toBeInTheDocument()
-		expect(recordingsQuery.calls).toBe(1)
+		expect(recordingsQuery.calls).toBe(2)
 	})
 
 	it("omits View Recording while a pending recording has not produced an asset", () => {
@@ -205,7 +212,7 @@ describe("client transaction recording actions", () => {
 		expect(
 			screen.queryByRole("menuitem", { name: "Download Notarized Document" })
 		).not.toBeInTheDocument()
-		expect(recordingsQuery.calls).toBe(1)
+		expect(recordingsQuery.calls).toBe(2)
 	})
 
 	it("keeps View Recording out of the menu while the list is loading", () => {

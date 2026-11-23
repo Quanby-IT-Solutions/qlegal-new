@@ -8,6 +8,12 @@ import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-sessi
 
 import { AppointmentDetailPageContent } from "./appointment-detail-page-content"
 
+vi.mock("@/services/better-auth/auth-client", () => ({
+	authClient: {
+		useSession: () => ({ data: null, isPending: false }),
+	},
+}))
+
 const edstGate = vi.hoisted(() => ({
 	appointment: false,
 	documentReviewRequest: false,
@@ -150,6 +156,14 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 
 vi.mock("@/features/appointments/api/meeting.hooks", () => ({
 	useAppointmentAttachmentsQuery: () => ({ data: ienSigningTurn.attachments }),
+	useMeetingPaymentStatusQuery: () => ({ data: undefined, isLoading: false, isPending: false }),
+	useListMeetingDocumentSignersQuery: () => ({
+		data: undefined,
+		isPending: false,
+		isLoading: false,
+		dataUpdatedAt: 0,
+	}),
+	useMeetingSigningUpdatedSync: () => {},
 }))
 
 const linkedReview = vi.hoisted(() => ({

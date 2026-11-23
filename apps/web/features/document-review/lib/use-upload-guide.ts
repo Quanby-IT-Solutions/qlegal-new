@@ -101,6 +101,8 @@ export function useUploadGuide({
 
 	const interacted = React.useRef(false)
 	const touched = React.useRef<Set<string>>(new Set())
+	/** Restart focuses the first field and blurs whatever was focused. That blur is not the user leaving a step. */
+	const ignoreBlur = React.useRef(false)
 	const stepsRef = React.useRef<readonly GuidedStep[]>(steps)
 	const prevKeys = React.useRef<Map<string, string | undefined>>(new Map())
 	const prevApplicable = React.useRef<Set<string> | null>(null)
@@ -197,6 +199,9 @@ export function useUploadGuide({
 	}, [steps, enabled, guideOn.details, paused, isComplete])
 
 	const restart = React.useCallback(() => {
+		ignoreBlur.current = true
+		for (const timer of timers.current) window.clearTimeout(timer)
+		timers.current.clear()
 		interacted.current = true
 		setConfirmed(
 			previous => new Set([...previous].filter(id => !mySteps.some(step => step.id === id)))
@@ -206,7 +211,10 @@ export function useUploadGuide({
 		setResumedAt(null)
 		setPaused(false)
 		setGuideOn(value => ({ ...value, [wizard]: true }))
-	}, [mySteps, wizard])
+		later(() => {
+			ignoreBlur.current = false
+		}, 0)
+	}, [later, mySteps, wizard])
 
 	const exit = React.useCallback(() => {
 		setPaused(true)
@@ -394,7 +402,7 @@ export function useUploadGuide({
 			}
 		},
 		onBlurCapture(event) {
-			if (!active) return
+			if (!active || ignoreBlur.current) return
 			const step = stepFor(event.target)
 			if (!step || step.kind !== "text") return
 			const element = anchorOf(rootRef.current, step)
