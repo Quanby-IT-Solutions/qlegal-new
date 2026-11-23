@@ -20,8 +20,11 @@ import {
 	changePartyType,
 	createEmptySigner,
 	MAX_UPLOAD_SIGNERS,
+	signerPatchForAccountPick,
+	signerPatchForClearedAccount,
+	signerPatchForPendingInvite,
+	signerPatchForTypedEmail,
 	signerUsesRen,
-	splitUploaderDisplayName,
 	uploaderDisplayName,
 	type UploadDocumentDraft,
 	type UploadDocumentDraftErrors,
@@ -434,8 +437,11 @@ function SignerFields({
 	unsignedOnly,
 	uploaderNameEditable,
 	accountEmailSearch,
+	otherSignerEmails,
 	guideKey,
 }: {
+	/** Emails already used by the other signers on this document, for the account search. */
+	otherSignerEmails: ReadonlyArray<string>
 	/** Guided upload: anchor prefix for this signer (`d0-s0`). */
 	guideKey?: string
 	/** Jurat document types are signed during the session. */
@@ -443,7 +449,7 @@ function SignerFields({
 	renForced: boolean
 	/** Principal self-upload: the client can edit their legal name and save it to their profile. */
 	uploaderNameEditable: boolean
-	/** ENP on-behalf upload: searchable account email for additional parties. */
+	/** Searchable account email for additional parties (QUA-762: client and ENP uploads). */
 	accountEmailSearch: boolean
 	idPrefix: string
 	index: number
@@ -459,6 +465,8 @@ function SignerFields({
 	const at = (field: string) => errors[`signers.${index}.${field}`]
 	const id = (field: string) => `${idPrefix}signer-${index}-${field}`
 	const heading = signer.isUploader ? "You (signer 1)" : `Signer ${index + 1}`
+	const namesLocked =
+		!signer.isUploader && signer.accountStatus === "linked" && Boolean(signer.accountNamesLocked)
 	const anchor = (name: string) => (guideKey ? `${guideKey}-${name}` : undefined)
 	return (
 		<fieldset
@@ -492,6 +500,15 @@ function SignerFields({
 			</div>
 			{signer.isUploader ? (
 				<div className="grid gap-3 sm:grid-cols-2">
+					<div className="sm:col-span-2">
+						<TextField
+							id={id("email")}
+							label="Email"
+							value={signer.email}
+							readOnly
+							disabled={disabled}
+						/>
+					</div>
 					{uploaderNameEditable ? (
 						<div className="space-y-3 sm:col-span-2" data-guide-field={anchor("name")}>
 							<div className="space-y-1.5">
@@ -544,15 +561,6 @@ function SignerFields({
 							anchor={anchor("name")}
 						/>
 					)}
-					<div className="sm:col-span-2">
-						<TextField
-							id={id("email")}
-							label="Email"
-							value={signer.email}
-							readOnly
-							disabled={disabled}
-						/>
-					</div>
 					{uploaderNameEditable ? null : (
 						<p className="text-muted-foreground text-xs sm:col-span-2">
 							{
@@ -570,52 +578,22 @@ function SignerFields({
 				</div>
 			) : (
 				<>
-					<div className="grid gap-3 sm:grid-cols-2" data-guide-field={anchor("name")}>
-						<TextField
-							id={id("first-name")}
-							label="First name"
-							value={signer.firstName}
-							onChange={firstName => onChange({ firstName })}
-							disabled={disabled}
-							error={at("firstName")}
-						/>
-						<TextField
-							id={id("middle-name")}
-							label="Middle name (optional)"
-							value={signer.middleName}
-							onChange={middleName => onChange({ middleName })}
-							disabled={disabled}
-						/>
-						<TextField
-							id={id("last-name")}
-							label="Last name"
-							value={signer.lastName}
-							onChange={lastName => onChange({ lastName })}
-							disabled={disabled}
-							error={at("lastName")}
-						/>
-						<TextField
-							id={id("suffix")}
-							label="Suffix (optional)"
-							value={signer.suffix}
-							onChange={suffix => onChange({ suffix })}
-							disabled={disabled}
-						/>
-					</div>
 					{accountEmailSearch ? (
 						<SignerAccountEmailField
 							id={id("email")}
-							helper="We'll send their signing invitation here. Search an existing account, or type a new email."
+							helper={
+								signer.accountStatus === "pending_invite"
+									? "No QLegal account uses this email yet. We'll send their signing invitation here so they can sign up with it."
+									: "We'll send their signing invitation here. Search an existing account, or type a new email."
+							}
 							value={signer.email}
-							onChange={email => onChange({ email })}
-							onPickAccount={({ email, name }) => {
-								const parts = splitUploaderDisplayName(name)
-								onChange({
-									email,
-									...(signer.firstName.trim() ? {} : { firstName: parts.firstName }),
-									...(signer.lastName.trim() ? {} : { lastName: parts.lastName }),
-								})
-							}}
+							onChange={email => onChange(signerPatchForTypedEmail(signer, email))}
+							onPickAccount={account => onChange(signerPatchForAccountPick(account))}
+							onClearAccount={() => onChange(signerPatchForClearedAccount())}
+							onAddAsNewSigner={email => onChange(signerPatchForPendingInvite(email))}
+							linked={signer.accountStatus === "linked"}
+							pendingInvite={signer.accountStatus === "pending_invite"}
+							excludeEmails={otherSignerEmails}
 							disabled={disabled}
 							error={at("email")}
 							anchor={anchor("email")}
@@ -633,6 +611,48 @@ function SignerFields({
 							anchor={anchor("email")}
 						/>
 					)}
+					<div className="grid gap-3 sm:grid-cols-2" data-guide-field={anchor("name")}>
+						<TextField
+							id={id("first-name")}
+							label="First name"
+							value={signer.firstName}
+							onChange={firstName => onChange({ firstName })}
+							readOnly={namesLocked}
+							disabled={disabled}
+							error={at("firstName")}
+						/>
+						<TextField
+							id={id("middle-name")}
+							label="Middle name (optional)"
+							value={signer.middleName}
+							onChange={middleName => onChange({ middleName })}
+							readOnly={namesLocked}
+							disabled={disabled}
+						/>
+						<TextField
+							id={id("last-name")}
+							label="Last name"
+							value={signer.lastName}
+							onChange={lastName => onChange({ lastName })}
+							readOnly={namesLocked}
+							disabled={disabled}
+							error={at("lastName")}
+						/>
+						<TextField
+							id={id("suffix")}
+							label="Suffix (optional)"
+							value={signer.suffix}
+							onChange={suffix => onChange({ suffix })}
+							readOnly={namesLocked}
+							disabled={disabled}
+						/>
+						{namesLocked ? (
+							<p className="text-muted-foreground text-xs sm:col-span-2">
+								Filled in from their QLegal account. To use a different person, choose Change
+								signer.
+							</p>
+						) : null}
+					</div>
 					<ChoiceGroup
 						label="What is this person's role?"
 						helper="Pick Principal if they are a party to the document, or Witness if they only watch the signing."
@@ -717,7 +737,7 @@ export function UploadDocumentDetailsCard({
 	id,
 	enpName,
 	uploaderNameEditable = false,
-	accountEmailSearch = false,
+	accountEmailSearch = true,
 	guided = false,
 	holdPurposeError = false,
 }: {
@@ -743,7 +763,10 @@ export function UploadDocumentDetailsCard({
 	enpName?: string | null
 	/** Principal self-upload only: the client can edit signer 1's legal name. */
 	uploaderNameEditable?: boolean
-	/** ENP on-behalf upload: searchable account email for additional parties. */
+	/**
+	 * Searchable account email on added signers (QUA-762). On by default for the client,
+	 * ENP and secretary uploads; pass false for a plain email field.
+	 */
 	accountEmailSearch?: boolean
 }) {
 	const idPrefix = `upload-doc-${index}-`
@@ -851,6 +874,12 @@ export function UploadDocumentDetailsCard({
 								unsignedOnly={mustBeUnsigned}
 								uploaderNameEditable={uploaderNameEditable}
 								accountEmailSearch={accountEmailSearch}
+								otherSignerEmails={[
+									...(uploader.email ? [uploader.email] : []),
+									...draft.signers
+										.filter((other, otherIndex) => otherIndex !== signerIndex && !other.isUploader)
+										.map(other => other.email),
+								]}
 								guideKey={guideKey ? `${guideKey}-s${signerIndex}` : undefined}
 								errors={shown}
 								disabled={disabled}

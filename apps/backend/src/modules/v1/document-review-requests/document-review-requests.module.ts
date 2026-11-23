@@ -21,6 +21,8 @@ import {
 import { DocumentReviewOpenPoolRetentionCron } from "./document-review-open-pool-retention.cron"
 import { DocumentReviewQuoteSendExpiryCron } from "./document-review-quote-send-expiry.cron"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
+import { SignerAccountSearchController } from "./signer-account-search.controller"
+import { SignerAccountSearchService } from "./signer-account-search.service"
 
 @Module({
 	imports: [
@@ -38,9 +40,14 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		TokensModule,
 		WalletModule,
 	],
-	controllers: [DocumentReviewRequestsController, DmsNotarizedResultsController],
+	controllers: [
+		DocumentReviewRequestsController,
+		DmsNotarizedResultsController,
+		SignerAccountSearchController,
+	],
 	providers: [
 		DocumentReviewRequestsService,
+		SignerAccountSearchService,
 		DocumentReviewQuoteSendExpiryCron,
 		DocumentReviewOpenPoolRetentionCron,
 		emailAdapterProvider,

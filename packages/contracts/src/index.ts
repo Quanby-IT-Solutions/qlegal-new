@@ -1949,3 +1949,15 @@ export {
 	type ProfessionalRole,
 	type ProfessionalValidity,
 } from "./modules/v1/admin/admin-professionals.schema.js"
+export {
+	SIGNER_ACCOUNT_SEARCH_MAX_RESULTS,
+	SIGNER_ACCOUNT_SEARCH_MIN_LENGTH,
+	SearchSignerAccountsResponseSchema,
+	SearchSignerAccountsSchema,
+	SignerAccountMatchSchema,
+} from "./modules/v1/document-review-requests/signer-account-search.schema.js"
+export type {
+	SearchSignerAccounts,
+	SearchSignerAccountsResponse,
+	SignerAccountMatch,
+} from "./modules/v1/document-review-requests/signer-account-search.schema.js"

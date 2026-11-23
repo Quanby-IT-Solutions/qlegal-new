@@ -374,6 +374,11 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(you.getByLabelText("Last name")).toHaveValue("Cruz")
 		expect(you.getByLabelText("Last name")).not.toHaveAttribute("readonly")
 		expect(you.getByLabelText("Email")).toHaveAttribute("readonly")
+		// QUA-762: the locked account email sits above the legal name.
+		expect(
+			you.getByLabelText("Email").compareDocumentPosition(you.getByLabelText("First name")) &
+				Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy()
 		expect(
 			you.getByText(
 				"Use your full legal name as it appears on your government ID. Changes here also update your profile."

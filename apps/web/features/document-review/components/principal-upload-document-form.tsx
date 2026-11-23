@@ -1896,6 +1896,7 @@ export function PrincipalUploadDocumentForm({
 													})
 												}
 												uploaderNameEditable
+												accountEmailSearch
 												uploader={uploader}
 												notarizationType="acknowledgment"
 												lockedMode={lockedDocumentMode}
