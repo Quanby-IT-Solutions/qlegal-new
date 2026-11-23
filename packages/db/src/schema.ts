@@ -1737,6 +1737,37 @@ export const clientProfiles = createTable(
 	]
 )
 
+/**
+ * Personal ENP client directory: clients who joined via the independent ENP invite QR/link.
+ * Distinct from firm membership (`client_profiles.firm_sub_org_id`) so one client can belong
+ * to multiple independent ENP directories.
+ */
+export const enpClientDirectory = createTable(
+	"enp_client_directory",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		joinedAt: t.timestamp("joined_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enp_client_directory_enp_client_uidx").on(t.enpUserId, t.clientUserId),
+		index("enp_client_directory_enp_user_id_idx").on(t.enpUserId),
+		index("enp_client_directory_client_user_id_idx").on(t.clientUserId),
+	]
+)
+
 export const enpProfiles = createTable(
 	"enp_profiles",
 	t => ({
@@ -4269,16 +4300,16 @@ export const appointments = createTable(
 			.text("quote_billing_company_id")
 			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
 		/**
-		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
-		 * ENP directly; `cash` means the client pays the notary in cash; `billing_arrangement` is
-		 * ₱0 on the platform and paid outside QLegal; `waived` collects nothing and records ₱0 on
-		 * the notarial book.
+		 * `paymongo` bills via platform PayMongo payment links; `altpaynet` via e-Snapped e-invoice;
+		 * `external` means the client pays the ENP directly; `cash` means the client pays the notary
+		 * in cash; `billing_arrangement` is ₱0 on the platform and paid outside QLegal; `waived`
+		 * collects nothing and records ₱0 on the notarial book.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
@@ -6005,14 +6036,15 @@ export const documentReviewRequests = createTable(
 			.text("quote_billing_company_id")
 			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
 		/**
-		 * How a sent quote is collected. `cash` is paid to the notary; `billing_arrangement`
-		 * draws from a company monthly retainer; `waived` collects nothing.
+		 * How a sent quote is collected. `paymongo` uses platform PayMongo links; `cash` is paid
+		 * to the notary; `billing_arrangement` draws from a company monthly retainer; `waived`
+		 * collects nothing.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -6362,11 +6394,19 @@ export const documentReviewEnpApprovals = createTable(
 		 * A denial can be approved again after the cooldown elapses.
 		 */
 		clientDeniedAt: t.timestamp("client_denied_at"),
+		/**
+		 * Set when this ENP declines after claiming/approving an open-pool upload.
+		 * The request returns to `open` for other ENPs; this row keeps Declined history
+		 * (and the permanent re-approve lock) for the declining ENP.
+		 */
+		enpDeclinedAt: t.timestamp("enp_declined_at"),
+		enpDeclineReason: t.text("enp_decline_reason"),
 	}),
 	t => [
 		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
 		index("document_review_enp_approvals_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_enp_approvals_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_enp_approvals_enp_declined_at_idx").on(t.enpDeclinedAt),
 	]
 )
 
@@ -7971,6 +8011,7 @@ export const relations = defineRelations(
 		googleCalendarJobs,
 		hypervergeTransactions,
 		clientProfiles,
+		enpClientDirectory,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,
@@ -9451,6 +9492,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		fileScanJobs,
 		hypervergeTransactions,
 		clientProfiles,
+		enpClientDirectory,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,

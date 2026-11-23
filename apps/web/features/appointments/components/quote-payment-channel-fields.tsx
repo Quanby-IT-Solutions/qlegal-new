@@ -20,7 +20,10 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
 import { InlineGrantCompanyRetainerForm } from "@/features/client-billing/components/inline-grant-company-retainer-form"
+
+import { PaymongoCardMethodLabel } from "./paymongo-card-brands"
 
 const METHODS: ExternalPaymentMethod[] = ["gcash", "maya", "bank_transfer"]
 
@@ -45,6 +48,7 @@ function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): Exter
 }
 
 export type QuotePaymentSelection =
+	| { paymentChannel: "paymongo" }
 	| { paymentChannel: "altpaynet" }
 	| { paymentChannel: "external"; externalPayment: ExternalPaymentDetails }
 	| { paymentChannel: "cash" }
@@ -53,14 +57,15 @@ export type QuotePaymentSelection =
 
 /**
  * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
- * external details each time the dialog opens. Default channel is always External
- * (GCash / Maya / bank transfer); AltPayNet remains available as an explicit choice.
+ * external details each time the dialog opens. Default is PayMongo when enabled,
+ * otherwise External (GCash / Maya / bank transfer).
  */
 export function useQuotePaymentChannelDraft({
 	open,
 	saved,
 	altpaynetEnabled = true,
 	allowExternal = true,
+	paymongoEnabled = true,
 }: {
 	open: boolean
 	saved: ExternalPaymentDetails | null | undefined
@@ -68,9 +73,16 @@ export function useQuotePaymentChannelDraft({
 	altpaynetEnabled?: boolean
 	/** When false (Certified True Copy), the default External channel moves to AltPayNet / cash. */
 	allowExternal?: boolean
+	/** When false, PayMongo stays visible but disabled; selection falls back to external. */
+	paymongoEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
-	const [channel, setChannel] = React.useState<QuotePaymentChannel>("external")
+	const defaultChannel = (): QuotePaymentChannel => {
+		if (paymongoEnabled) return "paymongo"
+		if (allowExternal) return "external"
+		return altpaynetEnabled ? "altpaynet" : "cash"
+	}
+	const [channel, setChannel] = React.useState<QuotePaymentChannel>(defaultChannel)
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [billingCompanyId, setBillingCompanyId] = React.useState<string | null>(null)
@@ -78,16 +90,31 @@ export function useQuotePaymentChannelDraft({
 	React.useEffect(() => {
 		if (!open) return
 		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
-		setChannel("external")
+		setChannel(defaultChannel())
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setBillingCompanyId(null)
-	}, [open, savedKey])
+	}, [open, savedKey, paymongoEnabled, allowExternal, altpaynetEnabled])
 
 	React.useEffect(() => {
 		if (altpaynetEnabled) return
-		setChannel(current => (current === "altpaynet" ? "external" : current))
-	}, [altpaynetEnabled])
+		setChannel(current =>
+			current === "altpaynet" ? (allowExternal ? "external" : "cash") : current
+		)
+	}, [altpaynetEnabled, allowExternal])
+
+	React.useEffect(() => {
+		if (paymongoEnabled) return
+		setChannel(current =>
+			current === "paymongo"
+				? allowExternal
+					? "external"
+					: altpaynetEnabled
+						? "altpaynet"
+						: "cash"
+				: current
+		)
+	}, [paymongoEnabled, allowExternal, altpaynetEnabled])
 
 	// Runs after the reset above, so a quote that forbids External (Certified True Copy,
 	// RON-126) never lands on it — the fields' own fallback would be overwritten by the reset.
@@ -109,6 +136,7 @@ export function useQuotePaymentChannelDraft({
 
 	/** Validates the draft; returns null (and shows field errors) when invalid. */
 	const resolve = React.useCallback((): QuotePaymentSelection | null => {
+		if (channel === "paymongo") return { paymentChannel: "paymongo" }
 		if (channel === "altpaynet") return { paymentChannel: "altpaynet" }
 		if (channel === "cash") return { paymentChannel: "cash" }
 		if (channel === "billing_arrangement") {
@@ -249,6 +277,7 @@ export function QuotePaymentChannelFields({
 	showOutright = true,
 	showWaiver = false,
 	altpaynetEnabled = true,
+	paymongoEnabled = true,
 	allowCash = false,
 	availableCompanies = [],
 	companiesLoading = false,
@@ -264,6 +293,8 @@ export function QuotePaymentChannelFields({
 	/** Waive is available when the platform total is ₱0. */
 	showWaiver?: boolean
 	altpaynetEnabled?: boolean
+	/** When false, PayMongo stays listed but cannot be selected. */
+	paymongoEnabled?: boolean
 	/** Cash is available on remote and in-person notarization quotes. */
 	allowCash?: boolean
 	availableCompanies?: ClientBillingAvailableCompany[]
@@ -310,6 +341,7 @@ export function QuotePaymentChannelFields({
 			setChannel(outrightFallback)
 		}
 		if (!altpaynetEnabled && channel === "altpaynet") setChannel(outrightFallback)
+		if (!paymongoEnabled && channel === "paymongo") setChannel(outrightFallback)
 		if (!allowCash && channel === "cash") {
 			setChannel(outrightFallback)
 		}
@@ -320,6 +352,7 @@ export function QuotePaymentChannelFields({
 		allowCash,
 		allowExternal,
 		altpaynetEnabled,
+		paymongoEnabled,
 		channel,
 		setChannel,
 		showBilling,
@@ -358,6 +391,27 @@ export function QuotePaymentChannelFields({
 			>
 				{showOutright ? (
 					<>
+						<label
+							className={cn(
+								"flex items-start gap-2 text-sm",
+								!paymongoEnabled && "cursor-not-allowed opacity-60"
+							)}
+						>
+							<RadioGroupItem
+								value="paymongo"
+								aria-label="Credit or debit card via PayMongo"
+								className="mt-0.5"
+								disabled={!paymongoEnabled}
+							/>
+							<PaymongoCardMethodLabel
+								title="Credit / Debit Card (PayMongo)"
+								subtitle={
+									paymongoEnabled
+										? "Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout."
+										: "Temporarily unavailable — choose another payment method."
+								}
+							/>
+						</label>
 						{altpaynetEnabled ? (
 							<label className="flex items-start gap-2 text-sm">
 								<RadioGroupItem

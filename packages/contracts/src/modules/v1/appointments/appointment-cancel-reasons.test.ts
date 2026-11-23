@@ -200,7 +200,9 @@ describe("labelForCancelReasonCode", () => {
 
 	it("returns Other for the other code", () => {
 		expect(labelForCancelReasonCode(APPOINTMENT_CANCEL_REASON_OTHER, "client")).toBe("Other")
-		expect(labelForCancelReasonCode(APPOINTMENT_CANCEL_REASON_OTHER, "enp")).toBe("Other")
+		expect(labelForCancelReasonCode(APPOINTMENT_CANCEL_REASON_OTHER, "enp")).toBe(
+			"Other (Please Specify)"
+		)
 	})
 
 	it("echoes unknown codes", () => {
@@ -237,14 +239,18 @@ describe("CONFIRM_CANCEL_REASON_OPTIONS", () => {
 })
 
 describe("resolveConfirmedCancellationReason", () => {
-	it("returns Expensive and actor-specific schedule conflict text", () => {
+	it("returns Expensive for clients and ENP-specific confirm labels for notaries", () => {
 		expect(resolveConfirmedCancellationReason("expensive", "", "client")).toBe("Expensive")
 		expect(resolveConfirmedCancellationReason("schedule_conflict", "", "client")).toBe(
 			confirmedScheduleConflictReason("client")
 		)
 		expect(resolveConfirmedCancellationReason("schedule_conflict", "", "enp")).toBe(
-			confirmedScheduleConflictReason("enp")
+			"Schedule Conflict / Unavailable"
 		)
+		expect(resolveConfirmedCancellationReason("technical_issues", "", "enp")).toBe(
+			"Technical Issues"
+		)
+		expect(resolveConfirmedCancellationReason("expensive", "", "enp")).toBeNull()
 		expect(confirmedScheduleConflictReason("client")).toContain("Client unavailable")
 		expect(confirmedScheduleConflictReason("enp")).toContain("Notary unavailable")
 	})
@@ -263,12 +269,13 @@ describe("validConfirmedCancellationReason", () => {
 		expect(
 			validConfirmedCancellationReason(
 				"schedule_conflict",
-				confirmedScheduleConflictReason("enp"),
+				"Schedule Conflict / Unavailable",
 				"enp"
 			)
 		).toBe(true)
 		expect(validConfirmedCancellationReason("other", "Custom", "client")).toBe(true)
 		expect(validConfirmedCancellationReason("expensive", "too pricey", "client")).toBe(false)
+		expect(validConfirmedCancellationReason("expensive", "Expensive", "enp")).toBe(false)
 		expect(validConfirmedCancellationReason("other", "  ", "enp")).toBe(false)
 		expect(validConfirmedCancellationReason("change_of_plans", "Change of plans", "client")).toBe(
 			false
@@ -289,13 +296,20 @@ describe("validAppointmentCancellationReason", () => {
 		}
 	})
 
-	it("keeps the request-detail triad and rejects legacy client or mismatched ENP payloads", () => {
+	it("keeps client confirm triad and ENP confirm reasons; rejects mismatched payloads", () => {
 		expect(validAppointmentCancellationReason("expensive", "Expensive", "client")).toBe(true)
-		expect(validAppointmentCancellationReason("expensive", "Expensive", "enp")).toBe(true)
+		expect(validAppointmentCancellationReason("expensive", "Expensive", "enp")).toBe(false)
 		expect(
 			validAppointmentCancellationReason(
 				"schedule_conflict",
-				confirmedScheduleConflictReason("enp"),
+				"Schedule Conflict / Unavailable",
+				"enp"
+			)
+		).toBe(true)
+		expect(
+			validAppointmentCancellationReason(
+				"unable_to_proceed",
+				"Unable to Proceed with Notarization",
 				"enp"
 			)
 		).toBe(true)

@@ -133,8 +133,7 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "GET",
 			path: "/document-review-requests/enp/clients",
-			summary:
-				"ENP lists clients they may upload documents for (past requests/appointments, or same firm)",
+			summary: "ENP lists registered clients by name or email for upload-on-behalf",
 			tags: ["Document Review Requests"],
 		})
 		.input(ListEnpClientsInputSchema)

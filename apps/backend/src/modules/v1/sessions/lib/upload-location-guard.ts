@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, gte, sql } from "drizzle-orm"
+import { and, desc, eq, gte, lte, sql } from "drizzle-orm"
 
 import {
 	UPLOAD_LOCATION_VERIFICATION_REQUIRED_CODE,
@@ -57,6 +57,60 @@ export async function hasRecentAllowedUploadLocation(userId: string): Promise<bo
 
 /** Who is running the guard; used only as a metric label. */
 export type UploadLocationGuardCaller = "create" | "enterprise_intake"
+
+type UploadLocationAuditPayload = {
+	allowed?: boolean | null
+	reason?: string | null
+	countryCode?: string | null
+	details?: { isInPhilippines?: boolean | null; countryCode?: string | null } | null
+}
+
+/**
+ * Resolve whether a consultation client was in the Philippines from their upload-location
+ * audit history. Soft consultation bookings record `outside_philippines` (allowed=false);
+ * those still count for overseas pricing. Prefers the newest definitive PH decision at or
+ * before `asOf` (defaults to now). Returns `null` when no definitive row exists so callers
+ * can default to the domestic rate.
+ */
+export async function resolveClientIsInPhilippinesFromUploadAudit(
+	userId: string,
+	asOf: Date = new Date()
+): Promise<boolean | null> {
+	const trimmed = userId.trim()
+	if (!trimmed) return null
+
+	const rows = await db
+		.select({
+			payload: auditEvents.payload,
+			occurredAt: auditEvents.occurredAt,
+		})
+		.from(auditEvents)
+		.where(
+			and(
+				eq(auditEvents.actorUserId, trimmed),
+				eq(auditEvents.eventType, UPLOAD_LOCATION_AUDIT_EVENT),
+				lte(auditEvents.occurredAt, asOf)
+			)
+		)
+		.orderBy(desc(auditEvents.occurredAt))
+		.limit(25)
+
+	for (const row of rows) {
+		const payload = (row.payload ?? {}) as UploadLocationAuditPayload
+		const reason = typeof payload.reason === "string" ? payload.reason : null
+		const detailsFlag = payload.details?.isInPhilippines
+		if (typeof detailsFlag === "boolean") return detailsFlag
+		if (reason === "outside_philippines") return false
+		if (reason === "in_philippines" || payload.allowed === true) {
+			const code = (payload.details?.countryCode ?? payload.countryCode ?? "")
+				.toString()
+				.toUpperCase()
+			if (code && code !== "PH") return false
+			return true
+		}
+	}
+	return null
+}
 
 /**
  * Server enforcement of the client upload location gate.

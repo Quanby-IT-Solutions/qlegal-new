@@ -47,6 +47,8 @@ function Harness({
 	allowBilling = true,
 	allowInlineGrant = true,
 	allowExternal = true,
+	paymongoEnabled = true,
+	altpaynetEnabled = true,
 	onResolve,
 }: {
 	availableCompanies?: ClientBillingAvailableCompany[]
@@ -56,9 +58,17 @@ function Harness({
 	allowBilling?: boolean
 	allowInlineGrant?: boolean
 	allowExternal?: boolean
+	paymongoEnabled?: boolean
+	altpaynetEnabled?: boolean
 	onResolve: (value: ReturnType<ReturnType<typeof useQuotePaymentChannelDraft>["resolve"]>) => void
 }) {
-	const state = useQuotePaymentChannelDraft({ open: true, saved: null, allowExternal })
+	const state = useQuotePaymentChannelDraft({
+		open: true,
+		saved: null,
+		allowExternal,
+		paymongoEnabled,
+		altpaynetEnabled,
+	})
 	return (
 		<>
 			<QuotePaymentChannelFields
@@ -69,6 +79,8 @@ function Harness({
 				allowBilling={allowBilling}
 				allowInlineGrant={allowInlineGrant}
 				allowExternal={allowExternal}
+				paymongoEnabled={paymongoEnabled}
+				altpaynetEnabled={altpaynetEnabled}
 				availableCompanies={availableCompanies}
 			/>
 			<button type="button" onClick={() => onResolve(state.resolve())}>
@@ -82,7 +94,13 @@ describe("QuotePaymentChannelFields", () => {
 	it("Certified True Copy quotes offer only online and cash (RON-126)", async () => {
 		const onResolve = vi.fn()
 		renderWithQuery(
-			<Harness onResolve={onResolve} allowCash allowBilling={false} allowExternal={false} />
+			<Harness
+				onResolve={onResolve}
+				allowCash
+				allowBilling={false}
+				allowExternal={false}
+				paymongoEnabled={false}
+			/>
 		)
 		await userEvent.click(screen.getByRole("button", { name: "Resolve" }))
 		await waitFor(() => expect(onResolve).toHaveBeenLastCalledWith({ paymentChannel: "altpaynet" }))
@@ -93,12 +111,14 @@ describe("QuotePaymentChannelFields", () => {
 		expect(screen.queryByRole("radio", { name: /Billing arrangement/ })).not.toBeInTheDocument()
 	})
 
-	it("defaults to External (GCash, Maya, bank transfer)", () => {
+	it("defaults to Credit / Debit Card (PayMongo)", () => {
 		renderWithQuery(<Harness onResolve={vi.fn()} />)
 		expect(
-			screen.getByRole("radio", { name: /External \(GCash, Maya, bank transfer\)/i })
+			screen.getByRole("radio", { name: /Credit or debit card via PayMongo/i })
 		).toBeChecked()
-		expect(screen.getByRole("radio", { name: /AltPayNet e-invoice/i })).not.toBeChecked()
+		expect(
+			screen.getByRole("radio", { name: /External \(GCash, Maya, bank transfer\)/i })
+		).not.toBeChecked()
 	})
 
 	it("lists companies under billing arrangement and omits one-transaction", async () => {

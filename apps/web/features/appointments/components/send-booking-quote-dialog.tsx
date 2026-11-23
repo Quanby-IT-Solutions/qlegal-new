@@ -135,6 +135,8 @@ export function SendBookingQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
 	const altpaynetEnabled = false
+	/** Platform PayMongo checkout — temporarily disabled in the send-quote picker. */
+	const paymongoEnabled = false
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
@@ -147,6 +149,7 @@ export function SendBookingQuoteDialog({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
+		paymongoEnabled,
 	})
 	const quoteEnpId = appointment?.enpId?.trim() || null
 	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
@@ -420,10 +423,14 @@ export function SendBookingQuoteDialog({
 		enpRecordingRequested,
 	})
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
+	const consultationOverseasRate = qreditPreviewQ.preview?.breakdown.some(row =>
+		row.label.includes("× 5 Qredit")
+	)
 	const qreditSignerCountLabel = isConsultationQuote
 		? consultationQreditCountLabel(
 				qreditPreviewQ.preview?.isEstimate ?? true,
-				appointment?.durationMinutes
+				appointment?.durationMinutes,
+				consultationOverseasRate ? false : null
 			)
 		: `${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`
 	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
@@ -848,6 +855,7 @@ export function SendBookingQuoteDialog({
 									allowBilling={!isConsultationQuote}
 									allowInlineGrant={canInlineGrant}
 									altpaynetEnabled={altpaynetEnabled}
+									paymongoEnabled={paymongoEnabled}
 									allowCash={allowCashQuote}
 									availableCompanies={availableCompanies}
 									companiesLoading={availableCompaniesQ.isLoading}

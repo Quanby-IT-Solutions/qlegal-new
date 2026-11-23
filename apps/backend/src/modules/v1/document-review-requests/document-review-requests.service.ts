@@ -180,6 +180,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
+import { QuotePaymongoService } from "../quote-paymongo/quote-paymongo.service"
 import { MID_SESSION_INCOMPLETE_REASON } from "../registry/lib/registry-act-populate-guard"
 import {
 	AWAITING_NOTARIZATION_REASON,
@@ -221,6 +222,7 @@ import {
 import { resolveClientUploadPhone } from "./lib/client-upload-phone"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import { classifyEnpApproval, denialCooldownMessage } from "./lib/enp-approval-block"
+import { ensureEnpClientDirectoryMembership } from "../enp-client-invite/lib/enp-client-directory.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import {
 	assertHybridParticipantsEditable,
@@ -556,6 +558,7 @@ export class DocumentReviewRequestsService {
 		private readonly googleCalendar: GoogleCalendarService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		private readonly quotePaymongo: QuotePaymongoService,
 		private readonly clientBilling: ClientBillingService,
 		@Inject(forwardRef(() => HybridSignerSetupService))
 		private readonly hybridSignerSetup: HybridSignerSetupService,
@@ -948,14 +951,23 @@ export class DocumentReviewRequestsService {
 
 		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
+		// Declined open-pool claims stay in this ENP's history after enpUserId is cleared.
+		const viewerDeclineHistory = await this.loadAlreadyApprovedReviewIds(ctx.userId)
+		const declinedHistoryIds = [...viewerDeclineHistory.declinedIds]
+		const declinedHistoryVisibility =
+			declinedHistoryIds.length > 0
+				? inArray(documentReviewRequests.id, declinedHistoryIds)
+				: undefined
+
 		// Open uploads are visible to every eligible certified ENP. The first
 		// successful claim assigns the upload; there is no per-ENP timer.
 		const visibility = canBrowseOpenPool
 			? or(
 					ownedVisibility,
-					and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))
+					and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open")),
+					declinedHistoryVisibility
 				)
-			: ownedVisibility
+			: or(ownedVisibility, declinedHistoryVisibility)
 
 		const rows = await db
 			.select()
@@ -997,14 +1009,15 @@ export class DocumentReviewRequestsService {
 		const shaped = await this.shapeMany(healedRows, { viewerUserId: ctx.userId })
 		if (!canBrowseOpenPool) return shaped
 
-		const viewerApprovals = await this.loadAlreadyApprovedReviewIds(ctx.userId)
 		return shaped.filter((request) => {
 			if (request.clientId === ctx.userId || request.enpId === ctx.userId) return true
+			// Keep the declining ENP's Declined history even though the shared row is open again.
+			if (request.declinedByViewer) return true
 			if (request.status !== "open") return true
 			// Hide a permanent bar and a client denial still inside the 30-minute cooldown.
 			// After the cooldown, classifyEnpApproval returns reclaimable and the id
 			// is in neither set, so the upload can appear again.
-			return !viewerApprovals.blockedIds.has(request.id)
+			return !viewerDeclineHistory.blockedIds.has(request.id)
 		})
 	}
 
@@ -1341,6 +1354,10 @@ export class DocumentReviewRequestsService {
 					throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
 				}
 				directEnpBooking = true
+				await ensureEnpClientDirectoryMembership({
+					enpUserId: targetEnpId,
+					clientUserId: ctx.userId,
+				})
 			}
 			// A directory or firm pick is the same explicit choice as an invite link.
 			if (input.enpSelectedByClient) {
@@ -1958,7 +1975,7 @@ export class DocumentReviewRequestsService {
 			))
 		) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "You can only upload for clients you have worked with or clients of your firm",
+				message: "You can only upload for a registered client account",
 			})
 		}
 
@@ -1974,8 +1991,7 @@ export class DocumentReviewRequestsService {
 				message: `This client cannot be notarized yet: ${clientGovId.detail}`,
 			})
 		}
-		// Client scope is enpCanUploadForClient. Firm pairing is the booking rule and
-		// rejects personal-workspace clients the ENP is otherwise allowed to upload for.
+		// Client scope is enpCanUploadForClient (any registered client).
 
 		const seenFileIds = new Set<string>()
 		const uniqueDocuments = input.documents.filter((doc) => {
@@ -2467,6 +2483,7 @@ export class DocumentReviewRequestsService {
 		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: openRow.clientUserId,
 			expectedSessionSignerCount: isConsultation ? 2 : declaredCount,
 			sessionSignerRoles: isConsultation
 				? defaultSessionSignerRoles(2)
@@ -2742,6 +2759,7 @@ export class DocumentReviewRequestsService {
 		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
@@ -3216,6 +3234,7 @@ export class DocumentReviewRequestsService {
 		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: quoteEnpId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
@@ -3304,11 +3323,27 @@ export class DocumentReviewRequestsService {
 		}
 		const useExternalPayment =
 			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
+		const usePaymongo =
+			inputQuoteTotalPhp > 0 && input.paymentChannel === "paymongo" && !isBillingArrangement
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(
 				requireAssignedEnpUserId(row),
 				input.externalPayment!
 			)
+		} else if (usePaymongo) {
+			try {
+				await this.quotePaymongo.assertCanIssue(
+					requireAssignedEnpUserId(row),
+					row.workspaceSubOrgId
+				)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "PayMongo is not configured on this server",
+				})
+			}
 		} else if (inputQuoteTotalPhp > 0 && !isCash && !isBillingArrangement && !isWaived) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
@@ -3539,7 +3574,9 @@ export class DocumentReviewRequestsService {
 							? "cash"
 							: useExternalPayment
 								? "external"
-								: "altpaynet",
+								: usePaymongo
+									? "paymongo"
+									: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -3608,7 +3645,8 @@ export class DocumentReviewRequestsService {
 				updated.quotePaymentChannel === "cash" ||
 				updated.quotePaymentChannel === "billing_arrangement" ||
 				updated.quotePaymentChannel === "waived" ||
-				updated.quotePaymentChannel === "external"
+				updated.quotePaymentChannel === "external" ||
+				updated.quotePaymentChannel === "paymongo"
 					? updated.quotePaymentChannel
 					: useExternalPayment
 						? "external"
@@ -3716,7 +3754,7 @@ export class DocumentReviewRequestsService {
 	/** Issue (or keep) the client's payment link for a quote shell on its payment channel. */
 	private async issueQuotePayment(
 		appointmentId: string,
-		channel?: "altpaynet" | "external" | "billing_arrangement" | "waived" | "cash"
+		channel?: "paymongo" | "altpaynet" | "external" | "billing_arrangement" | "waived" | "cash"
 	): Promise<void> {
 		let resolvedChannel = channel
 		if (!resolvedChannel) {
@@ -3727,6 +3765,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			resolvedChannel =
 				apt?.quotePaymentChannel === "external" ||
+				apt?.quotePaymentChannel === "paymongo" ||
 				apt?.quotePaymentChannel === "billing_arrangement" ||
 				apt?.quotePaymentChannel === "waived" ||
 				apt?.quotePaymentChannel === "cash"
@@ -3742,19 +3781,31 @@ export class DocumentReviewRequestsService {
 		}
 		if (resolvedChannel === "external") {
 			await this.quoteExternalPayment.issueForAppointment(appointmentId)
-		} else {
-			await assertPaymentsModuleEnabled()
-			await this.quoteExternalPayment.supersedeOpen(
-				appointmentId,
-				"Switched to AltPayNet e-invoice"
-			)
-			await this.issueQuoteEinvoiceSafe(appointmentId)
+			return
 		}
+		if (resolvedChannel === "paymongo") {
+			await assertPaymentsModuleEnabled()
+			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to PayMongo")
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId },
+				"Switched to PayMongo payment link"
+			)
+			await this.issueQuotePaymongoSafe(appointmentId)
+			return
+		}
+		await assertPaymentsModuleEnabled()
+		await this.quoteExternalPayment.supersedeOpen(
+			appointmentId,
+			"Switched to AltPayNet e-invoice"
+		)
+		await this.quotePaymongo.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
+		await this.issueQuoteEinvoiceSafe(appointmentId)
 	}
 
-	/** Void every open payment link (e-invoice and external) for a quote shell. */
+	/** Void every open payment link (e-invoice, PayMongo, and external) for a quote shell. */
 	private async withdrawQuotePayment(appointmentId: string, reason: string): Promise<void> {
 		await this.quoteEinvoice.supersedeOpen({ appointmentId }, reason)
+		await this.quotePaymongo.supersedeOpen(appointmentId, reason)
 		await this.quoteExternalPayment.supersedeOpen(appointmentId, reason)
 	}
 
@@ -6647,6 +6698,20 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	/** Issue a platform PayMongo payment link for a review quote shell. */
+	private async issueQuotePaymongoSafe(appointmentId: string): Promise<void> {
+		if (!this.quotePaymongo.isEnabled()) {
+			this.log.warn(`PayMongo not configured; skipped quote payment for ${appointmentId}`)
+			return
+		}
+		try {
+			await this.quotePaymongo.issueForAppointment(appointmentId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`PayMongo review quote payment failed for appointment ${appointmentId}: ${msg}`)
+		}
+	}
+
 	private resolveReviewQuoteFeeTotalPhp(
 		row: Pick<DocumentReviewRequestRow, "quoteFeePhp">,
 		fileLinks: { feePhp: number | null }[]
@@ -7202,11 +7267,15 @@ export class DocumentReviewRequestsService {
 		blockedIds: Set<string>
 		permanentIds: Set<string>
 		reclaimAvailableAtById: Map<string, string>
+		declinedIds: Set<string>
+		declineReasonById: Map<string, string>
 	}> {
 		const empty = {
 			blockedIds: new Set<string>(),
 			permanentIds: new Set<string>(),
 			reclaimAvailableAtById: new Map<string, string>(),
+			declinedIds: new Set<string>(),
+			declineReasonById: new Map<string, string>(),
 		}
 		const conditions = [eq(documentReviewEnpApprovals.enpUserId, enpUserId)]
 		if (reviewIds && reviewIds.length > 0) {
@@ -7218,11 +7287,18 @@ export class DocumentReviewRequestsService {
 			.select({
 				reviewRequestId: documentReviewEnpApprovals.reviewRequestId,
 				clientDeniedAt: documentReviewEnpApprovals.clientDeniedAt,
+				enpDeclinedAt: documentReviewEnpApprovals.enpDeclinedAt,
+				enpDeclineReason: documentReviewEnpApprovals.enpDeclineReason,
 			})
 			.from(documentReviewEnpApprovals)
 			.where(and(...conditions))
 		const now = new Date()
 		for (const row of rows) {
+			if (row.enpDeclinedAt) {
+				empty.declinedIds.add(row.reviewRequestId)
+				const reason = row.enpDeclineReason?.trim()
+				if (reason) empty.declineReasonById.set(row.reviewRequestId, reason)
+			}
 			const block = classifyEnpApproval(row, now)
 			if (block.kind === "permanent") {
 				empty.blockedIds.add(row.reviewRequestId)
@@ -7248,6 +7324,32 @@ export class DocumentReviewRequestsService {
 			})
 			.onConflictDoNothing({
 				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
+			})
+	}
+
+	/** Persist Declined history for an ENP who releases a claimed open-pool upload. */
+	private async recordEnpDecline(
+		reviewRequestId: string,
+		enpUserId: string,
+		reason: string
+	): Promise<void> {
+		const now = new Date()
+		const trimmed = reason.trim()
+		await db
+			.insert(documentReviewEnpApprovals)
+			.values({
+				reviewRequestId,
+				enpUserId,
+				approvedAt: now,
+				enpDeclinedAt: now,
+				enpDeclineReason: trimmed || null,
+			})
+			.onConflictDoUpdate({
+				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
+				set: {
+					enpDeclinedAt: now,
+					enpDeclineReason: trimmed || null,
+				},
 			})
 	}
 
@@ -7286,6 +7388,10 @@ export class DocumentReviewRequestsService {
 		const released = await this.releaseUploadToOpenPool(row, {
 			previousEnpUserId: opts.previousEnpUserId,
 			clientNotice: opts.clientNotice,
+			enpDeclineReason:
+				opts.enpInitiated.status === "rejected"
+					? (opts.enpInitiated.rejectionReason ?? opts.clientNotice)
+					: null,
 		})
 		return { kind: "pooled", row: released }
 	}
@@ -7442,13 +7548,20 @@ export class DocumentReviewRequestsService {
 		opts: {
 			previousEnpUserId: string | null
 			clientNotice: string | null
+			/** When set, the releasing ENP keeps a Declined history row with this reason. */
+			enpDeclineReason?: string | null
 		}
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const now = new Date()
 		const previousEnpUserId = opts.previousEnpUserId ?? row.enpUserId
+		const enpDeclineReason = opts.enpDeclineReason?.trim() || null
 
 		if (previousEnpUserId) {
-			await this.recordEnpApproval(row.id, previousEnpUserId)
+			if (enpDeclineReason) {
+				await this.recordEnpDecline(row.id, previousEnpUserId, enpDeclineReason)
+			} else {
+				await this.recordEnpApproval(row.id, previousEnpUserId)
+			}
 		}
 
 		if (row.quoteAppointmentId) {
@@ -8008,6 +8121,19 @@ export class DocumentReviewRequestsService {
 		if (ctx.userId === row.clientUserId) return
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
 		if (row.enpUserId && (await secretaryCanViewForEnp(ctx.userId, row.enpUserId))) return
+		// ENP who declined an open-pool claim keeps read access to their Declined history.
+		const [viewerDecline] = await db
+			.select({ enpDeclinedAt: documentReviewEnpApprovals.enpDeclinedAt })
+			.from(documentReviewEnpApprovals)
+			.where(
+				and(
+					eq(documentReviewEnpApprovals.reviewRequestId, row.id),
+					eq(documentReviewEnpApprovals.enpUserId, ctx.userId),
+					isNotNull(documentReviewEnpApprovals.enpDeclinedAt)
+				)
+			)
+			.limit(1)
+		if (viewerDecline?.enpDeclinedAt) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
 			if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
@@ -9002,6 +9128,8 @@ export class DocumentReviewRequestsService {
 					blockedIds: new Set<string>(),
 					permanentIds: new Set<string>(),
 					reclaimAvailableAtById: new Map<string, string>(),
+					declinedIds: new Set<string>(),
+					declineReasonById: new Map<string, string>(),
 				}
 		const viewerBusyWithExclusiveUpload =
 			viewerUserId && (await isEnpApproveLimitEnabled())
@@ -9397,7 +9525,8 @@ export class DocumentReviewRequestsService {
 				detailsReviewedAt: row.detailsReviewedAt?.toISOString() ?? null,
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
-				status: row.status,
+				// Declining ENP keeps Declined history while the shared open-pool row stays `open`.
+				status: viewerApprovals.declinedIds.has(row.id) ? "rejected" : row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				clientTimeDecision: row.quoteClientTimeDecision ?? "no_client_time",
 				reviewerProposedSlot: dateToIsoOrNull(row.quoteReviewerProposedSlot),
@@ -9406,7 +9535,9 @@ export class DocumentReviewRequestsService {
 					: [],
 				clientDisclaimerAcceptedAt: dateToIsoOrNull(row.clientDisclaimerAcceptedAt),
 				lawyerAcknowledgmentAcceptedAt: dateToIsoOrNull(row.lawyerAcknowledgmentAcceptedAt),
-				rejectionReason: row.rejectionReason,
+				rejectionReason: viewerApprovals.declinedIds.has(row.id)
+					? (viewerApprovals.declineReasonById.get(row.id) ?? row.rejectionReason)
+					: row.rejectionReason,
 				requiresCtcDecision: reviewRequiresCtcDecision(row, files),
 				ctcDecision: shapeCtcDecision(row),
 				declineReason: row.declineReason,
@@ -9457,6 +9588,8 @@ export class DocumentReviewRequestsService {
 				offers: offersByRequest.get(row.id) ?? [],
 				clientAcceptedEnpAt: dateToIsoOrNull(row.clientAcceptedEnpAt),
 				alreadyApprovedByViewer: viewerApprovals.blockedIds.has(row.id),
+				declinedByViewer: viewerApprovals.declinedIds.has(row.id),
+				viewerDeclineReason: viewerApprovals.declineReasonById.get(row.id) ?? null,
 				reclaimAvailableAt: viewerApprovals.reclaimAvailableAtById.get(row.id) ?? null,
 				viewerBusyWithExclusiveUpload,
 				claimToken: viewerUserId === row.clientUserId ? (row.claimToken ?? null) : null,

@@ -12,6 +12,7 @@ import { MessagesModule } from "../messages/messages.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
+import { QuotePaymongoModule } from "../quote-paymongo/quote-paymongo.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import {
@@ -36,6 +37,7 @@ import { SignerAccountSearchService } from "./signer-account-search.service"
 		QuicksignModule,
 		QuoteEinvoiceModule,
 		QuoteExternalPaymentModule,
+		QuotePaymongoModule,
 		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 		TokensModule,
 		WalletModule,

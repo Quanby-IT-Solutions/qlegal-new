@@ -14,7 +14,10 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
-import { useEnpClientInviteResolveQuery } from "@/features/enp-client-invite/api/enp-client-invite.hooks"
+import {
+	useAcceptEnpClientInviteMutation,
+	useEnpClientInviteResolveQuery,
+} from "@/features/enp-client-invite/api/enp-client-invite.hooks"
 import {
 	bookAppointmentsUploadHref,
 	writeEnpClientInviteTarget,
@@ -142,8 +145,10 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 	const router = useRouter()
 	const reduceMotion = useReducedMotion()
 	const resolveQ = useEnpClientInviteResolveQuery(token)
+	const acceptM = useAcceptEnpClientInviteMutation()
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const invite = resolveQ.data
+	const directoryJoinStarted = React.useRef(false)
 
 	const joinPath = `/join/enp/${encodeURIComponent(token)}`
 	const redirectParam = encodeURIComponent(joinPath)
@@ -176,7 +181,19 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 	React.useEffect(() => {
 		if (!invite || sessionPending) return
 		if (!session?.user) return
-		continueToUpload()
+		if (directoryJoinStarted.current) return
+		directoryJoinStarted.current = true
+
+		void acceptM
+			.mutateAsync({ token: invite.token })
+			.catch(() => {
+				// Directory join is best-effort; upload still proceeds with the locked ENP.
+			})
+			.finally(() => {
+				continueToUpload()
+			})
+		// acceptM is stable enough for a one-shot join; ref guards against re-entry.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot directory join on sign-in
 	}, [continueToUpload, invite, session?.user, sessionPending])
 
 	return (

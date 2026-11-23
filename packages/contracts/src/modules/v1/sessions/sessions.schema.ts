@@ -6,7 +6,7 @@ import {
 } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum, SessionStatusEnum } from "../shared/enums.js"
 import { ExternalPaymentDetailsSchema } from "../shared/external-payment.schema.js"
-import { EXPECTED_SESSION_SIGNER_COUNT_MAX, TimestampFields } from "../shared/schemas.js"
+import { TimestampFields } from "../shared/schemas.js"
 
 export const SessionParticipantRoleSchema = z.enum(["enp", "client", "guest_signer"])
 
@@ -190,15 +190,13 @@ export const SaveHybridSignerSetupInputSchema = z.object({
 	 * Additional principals/witnesses; omitted seats stay unassigned and can be filled later.
 	 * Only the ENP sets each guest's `appearanceMode`; the ENP always joins by video (REN).
 	 */
-	guests: z
-		.array(
-			z.object({
-				role: SessionGuestIntendedRoleSchema,
-				email: z.string().email(),
-				appearanceMode: SignerAppearanceModeEnum.optional(),
-			})
-		)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
+	guests: z.array(
+		z.object({
+			role: SessionGuestIntendedRoleSchema,
+			email: z.string().email(),
+			appearanceMode: SignerAppearanceModeEnum.optional(),
+		})
+	),
 })
 
 export const IssueJoinTokenInputSchema = z.object({

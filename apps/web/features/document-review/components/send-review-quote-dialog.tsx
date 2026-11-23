@@ -391,6 +391,8 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
 	const altpaynetEnabled = false
+	/** Platform PayMongo checkout — temporarily disabled in the send-quote picker. */
+	const paymongoEnabled = false
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
@@ -423,6 +425,7 @@ export function SendReviewQuoteDialog({
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
 		allowExternal: !isCtcQuote,
+		paymongoEnabled,
 	})
 	const quoteEnpId = request?.enpId?.trim() || null
 	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
@@ -1443,6 +1446,7 @@ export function SendReviewQuoteDialog({
 													type="number"
 													min={0}
 													step={1}
+													inputMode="numeric"
 													className="w-full"
 													placeholder="e.g. 500"
 													value={consultationFeePhp}
@@ -1784,6 +1788,7 @@ export function SendReviewQuoteDialog({
 																		type="number"
 																		min={0}
 																		step={1}
+																		inputMode="numeric"
 																		className="h-10 w-full"
 																		placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
 																		value={line.feePhp}
@@ -2143,7 +2148,12 @@ export function SendReviewQuoteDialog({
 												isConsultationQuote
 													? consultationQreditCountLabel(
 															qreditPreviewQ.preview?.isEstimate ?? true,
-															consultationDurationMinutes
+															consultationDurationMinutes,
+															qreditPreviewQ.preview?.breakdown.some(row =>
+																row.label.includes("× 5 Qredit")
+															)
+																? false
+																: null
 														)
 													: null
 											}
@@ -2176,6 +2186,7 @@ export function SendReviewQuoteDialog({
 											allowBilling={!isConsultationQuote && !isCtcQuote}
 											allowInlineGrant={canInlineGrant}
 											altpaynetEnabled={altpaynetEnabled}
+											paymongoEnabled={paymongoEnabled}
 											allowCash={allowCashQuote}
 											allowExternal={!isCtcQuote}
 											availableCompanies={availableCompanies}

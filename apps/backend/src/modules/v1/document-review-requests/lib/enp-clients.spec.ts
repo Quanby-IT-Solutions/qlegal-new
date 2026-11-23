@@ -1,15 +1,9 @@
 import { db } from "@/common/database/database.client"
-import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
-
-jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
-	firmSubOrgIdForEnpUser: jest.fn(),
-}))
 
 jest.mock("drizzle-orm", () => ({
 	and: jest.fn((...conditions: unknown[]) => ({ op: "and", conditions })),
 	eq: jest.fn((left: unknown, right: unknown) => ({ op: "eq", left, right })),
 	ilike: jest.fn((left: unknown, right: unknown) => ({ op: "ilike", left, right })),
-	inArray: jest.fn((column: unknown, values: unknown) => ({ op: "inArray", column, values })),
 	isNull: jest.fn((value: unknown) => ({ op: "isNull", value })),
 	ne: jest.fn((left: unknown, right: unknown) => ({ op: "ne", left, right })),
 	or: jest.fn((...conditions: unknown[]) => ({ op: "or", conditions })),
@@ -29,10 +23,7 @@ jest.mock("@repo/db/schema", () => {
 			}
 		)
 	return {
-		appointments: table("appointments"),
 		clientProfiles: table("clientProfiles"),
-		documentReviewRequests: table("documentReviewRequests"),
-		enterpriseIntakeSubmissions: table("enterpriseIntakeSubmissions"),
 		users: table("users"),
 	}
 })
@@ -40,17 +31,12 @@ jest.mock("@repo/db/schema", () => {
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
-		selectDistinct: jest.fn(),
 	},
 }))
 
 const dbMock = db as unknown as {
 	select: jest.Mock
-	selectDistinct: jest.Mock
 }
-const firmSubOrgIdForEnpUserMock = firmSubOrgIdForEnpUser as jest.MockedFunction<
-	typeof firmSubOrgIdForEnpUser
->
 
 const { listEnpClients, enpCanUploadForClient } =
 	require("./enp-clients") as typeof import("./enp-clients")
@@ -92,124 +78,44 @@ function mockCanUploadQuery(rows: unknown[]) {
 	return { where, limit }
 }
 
-function mockSelectDistinctSubquery() {
-	const where = jest.fn().mockReturnValue("subquery")
-	const from = jest.fn().mockReturnValue({ where })
-	dbMock.selectDistinct.mockReturnValue({ from })
-	return { from, where }
-}
-
-describe("enp client firm scope", () => {
+describe("enp clients (open name/email search)", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 	})
 
-	it("lists only firm (and enterprise-intake) clients in firm workspace", async () => {
-		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-1")
-		mockSelectDistinctSubquery()
+	it("lists any registered client matching name or email", async () => {
 		const { where } = mockListQuery([
 			{
-				id: "client-firm",
-				name: "Firm Client",
-				email: "firm@example.com",
-				firstName: "Firm",
-				lastName: "Client",
-			},
-		])
-
-		const clients = await listEnpClients("enp-1", { limit: 20 }, "firm")
-
-		expect(clients).toEqual([
-			{ id: "client-firm", name: "Firm Client", email: "firm@example.com" },
-		])
-		const nodes = flatten(where.mock.calls[0]?.[0])
-		expect(nodes).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({
-					op: "eq",
-					left: "clientProfiles.firmSubOrgId",
-					right: "firm-1",
-				}),
-				expect.objectContaining({
-					op: "inArray",
-					column: "clientProfiles.userId",
-				}),
-			])
-		)
-		expect(nodes.some(n => n.op === "sql")).toBe(false)
-		expect(
-			nodes.some(
-				n =>
-					n.op === "inArray" &&
-					(n as { column?: string }).column === "clientProfiles.userId" &&
-					String((n as { values?: unknown }).values).includes("documentReviewRequests")
-			)
-		).toBe(false)
-	})
-
-	it("does not allow exact-email bypass in firm workspace", async () => {
-		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-1")
-		mockSelectDistinctSubquery()
-		const { where } = mockCanUploadQuery([])
-
-		await expect(
-			enpCanUploadForClient("enp-1", "outsider-1", "outsider@example.com", "firm")
-		).resolves.toBe(false)
-
-		const nodes = flatten(where.mock.calls[0]?.[0])
-		expect(nodes.some(n => n.op === "sql")).toBe(false)
-		expect(nodes).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({
-					op: "eq",
-					left: "clientProfiles.firmSubOrgId",
-					right: "firm-1",
-				}),
-			])
-		)
-	})
-
-	it("allows a firm client in firm workspace", async () => {
-		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-1")
-		mockSelectDistinctSubquery()
-		mockCanUploadQuery([{ id: "client-firm" }])
-
-		await expect(enpCanUploadForClient("enp-1", "client-firm", undefined, "firm")).resolves.toBe(
-			true
-		)
-	})
-
-	it("lists past clients for a solo ENP and allows exact email", async () => {
-		firmSubOrgIdForEnpUserMock.mockResolvedValue(null)
-		mockSelectDistinctSubquery()
-		mockSelectDistinctSubquery()
-		const { where } = mockListQuery([
-			{
-				id: "new-client",
-				name: null,
-				email: "new@example.com",
-				firstName: null,
-				lastName: null,
+				id: "client-1",
+				name: "ERIK KEN MALTO MANDANE",
+				email: "erikkennmandane@gmail.com",
+				firstName: "ERIK KEN",
+				lastName: "MANDANE",
 			},
 		])
 
 		const clients = await listEnpClients(
-			"enp-solo",
-			{
-				q: "new@example.com",
-				limit: 20,
-			},
+			"enp-1",
+			{ q: "ERIK KEN MALTO MANDANE", limit: 20 },
 			"personal"
 		)
 
-		expect(clients).toEqual([{ id: "new-client", name: "new@example.com", email: "new@example.com" }])
+		expect(clients).toEqual([
+			{
+				id: "client-1",
+				name: "ERIK KEN MANDANE",
+				email: "erikkennmandane@gmail.com",
+			},
+		])
 		const nodes = flatten(where.mock.calls[0]?.[0])
-		expect(nodes.some(n => n.op === "sql")).toBe(true)
 		expect(nodes).toEqual(
 			expect.arrayContaining([
-				expect.objectContaining({ op: "inArray", column: "clientProfiles.userId" }),
+				expect.objectContaining({ op: "ne", left: "clientProfiles.userId", right: "enp-1" }),
+				expect.objectContaining({ op: "ilike", left: "users.name" }),
+				expect.objectContaining({ op: "ilike", left: "users.email" }),
 			])
 		)
+		expect(nodes.some(n => n.op === "inArray")).toBe(false)
 		expect(
 			nodes.some(
 				n => n.op === "eq" && (n as { left?: string }).left === "clientProfiles.firmSubOrgId"
@@ -217,46 +123,20 @@ describe("enp client firm scope", () => {
 		).toBe(false)
 	})
 
-	it("allows exact-email upload for a solo ENP", async () => {
-		firmSubOrgIdForEnpUserMock.mockResolvedValue(null)
-		mockSelectDistinctSubquery()
-		mockSelectDistinctSubquery()
-		const { where } = mockCanUploadQuery([{ id: "new-client" }])
-
-		await expect(
-			enpCanUploadForClient("enp-solo", "new-client", "new@example.com", "personal")
-		).resolves.toBe(true)
-
-		const nodes = flatten(where.mock.calls[0]?.[0])
-		expect(nodes.some(n => n.op === "sql")).toBe(true)
-	})
-
-	it("uses solo scope for a firm-affiliated ENP in personal workspace", async () => {
-		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-1")
-		mockSelectDistinctSubquery()
-		mockSelectDistinctSubquery()
+	it("does not require firm membership in firm workspace", async () => {
 		const { where } = mockListQuery([
 			{
-				id: "public-client",
-				name: "Public Client",
-				email: "public@example.com",
-				firstName: "Public",
-				lastName: "Client",
+				id: "outsider",
+				name: "Outsider",
+				email: "out@example.com",
+				firstName: "Out",
+				lastName: "Sider",
 			},
 		])
 
-		const clients = await listEnpClients(
-			"enp-firm",
-			{ q: "public@example.com", limit: 20 },
-			"personal"
-		)
+		await listEnpClients("enp-1", { q: "out@", limit: 20 }, "firm")
 
-		expect(clients).toEqual([
-			{ id: "public-client", name: "Public Client", email: "public@example.com" },
-		])
-		expect(firmSubOrgIdForEnpUserMock).not.toHaveBeenCalled()
 		const nodes = flatten(where.mock.calls[0]?.[0])
-		expect(nodes.some(n => n.op === "sql")).toBe(true)
 		expect(
 			nodes.some(
 				n => n.op === "eq" && (n as { left?: string }).left === "clientProfiles.firmSubOrgId"
@@ -264,18 +144,28 @@ describe("enp client firm scope", () => {
 		).toBe(false)
 	})
 
-	it("allows exact-email upload for a firm-affiliated ENP in personal workspace", async () => {
-		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-1")
-		mockSelectDistinctSubquery()
-		mockSelectDistinctSubquery()
-		const { where } = mockCanUploadQuery([{ id: "public-client" }])
+	it("allows upload for any registered client", async () => {
+		const { where } = mockCanUploadQuery([{ id: "client-1" }])
 
 		await expect(
-			enpCanUploadForClient("enp-firm", "public-client", "public@example.com", "personal")
+			enpCanUploadForClient("enp-1", "client-1", "erikkennmandane@gmail.com", "personal")
 		).resolves.toBe(true)
 
-		expect(firmSubOrgIdForEnpUserMock).not.toHaveBeenCalled()
 		const nodes = flatten(where.mock.calls[0]?.[0])
-		expect(nodes.some(n => n.op === "sql")).toBe(true)
+		expect(nodes).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ op: "eq", left: "clientProfiles.userId", right: "client-1" }),
+				expect.objectContaining({ op: "ne", left: "clientProfiles.userId", right: "enp-1" }),
+			])
+		)
+		expect(nodes.some(n => n.op === "sql")).toBe(false)
+		expect(nodes.some(n => n.op === "inArray")).toBe(false)
+	})
+
+	it("rejects when the client row is missing", async () => {
+		mockCanUploadQuery([])
+		await expect(enpCanUploadForClient("enp-1", "missing", undefined, "firm")).resolves.toBe(
+			false
+		)
 	})
 })

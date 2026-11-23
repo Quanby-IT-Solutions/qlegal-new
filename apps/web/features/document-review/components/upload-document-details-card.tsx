@@ -19,7 +19,6 @@ import type { NotarizationDocumentDetails } from "../lib/notarization-request-de
 import {
 	changePartyType,
 	createEmptySigner,
-	MAX_UPLOAD_SIGNERS,
 	signerPatchForAccountPick,
 	signerPatchForClearedAccount,
 	signerPatchForPendingInvite,
@@ -896,7 +895,7 @@ export function UploadDocumentDetailsCard({
 							/>
 						))
 					: null}
-				{multiple && draft.signers.length < MAX_UPLOAD_SIGNERS ? (
+				{multiple ? (
 					<Button
 						type="button"
 						variant="outline"

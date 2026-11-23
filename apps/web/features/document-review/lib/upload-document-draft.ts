@@ -133,8 +133,6 @@ export interface UploaderIdentity {
 	email?: string | null
 }
 
-export const MAX_UPLOAD_SIGNERS = 20
-
 let signerKeySeq = 0
 function nextSignerKey(): string {
 	signerKeySeq += 1

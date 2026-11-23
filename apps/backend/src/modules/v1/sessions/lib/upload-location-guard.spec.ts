@@ -14,6 +14,7 @@ import {
 	assertUploadLocationVerified,
 	hasRecentAllowedUploadLocation,
 	isUploadLocationEnforcementEnabled,
+	resolveClientIsInPhilippinesFromUploadAudit,
 	UPLOAD_LOCATION_AUDIT_EVENT,
 } from "./upload-location-guard"
 
@@ -37,7 +38,7 @@ jest.mock("@/config/env.config", () => ({
 const mutableEnv = env as unknown as Record<string, unknown>
 const NOW = new Date("2026-11-13T08:00:00.000Z")
 
-function mockRecords(rows: Array<{ id: string }>) {
+function mockRecords(rows: Array<{ id: string } | { payload: unknown; occurredAt: Date }>) {
 	const limit = jest.fn(async () => rows)
 	;(db.select as jest.Mock).mockReturnValue({
 		from: () => ({ where: () => ({ orderBy: () => ({ limit }) }) }),
@@ -190,6 +191,33 @@ describe("upload location guard", () => {
 			await expect(hasRecentAllowedUploadLocation("u1")).resolves.toBe(false)
 			mutableEnv.NODE_ENV = "development"
 			await expect(hasRecentAllowedUploadLocation("u1")).resolves.toBe(true)
+		})
+	})
+
+	describe("resolveClientIsInPhilippinesFromUploadAudit", () => {
+		it("returns false for outside_philippines even when allowed is false", async () => {
+			mockRecords([
+				{
+					payload: { allowed: false, reason: "outside_philippines", details: { isInPhilippines: false } },
+					occurredAt: NOW,
+				},
+			])
+			await expect(resolveClientIsInPhilippinesFromUploadAudit("u1", NOW)).resolves.toBe(false)
+		})
+
+		it("returns true for an allowed in-Philippines verify", async () => {
+			mockRecords([
+				{
+					payload: { allowed: true, reason: "in_philippines", details: { isInPhilippines: true } },
+					occurredAt: NOW,
+				},
+			])
+			await expect(resolveClientIsInPhilippinesFromUploadAudit("u1", NOW)).resolves.toBe(true)
+		})
+
+		it("returns null when no definitive location row exists", async () => {
+			mockRecords([])
+			await expect(resolveClientIsInPhilippinesFromUploadAudit("u1", NOW)).resolves.toBeNull()
 		})
 	})
 })

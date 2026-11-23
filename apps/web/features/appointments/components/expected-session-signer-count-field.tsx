@@ -21,13 +21,15 @@ const SIGNER_COUNT_OPTIONS = Array.from(
 )
 
 function clampSignerCount(value: number): number {
-	return Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(
-			EXPECTED_SESSION_SIGNER_COUNT_MIN,
-			Math.floor(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
-		)
+	return Math.max(
+		EXPECTED_SESSION_SIGNER_COUNT_MIN,
+		Math.floor(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 	)
+}
+
+function signerCountOptionsFor(value: number): number[] {
+	if (value <= EXPECTED_SESSION_SIGNER_COUNT_MAX) return SIGNER_COUNT_OPTIONS
+	return [...SIGNER_COUNT_OPTIONS, value]
 }
 
 function signerOptionLabel(count: number, audience: "client" | "enp"): string {
@@ -78,7 +80,7 @@ export function ExpectedSessionSignerCountField({
 					<SelectValue>{signerOptionLabel(selected, audience)}</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
-					{SIGNER_COUNT_OPTIONS.map(count => (
+					{signerCountOptionsFor(selected).map(count => (
 						<SelectItem key={count} value={String(count)}>
 							{signerOptionLabel(count, audience)}
 						</SelectItem>

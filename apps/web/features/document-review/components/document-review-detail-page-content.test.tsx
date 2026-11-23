@@ -78,6 +78,8 @@ const requestFixture: DocumentReviewRequest = {
 	offersOpenUntil: null,
 	offers: [],
 	alreadyApprovedByViewer: false,
+	declinedByViewer: false,
+	viewerDeclineReason: null,
 	viewerBusyWithExclusiveUpload: false,
 	respondedAt: null,
 	files: [
