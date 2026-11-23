@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -5,9 +6,12 @@ import path from "node:path"
 import {
 	collectEngineFreezePaths,
 	compareEngineFreeze,
+	ENGINE_FREEZE_ICC_PROFILE,
 	ENGINE_FREEZE_MANIFEST_PATH,
 	ENGINE_FREEZE_MIRROR_INSTRUCTION,
 	ENGINE_FREEZE_SOURCE_SHA,
+	ENGINE_FREEZE_SOURCE_SHA_INVALID,
+	ENGINE_FREEZE_SOURCE_SHA_USAGE,
 	engineFreezeHashesRaw,
 	findRepoRoot,
 	formatEngineFreezeDrift,
@@ -49,6 +53,86 @@ describe("in-process engine freeze (QUA-728)", () => {
 		expect(paths.some(file => file.startsWith("apps/backend/src/common/signing/pdfa/"))).toBe(true)
 		expect(paths.some(file => file.endsWith(".spec.ts"))).toBe(false)
 		expect(paths.some(file => file.endsWith(".pdf"))).toBe(true)
+		expect(paths).toContain(ENGINE_FREEZE_ICC_PROFILE)
+		const icc = manifest.files.find(file => file.path === ENGINE_FREEZE_ICC_PROFILE)
+		expect(icc?.sha256).toBe(hashEngineFile(path.join(repoRoot, ENGINE_FREEZE_ICC_PROFILE)))
+	})
+
+	it("hashes the ICC profile as raw bytes and names it when those bytes change", () => {
+		const iccBytes = readFileSync(path.join(repoRoot, ENGINE_FREEZE_ICC_PROFILE))
+		expect(engineFreezeHashesRaw(ENGINE_FREEZE_ICC_PROFILE, iccBytes)).toBe(true)
+		const withCrlf = Buffer.concat([
+			iccBytes.subarray(0, 8),
+			Buffer.from("\r\n"),
+			iccBytes.subarray(8),
+		])
+		expect(hashEngineBytes("sRGB2014.icc", withCrlf)).not.toBe(
+			hashEngineBytes("sRGB2014.icc", normalizeCrlfToLf(withCrlf))
+		)
+
+		const root = mkdtempSync(path.join(tmpdir(), "engine-freeze-icc-"))
+		try {
+			const relative = ENGINE_FREEZE_ICC_PROFILE
+			writeFreezeFile(root, relative, iccBytes)
+			const manifest = manifestFor(root)
+			expect(compareEngineFreeze(root, manifest)).toEqual([])
+
+			const flipped = Buffer.from(iccBytes)
+			flipped[0] = (flipped[0] ?? 0) ^ 0xff
+			writeFreezeFile(root, relative, flipped)
+			const drifts = compareEngineFreeze(root, manifest)
+			expect(drifts).toEqual([{ kind: "modified", path: relative }])
+			expect(formatEngineFreezeDrift(drifts)).toContain(relative)
+
+			rmSync(path.join(root, relative))
+			expect(compareEngineFreeze(root, manifest)).toEqual([{ kind: "removed", path: relative }])
+		} finally {
+			rmSync(root, { recursive: true, force: true })
+		}
+	})
+
+	it("names a qsign-api commit when --source-sha is missing or not 40 lowercase hex characters", () => {
+		expect(ENGINE_FREEZE_SOURCE_SHA_USAGE).toContain("40-character qsign-api commit")
+		expect(ENGINE_FREEZE_SOURCE_SHA_INVALID).toContain("40-character qsign-api commit")
+		expect(ENGINE_FREEZE_SOURCE_SHA_USAGE).not.toContain("notario-qsign")
+		expect(ENGINE_FREEZE_SOURCE_SHA_INVALID).not.toContain("notario-qsign")
+		const script = readFileSync(
+			path.join(repoRoot, "apps/backend/scripts/engine-manifest.ts"),
+			"utf8"
+		)
+		expect(script).toContain("ENGINE_FREEZE_SOURCE_SHA_USAGE")
+		expect(script).toContain("ENGINE_FREEZE_SOURCE_SHA_INVALID")
+		expect(script).not.toContain("notario-qsign")
+
+		const manifestPath = path.join(repoRoot, ENGINE_FREEZE_MANIFEST_PATH)
+		const before = readFileSync(manifestPath)
+		const result = spawnSync(
+			process.execPath,
+			[
+				require.resolve("tsx/cli"),
+				"apps/backend/scripts/engine-manifest.ts",
+				"--source-sha",
+				"ABCDEF",
+			],
+			{ cwd: repoRoot, encoding: "utf8" }
+		)
+		expect(result.status).not.toBe(0)
+		expect(`${result.stderr}${result.stdout}`).toContain(ENGINE_FREEZE_SOURCE_SHA_INVALID)
+		expect(`${result.stderr}${result.stdout}`).not.toContain("notario-qsign")
+		expect(readFileSync(manifestPath).equals(before)).toBe(true)
+	})
+
+	it("keeps the in-process engine freeze section in the sync template", () => {
+		const source = readFileSync(path.join(repoRoot, "scripts/sync-qsign-packages.mjs"), "utf8")
+		const templateStart = source.indexOf("const doc = `# QSIGN-SYNC")
+		expect(templateStart).toBeGreaterThan(-1)
+		const template = source.slice(templateStart)
+		expect(template).toContain("## In-process engine freeze")
+		expect(template).toContain("Decision D3 freezes this repo's in-process signing engine")
+		expect(template).toContain("engine-freeze.manifest.json")
+		expect(template).toContain(
+			"When this sync changes \\`packages/signing\\`, also mirror into qsign-api \\`src/engine/\\`"
+		)
 	})
 
 	it("normalizes CRLF to LF for text and hashes PDFs raw", () => {
@@ -141,7 +225,7 @@ function manifestFor(root: string): EngineFreezeManifest {
 	}
 }
 
-function writeFreezeFile(root: string, relative: string, contents: string) {
+function writeFreezeFile(root: string, relative: string, contents: string | Buffer) {
 	const absolute = path.join(root, relative)
 	mkdirSync(path.dirname(absolute), { recursive: true })
 	writeFileSync(absolute, contents)
