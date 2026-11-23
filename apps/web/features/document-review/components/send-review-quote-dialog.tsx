@@ -391,8 +391,8 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
 	const altpaynetEnabled = false
-	/** Platform PayMongo checkout — no ENP wallet required yet. */
-	const paymongoEnabled = true
+	/** Platform PayMongo checkout — temporarily disabled in the send-quote picker. */
+	const paymongoEnabled = false
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
