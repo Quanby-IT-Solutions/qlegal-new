@@ -38,4 +38,13 @@ export class EnpClientInviteController {
 			}
 		})
 	}
+
+	@Implement(v1.enpClientInvite.accept)
+	async accept(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.enpClientInvite.accept).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.accept(req.qlegalSessionContext, input.token))
+		})
+	}
 }

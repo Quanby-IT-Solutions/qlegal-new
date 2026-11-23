@@ -9,9 +9,9 @@ import {
 } from "@repo/contracts"
 
 describe("confirmed cancellation reason (service gate)", () => {
-	it("accepts the three confirmation payloads for both actors", () => {
+	it("accepts client confirm triad and ENP-specific confirm reasons", () => {
 		expect(validConfirmedCancellationReason("expensive", "Expensive", "client")).toBe(true)
-		expect(validConfirmedCancellationReason("expensive", "Expensive", "enp")).toBe(true)
+		expect(validConfirmedCancellationReason("expensive", "Expensive", "enp")).toBe(false)
 		expect(
 			validConfirmedCancellationReason(
 				"schedule_conflict",
@@ -22,7 +22,14 @@ describe("confirmed cancellation reason (service gate)", () => {
 		expect(
 			validConfirmedCancellationReason(
 				"schedule_conflict",
-				confirmedScheduleConflictReason("enp"),
+				"Schedule Conflict / Unavailable",
+				"enp"
+			)
+		).toBe(true)
+		expect(
+			validConfirmedCancellationReason(
+				"unable_to_proceed",
+				"Unable to Proceed with Notarization",
 				"enp"
 			)
 		).toBe(true)
@@ -43,9 +50,10 @@ describe("confirmed cancellation reason (service gate)", () => {
 		)
 	})
 
-	it("persists expensive without collapsing to other", () => {
+	it("persists expensive for clients and ENP confirm codes without collapsing to other", () => {
 		expect(normalizePersistedCancelReasonCode("expensive", "client")).toBe("expensive")
 		expect(normalizePersistedCancelReasonCode("expensive", "enp")).toBe("expensive")
+		expect(normalizePersistedCancelReasonCode("technical_issues", "enp")).toBe("technical_issues")
 		expect(normalizePersistedCancelReasonCode("personal_emergency", "enp")).toBe(
 			"personal_emergency"
 		)

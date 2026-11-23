@@ -16,5 +16,17 @@ export const EnpClientInviteResolveSchema = z.object({
 	photoUrl: z.string().nullable(),
 })
 
+export const EnpClientInviteAcceptSchema = z.object({
+	token: z.string().min(8).max(200),
+})
+
+export const EnpClientInviteAcceptResultSchema = z.object({
+	enpId: z.string().min(1),
+	enpDisplayName: z.string().min(1),
+	alreadyJoined: z.boolean(),
+})
+
 export type EnpClientJoinLink = z.infer<typeof EnpClientJoinLinkSchema>
 export type EnpClientInviteResolve = z.infer<typeof EnpClientInviteResolveSchema>
+export type EnpClientInviteAccept = z.infer<typeof EnpClientInviteAcceptSchema>
+export type EnpClientInviteAcceptResult = z.infer<typeof EnpClientInviteAcceptResultSchema>

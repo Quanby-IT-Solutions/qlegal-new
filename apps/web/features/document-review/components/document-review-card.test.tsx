@@ -100,6 +100,8 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		offersOpenUntil: null,
 		offers: [],
 		alreadyApprovedByViewer: false,
+		declinedByViewer: false,
+		viewerDeclineReason: null,
 		viewerBusyWithExclusiveUpload: false,
 		respondedAt: null,
 		files: [],

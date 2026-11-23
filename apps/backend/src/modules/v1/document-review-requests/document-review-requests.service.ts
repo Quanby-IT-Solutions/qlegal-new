@@ -203,6 +203,7 @@ import {
 import { resolveClientUploadPhone } from "./lib/client-upload-phone"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
 import { classifyEnpApproval, denialCooldownMessage } from "./lib/enp-approval-block"
+import { ensureEnpClientDirectoryMembership } from "../enp-client-invite/lib/enp-client-directory.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import {
 	assertHybridParticipantsEditable,
@@ -930,14 +931,23 @@ export class DocumentReviewRequestsService {
 
 		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
+		// Declined open-pool claims stay in this ENP's history after enpUserId is cleared.
+		const viewerDeclineHistory = await this.loadAlreadyApprovedReviewIds(ctx.userId)
+		const declinedHistoryIds = [...viewerDeclineHistory.declinedIds]
+		const declinedHistoryVisibility =
+			declinedHistoryIds.length > 0
+				? inArray(documentReviewRequests.id, declinedHistoryIds)
+				: undefined
+
 		// Open uploads are visible to every eligible certified ENP. The first
 		// successful claim assigns the upload; there is no per-ENP timer.
 		const visibility = canBrowseOpenPool
 			? or(
 					ownedVisibility,
-					and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open"))
+					and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open")),
+					declinedHistoryVisibility
 				)
-			: ownedVisibility
+			: or(ownedVisibility, declinedHistoryVisibility)
 
 		const rows = await db
 			.select()
@@ -979,14 +989,15 @@ export class DocumentReviewRequestsService {
 		const shaped = await this.shapeMany(healedRows, { viewerUserId: ctx.userId })
 		if (!canBrowseOpenPool) return shaped
 
-		const viewerApprovals = await this.loadAlreadyApprovedReviewIds(ctx.userId)
 		return shaped.filter((request) => {
 			if (request.clientId === ctx.userId || request.enpId === ctx.userId) return true
+			// Keep the declining ENP's Declined history even though the shared row is open again.
+			if (request.declinedByViewer) return true
 			if (request.status !== "open") return true
 			// Hide a permanent bar and a client denial still inside the 30-minute cooldown.
 			// After the cooldown, classifyEnpApproval returns reclaimable and the id
 			// is in neither set, so the upload can appear again.
-			return !viewerApprovals.blockedIds.has(request.id)
+			return !viewerDeclineHistory.blockedIds.has(request.id)
 		})
 	}
 
@@ -1323,6 +1334,10 @@ export class DocumentReviewRequestsService {
 					throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
 				}
 				directEnpBooking = true
+				await ensureEnpClientDirectoryMembership({
+					enpUserId: targetEnpId,
+					clientUserId: ctx.userId,
+				})
 			}
 			// A directory or firm pick is the same explicit choice as an invite link.
 			if (input.enpSelectedByClient) {
@@ -6769,11 +6784,15 @@ export class DocumentReviewRequestsService {
 		blockedIds: Set<string>
 		permanentIds: Set<string>
 		reclaimAvailableAtById: Map<string, string>
+		declinedIds: Set<string>
+		declineReasonById: Map<string, string>
 	}> {
 		const empty = {
 			blockedIds: new Set<string>(),
 			permanentIds: new Set<string>(),
 			reclaimAvailableAtById: new Map<string, string>(),
+			declinedIds: new Set<string>(),
+			declineReasonById: new Map<string, string>(),
 		}
 		const conditions = [eq(documentReviewEnpApprovals.enpUserId, enpUserId)]
 		if (reviewIds && reviewIds.length > 0) {
@@ -6785,11 +6804,18 @@ export class DocumentReviewRequestsService {
 			.select({
 				reviewRequestId: documentReviewEnpApprovals.reviewRequestId,
 				clientDeniedAt: documentReviewEnpApprovals.clientDeniedAt,
+				enpDeclinedAt: documentReviewEnpApprovals.enpDeclinedAt,
+				enpDeclineReason: documentReviewEnpApprovals.enpDeclineReason,
 			})
 			.from(documentReviewEnpApprovals)
 			.where(and(...conditions))
 		const now = new Date()
 		for (const row of rows) {
+			if (row.enpDeclinedAt) {
+				empty.declinedIds.add(row.reviewRequestId)
+				const reason = row.enpDeclineReason?.trim()
+				if (reason) empty.declineReasonById.set(row.reviewRequestId, reason)
+			}
 			const block = classifyEnpApproval(row, now)
 			if (block.kind === "permanent") {
 				empty.blockedIds.add(row.reviewRequestId)
@@ -6815,6 +6841,32 @@ export class DocumentReviewRequestsService {
 			})
 			.onConflictDoNothing({
 				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
+			})
+	}
+
+	/** Persist Declined history for an ENP who releases a claimed open-pool upload. */
+	private async recordEnpDecline(
+		reviewRequestId: string,
+		enpUserId: string,
+		reason: string
+	): Promise<void> {
+		const now = new Date()
+		const trimmed = reason.trim()
+		await db
+			.insert(documentReviewEnpApprovals)
+			.values({
+				reviewRequestId,
+				enpUserId,
+				approvedAt: now,
+				enpDeclinedAt: now,
+				enpDeclineReason: trimmed || null,
+			})
+			.onConflictDoUpdate({
+				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
+				set: {
+					enpDeclinedAt: now,
+					enpDeclineReason: trimmed || null,
+				},
 			})
 	}
 
@@ -6853,6 +6905,10 @@ export class DocumentReviewRequestsService {
 		const released = await this.releaseUploadToOpenPool(row, {
 			previousEnpUserId: opts.previousEnpUserId,
 			clientNotice: opts.clientNotice,
+			enpDeclineReason:
+				opts.enpInitiated.status === "rejected"
+					? (opts.enpInitiated.rejectionReason ?? opts.clientNotice)
+					: null,
 		})
 		return { kind: "pooled", row: released }
 	}
@@ -7009,13 +7065,20 @@ export class DocumentReviewRequestsService {
 		opts: {
 			previousEnpUserId: string | null
 			clientNotice: string | null
+			/** When set, the releasing ENP keeps a Declined history row with this reason. */
+			enpDeclineReason?: string | null
 		}
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const now = new Date()
 		const previousEnpUserId = opts.previousEnpUserId ?? row.enpUserId
+		const enpDeclineReason = opts.enpDeclineReason?.trim() || null
 
 		if (previousEnpUserId) {
-			await this.recordEnpApproval(row.id, previousEnpUserId)
+			if (enpDeclineReason) {
+				await this.recordEnpDecline(row.id, previousEnpUserId, enpDeclineReason)
+			} else {
+				await this.recordEnpApproval(row.id, previousEnpUserId)
+			}
 		}
 
 		if (row.quoteAppointmentId) {
@@ -7575,6 +7638,19 @@ export class DocumentReviewRequestsService {
 		if (ctx.userId === row.clientUserId) return
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
 		if (row.enpUserId && (await secretaryCanViewForEnp(ctx.userId, row.enpUserId))) return
+		// ENP who declined an open-pool claim keeps read access to their Declined history.
+		const [viewerDecline] = await db
+			.select({ enpDeclinedAt: documentReviewEnpApprovals.enpDeclinedAt })
+			.from(documentReviewEnpApprovals)
+			.where(
+				and(
+					eq(documentReviewEnpApprovals.reviewRequestId, row.id),
+					eq(documentReviewEnpApprovals.enpUserId, ctx.userId),
+					isNotNull(documentReviewEnpApprovals.enpDeclinedAt)
+				)
+			)
+			.limit(1)
+		if (viewerDecline?.enpDeclinedAt) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
 			if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
@@ -8560,6 +8636,8 @@ export class DocumentReviewRequestsService {
 					blockedIds: new Set<string>(),
 					permanentIds: new Set<string>(),
 					reclaimAvailableAtById: new Map<string, string>(),
+					declinedIds: new Set<string>(),
+					declineReasonById: new Map<string, string>(),
 				}
 		const viewerBusyWithExclusiveUpload =
 			viewerUserId && (await isEnpApproveLimitEnabled())
@@ -8952,7 +9030,8 @@ export class DocumentReviewRequestsService {
 				detailsReviewedAt: row.detailsReviewedAt?.toISOString() ?? null,
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
-				status: row.status,
+				// Declining ENP keeps Declined history while the shared open-pool row stays `open`.
+				status: viewerApprovals.declinedIds.has(row.id) ? "rejected" : row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				clientTimeDecision: row.quoteClientTimeDecision ?? "no_client_time",
 				reviewerProposedSlot: dateToIsoOrNull(row.quoteReviewerProposedSlot),
@@ -8961,7 +9040,9 @@ export class DocumentReviewRequestsService {
 					: [],
 				clientDisclaimerAcceptedAt: dateToIsoOrNull(row.clientDisclaimerAcceptedAt),
 				lawyerAcknowledgmentAcceptedAt: dateToIsoOrNull(row.lawyerAcknowledgmentAcceptedAt),
-				rejectionReason: row.rejectionReason,
+				rejectionReason: viewerApprovals.declinedIds.has(row.id)
+					? (viewerApprovals.declineReasonById.get(row.id) ?? row.rejectionReason)
+					: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
 				quoteExpiresAt: dateToIsoOrNull(row.quoteExpiresAt),
@@ -9010,6 +9091,8 @@ export class DocumentReviewRequestsService {
 				offers: offersByRequest.get(row.id) ?? [],
 				clientAcceptedEnpAt: dateToIsoOrNull(row.clientAcceptedEnpAt),
 				alreadyApprovedByViewer: viewerApprovals.blockedIds.has(row.id),
+				declinedByViewer: viewerApprovals.declinedIds.has(row.id),
+				viewerDeclineReason: viewerApprovals.declineReasonById.get(row.id) ?? null,
 				reclaimAvailableAt: viewerApprovals.reclaimAvailableAtById.get(row.id) ?? null,
 				viewerBusyWithExclusiveUpload,
 				claimToken: viewerUserId === row.clientUserId ? (row.claimToken ?? null) : null,

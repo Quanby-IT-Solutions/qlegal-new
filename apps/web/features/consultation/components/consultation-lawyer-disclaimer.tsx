@@ -116,7 +116,7 @@ export function ConsultationLawyerDisclaimer({
 			<div className="flex items-start gap-3">
 				<Checkbox
 					id="lawyer-consultation-disclaimer-accepted"
-					className="mt-0.5 border-yellow-600 bg-white focus-visible:border-yellow-600 focus-visible:ring-yellow-600/50 data-checked:border-yellow-700 data-checked:bg-yellow-700 data-checked:text-white"
+					className="mt-0.5 border-yellow-600 bg-white focus-visible:border-yellow-600 focus-visible:ring-yellow-600/50 data-checked:border-yellow-700 data-checked:bg-yellow-700 data-checked:text-white dark:bg-white dark:data-checked:border-yellow-700 dark:data-checked:bg-yellow-700 dark:data-checked:text-white"
 					checked={accepted}
 					disabled={disabled}
 					onCheckedChange={onAcceptedChange}

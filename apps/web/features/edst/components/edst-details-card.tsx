@@ -165,8 +165,8 @@ export function EdstDetailsCard({
 		})
 		toast.success(
 			ids.length === documents.length
-				? `Shared details applied to all ${ids.length} documents.`
-				: `Shared details applied to ${ids.length} selected document${ids.length === 1 ? "" : "s"}.`
+				? `Shared eDST details applied to all ${ids.length} documents.`
+				: `Shared eDST details applied to ${ids.length} selected document${ids.length === 1 ? "" : "s"}.`
 		)
 	}
 
@@ -487,7 +487,8 @@ export function EdstDetailsCard({
 													: "eDST details"}
 											</SheetTitle>
 											<SheetDescription>
-												Enter BIR eDST receipt details for the selected document.
+												Fill individual eDST details for the selected document, including amount
+												paid, ATC code, entry number, payment date, and payment time.
 											</SheetDescription>
 										</SheetHeader>
 										{editor}
