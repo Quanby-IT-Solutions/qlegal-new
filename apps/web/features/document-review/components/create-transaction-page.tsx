@@ -16,7 +16,11 @@ export function CreateTransactionPage() {
 	const router = useRouter()
 	const params = useSearchParams()
 	const target = resolveLockedEnpFromSearchParams(params)
-	const purpose = params.get("purpose") === "consultation" ? "consultation" : "notarization"
+	const handoffToken = params.get("rmsHandoff")
+	const rmsHandoffToken =
+		handoffToken && /^qlh_[A-Za-z0-9_-]{43}$/.test(handoffToken) ? handoffToken : undefined
+	const purpose =
+		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
 	const [hasFiles, setHasFiles] = React.useState(false)
 	React.useEffect(() => {
 		showPhNoticeOnFirstCreateVisit()
@@ -62,6 +66,7 @@ export function CreateTransactionPage() {
 				renderUpload={reverify => (
 					<PrincipalUploadDocumentForm
 						pageLayout
+						rmsHandoffToken={rmsHandoffToken}
 						lockedPurpose={purpose}
 						lockedEnp={
 							target
