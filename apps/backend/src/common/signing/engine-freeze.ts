@@ -22,6 +22,14 @@ export const ENGINE_FREEZE_SOURCE_SHA = "675fd19480a073aca76ade9e6221bd2bc2918e7
 export const ENGINE_FREEZE_MIRROR_INSTRUCTION =
 	"Mirror this change in qsign-api src/engine/ and bump the manifest with `pnpm --filter @repo/backend engine:manifest`."
 
+export const ENGINE_FREEZE_ICC_PROFILE = "apps/backend/assets/pdfa/sRGB2014.icc"
+
+export const ENGINE_FREEZE_SOURCE_SHA_USAGE =
+	"Pass --source-sha <40-character qsign-api commit> on the first run."
+
+export const ENGINE_FREEZE_SOURCE_SHA_INVALID =
+	"--source-sha must be the 40-character qsign-api commit"
+
 const HOST_SEAL_FILES = [
 	"apps/backend/src/common/signing/pdf-limits.ts",
 	"apps/backend/src/common/signing/seal.provider.ts",
@@ -47,6 +55,7 @@ const BINARY_EXTENSIONS = new Set([
 	".bin",
 	".p12",
 	".pfx",
+	".icc",
 ])
 
 const TEXT_EXTENSIONS = new Set([
@@ -161,6 +170,10 @@ export function collectEngineFreezePaths(repoRoot: string): string[] {
 
 	for (const relative of HOST_SEAL_FILES) {
 		if (existsSync(path.join(repoRoot, relative))) paths.add(relative)
+	}
+
+	if (existsSync(path.join(repoRoot, ENGINE_FREEZE_ICC_PROFILE))) {
+		paths.add(ENGINE_FREEZE_ICC_PROFILE)
 	}
 
 	return [...paths].sort(comparePath)

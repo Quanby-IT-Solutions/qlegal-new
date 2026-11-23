@@ -395,6 +395,10 @@ export default defineConfig({
 - Source: ${sourceLabel}
 - Upstream: \`${QSIGN_REPO}\` \`dev\`
 
+## In-process engine freeze
+
+Decision D3 freezes this repo's in-process signing engine as the fallback while qsign-api owns engine changes. When \`scripts/sync-qsign-packages.mjs\` changes \`packages/signing\`, also mirror into qsign-api \`src/engine/\` and bump \`apps/backend/src/common/signing/engine-freeze.manifest.json\` with \`pnpm --filter @repo/backend engine:manifest\`. Until that bump, \`engine-freeze.spec.ts\` fails.
+
 ## Rewrite rules
 
 1. Every \`@repo/contracts/<sub>\` specifier becomes \`@repo/qsign-contracts/<sub>\` (source, comments, READMEs, vitest alias keys).

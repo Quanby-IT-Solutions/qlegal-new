@@ -4,6 +4,8 @@ import path from "node:path"
 import {
 	collectEngineFreezePaths,
 	ENGINE_FREEZE_MANIFEST_PATH,
+	ENGINE_FREEZE_SOURCE_SHA_INVALID,
+	ENGINE_FREEZE_SOURCE_SHA_USAGE,
 	findRepoRoot,
 	hashEngineFile,
 	type EngineFreezeManifest,
@@ -49,13 +51,13 @@ function resolveSourceSha(existingManifest: string): string {
 		const parsed = JSON.parse(readFileSync(existingManifest, "utf8")) as { sourceSha?: unknown }
 		if (typeof parsed.sourceSha === "string") return requireFullSha(parsed.sourceSha)
 	}
-	console.error("Pass --source-sha <40-character notario-qsign commit> on the first run.")
+	console.error(ENGINE_FREEZE_SOURCE_SHA_USAGE)
 	process.exit(1)
 }
 
 function requireFullSha(value: string): string {
 	if (!/^[0-9a-f]{40}$/.test(value)) {
-		console.error("--source-sha must be the 40-character notario-qsign commit")
+		console.error(ENGINE_FREEZE_SOURCE_SHA_INVALID)
 		process.exit(1)
 	}
 	return value

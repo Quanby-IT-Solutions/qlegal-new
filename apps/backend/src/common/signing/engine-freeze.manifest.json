@@ -3,6 +3,10 @@
 	"algorithm": "sha256",
 	"files": [
 		{
+			"path": "apps/backend/assets/pdfa/sRGB2014.icc",
+			"sha256": "384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a"
+		},
+		{
 			"path": "apps/backend/src/common/signing/pades-ltv.service.ts",
 			"sha256": "15730ffb547ad48a13fc0595b5c76235bc0de32dd488b5343845700526e238fc"
 		},
