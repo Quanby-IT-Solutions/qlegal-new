@@ -9,7 +9,6 @@ import {
 } from "@/core/components/enotarization-ph-notice"
 import { resolveLockedEnpFromSearchParams } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
-import { CreatePageGuide } from "./create-page-guide"
 import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
@@ -51,7 +50,6 @@ export function CreateTransactionPage() {
 					</p>
 				</div>
 				<div className="flex shrink-0 items-center gap-2">
-					<CreatePageGuide kind="transaction" />
 					<PageNoticeButton />
 				</div>
 			</header>

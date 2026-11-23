@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { PageHeader } from "@/core/components/page-header"
 import { SearchableSelectScope } from "@/core/components/ui/select"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
-import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { EnpUploadForClientDialog } from "@/features/document-review/components/enp-upload-for-client-dialog"
 import { ModuleMaintenancePage } from "@/features/platform-modules/components/module-maintenance-page"
 
@@ -27,7 +27,7 @@ export default async function CreateAppointmentPage() {
 						description="Upload your client’s documents, complete the details, and send a quote."
 					/>
 				</div>
-				<CreatePageGuide kind="appointment" />
+				<PageNoticeButton />
 			</div>
 			<SearchableSelectScope>
 				<EnpUploadForClientDialog pageLayout />

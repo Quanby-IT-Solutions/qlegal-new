@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { SearchableSelectScope } from "@/core/components/ui/select"
-import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 
 export const metadata: Metadata = { title: "Upload for client" }
@@ -17,7 +17,7 @@ export default function CreateSecretaryRequestPage() {
 						description="Attach your client’s documents and complete the request details for your assigned ENP."
 					/>
 				</div>
-				<CreatePageGuide kind="secretary" />
+				<PageNoticeButton />
 			</div>
 			<SearchableSelectScope>
 				<SecretaryUploadForClientDialog pageLayout />
