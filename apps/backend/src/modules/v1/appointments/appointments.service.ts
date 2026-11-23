@@ -7203,6 +7203,21 @@ export class AppointmentsService {
 		})
 	}
 
+	/**
+	 * AltPayNet MDR belongs on TLPE/e-invoice checkouts only.
+	 * PayMongo quotes charge the quoted total (no AltPayNet facility fee) — otherwise
+	 * amountDue (₱103) ≠ intent amount (₱100) and checkoutUrl is wiped as stale.
+	 */
+	private shouldIncludeMeetingProcessingFee(
+		row: Pick<typeof appointments.$inferSelect, "quotePaymentChannel">,
+		intent: typeof paymentIntents.$inferSelect | null | undefined
+	): boolean {
+		if (isExternalPaymentIntent(intent ?? null)) return false
+		if (intent?.provider === "paymongo") return false
+		if (row.quotePaymentChannel === "paymongo") return false
+		return true
+	}
+
 	private async resolveMeetingPaymentFees(
 		appointmentId: string,
 		paymentBrandLabel?: string | null,
@@ -8182,12 +8197,13 @@ export class AppointmentsService {
 				...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 				...extension,
 			}
+			const feeIntent = active ?? succeeded
 			const { breakdown } = await this.resolveMeetingPaymentFees(
 				appointmentId,
 				paymentBrandLabel,
 				row.bookingPaymentMethod,
 				useTokensFees ? "tokens" : "card",
-				!isExternalPaymentIntent(active ?? succeeded)
+				this.shouldIncludeMeetingProcessingFee(row, feeIntent)
 			)
 			const wrap = (status: MeetingPaymentStatus) =>
 				this.withMeetingPaymentDevSimulateFlag(
@@ -8394,16 +8410,26 @@ export class AppointmentsService {
 
 		if (
 			isClient &&
-			(this.quoteEinvoice.isEnabled() ||
-				this.quotePaymongo.isEnabled() ||
-				row.quotePaymentChannel === "external" ||
-				row.quotePaymentChannel === "paymongo") &&
 			row.status === "quote_sent" &&
 			!row.bookingPaymentMethod &&
-			!(await this.findSucceededMeetingPaymentIntent(appointmentId)) &&
-			!(await this.findActiveMeetingPaymentIntent(appointmentId))
+			!(await this.findSucceededMeetingPaymentIntent(appointmentId))
 		) {
-			await this.issueQuoteEinvoice(appointmentId)
+			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
+			const needsIssue =
+				!active &&
+				(this.quoteEinvoice.isEnabled() ||
+					this.quotePaymongo.isEnabled() ||
+					row.quotePaymentChannel === "external" ||
+					row.quotePaymentChannel === "paymongo")
+			if (needsIssue) {
+				await this.issueQuoteEinvoice(appointmentId)
+			} else if (active?.provider === "paymongo") {
+				// Retry Hosted Checkout create when the first attempt failed (no URL yet).
+				const meta = this.meetingPaymentMetadata(active)
+				if (!meta.checkoutUrl) {
+					await this.quotePaymongo.attemptIssue(active.id)
+				}
+			}
 		}
 
 		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
@@ -9369,12 +9395,13 @@ export class AppointmentsService {
 			...this.meetingPaymentShapeContext(row, tokenCreditAppliedPhp, tokenCreditAppliedTokens),
 			...extension,
 		}
+		const feeIntent = active ?? succeeded
 		const { breakdown } = await this.resolveMeetingPaymentFees(
 			appointmentId,
 			paymentBrandLabel,
 			row.bookingPaymentMethod,
 			feeMode,
-			!isExternalPaymentIntent(active ?? succeeded)
+			this.shouldIncludeMeetingProcessingFee(row, feeIntent)
 		)
 
 		const attachExtensionFields = (status: MeetingPaymentStatus): MeetingPaymentStatus => {
