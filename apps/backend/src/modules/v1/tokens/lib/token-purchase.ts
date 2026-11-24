@@ -348,6 +348,8 @@ export type SessionTokenChargeEstimateInput = {
 	appointmentPurpose?: "notarization" | "consultation"
 	durationMinutes?: number | null
 	isInPhilippines?: boolean | null
+	/** Consultation time Qredit multiplier (e.g. 0.5 staff OFW promo). */
+	timeMultiplier?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	uploadLimitMb?: number | null
@@ -434,7 +436,10 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
-	const locationOpts = { isInPhilippines: input.isInPhilippines }
+	const locationOpts = {
+		isInPhilippines: input.isInPhilippines,
+		timeMultiplier: input.timeMultiplier,
+	}
 	const timeTokens = consultationTimeBlockQredits(input.durationMinutes, locationOpts)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
 	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
