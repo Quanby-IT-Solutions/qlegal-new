@@ -108,7 +108,7 @@ export const lawyerNavSections: readonly EnpNavSection[] = enpNavSections.map(se
 /** Hover/focus helper text for each ENP sidebar item. */
 export const enpNavHelpTextByHref: Record<string, string> = {
 	"/dashboard": "Your overview of upcoming sessions, requests and activity.",
-	"/appointments": "Notarization sessions clients booked with you.",
+	"/appointments": "Sessions and document reviews clients booked with you, including free OFW consultations.",
 	"/available-documents": "Documents clients submitted for you to review and notarize.",
 	"/recordings": "Video recordings of your notarization sessions.",
 	"/registry": "Your Electronic Notarial Book of notarial acts.",

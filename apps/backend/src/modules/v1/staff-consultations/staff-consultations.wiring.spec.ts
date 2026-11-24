@@ -15,6 +15,9 @@ describe("staff OFW consultation wiring", () => {
 		expect(service).toContain("formatStaffOfwRegistrationNotes")
 		expect(service).toContain("input.legalConcern.trim()")
 		expect(service).toContain("staffOfwPhoneToE164")
+		expect(service).toContain("workspaceSubOrgId: null")
+		expect(service).not.toContain("firmSubOrgIdForEnpUser")
+		expect(service).not.toContain("workspaceSubOrgId: client.subOrgId")
 	})
 
 	it("gates the controller to sales and super_admin", () => {

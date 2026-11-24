@@ -215,7 +215,8 @@ export class StaffConsultationsService {
 			.values({
 				clientUserId,
 				enpUserId,
-				workspaceSubOrgId: client.subOrgId ?? null,
+				// Personal workspace — visible on ENP personal Appointments → Sessions.
+				workspaceSubOrgId: null,
 				title: "OFW / International consultation",
 				description: input.legalConcern.trim(),
 				notes: registrationNotes,

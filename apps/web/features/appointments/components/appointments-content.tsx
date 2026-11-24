@@ -48,6 +48,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import {
+	commissionBlocksSessionStart,
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
@@ -392,7 +393,10 @@ export function AppointmentsContent({
 	}
 
 	function handleJoinLobby(id: string) {
-		if (commissionBlocked) {
+		const appointment = appointments.find(a => a.id === id)
+		if (
+			commissionBlocksSessionStart(commissionBlocked, appointment?.appointmentPurpose)
+		) {
 			openCommissionGate("join")
 			return
 		}
