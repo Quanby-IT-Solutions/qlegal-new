@@ -1670,6 +1670,25 @@ export const ListEnpClientsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).default(50),
 })
 
+/** Directed (QR / directory) upload that failed before a review was created. */
+export const EnpFailedUploadAttemptSchema = z.object({
+	id: z.string().min(1),
+	clientUserId: z.string().min(1).nullable(),
+	clientName: z.string().nullable(),
+	clientEmail: z.string().nullable(),
+	title: z.string().nullable(),
+	proposedSlots: z.array(z.string()),
+	failureCode: z.string().min(1),
+	failureMessage: z.string().min(1),
+	viaQrInvite: z.boolean(),
+	sessionMode: z.string().nullable(),
+	createdAt: z.string().datetime(),
+})
+
+export const ListEnpFailedUploadAttemptsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
 /**
  * ENP uploads already-prepared documents for a client and sends the quote in the same step.
  * The request lands on the client as `quote_sent`, ready to pay.
@@ -1837,6 +1856,8 @@ export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewReq
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
 export type EnpClient = z.infer<typeof EnpClientSchema>
 export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
+export type EnpFailedUploadAttempt = z.infer<typeof EnpFailedUploadAttemptSchema>
+export type ListEnpFailedUploadAttemptsInput = z.infer<typeof ListEnpFailedUploadAttemptsInputSchema>
 export type CreateEnpInitiatedDocumentReview = z.infer<
 	typeof CreateEnpInitiatedDocumentReviewSchema
 >

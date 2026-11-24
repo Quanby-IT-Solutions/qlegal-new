@@ -53,9 +53,9 @@ import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-she
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientAppointmentNextStep,
-	CONFIRM_NOTARIAL_BOOK_ACTION,
 	enpAppointmentNextStep,
 	OPEN_QCHAT_ACTION,
+	SIGN_NOTARIAL_BOOK_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
 import { SessionQreditsConsumedCard } from "@/features/tokens/components/session-qredits-consumed-card"
 
@@ -313,8 +313,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			: formatAppointmentDate(appointment.scheduledAt)
 	const displayTitle = formatAppointmentTitleDisplay(appointment.title)
 
-	const showConfirmNotarialBook =
-		isClientForAppointment && appointment.enbSigningStatus === "active"
+	const clientStep = isClientForAppointment
+		? clientAppointmentNextStep(appointment.status, appointment)
+		: null
+	// Keep the NEXT STEP callout button when that is the current action. Show the
+	// action-row link only if signing is still pending and the callout is not
+	// already offering the same button (e.g. an unexpected status with an active ENB).
+	const showSignNotarialBookCallout = clientStep?.action === SIGN_NOTARIAL_BOOK_ACTION
+	const showSignNotarialBookInActions =
+		isClientForAppointment &&
+		appointment.enbSigningStatus === "active" &&
+		!showSignNotarialBookCallout
 
 	const headerActions = (
 		<>
@@ -323,12 +332,12 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 					Review quote
 				</Button>
 			) : null}
-			{showConfirmNotarialBook ? (
+			{showSignNotarialBookInActions ? (
 				<Link
 					href={`/appointments/${appointment.id}/enb-sign` as Route}
 					className={buttonVariants()}
 				>
-					{CONFIRM_NOTARIAL_BOOK_ACTION}
+					{SIGN_NOTARIAL_BOOK_ACTION}
 				</Link>
 			) : null}
 			{isClientForAppointment &&
@@ -515,22 +524,17 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							})}
 						/>
 					) : isClientForAppointment ? (
-						(() => {
-							const clientStep = clientAppointmentNextStep(appointment.status, appointment)
-							return (
-								<NextStepBanner
-									step={clientStep}
-									onAction={
-										clientStep.action === CONFIRM_NOTARIAL_BOOK_ACTION
-											? () =>
-													router.push(`/appointments/${appointment.id}/enb-sign` as Route)
-											: clientStep.action === OPEN_QCHAT_ACTION && appointment.enpId
-												? () => setClientChatOpen(true)
-												: undefined
-									}
-								/>
-							)
-						})()
+						<NextStepBanner
+							step={clientStep}
+							onAction={
+								showSignNotarialBookCallout
+									? () =>
+											router.push(`/appointments/${appointment.id}/enb-sign` as Route)
+									: clientStep?.action === OPEN_QCHAT_ACTION && appointment.enpId
+										? () => setClientChatOpen(true)
+										: undefined
+							}
+						/>
 					) : null}
 
 					<div className="flex flex-wrap items-center gap-2">{headerActions}</div>

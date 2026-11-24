@@ -20,6 +20,19 @@ describe("staff OFW consultation wiring", () => {
 		expect(service).not.toContain("workspaceSubOrgId: client.subOrgId")
 	})
 
+	it("creates an approved document review linked to the appointment for Document Reviews", () => {
+		const service = readFileSync(join(root, "staff-consultations.service.ts"), "utf8")
+		expect(service).toContain("createApprovedOfwDocumentReview")
+		expect(service).toContain("documentReviewRequests")
+		expect(service).toContain('status: "approved"')
+		expect(service).toContain('approvedPath: "meeting"')
+		expect(service).toContain("approvedAppointmentId: args.appointmentId")
+		expect(service).toContain("quoteAppointmentId: args.appointmentId")
+		expect(service).toContain('quotePaymentChannel: "waived"')
+		expect(service).toContain("normalizeLegalSpecializations")
+		expect(service).toContain('"document-review:updated"')
+	})
+
 	it("gates the controller to sales and super_admin", () => {
 		const controller = readFileSync(join(root, "staff-consultations.controller.ts"), "utf8")
 		expect(controller).toContain('@Roles("sales", "super_admin")')

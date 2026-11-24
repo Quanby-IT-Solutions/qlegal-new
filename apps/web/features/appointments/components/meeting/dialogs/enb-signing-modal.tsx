@@ -29,6 +29,12 @@ type SignatureMethod = "draw" | "attach"
 /** Same accepted types as the register signature upload (`prepareUploadedLedgerSignature`). */
 const SIGNATURE_UPLOAD_ACCEPT = "image/png,image/jpeg,image/webp"
 
+/** Shown under the Sign ENB title for pad signers (principal or witness). */
+export const ENB_SIGNER_PAD_INSTRUCTION =
+	"Your notary needs your signature to record your notarization in their Electronic Notarial Book (ENB). Please draw or upload your signature below and click 'Sign Entry' to continue."
+
+export const ENB_SIGN_ENTRY_BUTTON_LABEL = "Sign Entry"
+
 /** Book-entry confirmation — not the pre-sign act acknowledgment. */
 const ENB_ACK_TEXT =
 	"I acknowledge that the foregoing entry in the Electronic Notarial Book is true and correct, and I electronically sign this entry through the Electronic Notarization Facility (ENF)."
@@ -147,13 +153,20 @@ export function EnbSigningModal({
 				<DialogHeader className="text-left">
 					<DialogTitle>{recordFromDoconchain ? "Confirm notarial book" : enbSignLabel}</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
-						{recordFromDoconchain
-							? coversAllDocs
+						{recordFromDoconchain ? (
+							coversAllDocs
 								? `Confirm once — this records your Blockchain signature on all ${remainingEntries} ENB entries for documents you signed.`
 								: `Confirm the ENB entry below — we will record the signature you already used on the document.`
-							: coversAllDocs
-								? `Sign once — your signature applies to all ${remainingEntries} ENB entries.`
-								: `Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it.`}
+						) : (
+							<>
+								{ENB_SIGNER_PAD_INSTRUCTION}
+								{coversAllDocs ? (
+									<span className="mt-2 block">
+										Sign once — your signature applies to all {remainingEntries} ENB entries.
+									</span>
+								) : null}
+							</>
+						)}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -336,7 +349,7 @@ export function EnbSigningModal({
 						) : recordFromDoconchain ? (
 							"Confirm & record signature"
 						) : (
-							"Sign entry"
+							ENB_SIGN_ENTRY_BUTTON_LABEL
 						)}
 					</Button>
 				</DialogFooter>

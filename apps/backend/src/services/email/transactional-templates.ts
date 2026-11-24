@@ -693,6 +693,34 @@ function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): R
 	return { subject, text }
 }
 
+function renderFailedClientUploadAttemptEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const clientName = vars.clientName?.trim() || "A client"
+	const clientEmail = vars.clientEmail?.trim()
+	const title = vars.title?.trim() || "an upload"
+	const reason = vars.reason?.trim() || "The upload could not be completed."
+	const proposedSlot = vars.proposedSlot?.trim()
+	const viaQrInvite = vars.viaQrInvite === "yes"
+	const subject =
+		subjectFallback ?? "A client tried to upload but it did not go through"
+	const source = viaQrInvite ? "using your QR code" : "from your directory / profile"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${clientName}${clientEmail ? ` (${clientEmail})` : ""} tried to submit "${title}" ${source}, but it did not go through.`,
+		`Reason: ${reason}`,
+		proposedSlot ? `Requested schedule: ${proposedSlot}` : null,
+		"",
+		"You can follow up with the client, or upload documents for them from your account.",
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n")
+	return { subject, text }
+}
+
 function renderQuotePaymentDeadlineEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const replaced = vars.replaced === "yes"
 	const name = vars.name?.trim() || "there"
@@ -1604,6 +1632,10 @@ export function renderTransactionalEmail(
 
 	if (template === "upload_needs_quote_enp") {
 		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "failed_client_upload_attempt") {
+		return renderFailedClientUploadAttemptEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "quote_payment_deadline") {
