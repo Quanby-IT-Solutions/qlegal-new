@@ -6,7 +6,7 @@ import {
 import { REN_MEETING_BLOCK_MS, REN_MEETING_EXTENSION_PHP } from "./ren-meeting-extension"
 
 describe("resolveMeetingTimeExtensionPolicy", () => {
-	it("uses REN economics for free consultations (₱50 / 1 Qredit / +30 min)", () => {
+	it("keeps free consultation extensions at ₱0 client with proportional Qredits", () => {
 		expect(
 			resolveMeetingTimeExtensionPolicy({
 				appointmentPurpose: "consultation",
@@ -17,9 +17,9 @@ describe("resolveMeetingTimeExtensionPolicy", () => {
 			})
 		).toEqual({
 			blockMinutes: 30,
-			blockMs: REN_MEETING_BLOCK_MS,
-			extensionPhp: REN_MEETING_EXTENSION_PHP,
-			tokens: 1,
+			blockMs: 30 * 60_000,
+			extensionPhp: 0,
+			tokens: 2.5,
 			isConsultation: true,
 		})
 	})
@@ -119,15 +119,15 @@ describe("resolveMeetingTimeExtensionPolicy", () => {
 		expect(policy.extensionPhp).toBe(50)
 	})
 
-	it("charges free consultation extensions at ₱50 / 1 Qredit regardless of quoted duration", () => {
+	it("charges free consultation extensions at ₱0 with proportional Qredits for quoted duration", () => {
 		const policy = resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: "consultation",
 			durationMinutes: 60,
 			sessionFeePhp: 0,
 		})
-		expect(policy.blockMinutes).toBe(30)
-		expect(policy.extensionPhp).toBe(REN_MEETING_EXTENSION_PHP)
-		expect(policy.tokens).toBe(1)
+		expect(policy.blockMinutes).toBe(60)
+		expect(policy.extensionPhp).toBe(0)
+		expect(policy.tokens).toBe(2)
 	})
 })
 

@@ -213,13 +213,10 @@ describe("client extension request lifecycle", () => {
 		expect(planRejectClientExtension()).toEqual({ grantsTime: false, clientPhp: 0, qredits: 0 })
 	})
 
-	it("allows consultation clients to request an extension", () => {
+	it("refuses consultation clients from requesting an extension", () => {
 		expect(planClientExtensionRequest({ ...request, isConsultation: true })).toEqual({
-			ok: true,
-			clientPhp: 0,
-			qredits: 0,
-			grantsTime: false,
-			setsPaymentWait: false,
+			ok: false,
+			code: "consultation",
 		})
 	})
 
@@ -259,8 +256,8 @@ describe("unfinished document Extend or End", () => {
 		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, inSession: false })).toBe(false)
 	})
 
-	it("offers the choice for consultations when a pending request is open at timer zero", () => {
-		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, isConsultation: true })).toBe(true)
+	it("does not offer the choice for consultations", () => {
+		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, isConsultation: true })).toBe(false)
 	})
 
 	it("does not re-offer Extend once payment wait is already open", () => {
