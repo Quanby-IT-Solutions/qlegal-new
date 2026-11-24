@@ -24,6 +24,7 @@ import { isQsignPdfaEnabled } from "@/common/signing/pdfa/pdfa-flag"
 import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
+import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requests/lib/ctc-certification"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
@@ -341,6 +342,11 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		await assertQuicksignCeremonyScopeOpen(ctx.tx, ctx.scope)
 
 		const projects = await this.loadProjects(ctx)
+		// RON-129: a Certified True Copy is certified only once approved and its payment confirmed.
+		await assertCtcCertificationAllowed(
+			ctx.tx,
+			projects.map(project => project.id)
+		)
 		if (projects.some(project => projectIsSealed(project))) {
 			throw new ORPCError("CONFLICT", {
 				message: ALREADY_NOTARIZED_MESSAGE,

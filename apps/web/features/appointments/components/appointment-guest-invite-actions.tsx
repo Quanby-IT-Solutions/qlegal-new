@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useQueries } from "@tanstack/react-query"
+import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 
 import type {
 	Appointment,
@@ -27,6 +27,11 @@ import {
 	roleLabelForSignerSchedule,
 	splitRenSignerMeetings,
 } from "@/features/document-review/lib/ren-signer-meeting-schedules"
+
+/** Stable `useQueries` result: each meeting's signer participants (TanStack memoizes it). */
+function combineParticipantQueries(results: ReadonlyArray<Pick<UseQueryResult, "data">>): unknown[] {
+	return results.map(result => result.data)
+}
 
 function guestRoleForSignerSlot(role: SessionSignerSlot["role"]): GuestInviteRole | null {
 	if (role === "principal") return "principal"
@@ -183,14 +188,15 @@ export function AppointmentGuestInviteActions({
 			enabled: Boolean(meetingId),
 			staleTime: 5 * 1000,
 		})),
+		combine: combineParticipantQueries,
 	})
 
 	const invitedGuests = React.useMemo(() => {
 		const out: InvitedGuestRow[] = []
-		participantQueries.forEach((query, index) => {
+		participantQueries.forEach((data, index) => {
 			const meetingId = participantMeetingIds[index]
-			if (!meetingId || !Array.isArray(query.data)) return
-			for (const participant of query.data as MeetingSignerParticipant[]) {
+			if (!meetingId || !Array.isArray(data)) return
+			for (const participant of data as MeetingSignerParticipant[]) {
 				if (participant.role !== "guest_signer") continue
 				out.push({ ...participant, appointmentId: meetingId })
 			}
@@ -234,7 +240,9 @@ export function AppointmentGuestInviteActions({
 
 	const witnessCursorByAppointment = new Map<string, number>()
 
-	function openCorrect(guest: Pick<InvitedGuestRow, "appointmentId" | "email" | "intendedSignerRole">) {
+	function openCorrect(
+		guest: Pick<InvitedGuestRow, "appointmentId" | "email" | "intendedSignerRole">
+	) {
 		setCorrectTarget({
 			appointmentId: guest.appointmentId,
 			email: guest.email,
@@ -274,9 +282,7 @@ export function AppointmentGuestInviteActions({
 									</span>
 									{invitedWitness ? (
 										<span className="flex flex-wrap items-center gap-2">
-											<span className="text-sm font-medium break-all">
-												{invitedWitness.email}
-											</span>
+											<span className="text-sm font-medium break-all">{invitedWitness.email}</span>
 											<CorrectEmailButton
 												data-testid={`correct-guest-invite-${invitedWitness.email}`}
 												title={`Edit email for ${invitedWitness.email}`}

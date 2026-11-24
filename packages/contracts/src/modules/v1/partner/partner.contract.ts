@@ -38,7 +38,7 @@ export const partnerContract = {
 			path: "/partner/oauth/token",
 			summary: "Exchange a /connect authorization code for a per-user token",
 			tags: ["Partner API"],
-			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerExchangeCodeInputSchema)
 		.output(PartnerExchangeCodeResultSchema),
@@ -49,7 +49,7 @@ export const partnerContract = {
 			path: "/partner/users",
 			summary: "List QLegal users linked to this partner, with KYC status",
 			tags: ["Partner API"],
-			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerListUsersInputSchema)
 		.output(PartnerListUsersResultSchema),
@@ -60,7 +60,7 @@ export const partnerContract = {
 			path: "/partner/users/{userId}",
 			summary: "Get a linked user's role and KYC / liveness status",
 			tags: ["Partner API"],
-			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerUserIdInputSchema)
 		.output(PartnerLinkedUserSchema),
@@ -71,7 +71,7 @@ export const partnerContract = {
 			path: "/partner/users/{userId}/unlink",
 			summary: "Revoke this partner's access for a linked user",
 			tags: ["Partner API"],
-			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerUserIdInputSchema)
 		.output(PartnerOkSchema),
@@ -82,7 +82,7 @@ export const partnerContract = {
 			path: "/partner/webhooks/deliveries",
 			summary: "Recent webhook deliveries for this partner",
 			tags: ["Partner API"],
-			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerListWebhookDeliveriesInputSchema)
 		.output(PartnerListWebhookDeliveriesResultSchema),
@@ -93,7 +93,7 @@ export const partnerContract = {
 			path: "/partner/webhooks/test",
 			summary: "Send a signed partner.ping event to the configured webhook URL",
 			tags: ["Partner API"],
-			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.output(PartnerTestWebhookResultSchema),
 
@@ -104,7 +104,7 @@ export const partnerContract = {
 			path: "/partner/documents/{id}",
 			summary: "Status of a document sent for notarization",
 			tags: ["Partner API"],
-			spec: (spec) => ({ ...spec, security: apiKeySecurity }),
+			spec: spec => ({ ...spec, security: apiKeySecurity }),
 		})
 		.input(PartnerDocumentIdInputSchema)
 		.output(PartnerDocumentSchema),

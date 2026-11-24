@@ -116,7 +116,7 @@ describe("partner delegation marker (upload location bypass source, AC-58/AC-59)
 				if (statSync(full).isDirectory()) walk(full)
 				else if (/\.ts$/.test(name) && !/\.spec\.ts$/.test(name)) {
 					if (/\.partnerDelegation\s*=[^=]/.test(readFileSync(full, "utf8"))) {
-						hits.push(full.slice(root.length))
+						hits.push(full.slice(root.length).replace(/\\/g, "/"))
 					}
 				}
 			}

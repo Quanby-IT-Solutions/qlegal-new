@@ -1,7 +1,4 @@
-import {
-	buildEnpBusyHoldIntervals,
-	manilaDateKeyWindowMs,
-} from "./enp-busy-holds"
+import { buildEnpBusyHoldIntervals, manilaDateKeyWindowMs } from "./enp-busy-holds"
 
 describe("manilaDateKeyWindowMs", () => {
 	it("returns a 24h half-open window for a Manila calendar day", () => {
@@ -38,9 +35,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 				},
 			],
 		})
-		expect(holds).toEqual([
-			{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" },
-		])
+		expect(holds).toEqual([{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" }])
 
 		const nextDay = buildEnpBusyHoldIntervals({
 			fromMs: dayB.fromMs,
@@ -125,9 +120,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 				},
 			],
 		})
-		expect(holds).toEqual([
-			{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:30:00.000Z" },
-		])
+		expect(holds).toEqual([{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:30:00.000Z" }])
 	})
 
 	it("ignores Google busy for IEN so REN calendar events do not block", () => {
@@ -149,9 +142,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 			],
 			sessionMode: "in_person",
 		})
-		expect(holds).toEqual([
-			{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" },
-		])
+		expect(holds).toEqual([{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" }])
 	})
 
 	it("clips holds that start before the day and spill into it", () => {
@@ -167,8 +158,6 @@ describe("buildEnpBusyHoldIntervals", () => {
 				},
 			],
 		})
-		expect(holds).toEqual([
-			{ start: "2026-11-16T16:00:00.000Z", end: "2026-11-16T16:30:00.000Z" },
-		])
+		expect(holds).toEqual([{ start: "2026-11-16T16:00:00.000Z", end: "2026-11-16T16:30:00.000Z" }])
 	})
 })

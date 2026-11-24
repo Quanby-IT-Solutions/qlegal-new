@@ -177,13 +177,13 @@ describe("SessionContextService", () => {
 			])
 		)
 
-		await expect(new SessionContextService().resolveForRequest({ headers: {} } as Request)).resolves.toMatchObject(
-			{
-				userId: "deactivated-user-1",
-				sessionId: "session-1",
-				accountStatus: "deactivated",
-				role: "none",
-			}
-		)
+		await expect(
+			new SessionContextService().resolveForRequest({ headers: {} } as Request)
+		).resolves.toMatchObject({
+			userId: "deactivated-user-1",
+			sessionId: "session-1",
+			accountStatus: "deactivated",
+			role: "none",
+		})
 	})
 })

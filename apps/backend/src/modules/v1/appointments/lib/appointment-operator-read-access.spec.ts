@@ -1,10 +1,10 @@
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
+import { canViewAppointmentAsUsageOperator } from "./appointment-operator-read-access"
+
 jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
 	firmSubOrgIdForEnpUser: jest.fn(async () => null),
 }))
-
-import { canViewAppointmentAsUsageOperator } from "./appointment-operator-read-access"
 
 function ctx(
 	overrides: Partial<Pick<QlegalSessionContext, "role" | "subOrgIds">>

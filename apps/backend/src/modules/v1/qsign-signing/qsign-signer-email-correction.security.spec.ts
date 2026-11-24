@@ -40,7 +40,12 @@ type OrpcFailure = { code?: string; message?: string; data?: { code?: string } }
 
 type SigningApi = {
 	reassignSignerEmail(
-		input: { quicksignProjectId: string; recipientId: string; newEmail: string; reason?: string | null },
+		input: {
+			quicksignProjectId: string
+			recipientId: string
+			newEmail: string
+			reason?: string | null
+		},
 		actorUserId: string
 	): Promise<{
 		recipientId: string
@@ -220,7 +225,10 @@ suite("QSIGN signer email correction security pack (QUA-717)", () => {
 	const mailbox: Array<{ to: string; subject: string; text: string }> = []
 
 	const files = {
-		getSignedDownloadUrlById: async () => ({ url: "https://signed.invalid", expiresInSeconds: 300 }),
+		getSignedDownloadUrlById: async () => ({
+			url: "https://signed.invalid",
+			expiresInSeconds: 300,
+		}),
 		openDownloadStreamById: async () => {
 			throw new Error("not used")
 		},
@@ -502,9 +510,7 @@ suite("QSIGN signer email correction security pack (QUA-717)", () => {
 			`Signer email corrected: ${WRONG_EMAIL} -> ${RIGHT_EMAIL} (reason: Client mistyped the address)`
 		)
 		// Append-only: the earlier consent row is still there.
-		const events = await client.query(
-			`SELECT event FROM signing_audit_events ORDER BY created_at`
-		)
+		const events = await client.query(`SELECT event FROM signing_audit_events ORDER BY created_at`)
 		expect(events.rows.map(r => r.event)).toEqual(["assent_accepted", "signer_email_corrected"])
 	})
 
@@ -524,9 +530,7 @@ suite("QSIGN signer email correction security pack (QUA-717)", () => {
 			)
 		)
 		expect(refused).toMatchObject({ code: "CONFLICT", data: { code: "ALREADY_SIGNED" } })
-		const kept = await client.query(
-			`SELECT email FROM quicksign_signers WHERE id = 'slot-wrong'`
-		)
+		const kept = await client.query(`SELECT email FROM quicksign_signers WHERE id = 'slot-wrong'`)
 		expect(kept.rows[0].email).toBe(WRONG_EMAIL)
 
 		// The reassign commits first: the in-flight sign is refused and writes nothing.

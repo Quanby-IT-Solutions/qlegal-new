@@ -13,7 +13,7 @@ const MAX_DEPTH = 6
 export const REPLACEMENT_CHANGES_SESSION_SIGNERS_TOAST_ID = "replacement-changes-session-signers"
 
 function scan(value: unknown, depth: number): boolean {
-	if (value == null || depth > MAX_DEPTH) return false
+	if (value === null || value === undefined || depth > MAX_DEPTH) return false
 	if (typeof value === "string") {
 		return (
 			value === REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE ||

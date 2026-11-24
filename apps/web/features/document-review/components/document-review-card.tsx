@@ -829,7 +829,7 @@ export function DocumentReviewCard({
 						) : null}
 					</div>
 
-					{r.status === "awaiting_enp_approval" || r.ctcDecision?.decision === "denied" ? (
+					{r.ctc ? (
 						<CtcDecisionPanel request={r} viewerIsAssignedEnp={isEnp} />
 					) : null}
 

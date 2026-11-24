@@ -423,7 +423,7 @@ function TransactionRow({
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={
-						<Button variant="outline" size="icon" aria-label={"Actions for " + appointment.title} />
+						<Button variant="outline" size="icon" aria-label={`Actions for ${appointment.title}`} />
 					}
 				>
 					<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />

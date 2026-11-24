@@ -40,8 +40,6 @@ import {
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
-	AdminDailyDocumentAppointmentAnalyticsInputSchema,
-	AdminDailyDocumentAppointmentAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
 	AdminChatbotDocumentExtractSchema,
 	AdminChatbotDocumentUploadIdSchema,
@@ -53,6 +51,8 @@ import {
 	AdminCreateIntegrationApiKeyResultSchema,
 	AdminCreateSecretaryInputSchema,
 	AdminCreateSecretaryResultSchema,
+	AdminDailyDocumentAppointmentAnalyticsInputSchema,
+	AdminDailyDocumentAppointmentAnalyticsSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainDeleteSubOrgMemberSchema,
 	AdminDoconchainDeleteSubOrgSchema,
@@ -91,6 +91,8 @@ import {
 	AdminListChatbotKnowledgeResultSchema,
 	AdminListCtcRequestsInputSchema,
 	AdminListCtcRequestsResultSchema,
+	AdminListCtcReviewRequestsInputSchema,
+	AdminListCtcReviewRequestsResultSchema,
 	AdminListEnpPartnerApplicationsInputSchema,
 	AdminListEnpPartnerApplicationsResultSchema,
 	AdminListFirmClientInvitesSchema,
@@ -111,6 +113,8 @@ import {
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminNotifyIdentityAuditResultSchema,
+	AdminNotifyIdentityAuditSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
 	AdminQreditUsageSummaryResultSchema,
@@ -138,8 +142,6 @@ import {
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
-	AdminNotifyIdentityAuditResultSchema,
-	AdminNotifyIdentityAuditSchema,
 	AdminSyncIdentityAuditResultSchema,
 	AdminSyncIdentityAuditSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
@@ -496,8 +498,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/identity-audits/notify",
-			summary:
-				"Email the user about an incomplete identity verification and how to reach support",
+			summary: "Email the user about an incomplete identity verification and how to reach support",
 			tags: ["Admin"],
 		})
 		.input(AdminNotifyIdentityAuditSchema)
@@ -926,6 +927,17 @@ export const adminContract = {
 		.input(AdminListCtcRequestsInputSchema)
 		.output(AdminListCtcRequestsResultSchema),
 
+	listCtcReviewRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/ctc-review-requests",
+			summary:
+				"Read-only oversight of Certified True Copy requests (RON-124). Only the originating ENP acts on them.",
+			tags: ["Admin"],
+		})
+		.input(AdminListCtcReviewRequestsInputSchema)
+		.output(AdminListCtcReviewRequestsResultSchema),
+
 	cancellationAnalytics: oc
 		.route({
 			method: "GET",
@@ -940,8 +952,7 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/analytics/daily-documents-appointments",
-			summary:
-				"Daily counts for available/new/notarized documents and cancelled/declined requests",
+			summary: "Daily counts for available/new/notarized documents and cancelled/declined requests",
 			tags: ["Admin"],
 		})
 		.input(AdminDailyDocumentAppointmentAnalyticsInputSchema)

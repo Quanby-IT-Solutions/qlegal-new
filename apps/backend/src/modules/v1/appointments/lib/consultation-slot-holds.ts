@@ -1,10 +1,7 @@
 import { ORPCError } from "@orpc/server"
 import { and, eq, gte, inArray, lt, notInArray } from "drizzle-orm"
 
-import {
-	CONSULTATION_SLOT_TAKEN_MESSAGE,
-	consultationBookingHoldMinutes,
-} from "@repo/contracts"
+import { CONSULTATION_SLOT_TAKEN_MESSAGE, consultationBookingHoldMinutes } from "@repo/contracts"
 import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -72,9 +69,7 @@ export async function loadBookedHoldsForOpenSlots(
 		if (!Number.isFinite(startMs)) continue
 		const iso = row.scheduledAt.toISOString()
 		if (startMs >= fromMs && startMs < toMs) starts.push(iso)
-		holds.push(
-			toBookedHold(iso, row.appointmentPurpose, row.durationMinutes, row.sessionMode)
-		)
+		holds.push(toBookedHold(iso, row.appointmentPurpose, row.durationMinutes, row.sessionMode))
 	}
 
 	for (const row of reviewRows) {
@@ -93,12 +88,7 @@ export async function loadBookedHoldsForOpenSlots(
 			const iso = new Date(startMs).toISOString()
 			if (startMs >= fromMs && startMs < toMs) starts.push(iso)
 			holds.push(
-				toBookedHold(
-					iso,
-					row.appointmentPurpose,
-					row.quoteDurationMinutes,
-					row.sessionMode
-				)
+				toBookedHold(iso, row.appointmentPurpose, row.quoteDurationMinutes, row.sessionMode)
 			)
 		}
 	}

@@ -162,9 +162,10 @@ export type AdminPostpaidBankProofView = {
 /** Confirmed bank payments logged on the statement metadata. */
 function bankPaymentsFromMetadata(metadata: StatementRow["metadata"]): PostpaidBankPaymentLog[] {
 	const meta = metadata && typeof metadata === "object" ? metadata : null
-	const raw = meta && Array.isArray((meta as { bankPayments?: unknown }).bankPayments)
-		? ((meta as { bankPayments: unknown[] }).bankPayments ?? [])
-		: []
+	const raw =
+		meta && Array.isArray((meta as { bankPayments?: unknown }).bankPayments)
+			? ((meta as { bankPayments: unknown[] }).bankPayments ?? [])
+			: []
 	const out: PostpaidBankPaymentLog[] = []
 	for (const entry of raw) {
 		if (!entry || typeof entry !== "object") continue
@@ -177,8 +178,7 @@ function bankPaymentsFromMetadata(metadata: StatementRow["metadata"]): PostpaidB
 			amountPhp: Math.max(0, Math.floor(Number(row.amountPhp) || 0)),
 			referenceNo: typeof row.referenceNo === "string" ? row.referenceNo : null,
 			confirmedAt: typeof row.confirmedAt === "string" ? row.confirmedAt : "",
-			confirmedByUserId:
-				typeof row.confirmedByUserId === "string" ? row.confirmedByUserId : "",
+			confirmedByUserId: typeof row.confirmedByUserId === "string" ? row.confirmedByUserId : "",
 		})
 	}
 	return out
@@ -194,7 +194,9 @@ function collectStatementBankProofCandidates(row: StatementRow): Array<{
 	amountPhp: number | null
 	confirmedAt: string | null
 }> {
-	const logged = bankPaymentsFromMetadata(row.metadata).map(p => ({
+	const logged: ReturnType<typeof collectStatementBankProofCandidates> = bankPaymentsFromMetadata(
+		row.metadata
+	).map(p => ({
 		paymentIntentId: p.paymentIntentId,
 		referenceNo: p.referenceNo,
 		amountPhp: p.amountPhp,
@@ -258,16 +260,15 @@ function byEnpFromMetadata(
 	metadata: StatementRow["metadata"]
 ): Array<{ userId: string; usageTokens: number }> | undefined {
 	const raw =
-		metadata && typeof metadata === "object"
-			? (metadata as { byEnp?: unknown }).byEnp
-			: undefined
+		metadata && typeof metadata === "object" ? (metadata as { byEnp?: unknown }).byEnp : undefined
 	if (!Array.isArray(raw)) return undefined
 	const out: Array<{ userId: string; usageTokens: number }> = []
 	for (const entry of raw) {
 		if (!entry || typeof entry !== "object") continue
-		const userId = typeof (entry as { userId?: unknown }).userId === "string"
-			? (entry as { userId: string }).userId.trim()
-			: ""
+		const userId =
+			typeof (entry as { userId?: unknown }).userId === "string"
+				? (entry as { userId: string }).userId.trim()
+				: ""
 		const usageTokens = Math.max(
 			0,
 			Math.floor(Number((entry as { usageTokens?: unknown }).usageTokens) || 0)
@@ -1123,9 +1124,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		)
 		const allProofIntentIds = [
 			...new Set(
-				[...proofCandidatesByStatementId.values()].flatMap(list =>
-					list.map(p => p.paymentIntentId)
-				)
+				[...proofCandidatesByStatementId.values()].flatMap(list => list.map(p => p.paymentIntentId))
 			),
 		]
 		const intentById = new Map<string, typeof paymentIntents.$inferSelect>()
@@ -1669,10 +1668,7 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			return statement
 		}
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
-		if (
-			statement.userId !== ctx.userId ||
-			statement.workspaceSubOrgId !== workspaceSubOrgId
-		) {
+		if (statement.userId !== ctx.userId || statement.workspaceSubOrgId !== workspaceSubOrgId) {
 			throw new ORPCError("NOT_FOUND", { message: "Statement not found" })
 		}
 		return statement
@@ -1730,53 +1726,57 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const workspaceSubOrgId = await this.workspaceFromCtx(ctx)
 		const now = new Date()
 		const { periodStart, periodEnd } = postpaidPeriodContaining(now)
-		const { loadWorkspaceBillingInfo, loadFirmPostpaidHeadroom } = await import(
-			"./lib/firm-postpaid"
-		)
+		const { loadWorkspaceBillingInfo, loadFirmPostpaidHeadroom } =
+			await import("./lib/firm-postpaid")
 		const wsInfo = await loadWorkspaceBillingInfo(workspaceSubOrgId)
 		const isFirmWorkspace = wsInfo?.kind === "firm"
 		const isFirmAdmin = Boolean(isFirmWorkspace && wsInfo?.ownerId === ctx.userId)
 
 		if (isFirmWorkspace) {
-			const [firmHeadroom, status, [openStatement], pendingReloadRequest, statementPaymentsEnabled] =
-				await Promise.all([
-					loadFirmPostpaidHeadroom(db, workspaceSubOrgId),
-					loadPostpaidWalletStatus(ctx.userId, workspaceSubOrgId),
-					db
-						.select()
-						.from(postpaidStatements)
-						.where(
-							and(
-								eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId),
-								eq(postpaidStatements.billingScope, "firm"),
-								inArray(postpaidStatements.status, OPEN_STATUSES)
-							)
+			const [
+				firmHeadroom,
+				status,
+				[openStatement],
+				pendingReloadRequest,
+				statementPaymentsEnabled,
+			] = await Promise.all([
+				loadFirmPostpaidHeadroom(db, workspaceSubOrgId),
+				loadPostpaidWalletStatus(ctx.userId, workspaceSubOrgId),
+				db
+					.select()
+					.from(postpaidStatements)
+					.where(
+						and(
+							eq(postpaidStatements.workspaceSubOrgId, workspaceSubOrgId),
+							eq(postpaidStatements.billingScope, "firm"),
+							inArray(postpaidStatements.status, OPEN_STATUSES)
 						)
-						.orderBy(desc(postpaidStatements.periodStart))
-						.limit(1),
-					this.findPendingReloadRequest(
-						isFirmAdmin ? ctx.userId : (wsInfo?.ownerId ?? ctx.userId),
-						workspaceSubOrgId
-					),
-					isPostpaidStatementPaymentEnabled(),
-				])
-			const unbilledTokens = isFirmAdmin
-				? firmHeadroom.unbilledTokens
-				: status.unbilledTokens
+					)
+					.orderBy(desc(postpaidStatements.periodStart))
+					.limit(1),
+				this.findPendingReloadRequest(
+					isFirmAdmin ? ctx.userId : (wsInfo?.ownerId ?? ctx.userId),
+					workspaceSubOrgId
+				),
+				isPostpaidStatementPaymentEnabled(),
+			])
+			const unbilledTokens = isFirmAdmin ? firmHeadroom.unbilledTokens : status.unbilledTokens
 			const unbilledAmounts = computePostpaidStatementAmounts(unbilledTokens)
-			const suspended = isFirmAdmin
-				? openStatement?.status === "overdue"
-				: status.suspended
+			const suspended = isFirmAdmin ? openStatement?.status === "overdue" : status.suspended
 			return {
 				enabled: status.moduleEnabled && (status.isEnp || isFirmAdmin),
-				active: isFirmAdmin
-					? status.moduleEnabled && !suspended
-					: status.active,
+				active: isFirmAdmin ? status.moduleEnabled && !suspended : status.active,
 				statementPaymentsEnabled,
 				billingScope: "firm" as const,
 				canPayOpenStatement: isFirmAdmin,
 				suspended,
-				suspendedAt: iso(isFirmAdmin ? (openStatement?.status === "overdue" ? openStatement.updatedAt : null) : status.suspendedAt),
+				suspendedAt: iso(
+					isFirmAdmin
+						? openStatement?.status === "overdue"
+							? openStatement.updatedAt
+							: null
+						: status.suspendedAt
+				),
 				unbilledTokens,
 				unbilledPhp: unbilledAmounts.subtotalPhp,
 				unbilledVatPhp: unbilledAmounts.vatPhp,
@@ -2147,7 +2147,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			const waive = pickWaiveForLedger(waiveByLedger.get(r.id) ?? [])
 			const waivedTokens = waive?.status === "approved" ? waive.requestedTokens : 0
 			const coveredByBalanceTokens = Math.max(0, total - r.postpaidTokens - waivedTokens)
-			const matchesStatement = statement != null && statement.id === r.postpaidStatementId
+			const matchesStatement =
+				statement !== null && statement !== undefined && statement.id === r.postpaidStatementId
 			const eligibility = evaluatePostpaidWaiveEligibility({
 				ownsLedger: true,
 				postpaidTokens: r.postpaidTokens,
@@ -2161,7 +2162,9 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 			// listing that statement, match above. For current period, postpaidStatementId is null.
 			const canRequestWaive =
 				allowWaive &&
-				(r.postpaidStatementId == null || matchesStatement) &&
+				(r.postpaidStatementId === null ||
+					r.postpaidStatementId === undefined ||
+					matchesStatement) &&
 				eligibility.canRequestWaive
 			return {
 				id: r.id,
@@ -2573,9 +2576,8 @@ export class PostpaidService implements OnModuleInit, PostpaidSettler {
 		const isFirmAdmin = Boolean(wsInfo?.kind === "firm" && wsInfo.ownerId === ctx.userId)
 
 		if (isFirmAdmin) {
-			const { isPostpaidBillingModuleEnabled } = await import(
-				"@/modules/v1/platform-modules/lib/postpaid-billing-module"
-			)
+			const { isPostpaidBillingModuleEnabled } =
+				await import("@/modules/v1/platform-modules/lib/postpaid-billing-module")
 			if (!(await isPostpaidBillingModuleEnabled())) {
 				throw new ORPCError("FORBIDDEN", {
 					message: "Postpaid billing is not available on this account.",

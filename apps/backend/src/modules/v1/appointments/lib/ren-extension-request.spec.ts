@@ -251,9 +251,9 @@ describe("unfinished document Extend or End", () => {
 	})
 
 	it("does not re-offer Extend once payment wait is already open", () => {
-		expect(
-			offerUnfinishedDocumentExtendOrEnd({ ...open, extensionPaymentWaitOpen: true })
-		).toBe(false)
+		expect(offerUnfinishedDocumentExtendOrEnd({ ...open, extensionPaymentWaitOpen: true })).toBe(
+			false
+		)
 	})
 
 	it("waits for client payment on a positive quote and grants a free quote immediately", () => {
@@ -299,9 +299,7 @@ describe("unfinished document Extend or End", () => {
 		)
 		expect(end).toContain("assertReadyToEndSession")
 		expect(end).toContain('"consultation"')
-		expect(end).toMatch(
-			/isConsultation[\s\S]*assertReadyToEndSession\(appointmentId\)/
-		)
+		expect(end).toMatch(/isConsultation[\s\S]*assertReadyToEndSession\(appointmentId\)/)
 
 		const sessions = readFileSync(join(__dirname, "../../sessions/sessions.service.ts"), "utf8")
 		const mint = sessions.slice(

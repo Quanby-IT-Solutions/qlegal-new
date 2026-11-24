@@ -191,7 +191,7 @@ function PreviewValue({ children }: { children: React.ReactNode }) {
 	return <span className="whitespace-nowrap">{children}</span>
 }
 
-function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificationData }) {
+export function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificationData }) {
 	const b = (v: string, fb = "_____________") => blank(v, fb)
 	const party = b(data.requestingPartyName, "[Name of Requesting Party]")
 	const enp = b(data.enpName, "[Name of ENP]")
@@ -211,7 +211,8 @@ function CopyRequestVerificationPreview({ data }: { data: CopyRequestVerificatio
 
 			<div className="mb-6 text-center leading-snug">
 				<div className="font-semibold">QUANBY LEGAL - QUANBY SOLUTIONS INC.</div>
-				<div>chrisma@quanbyit.com</div>
+				{/* RON-124: CTC requests never go to an individual staff inbox; the ENP handles them. */}
+				<div>www.quanbylegal.com</div>
 			</div>
 
 			<p className="mb-6 text-center font-semibold">

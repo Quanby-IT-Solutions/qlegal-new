@@ -95,8 +95,7 @@ export function consultationTimeBlockQredits(
  */
 export function renMeetingExtraTimeQredits(durationMinutes?: number | null): number {
 	const raw = Number(durationMinutes)
-	const mins =
-		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : REN_DEFAULT_DURATION_MINUTES
+	const mins = Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : REN_DEFAULT_DURATION_MINUTES
 	const blocks = Math.max(1, Math.ceil(mins / REN_MEETING_INCLUDED_MINUTES))
 	return Math.max(0, blocks - 1) * REN_MEETING_TOKEN_PER_BLOCK
 }
@@ -451,7 +450,9 @@ export function estimateSessionTokenCharge(
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
 	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
 	const extraTimeBreakdown =
-		input.sessionMode === "in_person" ? [] : buildRenMeetingExtraTimeBreakdown(input.durationMinutes)
+		input.sessionMode === "in_person"
+			? []
+			: buildRenMeetingExtraTimeBreakdown(input.durationMinutes)
 	const totalTokens =
 		participantCount * SESSION_QREDITS_PER_SIGNER +
 		recordingOptInQreditTotal(input) +

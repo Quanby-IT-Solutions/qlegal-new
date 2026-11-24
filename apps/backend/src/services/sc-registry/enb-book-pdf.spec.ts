@@ -183,7 +183,8 @@ describe("Electronic Notarial Book ENP Digital Signature", () => {
 	it("labels the box when a raster signature is embedded", async () => {
 		const pdf = await buildEnbBookPdf([], {
 			...header,
-			enpSignatureImageData: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+			enpSignatureImageData:
+				"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
 		})
 		const text = pdfTextOperands(inflatePdfStreams(pdf)).join(" ")
 		expect(text).toContain("ENP Digital Signature - Atty. Ana Cruz")

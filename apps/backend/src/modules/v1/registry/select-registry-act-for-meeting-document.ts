@@ -127,7 +127,7 @@ export function selectRegistryActRowForMeetingDocument<
 	const entryNumber = options?.edstEntryNumber?.trim()
 	if (entryNumber) {
 		const liveFileIds = new Set(
-			[...(options.liveFileObjectIds ?? [])].map(id => id.trim()).filter(Boolean)
+			[...(options?.liveFileObjectIds ?? [])].map(id => id.trim()).filter(Boolean)
 		)
 		const byEntry = actRows.find(row => {
 			if ((row.entryNumber?.trim() ?? "") !== entryNumber) return false

@@ -1514,9 +1514,7 @@ export class SubOrgTokensService {
 		}
 		/** Inventory grants credit the ENP's shared free pool (personal), usable in firm + personal. */
 		const firmWorkspaceSubOrgId = input.subOrgId
-		const { ensureClientPersonalSubOrgId } = await import(
-			"@/common/session/resolve-user-workspace"
-		)
+		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
 		const personalWorkspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
 		const result = await db.transaction(async tx => {
 			const now = new Date()

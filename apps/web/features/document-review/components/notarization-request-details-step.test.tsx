@@ -119,19 +119,11 @@ describe("NotarizationRequestDetailsStep document type", () => {
 		])
 	})
 
-	it("opens the Copy Request fill-out form when Certified True Copy is selected", async () => {
+	it("never offers a Certified True Copy on a blank upload (RON-127)", async () => {
 		const user = userEvent.setup()
 		render(<Harness />)
 
-		expect(screen.queryByRole("button", { name: "Fill out Form" })).not.toBeInTheDocument()
-
 		await user.click(screen.getByRole("radio", { name: /Notarial Request/i }))
-		expect(screen.getByRole("button", { name: "Fill out Form" })).toBeInTheDocument()
-		expect(screen.getByText(/uploaded the notarized document/i)).toBeInTheDocument()
-
-		await user.click(screen.getByRole("button", { name: "Fill out Form" }))
-		expect(
-			await screen.findByRole("heading", { name: "Fill out Copy Request" })
-		).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Fill out Form" })).not.toBeInTheDocument()
 	})
 })

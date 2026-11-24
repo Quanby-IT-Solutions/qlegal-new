@@ -25,9 +25,7 @@ describe("cancelMeetingReviewRequestsForAppointment", () => {
 	beforeEach(() => jest.clearAllMocks())
 
 	it("marks approved meeting-path reviews cancelled for the booking", async () => {
-		const upd = mockUpdate([
-			{ id: "review-1", clientUserId: "client-1", enpUserId: "enp-1" },
-		])
+		const upd = mockUpdate([{ id: "review-1", clientUserId: "client-1", enpUserId: "enp-1" }])
 		const now = new Date("2026-11-09T06:00:00Z")
 		await expect(
 			cancelMeetingReviewRequestsForAppointment("apt-1", {
@@ -46,9 +44,7 @@ describe("cancelMeetingReviewRequestsForAppointment", () => {
 	})
 
 	it("accepts multiple appointment ids (parent + children)", async () => {
-		const upd = mockUpdate([
-			{ id: "review-2", clientUserId: "client-1", enpUserId: "enp-1" },
-		])
+		const upd = mockUpdate([{ id: "review-2", clientUserId: "client-1", enpUserId: "enp-1" }])
 		await cancelMeetingReviewRequestsForAppointment(["apt-parent", "apt-child"], {
 			reason: "Cancelled",
 		})
@@ -67,17 +63,15 @@ describe("healCancelledMeetingReviews", () => {
 	beforeEach(() => jest.clearAllMocks())
 
 	it("cancels approved meeting reviews linked to cancelled appointments", async () => {
-		const limit = jest.fn().mockResolvedValue([
-			{ id: "review-orphan", clientUserId: "client-1", enpUserId: "enp-1" },
-		])
+		const limit = jest
+			.fn()
+			.mockResolvedValue([{ id: "review-orphan", clientUserId: "client-1", enpUserId: "enp-1" }])
 		const whereSelect = jest.fn().mockReturnValue({ limit })
 		const innerJoin = jest.fn().mockReturnValue({ where: whereSelect })
 		const from = jest.fn().mockReturnValue({ innerJoin })
 		mockDb.select.mockReturnValueOnce({ from })
 
-		const upd = mockUpdate([
-			{ id: "review-orphan", clientUserId: "client-1", enpUserId: "enp-1" },
-		])
+		const upd = mockUpdate([{ id: "review-orphan", clientUserId: "client-1", enpUserId: "enp-1" }])
 		const now = new Date("2026-11-09T07:00:00Z")
 		await expect(healCancelledMeetingReviews({ now })).resolves.toEqual([
 			{ id: "review-orphan", clientUserId: "client-1", enpUserId: "enp-1" },

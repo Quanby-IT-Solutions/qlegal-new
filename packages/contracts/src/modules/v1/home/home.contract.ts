@@ -29,7 +29,8 @@ export const homeContract = {
 		.route({
 			method: "GET",
 			path: "/home/live-analytics",
-			summary: "Live facility analytics (online lawyers and ENPs, ongoing sessions, average notarization time)",
+			summary:
+				"Live facility analytics (online lawyers and ENPs, ongoing sessions, average notarization time)",
 			description:
 				"Public aggregate counts. Online means a presence heartbeat in the last 3 minutes. Average notarization time is the mean session length of notarizations that ended in the last 30 days.",
 			tags: ["Home"],

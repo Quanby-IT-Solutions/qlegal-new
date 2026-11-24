@@ -2107,14 +2107,11 @@ export class TokensService {
 				postpaidTokens: applied.postpaidTokens,
 				metadata: {
 					reason: "enp_full_cancellation",
-					detail:
-						"ENP cancelled the transaction entirely. 1 Qredit (PHP 50) is non-refundable.",
+					detail: "ENP cancelled the transaction entirely. 1 Qredit (PHP 50) is non-refundable.",
 					debitedFromBalance: applied.debitedFromBalance,
 					tokenDebtAfter: applied.tokenDebt,
 					bonusTokensUsed: plan.fromBonus,
-					...(plan.postpaid
-						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
-						: {}),
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
 					...billerooRedeemLedgerMetadata(redeem),
 				},
 				createdAt: now,
@@ -2162,7 +2159,11 @@ export class TokensService {
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
 		if (await this.findEnpRescheduleLedger(input.userId, appointmentId, rescheduleKey)) {
 			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
-			return { charged: false, availableTokens: wallet.availableTokens, tokenDebt: wallet.tokenDebt }
+			return {
+				charged: false,
+				availableTokens: wallet.availableTokens,
+				tokenDebt: wallet.tokenDebt,
+			}
 		}
 		await this.assertEnpRescheduleAffordable({
 			userId: input.userId,
@@ -2221,9 +2222,7 @@ export class TokensService {
 					tokenDebtAfter: applied.tokenDebt,
 					bonusTokensUsed: plan.fromBonus,
 					audience,
-					...(plan.postpaid
-						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
-						: {}),
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
 					...billerooRedeemLedgerMetadata(redeem),
 				},
 				createdAt: now,
@@ -2935,7 +2934,9 @@ export class TokensService {
 		let postpaidBalanceCap = postpaid?.maxFromBalance ?? null
 		/** Remaining free Qredits to attribute across session debit rows (bonus spent first). */
 		let remainingBonusForAttribution: number | null =
-			prepared.bonusTokensUsed != null ? Math.max(0, Math.floor(prepared.bonusTokensUsed)) : null
+			prepared.bonusTokensUsed !== null && prepared.bonusTokensUsed !== undefined
+				? Math.max(0, Math.floor(prepared.bonusTokensUsed))
+				: null
 
 		try {
 			await db.transaction(async tx => {

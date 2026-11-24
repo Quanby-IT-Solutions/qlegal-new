@@ -120,10 +120,7 @@ describe("QUA-220 registry act void guard", () => {
 		})
 
 		it("voidAct and client void requests require a completed entry", () => {
-			const voidAct = methodSource(
-				"async voidAct(",
-				"private async notifyDocumentVoided("
-			)
+			const voidAct = methodSource("async voidAct(", "private async notifyDocumentVoided(")
 			expect(voidAct).toContain("canVoidRegistryAct(loaded.row)")
 			expect(voidAct).toContain("REGISTRY_ACT_VOID_REQUIRES_COMPLETED_MESSAGE")
 

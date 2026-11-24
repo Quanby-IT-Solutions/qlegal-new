@@ -46,7 +46,13 @@ export type MintedSignerInvite = {
 
 function bindingDigest(binding: SignerInviteBinding, token: string): string {
 	// Length-prefixed so no field can impersonate another by containing the separator.
-	const parts = [binding.recipientId, binding.projectId, binding.email, String(binding.accessGeneration), token]
+	const parts = [
+		binding.recipientId,
+		binding.projectId,
+		binding.email,
+		String(binding.accessGeneration),
+		token,
+	]
 	const canonical = parts.map(part => `${part.length}:${part}`).join("|")
 	return createHash("sha256").update(canonical, "utf8").digest("hex")
 }

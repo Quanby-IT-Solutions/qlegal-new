@@ -24,9 +24,9 @@ describe("notarization-log-excluded-enps", () => {
 	it("matches Chano, Gener, and Clarence accounts including removed mailboxes", () => {
 		expect(isExcludedFromNotarizationLogs("chanomontesor@gmail.com")).toBe(true)
 		expect(isExcludedFromNotarizationLogs("GenerVencentDelute@gmail.com")).toBe(true)
-		expect(
-			isExcludedFromNotarizationLogs("vega.clarence.09@gmail.com.removed.1790305117994")
-		).toBe(true)
+		expect(isExcludedFromNotarizationLogs("vega.clarence.09@gmail.com.removed.1790305117994")).toBe(
+			true
+		)
 		expect(isExcludedFromNotarizationLogs("regular.enp@example.com")).toBe(false)
 		expect(isExcludedFromNotarizationLogs(null)).toBe(false)
 	})

@@ -42,9 +42,7 @@ export async function listGuestInvitesForUser(userId: string): Promise<GuestInvi
 	return rows.map(row => ({
 		appointmentId: row.appointmentId,
 		intendedRole:
-			row.intendedRole === "principal" || row.intendedRole === "witness"
-				? row.intendedRole
-				: null,
+			row.intendedRole === "principal" || row.intendedRole === "witness" ? row.intendedRole : null,
 		appearanceMode:
 			row.appearanceMode === "in_person" || row.appearanceMode === "remote"
 				? row.appearanceMode

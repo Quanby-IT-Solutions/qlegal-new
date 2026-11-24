@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { SignedDocument } from "@repo/contracts"
@@ -43,7 +43,8 @@ vi.mock("../api/signed.hooks", () => ({
 		isLoading: false,
 		isPending: false,
 	}),
-	useRequestCertifiedTrueCopyMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+	useCtcRequestPrefillQuery: () => ({ data: undefined, isError: false }),
+	useSubmitCtcRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useRequestVoidDocumentMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useSignedCtcPaymentReturnFromAltPayNet: () => {},
 }))
@@ -64,10 +65,25 @@ function signedDocument(overrides: Partial<SignedDocument> = {}): SignedDocument
 		registryActId: null,
 		documentPassword: null,
 		ctcRequest: null,
+		ctcReview: null,
 		voidRequest: null,
 		viewerRelation: "owner",
 		...overrides,
 	}
+}
+
+/**
+ * The page renders a card grid (below lg) and a table (lg and up); CSS hides one of them,
+ * but jsdom renders both. Assertions read the card grid.
+ */
+function cardLayout(): HTMLElement {
+	const grid = document.querySelector<HTMLElement>(".grid.lg\\:hidden")
+	if (!grid) throw new Error("card layout not rendered")
+	return grid
+}
+
+function highlightedIn(root: ParentNode) {
+	return root.querySelectorAll("[data-notarized-highlight='true']")
 }
 
 function renderSigned() {
@@ -103,26 +119,27 @@ describe("SignedContent deep link", () => {
 		nav.search = new URLSearchParams("appointmentId=apt-1")
 		renderSigned()
 
-		const highlighted = document.querySelectorAll("[data-notarized-highlight='true']")
+		const highlighted = highlightedIn(cardLayout())
 		expect(highlighted).toHaveLength(1)
 		expect(highlighted[0]).toHaveTextContent("Affidavit of Loss")
 		expect(highlighted[0]).toHaveTextContent("Special Power of Attorney")
 		expect(highlighted[0]).not.toHaveTextContent("Deed of Sale")
 		expect(highlighted[0]).toHaveAttribute("aria-current", "location")
-		expect(screen.getByRole("status")).toHaveTextContent(
+		expect(within(cardLayout()).getByRole("status")).toHaveTextContent(
 			"Highlighted notarized documents for this booking."
 		)
-		expect(document.activeElement).toBe(highlighted[0])
+		expect([...highlightedIn(document)]).toContain(document.activeElement)
 	})
 
 	it("highlights only the targeted file when documentFileId is present", () => {
 		nav.search = new URLSearchParams("appointmentId=apt-1&documentFileId=file-2")
 		renderSigned()
 
-		const highlighted = document.querySelector("[data-notarized-highlight='true']")
-		expect(highlighted).toHaveTextContent("Special Power of Attorney")
-		expect(highlighted).not.toHaveTextContent("Affidavit of Loss")
-		expect(screen.getByRole("status")).toHaveTextContent(
+		const highlighted = highlightedIn(cardLayout())
+		expect(highlighted).toHaveLength(1)
+		expect(highlighted[0]).toHaveTextContent("Special Power of Attorney")
+		expect(highlighted[0]).not.toHaveTextContent("Affidavit of Loss")
+		expect(within(cardLayout()).getByRole("status")).toHaveTextContent(
 			"Highlighted notarized document, Special Power of Attorney."
 		)
 	})
@@ -135,8 +152,8 @@ describe("SignedContent deep link", () => {
 		expect(screen.queryByRole("status")).not.toBeInTheDocument()
 		expect(screen.queryByText("someone-else")).not.toBeInTheDocument()
 		expect(screen.queryByText("secret-file")).not.toBeInTheDocument()
-		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
-		expect(screen.getByText("Deed of Sale")).toBeInTheDocument()
+		expect(screen.getByText(/^Affidavit of Loss/)).toBeInTheDocument()
+		expect(screen.getByText(/^Deed of Sale/)).toBeInTheDocument()
 	})
 
 	it("highlights nothing when the file id is not one of the caller's documents", () => {
@@ -145,7 +162,7 @@ describe("SignedContent deep link", () => {
 
 		expect(document.querySelector("[data-notarized-highlight='true']")).toBeNull()
 		expect(screen.queryByText("foreign-file")).not.toBeInTheDocument()
-		expect(screen.getByText("Affidavit of Loss")).toBeInTheDocument()
+		expect(screen.getByText(/^Affidavit of Loss/)).toBeInTheDocument()
 	})
 })
 
@@ -189,7 +206,7 @@ describe("SignedContent invited-signer tab", () => {
 	it("shows the invitee empty state on that tab when it has no rows", () => {
 		signed.data = [signedDocument()]
 		renderSigned()
-		screen.getByRole("tab", { name: /Signed as invitee/i }).click()
+		fireEvent.click(screen.getByRole("tab", { name: /Signed as invitee/i }))
 		expect(
 			screen.getByText(/Documents you were invited to sign will appear here/i)
 		).toBeInTheDocument()

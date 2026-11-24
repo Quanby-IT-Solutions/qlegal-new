@@ -14,7 +14,7 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 function csvEscape(value: string | number | null | undefined): string {
-	const text = value == null ? "" : String(value)
+	const text = value === null || value === undefined ? "" : String(value)
 	if (/[",\n\r]/.test(text)) return `"${text.replaceAll('"', '""')}"`
 	return text
 }

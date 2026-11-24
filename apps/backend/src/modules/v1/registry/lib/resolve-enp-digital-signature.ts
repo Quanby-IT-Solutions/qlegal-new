@@ -28,7 +28,11 @@ export type EnpDigitalSignatureDto = {
 }
 
 export function isUsableSignatureImageData(value: string | null | undefined): value is string {
-	return typeof value === "string" && value.startsWith("data:image/") && value.length > "data:image/".length
+	return (
+		typeof value === "string" &&
+		value.startsWith("data:image/") &&
+		value.length > "data:image/".length
+	)
 }
 
 function escapeXml(text: string): string {
@@ -53,9 +57,10 @@ export function typedSignatureSvgDataUrl(text: string): string {
 	return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-export function exportPartsFromSavedSignature(
-	saved: EnpProfileSavedSignature | null | undefined
-): { imageDataUrl: string | null; typedText: string | null } {
+export function exportPartsFromSavedSignature(saved: EnpProfileSavedSignature | null | undefined): {
+	imageDataUrl: string | null
+	typedText: string | null
+} {
 	if (!saved?.value.trim()) return { imageDataUrl: null, typedText: null }
 	const value = saved.value.trim()
 	if (isUsableSignatureImageData(value)) {

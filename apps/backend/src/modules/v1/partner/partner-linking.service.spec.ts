@@ -42,8 +42,9 @@ jest.mock("drizzle-orm", () => ({
 	eq: (column: any, value: unknown) => (row: any) => row[column.name] === value,
 	ne: (column: any, value: unknown) => (row: any) => row[column.name] !== value,
 	lt: (column: any, value: unknown) => (row: any) =>
-		row[column.name] != null && row[column.name] < value!,
-	isNull: (column: any) => (row: any) => row[column.name] == null,
+		row[column.name] !== null && row[column.name] !== undefined && row[column.name] < value!,
+	isNull: (column: any) => (row: any) =>
+		row[column.name] === null || row[column.name] === undefined,
 	and:
 		(...conditions: any[]) =>
 		(row: any) =>

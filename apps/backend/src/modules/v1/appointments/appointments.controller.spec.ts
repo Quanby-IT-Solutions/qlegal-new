@@ -138,7 +138,9 @@ describe("AppointmentsController source contract", () => {
 			)
 		)
 		expect(mutationGate).not.toContain("canViewAppointmentAsUsageOperator")
-		expect(mutationGate).toContain("ctx.userId === row.enpUserId || ctx.userId === row.clientUserId")
+		expect(mutationGate).toContain(
+			"ctx.userId === row.enpUserId || ctx.userId === row.clientUserId"
+		)
 	})
 
 	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {

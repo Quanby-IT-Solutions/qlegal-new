@@ -13,11 +13,6 @@ import {
 	ConsultationQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { EdstCountSchema } from "../appointments/edst.schema.js"
-import {
-	CtcDecisionSchema,
-	CtcRequestLetterInputSchema,
-	CtcRequestLetterSchema,
-} from "./ctc-decision.schema.js"
 import { HybridParticipantsSchema } from "../appointments/hybrid-participants.js"
 import {
 	NewBookingSignerAdmissionModeSchema,
@@ -57,10 +52,16 @@ import {
 	SessionSignerRolesSchema,
 	SessionSignerSlotsSchema,
 } from "../shared/schemas.js"
+import { CtcStageEnum, CtcSupportingFilesSchema } from "../signed/ctc-request.schema.js"
 import {
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	isConsultationDurationMinutes,
 } from "./consultation-duration.js"
+import {
+	CtcDecisionSchema,
+	CtcRequestLetterInputSchema,
+	CtcRequestLetterSchema,
+} from "./ctc-decision.schema.js"
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
@@ -135,8 +136,7 @@ export const DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS = 24 * 60 * 60 * 1000
  * When to email the client a completeness follow-up while the upload is still
  * in the open pool (halfway through the retention window).
  */
-export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS =
-	12 * 60 * 60 * 1000
+export const DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS = 12 * 60 * 60 * 1000
 
 export function documentReviewOpenPoolExpiresAt(from: Date = new Date()): Date {
 	return new Date(from.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
@@ -148,9 +148,8 @@ export function isOpenPoolUploadWithinRetention(
 	nowMs: number,
 	retentionMs: number = DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS
 ): boolean {
-	if (createdAt == null) return false
-	const createdMs =
-		createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
+	if (createdAt === null || createdAt === undefined) return false
+	const createdMs = createdAt instanceof Date ? createdAt.getTime() : Date.parse(String(createdAt))
 	if (!Number.isFinite(createdMs)) return false
 	return createdMs + retentionMs > nowMs
 }
@@ -930,9 +929,7 @@ export const REPLACEMENT_CHANGES_SESSION_SIGNERS =
 export const REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP =
 	"This change affects who signs during the session. Update the quote first, then replace the document."
 
-export function replacementChangesSessionSignersMessage(
-	viewer: "client" | "assigned-enp"
-): string {
+export function replacementChangesSessionSignersMessage(viewer: "client" | "assigned-enp"): string {
 	return viewer === "assigned-enp"
 		? REPLACEMENT_CHANGES_SESSION_SIGNERS_ENP
 		: REPLACEMENT_CHANGES_SESSION_SIGNERS
@@ -1280,6 +1277,19 @@ export const DocumentReviewRequestSchema = z.object({
 	requiresCtcDecision: z.boolean().default(false),
 	/** The ENP's Certified True Copy decision; null until decided (RON-125). */
 	ctcDecision: CtcDecisionSchema.nullable().default(null),
+	/**
+	 * Certified True Copy request (RON-124). Null for every non-CTC review. Routed only to the ENP
+	 * who notarized `registryActId`; never offered to the ENP pool.
+	 */
+	ctc: z
+		.object({
+			stage: CtcStageEnum,
+			referenceNo: z.string(),
+			registryActId: z.string().nullable(),
+			supportingFiles: CtcSupportingFilesSchema.nullable(),
+		})
+		.nullable()
+		.default(null),
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	/** Absolute payment deadline. Null until the ENP starts one. */
@@ -1428,11 +1438,6 @@ export const CreateDocumentReviewUploadFileBaseSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	/** Status and parties for this file. Omitted callers keep the request-level answer. */
 	signingDetails: DocumentSigningDetailsInputSchema.optional(),
-	/**
-	 * Certified True Copy only (RON-127): the Copy Request letter the principal e-signed.
-	 * Required when `notarizationType` is `copy_certification`; rejected otherwise.
-	 */
-	ctcRequestLetter: CtcRequestLetterInputSchema.optional(),
 })
 
 export const CreateDocumentReviewRequestSchema = z

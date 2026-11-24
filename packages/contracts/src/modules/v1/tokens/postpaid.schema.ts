@@ -311,9 +311,10 @@ export const AdminPostpaidStatementActionInputSchema = z.object({
  * Mark paid (T-008 §3.3). `expectedStatus` is the status the admin saw; a different current
  * status is a `CONFLICT` whose `data.currentStatus` carries the new one.
  */
-export const AdminMarkPostpaidStatementPaidInputSchema = AdminPostpaidStatementActionInputSchema.extend({
-	expectedStatus: PostpaidStatementStatusEnum,
-})
+export const AdminMarkPostpaidStatementPaidInputSchema =
+	AdminPostpaidStatementActionInputSchema.extend({
+		expectedStatus: PostpaidStatementStatusEnum,
+	})
 
 /** `CONFLICT` data for post-paid mark-paid and waive decisions. */
 export const AdminPostpaidConflictSchema = z.object({ currentStatus: z.string() })

@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
 
 import type { Brand, PostpaidStatementStatus } from "@repo/contracts"
 
@@ -107,8 +107,8 @@ export function postpaidInvoiceFilenameStem(periodMonth: string): string {
 }
 
 function lineDetails(item: PostpaidInvoiceLine): string {
-	const parts = [item.appointmentTitle, item.clientName].filter(
-		(part): part is string => Boolean(part && part.trim())
+	const parts = [item.appointmentTitle, item.clientName].filter((part): part is string =>
+		Boolean(part && part.trim())
 	)
 	return parts.join(" · ")
 }
@@ -126,7 +126,9 @@ export function buildPostpaidInvoiceCsv(invoice: PostpaidInvoicePayload): string
 		["Seller", invoice.brand.operator],
 		["Support", invoice.brand.supportEmail],
 		["Bill to", invoice.billToName],
-		...(invoice.billToEmail ? [["Email", invoice.billToEmail] as Array<string | number | null>] : []),
+		...(invoice.billToEmail
+			? [["Email", invoice.billToEmail] as Array<string | number | null>]
+			: []),
 		...(invoice.billToFirm ? [["Firm", invoice.billToFirm] as Array<string | number | null>] : []),
 		["Invoice #", invoice.invoiceNumber],
 		["Period", invoice.periodLabel],
@@ -157,9 +159,7 @@ export function buildPostpaidInvoiceCsv(invoice: PostpaidInvoicePayload): string
 		[`TOTAL (${invoice.usageTokens} Qredits)`, invoice.amountPhp],
 	]
 
-	const lines = [...metaRows, ...usageRows, ...summaryRows].map(row =>
-		row.map(csvCell).join(",")
-	)
+	const lines = [...metaRows, ...usageRows, ...summaryRows].map(row => row.map(csvCell).join(","))
 
 	return `${lines.join("\n")}\n`
 }
@@ -370,11 +370,7 @@ async function buildPostpaidInvoicePdfBytes(invoice: PostpaidInvoicePayload): Pr
 	if (invoice.amountPaidPhp > 0) {
 		metaRows.push(["Amount paid", `PHP ${formatAmountValue(invoice.amountPaidPhp)}`])
 	}
-	if (
-		invoice.amountRemainingPhp > 0 &&
-		invoice.status !== "settled" &&
-		invoice.status !== "void"
-	) {
+	if (invoice.amountRemainingPhp > 0 && invoice.status !== "settled" && invoice.status !== "void") {
 		metaRows.push(["Amount remaining", `PHP ${formatAmountValue(invoice.amountRemainingPhp)}`])
 	}
 
@@ -528,9 +524,10 @@ export async function buildPostpaidInvoicePdf(
 	}
 }
 
-export function buildPostpaidInvoiceCsvExport(
-	invoice: PostpaidInvoicePayload
-): { filename: string; csv: string } {
+export function buildPostpaidInvoiceCsvExport(invoice: PostpaidInvoicePayload): {
+	filename: string
+	csv: string
+} {
 	return {
 		filename: `${postpaidInvoiceFilenameStem(invoice.periodMonth)}.csv`,
 		csv: buildPostpaidInvoiceCsv(invoice),

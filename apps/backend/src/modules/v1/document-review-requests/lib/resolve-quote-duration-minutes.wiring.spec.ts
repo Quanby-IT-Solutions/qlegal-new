@@ -7,10 +7,7 @@ import { join } from "node:path"
  */
 describe("resolveQuoteDurationMinutes wiring", () => {
 	it("keeps stored quoteDurationMinutes for notarization when the quote omits duration", () => {
-		const source = readFileSync(
-			join(__dirname, "../document-review-requests.service.ts"),
-			"utf8"
-		)
+		const source = readFileSync(join(__dirname, "../document-review-requests.service.ts"), "utf8")
 		expect(source).toContain("function resolveQuoteDurationMinutes(")
 		expect(source).toContain("storedDurationMinutes")
 		expect(source).toMatch(
@@ -32,7 +29,9 @@ describe("resolveQuoteDurationMinutes wiring", () => {
 		)
 		expect(dialog).toContain("SessionDurationPicker")
 		expect(dialog).toContain("The client requested a")
-		expect(dialog).toContain("durationMinutes: quoteDraft.durationMinutes ?? sessionDurationMinutes")
+		expect(dialog).toContain(
+			"durationMinutes: quoteDraft.durationMinutes ?? sessionDurationMinutes"
+		)
 		expect(dialog).toContain("Recording is only available for")
 	})
 })

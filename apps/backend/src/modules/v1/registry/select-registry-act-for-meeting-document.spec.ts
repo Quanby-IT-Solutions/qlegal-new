@@ -29,9 +29,9 @@ function act(partial: {
 describe("parseDocumentFileObjectId", () => {
 	it("reads the qlegal-file segment from a pipe-separated description", () => {
 		const fileA = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-		expect(
-			parseDocumentFileObjectId(`qlegal-dc:proj|qlegal-file:${fileA}|qlegal-mode:live`)
-		).toBe(fileA)
+		expect(parseDocumentFileObjectId(`qlegal-dc:proj|qlegal-file:${fileA}|qlegal-mode:live`)).toBe(
+			fileA
+		)
 	})
 })
 

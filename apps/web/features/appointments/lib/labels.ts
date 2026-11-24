@@ -18,7 +18,8 @@ export function isAppointmentRescheduledWaiting(
 ): boolean {
 	return (
 		appointment.status === "confirmed" &&
-		appointment.rescheduledAt != null &&
+		appointment.rescheduledAt !== null &&
+		appointment.rescheduledAt !== undefined &&
 		appointment.canStart === false
 	)
 }

@@ -150,7 +150,7 @@ export class PartnerLinkingService {
 		)
 		await this.rate(`email:${linkDigest(secret, "email", input.nphEmail)}`, 5)
 		const inputHash = linkDigest(secret, "input", JSON.stringify(input))
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			await this.partner(tx, apiKeyId)
 			await tx.execute(
 				sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["link-request", apiKeyId, input.idempotencyKey])}, 0))`
@@ -199,7 +199,7 @@ export class PartnerLinkingService {
 	}
 
 	async getRequest(apiKeyId: string, id: string) {
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			await this.partner(tx, apiKeyId)
 			const [row] = await tx
 				.select()
@@ -229,7 +229,7 @@ export class PartnerLinkingService {
 
 	async consent(userId: string, id: string) {
 		await this.rate(`owner:${userId}`, 60)
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			const { row, key, user } = await this.ownerRequest(tx, userId, id)
 			return {
 				...this.requestView(row),
@@ -247,7 +247,7 @@ export class PartnerLinkingService {
 	async approve(userId: string, id: string) {
 		const secret = this.secret()
 		await this.rate(`approve:${userId}`, 5)
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			const { row } = await this.ownerRequest(tx, userId, id)
 			if (
 				row.expiresAt <= new Date() ||
@@ -274,7 +274,7 @@ export class PartnerLinkingService {
 
 	async reject(userId: string, id: string) {
 		await this.rate(`reject:${userId}`)
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			const { row } = await this.ownerRequest(tx, userId, id)
 			if (row.status === "confirmed") conflict()
 			if (row.status !== "rejected") {
@@ -326,7 +326,7 @@ export class PartnerLinkingService {
 		const secret = this.secret()
 		await this.rate(`confirm-ip:${linkDigest(secret, "ip", ip)}`, 30)
 		await this.rate(`confirm:${apiKeyId}:${input.id}`, 10)
-		const result = await db.transaction(async (tx) => {
+		const result = await db.transaction(async tx => {
 			const [row] = await tx
 				.select()
 				.from(integrationLinkRequests)
@@ -457,7 +457,7 @@ export class PartnerLinkingService {
 	}
 
 	async ownerConnection(userId: string, id: string) {
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			const [link] = await tx
 				.select()
 				.from(integrationUserLinks)
@@ -475,8 +475,8 @@ export class PartnerLinkingService {
 		})
 	}
 	async documentConsent(userId: string, id: string, enabled: boolean) {
-		await this.rate("document-consent:" + userId)
-		return db.transaction(async (tx) => {
+		await this.rate(`document-consent:${userId}`)
+		return db.transaction(async tx => {
 			const [link] = await tx
 				.select()
 				.from(integrationUserLinks)
@@ -506,11 +506,11 @@ export class PartnerLinkingService {
 	}
 
 	async getConnection(apiKeyId: string, id: string) {
-		return db.transaction((tx) => this.connection(tx, apiKeyId, id))
+		return db.transaction(tx => this.connection(tx, apiKeyId, id))
 	}
 
 	async list(userId: string) {
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			const [owner] = await tx
 				.select()
 				.from(users)
@@ -556,7 +556,7 @@ export class PartnerLinkingService {
 	}
 
 	async revoke(id: string, actor: { apiKeyId: string } | { userId: string }) {
-		return db.transaction(async (tx) => {
+		return db.transaction(async tx => {
 			if ("apiKeyId" in actor) await this.partner(tx, actor.apiKeyId)
 			else {
 				const [owner] = await tx

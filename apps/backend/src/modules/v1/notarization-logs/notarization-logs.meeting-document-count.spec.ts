@@ -50,9 +50,7 @@ describe("NotarizationLogsService meeting document counts", () => {
 		const svc = new NotarizationLogsService()
 		const counts = await (
 			svc as unknown as {
-				loadMeetingDocumentCountsByAppointment: (
-					ids: string[]
-				) => Promise<Map<string, number>>
+				loadMeetingDocumentCountsByAppointment: (ids: string[]) => Promise<Map<string, number>>
 			}
 		).loadMeetingDocumentCountsByAppointment(["apt-shared", "apt-solo"])
 
@@ -65,9 +63,7 @@ describe("NotarizationLogsService meeting document counts", () => {
 		const svc = new NotarizationLogsService()
 		const counts = await (
 			svc as unknown as {
-				loadMeetingDocumentCountsByAppointment: (
-					ids: string[]
-				) => Promise<Map<string, number>>
+				loadMeetingDocumentCountsByAppointment: (ids: string[]) => Promise<Map<string, number>>
 			}
 		).loadMeetingDocumentCountsByAppointment([])
 

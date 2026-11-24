@@ -39,9 +39,7 @@ function isPreSignedProject(project: IenSigningCandidate): boolean {
  * Sign IEN turn — but if no live doc is ready, keep pre-signed so NEXT STEP / QChat guidance
  * still surfaces the attestation link.
  */
-function pickActiveIenSigning(
-	projects: IenSigningCandidate[]
-): ActiveIenSigning | null {
+function pickActiveIenSigning(projects: IenSigningCandidate[]): ActiveIenSigning | null {
 	let preSignedFallback: ActiveIenSigning | null = null
 	for (const project of projects) {
 		const active = toActiveIenSigning(project)

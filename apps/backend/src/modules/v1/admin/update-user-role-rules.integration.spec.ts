@@ -276,4 +276,3 @@ suite("T-009 updateUserRole rules (local test database)", () => {
 		expect(await roleOf(IDS.superB)).toBe("super_admin")
 	})
 })
-

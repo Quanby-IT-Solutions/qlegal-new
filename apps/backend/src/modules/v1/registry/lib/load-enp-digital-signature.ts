@@ -10,11 +10,11 @@ import {
 import { env } from "@/config/env.config"
 
 import {
+	resolveEnpDigitalSignature,
+	toEnpLedgerSignatureDto,
 	type EnpDigitalSignatureDto,
 	type EnpProfileSavedSignature,
 	type ResolvedEnpDigitalSignature,
-	resolveEnpDigitalSignature,
-	toEnpLedgerSignatureDto,
 } from "./resolve-enp-digital-signature"
 
 export type LoadedEnpDigitalSignature = {
@@ -28,7 +28,9 @@ export type LoadedEnpDigitalSignature = {
  * Owner-only: loads this ENP's ledger image and their own profile saved signature.
  * Never queries another userId.
  */
-export async function loadEnpDigitalSignature(enpUserId: string): Promise<LoadedEnpDigitalSignature> {
+export async function loadEnpDigitalSignature(
+	enpUserId: string
+): Promise<LoadedEnpDigitalSignature> {
 	const [row] = await db
 		.select({
 			imageData: enpProfiles.ledgerSignatureImageData,
@@ -51,7 +53,9 @@ export async function getEnpLedgerSignatureDto(enpUserId: string): Promise<EnpDi
 	return toEnpLedgerSignatureDto(await loadEnpDigitalSignature(enpUserId))
 }
 
-async function loadOwnerProfileSignature(enpUserId: string): Promise<EnpProfileSavedSignature | null> {
+async function loadOwnerProfileSignature(
+	enpUserId: string
+): Promise<EnpProfileSavedSignature | null> {
 	const key = env.DATA_ENCRYPTION_KEY
 	if (!isValidEnvelopeEncryptionKey(key)) return null
 	const [row] = await db

@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 
+import { DoconchainAdapterService } from "./doconchain-adapter.service"
 import { deleteNotarizedPdfBytesCache } from "./notarized-pdf-bytes-cache"
 
 const mockEnv = {
@@ -8,13 +9,14 @@ const mockEnv = {
 	NODE_ENV: "test",
 }
 
+// A getter: jest.mock is hoisted above `mockEnv`, so read it lazily.
 jest.mock("@/config/env.config", () => ({
-	env: mockEnv,
+	get env() {
+		return mockEnv
+	},
 	doconchainDevMockOnFailure: () => false,
 	doconchainOrgEmailFallback: () => undefined,
 }))
-
-import { DoconchainAdapterService } from "./doconchain-adapter.service"
 
 const PROJECT = "xho9FCuEX7TB0Da"
 const VAULT_ITEM = "11111111-1111-4111-8111-111111111111"
@@ -114,7 +116,9 @@ async function startFakeDoconchain(fixture: Fixture, expectedToken: string): Pro
 
 		if (pathname === "/api/v2/vault/items" || pathname === "/vault/items") {
 			if (fixture === "missing") {
-				const page = Number(new URL(req.url ?? "", "http://127.0.0.1").searchParams.get("page") ?? "1")
+				const page = Number(
+					new URL(req.url ?? "", "http://127.0.0.1").searchParams.get("page") ?? "1"
+				)
 				const data = Array.from({ length: 50 }, (_, index) => ({
 					uuid: `00000000-0000-4000-8000-${String(page * 1000 + index).padStart(12, "0")}`,
 					project_uuid: `other-${page}-${index}`,

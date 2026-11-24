@@ -15,7 +15,11 @@ import { Client } from "pg"
 
 import { qlegalSessionFallback } from "@/common/session/qlegal-session.types"
 
-import { buildDocumentStorageKey, neutralStaffStorageFileName, STAFF_STORAGE_LABELS } from "./document-storage-key"
+import {
+	buildDocumentStorageKey,
+	neutralStaffStorageFileName,
+	STAFF_STORAGE_LABELS,
+} from "./document-storage-key"
 
 const qaUrl = process.env.QA_PG_URL
 const originalDatabaseUrl = process.env.DATABASE_URL
@@ -118,7 +122,11 @@ suite("T-009 M2 staff file name leak (local test database)", () => {
 			ctx: ReturnType<typeof qlegalSessionFallback>,
 			s: number
 		) => Promise<{ url: string } | null>
-		uploadDmAttachment: (a: { conversationId: string; userId: string; file: unknown }) => Promise<unknown>
+		uploadDmAttachment: (a: {
+			conversationId: string
+			userId: string
+			file: unknown
+		}) => Promise<unknown>
 		uploadMultipart: (a: Record<string, unknown>) => Promise<unknown>
 		resolveUploaderSubOrgId: (id: string) => Promise<string>
 		getSignedDownloadUrlById: (
@@ -166,7 +174,16 @@ suite("T-009 M2 staff file name leak (local test database)", () => {
 			`insert into file_objects(id,sub_org_id,owner_user_id,bucket,s3_key,mime,size_bytes,sha256,purpose)
 			 values($1,$2,$3,'qlegal-documents',$4,'image/png',10,'x','dm_attachment'),
 			       ($5,$6,$7,'qlegal-documents',$8,'image/png',10,'y','dm_attachment')`,
-			[FILE, SUB, IDS.staff, legacyKey, CLIENT_FILE, CLIENT_SUB, IDS.client, `QuanbyLegal/c/${CLIENT_FILE}/c.png`]
+			[
+				FILE,
+				SUB,
+				IDS.staff,
+				legacyKey,
+				CLIENT_FILE,
+				CLIENT_SUB,
+				IDS.client,
+				`QuanbyLegal/c/${CLIENT_FILE}/c.png`,
+			]
 		)
 		const [low, high] = [IDS.staff, IDS.client].sort()
 		await pg.query(

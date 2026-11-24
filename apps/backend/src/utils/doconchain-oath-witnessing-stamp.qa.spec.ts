@@ -76,7 +76,7 @@ describe("DocOnChain oath / signature witnessing stamp QA", () => {
 						name: "Jovet Signer",
 						validIdType: "Philippine Passport",
 						validIdNumber: "P5539812A",
-						idDateOfIssuance: "10/08/2024",
+						idDateOfIssuance: new Date("2024-10-08T00:00:00.000Z"),
 						idPlaceOfIssuance: "DFA Cebu",
 						email: "jovet-signer@maildrop.cc",
 					},
@@ -92,9 +92,7 @@ describe("DocOnChain oath / signature witnessing stamp QA", () => {
 			expect(sent.title).toBe(expectedTitle)
 			expect(sent.description?.main_text).toMatch(/BEFORE ME/i)
 			expect(sent.additional_texts).toHaveLength(2)
-			expect(sent.notary_info?.mode_of_notarization).toBe(
-				"REN (Remote Electronic Notarization)"
-			)
+			expect(sent.notary_info?.mode_of_notarization).toBe("REN (Remote Electronic Notarization)")
 		}
 	)
 })

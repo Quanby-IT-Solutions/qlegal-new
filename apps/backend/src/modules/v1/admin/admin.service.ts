@@ -30,9 +30,9 @@ import {
 
 import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
+	can,
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	labelForCancelReasonCode,
-	can,
 	resolveAccountRole,
 	resolveCancelReasonCodeFromStored,
 	roleLabel,
@@ -42,8 +42,6 @@ import {
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
-	type AdminDailyDocumentAppointmentAnalytics,
-	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
@@ -51,6 +49,8 @@ import {
 	type AdminCreateIntegrationApiKeyResult,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
+	type AdminDailyDocumentAppointmentAnalytics,
+	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
@@ -61,6 +61,8 @@ import {
 	type AdminListChatbotKnowledgeInput,
 	type AdminListCtcRequestsInput,
 	type AdminListCtcRequestsResult,
+	type AdminListCtcReviewRequestsInput,
+	type AdminListCtcReviewRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
 	type AdminListFreeQreditsInput,
 	type AdminListFreeQreditsResult,
@@ -129,13 +131,13 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
-import { brandForUser } from "@/common/brand/brand-account"
-import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
+import { brandForUser } from "@/common/brand/brand-account"
+import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -219,8 +221,8 @@ import {
 	rejectLawyerVerification,
 } from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
-import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
+import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
@@ -329,7 +331,10 @@ export const SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE =
 /** T-009 H1: platform roles the sub-org create flow may turn into `sub_org_admin`. */
 const SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE =
 	"A user with this email already exists. Choose a unique work email for the sub-org admin."
-export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set(["none", "sub_org_admin"])
+export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set([
+	"none",
+	"sub_org_admin",
+])
 /** Neutral: doesn't say what role the existing account has. */
 export const SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE =
 	"An account with this email can't be made a sub-org admin. Use a different email for the sub-org admin."
@@ -1203,7 +1208,10 @@ export class AdminService {
 			| "accounting"
 			| "sales",
 		enp:
-			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+			| (Pick<
+					typeof enpProfiles.$inferSelect,
+					"commissionCertificateStatus" | "courseCompletedAt"
+			  > &
 					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined,
@@ -1224,7 +1232,10 @@ export class AdminService {
 	/** T-008 §3.7: the user's normal (non-staff) role, e.g. what "Remove staff role" saves. */
 	private accountRoleOf(
 		enp:
-			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+			| (Pick<
+					typeof enpProfiles.$inferSelect,
+					"commissionCertificateStatus" | "courseCompletedAt"
+			  > &
 					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined
@@ -3056,7 +3067,8 @@ export class AdminService {
 			const reason =
 				meta && typeof meta.reason === "string" && meta.reason.trim() ? meta.reason.trim() : null
 			const workspaceRaw = meta && typeof meta.workspace === "string" ? meta.workspace : null
-			const workspace = workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
+			const workspace: "personal" | "firm" | null =
+				workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
 			const adminActorId =
 				meta && typeof meta.adminActorId === "string" && meta.adminActorId.trim()
 					? meta.adminActorId.trim()
@@ -5487,6 +5499,86 @@ export class AdminService {
 		return out.sort((a, b) => b.totalActs - a.totalActs)
 	}
 
+	/**
+	 * RON-124: read-only oversight of current Certified True Copy requests. Nothing here acts on a
+	 * request and nothing notifies admin, CEO or accounting accounts; only the originating ENP acts.
+	 */
+	async listCtcReviewRequests(
+		input: AdminListCtcReviewRequestsInput
+	): Promise<AdminListCtcReviewRequestsResult> {
+		const where = input.stage
+			? eq(documentReviewRequests.ctcStage, input.stage)
+			: isNotNull(documentReviewRequests.ctcStage)
+		const [totalRow, rows] = await Promise.all([
+			db.select({ n: count() }).from(documentReviewRequests).where(where),
+			db
+				.select({
+					id: documentReviewRequests.id,
+					referenceNo: documentReviewRequests.ctcReferenceNo,
+					stage: documentReviewRequests.ctcStage,
+					enpUserId: documentReviewRequests.enpUserId,
+					requesterUserId: documentReviewRequests.clientUserId,
+					requesterName: users.name,
+					registryActId: documentReviewRequests.ctcRegistryActId,
+					registryActTitle: registryActs.title,
+					entryNumber: registryActs.entryNumber,
+					actNumber: registryActs.actNumber,
+					createdAt: documentReviewRequests.createdAt,
+					decidedAt: documentReviewRequests.ctcDecidedAt,
+					releasedAt: documentReviewRequests.ctcReleasedAt,
+				})
+				.from(documentReviewRequests)
+				.innerJoin(users, eq(users.id, documentReviewRequests.clientUserId))
+				.leftJoin(registryActs, eq(registryActs.id, documentReviewRequests.ctcRegistryActId))
+				.where(where)
+				.orderBy(desc(documentReviewRequests.createdAt))
+				.limit(input.limit)
+				.offset(input.offset),
+		])
+		const ids = rows.map(row => row.id)
+		const fees = ids.length
+			? await db
+					.select({
+						reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+						feePhp: documentReviewRequestFiles.feePhp,
+					})
+					.from(documentReviewRequestFiles)
+					.where(inArray(documentReviewRequestFiles.reviewRequestId, ids))
+			: []
+		const feeByReview = new Map(fees.map(row => [row.reviewRequestId, row.feePhp ?? null]))
+		const enpIds = [...new Set(rows.map(row => row.enpUserId).filter((id): id is string => !!id))]
+		const enpNames = enpIds.length
+			? await db
+					.select({ id: users.id, name: users.name })
+					.from(users)
+					.where(inArray(users.id, enpIds))
+			: []
+		const enpNameById = new Map(enpNames.map(row => [row.id, row.name]))
+		return {
+			items: rows
+				.filter(row => row.stage && row.referenceNo)
+				.map(row => ({
+					id: row.id,
+					referenceNo: row.referenceNo!,
+					stage: row.stage!,
+					enpUserId: row.enpUserId,
+					enpName: (row.enpUserId && enpNameById.get(row.enpUserId)) || "ENP",
+					requesterUserId: row.requesterUserId,
+					requesterName: row.requesterName,
+					registryActId: row.registryActId,
+					registryActTitle: row.registryActTitle ?? null,
+					entryNumber: row.entryNumber ?? row.actNumber ?? null,
+					feePhp: feeByReview.get(row.id) ?? null,
+					requestedAt: row.createdAt.toISOString(),
+					decidedAt: row.decidedAt?.toISOString() ?? null,
+					releasedAt: row.releasedAt?.toISOString() ?? null,
+				})),
+			total: totalRow[0]?.n ?? 0,
+			limit: input.limit,
+			offset: input.offset,
+		}
+	}
+
 	async listCtcRequests(input: AdminListCtcRequestsInput): Promise<AdminListCtcRequestsResult> {
 		const filters: SQL[] = [eq(enbAccessRequests.certifiedTrueCopy, true)]
 		if (input.outcome) {
@@ -5756,8 +5848,7 @@ export class AdminService {
 
 		const fromDate = new Date(`${from}T00:00:00.000Z`)
 		const toDate = new Date(`${to}T00:00:00.000Z`)
-		const daySpan =
-			Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
+		const daySpan = Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
 		if (daySpan > 366) {
 			throw new ORPCError("BAD_REQUEST", { message: "Date range cannot exceed 366 days" })
 		}

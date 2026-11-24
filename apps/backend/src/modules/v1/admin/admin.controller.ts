@@ -16,8 +16,8 @@ import { FirmClientInviteService } from "../firm-client-invite/firm-client-invit
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
 import { AdminService } from "./admin.service"
-import { NpnCommissionVerificationService } from "./lib/npn-commission-verification.service"
 import { listAdminQreditUsageEnps } from "./lib/list-admin-qredit-usage-enps"
+import { NpnCommissionVerificationService } from "./lib/npn-commission-verification.service"
 import { resolveQreditUsagePeriod } from "./lib/qredit-usage-period"
 
 const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
@@ -864,6 +864,18 @@ export class AdminController {
 			}
 			applyCommonScenario(scenario, "CTC requests")
 			return this.service.listCtcRequests(input)
+		})
+	}
+
+	@Implement(v1.admin.listCtcReviewRequests)
+	async listCtcReviewRequests(@Req() req: Request) {
+		return implement(v1.admin.listCtcReviewRequests).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return { items: [], total: 0, limit: input.limit, offset: input.offset }
+			}
+			applyCommonScenario(scenario, "CTC requests")
+			return this.service.listCtcReviewRequests(input)
 		})
 	}
 

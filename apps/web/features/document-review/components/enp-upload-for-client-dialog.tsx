@@ -157,6 +157,7 @@ export function buildDraftRequest(args: {
 		companyRetainerName: null,
 		requiresCtcDecision: false,
 		ctcDecision: null,
+		ctc: null,
 		notarizationType: firstNotarizationType,
 		sessionMode: args.sessionMode,
 		signingMode: "live",

@@ -283,7 +283,12 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 	it("M3: lists one entry per desk under its alias id, with desk names and no email", async () => {
 		const peers = await service.listSupportPeers(CLIENT.id)
 		const ids = peers.map((p: { id: string }) => p.id)
-		for (const alias of [TEAM_ID, "qlegal-sales-desk", "qlegal-accounting-desk", "qlegal-warehouse-desk"]) {
+		for (const alias of [
+			TEAM_ID,
+			"qlegal-sales-desk",
+			"qlegal-accounting-desk",
+			"qlegal-warehouse-desk",
+		]) {
 			expect(ids.filter((id: string) => id === alias)).toHaveLength(1)
 		}
 		expect(peers.find((p: { id: string }) => p.id === "qlegal-accounting-desk")).toMatchObject({
@@ -295,8 +300,13 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 
 	it("M3: a full desk exchange (open by alias, send, reply, read) never shows the desk's id", async () => {
 		const conv = await service.openConversation(CLIENT.id, "qlegal-accounting-desk")
-		expect(conv.participantIds).toEqual(expect.arrayContaining([CLIENT.id, "qlegal-accounting-desk"]))
-		const sent = await service.sendMessage(CLIENT.id, { conversationId: conv.id, content: "Invoice?" })
+		expect(conv.participantIds).toEqual(
+			expect.arrayContaining([CLIENT.id, "qlegal-accounting-desk"])
+		)
+		const sent = await service.sendMessage(CLIENT.id, {
+			conversationId: conv.id,
+			content: "Invoice?",
+		})
 		await service.sendMessage(ACC.id, {
 			conversationId: conv.id,
 			content: "Checking",
@@ -318,9 +328,12 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 		expect(thanks.replyTo.senderId).toBe("qlegal-accounting-desk")
 		const read = clientFrames().find(e => e.event === "dm:read")
 		expect(read?.data).toMatchObject({ readerUserId: "qlegal-accounting-desk" })
-		expect(
-			await service.getPeerProfile(CLIENT.id, "qlegal-accounting-desk")
-		).toMatchObject({ id: "qlegal-accounting-desk", name: "QLegal Accounting", email: null, image: null })
+		expect(await service.getPeerProfile(CLIENT.id, "qlegal-accounting-desk")).toMatchObject({
+			id: "qlegal-accounting-desk",
+			name: "QLegal Accounting",
+			email: null,
+			image: null,
+		})
 		expect(
 			leaks([conv, messages, await service.listConversations(CLIENT.id), clientFrames()])
 		).toEqual([])
@@ -331,9 +344,14 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 		const { projectDmUserId } = await import("./lib/staff-projection")
 		const conv = await service.openConversation(CLIENT.id, "qlegal-warehouse-desk")
 		const [row] = (
-			await pg.query(`select low_user_id, high_user_id from dm_conversations where id=$1`, [conv.id])
+			await pg.query(`select low_user_id, high_user_id from dm_conversations where id=$1`, [
+				conv.id,
+			])
 		).rows
-		const audiences = await loadDmAudiences({ lowUserId: row.low_user_id, highUserId: row.high_user_id })
+		const audiences = await loadDmAudiences({
+			lowUserId: row.low_user_id,
+			highUserId: row.high_user_id,
+		})
 		// The desk may resolve to any active warehouse account (other suites seed some too).
 		const deskUserId = row.low_user_id === CLIENT.id ? row.high_user_id : row.low_user_id
 		const clientAudience = audiences.find(a => a.viewerUserId === CLIENT.id)!
@@ -382,7 +400,9 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 			)
 		}
 		const list = await service.listConversations(CLIENT.id)
-		const team = list.filter((c: { participantIds: string[] }) => c.participantIds.includes(TEAM_ID))
+		const team = list.filter((c: { participantIds: string[] }) =>
+			c.participantIds.includes(TEAM_ID)
+		)
 		expect(team).toHaveLength(1)
 		expect(team[0].unreadCount).toBeGreaterThanOrEqual(2)
 		const teamRow = async () =>
@@ -422,7 +442,11 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 			},
 			null
 		)
-		expect(peer).toMatchObject({ id: "qlegal-accounting-desk", email: null, name: "QLegal Accounting" })
+		expect(peer).toMatchObject({
+			id: "qlegal-accounting-desk",
+			email: null,
+			name: "QLegal Accounting",
+		})
 		expect(leaks(peer)).toEqual([])
 
 		const conv = await service.openConversation(CLIENT.id, "qlegal-sales-desk")
@@ -456,4 +480,3 @@ suite("T-009 QChat staff projection sentinel (local test database)", () => {
 		expect(plain.participantIds).toBeDefined()
 	})
 })
-

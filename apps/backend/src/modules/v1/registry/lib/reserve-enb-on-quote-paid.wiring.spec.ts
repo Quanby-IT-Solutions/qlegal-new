@@ -56,9 +56,7 @@ describe("reserve ENB on quote paid wiring", () => {
 		expect(registrySource).toContain("recordEndedWithoutNotarizationAct")
 		expect(appointmentsSource).toContain("recordEndedWithoutNotarizationAct")
 		expect(appointmentsSource).toContain("sessionDocumentsNotarized")
-		expect(appointmentsSource).toMatch(
-			/status === "ended"[\s\S]*recordEndedWithoutNotarizationAct/
-		)
+		expect(appointmentsSource).toMatch(/status === "ended"[\s\S]*recordEndedWithoutNotarizationAct/)
 	})
 
 	it("cancel and reserve read IEN review-file eDST when the payment shell has no meeting docs", () => {

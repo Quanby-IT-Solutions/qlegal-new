@@ -1,9 +1,9 @@
 import {
+	annotateGuestsWithReviewSigningStatus,
 	buildQuicksignDoconchainPlotPayload,
 	planReviewDocumentSigners,
 	plotDoconchainRoleForGuest,
 	shouldGateQuicksignGeneratePlotLink,
-	annotateGuestsWithReviewSigningStatus,
 } from "./quicksign-plot-signers"
 
 const enp = {
@@ -45,23 +45,22 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 			],
 		})
 
-		expect(payload.signers.map(row => [row.email, row.signerRole, row.sequence, row.signingOrder])).toEqual([
+		expect(
+			payload.signers.map(row => [row.email, row.signerRole, row.sequence, row.signingOrder])
+		).toEqual([
 			["chanomontesor@gmail.com", "Signer", 1, 1],
 			["luketest01@yopmail.com", "Signer", 1, 2],
 		])
-		expect(payload.viewers.map(row => [row.email, row.signerRole, row.sequence, row.signingOrder])).toEqual([
-			["clienttestaccount@yopmail.com", "Viewer", 1, null],
-		])
+		expect(
+			payload.viewers.map(row => [row.email, row.signerRole, row.sequence, row.signingOrder])
+		).toEqual([["clienttestaccount@yopmail.com", "Viewer", 1, null]])
 		expect(payload.enp).toMatchObject({
 			email: "christianenp@yopmail.com",
 			signerRole: "Signer",
 			sequence: 1,
 			signingOrder: 3,
 		})
-		expect(payload.orderedLiveEmails).toEqual([
-			"chanomontesor@gmail.com",
-			"luketest01@yopmail.com",
-		])
+		expect(payload.orderedLiveEmails).toEqual(["chanomontesor@gmail.com", "luketest01@yopmail.com"])
 	})
 
 	it("registers only Viewers plus the ENP Signer on a pure presigned document", () => {
@@ -175,9 +174,36 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 	})
 	it("document(245): checked presigned is a Viewer and unchecked parties are left off the plot", () => {
 		const uploadParties = [
-			{ partyIndex: 0, name: "Luke Client", firstName: "Luke", lastName: "Client", email: "luketest01@yopmail.com", role: "client" as const, signingStatus: "to_sign" as const, signedAt: null },
-			{ partyIndex: 1, name: "dasdzxc zxczxc", firstName: "dasdzxc", lastName: "zxczxc", email: "clienttestaccount@yopmail.com", role: "client" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-04" },
-			{ partyIndex: 2, name: "asdasd zxczxvbvvbv", firstName: "asdasd", lastName: "zxczxvbvvbv", email: "chanomontesor@gmail.com", role: "client" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-04" },
+			{
+				partyIndex: 0,
+				name: "Luke Client",
+				firstName: "Luke",
+				lastName: "Client",
+				email: "luketest01@yopmail.com",
+				role: "client" as const,
+				signingStatus: "to_sign" as const,
+				signedAt: null,
+			},
+			{
+				partyIndex: 1,
+				name: "dasdzxc zxczxc",
+				firstName: "dasdzxc",
+				lastName: "zxczxc",
+				email: "clienttestaccount@yopmail.com",
+				role: "client" as const,
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-11-04",
+			},
+			{
+				partyIndex: 2,
+				name: "asdasd zxczxvbvvbv",
+				firstName: "asdasd",
+				lastName: "zxczxvbvvbv",
+				email: "chanomontesor@gmail.com",
+				role: "client" as const,
+				signingStatus: "pre_signed" as const,
+				signedAt: "2026-11-04",
+			},
 		]
 		const planned = planReviewDocumentSigners({
 			selectedToSignEmails: ["luketest01@yopmail.com", "clienttestaccount@yopmail.com"],
@@ -223,8 +249,22 @@ describe("buildQuicksignDoconchainPlotPayload", () => {
 			signersConfirmed: true,
 			enp,
 			guests: [
-				{ email: "luketest01@yopmail.com", firstName: "Luke", lastName: "Client", role: "principal" as const, signingStatus: "to_sign" as const, signedAt: null },
-				{ email: "clienttestaccount@yopmail.com", firstName: "dasdzxc", lastName: "zxczxc", role: "principal" as const, signingStatus: "pre_signed" as const, signedAt: "2026-11-04" },
+				{
+					email: "luketest01@yopmail.com",
+					firstName: "Luke",
+					lastName: "Client",
+					role: "principal" as const,
+					signingStatus: "to_sign" as const,
+					signedAt: null,
+				},
+				{
+					email: "clienttestaccount@yopmail.com",
+					firstName: "dasdzxc",
+					lastName: "zxczxc",
+					role: "principal" as const,
+					signingStatus: "pre_signed" as const,
+					signedAt: "2026-11-04",
+				},
 			],
 		})
 		expect(payload.signers.map(row => [row.email, row.signerRole, row.signingOrder])).toEqual([

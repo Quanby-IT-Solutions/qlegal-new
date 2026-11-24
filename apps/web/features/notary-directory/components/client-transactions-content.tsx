@@ -157,7 +157,12 @@ const STATUS_FILTERS: { value: ClientTransactionStatus | "all"; label: string }[
 	{ value: "cancelled", label: "Cancelled" },
 	{ value: "pending", label: "For Review" },
 	{ value: "quote_sent", label: "Quote sent" },
-	{ value: "awaiting_approval", label: "Awaiting approval" },
+	{ value: "ctc_received", label: "CTC · Received" },
+	{ value: "ctc_under_review", label: "CTC · Under Review" },
+	{ value: "ctc_awaiting_payment", label: "CTC · Approved (Awaiting Payment)" },
+	{ value: "ctc_denied", label: "CTC · Denied" },
+	{ value: "ctc_paid_ready", label: "CTC · Paid / Ready for Certification" },
+	{ value: "ctc_released", label: "CTC · Certified / Released" },
 ]
 
 const DATE_FILTERS: { value: ClientDateFilter; label: string }[] = [
@@ -263,11 +268,11 @@ export function ClientTransactionsContent({
 		const next = !policyCardsVisible
 		setPolicyCardsVisible(next)
 		const value = next ? "shown" : "hidden"
-		document.cookie =
-			"qlegal_transaction_policies=" +
-			value +
-			"; Path=/; Max-Age=31536000; SameSite=Lax" +
-			(window.location.protocol === "https:" ? "; Secure" : "")
+		document.cookie = `qlegal_transaction_policies=${
+			value
+		}; Path=/; Max-Age=31536000; SameSite=Lax${
+			window.location.protocol === "https:" ? "; Secure" : ""
+		}`
 		try {
 			localStorage.setItem("qlegal_transaction_policies", value)
 		} catch {

@@ -958,25 +958,22 @@ describe("RecordingAccessExtensionService.getProofUrl", () => {
 		installSelectFifo()
 	})
 
-	it.each(["super_admin", "admin"] as const)(
-		"lets a %s open another user's proof",
-		async role => {
-			const files = {
-				getSignedDownloadUrlById: jest.fn(async () => ({ url: "https://signed" })),
-			}
-			selectResults.push([proofIntent({ userId: "client-2" })], [{ mime: "image/png" }])
-
-			const result = await new RecordingAccessExtensionService(files as never).getProofUrl(
-				{ ...ctx("admin-1"), role },
-				"pi-1"
-			)
-
-			expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("proof-1", 300, {
-				viewerUserId: "admin-1",
-			})
-			expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
+	it.each(["super_admin", "admin"] as const)("lets a %s open another user's proof", async role => {
+		const files = {
+			getSignedDownloadUrlById: jest.fn(async () => ({ url: "https://signed" })),
 		}
-	)
+		selectResults.push([proofIntent({ userId: "client-2" })], [{ mime: "image/png" }])
+
+		const result = await new RecordingAccessExtensionService(files as never).getProofUrl(
+			{ ...ctx("admin-1"), role },
+			"pi-1"
+		)
+
+		expect(files.getSignedDownloadUrlById).toHaveBeenCalledWith("proof-1", 300, {
+			viewerUserId: "admin-1",
+		})
+		expect(result).toEqual({ url: "https://signed", mimeType: "image/png" })
+	})
 
 	it("lets the owner open their own proof", async () => {
 		const files = {

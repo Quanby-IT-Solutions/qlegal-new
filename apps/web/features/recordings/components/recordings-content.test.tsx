@@ -302,12 +302,15 @@ describe("RecordingsContent", () => {
 				part("apt_1", "Deed", 2, "2026-09-02T03:00:00.000Z"),
 			]
 			renderLibrary(list)
-			expect(screen.getByRole("button", { name: "View Part 2 of 3, Meeting 2" })).toBeVisible()
-			expect(screen.getByRole("link", { name: "Download Part 2 of 3, Meeting 2" })).toBeVisible()
+			// View and Download live in the part's More actions menu.
 			const more = screen.getByRole("button", {
 				name: "More actions for Deed, Part 2 of 3, Meeting 2",
 			})
 			await userEvent.click(more)
+			expect(await screen.findByRole("menuitem", { name: "View" })).toBeVisible()
+			expect(
+				screen.getByRole("menuitem", { name: "Download Part 2 of 3, Meeting 2" })
+			).toBeVisible()
 			await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }))
 			const dialog = await screen.findByRole("alertdialog")
 			expect(within(dialog).getByText("Delete Part 2 of 3?")).toBeInTheDocument()

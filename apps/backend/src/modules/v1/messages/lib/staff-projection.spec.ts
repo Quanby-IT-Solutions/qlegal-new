@@ -15,7 +15,14 @@ import {
 
 const roles = new Map<
 	string,
-	"none" | "super_admin" | "admin" | "sales" | "accounting" | "warehouse" | "secretary" | "sub_org_admin"
+	| "none"
+	| "super_admin"
+	| "admin"
+	| "sales"
+	| "accounting"
+	| "warehouse"
+	| "secretary"
+	| "sub_org_admin"
 >([
 	["client", "none"],
 	["sa", "super_admin"],
@@ -151,10 +158,30 @@ describe("staff projection (T-009 Fix A)", () => {
 
 	it("L3: one conversation per desk alias, most recent kept, unread summed", () => {
 		const list = [
-			{ id: "c2", participantIds: ["client", "qlegal-tech-team"], unreadCount: 1, lastMessageAt: "2026-11-17T08:00:00.000Z" },
-			{ id: "e1", participantIds: ["client", "enp_1"], unreadCount: 4, lastMessageAt: "2026-11-17T07:00:00.000Z" },
-			{ id: "c1", participantIds: ["qlegal-tech-team", "client"], unreadCount: 2, lastMessageAt: "2026-11-16T08:00:00.000Z" },
-			{ id: "s1", participantIds: ["client", "qlegal-sales-desk"], unreadCount: 0, lastMessageAt: null },
+			{
+				id: "c2",
+				participantIds: ["client", "qlegal-tech-team"],
+				unreadCount: 1,
+				lastMessageAt: "2026-11-17T08:00:00.000Z",
+			},
+			{
+				id: "e1",
+				participantIds: ["client", "enp_1"],
+				unreadCount: 4,
+				lastMessageAt: "2026-11-17T07:00:00.000Z",
+			},
+			{
+				id: "c1",
+				participantIds: ["qlegal-tech-team", "client"],
+				unreadCount: 2,
+				lastMessageAt: "2026-11-16T08:00:00.000Z",
+			},
+			{
+				id: "s1",
+				participantIds: ["client", "qlegal-sales-desk"],
+				unreadCount: 0,
+				lastMessageAt: null,
+			},
 		]
 		const grouped = groupConversationsByDeskAlias(list, "client")
 		expect(grouped.map(c => c.id)).toEqual(["c2", "e1", "s1"])
@@ -164,9 +191,24 @@ describe("staff projection (T-009 Fix A)", () => {
 
 	it("L-b: the desk row opens the thread that still has unread messages, never hiding it", () => {
 		const list = [
-			{ id: "c2", participantIds: ["client", "qlegal-tech-team"], unreadCount: 0, lastMessageAt: "2026-11-17T08:00:00.000Z" },
-			{ id: "e1", participantIds: ["client", "enp_1"], unreadCount: 0, lastMessageAt: "2026-11-17T07:00:00.000Z" },
-			{ id: "c1", participantIds: ["qlegal-tech-team", "client"], unreadCount: 2, lastMessageAt: "2026-11-16T08:00:00.000Z" },
+			{
+				id: "c2",
+				participantIds: ["client", "qlegal-tech-team"],
+				unreadCount: 0,
+				lastMessageAt: "2026-11-17T08:00:00.000Z",
+			},
+			{
+				id: "e1",
+				participantIds: ["client", "enp_1"],
+				unreadCount: 0,
+				lastMessageAt: "2026-11-17T07:00:00.000Z",
+			},
+			{
+				id: "c1",
+				participantIds: ["qlegal-tech-team", "client"],
+				unreadCount: 2,
+				lastMessageAt: "2026-11-16T08:00:00.000Z",
+			},
 		]
 		const grouped = groupConversationsByDeskAlias(list, "client")
 		expect(grouped.map(c => c.id)).toEqual(["c1", "e1"])

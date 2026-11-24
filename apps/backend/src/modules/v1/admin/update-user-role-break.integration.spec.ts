@@ -157,10 +157,7 @@ suite("T-009 updateUserRole break probes (local test database)", () => {
 	}
 
 	async function roleOf(id: string) {
-		const { rows } = await pg.query(
-			`select platform_role, deleted_at from users where id=$1`,
-			[id]
-		)
+		const { rows } = await pg.query(`select platform_role, deleted_at from users where id=$1`, [id])
 		return rows[0] as { platform_role: string; deleted_at: Date | null }
 	}
 
@@ -265,7 +262,18 @@ suite("T-009 updateUserRole break probes (local test database)", () => {
 		).rejects.toMatchObject({ code: "FORBIDDEN" })
 		for (const id of [IDS.secretary, IDS.sales, IDS.warehouse, IDS.accounting]) {
 			await expect(
-				service.updateUserRole(id, "client", IDS.admin, id === IDS.secretary ? "secretary" : id.endsWith("sal") ? "sales" : id.endsWith("wh") ? "warehouse" : "accounting")
+				service.updateUserRole(
+					id,
+					"client",
+					IDS.admin,
+					id === IDS.secretary
+						? "secretary"
+						: id.endsWith("sal")
+							? "sales"
+							: id.endsWith("wh")
+								? "warehouse"
+								: "accounting"
+				)
 			).rejects.toMatchObject({ code: "FORBIDDEN" })
 		}
 		expect((await roleOf(IDS.superA)).platform_role).toBe("super_admin")

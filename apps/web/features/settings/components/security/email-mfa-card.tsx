@@ -61,9 +61,9 @@ export function EmailMfaCard({ email }: { email: string }) {
 	const [resendAt, setResendAt] = React.useState<string | null>(null)
 	const [expiresAt, setExpiresAt] = React.useState<string | null>(null)
 	const resendIn = useCountdown(resendAt)
-	const expiresMinutes = expiresAt
-		? Math.max(1, Math.round((new Date(expiresAt).getTime() - Date.now()) / 60_000))
-		: null
+	// Ticks with the same clock as the resend countdown instead of reading Date.now() in render.
+	const expiresIn = useCountdown(expiresAt)
+	const expiresMinutes = expiresAt ? Math.max(1, Math.round(expiresIn / 60)) : null
 
 	const enabled = preference.data?.enabled ?? false
 

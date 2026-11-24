@@ -4,7 +4,10 @@ import { join } from "node:path"
 describe("consultation ENP cancel principal notify wiring", () => {
 	const source = readFileSync(join(__dirname, "../appointments.service.ts"), "utf8")
 	const finalizeStart = source.indexOf("private async finalizeCancellation(")
-	const finalizeEnd = source.indexOf("/** Cancel quotes whose ENP-set payment deadline", finalizeStart)
+	const finalizeEnd = source.indexOf(
+		"/** Cancel quotes whose ENP-set payment deadline",
+		finalizeStart
+	)
 	const finalizeBody = source.slice(finalizeStart, finalizeEnd)
 
 	it("emails the cancellation lifecycle after the status write", () => {
@@ -29,4 +32,3 @@ describe("consultation ENP cancel principal notify wiring", () => {
 		)
 	})
 })
-

@@ -83,7 +83,13 @@ describe("postpaid invoice export", () => {
 	})
 
 	it("falls back cleanly when there are no line items", async () => {
-		const invoice = sampleInvoice({ lines: [], usageTokens: 0, subtotalPhp: 0, vatPhp: 0, amountPhp: 0 })
+		const invoice = sampleInvoice({
+			lines: [],
+			usageTokens: 0,
+			subtotalPhp: 0,
+			vatPhp: 0,
+			amountPhp: 0,
+		})
 		const { csv } = buildPostpaidInvoiceCsvExport(invoice)
 		expect(csv).toContain("Invoice #,INV-100")
 		const { pdfBase64 } = await buildPostpaidInvoicePdf(invoice)

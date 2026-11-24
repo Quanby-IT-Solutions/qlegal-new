@@ -12,12 +12,12 @@ import {
 import { db } from "@/common/database/database.client"
 import { computeInitialStorageExpiresAt } from "@/modules/v1/registry/lib/registry-storage-validation"
 
-import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./enb-entry-allocation"
-import { loadAllocationCursor, lockEnpEntryAllocation } from "./enb-entry-allocation.db"
 import {
 	parseDocumentFileObjectId,
 	rewriteRegistryActFileMarker,
 } from "../select-registry-act-for-meeting-document"
+import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./enb-entry-allocation"
+import { loadAllocationCursor, lockEnpEntryAllocation } from "./enb-entry-allocation.db"
 
 /** Reserved at quote payment; stays off the book until the session ends or is cancelled. */
 export const AWAITING_NOTARIZATION_REASON = "Awaiting notarization session"

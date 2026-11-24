@@ -45,9 +45,9 @@ describe("signer invite tokens", () => {
 			binding({ accessGeneration: 2, email: "principal@example.com" }),
 			issuedAt
 		)
-		expect(signerInviteTokenMatches(binding({ accessGeneration: 2 }), old.token, current.hash)).toBe(
-			false
-		)
+		expect(
+			signerInviteTokenMatches(binding({ accessGeneration: 2 }), old.token, current.hash)
+		).toBe(false)
 		// Even replaying the old hash alongside the old token fails on the current generation.
 		expect(signerInviteTokenMatches(binding({ accessGeneration: 2 }), old.token, old.hash)).toBe(
 			false
@@ -56,14 +56,18 @@ describe("signer invite tokens", () => {
 
 	it("refuses the same secret under a different recipient, project or address", () => {
 		const invite = mintSignerInviteToken(binding(), issuedAt)
-		expect(signerInviteTokenMatches(binding({ recipientId: "slot-2" }), invite.token, invite.hash)).toBe(
-			false
-		)
-		expect(signerInviteTokenMatches(binding({ projectId: "project-2" }), invite.token, invite.hash)).toBe(
-			false
-		)
 		expect(
-			signerInviteTokenMatches(binding({ email: "principal1@example.com" }), invite.token, invite.hash)
+			signerInviteTokenMatches(binding({ recipientId: "slot-2" }), invite.token, invite.hash)
+		).toBe(false)
+		expect(
+			signerInviteTokenMatches(binding({ projectId: "project-2" }), invite.token, invite.hash)
+		).toBe(false)
+		expect(
+			signerInviteTokenMatches(
+				binding({ email: "principal1@example.com" }),
+				invite.token,
+				invite.hash
+			)
 		).toBe(false)
 	})
 

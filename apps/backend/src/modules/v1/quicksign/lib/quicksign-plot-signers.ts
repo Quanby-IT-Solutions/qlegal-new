@@ -231,7 +231,10 @@ export function resolveReviewPartyEmail(
 	return ""
 }
 
-export function splitPlotSignerName(party: ReviewUploadParty): { firstName: string; lastName: string } {
+export function splitPlotSignerName(party: ReviewUploadParty): {
+	firstName: string
+	lastName: string
+} {
 	const firstName = party.firstName?.trim() ?? ""
 	const lastName = party.lastName?.trim() ?? ""
 	if (firstName && lastName) return { firstName, lastName }
@@ -273,7 +276,10 @@ export function planReviewDocumentSigners(args: {
 		const email = normalizePlotEmail(raw)
 		if (!email || seen.has(email)) continue
 		if (enpEmail && email === enpEmail) {
-			return { ok: false, error: "The notary is already included and cannot be added as a party signer." }
+			return {
+				ok: false,
+				error: "The notary is already included and cannot be added as a party signer.",
+			}
 		}
 		const party = partiesByEmail.get(email)
 		if (!party) {
@@ -282,7 +288,11 @@ export function planReviewDocumentSigners(args: {
 		seen.add(email)
 		const names = splitPlotSignerName(party)
 		const role: "principal" | "witness" =
-			party.partyIndex === 0 || party.role === "client" ? "principal" : party.role === "witness" ? "witness" : "principal"
+			party.partyIndex === 0 || party.role === "client"
+				? "principal"
+				: party.role === "witness"
+					? "witness"
+					: "principal"
 		// IEN pre_signed: a checked presigned party is a Viewer, never a Signer.
 		if (args.signingMode === "pre_signed" && party.signingStatus === "pre_signed") {
 			viewers.push({ ...names, email, role })
@@ -295,7 +305,10 @@ export function planReviewDocumentSigners(args: {
 		const email = normalizePlotEmail(raw.email)
 		if (!email || seen.has(email)) continue
 		if (enpEmail && email === enpEmail) {
-			return { ok: false, error: "The notary is already included and cannot be added as a party signer." }
+			return {
+				ok: false,
+				error: "The notary is already included and cannot be added as a party signer.",
+			}
 		}
 		const party = partiesByEmail.get(email)
 		if (!party) {
@@ -304,7 +317,11 @@ export function planReviewDocumentSigners(args: {
 		seen.add(email)
 		const names = splitPlotSignerName(party)
 		const role: "principal" | "witness" =
-			party.partyIndex === 0 || party.role === "client" ? "principal" : party.role === "witness" ? "witness" : "principal"
+			party.partyIndex === 0 || party.role === "client"
+				? "principal"
+				: party.role === "witness"
+					? "witness"
+					: "principal"
 		viewers.push({ ...names, email, role })
 	}
 

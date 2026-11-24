@@ -57,7 +57,6 @@ import {
 	type ProtestProceedings,
 	type RecordIncompleteAct,
 	type RegistryAct,
-	type RequestCertifiedTrueCopy,
 	type SendCtcQuote,
 	type SubmitMonthlyNotarialBook,
 	type SubmitMonthlyNotarialBookResult,
@@ -157,6 +156,7 @@ import {
 } from "./lib/complete-registry-act-on-qsign-seal"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
+import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
 import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
@@ -194,7 +194,6 @@ import {
 } from "./lib/reserve-enb-on-quote-paid"
 import { sealedActCompletionPromotion } from "./lib/sealed-notarized-enb-act"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
-import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	resolvePartySigningLocations,
@@ -574,6 +573,13 @@ function mergeDocumentCodeIntoDescription(
 	const base = description?.trim()
 	return base ? `${base}|${MEETING_DC_CODE_PREFIX}${code}` : `${MEETING_DC_CODE_PREFIX}${code}`
 }
+
+/**
+ * RON-124: Certified True Copy requests made on the earlier ENB-access flow stay read-only. New
+ * requests are made, decided, quoted and certified on the request itself.
+ */
+export const LEGACY_CTC_READ_ONLY_MESSAGE =
+	"This earlier certified true copy request is read-only. The principal can submit a new request from Notarized documents."
 
 function entryNumberForRow(row: typeof registryActs.$inferSelect): string {
 	return formatEnbEntryNumber({
@@ -2121,7 +2127,9 @@ export class RegistryService {
 			})
 
 		const submittedOnFile =
-			values.emailedAt != null || values.scpStatus === "submitted" || values.scpSubmittedAt != null
+			(values.emailedAt !== null && values.emailedAt !== undefined) ||
+			values.scpStatus === "submitted" ||
+			(values.scpSubmittedAt !== null && values.scpSubmittedAt !== undefined)
 		if (submittedOnFile && !existing?.confirmationEmailedAt) {
 			await this.notifyMonthlyBookSubmittedIfNeeded({
 				enpUserId,
@@ -3075,9 +3083,7 @@ export class RegistryService {
 					displayName: file.displayName,
 					purposeOfNotarization: file.purposeOfNotarization,
 					sha256: file.sha256,
-					signedLocations: parties
-						.map(party => party.signedLocation?.trim() ?? "")
-						.filter(Boolean),
+					signedLocations: parties.map(party => party.signedLocation?.trim() ?? "").filter(Boolean),
 					signedFacts: preSignedParties.map(party => ({
 						signedAt: party.signedAt?.trim() || null,
 						signedLocation: party.signedLocation?.trim() || null,
@@ -6874,17 +6880,23 @@ export class RegistryService {
 		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
 	}
 
-	async createPrincipalCertifiedTrueCopyRequest(
+	/**
+	 * RON-127: the ENB record a principal asks a Certified True Copy of. Only the booking client of
+	 * an ended session may ask, and only for a document that has a registry entry. The request is
+	 * routed to that entry's ENP (`act.enpUserId`), never to the pool.
+	 */
+	async resolveCtcSourceRecord(
 		clientUserId: string,
-		input: RequestCertifiedTrueCopy
-	): Promise<EnbAccessRequest> {
+		input: { appointmentId: string; documentFileId: string }
+	): Promise<{
+		act: typeof registryActs.$inferSelect
+		entryNumber: string
+		documentFileId: string
+		documentDisplayName: string | null
+		quicksignProjectId: string | null
+	}> {
 		const [apt] = await db
-			.select({
-				id: appointments.id,
-				enpUserId: appointments.enpUserId,
-				clientUserId: appointments.clientUserId,
-				status: appointments.status,
-			})
+			.select({ id: appointments.id, status: appointments.status })
 			.from(appointments)
 			.where(
 				and(eq(appointments.id, input.appointmentId), eq(appointments.clientUserId, clientUserId))
@@ -6902,7 +6914,10 @@ export class RegistryService {
 		}
 
 		const [docLink] = await db
-			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				displayName: appointmentDocuments.displayName,
+			})
 			.from(appointmentDocuments)
 			.where(
 				and(
@@ -6924,83 +6939,22 @@ export class RegistryService {
 				"The notarial registry entry is not available yet. Contact your notary if this persists."
 			)
 		}
-
-		const [pending] = await db
-			.select({ id: enbAccessRequests.id })
-			.from(enbAccessRequests)
-			.where(
-				and(
-					eq(enbAccessRequests.requesterUserId, clientUserId),
-					eq(enbAccessRequests.registryActId, act.id),
-					eq(enbAccessRequests.certifiedTrueCopy, true),
-					eq(enbAccessRequests.outcome, "pending")
-				)
-			)
-			.limit(1)
-		if (pending) {
-			throw new BadRequestException(
-				"You already have a pending certified true copy request for this document"
-			)
+		if (act.completionStatus === "void") {
+			throw new BadRequestException("This notarial registry entry is void.")
 		}
 
-		await expireIdentityIfNeeded(clientUserId)
-		const [client] = await db
-			.select({
-				firstName: clientProfiles.firstName,
-				lastName: clientProfiles.lastName,
-				identityStatus: clientProfiles.identityStatus,
-			})
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, clientUserId))
-			.limit(1)
-		if (!client) {
-			throw new ForbiddenException("Client profile required to request a certified true copy")
+		const qs = await this.loadQuicksignProjectForDocument(
+			act.enpUserId,
+			input.documentFileId,
+			act.appointmentId
+		)
+		return {
+			act,
+			entryNumber: act.entryNumber?.trim() || entryNumberForRow(act),
+			documentFileId: input.documentFileId,
+			documentDisplayName: docLink.displayName?.trim() || null,
+			quicksignProjectId: qs?.id ?? null,
 		}
-		if (client.identityStatus !== "verified") {
-			throw new BadRequestException(
-				"Complete identity verification on your Profile before requesting a certified true copy"
-			)
-		}
-
-		this.assertEnbComplianceForm(input.enbCompliance)
-
-		const requesterName = `${client.firstName} ${client.lastName}`.trim() || "Principal"
-		const now = new Date()
-		const [row] = await db
-			.insert(enbAccessRequests)
-			.values({
-				enpUserId: act.enpUserId,
-				registryActId: act.id,
-				bookNo: act.bookNo,
-				appointmentId: apt.id,
-				documentFileObjectId: input.documentFileId,
-				requesterUserId: clientUserId,
-				certifiedTrueCopy: true,
-				requestMode: "virtual",
-				requestType: "copy",
-				requesterName,
-				requesterAddress: input.requesterAddress.trim(),
-				lawfulPurpose: input.enbCompliance.purposeOfRequest.trim(),
-				requesterPaymentMethod: input.enbCompliance.paymentMethod,
-				requesterSignatureImageData: input.signatureImageData,
-				requesterSignatureFileObjectId: null,
-				identityEvidenceFileObjectId: null,
-				enbComplianceForm: {
-					...input.enbCompliance,
-					witnessNames: input.enbCompliance.witnessNames ?? null,
-					lawEnforcementNotes: input.enbCompliance.lawEnforcementNotes ?? null,
-				},
-				outcome: "pending",
-				refusalReason: null,
-				requestedAt: now,
-				decidedAt: null,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!row) throw new NotFoundException("Failed to create certified true copy request")
-
-		return this.mapEnbAccessRequestRow(row, act.title, entryNumberForRow(act))
 	}
 
 	async lookupEnbEntryForVirtualAccess(
@@ -7430,6 +7384,9 @@ export class RegistryService {
 			.limit(1)
 		if (!existing) throw new NotFoundException("ENB access request not found")
 		await this.assertEnbAccessRequestOwnedByEnp(enpUserId, existing)
+		if (existing.certifiedTrueCopy) {
+			throw new BadRequestException(LEGACY_CTC_READ_ONLY_MESSAGE)
+		}
 		if (existing.registryActId && existing.enpUserId !== enpUserId) {
 			const { row: act } = await this.loadActRowForEnp(enpUserId, existing.registryActId)
 			await db
@@ -7576,6 +7533,8 @@ export class RegistryService {
 		if (!existing.certifiedTrueCopy) {
 			throw new BadRequestException("Quotes apply only to certified true copy requests")
 		}
+		// RON-124: the earlier flow is read-only; nothing below runs for a new quote any more.
+		if (existing.certifiedTrueCopy) throw new BadRequestException(LEGACY_CTC_READ_ONLY_MESSAGE)
 		if (existing.outcome !== "pending") {
 			throw new BadRequestException("This request has already been decided")
 		}

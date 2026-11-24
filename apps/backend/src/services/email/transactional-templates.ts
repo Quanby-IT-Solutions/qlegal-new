@@ -2,7 +2,7 @@ import { DEFAULT_BRAND_ID, emailPalette, type Brand, type EmailPalette } from "@
 import { currentBrand } from "@/common/brand/brand-context"
 import { privacyPolicyUrl, publicAppUrl, termsUrl } from "@/config/env.config"
 
-import { renderCtcApprovedNotice, renderCtcDeniedNotice } from "./ctc-notice-templates"
+import { renderCtcLetterEmail, renderCtcReleaseNoticeEmail } from "./ctc-notice-templates"
 import type { TransactionalEmailTemplate } from "./email-adapter"
 
 export type RenderedEmail = { subject: string; text: string; html?: string }
@@ -402,9 +402,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 		vars.registerUrl?.trim() ||
 		`${publicAppUrl()}/register?email=${encodeURIComponent(vars.email?.trim() || "")}`
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
-	const subject =
-		subjectFallback ??
-		`Your ${brandForRender(vars).shortName} firm admin invite`
+	const subject = subjectFallback ?? `Your ${brandForRender(vars).shortName} firm admin invite`
 	const text = [
 		`Hello ${name},`,
 		"",
@@ -1292,7 +1290,10 @@ function renderAppointmentLifecycleEmail(
 
 	return renderNoticeEmail({
 		// Consultation cancel must not keep the generic notarization subject.
-		subject: isConsultation && template === "appointment_cancelled" ? copy.heading : (subjectFallback ?? copy.heading),
+		subject:
+			isConsultation && template === "appointment_cancelled"
+				? copy.heading
+				: (subjectFallback ?? copy.heading),
 		heading: copy.heading,
 		intro: copy.intro,
 		rows,
@@ -1303,8 +1304,7 @@ function renderAppointmentLifecycleEmail(
 			? {
 					cta: {
 						label:
-							vars.ctaLabel?.trim() ||
-							(isConsultation ? "View consultation" : "View appointment"),
+							vars.ctaLabel?.trim() || (isConsultation ? "View consultation" : "View appointment"),
 						url: appointmentUrl,
 					},
 				}
@@ -1379,22 +1379,17 @@ function renderMonthlyNotarialBookSubmittedEmail(
  * One notice per committed revocation (T-007). The reason is the superadmin's own words, so it is
  * escaped like every value here; the revoker is never named. No attachment.
  */
-function renderKycIncompleteOutreachEmail(
-	vars: Vars,
-	subjectFallback?: string
-): RenderedEmail {
+function renderKycIncompleteOutreachEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const brand = brandForRender(vars)
 	const name = firstName(String(vars.name ?? ""))
 	const supportUrl =
 		vars.supportUrl?.trim() ||
 		(brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`)
 	const supportEmail = vars.supportEmail?.trim() || brand.supportEmail
-	const profileUrl =
-		vars.profileUrl?.trim() || `${brandOrigin(brand)}/profile?focus=kyc`
+	const profileUrl = vars.profileUrl?.trim() || `${brandOrigin(brand)}/profile?focus=kyc`
 
 	return renderNoticeEmail({
-		subject:
-			subjectFallback ?? `Help with your identity verification — ${brand.shortName}`,
+		subject: subjectFallback ?? `Help with your identity verification — ${brand.shortName}`,
 		heading: "We can help finish your identity verification",
 		intro: `Good day ${name}, this is Technical Support from ${brand.name}. We noticed you signed up on our platform, but your identity verification did not complete. If anything blocked you during KYC — camera access, an unclear ID scan, or a stuck review — please reach out and we will help you finish verification.`,
 		rows: [
@@ -1563,12 +1558,12 @@ export function renderTransactionalEmail(
 		return renderWelcomeEmail(vars)
 	}
 
-	if (template === "ctc_request_approved") {
-		return renderCtcApprovedNotice(vars, opts?.subjectFallback)
+	if (template === "ctc_request_approved" || template === "ctc_request_denied") {
+		return renderCtcLetterEmail(vars)
 	}
 
-	if (template === "ctc_request_denied") {
-		return renderCtcDeniedNotice(vars, opts?.subjectFallback)
+	if (template === "ctc_release_notice") {
+		return renderCtcReleaseNoticeEmail(vars)
 	}
 
 	if (template === "password_reset") {

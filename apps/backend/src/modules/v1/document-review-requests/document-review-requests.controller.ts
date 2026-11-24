@@ -6,8 +6,8 @@ import type { Request, Response } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
-
 import { resolveRmsHandoffUploadBypass } from "@/modules/v1/partner/lib/rms-handoff"
+
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -300,6 +300,26 @@ export class DocumentReviewRequestsController {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.getCtcRequestLetterPdf(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.sendCtcQuote)
+	async sendCtcQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.sendCtcQuote).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.sendCtcQuote(qlegal, input)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.getCtcLetterPdf)
+	async getCtcLetterPdf(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getCtcLetterPdf).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.getCtcLetterPdf(qlegal, input)
 			}
 		)
 	}

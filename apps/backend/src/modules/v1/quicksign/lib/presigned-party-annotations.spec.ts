@@ -1,7 +1,7 @@
 import {
 	isViewerAssignment,
-	preSignedAssignmentAlreadySigned,
 	presignedAnnotationsFromSigningDetails,
+	preSignedAssignmentAlreadySigned,
 } from "./presigned-party-annotations"
 
 const details = {

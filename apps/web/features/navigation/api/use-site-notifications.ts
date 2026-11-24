@@ -255,7 +255,8 @@ export function useSiteNotifications() {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
 		const versionItems = userId ? buildVersionNotifications(reviewsQ.data ?? [], userId) : []
 		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
-		const inviteItems = buildGuestInviteNotifications(appointments, Date.now(), inviteSigningStates)
+		// The builder reads the clock itself (its `nowMs` default), so this memo stays pure.
+		const inviteItems = buildGuestInviteNotifications(appointments, undefined, inviteSigningStates)
 		const messageItems = userId
 			? buildMessageNotifications(
 					(conversationsQ.data as Conversation[] | undefined) ?? [],
@@ -264,13 +265,9 @@ export function useSiteNotifications() {
 				)
 			: []
 
-		return [
-			...reviewItems,
-			...versionItems,
-			...paymentItems,
-			...inviteItems,
-			...messageItems,
-		].sort((a, b) => b.sortAt - a.sortAt)
+		return [...reviewItems, ...versionItems, ...paymentItems, ...inviteItems, ...messageItems].sort(
+			(a, b) => b.sortAt - a.sortAt
+		)
 	}, [
 		reviewsQ.data,
 		isEnp,

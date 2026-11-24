@@ -1,9 +1,9 @@
+import { readClientRescheduleMetadata } from "./settle-client-reschedule"
+
 jest.mock("@/config/env.config", () => ({
 	env: { NODE_ENV: "test" },
 }))
 jest.mock("@/common/database/database.client", () => ({ db: {} }))
-
-import { readClientRescheduleMetadata } from "./settle-client-reschedule"
 
 describe("client reschedule payment metadata", () => {
 	it("reads a client reschedule checkout", () => {

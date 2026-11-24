@@ -4,7 +4,12 @@ import * as React from "react"
 import { MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { SignedDocumentCtcRequest, SignedDocumentVoidRequest } from "@repo/contracts"
+import {
+	CTC_STAGE_LABELS,
+	type SignedDocumentCtcRequest,
+	type SignedDocumentCtcReview,
+	type SignedDocumentVoidRequest,
+} from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -34,7 +39,6 @@ import { QsignViewSettingControl } from "@/features/document-verification/qsign/
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { env } from "@/env"
 
-import { CtcPaymentPanel } from "./ctc-payment-panel"
 
 interface SignedDocumentActionsProps {
 	appointmentId: string
@@ -45,7 +49,12 @@ interface SignedDocumentActionsProps {
 	viewerRelation?: "owner" | "invited_signer"
 	/** `QS-XXXXX-XXXXX` when sealed on our own verify page; enables "Who can view". */
 	qsignVerificationCode?: string | null
+	/** Legacy ENB-access CTC request (read-only; pre-RON-124). */
 	ctcRequest: SignedDocumentCtcRequest | null
+	/** Latest Certified True Copy request (RON-124 flow). */
+	ctcReview?: SignedDocumentCtcReview | null
+	/** The record has an ENB entry, so a Certified True Copy can be requested. */
+	canRequestCtc?: boolean
 	voidRequest: SignedDocumentVoidRequest | null
 	canRequestVoid: boolean
 	onRequestCertifiedTrueCopy: () => void
@@ -107,6 +116,39 @@ export function CtcStatusBadge({ ctc }: { ctc: SignedDocumentCtcRequest }) {
 	)
 }
 
+/** RON-124: status of the latest Certified True Copy request on this record. */
+export function CtcReviewStatusBadge({ review }: { review: SignedDocumentCtcReview }) {
+	const label = CTC_STAGE_LABELS[review.stage]
+	if (review.stage === "denied") {
+		return (
+			<Badge variant="destructive" className="text-[0.625rem]" title={review.referenceNo}>
+				CTC · {label}
+			</Badge>
+		)
+	}
+	if (review.stage === "certified_released") {
+		return (
+			<Badge className="text-[0.625rem] font-medium" title={review.referenceNo}>
+				CTC · {label}
+			</Badge>
+		)
+	}
+	return (
+		<Badge
+			variant="outline"
+			className="border-amber-500/40 bg-amber-500/10 text-[0.625rem] font-medium text-amber-800 dark:text-amber-200"
+			title={review.referenceNo}
+		>
+			CTC · {label}
+		</Badge>
+	)
+}
+
+/** A principal holds one open Certified True Copy request per record. */
+export function ctcReviewIsOpen(review: SignedDocumentCtcReview | null | undefined): boolean {
+	return Boolean(review && review.stage !== "denied" && review.stage !== "certified_released")
+}
+
 export function VoidRequestStatusBadge({
 	voidRequest,
 }: {
@@ -148,6 +190,8 @@ export function SignedDocumentActions({
 	viewerRelation = "owner",
 	qsignVerificationCode = null,
 	ctcRequest,
+	ctcReview = null,
+	canRequestCtc: recordAllowsCtc = false,
 	voidRequest,
 	canRequestVoid,
 	onRequestCertifiedTrueCopy,
@@ -163,7 +207,6 @@ export function SignedDocumentActions({
 
 	const [downloading, setDownloading] = React.useState(false)
 	const notarizedView = useNotarizedPdfViewCooldown()
-	const [payOpen, setPayOpen] = React.useState(false)
 	const [viewSettingOpen, setViewSettingOpen] = React.useState(false)
 	const [trailOpen, setTrailOpen] = React.useState(false)
 	const ctcPending = ctcRequest?.outcome === "pending"
@@ -172,7 +215,8 @@ export function SignedDocumentActions({
 	const paymentDue = Boolean(quoteReady && !ctcRequest?.paymentPaid)
 	const awaitingQuote = Boolean(ctcPending && !quoteReady)
 	const isOwner = viewerRelation === "owner"
-	const canRequestCtc = isOwner && !ctcPending && !ctcGranted
+	const canRequestCtc =
+		isOwner && recordAllowsCtc && !ctcPending && !ctcGranted && !ctcReviewIsOpen(ctcReview)
 	const isVoided = voidRequest?.status === "voided"
 	const voidPending = voidRequest?.status === "pending"
 	const actionsBusy = notarizedView.pending || downloading
@@ -213,6 +257,13 @@ export function SignedDocumentActions({
 			<StatusNote key="voided">
 				This document was voided
 				{voidRequest.voidReason ? `: ${voidRequest.voidReason}` : "."}
+			</StatusNote>
+		)
+	}
+	if (ctcReview && ctcReviewIsOpen(ctcReview)) {
+		statusNotes.push(
+			<StatusNote key="ctc-review">
+				Certified True Copy request {ctcReview.referenceNo}: {CTC_STAGE_LABELS[ctcReview.stage]}.
 			</StatusNote>
 		)
 	}
@@ -287,15 +338,12 @@ export function SignedDocumentActions({
 								</DropdownMenuItem>
 							</>
 						) : null}
-						{isOwner && paymentDue && ctcRequest ? (
-							<DropdownMenuItem onClick={() => setPayOpen(true)}>Pay fee</DropdownMenuItem>
-						) : null}
 						{canRequestCtc && !isVoided ? (
 							<DropdownMenuItem
 								onClick={onRequestCertifiedTrueCopy}
 								title="Request a copy of this document from your notary"
 							>
-								Copy request
+								Request Certified True Copy
 							</DropdownMenuItem>
 						) : null}
 						<DropdownMenuItem
@@ -330,7 +378,7 @@ export function SignedDocumentActions({
 								Void request
 							</DropdownMenuItem>
 						) : null}
-						{isOwner && ctcRequest?.outcome === "refused" ? (
+						{isOwner && recordAllowsCtc && ctcRequest?.outcome === "refused" && !ctcReview ? (
 							<DropdownMenuItem className="h-8 px-2 text-xs" onClick={onRequestCertifiedTrueCopy}>
 								Submit a new request
 							</DropdownMenuItem>
@@ -364,29 +412,6 @@ export function SignedDocumentActions({
 							</DialogDescription>
 						</DialogHeader>
 						{trailOpen ? <QsignVerificationTrail code={qsignVerificationCode} /> : null}
-					</DialogContent>
-				</Dialog>
-			) : null}
-
-			{ctcRequest && paymentDue ? (
-				<Dialog open={payOpen} onOpenChange={setPayOpen}>
-					<DialogContent className="sm:max-w-md">
-						<DialogHeader className="text-left">
-							<DialogTitle>Pay certified true copy fee</DialogTitle>
-							<DialogDescription>
-								Pay the quoted fee through the e-invoice emailed to you. Your notary can grant the
-								request after payment succeeds.
-							</DialogDescription>
-						</DialogHeader>
-						{docName ? (
-							<p
-								className="bg-muted/40 text-foreground truncate rounded-lg px-3 py-2 text-xs font-medium"
-								title={docName}
-							>
-								{docName}
-							</p>
-						) : null}
-						<CtcPaymentPanel requestId={ctcRequest.id} onPaid={() => setPayOpen(false)} />
 					</DialogContent>
 				</Dialog>
 			) : null}

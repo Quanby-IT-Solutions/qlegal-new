@@ -101,7 +101,6 @@ import {
 	seedNewlyAddedDocumentDetails,
 	validateNotarizationAppointment,
 	validateNotarizationDocumentDetails,
-	copyRequestLetterPayload,
 	type NotarizationAutofillPlan,
 	type NotarizationDocumentDetails,
 	type NotarizationRequestDetails,
@@ -1227,10 +1226,6 @@ export function PrincipalUploadDocumentForm({
 						purposeOfNotarization: details.purposeOfNotarization.trim(),
 						notarizationType: details.notarizationType,
 						signingDetails: uploadDraftToSigningDetails(draftFor(doc.fileObjectId), uploader),
-						// RON-127: the e-signed Copy Request letter travels with its CTC document.
-						...(copyRequestLetterPayload(details)
-							? { ctcRequestLetter: copyRequestLetterPayload(details) }
-							: {}),
 					}
 				}),
 				proposedSlots: scheduledSlotIso

@@ -624,7 +624,7 @@ export function EnpFilter({
 					{enps.map(enp => (
 						<CommandItem
 							key={enp.id}
-							value={enp.id + " " + enp.name + " " + enp.email}
+							value={`${enp.id} ${enp.name} ${enp.email}`}
 							onSelect={() => onValueChange(enp.id)}
 						>
 							<span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs">

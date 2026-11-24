@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest"
 
 import {
-	hybridSigningPartyGuestsFromSigningDetails,
 	additionalPartyInvitesFromSigningDetails,
 	applyQuotePartySigningStatuses,
 	applyReplacementSignerStatuses,
@@ -12,6 +11,7 @@ import {
 	DocumentSigningDetailsInputSchema,
 	DocumentSigningDetailsSchema,
 	enpSigningPartyRoleMessage,
+	hybridSigningPartyGuestsFromSigningDetails,
 	isStaleAllUnsignedUnderPreSignedMode,
 	partySigningStatusLabel,
 	reconcileSigningDetailsForMode,

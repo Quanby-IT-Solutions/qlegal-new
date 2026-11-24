@@ -4,10 +4,17 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import {
+	CTC_COMMISSION_VERIFICATION_LABELS,
 	CTC_DENIAL_EXPLANATION_MAX,
+	CTC_DENIAL_REASON_DESCRIPTIONS,
 	CTC_DENIAL_REASON_LABELS,
+	CTC_RECORD_FOR_RELEASE_LABELS,
+	CTC_RECORD_VERIFICATION_LABELS,
+	CTC_STAGE_LABELS,
+	CtcCommissionVerificationEnum,
 	CtcDenialReasonEnum,
-	type CtcDenialReason,
+	CtcRecordForReleaseEnum,
+	CtcRecordVerificationEnum,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -23,20 +30,43 @@ import {
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
+import { env } from "@/env"
+import {
+	QuotePaymentChannelFields,
+	useQuotePaymentChannelDraft,
+} from "@/features/appointments/components/quote-payment-channel-fields"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
+	openCtcLetterPdf,
 	openCtcRequestLetterPdf,
 	useApproveCtcReviewMutation,
 	useDenyCtcReviewMutation,
+	useSendCtcQuoteMutation,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
+import {
+	approveCtcFormError,
+	ctcFeeError,
+	denyCtcFormError,
+	EMPTY_APPROVE_CTC_FORM,
+	EMPTY_DENY_CTC_FORM,
+	toApproveCtcInput,
+	toDenyCtcInput,
+	toggleValue,
+	type ApproveCtcFormState,
+	type DenyCtcFormState,
+} from "../lib/ctc-decision-form"
 
 type CtcDecisionRequest = Pick<
 	DocumentReviewRequest,
-	"id" | "status" | "requiresCtcDecision" | "ctcDecision" | "enpId"
-> & { files?: DocumentReviewRequest["files"] }
+	"id" | "status" | "ctc" | "ctcDecision" | "enpId"
+> & {
+	files?: DocumentReviewRequest["files"]
+	quoteTotalPhp?: DocumentReviewRequest["quoteTotalPhp"]
+}
 
-/** RON-127: open each Certified True Copy document's e-signed Copy Request letter. */
+/** RON-127: open the principal's e-signed Copy Request letter. */
 export function CtcRequestLetterLinks({ request }: { request: CtcDecisionRequest }) {
 	const letters = (request.files ?? []).filter(file => file.ctcRequestLetter)
 	if (letters.length === 0) return null
@@ -58,18 +88,77 @@ export function CtcRequestLetterLinks({ request }: { request: CtcDecisionRequest
 					onClick={() => void open(file.fileObjectId)}
 				>
 					View signed Copy Request
-					{letters.length > 1 && file.displayName ? ` · ${file.displayName}` : ""}
 				</Button>
 			))}
 		</div>
 	)
 }
 
+/** RON-127: the required supporting uploads, for identity and record lookup. */
+function CtcSupportingFileLinks({ request }: { request: CtcDecisionRequest }) {
+	const files = request.ctc?.supportingFiles
+	if (!files) return null
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const links = [
+		{ label: "Valid ID", id: files.validIdFileObjectId },
+		...(files.authorityFileObjectId
+			? [{ label: "Proof of authority", id: files.authorityFileObjectId }]
+			: []),
+		...(files.principalCopyFileObjectId
+			? [{ label: "Principal's copy", id: files.principalCopyFileObjectId }]
+			: []),
+	]
+	return (
+		<div className="flex flex-wrap items-center gap-2 text-sm">
+			<span className="text-muted-foreground">Supporting files:</span>
+			{links.map(link => (
+				<a
+					key={link.id}
+					className="text-primary underline-offset-2 hover:underline"
+					href={`${base}/v1/files/${encodeURIComponent(link.id)}`}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					{link.label}
+				</a>
+			))}
+			{files.actingOnBehalf ? (
+				<span className="text-muted-foreground">(acting for another person or organization)</span>
+			) : null}
+		</div>
+	)
+}
+
+function LetterDownloadButton({ requestId, label }: { requestId: string; label: string }) {
+	const [busy, setBusy] = React.useState(false)
+	return (
+		<Button
+			type="button"
+			variant="outline"
+			size="sm"
+			disabled={busy}
+			onClick={async () => {
+				setBusy(true)
+				try {
+					await openCtcLetterPdf({ id: requestId })
+				} catch (e) {
+					toast.error(e instanceof Error ? e.message : "Could not open the letter")
+				} finally {
+					setBusy(false)
+				}
+			}}
+		>
+			{label}
+		</Button>
+	)
+}
+
 /**
  * RON-125 — Certified True Copy decision.
  *
- * ENP view: once the client has paid, Approve (signing starts, Notice of Approval) or Deny
- * (reasons + explanation, Notice of Denial, no refund). Client view: the decision outcome.
+ * Originating ENP: while the request is Received / Under Review, Approve (official Approval
+ * letter; status Approved (Awaiting Payment); the fee quote comes next) or Deny (official Denial
+ * letter; status Denied; no fee, no payment). Others (principal, secretary): status and letters.
  * Renders nothing for requests that are not Certified True Copies.
  */
 export function CtcDecisionPanel({
@@ -79,67 +168,228 @@ export function CtcDecisionPanel({
 	request: CtcDecisionRequest
 	viewerIsAssignedEnp: boolean
 }) {
-	const approve = useApproveCtcReviewMutation()
+	const [approveOpen, setApproveOpen] = React.useState(false)
 	const [denyOpen, setDenyOpen] = React.useState(false)
+	const [quoteOpen, setQuoteOpen] = React.useState(false)
+	const ctc = request.ctc
+	if (!ctc) return null
+	const decision = request.ctcDecision
+	const open = !decision && (ctc.stage === "received" || ctc.stage === "under_review")
 
-	if (!request.requiresCtcDecision) return null
+	return (
+		<section
+			aria-label="Certified True Copy request"
+			className="space-y-3 rounded-lg border border-orange-500/40 bg-orange-500/5 p-4"
+		>
+			<div className="space-y-1">
+				<p className="text-sm font-semibold">
+					Certified True Copy · {ctc.referenceNo} · {CTC_STAGE_LABELS[ctc.stage]}
+				</p>
+				{open && viewerIsAssignedEnp ? (
+					<p className="text-muted-foreground text-sm">
+						Review the Copy Request letter, the supporting files and the ENB record, then approve or
+						deny. Approving sends the official Approval letter; you then send the fee quote. Denying
+						sends the official Denial letter and ends the request with no payment.
+					</p>
+				) : open ? (
+					<p className="text-muted-foreground text-sm">
+						Waiting for the notary who notarized the record to review the request.
+					</p>
+				) : null}
+			</div>
+			<div className="flex flex-wrap gap-2">
+				<CtcRequestLetterLinks request={request} />
+				{decision?.letterAvailable ? (
+					<LetterDownloadButton
+						requestId={request.id}
+						label={decision.decision === "approved" ? "Approval letter" : "Denial letter"}
+					/>
+				) : null}
+			</div>
+			<CtcSupportingFileLinks request={request} />
+			{decision?.decision === "denied" ? <CtcDenialSummary decision={decision} /> : null}
+			<CtcPaymentStageNote
+				stage={ctc.stage}
+				status={request.status}
+				viewerIsAssignedEnp={viewerIsAssignedEnp}
+				quoteTotalPhp={request.quoteTotalPhp ?? null}
+			/>
+			{viewerIsAssignedEnp &&
+			ctc.stage === "approved_awaiting_payment" &&
+			(request.status === "pending" || request.status === "quote_sent") ? (
+				<>
+					<Button onClick={() => setQuoteOpen(true)}>
+						{request.status === "quote_sent" ? "Update fee quote" : "Send fee quote"}
+					</Button>
+					<SendCtcQuoteDialog requestId={request.id} open={quoteOpen} onOpenChange={setQuoteOpen} />
+				</>
+			) : null}
+			{open && viewerIsAssignedEnp ? (
+				<>
+					<div className="flex flex-wrap gap-2">
+						<Button onClick={() => setApproveOpen(true)}>Approve</Button>
+						<Button variant="destructive" onClick={() => setDenyOpen(true)}>
+							Deny
+						</Button>
+					</div>
+					<ApproveCtcDialog
+						requestId={request.id}
+						open={approveOpen}
+						onOpenChange={setApproveOpen}
+					/>
+					<DenyCtcDialog requestId={request.id} open={denyOpen} onOpenChange={setDenyOpen} />
+				</>
+			) : null}
+		</section>
+	)
+}
 
-	if (request.ctcDecision?.decision === "denied") {
-		return <CtcDenialSummary decision={request.ctcDecision} />
-	}
-	if (request.ctcDecision?.decision === "approved") {
-		return (
-			<p className="text-sm text-green-700 dark:text-green-400" role="status">
-				Certified True Copy request approved. Certification is in progress.
-			</p>
-		)
-	}
-	if (request.status !== "awaiting_enp_approval") return null
-
-	if (!viewerIsAssignedEnp) {
+/** RON-126: where the payment stands. Certification waits for the ENP to confirm payment. */
+function CtcPaymentStageNote({
+	stage,
+	status,
+	viewerIsAssignedEnp,
+	quoteTotalPhp,
+}: {
+	stage: NonNullable<DocumentReviewRequest["ctc"]>["stage"]
+	status: DocumentReviewRequest["status"]
+	viewerIsAssignedEnp: boolean
+	quoteTotalPhp: number | null
+}) {
+	if (stage === "approved_awaiting_payment") {
+		const fee = quoteTotalPhp ? ` of ₱${quoteTotalPhp.toLocaleString("en-PH")}` : ""
+		const text = viewerIsAssignedEnp
+			? status === "quote_sent"
+				? `Waiting for payment${fee}. Review the principal's proof of payment and confirm it. Certification unlocks only after you confirm.`
+				: "Approved. Set the fee and send the quote. No fee is collected until the principal pays and you confirm the payment."
+			: status === "quote_sent"
+				? `Approved. Pay the fee${fee} and upload your proof of payment with the reference number. The notary confirms it before certifying.`
+				: "Approved. Your notary will send the fee quote."
 		return (
 			<p className="text-muted-foreground text-sm" role="status">
-				Payment received. Waiting for the ENP to approve your Certified True Copy request.
+				{text}
 			</p>
 		)
 	}
+	if (stage === "paid_ready") {
+		return (
+			<p className="text-sm text-green-700 dark:text-green-400" role="status">
+				{viewerIsAssignedEnp
+					? "Payment confirmed. Ready for certification."
+					: "Payment confirmed. Your notary will certify and release the copy."}
+			</p>
+		)
+	}
+	if (stage === "certified_released") {
+		return (
+			<p className="text-sm text-green-700 dark:text-green-400" role="status">
+				{viewerIsAssignedEnp
+					? "Certified and released. The principal was sent the release notice."
+					: "Certified and released. Download the certified copy below."}
+			</p>
+		)
+	}
+	return null
+}
 
-	async function onApprove() {
+export function SendCtcQuoteDialog({
+	requestId,
+	open,
+	onOpenChange,
+}: {
+	requestId: string
+	open: boolean
+	onOpenChange: (open: boolean) => void
+}) {
+	const send = useSendCtcQuoteMutation()
+	const profileQ = useAuthProfileMeQuery()
+	// As for booking quotes today: direct payment (GCash, Maya, bank transfer) with proof the ENP confirms.
+	const payment = useQuotePaymentChannelDraft({
+		open,
+		saved: profileQ.data?.externalPaymentDetails,
+		altpaynetEnabled: false,
+	})
+	const [fee, setFee] = React.useState("")
+	const [notes, setNotes] = React.useState("")
+	React.useEffect(() => {
+		if (!open) return
+		setFee("")
+		setNotes("")
+	}, [open])
+	const feePhp = Number(fee)
+	const feeError = ctcFeeError(fee)
+
+	async function submit() {
+		if (feeError) return
+		const selection = payment.resolve()
+		if (!selection || selection.paymentChannel !== "external") return
 		try {
-			await approve.mutateAsync({ id: request.id })
-			toast.success("Approved. The client was sent the Notice of Approval.")
+			await send.mutateAsync({
+				id: requestId,
+				feePhp,
+				paymentChannel: "external",
+				externalPayment: selection.externalPayment,
+				notes: notes.trim() || undefined,
+			})
+			toast.success("Fee quote sent. The principal can now pay and upload proof of payment.")
+			onOpenChange(false)
 		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not approve the request")
+			toast.error(e instanceof Error ? e.message : "Could not send the quote")
 		}
 	}
 
 	return (
-		<section
-			aria-label="Certified True Copy decision"
-			className="space-y-3 rounded-lg border border-orange-500/40 bg-orange-500/5 p-4"
-		>
-			<div className="space-y-1">
-				<p className="text-sm font-semibold">Certified True Copy: your decision</p>
-				<p className="text-muted-foreground text-sm">
-					The client paid. Approve to start certification and send the Notice of Approval, or deny
-					with reasons. A denied request is not refunded.
-				</p>
-			</div>
-			<CtcRequestLetterLinks request={request} />
-			<div className="flex flex-wrap gap-2">
-				<Button onClick={() => void onApprove()} disabled={approve.isPending}>
-					{approve.isPending ? "Approving…" : "Approve"}
-				</Button>
-				<Button
-					variant="destructive"
-					onClick={() => setDenyOpen(true)}
-					disabled={approve.isPending}
-				>
-					Deny
-				</Button>
-			</div>
-			<DenyCtcDialog requestId={request.id} open={denyOpen} onOpenChange={setDenyOpen} />
-		</section>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+				<DialogHeader>
+					<DialogTitle>Send Certified True Copy fee quote</DialogTitle>
+					<DialogDescription>
+						You decide the fee. The principal pays it directly and uploads proof of payment with a
+						reference number; you confirm it before you can certify.
+					</DialogDescription>
+				</DialogHeader>
+				<div className="space-y-1.5">
+					<Label htmlFor="ctc-fee">Fee (₱)</Label>
+					<Input
+						id="ctc-fee"
+						inputMode="numeric"
+						value={fee}
+						onChange={e => setFee(e.target.value.replace(/[^\d]/g, ""))}
+						placeholder="e.g. 500"
+					/>
+				</div>
+				<QuotePaymentChannelFields
+					state={payment}
+					altpaynetEnabled={false}
+					allowCash={false}
+					allowBilling={false}
+					showWaiver={false}
+					idPrefix="ctc-quote-payment"
+				/>
+				<div className="space-y-1.5">
+					<Label htmlFor="ctc-quote-notes">Notes to the principal (optional)</Label>
+					<Textarea
+						id="ctc-quote-notes"
+						value={notes}
+						onChange={e => setNotes(e.target.value)}
+						rows={2}
+					/>
+				</div>
+				{feeError ? (
+					<p className="text-muted-foreground text-xs" role="status">
+						Still needed: {feeError}
+					</p>
+				) : null}
+				<DialogFooter>
+					<Button variant="outline" onClick={() => onOpenChange(false)} disabled={send.isPending}>
+						Cancel
+					</Button>
+					<Button onClick={() => void submit()} disabled={Boolean(feeError) || send.isPending}>
+						{send.isPending ? "Sending…" : "Send quote"}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 	)
 }
 
@@ -149,11 +399,8 @@ function CtcDenialSummary({
 	decision: NonNullable<DocumentReviewRequest["ctcDecision"]>
 }) {
 	return (
-		<section
-			aria-label="Certified True Copy denial"
-			className="border-destructive/40 space-y-2 rounded-lg border p-4 text-sm"
-		>
-			<p className="font-semibold">Certified True Copy request declined</p>
+		<div className="border-destructive/40 space-y-2 rounded-md border p-3 text-sm">
+			<p className="font-semibold">Request declined. No payment is due.</p>
 			<ul className="text-muted-foreground list-disc space-y-1 pl-5">
 				{decision.reasons.map(reason => (
 					<li key={reason}>
@@ -169,7 +416,197 @@ function CtcDenialSummary({
 					{decision.explanation}
 				</p>
 			) : null}
-		</section>
+			{decision.additionalRequirements.length ? (
+				<div>
+					<p className="font-medium">To resubmit, provide:</p>
+					<ol className="list-decimal pl-5">
+						{decision.additionalRequirements.map(item => (
+							<li key={item}>{item}</li>
+						))}
+					</ol>
+				</div>
+			) : null}
+		</div>
+	)
+}
+
+function CheckOption({
+	id,
+	checked,
+	onChange,
+	children,
+}: {
+	id: string
+	checked: boolean
+	onChange: (checked: boolean) => void
+	children: React.ReactNode
+}) {
+	return (
+		<div className="flex items-start gap-2">
+			<Checkbox id={id} checked={checked} onCheckedChange={value => onChange(value === true)} />
+			<Label htmlFor={id} className="text-sm leading-snug font-normal">
+				{children}
+			</Label>
+		</div>
+	)
+}
+
+export function ApproveCtcDialog({
+	requestId,
+	open,
+	onOpenChange,
+}: {
+	requestId: string
+	open: boolean
+	onOpenChange: (open: boolean) => void
+}) {
+	const approve = useApproveCtcReviewMutation()
+	const [form, setForm] = React.useState<ApproveCtcFormState>(EMPTY_APPROVE_CTC_FORM)
+	React.useEffect(() => {
+		if (open) setForm(EMPTY_APPROVE_CTC_FORM)
+	}, [open])
+	const error = approveCtcFormError(form)
+	const set = (patch: Partial<ApproveCtcFormState>) =>
+		setForm(current => ({ ...current, ...patch }))
+
+	async function submit() {
+		if (error) return
+		try {
+			await approve.mutateAsync(toApproveCtcInput(requestId, form))
+			toast.success(
+				"Approved. The principal was sent the Approval letter. Send the fee quote next."
+			)
+			onOpenChange(false)
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not approve the request")
+		}
+	}
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
+			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+				<DialogHeader>
+					<DialogTitle>Approve Certified True Copy request</DialogTitle>
+					<DialogDescription>
+						Your verification results go on the official Notice of Approval and Confirmation, signed
+						by you. Mode and Date of Release go on the release notice after payment and
+						certification.
+					</DialogDescription>
+				</DialogHeader>
+
+				<fieldset className="space-y-2">
+					<legend className="mb-1 text-sm font-medium">
+						II.1 Electronic Notarial Commission Verification
+					</legend>
+					{CtcCommissionVerificationEnum.options.map(key => (
+						<CheckOption
+							key={key}
+							id={`ctc-commission-${key}`}
+							checked={form.commissionVerification.includes(key)}
+							onChange={on =>
+								set({ commissionVerification: toggleValue(form.commissionVerification, key, on) })
+							}
+						>
+							{CTC_COMMISSION_VERIFICATION_LABELS[key]}
+						</CheckOption>
+					))}
+					<div className="flex flex-wrap items-end gap-3 pt-1">
+						<div className="space-y-1">
+							<Label htmlFor="ctc-valid-from" className="text-xs">
+								Commission validity (if verified): From
+							</Label>
+							<Input
+								id="ctc-valid-from"
+								type="date"
+								value={form.commissionValidFrom}
+								onChange={e => set({ commissionValidFrom: e.target.value })}
+							/>
+						</div>
+						<div className="space-y-1">
+							<Label htmlFor="ctc-valid-to" className="text-xs">
+								To
+							</Label>
+							<Input
+								id="ctc-valid-to"
+								type="date"
+								value={form.commissionValidTo}
+								onChange={e => set({ commissionValidTo: e.target.value })}
+							/>
+						</div>
+					</div>
+				</fieldset>
+
+				<fieldset className="space-y-2">
+					<legend className="mb-1 text-sm font-medium">
+						II.2 Electronic Notarial Record Verification
+					</legend>
+					{CtcRecordVerificationEnum.options.map(key => (
+						<CheckOption
+							key={key}
+							id={`ctc-record-${key}`}
+							checked={form.recordVerification.includes(key)}
+							onChange={on =>
+								set({ recordVerification: toggleValue(form.recordVerification, key, on) })
+							}
+						>
+							{CTC_RECORD_VERIFICATION_LABELS[key]}
+						</CheckOption>
+					))}
+				</fieldset>
+
+				<fieldset className="space-y-2">
+					<legend className="mb-1 text-sm font-medium">III. Records approved for release</legend>
+					{CtcRecordForReleaseEnum.options.map(key => (
+						<CheckOption
+							key={key}
+							id={`ctc-release-${key}`}
+							checked={form.recordsApproved.includes(key)}
+							onChange={on => set({ recordsApproved: toggleValue(form.recordsApproved, key, on) })}
+						>
+							{CTC_RECORD_FOR_RELEASE_LABELS[key]}
+						</CheckOption>
+					))}
+					{form.recordsApproved.includes("other") ? (
+						<Input
+							aria-label="Other record approved for release"
+							value={form.recordsApprovedOther}
+							onChange={e => set({ recordsApprovedOther: e.target.value })}
+							maxLength={500}
+							placeholder="Specify the other record"
+						/>
+					) : null}
+				</fieldset>
+
+				<div className="space-y-1.5">
+					<Label htmlFor="ctc-attachments">Additional attachments (optional, one per line)</Label>
+					<Textarea
+						id="ctc-attachments"
+						value={form.additionalAttachments}
+						onChange={e => set({ additionalAttachments: e.target.value })}
+						rows={2}
+						placeholder="The Copy Request letter and its supporting files are listed already."
+					/>
+				</div>
+
+				{error ? (
+					<p className="text-muted-foreground text-xs" role="status">
+						Still needed: {error}
+					</p>
+				) : null}
+				<DialogFooter>
+					<Button
+						variant="outline"
+						onClick={() => onOpenChange(false)}
+						disabled={approve.isPending}
+					>
+						Cancel
+					</Button>
+					<Button onClick={() => void submit()} disabled={Boolean(error) || approve.isPending}>
+						{approve.isPending ? "Approving…" : "Approve and send letter"}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 	)
 }
 
@@ -183,37 +620,18 @@ export function DenyCtcDialog({
 	onOpenChange: (open: boolean) => void
 }) {
 	const deny = useDenyCtcReviewMutation()
-	const [reasons, setReasons] = React.useState<CtcDenialReason[]>([])
-	const [otherReason, setOtherReason] = React.useState("")
-	const [explanation, setExplanation] = React.useState("")
-
+	const [form, setForm] = React.useState<DenyCtcFormState>(EMPTY_DENY_CTC_FORM)
 	React.useEffect(() => {
-		if (!open) return
-		setReasons([])
-		setOtherReason("")
-		setExplanation("")
+		if (open) setForm(EMPTY_DENY_CTC_FORM)
 	}, [open])
-
-	const needsOther = reasons.includes("other")
-	const canSubmit =
-		reasons.length > 0 && explanation.trim().length > 0 && (!needsOther || otherReason.trim())
-
-	function toggle(reason: CtcDenialReason, checked: boolean) {
-		setReasons(current =>
-			checked ? [...current, reason] : current.filter(value => value !== reason)
-		)
-	}
+	const error = denyCtcFormError(form)
+	const set = (patch: Partial<DenyCtcFormState>) => setForm(current => ({ ...current, ...patch }))
 
 	async function submit() {
-		if (!canSubmit) return
+		if (error) return
 		try {
-			await deny.mutateAsync({
-				id: requestId,
-				reasons,
-				otherReason: needsOther ? otherReason.trim() : undefined,
-				explanation: explanation.trim(),
-			})
-			toast.success("Denied. The client was sent the Notice of Denial.")
+			await deny.mutateAsync(toDenyCtcInput(requestId, form))
+			toast.success("Denied. The principal was sent the Denial letter. No fee is collected.")
 			onOpenChange(false)
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Could not deny the request")
@@ -222,37 +640,39 @@ export function DenyCtcDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>Deny Certified True Copy request</DialogTitle>
 					<DialogDescription>
-						Pick the reasons and explain the decision. The client receives a Notice of Denial. The
-						fee is not refunded.
+						The principal receives the official Notice of Declined Request, signed by you. The
+						request ends here; no fee is quoted or collected. The principal may submit a new
+						request.
 					</DialogDescription>
 				</DialogHeader>
 
 				<fieldset className="space-y-2">
-					<legend className="mb-1 text-sm font-medium">Reason for denial</legend>
-					{CtcDenialReasonEnum.options.map(reason => {
-						const id = `ctc-deny-${reason}`
-						return (
-							<div key={reason} className="flex items-start gap-2">
-								<Checkbox
-									id={id}
-									checked={reasons.includes(reason)}
-									onCheckedChange={checked => toggle(reason, checked === true)}
-								/>
-								<Label htmlFor={id} className="text-sm leading-snug font-normal">
-									{CTC_DENIAL_REASON_LABELS[reason]}
-								</Label>
-							</div>
-						)
-					})}
-					{needsOther ? (
+					<legend className="mb-1 text-sm font-medium">II. Reasons</legend>
+					{CtcDenialReasonEnum.options.map(reason => (
+						<CheckOption
+							key={reason}
+							id={`ctc-deny-${reason}`}
+							checked={form.reasons.includes(reason)}
+							onChange={on => set({ reasons: toggleValue(form.reasons, reason, on) })}
+						>
+							<span className="font-medium">{CTC_DENIAL_REASON_LABELS[reason]}</span>
+							{reason !== "other" ? (
+								<span className="text-muted-foreground">
+									{" "}
+									– {CTC_DENIAL_REASON_DESCRIPTIONS[reason]}
+								</span>
+							) : null}
+						</CheckOption>
+					))}
+					{form.reasons.includes("other") ? (
 						<Input
 							aria-label="Other reason"
-							value={otherReason}
-							onChange={e => setOtherReason(e.target.value)}
+							value={form.otherReason}
+							onChange={e => set({ otherReason: e.target.value })}
 							maxLength={500}
 							placeholder="Specify the other reason"
 						/>
@@ -260,17 +680,33 @@ export function DenyCtcDialog({
 				</fieldset>
 
 				<div className="space-y-1.5">
-					<Label htmlFor="ctc-deny-explanation">Explanation of decision</Label>
+					<Label htmlFor="ctc-deny-explanation">III. Explanation</Label>
 					<Textarea
 						id="ctc-deny-explanation"
-						value={explanation}
-						onChange={e => setExplanation(e.target.value)}
+						value={form.explanation}
+						onChange={e => set({ explanation: e.target.value })}
 						maxLength={CTC_DENIAL_EXPLANATION_MAX}
 						rows={4}
 						placeholder="Give a specific, factual explanation without disclosing confidential information."
 					/>
 				</div>
+				<div className="space-y-1.5">
+					<Label htmlFor="ctc-deny-requirements">
+						Additional requirements for resubmission (optional, one per line)
+					</Label>
+					<Textarea
+						id="ctc-deny-requirements"
+						value={form.additionalRequirements}
+						onChange={e => set({ additionalRequirements: e.target.value })}
+						rows={3}
+					/>
+				</div>
 
+				{error ? (
+					<p className="text-muted-foreground text-xs" role="status">
+						Still needed: {error}
+					</p>
+				) : null}
 				<DialogFooter>
 					<Button variant="outline" onClick={() => onOpenChange(false)} disabled={deny.isPending}>
 						Cancel
@@ -278,9 +714,9 @@ export function DenyCtcDialog({
 					<Button
 						variant="destructive"
 						onClick={() => void submit()}
-						disabled={!canSubmit || deny.isPending}
+						disabled={Boolean(error) || deny.isPending}
 					>
-						{deny.isPending ? "Denying…" : "Deny request"}
+						{deny.isPending ? "Denying…" : "Deny and send letter"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

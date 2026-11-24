@@ -891,7 +891,11 @@ describe("FilesService", () => {
 		it("refuses an upload that lost a race with a revoke (conditional on the revision read)", async () => {
 			const tempPath = await createTempFile("race.pdf", "%PDF-1.4")
 			try {
-				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "approved" })
+				mockEnpSelect({
+					subOrgId: "enp-sub-org",
+					courseCompletedAt: new Date(),
+					status: "approved",
+				})
 				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "race-id" })
 				mockConditionalUpdate([])
 				const deleteWhere = jest.fn(() => ({

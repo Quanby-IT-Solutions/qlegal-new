@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
 	formatManilaAdminDate,
@@ -26,14 +26,13 @@ describe("commission-certificate times are Philippine time (Ken answer 4)", () =
 	})
 
 	it("does not depend on the runtime's own time zone", () => {
-		const original = process.env.TZ
-		process.env.TZ = "America/New_York"
+		vi.stubEnv("TZ", "America/New_York")
 		try {
 			// Sanity: the runtime really is elsewhere now (16 Nov, evening).
 			expect(new Date(ISO).getDate()).toBe(16)
 			expect(formatManilaAdminDateTime(ISO)).toBe("17/11/2026, 9:41 AM")
 		} finally {
-			process.env.TZ = original
+			vi.unstubAllEnvs()
 		}
 	})
 

@@ -1,4 +1,4 @@
-import { formatEnbEntryRequested, type CtcComplianceForm } from "@repo/contracts"
+import type { CtcComplianceForm } from "@repo/contracts"
 
 import { isFutureDateKey } from "@/core/lib/manila-date-bounds"
 
@@ -31,31 +31,6 @@ export function createDefaultEnbComplianceFormState(requesterName = ""): EnbComp
 		lawEnforcementCourtOrderAttached: false,
 		lawEnforcementNotes: "",
 		paymentMethod: "cash",
-	}
-}
-
-export function createCtcCompliancePrefill(input: {
-	requesterName: string
-	documentTitle: string
-	documentType?: string | null
-	entryHint?: string | null
-	registryBookNo?: string | null
-	registryEntryNumber?: string | null
-}): EnbComplianceFormState {
-	const documentType = input.documentType?.trim()
-		? `${input.documentType.trim()} — ${input.documentTitle}`
-		: input.documentTitle
-
-	return {
-		...createDefaultEnbComplianceFormState(input.requesterName),
-		documentType,
-		principalNames: input.requesterName.trim(),
-		entryRequested:
-			input.entryHint?.trim() ||
-			formatEnbEntryRequested({
-				bookNo: input.registryBookNo,
-				entryNumber: input.registryEntryNumber,
-			}),
 	}
 }
 

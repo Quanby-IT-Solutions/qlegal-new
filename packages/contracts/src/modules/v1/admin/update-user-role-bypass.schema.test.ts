@@ -52,7 +52,10 @@ describe("T-009 role-change case and batch bypasses", () => {
 	})
 
 	it("exposes a single role-change route", () => {
-		const admin = v1Contract.admin as unknown as Record<string, { "~orpc"?: { route?: { path?: string; method?: string } } }>
+		const admin = v1Contract.admin as unknown as Record<
+			string,
+			{ "~orpc"?: { route?: { path?: string; method?: string } } }
+		>
 		const roleRoutes = Object.entries(admin)
 			.map(([name, procedure]) => ({
 				name,
