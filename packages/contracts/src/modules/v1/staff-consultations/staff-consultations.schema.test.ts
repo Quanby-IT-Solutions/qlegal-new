@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest"
 import {
 	CreateStaffOfwConsultationInputSchema,
 	STAFF_OFW_BOOKING_SOURCE,
+	STAFF_OFW_REGISTRATION_NOTES_HEADER,
 	formatStaffOfwRegistrationNotes,
 	mapStaffOfwPracticeArea,
 	mapStaffOfwPracticeAreas,
+	parseStaffOfwRegistrationNotes,
 	staffOfwConsultationEnpQredits,
 	staffOfwPhoneToE164,
 } from "./staff-consultations.schema.js"
@@ -78,12 +80,41 @@ describe("staff OFW consultation schema", () => {
 			company: "Clinic LLC",
 			registrationPreferredTimesNote: "Thu 3pm Dubai",
 		})
+		expect(notes).toContain(STAFF_OFW_REGISTRATION_NOTES_HEADER)
 		expect(notes).toContain("Country of residence: United Arab Emirates")
 		expect(notes).toContain("Areas of practice: Labor & Employment Law")
 		expect(notes).toContain("Phone 1: +971 501234567 (WhatsApp)")
 		expect(notes).toContain("Job title: Nurse")
 		expect(notes).toContain("Company: Clinic LLC")
 		expect(notes).toContain("Registration preferred times: Thu 3pm Dubai")
+	})
+
+	it("round-trips formatStaffOfwRegistrationNotes through parseStaffOfwRegistrationNotes", () => {
+		const notes = formatStaffOfwRegistrationNotes({
+			countryOfResidence: "United Arab Emirates",
+			areasOfPractice: ["Labor Law", "Immigration Law"],
+			legalConcern: "Salary dispute",
+			phone1CountryCode: "+971",
+			phone1: "501234567",
+			phone1Messaging: "whatsapp",
+			phone2CountryCode: "+971",
+			phone2: "502222222",
+			phone2Messaging: "both",
+			jobTitle: "Nurse",
+			company: "Clinic LLC",
+			registrationPreferredTimesNote: "Thu 3pm Dubai",
+		})
+		expect(parseStaffOfwRegistrationNotes(notes)).toEqual({
+			countryOfResidence: "United Arab Emirates",
+			areasOfPractice: "Labor & Employment Law, Immigration & Nationality",
+			registrationPreferredTimesNote: "Thu 3pm Dubai",
+			phone1: "+971 501234567 (WhatsApp)",
+			phone2: "+971 502222222 (Both)",
+			jobTitle: "Nurse",
+			company: "Clinic LLC",
+		})
+		expect(parseStaffOfwRegistrationNotes("Just a free-text note")).toBeNull()
+		expect(parseStaffOfwRegistrationNotes(null)).toBeNull()
 	})
 
 	it("builds E.164 from dial code and national number", () => {

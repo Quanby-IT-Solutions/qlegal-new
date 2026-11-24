@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -32,10 +33,7 @@ import {
 } from "@/features/appointments/lib/pdf-page-size"
 import { env } from "@/env"
 
-import { applyZoomScrollAnchor, useDocumentZoomGestures } from "@repo/signing-ui"
-
 import { PasswordUnlockedPdfPreview } from "./password-unlocked-pdf-preview"
-import { PdfPreviewZoomControls, usePdfPreviewZoom } from "./pdf-preview-zoom-controls"
 
 export type DocumentPreviewKycImage = {
 	url: string
@@ -86,8 +84,7 @@ type DocumentPreviewSourceProps = {
 
 export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
 	/**
-	 * Native PDF viewer hash (Chrome/Edge), e.g. `#view=FitH` so a narrow pane does not
-	 * open at 100% zoom with the page clipped.
+	 * Retained for existing callers. The scrollable preview automatically fits the panel width.
 	 */
 	viewerHash?: string | null
 	/** When false, skip loading and clear the preview. Defaults to true. */
@@ -99,7 +96,7 @@ type DocumentPreviewWithKycDialogProps = DocumentPreviewSourceProps & {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	description: string
-	/** Native PDF viewer hash forwarded to the panel (e.g. `#view=FitH`). */
+	/** Retained for existing callers; the preview automatically fits the panel width. */
 	viewerHash?: string | null
 }
 
@@ -223,12 +220,6 @@ async function downloadFile(fileObjectId: string, filename: string): Promise<voi
 	URL.revokeObjectURL(url)
 }
 
-function resolvePdfViewerSrc(pdfUrl: string, viewerHash?: string | null): string {
-	const hash = viewerHash?.trim()
-	if (!hash) return pdfUrl
-	return `${pdfUrl}${hash.startsWith("#") ? hash : `#${hash}`}`
-}
-
 function SealedPdfPasswordGate({
 	knownPassword,
 	onUnlock,
@@ -302,7 +293,6 @@ export function DocumentPreviewWithKycPanel({
 	kyc = null,
 	sidePanelExtra = null,
 	onPageSizeChange,
-	viewerHash = null,
 	active = true,
 	className,
 }: DocumentPreviewWithKycPanelProps) {
@@ -314,50 +304,12 @@ export function DocumentPreviewWithKycPanel({
 	const [unlockPassword, setUnlockPassword] = React.useState<string | null>(null)
 	const [pdfLoading, setPdfLoading] = React.useState(false)
 	const [pdfError, setPdfError] = React.useState<string | null>(null)
-	const [iframeZoom, setIframeZoom] = usePdfPreviewZoom(1)
-	const iframeScrollRef = React.useRef<HTMLDivElement>(null)
-	const iframeZoomRef = React.useRef(iframeZoom)
-
-	React.useEffect(() => {
-		iframeZoomRef.current = iframeZoom
-	}, [iframeZoom])
-
-	const handleIframeScaleChange = React.useCallback(
-		(next: number, anchorClient?: { x: number; y: number }) => {
-			const from = iframeZoomRef.current
-			setIframeZoom(next)
-			const scroll = iframeScrollRef.current
-			if (!scroll || !anchorClient || Math.abs(next - from) < 1e-6) return
-			requestAnimationFrame(() => {
-				applyZoomScrollAnchor({
-					container: scroll,
-					fromScale: from,
-					toScale: next,
-					anchorClientX: anchorClient.x,
-					anchorClientY: anchorClient.y,
-				})
-			})
-		},
-		[setIframeZoom]
-	)
-
-	useDocumentZoomGestures({
-		containerRef: iframeScrollRef,
-		scale: iframeZoom,
-		onScaleChange: handleIframeScaleChange,
-		enabled: Boolean(pdfUrl) && !pdfLoading && !pdfError && !encryptedBlob,
-	})
-
 	const showKyc = Boolean(kyc)
 	const title = displayName.trim() || "Document"
 	const notarizedUrl = pdfSourceUrl?.trim() || null
 	const canLoadPdf = Boolean(notarizedUrl) || Boolean(fileObjectId)
 	const loadKey = notarizedUrl ?? fileObjectId ?? null
 	const propPassword = documentPassword?.trim() || null
-
-	React.useEffect(() => {
-		setIframeZoom(1)
-	}, [loadKey, active, setIframeZoom])
 
 	React.useEffect(() => {
 		if (!active || !canLoadPdf) {
@@ -406,8 +358,8 @@ export function DocumentPreviewWithKycPanel({
 				 * Sealed notarized View: require typing the open-password when the PDF is encrypted
 				 * or we already know the document password. Fetch still happens first (blob is kept).
 				 * - Encrypted → gate → pdf.js unlock
-				 * - Password known but no `/Encrypt` → gate for UX, then iframe (do not risk pdf.js)
-				 * - Neither → iframe so View never goes blank
+				 * - Password known but no `/Encrypt` → gate for UX, then the scrollable preview
+				 * - Neither → the scrollable preview
 				 */
 				if (notarizedUrl && (encrypted || password)) {
 					setEncryptedBlob(blob)
@@ -540,31 +492,11 @@ export function DocumentPreviewWithKycPanel({
 						onUnlock={handleSealedPasswordUnlock}
 					/>
 				) : pdfUrl ? (
-					<div className="relative size-full min-h-[50vh] overflow-hidden">
-						<div
-							ref={iframeScrollRef}
-							className="size-full overflow-auto overscroll-contain"
-						>
-							<div
-								className="origin-top-left pb-16"
-								style={{
-									transform: `scale(${iframeZoom})`,
-									width: `${100 / iframeZoom}%`,
-									height: `${100 / iframeZoom}%`,
-								}}
-							>
-								<iframe
-									title={`Document preview: ${title}`}
-									src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
-									className="size-full min-h-[50vh] border-0"
-								/>
-							</div>
-						</div>
-						<PdfPreviewZoomControls
-							scale={iframeZoom}
-							onScaleChange={next => handleIframeScaleChange(next)}
-						/>
-					</div>
+					<ScrollablePdfPreview
+						title={`Document preview: ${title}`}
+						src={pdfUrl}
+						className="size-full min-h-[50vh] border-0"
+					/>
 				) : null}
 			</div>
 

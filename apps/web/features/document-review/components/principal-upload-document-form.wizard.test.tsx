@@ -24,6 +24,11 @@ const directory = vi.hoisted(() => ({
 		lastName: string
 		paymentCancellationPolicy: string | null
 		isOnline: boolean
+		city?: string
+		province?: string
+		specializations?: string[]
+		baseFee?: number
+		avatarUrl?: string | null
 	}>,
 }))
 
@@ -33,7 +38,7 @@ const profile = vi.hoisted(() => ({
 	middleName: "",
 	lastName: "",
 	nameSuffix: "",
-	firmBranding: null as { firmName: string } | null,
+	firmBranding: null as { name?: string; firmName?: string } | null,
 }))
 
 const createRequest = vi.hoisted(() => vi.fn(async () => ({ id: "req_1" })))
@@ -802,6 +807,31 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		profile.firmBranding = { firmName: "Santos Law" }
 		renderForm(<PrincipalUploadDocumentForm />)
 		expect(screen.getByLabelText("Company retainer (optional)")).toBeInTheDocument()
+	})
+
+	it("lets firm clients pick an offline firm ENP without requiring a schedule slot", async () => {
+		const user = userEvent.setup()
+		profile.firmBranding = { name: "Santos Law" }
+		directory.data = [
+			{
+				id: "enp_offline",
+				firstName: "Mikko",
+				lastName: "Valendez",
+				paymentCancellationPolicy: null,
+				isOnline: false,
+				city: "Makati",
+				province: "Metro Manila",
+				specializations: ["acknowledgment"],
+				baseFee: 500,
+			},
+		]
+		renderForm(<PrincipalUploadDocumentForm lockedPurpose="notarization" />)
+
+		expect(screen.getByText("Choose a notary from Santos Law")).toBeInTheDocument()
+		await user.click(screen.getByText("Mikko Valendez"))
+		expect(screen.getByText("Offline")).toBeInTheDocument()
+		expect(screen.queryByText(/Choose an available appointment/i)).not.toBeInTheDocument()
+		expect(document.querySelector('[data-guide-field="offline-slot"]')).toBeNull()
 	})
 
 	it("reveals a past appointment inside the modal scroller, then accepts a later time", async () => {

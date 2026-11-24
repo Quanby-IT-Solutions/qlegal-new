@@ -170,7 +170,6 @@ import {
 	isEnpNoShowCancellation,
 	isInPersonQuicksignAppointment,
 	isSessionEndedForReschedule,
-	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldExitLiveMeetingAfterSessionEnded,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
@@ -193,6 +192,7 @@ import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
+import { MeetingEndedByEnpDialog } from "./meeting/dialogs/meeting-ended-by-enp-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
 import {
@@ -367,6 +367,7 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
+	const [enpEndedAckOpen, setEnpEndedAckOpen] = React.useState(false)
 	const [tabTakeoverRequested, setTabTakeoverRequested] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
 	const [endHybridSessionOpen, setEndHybridSessionOpen] = React.useState(false)
@@ -1264,16 +1265,17 @@ export function AppointmentMeetingContent({
 		}
 		if (sessionEndedRef.current) return
 		sessionEndedRef.current = true
-		try {
-			sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
-		} catch {
-			/* ignore quota / private mode */
-		}
 		const roomId = payload?.sessionRoomId
 		if (roomId) leaveSessionRoom(roomId)
 		clearJoinPayload(appointmentId)
+		// Acknowledge in-meeting before redirect (avoids a second dialog on appointments).
+		setEnpEndedAckOpen(true)
+	}, [appointmentId, payload?.sessionRoomId])
+
+	const confirmEnpEndedAck = React.useCallback(() => {
+		setEnpEndedAckOpen(false)
 		router.replace(appointmentsHomeHref)
-	}, [appointmentId, appointmentsHomeHref, payload?.sessionRoomId, router])
+	}, [appointmentsHomeHref, router])
 
 	const exitMeetingAfterReschedule = React.useCallback(() => {
 		if (sessionEndedRef.current) return
@@ -2173,6 +2175,19 @@ export function AppointmentMeetingContent({
 					</DialogContent>
 				</Dialog>
 			</div>
+		)
+	}
+
+	if (enpEndedAckOpen) {
+		return (
+			<main className="bg-muted/20 flex min-h-dvh items-center justify-center px-4 py-10">
+				<p className="text-muted-foreground text-sm">Session ended…</p>
+				<MeetingEndedByEnpDialog
+					open
+					isGuestParticipant={isGuestParticipant}
+					onConfirm={confirmEnpEndedAck}
+				/>
+			</main>
 		)
 	}
 
