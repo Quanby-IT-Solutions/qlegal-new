@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	groupTransactionsByDay,
 	isWaivedConsultationAppointment,
+	matchesEnpTransactionsAppointment,
 	matchesTransactionService,
 	mergeAppointmentLists,
 	monthGridDays,
@@ -79,6 +80,41 @@ describe("isWaivedConsultationAppointment", () => {
 				quotePaymentChannel: "waived",
 				bookingPaymentMethod: "waived",
 			})
+		).toBe(false)
+	})
+})
+
+describe("matchesEnpTransactionsAppointment", () => {
+	it("rejects waived consultations and keeps paid consultations", () => {
+		expect(
+			matchesEnpTransactionsAppointment(
+				{
+					appointmentPurpose: "consultation",
+					quotePaymentChannel: "waived",
+					bookingPaymentMethod: "waived",
+				},
+				"all"
+			)
+		).toBe(false)
+		expect(
+			matchesEnpTransactionsAppointment(
+				{
+					appointmentPurpose: "consultation",
+					quotePaymentChannel: "paymongo",
+					bookingPaymentMethod: "online",
+				},
+				"consultation"
+			)
+		).toBe(true)
+		expect(
+			matchesEnpTransactionsAppointment(
+				{
+					appointmentPurpose: "consultation",
+					quotePaymentChannel: "paymongo",
+					bookingPaymentMethod: "online",
+				},
+				"notarization"
+			)
 		).toBe(false)
 	})
 })

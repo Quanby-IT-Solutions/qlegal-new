@@ -48,6 +48,7 @@ import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	isWaivedConsultationAppointment,
+	matchesEnpTransactionsAppointment,
 	matchesTransactionService,
 	mergeAppointmentLists,
 	TRANSACTION_SERVICES,
@@ -392,7 +393,8 @@ export function BookNotarizationContent() {
 										<EnpSharedCalendar
 											onViewDetails={viewDetails}
 											filterAppointment={appointment =>
-												matchesTransactionService(appointment, service) && matches(appointment)
+												matchesEnpTransactionsAppointment(appointment, service) &&
+												matches(appointment)
 											}
 											filterDate={day}
 										/>
