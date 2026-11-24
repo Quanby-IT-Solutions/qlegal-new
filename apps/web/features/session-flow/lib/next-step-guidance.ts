@@ -186,8 +186,10 @@ function closedWithReason(outcome: string, reason: string | null | undefined): N
 /** SE-6: the action label screens bind to their QChat control. */
 export const OPEN_QCHAT_ACTION = "Open QChat"
 
-/** Principal still owes an electronic notarial book confirmation (IEN). */
-export const CONFIRM_NOTARIAL_BOOK_ACTION = "Confirm notarial book"
+/** Principal still owes an electronic notarial book signature (IEN). */
+export const SIGN_NOTARIAL_BOOK_ACTION = "Sign Notarial Book"
+export const SIGN_NOTARIAL_BOOK_INSTRUCTION =
+	"Your notary requires your signature in their Electronic Notarial Book, which serves as an official record of your notarization. Please sign to complete this step."
 
 type ClientReviewGuidanceInput = Pick<
 	DocumentReviewRequest,
@@ -223,9 +225,8 @@ const CLIENT_REVIEW_GUIDANCE: Record<
 	approved: request => {
 		if (request.pendingEnbSignAppointmentId) {
 			return {
-				action: CONFIRM_NOTARIAL_BOOK_ACTION,
-				instruction:
-					"Confirm the electronic notarial book entry for this notarization. You can also open the link from QChat.",
+				action: SIGN_NOTARIAL_BOOK_ACTION,
+				instruction: SIGN_NOTARIAL_BOOK_INSTRUCTION,
 				waitingOnOthers: false,
 			}
 		}
@@ -305,9 +306,8 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 	in_session: appointment => {
 		if (appointment.enbSigningStatus === "active") {
 			return {
-				action: CONFIRM_NOTARIAL_BOOK_ACTION,
-				instruction:
-					"Confirm the electronic notarial book entry for this notarization from this page or QChat.",
+				action: SIGN_NOTARIAL_BOOK_ACTION,
+				instruction: SIGN_NOTARIAL_BOOK_INSTRUCTION,
 				waitingOnOthers: false,
 			}
 		}
@@ -320,9 +320,8 @@ const CLIENT_APPOINTMENT_GUIDANCE: Record<
 	ended: appointment => {
 		if (appointment.enbSigningStatus === "active") {
 			return {
-				action: CONFIRM_NOTARIAL_BOOK_ACTION,
-				instruction:
-					"Confirm the electronic notarial book entry to finish this notarization. You can also open the link from QChat.",
+				action: SIGN_NOTARIAL_BOOK_ACTION,
+				instruction: SIGN_NOTARIAL_BOOK_INSTRUCTION,
 				waitingOnOthers: false,
 			}
 		}

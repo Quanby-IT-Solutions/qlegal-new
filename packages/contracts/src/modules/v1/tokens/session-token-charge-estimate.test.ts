@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
+	consultationTimeBlockQredits,
 	estimateSessionTokenCharge,
+	normalizeQreditAmount,
 	renMeetingExtraTimeQredits,
 	sessionParticipantRoles,
 } from "./session-token-charge-estimate.js"
@@ -333,6 +336,39 @@ describe("estimateSessionTokenCharge", () => {
 		expect(thirty.breakdown).toEqual([{ label: "1 × 30 min × 5 Qredits", tokens: 5 }])
 		expect(ninety.totalTokens).toBe(15)
 		expect(ninety.breakdown).toEqual([{ label: "3 × 30 min × 5 Qredits", tokens: 15 }])
+	})
+
+	it("applies staff OFW 50% time multiplier on overseas consultation (2.5 for 30 min)", () => {
+		expect(
+			consultationTimeBlockQredits(30, {
+				isInPhilippines: false,
+				timeMultiplier: STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
+			})
+		).toBe(2.5)
+		expect(normalizeQreditAmount(2.5)).toBe(2.5)
+
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 0,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			isInPhilippines: false,
+			timeMultiplier: STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(2.5)
+		expect(estimate.breakdown[0]?.tokens).toBe(2.5)
+		expect(estimate.breakdown[0]?.label).toBe("1 × 30 min × 5 Qredits × 50%")
+	})
+
+	it("coerces string time multipliers the same as numbers", () => {
+		expect(
+			consultationTimeBlockQredits(30, {
+				isInPhilippines: false,
+				timeMultiplier: "0.5" as unknown as number,
+			})
+		).toBe(2.5)
 	})
 
 	it("adds recording opt-ins to consultation totals", () => {

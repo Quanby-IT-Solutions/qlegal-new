@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { AppointmentEnbSignRouteEntry } from "@/features/appointments/components/appointment-enb-sign-route-entry"
 
 export const metadata: Metadata = {
-	title: "Sign notarial book",
+	title: "Sign Notarial Book",
 }
 
 export default async function AppointmentEnbSignPage({

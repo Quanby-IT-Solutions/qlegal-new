@@ -204,6 +204,26 @@ export const platformModulesContract = {
 		.input(SetPlatformModuleSchema)
 		.output(PlatformModuleStatusSchema),
 
+	getDailyLiveness: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/daily-liveness",
+			summary: "Get ENP/client once-per-day liveness enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setDailyLiveness: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/daily-liveness",
+			summary: "Toggle ENP/client once-per-day HyperVerge liveness (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
 	getEmailMfaDefault: oc
 		.route({
 			method: "GET",

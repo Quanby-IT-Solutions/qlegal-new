@@ -1,4 +1,8 @@
-import { buildUploadLimitQreditBreakdown, uploadLimitQreditTotal } from "@repo/contracts"
+import {
+	buildUploadLimitQreditBreakdown,
+	normalizeQreditAmount,
+	uploadLimitQreditTotal,
+} from "@repo/contracts"
 
 export const TOKEN_PHP_PER_TOKEN = 50 as const
 export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
@@ -129,9 +133,13 @@ function buildConsultationSessionDebit(
 	enpUserId: string,
 	durationMinutes: number | null | undefined,
 	recordingTokens = 0,
-	isInPhilippines?: boolean | null
+	isInPhilippines?: boolean | null,
+	timeMultiplier?: number | null
 ): SessionTokenDebit[] {
-	const timeTokens = consultationTimeBlockQredits(durationMinutes, { isInPhilippines })
+	const timeTokens = consultationTimeBlockQredits(durationMinutes, {
+		isInPhilippines,
+		timeMultiplier,
+	})
 	const recording = Math.max(0, Math.floor(recordingTokens))
 	const amountTokens = timeTokens + recording
 	if (amountTokens <= 0) return []
@@ -160,6 +168,8 @@ export function buildSessionTokenDebits(input: {
 	durationMinutes?: number | null
 	/** Consultation only: overseas clients pay 5 Qredits / 30 min. */
 	isInPhilippines?: boolean | null
+	/** Consultation time Qredit multiplier (e.g. 0.5 for sales OFW promo). */
+	timeMultiplier?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	uploadLimitMb?: number | null
@@ -175,7 +185,8 @@ export function buildSessionTokenDebits(input: {
 			enpId,
 			input.durationMinutes,
 			addOnTokens,
-			input.isInPhilippines
+			input.isInPhilippines,
+			input.timeMultiplier
 		)
 	}
 
@@ -205,6 +216,7 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 	appointmentPurpose?: "notarization" | "consultation"
 	durationMinutes?: number | null
 	isInPhilippines?: boolean | null
+	timeMultiplier?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	uploadLimitMb?: number | null
@@ -219,7 +231,8 @@ export function buildSessionTokenDebitsFromParticipantCount(input: {
 			enpId,
 			input.durationMinutes,
 			addOnTokens,
-			input.isInPhilippines
+			input.isInPhilippines,
+			input.timeMultiplier
 		)
 	}
 
@@ -257,28 +270,39 @@ export function consultationQreditsPerBlock(isInPhilippines?: boolean | null): n
  */
 export function consultationTimeBlockQredits(
 	durationMinutes?: number | null,
-	options?: { isInPhilippines?: boolean | null }
+	options?: { isInPhilippines?: boolean | null; timeMultiplier?: number | null }
 ): number {
 	const raw = Number(durationMinutes)
 	const mins =
 		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : CONSULTATION_DEFAULT_DURATION_MINUTES
 	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
-	return Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * perBlock
+	const base = Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * perBlock
+	const multRaw = Number(options?.timeMultiplier)
+	const multiplier = Number.isFinite(multRaw) && multRaw > 0 && multRaw !== 1 ? multRaw : 1
+	return normalizeQreditAmount(base * multiplier)
 }
 
 export function buildConsultationTimeBlockBreakdown(
 	durationMinutes?: number | null,
-	options?: { isInPhilippines?: boolean | null }
+	options?: { isInPhilippines?: boolean | null; timeMultiplier?: number | null }
 ): { label: string; tokens: number }[] {
 	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
 	const tokens = consultationTimeBlockQredits(durationMinutes, options)
-	const blocks = Math.max(1, Math.round(tokens / perBlock))
-	return [
-		{
-			label: `${blocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`,
-			tokens,
-		},
-	]
+	const baseBlocks = Math.max(
+		1,
+		Math.ceil(
+			(Number.isFinite(Number(durationMinutes)) && Number(durationMinutes) > 0
+				? Math.floor(Number(durationMinutes))
+				: CONSULTATION_DEFAULT_DURATION_MINUTES) / CONSULTATION_TOKEN_BLOCK_MINUTES
+		)
+	)
+	const multRaw = Number(options?.timeMultiplier)
+	const resolved =
+		Number.isFinite(multRaw) && multRaw > 0 && multRaw !== 1 ? multRaw : null
+	const rateLabel = `${baseBlocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`
+	const label =
+		resolved != null ? `${rateLabel} × ${Math.round(resolved * 100)}%` : rateLabel
+	return [{ label, tokens }]
 }
 
 /**
@@ -324,6 +348,8 @@ export type SessionTokenChargeEstimateInput = {
 	appointmentPurpose?: "notarization" | "consultation"
 	durationMinutes?: number | null
 	isInPhilippines?: boolean | null
+	/** Consultation time Qredit multiplier (e.g. 0.5 staff OFW promo). */
+	timeMultiplier?: number | null
 	clientRecordingRequested?: boolean
 	enpRecordingRequested?: boolean
 	uploadLimitMb?: number | null
@@ -410,7 +436,10 @@ function estimateConsultationSessionTokenCharge(
 		}
 	}
 
-	const locationOpts = { isInPhilippines: input.isInPhilippines }
+	const locationOpts = {
+		isInPhilippines: input.isInPhilippines,
+		timeMultiplier: input.timeMultiplier,
+	}
 	const timeTokens = consultationTimeBlockQredits(input.durationMinutes, locationOpts)
 	const recordingBreakdown = buildRecordingOptInQreditBreakdown(input)
 	const uploadBreakdown = buildUploadLimitQreditBreakdown(input.uploadLimitMb)
@@ -591,14 +620,14 @@ export function applySessionTokenDebit(input: {
 	debitedFromBalance: number
 	addedToDebt: number
 } {
-	const charge = Math.max(0, Math.floor(input.chargeTokens))
-	const available = Math.max(0, Math.floor(input.availableTokens))
-	const debt = Math.max(0, Math.floor(input.tokenDebt))
+	const charge = normalizeQreditAmount(input.chargeTokens)
+	const available = normalizeQreditAmount(input.availableTokens)
+	const debt = normalizeQreditAmount(input.tokenDebt)
 	const debitedFromBalance = Math.min(available, charge)
-	const addedToDebt = charge - debitedFromBalance
+	const addedToDebt = normalizeQreditAmount(charge - debitedFromBalance)
 	return {
-		availableTokens: available - debitedFromBalance,
-		tokenDebt: debt + addedToDebt,
+		availableTokens: normalizeQreditAmount(available - debitedFromBalance),
+		tokenDebt: normalizeQreditAmount(debt + addedToDebt),
 		debitedFromBalance,
 		addedToDebt,
 	}

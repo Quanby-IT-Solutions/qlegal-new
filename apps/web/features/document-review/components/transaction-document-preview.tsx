@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Button } from "@/core/components/ui/button"
 
 import { fetchReviewFileBlob } from "../lib/review-file-actions"
@@ -100,9 +101,9 @@ export function TransactionDocumentPreview({
 				}
 			>
 				{url ? (
-					<iframe
+					<ScrollablePdfPreview
 						title={selected?.displayName ?? "Document preview"}
-						src={`${url}#toolbar=1&view=FitH`}
+						src={url}
 						className="h-[60dvh] w-full lg:h-auto lg:min-h-0 lg:flex-1"
 					/>
 				) : (

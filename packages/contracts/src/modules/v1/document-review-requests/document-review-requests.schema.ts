@@ -1509,6 +1509,11 @@ export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const CancelDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
+	/** Pool uploads can be returned to the marketplace or withdrawn permanently. */
+	poolAction: z.enum(["return_to_pool", "cancel_completely"]).optional(),
+})
+
 /** Claim an open upload. `claimToken` is optional and comes from the client's QR / share link. */
 export const ClaimDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
 	claimToken: z.string().trim().min(1).optional(),
@@ -1662,6 +1667,25 @@ export const EnpClientSchema = z.object({
 
 export const ListEnpClientsInputSchema = z.object({
 	q: z.string().trim().max(120).optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(50),
+})
+
+/** Directed (QR / directory) upload that failed before a review was created. */
+export const EnpFailedUploadAttemptSchema = z.object({
+	id: z.string().min(1),
+	clientUserId: z.string().min(1).nullable(),
+	clientName: z.string().nullable(),
+	clientEmail: z.string().nullable(),
+	title: z.string().nullable(),
+	proposedSlots: z.array(z.string()),
+	failureCode: z.string().min(1),
+	failureMessage: z.string().min(1),
+	viaQrInvite: z.boolean(),
+	sessionMode: z.string().nullable(),
+	createdAt: z.string().datetime(),
+})
+
+export const ListEnpFailedUploadAttemptsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(100).default(50),
 })
 
@@ -1824,6 +1848,7 @@ export const PrepareDocumentReviewQuicksignSigningResponseSchema = z.object({
 
 export type DocumentReviewRequest = z.infer<typeof DocumentReviewRequestSchema>
 export type DocumentReviewRequestFile = z.infer<typeof DocumentReviewRequestFileSchema>
+export type CancelDocumentReviewRequest = z.infer<typeof CancelDocumentReviewRequestSchema>
 export type DocumentReviewQuicksignQueue = z.infer<typeof DocumentReviewQuicksignQueueSchema>
 export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewRequestSchema>
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>
@@ -1831,6 +1856,8 @@ export type RejectDocumentReviewRequest = z.infer<typeof RejectDocumentReviewReq
 export type SendDocumentReviewQuote = z.infer<typeof SendDocumentReviewQuoteSchema>
 export type EnpClient = z.infer<typeof EnpClientSchema>
 export type ListEnpClientsInput = z.infer<typeof ListEnpClientsInputSchema>
+export type EnpFailedUploadAttempt = z.infer<typeof EnpFailedUploadAttemptSchema>
+export type ListEnpFailedUploadAttemptsInput = z.infer<typeof ListEnpFailedUploadAttemptsInputSchema>
 export type CreateEnpInitiatedDocumentReview = z.infer<
 	typeof CreateEnpInitiatedDocumentReviewSchema
 >

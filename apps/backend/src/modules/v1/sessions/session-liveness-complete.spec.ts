@@ -25,6 +25,10 @@ jest.mock("@/modules/v1/sessions/lib/is-dev-session-liveness-bypass", () => ({
 	isDevSessionLivenessBypass: jest.fn(async () => false),
 }))
 
+jest.mock("@/modules/v1/platform-modules/lib/daily-liveness-module", () => ({
+	isDailyLivenessModuleEnabled: jest.fn(async () => true),
+}))
+
 jest.mock("@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output", () => ({
 	applyLivenessDecisionFromHypervergeOutput: jest.fn(),
 }))

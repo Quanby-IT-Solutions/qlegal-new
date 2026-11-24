@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -83,8 +84,7 @@ type DocumentPreviewSourceProps = {
 
 export type DocumentPreviewWithKycPanelProps = DocumentPreviewSourceProps & {
 	/**
-	 * Native PDF viewer hash (Chrome/Edge), e.g. `#view=FitH` so a narrow pane does not
-	 * open at 100% zoom with the page clipped.
+	 * Retained for existing callers. The scrollable preview automatically fits the panel width.
 	 */
 	viewerHash?: string | null
 	/** When false, skip loading and clear the preview. Defaults to true. */
@@ -96,7 +96,7 @@ type DocumentPreviewWithKycDialogProps = DocumentPreviewSourceProps & {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	description: string
-	/** Native PDF viewer hash forwarded to the panel (e.g. `#view=FitH`). */
+	/** Retained for existing callers; the preview automatically fits the panel width. */
 	viewerHash?: string | null
 }
 
@@ -220,12 +220,6 @@ async function downloadFile(fileObjectId: string, filename: string): Promise<voi
 	URL.revokeObjectURL(url)
 }
 
-function resolvePdfViewerSrc(pdfUrl: string, viewerHash?: string | null): string {
-	const hash = viewerHash?.trim()
-	if (!hash) return pdfUrl
-	return `${pdfUrl}${hash.startsWith("#") ? hash : `#${hash}`}`
-}
-
 function SealedPdfPasswordGate({
 	knownPassword,
 	onUnlock,
@@ -299,7 +293,6 @@ export function DocumentPreviewWithKycPanel({
 	kyc = null,
 	sidePanelExtra = null,
 	onPageSizeChange,
-	viewerHash = null,
 	active = true,
 	className,
 }: DocumentPreviewWithKycPanelProps) {
@@ -366,8 +359,8 @@ export function DocumentPreviewWithKycPanel({
 				 * Sealed notarized View: require typing the open-password when the PDF is encrypted
 				 * or we already know the document password. Fetch still happens first (blob is kept).
 				 * - Encrypted → gate → pdf.js unlock
-				 * - Password known but no `/Encrypt` → gate for UX, then iframe (do not risk pdf.js)
-				 * - Neither → iframe so View never goes blank
+				 * - Password known but no `/Encrypt` → gate for UX, then the scrollable preview
+				 * - Neither → the scrollable preview
 				 */
 				if (notarizedUrl && (encrypted || password)) {
 					setEncryptedBlob(blob)
@@ -500,9 +493,9 @@ export function DocumentPreviewWithKycPanel({
 						onUnlock={handleSealedPasswordUnlock}
 					/>
 				) : pdfUrl ? (
-					<iframe
+					<ScrollablePdfPreview
 						title={`Document preview: ${title}`}
-						src={resolvePdfViewerSrc(pdfUrl, viewerHash)}
+						src={pdfUrl}
 						className="size-full min-h-[50vh] border-0"
 					/>
 				) : null}

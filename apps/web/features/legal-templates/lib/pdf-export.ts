@@ -22,6 +22,7 @@ import {
 	type SwornStatementAssetsLiabilitiesNetWorthData,
 	type VerificationAndCertificationAgainstForumShoppingData,
 } from "../types"
+import { formatAffidavitLossDate } from "./affidavit-of-loss-date"
 
 // â”€â”€ Layout constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const PAGE_W = 612 // Letter width (pts)
@@ -197,7 +198,7 @@ export async function exportAffidavitOfLoss(data: AffidavitOfLossData): Promise<
 	// Numbered paragraphs
 	const items = [
 		`That I am the owner of a ${f(data.itemDescription)};`,
-		`That on the ${f(data.dateDay, "__")}th of ${f(data.dateMonth, "_____________")}, 20${f(data.dateYear, "__")}, ${f(data.lossCircumstances, "___________________________________________________________")};`,
+		`That on the ${f(formatAffidavitLossDate(data.dateOfLoss), "____ day of _____________, ______")}, ${f(data.lossCircumstances, "___________________________________________________________")};`,
 		`That after diligent search ${f(data.searchDescription)}, my ${f(data.itemType, "______________")} was nowhere to be found anymore;`,
 		`That I am executing this affidavit in order to attest to the truth of the foregoing circumstances and for the purpose of reporting the loss to the ${f(data.reportingTo)}.`,
 	]

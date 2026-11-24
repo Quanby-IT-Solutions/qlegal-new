@@ -5,7 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { MeetingEnbSignatureRequest } from "@repo/contracts"
 
-import { EnbSigningModal } from "./enb-signing-modal"
+import {
+	ENB_SIGN_ENTRY_BUTTON_LABEL,
+	ENB_SIGNER_PAD_INSTRUCTION,
+	EnbSigningModal,
+} from "./enb-signing-modal"
 
 const padState = vi.hoisted(() => ({ value: null as string | null }))
 const prepareMock = vi.hoisted(() => vi.fn())
@@ -70,12 +74,20 @@ describe("EnbSigningModal signature methods", () => {
 	it("uses a static Sign ENB title for every act type", () => {
 		renderModal({ notarizationType: "jurat" as never })
 		expect(screen.getByRole("heading", { name: "Sign ENB" })).toBeVisible()
-		expect(
-			screen.getByText(
-				"Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it."
-			)
-		).toBeVisible()
+		expect(screen.getByText(ENB_SIGNER_PAD_INSTRUCTION)).toBeVisible()
+		expect(screen.getByRole("button", { name: ENB_SIGN_ENTRY_BUTTON_LABEL })).toBeVisible()
 		expect(screen.getByText("ENB entry (Principal)")).toBeVisible()
+	})
+
+	it("keeps the Sign once note under the signer instruction for multiple entries", () => {
+		renderModal({
+			pending: [request, { ...request, id: "req-2", entryNumber: "2026-0002" }],
+		})
+		expect(screen.getByText(ENB_SIGNER_PAD_INSTRUCTION)).toBeVisible()
+		expect(
+			screen.getByText("Sign once — your signature applies to all 2 ENB entries.")
+		).toBeVisible()
+		expect(screen.getByRole("button", { name: ENB_SIGN_ENTRY_BUTTON_LABEL })).toBeVisible()
 	})
 
 	it("defaults to drawing and signs with the drawn signature", async () => {
@@ -84,12 +96,12 @@ describe("EnbSigningModal signature methods", () => {
 			"aria-checked",
 			"true"
 		)
-		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		await userEvent.click(screen.getByRole("button", { name: ENB_SIGN_ENTRY_BUTTON_LABEL }))
 		expect(screen.getByRole("alert")).toHaveTextContent("Please draw your signature in the pad.")
 		expect(onSign).not.toHaveBeenCalled()
 
 		padState.value = DRAWN
-		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		await userEvent.click(screen.getByRole("button", { name: ENB_SIGN_ENTRY_BUTTON_LABEL }))
 		expect(onSign).toHaveBeenCalledTimes(1)
 		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), DRAWN)
 	})
@@ -98,7 +110,7 @@ describe("EnbSigningModal signature methods", () => {
 		padState.value = DRAWN
 		const { onSign } = renderModal()
 		await userEvent.click(screen.getByRole("radio", { name: "Upload signature" }))
-		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		await userEvent.click(screen.getByRole("button", { name: ENB_SIGN_ENTRY_BUTTON_LABEL }))
 		expect(screen.getByRole("alert")).toHaveTextContent("Please upload an image of your signature.")
 		expect(onSign).not.toHaveBeenCalled()
 	})
@@ -126,7 +138,7 @@ describe("EnbSigningModal signature methods", () => {
 		prepareMock.mockResolvedValueOnce(ATTACHED)
 		attachFile()
 		await screen.findByAltText("Uploaded signature preview")
-		await userEvent.click(screen.getByRole("button", { name: "Sign entry" }))
+		await userEvent.click(screen.getByRole("button", { name: ENB_SIGN_ENTRY_BUTTON_LABEL }))
 		expect(onSign).toHaveBeenCalledTimes(1)
 		expect(onSign).toHaveBeenCalledWith("req-1", expect.stringContaining("I acknowledge"), ATTACHED)
 	})

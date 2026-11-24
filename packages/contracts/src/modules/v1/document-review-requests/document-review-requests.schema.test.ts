@@ -871,6 +871,7 @@ describe("CreateEnpInitiatedDocumentReviewSchema", () => {
 		fileObjectId,
 		notarizationType: "jurat",
 		feePhp: 500,
+		feeRemarks: "Standard Rate",
 		edstCount: 1,
 		edstAmountPhp: 80,
 		edstAtcCode: "DS200",

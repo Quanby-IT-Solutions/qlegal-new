@@ -60,6 +60,7 @@ import { registryContract } from "./registry/registry.contract.js"
 import { salesEventContract } from "./sales-events/sales-events.contract.js"
 import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
 import { secretaryContract } from "./secretary/secretary.contract.js"
+import { staffConsultationsContract } from "./staff-consultations/staff-consultations.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
 import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
@@ -82,6 +83,7 @@ export type V1Contract = {
 	example: typeof v1Example
 	salesLead: typeof salesLeadContract
 	salesEvent: typeof salesEventContract
+	staffConsultations: typeof staffConsultationsContract
 	enterpriseApplication: typeof enterpriseApplicationContract
 	enterprise: typeof enterprisesContract
 	enterprisePrefilledForms: typeof enterprisePrefilledFormsContract
@@ -155,6 +157,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		example: v1Example,
 		salesLead: salesLeadContract,
 		salesEvent: salesEventContract,
+		staffConsultations: staffConsultationsContract,
 		enterpriseApplication: enterpriseApplicationContract,
 		enterprise: enterprisesContract,
 		enterprisePrefilledForms: enterprisePrefilledFormsContract,

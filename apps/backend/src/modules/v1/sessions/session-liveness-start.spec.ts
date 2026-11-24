@@ -25,6 +25,10 @@ jest.mock("@/modules/v1/sessions/lib/is-dev-session-liveness-bypass", () => ({
 	isDevSessionLivenessBypass: jest.fn(async () => false),
 }))
 
+jest.mock("@/modules/v1/platform-modules/lib/daily-liveness-module", () => ({
+	isDailyLivenessModuleEnabled: jest.fn(async () => true),
+}))
+
 jest.mock("@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output", () => ({
 	applyLivenessDecisionFromHypervergeOutput: jest.fn(),
 }))
@@ -46,6 +50,8 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		inserted.length = 0
+		const { isDailyLivenessModuleEnabled } = require("@/modules/v1/platform-modules/lib/daily-liveness-module")
+		isDailyLivenessModuleEnabled.mockResolvedValue(true)
 		// Later selects (identity, hearing host) must still expose `.from`.
 		mockDb.select.mockImplementation(() => selectLimit([]))
 		mockDb.insert.mockImplementation(() => ({
@@ -183,5 +189,21 @@ describe("SessionLivenessService startDailyLiveness (hv txn)", () => {
 		expect(inserted).toContainEqual(
 			expect.objectContaining({ userId: "admin-1", status: "pass", validForDate: "2026-09-18" })
 		)
+	})
+
+	it("short-circuits daily start when the daily-liveness module is off", async () => {
+		const { isDailyLivenessModuleEnabled } = require("@/modules/v1/platform-modules/lib/daily-liveness-module")
+		isDailyLivenessModuleEnabled.mockResolvedValue(false)
+
+		const result = await service.startDailyLiveness("u1", "/profile?focus=liveness")
+
+		expect(result).toMatchObject({
+			redirectUrl: null,
+			alreadyVerified: true,
+			workflowId: "daily_liveness",
+			transactionId: "DAILY_LIVENESS_MODULE_OFF",
+		})
+		expect(startHostedWorkflow).not.toHaveBeenCalled()
+		expect(inserted).toHaveLength(0)
 	})
 })
