@@ -109,6 +109,7 @@ import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
 import { DocumentReviewPagination } from "./document-review-pagination"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { EnpUploadForClientDialog } from "./enp-upload-for-client-dialog"
+import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
 
@@ -253,6 +254,7 @@ export function DocumentReviewsContent({
 	)
 	const [reviewQuoteOpenPayment, setReviewQuoteOpenPayment] = React.useState(false)
 	const [rejectTarget, setRejectTarget] = React.useState<DocumentReviewRequest | null>(null)
+	const [cancelTarget, setCancelTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [dateFilter, setDateFilter] = React.useState<DocumentReviewDateFilter>("all")
 	const [search, setSearch] = React.useState("")
@@ -602,17 +604,34 @@ export function DocumentReviewsContent({
 		listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
 	}
 
-	async function cancelRequest(id: string) {
+	async function cancelRequest(id: string, poolAction?: PublicPoolCancelAction) {
 		try {
-			const updated = await cancelMutation.mutateAsync(id)
-			toast.success(
-				updated.status === "open"
-					? "Cancelled — upload returned to the open pool for other notaries"
-					: "Request cancelled"
-			)
+			const updated = await cancelMutation.mutateAsync({ id, poolAction })
+			if (poolAction === "return_to_pool") {
+				toast.success("Upload is available in the public pool")
+				setCancelTarget(null)
+			} else if (poolAction === "cancel_completely") {
+				toast.success("Upload cancelled completely")
+				setCancelTarget(null)
+			} else {
+				toast.success(
+					updated.status === "open"
+						? "Cancelled — upload returned to the open pool for other notaries"
+						: "Request cancelled"
+				)
+			}
 		} catch (e) {
 			toast.error(e instanceof Error ? e.message : "Cancellation failed")
 		}
+	}
+
+	function beginCancelRequest(id: string) {
+		const target = requests.find(request => request.id === id)
+		if (target && !target.directEnpUserId && target.initiatedBy !== "enp") {
+			setCancelTarget(target)
+			return
+		}
+		void cancelRequest(id)
 	}
 
 	async function approveRequest(id: string) {
@@ -853,9 +872,9 @@ export function DocumentReviewsContent({
 												request={r}
 												isEnp={isEnp && !isOwnUpload(r)}
 												layout={renderLayout}
-												onCancel={id => void cancelRequest(id)}
+												onCancel={id => beginCancelRequest(id)}
 												cancelPending={
-													cancelMutation.isPending && cancelMutation.variables === r.id
+													cancelMutation.isPending && cancelMutation.variables?.id === r.id
 												}
 												onApprove={id => void approveRequest(id)}
 												approvePending={claimMutation.isPending && claimMutation.variables === r.id}
@@ -898,6 +917,15 @@ export function DocumentReviewsContent({
 					}
 				}}
 				onResponded={() => setActiveTab("ongoing")}
+			/>
+			<PublicPoolCancelDialog
+				open={cancelTarget !== null}
+				onOpenChange={open => !open && setCancelTarget(null)}
+				hasAssignedEnp={Boolean(cancelTarget?.enpId)}
+				pending={cancelMutation.isPending}
+				onConfirm={poolAction => {
+					if (cancelTarget) void cancelRequest(cancelTarget.id, poolAction)
+				}}
 			/>
 			<RejectReviewDialog
 				request={rejectTarget}

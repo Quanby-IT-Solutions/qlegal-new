@@ -68,6 +68,7 @@ import {
 	type ApproveDocumentReviewRequest,
 	type ApproveDocumentReviewRequestResponse,
 	type AvailableDocument,
+	type CancelDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
@@ -5387,7 +5388,11 @@ export class DocumentReviewRequestsService {
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
 	}
 
-	async cancel(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
+	async cancel(
+		ctx: QlegalSessionContext | null,
+		id: string,
+		poolAction?: CancelDocumentReviewRequest["poolAction"]
+	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
@@ -5403,6 +5408,24 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only open, pending, or quote-sent requests can be cancelled",
 			})
+		}
+
+		const isOpenPoolUpload = row.initiatedBy !== "enp" && !row.directEnpUserId
+		if (isOpenPoolUpload && poolAction === "return_to_pool") {
+			if (row.status === "open" && !row.enpUserId) {
+				return (await this.shapeMany([row], { viewerUserId: ctx.userId }))[0]!
+			}
+
+			const returned = await this.releaseUploadToOpenPool(row, {
+				previousEnpUserId: row.enpUserId,
+				clientNotice: null,
+			})
+			return (await this.shapeMany([returned], { viewerUserId: ctx.userId }))[0]!
+		}
+
+		if (isOpenPoolUpload && poolAction === "cancel_completely") {
+			const cancelled = await this.cancelOpenPoolUpload(row)
+			return (await this.shapeMany([cancelled], { viewerUserId: ctx.userId }))[0]!
 		}
 
 		// Unassigned open upload: client withdraws permanently.
@@ -5449,6 +5472,58 @@ export class DocumentReviewRequestsService {
 		}
 
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
+	}
+
+	private async cancelOpenPoolUpload(
+		row: typeof documentReviewRequests.$inferSelect
+	): Promise<typeof documentReviewRequests.$inferSelect> {
+		const now = new Date()
+		const reason = "Upload cancelled by the client"
+
+		if (row.enpUserId) await this.recordEnpApproval(row.id, row.enpUserId)
+
+		if (row.quoteAppointmentId) {
+			await db
+				.update(appointments)
+				.set({ status: "cancelled", declineReason: reason, updatedAt: now })
+				.where(
+					and(
+						eq(appointments.id, row.quoteAppointmentId),
+						inArray(appointments.status, ["quote_sent", "confirmed"])
+					)
+				)
+			await this.quoteEinvoice.supersedeOpen({ appointmentId: row.quoteAppointmentId }, reason)
+			await this.quoteExternalPayment.supersedeOpen(row.quoteAppointmentId, reason)
+		}
+
+		await db
+			.update(documentReviewOffers)
+			.set({ status: "withdrawn", updatedAt: now })
+			.where(
+				and(
+					eq(documentReviewOffers.reviewRequestId, row.id),
+					eq(documentReviewOffers.status, "active")
+				)
+			)
+
+		const [updated] = await db
+			.update(documentReviewRequests)
+			.set({ status: "cancelled", offersOpenUntil: null, respondedAt: now, updatedAt: now })
+			.where(eq(documentReviewRequests.id, row.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
+		}
+
+		const payload = { reviewRequestId: row.id, status: "cancelled" as const }
+		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+		if (row.enpUserId) {
+			this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+			this.notifySecretaryUsersForEnp(row.enpUserId, "document-review:updated", payload)
+		} else {
+			void this.notifyCertifiedEnpsOfExpiredOpenUpload(row.id, row.clientUserId).catch(() => {})
+		}
+		return updated
 	}
 
 	async replaceFile(
@@ -7285,6 +7360,10 @@ export class DocumentReviewRequestsService {
 				)
 			await this.quoteEinvoice.supersedeOpen(
 				{ appointmentId: row.quoteAppointmentId },
+				"Document review returned to the open pool"
+			)
+			await this.quoteExternalPayment.supersedeOpen(
+				row.quoteAppointmentId,
 				"Document review returned to the open pool"
 			)
 		}
