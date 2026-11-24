@@ -5,6 +5,10 @@ import {
 	STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
 	consultationTimeBlockQredits,
 } from "../tokens/session-token-charge-estimate.js"
+import {
+	STAFF_OFW_PHONE_MESSAGING_OPTIONS,
+	mapStaffOfwPracticeAreas,
+} from "./staff-ofw-registration-intake.js"
 
 export const STAFF_OFW_BOOKING_SOURCE = "sales_ofw_international" as const
 
@@ -47,11 +51,50 @@ export const StaffConsultationOpenSlotsResultSchema = z.object({
 	slotDurationMinutes: z.number().int().positive(),
 })
 
-export const CreateStaffOfwConsultationInputSchema = z.object({
-	clientUserId: z.string().min(1),
-	enpUserId: z.string().min(1),
-	scheduledAt: z.string().datetime({ offset: true }),
-})
+export const StaffOfwPhoneMessagingSchema = z.enum(STAFF_OFW_PHONE_MESSAGING_OPTIONS)
+
+export const CreateStaffOfwConsultationInputSchema = z
+	.object({
+		clientUserId: z.string().min(1),
+		enpUserId: z.string().min(1),
+		scheduledAt: z.string().datetime({ offset: true }),
+		countryOfResidence: z.string().trim().min(1).max(120),
+		areasOfPractice: z.array(z.string().trim().min(1).max(120)).min(1).max(20),
+		legalConcern: z.string().trim().min(1).max(2000),
+		phone1CountryCode: z.string().trim().min(1).max(8),
+		phone1: z.string().trim().min(1).max(40),
+		phone1Messaging: StaffOfwPhoneMessagingSchema,
+		phone2CountryCode: z.string().trim().min(1).max(8).optional(),
+		phone2: z.string().trim().min(1).max(40).optional(),
+		phone2Messaging: StaffOfwPhoneMessagingSchema.optional(),
+		jobTitle: z.string().trim().max(120).optional(),
+		company: z.string().trim().max(200).optional(),
+		registrationPreferredTimesNote: z.string().trim().max(1000).optional(),
+	})
+	.superRefine((value, ctx) => {
+		const hasPhone2 = Boolean(value.phone2?.trim())
+		if (hasPhone2 && !value.phone2CountryCode?.trim()) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				path: ["phone2CountryCode"],
+				message: "Phone 2 country code is required when Phone 2 is provided",
+			})
+		}
+	})
+	.transform(value => ({
+		...value,
+		areasOfPractice: mapStaffOfwPracticeAreas(value.areasOfPractice),
+		jobTitle: value.jobTitle?.trim() ? value.jobTitle.trim() : undefined,
+		company: value.company?.trim() ? value.company.trim() : undefined,
+		registrationPreferredTimesNote: value.registrationPreferredTimesNote?.trim()
+			? value.registrationPreferredTimesNote.trim()
+			: undefined,
+		phone2: value.phone2?.trim() ? value.phone2.trim() : undefined,
+		phone2CountryCode: value.phone2CountryCode?.trim()
+			? value.phone2CountryCode.trim()
+			: undefined,
+		phone2Messaging: value.phone2?.trim() ? value.phone2Messaging : undefined,
+	}))
 
 export const CreateStaffOfwConsultationResultSchema = z.object({
 	appointmentId: z.string().min(1),
@@ -90,3 +133,15 @@ export type CreateStaffOfwConsultationInput = z.infer<typeof CreateStaffOfwConsu
 export type CreateStaffOfwConsultationResult = z.infer<
 	typeof CreateStaffOfwConsultationResultSchema
 >
+
+export {
+	STAFF_OFW_EXTERNAL_PRACTICE_AREA_ALIASES,
+	STAFF_OFW_PHONE_MESSAGING_LABELS,
+	STAFF_OFW_PHONE_MESSAGING_OPTIONS,
+	formatStaffOfwRegistrationNotes,
+	mapStaffOfwPracticeArea,
+	mapStaffOfwPracticeAreas,
+	staffOfwPhoneToE164,
+	type StaffOfwPhoneMessaging,
+	type StaffOfwRegistrationIntakeFields,
+} from "./staff-ofw-registration-intake.js"
