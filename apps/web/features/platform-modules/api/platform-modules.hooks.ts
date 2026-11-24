@@ -31,6 +31,8 @@ type PlatformModulesClient = {
 		setEnpApproveLimit: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getQueuedSignerAdmission: () => Promise<PlatformModuleStatus>
 		setQueuedSignerAdmission: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getDailyLiveness: () => Promise<PlatformModuleStatus>
+		setDailyLiveness: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		setEmailMfaDefault: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getPostpaidBilling: () => Promise<PlatformModuleStatus>
 		setPostpaidBilling: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
@@ -249,6 +251,22 @@ export function useSetQueuedSignerAdmissionMutation() {
 			modulesClient.platformModules.setQueuedSignerAdmission(input),
 		onSuccess: async () =>
 			invalidateModule(queryClient, () => api.platformModules.getQueuedSignerAdmission.key()),
+	})
+}
+
+export function useDailyLivenessModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getDailyLiveness.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetDailyLivenessModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setDailyLiveness(input),
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getDailyLiveness.key()),
 	})
 }
 
