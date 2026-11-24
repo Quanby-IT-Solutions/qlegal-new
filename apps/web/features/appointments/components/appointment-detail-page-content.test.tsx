@@ -946,7 +946,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
 	})
 
-	it("shows Confirm notarial book when ENB signing is still pending for the client", async () => {
+	it("shows one Sign Notarial Book button in the NEXT STEP callout when ENB signing is pending", async () => {
 		profileData = { id: "client_123", identityStatus: "verified" }
 		appointmentData = {
 			...appointmentFixture,
@@ -956,12 +956,14 @@ describe("AppointmentDetailPageContent", () => {
 
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
-		expect(screen.getByRole("link", { name: "Confirm notarial book" })).toHaveAttribute(
-			"href",
-			"/appointments/apt_123/enb-sign"
-		)
-		expect(screen.getByText(/Confirm the electronic notarial book entry/i)).toBeVisible()
-		await userEvent.click(screen.getByRole("button", { name: "Confirm notarial book" }))
+		expect(
+			screen.getByText(
+				"Your notary requires your signature in their Electronic Notarial Book, which serves as an official record of your notarization. Please sign to complete this step."
+			)
+		).toBeVisible()
+		expect(screen.queryByRole("link", { name: "Sign Notarial Book" })).not.toBeInTheDocument()
+		expect(screen.getAllByRole("button", { name: "Sign Notarial Book" })).toHaveLength(1)
+		await userEvent.click(screen.getByRole("button", { name: "Sign Notarial Book" }))
 		expect(routerPush).toHaveBeenCalledWith("/appointments/apt_123/enb-sign")
 	})
 })
