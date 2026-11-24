@@ -172,9 +172,19 @@ export function SavedDocumentProvider({
 	children: React.ReactNode
 }) {
 	const dataRef = React.useRef<Record<string, unknown> | null>(null)
-	const reportData = React.useCallback((data: Record<string, unknown>) => {
-		dataRef.current = data
-	}, [])
+	const reportData = React.useCallback(
+		(data: Record<string, unknown>) => {
+			dataRef.current = data
+			if (document) return
+
+			try {
+				localStorage.setItem(templateDraftKey(templateId), JSON.stringify(data))
+			} catch {
+				/* storage full or unavailable */
+			}
+		},
+		[document, templateId]
+	)
 	const [startBlank, setStartBlank] = React.useState(false)
 	// Remounts the editor so it re-reads its (now empty) starting data.
 	const [resetCount, setResetCount] = React.useState(0)
@@ -296,10 +306,14 @@ export function SavedDocumentProvider({
 	)
 }
 
-/** The saved document being edited, shown next to ← Templates. Renders nothing otherwise. */
+/** Shows the saved document title or confirms the working draft is cached in this browser. */
 export function SavedDocumentStatus() {
-	const document = React.useContext(SavedDocumentToolbarContext)?.document
-	if (!document) return null
+	const toolbar = React.useContext(SavedDocumentToolbarContext)
+	if (!toolbar) return null
+	if (!toolbar.document) {
+		return <span className="text-muted-foreground text-xs">Auto-saved in this browser</span>
+	}
+	const document = toolbar.document
 	return (
 		<span
 			className="bg-primary/10 text-primary inline-flex max-w-xs items-center gap-1.5 truncate rounded-full px-2.5 py-1 text-xs font-medium"
