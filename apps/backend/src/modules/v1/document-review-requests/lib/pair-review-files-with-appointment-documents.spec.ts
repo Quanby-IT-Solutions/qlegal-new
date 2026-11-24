@@ -11,7 +11,11 @@ describe("pairReviewFilesWithAppointmentDocuments", () => {
 
 		const paired = pairReviewFilesWithAppointmentDocuments({
 			reviewFiles: [
-				{ fileObjectId: "review-presigned", displayName: "affidavit.pdf", signingMode: "pre_signed" },
+				{
+					fileObjectId: "review-presigned",
+					displayName: "affidavit.pdf",
+					signingMode: "pre_signed",
+				},
 				{ fileObjectId: "review-live", displayName: "unsigned.pdf", signingMode: "live" },
 			],
 			appointmentDocs: [

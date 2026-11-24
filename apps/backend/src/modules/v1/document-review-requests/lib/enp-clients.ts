@@ -45,8 +45,7 @@ async function enpClientRelationshipScope(
 	scope: SQL
 	inFirm: boolean
 }> {
-	const firmSubOrgId =
-		activeContext === "firm" ? await firmSubOrgIdForEnpUser(enpUserId) : null
+	const firmSubOrgId = activeContext === "firm" ? await firmSubOrgIdForEnpUser(enpUserId) : null
 	if (firmSubOrgId) {
 		return {
 			inFirm: true,

@@ -397,7 +397,9 @@ export function mergeAutofillIntoDestination(
 ): NotarizationDocumentDetails {
 	if (
 		isUntouchedNotarizationDetails(dest) ||
-		(lastMirroredSource != null && detailsRawEqual(dest, lastMirroredSource))
+		(lastMirroredSource !== null &&
+			lastMirroredSource !== undefined &&
+			detailsRawEqual(dest, lastMirroredSource))
 	) {
 		return copyEligibleNotarizationDetails(source)
 	}

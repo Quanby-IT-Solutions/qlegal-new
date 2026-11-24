@@ -14,12 +14,12 @@ import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
+import { DocumentReviewOpenPoolRetentionCron } from "./document-review-open-pool-retention.cron"
+import { DocumentReviewQuoteSendExpiryCron } from "./document-review-quote-send-expiry.cron"
 import {
 	DmsNotarizedResultsController,
 	DocumentReviewRequestsController,
 } from "./document-review-requests.controller"
-import { DocumentReviewOpenPoolRetentionCron } from "./document-review-open-pool-retention.cron"
-import { DocumentReviewQuoteSendExpiryCron } from "./document-review-quote-send-expiry.cron"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 @Module({

@@ -623,7 +623,7 @@ export function uploadDraftsRawEqual(
 	if (left.signers.length !== right.signers.length) return false
 	return left.signers.every((signer, index) => {
 		const other = right.signers[index]
-		return other != null && signerDraftEqual(signer, other)
+		return other !== null && other !== undefined && signerDraftEqual(signer, other)
 	})
 }
 
@@ -679,10 +679,12 @@ function displayDraftAutofillValue(
 }
 
 function draftFieldIsEmpty(field: UploadDraftAutofillField, draft: UploadDocumentDraft): boolean {
-	if (field === "partyType") return draft.partyType == null
-	if (field === "mode") return draft.mode == null
+	if (field === "partyType") return draft.partyType === null || draft.partyType === undefined
+	if (field === "mode") return draft.mode === null || draft.mode === undefined
 	if (!draft.partyType) return true
-	return draft.signers.every(signer => signer.signingType == null)
+	return draft.signers.every(
+		signer => signer.signingType === null || signer.signingType === undefined
+	)
 }
 
 function draftFieldDiffers(
@@ -697,7 +699,7 @@ function draftFieldDiffers(
 	if (left.length !== right.length) return true
 	return left.some((signer, index) => {
 		const other = right[index]
-		return other == null || !signerDraftEqual(signer, other)
+		return other === null || other === undefined || !signerDraftEqual(signer, other)
 	})
 }
 
@@ -723,7 +725,9 @@ export function mergeAutofillIntoUploadDraft(
 	const lockedMode = options.lockedMode ?? null
 	if (
 		isUntouchedUploadDocumentDraft(dest, options.uploader, lockedMode) ||
-		(options.lastMirroredSource != null && uploadDraftsRawEqual(dest, options.lastMirroredSource))
+		(options.lastMirroredSource !== null &&
+			options.lastMirroredSource !== undefined &&
+			uploadDraftsRawEqual(dest, options.lastMirroredSource))
 	) {
 		return copyEligibleUploadDocumentDraft(source, {
 			uploader: options.uploader,

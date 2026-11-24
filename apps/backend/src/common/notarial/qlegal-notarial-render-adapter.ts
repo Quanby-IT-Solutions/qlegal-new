@@ -957,7 +957,11 @@ async function loadCtcCertificateContext(
 		originalNotarizedOn: row.originalExecutedAt ? ctcCertificateDate(row.originalExecutedAt) : "",
 		certifiedOn: ctcCertificateDate(certifiedAt),
 		referenceNo: row.referenceNo,
-		requester: { userId: row.clientUserId, name: text(row.clientName), email: text(row.clientEmail) },
+		requester: {
+			userId: row.clientUserId,
+			name: text(row.clientName),
+			email: text(row.clientEmail),
+		},
 	}
 }
 
@@ -1006,7 +1010,14 @@ async function rowsFromParties(args: {
 			: null
 	const signers: SignerRow[] =
 		ctc && args.signers.length === 0
-			? [{ userId: ctc.requester.userId, email: ctc.requester.email, name: ctc.requester.name, sequence: 0 }]
+			? [
+					{
+						userId: ctc.requester.userId,
+						email: ctc.requester.email,
+						name: ctc.requester.name,
+						sequence: 0,
+					},
+				]
 			: args.signers
 
 	const accounts = await loadAccounts(

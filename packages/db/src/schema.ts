@@ -5954,21 +5954,17 @@ export const documentReviewRequests = createTable(
 		clientRecordingRequested: t.boolean("client_recording_requested").notNull().default(false),
 		/** ENP opted into LiveKit room recording when sending the quote. */
 		enpRecordingRequested: t.boolean("enp_recording_requested").notNull().default(false),
-		status: t
-			.text("status")
-			.notNull()
-			.default("pending")
-			.$type<
-				| "open"
-				| "pending"
-				| "quote_sent"
-				/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
-				| "awaiting_enp_approval"
-				| "approved"
-				| "rejected"
-				| "declined"
-				| "cancelled"
-			>(),
+		status: t.text("status").notNull().default("pending").$type<
+			| "open"
+			| "pending"
+			| "quote_sent"
+			/** Certified True Copy: paid, waiting for the ENP to approve or deny (RON-125). */
+			| "awaiting_enp_approval"
+			| "approved"
+			| "rejected"
+			| "declined"
+			| "cancelled"
+		>(),
 		/** Optional ISO timestamps the client suggests; ENP is not forced to pick one */
 		proposedSlots: t
 			.jsonb("proposed_slots")

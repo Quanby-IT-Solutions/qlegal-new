@@ -1,19 +1,19 @@
 import { and, eq } from "drizzle-orm"
 
 import {
-	type ApproveCtcReview,
 	CTC_ENF_NAME,
-	type CtcDecision,
 	CtcCommissionVerificationEnum,
-	type CtcDenialReason,
 	CtcDenialReasonEnum,
 	CtcRecordForReleaseEnum,
 	CtcRecordVerificationEnum,
+	type ApproveCtcReview,
+	type CtcDecision,
+	type CtcDenialReason,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
 import {
-	type CtcLetterSnapshot,
 	documentReviewRequestFiles,
+	type CtcLetterSnapshot,
 	type documentReviewRequests,
 	type registryActs,
 } from "@repo/db/schema"
@@ -77,7 +77,9 @@ export function isCtcOnlyUpload(files: readonly NotarizationTyped[]): boolean {
 
 function parseReasons(raw: unknown): CtcDenialReason[] {
 	if (!Array.isArray(raw)) return []
-	return raw.filter((value): value is CtcDenialReason => CtcDenialReasonEnum.safeParse(value).success)
+	return raw.filter(
+		(value): value is CtcDenialReason => CtcDenialReasonEnum.safeParse(value).success
+	)
 }
 
 function parseKeys<T extends string>(raw: unknown, allowed: readonly T[]): T[] {
@@ -106,7 +108,9 @@ export function shapeCtcDecision(
 		reasons: parseReasons(row.ctcDenialReasons),
 		otherReason: row.ctcDenialOtherReason ?? null,
 		explanation: row.ctcDenialExplanation ?? null,
-		additionalRequirements: Array.isArray(row.ctcDenialRequirements) ? row.ctcDenialRequirements : [],
+		additionalRequirements: Array.isArray(row.ctcDenialRequirements)
+			? row.ctcDenialRequirements
+			: [],
 		approval: details
 			? {
 					commissionVerification: parseKeys(
@@ -175,13 +179,18 @@ export function ctcLetterContext(args: {
 	requestLetter: StoredCtcRequestLetter | null
 	clientEmail: string
 	clientName: string
-	act: Pick<typeof registryActs.$inferSelect, "executedAt" | "title" | "parties" | "entryNumber" | "actNumber"> | null
+	act: Pick<
+		typeof registryActs.$inferSelect,
+		"executedAt" | "title" | "parties" | "entryNumber" | "actNumber"
+	> | null
 	enp: { name: string; commissionNo: string | null; address: string; email: string }
 }) {
 	const letter = args.requestLetter
 	const principals = args.act
 		? (args.act.parties ?? [])
-				.filter(party => !["witness", "enp", "notary"].includes(party.role?.trim().toLowerCase() ?? ""))
+				.filter(
+					party => !["witness", "enp", "notary"].includes(party.role?.trim().toLowerCase() ?? "")
+				)
 				.map(party => party.name?.trim())
 				.filter(Boolean)
 				.join(", ")

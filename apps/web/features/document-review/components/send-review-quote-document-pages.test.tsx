@@ -161,7 +161,7 @@ function quotedTotal() {
  * only typed for "Other".
  */
 async function chooseRateOrReason(user: ReturnType<typeof userEvent.setup>, name: string) {
-	await user.click(screen.getByRole("combobox", { name: "Rate or reason" }))
+	await user.click(screen.getByRole("combobox", { name: "Remarks" }))
 	await user.click(await screen.findByRole("option", { name }))
 }
 
@@ -260,7 +260,7 @@ describe("Send review quote document pages", () => {
 
 		await user.click(screen.getByRole("button", { name: "Show previous document" }))
 		expect(feeInput()).toHaveValue(0)
-		expect(screen.getByRole("combobox", { name: "Rate or reason" })).toHaveTextContent(
+		expect(screen.getByRole("combobox", { name: "Remarks" })).toHaveTextContent(
 			"Pro bono or legal aid"
 		)
 		expect(quotedTotal()).toBe(midTotal)

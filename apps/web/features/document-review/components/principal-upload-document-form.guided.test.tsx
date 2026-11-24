@@ -558,7 +558,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		await user.click(await screen.findByRole("option", { name: LISTED_TYPE }))
 		await atStep(/· Purpose of notarization$/)
 
-		await user.click(screen.getByRole("button", { name: "Back to upload" }))
+		await user.click(screen.getByRole("button", { name: "Back to documents" }))
 		expect(screen.getByText("All set — continue to Document details")).toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Next: Document details" }))
 		await atStep(/· Purpose of notarization$/)

@@ -343,7 +343,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			screen.queryByLabelText("Purpose of notarization or notarial request")
 		).not.toBeInTheDocument()
 		expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Back to upload" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Back to documents" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
 
 		await reachDocumentDetails(container)
@@ -613,7 +613,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		})
 		pick(card("b.pdf"), "Who signs this document?", "Me and others (multiple parties)")
 
-		await user.click(screen.getByRole("button", { name: "Back to upload" }))
+		await user.click(screen.getByRole("button", { name: "Back to documents" }))
 		expect(screen.getByText("1 of 2")).toBeInTheDocument()
 		expect(
 			screen.queryByLabelText("Purpose of notarization or notarial request")

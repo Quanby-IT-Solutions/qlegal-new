@@ -204,7 +204,8 @@ describe("DocumentReviewRequestsService.create upload location enforcement", () 
 
 describe("upload location bypass wiring (source contract)", () => {
 	const modules = join(__dirname, "..")
-	const read = (path: string) => readFileSync(join(modules, path), "utf8")
+	// Normalize line endings so the source contract reads the same on Windows checkouts.
+	const read = (path: string) => readFileSync(join(modules, path), "utf8").replace(/\r\n/g, "\n")
 
 	it("the oRPC handler derives the bypass only from req.partnerDelegation or the server-validated RMS token (AC-58, AC-59)", () => {
 		const source = read("document-review-requests/document-review-requests.controller.ts")
@@ -253,6 +254,7 @@ describe("upload location bypass wiring (source contract)", () => {
 		)
 			.split("\n")
 			.filter(Boolean)
+			.map(file => file.replace(/\\/g, "/"))
 			.map(file => file.slice(file.indexOf("/modules/")))
 			.sort()
 		expect(out).toEqual([

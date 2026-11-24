@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto"
-import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts, type PDFPage } from "pdf-lib"
 
 import type { CtcRequestLetter, CtcRequestLetterInput } from "@repo/contracts"
 import type { documentReviewRequestFiles } from "@repo/db/schema"
@@ -76,9 +76,11 @@ export function toStoredCtcRequestLetter(
 }
 
 /** API shape: every field except the signature image (open the PDF for that). */
-export function shapeCtcRequestLetterSummary(
-	stored: StoredCtcRequestLetter | null | undefined
-): (Omit<CtcRequestLetter, "signature"> & { signatureType: CtcRequestLetter["signature"]["signatureType"] }) | null {
+export function shapeCtcRequestLetterSummary(stored: StoredCtcRequestLetter | null | undefined):
+	| (Omit<CtcRequestLetter, "signature"> & {
+			signatureType: CtcRequestLetter["signature"]["signatureType"]
+	  })
+	| null {
 	if (!stored) return null
 	const { signature, ...rest } = stored
 	return { ...rest, signatureType: signature.signatureType }

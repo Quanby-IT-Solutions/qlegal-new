@@ -242,9 +242,10 @@ export async function loadParticipantsTimelineByReviewId(args: {
 			appointmentId: row.appointmentId,
 			email: row.email,
 			userId: row.userId,
-			intendedRole: row.intendedRole === "witness" || row.intendedRole === "principal"
-				? row.intendedRole
-				: null,
+			intendedRole:
+				row.intendedRole === "witness" || row.intendedRole === "principal"
+					? row.intendedRole
+					: null,
 			appearanceMode:
 				row.appearanceMode === "in_person" || row.appearanceMode === "remote"
 					? row.appearanceMode
@@ -310,4 +311,3 @@ function toReviewInput(
 		files,
 	}
 }
-

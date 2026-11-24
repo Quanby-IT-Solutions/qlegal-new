@@ -119,9 +119,7 @@ describe("enp client firm scope", () => {
 
 		const clients = await listEnpClients("enp-1", { limit: 20 }, "firm")
 
-		expect(clients).toEqual([
-			{ id: "client-firm", name: "Firm Client", email: "firm@example.com" },
-		])
+		expect(clients).toEqual([{ id: "client-firm", name: "Firm Client", email: "firm@example.com" }])
 		const nodes = flatten(where.mock.calls[0]?.[0])
 		expect(nodes).toEqual(
 			expect.arrayContaining([
@@ -202,7 +200,9 @@ describe("enp client firm scope", () => {
 			"personal"
 		)
 
-		expect(clients).toEqual([{ id: "new-client", name: "new@example.com", email: "new@example.com" }])
+		expect(clients).toEqual([
+			{ id: "new-client", name: "new@example.com", email: "new@example.com" },
+		])
 		const nodes = flatten(where.mock.calls[0]?.[0])
 		expect(nodes.some(n => n.op === "sql")).toBe(true)
 		expect(nodes).toEqual(

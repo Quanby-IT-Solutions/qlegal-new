@@ -1,13 +1,12 @@
 import {
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
+} from "@repo/contracts"
+import {
 	documentReviewFileVersions,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 } from "@repo/db/schema"
-
-import {
-	REPLACEMENT_CHANGES_SESSION_SIGNERS,
-	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
-} from "@repo/contracts"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
