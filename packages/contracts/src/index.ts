@@ -1271,6 +1271,7 @@ export type {
 	CreateDocumentReviewRequest,
 	CreateEnpInitiatedDocumentReview,
 	AcceptAssignedEnp,
+	CancelDocumentReviewRequest,
 	DeclineDocumentReviewQuote,
 	DenyAssignedEnp,
 	DocumentReviewApprovalPath,

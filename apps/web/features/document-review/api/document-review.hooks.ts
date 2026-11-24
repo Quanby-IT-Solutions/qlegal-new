@@ -4,6 +4,7 @@ import {
 	shouldSplitRenIntoChildMeetings,
 	type AcceptDocumentReviewQuote,
 	type ApproveDocumentReviewRequest,
+	type CancelDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
@@ -144,9 +145,9 @@ export function useRejectDocumentReviewRequestMutation() {
 export function useCancelDocumentReviewRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) =>
+		mutationFn: async (input: CancelDocumentReviewRequest) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
+			(orpcClient as any).documentReviewRequest.cancel(input) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

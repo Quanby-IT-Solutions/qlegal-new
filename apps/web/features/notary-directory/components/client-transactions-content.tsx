@@ -89,6 +89,10 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useCancelDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewPagination } from "@/features/document-review/components/document-review-pagination"
 import { LandingUploadResumeHandler } from "@/features/document-review/components/landing-upload-resume-handler"
+import {
+	PublicPoolCancelDialog,
+	type PublicPoolCancelAction,
+} from "@/features/document-review/components/public-pool-cancel-dialog"
 import { clampPage } from "@/features/document-review/lib/document-review-pagination"
 import { openReviewFile } from "@/features/document-review/lib/review-file-actions"
 import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
@@ -1219,6 +1223,8 @@ function TransactionActions({
 				<CancelUploadDialog
 					uploadId={row.uploadId}
 					title={row.title}
+					isPublicPoolUpload={row.isPublicPoolUpload === true}
+					hasAssignedEnp={row.hasAssignedEnp === true}
 					open={cancelUploadOpen}
 					onOpenChange={setCancelUploadOpen}
 				/>
@@ -1315,24 +1321,46 @@ function WhenCell({ start }: { start: Date | null }) {
 function CancelUploadDialog({
 	uploadId,
 	title,
+	isPublicPoolUpload,
+	hasAssignedEnp,
 	open,
 	onOpenChange,
 }: {
 	uploadId: string
 	title: string
+	isPublicPoolUpload: boolean
+	hasAssignedEnp: boolean
 	open: boolean
 	onOpenChange: (open: boolean) => void
 }) {
 	const cancel = useCancelDocumentReviewRequestMutation()
 
-	async function confirm() {
+	async function confirm(poolAction?: PublicPoolCancelAction) {
 		try {
-			await cancel.mutateAsync(uploadId)
-			toast.success("Upload cancelled")
+			await cancel.mutateAsync({ id: uploadId, poolAction })
+			toast.success(
+				poolAction === "return_to_pool"
+					? "Upload is available in the public pool"
+					: poolAction === "cancel_completely"
+						? "Upload cancelled completely"
+						: "Upload cancelled"
+			)
 			onOpenChange(false)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel this upload"))
 		}
+	}
+
+	if (isPublicPoolUpload) {
+		return (
+			<PublicPoolCancelDialog
+				open={open}
+				onOpenChange={onOpenChange}
+				hasAssignedEnp={hasAssignedEnp}
+				pending={cancel.isPending}
+				onConfirm={poolAction => void confirm(poolAction)}
+			/>
+		)
 	}
 
 	return (
