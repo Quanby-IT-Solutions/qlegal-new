@@ -7,7 +7,6 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
-import { cn } from "@/core/lib/utils"
 import {
 	SavedDocumentClearButton,
 	SavedDocumentSaveButtons,
@@ -16,6 +15,11 @@ import {
 	useReportDocumentData,
 	WorkingDraftOnly,
 } from "@/features/legal-templates/components/saved-document"
+import {
+	formatAffidavitLossDate,
+	isValidAffidavitLossDate,
+	migrateLegacyAffidavitLossDate,
+} from "@/features/legal-templates/lib/affidavit-of-loss-date"
 import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportAffidavitOfLoss } from "@/features/legal-templates/lib/pdf-export"
 import { defaultAffidavitOfLoss, type AffidavitOfLossData } from "@/features/legal-templates/types"
@@ -32,6 +36,7 @@ function Field({
 	id,
 	value,
 	onChange,
+	type = "text",
 	multiline = false,
 	placeholder,
 }: {
@@ -39,6 +44,7 @@ function Field({
 	id: string
 	value: string
 	onChange: (v: string) => void
+	type?: React.HTMLInputTypeAttribute
 	multiline?: boolean
 	placeholder?: string
 }) {
@@ -58,6 +64,7 @@ function Field({
 			) : (
 				<Input
 					id={id}
+					type={type}
 					value={value}
 					onChange={e => onChange(e.target.value)}
 					placeholder={placeholder}
@@ -110,9 +117,10 @@ function DocumentPreview({ data }: { data: AffidavitOfLossData }) {
 				</p>
 				<p className="text-justify">
 					<span className="font-bold">2.</span>&nbsp; That on the{" "}
-					<span className="underline">{b(data.dateDay, "__")}</span>th of{" "}
-					<span className="underline">{b(data.dateMonth, "_____________")}</span>, 20
-					<span className="underline">{b(data.dateYear, "__")}</span>,{" "}
+					<span className="underline">
+						{b(formatAffidavitLossDate(data.dateOfLoss), "____ day of _____________, ______")}
+					</span>
+					,{" "}
 					<span className="underline">
 						{b(
 							data.lossCircumstances,
@@ -190,7 +198,20 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 		if (typeof window !== "undefined") {
 			try {
 				const saved = openedDocument ?? localStorage.getItem(DRAFT_KEY)
-				if (saved) return JSON.parse(saved) as AffidavitOfLossData
+				if (saved) {
+					const parsed = JSON.parse(saved) as Partial<AffidavitOfLossData> & {
+						dateDay?: string
+						dateMonth?: string
+						dateYear?: string
+					}
+					const { dateDay, dateMonth, dateYear, ...savedData } = parsed
+					const savedDateOfLoss = parsed.dateOfLoss ?? ""
+					const dateOfLoss = isValidAffidavitLossDate(savedDateOfLoss)
+						? savedDateOfLoss
+						: migrateLegacyAffidavitLossDate(dateDay, dateMonth, dateYear)
+
+					return { ...defaultAffidavitOfLoss, ...savedData, dateOfLoss }
+				}
 			} catch {
 				/* ignore */
 			}
@@ -313,25 +334,11 @@ export function AffidavitOfLossEditor({ onBack }: { onBack: () => void }) {
 						</p>
 						<div className="space-y-3">
 							<Field
-								label="Day of Loss"
-								id="dateDay"
-								value={data.dateDay}
-								onChange={set("dateDay")}
-								placeholder="e.g. 15"
-							/>
-							<Field
-								label="Month of Loss"
-								id="dateMonth"
-								value={data.dateMonth}
-								onChange={set("dateMonth")}
-								placeholder="e.g. June"
-							/>
-							<Field
-								label="Year (20__)"
-								id="dateYear"
-								value={data.dateYear}
-								onChange={set("dateYear")}
-								placeholder="e.g. 25"
+								label="Date of Loss"
+								id="dateOfLoss"
+								type="date"
+								value={data.dateOfLoss}
+								onChange={set("dateOfLoss")}
 							/>
 							<Field
 								label="Loss Description"

@@ -52,6 +52,34 @@ type LegalTemplateFormPreview = {
 	templateText: string
 }
 
+const LOCAL_DRAFT_PREFIX = "qlegal:legal-template-form-draft:"
+
+function localDraftKey(formId: string) {
+	return `${LOCAL_DRAFT_PREFIX}${formId}`
+}
+
+function readLocalDraft(formId: string): FormValues | null {
+	try {
+		const saved = localStorage.getItem(localDraftKey(formId))
+		if (!saved) return null
+
+		const parsed: unknown = JSON.parse(saved)
+		return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+			? (parsed as FormValues)
+			: null
+	} catch {
+		return null
+	}
+}
+
+function writeLocalDraft(formId: string, values: FormValues) {
+	try {
+		localStorage.setItem(localDraftKey(formId), JSON.stringify(values))
+	} catch {
+		/* storage full or unavailable */
+	}
+}
+
 function isMissingRequiredValue(field: LegalTemplateField, value: unknown) {
 	if (field.type === "checkbox") return value !== true
 	if (typeof value === "string") return !value.trim()
@@ -216,9 +244,16 @@ export function CustomDocxTemplateEditor({
 		mutateAsync: (input: { formId: string; draftData: FormValues }) => Promise<unknown>
 	}
 	const [values, setValues] = React.useState<FormValues>({})
+	const valuesRef = React.useRef(values)
+	React.useLayoutEffect(() => {
+		valuesRef.current = values
+	}, [values])
 	const [exportDialogOpen, setExportDialogOpen] = React.useState(false)
 	const [hydratedDraftFormId, setHydratedDraftFormId] = React.useState<string | null>(null)
-	const fields = (fieldsQuery.data ?? []) as LegalTemplateField[]
+	const fields = React.useMemo(
+		() => (fieldsQuery.data ?? []) as LegalTemplateField[],
+		[fieldsQuery.data]
+	)
 	const draft = draftQuery.data as LegalTemplateFormDraft | undefined
 	const preview = previewQuery.data as LegalTemplateFormPreview | undefined
 
@@ -229,14 +264,35 @@ export function CustomDocxTemplateEditor({
 	}, [formId])
 
 	React.useEffect(() => {
-		if (draftQuery.isSuccess && draft?.formId === formId && hydratedDraftFormId !== formId) {
-			setValues(sanitizeDraftValues(fields, draft.draftData))
+		if (draftQuery.isSuccess && hydratedDraftFormId !== formId) {
+			const localDraft = readLocalDraft(formId)
+			setValues(
+				sanitizeDraftValues(fields, {
+					...(draft?.formId === formId ? draft.draftData : {}),
+					...localDraft,
+				})
+			)
 			setHydratedDraftFormId(formId)
 		}
 	}, [draft, draftQuery.isSuccess, fields, formId, hydratedDraftFormId])
 
 	const isFormReady =
 		fieldsQuery.isSuccess && draftQuery.isSuccess && hydratedDraftFormId === formId
+
+	React.useEffect(() => {
+		if (!isFormReady) return
+		writeLocalDraft(formId, values)
+	}, [formId, isFormReady, values])
+
+	React.useEffect(() => {
+		if (!isFormReady) return
+		const persist = () => writeLocalDraft(formId, valuesRef.current)
+		window.addEventListener("pagehide", persist)
+		return () => {
+			window.removeEventListener("pagehide", persist)
+			persist()
+		}
+	}, [formId, isFormReady])
 
 	function setValue(field: LegalTemplateField, value: unknown) {
 		setValues(current => ({ ...current, [field.key]: sanitizeFieldValue(field, value) }))
@@ -281,6 +337,7 @@ export function CustomDocxTemplateEditor({
 				<div className="min-w-0 flex-1">
 					<h1 className="truncate text-sm font-medium">{formName}</h1>
 				</div>
+				<span className="text-muted-foreground text-xs">Auto-saved in this browser</span>
 				<Button
 					type="button"
 					variant="outline"

@@ -103,14 +103,14 @@ describe("client transaction cards keep the flat accent shell and the current co
 			screen.queryByText(/first cancellation you make during a notarization session is free/i)
 		).not.toBeInTheDocument()
 		expect(screen.getByText("Need to cancel or reschedule?")).toBeVisible()
-		expect(screen.getByRole("button", { name: "Learn More" })).toBeVisible()
+		expect(screen.getByRole("button", { name: /learn more/i })).toBeVisible()
 		expect(screen.getByRole("heading", { name: "Start a New Notarization" })).toBeVisible()
 		expect(screen.getByRole("heading", { name: "Choose a Notary" })).toBeVisible()
 		expect(
 			screen.getByText("Upload your document and schedule a session with an ENP.")
 		).toBeVisible()
 		expect(
-			screen.getByText("Browse Supreme Court commissioned ENPs and book with the one you pick.")
+			screen.getByText("Browse Supreme Court-commissioned ENPs and book the notary you choose.")
 		).toBeVisible()
 		expect(document.body.innerHTML).not.toContain("border-l-4")
 		expect(document.body.innerHTML).toContain("flat-surface")
@@ -165,7 +165,7 @@ describe("completed client transactions show a payment receipt", () => {
 
 		// List and card layouts both mount the controlled receipt host + kebab.
 		expect(screen.getAllByTestId("payment-receipt-apt_ended").length).toBeGreaterThan(0)
-		const kebabs = screen.getAllByRole("button", { name: "Actions" })
+		const kebabs = screen.getAllByRole("button", { name: "Actions for Deed of Sale" })
 		expect(kebabs.length).toBeGreaterThan(0)
 		fireEvent.click(kebabs[0]!)
 		expect(screen.getByRole("menuitem", { name: /view details/i })).toBeInTheDocument()
