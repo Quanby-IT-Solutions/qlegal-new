@@ -5,7 +5,9 @@ import {
 	STAFF_OFW_BOOKING_SOURCE,
 	STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
 	defaultSessionSignerRoles,
+	formatStaffOfwRegistrationNotes,
 	staffOfwConsultationEnpQredits,
+	staffOfwPhoneToE164,
 	type CreateStaffOfwConsultationInput,
 	type CreateStaffOfwConsultationResult,
 	type StaffConsultationClientOption,
@@ -132,7 +134,11 @@ export class StaffConsultationsService {
 		}
 
 		const [client] = await db
-			.select({ userId: clientProfiles.userId, subOrgId: clientProfiles.subOrgId })
+			.select({
+				userId: clientProfiles.userId,
+				subOrgId: clientProfiles.subOrgId,
+				phoneE164: clientProfiles.phoneE164,
+			})
 			.from(clientProfiles)
 			.innerJoin(users, eq(users.id, clientProfiles.userId))
 			.where(and(eq(clientProfiles.userId, clientUserId), isNull(users.deletedAt)))
@@ -140,6 +146,25 @@ export class StaffConsultationsService {
 		if (!client) {
 			throw new ORPCError("NOT_FOUND", { message: "Client not found" })
 		}
+
+		const registrationNotes = formatStaffOfwRegistrationNotes({
+			countryOfResidence: input.countryOfResidence,
+			areasOfPractice: input.areasOfPractice,
+			legalConcern: input.legalConcern,
+			phone1CountryCode: input.phone1CountryCode,
+			phone1: input.phone1,
+			phone1Messaging: input.phone1Messaging,
+			phone2CountryCode: input.phone2CountryCode,
+			phone2: input.phone2,
+			phone2Messaging: input.phone2Messaging,
+			jobTitle: input.jobTitle,
+			company: input.company,
+			registrationPreferredTimesNote: input.registrationPreferredTimesNote,
+		})
+		const phoneE164Backfill =
+			!client.phoneE164?.trim()
+				? staffOfwPhoneToE164(input.phone1CountryCode, input.phone1)
+				: null
 
 		const [pro] = await db
 			.select({
@@ -192,8 +217,8 @@ export class StaffConsultationsService {
 				enpUserId,
 				workspaceSubOrgId: client.subOrgId ?? null,
 				title: "OFW / International consultation",
-				description:
-					"Sales-scheduled OFW/international consultation (fee waived, 50% ENP Qredits).",
+				description: input.legalConcern.trim(),
+				notes: registrationNotes,
 				status: "confirmed",
 				kind: "standard",
 				scheduledAt,
@@ -219,6 +244,13 @@ export class StaffConsultationsService {
 
 		if (!created) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to create consultation" })
+		}
+
+		if (phoneE164Backfill) {
+			await db
+				.update(clientProfiles)
+				.set({ phoneE164: phoneE164Backfill, updatedAt: now })
+				.where(eq(clientProfiles.userId, clientUserId))
 		}
 
 		const payload = { appointmentId: created.id, status: "confirmed" as const }
