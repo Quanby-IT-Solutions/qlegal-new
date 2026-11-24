@@ -84,6 +84,22 @@ export function matchesTransactionService(
 	return isConsultationOnlyPurpose(appointment.appointmentPurpose) === (service === "consultation")
 }
 
+/**
+ * ENP Transactions calendar/list predicate: service tab match, excluding waived consultations
+ * (those belong on Appointments → Sessions).
+ */
+export function matchesEnpTransactionsAppointment(
+	appointment: Pick<
+		Appointment,
+		"appointmentPurpose" | "quotePaymentChannel" | "bookingPaymentMethod"
+	>,
+	service: TransactionService
+): boolean {
+	return (
+		matchesTransactionService(appointment, service) && !isWaivedConsultationAppointment(appointment)
+	)
+}
+
 export function transactionDayKey(date: Date): string {
 	return format(date, "yyyy-MM-dd")
 }
