@@ -90,13 +90,13 @@ describe("client transaction cards keep the flat accent shell and the current co
 		expect(screen.getByText("Payment Policy")).toBeVisible()
 		expect(
 			screen.getByText(
-				"Full payment is required before any notarization or online legal consultation can be scheduled or confirmed. For approved ENP Send Bill arrangements or Company Enterprise Account transactions, please coordinate with your ENP or company representative before your scheduled session."
+				"Full payment is required before your notarization or consultation can be scheduled or confirmed. For approved Send Bill or Enterprise Account transactions, confirm payment arrangements with your ENP or company representative before the session."
 			)
 		).toBeVisible()
 		expect(screen.getByText("Cancellation Policy")).toBeVisible()
 		expect(
 			screen.getAllByText(
-				"Once payment has been made, the platform fee and applicable eDST fees are non-refundable. Notarial service fees are also non-refundable; however, you may reschedule your appointment or choose another service offered by your ENP and apply your payment toward the new booking. Check the Payment Instructions & Policy of the ENP when you Review Quote."
+				"Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You may reschedule or apply your service payment to another booking with the same ENP. Review your ENP's Payment Instructions & Policy in Review Quote."
 			).length
 		).toBeGreaterThan(0)
 		expect(
@@ -110,9 +110,7 @@ describe("client transaction cards keep the flat accent shell and the current co
 			screen.getByText("Upload your document and schedule a session with an ENP.")
 		).toBeVisible()
 		expect(
-			screen.getByText(
-				"Browse Supreme Court commissioned ENPs and book with the one you pick."
-			)
+			screen.getByText("Browse Supreme Court commissioned ENPs and book with the one you pick.")
 		).toBeVisible()
 		expect(document.body.innerHTML).not.toContain("border-l-4")
 		expect(document.body.innerHTML).toContain("flat-surface")
