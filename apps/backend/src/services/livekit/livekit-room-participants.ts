@@ -57,8 +57,7 @@ async function fetchParticipants(
 		const participants = await service.listParticipants(roomName)
 		return participants
 			.filter(
-				p =>
-					p.state === ParticipantInfo_State.JOINED || p.state === ParticipantInfo_State.ACTIVE
+				p => p.state === ParticipantInfo_State.JOINED || p.state === ParticipantInfo_State.ACTIVE
 			)
 			.map(p => ({ identity: p.identity, role: metadataRole(p.metadata) }))
 	} catch (err) {

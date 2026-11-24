@@ -1,11 +1,10 @@
 import { BadRequestException } from "@nestjs/common"
-import { ORPCError } from "@orpc/server"
-
 /**
  * T-007 polish: `/files/for-notary` forwards the booking purpose so a notarization upload is
  * checked against the ENP before anything is stored (see `uploadAppointmentAttachmentForNotary`).
  */
 import { randomBytes } from "node:crypto"
+import { ORPCError } from "@orpc/server"
 
 jest.setTimeout(240_000)
 
@@ -20,9 +19,8 @@ describe("FilesController /files/for-notary purpose (T-007)", () => {
 		process.env.BETTER_AUTH_SECRET ??= randomBytes(24).toString("hex")
 		const { FilesController } = await import("./files.controller")
 		Controller = FilesController as never
-		;({ ENP_CANNOT_NOTARIZE_MESSAGE } = await import(
-			"@/modules/v1/appointments/lib/assert-enp-can-notarize"
-		))
+		;({ ENP_CANNOT_NOTARIZE_MESSAGE } =
+			await import("@/modules/v1/appointments/lib/assert-enp-can-notarize"))
 	})
 
 	const file = { mimetype: "application/pdf", size: 10 } as Express.Multer.File

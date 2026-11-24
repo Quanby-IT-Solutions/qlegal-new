@@ -416,7 +416,7 @@ export class EnpCommissionApplicationsService {
 				.where(eq(enpProfiles.userId, row.applicantUserId))
 				.limit(1)
 				.for("update")
-			const revokedLineage = certificate?.revokedAt != null
+			const revokedLineage = (certificate?.revokedAt ?? null) !== null
 
 			await tx
 				.update(enpProfiles)

@@ -102,7 +102,7 @@ async function applyOnce(
 		return { applied: false, scope }
 	}
 
-	if (row.rawResultJson != null) {
+	if (row.rawResultJson !== null && row.rawResultJson !== undefined) {
 		if (!opts.afterWebhook || !outputStillInFlight(row.rawResultJson)) {
 			return { applied: false, scope }
 		}

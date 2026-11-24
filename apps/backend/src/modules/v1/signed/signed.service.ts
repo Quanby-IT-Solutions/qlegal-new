@@ -76,10 +76,7 @@ function assignedPrincipalOnDocumentExists(userId: string) {
 			.where(
 				and(
 					eq(meetingSignatureRequests.appointmentId, appointments.id),
-					eq(
-						meetingSignatureRequests.documentFileObjectId,
-						appointmentDocuments.fileObjectId
-					),
+					eq(meetingSignatureRequests.documentFileObjectId, appointmentDocuments.fileObjectId),
 					eq(meetingSignatureRequests.signerUserId, userId),
 					eq(meetingSignatureRequests.signerRole, "principal")
 				)
@@ -420,8 +417,7 @@ export class SignedService {
 			// project), so reveal it for the booking client and for invited principals,
 			// like the ENB does for the ENP. The helper returns null when the key cannot
 			// open it. Witnesses are not listed here and never receive the password.
-			const viewerRelation =
-				r.clientUserId === ctx.userId ? "owner" : "invited_signer"
+			const viewerRelation = r.clientUserId === ctx.userId ? "owner" : "invited_signer"
 			const documentPassword = shouldRevealSignedDocumentPassword(viewerRelation)
 				? (qs?.documentPassword ??
 					(qsignAccess ? revealQsignDocumentPassword(qsignAccess.passwordCiphertext) : null))

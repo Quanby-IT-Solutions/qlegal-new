@@ -154,7 +154,7 @@ export function QsignVerificationTrail({ code, className }: QsignVerificationTra
 						<a
 							href={verificationTrailPrintHref(code, filters)}
 							target="_blank"
-							rel="noopener"
+							rel="noopener noreferrer"
 							className={buttonVariants({ variant: "outline", size: "sm" })}
 						>
 							<HugeiconsIcon icon={PrinterIcon} strokeWidth={2} />

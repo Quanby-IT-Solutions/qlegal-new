@@ -514,7 +514,9 @@ describe("kyc_incomplete_outreach transactional email", () => {
 		})
 		expect(mail.subject).toBe("Help with your identity verification — Notario.PH")
 		expect(mail.text).toContain("We can help finish your identity verification")
-		expect(mail.text).toContain("Good day Maria, this is Technical Support from Notario.PH by QLegal.")
+		expect(mail.text).toContain(
+			"Good day Maria, this is Technical Support from Notario.PH by QLegal."
+		)
 		expect(mail.text).toContain("identity verification did not complete")
 		expect(mail.text).toContain("https://support.notario.ph/")
 		expect(mail.text).toContain("support@notario.ph")

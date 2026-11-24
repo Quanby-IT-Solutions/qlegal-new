@@ -611,9 +611,7 @@ export class CommissionHearingsService {
 				})
 			}
 
-			const { atomicDebitTokenWallet } = await import(
-				"@/modules/v1/payments/lib/atomic-balance"
-			)
+			const { atomicDebitTokenWallet } = await import("@/modules/v1/payments/lib/atomic-balance")
 			if (!wallet) {
 				await tx.insert(clientTokenWallets).values({
 					userId: row.applicantUserId,

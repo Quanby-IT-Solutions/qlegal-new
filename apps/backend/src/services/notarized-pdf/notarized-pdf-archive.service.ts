@@ -557,8 +557,7 @@ export class NotarizedPdfArchiveService {
 				// An encrypted qsign package is our own: the bundle (a review copy) always gets
 				// its password, so turning QSIGN_ENCRYPT_NOTARIZED_PDF on breaks no bundle route.
 				documentPassword:
-					stored.password ??
-					(opts?.allowPasswordDecrypt ? (row.documentPassword ?? null) : null),
+					stored.password ?? (opts?.allowPasswordDecrypt ? (row.documentPassword ?? null) : null),
 				allowPasswordDecrypt: Boolean(stored.password) || opts?.allowPasswordDecrypt === true,
 				title: opts?.title?.trim() || row.title || "notarized-document",
 				actNumber: opts?.actNumber ?? null,

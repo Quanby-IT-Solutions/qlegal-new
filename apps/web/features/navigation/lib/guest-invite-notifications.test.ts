@@ -53,7 +53,7 @@ describe("buildGuestInviteNotifications", () => {
 			kind: "invite",
 			title: "You’re invited to sign",
 			body: "Atty. Reyes · SPA · as witness",
-			href: "/transactions",
+			href: "/appointments/apt-1/lobby",
 			urgency: "critical",
 		})
 	})

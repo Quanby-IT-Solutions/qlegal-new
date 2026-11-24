@@ -9,14 +9,13 @@ import { env } from "@/config/env.config"
 import { PublicProfileService } from "./public-profile.service"
 
 /**
- * The database client loads the real env module, which requires four variables at import.
- * Turbo forwards DATABASE_URL only. Fill the other three with fake defaults when they are
- * absent, then load the real module so this suite still uses the forwarded database URL.
+ * Opt-in like the other Postgres suites: set T005_TEST_DATABASE_URL (forwarded by Turbo) to a
+ * disposable database. CI's unit job sets a placeholder DATABASE_URL with no Postgres behind
+ * it, so DATABASE_URL alone must not enable this suite. The real env module requires four
+ * variables at import; the other three get fake defaults when absent.
  */
 jest.mock("@/config/env.config", () => {
-	// Turbo forwards DATABASE_URL only. Without it the real env module cannot load,
-	// and failing the whole backend run blocks every push. The suite skips below.
-	if (!process.env.DATABASE_URL) {
+	if (!process.env.T005_TEST_DATABASE_URL) {
 		return {
 			env: {
 				DATABASE_URL: "postgres://127.0.0.1:5432/qlegal_skipped_test",
@@ -24,13 +23,14 @@ jest.mock("@/config/env.config", () => {
 			},
 		}
 	}
+	process.env.DATABASE_URL = process.env.T005_TEST_DATABASE_URL
 	process.env.CORS_ORIGINS ??= "http://test.invalid"
 	process.env.BETTER_AUTH_TRUSTED_ORIGINS ??= "http://test.invalid"
 	process.env.BETTER_AUTH_SECRET ??= "test-only-not-a-secret"
 	return jest.requireActual("@/config/env.config")
 })
 
-const suite = process.env.DATABASE_URL ? describe : describe.skip
+const suite = process.env.T005_TEST_DATABASE_URL ? describe : describe.skip
 
 /**
  * Seeds real rows, including a unique email and fee, and reads them back through the anonymous

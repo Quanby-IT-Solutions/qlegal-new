@@ -2108,8 +2108,9 @@ describe("AdminService.toAdminUser identityStatus", () => {
 			deriveAppRole: AdminService["deriveAppRole"]
 			accountRoleOf: AdminService["accountRoleOf"]
 		}
-		svc.deriveAppRole = AdminService.prototype.deriveAppRole
-		svc.accountRoleOf = AdminService.prototype.accountRoleOf
+		// Bracket access reaches the private helpers this unit test exercises.
+		svc.deriveAppRole = AdminService.prototype["deriveAppRole"]
+		svc.accountRoleOf = AdminService.prototype["accountRoleOf"]
 
 		const dto = svc.toAdminUser({
 			user: userRow({ id: "client-1", platformRole: "none" }),

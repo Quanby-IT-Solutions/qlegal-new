@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -27,7 +28,11 @@ vi.mock("@/features/auth/api/session.hooks", () => ({
 	useSignOutMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 const { Null } = vi.hoisted(() => ({ Null: () => null }))
-vi.mock("@/core/components/enotarization-ph-notice", () => ({ EnotarizationPhNotice: Null }))
+vi.mock("@/core/components/enotarization-ph-notice", () => ({
+	EnotarizationPhNotice: Null,
+	NavigationNoticeButton: Null,
+	PageNoticeProvider: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock("@/core/components/mode-toggle", () => ({ ThemeSwitcher: Null }))
 vi.mock("@/features/enp-client-invite/components/enp-client-invite-sidebar-qr", () => ({
 	EnpClientInviteSidebarQr: Null,

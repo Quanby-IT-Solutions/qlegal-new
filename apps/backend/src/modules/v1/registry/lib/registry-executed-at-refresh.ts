@@ -3,9 +3,7 @@
  * Cancelled / declined / quote-only appointments must keep their reserved book date —
  * using `new Date()` there moves October ENB rows into later monthly books.
  */
-export function shouldRefreshRegistryExecutedAt(
-	status: string
-): status is "ended" | "in_session" {
+export function shouldRefreshRegistryExecutedAt(status: string): status is "ended" | "in_session" {
 	return status === "ended" || status === "in_session"
 }
 

@@ -7,9 +7,9 @@ import {
 
 describe("signed document list access", () => {
 	it("lists a booking client's documents, including when they also signed", () => {
-		expect(
-			isVisibleOnSignedDocumentList({ isBookingClient: true, signerRole: "principal" })
-		).toBe(true)
+		expect(isVisibleOnSignedDocumentList({ isBookingClient: true, signerRole: "principal" })).toBe(
+			true
+		)
 		expect(isVisibleOnSignedDocumentList({ isBookingClient: true, signerRole: null })).toBe(true)
 		expect(
 			resolveSignedDocumentViewerRelation({ isBookingClient: true, signerRole: "principal" })
@@ -17,9 +17,9 @@ describe("signed document list access", () => {
 	})
 
 	it("lists an invited principal on a completed document as an invited signer", () => {
-		expect(
-			isVisibleOnSignedDocumentList({ isBookingClient: false, signerRole: "principal" })
-		).toBe(true)
+		expect(isVisibleOnSignedDocumentList({ isBookingClient: false, signerRole: "principal" })).toBe(
+			true
+		)
 		expect(
 			resolveSignedDocumentViewerRelation({ isBookingClient: false, signerRole: "principal" })
 		).toBe("invited_signer")
@@ -28,9 +28,9 @@ describe("signed document list access", () => {
 	})
 
 	it("excludes an invited witness on a completed document from listDocuments", () => {
-		expect(
-			isVisibleOnSignedDocumentList({ isBookingClient: false, signerRole: "witness" })
-		).toBe(false)
+		expect(isVisibleOnSignedDocumentList({ isBookingClient: false, signerRole: "witness" })).toBe(
+			false
+		)
 		expect(
 			resolveSignedDocumentViewerRelation({ isBookingClient: false, signerRole: "witness" })
 		).toBeNull()
@@ -38,9 +38,9 @@ describe("signed document list access", () => {
 	})
 
 	it("excludes notary rows and unassigned invitees", () => {
-		expect(
-			isVisibleOnSignedDocumentList({ isBookingClient: false, signerRole: "notary" })
-		).toBe(false)
+		expect(isVisibleOnSignedDocumentList({ isBookingClient: false, signerRole: "notary" })).toBe(
+			false
+		)
 		expect(isVisibleOnSignedDocumentList({ isBookingClient: false, signerRole: null })).toBe(false)
 	})
 

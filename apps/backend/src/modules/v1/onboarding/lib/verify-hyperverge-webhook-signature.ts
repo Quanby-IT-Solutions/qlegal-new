@@ -38,7 +38,8 @@ export function verifyOfficialHvSignature(input: {
 	signature: string
 }): boolean {
 	const { secret, transactionId, payload, signature } = input
-	if (!secret || !transactionId || payload == null || !signature) return false
+	if (!secret || !transactionId || payload === null || payload === undefined || !signature)
+		return false
 	const signedPayload = `${transactionId}_${stringify(payload)}`
 	const expected = createHmac("sha256", secret).update(signedPayload, "utf8").digest("hex")
 	return timingSafeHexEqual(expected, signature)

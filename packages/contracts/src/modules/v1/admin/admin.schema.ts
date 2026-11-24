@@ -14,7 +14,6 @@ import {
 	PartnerOrderStatusSchema,
 } from "../partner-orders/partner-orders.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
-import { CtcStageEnum } from "../signed/ctc-request.schema.js"
 import {
 	SalesLeadHelpTopicSchema,
 	SalesLeadStatusSchema,
@@ -30,6 +29,7 @@ import {
 	UserRoleEnum,
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
+import { CtcStageEnum } from "../signed/ctc-request.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",
@@ -1835,4 +1835,6 @@ export const AdminListCtcReviewRequestsResultSchema = z.object({
 
 export type AdminListCtcReviewRequestsInput = z.infer<typeof AdminListCtcReviewRequestsInputSchema>
 export type AdminCtcReviewRequest = z.infer<typeof AdminCtcReviewRequestSchema>
-export type AdminListCtcReviewRequestsResult = z.infer<typeof AdminListCtcReviewRequestsResultSchema>
+export type AdminListCtcReviewRequestsResult = z.infer<
+	typeof AdminListCtcReviewRequestsResultSchema
+>

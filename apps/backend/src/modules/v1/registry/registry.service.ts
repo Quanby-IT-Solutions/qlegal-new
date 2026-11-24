@@ -156,6 +156,7 @@ import {
 } from "./lib/complete-registry-act-on-qsign-seal"
 import { allocateEnbEntries, registryFieldsFromEntryNumber } from "./lib/enb-entry-allocation"
 import { loadAllocationCursor, lookupLockedEdstEntryNumber } from "./lib/enb-entry-allocation.db"
+import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
 import { loadSealedQsignPdfBytes } from "./lib/load-sealed-qsign-pdf"
 import {
 	MONTHLY_BOOK_BLOCKING_UPLOAD_STATUSES,
@@ -192,7 +193,6 @@ import {
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./lib/reserve-enb-on-quote-paid"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
-import { getEnpLedgerSignatureDto, loadEnpDigitalSignature } from "./lib/load-enp-digital-signature"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	resolvePartySigningLocations,
@@ -2106,7 +2106,9 @@ export class RegistryService {
 			})
 
 		const submittedOnFile =
-			values.emailedAt != null || values.scpStatus === "submitted" || values.scpSubmittedAt != null
+			(values.emailedAt !== null && values.emailedAt !== undefined) ||
+			values.scpStatus === "submitted" ||
+			(values.scpSubmittedAt !== null && values.scpSubmittedAt !== undefined)
 		if (submittedOnFile && !existing?.confirmationEmailedAt) {
 			await this.notifyMonthlyBookSubmittedIfNeeded({
 				enpUserId,
@@ -3060,9 +3062,7 @@ export class RegistryService {
 					displayName: file.displayName,
 					purposeOfNotarization: file.purposeOfNotarization,
 					sha256: file.sha256,
-					signedLocations: parties
-						.map(party => party.signedLocation?.trim() ?? "")
-						.filter(Boolean),
+					signedLocations: parties.map(party => party.signedLocation?.trim() ?? "").filter(Boolean),
 					signedFacts: preSignedParties.map(party => ({
 						signedAt: party.signedAt?.trim() || null,
 						signedLocation: party.signedLocation?.trim() || null,

@@ -13,26 +13,17 @@ describe("resolveAdminIdentityStatus", () => {
 
 	it("prefers verified from either profile", () => {
 		expect(
-			resolveAdminIdentityStatus(
-				{ identityStatus: "unverified" },
-				{ identityStatus: "verified" }
-			)
+			resolveAdminIdentityStatus({ identityStatus: "unverified" }, { identityStatus: "verified" })
 		).toBe("verified")
 		expect(
-			resolveAdminIdentityStatus(
-				{ identityStatus: "verified" },
-				{ identityStatus: "unverified" }
-			)
+			resolveAdminIdentityStatus({ identityStatus: "verified" }, { identityStatus: "unverified" })
 		).toBe("verified")
 	})
 
 	it("defaults to unverified when neither profile is verified/pending/failed", () => {
 		expect(resolveAdminIdentityStatus(null, null)).toBe("unverified")
 		expect(
-			resolveAdminIdentityStatus(
-				{ identityStatus: "unverified" },
-				{ identityStatus: "unverified" }
-			)
+			resolveAdminIdentityStatus({ identityStatus: "unverified" }, { identityStatus: "unverified" })
 		).toBe("unverified")
 	})
 })

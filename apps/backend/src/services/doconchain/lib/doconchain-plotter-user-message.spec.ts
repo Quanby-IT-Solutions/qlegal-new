@@ -13,9 +13,9 @@ describe("toDoconchainPlotterUserMessage", () => {
 	})
 
 	it("hides non-JSON and missing-link responses", () => {
-		expect(toDoconchainPlotterUserMessage("DC plot link non-JSON (502): <html>Bad Gateway</html>")).toBe(
-			DOCONCHAIN_PLOTTER_OPEN_FAILED_MESSAGE
-		)
+		expect(
+			toDoconchainPlotterUserMessage("DC plot link non-JSON (502): <html>Bad Gateway</html>")
+		).toBe(DOCONCHAIN_PLOTTER_OPEN_FAILED_MESSAGE)
 		expect(toDoconchainPlotterUserMessage('DC plot link missing in response: {"data":{}}')).toBe(
 			DOCONCHAIN_PLOTTER_OPEN_FAILED_MESSAGE
 		)

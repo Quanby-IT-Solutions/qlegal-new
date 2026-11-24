@@ -53,12 +53,12 @@ describe("enpRemarksForNotarialBook", () => {
 	})
 
 	it("passes custom remarks and new rate labels through unchanged", () => {
-		expect(
-			enpRemarksForNotarialBook({ status: "notarized", remark: "Standard Rate" })
-		).toBe("Standard Rate")
-		expect(
-			enpRemarksForNotarialBook({ status: "completed", remark: "Discounted Rate" })
-		).toBe("Discounted Rate")
+		expect(enpRemarksForNotarialBook({ status: "notarized", remark: "Standard Rate" })).toBe(
+			"Standard Rate"
+		)
+		expect(enpRemarksForNotarialBook({ status: "completed", remark: "Discounted Rate" })).toBe(
+			"Discounted Rate"
+		)
 		expect(
 			enpRemarksForNotarialBook({
 				status: "notarized",

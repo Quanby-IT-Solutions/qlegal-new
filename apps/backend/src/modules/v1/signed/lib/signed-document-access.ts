@@ -1,6 +1,12 @@
 export type SignedDocumentViewerRelation = "owner" | "invited_signer"
 
-export type AssignedDocumentSignerRole = "principal" | "witness" | "notary" | string | null | undefined
+export type AssignedDocumentSignerRole =
+	| "principal"
+	| "witness"
+	| "notary"
+	| string
+	| null
+	| undefined
 
 /**
  * Whether this completed document should appear in signed.listDocuments for the

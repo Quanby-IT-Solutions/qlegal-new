@@ -40,8 +40,6 @@ import {
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
-	AdminDailyDocumentAppointmentAnalyticsInputSchema,
-	AdminDailyDocumentAppointmentAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
 	AdminChatbotDocumentExtractSchema,
 	AdminChatbotDocumentUploadIdSchema,
@@ -53,6 +51,8 @@ import {
 	AdminCreateIntegrationApiKeyResultSchema,
 	AdminCreateSecretaryInputSchema,
 	AdminCreateSecretaryResultSchema,
+	AdminDailyDocumentAppointmentAnalyticsInputSchema,
+	AdminDailyDocumentAppointmentAnalyticsSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainDeleteSubOrgMemberSchema,
 	AdminDoconchainDeleteSubOrgSchema,
@@ -90,9 +90,9 @@ import {
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
 	AdminListCtcRequestsInputSchema,
+	AdminListCtcRequestsResultSchema,
 	AdminListCtcReviewRequestsInputSchema,
 	AdminListCtcReviewRequestsResultSchema,
-	AdminListCtcRequestsResultSchema,
 	AdminListEnpPartnerApplicationsInputSchema,
 	AdminListEnpPartnerApplicationsResultSchema,
 	AdminListFirmClientInvitesSchema,
@@ -113,6 +113,8 @@ import {
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminNotifyIdentityAuditResultSchema,
+	AdminNotifyIdentityAuditSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
 	AdminQreditUsageSummaryResultSchema,
@@ -140,8 +142,6 @@ import {
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
-	AdminNotifyIdentityAuditResultSchema,
-	AdminNotifyIdentityAuditSchema,
 	AdminSyncIdentityAuditResultSchema,
 	AdminSyncIdentityAuditSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
@@ -498,8 +498,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/identity-audits/notify",
-			summary:
-				"Email the user about an incomplete identity verification and how to reach support",
+			summary: "Email the user about an incomplete identity verification and how to reach support",
 			tags: ["Admin"],
 		})
 		.input(AdminNotifyIdentityAuditSchema)
@@ -953,8 +952,7 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/analytics/daily-documents-appointments",
-			summary:
-				"Daily counts for available/new/notarized documents and cancelled/declined requests",
+			summary: "Daily counts for available/new/notarized documents and cancelled/declined requests",
 			tags: ["Admin"],
 		})
 		.input(AdminDailyDocumentAppointmentAnalyticsInputSchema)

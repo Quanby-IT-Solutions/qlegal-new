@@ -188,8 +188,8 @@ function uniquePlaces(files: PurposeReviewFile[]): string[] {
 }
 
 function fileHasSignedFacts(file: PurposeReviewFile): boolean {
-	return (file.signedFacts ?? []).some(
-		fact => Boolean(trimmed(fact.signedAt) || trimmed(fact.signedLocation))
+	return (file.signedFacts ?? []).some(fact =>
+		Boolean(trimmed(fact.signedAt) || trimmed(fact.signedLocation))
 	)
 }
 

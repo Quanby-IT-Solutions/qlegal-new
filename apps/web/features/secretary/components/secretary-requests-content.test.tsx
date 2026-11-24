@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { SecretaryAppointment, SecretaryDocumentReview, SecretaryQuicksignProject } from "@repo/contracts"
@@ -205,7 +206,7 @@ describe("DocumentReviewsTable", () => {
 		expect(screen.queryByText("No quotes waiting on the client.")).toBeNull()
 	})
 
-	it("lets a firm secretary open Review payment for a quote-sent row", () => {
+	it("lets a firm secretary open Review payment for a quote-sent row", async () => {
 		render(
 			<DocumentReviewsTable
 				rows={[quoteSentRow]}
@@ -215,12 +216,14 @@ describe("DocumentReviewsTable", () => {
 			/>
 		)
 
-		fireEvent.click(screen.getByRole("button", { name: "Review payment" }))
-		expect(screen.getByText("External payment review")).toBeTruthy()
+		// Review payment lives in the row's Request actions menu.
+		await userEvent.click(screen.getByRole("button", { name: "Request actions" }))
+		fireEvent.click(await screen.findByRole("menuitem", { name: "Review payment" }))
+		expect(await screen.findByText("External payment review")).toBeTruthy()
 		expect(screen.getByText(/Confirm or reject the client's proof for for notary/)).toBeTruthy()
 	})
 
-	it("hides Review payment when the quote has no appointment shell", () => {
+	it("hides Review payment when the quote has no appointment shell", async () => {
 		render(
 			<DocumentReviewsTable
 				rows={[{ ...quoteSentRow, quoteAppointmentId: null }]}
@@ -230,7 +233,9 @@ describe("DocumentReviewsTable", () => {
 			/>
 		)
 
-		expect(screen.queryByRole("button", { name: "Review payment" })).toBeNull()
+		await userEvent.click(screen.getByRole("button", { name: "Request actions" }))
+		await screen.findAllByRole("menuitem")
+		expect(screen.queryByRole("menuitem", { name: "Review payment" })).toBeNull()
 	})
 })
 
@@ -240,10 +245,15 @@ describe("SecretaryRequestsContent completed view", () => {
 		mocks.replace.mockReset()
 	})
 
-	it("lists ended appointments and completed IEN sessions", () => {
+	it("lists ended appointments and completed IEN sessions", async () => {
 		render(<SecretaryRequestsContent />)
 
-		expect(screen.getByRole("button", { name: /Completed/ })).toBeTruthy()
+		// The status picker lives in the Filters dialog; Completed is the selected view.
+		await userEvent.click(screen.getByRole("button", { name: /Filters/ }))
+		expect(await screen.findByRole("button", { name: /Completed/ })).toHaveAttribute(
+			"aria-pressed",
+			"true"
+		)
 		expect(screen.getByText("Ended appointments")).toBeTruthy()
 		expect(screen.getByText("Finished acknowledgment")).toBeTruthy()
 		expect(screen.getByText("Completed IEN sessions")).toBeTruthy()

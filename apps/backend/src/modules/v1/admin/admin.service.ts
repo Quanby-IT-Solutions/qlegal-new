@@ -30,9 +30,9 @@ import {
 
 import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
+	can,
 	CHATBOT_FEATURED_QUESTION_LIMIT,
 	labelForCancelReasonCode,
-	can,
 	resolveAccountRole,
 	resolveCancelReasonCodeFromStored,
 	roleLabel,
@@ -42,8 +42,6 @@ import {
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
-	type AdminDailyDocumentAppointmentAnalytics,
-	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
@@ -51,6 +49,8 @@ import {
 	type AdminCreateIntegrationApiKeyResult,
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
+	type AdminDailyDocumentAppointmentAnalytics,
+	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
@@ -60,9 +60,9 @@ import {
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListCtcRequestsInput,
+	type AdminListCtcRequestsResult,
 	type AdminListCtcReviewRequestsInput,
 	type AdminListCtcReviewRequestsResult,
-	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
 	type AdminListFreeQreditsInput,
 	type AdminListFreeQreditsResult,
@@ -131,13 +131,13 @@ import {
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
-import { brandForUser } from "@/common/brand/brand-account"
-import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
+import { brandForUser } from "@/common/brand/brand-account"
+import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -221,8 +221,8 @@ import {
 	rejectLawyerVerification,
 } from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
-import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
+import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
@@ -331,7 +331,10 @@ export const SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE =
 /** T-009 H1: platform roles the sub-org create flow may turn into `sub_org_admin`. */
 const SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE =
 	"A user with this email already exists. Choose a unique work email for the sub-org admin."
-export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set(["none", "sub_org_admin"])
+export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set([
+	"none",
+	"sub_org_admin",
+])
 /** Neutral: doesn't say what role the existing account has. */
 export const SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE =
 	"An account with this email can't be made a sub-org admin. Use a different email for the sub-org admin."
@@ -1205,7 +1208,10 @@ export class AdminService {
 			| "accounting"
 			| "sales",
 		enp:
-			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+			| (Pick<
+					typeof enpProfiles.$inferSelect,
+					"commissionCertificateStatus" | "courseCompletedAt"
+			  > &
 					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined,
@@ -1226,7 +1232,10 @@ export class AdminService {
 	/** T-008 §3.7: the user's normal (non-staff) role, e.g. what "Remove staff role" saves. */
 	private accountRoleOf(
 		enp:
-			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+			| (Pick<
+					typeof enpProfiles.$inferSelect,
+					"commissionCertificateStatus" | "courseCompletedAt"
+			  > &
 					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
 			| null
 			| undefined
@@ -3058,7 +3067,8 @@ export class AdminService {
 			const reason =
 				meta && typeof meta.reason === "string" && meta.reason.trim() ? meta.reason.trim() : null
 			const workspaceRaw = meta && typeof meta.workspace === "string" ? meta.workspace : null
-			const workspace = workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
+			const workspace: "personal" | "firm" | null =
+				workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
 			const adminActorId =
 				meta && typeof meta.adminActorId === "string" && meta.adminActorId.trim()
 					? meta.adminActorId.trim()
@@ -5838,8 +5848,7 @@ export class AdminService {
 
 		const fromDate = new Date(`${from}T00:00:00.000Z`)
 		const toDate = new Date(`${to}T00:00:00.000Z`)
-		const daySpan =
-			Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
+		const daySpan = Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
 		if (daySpan > 366) {
 			throw new ORPCError("BAD_REQUEST", { message: "Date range cannot exceed 366 days" })
 		}

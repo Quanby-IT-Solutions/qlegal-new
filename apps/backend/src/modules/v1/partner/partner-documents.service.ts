@@ -308,22 +308,15 @@ export class PartnerDocumentsService {
 				return this.rmsStatus.receipt(apiKeyId, input.dmsSubmissionId, input.externalOrganizationId)
 			}
 			const result = await this.locks.withLock(
-				"rms-transfer:" +
-					apiKeyId +
-					":" +
-					input.externalOrganizationId +
-					":" +
-					input.dmsSubmissionId,
+				`rms-transfer:${apiKeyId}:${input.externalOrganizationId}:${input.dmsSubmissionId}`,
 				120_000,
 				async () => {
 					const [existing] = await find()
 					if (existing) return check(existing)
 					const id = randomUUID(),
-						token =
-							"qlh_" +
-							createHmac("sha256", env.BETTER_AUTH_SECRET)
-								.update(id + fingerprint)
-								.digest("base64url")
+						token = `qlh_${createHmac("sha256", env.BETTER_AUTH_SECRET)
+							.update(id + fingerprint)
+							.digest("base64url")}`
 					try {
 						await this.create(apiKeyId, file, fields, {
 							id,
@@ -357,11 +350,12 @@ export class PartnerDocumentsService {
 	async prepareRmsUpload(ctx: QlegalSessionContext, token: string, notaryId?: string) {
 		const initial = await this.requireUserVisibleHandoff(ctx.userId, token)
 		if (initial.claimedByUserId !== ctx.userId) throw new NotFoundException("Document not found")
-		const result = await this.locks.withLock("partner-handoff:" + initial.id, 120_000, async () => {
+		const result = await this.locks.withLock(`partner-handoff:${initial.id}`, 120_000, async () => {
 			const row = await this.requireUserVisibleHandoff(ctx.userId, token)
 			await assertRmsHandoffUsable(ctx.userId, row)
 			const attachedReviewRequestId = await findAttachedReviewRequestId(row)
-			if (attachedReviewRequestId) return { document: null, reviewRequestId: attachedReviewRequestId }
+			if (attachedReviewRequestId)
+				return { document: null, reviewRequestId: attachedReviewRequestId }
 			let fileObjectId = row.fileObjectId
 			// Reuse the imported file only in the same notary's storage.
 			if (fileObjectId && notaryId) {
@@ -584,7 +578,10 @@ export class PartnerDocumentsService {
 				if (!notarizedFileObjectId || notarizedFileObjectId === row.previousNotarizedFileObjectId) {
 					await db
 						.update(partnerDocumentHandoffs)
-						.set({ updatedAt: now, ...(row.rmsDetails && artifact ? { notarizedAt: artifact.completedAt } : {}) })
+						.set({
+							updatedAt: now,
+							...(row.rmsDetails && artifact ? { notarizedAt: artifact.completedAt } : {}),
+						})
 						.where(eq(partnerDocumentHandoffs.id, row.id))
 					continue
 				}

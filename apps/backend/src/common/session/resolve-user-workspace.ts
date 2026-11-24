@@ -133,7 +133,7 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 
 	const now = new Date()
 	const personalId = randomUUID()
-	const label = (user?.name?.trim() || "Personal") + " (Personal)"
+	const label = `${user?.name?.trim() || "Personal"} (Personal)`
 
 	await db.insert(subOrgs).values({
 		id: personalId,

@@ -53,7 +53,7 @@ let createNoticeSeenThisSession = false
 export function showPhNoticeOnFirstCreateVisit() {
 	if (createNoticeSeenThisSession) return
 	createNoticeSeenThisSession = true
-	let seen = document.cookie.split(";").some(cookie => cookie.trim() === CREATE_NOTICE_SEEN + "=1")
+	let seen = document.cookie.split(";").some(cookie => cookie.trim() === `${CREATE_NOTICE_SEEN}=1`)
 	try {
 		seen = seen || localStorage.getItem(CREATE_NOTICE_SEEN) === "1"
 		localStorage.setItem(CREATE_NOTICE_SEEN, "1")
@@ -61,7 +61,7 @@ export function showPhNoticeOnFirstCreateVisit() {
 		// Cookie and session fallback still prevent reopening when storage is blocked.
 	}
 	const secure = window.location.protocol === "https:" ? "; Secure" : ""
-	document.cookie = CREATE_NOTICE_SEEN + "=1; Path=/; Max-Age=31536000; SameSite=Lax" + secure
+	document.cookie = `${CREATE_NOTICE_SEEN}=1; Path=/; Max-Age=31536000; SameSite=Lax${secure}`
 	if (seen) return
 	persistPhNoticeHidden(false)
 	window.dispatchEvent(new CustomEvent(NOTICE_CHANGE, { detail: false }))

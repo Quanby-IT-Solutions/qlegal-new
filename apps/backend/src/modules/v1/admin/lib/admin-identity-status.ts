@@ -1,10 +1,10 @@
 import type { AdminUser } from "@repo/contracts"
 
-import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
+import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
 
 import type { HypervergeAdminStatus } from "../../onboarding/lib/map-hyperverge-admin-status"
 

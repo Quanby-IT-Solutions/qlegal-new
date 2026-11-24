@@ -9,10 +9,10 @@ import { and, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 
 import { alias } from "drizzle-orm/pg-core"
 
 import {
-	can,
 	ADMIN_CERTIFICATE_UPLOAD_CHANGED,
 	ADMIN_CERTIFICATE_UPLOAD_REPLACE_REQUIRED,
 	ADMIN_CERTIFICATE_UPLOAD_REVOCATION_CLEAR_REQUIRED,
+	can,
 	type AdminEnpCommissionCertificate,
 	type AdminEnpCommissionCertificatesPage,
 	type AdminListEnpCommissionCertificatesInput,
@@ -107,7 +107,7 @@ function toAdminCertificate(row: CertificateRow): AdminEnpCommissionCertificate 
 		revokedAt: iso(row.revokedAt),
 		revokedByEmail: row.revokedAt ? (row.revokedByEmail ?? null) : null,
 		revocationReason: row.revokedAt ? (row.revocationReason ?? null) : null,
-		revokedLineage: row.revokedAt != null,
+		revokedLineage: row.revokedAt !== null && row.revokedAt !== undefined,
 		uploadedByEmail: row.uploadedByEmail ?? null,
 	}
 }
@@ -124,10 +124,7 @@ export async function listEnpCommissionCertificates(
 		OR ${enpProfiles.commissionValidUntil} IS NULL
 	)`
 	if (input.status === "missing_credentials") {
-		conditions.push(
-			eq(enpProfiles.commissionCertificateStatus, "approved"),
-			missingRequirementsSql
-		)
+		conditions.push(eq(enpProfiles.commissionCertificateStatus, "approved"), missingRequirementsSql)
 	} else if (input.status !== "all") {
 		conditions.push(eq(enpProfiles.commissionCertificateStatus, input.status))
 	}
@@ -699,7 +696,7 @@ export async function approveCommissionCertificateUploadedForUser(args: {
 				oldStatus: current.status,
 				newStatus: "approved",
 				replaced,
-				revocationCleared: current.revokedAt != null,
+				revocationCleared: current.revokedAt !== null && current.revokedAt !== undefined,
 				previousRevision: current.revision,
 				revision: nextRevision,
 				approvedAt: now.toISOString(),
