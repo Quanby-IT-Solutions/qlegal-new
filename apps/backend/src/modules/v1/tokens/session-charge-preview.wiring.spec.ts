@@ -11,7 +11,10 @@ describe("getSessionChargePreview OFW alignment", () => {
 
 		expect(preview).toContain("clientIsInPhilippines: appointments.clientIsInPhilippines")
 		expect(preview).toContain("qreditTimeMultiplier: appointments.qreditTimeMultiplier")
+		expect(preview).toContain("resolveQreditTimeMultiplier(row.qreditTimeMultiplier)")
 		expect(preview).toContain("timeMultiplier,")
 		expect(preview).toContain("isInPhilippines: computed.isInPhilippines")
+		expect(preview).toContain("isInPhilippines: computed.isInPhilippines,")
+		expect(preview).toMatch(/timeMultiplier,?\s*\n\s*availableTokens/)
 	})
 })

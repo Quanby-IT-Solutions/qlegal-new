@@ -1632,6 +1632,7 @@ export {
 	consultationQreditsPerBlock,
 	consultationTimeBlockQredits,
 	normalizeQreditAmount,
+	resolveQreditTimeMultiplier,
 	STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
 	estimateSessionTokenCharge,
 	recordedLiveParticipantCount,
