@@ -24,7 +24,9 @@ export type MeetingTimeExtensionPolicy = {
 
 /**
  * REN keeps fixed +30 min / ₱50 / 1 Qredit.
- * Consultation reuses the quoted duration and full session fee (and proportional Qredits).
+ * Free consultations (₱0 session fee, e.g. staff OFW) use the same REN economics
+ * so client-paid extensions are ₱50 / ENP 1 Qredit / +30 min.
+ * Paid consultations reuse the quoted duration and full session fee (and proportional Qredits).
  */
 export function resolveMeetingTimeExtensionPolicy(input: {
 	appointmentPurpose?: MeetingTimeExtensionPurpose
@@ -48,6 +50,17 @@ export function resolveMeetingTimeExtensionPolicy(input: {
 		}
 	}
 
+	// Free / waived consultations: client pays ₱50, ENP 1 Qredit, +30 min (REN economics).
+	if (sessionFeePhp === 0) {
+		return {
+			blockMinutes: 30,
+			blockMs: REN_MEETING_BLOCK_MS,
+			extensionPhp: REN_MEETING_EXTENSION_PHP,
+			tokens: 1,
+			isConsultation: true,
+		}
+	}
+
 	const rawDuration = Number(input.durationMinutes)
 	const blockMinutes =
 		Number.isFinite(rawDuration) && rawDuration > 0
@@ -57,7 +70,7 @@ export function resolveMeetingTimeExtensionPolicy(input: {
 	return {
 		blockMinutes,
 		blockMs: blockMinutes * 60_000,
-		extensionPhp: sessionFeePhp > 0 ? sessionFeePhp : 0,
+		extensionPhp: sessionFeePhp,
 		tokens: consultationTimeBlockQredits(blockMinutes, {
 			isInPhilippines: input.isInPhilippines,
 			timeMultiplier: input.timeMultiplier,

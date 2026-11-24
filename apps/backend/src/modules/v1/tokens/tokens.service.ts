@@ -4538,7 +4538,6 @@ export class TokensService {
 			canRequest: requestPlan.ok && !openClientRequest,
 			canDecide:
 				inSession &&
-				!isConsultation &&
 				hasPending &&
 				!notarizationComplete &&
 				!extensionPaymentWaitOpen,
