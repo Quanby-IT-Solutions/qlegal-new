@@ -1768,6 +1768,42 @@ export const enpClientDirectory = createTable(
 	]
 )
 
+/**
+ * Directed client upload (QR / directory pick) that failed before a review was created.
+ * Lets the ENP follow up when a schedule conflict or similar block loses the lead.
+ */
+export const enpFailedUploadAttempts = createTable(
+	"enp_failed_upload_attempts",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t.text("client_user_id").references(() => users.id, { onDelete: "set null" }),
+		clientName: t.text("client_name"),
+		clientEmail: t.text("client_email"),
+		title: t.text("title"),
+		proposedSlots: t
+			.jsonb("proposed_slots")
+			.$type<string[]>()
+			.notNull()
+			.default(sql`'[]'::jsonb`),
+		failureCode: t.text("failure_code").notNull(),
+		failureMessage: t.text("failure_message").notNull(),
+		viaQrInvite: t.boolean("via_qr_invite").notNull().default(false),
+		sessionMode: t.text("session_mode"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enp_failed_upload_attempts_enp_user_id_idx").on(t.enpUserId),
+		index("enp_failed_upload_attempts_created_at_idx").on(t.createdAt),
+	]
+)
+
 export const enpProfiles = createTable(
 	"enp_profiles",
 	t => ({
@@ -7432,6 +7468,7 @@ export const relations = defineRelations(
 		hypervergeTransactions,
 		clientProfiles,
 		enpClientDirectory,
+		enpFailedUploadAttempts,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,
@@ -8858,6 +8895,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		hypervergeTransactions,
 		clientProfiles,
 		enpClientDirectory,
+		enpFailedUploadAttempts,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,

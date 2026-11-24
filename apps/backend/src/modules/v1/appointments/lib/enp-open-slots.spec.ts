@@ -236,7 +236,7 @@ describe("notarizationSlotConflicts", () => {
 		).toBe(false)
 	})
 
-	it("still blocks IEN against another overlapping IEN", () => {
+	it("does not block IEN against another overlapping IEN", () => {
 		expect(
 			notarizationSlotConflicts({
 				starts: ["2026-09-21T02:30:00.000Z"],
@@ -251,7 +251,7 @@ describe("notarizationSlotConflicts", () => {
 				],
 				sessionMode: "in_person",
 			})
-		).toBe(true)
+		).toBe(false)
 	})
 
 	it("treats hybrid as the same video lane as remote", () => {
@@ -325,15 +325,16 @@ describe("filterBookedHoldsForNotarizationLane", () => {
 		expect(holds.map(hold => hold.start)).toEqual(["a", "b", "d"])
 	})
 
-	it("ignores remote/hybrid holds when listing in_person", () => {
+	it("ignores all notarization holds when listing in_person (IEN may overlap)", () => {
 		const holds = filterBookedHoldsForNotarizationLane(
 			[
 				{ start: "a", holdMinutes: 60, inclusiveEnd: false, sessionMode: "remote" },
 				{ start: "b", holdMinutes: 60, inclusiveEnd: false, sessionMode: "in_person" },
+				{ start: "c", holdMinutes: 60, inclusiveEnd: true },
 			],
 			"in_person"
 		)
-		expect(holds.map(hold => hold.start)).toEqual(["b"])
+		expect(holds.map(hold => hold.start)).toEqual(["c"])
 	})
 })
 

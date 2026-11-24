@@ -18,6 +18,8 @@ const ZERO_HELPER = /A ₱0 fee is not charged/
 const CONSULTATION_HELPER = /A ₱0 consultation fee is not charged/
 const KEPT = "Kept for the book"
 
+Element.prototype.scrollIntoView ??= vi.fn()
+
 const quoteMutations = vi.hoisted(() => ({
 	booking: vi.fn(),
 	review: vi.fn(),
@@ -56,6 +58,17 @@ const fixtures = vi.hoisted(() => ({
 	},
 }))
 
+vi.mock("@/core/components/field-help", () => ({
+	FieldHelp: ({ label, children }: { label: string; children: React.ReactNode }) => (
+		<div>
+			<button type="button" aria-label={label}>
+				{label}
+			</button>
+			<div role="tooltip">{children}</div>
+		</div>
+	),
+}))
+
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({ data: fixtures.profile, isLoading: false }),
 }))
@@ -67,6 +80,11 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		error: null,
 	}),
 	useMyEnpBusyHoldsQuery: () => ({
+		data: { date: "", timeZone: "Asia/Manila", holds: [] },
+		isPending: false,
+		isError: false,
+	}),
+	useEnpBusyHoldsQuery: () => ({
 		data: { date: "", timeZone: "Asia/Manila", holds: [] },
 		isPending: false,
 		isError: false,
@@ -209,8 +227,18 @@ function setFee(index: number, value: string) {
 	fireEvent.change(feeInputs()[index]!, { target: { value } })
 }
 
+function expectHelperText(matcher: RegExp | string, count = 1) {
+	const matches = screen.getAllByText(matcher)
+	expect(matches).toHaveLength(count)
+	return matches[0]!
+}
+
+function expectNoHelperText(matcher: RegExp | string) {
+	expect(screen.queryByText(matcher)).not.toBeInTheDocument()
+}
+
 function expectZeroHelper(count: number) {
-	expect(screen.getAllByText(ZERO_HELPER)).toHaveLength(count)
+	expectHelperText(ZERO_HELPER, count)
 	expect(screen.queryByText(/Remarks are required for the notarial book/)).not.toBeInTheDocument()
 }
 
@@ -221,7 +249,7 @@ function expectReasonSelect(count: number) {
 
 function expectNoRemarksTextarea() {
 	expect(screen.queryByLabelText("Required remarks")).not.toBeInTheDocument()
-	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
+	expect(screen.queryByPlaceholderText("Explain the rate or reason")).not.toBeInTheDocument()
 }
 
 async function chooseRateOrReason(label: string, index = 0) {
@@ -238,7 +266,7 @@ async function setOtherRemarks(value: string, index = 0) {
 }
 
 function expectNoRemarksControls() {
-	expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
+	expectNoHelperText(ZERO_HELPER)
 	expectNoRemarksTextarea()
 	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
 	expect(screen.queryByLabelText("Waiver reason")).not.toBeInTheDocument()
@@ -253,7 +281,7 @@ function fillEdst(index: number, amount = "30") {
 
 function confirmReviewLines(count: number) {
 	const types = screen.getAllByRole("checkbox", {
-		name: "I confirm this is the correct document type.",
+		name: "I confirm the document type.",
 	})
 	const signing = screen.getAllByRole("checkbox", {
 		name: "I confirm that I have corrected and updated the Client Signing Status.",
@@ -272,10 +300,10 @@ beforeEach(() => {
 })
 
 describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
-	it("shows a required rate or reason on a positive fee without the ₱0 helper", () => {
+	it("shows a required rate or reason on a positive fee without the ₱0 helper", async () => {
 		open()
 		expect(feeInputs()[0]).toHaveValue(500)
-		expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
+		expectNoHelperText(ZERO_HELPER)
 		expectReasonSelect(1)
 		expectNoRemarksTextarea()
 	})
@@ -289,7 +317,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		await setOtherRemarks(KEPT)
 
 		setFee(0, "100")
-		expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
+		expectNoHelperText(ZERO_HELPER)
 		expectReasonSelect(1)
 		expect(feeInputs()[0]).toHaveValue(100)
 		expect(screen.getByLabelText("Required remarks")).toHaveValue(KEPT)
@@ -299,7 +327,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		expect(screen.getByLabelText("Required remarks")).toHaveValue(KEPT)
 	})
 
-	it("keeps the controls for an empty or invalid fee and the existing remarks error", () => {
+	it("keeps the controls for an empty or invalid fee and the existing remarks error", async () => {
 		open()
 		setFee(0, "")
 		expectZeroHelper(1)
@@ -319,23 +347,21 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		expect(quoteMutations.review).not.toHaveBeenCalled()
 	})
 
-	it("keeps the DST note on a charged line and with the ₱0 helper when the fee is waived", () => {
+	it("keeps the DST note on a charged line and with the ₱0 helper when the fee is waived", async () => {
 		open()
 		fillEdst(0, "45")
-		expect(screen.getByText(/DST \(₱45\) stays on the document/)).toBeInTheDocument()
-		expect(screen.getByText(/DST \(₱45\) stays on the document/).textContent).not.toMatch(
-			ZERO_HELPER
-		)
+		const dstNote = expectHelperText(/DST \(₱45\) stays on the document/)
+		expect(dstNote.textContent).not.toMatch(ZERO_HELPER)
 		expectReasonSelect(1)
 		expectNoRemarksTextarea()
 
 		setFee(0, "0")
-		expect(screen.getByText(/DST \(₱45\) stays on the document/)).toBeInTheDocument()
-		expect(screen.getByText(ZERO_HELPER)).toBeInTheDocument()
+		expectHelperText(/DST \(₱45\) stays on the document/)
+		expectHelperText(ZERO_HELPER)
 		expectReasonSelect(1)
 	})
 
-	it("shows the rate or reason on both documents in a mixed quote, with the ₱0 helper only on ₱0", () => {
+	it("shows the rate or reason on both documents in a mixed quote, with the ₱0 helper only on ₱0", async () => {
 		open([
 			reviewFile("file_1", "Affidavit of Loss"),
 			reviewFile("file_2", "Special Power of Attorney"),
@@ -348,14 +374,14 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		expect(feeInputs()).toHaveLength(1)
 		expect(feeInputs()[0]).toHaveValue(500)
-		expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
+		expectNoHelperText(ZERO_HELPER)
 		expectReasonSelect(1)
 		expectNoRemarksTextarea()
 	})
 })
 
 describe("consultation quotes", () => {
-	it("keeps the consultation helper and no notarial remarks on a booking", () => {
+	it("keeps the consultation helper and no notarial remarks on a booking", async () => {
 		renderDialog(
 			<SendBookingQuoteDialog
 				appointment={bookingAppointment("consultation")}
@@ -363,14 +389,14 @@ describe("consultation quotes", () => {
 				onOpenChange={vi.fn()}
 			/>
 		)
-		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
+		expectHelperText(CONSULTATION_HELPER)
 		expectNoRemarksControls()
 		setFee(0, "0")
-		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
+		expectHelperText(CONSULTATION_HELPER)
 		expectNoRemarksControls()
 	})
 
-	it("keeps the consultation helper and no notarial remarks on a review", () => {
+	it("keeps the consultation helper and no notarial remarks on a review", async () => {
 		renderDialog(
 			<SendReviewQuoteDialog
 				request={reviewRequest([reviewFile("file_1", "Consultation notes")], "consultation")}
@@ -378,15 +404,34 @@ describe("consultation quotes", () => {
 				onOpenChange={vi.fn()}
 			/>
 		)
-		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
+		expectHelperText(CONSULTATION_HELPER)
 		expectNoRemarksControls()
 		fireEvent.change(screen.getByPlaceholderText("e.g. 500"), { target: { value: "0" } })
-		expect(screen.getByText(CONSULTATION_HELPER)).toBeInTheDocument()
+		expectHelperText(CONSULTATION_HELPER)
 		expectNoRemarksControls()
 	})
 })
 
 describe("send quote payloads", () => {
+	it("keeps spaces when typing Other remarks and submits the typed text", async () => {
+		const user = userEvent.setup()
+		dialogs[0]!.open()
+		await chooseRateOrReason("Other")
+		const field = screen.getByLabelText("Required remarks")
+		await user.type(field, "with tax added")
+		expect(field).toHaveValue("with tax added")
+		fillEdst(0, "30")
+		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
+
+		expect(quoteMutations.booking).toHaveBeenCalledTimes(1)
+		const payload = quoteMutations.booking.mock.calls[0]![0] as {
+			lineItems: Array<{ fileObjectId: string; feeRemarks?: string }>
+		}
+		expect(payload.lineItems).toEqual([
+			expect.objectContaining({ fileObjectId: "file_1", feeRemarks: "with tax added" }),
+		])
+	})
+
 	it("sends a retained remark on a charged booking line and a ₱0 line", async () => {
 		dialogs[0]!.open([
 			reviewFile("file_1", "Affidavit of Loss"),

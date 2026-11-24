@@ -91,9 +91,9 @@ import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event
 import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
 import {
 	clientReviewNextStep,
-	CONFIRM_NOTARIAL_BOOK_ACTION,
 	enpReviewNextStep,
 	OPEN_QCHAT_ACTION,
+	SIGN_NOTARIAL_BOOK_ACTION,
 } from "@/features/session-flow/lib/next-step-guidance"
 
 import {
@@ -465,6 +465,10 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const totalPhp = requestTotalPhp(request)
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
 	const clientStep = isEnp ? null : clientReviewNextStep(request)
+	const showSignNotarialBookCallout =
+		!isEnp &&
+		!isMeetingStopped(approvedMeeting) &&
+		clientStep?.action === SIGN_NOTARIAL_BOOK_ACTION
 	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
 	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
 	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
@@ -862,7 +866,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 								className="w-full min-w-0"
 								step={clientStep}
 								onAction={
-									clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
+									showSignNotarialBookCallout &&
 									request.pendingEnbSignAppointmentId
 										? () =>
 												router.push(
@@ -878,12 +882,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
 						<div className="flex min-w-0 flex-wrap items-center gap-2">
-							{!isEnp && request.pendingEnbSignAppointmentId ? (
+							{!isEnp &&
+							request.pendingEnbSignAppointmentId &&
+							!showSignNotarialBookCallout ? (
 								<Link
 									href={`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route}
 									className={buttonVariants()}
 								>
-									{CONFIRM_NOTARIAL_BOOK_ACTION}
+									{SIGN_NOTARIAL_BOOK_ACTION}
 								</Link>
 							) : null}
 							{showChatButton ? (

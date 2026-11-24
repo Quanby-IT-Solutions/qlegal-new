@@ -79,8 +79,10 @@ import {
 	type DocumentReviewRequest,
 	type DocumentSigningDetails,
 	type EnpClient,
+	type EnpFailedUploadAttempt,
 	type HybridParticipant,
 	type ListEnpClientsInput,
+	type ListEnpFailedUploadAttemptsInput,
 	type RemoveDocumentReviewFile,
 	type ReplaceDocumentReviewFile,
 	type ReplacementSignerStatus,
@@ -103,6 +105,7 @@ import {
 	documentReviewRequestDocumentTypes,
 	documentReviewRequestFiles,
 	documentReviewRequests,
+	enpFailedUploadAttempts,
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
@@ -1432,12 +1435,34 @@ export class DocumentReviewRequestsService {
 			proposedSlots.length > 0 &&
 			typeof renSessionDurationMinutes === "number"
 		) {
-			await assertNotarizationSlotsOpen({
-				enpId: targetEnpId,
-				starts: proposedSlots,
-				holdMinutes: renSessionDurationMinutes,
-				sessionMode: input.sessionMode,
-			})
+			try {
+				await assertNotarizationSlotsOpen({
+					enpId: targetEnpId,
+					starts: proposedSlots,
+					holdMinutes: renSessionDurationMinutes,
+					sessionMode: input.sessionMode,
+				})
+			} catch (error) {
+				if (error instanceof ORPCError && error.code === "CONFLICT") {
+					void this.recordFailedDirectedUploadAttempt({
+						enpUserId: targetEnpId,
+						clientUserId: ctx.userId,
+						title: input.title,
+						proposedSlots,
+						sessionMode: input.sessionMode,
+						failureCode: "CONFLICT",
+						failureMessage: error.message,
+						viaQrInvite: Boolean(input.enpClientInviteToken?.trim()),
+					}).catch(err => {
+						this.log.warn(
+							`failed-upload-attempt record failed for enp=${targetEnpId} client=${ctx.userId}: ${
+								err instanceof Error ? err.message : String(err)
+							}`
+						)
+					})
+				}
+				throw error
+			}
 		}
 
 		let participantsForInsert: HybridParticipant[] = []
@@ -1914,6 +1939,52 @@ export class DocumentReviewRequestsService {
 		return listEnpClients(ctx.userId, input, ctx.activeContext)
 	}
 
+	async listFailedUploadAttempts(
+		ctx: QlegalSessionContext | null,
+		input: ListEnpFailedUploadAttemptsInput
+	): Promise<EnpFailedUploadAttempt[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!(await this.userIsCertifiedEnp(ctx.userId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only certified Electronic Notaries can view failed upload attempts",
+			})
+		}
+		const rows = await db
+			.select({
+				id: enpFailedUploadAttempts.id,
+				clientUserId: enpFailedUploadAttempts.clientUserId,
+				clientName: enpFailedUploadAttempts.clientName,
+				clientEmail: enpFailedUploadAttempts.clientEmail,
+				title: enpFailedUploadAttempts.title,
+				proposedSlots: enpFailedUploadAttempts.proposedSlots,
+				failureCode: enpFailedUploadAttempts.failureCode,
+				failureMessage: enpFailedUploadAttempts.failureMessage,
+				viaQrInvite: enpFailedUploadAttempts.viaQrInvite,
+				sessionMode: enpFailedUploadAttempts.sessionMode,
+				createdAt: enpFailedUploadAttempts.createdAt,
+			})
+			.from(enpFailedUploadAttempts)
+			.where(eq(enpFailedUploadAttempts.enpUserId, ctx.userId))
+			.orderBy(desc(enpFailedUploadAttempts.createdAt))
+			.limit(input.limit)
+
+		return rows.map(row => ({
+			id: row.id,
+			clientUserId: row.clientUserId,
+			clientName: row.clientName,
+			clientEmail: row.clientEmail,
+			title: row.title,
+			proposedSlots: Array.isArray(row.proposedSlots)
+				? row.proposedSlots.filter((slot): slot is string => typeof slot === "string")
+				: [],
+			failureCode: row.failureCode,
+			failureMessage: row.failureMessage,
+			viaQrInvite: row.viaQrInvite,
+			sessionMode: row.sessionMode,
+			createdAt: row.createdAt.toISOString(),
+		}))
+	}
+
 	/**
 	 * ENP already holds the correct document: upload it for the client and send the quote in
 	 * one step so the client lands directly on pay. Reuses `sendQuote` for every quote rule
@@ -2254,6 +2325,76 @@ export class DocumentReviewRequestsService {
 			title: review.title,
 			roleLabel,
 			reviewUrl,
+		})
+	}
+
+	/**
+	 * Persist a directed upload that failed before a review existed, email the ENP,
+	 * and emit an in-app event so they can follow up (QR / directory pick).
+	 */
+	private async recordFailedDirectedUploadAttempt(input: {
+		enpUserId: string
+		clientUserId: string
+		title?: string | null
+		proposedSlots: readonly string[]
+		sessionMode?: string | null
+		failureCode: string
+		failureMessage: string
+		viaQrInvite: boolean
+	}): Promise<void> {
+		const [clientName, clientEmail, enpName] = await Promise.all([
+			this.loadDisplayName(input.clientUserId),
+			this.emailForUser(input.clientUserId),
+			this.loadDisplayName(input.enpUserId),
+		])
+		const proposedSlots = input.proposedSlots.filter(slot => typeof slot === "string")
+		const [inserted] = await db
+			.insert(enpFailedUploadAttempts)
+			.values({
+				enpUserId: input.enpUserId,
+				clientUserId: input.clientUserId,
+				clientName,
+				clientEmail,
+				title: input.title?.trim() || null,
+				proposedSlots,
+				failureCode: input.failureCode,
+				failureMessage: input.failureMessage,
+				viaQrInvite: input.viaQrInvite,
+				sessionMode: input.sessionMode ?? null,
+			})
+			.returning({ id: enpFailedUploadAttempts.id })
+
+		const attemptId = inserted?.id
+		if (attemptId) {
+			this.events.emitToUser(input.enpUserId, "document-review:failed-upload-attempt", {
+				attemptId,
+				clientId: input.clientUserId,
+				clientName,
+				viaQrInvite: input.viaQrInvite,
+			})
+			this.notifySecretaryUsersForEnp(input.enpUserId, "document-review:failed-upload-attempt", {
+				attemptId,
+				clientId: input.clientUserId,
+				clientName,
+				viaQrInvite: input.viaQrInvite,
+			})
+		}
+
+		const enpEmail = await this.emailForUser(input.enpUserId)
+		if (!enpEmail) {
+			this.log.warn(
+				`failed-upload-attempt ENP email skipped: no email for enp=${input.enpUserId}`
+			)
+			return
+		}
+		await this.email.sendTransactional(enpEmail, "failed_client_upload_attempt", {
+			name: enpName,
+			clientName,
+			clientEmail: clientEmail ?? "",
+			title: input.title?.trim() || "an upload",
+			reason: input.failureMessage,
+			proposedSlot: proposedSlots[0] ?? "",
+			...(input.viaQrInvite ? { viaQrInvite: "yes" } : {}),
 		})
 	}
 

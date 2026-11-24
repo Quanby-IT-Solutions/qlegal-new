@@ -157,10 +157,34 @@ export function EnpDocumentUploadNotifier() {
 		const offPending = subscribeQlegalEvent("document-review:pending", payload => {
 			alertUpload("pending", payload.reviewRequestId)
 		})
+		const offFailedAttempt = subscribeQlegalEvent(
+			"document-review:failed-upload-attempt",
+			payload => {
+				const prefs = loadNotificationPreferences()
+				if (!prefs.documentUpdates) return
+				if (!markAlerted(`failed-${payload.attemptId}`)) return
+
+				void queryClient.invalidateQueries({
+					queryKey: api.documentReviewRequest.listFailedUploadAttempts.key(),
+				})
+
+				const clientLabel = payload.clientName?.trim() || "A client"
+				const description = payload.viaQrInvite
+					? `${clientLabel} tried to upload via your QR code, but it did not go through.`
+					: `${clientLabel} tried to upload to you, but it did not go through.`
+
+				toast.message("Client upload did not go through", {
+					id: `failed-upload-${payload.attemptId}`,
+					description,
+					duration: 12_000,
+				})
+			}
+		)
 
 		return () => {
 			offOpen()
 			offPending()
+			offFailedAttempt()
 		}
 	}, [activeContext, queryClient, router])
 

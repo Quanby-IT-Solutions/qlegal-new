@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
@@ -59,6 +60,28 @@ describe("FeeRemarksField", () => {
 		const text = "Original signed copy reviewed.\nCollected at the office."
 		fireEvent.change(field, { target: { value: text } })
 		expect(onChange).toHaveBeenCalledWith(text)
+	})
+
+	it("keeps spaces while typing Other remarks and only trims at submit", async () => {
+		const user = userEvent.setup()
+		function Harness() {
+			const [value, setValue] = useState("")
+			return <FeeRemarksField id="enb-remarks" value={value} onChange={setValue} />
+		}
+		render(<Harness />)
+
+		await user.click(screen.getByRole("combobox", { name: "Remarks" }))
+		await user.click(await screen.findByRole("option", { name: "Other" }))
+		const field = screen.getByLabelText("Required remarks")
+		await user.type(field, "with tax added")
+		expect(field).toHaveValue("with tax added")
+		expect(
+			quoteLineFeeRemarksForSubmit({
+				feePhp: "100",
+				feeRemarks: (field as HTMLTextAreaElement).value,
+				isConsultation: false,
+			})
+		).toBe("with tax added")
 	})
 })
 
