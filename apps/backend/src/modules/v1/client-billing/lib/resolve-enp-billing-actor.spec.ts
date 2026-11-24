@@ -1,6 +1,5 @@
-import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
-
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 
 import { resolveEnpBillingActor } from "./resolve-enp-billing-actor"
 

@@ -1,5 +1,5 @@
-import { and, eq, inArray } from "drizzle-orm"
 import { ORPCError } from "@orpc/server"
+import { and, eq, inArray } from "drizzle-orm"
 
 import { secretarySubOrgMemberships } from "@repo/db/schema"
 
@@ -41,9 +41,7 @@ export async function firmBillingSubOrgIds(
 	return null
 }
 
-export async function requireFirmBillingScope(
-	ctx: QlegalSessionContext | null
-): Promise<string> {
+export async function requireFirmBillingScope(ctx: QlegalSessionContext | null): Promise<string> {
 	if (!ctx?.userId) {
 		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 	}

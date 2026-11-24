@@ -51,12 +51,12 @@ jest.mock("@/common/database/database.client", () => ({
 const creditPending = jest.fn()
 const applyPostpaidDebit = jest.fn()
 const debitWallet = jest.fn()
-const loadSharedBonus = jest.fn(async () => {
+const loadSharedBonus = jest.fn(async (..._args: unknown[]) => {
 	const w = walletRows[0] as { bonusTokens?: number } | undefined
 	return Math.max(0, Number(w?.bonusTokens ?? 0))
 })
-const resolvePersonalWs = jest.fn(async () => "ws-1")
-const recomputeShared = jest.fn(async () => undefined)
+const resolvePersonalWs = jest.fn(async (..._args: unknown[]) => "ws-1")
+const recomputeShared = jest.fn(async (..._args: unknown[]) => undefined)
 jest.mock("@/modules/v1/payments/lib/atomic-balance", () => ({
 	...jest.requireActual("@/modules/v1/payments/lib/atomic-balance"),
 	atomicCreditPurchasedTokensPending: (...a: unknown[]) => creditPending(...a),
