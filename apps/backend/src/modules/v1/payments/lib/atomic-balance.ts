@@ -24,14 +24,21 @@ function requireWorkspace(workspaceSubOrgId: string): string {
 	return id
 }
 
+/** Round to one decimal place so fractional OFW promo Qredits (e.g. 2.5) debit correctly. */
+function normalizeQreditAmount(value: number): number {
+	const n = Number(value)
+	if (!Number.isFinite(n) || n <= 0) return 0
+	return Math.round(n * 10) / 10
+}
+
 /** Split a spend of `tokens` into the local bonus part (spent first) and the Billeroo part. */
 export function splitBonusFirst(
 	bonusTokens: number,
 	tokens: number
 ): { fromBonus: number; fromPurchased: number } {
-	const spend = Math.max(0, Math.floor(tokens))
-	const fromBonus = Math.min(Math.max(0, Math.floor(bonusTokens)), spend)
-	return { fromBonus, fromPurchased: spend - fromBonus }
+	const spend = normalizeQreditAmount(tokens)
+	const fromBonus = Math.min(normalizeQreditAmount(bonusTokens), spend)
+	return { fromBonus, fromPurchased: normalizeQreditAmount(spend - fromBonus) }
 }
 
 /**
@@ -304,7 +311,7 @@ export async function atomicDebitTokenWallet(
 	tx: any,
 	input: { userId: string; workspaceSubOrgId: string; tokens: number; now?: Date }
 ): Promise<(TokenWalletState & { fromBonus: number; fromPurchased: number }) | null> {
-	const tokens = Math.floor(input.tokens)
+	const tokens = normalizeQreditAmount(input.tokens)
 	if (tokens <= 0) {
 		throw new Error("atomicDebitTokenWallet requires a positive token debit")
 	}
@@ -519,7 +526,7 @@ export async function atomicApplyPostpaidDebit(
 	tx: any,
 	input: PostpaidDebitInput & { enforceLimit?: boolean }
 ): Promise<PostpaidDebitResult | null> {
-	const tokens = Math.floor(input.tokens)
+	const tokens = normalizeQreditAmount(input.tokens)
 	if (tokens <= 0) {
 		throw new Error("atomicApplyPostpaidDebit requires a positive token debit")
 	}

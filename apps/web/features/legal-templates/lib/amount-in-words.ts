@@ -23,6 +23,86 @@ const ONES = [
 const TENS = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"]
 const SCALES = ["", "THOUSAND", "MILLION", "BILLION", "TRILLION"]
 
+function smallNumberWordValue(word: string) {
+	const ones = ONES.indexOf(word)
+	if (ones > 0) return ones
+
+	const tens = TENS.indexOf(word)
+	return tens >= 2 ? tens * 10 : null
+}
+
+function underThousandFromWords(words: string[]): bigint | null {
+	if (words.length === 0) return null
+	if (words.length === 1 && words[0] === "ZERO") return 0n
+
+	let value = 0
+	let rest = words
+	if (words[1] === "HUNDRED") {
+		const hundreds = smallNumberWordValue(words[0]!)
+		if (!hundreds || hundreds > 9) return null
+		value = hundreds * 100
+		rest = words.slice(2)
+	} else if (words.includes("HUNDRED")) {
+		return null
+	}
+
+	if (rest.length === 0) return BigInt(value)
+	if (rest.length === 1) {
+		const remainder = smallNumberWordValue(rest[0]!)
+		if (remainder === null || (remainder === 0 && value > 0)) return null
+		return BigInt(value + remainder)
+	}
+	if (rest.length === 2) {
+		const tens = smallNumberWordValue(rest[0]!)
+		const ones = smallNumberWordValue(rest[1]!)
+		if (tens === null || tens < 20 || tens % 10 !== 0 || ones === null || ones < 1 || ones > 9) {
+			return null
+		}
+		return BigInt(value + tens + ones)
+	}
+
+	return null
+}
+
+function integerFromWords(input: string): bigint | null {
+	const words = input
+		.toUpperCase()
+		.replace(/[,\-]/g, " ")
+		.trim()
+		.split(/\s+/)
+		.filter(word => word && word !== "AND")
+	if (words.length === 0) return null
+	if (words.length === 1 && words[0] === "ZERO") return 0n
+
+	let total = 0n
+	let group: string[] = []
+	let previousScale = Number.POSITIVE_INFINITY
+
+	for (const word of words) {
+		const scaleIndex = SCALES.indexOf(word)
+		if (scaleIndex <= 0) {
+			group.push(word)
+			continue
+		}
+
+		const scale = 1000n ** BigInt(scaleIndex)
+		if (Number(scale) >= previousScale) return null
+		const groupValue = underThousandFromWords(group)
+		if (groupValue === null || groupValue === 0n) return null
+		total += groupValue * scale
+		group = []
+		previousScale = Number(scale)
+	}
+
+	if (group.length > 0) {
+		const groupValue = underThousandFromWords(group)
+		if (groupValue === null) return null
+		total += groupValue
+	}
+
+	return total < 10n ** 15n ? total : null
+}
+
 function underThousandInWords(value: number): string {
 	const hundreds = Math.floor(value / 100)
 	const rest = value % 100
@@ -85,6 +165,41 @@ export function pesoAmountInWords(input: string): string {
 	if (!amount.centavos) return pesos
 	const centavos = `${integerInWords(BigInt(amount.centavos))} ${amount.centavos === 1 ? "CENTAVO" : "CENTAVOS"}`
 	return amount.pesos === 0n ? centavos : `${pesos} AND ${centavos}`
+}
+
+/** Parses a peso amount written in words into grouped figures, including optional centavos. */
+export function pesoAmountFromWords(input: string): string | null {
+	const value = input
+		.toUpperCase()
+		.trim()
+		.replace(/\s+ONLY$/, "")
+	if (!value) return null
+
+	const decimal = /^(.*)\s+AND\s+(.+?)\s+CENTAVOS?$/.exec(value)
+	let pesos = 0n
+	let centavos = 0
+
+	if (decimal) {
+		const pesoWords = decimal[1]!.replace(/\s+PESOS?$/, "").trim()
+		const pesoValue = integerFromWords(pesoWords)
+		const centavoValue = integerFromWords(decimal[2]!)
+		if (pesoValue === null || centavoValue === null || centavoValue > 99n) return null
+		pesos = pesoValue
+		centavos = Number(centavoValue)
+	} else if (/\s+CENTAVOS?$/.test(value)) {
+		const centavoWords = value.replace(/\s+CENTAVOS?$/, "").trim()
+		const centavoValue = integerFromWords(centavoWords)
+		if (centavoValue === null || centavoValue < 1n || centavoValue > 99n) return null
+		centavos = Number(centavoValue)
+	} else {
+		const pesoWords = value.replace(/\s+PESOS?$/, "").trim()
+		const pesoValue = integerFromWords(pesoWords)
+		if (pesoValue === null) return null
+		pesos = pesoValue
+	}
+
+	const amount = formatPesoAmount(`${pesos}.${String(centavos).padStart(2, "0")}`)
+	return parsePesoAmount(amount) ? amount : null
 }
 
 /** "650000.5" → "650,000.50". Returns the input unchanged when unparseable. */

@@ -388,10 +388,9 @@ export function ClientTransactionsContent({
 						title="Payment Policy"
 						body={
 							<>
-								Full payment is required before any notarization or online legal consultation can be
-								scheduled or confirmed. For approved ENP Send Bill arrangements or Company
-								Enterprise Account transactions, please coordinate with your ENP or company
-								representative before your scheduled session.
+								Full payment is required before your notarization or consultation can be scheduled
+								or confirmed. For approved Send Bill or Enterprise Account transactions, confirm
+								payment arrangements with your ENP or company representative before the session.
 							</>
 						}
 					/>
@@ -401,11 +400,9 @@ export function ClientTransactionsContent({
 						title="Cancellation Policy"
 						body={
 							<>
-								Once payment has been made, the platform fee and applicable eDST fees are
-								non-refundable. Notarial service fees are also non-refundable; however, you may
-								reschedule your appointment or choose another service offered by your ENP and apply
-								your payment toward the new booking. Check the Payment Instructions &amp; Policy of
-								the ENP when you Review Quote.
+								Paid platform fees, applicable eDST, and notarial service fees are non-refundable.
+								You may reschedule or apply your service payment to another booking with the same
+								ENP. Review your ENP's Payment Instructions &amp; Policy in Review Quote.
 							</>
 						}
 					/>
@@ -766,7 +763,7 @@ export function ClientTransactionsContent({
 						<div className="min-w-0">
 							<h2 className={flatCardTitleClass}>Choose a Notary</h2>
 							<p className={cn(flatCardBodyClass, "mt-1")}>
-								Browse Supreme Court commissioned ENPs and book with the one you pick.
+								Browse Supreme Court-commissioned ENPs and book the notary you choose.
 							</p>
 						</div>
 					</div>
@@ -810,11 +807,9 @@ export function ClientTransactionsContent({
 					</DialogHeader>
 					<div className="space-y-3 text-sm">
 						<p>
-							Once payment has been made, the platform fee and applicable eDST fees are
-							non-refundable. Notarial service fees are also non-refundable; however, you may
-							reschedule your appointment or choose another service offered by your ENP and apply
-							your payment toward the new booking. Check the Payment Instructions &amp; Policy of
-							the ENP when you Review Quote.
+							Paid platform fees, applicable eDST, and notarial service fees are non-refundable. You
+							may reschedule or apply your service payment to another booking with the same ENP.
+							Review your ENP's Payment Instructions &amp; Policy in Review Quote.
 						</p>
 						<p>
 							If the ENP or lawyer cancels the transaction entirely, 1 Qredit (PHP 50) is deducted

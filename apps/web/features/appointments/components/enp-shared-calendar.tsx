@@ -38,7 +38,10 @@ import {
 import { STATUS_LABELS } from "@/features/appointments/lib/labels"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import {
+	commissionBlocksSessionStart,
+	isEnpCommissionBlocked,
+} from "@/features/dashboard/lib/enp-commission-gate"
 import { TransactionDetailsSheet } from "@/features/notary-directory/components/transaction-details-sheet"
 import {
 	monthGridDays,
@@ -487,7 +490,7 @@ function EnpCalendarDayCard({
 	const sourceLabel = source === "scheduled" ? "Your appointment" : "Your upload"
 	const canJoin =
 		source === "scheduled" &&
-		!commissionBlocked &&
+		!commissionBlocksSessionStart(commissionBlocked, appointment.appointmentPurpose) &&
 		canAccessMeetingLobby(appointment, { viewerUserId: viewerId })
 
 	return (

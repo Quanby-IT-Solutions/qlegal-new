@@ -43,9 +43,15 @@ import { AppointmentsContent } from "./appointments-content"
 
 type EnpAppointmentsTab = "sessions" | "reviews"
 
-function enpTabFromParam(value: string | null): EnpAppointmentsTab {
+function enpTabFromParam(
+	value: string | null,
+	hasReviewDeepLink = false
+): EnpAppointmentsTab {
+	if (value === "reviews") return "reviews"
 	if (value === "sessions") return "sessions"
-	return "reviews"
+	// Bare /appointments → Sessions; review deep links without an explicit tab → reviews.
+	if (hasReviewDeepLink) return "reviews"
+	return "sessions"
 }
 
 const STAT_TONES = {
@@ -135,8 +141,8 @@ export function NotarizationHubContent() {
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
 
-	const enpActiveTab = enpTabFromParam(searchParams.get("tab"))
 	const focusReviewId = appointmentReviewIdFrom(searchParams)
+	const enpActiveTab = enpTabFromParam(searchParams.get("tab"), Boolean(focusReviewId))
 	const reviewTabPinned = React.useRef<string | null>(null)
 
 	const { requests: reviewRequests, consultationsOnly } = useScopedDocumentReviewRequests()
@@ -156,10 +162,11 @@ export function NotarizationHubContent() {
 	const setEnpActiveTab = React.useCallback(
 		(tab: EnpAppointmentsTab) => {
 			const params = new URLSearchParams(searchParams.toString())
-			if (tab === "reviews") {
+			// Bare /appointments defaults to Sessions (booked consults / notarizations).
+			if (tab === "sessions") {
 				params.delete("tab")
 			} else {
-				params.set("tab", tab)
+				params.set("tab", "reviews")
 			}
 			const qs = params.toString()
 			router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })

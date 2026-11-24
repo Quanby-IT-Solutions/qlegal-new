@@ -108,7 +108,7 @@ export const lawyerNavSections: readonly EnpNavSection[] = enpNavSections.map(se
 /** Hover/focus helper text for each ENP sidebar item. */
 export const enpNavHelpTextByHref: Record<string, string> = {
 	"/dashboard": "Your overview of upcoming sessions, requests and activity.",
-	"/appointments": "Notarization sessions clients booked with you.",
+	"/appointments": "Sessions and document reviews clients booked with you, including free OFW consultations.",
 	"/available-documents": "Documents clients submitted for you to review and notarize.",
 	"/recordings": "Video recordings of your notarization sessions.",
 	"/registry": "Your Electronic Notarial Book of notarial acts.",
@@ -158,6 +158,12 @@ export const adminNavItems: NavItem[] = [
 	{
 		label: "Professionals",
 		href: "/admin/professionals" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "OFW consultations",
+		shortLabel: "OFW consults",
+		href: "/admin/schedule-consultation" as Route,
 		roles: ["super_admin"],
 	},
 	{
@@ -415,6 +421,7 @@ export const accountingNavItems: NavItem[] = [
 
 export const salesNavItems: NavItem[] = [
 	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "OFW consultations", href: "/sales/schedule-consultation" as Route },
 	{ label: "Events", href: "/sales/events" as Route },
 	{ label: "Orders", href: "/sales/orders" as Route },
 	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },

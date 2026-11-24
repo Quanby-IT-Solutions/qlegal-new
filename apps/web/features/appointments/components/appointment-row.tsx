@@ -9,6 +9,7 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { commissionBlocksSessionStart } from "@/features/dashboard/lib/enp-commission-gate"
 import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
 import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 
@@ -264,7 +265,10 @@ export function AppointmentRow({
 									startMeetingLabel === "Start REN" &&
 									edstBlocksStartRen
 										? EDST_SESSION_START_BLOCKED_TITLE
-										: commissionBlocked
+										: commissionBlocksSessionStart(
+													commissionBlocked,
+													a.appointmentPurpose
+											  )
 											? "Your notarial commission must be active to start or join this session."
 											: undefined
 								}

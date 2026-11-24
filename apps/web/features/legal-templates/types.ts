@@ -979,9 +979,7 @@ export interface AffidavitOfLossData {
 	legalAge: string
 	address: string
 	itemDescription: string
-	dateDay: string
-	dateMonth: string
-	dateYear: string
+	dateOfLoss: string
 	numberOfItems: string
 	itemType: string
 	lossCircumstances: string
@@ -1018,9 +1016,7 @@ export const defaultAffidavitOfLoss: AffidavitOfLossData = {
 	legalAge: "",
 	address: "",
 	itemDescription: "",
-	dateDay: "",
-	dateMonth: "",
-	dateYear: "",
+	dateOfLoss: "",
 	numberOfItems: "",
 	itemType: "",
 	lossCircumstances: "",

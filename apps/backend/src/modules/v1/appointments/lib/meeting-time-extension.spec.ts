@@ -6,6 +6,18 @@ import {
 import { REN_MEETING_BLOCK_MS, REN_MEETING_EXTENSION_PHP } from "./ren-meeting-extension"
 
 describe("resolveMeetingTimeExtensionPolicy", () => {
+	it("applies OFW time multiplier to consultation extension Qredits", () => {
+		const policy = resolveMeetingTimeExtensionPolicy({
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			sessionFeePhp: 0,
+			isInPhilippines: false,
+			timeMultiplier: 0.5,
+		})
+		expect(policy.tokens).toBe(2.5)
+		expect(policy.extensionPhp).toBe(0)
+	})
+
 	it("keeps REN at +30 min / ₱50 / 1 Qredit when the quote fee is positive", () => {
 		expect(
 			resolveMeetingTimeExtensionPolicy({

@@ -17,14 +17,15 @@ import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-b
  * What the Transactions calendar shows a booking as.
  *
  * Only bookings that went somewhere make the calendar: paid (the principal accepted the
- * quote and the session is confirmed, running or done), rescheduled (the notary moved it
- * after that), or cancelled. A booking still waiting on a quote is not a transaction yet —
- * it lives in the list view with the uploads.
+ * quote and the session is confirmed, running or done), free (fee waived, e.g. staff OFW
+ * consult), rescheduled (the notary moved it after that), or cancelled. A booking still
+ * waiting on a quote is not a transaction yet — it lives in the list view with the uploads.
  */
-export type TransactionStatus = "paid" | "rescheduled" | "cancelled"
+export type TransactionStatus = "paid" | "free" | "rescheduled" | "cancelled"
 
 export const TRANSACTION_STATUSES: { key: TransactionStatus; label: string }[] = [
 	{ key: "paid", label: "Paid" },
+	{ key: "free", label: "Free" },
 	{ key: "rescheduled", label: "Rescheduled" },
 	{ key: "cancelled", label: "Cancelled" },
 ]
@@ -37,7 +38,30 @@ export const TRANSACTION_SERVICES: { key: TransactionService; label: string }[] 
 	{ key: "consultation", label: "Consultations" },
 ]
 
-type ClassifiableAppointment = Pick<Appointment, "status" | "rescheduledAt">
+type ClassifiableAppointment = Pick<
+	Appointment,
+	"status" | "rescheduledAt" | "quotePaymentChannel" | "bookingPaymentMethod"
+>
+
+export function isWaivedAppointmentFee(
+	appointment: Pick<Appointment, "quotePaymentChannel" | "bookingPaymentMethod">
+): boolean {
+	return (
+		appointment.quotePaymentChannel === "waived" || appointment.bookingPaymentMethod === "waived"
+	)
+}
+
+/** Free consultations (e.g. staff OFW) belong on ENP Appointments, not Transactions. */
+export function isWaivedConsultationAppointment(
+	appointment: Pick<
+		Appointment,
+		"appointmentPurpose" | "quotePaymentChannel" | "bookingPaymentMethod"
+	>
+): boolean {
+	return (
+		isConsultationOnlyPurpose(appointment.appointmentPurpose) && isWaivedAppointmentFee(appointment)
+	)
+}
 
 export function transactionStatus(appointment: ClassifiableAppointment): TransactionStatus | null {
 	if (appointment.status === "cancelled" || appointment.status === "declined") return "cancelled"
@@ -48,7 +72,8 @@ export function transactionStatus(appointment: ClassifiableAppointment): Transac
 	) {
 		return null
 	}
-	return appointment.rescheduledAt ? "rescheduled" : "paid"
+	if (appointment.rescheduledAt) return "rescheduled"
+	return isWaivedAppointmentFee(appointment) ? "free" : "paid"
 }
 
 export function matchesTransactionService(
@@ -57,6 +82,22 @@ export function matchesTransactionService(
 ): boolean {
 	if (service === "all") return true
 	return isConsultationOnlyPurpose(appointment.appointmentPurpose) === (service === "consultation")
+}
+
+/**
+ * ENP Transactions calendar/list predicate: service tab match, excluding waived consultations
+ * (those belong on Appointments → Sessions).
+ */
+export function matchesEnpTransactionsAppointment(
+	appointment: Pick<
+		Appointment,
+		"appointmentPurpose" | "quotePaymentChannel" | "bookingPaymentMethod"
+	>,
+	service: TransactionService
+): boolean {
+	return (
+		matchesTransactionService(appointment, service) && !isWaivedConsultationAppointment(appointment)
+	)
 }
 
 export function transactionDayKey(date: Date): string {
