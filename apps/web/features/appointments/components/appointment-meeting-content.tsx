@@ -446,7 +446,7 @@ export function AppointmentMeetingContent({
 	const isMeetingTimeBilling = apt !== undefined && apt.sessionMode !== "in_person"
 	const unfinishedChoiceQ = useUnfinishedExtensionChoiceQuery(
 		appointmentId,
-		(isEnp || isClient) && !isConsultation && isMeetingTimeBilling
+		(isEnp || isClient) && isMeetingTimeBilling
 	)
 	const createClientExtension = useCreateClientExtensionRequestMutation()
 	const rejectClientExtension = useRejectClientExtensionRequestMutation()
@@ -758,8 +758,10 @@ export function AppointmentMeetingContent({
 	const zeroQuoteRenExtension = paymentStatus?.breakdown?.notarialFeePhp === 0
 	zeroQuoteRenExtensionRef.current = zeroQuoteRenExtension
 	const extensionUnit = resolveExtensionDisplayUnit({
-		extensionBlockMinutes: paymentStatus?.extensionBlockMinutes,
-		extensionFeePerBlockPhp: paymentStatus?.extensionFeePerBlockPhp,
+		extensionBlockMinutes:
+			unfinishedChoiceQ.data?.blockMinutes ?? paymentStatus?.extensionBlockMinutes,
+		extensionFeePerBlockPhp:
+			unfinishedChoiceQ.data?.clientFeePhp ?? paymentStatus?.extensionFeePerBlockPhp,
 		extensionFeeOwedPhp: paymentStatus?.extensionFeeOwedPhp,
 		durationMinutes: apt?.durationMinutes,
 		isConsultation,
