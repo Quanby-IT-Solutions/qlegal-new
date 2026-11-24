@@ -62,6 +62,7 @@ import { QuoteEinvoiceSyncModule } from "./quote-einvoice/quote-einvoice-sync.mo
 import { RegistryModule } from "./registry/registry.module"
 import { SalesEventsModule } from "./sales-events/sales-events.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
+import { StaffConsultationsModule } from "./staff-consultations/staff-consultations.module"
 import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
@@ -85,6 +86,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		PartnerModule,
 		SalesLeadsModule,
 		SalesEventsModule,
+		StaffConsultationsModule,
 		EnterpriseApplicationsModule,
 		EnterprisesModule,
 		EnterprisePrefilledFormsModule,

@@ -989,6 +989,28 @@ export class AppointmentsService {
 		})
 	}
 
+	/**
+	 * Sales/superadmin: consultation open slots for any consultation-capable professional
+	 * (no firm/guest directory gate).
+	 */
+	async listEnpOpenSlotsForStaff(
+		input: ListEnpOpenSlotsInput
+	): Promise<ListEnpOpenSlotsResult> {
+		const enpId = input.enpId.trim()
+		if (!enpId) {
+			throw new ORPCError("BAD_REQUEST", { message: "enpId is required" })
+		}
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("NOT_FOUND", { message: "Professional not found" })
+		}
+		return this.listEnpOpenSlotsInternal(input)
+	}
+
 	async listEnpOpenSlots(
 		ctx: QlegalSessionContext | null,
 		input: ListEnpOpenSlotsInput
@@ -1005,6 +1027,14 @@ export class AppointmentsService {
 		} else {
 			await this.assertEnpListedForGuests(enpId)
 		}
+
+		return this.listEnpOpenSlotsInternal(input)
+	}
+
+	private async listEnpOpenSlotsInternal(
+		input: ListEnpOpenSlotsInput
+	): Promise<ListEnpOpenSlotsResult> {
+		const enpId = input.enpId.trim()
 
 		const { fromMs, toMs } = resolveOpenSlotsWindow({
 			from: input.from,
@@ -7217,6 +7247,8 @@ export class AppointmentsService {
 				appointmentPurpose: appointments.appointmentPurpose,
 				durationMinutes: appointments.durationMinutes,
 				clientUserId: appointments.clientUserId,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -7224,14 +7256,25 @@ export class AppointmentsService {
 		const sessionFeePhp = await this.computeMeetingSessionFeeTotal(appointmentId)
 		const isConsultation = (row?.appointmentPurpose ?? "notarization") === "consultation"
 		const isInPhilippines =
-			isConsultation && row?.clientUserId
-				? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+			isConsultation && row
+				? typeof row.clientIsInPhilippines === "boolean"
+					? row.clientIsInPhilippines
+					: row.clientUserId
+						? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+						: null
+				: null
+		const timeMultiplier =
+			typeof row?.qreditTimeMultiplier === "number" &&
+			Number.isFinite(row.qreditTimeMultiplier) &&
+			row.qreditTimeMultiplier > 0
+				? row.qreditTimeMultiplier
 				: null
 		return resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: row?.appointmentPurpose,
 			durationMinutes: row?.durationMinutes,
 			sessionFeePhp,
 			isInPhilippines,
+			timeMultiplier,
 		})
 	}
 
