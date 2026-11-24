@@ -47,6 +47,7 @@ import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/com
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
+	isWaivedConsultationAppointment,
 	matchesTransactionService,
 	mergeAppointmentLists,
 	TRANSACTION_SERVICES,
@@ -112,7 +113,13 @@ export function BookNotarizationContent() {
 	})
 	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const ownBookings = selectAppointmentList(ownBookingsQ.data)?.items ?? []
-	const notaryBookings = isEnp ? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []) : []
+	// Waived consultations (e.g. staff OFW) belong under Appointments → Sessions for the ENP,
+	// not in Transactions.
+	const notaryBookings = isEnp
+		? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []).filter(
+				a => !isWaivedConsultationAppointment(a)
+			)
+		: []
 	const allTransactions = appointmentsForSessionList(
 		mergeAppointmentLists(notaryBookings, ownBookings)
 	)
