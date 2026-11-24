@@ -2942,7 +2942,9 @@ export class TokensService {
 		let postpaidBalanceCap = postpaid?.maxFromBalance ?? null
 		/** Remaining free Qredits to attribute across session debit rows (bonus spent first). */
 		let remainingBonusForAttribution: number | null =
-			prepared.bonusTokensUsed != null ? Math.max(0, Math.floor(prepared.bonusTokensUsed)) : null
+			prepared.bonusTokensUsed !== null && prepared.bonusTokensUsed !== undefined
+				? Math.max(0, Math.floor(prepared.bonusTokensUsed))
+				: null
 
 		try {
 			await db.transaction(async tx => {
@@ -4538,6 +4540,7 @@ export class TokensService {
 			canRequest: requestPlan.ok && !openClientRequest,
 			canDecide:
 				inSession &&
+				!isConsultation &&
 				hasPending &&
 				!notarizationComplete &&
 				!extensionPaymentWaitOpen,
