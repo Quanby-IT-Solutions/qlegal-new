@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
 	groupTransactionsByDay,
+	isWaivedConsultationAppointment,
 	matchesTransactionService,
 	mergeAppointmentLists,
 	monthGridDays,
@@ -21,6 +22,31 @@ describe("transactionStatus", () => {
 		)
 	})
 
+	it("shows waived confirmed bookings as free", () => {
+		expect(
+			transactionStatus({
+				status: "confirmed",
+				rescheduledAt: null,
+				quotePaymentChannel: "waived",
+				bookingPaymentMethod: "waived",
+			})
+		).toBe("free")
+		expect(
+			transactionStatus({
+				status: "ended",
+				rescheduledAt: null,
+				bookingPaymentMethod: "waived",
+			})
+		).toBe("free")
+		expect(
+			transactionStatus({
+				status: "confirmed",
+				rescheduledAt: null,
+				bookingPaymentMethod: "online",
+			})
+		).toBe("paid")
+	})
+
 	it("folds declined into cancelled and leaves unpaid bookings off the calendar", () => {
 		expect(transactionStatus({ status: "declined", rescheduledAt: null })).toBe("cancelled")
 		expect(transactionStatus({ status: "cancelled", rescheduledAt: "2026-10-10T00:00:00Z" })).toBe(
@@ -28,6 +54,32 @@ describe("transactionStatus", () => {
 		)
 		expect(transactionStatus({ status: "pending", rescheduledAt: null })).toBeNull()
 		expect(transactionStatus({ status: "quote_sent", rescheduledAt: null })).toBeNull()
+	})
+})
+
+describe("isWaivedConsultationAppointment", () => {
+	it("matches consultation bookings with a waived fee", () => {
+		expect(
+			isWaivedConsultationAppointment({
+				appointmentPurpose: "consultation",
+				quotePaymentChannel: "waived",
+				bookingPaymentMethod: "waived",
+			})
+		).toBe(true)
+		expect(
+			isWaivedConsultationAppointment({
+				appointmentPurpose: "consultation",
+				quotePaymentChannel: null,
+				bookingPaymentMethod: "online",
+			})
+		).toBe(false)
+		expect(
+			isWaivedConsultationAppointment({
+				appointmentPurpose: "notarization",
+				quotePaymentChannel: "waived",
+				bookingPaymentMethod: "waived",
+			})
+		).toBe(false)
 	})
 })
 
