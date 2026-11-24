@@ -359,6 +359,16 @@ describe("estimateSessionTokenCharge", () => {
 		})
 		expect(estimate.totalTokens).toBe(2.5)
 		expect(estimate.breakdown[0]?.tokens).toBe(2.5)
+		expect(estimate.breakdown[0]?.label).toBe("1 × 30 min × 5 Qredits × 50%")
+	})
+
+	it("coerces string time multipliers the same as numbers", () => {
+		expect(
+			consultationTimeBlockQredits(30, {
+				isInPhilippines: false,
+				timeMultiplier: "0.5" as unknown as number,
+			})
+		).toBe(2.5)
 	})
 
 	it("adds recording opt-ins to consultation totals", () => {

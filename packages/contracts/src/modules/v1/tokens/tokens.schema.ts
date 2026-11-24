@@ -325,13 +325,15 @@ export const SessionTokenChargeBreakdownLineSchema = z.object({
 export const SessionQreditChargedLineSchema = z.object({
 	entryType: z.string(),
 	label: z.string(),
-	tokens: z.number().int().nonnegative(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	tokens: z.number().nonnegative(),
 })
 
 export const SessionQreditChargedSchema = z.object({
-	totalTokens: z.number().int().nonnegative(),
-	coveredByBalanceTokens: z.number().int().nonnegative(),
-	postpaidTokens: z.number().int().nonnegative(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	totalTokens: z.number().nonnegative(),
+	coveredByBalanceTokens: z.number().nonnegative(),
+	postpaidTokens: z.number().nonnegative(),
 	chargedAt: z.string().nullable(),
 	lines: z.array(SessionQreditChargedLineSchema),
 })
@@ -351,6 +353,13 @@ export const SessionTokenChargePreviewSchema = z.object({
 	isEstimate: z.boolean().default(true),
 	breakdown: z.array(SessionTokenChargeBreakdownLineSchema).default([]),
 	meetingTimeNote: z.string().nullable().optional(),
+	/**
+	 * Consultation location used for the estimate (`false` = overseas rate).
+	 * Null/omitted for notarization or when unknown.
+	 */
+	isInPhilippines: z.boolean().nullable().optional(),
+	/** Consultation time Qredit multiplier (e.g. 0.5 for staff OFW promo). */
+	timeMultiplier: z.number().positive().nullable().optional(),
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative(),
 	/**
