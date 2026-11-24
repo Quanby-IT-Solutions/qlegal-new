@@ -3498,22 +3498,23 @@ export const clientTokenWallets = createTable(
 		/**
 		 * Spendable Qredits. When Billeroo is configured this is
 		 * `min(purchasedTokens, billerooAvailable) + bonusTokens`, recomputed on each Billeroo sync.
+		 * One decimal place supported (e.g. 2.5 for OFW consultation promo).
 		 */
-		availableTokens: t.integer("available_tokens").notNull().default(0),
+		availableTokens: t.doublePrecision("available_tokens").notNull().default(0),
 		/** Outstanding unpaid session token charges. */
-		tokenDebt: t.integer("token_debt").notNull().default(0),
+		tokenDebt: t.doublePrecision("token_debt").notNull().default(0),
 		/**
 		 * Local-only Qredits (signup bonus, admin codes, cancel credits, reversals, firm grants):
 		 * never vouchers on Billeroo, spent first.
 		 */
-		bonusTokens: t.integer("bonus_tokens").notNull().default(0),
+		bonusTokens: t.doublePrecision("bonus_tokens").notNull().default(0),
 		/**
 		 * Billeroo-paid Qredits not yet spent, approved or not. Anything above the Billeroo
 		 * voucher count is pending AltPayNet approval and not spendable.
 		 */
-		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
+		purchasedTokens: t.doublePrecision("purchased_tokens").notNull().default(0),
 		/** Postpaid Qredits spent past the balance in the current period and not yet on a statement. */
-		postpaidUnbilledTokens: t.integer("postpaid_unbilled_tokens").notNull().default(0),
+		postpaidUnbilledTokens: t.doublePrecision("postpaid_unbilled_tokens").notNull().default(0),
 		/** Set while a postpaid statement is overdue; the wallet follows prepaid rules until cleared. */
 		postpaidSuspendedAt: t.timestamp("postpaid_suspended_at"),
 		/** Per-wallet postpaid credit limit; null uses `platformModuleFlags.postpaidDefaultCreditLimitTokens`. */
@@ -3727,9 +3728,9 @@ export const clientTokenLedger = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
-		/** Signed amount: positive = credit, negative = debit. */
-		amountTokens: t.integer("amount_tokens").notNull(),
-		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		/** Signed amount: positive = credit, negative = debit. One decimal place supported. */
+		amountTokens: t.doublePrecision("amount_tokens").notNull(),
+		balanceAfterTokens: t.doublePrecision("balance_after_tokens").notNull(),
 		entryType: t.text("entry_type").notNull().$type<ClientTokenLedgerEntryType>(),
 		paymentIntentId: t
 			.text("payment_intent_id")
@@ -3748,7 +3749,7 @@ export const clientTokenLedger = createTable(
 			.text("source_ledger_id")
 			.references((): AnyPgColumn => clientTokenLedger.id, { onDelete: "set null" }),
 		/** Part of this debit that went to postpaid usage instead of the balance. */
-		postpaidTokens: t.integer("postpaid_tokens").notNull().default(0),
+		postpaidTokens: t.doublePrecision("postpaid_tokens").notNull().default(0),
 		/** Statement that billed `postpaidTokens`; null while the usage is unbilled. */
 		postpaidStatementId: t
 			.text("postpaid_statement_id")
@@ -4315,6 +4316,25 @@ export const appointments = createTable(
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
 			.$type<"cash" | "online" | "billed" | "waived" | null>(),
+		/**
+		 * Staff (sales/superadmin) who created an OFW/international consultation booking.
+		 * Null for client/ENP/secretary-created appointments.
+		 */
+		scheduledByUserId: t
+			.text("scheduled_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/**
+		 * Multiplier on consultation *time* Qredits (e.g. 0.5 for sales OFW promo).
+		 * Null means full price (1.0). Add-ons are not multiplied.
+		 */
+		qreditTimeMultiplier: t.doublePrecision("qredit_time_multiplier"),
+		/**
+		 * Explicit client location for Qredit rate. Staff OFW bookings force false.
+		 * Null falls back to upload-audit / PH default on other paths.
+		 */
+		clientIsInPhilippines: t.boolean("client_is_in_philippines"),
+		/** Origin of the booking for analytics (e.g. sales_ofw_international). */
+		bookingSource: t.text("booking_source").$type<"sales_ofw_international" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		/** Last time the ENP moved this booking's signer schedule after it was set. */
 		rescheduledAt: t.timestamp("rescheduled_at"),
@@ -4377,6 +4397,8 @@ export const appointments = createTable(
 		index("appointments_cancel_reason_code_idx").on(t.cancelReasonCode),
 		index("appointments_status_cancelled_by_idx").on(t.status, t.cancelledBy),
 		index("appointments_parent_appointment_id_idx").on(t.parentAppointmentId),
+		index("appointments_scheduled_by_user_id_idx").on(t.scheduledByUserId),
+		index("appointments_booking_source_idx").on(t.bookingSource),
 	]
 )
 

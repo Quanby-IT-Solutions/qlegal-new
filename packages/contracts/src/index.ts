@@ -1628,6 +1628,8 @@ export {
 	buildRenMeetingExtraTimeBreakdown,
 	consultationQreditsPerBlock,
 	consultationTimeBlockQredits,
+	normalizeQreditAmount,
+	STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
 	estimateSessionTokenCharge,
 	recordedLiveParticipantCount,
 	REN_DEFAULT_DURATION_MINUTES,
@@ -1798,3 +1800,24 @@ export {
 	type ProfessionalRole,
 	type ProfessionalValidity,
 } from "./modules/v1/admin/admin-professionals.schema.js"
+
+export {
+	STAFF_OFW_BOOKING_SOURCE,
+	StaffConsultationSearchClientsInputSchema,
+	StaffConsultationClientOptionSchema,
+	StaffConsultationSearchProfessionalsInputSchema,
+	StaffConsultationProfessionalOptionSchema,
+	StaffConsultationOpenSlotsInputSchema,
+	StaffConsultationOpenSlotsResultSchema,
+	CreateStaffOfwConsultationInputSchema,
+	CreateStaffOfwConsultationResultSchema,
+	staffOfwConsultationEnpQredits,
+	type StaffConsultationSearchClientsInput,
+	type StaffConsultationClientOption,
+	type StaffConsultationSearchProfessionalsInput,
+	type StaffConsultationProfessionalOption,
+	type StaffConsultationOpenSlotsInput,
+	type StaffConsultationOpenSlotsResult,
+	type CreateStaffOfwConsultationInput,
+	type CreateStaffOfwConsultationResult,
+} from "./modules/v1/staff-consultations/staff-consultations.schema.js"
