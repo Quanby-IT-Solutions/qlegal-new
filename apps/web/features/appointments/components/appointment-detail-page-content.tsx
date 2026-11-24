@@ -83,6 +83,7 @@ import { AppointmentGuestInviteActions } from "./appointment-guest-invite-action
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
+import { AppointmentRegistrationIntakeSection } from "./appointment-registration-intake-section"
 import { AppointmentStatusSummary } from "./appointment-status-summary"
 import { BookingQuoteReviewDialog } from "./booking-quote-review-dialog"
 import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
@@ -631,6 +632,10 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 							) : null}
 							<DetailItem label="Documents" value={documentsLabel} />
 						</div>
+						<AppointmentRegistrationIntakeSection
+							description={appointment.description}
+							notes={appointment.notes}
+						/>
 						{isRenSession ? (
 							<RenSignerScheduleEditor appointment={appointment} canEdit={canEditRenSchedules} />
 						) : hasSplitRenChildren && !HIDE_SCHEDULE_TIMES ? (

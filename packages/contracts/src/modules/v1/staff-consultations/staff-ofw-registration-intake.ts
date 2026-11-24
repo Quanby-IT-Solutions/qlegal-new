@@ -109,11 +109,24 @@ function formatPhoneLine(
 	return msg ? `${label}: ${phone} (${msg})` : `${label}: ${phone}`
 }
 
+export const STAFF_OFW_REGISTRATION_NOTES_HEADER = "OFW / International registration intake"
+
+/** Parsed display fields from {@link formatStaffOfwRegistrationNotes} (phones keep messaging text). */
+export type ParsedStaffOfwRegistrationNotes = {
+	countryOfResidence: string | null
+	areasOfPractice: string | null
+	registrationPreferredTimesNote: string | null
+	phone1: string | null
+	phone2: string | null
+	jobTitle: string | null
+	company: string | null
+}
+
 /** Stable plain-text intake block stored on appointment.notes. */
 export function formatStaffOfwRegistrationNotes(input: StaffOfwRegistrationIntakeFields): string {
 	const areas = mapStaffOfwPracticeAreas(input.areasOfPractice)
 	const lines: string[] = [
-		"OFW / International registration intake",
+		STAFF_OFW_REGISTRATION_NOTES_HEADER,
 		`Country of residence: ${input.countryOfResidence.trim()}`,
 		`Areas of practice: ${areas.join(", ")}`,
 	]
@@ -146,6 +159,78 @@ export function formatStaffOfwRegistrationNotes(input: StaffOfwRegistrationIntak
 	if (company) lines.push(`Company: ${company}`)
 
 	return lines.join("\n")
+}
+
+function valueAfterLabel(line: string, label: string): string | null {
+	const prefix = `${label}:`
+	if (!line.startsWith(prefix)) return null
+	const value = line.slice(prefix.length).trim()
+	return value || null
+}
+
+/**
+ * Parse the labeled notes block written by {@link formatStaffOfwRegistrationNotes}.
+ * Returns null when the header is missing (non-OFW free-text notes).
+ */
+export function parseStaffOfwRegistrationNotes(
+	notes: string | null | undefined
+): ParsedStaffOfwRegistrationNotes | null {
+	const text = notes?.trim()
+	if (!text) return null
+	const lines = text
+		.split(/\r?\n/)
+		.map(line => line.trim())
+		.filter(Boolean)
+	if (lines[0] !== STAFF_OFW_REGISTRATION_NOTES_HEADER) return null
+
+	const parsed: ParsedStaffOfwRegistrationNotes = {
+		countryOfResidence: null,
+		areasOfPractice: null,
+		registrationPreferredTimesNote: null,
+		phone1: null,
+		phone2: null,
+		jobTitle: null,
+		company: null,
+	}
+
+	for (const line of lines.slice(1)) {
+		const country = valueAfterLabel(line, "Country of residence")
+		if (country) {
+			parsed.countryOfResidence = country
+			continue
+		}
+		const areas = valueAfterLabel(line, "Areas of practice")
+		if (areas) {
+			parsed.areasOfPractice = areas
+			continue
+		}
+		const preferred = valueAfterLabel(line, "Registration preferred times")
+		if (preferred) {
+			parsed.registrationPreferredTimesNote = preferred
+			continue
+		}
+		const phone1 = valueAfterLabel(line, "Phone 1")
+		if (phone1) {
+			parsed.phone1 = phone1
+			continue
+		}
+		const phone2 = valueAfterLabel(line, "Phone 2")
+		if (phone2) {
+			parsed.phone2 = phone2
+			continue
+		}
+		const job = valueAfterLabel(line, "Job title")
+		if (job) {
+			parsed.jobTitle = job
+			continue
+		}
+		const company = valueAfterLabel(line, "Company")
+		if (company) {
+			parsed.company = company
+		}
+	}
+
+	return parsed
 }
 
 /** Best-effort E.164 from dial code + national number (digits only). */
