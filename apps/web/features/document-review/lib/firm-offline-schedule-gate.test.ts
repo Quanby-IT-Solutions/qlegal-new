@@ -1,7 +1,7 @@
 import { canSubmitDocumentUploadWithOfflineSchedule } from "./firm-offline-schedule-gate"
 
 describe("canSubmitDocumentUploadWithOfflineSchedule", () => {
-	it("allows submit when ENP is online without a slot", () => {
+	it("allows immediate firm send without a slot (form always passes requiresOfflineSchedule false)", () => {
 		expect(
 			canSubmitDocumentUploadWithOfflineSchedule({
 				baseValid: true,
@@ -11,7 +11,7 @@ describe("canSubmitDocumentUploadWithOfflineSchedule", () => {
 		).toBe(true)
 	})
 
-	it("blocks submit when offline and no slot selected", () => {
+	it("still blocks when a caller opts into requiresOfflineSchedule without a slot", () => {
 		expect(
 			canSubmitDocumentUploadWithOfflineSchedule({
 				baseValid: true,
@@ -21,7 +21,7 @@ describe("canSubmitDocumentUploadWithOfflineSchedule", () => {
 		).toBe(false)
 	})
 
-	it("allows submit when offline and a slot is selected", () => {
+	it("allows submit when a caller opts into requiresOfflineSchedule and a slot is selected", () => {
 		expect(
 			canSubmitDocumentUploadWithOfflineSchedule({
 				baseValid: true,
@@ -35,8 +35,8 @@ describe("canSubmitDocumentUploadWithOfflineSchedule", () => {
 		expect(
 			canSubmitDocumentUploadWithOfflineSchedule({
 				baseValid: false,
-				requiresOfflineSchedule: true,
-				scheduledSlotIso: "2026-09-22T01:00:00.000Z",
+				requiresOfflineSchedule: false,
+				scheduledSlotIso: null,
 			})
 		).toBe(false)
 	})

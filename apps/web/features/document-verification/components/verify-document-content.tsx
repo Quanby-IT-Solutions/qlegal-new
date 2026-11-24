@@ -12,6 +12,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { brand } from "@/core/brand/brand"
+import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -392,7 +393,7 @@ export function VerifyDocumentContent() {
 							</DialogDescription>
 						</DialogHeader>
 						<div className="min-h-0 flex-1 p-2">
-							<iframe
+							<ScrollablePdfPreview
 								title="Certificate of Completion"
 								src={getCertificateOfCompletionUrl(result.certificateAccessKey)}
 								className="bg-muted h-[min(70vh,720px)] w-full rounded-md border"

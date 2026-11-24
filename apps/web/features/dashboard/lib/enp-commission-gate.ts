@@ -12,6 +12,18 @@ export function isEnpCommissionBlocked(profile: UserProfile | undefined): boolea
 	return profile?.role === "enp" && profile.commissionValidation?.blocked === true
 }
 
+/**
+ * Commission gate blocks notarization session starts only.
+ * Consultations (including staff OFW free bookings) may start without an active commission.
+ */
+export function commissionBlocksSessionStart(
+	commissionBlocked: boolean,
+	appointmentPurpose: "notarization" | "consultation" | null | undefined
+): boolean {
+	if (!commissionBlocked) return false
+	return appointmentPurpose !== "consultation"
+}
+
 export function isEnpAccreditationBlock(profile: UserProfile | undefined): boolean {
 	const category = profile?.commissionValidation?.blockCategory
 	return (
