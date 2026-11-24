@@ -1509,6 +1509,11 @@ export const DocumentReviewRequestIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const CancelDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
+	/** Pool uploads can be returned to the marketplace or withdrawn permanently. */
+	poolAction: z.enum(["return_to_pool", "cancel_completely"]).optional(),
+})
+
 /** Claim an open upload. `claimToken` is optional and comes from the client's QR / share link. */
 export const ClaimDocumentReviewRequestSchema = DocumentReviewRequestIdSchema.extend({
 	claimToken: z.string().trim().min(1).optional(),
@@ -1824,6 +1829,7 @@ export const PrepareDocumentReviewQuicksignSigningResponseSchema = z.object({
 
 export type DocumentReviewRequest = z.infer<typeof DocumentReviewRequestSchema>
 export type DocumentReviewRequestFile = z.infer<typeof DocumentReviewRequestFileSchema>
+export type CancelDocumentReviewRequest = z.infer<typeof CancelDocumentReviewRequestSchema>
 export type DocumentReviewQuicksignQueue = z.infer<typeof DocumentReviewQuicksignQueueSchema>
 export type CreateDocumentReviewRequest = z.infer<typeof CreateDocumentReviewRequestSchema>
 export type ApproveDocumentReviewRequest = z.infer<typeof ApproveDocumentReviewRequestSchema>

@@ -280,7 +280,7 @@ export class DocumentReviewRequestsController {
 		return implement(v1.documentReviewRequest.cancel).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.cancel(qlegal, input.id)
+			return this.service.cancel(qlegal, input.id, input.poolAction)
 		})
 	}
 
