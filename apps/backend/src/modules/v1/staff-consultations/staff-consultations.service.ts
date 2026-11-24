@@ -6,6 +6,7 @@ import {
 	STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
 	defaultSessionSignerRoles,
 	formatStaffOfwRegistrationNotes,
+	normalizeLegalSpecializations,
 	staffOfwConsultationEnpQredits,
 	staffOfwPhoneToE164,
 	type CreateStaffOfwConsultationInput,
@@ -17,7 +18,13 @@ import {
 	type StaffConsultationSearchClientsInput,
 	type StaffConsultationSearchProfessionalsInput,
 } from "@repo/contracts"
-import { appointments, clientProfiles, enpProfiles, users } from "@repo/db/schema"
+import {
+	appointments,
+	clientProfiles,
+	documentReviewRequests,
+	enpProfiles,
+	users,
+} from "@repo/db/schema"
 import { and, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm"
 
 import { db } from "@/common/database/database.client"
@@ -247,6 +254,18 @@ export class StaffConsultationsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to create consultation" })
 		}
 
+		const reviewRequestId = await this.createApprovedOfwDocumentReview({
+			appointmentId: created.id,
+			clientUserId,
+			enpUserId,
+			clientPhoneE164: phoneE164Backfill ?? client.phoneE164 ?? null,
+			legalConcern: input.legalConcern.trim(),
+			areasOfPractice: input.areasOfPractice,
+			scheduledAt,
+			durationMinutes,
+			now,
+		})
+
 		if (phoneE164Backfill) {
 			await db
 				.update(clientProfiles)
@@ -257,6 +276,16 @@ export class StaffConsultationsService {
 		const payload = { appointmentId: created.id, status: "confirmed" as const }
 		this.events.emitToUser(clientUserId, "appointments:updated", payload)
 		this.events.emitToUser(enpUserId, "appointments:updated", payload)
+		this.events.emitToUser(clientUserId, "document-review:updated", {
+			reviewRequestId,
+			status: "approved",
+			appointmentId: created.id,
+		})
+		this.events.emitToUser(enpUserId, "document-review:updated", {
+			reviewRequestId,
+			status: "approved",
+			appointmentId: created.id,
+		})
 
 		void this.tokens.chargeEnpQreditsForPaidQuote(created.id).catch(error => {
 			this.log.warn(
@@ -274,5 +303,68 @@ export class StaffConsultationsService {
 			enpQredits: staffOfwConsultationEnpQredits(durationMinutes),
 			bookingSource: STAFF_OFW_BOOKING_SOURCE,
 		}
+	}
+
+	/**
+	 * Mirror post-accept consultation shape so the booking appears under Document Reviews
+	 * (Ongoing) as well as Appointments → Sessions.
+	 */
+	private async createApprovedOfwDocumentReview(args: {
+		appointmentId: string
+		clientUserId: string
+		enpUserId: string
+		clientPhoneE164: string | null
+		legalConcern: string
+		areasOfPractice: readonly string[]
+		scheduledAt: Date
+		durationMinutes: number
+		now: Date
+	}): Promise<string> {
+		const slotIso = args.scheduledAt.toISOString()
+		const [review] = await db
+			.insert(documentReviewRequests)
+			.values({
+				clientUserId: args.clientUserId,
+				clientPhoneE164: args.clientPhoneE164,
+				enpUserId: args.enpUserId,
+				directEnpUserId: args.enpUserId,
+				workspaceSubOrgId: null,
+				title: "OFW / International consultation",
+				note: args.legalConcern,
+				sessionMode: "remote",
+				appointmentPurpose: "consultation",
+				status: "approved",
+				approvedPath: "meeting",
+				approvedAppointmentId: args.appointmentId,
+				quoteAppointmentId: args.appointmentId,
+				quotePaymentChannel: "waived",
+				quoteFeePhp: 0,
+				quoteFeeRemarks: "Staff OFW / International free consultation",
+				quoteVatApplied: false,
+				quoteDurationMinutes: args.durationMinutes,
+				quoteScheduledAt: args.scheduledAt,
+				proposedSlots: [slotIso],
+				quoteProposedSlots: [slotIso],
+				quoteSentAt: args.now,
+				quoteClientTimeDecision: "accept_client_time",
+				legalSpecializations: normalizeLegalSpecializations(args.areasOfPractice),
+				clientDisclaimerAcceptedAt: args.now,
+				lawyerAcknowledgmentAcceptedAt: args.now,
+				clientAcceptedEnpAt: args.now,
+				initiatedBy: "client",
+				expectedSessionSignerCount: 2,
+				sessionSignerRoles: defaultSessionSignerRoles(2),
+				respondedAt: args.now,
+				createdAt: args.now,
+				updatedAt: args.now,
+			})
+			.returning({ id: documentReviewRequests.id })
+
+		if (!review) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Failed to create consultation review for Document Reviews",
+			})
+		}
+		return review.id
 	}
 }
