@@ -2352,6 +2352,8 @@ export class TokensService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				durationMinutes: appointments.durationMinutes,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2371,6 +2373,12 @@ export class TokensService {
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
 		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const timeMultiplier =
+			typeof row.qreditTimeMultiplier === "number" &&
+			Number.isFinite(row.qreditTimeMultiplier) &&
+			row.qreditTimeMultiplier > 0
+				? row.qreditTimeMultiplier
+				: null
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
 			sessionSignerRoles: declaredRoles,
@@ -2379,6 +2387,7 @@ export class TokensService {
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
 			isInPhilippines: computed.isInPhilippines,
+			timeMultiplier,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb: computed.uploadLimitMb,

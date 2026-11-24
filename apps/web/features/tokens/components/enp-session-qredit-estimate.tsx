@@ -255,8 +255,15 @@ export function AppointmentQreditEstimate({
 	const isEstimate = preview?.isEstimate ?? false
 	const isConsultation = appointmentPurpose === "consultation"
 	const resolvedDuration = durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
+	const consultationOverseasRate = preview?.breakdown.some(row =>
+		row.label.includes("× 5 Qredit")
+	)
 	const signerCountLabel = isConsultation
-		? consultationQreditCountLabel(isEstimate, resolvedDuration, null)
+		? consultationQreditCountLabel(
+				isEstimate,
+				resolvedDuration,
+				consultationOverseasRate ? false : null
+			)
 		: sessionSignerCountLabel(count, isEstimate)
 
 	const qreditsShort =
