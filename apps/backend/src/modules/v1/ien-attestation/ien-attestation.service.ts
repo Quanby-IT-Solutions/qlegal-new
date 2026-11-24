@@ -46,12 +46,6 @@ import { markQsignPreSignedPartiesSigned } from "@/modules/v1/quicksign/lib/comp
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
 import {
-	confirmedToSignForAttestation,
-	partyRequiresIenAttestation,
-	partyRequiresLiveSignatureOnPreSignedDocument,
-	reviewSigningStatusForEmail,
-} from "./lib/pre-signed-party-attestation-filter"
-import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
 	isSignerScheduleWindowOpen,
@@ -63,6 +57,12 @@ import {
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
+import {
+	confirmedToSignForAttestation,
+	partyRequiresIenAttestation,
+	partyRequiresLiveSignatureOnPreSignedDocument,
+	reviewSigningStatusForEmail,
+} from "./lib/pre-signed-party-attestation-filter"
 import {
 	formatAttestationDate,
 	joinPrincipalNames,
@@ -1133,10 +1133,20 @@ export class IenAttestationService {
 			clientUserId !== apt.enpUserId &&
 			!parties.some(p => p.role === "principal")
 		) {
-			parties.unshift({ userId: clientUserId, role: "principal", status: "pending", signingOrder: null })
+			parties.unshift({
+				userId: clientUserId,
+				role: "principal",
+				status: "pending",
+				signingOrder: null,
+			})
 		}
 
-		const required = await this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "attest")
+		const required = await this.filterPreSignedPartiesByRoleNeed(
+			apt,
+			documentFileId,
+			parties,
+			"attest"
+		)
 
 		return Promise.all(
 			required.map(async party => ({
@@ -1157,7 +1167,14 @@ export class IenAttestationService {
 			status: string | null
 			signingOrder?: number | null
 		}[]
-	): Promise<{ userId: string; role: "principal" | "witness"; status: string | null; signingOrder?: number | null }[]> {
+	): Promise<
+		{
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder?: number | null
+		}[]
+	> {
 		return this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "live-sign")
 	}
 
@@ -1171,12 +1188,14 @@ export class IenAttestationService {
 			signingOrder?: number | null
 		}[],
 		need: "attest" | "live-sign"
-	): Promise<{
-		userId: string
-		role: "principal" | "witness"
-		status: string | null
-		signingOrder?: number | null
-	}[]> {
+	): Promise<
+		{
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder?: number | null
+		}[]
+	> {
 		if (!parties.length) return []
 		const [details, qsSigners, emailRows, enpOrder, project] = await Promise.all([
 			reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId),
@@ -1227,8 +1246,15 @@ export class IenAttestationService {
 				.then(rows => rows[0] ?? null),
 		])
 		const reviewParties =
-			(details as { parties?: Array<{ email?: string | null; partyIndex?: number | null; signingStatus?: string | null }> } | null)
-				?.parties ?? []
+			(
+				details as {
+					parties?: Array<{
+						email?: string | null
+						partyIndex?: number | null
+						signingStatus?: string | null
+					}>
+				} | null
+			)?.parties ?? []
 		const emailByUserId = new Map(emailRows.map(row => [row.id, row.email?.trim() ?? ""]))
 		const qsByEmail = new Map(
 			qsSigners.map(signer => [signer.email.trim().toLowerCase(), signer] as const)
@@ -1556,7 +1582,9 @@ export class IenAttestationService {
 			)
 			.orderBy(asc(meetingSignatureRequests.signingOrder))
 		const userIds = [
-			...new Set(rows.map(row => row.signerUserId?.trim()).filter((id): id is string => Boolean(id))),
+			...new Set(
+				rows.map(row => row.signerUserId?.trim()).filter((id): id is string => Boolean(id))
+			),
 		]
 		if (userIds.length < 2) return null
 		const names = await Promise.all(

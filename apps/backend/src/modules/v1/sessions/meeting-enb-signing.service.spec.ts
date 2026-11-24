@@ -210,6 +210,8 @@ describe("MeetingEnbSigningService mixed live + pre-signed ENB", () => {
 		const end = source.indexOf("private async emitSigningUpdate(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
-		expect(source.slice(start, end)).toMatch(/return this\.attachPreSignedForSigner\(appointmentId, mapped\)/)
+		expect(source.slice(start, end)).toMatch(
+			/return this\.attachPreSignedForSigner\(appointmentId, mapped\)/
+		)
 	})
 })

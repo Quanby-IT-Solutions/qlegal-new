@@ -3,10 +3,10 @@
  * Fires on the incomplete → complete transition only, once per session.
  */
 
-import type { RenNotarizedPdfGateDoc } from "@/features/appointments/lib/ren-end-session-notarized-pdf-gate"
 import {
 	documentExpectsNotarizedPdf,
 	isDocumentSigningCompleteForNotarizedPdf,
+	type RenNotarizedPdfGateDoc,
 } from "@/features/appointments/lib/ren-end-session-notarized-pdf-gate"
 
 export const CLIENT_NOTARIZATION_COMPLETE_TOAST_TITLE = "Notarization complete"
@@ -46,7 +46,7 @@ export function clientSessionNotarizationState(
 	docs: readonly RenNotarizedPdfGateDoc[]
 ): ClientNotarizationSessionState {
 	if (docs.length === 0) return "unknown"
-	if (docs.some(doc => doc.signers == null)) return "unknown"
+	if (docs.some(doc => doc.signers === null || doc.signers === undefined)) return "unknown"
 	const complete = docs.every(doc => {
 		if (!isDocumentSigningCompleteForNotarizedPdf(doc.signers)) return false
 		if (!documentExpectsNotarizedPdf(doc)) return true

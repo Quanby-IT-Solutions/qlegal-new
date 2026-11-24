@@ -2,10 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 
 describe("listEnpBusyHolds invite wiring", () => {
-	const serviceSource = readFileSync(
-		path.join(__dirname, "../appointments.service.ts"),
-		"utf8"
-	)
+	const serviceSource = readFileSync(path.join(__dirname, "../appointments.service.ts"), "utf8")
 	const contractSource = readFileSync(
 		path.join(
 			__dirname,

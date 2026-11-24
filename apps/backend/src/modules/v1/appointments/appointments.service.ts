@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm"
 
 import {
+	appointmentSupportsIenSigning,
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
 	CLIENT_RESCHEDULE_CHECKOUT_MESSAGE,
@@ -30,7 +31,6 @@ import {
 	earliestSessionSignerScheduledAt,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_NO_SHOW_CANCEL_REASON,
-	validateNotarialFeeRemarks,
 	formatQuotePaymentWindow,
 	inferSessionSigningModeFromRoles,
 	nonEnpSessionSignerSlots,
@@ -41,7 +41,6 @@ import {
 	persistedEdstQuote,
 	persistedNotarialQuoteFeeRemarks,
 	quoteRequiresClientPayment,
-	appointmentSupportsIenSigning,
 	resolveClientAppearanceModeForSession,
 	resolveQuotedFeeAndEdst,
 	resolveQuoteExternalPaidFeePhp,
@@ -50,6 +49,7 @@ import {
 	syncEnpScheduledAtFromNonEnpSigners,
 	TOKEN_PHP_PER_TOKEN,
 	validAppointmentCancellationReason,
+	validateNotarialFeeRemarks,
 	validateSessionSignerSlotsForReschedule,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type AcceptBookingQuote,
@@ -76,10 +76,10 @@ import {
 	type GetMyEnpAvailabilityInput,
 	type GetMyEnpAvailabilityResult,
 	type ListAppointmentsInput,
-	type ListEnpOpenSlotsInput,
-	type ListEnpOpenSlotsResult,
 	type ListEnpBusyHoldsInput,
 	type ListEnpBusyHoldsResult,
+	type ListEnpOpenSlotsInput,
+	type ListEnpOpenSlotsResult,
 	type ListMyEnpBusyHoldsInput,
 	type ListMyEnpBusyHoldsResult,
 	type ListPendingPrincipalIenQuicksignResponse,
@@ -133,7 +133,6 @@ import {
 	userWorkspacePresence,
 } from "@repo/db/schema"
 
-import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainProjectProvisionService,
@@ -162,6 +161,7 @@ import {
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import type { V1Inputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
@@ -179,11 +179,11 @@ import {
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import {
 	assertAppointmentNotarizationNotFrozen,
 	isNotarialAppointment,
 } from "../auth-profile/lib/assert-notarization-not-frozen"
-import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { ClientBillingService } from "../client-billing/client-billing.service"
 import type { DocumentReviewRequestsService } from "../document-review-requests/document-review-requests.service"
@@ -1257,9 +1257,7 @@ export class AppointmentsService {
 		const fromDateKey = toDateKeyInTimeZone(new Date(input.fromMs), resolvedTimeZone)
 		const toDateKey = toDateKeyInTimeZone(new Date(input.toMs - 1), resolvedTimeZone)
 		const isConsultation = (input.purpose ?? "notarization") === "consultation"
-		const notarizationLane = isConsultation
-			? null
-			: (input.sessionMode ?? "remote")
+		const notarizationLane = isConsultation ? null : (input.sessionMode ?? "remote")
 		const booked = notarizationLane
 			? filterBookedForNotarizationLane({
 					starts: input.bookedStarts,
@@ -1284,12 +1282,7 @@ export class AppointmentsService {
 			bookedHolds: booked.holds,
 			candidateHoldMinutes: isConsultation ? CONSULTATION_BOOKING_HOLD_MINUTES : undefined,
 			candidateInclusiveEnd: isConsultation,
-			availableByDate: effectiveAvailabilityForOpenSlots(
-				saved,
-				fromDateKey,
-				toDateKey,
-				weekly
-			),
+			availableByDate: effectiveAvailabilityForOpenSlots(saved, fromDateKey, toDateKey, weekly),
 		})
 
 		return {

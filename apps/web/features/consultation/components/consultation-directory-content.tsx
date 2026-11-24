@@ -186,7 +186,7 @@ export function ConsultationDirectoryContent({
 	}, [lawyers, kindOf, search, specializations, region, sort, isNotarization, rotationSeed])
 	const activeDirectoryCount = React.useMemo(
 		() => lawyers.filter(lawyer => kindOf(lawyer) === (isNotarization ? "enp" : "lawyer")).length,
-		[lawyers, kindOf]
+		[lawyers, kindOf, isNotarization]
 	)
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const currentPage = Math.min(page, totalPages)

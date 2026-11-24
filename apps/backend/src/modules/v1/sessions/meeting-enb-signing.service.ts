@@ -29,7 +29,6 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
@@ -40,17 +39,18 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
+import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { hasUnfinishedIenReviewQueueDocuments } from "@/modules/v1/quicksign/lib/ien-review-queue-unfinished-docs"
+import { QsignSavedSignatureService } from "@/modules/v1/qsign-signing/qsign-saved-signature.service"
 import { resolveEnpConfirmedPreSignedForSigner } from "@/modules/v1/quicksign/lib/enp-confirmed-pre-signed-for-signer"
+import { hasUnfinishedIenReviewQueueDocuments } from "@/modules/v1/quicksign/lib/ien-review-queue-unfinished-docs"
 import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import { reviewFileSigningVerdictForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
-import { QsignSavedSignatureService } from "@/modules/v1/qsign-signing/qsign-saved-signature.service"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import { isPresenceGateOpenForUser } from "@/modules/v1/sessions/session-presence.service"
 
@@ -1612,11 +1612,7 @@ export class MeetingEnbSigningService {
 		userId: string,
 		pending: { registryActId: string }[]
 	): Promise<boolean> {
-		if (
-			!pending.length ||
-			apt.kind !== "quicksign" ||
-			!appointmentSupportsIenSigning(apt)
-		) {
+		if (!pending.length || apt.kind !== "quicksign" || !appointmentSupportsIenSigning(apt)) {
 			return false
 		}
 		for (const row of pending) {
@@ -1926,9 +1922,7 @@ export class MeetingEnbSigningService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 
-		const emailByUserId = await this.loadUserEmails([
-			...new Set(requests.map(r => r.signerUserId)),
-		])
+		const emailByUserId = await this.loadUserEmails([...new Set(requests.map(r => r.signerUserId))])
 
 		const reviewByFile = new Map<
 			string,

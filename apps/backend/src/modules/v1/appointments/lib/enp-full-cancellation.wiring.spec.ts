@@ -19,7 +19,10 @@ describe("ENP full-cancellation Qredit", () => {
 
 	it("does not debit a Qredit for no-show or reschedule", () => {
 		const noShowStart = appointments.indexOf("async applyEnpNoShow(")
-		const noShow = appointments.slice(noShowStart, appointments.indexOf("async applyEnpNoShowIfEligible("))
+		const noShow = appointments.slice(
+			noShowStart,
+			appointments.indexOf("async applyEnpNoShowIfEligible(")
+		)
 		expect(noShow).not.toContain("chargeEnpFullCancellationToken")
 		expect(tokens).toContain('entryType: "ren_reschedule"')
 		expect(tokens).toContain('entryType: "enp_full_cancellation"')

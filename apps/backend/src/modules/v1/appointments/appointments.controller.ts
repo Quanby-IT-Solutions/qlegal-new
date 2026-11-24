@@ -916,10 +916,7 @@ export class AppointmentsController {
 		return implement(v1.appointment.adminConfirmRecordingAccessExtension).handler(
 			async ({ input, context }) => {
 				const qlegal = resolveQlegalContext(context, session)
-				return this.recordingAccessExtensions.adminConfirm(
-					input.paymentIntentId,
-					qlegal.userId
-				)
+				return this.recordingAccessExtensions.adminConfirm(input.paymentIntentId, qlegal.userId)
 			}
 		)
 	}

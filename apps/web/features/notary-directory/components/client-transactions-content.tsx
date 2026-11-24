@@ -268,11 +268,11 @@ export function ClientTransactionsContent({
 		const next = !policyCardsVisible
 		setPolicyCardsVisible(next)
 		const value = next ? "shown" : "hidden"
-		document.cookie =
-			"qlegal_transaction_policies=" +
-			value +
-			"; Path=/; Max-Age=31536000; SameSite=Lax" +
-			(window.location.protocol === "https:" ? "; Secure" : "")
+		document.cookie = `qlegal_transaction_policies=${
+			value
+		}; Path=/; Max-Age=31536000; SameSite=Lax${
+			window.location.protocol === "https:" ? "; Secure" : ""
+		}`
 		try {
 			localStorage.setItem("qlegal_transaction_policies", value)
 		} catch {

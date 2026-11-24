@@ -223,9 +223,7 @@ describe("directory firm audience", () => {
 		expect(credentials.inlined).toContain('"enp_profiles"."ulas_compliance"')
 
 		const ready = render(buildNotarizationReadyEnpFilter())
-		expect(ready.inlined).toContain(
-			`"enp_profiles"."commission_certificate_status" = 'approved'`
-		)
+		expect(ready.inlined).toContain(`"enp_profiles"."commission_certificate_status" = 'approved'`)
 		expect(ready.inlined).toContain('"enp_profiles"."roll_date" is not null')
 		expect(ready.inlined).not.toContain("certificate_id")
 

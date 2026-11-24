@@ -31,6 +31,14 @@ vi.mock("./booking-quote-review-dialog", () => ({
 		open ? <div aria-label="Review notary quote" role="dialog" /> : null,
 }))
 
+/** The guest-invite signing state polls attachments; these cards are not invitee rows. */
+vi.mock("./ien-guest-session-status-card", () => ({
+	useGuestInviteSigningState: (appointment: Appointment) =>
+		appointment.status === "ended" || appointment.enbSigningStatus === "completed"
+			? "notarized"
+			: "sign",
+}))
+
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
 	return {
 		id: "apt_123",

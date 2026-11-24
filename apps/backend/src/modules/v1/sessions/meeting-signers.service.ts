@@ -80,8 +80,8 @@ import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/boo
 import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
-import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { assertAppointmentNotarizationNotFrozen } from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { FilesService } from "@/modules/v1/files/files.service"
 import type { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
@@ -129,7 +129,6 @@ import {
 } from "@/modules/v1/sessions/lib/doconchain-signing-sequence"
 import { isEnpPresentInMeeting } from "@/modules/v1/sessions/lib/enp-meeting-presence"
 import { pinHybridUploaderFirst } from "@/modules/v1/sessions/lib/hybrid-uploader-first"
-import { computePendingSignerReorder } from "@/modules/v1/sessions/lib/reorder-meeting-document-signers"
 import {
 	getMeetingClientKycIdForEnp,
 	openMeetingClientKycImageForEnp,
@@ -148,6 +147,7 @@ import {
 	pendingInviteSignerParticipants,
 	type GuestInviteForSignerList,
 } from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
+import { computePendingSignerReorder } from "@/modules/v1/sessions/lib/reorder-meeting-document-signers"
 import { loadSignerDisplayNames } from "@/modules/v1/sessions/lib/signer-display-names"
 import {
 	findSignerSlotScheduledAt,
@@ -1031,12 +1031,7 @@ export class MeetingSignersService {
 					message: `Could not register pre-signed parties as DocOnChain Viewers: ${msg.slice(0, 240)}`,
 				})
 			}
-		} else if (
-			!isPreSigned &&
-			!isQsignProject &&
-			hadPlotted &&
-			options?.preservePlottedProject
-		) {
+		} else if (!isPreSigned && !isQsignProject && hadPlotted && options?.preservePlottedProject) {
 			const projectUuid = quicksignProject.doconchainProjectUuid?.trim()
 			if (!projectUuid) {
 				throw new ORPCError("BAD_REQUEST", {

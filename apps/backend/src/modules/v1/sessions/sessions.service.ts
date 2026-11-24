@@ -44,11 +44,6 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import {
-	assertAppointmentNotarizationNotFrozen,
-	isAppointmentNotarizationFrozen,
-	NOTARIZATION_UNAVAILABLE_MESSAGE,
-} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
@@ -66,6 +61,11 @@ import {
 	meetingTimeRecipientIds,
 } from "@/modules/v1/appointments/lib/ren-extension-request"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isAppointmentNotarizationFrozen,
+	NOTARIZATION_UNAVAILABLE_MESSAGE,
+} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import {
 	bindGuestInviteOnJoin,
@@ -96,11 +96,11 @@ import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-en
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { activeSessionConflictMessage } from "./lib/active-session-guard"
-import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import { isRecordingClaim, RECORDING_CLAIM_PREFIX } from "./lib/recording-claim"
 import {
 	egressEndedAt,

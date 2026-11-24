@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { MAX_DOCUMENT_REVIEW_DOCUMENTS } from "../document-review-requests/document-upload-limit.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import {
 	PaymentRefundRequestStatusEnum,
@@ -34,7 +35,6 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
-import { MAX_DOCUMENT_REVIEW_DOCUMENTS } from "../document-review-requests/document-upload-limit.js"
 import {
 	EDST_ATC_CODE_MAX_LENGTH,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
@@ -1064,10 +1064,7 @@ export function validateNotarialFeeRemarks(input: {
 	return null
 }
 
-function addNotarialFeeRemarksIssue(
-	feeRemarks: string | null | undefined,
-	ctx: z.RefinementCtx
-) {
+function addNotarialFeeRemarksIssue(feeRemarks: string | null | undefined, ctx: z.RefinementCtx) {
 	const message = validateNotarialFeeRemarks({ feeRemarks })
 	if (!message) return
 	ctx.addIssue({
@@ -1608,10 +1605,7 @@ export const EnpAvailabilityDaysSchema = z
  * `null` removes that date override (blank again). `[]` = Off. Non-empty = Open.
  */
 export const EnpAvailabilityDaysPatchSchema = z
-	.record(
-		EnpAvailabilityDateKeySchema,
-		z.array(EnpAvailabilityTimeSchema).max(48).nullable()
-	)
+	.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema).max(48).nullable())
 	.refine(days => Object.keys(days).length <= 60, {
 		message: "Update at most 60 days at a time",
 	})

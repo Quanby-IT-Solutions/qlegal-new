@@ -27,8 +27,6 @@ describe("consultation reschedule wiring", () => {
 	})
 
 	it("closes the live room with rescheduled reason so the UI does not show Session complete", () => {
-		expect(body).toMatch(
-			/endRoomForAppointment\(appointmentId, \{ reason: "rescheduled" \}\)/
-		)
+		expect(body).toMatch(/endRoomForAppointment\(appointmentId, \{ reason: "rescheduled" \}\)/)
 	})
 })

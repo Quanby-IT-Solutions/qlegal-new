@@ -218,7 +218,18 @@ function setFee(index: number, value: string) {
 	fireEvent.change(feeInputs()[index]!, { target: { value } })
 }
 
+/**
+ * The review dialog keeps the fee help (DST note, ₱0 helper) behind an "About this fee"
+ * tooltip; the booking dialog shows it inline. Open every closed tooltip before reading it.
+ */
+function revealFeeHelp() {
+	for (const button of screen.queryAllByRole("button", { name: "About this fee" })) {
+		if (button.getAttribute("aria-expanded") !== "true") fireEvent.click(button)
+	}
+}
+
 function expectZeroHelper(count: number) {
+	revealFeeHelp()
 	expect(screen.getAllByText(ZERO_HELPER)).toHaveLength(count)
 	expect(screen.queryByText(/Remarks are required for the notarial book/)).not.toBeInTheDocument()
 }
@@ -229,8 +240,9 @@ function expectReasonSelect(count: number) {
 }
 
 function expectNoRemarksTextarea() {
+	// The reason select is also named "Remarks"; only the free-text box must be absent.
 	expect(screen.queryByLabelText("Required remarks")).not.toBeInTheDocument()
-	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
+	expect(screen.queryByRole("textbox", { name: "Remarks" })).not.toBeInTheDocument()
 }
 
 async function chooseRateOrReason(label: string, index = 0) {
@@ -247,9 +259,10 @@ async function setOtherRemarks(value: string, index = 0) {
 }
 
 function expectNoRemarksControls() {
+	revealFeeHelp()
 	expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
 	expectNoRemarksTextarea()
-	expect(screen.queryByLabelText("Remarks")).not.toBeInTheDocument()
+	expect(screen.queryByRole("combobox", { name: "Remarks" })).not.toBeInTheDocument()
 	expect(screen.queryByLabelText("Waiver reason")).not.toBeInTheDocument()
 }
 
@@ -274,6 +287,8 @@ function confirmReviewLines(count: number) {
 }
 
 beforeEach(() => {
+	// jsdom has no scrollIntoView; the dialogs scroll the active field into view.
+	Element.prototype.scrollIntoView = vi.fn()
 	quoteMutations.booking.mockClear()
 	quoteMutations.review.mockClear()
 	fixtures.attachments = [{ fileObjectId: "file_1", documentName: "Affidavit of Loss" }]
@@ -284,6 +299,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 	it("shows a required rate or reason on a positive fee without the ₱0 helper", () => {
 		open()
 		expect(feeInputs()[0]).toHaveValue(500)
+		revealFeeHelp()
 		expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
 		expectReasonSelect(1)
 		expectNoRemarksTextarea()
@@ -298,6 +314,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		await setOtherRemarks(KEPT)
 
 		setFee(0, "100")
+		revealFeeHelp()
 		expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
 		expectReasonSelect(1)
 		expect(feeInputs()[0]).toHaveValue(100)
@@ -331,6 +348,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 	it("keeps the DST note on a charged line and with the ₱0 helper when the fee is waived", () => {
 		open()
 		fillEdst(0, "45")
+		revealFeeHelp()
 		expect(screen.getByText(/DST \(₱45\) stays on the document/)).toBeInTheDocument()
 		expect(screen.getByText(/DST \(₱45\) stays on the document/).textContent).not.toMatch(
 			ZERO_HELPER
@@ -339,6 +357,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		expectNoRemarksTextarea()
 
 		setFee(0, "0")
+		revealFeeHelp()
 		expect(screen.getByText(/DST \(₱45\) stays on the document/)).toBeInTheDocument()
 		expect(screen.getByText(ZERO_HELPER)).toBeInTheDocument()
 		expectReasonSelect(1)
@@ -357,6 +376,7 @@ describe.each(dialogs)("$name zero-fee remarks", ({ open, kind }) => {
 		fireEvent.click(screen.getByRole("button", { name: "Show next document" }))
 		expect(feeInputs()).toHaveLength(1)
 		expect(feeInputs()[0]).toHaveValue(500)
+		revealFeeHelp()
 		expect(screen.queryByText(ZERO_HELPER)).not.toBeInTheDocument()
 		expectReasonSelect(1)
 		expectNoRemarksTextarea()

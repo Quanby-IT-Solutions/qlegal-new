@@ -194,7 +194,9 @@ export function clientStatusFromAppointment(
 ): ClientTransactionStatus {
 	switch (appointment.status) {
 		case "confirmed":
-			return appointment.rescheduledAt != null && appointment.canStart === false
+			return appointment.rescheduledAt !== null &&
+				appointment.rescheduledAt !== undefined &&
+				appointment.canStart === false
 				? "rescheduled"
 				: "scheduled"
 		case "in_session":

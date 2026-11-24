@@ -69,13 +69,13 @@ export function LiveKitRoomBoundary({
 	 * Silent app-held JWT refresh must not tear down a live call, so pin the first
 	 * connect token until the room intentionally disconnects.
 	 */
-	const pinnedConnectTokenRef = React.useRef<string | null>(null)
-	if (!connect) {
-		pinnedConnectTokenRef.current = null
-	} else if (token && pinnedConnectTokenRef.current === null) {
-		pinnedConnectTokenRef.current = token
+	const [pinnedConnectToken, setPinnedConnectToken] = React.useState<string | null>(null)
+	if (!connect && pinnedConnectToken !== null) {
+		setPinnedConnectToken(null)
+	} else if (connect && token && pinnedConnectToken === null) {
+		setPinnedConnectToken(token)
 	}
-	const roomToken = pinnedConnectTokenRef.current ?? token
+	const roomToken = (connect ? pinnedConnectToken : null) ?? token
 
 	React.useEffect(() => {
 		return () => {

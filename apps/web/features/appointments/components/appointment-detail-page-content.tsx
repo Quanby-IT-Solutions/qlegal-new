@@ -4,7 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useQueries } from "@tanstack/react-query"
+import { useQueries, type UseQueryResult } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 
 import {
@@ -128,6 +128,16 @@ const STATUS_VARIANT: Record<
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
+/** Stable `useQueries` result: each IEN document's signers plus the latest update time. */
+function combineIenSignerQueries(
+	results: ReadonlyArray<Pick<UseQueryResult, "data" | "dataUpdatedAt">>
+) {
+	return {
+		data: results.map(result => result.data as ListMeetingDocumentSignersResult | undefined),
+		wakeKey: results.reduce((max, query) => Math.max(max, query.dataUpdatedAt ?? 0), 0),
+	}
+}
+
 function formatAppointmentDate(iso: string): string {
 	return format(parseISO(iso), "MMM d, yyyy · h:mm a")
 }
@@ -193,11 +203,9 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			staleTime: 5 * 1000,
 			refetchOnMount: "always" as const,
 		})),
+		combine: combineIenSignerQueries,
 	})
-	const ienSignerWakeKey = ienSignerQueries.reduce(
-		(max, query) => Math.max(max, query.dataUpdatedAt ?? 0),
-		0
-	)
+	const ienSignerWakeKey = ienSignerQueries.wakeKey
 	const verifiedIenEnpTurn = React.useMemo(() => {
 		if (!clientIenSessionActive) return false
 		return resolveIenClientSigningTurn({
@@ -206,15 +214,14 @@ export function AppointmentDetailPageContent({ appointmentId }: { appointmentId:
 			signerStatuses: Object.fromEntries(
 				liveIenAttachments.map((attachment, index) => [
 					attachment.fileObjectId,
-					ienSignerQueries[index]?.data as ListMeetingDocumentSignersResult | undefined,
+					ienSignerQueries.data[index],
 				])
 			),
 		})
-		// eslint-disable-next-line @tanstack/query/no-unstable-deps
 	}, [
 		clientIenSessionActive,
 		ienAttachments,
-		ienSignerQueries,
+		ienSignerQueries.data,
 		ienSignerWakeKey,
 		liveIenAttachments,
 	])

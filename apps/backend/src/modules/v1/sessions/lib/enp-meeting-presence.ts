@@ -2,11 +2,11 @@ import { and, desc, eq, isNull, or, type SQL } from "drizzle-orm"
 
 import { appointments, livekitParticipantSessions, sessionRooms } from "@repo/db/schema"
 
-import type { db } from "@/common/database/database.client"
 import {
 	isEnpLivekitParticipant,
 	listLivekitRoomParticipants,
 } from "@/services/livekit/livekit-room-participants"
+import type { db } from "@/common/database/database.client"
 
 /**
  * A LiveKit participant span belongs to the appointment's notary when the token

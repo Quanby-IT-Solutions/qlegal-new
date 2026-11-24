@@ -17,9 +17,7 @@ describe("REN live reschedule wiring", () => {
 		expect(appointmentsSource).toMatch(
 			/if \(wasLive\) \{\s*await this\.tokens\.chargeEnpRenRescheduleToken\(/
 		)
-		expect(appointmentsSource).toMatch(
-			/endRoomForAppointment\(id, \{ reason: "rescheduled" \}\)/
-		)
+		expect(appointmentsSource).toMatch(/endRoomForAppointment\(id, \{ reason: "rescheduled" \}\)/)
 		expect(tokensSource).toContain('entryType: "ren_reschedule"')
 		expect(tokensSource).toContain("ren_in_session_reschedule")
 		expect(tokensSource).toMatch(

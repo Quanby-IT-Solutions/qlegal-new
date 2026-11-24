@@ -18,11 +18,12 @@ export function useNotarizedPdfViewCooldown() {
 	const [opening, setOpening] = React.useState(false)
 	const [cooldownUntil, setCooldownUntil] = React.useState<number | null>(null)
 
-	const onCooldown = cooldownUntil != null && Date.now() < cooldownUntil
+	const onCooldown =
+		cooldownUntil !== null && cooldownUntil !== undefined && Date.now() < cooldownUntil
 	const pending = opening || onCooldown
 
 	React.useEffect(() => {
-		if (cooldownUntil == null) return
+		if (cooldownUntil === null || cooldownUntil === undefined) return
 		const remaining = cooldownUntil - Date.now()
 		if (remaining <= 0) {
 			setCooldownUntil(null)

@@ -10,28 +10,18 @@ describe("renRescheduleBlockedByCompletedSigning", () => {
 
 	it("allows when any signer is still pending", () => {
 		expect(
-			renRescheduleBlockedByCompletedSigning([
-				{ status: "signed" },
-				{ status: "pending" },
-			])
+			renRescheduleBlockedByCompletedSigning([{ status: "signed" }, { status: "pending" }])
 		).toBe(false)
 	})
 
 	it("blocks when every MSR row is signed", () => {
 		expect(
-			renRescheduleBlockedByCompletedSigning([
-				{ status: "signed" },
-				{ status: "signed" },
-			])
+			renRescheduleBlockedByCompletedSigning([{ status: "signed" }, { status: "signed" }])
 		).toBe(true)
 	})
 
 	it("blocks when parent and child rows are all signed", () => {
-		const parentAndChild = [
-			{ status: "signed" },
-			{ status: "signed" },
-			{ status: "signed" },
-		]
+		const parentAndChild = [{ status: "signed" }, { status: "signed" }, { status: "signed" }]
 		expect(renRescheduleBlockedByCompletedSigning(parentAndChild)).toBe(true)
 	})
 })

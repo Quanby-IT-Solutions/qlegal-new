@@ -18,6 +18,12 @@ const nav = vi.hoisted(() => {
 
 	return {
 		dialog: vi.fn(),
+		/**
+		 * Any page but /transactions mounts the upload dialog in place; /transactions hands off to
+		 * /transactions/create instead (covered on its own below).
+		 */
+		pathname: "/book-notarization",
+		push: vi.fn(),
 		/** The signed-in profile id; `undefined` until the profile query resolves. */
 		profile: { id: "user-1" as string | undefined },
 		setParams,
@@ -30,11 +36,11 @@ const nav = vi.hoisted(() => {
 	}
 })
 
-const router = { replace: nav.replace }
+const router = { replace: nav.replace, push: nav.push }
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => router,
-	usePathname: () => "/transactions",
+	usePathname: () => nav.pathname,
 	useSearchParams: () => nav.getSearchParams(),
 }))
 
@@ -104,7 +110,22 @@ describe("ENP booking upload handoff", () => {
 		clearUploadLocationVerification()
 		markUploadLocationVerified("user-1")
 		nav.profile.id = "user-1"
+		nav.pathname = "/book-notarization"
 		nav.setParams(handoffParams())
+	})
+
+	it("hands the deep link on /transactions to the create page instead of opening a dialog", async () => {
+		nav.pathname = "/transactions"
+		render(<BookNotarizationPageActions />)
+
+		await waitFor(() => expect(nav.push).toHaveBeenCalledTimes(1))
+		const url = new URL(nav.push.mock.calls[0]![0], "https://example.com")
+		expect(url.pathname).toBe("/transactions/create")
+		expect(url.searchParams.get("upload")).toBeNull()
+		expect(url.searchParams.get("purpose")).toBe("notarization")
+		expect(url.searchParams.get("enpId")).toBe("chosen-enp")
+		expect(url.searchParams.get("scheduledAt")).toBe("2030-10-08T03:00:00.000Z")
+		expect(nav.dialog).not.toHaveBeenCalled()
 	})
 
 	it("automatically opens notarization uploads for the chosen ENP and schedule", async () => {

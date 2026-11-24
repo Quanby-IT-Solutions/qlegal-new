@@ -9,7 +9,12 @@ import {
 	renExtensionClientPhpPerBlock,
 } from "./ren-meeting-extension"
 
-export type MeetingTimeExtensionPurpose = "consultation" | "notarization" | string | null | undefined
+export type MeetingTimeExtensionPurpose =
+	| "consultation"
+	| "notarization"
+	| string
+	| null
+	| undefined
 
 export type MeetingTimeExtensionPolicy = {
 	/** Minutes added when the ENP extends once. */
