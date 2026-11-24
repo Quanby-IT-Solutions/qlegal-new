@@ -41,6 +41,81 @@ export interface UploadSignerDraft {
 	signedLocation: string
 	/** Hybrid documents only: REN or IEN for this signer. */
 	method: PartyAppearanceMode | null
+	/**
+	 * QUA-762, added signers only. `linked`: picked from a registered account, so the
+	 * name comes from that account. `pending_invite`: no account matched the email and
+	 * the uploader chose "add as new signer"; they are invited at that email.
+	 * Missing or null while the email is still being typed.
+	 */
+	accountStatus?: SignerAccountStatus | null
+	/** Linked signers: the name parts came from the account and are read-only. */
+	accountNamesLocked?: boolean
+}
+
+export type SignerAccountStatus = "linked" | "pending_invite"
+
+/** One registered account from the signer email search (email + legal-name parts only). */
+export interface SignerAccountPick {
+	email: string
+	firstName?: string
+	middleName?: string
+	lastName?: string
+	suffix?: string
+}
+
+/**
+ * Picking a registered account: email and name parts come from that account. Parts the
+ * account does not have stay empty (a missing middle name or suffix is not invented).
+ * The names lock when the account has a first and last name.
+ */
+export function signerPatchForAccountPick(account: SignerAccountPick): Partial<UploadSignerDraft> {
+	const firstName = clean(account.firstName ?? "")
+	const lastName = clean(account.lastName ?? "")
+	return {
+		email: account.email.trim().toLowerCase(),
+		firstName,
+		middleName: clean(account.middleName ?? ""),
+		lastName,
+		suffix: clean(account.suffix ?? ""),
+		accountStatus: "linked",
+		accountNamesLocked: Boolean(firstName && lastName),
+	}
+}
+
+/** Clearing or changing a signer's email: names reset and unlock for manual entry. */
+export function signerPatchForClearedAccount(): Partial<UploadSignerDraft> {
+	return {
+		email: "",
+		firstName: "",
+		middleName: "",
+		lastName: "",
+		suffix: "",
+		accountStatus: null,
+		accountNamesLocked: false,
+	}
+}
+
+/** "No account found, add as new signer": keep the typed email, names stay manual. */
+export function signerPatchForPendingInvite(email: string): Partial<UploadSignerDraft> {
+	return {
+		email: email.trim().toLowerCase(),
+		accountStatus: "pending_invite",
+		accountNamesLocked: false,
+	}
+}
+
+/**
+ * Typing in the email field. A pending-invite mark belongs to the address it was set
+ * for, so editing the address clears it (the new address may have an account).
+ */
+export function signerPatchForTypedEmail(
+	signer: UploadSignerDraft,
+	email: string
+): Partial<UploadSignerDraft> {
+	if (signer.accountStatus === "pending_invite" || signer.accountStatus === "linked") {
+		return { email, accountStatus: null, accountNamesLocked: false }
+	}
+	return { email }
 }
 
 export interface UploadDocumentDraft {
@@ -57,8 +132,6 @@ export interface UploaderIdentity {
 	suffix?: string | null
 	email?: string | null
 }
-
-export const MAX_UPLOAD_SIGNERS = 20
 
 let signerKeySeq = 0
 function nextSignerKey(): string {
@@ -488,6 +561,9 @@ export function uploadDraftToSigningDetails(
 			principalCapacity: effectiveSignerCapacity(draft, signer),
 			signedAt: preSigned ? signer.signedAt.trim() || null : null,
 			signedLocation: preSigned ? clean(signer.signedLocation) || null : null,
+			...(!signer.isUploader && signer.accountStatus === "pending_invite"
+				? { pendingInvite: true }
+				: {}),
 		}
 	})
 	return normalizeSigningDetails({

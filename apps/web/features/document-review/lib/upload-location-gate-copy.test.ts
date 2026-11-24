@@ -17,7 +17,7 @@ describe("upload location gate copy", () => {
 		expect(UPLOAD_LOCATION_GATE_RETRY_LABEL).toBe("Retry")
 	})
 
-	it("never mentions consultation anywhere", () => {
+	it("never mentions consultation in notarization copy", () => {
 		const everything = JSON.stringify([uploadLocationGateCopy, uploadLocationBrowserSteps])
 		expect(everything).not.toMatch(/consult/i)
 	})

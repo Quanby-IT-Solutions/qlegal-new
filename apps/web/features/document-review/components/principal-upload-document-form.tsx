@@ -54,6 +54,12 @@ import { ConsultationDisclaimer } from "@/features/consultation/components/consu
 import { LegalExpertiseFieldsPicker } from "@/features/consultation/components/legal-expertise-fields-picker"
 import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	clearEnpClientInviteTarget,
+	effectiveLockedEnpForUpload,
+	stripLockedEnpSearchParams,
+} from "@/features/enp-client-invite/lib/enp-client-invite-target"
+import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
 import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import {
 	BOOK_NOTARIZATION_TOUR,
@@ -330,12 +336,45 @@ export function PrincipalUploadDocumentForm({
 				: DEFAULT_REN_SESSION_DURATION_MINUTES
 		)
 
-	const targetEnpId = lockedEnp?.id ?? notary?.id ?? null
-	const requiresNotaryPick = isFirmClient && !lockedEnp
+	/** Keep selected notary presence in sync with directory polls. */
+	const directoryQ = useNotaryDirectoryQuery({})
+	const firmNotaryIds = React.useMemo(() => {
+		if (!isFirmClient) return null
+		if (!directoryQ.data) return null
+		return new Set(directoryQ.data.map(entry => entry.id))
+	}, [directoryQ.data, isFirmClient])
+	const effectiveLockedEnp = effectiveLockedEnpForUpload({
+		lockedEnp,
+		isFirmClient,
+		firmNotaryIds,
+	})
+
+	React.useEffect(() => {
+		if (!isFirmClient || !lockedEnp || effectiveLockedEnp) return
+		if (!directoryQ.data) return
+		clearEnpClientInviteTarget()
+		if (!pageLayout) return
+		const stripped = stripLockedEnpSearchParams(new URLSearchParams(kycSearchParams.toString()))
+		if (stripped.toString() === kycSearchParams.toString()) return
+		const qs = stripped.toString()
+		router.replace((qs ? `${kycPathname}?${qs}` : kycPathname) as Route)
+	}, [
+		directoryQ.data,
+		effectiveLockedEnp,
+		isFirmClient,
+		kycPathname,
+		kycSearchParams,
+		lockedEnp,
+		pageLayout,
+		router,
+	])
+
+	const targetEnpId = effectiveLockedEnp?.id ?? notary?.id ?? null
+	const requiresNotaryPick = isFirmClient && !effectiveLockedEnp
 	const selectedEnpOffline = Boolean(requiresNotaryPick && notary && !notary.isOnline)
 	const requiresOfflineSchedule = selectedEnpOffline
 	/** Direct bookings and firm clients may note a company retainer; open-pool hides it. */
-	const showCompanyRetainerField = Boolean(lockedEnp) || isFirmClient
+	const showCompanyRetainerField = Boolean(effectiveLockedEnp) || isFirmClient
 
 	const seededHandoffIsoRef = React.useRef<string | null>(
 		initialScheduledAtIso?.trim() ? initialScheduledAtIso.trim() : null
@@ -363,7 +402,7 @@ export function PrincipalUploadDocumentForm({
 					: { ...current, scheduledNotarizationAt: preferred }
 			)
 		}
-	}, [initialScheduledAtIso, lockedEnp?.id])
+	}, [initialScheduledAtIso, effectiveLockedEnp?.id])
 
 	React.useEffect(() => {
 		if (
@@ -381,20 +420,18 @@ export function PrincipalUploadDocumentForm({
 	}, [initialDurationMinutes])
 
 	React.useEffect(() => {
-		if (lockedEnp) return
+		if (effectiveLockedEnp) return
 		setScheduledSlotIso(null)
-	}, [notary?.id, notary?.isOnline, lockedEnp])
+	}, [notary?.id, notary?.isOnline, effectiveLockedEnp])
 
-	/** Keep selected notary presence in sync with directory polls. */
-	const directoryQ = useNotaryDirectoryQuery({})
-	const lockedDirectoryEnp = lockedEnp?.id
-		? directoryQ.data?.find(entry => entry.id === lockedEnp.id)
+	const lockedDirectoryEnp = effectiveLockedEnp?.id
+		? directoryQ.data?.find(entry => entry.id === effectiveLockedEnp.id)
 		: undefined
 	const enpDisplayName = notary
 		? `${notary.firstName} ${notary.lastName}`.trim()
-		: lockedEnp?.displayName
+		: effectiveLockedEnp?.displayName
 	const enpPolicy =
-		lockedEnp?.paymentCancellationPolicy?.trim() ||
+		effectiveLockedEnp?.paymentCancellationPolicy?.trim() ||
 		lockedDirectoryEnp?.paymentCancellationPolicy?.trim() ||
 		notary?.paymentCancellationPolicy?.trim() ||
 		null
@@ -846,7 +883,7 @@ export function PrincipalUploadDocumentForm({
 		Boolean(title) &&
 		(!(isConsultation || lockNotarizationRen) || isFutureSlot(scheduledSlotIso)) &&
 		(!requiresNotaryPick || Boolean(notary)) &&
-		(!lockedEnp || Boolean(lockedEnp.id))
+		(!effectiveLockedEnp || Boolean(effectiveLockedEnp.id))
 	const isValid = canSubmitDocumentUploadWithOfflineSchedule({
 		baseValid,
 		requiresOfflineSchedule,
@@ -857,8 +894,8 @@ export function PrincipalUploadDocumentForm({
 		!hasPhone && "Add your mobile number before submitting.",
 		!isConsultation && uploadedDocs.length === 0 && "Attach at least one document.",
 		requiresNotaryPick && !notary && "Select the notary who will receive your document.",
-		lockedEnp &&
-			!lockedEnp.id &&
+		effectiveLockedEnp &&
+			!effectiveLockedEnp.id &&
 			"The selected notary is unavailable. Return to upload and select a notary.",
 		requiresOfflineSchedule &&
 			!scheduledSlotIso &&
@@ -880,7 +917,7 @@ export function PrincipalUploadDocumentForm({
 		uploadedDocs.length > 0 &&
 		!docsUploading &&
 		(!requiresNotaryPick || Boolean(notary)) &&
-		(!lockedEnp || Boolean(lockedEnp.id))
+		(!effectiveLockedEnp || Boolean(effectiveLockedEnp.id))
 	// Advance only for newly attached files, so Back to upload remains usable.
 	const advancedFileIds = React.useRef(new Set<string>())
 	React.useEffect(() => {
@@ -1078,7 +1115,7 @@ export function PrincipalUploadDocumentForm({
 			updateProfile.isPending ||
 			docsUploading ||
 			(requiresNotaryPick && !notary) ||
-			(lockedEnp && !lockedEnp.id) ||
+			(effectiveLockedEnp && !effectiveLockedEnp.id) ||
 			(requiresOfflineSchedule && !scheduledSlotIso)
 		)
 			return
@@ -1161,10 +1198,11 @@ export function PrincipalUploadDocumentForm({
 					appointmentPurpose === "notarization" ? clientRecordingRequested : false,
 				documentTypeIds: [],
 				enpId: targetEnpId ?? undefined,
-				enpClientInviteToken: lockedEnp?.inviteToken,
+				enpClientInviteToken: effectiveLockedEnp?.inviteToken,
 				// RMS handoff: the server checks this token itself and then skips the location gate.
 				...(rmsHandoffToken ? { rmsHandoffToken } : {}),
-				...(lockedEnp?.source === "directory" || (!lockedEnp && Boolean(notary?.id))
+				...(effectiveLockedEnp?.source === "directory" ||
+				(!effectiveLockedEnp && Boolean(notary?.id))
 					? { enpSelectedByClient: true }
 					: {}),
 				documents: uploadedDocs.map(doc => {
@@ -1207,8 +1245,8 @@ export function PrincipalUploadDocumentForm({
 			// Close immediately after create resolves — do not wait on navigation compile.
 			onSubmitted?.()
 			toast.success(
-				lockedEnp
-					? `Document sent to ${lockedEnp.displayName}.`
+				effectiveLockedEnp
+					? `Document sent to ${effectiveLockedEnp.displayName}.`
 					: isFirmClient
 						? requiresOfflineSchedule
 							? "Document sent. Your firm’s notary will review it for the scheduled time."
@@ -1296,7 +1334,7 @@ export function PrincipalUploadDocumentForm({
 		)
 	}
 
-	const notarySection = lockedEnp ? (
+	const notarySection = effectiveLockedEnp ? (
 		<section className="space-y-3">
 			<SectionHeading
 				icon={UserMultiple02Icon}
@@ -1304,7 +1342,7 @@ export function PrincipalUploadDocumentForm({
 				description="This upload goes directly to your selected notary."
 			/>
 			<div className="border-primary/25 bg-primary/5 rounded-xl border px-4 py-3">
-				<p className="text-sm font-semibold tracking-tight">{lockedEnp.displayName}</p>
+				<p className="text-sm font-semibold tracking-tight">{effectiveLockedEnp.displayName}</p>
 				<p className="text-muted-foreground mt-0.5 text-xs">
 					No approval needed — they receive your upload automatically.
 				</p>
@@ -1453,7 +1491,7 @@ export function PrincipalUploadDocumentForm({
 			{...(guide.enabled ? guide.handlers : {})}
 		>
 			{pageLayout && (
-				<div className="min-w-0 space-y-4 lg:self-stretch">
+				<div data-create-guide="files" className="min-w-0 space-y-4 lg:self-stretch">
 					{notarySection && (
 						<div className="bg-card space-y-5 rounded-2xl border p-4 sm:p-5">{notarySection}</div>
 					)}
@@ -1476,6 +1514,7 @@ export function PrincipalUploadDocumentForm({
 				)}
 			>
 				<div
+					data-create-guide="details"
 					ref={detailsScrollRef}
 					className={cn(
 						"min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6",
@@ -1891,6 +1930,7 @@ export function PrincipalUploadDocumentForm({
 													})
 												}
 												uploaderNameEditable
+												accountEmailSearch
 												uploader={uploader}
 												notarizationType="acknowledgment"
 												lockedMode={lockedDocumentMode}
@@ -1914,8 +1954,8 @@ export function PrincipalUploadDocumentForm({
 								disabled={createMutation.isPending}
 								showErrors={detailsAttempted}
 								scheduleError={scheduleError}
-								enpId={lockedEnp?.inviteToken ? lockedEnp.id : null}
-								inviteToken={lockedEnp?.inviteToken ?? null}
+								enpId={effectiveLockedEnp?.inviteToken ? effectiveLockedEnp.id : null}
+								inviteToken={effectiveLockedEnp?.inviteToken ?? null}
 								sessionMode={
 									requestSessionMode === "remote" ||
 									requestSessionMode === "in_person" ||
@@ -1958,6 +1998,7 @@ export function PrincipalUploadDocumentForm({
 				</div>
 				<UploadGuideBar guide={guide} wizard={wizardStep} />
 				<div
+					data-create-guide="actions"
 					id={tourAnchors.submitUpload}
 					className={cn(
 						"border-border/70 bg-popover shrink-0 space-y-3 border-t px-5 py-4 sm:px-6",
@@ -2009,6 +2050,7 @@ export function PrincipalUploadDocumentForm({
 						</div>
 					) : null}
 					<div className="flex flex-wrap items-center justify-end gap-2 [&>button]:min-h-11 [&>button]:flex-1 sm:[&>button]:flex-none">
+						{pageLayout && <CreatePageGuide kind="transaction" />}
 						{onCancel ? (
 							<Button type="button" variant="outline" onClick={onCancel}>
 								Cancel
@@ -2084,12 +2126,12 @@ export function PrincipalUploadDocumentForm({
 								: docsUploading
 									? "Uploading…"
 									: wizardStep === "request" && !isConsultation
-										? "Next: Document details"
+										? "Next"
 										: wizardStep === "details" &&
 											  !isConsultation &&
 											  paginateDocuments &&
 											  !onLastUploadDocument
-											? "Next document"
+											? "Next"
 											: "Submit request"}
 						</Button>
 					</div>

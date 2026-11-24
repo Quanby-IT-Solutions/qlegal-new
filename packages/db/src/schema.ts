@@ -1737,6 +1737,37 @@ export const clientProfiles = createTable(
 	]
 )
 
+/**
+ * Personal ENP client directory: clients who joined via the independent ENP invite QR/link.
+ * Distinct from firm membership (`client_profiles.firm_sub_org_id`) so one client can belong
+ * to multiple independent ENP directories.
+ */
+export const enpClientDirectory = createTable(
+	"enp_client_directory",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		joinedAt: t.timestamp("joined_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enp_client_directory_enp_client_uidx").on(t.enpUserId, t.clientUserId),
+		index("enp_client_directory_enp_user_id_idx").on(t.enpUserId),
+		index("enp_client_directory_client_user_id_idx").on(t.clientUserId),
+	]
+)
+
 export const enpProfiles = createTable(
 	"enp_profiles",
 	t => ({
@@ -3466,22 +3497,23 @@ export const clientTokenWallets = createTable(
 		/**
 		 * Spendable Qredits. When Billeroo is configured this is
 		 * `min(purchasedTokens, billerooAvailable) + bonusTokens`, recomputed on each Billeroo sync.
+		 * One decimal place supported (e.g. 2.5 for OFW consultation promo).
 		 */
-		availableTokens: t.integer("available_tokens").notNull().default(0),
+		availableTokens: t.doublePrecision("available_tokens").notNull().default(0),
 		/** Outstanding unpaid session token charges. */
-		tokenDebt: t.integer("token_debt").notNull().default(0),
+		tokenDebt: t.doublePrecision("token_debt").notNull().default(0),
 		/**
 		 * Local-only Qredits (signup bonus, admin codes, cancel credits, reversals, firm grants):
 		 * never vouchers on Billeroo, spent first.
 		 */
-		bonusTokens: t.integer("bonus_tokens").notNull().default(0),
+		bonusTokens: t.doublePrecision("bonus_tokens").notNull().default(0),
 		/**
 		 * Billeroo-paid Qredits not yet spent, approved or not. Anything above the Billeroo
 		 * voucher count is pending AltPayNet approval and not spendable.
 		 */
-		purchasedTokens: t.integer("purchased_tokens").notNull().default(0),
+		purchasedTokens: t.doublePrecision("purchased_tokens").notNull().default(0),
 		/** Postpaid Qredits spent past the balance in the current period and not yet on a statement. */
-		postpaidUnbilledTokens: t.integer("postpaid_unbilled_tokens").notNull().default(0),
+		postpaidUnbilledTokens: t.doublePrecision("postpaid_unbilled_tokens").notNull().default(0),
 		/** Set while a postpaid statement is overdue; the wallet follows prepaid rules until cleared. */
 		postpaidSuspendedAt: t.timestamp("postpaid_suspended_at"),
 		/** Per-wallet postpaid credit limit; null uses `platformModuleFlags.postpaidDefaultCreditLimitTokens`. */
@@ -3695,9 +3727,9 @@ export const clientTokenLedger = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
-		/** Signed amount: positive = credit, negative = debit. */
-		amountTokens: t.integer("amount_tokens").notNull(),
-		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		/** Signed amount: positive = credit, negative = debit. One decimal place supported. */
+		amountTokens: t.doublePrecision("amount_tokens").notNull(),
+		balanceAfterTokens: t.doublePrecision("balance_after_tokens").notNull(),
 		entryType: t.text("entry_type").notNull().$type<ClientTokenLedgerEntryType>(),
 		paymentIntentId: t
 			.text("payment_intent_id")
@@ -3716,7 +3748,7 @@ export const clientTokenLedger = createTable(
 			.text("source_ledger_id")
 			.references((): AnyPgColumn => clientTokenLedger.id, { onDelete: "set null" }),
 		/** Part of this debit that went to postpaid usage instead of the balance. */
-		postpaidTokens: t.integer("postpaid_tokens").notNull().default(0),
+		postpaidTokens: t.doublePrecision("postpaid_tokens").notNull().default(0),
 		/** Statement that billed `postpaidTokens`; null while the usage is unbilled. */
 		postpaidStatementId: t
 			.text("postpaid_statement_id")
@@ -4269,20 +4301,39 @@ export const appointments = createTable(
 			.text("quote_billing_company_id")
 			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
 		/**
-		 * `altpaynet` bills the quote via e-Snapped e-invoice; `external` means the client pays the
-		 * ENP directly; `cash` means the client pays the notary in cash; `billing_arrangement` is
-		 * ₱0 on the platform and paid outside QLegal; `waived` collects nothing and records ₱0 on
-		 * the notarial book.
+		 * `paymongo` bills via platform PayMongo payment links; `altpaynet` via e-Snapped e-invoice;
+		 * `external` means the client pays the ENP directly; `cash` means the client pays the notary
+		 * in cash; `billing_arrangement` is ₱0 on the platform and paid outside QLegal; `waived`
+		 * collects nothing and records ₱0 on the notarial book.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
 			.$type<"cash" | "online" | "billed" | "waived" | null>(),
+		/**
+		 * Staff (sales/superadmin) who created an OFW/international consultation booking.
+		 * Null for client/ENP/secretary-created appointments.
+		 */
+		scheduledByUserId: t
+			.text("scheduled_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/**
+		 * Multiplier on consultation *time* Qredits (e.g. 0.5 for sales OFW promo).
+		 * Null means full price (1.0). Add-ons are not multiplied.
+		 */
+		qreditTimeMultiplier: t.doublePrecision("qredit_time_multiplier"),
+		/**
+		 * Explicit client location for Qredit rate. Staff OFW bookings force false.
+		 * Null falls back to upload-audit / PH default on other paths.
+		 */
+		clientIsInPhilippines: t.boolean("client_is_in_philippines"),
+		/** Origin of the booking for analytics (e.g. sales_ofw_international). */
+		bookingSource: t.text("booking_source").$type<"sales_ofw_international" | null>(),
 		confirmedAt: t.timestamp("confirmed_at"),
 		/** Last time the ENP moved this booking's signer schedule after it was set. */
 		rescheduledAt: t.timestamp("rescheduled_at"),
@@ -4345,6 +4396,8 @@ export const appointments = createTable(
 		index("appointments_cancel_reason_code_idx").on(t.cancelReasonCode),
 		index("appointments_status_cancelled_by_idx").on(t.status, t.cancelledBy),
 		index("appointments_parent_appointment_id_idx").on(t.parentAppointmentId),
+		index("appointments_scheduled_by_user_id_idx").on(t.scheduledByUserId),
+		index("appointments_booking_source_idx").on(t.bookingSource),
 	]
 )
 
@@ -6100,14 +6153,15 @@ export const documentReviewRequests = createTable(
 			.text("quote_billing_company_id")
 			.references(() => clientBillingAccounts.id, { onDelete: "set null" }),
 		/**
-		 * How a sent quote is collected. `cash` is paid to the notary; `billing_arrangement`
-		 * draws from a company monthly retainer; `waived` collects nothing.
+		 * How a sent quote is collected. `paymongo` uses platform PayMongo links; `cash` is paid
+		 * to the notary; `billing_arrangement` draws from a company monthly retainer; `waived`
+		 * collects nothing.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
 			.notNull()
 			.default("altpaynet")
-			.$type<"altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -6459,11 +6513,19 @@ export const documentReviewEnpApprovals = createTable(
 		 * A denial can be approved again after the cooldown elapses.
 		 */
 		clientDeniedAt: t.timestamp("client_denied_at"),
+		/**
+		 * Set when this ENP declines after claiming/approving an open-pool upload.
+		 * The request returns to `open` for other ENPs; this row keeps Declined history
+		 * (and the permanent re-approve lock) for the declining ENP.
+		 */
+		enpDeclinedAt: t.timestamp("enp_declined_at"),
+		enpDeclineReason: t.text("enp_decline_reason"),
 	}),
 	t => [
 		uniqueIndex("document_review_enp_approvals_review_enp_uidx").on(t.reviewRequestId, t.enpUserId),
 		index("document_review_enp_approvals_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_enp_approvals_review_request_id_idx").on(t.reviewRequestId),
+		index("document_review_enp_approvals_enp_declined_at_idx").on(t.enpDeclinedAt),
 	]
 )
 
@@ -8068,6 +8130,7 @@ export const relations = defineRelations(
 		googleCalendarJobs,
 		hypervergeTransactions,
 		clientProfiles,
+		enpClientDirectory,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,
@@ -9548,6 +9611,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		fileScanJobs,
 		hypervergeTransactions,
 		clientProfiles,
+		enpClientDirectory,
 		enpProfiles,
 		integrationApiKeys,
 		integrationUserLinks,

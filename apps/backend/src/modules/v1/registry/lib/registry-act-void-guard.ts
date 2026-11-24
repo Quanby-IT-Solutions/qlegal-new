@@ -41,6 +41,12 @@ export function meetingSyncCompletionPatch(
 	if (publishToNotarialBook) {
 		return { completionStatus: "completed", incompleteReason: null, incompleteCircumstances: null }
 	}
+	// A sealed/completed act must stay completed when mid-session re-sync runs again
+	// (e.g. another document in the same multi-doc meeting). Demoting would let cancel
+	// rewrite a real notarization as "Incomplete or Invalid Documents".
+	if (existing.completionStatus === "completed") {
+		return {}
+	}
 	return {
 		completionStatus: "incomplete",
 		incompleteReason: existing.incompleteReason?.trim() || midSessionIncompleteReason,

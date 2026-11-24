@@ -45,8 +45,22 @@ import {
 	SendDocumentReviewQuoteSchema,
 	UploadDocumentReviewFileVersionSchema,
 } from "./document-review-requests.schema.js"
+import {
+	SearchSignerAccountsResponseSchema,
+	SearchSignerAccountsSchema,
+} from "./signer-account-search.schema.js"
 
 export const documentReviewRequestsContract = {
+	searchSignerAccounts: oc
+		.route({
+			method: "POST",
+			path: "/document-review-requests/signer-accounts/search",
+			summary:
+				"Signed-in uploader looks up registered accounts by email or legal name to fill a signer card (email and name parts only, rate limited)",
+			tags: ["Document Review Requests"],
+		})
+		.input(SearchSignerAccountsSchema)
+		.output(SearchSignerAccountsResponseSchema),
 	getByDmsBatch: oc
 		.route({
 			method: "GET",
@@ -121,8 +135,7 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "GET",
 			path: "/document-review-requests/enp/clients",
-			summary:
-				"ENP lists clients they may upload documents for (past requests/appointments, or same firm)",
+			summary: "ENP lists registered clients by name or email for upload-on-behalf",
 			tags: ["Document Review Requests"],
 		})
 		.input(ListEnpClientsInputSchema)

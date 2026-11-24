@@ -161,6 +161,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "OFW consultations",
+		shortLabel: "OFW consults",
+		href: "/admin/schedule-consultation" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "ENP Onboarding",
 		shortLabel: "ENP Onboarding",
 		href: "/admin/sub-orgs" as Route,
@@ -415,6 +421,7 @@ export const accountingNavItems: NavItem[] = [
 
 export const salesNavItems: NavItem[] = [
 	{ label: "Sales inquiries", href: "/sales/leads" as Route },
+	{ label: "OFW consultations", href: "/sales/schedule-consultation" as Route },
 	{ label: "Events", href: "/sales/events" as Route },
 	{ label: "Orders", href: "/sales/orders" as Route },
 	{ label: "ENP partner applications", href: "/sales/enp-partner-applications" as Route },

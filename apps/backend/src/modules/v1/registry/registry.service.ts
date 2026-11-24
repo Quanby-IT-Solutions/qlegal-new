@@ -192,6 +192,7 @@ import {
 	loadNotarizationDocsForAppointment,
 	SESSION_ENDED_WITHOUT_NOTARIZATION_REASON,
 } from "./lib/reserve-enb-on-quote-paid"
+import { sealedActCompletionPromotion } from "./lib/sealed-notarized-enb-act"
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
@@ -1694,7 +1695,14 @@ export class RegistryService {
 			if (!url) return
 			await db
 				.update(registryActs)
-				.set({ documentUrl: url, updatedAt: new Date() })
+				.set({
+					documentUrl: url,
+					// Seal = notarized for this document even mid multi-doc session.
+					completionStatus: "completed",
+					incompleteReason: null,
+					incompleteCircumstances: null,
+					updatedAt: new Date(),
+				})
 				.where(eq(registryActs.id, actId))
 			this.scheduleEnbBackup(actId)
 		} catch (e) {
@@ -1725,7 +1733,20 @@ export class RegistryService {
 			fileObjectId,
 			appointmentId: appointmentId ?? null,
 		})
-		if (!act || act.documentUrl?.trim()) return
+		if (!act) return
+
+		// URL already present but still incomplete (pre-fix mid-session path) — promote.
+		const sealedPromotion = sealedActCompletionPromotion(act)
+		if (act.documentUrl?.trim()) {
+			if (sealedPromotion) {
+				await db
+					.update(registryActs)
+					.set({ ...sealedPromotion, updatedAt: new Date() })
+					.where(eq(registryActs.id, act.id))
+				this.scheduleEnbBackup(act.id)
+			}
+			return
+		}
 
 		this.notarizedUrlBackfillAt.set(throttleKey, Date.now())
 		await this.tryPersistNotarizedPdfUrl(enpUserId, act.id, fileObjectId, appointmentId ?? null)
@@ -5133,6 +5154,21 @@ export class RegistryService {
 			if (row.completionStatus === "void") continue
 			if (isRealNotarizedAct(row)) continue
 
+			// Document already sealed in this multi-doc session — keep it completed in the ENB.
+			const sealedPromotion = sealedActCompletionPromotion(row)
+			if (sealedPromotion) {
+				await db
+					.update(registryActs)
+					.set({
+						...sealedPromotion,
+						executedAt: bookDate,
+						updatedAt: now,
+					})
+					.where(eq(registryActs.id, row.id))
+				this.scheduleEnbBackup(row.id)
+				continue
+			}
+
 			const placeholderReasons = new Set([
 				MID_SESSION_INCOMPLETE_REASON,
 				AWAITING_NOTARIZATION_REASON,
@@ -5289,6 +5325,19 @@ export class RegistryService {
 		for (const row of existing) {
 			if (row.completionStatus === "void") continue
 			if (isRealNotarizedAct(row)) continue
+
+			const sealedPromotion = sealedActCompletionPromotion(row)
+			if (sealedPromotion) {
+				await db
+					.update(registryActs)
+					.set({
+						...sealedPromotion,
+						updatedAt: now,
+					})
+					.where(eq(registryActs.id, row.id))
+				this.scheduleEnbBackup(row.id)
+				continue
+			}
 
 			const current = row.incompleteReason?.trim() ?? ""
 			const shouldRewrite =

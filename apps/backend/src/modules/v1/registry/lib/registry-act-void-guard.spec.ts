@@ -48,14 +48,17 @@ describe("QUA-220 registry act void guard", () => {
 			}
 		})
 
-		it("marks a non-void row incomplete mid-session, keeping its reason", () => {
+		it("preserves an already-completed row mid-session (sealed multi-doc acts)", () => {
 			expect(
 				meetingSyncCompletionPatch(
 					{ completionStatus: "completed", incompleteReason: " " },
 					false,
 					MID
 				)
-			).toEqual({ completionStatus: "incomplete", incompleteReason: MID })
+			).toEqual({})
+		})
+
+		it("marks a non-void incomplete row incomplete mid-session, keeping its reason", () => {
 			expect(
 				meetingSyncCompletionPatch(
 					{ completionStatus: "incomplete", incompleteReason: "Signer left" },

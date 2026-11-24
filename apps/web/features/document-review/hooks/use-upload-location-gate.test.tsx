@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
 	clearUploadLocationVerification,
+	getUploadLocationIsInPhilippines,
 	hasFreshUploadLocationVerification,
 	markUploadLocationVerified,
 } from "@/features/document-review/lib/upload-location-cache"
@@ -223,5 +224,20 @@ describe("useUploadLocationGate", () => {
 		act(() => void result.current.start())
 		expect(result.current.modalOpen).toBe(true)
 		expect(result.current.verifiedEpoch).toBe(0)
+	})
+
+	it("soft-continues outside PH for consultation and caches overseas pricing", () => {
+		const { result, rerender } = renderHook(() =>
+			useUploadLocationGate({ userId: "u1", softAllowOutsidePh: true })
+		)
+		act(() => void result.current.start())
+		setPhase("outside_ph")
+		rerender()
+		expect(result.current.view).toMatchObject({ kind: "outside_ph", softContinue: true })
+		act(() => result.current.continueOutsidePh())
+		expect(result.current.view).toMatchObject({ kind: "success", outsidePh: true })
+		expect(getUploadLocationIsInPhilippines("u1")).toBe(false)
+		act(() => void vi.advanceTimersByTime(UPLOAD_LOCATION_SUCCESS_HOLD_MS))
+		expect(result.current.verified).toBe(true)
 	})
 })

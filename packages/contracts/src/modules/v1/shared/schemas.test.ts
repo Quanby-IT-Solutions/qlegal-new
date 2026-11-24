@@ -547,17 +547,15 @@ describe("HexColorSchema", () => {
 })
 
 describe("ExpectedSessionSignerCountSchema", () => {
-	it("accepts signer counts between 1 and 10", () => {
+	it("accepts signer counts of 1 or more with no upper cap", () => {
 		expect(ExpectedSessionSignerCountSchema.safeParse(1).success).toBe(true)
 		expect(ExpectedSessionSignerCountSchema.safeParse(2).success).toBe(true)
 		expect(ExpectedSessionSignerCountSchema.safeParse(10).success).toBe(true)
+		expect(ExpectedSessionSignerCountSchema.safeParse(101).success).toBe(true)
 	})
 
-	it("rejects counts below 1 or above the maximum", () => {
+	it("rejects counts below 1 or non-integers", () => {
 		expect(ExpectedSessionSignerCountSchema.safeParse(0).success).toBe(false)
-		expect(
-			ExpectedSessionSignerCountSchema.safeParse(EXPECTED_SESSION_SIGNER_COUNT_MAX + 1).success
-		).toBe(false)
 		expect(ExpectedSessionSignerCountSchema.safeParse(2.5).success).toBe(false)
 	})
 })

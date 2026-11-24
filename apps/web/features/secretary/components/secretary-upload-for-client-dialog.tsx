@@ -29,6 +29,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { uploadDocumentReviewFileOnBehalf } from "@/features/appointments/lib/upload-appointment-file"
+import { CreatePageGuide } from "@/features/document-review/components/create-page-guide"
 import {
 	DocumentsUploadStep,
 	type UploadedDocument,
@@ -435,7 +436,10 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 				<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,520px)]">
 					<div className="min-w-0 lg:sticky lg:top-20">
 						{step === "details" ? (
-							<section className="bg-card space-y-6 rounded-2xl border p-4 sm:p-6">
+							<section
+								data-create-guide="files"
+								className="bg-card space-y-6 rounded-2xl border p-4 sm:p-6"
+							>
 								<h2 className="font-semibold">Client and documents</h2>
 								{clientFields}
 								{uploadFields}
@@ -450,7 +454,10 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 							/>
 						)}
 					</div>
-					<section className="bg-card min-w-0 rounded-2xl border shadow-sm">
+					<section
+						data-create-guide="details"
+						className="bg-card min-w-0 rounded-2xl border shadow-sm"
+					>
 						<div className="border-b p-4 sm:p-6">
 							<p className="text-muted-foreground mb-2 text-xs">
 								{step === "details" ? "1" : "2"} of 2
@@ -476,7 +483,11 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 								/>
 							</div>
 						)}
-						<footer className="bg-card sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:p-6 [&_button]:h-10 [&_button]:w-auto [&_button]:flex-none [&_button]:px-3 [&_button]:text-sm sm:[&_button]:h-8">
+						<footer
+							data-create-guide="actions"
+							className="bg-card sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:p-6 [&_button]:h-10 [&_button]:w-auto [&_button]:flex-none [&_button]:px-3 [&_button]:text-sm sm:[&_button]:h-8"
+						>
+							{pageLayout && <CreatePageGuide kind="secretary" />}
 							<Button type="button" variant="outline" onClick={close}>
 								Cancel
 							</Button>
@@ -486,8 +497,8 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 									disabled={docsUploading || createMutation.isPending}
 									onClick={continueToDocumentDetails}
 								>
-									<span className="sm:hidden">Next: Details</span>
-									<span className="hidden sm:inline">Next: Document details</span>
+									<span className="sm:hidden">Next</span>
+									<span className="hidden sm:inline">Next</span>
 								</Button>
 							) : (
 								<>
@@ -557,7 +568,7 @@ export function SecretaryUploadForClientDialog({ pageLayout = false }: { pageLay
 						disabled={docsUploading || createMutation.isPending}
 						onClick={continueToDocumentDetails}
 					>
-						Next: Document details
+						Next
 					</Button>
 				</div>
 			</UploadFormFrame>

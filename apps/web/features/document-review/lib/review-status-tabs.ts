@@ -7,13 +7,20 @@ export type ReviewStatusTab =
 	| "notarized"
 
 /** Request fields needed to bucket ENP appointment / review filters. */
-export type ReviewStatusTabRequest = Pick<DocumentReviewRequest, "status" | "notarizationComplete"> &
+export type ReviewStatusTabRequest = Pick<
+	DocumentReviewRequest,
+	"status" | "notarizationComplete" | "declinedByViewer"
+> &
 	Partial<Pick<DocumentReviewRequest, "ctc">>
 
 /** RON-125: a Certified True Copy waiting for the originating ENP to approve or deny. */
 function awaitsCtcDecision(request: ReviewStatusTabRequest): boolean {
 	const stage = request.ctc?.stage
-	return stage === "received" || stage === "under_review" || request.status === "awaiting_enp_approval"
+	return (
+		stage === "received" ||
+		stage === "under_review" ||
+		request.status === "awaiting_enp_approval"
+	)
 }
 
 /**
@@ -36,6 +43,7 @@ export const REVIEW_STATUS_TABS: { key: ReviewStatusTab; label: string; enpOnly?
 
 function tabBucketForStatus(request: ReviewStatusTabRequest): ReviewStatusTab {
 	if (awaitsCtcDecision(request)) return "awaiting_enp_approval"
+	if (request.declinedByViewer) return "rejected"
 	if (request.status === "declined") return "rejected"
 	if (request.status === "approved") {
 		return request.notarizationComplete === true ? "notarized" : "ongoing"
@@ -51,19 +59,34 @@ export function matchesReviewStatusTab(
 	if (tab === "awaiting_enp_approval") return awaitsCtcDecision(request)
 	if (awaitsCtcDecision(request)) return false
 	if (tab === "ongoing") {
-		return request.status === "approved" && request.notarizationComplete !== true
+		return (
+			!request.declinedByViewer &&
+			request.status === "approved" &&
+			request.notarizationComplete !== true
+		)
 	}
 	if (tab === "notarized") {
-		return request.status === "approved" && request.notarizationComplete === true
+		return (
+			!request.declinedByViewer &&
+			request.status === "approved" &&
+			request.notarizationComplete === true
+		)
 	}
 	if (tab === "rejected") {
-		return request.status === "rejected" || request.status === "declined"
+		return (
+			request.declinedByViewer === true ||
+			request.status === "rejected" ||
+			request.status === "declined"
+		)
 	}
 	if (tab === "approved") {
 		// Legacy: some callers still pass `approved` (tours / deep links).
-		return request.status === "approved"
+		return !request.declinedByViewer && request.status === "approved"
 	}
-	return request.status === tab
+	if (tab === "open") {
+		return request.status === "open" && !request.declinedByViewer
+	}
+	return !request.declinedByViewer && request.status === tab
 }
 
 export function countReviewStatusTabs(

@@ -27,6 +27,7 @@ import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
+import { EnpClientInviteQrCard } from "@/features/enp-client-invite/components/enp-client-invite-qr-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -1376,7 +1377,9 @@ export function ProfilePageContent({
 							orgName={profile.firmBranding.name}
 							className="flex h-full flex-col"
 						/>
-					) : null
+					) : (
+						<EnpClientInviteQrCard className="flex h-full flex-col" />
+					)
 				}
 				signatureCard={<SavedSignatureCard />}
 			/>

@@ -35,6 +35,10 @@ export function resolveMeetingTimeExtensionPolicy(input: {
 	appointmentPurpose?: MeetingTimeExtensionPurpose
 	durationMinutes?: number | null
 	sessionFeePhp: number
+	/** Consultation only: overseas clients pay 5 Qredits / 30 min. */
+	isInPhilippines?: boolean | null
+	/** Consultation time Qredit multiplier (e.g. 0.5 for sales OFW promo). */
+	timeMultiplier?: number | null
 }): MeetingTimeExtensionPolicy {
 	const isConsultation = (input.appointmentPurpose ?? "notarization") === "consultation"
 	const sessionFeePhp = Math.max(0, Math.floor(Number(input.sessionFeePhp) || 0))
@@ -59,7 +63,10 @@ export function resolveMeetingTimeExtensionPolicy(input: {
 		blockMinutes,
 		blockMs: blockMinutes * 60_000,
 		extensionPhp: sessionFeePhp > 0 ? sessionFeePhp : 0,
-		tokens: consultationTimeBlockQredits(blockMinutes),
+		tokens: consultationTimeBlockQredits(blockMinutes, {
+			isInPhilippines: input.isInPhilippines,
+			timeMultiplier: input.timeMultiplier,
+		}),
 		isConsultation: true,
 	}
 }

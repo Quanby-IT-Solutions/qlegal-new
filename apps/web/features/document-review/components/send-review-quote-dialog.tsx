@@ -391,6 +391,8 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
 	const altpaynetEnabled = false
+	/** Platform PayMongo checkout — temporarily disabled in the send-quote picker. */
+	const paymongoEnabled = false
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
@@ -416,10 +418,14 @@ export function SendReviewQuoteDialog({
 		| { kind: "field"; fileObjectId: string; field: QuoteLineField }
 		| null
 	>(null)
+	/** RON-126: a Certified True Copy is paid online or in cash before the ENP decides. */
+	const isCtcQuote = lines.some(line => line.notarizationType === "copy_certification")
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
+		allowExternal: !isCtcQuote,
+		paymongoEnabled,
 	})
 	const quoteEnpId = request?.enpId?.trim() || null
 	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
@@ -1440,6 +1446,7 @@ export function SendReviewQuoteDialog({
 													type="number"
 													min={0}
 													step={1}
+													inputMode="numeric"
 													className="w-full"
 													placeholder="e.g. 500"
 													value={consultationFeePhp}
@@ -1781,6 +1788,7 @@ export function SendReviewQuoteDialog({
 																		type="number"
 																		min={0}
 																		step={1}
+																		inputMode="numeric"
 																		className="h-10 w-full"
 																		placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
 																		value={line.feePhp}
@@ -2140,7 +2148,12 @@ export function SendReviewQuoteDialog({
 												isConsultationQuote
 													? consultationQreditCountLabel(
 															qreditPreviewQ.preview?.isEstimate ?? true,
-															consultationDurationMinutes
+															consultationDurationMinutes,
+															qreditPreviewQ.preview?.breakdown.some(row =>
+																row.label.includes("× 5 Qredit")
+															)
+																? false
+																: null
 														)
 													: null
 											}
@@ -2169,14 +2182,22 @@ export function SendReviewQuoteDialog({
 											disabled={sendPending}
 											idPrefix="review-quote-payment"
 											showOutright={showOutrightPayments}
-											showWaiver={!isConsultationQuote && totalPhp === 0}
-											allowBilling={!isConsultationQuote}
+											showWaiver={!isConsultationQuote && !isCtcQuote && totalPhp === 0}
+											allowBilling={!isConsultationQuote && !isCtcQuote}
 											allowInlineGrant={canInlineGrant}
 											altpaynetEnabled={altpaynetEnabled}
+											paymongoEnabled={paymongoEnabled}
 											allowCash={allowCashQuote}
+											allowExternal={!isCtcQuote}
 											availableCompanies={availableCompanies}
 											companiesLoading={availableCompaniesQ.isLoading}
 										/>
+										{isCtcQuote ? (
+											<p className="text-muted-foreground text-xs" role="note">
+												Certified True Copy: the client pays online or in cash first. You approve
+												or deny after payment. A ₱0 fee is not allowed.
+											</p>
+										) : null}
 									</QuoteSection>
 								) : null}
 								{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (

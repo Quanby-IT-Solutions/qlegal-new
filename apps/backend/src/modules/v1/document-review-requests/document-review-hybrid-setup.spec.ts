@@ -147,6 +147,12 @@ function makeService() {
 		supersedeOpen: jest.fn(async () => 0),
 		issueForAppointment: jest.fn(async () => null),
 	}
+	const quotePaymongo = {
+		isEnabled: jest.fn(() => false),
+		supersedeOpen: jest.fn(async () => undefined),
+		issueForAppointment: jest.fn(async () => null),
+		assertCanIssue: jest.fn(async () => undefined),
+	}
 	const quicksign = { sendHybridClientIenSigningLink: jest.fn(async () => undefined) }
 	const hybridSignerSetup = { provisionFromReview: jest.fn(async () => undefined) }
 	const service = new DocumentReviewRequestsService(
@@ -160,6 +166,7 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
+		quotePaymongo as never,
 		{} as never,
 		hybridSignerSetup as never,
 		{} as never,

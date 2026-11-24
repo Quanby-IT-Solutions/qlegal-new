@@ -603,6 +603,27 @@ describe("consultation time-block Qredits", () => {
 		expect(consultationTimeBlockQredits(90)).toBe(3)
 		expect(consultationTimeBlockQredits(null)).toBe(1)
 		expect(consultationTimeBlockQredits(undefined)).toBe(1)
+		expect(consultationTimeBlockQredits(30, { isInPhilippines: false })).toBe(5)
+		expect(consultationTimeBlockQredits(60, { isInPhilippines: false })).toBe(10)
+		expect(consultationTimeBlockQredits(90, { isInPhilippines: false })).toBe(15)
+		expect(
+			consultationTimeBlockQredits(30, { isInPhilippines: false, timeMultiplier: 0.5 })
+		).toBe(2.5)
+	})
+
+	it("debits fractional OFW promo Qredits from the wallet math helper", () => {
+		expect(
+			applySessionTokenDebit({
+				availableTokens: 10,
+				tokenDebt: 0,
+				chargeTokens: 2.5,
+			})
+		).toEqual({
+			availableTokens: 7.5,
+			tokenDebt: 0,
+			debitedFromBalance: 2.5,
+			addedToDebt: 0,
+		})
 	})
 
 	it("prefers actual room elapsed minutes over scheduled duration", () => {

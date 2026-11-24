@@ -45,7 +45,6 @@ import {
 } from "../shared/ph-notarial-document-type.js"
 import {
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
-	EXPECTED_SESSION_SIGNER_COUNT_MAX,
 	EXPECTED_SESSION_SIGNER_COUNT_MIN,
 	ExpectedSessionSignerCountSchema,
 	quotedSessionSignerCountForDocumentSigning,
@@ -66,7 +65,6 @@ import {
 import {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
 	DocumentUploadLimitMbSchema,
-	MAX_DOCUMENT_REVIEW_DOCUMENTS,
 } from "./document-upload-limit.js"
 import {
 	isRenSessionDurationMinutes,
@@ -103,7 +101,7 @@ export {
 	SessionSignerRoleSchema,
 	SessionSignerRolesSchema,
 	SessionSignerSlotsSchema,
-}
+} from "../shared/schemas.js"
 export type { SessionSignerRole, SessionSignerSlot } from "../shared/schemas.js"
 export {
 	DOCUMENT_UPLOAD_LIMIT_BASE_MB,
@@ -450,13 +448,20 @@ export const DocumentSigningPartyDetailSchema = z.object({
 	principalCapacity: AttestationPrincipalCapacityEnum.nullable().optional(),
 	signedAt: z.string().trim().nullable(),
 	signedLocation: z.string().trim().nullable(),
+	/**
+	 * QUA-762: an added signer whose email had no QLegal account when the uploader added
+	 * them ("No account found, add as new signer"). They are invited at this email with
+	 * the normal signing invitation, which is bound to the invited address. Missing on
+	 * older rows and on signers picked from a registered account.
+	 */
+	pendingInvite: z.boolean().optional(),
 })
 
 const DocumentSigningDetailsObjectSchema = z.object({
 	mode: SigningModeEnum,
 	partyStructure: z.enum(["individual", "multiple"]),
 	principalCapacity: AttestationPrincipalCapacityEnum.default("individual"),
-	parties: z.array(DocumentSigningPartyDetailSchema).min(1).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
+	parties: z.array(DocumentSigningPartyDetailSchema).min(1),
 	/**
 	 * This document's own notarization mode. Missing on older rows and single-document
 	 * uploads, which follow the request's session mode.
@@ -1374,6 +1379,15 @@ export const DocumentReviewRequestSchema = z.object({
 	 */
 	alreadyApprovedByViewer: z.boolean().optional().default(false),
 	/**
+	 * True when this ENP declined the upload after claiming it from the open pool.
+	 * The shared request may still be `open` for other notaries; Declined history uses this flag.
+	 */
+	declinedByViewer: z.boolean().optional().default(false),
+	/**
+	 * Reason this ENP gave when declining an open-pool claim. Null when they did not decline.
+	 */
+	viewerDeclineReason: z.string().nullable().optional().default(null),
+	/**
 	 * ISO time the viewing ENP may approve this upload again after the client denied them.
 	 * Null when they were not denied, or the 30-minute cooldown has elapsed.
 	 */
@@ -1484,7 +1498,6 @@ export const CreateDocumentReviewRequestSchema = z
 					dmsMetadata: DmsDocumentMetadataSchema.optional(),
 				})
 			)
-			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS)
 			.default([]),
 		/** Optional ISO timestamps the client suggests (0–3 allowed) */
 		proposedSlots: z.array(z.string()).max(3).optional().default([]),
@@ -1696,10 +1709,7 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	 */
 	signerAdmissionMode: NewBookingSignerAdmissionModeSchema.optional(),
 	/** One line per uploaded document. Empty allowed for consultation with no attached files. */
-	lineItems: z
-		.array(ConsultationQuoteLineItemSchema)
-		.max(MAX_DOCUMENT_REVIEW_DOCUMENTS)
-		.default([]),
+	lineItems: z.array(ConsultationQuoteLineItemSchema).default([]),
 	/** Required when consultation has no documents — stored on the review as quoteFeePhp.
 	 *  Optional when the client already set a consultation fee at upload time (backend fallback). */
 	consultationFeePhp: z.number().int().nonnegative().optional(),
@@ -1808,10 +1818,9 @@ export const CreateEnpInitiatedDocumentReviewSchema = SendDocumentReviewQuoteBas
 		/** Files uploaded via `/v1/files/for-client` (owned by the client). */
 		documents: z
 			.array(CreateDocumentReviewUploadFileBaseSchema)
-			.min(1, "Attach at least one document for notarization.")
-			.max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
+			.min(1, "Attach at least one document for notarization."),
 		uploadLimitMb: DocumentUploadLimitMbSchema.optional(),
-		lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(MAX_DOCUMENT_REVIEW_DOCUMENTS),
+		lineItems: z.array(BookingQuoteLineItemSchema).min(1),
 	})
 	.superRefine((val, ctx) => {
 		val.documents.forEach((doc, index) => {
@@ -1873,10 +1882,7 @@ export const ReplaceDocumentReviewFileSchema = DocumentReviewRequestIdSchema.ext
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new file. */
-	signerStatuses: z
-		.array(ReplacementSignerStatusSchema)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
-		.optional(),
+	signerStatuses: z.array(ReplacementSignerStatusSchema).optional(),
 })
 
 /** Client or assigned ENP uploads a new version of one document; the newest version is what gets signed. */
@@ -1886,10 +1892,7 @@ export const UploadDocumentReviewFileVersionSchema = DocumentReviewRequestIdSche
 	fileObjectId: z.string().min(1),
 	displayName: z.string().max(255).optional(),
 	/** QUA-266: Pre-signed or Unsigned for every signer of the new version. */
-	signerStatuses: z
-		.array(ReplacementSignerStatusSchema)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
-		.optional(),
+	signerStatuses: z.array(ReplacementSignerStatusSchema).optional(),
 })
 
 /** Assigned ENP soft-removes one document. The stored file is kept. */
