@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm"
 import { dailyLivenessValidations } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
@@ -14,7 +15,8 @@ export type DailyLivenessProfileFields = {
 
 /**
  * ENP / client with verified identity must pass HyperVerge liveness once per
- * Asia/Manila calendar day. Other roles are not prompted.
+ * Asia/Manila calendar day when the daily-liveness platform module is on.
+ * Other roles are not prompted.
  */
 export async function resolveDailyLivenessProfileFields(params: {
 	userId: string
@@ -22,10 +24,10 @@ export async function resolveDailyLivenessProfileFields(params: {
 	identityStatus: string
 }): Promise<DailyLivenessProfileFields> {
 	const today = manilaCalendarDate()
-	const required =
+	const roleEligible =
 		(params.role === "enp" || params.role === "client") && params.identityStatus === "verified"
 
-	if (!required) {
+	if (!roleEligible || !(await isDailyLivenessModuleEnabled())) {
 		return {
 			dailyLivenessRequired: false,
 			dailyLivenessComplete: true,
