@@ -1,6 +1,11 @@
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
-import { meetingSignatureRequests, quicksignProjects, quicksignSigners, users } from "@repo/db/schema"
+import {
+	meetingSignatureRequests,
+	quicksignProjects,
+	quicksignSigners,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 

@@ -1,7 +1,4 @@
-import {
-	encryptEnvelopeString,
-	isEnvelopeEncrypted,
-} from "@/common/security/envelope-encryption"
+import { encryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
 
 import {
 	QsignSavedSignatureService,
@@ -155,9 +152,7 @@ describe("QsignSavedSignatureService", () => {
 			deleted: 1,
 		})
 
-		const returningBoth = jest
-			.fn()
-			.mockResolvedValue([{ kind: "signature" }, { kind: "initials" }])
+		const returningBoth = jest.fn().mockResolvedValue([{ kind: "signature" }, { kind: "initials" }])
 		db.delete.mockReturnValue({ where: jest.fn().mockReturnValue({ returning: returningBoth }) })
 		await expect(service.deleteSavedSignature(userId, {})).resolves.toEqual({ deleted: 2 })
 	})

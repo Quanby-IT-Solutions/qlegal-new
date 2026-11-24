@@ -38,7 +38,6 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainAdapterService,
@@ -75,6 +74,7 @@ import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-inv
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { defaultSigningProviderForNewProjects } from "@/common/signing/default-signing-provider"
 import {
 	docusignEmbeddedReturnUrl,
 	env,
@@ -120,19 +120,19 @@ import { reopenEndedIenQuicksignAppointmentForRemainingDocs } from "./lib/ien-re
 import { pruneOrphanAppointmentDocumentLinks } from "./lib/prune-orphan-appointment-document-links"
 import { ensureQsignNotarySignerRow, qsignPlotFieldsComplete } from "./lib/qsign-ien-plot"
 import { isQsignIenSinglePlot, loadQsignProjectSessionMode } from "./lib/qsign-ien-single-plot"
+import { shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate } from "./lib/quicksign-plot-recreate-policy"
 import {
-	presignedHasDoconchainProject,
-	presignedRequiresEnpDoconchainSigning,
-} from "./lib/resolve-quicksign-signing-mode"
-import {
-	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
 	annotateGuestsWithReviewSigningStatus,
 	buildQuicksignDoconchainPlotPayload,
+	CONFIRM_SIGNERS_BEFORE_PLOT_MESSAGE,
 	planReviewDocumentSigners,
 	reviewPartiesFromDetails,
 	shouldGateQuicksignGeneratePlotLink,
 } from "./lib/quicksign-plot-signers"
-import { shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate } from "./lib/quicksign-plot-recreate-policy"
+import {
+	presignedHasDoconchainProject,
+	presignedRequiresEnpDoconchainSigning,
+} from "./lib/resolve-quicksign-signing-mode"
 
 function formatEnpName(row: {
 	prefix: string | null
@@ -2225,9 +2225,7 @@ export class QuicksignService {
 				}
 				const enpAlreadySealed = signers.some(s => s.role === "notary" && s.signedAt !== null)
 				const projectSealed =
-					row.signingProvider === "qsign"
-						? isSealedQsignProject(row)
-						: row.status === "completed"
+					row.signingProvider === "qsign" ? isSealedQsignProject(row) : row.status === "completed"
 				if (enpAlreadySealed || projectSealed) {
 					throwQuicksign(
 						"INVALID_STATE",
@@ -4720,12 +4718,8 @@ export class QuicksignService {
 							eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
 						)
 					)
-				// QSign pre-signed is complete only once the QSign seal stored the notarized package
-				// (qsign_document_access); a status-only "completed" from the legacy helper is not enough.
-				const signingComplete =
-					row.signingProvider === "qsign"
-						? isSealedQsignProject(row)
-						: refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+				// QSign projects returned above, so this is the DocOnChain / DocuSign pre-signed path.
+				const signingComplete = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 				let registrySynced = false
 				if (signingComplete) {
 					registrySynced = await this.hasRegistryActForMeetingDocument(
@@ -5303,7 +5297,7 @@ export class QuicksignService {
 			clientUserId,
 			ctx.userId,
 			enpEmail,
-		_isPreSigned
+			_isPreSigned
 		)
 		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
@@ -5482,10 +5476,7 @@ export class QuicksignService {
 			.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
 			.limit(1)
 		// Pure IEN and hybrid (IEN leg) share the paid review booking; remote stays on video-only.
-		if (
-			!review ||
-			(review.sessionMode !== "in_person" && review.sessionMode !== "hybrid")
-		) {
+		if (!review || (review.sessionMode !== "in_person" && review.sessionMode !== "hybrid")) {
 			return null
 		}
 		if (enpUserId && review.enpUserId !== enpUserId) return null
@@ -6019,7 +6010,6 @@ export class QuicksignService {
 		}
 	}
 
-
 	async finalize(
 		ctx: QlegalSessionContext | null,
 		input: {
@@ -6254,16 +6244,16 @@ export class QuicksignService {
 					appointmentId: apt.id,
 					doconchainProjectUuid: row.doconchainProjectUuid,
 				})
-		} catch (error) {
-			this.log.warn(
-				`Failed to link reserved registry act to appointment ${apt.id}: ${
-					error instanceof Error ? error.message : String(error)
-				}`
-			)
-		}
-		await tryReserveEnbEntriesForPaidQuote(apt.id)
+			} catch (error) {
+				this.log.warn(
+					`Failed to link reserved registry act to appointment ${apt.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+			await tryReserveEnbEntriesForPaidQuote(apt.id)
 
-		await ensureReviewFileQuicksignLink(row.id)
+			await ensureReviewFileQuicksignLink(row.id)
 
 			await this.ienAttestation.linkProjectAttestationsToAppointment(row.id, apt.id)
 

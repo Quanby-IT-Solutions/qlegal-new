@@ -42,7 +42,7 @@ vi.mock("@/features/appointments/api/session-presence.hooks", () => ({
 }))
 
 vi.mock("@/features/appointments/components/daily-liveness-session-gate", () => ({
-	DailyLivenessSessionGate: () => <div>Today's liveness</div>,
+	DailyLivenessSessionGate: () => <div>Today&apos;s liveness</div>,
 }))
 
 vi.mock("@/features/sessions/components/lobby-location-blocker", () => ({

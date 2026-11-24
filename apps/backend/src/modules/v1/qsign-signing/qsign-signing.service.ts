@@ -313,12 +313,12 @@ export class QsignSigningService {
 		if (offPage) throw new ORPCError("BAD_REQUEST", { message: offPage })
 
 		const placedAt = new Date()
-		let plotCompletedAt: string | null = null
+		const plotCompletedAt: string | null = null
 		let confirmationRequired = false
 		const stored = fields.map(field => ({
 			id: crypto.randomUUID(),
 			...fieldValues(scope, field),
-			purpose: null as const,
+			purpose: null as null,
 			signedAt: null,
 			signatureValue: null,
 			signatureType: null,
@@ -842,7 +842,7 @@ export class QsignSigningService {
 					metadata: { fieldId: field.id, role: field.role, type: field.type },
 				})
 			)
-			stored = { ...field, signedAt: null, signatureValue: null, signatureType: null }
+			stored = { ...field, signedAt: null, signatureValue: null }
 		})
 		if (!stored) throw new ORPCError("NOT_FOUND", { message: "Signing field not found." })
 		return toSigningField(stored)
@@ -2297,7 +2297,7 @@ export class QsignSigningService {
 							.from(quicksignSigners)
 							.where(eq(quicksignSigners.id, party.caller.id))
 							.limit(1)
-					).some(row => row.signedAt != null)
+					).some(row => row.signedAt !== null && row.signedAt !== undefined)
 				: (
 						await tx
 							.select({ status: meetingSignatureRequests.status })

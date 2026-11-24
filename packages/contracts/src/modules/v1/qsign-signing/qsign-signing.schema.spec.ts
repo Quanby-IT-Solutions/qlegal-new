@@ -7,17 +7,17 @@ import {
 	AutoFillSigningFieldsSchema,
 	ClearSigningFieldSchema,
 	CompleteQsignSignatureRequestSchema,
+	DeleteSavedSignatureResultSchema,
+	DeleteSavedSignatureSchema,
 	NotarySignsLastErrorDataSchema,
 	NotYourTurnErrorDataSchema,
 	QsignStepUpErrorDataSchema,
 	ReassignSignerEmailResultSchema,
 	ReassignSignerEmailSchema,
 	RotateSigningFieldSchema,
-	SaveSavedSignatureSchema,
 	SavedSignatureSchema,
 	SavedSignaturesSchema,
-	DeleteSavedSignatureSchema,
-	DeleteSavedSignatureResultSchema,
+	SaveSavedSignatureSchema,
 	SignAllSigningFieldsSchema,
 } from "./qsign-signing.schema.js"
 
@@ -301,9 +301,10 @@ describe("saved signature contracts", () => {
 	})
 
 	it("returns both marks, each nullable, and can delete one or both", () => {
-		expect(
-			SavedSignaturesSchema.parse({ signature: null, initials: null })
-		).toEqual({ signature: null, initials: null })
+		expect(SavedSignaturesSchema.parse({ signature: null, initials: null })).toEqual({
+			signature: null,
+			initials: null,
+		})
 		expect(DeleteSavedSignatureSchema.parse({}).kind).toBeUndefined()
 		expect(DeleteSavedSignatureSchema.parse({ kind: "signature" }).kind).toBe("signature")
 		expect(DeleteSavedSignatureResultSchema.parse({ deleted: 1 }).deleted).toBe(1)

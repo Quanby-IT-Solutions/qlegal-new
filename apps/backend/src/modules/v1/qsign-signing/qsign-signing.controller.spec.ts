@@ -25,7 +25,9 @@ describe("QsignSigningController reassignSignerEmail (QUA-713)", () => {
 		// resolveUserId raises UNAUTHORIZED when there is neither a qlegal context
 		// nor a better-auth session, which is the 401 the AC asks for.
 		expect(method).toContain("resolveUserId(context, session, req)")
-		expect(source).toContain('throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })')
+		expect(source).toContain(
+			'throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })'
+		)
 	})
 
 	it("never takes the actor from the request body", () => {

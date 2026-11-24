@@ -13,7 +13,6 @@ import {
 } from "@repo/signing"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
-import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requests/lib/ctc-certification"
 import { db } from "@/common/database/database.client"
 import {
 	NOTARIO_PRODUCT_NAME,
@@ -25,6 +24,7 @@ import { isQsignPdfaEnabled } from "@/common/signing/pdfa/pdfa-flag"
 import { sanitizePdfBytes } from "@/common/signing/sanitize-pdf"
 import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
+import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requests/lib/ctc-certification"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"

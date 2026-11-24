@@ -1,4 +1,5 @@
 import * as fs from "fs"
+
 import { shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate } from "./quicksign-plot-recreate-policy"
 
 describe("FIX-120523 shouldClearEnpDoconchainTokenAfterPresignedPlotRecreate", () => {

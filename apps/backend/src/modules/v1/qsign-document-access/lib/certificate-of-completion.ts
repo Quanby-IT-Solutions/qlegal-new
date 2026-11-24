@@ -339,16 +339,18 @@ export function presentCertificateHistory(history: DocumentAccessHistoryEntry[])
 		}
 		signing.push(entry)
 	}
-	const summaries: Array<ShownEvent & { id: string }> = [...placed.entries()].map(([label, rows]) => {
-		const ordered = [...rows].sort(byTime)
-		const first = ordered[0]!
-		return {
-			at: first.at,
-			id: first.id,
-			label: rows.length > 1 ? placedSummary(label, rows.length) : label,
-			detail: actorDetail(first),
+	const summaries: Array<ShownEvent & { id: string }> = [...placed.entries()].map(
+		([label, rows]) => {
+			const ordered = [...rows].sort(byTime)
+			const first = ordered[0]!
+			return {
+				at: first.at,
+				id: first.id,
+				label: rows.length > 1 ? placedSummary(label, rows.length) : label,
+				detail: actorDetail(first),
+			}
 		}
-	})
+	)
 	const signingShown = [
 		...summaries,
 		...signing.map(entry => ({ ...toShown(entry), id: entry.id })),

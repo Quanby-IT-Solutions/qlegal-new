@@ -77,7 +77,9 @@ describe("sessionCheckPlace", () => {
 
 	it("treats a missing or empty address as absent", () => {
 		expect(sessionCheckPlace({ allowed: true, details: {} })).toBeUndefined()
-		expect(sessionCheckPlace({ allowed: true, details: { formattedAddress: "  " } })).toBeUndefined()
+		expect(
+			sessionCheckPlace({ allowed: true, details: { formattedAddress: "  " } })
+		).toBeUndefined()
 		expect(sessionCheckPlace(null)).toBeUndefined()
 		expect(sessionCheckPlace([])).toBeUndefined()
 	})

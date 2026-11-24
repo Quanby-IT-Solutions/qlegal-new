@@ -16,13 +16,11 @@ import {
 
 import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 
-import { signingEventLabel } from "./signing-event-labels"
-
 import {
 	capturedSignatureImage,
 	chooseSignatureInk,
-	notarizationModeLabel,
 	displayDistinguishedName,
+	notarizationModeLabel,
 	presentCertificateHistory,
 	renderCertificateOfCompletion,
 	sessionLocationLine,
@@ -32,6 +30,7 @@ import {
 	type CertificateOfCompletionInput,
 	type CertificateSignerRow,
 } from "./certificate-of-completion"
+import { signingEventLabel } from "./signing-event-labels"
 
 const GENERATED = new Date("2026-11-16T02:00:00.000Z")
 const SEALED = new Date("2026-11-15T06:30:00.000Z")
@@ -329,9 +328,7 @@ describe("certificate of completion", () => {
 	})
 
 	it("prints an RFC 2253 organization without the escaped comma", async () => {
-		expect(displayDistinguishedName("O=Quanby Solutions\\, Inc.")).toBe(
-			"O=Quanby Solutions, Inc."
-		)
+		expect(displayDistinguishedName("O=Quanby Solutions\\, Inc.")).toBe("O=Quanby Solutions, Inc.")
 		const bytes = await renderCertificateOfCompletion(
 			input({
 				signingCertificate: {

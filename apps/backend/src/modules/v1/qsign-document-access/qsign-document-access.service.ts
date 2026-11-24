@@ -562,8 +562,7 @@ export class QsignDocumentAccessService {
 			email: person.email,
 			idVerification: (email && idByEmail.get(email)) || null,
 			// Signing-time capture first (QUA-707), then the session check.
-			signingPlace:
-				(email && (atSigningByEmail.get(email) ?? placeByEmail.get(email))) || null,
+			signingPlace: (email && (atSigningByEmail.get(email) ?? placeByEmail.get(email))) || null,
 			signedAt: person.signedAt,
 			signatureImage: enp ? ink.enpImage : (email && ink.byEmail.get(email)) || null,
 			rollNumber: person.rollNumber,

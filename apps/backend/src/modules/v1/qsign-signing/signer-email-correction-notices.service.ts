@@ -60,9 +60,7 @@ export class SignerEmailCorrectionNoticesService {
 			)
 		}
 		if (failed.length === 0) {
-			this.log.log(
-				`Signer email correction notices sent for ${redactInviteUrl(args.inviteUrl)}`
-			)
+			this.log.log(`Signer email correction notices sent for ${redactInviteUrl(args.inviteUrl)}`)
 		}
 		return failed.length === 0
 	}
