@@ -138,10 +138,13 @@ export {
 	STAFF_OFW_EXTERNAL_PRACTICE_AREA_ALIASES,
 	STAFF_OFW_PHONE_MESSAGING_LABELS,
 	STAFF_OFW_PHONE_MESSAGING_OPTIONS,
+	STAFF_OFW_REGISTRATION_NOTES_HEADER,
 	formatStaffOfwRegistrationNotes,
 	mapStaffOfwPracticeArea,
 	mapStaffOfwPracticeAreas,
+	parseStaffOfwRegistrationNotes,
 	staffOfwPhoneToE164,
+	type ParsedStaffOfwRegistrationNotes,
 	type StaffOfwPhoneMessaging,
 	type StaffOfwRegistrationIntakeFields,
 } from "./staff-ofw-registration-intake.js"
