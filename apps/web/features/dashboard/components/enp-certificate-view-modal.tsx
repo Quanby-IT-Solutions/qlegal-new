@@ -4,6 +4,7 @@ import * as React from "react"
 import { Download04FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -118,7 +119,7 @@ export function EnpCertificateViewModal({
 							) : null}
 						</div>
 					) : pdfUrl ? (
-						<iframe
+						<ScrollablePdfPreview
 							title="ENP certificate preview"
 							src={pdfUrl}
 							className="size-full min-h-[60vh] border-0"

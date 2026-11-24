@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -220,7 +221,7 @@ export function DocumentPreviewWithKycDialog({
 								{pdfError}
 							</div>
 						) : pdfUrl ? (
-							<iframe
+							<ScrollablePdfPreview
 								title={`Document preview: ${title}`}
 								src={pdfUrl}
 								className="size-full min-h-[50vh] border-0"

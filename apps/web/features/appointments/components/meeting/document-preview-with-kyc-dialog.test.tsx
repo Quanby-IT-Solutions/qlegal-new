@@ -13,6 +13,12 @@ vi.mock("@/env", () => ({
 	env: { NEXT_PUBLIC_API_BASE_URL: "https://api.test" },
 }))
 
+vi.mock("@/core/components/scrollable-pdf-preview", () => ({
+	ScrollablePdfPreview: ({ src, title }: { src: string; title: string }) => (
+		<div title={title} data-pdf-src={src} role="region" aria-label={title} />
+	),
+}))
+
 vi.mock("@/features/appointments/lib/open-notarized-pdf", () => ({
 	fetchNotarizedPdfBlob,
 	downloadNotarizedPdfFromApiUrl: vi.fn(),
@@ -37,7 +43,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 	})
 
-	it("shows PDF iframe with ENP KYC panel", async () => {
+	it("shows the scrollable PDF preview with ENP KYC panel", async () => {
 		render(
 			<DocumentPreviewWithKycDialog
 				open
@@ -57,7 +63,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		expect(window.open).not.toHaveBeenCalled()
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
+				"data-pdf-src",
 				"blob:mock-pdf"
 			)
 		})
@@ -68,7 +74,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		)
 	})
 
-	it("shows PDF iframe with client KYC panel for ENP preview", async () => {
+	it("shows the scrollable PDF preview with client KYC panel for ENP preview", async () => {
 		render(
 			<DocumentPreviewWithKycDialog
 				open
@@ -88,7 +94,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 		expect(window.open).not.toHaveBeenCalled()
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
+				"data-pdf-src",
 				"blob:mock-pdf"
 			)
 		})
@@ -144,7 +150,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 				{ bypassCache: true }
 			)
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toHaveAttribute(
-				"src",
+				"data-pdf-src",
 				"blob:mock-pdf"
 			)
 		})

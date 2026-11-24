@@ -17,6 +17,7 @@ import {
 	type EnterpriseInHouseLegalTeamStatus,
 } from "@repo/contracts"
 
+import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -66,6 +67,7 @@ export function EnterpriseApplicationDetailContent({
 		title: string
 		fileName: string
 		url: string
+		mimeType: string
 	} | null>(null)
 	const [busyDocId, setBusyDocId] = React.useState<string | null>(null)
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -96,7 +98,7 @@ export function EnterpriseApplicationDetailContent({
 			const url = URL.createObjectURL(blob)
 			setPreview(current => {
 				if (current?.url) URL.revokeObjectURL(current.url)
-				return { title: args.label, fileName: args.doc.fileName, url }
+				return { title: args.label, fileName: args.doc.fileName, url, mimeType: blob.type }
 			})
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not open document")
@@ -272,8 +274,15 @@ export function EnterpriseApplicationDetailContent({
 						<DialogTitle>{preview?.title ?? "Document"}</DialogTitle>
 						<DialogDescription>{preview?.fileName}</DialogDescription>
 					</DialogHeader>
-					{preview ? (
-						<iframe
+					{preview &&
+					(preview.mimeType.startsWith("image/") ||
+						/\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(preview.fileName)) ? (
+						<div className="bg-muted h-[70vh] overflow-auto rounded-md border p-2">
+							{/* eslint-disable-next-line @next/next/no-img-element -- authenticated image blob */}
+							<img src={preview.url} alt={preview.fileName} className="mx-auto max-w-full" />
+						</div>
+					) : preview ? (
+						<ScrollablePdfPreview
 							title={preview.fileName}
 							src={preview.url}
 							className="bg-muted h-[70vh] w-full rounded-md border"
