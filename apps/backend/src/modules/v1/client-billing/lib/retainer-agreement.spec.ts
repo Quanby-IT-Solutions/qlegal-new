@@ -10,7 +10,9 @@ import {
 const OCTOBER = billingPeriodContaining(new Date("2026-10-15T00:00:00.000Z"))
 const NOVEMBER = billingPeriodContaining(new Date("2026-11-15T00:00:00.000Z"))
 
-function agreement(partial: Partial<RetainerWindow> & Pick<RetainerWindow, "id" | "startsAt">): RetainerWindow {
+function agreement(
+	partial: Partial<RetainerWindow> & Pick<RetainerWindow, "id" | "startsAt">
+): RetainerWindow {
 	return {
 		monthlyAmountPhp: 20000,
 		coverage: "Routine company notarization",

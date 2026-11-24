@@ -128,10 +128,15 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 						aria-label={`Explore ${brand.shortName}`}
 						className="bg-background/80 h-12 w-full min-w-[32rem] rounded-full border p-1"
 					>
-						{["Video", "Announcement", "Events", "Training"].map(label => (
+						{[
+							["Video", "video"],
+							["Announcement", "announcement"],
+							["Events", "events"],
+							["Training", "training"],
+						].map(([label, value]) => (
 							<TabsTrigger
-								key={label}
-								value={label.toLowerCase()}
+								key={value}
+								value={value}
 								className="data-active:bg-primary min-h-10 rounded-full px-3 py-2 text-xs font-semibold transition-colors duration-300 ease-out data-active:text-white motion-reduce:transition-none sm:px-4 sm:text-sm"
 							>
 								{label}
@@ -155,7 +160,7 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 							Watch the {brand.shortName} video and discover the future of electronic notarization.
 						</p>
 						<p className="text-muted-foreground mt-3 leading-relaxed">
-							Explore Announcement and Training for announcements and learning resources.
+							Explore Announcements and Training for news and learning resources.
 						</p>
 					</div>
 					<div className="bg-background shadow-primary/10 w-full rounded-2xl border p-3 shadow-xl sm:p-5">
@@ -233,7 +238,10 @@ export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 											</CarouselItem>
 										))}
 									</CarouselContent>
-									<CarouselPrevious className="left-1 sm:-left-12" aria-label="Previous event poster" />
+									<CarouselPrevious
+										className="left-1 sm:-left-12"
+										aria-label="Previous event poster"
+									/>
 									<CarouselNext className="right-1 sm:-right-12" aria-label="Next event poster" />
 								</Carousel>
 								<p className="text-muted-foreground mt-3 text-center text-xs">

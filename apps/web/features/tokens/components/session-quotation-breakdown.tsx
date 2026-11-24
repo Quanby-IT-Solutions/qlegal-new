@@ -55,11 +55,12 @@ export function SessionQuotationBreakdown({
 	qreditLines,
 	qreditsConsumed,
 	notarialFeePhp,
+	inclusiveNotarialFeePhp = notarialFeePhp,
+	edstFeePhp = 0,
 	signerCountLabel,
 	isLoading,
 	isError,
 	availableTokens,
-	tokenDebt,
 	postpaidActive = false,
 	isEstimate = true,
 	isConsultation = false,
@@ -69,12 +70,15 @@ export function SessionQuotationBreakdown({
 	/** Selected TLPE brand MDR (client online pay). 0 when cash or not yet chosen. */
 	onlineFacilityFeePhp = 0,
 	onlineFacilityHint,
-	walletCreditPhp = 0,
 	className,
 }: {
 	qreditLines: SessionQuotationBreakdownLine[]
 	qreditsConsumed: number
 	notarialFeePhp: number
+	/** All inclusive quoted fees; sumQuotedEdstPhp has already resolved per-document amounts. */
+	inclusiveNotarialFeePhp?: number
+	/** eDST already included in the fee; displayed separately without changing any totals. */
+	edstFeePhp?: number
 	/** e.g. "3 signers for this session (including you and the principal)." */
 	signerCountLabel?: string | null
 	isLoading?: boolean
@@ -91,8 +95,6 @@ export function SessionQuotationBreakdown({
 	onlineFacilityFeePhp?: number
 	/** e.g. "Card · 3%" from selected TLPE brand. */
 	onlineFacilityHint?: string | null
-	/** Cancellation credit auto-applied to this quote's e-invoice. */
-	walletCreditPhp?: number
 	className?: string
 }) {
 	if (isLoading) {
@@ -109,19 +111,17 @@ export function SessionQuotationBreakdown({
 
 	const facilityPhp = Math.max(0, Math.floor(onlineFacilityFeePhp))
 	const peso = computeQuotationPesoPreview({
-		notarialFeePhp,
+		notarialFeePhp: inclusiveNotarialFeePhp,
 		qreditsConsumed,
 		onlineFacilityFeePhp: facilityPhp,
 		vatApplicable: showVat,
 	})
 	const shortfall =
-		availableTokens != null && qreditsConsumed > availableTokens
+		availableTokens !== null && availableTokens !== undefined && qreditsConsumed > availableTokens
 			? qreditsConsumed - availableTokens
 			: 0
 	const isClient = audience === "client"
-	const creditPhp = Math.max(0, Math.floor(walletCreditPhp))
 	const quoteTotalPhp = peso.totalPhp
-	const appliedCreditPhp = Math.min(creditPhp, quoteTotalPhp)
 	const facilityHint =
 		onlineFacilityHint?.trim() ||
 		(facilityPhp > 0
@@ -131,9 +131,9 @@ export function SessionQuotationBreakdown({
 	return (
 		<div className={cn("space-y-4", className)} aria-label="Session quotation">
 			{!isClient ? (
-				<section className="space-y-2" aria-label="Qredits consumption">
+				<section className="space-y-2" aria-label="Credit Consumption Breakdown">
 					<div className="space-y-1">
-						<h3 className="text-sm font-semibold">Qredits consumption</h3>
+						<h3 className="text-sm font-semibold">Credit Consumption Breakdown</h3>
 						{signerCountLabel ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">{signerCountLabel}</p>
 						) : null}
@@ -159,19 +159,11 @@ export function SessionQuotationBreakdown({
 						<span>Total</span>
 						<span className="tabular-nums">{formatQreditsLabel(qreditsConsumed)}</span>
 					</div>
-					{isEstimate ? (
+					{isEstimate && isConsultation ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							{isConsultation
-								? "Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends."
-								: "1 Qredit per signer (including the notary). Final total uses the signer count on the quote."}
-						</p>
-					) : null}
-					{availableTokens != null ? (
-						<p className="text-muted-foreground text-xs">
-							Your balance: {formatQreditsLabel(availableTokens)}
-							{tokenDebt != null && tokenDebt > 0
-								? ` · ${formatQreditsLabel(tokenDebt)} debt`
-								: null}
+							Consultation sessions charge by length: 1 Qredit / 30 min in the Philippines, 5
+							Qredits / 30 min overseas. Final total uses the actual meeting length when the
+							session ends.
 						</p>
 					) : null}
 					{shortfall > 0 && postpaidActive ? (
@@ -196,9 +188,12 @@ export function SessionQuotationBreakdown({
 				<div className="space-y-2">
 					<PesoRow
 						// There is no notarial act in a consultation; the fee is for the session.
-						label={isConsultation ? "Consultation fee" : "ENP notarial act fee"}
-						amountPhp={peso.notarialFeePhp}
+						label={isConsultation ? "ENP Consultation Fee" : "ENP notarial act fee"}
+						amountPhp={notarialFeePhp}
 					/>
+					{edstFeePhp > 0 ? (
+						<PesoRow label="Electronic Documentary Stamp Tax (eDST)" amountPhp={edstFeePhp} />
+					) : null}
 					<PesoRow
 						label={isClient ? "Platform fee" : `Qredits consumed (${peso.qreditsConsumed})`}
 						amountPhp={peso.qreditsFeePhp}
@@ -229,22 +224,6 @@ export function SessionQuotationBreakdown({
 					<div className="border-foreground/15 border-t pt-2">
 						<PesoRow label="TOTAL" amountPhp={quoteTotalPhp} emphasize rightAlignLabel />
 					</div>
-					{appliedCreditPhp > 0 ? (
-						<>
-							<div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 text-sm">
-								<span className="text-muted-foreground leading-snug">Wallet credit applied</span>
-								<span className="shrink-0 text-right text-emerald-700 tabular-nums dark:text-emerald-300">
-									-{formatPhp(appliedCreditPhp)}
-								</span>
-							</div>
-							<PesoRow
-								label="Amount due"
-								amountPhp={quoteTotalPhp - appliedCreditPhp}
-								emphasize
-								rightAlignLabel
-							/>
-						</>
-					) : null}
 				</div>
 			</section>
 		</div>

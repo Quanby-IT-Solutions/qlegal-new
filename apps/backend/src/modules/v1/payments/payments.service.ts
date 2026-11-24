@@ -35,6 +35,7 @@ export class PaymentsService {
 		const meta = (row.metadata ?? {}) as { paymentMethod?: string }
 		return {
 			id: row.id,
+			appointmentId: row.appointmentId,
 			userId: row.userId,
 			userName: payer?.name ?? null,
 			userEmail: payer?.email ?? null,
@@ -302,7 +303,9 @@ export class PaymentsService {
 					eq(paymentIntents.status, "pending"),
 					lt(paymentIntents.createdAt, cutoff),
 					/** e-Snapped quote invoices live until paid or superseded (retried by their own cron). */
-					ne(paymentIntents.provider, "esnapped")
+					ne(paymentIntents.provider, "esnapped"),
+					/** Quanby bank transfers await ENP proof + admin confirm; do not auto-cancel. */
+					ne(paymentIntents.provider, "external")
 				)
 			)
 			.returning({ id: paymentIntents.id })
@@ -310,6 +313,7 @@ export class PaymentsService {
 		/**
 		 * Token purchases move to `processing` as soon as the TLPE checkout link is created.
 		 * Abandoned processing checkouts were never reaped and caused TLPE /sync storms.
+		 * External bank transfers also use `processing` while proof is under review — leave them.
 		 */
 		const staleTokenPurchases = await db
 			.update(paymentIntents)
@@ -318,7 +322,8 @@ export class PaymentsService {
 				and(
 					eq(paymentIntents.purpose, "token_purchase"),
 					eq(paymentIntents.status, "processing"),
-					lt(paymentIntents.createdAt, cutoff)
+					lt(paymentIntents.createdAt, cutoff),
+					ne(paymentIntents.provider, "external")
 				)
 			)
 			.returning({ id: paymentIntents.id })
@@ -366,7 +371,7 @@ export class PaymentsService {
 				and(
 					eq(paymentIntents.status, "succeeded"),
 					eq(paymentIntents.settlementStatus, "not_applicable"),
-					inArray(paymentIntents.provider, ["tlpe", "hitpay", "visa_src"]),
+					inArray(paymentIntents.provider, ["tlpe", "hitpay", "visa_src", "paymongo"]),
 					eq(paymentIntents.paidViaAdminOverride, false)
 				)
 			)

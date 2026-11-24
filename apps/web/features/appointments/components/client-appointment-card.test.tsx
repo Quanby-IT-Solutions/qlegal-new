@@ -1,11 +1,18 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
 import { format, parseISO } from "date-fns"
+import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+
 import { ClientAppointmentCard } from "./client-appointment-card"
+
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
+}))
 
 vi.mock("./appointment-quote-payment-hold-notice", () => ({
 	AppointmentQuotePaymentHoldNotice: () => null,
@@ -94,6 +101,23 @@ describe("ClientAppointmentCard", () => {
 		).toBeVisible()
 	})
 
+	it("never disables Start REN for missing eDST details once the session window is open", () => {
+		render(
+			<ClientAppointmentCard
+				appointment={appointment({ canStart: true })}
+				kycVerified
+				layout="grid"
+			/>
+		)
+
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
+		expect(screen.queryByText(EDST_SESSION_START_BLOCKED_TITLE)).not.toBeInTheDocument()
+	})
+
 	it("stacks the disabled start tooltip title above the body copy", async () => {
 		render(<ClientAppointmentCard appointment={appointment()} kycVerified layout="grid" />)
 
@@ -111,7 +135,7 @@ describe("ClientAppointmentCard", () => {
 		).toBeVisible()
 	})
 
-	it("shows the ENP change panel before wallet credit notice on pending reassignment", () => {
+	it("shows the ENP change panel on pending reassignment", () => {
 		render(
 			<ClientAppointmentCard
 				appointment={appointment({
@@ -194,7 +218,9 @@ describe("ClientAppointmentCard", () => {
 		)
 
 		expect(screen.getByText("Payment status")).toBeVisible()
-		expect(screen.getByText(/available in your wallet/i)).toBeVisible()
+		expect(screen.getByText(/platform fee and EDST are non-refundable/i)).toBeVisible()
+		expect(screen.getByText(/not returned to your original payment method/i)).toBeVisible()
+		expect(screen.queryByText(/available in your wallet/i)).not.toBeInTheDocument()
 		expect(screen.queryByText("saved for your next booking")).not.toBeInTheDocument()
 		expect(screen.queryByText("How to use your credit")).not.toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Book appointment" })).not.toBeInTheDocument()

@@ -73,6 +73,25 @@ describe("VpnDetectedDialog report action", () => {
 		expect(screen.getByText(/could not log this automatically/i)).toBeInTheDocument()
 	})
 
+	it("talks about the device location when GPS is outside the Philippines", () => {
+		render(
+			<VpnDetectedDialog
+				open
+				appointmentId={APPOINTMENT_ID}
+				verificationResult={{
+					allowed: false,
+					reason: "vpn_detected",
+					gateMode: "gps_first",
+					details: { countryCode: "SG" },
+					debugInfo: { errorCode: "VPN_CONFIRMED_OUTSIDE_COUNTRY" },
+				}}
+			/>
+		)
+
+		expect(screen.getByRole("heading", { name: /outside the Philippines/i })).toBeInTheDocument()
+		expect(screen.queryByText(/don't agree/i)).not.toBeInTheDocument()
+	})
+
 	it("keeps the retry action available alongside the report action", () => {
 		const onRetry = vi.fn()
 		render(<VpnDetectedDialog open appointmentId={APPOINTMENT_ID} onRetry={onRetry} />)

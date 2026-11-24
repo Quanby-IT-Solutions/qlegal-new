@@ -10,7 +10,8 @@ import type { Request } from "express"
 import { FilesService } from "@/modules/v1/files/files.service"
 
 /**
- * Ensures the caller may access the `:id` file (sub-org, owner, or appointment party).
+ * Ensures the caller may access the `:id` file (sub-org, owner, or appointment party), or, for a
+ * QChat team-thread attachment, that they may see that team thread now (T-008).
  */
 @Injectable()
 export class FileObjectTenancyGuard implements CanActivate {
@@ -27,7 +28,9 @@ export class FileObjectTenancyGuard implements CanActivate {
 			throw new NotFoundException()
 		}
 
-		const allowed = await this.files.userCanAccessFile(id, q)
+		const allowed =
+			(await this.files.userCanAccessFile(id, q)) ||
+			(await this.files.canOpenAsTeamThreadParticipant(id, q.userId))
 		if (!allowed) {
 			throw new ForbiddenException("Sub-organization access denied")
 		}

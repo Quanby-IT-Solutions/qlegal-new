@@ -49,17 +49,35 @@ if [[ "$OLD_SHA" == "$NEW_SHA" ]]; then
 	log "no new commits; reinstalling/building anyway for consistency"
 fi
 
+# next start and next build share apps/web/.next. If the live server is still
+# up, PM2 restarts it while this build is compiling and the new process removes
+# or recreates .next. Next then fails with ENOENT on required-server-files.json.
+log "stopping $WEB_PROCESS so the build owns apps/web/.next"
+pm2 stop "$WEB_PROCESS"
+
 log "removing stale build/cache artifacts"
 rm -rf apps/web/.next apps/backend/dist .next .turbo .cache
 
 log "pnpm install --frozen-lockfile"
 pnpm install --frozen-lockfile
 
+# Sentry release = deployed commit. Source maps upload during the web build only when
+# SENTRY_AUTH_TOKEN is exported in this script's environment (this script does not
+# source the host .env) — without it the builds are identical minus upload.
+export SENTRY_RELEASE="$NEW_SHA"
+
 log "pnpm turbo run build --filter=@repo/web --filter=@repo/backend --force"
 pnpm turbo run build --filter=@repo/web --filter=@repo/backend --force
 
-log "pm2 reload $WEB_PROCESS --update-env"
-pm2 reload "$WEB_PROCESS" --update-env
+if [[ -n "${SENTRY_AUTH_TOKEN:-}" ]]; then
+	log "uploading backend source maps to Sentry (release $NEW_SHA)"
+	(cd apps/backend && pnpm sentry:sourcemaps) || log "backend source-map upload failed (non-fatal)"
+else
+	log "SENTRY_AUTH_TOKEN not set; skipping backend source-map upload"
+fi
+
+log "pm2 restart $WEB_PROCESS --update-env"
+pm2 restart "$WEB_PROCESS" --update-env
 
 log "pm2 reload $API_PROCESS --update-env"
 pm2 reload "$API_PROCESS" --update-env

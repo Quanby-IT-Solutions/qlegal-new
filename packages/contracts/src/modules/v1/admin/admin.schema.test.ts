@@ -1,16 +1,29 @@
 import { describe, expect, it } from "vitest"
 
-import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
 import {
-	AdminListTicketsInputSchema,
-	AdminListTicketsResultSchema,
+	AdminGrantQreditsToEnpInputSchema,
+	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
-	AdminMarkTicketViewedSchema,
 	AdminSubOrgUpdateSchema,
-	AdminTicketAnalyticsResultSchema,
-	AdminTicketSchema,
 	AdminUserSchema,
 } from "./admin.schema.js"
+
+describe("AdminGrantQreditsToEnpInputSchema", () => {
+	it("accepts the frontend payload without an optional reason", () => {
+		expect(
+			AdminGrantQreditsToEnpInputSchema.parse({ enpUserId: "enp-1", tokens: 5 })
+		).toMatchObject({ enpUserId: "enp-1", tokens: 5 })
+	})
+
+	it("rejects non-positive or excessive grants", () => {
+		expect(
+			AdminGrantQreditsToEnpInputSchema.safeParse({ enpUserId: "enp-1", tokens: 0 }).success
+		).toBe(false)
+		expect(
+			AdminGrantQreditsToEnpInputSchema.safeParse({ enpUserId: "enp-1", tokens: 100_001 }).success
+		).toBe(false)
+	})
+})
 
 describe("AdminUserSchema", () => {
 	it("accepts ENP certificate identifiers and linked certificate files", () => {
@@ -20,6 +33,7 @@ describe("AdminUserSchema", () => {
 			name: "ENP User",
 			phone: "+639171234567",
 			role: "enp",
+			roleLabel: "ENP",
 			accountTier: "normal",
 			complianceAuditAccess: false,
 			identityStatus: "verified",
@@ -43,6 +57,7 @@ describe("AdminUserSchema", () => {
 			name: "Client User",
 			phone: null,
 			role: "client",
+			roleLabel: "Client",
 			accountTier: "normal",
 			complianceAuditAccess: false,
 			identityStatus: "unverified",
@@ -52,6 +67,23 @@ describe("AdminUserSchema", () => {
 		})
 
 		expect(parsed.phone).toBeNull()
+	})
+
+	it("requires the display roleLabel next to the raw role (T-008 §3.4)", () => {
+		const { success } = AdminUserSchema.safeParse({
+			id: "user-3",
+			email: "client@example.com",
+			name: "Client User",
+			phone: null,
+			role: "client",
+			accountTier: "normal",
+			complianceAuditAccess: false,
+			identityStatus: "unverified",
+			certificateStatus: "none",
+			isActive: true,
+			createdAt: "2026-07-14T00:00:00.000Z",
+		})
+		expect(success).toBe(false)
 	})
 })
 
@@ -65,6 +97,7 @@ describe("AdminListUsersResultSchema", () => {
 					name: "ENP User",
 					phone: "+639171234567",
 					role: "enp",
+					roleLabel: "ENP",
 					accountTier: "normal",
 					complianceAuditAccess: false,
 					identityStatus: "verified",
@@ -95,6 +128,14 @@ describe("AdminListUsersResultSchema", () => {
 	})
 })
 
+describe("AdminListUsersInputSchema", () => {
+	it("accepts an explicit deactivated-account filter", () => {
+		expect(AdminListUsersInputSchema.parse({ accountStatus: "deactivated" })).toMatchObject({
+			accountStatus: "deactivated",
+		})
+	})
+})
+
 describe("AdminSubOrgUpdateSchema", () => {
 	it("accepts hex branding colors and a logo file id", () => {
 		const parsed = AdminSubOrgUpdateSchema.parse({
@@ -102,9 +143,13 @@ describe("AdminSubOrgUpdateSchema", () => {
 			primaryColor: "#8B30EC",
 			accentColor: "#E22C9A",
 			logoFileObjectId: "file-logo-1",
+			dashboardHeadline: "Welcome to Santos Law",
+			dashboardTagline: "Your firm portal for notarization.",
 		})
 		expect(parsed.primaryColor).toBe("#8B30EC")
 		expect(parsed.logoFileObjectId).toBe("file-logo-1")
+		expect(parsed.dashboardHeadline).toBe("Welcome to Santos Law")
+		expect(parsed.dashboardTagline).toBe("Your firm portal for notarization.")
 	})
 
 	it("rejects invalid hex colors", () => {
@@ -126,83 +171,4 @@ describe("AdminSubOrgUpdateSchema", () => {
 		expect(parsed.primaryColor).toBeNull()
 		expect(parsed.logoFileObjectId).toBeNull()
 	})
-})
-
-it("parses admin ticket read metadata", () => {
-	const result = AdminTicketSchema.safeParse({
-		id: 8,
-		ticketCode: "ACCT-8-TICKET",
-		category: "account",
-		name: "Grace Hopper",
-		email: "grace@example.test",
-		subject: "Account issue",
-		priority: "high",
-		concern: "I cannot see my document.",
-		status: "received",
-		authorId: "user_8",
-		firstViewedAt: "2026-09-03T02:00:00.000Z",
-		firstViewedByUserId: "admin_1",
-		isUnread: false,
-		createdAt: "2026-09-03T01:00:00.000Z",
-		updatedAt: "2026-09-03T01:00:00.000Z",
-	})
-
-	expect(result.success).toBe(true)
-	if (result.success) {
-		expect(result.data.ticketCode).toBe("ACCT-8-TICKET")
-		expect(result.data.category).toBe("account")
-	}
-})
-
-it("parses ticket read status filter", () => {
-	const result = AdminListTicketsInputSchema.parse({ readStatus: "unread" })
-
-	expect(result.readStatus).toBe("unread")
-})
-
-it("parses an admin ticket category filter", () => {
-	const result = AdminListTicketsInputSchema.parse({ category: "document" })
-
-	expect(result.category).toBe("document")
-})
-
-it("parses an admin ticket status group filter", () => {
-	expect(AdminListTicketsInputSchema.parse({ statusGroup: "active" }).statusGroup).toBe("active")
-	expect(AdminListTicketsInputSchema.parse({ statusGroup: "history" }).statusGroup).toBe("history")
-})
-
-it("parses admin ticket status counts", () => {
-	const result = AdminListTicketsResultSchema.parse({
-		items: [],
-		total: 10,
-		statusCounts: { received: 4, inProgress: 3, resolved: 2, closed: 1 },
-	})
-
-	expect(result.statusCounts).toEqual({ received: 4, inProgress: 3, resolved: 2, closed: 1 })
-})
-
-it("parses mark ticket viewed input", () => {
-	expect(AdminMarkTicketViewedSchema.parse({ id: 8 })).toEqual({ id: 8 })
-})
-
-it("parses superadmin ticket operational analytics", () => {
-	const input = TicketAnalyticsInputSchema.parse({
-		from: "2026-09-01",
-		to: "2026-09-03",
-		category: "technical",
-	})
-	const result = AdminTicketAnalyticsResultSchema.parse({
-		range: input,
-		totals: { submitted: 4, unread: 1, open: 1, inProgress: 1, resolved: 1, closed: 1 },
-		timing: {
-			responseRate: 75,
-			averageFirstResponseMinutes: 42.5,
-			averageResolutionMinutes: null,
-		},
-		categoryBreakdown: [{ key: "technical", count: 4 }],
-		statusBreakdown: [{ key: "resolved", count: 1 }],
-		trend: [{ date: "2026-09-01", submitted: 2, resolved: 1 }],
-	})
-
-	expect(result.timing.averageResolutionMinutes).toBeNull()
 })

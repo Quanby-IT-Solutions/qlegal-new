@@ -23,6 +23,7 @@ import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hoo
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
 
+import { buildGuestInviteNotifications } from "../lib/guest-invite-notifications"
 import { paymentNotificationText, recentPaymentAppointments } from "../lib/payment-notifications"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
@@ -31,7 +32,7 @@ const api = orpc as any
 
 export type SiteNotificationUrgency = "critical" | "accent" | "info"
 
-export type SiteNotificationKind = "payment" | "upload" | "message"
+export type SiteNotificationKind = "payment" | "upload" | "message" | "invite"
 
 export type SiteNotificationItem = {
 	id: string
@@ -134,7 +135,7 @@ function buildVersionNotifications(
 }
 
 /** Where a paid booking opens: the Transactions calendar, which is where paid work lives. */
-const TRANSACTIONS_HREF = "/book-appointments"
+const TRANSACTIONS_HREF = "/transactions"
 
 function buildPaymentNotifications(
 	appointments: Appointment[],
@@ -189,18 +190,18 @@ export function useSiteNotifications() {
 	const profileQ = useSessionBootstrapQuery()
 	const profile = profileQ.data as SessionBootstrap | undefined
 	const isEnp = profile?.role === "enp"
-	const messagesHref = isAdminRole(profile?.role) ? "/admin/messages" : "/messages"
+	const messagesHref = isAdminRole(profile?.role) ? "/admin/messages" : "/qchat"
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 
 	const reviewsQ = useDocumentReviewRequestsQuery()
 	const conversationsQ = useConversationsQuery()
-	// The notary's own bookings: same query as the Sessions list and Transactions, so the
-	// cache is shared and a payment refreshes all three at once.
-	const appointmentsQ = useAppointmentsQuery({ page: 1, limit: 100 })
+	// Shared with Sessions / Transactions so payment and guest-invite refreshes hit one cache.
+	// Guest-invite rows are included in list scope for both client and ENP roles.
+	const appointmentsQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const appointments = React.useMemo(
-		() => (isEnp ? (selectAppointmentList(appointmentsQ.data)?.items ?? []) : []),
-		[appointmentsQ.data, isEnp]
+		() => selectAppointmentList(appointmentsQ.data)?.items ?? [],
+		[appointmentsQ.data]
 	)
 
 	React.useEffect(() => {
@@ -221,6 +222,7 @@ export function useSiteNotifications() {
 			"appointments:updated",
 			invalidateAppointments
 		)
+		const offGuestInvited = subscribeQlegalEvent("sessions:guest-invited", invalidateAppointments)
 		const offPending = subscribeQlegalEvent("document-review:pending", invalidateReviews)
 		const offMessage = subscribeQlegalEvent("dm:message", invalidateMessages)
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", invalidateMessages)
@@ -234,6 +236,7 @@ export function useSiteNotifications() {
 			offOpen()
 			offReviewUpdated()
 			offAppointmentUpdated()
+			offGuestInvited()
 			offPending()
 			offMessage()
 			offConversation()
@@ -249,6 +252,7 @@ export function useSiteNotifications() {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
 		const versionItems = userId ? buildVersionNotifications(reviewsQ.data ?? [], userId) : []
 		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
+		const inviteItems = buildGuestInviteNotifications(appointments)
 		const messageItems = userId
 			? buildMessageNotifications(
 					(conversationsQ.data as Conversation[] | undefined) ?? [],
@@ -257,9 +261,13 @@ export function useSiteNotifications() {
 				)
 			: []
 
-		return [...reviewItems, ...versionItems, ...paymentItems, ...messageItems].sort(
-			(a, b) => b.sortAt - a.sortAt
-		)
+		return [
+			...reviewItems,
+			...versionItems,
+			...paymentItems,
+			...inviteItems,
+			...messageItems,
+		].sort((a, b) => b.sortAt - a.sortAt)
 	}, [reviewsQ.data, isEnp, appointments, conversationsQ.data, userId, messagesHref])
 
 	return {

@@ -13,9 +13,9 @@
  * prefixes. Renaming those is churn with risk and nobody sees them.
  */
 import {
+	brandById,
 	BRANDS,
 	DEFAULT_BRAND_ID,
-	brandById,
 	isBrandId,
 	type Brand,
 	type BrandId,
@@ -143,4 +143,3 @@ export function resolveBrandIdFromHeaders(
 	}
 	return null
 }
-

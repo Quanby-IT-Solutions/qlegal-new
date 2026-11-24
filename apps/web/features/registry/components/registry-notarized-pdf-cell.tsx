@@ -1,19 +1,22 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
-import { notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
+import {
+	isCancelledRegistryAct,
+	notarizedPdfDownloadFilename,
+	type RegistryAct,
+} from "../lib/fixtures"
 import {
 	RegistryStorageStatusBadge,
 	RegistryUpgradeStorageButton,
@@ -28,6 +31,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	const canProxyNotarizedPdf = Boolean(meetingDocId)
 	const storedUrl = act.documentUrl.trim()
 	const storageExpired = act.storageStatus === "expired"
+	const isCancelled = isCancelledRegistryAct(act)
 
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
@@ -41,8 +45,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 		try {
 			await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setOpening(false)
 		}
@@ -57,14 +60,13 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 				registryNotarizedPdfFetchOptions
 			)
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setOpening(false)
 		}
 	}
 
-	if (!canProxyNotarizedPdf && !storedUrl) {
+	if (isCancelled || (!canProxyNotarizedPdf && !storedUrl)) {
 		return <span className="text-muted-foreground text-xs">—</span>
 	}
 

@@ -10,6 +10,7 @@ import {
 	syncParticipantsToClientMode,
 	type ConsultationDurationMinutes,
 	type HybridParticipant,
+	type RenSessionDurationMinutes,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -45,6 +46,10 @@ import {
 	type LocalPendingDocument,
 	type UploadedDocument,
 } from "./documents-upload-step"
+import {
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
+	SessionDurationPicker,
+} from "./session-duration-picker"
 import { UploadModeSection } from "./upload-mode-section"
 
 interface GuestUploadDocumentFormProps {
@@ -90,6 +95,8 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 	const [isSaving, setIsSaving] = React.useState(false)
 	const [consultationDurationMinutes, setConsultationDurationMinutes] =
 		React.useState<ConsultationDurationMinutes>(DEFAULT_CONSULTATION_DURATION_MINUTES)
+	const [sessionDurationMinutes, setSessionDurationMinutes] =
+		React.useState<RenSessionDurationMinutes>(DEFAULT_REN_SESSION_DURATION_MINUTES)
 	/** Consultation only — the fields of law the concern falls under (`LEGAL_EXPERTISE_FIELDS`). */
 	const [legalSpecializations, setLegalSpecializations] = React.useState<string[]>([])
 	/** Required before a guest consultation can be sent; see `ConsultationDisclaimer`. */
@@ -139,7 +146,9 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 				clientAppearanceMode: sessionMode === "hybrid" ? clientAppearanceMode : undefined,
 				hybridParticipants: sessionMode === "hybrid" ? participantsToSave : undefined,
 				durationMinutes:
-					appointmentPurpose === "consultation" ? consultationDurationMinutes : undefined,
+					appointmentPurpose === "consultation"
+						? consultationDurationMinutes
+						: sessionDurationMinutes,
 				legalSpecializations:
 					appointmentPurpose === "consultation" ? legalSpecializations : undefined,
 				disclaimerAccepted: appointmentPurpose === "consultation" ? disclaimerAccepted : undefined,
@@ -201,7 +210,14 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						value={consultationDurationMinutes}
 						onChange={setConsultationDurationMinutes}
 					/>
-				) : null}
+				) : (
+					<SessionDurationPicker
+						value={sessionDurationMinutes}
+						onChange={setSessionDurationMinutes}
+						documentCount={localDocs.length}
+						disabled={isSaving || docsUploading}
+					/>
+				)}
 
 				{isConsultation ? (
 					<ConsultationSchedulePicker
@@ -268,7 +284,6 @@ export function GuestUploadDocumentForm({ onCancel, onSubmitted }: GuestUploadDo
 						onLocalChange={setLocalDocs}
 						onUploadingChange={setDocsUploading}
 						skipTotalUploadLimit={isConsultation}
-						showJuratUploadNotice
 					/>
 				</section>
 			</div>

@@ -46,7 +46,9 @@ async function login(p) {
 	})
 	const json = await res.json()
 	if (!res.ok || !json.AuthenticationResult?.IdToken) {
-		return { error: `${res.status} ${json.__type ?? ""} ${json.message ?? json.ChallengeName ?? ""}` }
+		return {
+			error: `${res.status} ${json.__type ?? ""} ${json.message ?? json.ChallengeName ?? ""}`,
+		}
 	}
 	return { token: json.AuthenticationResult.IdToken }
 }
@@ -55,9 +57,7 @@ async function main() {
 	const profiles = ["default", "staging", "legacy"]
 		.map(name => ({ name, env: loadProfile(name) }))
 		.filter(p => p.env?.SUPREME_COURT_USERNAME)
-	const baseUrls = [
-		...new Set(profiles.map(p => p.env.SUPREME_COURT_API_URL.replace(/\/$/, ""))),
-	]
+	const baseUrls = [...new Set(profiles.map(p => p.env.SUPREME_COURT_API_URL.replace(/\/$/, "")))]
 
 	for (const profile of profiles) {
 		const who = `${profile.name} (${profile.env.SUPREME_COURT_USERNAME})`
@@ -72,7 +72,7 @@ async function main() {
 			for (const path of ENDPOINTS) {
 				const res = await fetch(baseUrl + path, {
 					method: "POST",
-					headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` },
+					headers: { "Content-Type": "application/json", "Authorization": `Bearer ${auth.token}` },
 					body: "{}",
 				})
 				results.push(`${path.replace(/^\/(public-use|upload)\//, "")}=${res.status}`)

@@ -5,9 +5,13 @@ import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	Calendar03Icon,
-	CloudUploadIcon,
 	LeftToRightListBulletIcon,
+	Message01Icon,
+	Note01Icon,
+	PencilEdit02Icon,
 	SignatureIcon,
+	StampFreeIcons,
+	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -19,6 +23,13 @@ import type {
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import {
 	selectAppointmentList,
@@ -36,9 +47,12 @@ import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/com
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
+	isWaivedConsultationAppointment,
+	matchesEnpTransactionsAppointment,
 	matchesTransactionService,
 	mergeAppointmentLists,
 	TRANSACTION_SERVICES,
+	transactionViewDetailsDestination,
 	uploadIdsByAppointment,
 	type TransactionService,
 } from "@/features/notary-directory/lib/transaction-calendar"
@@ -53,8 +67,8 @@ import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quote
 import { BookNotarizationPageActions } from "./book-notarization-page-actions"
 import { BookNotarizationSkeleton } from "./book-notarization-skeleton"
 import { ClientTransactionsContent } from "./client-transactions-content"
-import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionDetailsSheet } from "./transaction-details-sheet"
+import { FindLawyerDirectory, FindNotaryDirectory } from "./transaction-directories"
 import { TransactionsList } from "./transactions-list"
 
 export function BookNotarizationContent() {
@@ -90,10 +104,23 @@ export function BookNotarizationContent() {
 
 	// An ENP's transactions are both sides of their work: the bookings they notarize, and the
 	// ones where they are a client of another notary. A client account only has the second.
-	const ownBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, asPrincipal: isEnp })
-	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100 })
+	// Newest-first: the API defaults to oldest-first and caps at 100, which hid recent bookings
+	// (and the ones the "waiting for signature" banner counts) behind ancient cancelled rows.
+	const ownBookingsQ = useAppointmentsQuery({
+		page: 1,
+		limit: 100,
+		order: "newest",
+		asPrincipal: isEnp,
+	})
+	const notaryBookingsQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const ownBookings = selectAppointmentList(ownBookingsQ.data)?.items ?? []
-	const notaryBookings = isEnp ? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []) : []
+	// Waived consultations (e.g. staff OFW) belong under Appointments → Sessions for the ENP,
+	// not in Transactions.
+	const notaryBookings = isEnp
+		? (selectAppointmentList(notaryBookingsQ.data)?.items ?? []).filter(
+				a => !isWaivedConsultationAppointment(a)
+			)
+		: []
 	const allTransactions = appointmentsForSessionList(
 		mergeAppointmentLists(notaryBookings, ownBookings)
 	)
@@ -113,20 +140,33 @@ export function BookNotarizationContent() {
 			matchesTransactionService(r, service)
 	).length
 
+	const [signingLayout, setSigningLayout] = React.useState<"list" | "grid">("list")
+	const [viewOptionsOpen, setViewOptionsOpen] = React.useState(false)
 	const [detailsTarget, setDetailsTarget] = React.useState<Appointment | null>(null)
 	const uploadIdByAppointment = uploadIdsByAppointment(uploads)
+	const notarizationCompleteByAppointment = React.useMemo(() => {
+		const map = new Map<string, boolean>()
+		for (const upload of uploads) {
+			const linkedId = upload.approvedAppointmentId?.trim()
+			if (linkedId && upload.notarizationComplete === true && !map.has(linkedId)) {
+				map.set(linkedId, true)
+			}
+		}
+		return map
+	}, [uploads])
 
-	// A transaction that began as an upload opens on that upload's page — details, timeline
-	// and documents — with its back link pointing here. A booking made straight from the
-	// directory has no upload behind it, so it opens in the side panel instead.
 	function viewDetails(appointment: Appointment) {
-		const uploadId = uploadIdByAppointment.get(appointment.id)
-		if (uploadId) {
-			router.push(`/upload-document/${uploadId}?from=transactions` as Route)
+		const destination = transactionViewDetailsDestination(appointment, uploadIdByAppointment)
+		if (destination.kind === "upload") {
+			router.push(`/upload-document/${destination.uploadId}?from=transactions` as Route)
 			return
 		}
 		setDetailsTarget(appointment)
 	}
+
+	const detailsNotarizationComplete = detailsTarget
+		? (notarizationCompleteByAppointment.get(detailsTarget.id) ?? null)
+		: null
 
 	function navigate(next: {
 		service?: TransactionService
@@ -140,6 +180,68 @@ export function BookNotarizationContent() {
 		})
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 	}
+
+	const transactionViewControls = (
+		<div
+			role="group"
+			aria-label="View"
+			className="border-border bg-card inline-flex gap-0.5 rounded-xl border p-1"
+		>
+			{VIEW_OPTIONS.map(option => {
+				const selected = view === option.key
+				return (
+					<button
+						key={option.key}
+						id={option.key === "calendar" ? tourAnchors.sidebarAppointments : undefined}
+						type="button"
+						aria-pressed={selected}
+						onClick={() => {
+							setViewOptionsOpen(false)
+							navigate({ view: option.key })
+						}}
+						className={cn(
+							"focus-visible:ring-ring/50 inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px]",
+							selected
+								? "bg-primary/10 text-primary"
+								: "text-muted-foreground hover:bg-muted hover:text-foreground"
+						)}
+					>
+						<HugeiconsIcon icon={option.icon} className="size-4" aria-hidden />
+						{option.label}
+					</button>
+				)
+			})}
+		</div>
+	)
+
+	const viewControls =
+		view === "signing" ? (
+			<div
+				role="group"
+				aria-label="Signing view"
+				className="bg-card inline-flex gap-1 rounded-xl border p-1"
+			>
+				{(
+					[
+						{ key: "list", label: "List View" },
+						{ key: "grid", label: "Card View" },
+					] as const
+				).map(option => (
+					<Button
+						key={option.key}
+						size="sm"
+						variant="ghost"
+						aria-pressed={signingLayout === option.key}
+						className={cn("h-8", signingLayout === option.key && "bg-primary/10 text-primary")}
+						onClick={() => setSigningLayout(option.key)}
+					>
+						{option.label}
+					</Button>
+				))}
+			</div>
+		) : (
+			transactionViewControls
+		)
 
 	if (profileQ.isLoading) {
 		return <BookNotarizationSkeleton />
@@ -159,168 +261,149 @@ export function BookNotarizationContent() {
 				<TransactionDetailsSheet
 					appointment={detailsTarget}
 					onOpenChange={open => !open && setDetailsTarget(null)}
+					viewerIsClient={Boolean(
+						profile?.id &&
+						detailsTarget?.clientId === profile.id &&
+						detailsTarget?.viewerIsGuestInvitee !== true
+					)}
+					notarizationComplete={detailsNotarizationComplete}
 				/>
 			</>
 		)
 	}
 
 	return (
-		<div className="space-y-6">
+		<div className="flex flex-col gap-4 [--primary-foreground:#fff] [--primary:#0047ff] dark:[--primary:#2563eb]">
 			<LandingUploadResumeHandler />
-			<BookNotarizationPageActions showButton={false} />
+			<div className="hidden">
+				<BookNotarizationPageActions showButton={false} />
+			</div>
 			{directory === null && view === "uploads" && service !== "consultation" ? (
 				<BookNotarizationBookingQuotes />
 			) : null}
 			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 
 			<div className="space-y-4">
-				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-					<div
-						role="tablist"
-						aria-label="Service"
-						className="bg-muted inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1"
-					>
-						{TRANSACTION_SERVICES.map(option => {
-							const selected = directory === null && service === option.key
-							return (
-								<button
-									key={option.key}
-									type="button"
-									role="tab"
-									aria-selected={selected}
-									onClick={() => navigate({ service: option.key, directory: null })}
-									className={cn(
-										"focus-visible:ring-ring/50 h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] sm:px-6",
-										selected
-											? "bg-primary text-primary-foreground shadow-xs"
-											: "text-muted-foreground hover:text-foreground"
-									)}
-								>
-								{option.label}
-							</button>
-							)
-						})}
+				<div className="flex flex-col gap-4 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
+					<div role="tablist" aria-label="Service" className="grid grid-cols-3 gap-2 sm:flex">
+						{TRANSACTION_SERVICES.map(option => (
+							<Button
+								key={option.key}
+								role="tab"
+								aria-selected={directory === null && service === option.key}
+								variant={directory === null && service === option.key ? "default" : "outline"}
+								className="h-10 px-2 text-xs sm:px-4 sm:text-sm"
+								onClick={() => navigate({ service: option.key, directory: null })}
+							>
+								<HugeiconsIcon
+									icon={
+										option.key === "all"
+											? Note01Icon
+											: option.key === "consultation"
+												? Message01Icon
+												: PencilEdit02Icon
+									}
+									className="size-3.5 sm:size-4"
+									aria-hidden
+								/>
+								{option.key === "all" ? "All Transactions" : option.label}
+							</Button>
+						))}
+					</div>
+					<div className="flex flex-wrap items-center gap-2 xl:ml-auto">
 						{(
 							[
-								{ key: "lawyer", label: "Find a Lawyer" },
-								{ key: "notary", label: "Find a Notary" },
+								{ key: "notary", label: "Book a Notarization" },
+								{ key: "lawyer", label: "Book a Consultation" },
 							] as const
-						).map(option => {
-							const selected = directory === option.key
-							return (
-								<button
-									key={option.key}
-									type="button"
-									role="tab"
-									aria-selected={selected}
-									onClick={() => navigate({ directory: option.key })}
-									className={cn(
-										"focus-visible:ring-ring/50 h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] sm:px-6",
-										selected
-											? "bg-primary text-primary-foreground shadow-xs"
-											: "text-muted-foreground hover:text-foreground"
-									)}
-								>
-									{option.label}
-								</button>
-							)
-						})}
-					</div>
-
-					{directory !== null ? null : (
-					<div className="flex flex-wrap items-center gap-2">
-						{/* A notary's client uploads live under Appointments → Document reviews. */}
-						{isEnp ? null : (
+						).map(option => (
 							<Button
-								variant={view === "uploads" ? "default" : "outline"}
-								size="sm"
-								className="h-9 gap-1.5"
-								aria-pressed={view === "uploads"}
-								onClick={() => navigate({ view: view === "uploads" ? "calendar" : "uploads" })}
+								key={option.key}
+								variant="outline"
+								className={cn("h-10", directory === option.key && "bg-primary/10 text-primary")}
+								onClick={() => navigate({ directory: option.key })}
 							>
-								<HugeiconsIcon icon={CloudUploadIcon} className="size-4" aria-hidden />
-								Uploads
-								{openUploadCount > 0 ? (
-									<Badge
-										variant={view === "uploads" ? "secondary" : "default"}
-										className="px-1.5 text-[0.625rem]"
-									>
-										{openUploadCount}
-									</Badge>
-								) : null}
+								<HugeiconsIcon
+									icon={option.key === "notary" ? StampFreeIcons : UserMultiple02Icon}
+									className="size-4"
+									aria-hidden
+								/>
+								{option.label}
+							</Button>
+						))}
+						<BookNotarizationPageActions
+							purpose={service === "consultation" ? "consultation" : "notarization"}
+							listenForInvite={false}
+							tourAnchor={false}
+							className="h-10"
+						/>
+						{directory === null && (
+							<Button
+								variant={view === "signing" ? "default" : "outline"}
+								className="h-10"
+								aria-pressed={view === "signing"}
+								onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
+							>
+								<HugeiconsIcon icon={SignatureIcon} className="size-4" />
+								Principal signing
+								{pendingPrincipalCount > 0 && (
+									<Badge variant="secondary">{pendingPrincipalCount}</Badge>
+								)}
 							</Button>
 						)}
-						<Button
-							variant={view === "signing" ? "default" : "outline"}
-							size="sm"
-							className="h-9 gap-1.5"
-							aria-pressed={view === "signing"}
-							onClick={() => navigate({ view: view === "signing" ? "calendar" : "signing" })}
-						>
-							<HugeiconsIcon icon={SignatureIcon} className="size-4" aria-hidden />
-							Principal signing
-							{pendingPrincipalCount > 0 ? (
-								<Badge
-									variant={view === "signing" ? "secondary" : "default"}
-									className="px-1.5 text-[0.625rem]"
-								>
-									{pendingPrincipalCount}
-								</Badge>
-							) : null}
-						</Button>
-						<div
-							role="group"
-							aria-label="View"
-							className="border-border bg-card inline-flex gap-0.5 rounded-xl border p-1"
-						>
-							{VIEW_OPTIONS.map(option => {
-								const selected = view === option.key
-								return (
-									<button
-										key={option.key}
-										id={option.key === "calendar" ? tourAnchors.sidebarAppointments : undefined}
-										type="button"
-										aria-pressed={selected}
-										onClick={() => navigate({ view: option.key })}
-										className={cn(
-											"focus-visible:ring-ring/50 inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px]",
-											selected
-												? "bg-primary/10 text-primary"
-												: "text-muted-foreground hover:bg-muted hover:text-foreground"
-										)}
-									>
-										<HugeiconsIcon icon={option.icon} className="size-4" aria-hidden />
-										{option.label}
-									</button>
-								)
-							})}
-						</div>
 					</div>
-					)}
 				</div>
+				{directory === null && view !== "list" && view !== "calendar" && view !== "signing" && (
+					<div className="flex justify-end">
+						<div className="hidden lg:block">{viewControls}</div>
+						<Button
+							variant="outline"
+							className="lg:hidden"
+							onClick={() => setViewOptionsOpen(true)}
+						>
+							Filters
+						</Button>
+						<Dialog open={viewOptionsOpen} onOpenChange={setViewOptionsOpen}>
+							<DialogContent>
+								<DialogHeader>
+									<DialogTitle>Transaction view</DialogTitle>
+									<DialogDescription>Choose how to display your transactions.</DialogDescription>
+								</DialogHeader>
+								{viewControls}
+								<Button onClick={() => setViewOptionsOpen(false)}>Done</Button>
+							</DialogContent>
+						</Dialog>
+					</div>
+				)}
 
 				{directory === "lawyer" ? (
 					<FindLawyerDirectory />
 				) : directory === "notary" ? (
 					<FindNotaryDirectory />
-				) : view === "calendar" ? (
-					<EnpSharedCalendar onViewDetails={viewDetails} />
-				) : view === "list" ? (
+				) : view === "calendar" || view === "list" ? (
 					<TransactionsList
 						appointments={transactions}
 						loading={transactionsLoading}
 						viewerId={profile?.id}
 						onViewDetails={viewDetails}
-						uploadAction={
-							<BookNotarizationPageActions
-								purpose={service === "consultation" ? "consultation" : "notarization"}
-								listenForInvite={false}
-								tourAnchor={false}
-							/>
+						viewControls={viewControls}
+						renderCalendar={
+							view === "calendar"
+								? ({ matches, day }) => (
+										<EnpSharedCalendar
+											onViewDetails={viewDetails}
+											filterAppointment={appointment =>
+												matchesEnpTransactionsAppointment(appointment, service) &&
+												matches(appointment)
+											}
+											filterDate={day}
+										/>
+									)
+								: undefined
 						}
 					/>
 				) : view === "signing" ? (
-					<PrincipalIenSigningContent />
+					<PrincipalIenSigningContent layout={signingLayout} viewControls={viewControls} />
 				) : (
 					<DocumentReviewsContent
 						key={service}
@@ -335,6 +418,12 @@ export function BookNotarizationContent() {
 			<TransactionDetailsSheet
 				appointment={detailsTarget}
 				onOpenChange={open => !open && setDetailsTarget(null)}
+				viewerIsClient={Boolean(
+					profile?.id &&
+					detailsTarget?.clientId === profile.id &&
+					detailsTarget?.viewerIsGuestInvitee !== true
+				)}
+				notarizationComplete={detailsNotarizationComplete}
 			/>
 
 			{!isEnp ? <RenPrincipalSessionDemo /> : null}
@@ -343,6 +432,6 @@ export function BookNotarizationContent() {
 }
 
 const VIEW_OPTIONS = [
-	{ key: "calendar", label: "Calendar", icon: Calendar03Icon },
-	{ key: "list", label: "List", icon: LeftToRightListBulletIcon },
+	{ key: "calendar", label: "Calendar View", icon: Calendar03Icon },
+	{ key: "list", label: "List View", icon: LeftToRightListBulletIcon },
 ] as const

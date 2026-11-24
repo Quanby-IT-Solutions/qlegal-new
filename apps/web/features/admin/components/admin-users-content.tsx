@@ -15,12 +15,15 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient, type UseMutationResult } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	AccountTier,
-	AdminListUsersInput,
-	AdminUser,
-	AdminUserSummary,
-	UserRole,
+import {
+	roleLabel,
+	type AccountTier,
+	type AdminGrantQreditsToEnpInput,
+	type AdminListUsersInput,
+	type AdminRoleOption,
+	type AdminUser,
+	type AdminUserRole,
+	type AdminUserSummary,
 } from "@repo/contracts"
 
 import {
@@ -52,6 +55,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import {
 	Select,
 	SelectContent,
@@ -70,10 +74,12 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	fetchAllAdminUsers,
 	useAdminUsersQuery,
+	useGrantQreditsToEnpMutation,
 	usePromoteUserToEnpMutation,
 	useReinstateCertificateMutation,
 	useRestoreUserMutation,
@@ -86,6 +92,8 @@ import {
 	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
+import { AdminUserRoleCell } from "@/features/admin/components/admin-user-role-cell"
+import { AdminUserRoleChangeDialog } from "@/features/admin/components/admin-user-role-change-dialog"
 import { adminCertificateViewHref } from "@/features/admin/lib/admin-certificate-view-url"
 import {
 	downloadAdminUsersCsv,
@@ -109,24 +117,27 @@ const SC_COMMISSION_STATUS_OPTIONS = [
 
 type ScCommissionStatusOption = (typeof SC_COMMISSION_STATUS_OPTIONS)[number]
 
-const ROLE_LABELS: Record<UserRole, string> = {
-	admin: "Admin",
-	super_admin: "Super Admin",
-	enp: "ENP",
-	client: "Client",
-	sub_org_admin: "Sub-org admin",
-	secretary: "Secretary",
-	warehouse: "Warehouse",
-	accounting: "Accounting",
-	sales: "Sales",
-}
+/** Filter order; labels come from the shared role-label map (T-008 §3.1, AC-21). */
+const ROLE_FILTER_ORDER: readonly AdminUserRole[] = [
+	"super_admin",
+	"maxwell",
+	"admin",
+	"sub_org_admin",
+	"enp",
+	"lawyer",
+	"client",
+	"secretary",
+	"warehouse",
+	"accounting",
+	"sales",
+]
 
-function hasBuiltInComplianceAccess(role: UserRole): boolean {
+function hasBuiltInComplianceAccess(role: AdminUserRole): boolean {
 	return role === "admin" || role === "super_admin"
 }
 
 /** Mirrors `MFA_EXEMPT_PLATFORM_ROLES` in `@repo/auth/mfa-requirement`. */
-function isMfaExemptRole(role: UserRole): boolean {
+function isMfaExemptRole(role: AdminUserRole): boolean {
 	return role === "admin" || role === "super_admin" || role === "secretary"
 }
 
@@ -141,7 +152,7 @@ const STATUS_LABEL: Record<"active" | "deleted", string> = {
 }
 
 type DatePreset = "all" | "today" | "7d" | "30d"
-type AccountStatusFilter = "active" | "all"
+type AccountStatusFilter = "active" | "deactivated" | "all"
 
 const DATE_PRESET_LABELS: Record<DatePreset, string> = {
 	"all": "All time",
@@ -152,16 +163,18 @@ const DATE_PRESET_LABELS: Record<DatePreset, string> = {
 
 const ACCOUNT_STATUS_LABELS: Record<AccountStatusFilter, string> = {
 	active: "Active Only",
+	deactivated: "Deactivated Only",
 	all: "All Accounts",
 }
 
 function roleFilterLabelWithCount(
-	role: UserRole,
-	summary: Pick<AdminUserSummary, "enps" | "clients">
+	role: AdminUserRole,
+	summary: Pick<AdminUserSummary, "enps" | "lawyers" | "clients">
 ): string {
-	if (role === "enp") return `${ROLE_LABELS[role]} (${summary.enps})`
-	if (role === "client") return `${ROLE_LABELS[role]} (${summary.clients})`
-	return ROLE_LABELS[role]
+	if (role === "enp") return `${roleLabel(role)} (${summary.enps})`
+	if (role === "lawyer") return `${roleLabel(role)} (${summary.lawyers ?? 0})`
+	if (role === "client") return `${roleLabel(role)} (${summary.clients})`
+	return roleLabel(role)
 }
 
 function canManagePlatformAccess(user: AdminUser): boolean {
@@ -181,13 +194,6 @@ function formatCreatedAt(iso: string): string {
 		day: "2-digit",
 		hour: "numeric",
 		minute: "2-digit",
-	})
-}
-
-function formatChartDayLabel(date: Date): string {
-	return date.toLocaleDateString(undefined, {
-		month: "short",
-		day: "numeric",
 	})
 }
 
@@ -222,14 +228,19 @@ export function AdminUsersContent() {
 	const complianceAccess = useSetComplianceAccessMutation()
 	const isSuperAdmin = profileQ.data?.role === "super_admin"
 	const userEmailMfa = useSetUserEmailMfaMutation()
+	const [roleChange, setRoleChange] = React.useState<{
+		user: AdminUser
+		option: AdminRoleOption
+	} | null>(null)
 
 	const [searchInput, setSearchInput] = React.useState("")
 	const [search, setSearch] = React.useState("")
-	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
+	const [roleFilter, setRoleFilter] = React.useState<AdminUserRole | "all">("all")
 	const [partnerFilter, setPartnerFilter] = React.useState<string | "all">("all")
 	const [accountTierFilter, setAccountTierFilter] = React.useState<AccountTier | "all">("all")
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
-	const [showDeleted, setShowDeleted] = React.useState(false)
+	const [accountStatusFilter, setAccountStatusFilter] =
+		React.useState<AccountStatusFilter>("active")
 	const [page, setPage] = React.useState(0)
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
 	React.useEffect(() => {
@@ -242,7 +253,7 @@ export function AdminUsersContent() {
 
 	const subOrgsQ = useEnpOnboardingSubOrgsQuery()
 	const subOrgs = subOrgsQ.data?.items ?? []
-	const showPartnerFilter = roleFilter === "all" || roleFilter === "enp"
+	const showPartnerFilter = roleFilter === "all" || roleFilter === "enp" || roleFilter === "lawyer"
 	const selectedPartnerLabel =
 		partnerFilter === "all"
 			? "All partners"
@@ -256,6 +267,7 @@ export function AdminUsersContent() {
 				createdAtPreset: "all",
 				certificateFilter: "all",
 				includeDeleted: true,
+				accountStatus: "all",
 			}) satisfies AdminListUsersInput,
 		[]
 	)
@@ -266,7 +278,8 @@ export function AdminUsersContent() {
 				limit: USERS_PAGE_SIZE,
 				createdAtPreset: datePreset,
 				certificateFilter: "all",
-				includeDeleted: showDeleted,
+				includeDeleted: accountStatusFilter !== "active",
+				accountStatus: accountStatusFilter,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
 				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
@@ -280,7 +293,7 @@ export function AdminUsersContent() {
 			partnerFilter,
 			showPartnerFilter,
 			datePreset,
-			showDeleted,
+			accountStatusFilter,
 		]
 	)
 	const {
@@ -295,25 +308,19 @@ export function AdminUsersContent() {
 	const visibleUsers = tableData?.items ?? []
 	const total = tableData?.total ?? 0
 	const summary = summaryData?.summary
-	const visibleClientCount = visibleUsers.filter(user => user.role === "client").length
 	const kpis = {
-		total: summary?.total ?? 0,
-		active: summary?.active ?? 0,
-		deactivated: summary?.deactivated ?? 0,
 		enps: summary?.enps ?? 0,
-		clients: Math.max(summary?.clients ?? 0, visibleClientCount),
-		qlearnCertificates: summary?.qlearnCertificates ?? 0,
-		issuedToday: summary?.issuedToday ?? 0,
-		certificateIssuanceDaily: summary?.certificateIssuanceDaily ?? [],
+		lawyers: summary?.lawyers ?? 0,
+		clients: summary?.clients ?? 0,
+		deactivated: summary?.deactivated ?? 0,
 	}
-	const certificateIssuanceDaily = kpis.certificateIssuanceDaily
 	const pageOffset = page * USERS_PAGE_SIZE
 	const rangeStart = total > 0 ? pageOffset + 1 : 0
 	const rangeEnd = Math.min(pageOffset + visibleUsers.length, total)
 
 	React.useEffect(() => {
 		setPage(0)
-	}, [roleFilter, accountTierFilter, partnerFilter, datePreset, showDeleted])
+	}, [roleFilter, accountTierFilter, partnerFilter, datePreset, accountStatusFilter])
 
 	React.useEffect(() => {
 		if (showPartnerFilter) return
@@ -332,7 +339,7 @@ export function AdminUsersContent() {
 		setAccountTierFilter("all")
 		setPartnerFilter("all")
 		setDatePreset("all")
-		setShowDeleted(false)
+		setAccountStatusFilter("active")
 		setPage(0)
 	}
 
@@ -357,10 +364,10 @@ export function AdminUsersContent() {
 			roleFilter,
 			datePresetLabel: DATE_PRESET_LABELS[datePreset],
 			certificateFilterLabel: "All certificates",
-			showDeactivated: showDeleted,
+			showDeactivated: accountStatusFilter !== "active",
 			partnerFilterLabel: showPartnerFilter ? selectedPartnerLabel : "N/A",
 		}),
-		[search, roleFilter, datePreset, showDeleted, showPartnerFilter, selectedPartnerLabel]
+		[search, roleFilter, datePreset, accountStatusFilter, showPartnerFilter, selectedPartnerLabel]
 	)
 
 	async function handleExportCsv() {
@@ -373,7 +380,8 @@ export function AdminUsersContent() {
 			const allUsers = await fetchAllAdminUsers(queryClient, {
 				createdAtPreset: datePreset,
 				certificateFilter: "all",
-				includeDeleted: showDeleted,
+				includeDeleted: accountStatusFilter !== "active",
+				accountStatus: accountStatusFilter,
 				...(search ? { search } : {}),
 				...(roleFilter !== "all" ? { role: roleFilter } : {}),
 				...(accountTierFilter !== "all" ? { accountTier: accountTierFilter } : {}),
@@ -412,20 +420,20 @@ export function AdminUsersContent() {
 
 	return (
 		<div className="space-y-6">
-			<div className="grid gap-3 sm:grid-cols-3">
-				<KpiTile
-					label="QLearn Certs"
-					value={kpis.qlearnCertificates}
-					helper="Issued"
-					icon={Certificate01Icon}
-					tone="warning"
-				/>
+			<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 				<KpiTile
 					label="ENPs"
 					value={kpis.enps}
-					helper="Active ENPs"
+					helper="Approved commission certificate"
 					icon={File01Icon}
 					tone="info"
+				/>
+				<KpiTile
+					label="Lawyers"
+					value={kpis.lawyers}
+					helper="QLearn done, no approved commission"
+					icon={Certificate01Icon}
+					tone="primary"
 				/>
 				<KpiTile
 					label="Clients"
@@ -434,31 +442,13 @@ export function AdminUsersContent() {
 					icon={AiUserIcon}
 					tone="primary"
 				/>
-			</div>
-
-			<div className="grid gap-4 xl:grid-cols-[1.2fr_1fr]">
-				<Card>
-					<CardHeader className="flex flex-row items-center justify-between gap-3">
-						<CardTitle>ENP Certificate Issuance</CardTitle>
-						<div className="flex flex-wrap items-center gap-2">
-							<Badge variant="outline">Last 7 days</Badge>
-							<Badge variant="secondary" className="tabular-nums">
-								Today · {formatChartDayLabel(new Date())} · {kpis.issuedToday}
-							</Badge>
-						</div>
-					</CardHeader>
-					<CardContent>
-						<CertificateIssuanceChart data={certificateIssuanceDaily} />
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>Users by Status</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<UsersStatusChart active={kpis.active} deactivated={kpis.deactivated} />
-					</CardContent>
-				</Card>
+				<KpiTile
+					label="Deactivated Accounts"
+					value={kpis.deactivated}
+					helper="Blocked from platform use"
+					icon={AiUserIcon}
+					tone="muted"
+				/>
 			</div>
 
 			<div className="border-primary/15 bg-primary/5 text-foreground flex gap-2 rounded-lg border px-3 py-2 text-xs">
@@ -497,12 +487,12 @@ export function AdminUsersContent() {
 								roleFilter === "all" ? "All Roles" : roleFilterLabelWithCount(roleFilter, kpis)
 							}
 							onValueChange={value => {
-								setRoleFilter(value as UserRole | "all")
+								setRoleFilter(value as AdminUserRole | "all")
 								setPage(0)
 							}}
 						>
 							<AdminUsersFilterSelectItem value="all">All Roles</AdminUsersFilterSelectItem>
-							{(Object.keys(ROLE_LABELS) as UserRole[]).map(role => (
+							{ROLE_FILTER_ORDER.map(role => (
 								<AdminUsersFilterSelectItem key={role} value={role}>
 									{roleFilterLabelWithCount(role, kpis)}
 								</AdminUsersFilterSelectItem>
@@ -564,15 +554,18 @@ export function AdminUsersContent() {
 						</AdminUsersFilterSelect>
 						<AdminUsersFilterSelect
 							label="Account Status"
-							value={showDeleted ? "all" : "active"}
-							displayValue={ACCOUNT_STATUS_LABELS[showDeleted ? "all" : "active"]}
-							statusDot={showDeleted ? "muted" : "success"}
+							value={accountStatusFilter}
+							displayValue={ACCOUNT_STATUS_LABELS[accountStatusFilter]}
+							statusDot={accountStatusFilter === "active" ? "success" : "muted"}
 							onValueChange={value => {
-								setShowDeleted((value as AccountStatusFilter) === "all")
+								setAccountStatusFilter(value as AccountStatusFilter)
 								setPage(0)
 							}}
 						>
 							<AdminUsersFilterSelectItem value="active">Active Only</AdminUsersFilterSelectItem>
+							<AdminUsersFilterSelectItem value="deactivated">
+								Deactivated Only
+							</AdminUsersFilterSelectItem>
 							<AdminUsersFilterSelectItem value="all">All Accounts</AdminUsersFilterSelectItem>
 						</AdminUsersFilterSelect>
 						<div className="flex items-center justify-end px-2 lg:pl-3">
@@ -672,7 +665,8 @@ export function AdminUsersContent() {
 							{!isPending &&
 								visibleUsers.map(user => {
 									const status = userStatus(user)
-									const isEnp = user.role === "enp"
+									// Lawyers also have an ENP profile (firm, certificate columns).
+									const isEnp = user.role === "enp" || user.role === "lawyer"
 									return (
 										<TableRow key={user.id} className="align-middle">
 											<TableCell className="px-4">
@@ -695,9 +689,11 @@ export function AdminUsersContent() {
 												</div>
 											</TableCell>
 											<TableCell>
-												<Badge variant="secondary" className="font-normal">
-													{ROLE_LABELS[user.role]}
-												</Badge>
+												<AdminUserRoleCell
+													user={user}
+													viewerIsSuperAdmin={isSuperAdmin}
+													onPick={option => setRoleChange({ user, option })}
+												/>
 											</TableCell>
 											<TableCell>
 												{user.subOrgName ? (
@@ -841,6 +837,11 @@ export function AdminUsersContent() {
 					)}
 				</CardContent>
 			</Card>
+			<AdminUserRoleChangeDialog
+				user={roleChange?.user ?? null}
+				option={roleChange?.option ?? null}
+				onClose={() => setRoleChange(null)}
+			/>
 		</div>
 	)
 }
@@ -894,194 +895,6 @@ function AdminUsersTableSkeleton({ showMfa }: { showMfa: boolean }) {
 				</TableRow>
 			))}
 		</>
-	)
-}
-
-function CertificateIssuanceChart({
-	data,
-}: {
-	data: Array<{ date: string; label: string; count: number }>
-}) {
-	const [hoveredDate, setHoveredDate] = React.useState<string | null>(null)
-	const max = Math.max(1, ...data.map(day => day.count))
-	const points = data.map((day, index) => {
-		const x = data.length <= 1 ? 320 : 40 + (index / (data.length - 1)) * 560
-		const y = 105 - (day.count / max) * 70
-		return { ...day, x, y }
-	})
-	const hoveredPoint = points.find(point => point.date === hoveredDate)
-	const path = points
-		.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
-		.join(" ")
-	const peopleLabel = (count: number) => `${count} ${count === 1 ? "person" : "people"}`
-
-	return (
-		<div className="relative h-48" onPointerLeave={() => setHoveredDate(null)}>
-			<svg
-				viewBox="0 0 640 180"
-				className="h-full w-full"
-				role="img"
-				aria-label="Certificate issuance trend"
-			>
-				<line x1="40" y1="105" x2="610" y2="105" className="stroke-border" strokeWidth="1" />
-				<line x1="40" y1="35" x2="610" y2="35" className="stroke-border/60" strokeWidth="1" />
-				<text x="12" y="39" className="fill-muted-foreground text-[0.625rem]">
-					{max}
-				</text>
-				<text x="14" y="109" className="fill-muted-foreground text-[0.625rem]">
-					0
-				</text>
-				{points.length > 0 ? (
-					<path
-						d={path}
-						fill="none"
-						className="stroke-primary"
-						strokeWidth="2"
-						strokeLinecap="round"
-					/>
-				) : null}
-				{points.map(point => {
-					const isHovered = hoveredDate === point.date
-					return (
-						<g
-							key={point.date}
-							tabIndex={0}
-							className="cursor-pointer outline-none"
-							onPointerEnter={() => setHoveredDate(point.date)}
-							onFocus={() => setHoveredDate(point.date)}
-							onBlur={() => setHoveredDate(null)}
-							aria-label={`${point.label}: ${peopleLabel(point.count)}`}
-						>
-							<line
-								x1={point.x}
-								y1="28"
-								x2={point.x}
-								y2="112"
-								className="stroke-border/60"
-								strokeWidth="1"
-								strokeDasharray="4 4"
-							/>
-							<circle cx={point.x} cy={point.y} r="16" className="fill-transparent" />
-							<circle
-								cx={point.x}
-								cy={point.y}
-								r={isHovered ? "5.5" : "4"}
-								className="fill-primary transition-all"
-							/>
-							<text
-								x={point.x}
-								y="136"
-								textAnchor="middle"
-								className="fill-muted-foreground text-[0.625rem]"
-							>
-								{point.label}
-							</text>
-							<title>{`${point.label}: ${peopleLabel(point.count)}`}</title>
-						</g>
-					)
-				})}
-				<circle cx="280" cy="162" r="4" className="fill-primary" />
-				<text x="292" y="166" className="fill-muted-foreground text-[0.6875rem]">
-					Certificates Issued
-				</text>
-			</svg>
-			{hoveredPoint ? (
-				<div
-					className="bg-popover text-popover-foreground border-border pointer-events-none absolute z-10 rounded-lg border px-3 py-2 text-xs shadow-lg"
-					style={{
-						left: `${(hoveredPoint.x / 640) * 100}%`,
-						top: `${((hoveredPoint.y - 10) / 180) * 100}%`,
-						transform: "translate(-50%, -100%)",
-					}}
-				>
-					<p className="font-medium">{hoveredPoint.label}</p>
-					<p className="text-muted-foreground tabular-nums">
-						{peopleLabel(hoveredPoint.count)} issued
-					</p>
-				</div>
-			) : null}
-		</div>
-	)
-}
-
-function UsersStatusChart({ active, deactivated }: { active: number; deactivated: number }) {
-	const total = active + deactivated
-	const activePercent = total > 0 ? Math.round((active / total) * 100) : 0
-	const deactivatedPercent = total > 0 ? 100 - activePercent : 0
-
-	return (
-		<div className="grid min-h-48 gap-4 md:grid-cols-[minmax(12rem,1fr)_12rem] md:items-center">
-			<div className="relative mx-auto size-40">
-				<svg
-					viewBox="0 0 120 120"
-					className="size-full -rotate-90"
-					role="img"
-					aria-label="Users by status"
-				>
-					<circle
-						cx="60"
-						cy="60"
-						r="42"
-						fill="none"
-						className="stroke-muted"
-						strokeWidth="16"
-						pathLength="100"
-					/>
-					<circle
-						cx="60"
-						cy="60"
-						r="42"
-						fill="none"
-						className="stroke-primary"
-						strokeWidth="16"
-						strokeLinecap="round"
-						pathLength="100"
-						strokeDasharray={`${activePercent} ${100 - activePercent}`}
-					/>
-				</svg>
-				<div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-					<p className="text-2xl font-bold tabular-nums">{total}</p>
-					<p className="text-muted-foreground text-xs">Total Users</p>
-				</div>
-			</div>
-			<div className="space-y-2">
-				<StatusLegend label="Active" value={active} percent={activePercent} tone="primary" />
-				<StatusLegend
-					label="Deactivated"
-					value={deactivated}
-					percent={deactivatedPercent}
-					tone="muted"
-				/>
-			</div>
-		</div>
-	)
-}
-
-function StatusLegend({
-	label,
-	value,
-	percent,
-	tone,
-}: {
-	label: string
-	value: number
-	percent: number
-	tone: "primary" | "muted"
-}) {
-	return (
-		<div className="rounded-lg border px-3 py-2">
-			<div className="flex items-start gap-2">
-				<span
-					className={cn("mt-1 size-2 rounded-full", tone === "primary" ? "bg-primary" : "bg-muted")}
-				/>
-				<div>
-					<p className="text-xs font-medium">{label}</p>
-					<p className="text-sm font-semibold tabular-nums">
-						{value} <span className="text-muted-foreground text-xs font-normal">({percent}%)</span>
-					</p>
-				</div>
-			</div>
-		</div>
 	)
 }
 
@@ -1217,6 +1030,7 @@ type PendingDialog =
 	| "promoteEnp"
 	| "kycBypass"
 	| "accountTier"
+	| "grantQredits"
 	| null
 
 const ACCOUNT_TIER_OPTIONS: { value: AccountTier; label: string; description: string }[] = [
@@ -1269,18 +1083,24 @@ function AdminUserActionsMenu({
 	const promoteEnp = usePromoteUserToEnpMutation()
 	const kycBypass = useSetUserKycBypassMutation()
 	const accountTier = useSetUserAccountTierMutation()
+	const grantQredits = useGrantQreditsToEnpMutation()
 	const [accountTierDraft, setAccountTierDraft] = React.useState<AccountTier>(user.accountTier)
-	const isEnp = user.role === "enp"
+	const [grantTokensDraft, setGrantTokensDraft] = React.useState("")
+	const [grantReasonDraft, setGrantReasonDraft] = React.useState("")
+	const isEnp = user.role === "enp" || user.role === "lawyer"
 	const manageAccess = canManagePlatformAccess(user)
 	const certRevoked = isCertificateRevoked(user)
 	const canPromoteEnp =
-		isSuperAdmin && user.isActive && (user.role === "client" || user.role === "enp")
+		isSuperAdmin &&
+		user.isActive &&
+		(user.role === "client" || user.role === "enp" || user.role === "lawyer")
 	const canSetAccountTier = canMutateUsers && user.isActive
 	const kycBypassed = user.kycBypass === true
 	const isBusy =
 		promoteEnp.isPending ||
 		kycBypass.isPending ||
 		accountTier.isPending ||
+		grantQredits.isPending ||
 		softDeleteUser.isPending ||
 		restoreUser.isPending ||
 		revokeCert.isPending ||
@@ -1299,6 +1119,13 @@ function AdminUserActionsMenu({
 	React.useEffect(() => {
 		setAccountTierDraft(user.accountTier)
 	}, [user.accountTier, pendingDialog])
+
+	React.useEffect(() => {
+		if (pendingDialog !== "grantQredits") {
+			setGrantTokensDraft("")
+			setGrantReasonDraft("")
+		}
+	}, [pendingDialog])
 
 	const closeDialog = () => setPendingDialog(null)
 
@@ -1366,13 +1193,16 @@ function AdminUserActionsMenu({
 							<DropdownMenuItem onClick={() => openDialog("syncSc")}>
 								Sync SC status from Supreme Court
 							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => openDialog("grantQredits")}>
+								Add bonus Qredits
+							</DropdownMenuItem>
 						</>
 					) : null}
 					{canPromoteEnp ? (
 						<>
 							<DropdownMenuSeparator />
 							<DropdownMenuItem onClick={() => openDialog("promoteEnp")}>
-								{isEnp ? "Auto-pass ENP requirements" : "Promote to ENP"}
+								{isEnp ? "Auto-pass onboarding" : "Promote to Lawyer"}
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => openDialog("kycBypass")}>
 								{kycBypassed ? "Remove eKYC & liveness bypass" : "Bypass eKYC & liveness"}
@@ -1502,13 +1332,14 @@ function AdminUserActionsMenu({
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>
-							{isEnp ? "Auto-pass ENP requirements?" : "Promote to ENP?"}
+							{isEnp ? "Auto-pass onboarding?" : "Promote to Lawyer?"}
 						</AlertDialogTitle>
 						<AlertDialogDescription>
-							<strong>{user.name}</strong> ({user.email}) becomes a certified, identity-verified ENP
-							with an active commission, skipping the course, exam and KYC. Existing profile details
-							are kept; missing ones (NPN, roll, PTR, IBP) get placeholders to edit later. They need
-							to sign out and back in to see ENP pages.
+							<strong>{user.name}</strong> ({user.email}) becomes a certified, identity-verified
+							Lawyer, skipping the course, exam and KYC. They stay a Lawyer, not an ENP, until their
+							commission certificate is approved. Existing profile details are kept; missing ones
+							(NPN, roll, PTR, IBP) get placeholders to edit later. They need to sign out and back
+							in.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -1519,11 +1350,13 @@ function AdminUserActionsMenu({
 								void promoteEnp
 									.mutateAsync(user.id)
 									.then(() => {
-										toast.success(`${user.name} is now an ENP`)
+										toast.success(
+											`${user.name} is now a Lawyer (ENP once the commission is approved)`
+										)
 										closeDialog()
 									})
 									.catch((err: unknown) => {
-										toast.error(err instanceof Error ? err.message : "Could not promote to ENP")
+										toast.error(err instanceof Error ? err.message : "Could not promote")
 									})
 							}}
 						>
@@ -1705,11 +1538,86 @@ function AdminUserActionsMenu({
 										closeDialog()
 									})
 									.catch((err: unknown) => {
-										toast.error(err instanceof Error ? err.message : "Could not update account type")
+										toast.error(
+											err instanceof Error ? err.message : "Could not update account type"
+										)
 									})
 							}}
 						>
 							{accountTier.isPending ? "Saving…" : "Save account type"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={pendingDialog === "grantQredits"} onOpenChange={open => !open && closeDialog()}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Add bonus Qredits</DialogTitle>
+						<DialogDescription>
+							Add complimentary Qredits to <strong>{user.name}</strong> ({user.email}). Bonus
+							Qredits are used before purchased Qredits and are not billed as postpaid usage.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-4">
+						<div className="space-y-2">
+							<Label htmlFor={`grant-qredits-${user.id}`}>Bonus Qredits</Label>
+							<Input
+								id={`grant-qredits-${user.id}`}
+								type="number"
+								min={1}
+								max={100000}
+								step={1}
+								placeholder="Number of Qredits"
+								value={grantTokensDraft}
+								onChange={event => setGrantTokensDraft(event.target.value)}
+							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor={`grant-qredits-reason-${user.id}`}>Reason</Label>
+							<Textarea
+								id={`grant-qredits-reason-${user.id}`}
+								maxLength={500}
+								rows={3}
+								placeholder="Why are you adding these bonus Qredits?"
+								value={grantReasonDraft}
+								onChange={event => setGrantReasonDraft(event.target.value)}
+							/>
+						</div>
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={closeDialog} disabled={grantQredits.isPending}>
+							Cancel
+						</Button>
+						<Button
+							disabled={
+								grantQredits.isPending ||
+								!grantReasonDraft.trim() ||
+								!/^[0-9]+$/.test(grantTokensDraft) ||
+								Number(grantTokensDraft) < 1 ||
+								Number(grantTokensDraft) > 100000
+							}
+							onClick={() => {
+								const input: AdminGrantQreditsToEnpInput = {
+									enpUserId: user.id,
+									tokens: Number(grantTokensDraft),
+									reason: grantReasonDraft.trim(),
+									workspace: "personal",
+								}
+								void grantQredits
+									.mutateAsync(input)
+									.then(result => {
+										toast.success(
+											`Added ${input.tokens.toLocaleString("en-PH")} bonus Qredits to ${user.name}. Available balance: ${result.enpAvailableTokens.toLocaleString("en-PH")}`
+										)
+										closeDialog()
+									})
+									.catch((err: unknown) => {
+										toast.error(err instanceof Error ? err.message : "Could not add bonus Qredits")
+									})
+							}}
+						>
+							{grantQredits.isPending ? "Adding…" : "Confirm"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

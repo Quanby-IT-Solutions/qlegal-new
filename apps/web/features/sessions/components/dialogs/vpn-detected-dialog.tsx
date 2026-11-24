@@ -67,11 +67,23 @@ export function VpnDetectedDialog({
 		router.push("/appointments" as Route)
 	}
 
-	const title = checkInconclusive ? "Turn off VPN or proxy" : "VPN/Proxy Detected"
-	const lead = checkInconclusive
-		? "We could not verify your network while VPN or proxy may be active. Turn it off completely, then try again."
-		: "Turn off your VPN or proxy to continue. VPN and proxy connections are not allowed during notarization sessions."
 	const reasonCopy = getVpnBlockReasonCopy({ result: verificationResult, ipInfo })
+	const gpsHardBlock =
+		verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_OUTSIDE_COUNTRY" ||
+		verificationResult?.debugInfo?.errorCode === "VPN_CONFIRMED_GPS_UNAVAILABLE"
+	const title = checkInconclusive
+		? "We couldn't finish the network check"
+		: gpsHardBlock
+			? reasonCopy.title
+			: "We couldn't match your network to your location"
+	const lead = checkInconclusive
+		? "We couldn't confirm your location from your network. Turn off any VPN or private relay, then try again."
+		: gpsHardBlock
+			? reasonCopy.description
+			: "Your network and your device location don't agree. Turn off any VPN or private relay, then try again. If you aren't using one, tell us and we'll look into it."
+	const why = gpsHardBlock
+		? "Philippine notarization needs a device location inside the Philippines. Entry stays blocked when that location is outside the country, or when we can't get a location and this network is a confirmed VPN or TOR exit."
+		: "Philippine notarization needs a location we can confirm. A VPN, proxy, or private relay can make your network look like a different place than your device. Turn it off, or use the report option if you aren't using one."
 
 	return (
 		<Dialog open={open}>
@@ -97,27 +109,23 @@ export function VpnDetectedDialog({
 								strokeWidth={2}
 							/>
 							<div className="space-y-1">
-								<p className="text-sm font-medium text-red-800 dark:text-red-200">
-									Why is this required?
-								</p>
-								<p className="text-sm text-red-700 dark:text-red-300">
-									Philippine notarization laws require verification of your actual physical
-									location. VPN and proxy services mask your real location. Location is checked only
-									after VPN is turned off.
-								</p>
+								<p className="text-sm font-medium text-red-800 dark:text-red-200">Why we check</p>
+								<p className="text-sm text-red-700 dark:text-red-300">{why}</p>
 							</div>
 						</div>
 					</div>
 
-					<div className="border-border bg-muted/40 rounded-lg border p-4">
-						<p className="mb-1 text-sm font-medium">{reasonCopy.title}</p>
-						<p className="text-muted-foreground text-sm">{reasonCopy.description}</p>
-					</div>
+					{gpsHardBlock ? null : (
+						<div className="border-border bg-muted/40 rounded-lg border p-4">
+							<p className="mb-1 text-sm font-medium">{reasonCopy.title}</p>
+							<p className="text-muted-foreground text-sm">{reasonCopy.description}</p>
+						</div>
+					)}
 
 					{ipInfo && (ipInfo.isp ?? ipInfo.org) && (
 						<div className="bg-muted/50 rounded-lg p-3">
-							<p className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
-								Detected Network
+							<p className="text-muted-foreground mb-1 text-xs font-medium tracking-wide uppercase">
+								Network we saw
 							</p>
 							<p className="text-sm font-medium">{ipInfo.org ?? ipInfo.isp}</p>
 							{ipInfo.country && <p className="text-muted-foreground text-xs">{ipInfo.country}</p>}
@@ -125,11 +133,14 @@ export function VpnDetectedDialog({
 					)}
 
 					<div className="text-muted-foreground space-y-2 text-sm">
-						<p className="font-medium">To join this meeting, please:</p>
+						<p className="font-medium">What you can do:</p>
 						<ol className="ml-4 list-decimal space-y-1">
-							<li>Disconnect from your VPN or proxy service</li>
-							<li>Disable any browser extensions that route traffic through proxies</li>
-							<li>Tap &quot;Try again&quot; below once VPN is off</li>
+							<li>
+								Turn off any VPN, proxy, or private relay, including iCloud Private Relay or
+								Cloudflare WARP
+							</li>
+							<li>Disable browser extensions that route traffic through a proxy</li>
+							<li>Tap &quot;Try again&quot;, or report this if you aren&apos;t using one</li>
 						</ol>
 					</div>
 				</div>
@@ -156,7 +167,7 @@ export function VpnDetectedDialog({
 							disabled={dispute.isPending}
 							onClick={handleDispute}
 						>
-							{dispute.isPending ? "Reporting…" : "This isn't a VPN — report this"}
+							{dispute.isPending ? "Reporting…" : "This doesn't look right — report this"}
 						</Button>
 					) : null}
 					{disputeMessage ? (
@@ -164,8 +175,8 @@ export function VpnDetectedDialog({
 					) : (
 						<p className="text-muted-foreground text-center text-xs">
 							{appointmentId
-								? "On mobile data with no VPN running? Report it and support will follow up."
-								: "If you believe this is an error, please contact support."}
+								? "On mobile data, or not using a VPN? Report it and support will follow up."
+								: "If this doesn't look right, please contact support."}
 						</p>
 					)}
 				</DialogFooter>

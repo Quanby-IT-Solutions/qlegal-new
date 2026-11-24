@@ -65,12 +65,12 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
-import { EventsService } from "@/modules/v1/events/events.service"
 import {
 	readEnpAvailabilityRecord,
 	writeEnpAvailabilityRecord,
 } from "@/modules/v1/appointments/lib/enp-availability-record"
+import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
+import { EventsService } from "@/modules/v1/events/events.service"
 import { enpInSecretaryOrg, enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
@@ -284,6 +284,7 @@ export class SecretaryService {
 			notarizationType: created.notarizationType,
 			sessionMode: created.sessionMode,
 			signingMode: created.signingMode,
+			quoteAppointmentId: created.quoteAppointmentId ?? null,
 			files: filesByReview.get(created.id) ?? [],
 			createdAt: created.createdAt,
 			updatedAt: created.updatedAt,
@@ -885,6 +886,7 @@ export class SecretaryService {
 					notarizationType: documentReviewRequests.notarizationType,
 					sessionMode: documentReviewRequests.sessionMode,
 					signingMode: documentReviewRequests.signingMode,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
 					createdAt: documentReviewRequests.createdAt,
 					updatedAt: documentReviewRequests.updatedAt,
 				})
@@ -899,6 +901,7 @@ export class SecretaryService {
 		return {
 			items: rows.map(row => ({
 				...row,
+				quoteAppointmentId: row.quoteAppointmentId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : "ENP",
 				createdAt: requiredIso(row.createdAt),
 				updatedAt: requiredIso(row.updatedAt),

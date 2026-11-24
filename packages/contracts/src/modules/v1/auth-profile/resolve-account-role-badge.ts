@@ -37,10 +37,11 @@ function isCommissionBlockedForBadge(input: {
 /**
  * Derive the Client / Lawyer / ENP display badge.
  *
- * - Client — has not applied as ENP
- * - Lawyer — completed the certification course but has not received commission-certificate approval,
- *   or cannot notarize yet. Consultation-only accounts.
- * - ENP — has an approved commission certificate, complete credentials, and a non-blocked commission window
+ * - Client — has not applied as ENP, or has started setup without an approved lawyer verification
+ *   and without a completed certification course.
+ * - Lawyer — approved lawyer verification, or a course graduate who is not yet an ENP.
+ * - ENP — completed the course, has an approved commission certificate, complete credentials,
+ *   and a non-blocked commission window.
  */
 export function resolveAccountRoleBadge(input: {
 	hasEnpProfile: boolean
@@ -50,20 +51,24 @@ export function resolveAccountRoleBadge(input: {
 	npnCommissionNo?: string | null
 	/** Course completion is required before an applicant can be shown as a lawyer. */
 	courseCompletedAt?: Date | string | null
-	/** Superadmin-reviewed commission certificate status. */
-	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | null
+	/** Superadmin-reviewed commission certificate status. Only `approved` can make an ENP. */
+	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | "revoked" | null
 	scCommissionStatus?: string | null
 	commissionValidUntil?: Date | string | null
+	/** `enp_profiles.lawyer_verification_status`. Starting ENP setup does not set this. */
+	lawyerVerificationStatus?: "none" | "pending" | "approved" | "rejected" | null
 	now?: Date
 }): AccountRoleBadge {
 	if (!input.hasEnpProfile) return "client"
-	if (!input.courseCompletedAt) return "client"
+	// Approved lawyer verification is Lawyer even before the certification course.
+	if (!input.courseCompletedAt) {
+		return input.lawyerVerificationStatus === "approved" ? "lawyer" : "client"
+	}
 	if (input.commissionCertificateStatus !== "approved") return "lawyer"
 
 	const hasRoll = hasCredential(input.rollNumber)
 	const hasNpn = hasCredential(input.npnCommissionNo)
 	if (!hasRoll || !hasNpn) return "lawyer"
-
 	if (
 		isCommissionBlockedForBadge({
 			scCommissionStatus: input.scCommissionStatus,

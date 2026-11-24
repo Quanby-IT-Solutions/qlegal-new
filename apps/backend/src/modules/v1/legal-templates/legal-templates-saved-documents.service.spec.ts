@@ -6,6 +6,14 @@ import type { FilesService } from "@/modules/v1/files/files.service"
 import { type DocumentConversionService } from "./document-conversion.service"
 import { LegalTemplatesService } from "./legal-templates.service"
 
+jest.mock("@/config/env.config", () => ({
+	env: new Proxy(
+		{ NODE_ENV: "test" },
+		{ get: (target, key) => (key in target ? target[key as keyof typeof target] : undefined) }
+	),
+	publicAppUrl: () => "http://localhost:3000",
+}))
+
 jest.mock("@repo/contracts", () => ({
 	allowedDefaultTemplateIds: () => [],
 	LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT: 5,

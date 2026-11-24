@@ -12,13 +12,15 @@ import { MessagesModule } from "../messages/messages.module"
 import { QuicksignModule } from "../quicksign/quicksign.module"
 import { QuoteEinvoiceModule } from "../quote-einvoice/quote-einvoice.module"
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
+import { QuotePaymongoModule } from "../quote-paymongo/quote-paymongo.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
-import { DocumentReviewDeckingCron } from "./document-review-decking.cron"
 import {
 	DmsNotarizedResultsController,
 	DocumentReviewRequestsController,
 } from "./document-review-requests.controller"
+import { DocumentReviewOpenPoolRetentionCron } from "./document-review-open-pool-retention.cron"
+import { DocumentReviewQuoteSendExpiryCron } from "./document-review-quote-send-expiry.cron"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 @Module({
@@ -33,12 +35,18 @@ import { DocumentReviewRequestsService } from "./document-review-requests.servic
 		QuicksignModule,
 		QuoteEinvoiceModule,
 		QuoteExternalPaymentModule,
+		QuotePaymongoModule,
 		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 		TokensModule,
 		WalletModule,
 	],
 	controllers: [DocumentReviewRequestsController, DmsNotarizedResultsController],
-	providers: [DocumentReviewRequestsService, DocumentReviewDeckingCron, emailAdapterProvider],
+	providers: [
+		DocumentReviewRequestsService,
+		DocumentReviewQuoteSendExpiryCron,
+		DocumentReviewOpenPoolRetentionCron,
+		emailAdapterProvider,
+	],
 	exports: [DocumentReviewRequestsService],
 })
 export class DocumentReviewRequestsModule {}

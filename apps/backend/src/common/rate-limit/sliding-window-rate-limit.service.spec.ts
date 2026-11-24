@@ -73,4 +73,66 @@ describe("SlidingWindowRateLimitService", () => {
 			code: "SERVICE_UNAVAILABLE",
 		})
 	})
+
+	describe("in-memory fallback idle-key eviction", () => {
+		beforeEach(() => jest.useFakeTimers({ now: new Date("2026-11-14T00:00:00.000Z") }))
+		afterEach(() => jest.useRealTimers())
+
+		function memorySize(service: SlidingWindowRateLimitService): number {
+			return (service as unknown as { hits: Map<string, unknown> }).hits.size
+		}
+
+		it("removes keys that are idle past their window, so the map does not grow forever", async () => {
+			const service = new SlidingWindowRateLimitService({ getClient: () => null } as never)
+			const params = { limit: 5, windowMs: 60_000, message: "slow down" }
+			for (let user = 0; user < 100; user++) await service.check(`user-${user}`, params)
+			expect(memorySize(service)).toBe(100)
+
+			jest.advanceTimersByTime(61_000)
+			await service.check("fresh-user", params)
+
+			expect(memorySize(service)).toBe(1)
+		})
+
+		it("keeps keys that are still inside their own window, even with a longer-window key in the map", async () => {
+			const service = new SlidingWindowRateLimitService({ getClient: () => null } as never)
+			await service.check("short", { limit: 1, windowMs: 10_000, message: "slow down" })
+			await service.check("long", { limit: 1, windowMs: 10 * 60_000, message: "slow down" })
+
+			jest.advanceTimersByTime(61_000)
+			await service.check("other", { limit: 1, windowMs: 10_000, message: "slow down" })
+
+			expect(memorySize(service)).toBe(2) // "long" and "other"; "short" was swept
+			await expect(
+				service.check("long", { limit: 1, windowMs: 10 * 60_000, message: "slow down" })
+			).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" })
+		})
+
+		it("never loosens a limit: a limited key stays limited across a sweep", async () => {
+			const service = new SlidingWindowRateLimitService({ getClient: () => null } as never)
+			const params = { limit: 2, windowMs: 120_000, message: "slow down" }
+			await service.check("user", params)
+			await service.check("user", params)
+
+			jest.advanceTimersByTime(61_000) // a sweep is due, the key is still inside its window
+			await expect(service.check("user", params)).rejects.toMatchObject({
+				code: "TOO_MANY_REQUESTS",
+			})
+
+			jest.advanceTimersByTime(60_000) // past the window: allowed again
+			await expect(service.check("user", params)).resolves.toBeUndefined()
+		})
+
+		it("sweeps at most once per interval", async () => {
+			const service = new SlidingWindowRateLimitService({ getClient: () => null } as never)
+			const params = { limit: 5, windowMs: 1_000, message: "slow down" }
+			await service.check("a", params) // first call sweeps an empty map
+			jest.advanceTimersByTime(5_000)
+			await service.check("b", params) // < 60s since the last sweep: "a" is idle but kept
+			expect(memorySize(service)).toBe(2)
+			jest.advanceTimersByTime(60_000)
+			await service.check("c", params)
+			expect(memorySize(service)).toBe(1)
+		})
+	})
 })

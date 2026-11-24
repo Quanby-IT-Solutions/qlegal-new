@@ -216,11 +216,16 @@ describe("LegalTemplatesHub ENP template manager", () => {
 			screen.getByRole("button", { name: /deed of absolute sale of motor vehicle/i })
 		).toBeInTheDocument()
 		const templates = within(screen.getByRole("region", { name: "Templates" }))
-		expect(templates.getAllByRole("button", { name: /deed of absolute sale/i })).toHaveLength(3)
-		expect(screen.queryByRole("button", { name: /affidavit of loss/i })).not.toBeInTheDocument()
+		expect(templates.getByRole("button", { name: /affidavit of loss/i })).toBeInTheDocument()
+		expect(
+			templates.getByRole("button", { name: /deed of absolute sale \(contract affecting land\)/i })
+		).toBeInTheDocument()
+		expect(
+			templates.queryByRole("button", { name: /^use template: deed of absolute sale$/i })
+		).not.toBeInTheDocument()
 	})
 
-	it("shows only the three deeds to firm / sub-org accounts too", () => {
+	it("shows Affidavit of Loss and the land/MV deeds to firm / sub-org accounts too", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: {
 				role: "enp",
@@ -232,7 +237,8 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		renderHub()
 
 		const templates = within(screen.getByRole("region", { name: "Templates" }))
-		expect(templates.getAllByRole("button", { name: /deed of absolute sale/i })).toHaveLength(3)
+		expect(templates.getByRole("button", { name: /affidavit of loss/i })).toBeInTheDocument()
+		expect(templates.getAllByRole("button", { name: /deed of absolute sale/i })).toHaveLength(2)
 		expect(screen.queryByRole("button", { name: /contract of lease/i })).not.toBeInTheDocument()
 	})
 
@@ -403,7 +409,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		expect(screen.getByRole("button", { name: "Save as…" })).toBeDisabled()
 	})
 
-	it("groups templates by notarial act, with the deeds under acknowledgment", async () => {
+	it("groups templates by notarial act, with Affidavit under jurat and deeds under acknowledgment", async () => {
 		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
@@ -412,11 +418,11 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("button", { name: /^acknowledgment\s*3$/i })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: /^jurat\s*0$/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^acknowledgment\s*2$/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^jurat\s*1$/i })).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^jurat/i }))
-		expect(screen.getByText(/no jurat templates yet/i)).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /affidavit of loss/i })).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /^oath and affirmation/i }))
 		expect(screen.getByText(/no oath and affirmation templates yet/i)).toBeInTheDocument()
@@ -438,10 +444,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: [
 				{
-					id: "form-deed-of-absolute-sale",
-					templateId: "deed-of-absolute-sale",
+					id: "form-affidavit-of-loss",
+					templateId: "affidavit-of-loss",
 					source: "enp_upload",
-					title: "Deed of Absolute Sale",
+					title: "Affidavit of Loss",
 					description: "My private version",
 					fileName: "affidavit-of-loss.pdf",
 					contentType: "application/pdf",
@@ -533,10 +539,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: [
 				{
-					id: "form-deed-of-absolute-sale",
-					templateId: "deed-of-absolute-sale",
+					id: "form-affidavit-of-loss",
+					templateId: "affidavit-of-loss",
 					source: "enp_upload",
-					title: "Deed of Absolute Sale",
+					title: "Affidavit of Loss",
 					description: "My private version",
 					fileName: "affidavit-of-loss.docx",
 					contentType: DOCX_MIME,
@@ -552,10 +558,10 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		renderHub()
 
 		expect(screen.getByRole("heading", { name: /uploaded forms/i })).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: /^use template: deed of absolute sale$/i }))
+		await user.click(screen.getByRole("button", { name: /^use template: affidavit of loss$/i }))
 
 		expect(screen.getByTestId("custom-docx-editor")).toHaveTextContent(
-			"form-deed-of-absolute-sale|Deed of Absolute Sale|pending"
+			"form-affidavit-of-loss|Affidavit of Loss|pending"
 		)
 	})
 

@@ -17,19 +17,18 @@
  *   DATABASE_URL="<url>" CONFIRM_FORCE_KYC_REVERIFY=yes \
  *     pnpm -F @repo/db db:force-kyc-reverify -- --expect-project <ref> --apply
  */
-import { config } from "dotenv"
 import { randomUUID } from "node:crypto"
 import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
-
-const scriptDir = dirname(fileURLToPath(import.meta.url))
-config({ path: resolve(scriptDir, "../../../apps/backend/.env") })
-config()
-
+import { config } from "dotenv"
 import { and, eq, isNull, or } from "drizzle-orm"
 
 import { createDBClient, getDBPool } from "../src/client.js"
 import { auditEvents, clientProfiles, enpProfiles, users } from "../src/schema.js"
+
+const scriptDir = dirname(fileURLToPath(import.meta.url))
+config({ path: resolve(scriptDir, "../../../apps/backend/.env") })
+config()
 
 const REASON = "flow_upgrade" as const
 const EVENT_TYPE = "identity_reverify_flow_upgrade"
@@ -123,11 +122,19 @@ async function main(): Promise<void> {
 	console.log(`Client profiles to reset: ${clientRows.length}`)
 	console.log(`Distinct users affected:  ${uniqueUsers.size}`)
 	if (enpRows.length > 0) {
-		console.log(`\nSample ENPs:\n${enpRows.slice(0, SAMPLE_SIZE).map(r => `  - ${r.email}`).join("\n")}`)
+		console.log(
+			`\nSample ENPs:\n${enpRows
+				.slice(0, SAMPLE_SIZE)
+				.map(r => `  - ${r.email}`)
+				.join("\n")}`
+		)
 	}
 	if (clientRows.length > 0) {
 		console.log(
-			`\nSample clients:\n${clientRows.slice(0, SAMPLE_SIZE).map(r => `  - ${r.email}`).join("\n")}`
+			`\nSample clients:\n${clientRows
+				.slice(0, SAMPLE_SIZE)
+				.map(r => `  - ${r.email}`)
+				.join("\n")}`
 		)
 	}
 

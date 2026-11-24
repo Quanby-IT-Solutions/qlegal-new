@@ -29,8 +29,10 @@ import {
 } from "./doconchain-multipart.js"
 import { isDoconchainParentOrgMemberRow } from "./doconchain-parent-org-membership.js"
 import {
+	doconchainGuestRoleAction,
 	parseDoconchainProjectDetailsBody,
 	type DoconchainProjectDetailsSnapshot,
+	type DoconchainSignerSnapshot,
 } from "./doconchain-project-details.js"
 import {
 	extractDoconchainDocumentCode,
@@ -78,6 +80,7 @@ import {
 	resolveDoconchainApiCredentialsForEmail,
 	resolveDoconchainApiCredentialsForSubOrganization,
 } from "./lib/resolve-doconchain-api-credentials.js"
+import { isDoconchainVaultViewLink } from "./doconchain-link-guards.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -375,15 +378,24 @@ export class DoconchainAdapterService {
 	>()
 	/** Do not call DocOnChain project GET routes until this timestamp (per create-project id). */
 	private readonly projectGetMissUntil = new Map<string, number>()
-	private readonly projectGetInflight = new Map<string, Promise<DoconchainProjectDetailsSnapshot | null>>()
+	private readonly projectGetInflight = new Map<
+		string,
+		Promise<DoconchainProjectDetailsSnapshot | null>
+	>()
 	/** Create-project id → vault list row (the row `uuid` never changes once vaulted). */
 	private readonly vaultListRowCache = new Map<
 		string,
 		{ until: number; hit: { listRowUuid: string; row: Record<string, unknown> } }
 	>()
 	/** Vault item uuid → last Get Specific body, so polls do not repeat `GET /api/v2/vault/items/{uuid}`. */
-	private readonly vaultDetailCache = new Map<string, { until: number; status: number; body: string }>()
-	private readonly vaultDetailInflight = new Map<string, Promise<{ status: number; body: string }>>()
+	private readonly vaultDetailCache = new Map<
+		string,
+		{ until: number; status: number; body: string }
+	>()
+	private readonly vaultDetailInflight = new Map<
+		string,
+		Promise<{ status: number; body: string }>
+	>()
 	/** Vault item uuid → earliest time another `/vault/items/{uuid}/download` is allowed. */
 	private readonly vaultDownloadNotBefore = new Map<string, number>()
 	private parentOrganizationOverviewCache: {
@@ -684,7 +696,7 @@ export class DoconchainAdapterService {
 		} else {
 			this.log.log(message)
 		}
-		 
+
 		console.log(`[DocOnChainToken] ${message}`)
 	}
 
@@ -899,8 +911,7 @@ export class DoconchainAdapterService {
 			}
 
 			if (result.status === 429) {
-				const retryMs =
-					result.retryAfterMs ?? this.parseDoconchainRetryAfterMs(429, result.json)
+				const retryMs = result.retryAfterMs ?? this.parseDoconchainRetryAfterMs(429, result.json)
 				this.tokenRateLimitUntil.set(cacheKey, Date.now() + retryMs)
 				const cachedAfter429 = this.tokenCache.get(cacheKey)
 				if (cachedAfter429 && Date.now() < cachedAfter429.expiresAtMs) {
@@ -923,9 +934,7 @@ export class DoconchainAdapterService {
 				/api client not found/i.test(result.raw)
 			) {
 				this.tokenUnauthorizedUntil.set(cacheKey, Date.now() + 60_000)
-				this.log.warn(
-					`DC token ${result.status} for ${email}; stopping for 60s (no remint loop)`
-				)
+				this.log.warn(`DC token ${result.status} for ${email}; stopping for 60s (no remint loop)`)
 			}
 
 			if (isDoconchainTokenUpstreamOutage(result.status, result.raw)) {
@@ -1219,7 +1228,7 @@ export class DoconchainAdapterService {
 		const res = await fetch(createUrl, {
 			method: "POST",
 			headers: {
-				Authorization: `Bearer ${args.token}`,
+				"Authorization": `Bearer ${args.token}`,
 				"Content-Type": `multipart/form-data; boundary=${boundary}`,
 			},
 			body,
@@ -1247,6 +1256,14 @@ export class DoconchainAdapterService {
 				)
 				throw new Error(
 					`DC create project 400: DocOnChain rejected the PDF (corrupted, encrypted, or unsupported). Re-upload an unlocked PDF and try again.`
+				)
+			}
+			if (res.status === 400 && /an error has occurred while creating the project/i.test(raw)) {
+				this.log.warn(
+					`DC create project generic 400 pdfBytes=${args.pdf.length} notarialTemplate=${fields.notarial_template ?? "—"} body=${raw.slice(0, 200)}`
+				)
+				throw new Error(
+					`DC create project 400: DocOnChain rejected the create request (their generic failure). Wait a few seconds and try Initiate Signing again. If it keeps failing, remint the notary DocOnChain token or re-upload the PDF.`
 				)
 			}
 			throw new Error(`DC create project ${res.status}: ${raw.slice(0, 400)}`)
@@ -1279,7 +1296,11 @@ export class DoconchainAdapterService {
 		email: string
 		firstName: string
 		lastName: string
-		/** DocOnChain signing group (1 = same group). Turn order is enforced by QLegal, not this field. */
+		/**
+		 * DocOnChain signing sequence / turn group.
+		 * Meeting docs use sequence 1 for all Signers so DC shows "Awaiting Signature"
+		 * (not "Next Group"). Quanby enforces real turn order. Viewers also use 1 (View Only).
+		 */
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
@@ -1311,7 +1332,7 @@ export class DoconchainAdapterService {
 			type: signerType,
 			signer_role: signerRole,
 			sequence: args.sequence,
-			receives_email_notifs: 1,
+			receives_email_notifs: signerRole === "Viewer" ? 0 : 1,
 		})
 
 		const headers = {
@@ -1344,6 +1365,280 @@ export class DoconchainAdapterService {
 
 		const lastBad = `${res.status}: ${raw.slice(0, 420)}`
 		throw new Error(`DC add signer ${lastBad}`)
+	}
+
+	/**
+	 * Add a guest, or replace a Signer with a Viewer (and the reverse).
+	 * DocOnChain answers a second add with 409 and leaves the old role in place.
+	 */
+	async ensureGuestParticipantRole(args: {
+		token: string
+		projectUuid: string
+		email: string
+		firstName: string
+		lastName: string
+		sequence: number
+		signerRole?: "Signer" | "Viewer"
+		signerType?: "ME" | "GUEST"
+		existing?: DoconchainSignerSnapshot | null
+		allowMock?: boolean
+	}): Promise<void> {
+		const signerRole = args.signerRole ?? "Signer"
+		const emailNorm = args.email.trim().toLowerCase()
+		let existing = args.existing
+		if (existing === undefined) {
+			const details = await this.getProjectDetails({
+				token: args.token,
+				projectUuid: args.projectUuid,
+				bypassCache: true,
+			})
+			existing = details?.signers.find(s => s.email.trim().toLowerCase() === emailNorm) ?? null
+		}
+
+		const action = doconchainGuestRoleAction(existing, signerRole)
+		if (action === "keep") return
+		if (action === "replace") {
+			await this.replaceProjectSignerRole({
+				token: args.token,
+				projectUuid: args.projectUuid,
+				signerId: existing?.id ?? null,
+				email: args.email,
+				firstName: args.firstName,
+				lastName: args.lastName,
+				sequence: args.sequence,
+				signerRole,
+				signerType: args.signerType ?? "GUEST",
+			})
+			return
+		}
+
+		await this.addSigner({
+			token: args.token,
+			projectUuid: args.projectUuid,
+			email: args.email,
+			firstName: args.firstName,
+			lastName: args.lastName,
+			sequence: args.sequence,
+			signerType: args.signerType ?? "GUEST",
+			signerRole,
+			allowMock: args.allowMock,
+		})
+	}
+
+	/**
+	 * Update an existing participant's DocOnChain sequence (turn order) without changing role.
+	 * Used so the ENP (project owner / ME) signs after live principals/witnesses.
+	 */
+	async setProjectSignerSequence(args: {
+		token: string
+		projectUuid: string
+		email: string
+		firstName: string
+		lastName: string
+		sequence: number
+		signerRole?: "Signer" | "Viewer"
+		signerType?: "ME" | "GUEST"
+		signerId?: string | null
+		allowMock?: boolean
+	}): Promise<void> {
+		const allowMock = args.allowMock ?? true
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
+			if (!allowMock) {
+				throw new Error(
+					"DOCONCHAIN set signer sequence requires a valid configured token and base URL."
+				)
+			}
+			return
+		}
+		if (shouldSkipDoconchainProjectHttp(projectUuid)) {
+			throw new Error(
+				`DocOnChain set-sequence refused: id is not a create-project slug (…${projectUuid.slice(-12)} len=${projectUuid.length})`
+			)
+		}
+
+		const emailNorm = args.email.trim().toLowerCase()
+		let signerId = args.signerId?.trim() || null
+		if (!signerId) {
+			const details = await this.getProjectDetails({
+				token: args.token,
+				projectUuid,
+				bypassCache: true,
+			})
+			const existing = details?.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
+			if (!existing) return
+			if (existing.sequence === args.sequence) return
+			signerId = existing.id
+		}
+
+		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(projectUuid)
+		const signerUrl = signerId
+			? `${root}/api/v2/projects/${encodedUuid}/signers/${encodeURIComponent(signerId)}?user_type=ENTERPRISE_API`
+			: `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API&email=${encodeURIComponent(args.email.trim())}`
+		const headers = {
+			"Content-Type": "application/json",
+			"Authorization": `Bearer ${args.token}`,
+		} as const
+		const body = JSON.stringify({
+			email: args.email.trim(),
+			first_name: args.firstName.trim(),
+			last_name: args.lastName.trim(),
+			type: args.signerType ?? "GUEST",
+			signer_role: args.signerRole ?? "Signer",
+			sequence: args.sequence,
+		})
+		const put = await fetchDoconchainNoProjectDownload(signerUrl, {
+			method: "PUT",
+			headers,
+			body,
+		})
+		const putRaw = await put.text()
+		this.projectDetailsCache.delete(projectUuid)
+		if (put.ok || put.status === 409) return
+		throw new Error(`DC set signer sequence ${put.status}: ${putRaw.slice(0, 420)}`)
+	}
+
+	/**
+	 * Drop stamp-enrolled Signers before a Viewer add. A second POST for the same email
+	 * leaves the old signer_role in place.
+	 */
+	async removeSignersExceptOwner(args: {
+		token: string
+		projectUuid: string
+		ownerEmail: string
+	}): Promise<void> {
+		const ownerEmail = args.ownerEmail.trim().toLowerCase()
+		const projectUuid = args.projectUuid.trim()
+		if (!ownerEmail || !projectUuid) return
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) return
+
+		const details = await this.getProjectDetails({
+			token: args.token,
+			projectUuid,
+			bypassCache: true,
+		})
+		for (const signer of details?.signers ?? []) {
+			if (signer.email.trim().toLowerCase() === ownerEmail) continue
+			await this.deleteProjectSigner({
+				token: args.token,
+				projectUuid,
+				signerId: signer.id,
+				email: signer.email,
+			})
+		}
+	}
+
+	private async deleteProjectSigner(args: {
+		token: string
+		projectUuid: string
+		signerId: string | null
+		email: string
+	}): Promise<void> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) return
+		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(args.projectUuid.trim())
+		const signerId = args.signerId?.trim()
+		const signerUrl = signerId
+			? `${root}/api/v2/projects/${encodedUuid}/signers/${encodeURIComponent(signerId)}?user_type=ENTERPRISE_API`
+			: `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API&email=${encodeURIComponent(args.email.trim())}`
+		const res = await fetchDoconchainNoProjectDownload(signerUrl, {
+			method: "DELETE",
+			headers: { Authorization: `Bearer ${args.token}` },
+		})
+		const raw = await res.text()
+		this.projectDetailsCache.delete(args.projectUuid.trim())
+		if (res.ok || res.status === 404) return
+		throw new Error(
+			`DC could not remove ${args.email} from the signing project (${res.status}: ${raw.slice(0, 160)})`
+		)
+	}
+
+	/** PUT role, then DELETE + add, then re-read so a 409 cannot leave a Signer in place. */
+	private async replaceProjectSignerRole(args: {
+		token: string
+		projectUuid: string
+		signerId: string | null
+		email: string
+		firstName: string
+		lastName: string
+		sequence: number
+		signerRole: "Signer" | "Viewer"
+		signerType: "ME" | "GUEST"
+	}): Promise<void> {
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
+			return
+		}
+
+		const root = baseUrl.replace(/\/$/, "")
+		const encodedUuid = encodeURIComponent(projectUuid)
+		const signerId = args.signerId?.trim()
+		const signerUrl = signerId
+			? `${root}/api/v2/projects/${encodedUuid}/signers/${encodeURIComponent(signerId)}?user_type=ENTERPRISE_API`
+			: `${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API&email=${encodeURIComponent(args.email.trim())}`
+		const headers = {
+			"Content-Type": "application/json",
+			"Authorization": `Bearer ${args.token}`,
+		} as const
+		const body = JSON.stringify({
+			email: args.email.trim(),
+			first_name: args.firstName.trim(),
+			last_name: args.lastName.trim(),
+			type: args.signerType,
+			signer_role: args.signerRole,
+			sequence: args.sequence,
+		})
+
+		const put = await fetchDoconchainNoProjectDownload(signerUrl, {
+			method: "PUT",
+			headers,
+			body,
+		})
+		const putRaw = await put.text()
+		this.projectDetailsCache.delete(projectUuid)
+
+		if (!put.ok) {
+			const del = await fetchDoconchainNoProjectDownload(signerUrl, {
+				method: "DELETE",
+				headers: { Authorization: headers.Authorization },
+			})
+			const delRaw = await del.text()
+			if (!del.ok && del.status !== 404) {
+				throw new Error(
+					`DC could not change ${args.email} to ${args.signerRole} (PUT ${put.status}: ${putRaw.slice(0, 160)}; DELETE ${del.status}: ${delRaw.slice(0, 160)})`
+				)
+			}
+			await this.addSigner({
+				token: args.token,
+				projectUuid,
+				email: args.email,
+				firstName: args.firstName,
+				lastName: args.lastName,
+				sequence: args.sequence,
+				signerType: args.signerType,
+				signerRole: args.signerRole,
+				allowMock: false,
+			})
+		}
+
+		const fresh = await this.getProjectDetails({
+			token: args.token,
+			projectUuid,
+			bypassCache: true,
+		})
+		const now = fresh?.signers.find(
+			s => s.email.trim().toLowerCase() === args.email.trim().toLowerCase()
+		)
+		if (doconchainGuestRoleAction(now, args.signerRole) === "replace") {
+			throw new Error(
+				`DocOnChain still has ${args.email} as a Signer. Pre-signed parties must be Viewers.`
+			)
+		}
 	}
 
 	async autoJoinMemberInOrganization(args: {
@@ -1428,9 +1723,7 @@ export class DoconchainAdapterService {
 				}
 				// Production allows 10 requests per window. Paging the whole roster here
 				// is what trips E_TOO_MANY_REQUESTS. A search miss falls through to one auto-join.
-				this.log.warn(
-					`DC parent roster search missed ${normalized}; skipping full roster scan`
-				)
+				this.log.warn(`DC parent roster search missed ${normalized}; skipping full roster scan`)
 				return false
 			})
 			this.parentOrgMembershipCache.set(normalized, {
@@ -2547,9 +2840,19 @@ export class DoconchainAdapterService {
 
 	/**
 	 * DocOnChain sign-link responses vary by environment (data.link, message.link, signing_url, etc.).
+	 * Prefer a real signing URL; never return vault/ORIGINAL view links (password unlock ≠ seal).
 	 */
 	private extractDoconchainLinkPayload(json: unknown): string | null {
-		if (typeof json === "string" && /^https?:\/\//i.test(json.trim())) return json.trim()
+		const preferSignLink = (candidates: string[]): string | null => {
+			const https = candidates.map(c => c.trim()).filter(c => /^https?:\/\//i.test(c))
+			if (!https.length) return null
+			const nonVault = https.find(c => !isDoconchainVaultViewLink(c))
+			return nonVault ?? null
+		}
+
+		if (typeof json === "string" && /^https?:\/\//i.test(json.trim())) {
+			return preferSignLink([json.trim()])
+		}
 
 		const pickFromRecord = (rec: Record<string, unknown>): string | null => {
 			const keys = [
@@ -2566,18 +2869,20 @@ export class DoconchainAdapterService {
 				"magic_link",
 				"magicLink",
 			]
+			const found: string[] = []
 			for (const k of keys) {
 				const v = rec[k]
-				if (typeof v === "string" && /^https?:\/\//i.test(v.trim())) return v.trim()
+				if (typeof v === "string" && /^https?:\/\//i.test(v.trim())) found.push(v.trim())
 			}
-			return null
+			return preferSignLink(found)
 		}
 
 		if (!json || typeof json !== "object") return null
 		const root = json as Record<string, unknown>
+		const collected: string[] = []
 
 		const msg = root.message
-		if (typeof msg === "string" && /^https?:\/\//i.test(msg.trim())) return msg.trim()
+		if (typeof msg === "string" && /^https?:\/\//i.test(msg.trim())) collected.push(msg.trim())
 		if (msg && typeof msg === "object") {
 			const m = pickFromRecord(msg as Record<string, unknown>)
 			if (m) return m
@@ -2603,7 +2908,10 @@ export class DoconchainAdapterService {
 		while (queue.length && steps < 100) {
 			steps++
 			const cur = queue.shift()
-			if (typeof cur === "string" && /^https?:\/\//i.test(cur.trim())) return cur.trim()
+			if (typeof cur === "string" && /^https?:\/\//i.test(cur.trim())) {
+				collected.push(cur.trim())
+				continue
+			}
 			if (cur && typeof cur === "object" && !Array.isArray(cur)) {
 				for (const v of Object.values(cur as Record<string, unknown>)) {
 					if (v && (typeof v === "object" || typeof v === "string")) queue.push(v)
@@ -2614,7 +2922,7 @@ export class DoconchainAdapterService {
 				}
 			}
 		}
-		return null
+		return preferSignLink(collected)
 	}
 
 	/**
@@ -2690,7 +2998,10 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Expand a one-time `link.doconchain.com/…` URL via GET + `redirect: manual`.
-	 * Used only for diagnostics — plot flow opens the short link in the browser instead.
+	 * FIX-120523 plot mint uses this to read Location and normalize API workspace
+	 * params before the browser opens the long URL. We do not follow the redirect body.
+	 * Whether the GET consumes the short-link token is not documented; the Location is
+	 * the workspace URL the browser would have landed on.
 	 */
 	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
 		const trimmed = shortLink.trim()
@@ -2751,8 +3062,8 @@ export class DoconchainAdapterService {
 
 	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token. Returns a one-time short link; open it in the
-	 * browser (do not expand server-side).
+	 * Uses the ENP (project owner) bearer token. Returns a one-time short link.
+	 * FIX-120523: `generateDoconchainPlotLink` expands + normalizes before the client opens it.
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
@@ -3081,7 +3392,11 @@ export class DoconchainAdapterService {
 		try {
 			json = JSON.stringify(row, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 2)
 		} catch {
-			json = JSON.stringify({ keys: Object.keys(row), error: "JSON.stringify failed" }, undefined, 2)
+			json = JSON.stringify(
+				{ keys: Object.keys(row), error: "JSON.stringify failed" },
+				undefined,
+				2
+			)
 		}
 		const maxChars = 48_000
 		if (json.length > maxChars) {
@@ -3436,7 +3751,11 @@ export class DoconchainAdapterService {
 		const inflight = this.projectGetInflight.get(inflightKey)
 		if (inflight) return inflight
 
-		const run = this.loadProjectDetailsFromDoconchain(args.token, projectUuid, args.bypassCache === true)
+		const run = this.loadProjectDetailsFromDoconchain(
+			args.token,
+			projectUuid,
+			args.bypassCache === true
+		)
 		this.projectGetInflight.set(inflightKey, run)
 		try {
 			return await run
@@ -3813,11 +4132,7 @@ export class DoconchainAdapterService {
 					const embedded = extractPdfBufferFromDoconchainPayload(json)
 					if (embedded) return embedded
 					const nestedUrl = extractHttpsUrlFromPassportPayload(json)
-					if (
-						nestedUrl &&
-						nestedUrl !== resolved &&
-						!isDoconchainAbsentProjectRoute(nestedUrl)
-					) {
+					if (nestedUrl && nestedUrl !== resolved && !isDoconchainAbsentProjectRoute(nestedUrl)) {
 						return this.fetchPdfBytesFromUrl(nestedUrl, token, hops + 1)
 					}
 				} catch {
@@ -4660,7 +4975,10 @@ export class DoconchainAdapterService {
 	private notarizedFileUrlFromVaultDetail(record: Record<string, unknown>): string | undefined {
 		const fromFiles =
 			this.extractNotarizedPdfUrlFromProjectRecord(record) ??
-			this.extractPdfUrlFromDcFilesByTypePriority(record.files, DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY)
+			this.extractPdfUrlFromDcFilesByTypePriority(
+				record.files,
+				DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
+			)
 		if (fromFiles && this.isSealedNotarizedPdfUrl(fromFiles)) return fromFiles
 		const top = typeof record.url === "string" ? record.url.trim() : ""
 		if (top.startsWith("http") && this.isSealedNotarizedPdfUrl(top)) return top
@@ -4675,7 +4993,12 @@ export class DoconchainAdapterService {
 		listRow: Record<string, unknown>
 		trustPublished: boolean
 	}): Promise<Buffer | null> {
-		const res = await this.vaultDetailFetch(args.token, args.baseUrl, args.projectUuid, args.listRow)
+		const res = await this.vaultDetailFetch(
+			args.token,
+			args.baseUrl,
+			args.projectUuid,
+			args.listRow
+		)
 		if (!res.ok) return null
 		const record = this.parseVaultDetailData(await res.text())
 		if (!record) return null

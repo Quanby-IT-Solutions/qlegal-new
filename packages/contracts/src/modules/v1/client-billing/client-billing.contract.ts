@@ -5,6 +5,7 @@ import {
 	ClientBillingAccountIdInputSchema,
 	ClientBillingAccountSchema,
 	ClientBillingEligibilitySchema,
+	ClientBillingRetainerSchema,
 	ClientBillingStatementDetailSchema,
 	ClientBillingStatementIdInputSchema,
 	EndClientBillingRetainerInputSchema,
@@ -19,7 +20,6 @@ import {
 	ListMyClientBillingStatementsInputSchema,
 	ListMyClientBillingStatementsResultSchema,
 	SetClientBillingRetainerInputSchema,
-	ClientBillingRetainerSchema,
 	UpdateClientBillingAccountInputSchema,
 	UpdateClientBillingRetainerCoverageInputSchema,
 } from "./client-billing.schema.js"
@@ -155,4 +155,74 @@ export const clientBillingContract = {
 		})
 		.input(ClientBillingStatementIdInputSchema)
 		.output(ClientBillingStatementDetailSchema),
+
+	listFirmAccounts: oc
+		.route({
+			method: "GET",
+			path: "/client-billing/firm/accounts",
+			summary: "Firm admin: list firm-shared billing companies",
+			tags,
+		})
+		.input(ListClientBillingAccountsInputSchema)
+		.output(ListClientBillingAccountsResultSchema),
+
+	getFirmAccount: oc
+		.route({
+			method: "GET",
+			path: "/client-billing/firm/accounts/{accountId}",
+			summary: "Firm admin: firm-shared company billing detail",
+			tags,
+		})
+		.input(ClientBillingAccountIdInputSchema)
+		.output(ClientBillingAccountDetailSchema),
+
+	grantFirmAccount: oc
+		.route({
+			method: "POST",
+			path: "/client-billing/firm/accounts",
+			summary: "Firm admin: grant a firm-shared billing company",
+			tags,
+		})
+		.input(GrantClientBillingAccountInputSchema)
+		.output(ClientBillingAccountSchema),
+
+	updateFirmAccount: oc
+		.route({
+			method: "PATCH",
+			path: "/client-billing/firm/accounts/{accountId}",
+			summary: "Firm admin: change status, terms, company name, or notes",
+			tags,
+		})
+		.input(UpdateClientBillingAccountInputSchema)
+		.output(ClientBillingAccountSchema),
+
+	setFirmRetainer: oc
+		.route({
+			method: "POST",
+			path: "/client-billing/firm/accounts/{accountId}/retainer",
+			summary: "Firm admin: set the monthly retainer on a firm-shared billing company",
+			tags,
+		})
+		.input(SetClientBillingRetainerInputSchema)
+		.output(ClientBillingRetainerSchema),
+
+	endFirmRetainer: oc
+		.route({
+			method: "POST",
+			path: "/client-billing/firm/accounts/{accountId}/retainer/end",
+			summary: "Firm admin: end the active retainer on a firm-shared company",
+			tags,
+		})
+		.input(EndClientBillingRetainerInputSchema)
+		.output(ClientBillingRetainerSchema),
+
+	updateFirmRetainerCoverage: oc
+		.route({
+			method: "PATCH",
+			path: "/client-billing/firm/accounts/{accountId}/retainer/coverage",
+			summary: "Firm admin: update what the active firm retainer covers",
+			tags,
+		})
+		.input(UpdateClientBillingRetainerCoverageInputSchema)
+		.output(ClientBillingRetainerSchema),
 }

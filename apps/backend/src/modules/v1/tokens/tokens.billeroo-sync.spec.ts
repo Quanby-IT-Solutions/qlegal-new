@@ -30,8 +30,16 @@ function chain(result: () => unknown, onArg?: (v: Row) => void) {
 
 const tx = {
 	select: (fields?: Row) => chain(() => (fields && "id" in fields ? existingLedger : walletRows)),
-	update: () => chain(() => undefined, v => updates.push(v)),
-	insert: () => chain(() => undefined, v => inserts.push(v)),
+	update: () =>
+		chain(
+			() => undefined,
+			v => updates.push(v)
+		),
+	insert: () =>
+		chain(
+			() => undefined,
+			v => inserts.push(v)
+		),
 }
 
 jest.mock("@/common/database/database.client", () => ({
@@ -43,11 +51,20 @@ jest.mock("@/common/database/database.client", () => ({
 const creditPending = jest.fn()
 const applyPostpaidDebit = jest.fn()
 const debitWallet = jest.fn()
+const loadSharedBonus = jest.fn(async () => {
+	const w = walletRows[0] as { bonusTokens?: number } | undefined
+	return Math.max(0, Number(w?.bonusTokens ?? 0))
+})
+const resolvePersonalWs = jest.fn(async () => "ws-1")
+const recomputeShared = jest.fn(async () => undefined)
 jest.mock("@/modules/v1/payments/lib/atomic-balance", () => ({
 	...jest.requireActual("@/modules/v1/payments/lib/atomic-balance"),
 	atomicCreditPurchasedTokensPending: (...a: unknown[]) => creditPending(...a),
 	atomicApplyPostpaidDebit: (...a: unknown[]) => applyPostpaidDebit(...a),
 	atomicDebitTokenWallet: (...a: unknown[]) => debitWallet(...a),
+	loadSharedBonusTokens: (...a: unknown[]) => loadSharedBonus(...a),
+	resolvePersonalWorkspaceSubOrgIdTx: (...a: unknown[]) => resolvePersonalWs(...a),
+	recomputeAvailableWithSharedBonus: (...a: unknown[]) => recomputeShared(...a),
 }))
 
 const postpaidActive = jest.fn(async () => false)
@@ -115,6 +132,10 @@ beforeEach(() => {
 	creditPending.mockReset()
 	applyPostpaidDebit.mockReset()
 	debitWallet.mockReset()
+	loadSharedBonus.mockClear()
+	resolvePersonalWs.mockClear()
+	resolvePersonalWs.mockResolvedValue("ws-1")
+	recomputeShared.mockClear()
 	postpaidActive.mockReset()
 	postpaidActive.mockResolvedValue(false)
 })
@@ -152,13 +173,16 @@ describe("TokensService.syncWalletWithBilleroo", () => {
 		internals.billerooVoucherCountCached.mockResolvedValue(100)
 		walletRows.push({ ...WALLET })
 
-		await expect(svc.syncWalletWithBilleroo("enp-1", "ws-1", { fresh: true })).resolves.toMatchObject({
+		await expect(
+			svc.syncWalletWithBilleroo("enp-1", "ws-1", { fresh: true })
+		).resolves.toMatchObject({
 			availableTokens: 103,
 			pendingApprovalTokens: 10,
 			billerooAvailableVouchers: 100,
 		})
 		expect(internals.billerooVoucherCountCached).toHaveBeenCalledWith("X6G", true)
-		expect(updates[0]).toMatchObject({ availableTokens: 103, purchasedTokens: 110 })
+		expect(updates.some(u => u.purchasedTokens === 110)).toBe(true)
+		expect(updates.some(u => u.availableTokens === 103)).toBe(true)
 		expect(inserts[0]).toMatchObject({
 			amountTokens: 100,
 			balanceAfterTokens: 103,
@@ -182,7 +206,8 @@ describe("TokensService.syncWalletWithBilleroo", () => {
 			availableTokens: 28,
 			pendingApprovalTokens: 0,
 		})
-		expect(updates[0]).toMatchObject({ availableTokens: 28, purchasedTokens: 25 })
+		expect(updates.some(u => u.purchasedTokens === 25)).toBe(true)
+		expect(updates.some(u => u.availableTokens === 28)).toBe(true)
 	})
 
 	it("returns the stored balance when the Billeroo count fails", async () => {
@@ -231,9 +256,11 @@ describe("Billeroo generate webhook credit", () => {
 			billerooAvailableVouchers: 110,
 		}))
 
-		await expect(
-			internals.creditBillerooPurchasePending(intent, "ws-1", 10)
-		).resolves.toEqual({ credited: true, availableTokens: 3, tokenDebt: 0 })
+		await expect(internals.creditBillerooPurchasePending(intent, "ws-1", 10)).resolves.toEqual({
+			credited: true,
+			availableTokens: 3,
+			tokenDebt: 0,
+		})
 		expect(creditPending).toHaveBeenCalledWith(
 			tx,
 			expect.objectContaining({ userId: "enp-1", workspaceSubOrgId: "ws-1", creditTokens: 10 })
@@ -387,7 +414,7 @@ describe("Postpaid spends", () => {
 		redeem: null,
 	}
 
-	it("session charge redeems only what purchased Qredits can cover and caps the balance debit", async () => {
+	it("session charge uses free/bonus cover only and skips purchased redeem", async () => {
 		postpaidActive.mockResolvedValue(true)
 		const { svc, internals } = makeService()
 		internals.prepareSessionChargeWithoutRedeem = jest.fn(async () => PREPARED)
@@ -400,13 +427,12 @@ describe("Postpaid spends", () => {
 		internals.redeemSessionQreditsOnBilleroo = jest.fn(async () => ({ transactionReference: "R" }))
 
 		const prepared = await svc.prepareSessionCharge("apt-1")
-		expect(internals.redeemSessionQreditsOnBilleroo).toHaveBeenCalledWith(
-			expect.objectContaining({ voucherCount: 3 })
-		)
-		expect(prepared?.postpaid).toEqual({ maxFromBalance: 5 })
+		expect(internals.redeemSessionQreditsOnBilleroo).not.toHaveBeenCalled()
+		expect(prepared?.redeem).toBeNull()
+		expect(prepared?.postpaid).toEqual({ maxFromBalance: 2 })
 	})
 
-	it("session charge falls back to bonus-only when Billeroo refuses the redeem", async () => {
+	it("session charge still caps at bonus when purchased inventory exists", async () => {
 		postpaidActive.mockResolvedValue(true)
 		const { svc, internals } = makeService()
 		internals.prepareSessionChargeWithoutRedeem = jest.fn(async () => PREPARED)
@@ -415,9 +441,6 @@ describe("Postpaid spends", () => {
 			tokenDebt: 0,
 			bonusTokens: 2,
 			purchasedTokens: 3,
-		})
-		internals.redeemSessionQreditsOnBilleroo = jest.fn(async () => {
-			throw new ORPCError("PRECONDITION_FAILED", { message: "not approved" })
 		})
 
 		const prepared = await svc.prepareSessionCharge("apt-1")

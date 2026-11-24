@@ -6,23 +6,19 @@ import Link from "next/link"
 import { useQueryClient } from "@tanstack/react-query"
 
 import {
-	QUOTE_PAYMENT_WINDOW_MINUTES,
+	formatQuotePaymentCountdown,
 	type Appointment,
 	type BookingQuotePaymentStatus,
 	type DocumentReviewRequest,
 } from "@repo/contracts"
 
-import { Progress } from "@/core/components/ui/progress"
 import { orpc } from "@/services/orpc/client"
-
-// oRPC's OpenAPI client does not infer router keys.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const quoteListApi = orpc as any
 import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { quotePaymentTimerPaused } from "@/features/appointments/components/quote-payment-countdown"
 import {
 	announceExternalPaymentRejected,
 	forgetExternalPaymentRejection,
@@ -30,7 +26,9 @@ import {
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { DocumentReviewQuoteDialog } from "@/features/document-review/components/document-review-quote-dialog"
 
-const QUOTE_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60 * 1000
+// oRPC's OpenAPI client does not infer router keys.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const quoteListApi = orpc as any
 
 function formatPhp(amount: number | null | undefined): string {
 	if (typeof amount !== "number") return "Price unavailable"
@@ -45,12 +43,6 @@ function formatSchedule(value: string): string {
 		hour: "numeric",
 		minute: "2-digit",
 	}).format(new Date(value))
-}
-
-function formatRemaining(seconds: number): string {
-	const minutes = Math.floor(seconds / 60)
-	const remainder = seconds % 60
-	return `${minutes}:${remainder.toString().padStart(2, "0")}`
 }
 
 type PendingQuote = Pick<
@@ -81,6 +73,12 @@ function reviewQuoteAsPendingQuote(review: DocumentReviewRequest): PendingQuote 
 	}
 }
 
+function reviewMatchesAppointment(review: DocumentReviewRequest, appointmentId: string): boolean {
+	return (
+		review.quoteAppointmentId === appointmentId || review.approvedAppointmentId === appointmentId
+	)
+}
+
 export function ClientPendingQuoteCountdown() {
 	const appointmentsQ = useAppointmentsQuery({
 		status: "quote_sent",
@@ -99,33 +97,52 @@ export function ClientPendingQuoteCountdown() {
 	}, [])
 
 	const appointment = React.useMemo(() => {
-		const appointmentItems: PendingQuote[] = (
-			selectAppointmentList(appointmentsQ.data)?.items ?? []
-		).map(item => ({
-			id: item.id,
-			title: item.title,
-			status: item.status,
-			scheduledAt: item.scheduledAt,
-			quoteSentAt: item.quoteSentAt,
-			quoteExpiresAt: item.quoteExpiresAt,
-			quoteTotalPhp: item.quoteTotalPhp,
-			quotePaymentChannel: item.quotePaymentChannel,
-		}))
 		const reviewItems = (reviewsQ.data ?? [])
 			.map(reviewQuoteAsPendingQuote)
 			.filter((review): review is PendingQuote => review !== null)
+		const reviewByAppointmentId = new Map<string, PendingQuote>()
+		for (const review of reviewItems) {
+			if (review.reviewRequest) {
+				for (const appointmentId of [
+					review.reviewRequest.quoteAppointmentId,
+					review.reviewRequest.approvedAppointmentId,
+				]) {
+					if (appointmentId) reviewByAppointmentId.set(appointmentId, review)
+				}
+			}
+		}
+		const appointmentItems: PendingQuote[] = (
+			selectAppointmentList(appointmentsQ.data)?.items ?? []
+		).map(item => {
+			const review = reviewByAppointmentId.get(item.id)
+			if (review) return review
+			return {
+				id: item.id,
+				title: item.title,
+				status: item.status,
+				scheduledAt: item.scheduledAt,
+				quoteSentAt: item.quoteSentAt,
+				quoteExpiresAt: item.quoteExpiresAt,
+				quoteTotalPhp: item.quoteTotalPhp,
+				quotePaymentChannel: item.quotePaymentChannel,
+			}
+		})
 		const items = [
 			...appointmentItems,
-			...reviewItems.filter(review => !appointmentItems.some(item => item.id === review.id)),
+			...reviewItems.filter(
+				review =>
+					!appointmentItems.some(item =>
+						review.reviewRequest ? reviewMatchesAppointment(review.reviewRequest, item.id) : false
+					)
+			),
 		]
 		const ranked = items
-			.filter(isPendingQuote)
+			.filter(item => isPendingQuote(item) && Boolean(item.quoteExpiresAt))
 			.map(item => ({
 				item,
-				expiresAt: item.quoteExpiresAt
-					? new Date(item.quoteExpiresAt).getTime()
-					: new Date(item.quoteSentAt as string).getTime() + QUOTE_WINDOW_MS,
+				expiresAt: new Date(item.quoteExpiresAt as string).getTime(),
 			}))
+			.filter(entry => Number.isFinite(entry.expiresAt))
 			.sort((left, right) => left.expiresAt - right.expiresAt)
 		// A submitted proof freezes the deadline, so a paused quote can sit past the original
 		// timestamp until the ENP rejects it and the window starts again.
@@ -135,13 +152,10 @@ export function ClientPendingQuoteCountdown() {
 			null
 		)
 	}, [appointmentsQ.data, nowMs, reviewsQ.data])
-	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(
-		appointment?.item.quotePaymentChannel === "external" ? appointment.item.id : undefined,
-		{
-			enabled: appointment?.item.quotePaymentChannel === "external",
-			pollWhileUnpaid: false,
-		}
-	)
+	const externalPaymentStatusQ = useBookingQuotePaymentStatusQuery(appointment?.item.id, {
+		enabled: Boolean(appointment?.item.id),
+		pollWhileUnpaid: false,
+	})
 	const externalPaymentStatus = externalPaymentStatusQ.data as BookingQuotePaymentStatus | undefined
 	const externalPaymentProofStatus = externalPaymentStatus?.externalPayment?.proofStatus
 	const previousExternalPaymentStatusRef = React.useRef<string | undefined>(undefined)
@@ -173,16 +187,13 @@ export function ClientPendingQuoteCountdown() {
 
 	if (
 		!appointment ||
-		externalPaymentProofStatus === "submitted" ||
+		quotePaymentTimerPaused(externalPaymentStatus) ||
 		appointment.expiresAt <= nowMs
 	) {
 		return null
 	}
 
 	const secondsLeft = Math.max(0, Math.ceil((appointment.expiresAt - nowMs) / 1000))
-	const quoteStartedAt = new Date(appointment.item.quoteSentAt as string).getTime()
-	const quoteDurationSeconds = Math.max(1, (appointment.expiresAt - quoteStartedAt) / 1000)
-	const progress = Math.min(100, Math.max(0, (secondsLeft / quoteDurationSeconds) * 100))
 
 	return (
 		<>
@@ -198,7 +209,7 @@ export function ClientPendingQuoteCountdown() {
 						<h2 className="mt-0.5 truncate text-xs font-semibold">{appointment.item.title}</h2>
 					</div>
 					<span className="text-destructive shrink-0 text-base font-bold tabular-nums">
-						{formatRemaining(secondsLeft)}
+						{formatQuotePaymentCountdown(secondsLeft)}
 					</span>
 				</div>
 
@@ -210,7 +221,6 @@ export function ClientPendingQuoteCountdown() {
 					<p className="text-muted-foreground truncate text-[0.6875rem]">
 						Scheduled {formatSchedule(appointment.item.scheduledAt)}
 					</p>
-					<Progress value={progress} aria-label={`${formatRemaining(secondsLeft)} remaining`} />
 				</div>
 
 				{appointment.item.reviewRequest ? (

@@ -6,8 +6,7 @@ export const TOKEN_PURCHASE_SUPPLEMENT_TITLE = `${brand.shortName} Supplement`
 
 export const TOKEN_PURCHASE_SUPPLEMENT_EFFECTIVE_DATE = "Aug 06, 2026"
 
-export const TOKEN_PURCHASE_SUPPLEMENT_INTRO =
-	`This Electronic Notary Public Supplement ("Notary Supplement") forms an integral part of and is incorporated into the ${brand.shortName} General Terms of Use ("General Terms"). This Notary Supplement governs all commissioned Electronic Notaries Public ("ENPs") who access or use the ${brand.shortName} Platform to perform electronic notarial acts under the Rules on Electronic Notarization issued by the Supreme Court of the Philippines.`
+export const TOKEN_PURCHASE_SUPPLEMENT_INTRO = `This Electronic Notary Public Supplement ("Notary Supplement") forms an integral part of and is incorporated into the ${brand.shortName} General Terms of Use ("General Terms"). This Notary Supplement governs all commissioned Electronic Notaries Public ("ENPs") who access or use the ${brand.shortName} Platform to perform electronic notarial acts under the Rules on Electronic Notarization issued by the Supreme Court of the Philippines.`
 
 export type TokenPurchaseSupplementSection = {
 	heading: string

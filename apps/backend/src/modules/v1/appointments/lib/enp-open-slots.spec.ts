@@ -3,9 +3,12 @@ import {
 	ENP_BUSINESS_HOUR_START,
 	ENP_OPEN_SLOT_DURATION_MINUTES,
 	ENP_OPEN_SLOTS_DEFAULT_TIME_ZONE,
+	filterBookedHoldsForNotarizationLane,
 	generateEnpOpenSlots,
+	notarizationSlotConflicts,
 	resolveEnpOpenSlotsTimeZone,
 	resolveOpenSlotsWindow,
+	sameNotarizationScheduleLane,
 } from "./enp-open-slots"
 
 describe("generateEnpOpenSlots", () => {
@@ -59,9 +62,7 @@ describe("generateEnpOpenSlots", () => {
 			toMs: fromMs + 4 * 60 * 60_000,
 			nowMs: fromMs - 60_000,
 			timeZone: "Asia/Manila",
-			bookedHolds: [
-				{ start: "2026-09-21T02:30:00.000Z", holdMinutes: 60, inclusiveEnd: true },
-			],
+			bookedHolds: [{ start: "2026-09-21T02:30:00.000Z", holdMinutes: 60, inclusiveEnd: true }],
 		})
 
 		expect(slots).toContain("2026-09-21T02:00:00.000Z") // 10:00, ends as the consultation starts
@@ -83,6 +84,42 @@ describe("generateEnpOpenSlots", () => {
 		})
 		expect(slots).not.toContain(booked)
 		expect(slots[0]).toBe(new Date(fromMs).toISOString())
+	})
+
+	it("holds a notarization from 10:00 for 60 minutes (half-open), so 11:00 can be booked", () => {
+		const fromMs = Date.parse("2026-09-21T01:00:00.000Z") // Mon 09:00 Asia/Manila
+		const bookedAt1000 = "2026-09-21T02:00:00.000Z" // 10:00
+		const slots = generateEnpOpenSlots({
+			fromMs,
+			toMs: fromMs + 4 * 60 * 60_000,
+			nowMs: fromMs - 60_000,
+			timeZone: "Asia/Manila",
+			bookedHolds: [{ start: bookedAt1000, holdMinutes: 60, inclusiveEnd: false }],
+		})
+
+		expect(slots).toContain("2026-09-21T01:00:00.000Z") // 09:00
+		expect(slots).toContain("2026-09-21T01:30:00.000Z") // 09:30
+		expect(slots).not.toContain(bookedAt1000) // 10:00
+		expect(slots).not.toContain("2026-09-21T02:30:00.000Z") // 10:30
+		expect(slots).toContain("2026-09-21T03:00:00.000Z") // 11:00
+	})
+
+	it("holds a notarization from 10:00 for 120 minutes (half-open), so 12:00 can be booked", () => {
+		const fromMs = Date.parse("2026-09-21T01:00:00.000Z") // Mon 09:00 Asia/Manila
+		const bookedAt1000 = "2026-09-21T02:00:00.000Z" // 10:00
+		const slots = generateEnpOpenSlots({
+			fromMs,
+			toMs: fromMs + 5 * 60 * 60_000,
+			nowMs: fromMs - 60_000,
+			timeZone: "Asia/Manila",
+			bookedHolds: [{ start: bookedAt1000, holdMinutes: 120, inclusiveEnd: false }],
+		})
+
+		expect(slots).not.toContain(bookedAt1000) // 10:00
+		expect(slots).not.toContain("2026-09-21T02:30:00.000Z") // 10:30
+		expect(slots).not.toContain("2026-09-21T03:00:00.000Z") // 11:00
+		expect(slots).not.toContain("2026-09-21T03:30:00.000Z") // 11:30
+		expect(slots).toContain("2026-09-21T04:00:00.000Z") // 12:00
 	})
 
 	it("skips weekend days", () => {
@@ -112,6 +149,213 @@ describe("generateEnpOpenSlots", () => {
 	it("respects business hour bounds", () => {
 		expect(ENP_BUSINESS_HOUR_START).toBe(9)
 		expect(ENP_BUSINESS_HOUR_END).toBe(17)
+	})
+})
+
+describe("notarizationSlotConflicts", () => {
+	const bookedAt1000 = "2026-09-21T02:00:00.000Z" // 10:00 Asia/Manila
+
+	it("blocks a start that lands inside a 60-minute notarization hold", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T02:30:00.000Z"], // 10:30
+				holdMinutes: 30,
+				bookedHolds: [
+					{ start: bookedAt1000, holdMinutes: 60, inclusiveEnd: false, sessionMode: "remote" },
+				],
+				sessionMode: "remote",
+			})
+		).toBe(true)
+	})
+
+	it("allows a start that begins when a half-open notarization hold ends", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T03:00:00.000Z"], // 11:00
+				holdMinutes: 60,
+				bookedHolds: [
+					{ start: bookedAt1000, holdMinutes: 60, inclusiveEnd: false, sessionMode: "remote" },
+				],
+				sessionMode: "remote",
+			})
+		).toBe(false)
+	})
+
+	it("blocks a longer candidate that would overrun into a later booking", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T01:30:00.000Z"], // 09:30 × 60 overlaps 10:00
+				holdMinutes: 60,
+				bookedHolds: [
+					{ start: bookedAt1000, holdMinutes: 30, inclusiveEnd: false, sessionMode: "remote" },
+				],
+				sessionMode: "remote",
+			})
+		).toBe(true)
+	})
+
+	it("blocks against a closed consultation hold that ends at the candidate start", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T03:00:00.000Z"], // 11:00
+				holdMinutes: 30,
+				bookedHolds: [{ start: bookedAt1000, holdMinutes: 60, inclusiveEnd: true }],
+				sessionMode: "remote",
+			})
+		).toBe(true)
+	})
+
+	it("does not let a REN hold block an IEN candidate", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T02:30:00.000Z"],
+				holdMinutes: 30,
+				bookedHolds: [
+					{ start: bookedAt1000, holdMinutes: 60, inclusiveEnd: false, sessionMode: "remote" },
+				],
+				sessionMode: "in_person",
+			})
+		).toBe(false)
+	})
+
+	it("does not let an IEN hold block a REN candidate", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T02:30:00.000Z"],
+				holdMinutes: 30,
+				bookedHolds: [
+					{
+						start: bookedAt1000,
+						holdMinutes: 60,
+						inclusiveEnd: false,
+						sessionMode: "in_person",
+					},
+				],
+				sessionMode: "remote",
+			})
+		).toBe(false)
+	})
+
+	it("still blocks IEN against another overlapping IEN", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T02:30:00.000Z"],
+				holdMinutes: 30,
+				bookedHolds: [
+					{
+						start: bookedAt1000,
+						holdMinutes: 60,
+						inclusiveEnd: false,
+						sessionMode: "in_person",
+					},
+				],
+				sessionMode: "in_person",
+			})
+		).toBe(true)
+	})
+
+	it("treats hybrid as the same video lane as remote", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T02:30:00.000Z"],
+				holdMinutes: 30,
+				bookedHolds: [
+					{ start: bookedAt1000, holdMinutes: 60, inclusiveEnd: false, sessionMode: "hybrid" },
+				],
+				sessionMode: "remote",
+			})
+		).toBe(true)
+	})
+
+	it("still blocks both lanes against a consultation hold", () => {
+		const consultationHold = {
+			start: bookedAt1000,
+			holdMinutes: 60,
+			inclusiveEnd: true as const,
+		}
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T02:30:00.000Z"],
+				holdMinutes: 30,
+				bookedHolds: [consultationHold],
+				sessionMode: "in_person",
+			})
+		).toBe(true)
+		expect(
+			notarizationSlotConflicts({
+				starts: ["2026-09-21T02:30:00.000Z"],
+				holdMinutes: 30,
+				bookedHolds: [consultationHold],
+				sessionMode: "remote",
+			})
+		).toBe(true)
+	})
+
+	it("returns false when there are no booked holds", () => {
+		expect(
+			notarizationSlotConflicts({
+				starts: [bookedAt1000],
+				holdMinutes: 60,
+				bookedHolds: [],
+				sessionMode: "remote",
+			})
+		).toBe(false)
+	})
+})
+
+describe("sameNotarizationScheduleLane", () => {
+	it("groups remote and hybrid together and keeps in_person separate", () => {
+		expect(sameNotarizationScheduleLane("remote", "hybrid")).toBe(true)
+		expect(sameNotarizationScheduleLane("remote", "in_person")).toBe(false)
+		expect(sameNotarizationScheduleLane("in_person", "in_person")).toBe(true)
+	})
+})
+
+describe("filterBookedHoldsForNotarizationLane", () => {
+	it("keeps consultation and same-lane holds for a remote listing", () => {
+		const holds = filterBookedHoldsForNotarizationLane(
+			[
+				{ start: "a", holdMinutes: 60, inclusiveEnd: true },
+				{ start: "b", holdMinutes: 60, inclusiveEnd: false, sessionMode: "remote" },
+				{ start: "c", holdMinutes: 60, inclusiveEnd: false, sessionMode: "in_person" },
+				{ start: "d", holdMinutes: 60, inclusiveEnd: false, sessionMode: "hybrid" },
+			],
+			"remote"
+		)
+		expect(holds.map(hold => hold.start)).toEqual(["a", "b", "d"])
+	})
+
+	it("ignores remote/hybrid holds when listing in_person", () => {
+		const holds = filterBookedHoldsForNotarizationLane(
+			[
+				{ start: "a", holdMinutes: 60, inclusiveEnd: false, sessionMode: "remote" },
+				{ start: "b", holdMinutes: 60, inclusiveEnd: false, sessionMode: "in_person" },
+			],
+			"in_person"
+		)
+		expect(holds.map(hold => hold.start)).toEqual(["b"])
+	})
+})
+
+describe("generateEnpOpenSlots lane filtering", () => {
+	it("remote listing still offers times covered only by an IEN hold", () => {
+		const fromMs = Date.parse("2026-09-21T01:00:00.000Z")
+		const ienHold = {
+			start: "2026-09-21T02:00:00.000Z",
+			holdMinutes: 60,
+			inclusiveEnd: false,
+			sessionMode: "in_person" as const,
+		}
+		const filtered = filterBookedHoldsForNotarizationLane([ienHold], "remote")
+		const slots = generateEnpOpenSlots({
+			fromMs,
+			toMs: fromMs + 3 * 60 * 60_000,
+			nowMs: fromMs - 60_000,
+			timeZone: "Asia/Manila",
+			bookedHolds: filtered,
+		})
+		expect(slots).toContain(ienHold.start)
+		expect(slots).toContain("2026-09-21T02:30:00.000Z")
 	})
 })
 

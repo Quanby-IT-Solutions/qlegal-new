@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm"
 
 import {
 	clientProfiles,
 	enpProfiles,
+	secretarySubOrgMemberships,
 	sessions,
 	subOrgs,
 	users,
@@ -12,6 +13,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import { workspacePresenceIdToClearOnSwitch } from "@/modules/v1/events/lib/enp-presence"
+import { firmSubOrgIdForOwner } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 export type ActiveWorkspace = "personal" | "firm"
 
@@ -39,6 +41,30 @@ async function loadFirmName(firmSubOrgId: string): Promise<string | null> {
 		.limit(1)
 	if (!row || row.kind !== "firm" || row.deletedAt) return null
 	return row.name
+}
+
+/** Earliest active firm membership for a secretary (secretaries are firm-scoped via memberships). */
+async function firmFromSecretaryMembership(
+	secretaryUserId: string
+): Promise<WorkspaceFirmInfo | null> {
+	const [row] = await db
+		.select({
+			subOrgId: secretarySubOrgMemberships.subOrgId,
+			name: subOrgs.name,
+		})
+		.from(secretarySubOrgMemberships)
+		.innerJoin(subOrgs, eq(subOrgs.id, secretarySubOrgMemberships.subOrgId))
+		.where(
+			and(
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(subOrgs.kind, "firm"),
+				isNull(subOrgs.deletedAt)
+			)
+		)
+		.orderBy(asc(secretarySubOrgMemberships.createdAt))
+		.limit(1)
+	if (!row) return null
+	return { subOrgId: row.subOrgId, name: row.name }
 }
 
 /**
@@ -97,6 +123,14 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 		.where(eq(users.id, userId))
 		.limit(1)
 
+	// A firm-only user (an enterprise ENP still on their firm org, a firm admin) lands in the
+	// firm workspace only because no personal org exists yet. Background callers create one
+	// (the shared free-Qredit pool needs it on an enterprise ENP's first cancellation charge),
+	// and without pinning the preference that silently flipped the user to Personal mid-flow:
+	// the firm appointments and reviews vanished and the shell lost the firm workspace.
+	// An explicit switch to Personal still wins because switchUserWorkspace writes afterwards.
+	await pinFirmWorkspaceBeforePersonalCreated(userId)
+
 	const now = new Date()
 	const personalId = randomUUID()
 	const label = (user?.name?.trim() || "Personal") + " (Personal)"
@@ -131,6 +165,29 @@ export async function ensureClientPersonalSubOrgId(userId: string): Promise<stri
 }
 
 /**
+ * Keep a user who currently resolves to the firm workspace there once a personal org exists.
+ * Sessions are pinned too: their stored preference overrides the user row.
+ */
+async function pinFirmWorkspaceBeforePersonalCreated(userId: string): Promise<void> {
+	const current = await resolveUserWorkspace(userId)
+	if (current.activeContext !== "firm" || current.personalSubOrgId) return
+	const now = new Date()
+	await db
+		.update(users)
+		.set({ activeWorkspace: "firm", updatedAt: now })
+		.where(eq(users.id, userId))
+	await db
+		.update(sessions)
+		.set({ activeWorkspace: "firm", updatedAt: now })
+		.where(
+			and(
+				eq(sessions.userId, userId),
+				or(isNull(sessions.activeWorkspace), ne(sessions.activeWorkspace, "firm"))
+			)
+		)
+}
+
+/**
  * Resolve Personal vs Firm workspace for a user (optionally preferring session override).
  */
 export async function resolveUserWorkspace(
@@ -139,7 +196,7 @@ export async function resolveUserWorkspace(
 ): Promise<ResolvedWorkspace> {
 	const [[user], [client], [enp]] = await Promise.all([
 		db
-			.select({ activeWorkspace: users.activeWorkspace })
+			.select({ activeWorkspace: users.activeWorkspace, platformRole: users.platformRole })
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1),
@@ -184,6 +241,20 @@ export async function resolveUserWorkspace(
 	if (!firm && enp?.subOrgId) {
 		const name = await loadFirmName(enp.subOrgId)
 		if (name) firm = { subOrgId: enp.subOrgId, name }
+	}
+
+	// Firm admins get firm workspace from ownership (invite claim does not set membership).
+	if (!firm && user?.platformRole === "sub_org_admin") {
+		const ownedFirmId = await firmSubOrgIdForOwner(userId)
+		if (ownedFirmId) {
+			const name = await loadFirmName(ownedFirmId)
+			if (name) firm = { subOrgId: ownedFirmId, name }
+		}
+	}
+
+	// Secretaries belong to firms via secretary_sub_org_memberships, not client/ENP profiles.
+	if (!firm && user?.platformRole === "secretary") {
+		firm = await firmFromSecretaryMembership(userId)
 	}
 
 	const preferred =

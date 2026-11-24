@@ -20,7 +20,7 @@ export default async function AdminFirmBrandingPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Firm branding"
-				description="Set the colors and logo your firm’s admins, notaries, and invited clients see after they sign in."
+				description="Set firm name, colors, logo, and client dashboard copy for onboarded firm accounts. Changes appear after members sign in."
 			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<AdminFirmBrandingContent />

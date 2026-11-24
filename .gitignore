@@ -41,6 +41,8 @@ build
 # misc
 .DS_Store
 *.pem
+# Local ops exports (may include PII / restore inventories)
+/tmp/
 
 # debug
 npm-debug.log*
@@ -169,3 +171,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # END Ruler Generated Files
 .worktrees/
 apps/web/public/home/demo.mp4
+reports/

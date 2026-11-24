@@ -40,6 +40,15 @@ export function NotieSupportWidget() {
 		return () => window.removeEventListener("message", handleMessage)
 	}, [])
 
+	useEffect(() => {
+		if (!isOpen) return
+		function onKeyDown(event: KeyboardEvent) {
+			if (event.key === "Escape") setIsOpen(false)
+		}
+		window.addEventListener("keydown", onKeyDown)
+		return () => window.removeEventListener("keydown", onKeyDown)
+	}, [isOpen])
+
 	function toggleChat() {
 		setIsOpen(open => !open)
 		setHasOpened(true)
@@ -65,8 +74,12 @@ export function NotieSupportWidget() {
 			) : null}
 
 			{!isOpen && showGreeting ? (
-				<div className="bg-background flex w-64 items-start gap-2 rounded-2xl border p-3 shadow-lg">
-					<button type="button" onClick={toggleChat} className="flex-1 text-left text-sm leading-snug">
+				<div className="bg-background hidden w-64 items-start gap-2 rounded-2xl border p-3 shadow-lg sm:flex">
+					<button
+						type="button"
+						onClick={toggleChat}
+						className="flex-1 text-left text-sm leading-snug"
+					>
 						Hello! How can {brand.name} assist you today?
 					</button>
 					<button

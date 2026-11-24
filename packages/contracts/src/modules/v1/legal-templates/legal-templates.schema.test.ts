@@ -32,6 +32,7 @@ const currentWebTemplateIds = [
 	"affidavit-of-undertaking-psa-birth-marriage-certificate",
 	"omnibus-sworn-statement",
 	"copy-certification",
+	"copy-request-verification",
 	"verification-and-certification-against-forum-shopping",
 	"petition-for-voluntary-confinement-treatment",
 	"gsis-board-of-trustees-petition",
@@ -57,18 +58,21 @@ describe("TemplateIdSchema", () => {
 })
 
 describe("default template entitlements", () => {
-	it("exposes the 3 deeds to basic and firm accounts default template ids", () => {
+	it("exposes Affidavit of Loss, land/MV deeds, and Copy Request as default template ids", () => {
 		expect(BASIC_DEFAULT_TEMPLATE_IDS).toHaveLength(BASIC_DEFAULT_TEMPLATE_LIMIT)
 		expect(FIRM_DEFAULT_TEMPLATE_IDS).toHaveLength(FIRM_DEFAULT_TEMPLATE_LIMIT)
-		expect(BASIC_DEFAULT_TEMPLATE_LIMIT).toBe(3)
-		expect(FIRM_DEFAULT_TEMPLATE_LIMIT).toBe(3)
-		expect(defaultTemplateLimit(false)).toBe(3)
-		expect(defaultTemplateLimit(true)).toBe(3)
+		expect(BASIC_DEFAULT_TEMPLATE_LIMIT).toBe(4)
+		expect(FIRM_DEFAULT_TEMPLATE_LIMIT).toBe(4)
+		expect(defaultTemplateLimit(false)).toBe(4)
+		expect(defaultTemplateLimit(true)).toBe(4)
 		expect(allowedDefaultTemplateIds(false)).toEqual([...BASIC_DEFAULT_TEMPLATE_IDS])
 		expect(allowedDefaultTemplateIds(true)).toEqual([...FIRM_DEFAULT_TEMPLATE_IDS])
 		expect(BASIC_DEFAULT_TEMPLATE_IDS.every(id => FIRM_DEFAULT_TEMPLATE_IDS.includes(id))).toBe(
 			true
 		)
+		expect(BASIC_DEFAULT_TEMPLATE_IDS).toContain("affidavit-of-loss")
+		expect(BASIC_DEFAULT_TEMPLATE_IDS).toContain("copy-request-verification")
+		expect(BASIC_DEFAULT_TEMPLATE_IDS).not.toContain("deed-of-absolute-sale")
 	})
 })
 

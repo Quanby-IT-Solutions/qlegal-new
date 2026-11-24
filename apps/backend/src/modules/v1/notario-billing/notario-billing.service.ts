@@ -10,11 +10,11 @@ import { desc, eq } from "drizzle-orm"
 
 import { notarioBillingInvoices, notarioBillingWebhookEvents, users } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
 import {
 	parseNotarioBillingWebhookPayload,
@@ -30,10 +30,7 @@ function requireUserId(ctx: QlegalSessionContext | null): string {
 	return ctx.userId
 }
 
-function headerString(
-	headers: Record<string, unknown>,
-	name: string
-): string | null {
+function headerString(headers: Record<string, unknown>, name: string): string | null {
 	const raw = headers[name] ?? headers[name.toUpperCase()] ?? headers[name.toLowerCase()]
 	if (typeof raw === "string" && raw.trim()) return raw.trim()
 	if (Array.isArray(raw) && typeof raw[0] === "string" && raw[0].trim()) return raw[0].trim()
@@ -73,7 +70,9 @@ export class NotarioBillingService {
 	 * Process a verified webhook. Always records `event_id` so retries are no-ops.
 	 * Returns quickly after persistence; email / socket fan-out is best-effort.
 	 */
-	async handleVerifiedWebhook(json: unknown): Promise<{ duplicate: boolean; invoiceNumber: string }> {
+	async handleVerifiedWebhook(
+		json: unknown
+	): Promise<{ duplicate: boolean; invoiceNumber: string }> {
 		let parsed: ParsedNotarioBillingInvoice
 		try {
 			parsed = parseNotarioBillingWebhookPayload(json)
@@ -182,8 +181,23 @@ export class NotarioBillingService {
 	/**
 	 * Tell billing.notario.ph that this invoice was paid on NotarioPH.
 	 * Skip when PayMongo already notified billing, or when outbound API is unset.
+	 * Another ENP's invoice reads as not found, so invoice numbers cannot be probed.
 	 */
-	async reportPaymentToBilling(invoiceNumber: string): Promise<void> {
+	async reportPaymentToBilling(
+		ctx: QlegalSessionContext | null,
+		invoiceNumber: string
+	): Promise<void> {
+		const userId = requireUserId(ctx)
+		const [row] = await db
+			.select()
+			.from(notarioBillingInvoices)
+			.where(eq(notarioBillingInvoices.invoiceNumber, invoiceNumber))
+			.limit(1)
+		if (row?.enpUserId !== userId) {
+			throw new ORPCError("NOT_FOUND", { message: "Invoice not found" })
+		}
+		if (row.paymentReportedAt) return
+
 		const base = env.NOTARIO_BILLING_API_BASE_URL?.trim().replace(/\/$/, "")
 		const key = env.NOTARIO_BILLING_API_KEY?.trim()
 		if (!base || !key) {
@@ -193,19 +207,11 @@ export class NotarioBillingService {
 			return
 		}
 
-		const [row] = await db
-			.select()
-			.from(notarioBillingInvoices)
-			.where(eq(notarioBillingInvoices.invoiceNumber, invoiceNumber))
-			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: "Invoice not found" })
-		if (row.paymentReportedAt) return
-
 		const res = await fetch(`${base}/payments`, {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
-				authorization: `Bearer ${key}`,
+				"authorization": `Bearer ${key}`,
 				"x-api-key": key,
 				"user-agent": "NotarioPH-BillingPayments/1.0",
 			},

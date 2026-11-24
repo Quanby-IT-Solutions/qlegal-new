@@ -6,13 +6,17 @@ import type { ExternalPaymentDetails } from "@repo/contracts"
 import { appointments, enpProfiles, paymentIntents } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { formatExtensionBlockDurationPhrase } from "@/modules/v1/appointments/lib/meeting-time-extension"
 import {
-	isRenMeetingExtensionPayment,
-	REN_MEETING_EXTENSION_PHP,
-} from "@/modules/v1/appointments/lib/ren-meeting-extension"
+	applyCashExtensionRejection,
+	cashExtensionRejectionIsAwaitingNewMethod,
+	isPendingCashExtensionIntent,
+} from "@/modules/v1/appointments/lib/ren-extension-cash-payment"
+import { isRenMeetingExtensionPayment } from "@/modules/v1/appointments/lib/ren-meeting-extension"
 import { QuoteEinvoiceService } from "@/modules/v1/quote-einvoice/quote-einvoice.service"
 
 import {
+	applyExternalProofReceived,
 	applyProofRejection,
 	applyProofSubmission,
 	externalIntentMetadata,
@@ -153,15 +157,18 @@ export class QuoteExternalPaymentService {
 	}
 
 	/**
-	 * A separate ₱50 checkout for one extra REN block. Does not replace a quote the client
-	 * already paid.
+	 * A separate checkout for one extra meeting-time block (REN ₱50 / consultation quote fee).
+	 * Does not replace a quote the client already paid.
 	 */
 	async issueExtensionPayment(
 		appointmentId: string,
 		clientUserId: string,
 		title: string,
-		details: ExternalPaymentDetails
+		details: ExternalPaymentDetails,
+		opts: { amountPhp: number; blockMinutes: number }
 	): Promise<PaymentIntentRow> {
+		const amountPhp = Math.max(0, Math.floor(opts.amountPhp))
+		const durationLabel = formatExtensionBlockDurationPhrase(opts.blockMinutes)
 		const open = await db
 			.select()
 			.from(paymentIntents)
@@ -177,9 +184,7 @@ export class QuoteExternalPaymentService {
 			if (row.provider !== "external" || !isRenMeetingExtensionPayment(row.metadata)) return false
 			const meta = externalIntentMetadata(row)
 			return Boolean(
-				meta &&
-				Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP &&
-				sameExternalDetails(meta.details, details)
+				meta && Math.floor(row.amount) === amountPhp && sameExternalDetails(meta.details, details)
 			)
 		})
 		const cancelIds = open.filter(row => row.id !== reusable?.id).map(row => row.id)
@@ -196,10 +201,10 @@ export class QuoteExternalPaymentService {
 			.values({
 				userId: clientUserId,
 				appointmentId,
-				amount: REN_MEETING_EXTENSION_PHP,
+				amount: amountPhp,
 				currency: "PHP",
 				status: "pending",
-				description: `Extra 30-minute meeting time · ${title}`.slice(0, 500),
+				description: `Extra ${durationLabel} meeting time · ${title}`.slice(0, 500),
 				purpose: "meeting_session",
 				provider: "external",
 				metadata: { details, renMeetingExtension: true } satisfies ExternalIntentMetadata,
@@ -215,12 +220,15 @@ export class QuoteExternalPaymentService {
 		return intent
 	}
 
-	/** Pending ₱50 the client will hand to the notary in cash. Cancels other open checkouts. */
+	/** Pending extension fee the client will hand to the notary in cash. Cancels other open checkouts. */
 	async issueCashExtensionPayment(
 		appointmentId: string,
 		clientUserId: string,
-		title: string
+		title: string,
+		opts: { amountPhp: number; blockMinutes: number }
 	): Promise<PaymentIntentRow> {
+		const amountPhp = Math.max(0, Math.floor(opts.amountPhp))
+		const durationLabel = formatExtensionBlockDurationPhrase(opts.blockMinutes)
 		const open = await db
 			.select()
 			.from(paymentIntents)
@@ -236,7 +244,7 @@ export class QuoteExternalPaymentService {
 			row =>
 				row.provider === "cash" &&
 				isRenMeetingExtensionPayment(row.metadata) &&
-				Math.floor(row.amount) === REN_MEETING_EXTENSION_PHP
+				Math.floor(row.amount) === amountPhp
 		)
 		const cancelIds = open.filter(row => row.id !== reusable?.id).map(row => row.id)
 		if (cancelIds.length > 0) {
@@ -252,10 +260,10 @@ export class QuoteExternalPaymentService {
 			.values({
 				userId: clientUserId,
 				appointmentId,
-				amount: REN_MEETING_EXTENSION_PHP,
+				amount: amountPhp,
 				currency: "PHP",
 				status: "pending",
-				description: `Extra 30-minute meeting time · ${title}`.slice(0, 500),
+				description: `Extra ${durationLabel} meeting time · ${title}`.slice(0, 500),
 				purpose: "meeting_session",
 				provider: "cash",
 				metadata: { renMeetingExtension: true, paymentBrandLabel: "Cash" },
@@ -269,6 +277,71 @@ export class QuoteExternalPaymentService {
 			})
 		}
 		return intent
+	}
+
+	/** ENP declined cash; cancel the open cash extension so the client can choose again. */
+	async rejectCashExtensionPayment(
+		appointmentId: string,
+		rejectedByUserId: string
+	): Promise<PaymentIntentRow> {
+		const open = await db
+			.select()
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.provider, "cash"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+			.orderBy(desc(paymentIntents.createdAt))
+		const intent = open.find(row => isPendingCashExtensionIntent(row)) ?? null
+		const next = applyCashExtensionRejection(intent, new Date(), rejectedByUserId)
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({ status: next.status, metadata: next.metadata, updatedAt: new Date() })
+			.where(eq(paymentIntents.id, intent!.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: "Could not reject the cash meeting-time payment",
+			})
+		}
+		return updated
+	}
+
+	/** True when the ENP just rejected cash and the client has not chosen a new method yet. */
+	async hasRejectedCashExtensionAwaitingNewMethod(appointmentId: string): Promise<boolean> {
+		const [cancelled] = await db
+			.select({ metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.provider, "cash"),
+					eq(paymentIntents.status, "cancelled")
+				)
+			)
+			.orderBy(desc(paymentIntents.updatedAt))
+			.limit(1)
+		if (!cancelled) return false
+		const open = await db
+			.select({ metadata: paymentIntents.metadata })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, [...OPEN_STATUSES])
+				)
+			)
+		const hasOpenExtensionIntent = open.some(row => isRenMeetingExtensionPayment(row.metadata))
+		return cashExtensionRejectionIsAwaitingNewMethod({
+			latestCancelledCashMetadata: cancelled.metadata,
+			hasOpenExtensionIntent,
+		})
 	}
 
 	/** Appointments whose quote payment window is frozen while the ENP reviews proof. */
@@ -285,7 +358,7 @@ export class QuoteExternalPaymentService {
 			.where(
 				and(
 					eq(paymentIntents.provider, "external"),
-					eq(paymentIntents.status, "processing"),
+					inArray(paymentIntents.status, ["pending", "processing"]),
 					eq(paymentIntents.purpose, "meeting_session")
 				)
 			)
@@ -296,6 +369,52 @@ export class QuoteExternalPaymentService {
 		)
 	}
 
+	/**
+	 * Why an expired quote must not be cancelled.
+	 * `settle` — the meeting fee already succeeded; finish the booking instead.
+	 * `pause` — a receipt is uploaded or a checkout is still in flight.
+	 */
+	async quoteExpiryHold(appointmentId: string): Promise<"settle" | "pause" | null> {
+		const rows = await db
+			.select({
+				provider: paymentIntents.provider,
+				status: paymentIntents.status,
+				purpose: paymentIntents.purpose,
+				metadata: paymentIntents.metadata,
+			})
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, appointmentId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing", "succeeded"])
+				)
+			)
+		let pause = false
+		for (const row of rows) {
+			if (isRenMeetingExtensionPayment(row.metadata)) continue
+			if (row.status === "succeeded") return "settle"
+			if (externalProofPausesQuoteTimer(row)) pause = true
+			if (row.status === "processing" && (row.provider === "tlpe" || row.provider === "esnapped")) {
+				pause = true
+			}
+		}
+		return pause ? "pause" : null
+	}
+
+	/** Keep the receipt on the open direct-payment intent as soon as the file exists. */
+	async rememberUploadedProof(appointmentId: string, fileObjectId: string): Promise<void> {
+		const intent = await this.latestOpenIntent(appointmentId)
+		if (!intent || intent.provider !== "external" || intent.status !== "pending") return
+		if (isRenMeetingExtensionPayment(intent.metadata)) return
+		const meta = externalIntentMetadata(intent)
+		if (!meta || meta.proofFileObjectId === fileObjectId) return
+		await this.patch(intent.id, {
+			status: "pending",
+			metadata: { ...meta, proofFileObjectId: fileObjectId },
+		})
+	}
+
 	/** Client submitted proof; caller has already checked the client owns the appointment. */
 	async submitProof(
 		appointmentId: string,
@@ -303,6 +422,20 @@ export class QuoteExternalPaymentService {
 	): Promise<PaymentIntentRow> {
 		const current = await this.latestOpenIntent(appointmentId)
 		const next = applyProofSubmission(current, input, new Date())
+		return this.patch(current!.id, next)
+	}
+
+	async recordProofReceivedOutsidePlatform(
+		appointmentId: string,
+		input: {
+			referenceNo: string
+			reasonEvidenceNote: string
+			proofFileObjectId?: string
+			actorUserId: string
+		}
+	): Promise<PaymentIntentRow> {
+		const current = await this.latestOpenIntent(appointmentId)
+		const next = applyExternalProofReceived(current, input, new Date())
 		return this.patch(current!.id, next)
 	}
 

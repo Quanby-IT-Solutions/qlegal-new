@@ -43,6 +43,7 @@ export default defineConfig({
 	},
 	resolve: {
 		alias: {
+			"@repo/contracts": path.resolve(__dirname, "../../packages/contracts/src/index.ts"),
 			"@": path.resolve(__dirname, "."),
 		},
 	},

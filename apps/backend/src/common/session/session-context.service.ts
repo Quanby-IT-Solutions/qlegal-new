@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common"
+import * as Sentry from "@sentry/nestjs"
 import { fromNodeHeaders } from "better-auth/node"
 import { and, eq, isNull, or, sql } from "drizzle-orm"
 import type { Request } from "express"
@@ -34,6 +35,10 @@ export class SessionContextService {
 			return requestContextCache.get(req) ?? null
 		}
 		const built = await this.build(req)
+		// Sentry scope is isolated per request; id only — never email/name (sendDefaultPii: false).
+		if (built) {
+			Sentry.getIsolationScope().setUser({ id: built.userId })
+		}
 		requestContextCache.set(req, built)
 		;(
 			req as Request & { qlegalSessionContext?: QlegalSessionContext | null }
@@ -91,8 +96,24 @@ export class SessionContextService {
 			return null
 		}
 
-		if (!userRow || (userRow.deletedAt !== null && userRow.deletedAt !== undefined)) {
+		if (!userRow) {
 			return null
+		}
+
+		// Keep the authenticated identity available for the read-only bootstrap endpoint.
+		// Other global guards reject this context before protected handlers run.
+		if (userRow.deletedAt !== null && userRow.deletedAt !== undefined) {
+			return {
+				userId,
+				sessionId,
+				accountStatus: "deactivated",
+				role: "none",
+				subOrgIds: [],
+				complianceAuditAccess: false,
+				activeContext: "personal",
+				activeSubOrgId: null,
+				availableContexts: { personal: false, firm: null },
+			}
 		}
 
 		if (userRow.platformRole === "none") {

@@ -92,17 +92,22 @@ export function useSaveHybridSignerSetupMutation() {
 
 export function useIssueGuestJoinTokenMutation() {
 	return useMutation({
-		mutationFn: async (input: { appointmentId: string; guestInviteToken: string }) =>
+		mutationFn: async (input: { appointmentId: string; guestInviteToken?: string }) =>
 			(
 				orpcClient as {
 					session: {
 						issueGuestJoinToken: (p: {
 							appointmentId: string
-							guestInviteToken: string
+							guestInviteToken?: string
 						}) => Promise<unknown>
 					}
 				}
-			).session.issueGuestJoinToken(input),
+			).session.issueGuestJoinToken({
+				appointmentId: input.appointmentId,
+				...(input.guestInviteToken?.trim()
+					? { guestInviteToken: input.guestInviteToken.trim() }
+					: {}),
+			}),
 	})
 }
 
@@ -127,6 +132,8 @@ export function lobbyCheckErrorMessage(result: LobbyCheckResult | undefined): st
 			return "This invite link is invalid. Ask the notary for a new link."
 		case "guest_invite_expired":
 			return "This invite link has expired. Ask the notary for a new link."
+		case "notarization_unavailable":
+			return result.detail
 		default:
 			return "Unable to join this session."
 	}

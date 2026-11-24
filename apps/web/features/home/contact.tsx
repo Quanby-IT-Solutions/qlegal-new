@@ -31,7 +31,7 @@ const socialChannels = [
 		id: "facebook-quanby-solutions",
 		icon: BubbleChatIcon,
 		label: "Facebook",
-		title: "Quanby Solutions Inc.",
+		title: "Quanby Solutions, Inc.",
 		href: "https://www.facebook.com/quanbysolutionsinc",
 	},
 	{
@@ -45,7 +45,7 @@ const socialChannels = [
 		id: "linkedin",
 		icon: Briefcase01Icon,
 		label: "LinkedIn",
-		title: "Quanby Solutions Inc.",
+		title: "Quanby Solutions, Inc.",
 		href: "https://www.linkedin.com/company/quanby-solutions",
 	},
 ]
@@ -179,8 +179,8 @@ function OfficeLocationPanel({ office }: { office: Office }) {
 const organizationJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Organization",
-	"name": "Quanby Solutions Inc.",
-	"alternateName": brand.operator,
+	"name": "Quanby Solutions, Inc.",
+	"alternateName": brand.shortName,
 	"email": email.title,
 	"sameAs": socialChannels.map(item => item.href),
 	"contactPoint": offices.map(office => ({

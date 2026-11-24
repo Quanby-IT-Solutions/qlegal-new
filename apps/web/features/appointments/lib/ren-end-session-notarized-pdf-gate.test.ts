@@ -37,7 +37,7 @@ describe("renEndSessionNotarizedPdfGate", () => {
 		).toEqual({ blocked: false, awaitingCount: 0 })
 	})
 
-	it("blocks while a completed live document is still storing the sealed PDF", () => {
+	it("blocks while a completed live document still needs View / sealed PDF storage", () => {
 		const doc = liveDoc({
 			signers: {
 				completed: true,
@@ -47,6 +47,26 @@ describe("renEndSessionNotarizedPdfGate", () => {
 			},
 			prefetchReady: false,
 		})
+		expect(documentExpectsNotarizedPdf(doc)).toBe(true)
+		expect(documentNotarizedPdfFetchable(doc)).toBe(false)
+		expect(documentAwaitingNotarizedPdfView(doc)).toBe(true)
+		expect(renEndSessionNotarizedPdfGate([doc])).toEqual({ blocked: true, awaitingCount: 1 })
+	})
+
+	it("does not treat pre_signed as fetchable before sealed PDF storage", () => {
+		const doc: RenNotarizedPdfGateDoc = {
+			fileObjectId: "presigned-1",
+			signingMode: "pre_signed",
+			attachmentHasDoconchainProject: true,
+			signers: {
+				completed: true,
+				doconchainProjectUuid: "proj-ps",
+				notarizedStoredInDb: false,
+				notarizedPdfReady: true,
+				signingMode: "pre_signed",
+			},
+			prefetchReady: false,
+		}
 		expect(documentExpectsNotarizedPdf(doc)).toBe(true)
 		expect(documentNotarizedPdfFetchable(doc)).toBe(false)
 		expect(documentAwaitingNotarizedPdfView(doc)).toBe(true)

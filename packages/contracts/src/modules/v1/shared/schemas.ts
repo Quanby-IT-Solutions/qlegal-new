@@ -4,7 +4,20 @@ import { z } from "zod"
 export const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
 /** Hybrid sessions mix IEN and REN signers, so the notary and client need at least one more signer. */
 export const HYBRID_MIN_SESSION_SIGNERS = 3 as const
-export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
+
+/**
+ * Session-level hybrid minimum. Per-document signer lists are not padded to this count.
+ * Returns null when the session already has enough seats.
+ */
+export function hybridSessionSignerMinimumMessage(signerCount: number): string | null {
+	if (signerCount >= HYBRID_MIN_SESSION_SIGNERS) return null
+	return `Hybrid sessions need at least ${HYBRID_MIN_SESSION_SIGNERS} signers (the notary, the client, and at least one more). Add a witness or another principal, or use a remote or in-person session.`
+}
+/**
+ * Soft ceiling for signer-count dropdown options only.
+ * Not a hard product / API / DocOnChain limit — party and seat counts are uncapped.
+ */
+export const EXPECTED_SESSION_SIGNER_COUNT_MAX = 100 as const
 export const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
 
 /** Pre-signed IEN: principal already signed; session may only need ENP (+ witnesses). */
@@ -12,26 +25,162 @@ export const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 export type SessionSigningMode = "live" | "pre_signed"
 
+function signingPartyRoleFromUnknown(party: unknown): "client" | "witness" | null {
+	if (!party || typeof party !== "object" || !("role" in party)) return null
+	const role = (party as { role?: unknown }).role
+	if (role === "client") return "client"
+	// Legacy party role `enp` is a witness. The session notary is a separate seat.
+	if (role === "witness" || role === "enp") return "witness"
+	return null
+}
+
+/**
+ * Session seats implied by the client's party list.
+ * Live: the quoting ENP, the booking client, then each added client or witness.
+ * A legacy party role of `enp` takes a witness seat.
+ * Pre-signed: the principal (and any added client) already signed. Witnesses still
+ * attend. A missing role stays a witness so older rows keep the same seats.
+ *
+ * Mixed pre-signed files (some parties still `to_sign`) count the ENP plus every
+ * live `to_sign` party, including party 0 when they still need to sign, and
+ * exclude `pre_signed` parties. Pure pre-signed (no live `to_sign`) and live
+ * mode stay on {@link quotedSessionSignerRolesFromDocumentSigning}.
+ */
+function signingStatusFromUnknown(party: unknown): "pre_signed" | "to_sign" | null {
+	if (!party || typeof party !== "object" || !("signingStatus" in party)) return null
+	const status = (party as { signingStatus?: unknown }).signingStatus
+	if (status === "pre_signed" || status === "to_sign") return status
+	return null
+}
+
+/**
+ * True when a pre_signed file has a real mix of live (`to_sign`) and pre-signed
+ * parties. A stale all-unsigned flip (mode pre_signed, every party still unsigned
+ * or missing a status) is treated as pure pre-signed so older rows keep the same
+ * seats.
+ */
+function preSignedHasMixedLiveToSignParties(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): boolean {
+	if (details.mode !== "pre_signed" || details.parties.length === 0) return false
+	const statuses = details.parties.map(signingStatusFromUnknown)
+	const staleAllUnsigned = statuses.every(status => status === "to_sign" || status === null)
+	if (staleAllUnsigned) return false
+	return statuses.some(status => status === "to_sign")
+}
+
+function roleForMixedToSignParty(party: unknown, partyIndex: number): SessionSignerRole {
+	if (partyIndex === 0) return "principal"
+	if (party && typeof party === "object" && "role" in party) {
+		const role = (party as { role?: unknown }).role
+		if (role === "principal" || role === "client") return "principal"
+	}
+	const mapped = signingPartyRoleFromUnknown(party)
+	return mapped === "client" ? "principal" : "witness"
+}
+
+function mixedPreSignedLiveSignerRoles(details: {
+	parties: readonly unknown[]
+}): SessionSignerRole[] {
+	const roles: SessionSignerRole[] = ["enp"]
+	details.parties.forEach((party, index) => {
+		if (signingStatusFromUnknown(party) !== "to_sign") return
+		const partyIndex =
+			party &&
+			typeof party === "object" &&
+			"partyIndex" in party &&
+			typeof (party as { partyIndex?: unknown }).partyIndex === "number"
+				? (party as { partyIndex: number }).partyIndex
+				: index
+		roles.push(roleForMixedToSignParty(party, partyIndex))
+	})
+	return roles
+}
+
+function sessionSignerCountFromRoles(roles: SessionSignerRole[], mode: SessionSigningMode): number {
+	const minimum =
+		mode === "pre_signed" ? PRE_SIGNED_SESSION_SIGNER_COUNT_MIN : EXPECTED_SESSION_SIGNER_COUNT_MIN
+	return Math.max(minimum, roles.length)
+}
+
+/**
+ * Historical quote/Qredit seat derivation. Live is identical to
+ * {@link sessionSignerRolesFromDocumentSigning}. Pre-signed (including mixed)
+ * still uses ENP + later witness seats only, and does not count `to_sign`
+ * principals. Pricing and stored quote persistence should keep calling this so
+ * mixed-file assignment caps can change without rewriting billed Qredit totals.
+ */
+export function quotedSessionSignerRolesFromDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): SessionSignerRole[] {
+	const added = details.parties.slice(1)
+	if (details.mode === "pre_signed") {
+		const roles: SessionSignerRole[] = ["enp"]
+		for (const party of added) {
+			const role = signingPartyRoleFromUnknown(party) ?? "witness"
+			if (role === "witness") roles.push("witness")
+		}
+		return roles
+	}
+	const roles: SessionSignerRole[] = ["enp", "principal"]
+	for (const party of added) {
+		const role = signingPartyRoleFromUnknown(party) ?? "witness"
+		if (role === "client") roles.push("principal")
+		else if (role === "witness") roles.push("witness")
+	}
+	return roles
+}
+
+export function quotedSessionSignerCountForDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): number {
+	return sessionSignerCountFromRoles(
+		quotedSessionSignerRolesFromDocumentSigning(details),
+		details.mode
+	)
+}
+
+export function sessionSignerRolesFromDocumentSigning(details: {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+}): SessionSignerRole[] {
+	if (preSignedHasMixedLiveToSignParties(details)) {
+		return mixedPreSignedLiveSignerRoles(details)
+	}
+	return quotedSessionSignerRolesFromDocumentSigning(details)
+}
+
 /**
  * Derive session seats from the client's signing-party list.
- * The first party is the principal for live signing; added parties are
- * witnesses. For pre-signed documents, the principal has already signed.
+ * Counts follow {@link sessionSignerRolesFromDocumentSigning}.
  */
 export function expectedSessionSignerCountForDocumentSigning(details: {
 	mode: SessionSigningMode
 	parties: readonly unknown[]
 }): number {
-	const partyCount = Math.max(1, details.parties.length)
-	const count = details.mode === "pre_signed" ? partyCount : partyCount + 1
-	return Math.min(EXPECTED_SESSION_SIGNER_COUNT_MAX, count)
+	return sessionSignerCountFromRoles(sessionSignerRolesFromDocumentSigning(details), details.mode)
 }
 
+/** Parse stored client signing details for assignment-time cap recomputation. */
+export function documentSigningInputFromUnknown(details: unknown): {
+	mode: SessionSigningMode
+	parties: readonly unknown[]
+} | null {
+	if (!details || typeof details !== "object" || Array.isArray(details)) return null
+	const record = details as { mode?: unknown; parties?: unknown }
+	const parties = Array.isArray(record.parties) ? record.parties : null
+	if (!parties) return null
+	const mode: SessionSigningMode = record.mode === "pre_signed" ? "pre_signed" : "live"
+	return { mode, parties }
+}
 /** Allows 1 for pre-signed IEN; live quotes still require ≥2 via validateSessionSignerRoles. */
 export const ExpectedSessionSignerCountSchema = z
 	.number()
 	.int()
 	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
-	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 
 /** Session participant role chosen by the ENP when sending a quote. */
 export const SessionSignerRoleSchema = z.enum(["enp", "principal", "witness"])
@@ -39,27 +188,65 @@ export type SessionSignerRole = z.infer<typeof SessionSignerRoleSchema>
 
 /**
  * Display names for quote signer slots (ENP + client parties / hybrid seats).
- * Live: non-ENP seats follow parties in order (or the booking client name).
- * Pre-signed: principal already signed, so party names after the first map to witnesses.
- * Hybrid extras fill remaining non-ENP seats after the booking client.
+ * When added parties name a role, each seat takes the next name of that role.
+ * Otherwise names follow party order: live includes the booking client, and
+ * pre-signed maps later parties onto witnesses. Hybrid extras fill remaining
+ * non-ENP seats after the booking client.
+ *
+ * The principal is always the first party (or an added client). A legacy party
+ * role of `enp` is not the session notary, so that seat keeps `enpName` and
+ * never replaces the principal.
  */
 export function sessionSignerDisplayNames(args: {
 	slots: ReadonlyArray<{ role: SessionSignerRole }>
 	signingMode: SessionSigningMode
 	enpName?: string | null
 	clientName?: string | null
-	parties?: ReadonlyArray<{ name?: string | null }> | null
+	parties?: ReadonlyArray<{ name?: string | null; role?: string | null }> | null
 	/** Labels for hybrid participants after the booking client (often emails). */
 	hybridParticipantLabels?: ReadonlyArray<string | null | undefined> | null
 }): Array<string | null> {
 	const enpName = args.enpName?.trim() || null
 	const clientName = args.clientName?.trim() || null
-	const partyNames = (args.parties ?? [])
-		.map(party => party.name?.trim() || null)
-		.filter((name): name is string => Boolean(name))
+	const parties = args.parties ?? []
 	const hybridLabels = (args.hybridParticipantLabels ?? [])
 		.map(label => label?.trim() || null)
 		.filter((label): label is string => Boolean(label))
+	const hasExplicitRoles = parties.some(
+		(party, index) => index > 0 && signingPartyRoleFromUnknown(party)
+	)
+
+	if (hasExplicitRoles) {
+		const principalNames: string[] = []
+		const witnessNames: string[] = []
+		parties.forEach((party, index) => {
+			const name = party.name?.trim() || null
+			if (!name) return
+			const role = index === 0 ? null : signingPartyRoleFromUnknown(party)
+			// Index 0 stays the principal on pre-signed quotes too. A stored role of
+			// `enp` is ignored here so the ENP user record cannot take this name.
+			if (index === 0 || role === "client") {
+				principalNames.push(name)
+				return
+			}
+			if (role === "witness") witnessNames.push(name)
+		})
+		if (principalNames.length === 0 && clientName) principalNames.push(clientName)
+		let principalIndex = 0
+		let witnessIndex = 0
+		let hybridIndex = 0
+		return args.slots.map(slot => {
+			if (slot.role === "enp") return enpName
+			if (slot.role === "witness") {
+				return witnessNames[witnessIndex++] ?? hybridLabels[hybridIndex++] ?? null
+			}
+			return principalNames[principalIndex++] ?? hybridLabels[hybridIndex++] ?? clientName
+		})
+	}
+
+	const partyNames = parties
+		.map(party => party.name?.trim() || null)
+		.filter((name): name is string => Boolean(name))
 
 	const nonEnpPool: string[] = []
 	if (args.signingMode === "pre_signed") {
@@ -76,9 +263,20 @@ export function sessionSignerDisplayNames(args: {
 		nonEnpPool.push(...hybridLabels)
 	}
 
+	const principalFromParties = partyNames[0] ?? null
 	let nonEnpIndex = 0
+	let usedPrincipalFromParties = false
 	return args.slots.map(slot => {
 		if (slot.role === "enp") return enpName
+		// Pre-signed witness seats still use later parties. The principal seat
+		// uses party 0, not the ENP user and not the next witness.
+		if (args.signingMode === "pre_signed" && slot.role === "principal") {
+			if (!usedPrincipalFromParties) {
+				usedPrincipalFromParties = true
+				if (principalFromParties) return principalFromParties
+			}
+			return clientName
+		}
 		const fromPool = nonEnpPool[nonEnpIndex++] ?? null
 		if (fromPool) return fromPool
 		if (slot.role === "principal") return clientName
@@ -89,7 +287,6 @@ export function sessionSignerDisplayNames(args: {
 export const SessionSignerRolesSchema = z
 	.array(SessionSignerRoleSchema)
 	.min(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
-	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
 
 /** Per-signer role + when that person is scheduled to sign. */
 export const SessionSignerSlotSchema = z.object({
@@ -99,9 +296,7 @@ export const SessionSignerSlotSchema = z.object({
 })
 export type SessionSignerSlot = z.infer<typeof SessionSignerSlotSchema>
 
-export const SessionSignerSlotsSchema = z
-	.array(SessionSignerSlotSchema)
-	.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
+export const SessionSignerSlotsSchema = z.array(SessionSignerSlotSchema)
 
 /** Quote payloads require at least one scheduled signer slot. */
 export const RequiredSessionSignerSlotsSchema = SessionSignerSlotsSchema.min(
@@ -165,10 +360,11 @@ export function resolveSplitBookingClientChildId(
 	const firstPrincipal = nonEnpSessionSignerSlots(parentSlots).find(s => s.role === "principal")
 	if (!firstPrincipal) return null
 	const principalChildren = children
-		.map(child => ({ id: child.id, slot: nonEnpSessionSignerSlots(child.sessionSignerSlots ?? [])[0] }))
-		.filter(
-			(c): c is { id: string; slot: SessionSignerSlot } => c.slot?.role === "principal"
-		)
+		.map(child => ({
+			id: child.id,
+			slot: nonEnpSessionSignerSlots(child.sessionSignerSlots ?? [])[0],
+		}))
+		.filter((c): c is { id: string; slot: SessionSignerSlot } => c.slot?.role === "principal")
 		.toSorted(
 			(a, b) =>
 				Date.parse(a.slot.scheduledAt) - Date.parse(b.slot.scheduledAt) || a.id.localeCompare(b.id)
@@ -216,7 +412,8 @@ export function queuedSigningOrderIndexes(slots: SessionSignerSlot[]): number[] 
 		else nonEnp.push(index)
 	})
 	nonEnp.sort((a, b) => {
-		const diff = signerScheduleTime(slots[a]!.scheduledAt) - signerScheduleTime(slots[b]!.scheduledAt)
+		const diff =
+			signerScheduleTime(slots[a]!.scheduledAt) - signerScheduleTime(slots[b]!.scheduledAt)
 		return diff !== 0 ? diff : a - b
 	})
 	return [...nonEnp, ...enp]
@@ -241,8 +438,10 @@ export function orderQueuedSignersBySchedule<T extends { userId: string; role: s
 	const unmatched: T[] = []
 
 	for (const signer of signers) {
-		if (signer.userId === enpUserId || signer.role === "notary" || signer.role === "enp") continue
-		const role = signer.role === "witness" ? "witness" : "principal"
+		const normalized = signer.role.trim().toLowerCase()
+		// The notary is not queued. A client party is another principal.
+		if (signer.userId === enpUserId || normalized === "notary" || normalized === "enp") continue
+		const role = normalized === "witness" ? "witness" : "principal"
 		const seatIndex = seats.findIndex(
 			(entry, index) => !used.has(index) && entry.slot.role === role
 		)
@@ -307,9 +506,21 @@ export function migrateSessionSignerSlotsToSigningMode(
 	})
 }
 
+/** Copy when a quote/booking schedule is already past (create path; reschedule allows past windows). */
+export function sessionSignerScheduleInPastMessage(
+	signerIndex: number,
+	opts?: { sharedSchedule?: boolean }
+): string {
+	if (opts?.sharedSchedule) {
+		return "This schedule is in the past. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used."
+	}
+	return `Signer ${signerIndex + 1}: that scheduled time has already passed. Choose a new date and time in the future — once the original appointment time has passed, that slot can no longer be used.`
+}
+
 export function validateSessionSignerSlots(
 	slots: SessionSignerSlot[],
-	signingMode: SessionSigningMode = "live"
+	signingMode: SessionSigningMode = "live",
+	opts?: { sharedSchedule?: boolean }
 ): string | null {
 	const roleError = validateSessionSignerRolesForSigningMode(
 		rolesFromSessionSignerSlots(slots),
@@ -327,7 +538,7 @@ export function validateSessionSignerSlots(
 			return `Signer ${index + 1} has an invalid schedule.`
 		}
 		if (scheduledMs < earliestAllowedMs) {
-			return `Signer ${index + 1} schedule cannot be in the past.`
+			return sessionSignerScheduleInPastMessage(index, opts)
 		}
 	}
 	return null
@@ -365,10 +576,7 @@ export function inferSessionSigningModeFromRoles(roles: SessionSignerRole[]): Se
 
 export function clampExpectedSessionSignerCount(value: number | undefined): number {
 	const parsed = Math.floor(Number(value) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
-	return Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
-	)
+	return Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
 }
 
 /** Default roles: ENP + principal, then witnesses for additional signers. */
@@ -383,10 +591,7 @@ export function defaultSessionSignerRoles(
 
 export function clampPreSignedSessionSignerCount(value: number | undefined): number {
 	const parsed = Math.floor(Number(value) || PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
-	return Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
-	)
+	return Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
 }
 
 /** Pre-signed: ENP only, then witnesses for additional session signers. */
@@ -489,9 +694,6 @@ export function validateSessionSignerRoles(roles: SessionSignerRole[]): string |
 	if (roles.length < EXPECTED_SESSION_SIGNER_COUNT_MIN) {
 		return `At least ${EXPECTED_SESSION_SIGNER_COUNT_MIN} signers are required.`
 	}
-	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
-		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
-	}
 	const enpCount = roles.filter(role => role === "enp").length
 	const principalCount = roles.filter(role => role === "principal").length
 	if (enpCount !== 1) return "Exactly one ENP is required."
@@ -502,9 +704,6 @@ export function validateSessionSignerRoles(roles: SessionSignerRole[]): string |
 export function validatePreSignedSessionSignerRoles(roles: SessionSignerRole[]): string | null {
 	if (roles.length < PRE_SIGNED_SESSION_SIGNER_COUNT_MIN) {
 		return `At least ${PRE_SIGNED_SESSION_SIGNER_COUNT_MIN} signer is required.`
-	}
-	if (roles.length > EXPECTED_SESSION_SIGNER_COUNT_MAX) {
-		return `At most ${EXPECTED_SESSION_SIGNER_COUNT_MAX} signers are allowed.`
 	}
 	const enpCount = roles.filter(role => role === "enp").length
 	const principalCount = roles.filter(role => role === "principal").length
@@ -573,6 +772,44 @@ export function pickSessionSignerRolesForEstimate(
 		}
 	}
 	return normalizeSessionSignerRolesForSigningMode(best.sessionSignerRoles, bestMode, bestCount)
+}
+
+/**
+ * Qredit and client quote totals use the longest signer list.
+ * A session aggregate stored on the review wins only when it is longer than every document,
+ * so an extra real session witness is billed and a shorter document cannot pad the others.
+ */
+export function preferredQuotedSessionSignerRoles(args: {
+	lines: {
+		expectedSessionSignerCount?: number
+		sessionSignerRoles?: SessionSignerRole[]
+		signingMode?: SessionSigningMode
+	}[]
+	requestExpectedSessionSignerCount?: number | null
+	requestSessionSignerRoles?: SessionSignerRole[] | null
+}): SessionSignerRole[] {
+	const fromLines = args.lines.length > 0 ? pickSessionSignerRolesForEstimate(args.lines) : []
+	const requestRoles = args.requestSessionSignerRoles ?? []
+	const requestCount = Math.max(
+		requestRoles.length,
+		Math.floor(Number(args.requestExpectedSessionSignerCount) || 0)
+	)
+	if (requestCount > fromLines.length) {
+		if (requestRoles.length > 0) {
+			return requestRoles.length >= requestCount
+				? requestRoles
+				: normalizeSessionSignerRoles(requestRoles, requestCount)
+		}
+		return defaultSessionSignerRoles(Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, requestCount))
+	}
+	if (fromLines.length > 0) return fromLines
+	if (requestRoles.length > 0) return requestRoles
+	return defaultSessionSignerRoles(
+		Math.max(
+			EXPECTED_SESSION_SIGNER_COUNT_MIN,
+			requestCount || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
+		)
+	)
 }
 
 /** `YYYY-MM-DD` calendar date string pattern */

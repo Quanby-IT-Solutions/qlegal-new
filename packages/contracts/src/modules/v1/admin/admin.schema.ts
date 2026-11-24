@@ -29,24 +29,58 @@ import {
 	UserRoleEnum,
 } from "../shared/enums.js"
 import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
-import {
-	TicketAnalyticsRangeSchema,
-	TicketCategoryBreakdownSchema,
-	TicketCategorySchema,
-	TicketPrioritySchema,
-	TicketStatusBreakdownSchema,
-	TicketStatusGroupSchema,
-	TicketStatusSchema,
-	type TicketAnalyticsInputSchema,
-} from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",
 	"client",
 	"admin",
 	"super_admin",
+	"maxwell",
 	"sub_org_admin",
 ])
+
+/**
+ * Users & Roles listing role. Same as `UserRoleEnum` plus `lawyer`: an ENP applicant who
+ * finished the QLearn course but has no Superadmin-approved commission certificate.
+ * `enp` here means an approved commission certificate (can notarize).
+ */
+export const AdminUserRoleEnum = z.enum([...UserRoleEnum.options, "lawyer"])
+export type AdminUserRole = z.infer<typeof AdminUserRoleEnum>
+
+/** T-008 §3.3: a role the viewer may pick in the Users & Roles role cell. */
+export const AdminRoleOptionSchema = z.discriminatedUnion("kind", [
+	z.object({
+		kind: z.literal("staff"),
+		value: z.enum(["super_admin", "maxwell", "admin", "sub_org_admin"]),
+		label: z.string(),
+		hint: z.string().optional(),
+	}),
+	z.object({
+		/** "Remove staff role": writes no staff role; the certificate decides ENP (Rev 1 R6). */
+		kind: z.literal("remove_staff"),
+		value: z.enum(["enp", "client"]),
+		label: z.string(),
+		hint: z.string(),
+		resultingRole: z.enum(["enp", "lawyer", "client"]),
+		resultingRoleLabel: z.string(),
+	}),
+])
+export type AdminRoleOption = z.infer<typeof AdminRoleOptionSchema>
+
+/** Server-computed editability of a user's role for the current viewer (T-008 §3.3). */
+export const AdminRoleEditSchema = z.discriminatedUnion("editable", [
+	z.object({
+		editable: z.literal(false),
+		reason: z.enum(["self", "staff_target", "legacy_role_needs_super_admin"]),
+	}),
+	z.object({
+		editable: z.literal(true),
+		current: z.object({ value: AdminUserRoleEnum, label: z.string() }),
+		/** Excludes the current role; already filtered by the viewer's rights. */
+		options: z.array(AdminRoleOptionSchema),
+	}),
+])
+export type AdminRoleEdit = z.infer<typeof AdminRoleEditSchema>
 
 export const AdminUserSchema = z.object({
 	id: z.string(),
@@ -54,7 +88,14 @@ export const AdminUserSchema = z.object({
 	name: z.string(),
 	/** E.164 mobile from ENP/client profile when set. */
 	phone: z.string().nullable(),
-	role: UserRoleEnum,
+	/** Raw role for logic only; display `roleLabel` (T-008 §3.4). */
+	role: AdminUserRoleEnum,
+	/** Display label from the shared role-label map. Never the raw value. */
+	roleLabel: z.string(),
+	/** What the viewer may change this user's role to (Users list and role-change result). */
+	roleEdit: AdminRoleEditSchema.optional(),
+	/** Normal (non-staff) role: what "Remove staff role" would save (T-008 §3.7). */
+	accountRole: z.enum(["enp", "lawyer", "client"]).optional(),
 	complianceAuditAccess: z.boolean(),
 	/** Stored email OTP MFA preference (`users.email_mfa_enabled`). */
 	emailMfaEnabled: z.boolean().optional(),
@@ -90,16 +131,19 @@ export const AdminListUsersCertificateFilterEnum = z.enum([
 	"issued_7d",
 	"issued_30d",
 ])
+export const AdminListUsersAccountStatusEnum = z.enum(["active", "deactivated", "all"])
 
 export const AdminListUsersInputSchema = z.object({
 	page: z.coerce.number().int().min(0).optional().default(0),
 	limit: z.coerce.number().int().min(1).max(100).optional().default(10),
 	search: z.string().trim().max(200).optional(),
-	role: UserRoleEnum.optional(),
+	role: AdminUserRoleEnum.optional(),
 	accountTier: AccountTierEnum.optional(),
 	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
 	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
 	includeDeleted: z.coerce.boolean().optional().default(false),
+	/** Explicit account status filter. `includeDeleted` remains supported for older callers. */
+	accountStatus: AdminListUsersAccountStatusEnum.optional(),
 	/** Filter ENPs by firm sub-organization. */
 	subOrgId: z.string().min(1).optional(),
 })
@@ -109,6 +153,8 @@ export const AdminUserSummarySchema = z.object({
 	active: z.number().int().nonnegative(),
 	deactivated: z.number().int().nonnegative(),
 	enps: z.number().int().nonnegative(),
+	/** Course done, no approved commission certificate. Optional for older payloads. */
+	lawyers: z.number().int().nonnegative().optional(),
 	clients: z.number().int().nonnegative(),
 	qlearnCertificates: z.number().int().nonnegative(),
 	issuedToday: z.number().int().nonnegative(),
@@ -194,6 +240,10 @@ export const AdminIdentityAuditSchema = z.object({
 	hvDecisionReady: z.boolean(),
 	/** Approved, but the ID images or OCR were never saved; a superadmin sync fetches them once. */
 	kycArtifactsMissing: z.boolean(),
+	/** Latest incomplete-KYC support outreach email for this transaction, if any. */
+	outreachEmailedAt: z.string().nullable(),
+	/** How many outreach emails admins have sent for this transaction. */
+	outreachEmailCount: z.number().int().nonnegative(),
 })
 
 export const AdminSyncIdentityAuditSchema = z.object({
@@ -211,6 +261,18 @@ export const AdminSyncIdentityAuditResultSchema = z.object({
 	status: z.string().optional(),
 })
 
+/** Super/admin outreach when a KYC attempt looks incomplete or stuck. */
+export const AdminNotifyIdentityAuditSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminNotifyIdentityAuditResultSchema = z.object({
+	ok: z.literal(true),
+	email: z.string().email(),
+	emailedAt: z.string(),
+	outreachEmailCount: z.number().int().positive(),
+})
+
 export const AdminScSyncStatusSchema = z.object({
 	id: z.string(),
 	actNumber: z.string(),
@@ -223,6 +285,11 @@ export const AdminScSyncStatusSchema = z.object({
 export const AdminUpdateUserRoleSchema = z.object({
 	userId: z.string(),
 	role: AdminAssignableUserRoleEnum,
+	/**
+	 * The target's role as the caller last saw it (`AdminUser.role`). A mismatch is a CONFLICT
+	 * whose data is `{ currentRole }` (T-009).
+	 */
+	expectedCurrentRole: AdminUserRoleEnum,
 })
 
 export const AdminSetComplianceAccessSchema = z.object({
@@ -278,6 +345,17 @@ export const AdminMarkPaymentPaidSchema = z.object({
 	paymentIntentId: z.string().min(1),
 })
 
+/** Records an external quote payment proof received outside the client upload flow. */
+export const AdminRecordExternalQuotePaymentProofSchema = z.object({
+	appointmentId: z.string().min(1),
+	referenceNo: z.string().trim().min(1).max(200),
+	reasonEvidenceNote: z.string().trim().min(3).max(1000),
+	proofFileObjectId: z.string().min(1).optional(),
+})
+export type AdminRecordExternalQuotePaymentProofInput = z.infer<
+	typeof AdminRecordExternalQuotePaymentProofSchema
+>
+
 export const AdminRefundPaymentSchema = z.object({
 	paymentIntentId: z.string().min(1),
 	reason: z.string().min(3).max(500),
@@ -324,6 +402,8 @@ export const AdminSubOrgUpdateSchema = z.object({
 	primaryColor: HexColorSchema.nullable().optional(),
 	accentColor: HexColorSchema.nullable().optional(),
 	logoFileObjectId: z.string().min(1).nullable().optional(),
+	dashboardHeadline: z.string().trim().max(120).nullable().optional(),
+	dashboardTagline: z.string().trim().max(240).nullable().optional(),
 })
 
 export const AdminDoconchainParentOrgSchema = z.object({
@@ -868,85 +948,33 @@ export const AdminCancellationAnalyticsSchema = z.object({
 	recent: z.array(AdminCancellationRecentItemSchema),
 })
 
-export const AdminTicketSchema = z.object({
-	id: z.number().int().positive(),
-	ticketCode: z.string(),
-	category: TicketCategorySchema,
-	name: z.string(),
-	email: z.string().email(),
-	subject: z.string(),
-	priority: TicketPrioritySchema,
-	concern: z.string(),
-	status: TicketStatusSchema,
-	authorId: z.string().nullable(),
-	firstViewedAt: z.string().nullable(),
-	firstViewedByUserId: z.string().nullable(),
-	isUnread: z.boolean(),
-	createdAt: z.string(),
-	updatedAt: z.string(),
+/** Inclusive Asia/Manila calendar dates (`YYYY-MM-DD`). */
+export const AdminDailyDocumentAppointmentAnalyticsInputSchema = z.object({
+	from: z.string().min(1),
+	to: z.string().min(1),
 })
 
-export const AdminListTicketsInputSchema = z.object({
-	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
-	offset: z.coerce.number().int().min(0).optional().default(0),
-	status: TicketStatusSchema.optional(),
-	statusGroup: TicketStatusGroupSchema.optional(),
-	priority: TicketPrioritySchema.optional(),
-	category: TicketCategorySchema.optional(),
-	readStatus: z.enum(["all", "unread", "viewed"]).optional().default("all"),
-	q: z.string().trim().max(255).optional(),
+export const AdminDailyDocumentAppointmentTrendPointSchema = z.object({
+	date: z.string(),
+	availableDocuments: z.number().int().nonnegative(),
+	newDocuments: z.number().int().nonnegative(),
+	notarizedDocuments: z.number().int().nonnegative(),
+	cancelledAppointments: z.number().int().nonnegative(),
+	declinedRequests: z.number().int().nonnegative(),
 })
 
-export const AdminListTicketsResultSchema = z.object({
-	items: z.array(AdminTicketSchema),
-	total: z.number().int().nonnegative(),
-	statusCounts: z.object({
-		received: z.number().int().nonnegative(),
-		inProgress: z.number().int().nonnegative(),
-		resolved: z.number().int().nonnegative(),
-		closed: z.number().int().nonnegative(),
-	}),
-})
-
-export const AdminTicketAnalyticsResultSchema = z.object({
-	range: TicketAnalyticsRangeSchema,
+export const AdminDailyDocumentAppointmentAnalyticsSchema = z.object({
+	/** Live open-pool documents waiting for a notary right now (not date-filtered). */
+	currentlyAvailable: z.number().int().nonnegative(),
 	totals: z.object({
-		submitted: z.number().int().nonnegative(),
-		unread: z.number().int().nonnegative(),
-		open: z.number().int().nonnegative(),
-		inProgress: z.number().int().nonnegative(),
-		resolved: z.number().int().nonnegative(),
-		closed: z.number().int().nonnegative(),
+		availableDocuments: z.number().int().nonnegative(),
+		newDocuments: z.number().int().nonnegative(),
+		notarizedDocuments: z.number().int().nonnegative(),
+		cancelledAppointments: z.number().int().nonnegative(),
+		declinedRequests: z.number().int().nonnegative(),
 	}),
-	timing: z.object({
-		/** Percent of submitted tickets with a linked superadmin response. */
-		responseRate: z.number().min(0).max(100),
-		/** Null when no linked support message exists in the selected cohort. */
-		averageFirstResponseMinutes: z.number().nonnegative().nullable(),
-		/** Null when no selected ticket has a resolved/closed status audit. */
-		averageResolutionMinutes: z.number().nonnegative().nullable(),
-	}),
-	categoryBreakdown: z.array(TicketCategoryBreakdownSchema),
-	statusBreakdown: z.array(TicketStatusBreakdownSchema),
-	trend: z.array(
-		z.object({
-			date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-			submitted: z.number().int().nonnegative(),
-			resolved: z.number().int().nonnegative(),
-		})
-	),
+	trend: z.array(AdminDailyDocumentAppointmentTrendPointSchema),
 })
-
-export const AdminTicketIdSchema = z.object({
-	id: z.coerce.number().int().positive(),
-})
-
-export const AdminUpdateTicketStatusSchema = z.object({
-	id: z.coerce.number().int().positive(),
-	status: TicketStatusSchema,
-})
-
-export const AdminMarkTicketViewedSchema = AdminTicketIdSchema
 
 export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
 export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
@@ -975,14 +1003,16 @@ export type AdminCancellationReasonBreakdown = z.infer<
 	typeof AdminCancellationReasonBreakdownSchema
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
-export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
-export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
-export type AdminTicket = z.infer<typeof AdminTicketSchema>
-export type AdminTicketAnalyticsInput = z.infer<typeof TicketAnalyticsInputSchema>
-export type AdminTicketAnalyticsResult = z.infer<typeof AdminTicketAnalyticsResultSchema>
+export type AdminDailyDocumentAppointmentAnalyticsInput = z.infer<
+	typeof AdminDailyDocumentAppointmentAnalyticsInputSchema
+>
+export type AdminDailyDocumentAppointmentAnalytics = z.infer<
+	typeof AdminDailyDocumentAppointmentAnalyticsSchema
+>
+export type AdminDailyDocumentAppointmentTrendPoint = z.infer<
+	typeof AdminDailyDocumentAppointmentTrendPointSchema
+>
 export type AdminAuditEvent = z.infer<typeof AdminAuditEventSchema>
-export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
-export type AdminMarkTicketViewedInput = z.infer<typeof AdminMarkTicketViewedSchema>
 
 export const AdminSalesLeadSchema = z.object({
 	id: z.number().int().positive(),
@@ -1201,10 +1231,13 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"sub_org_grant",
 	"storage_upgrade",
 	"ren_reschedule",
+	"enp_full_cancellation",
+	"enp_reschedule",
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",
 	"signup_bonus_forfeit",
+	"admin_grant",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -1227,11 +1260,17 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"sub_org_grant",
 	"storage_upgrade",
 	"ren_reschedule",
+	"enp_full_cancellation",
+	"enp_reschedule",
 	"voucher_redeem",
 	"billeroo_sync",
 	"postpaid_settlement",
 	"signup_bonus_forfeit",
+	"admin_grant",
 ])
+
+/** Complimentary free Qredits only (bonus bucket) — not purchased/prepaid inventory. */
+export const AdminGrantFreeQreditsWorkspaceEnum = z.enum(["personal", "firm"])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
 	limit: z.coerce.number().int().min(1).max(200).optional().default(50),
@@ -1257,6 +1296,10 @@ export const AdminTokenTransactionSchema = z.object({
 	appointmentId: z.string().nullable(),
 	paymentIntentId: z.string().nullable(),
 	hypervergeTransactionId: z.string().nullable(),
+	/** Present on admin_grant / free Qredit credits when stored in ledger metadata. */
+	reason: z.string().nullable().optional(),
+	workspace: AdminGrantFreeQreditsWorkspaceEnum.nullable().optional(),
+	adminActorId: z.string().nullable().optional(),
 })
 
 export const AdminListTokenTransactionsResultSchema = z.object({
@@ -1282,6 +1325,7 @@ export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResu
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminSyncIdentityAuditResult = z.infer<typeof AdminSyncIdentityAuditResultSchema>
+export type AdminNotifyIdentityAuditResult = z.infer<typeof AdminNotifyIdentityAuditResultSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminSyncQlearnEnpProfilesResult = z.infer<
 	typeof AdminSyncQlearnEnpProfilesResultSchema
@@ -1339,7 +1383,7 @@ export type AdminApproveChatbotDocumentUploadInput = z.infer<
 >
 
 /** Integration API key scopes for external `/external/*` routes. */
-export const IntegrationApiKeyScopeEnum = z.enum(["enps:read", "notarization"])
+export const IntegrationApiKeyScopeEnum = z.enum(["enps:read", "notarization", "billing:read"])
 
 const PartnerRedirectUriSchema = z
 	.string()
@@ -1479,3 +1523,315 @@ export type AdminUpdateIntegrationApiKeyInput = z.infer<
 export type AdminRotateIntegrationWebhookSecretResult = z.infer<
 	typeof AdminRotateIntegrationWebhookSecretResultSchema
 >
+
+export const AdminGrantQreditsToEnpInputSchema = z.object({
+	enpUserId: z.string().min(1),
+	tokens: z.coerce.number().int().positive().max(100_000),
+	reason: z.string().trim().min(1).max(500).optional(),
+	/** Wallet that receives the free Qredits. Defaults to personal when omitted. */
+	workspace: AdminGrantFreeQreditsWorkspaceEnum.optional(),
+})
+
+export const AdminGrantQreditsToEnpResultSchema = z.object({
+	ok: z.literal(true),
+	enpAvailableTokens: z.number().int(),
+	ledgerEntryId: z.string(),
+	workspace: AdminGrantFreeQreditsWorkspaceEnum,
+	workspaceSubOrgId: z.string(),
+})
+
+export type AdminGrantQreditsToEnpInput = z.infer<typeof AdminGrantQreditsToEnpInputSchema>
+export type AdminGrantQreditsToEnpResult = z.infer<typeof AdminGrantQreditsToEnpResultSchema>
+
+/** Free / bonus Qredit balances across ENP wallets (accounting + super admin). */
+export const AdminListFreeQreditsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	/** Case-insensitive match on ENP name or email. */
+	q: z.string().trim().max(200).optional(),
+	/** When true, include wallets with bonus_tokens = 0. Default: only holders. */
+	includeZero: z
+		.union([z.boolean(), z.enum(["true", "false"])])
+		.optional()
+		.transform(value => value === true || value === "true"),
+	workspace: AdminGrantFreeQreditsWorkspaceEnum.optional(),
+})
+
+export const AdminFreeQreditBalanceItemSchema = z.object({
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	workspaceSubOrgId: z.string(),
+	workspaceName: z.string(),
+	workspaceKind: AdminGrantFreeQreditsWorkspaceEnum,
+	bonusTokens: z.number().int(),
+	availableTokens: z.number().int(),
+	purchasedTokens: z.number().int(),
+	/** Lifetime sum of admin_grant credits (amount_tokens > 0). */
+	lifetimeAdminGranted: z.number().int().nonnegative(),
+	/** Lifetime sum of other bonus-source credits (signup, voucher, sub_org_grant, cancel_credit). */
+	lifetimeOtherBonusCredits: z.number().int().nonnegative(),
+})
+
+export const AdminListFreeQreditsResultSchema = z.object({
+	items: z.array(AdminFreeQreditBalanceItemSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export type AdminListFreeQreditsInput = z.infer<typeof AdminListFreeQreditsInputSchema>
+export type AdminFreeQreditBalanceItem = z.infer<typeof AdminFreeQreditBalanceItemSchema>
+export type AdminListFreeQreditsResult = z.infer<typeof AdminListFreeQreditsResultSchema>
+
+export const AdminListFreeQreditUsageInputSchema = z
+	.object({
+		period: z.enum(["today", "yesterday", "month", "all", "custom"]).optional().default("month"),
+		from: z.string().datetime({ offset: true }).optional(),
+		to: z.string().datetime({ offset: true }).optional(),
+		limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+		offset: z.coerce.number().int().min(0).optional().default(0),
+		q: z.string().trim().max(200).optional(),
+		workspace: AdminGrantFreeQreditsWorkspaceEnum.optional(),
+	})
+	.superRefine((input, ctx) => {
+		if (input.period !== "custom") return
+		if (!input.from || !input.to) {
+			ctx.addIssue({
+				code: "custom",
+				message: "`from` and `to` are required when period is custom",
+				path: input.from ? ["to"] : ["from"],
+			})
+			return
+		}
+		if (new Date(input.from) >= new Date(input.to)) {
+			ctx.addIssue({ code: "custom", message: "`from` must be before `to`", path: ["to"] })
+		}
+	})
+
+export const AdminFreeQreditUsageItemSchema = z.object({
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	workspaceSubOrgId: z.string(),
+	workspaceName: z.string(),
+	workspaceKind: AdminGrantFreeQreditsWorkspaceEnum,
+	bonusTokens: z.number().int(),
+	freeQreditsSpent: z.number().int().nonnegative(),
+	purchasedQreditsSpent: z.number().int().nonnegative(),
+	adminGrantedInPeriod: z.number().int().nonnegative(),
+})
+
+export const AdminListFreeQreditUsageResultSchema = z.object({
+	period: z.object({
+		preset: z.enum(["today", "yesterday", "month", "all", "custom"]),
+		from: z.string().datetime({ offset: true }),
+		to: z.string().datetime({ offset: true }),
+	}),
+	items: z.array(AdminFreeQreditUsageItemSchema),
+	total: z.number().int().nonnegative(),
+	overall: z.object({
+		freeQreditsSpent: z.number().int().nonnegative(),
+		purchasedQreditsSpent: z.number().int().nonnegative(),
+		adminGranted: z.number().int().nonnegative(),
+		enpWalletCount: z.number().int().nonnegative(),
+	}),
+})
+
+export type AdminListFreeQreditUsageInput = z.infer<typeof AdminListFreeQreditUsageInputSchema>
+export type AdminFreeQreditUsageItem = z.infer<typeof AdminFreeQreditUsageItemSchema>
+export type AdminListFreeQreditUsageResult = z.infer<typeof AdminListFreeQreditUsageResultSchema>
+
+/** Accounting / admin ENP Qredit usage tracking. */
+export const AdminQreditUsagePeriodPresetEnum = z.enum([
+	"today",
+	"yesterday",
+	"month",
+	"all",
+	"custom",
+])
+
+const AdminQreditUsageQueryBooleanSchema = z
+	.union([z.boolean(), z.enum(["true", "false"])])
+	.optional()
+	.transform(value => value === true || value === "true")
+
+const AdminQreditUsageBaseFiltersSchema = z.object({
+	period: AdminQreditUsagePeriodPresetEnum.optional().default("month"),
+	/** Inclusive start when `period` is `custom` (ISO datetime with offset). */
+	from: z.string().datetime({ offset: true }).optional(),
+	/** Exclusive end when `period` is `custom` (ISO datetime with offset). */
+	to: z.string().datetime({ offset: true }).optional(),
+	enpId: z.string().min(1).optional(),
+	subOrgId: z.string().min(1).optional(),
+	service: z
+		.enum(["IEN", "REN", "HYBRID", "CONSULTATION", "COMMISSION_HEARING", "KYC", "OTHER"])
+		.optional(),
+	includeUnfinished: AdminQreditUsageQueryBooleanSchema,
+	/** Case-insensitive match on ENP name, email, roll number, or user id. */
+	q: z.string().trim().max(200).optional(),
+})
+
+const adminQreditUsagePeriodRefine = (
+	input: { period: z.infer<typeof AdminQreditUsagePeriodPresetEnum>; from?: string; to?: string },
+	ctx: z.RefinementCtx
+) => {
+	if (input.period !== "custom") return
+	if (!input.from || !input.to) {
+		ctx.addIssue({
+			code: "custom",
+			message: "`from` and `to` are required when period is custom",
+			path: input.from ? ["to"] : ["from"],
+		})
+		return
+	}
+	if (new Date(input.from) >= new Date(input.to)) {
+		ctx.addIssue({ code: "custom", message: "`from` must be before `to`", path: ["to"] })
+	}
+}
+
+export const AdminGetQreditUsageSummaryInputSchema = AdminQreditUsageBaseFiltersSchema.extend({
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(100).optional().default(10),
+}).superRefine(adminQreditUsagePeriodRefine)
+
+export const AdminListQreditUsageInputSchema = AdminQreditUsageBaseFiltersSchema.extend({
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(500).optional().default(100),
+}).superRefine(adminQreditUsagePeriodRefine)
+
+export const AdminQreditUsageOverallSchema = z.object({
+	enpCount: z.number().int().nonnegative(),
+	qredits: z.number().int(),
+	amountPhp: z.number().int(),
+	prepaidQredits: z.number().int(),
+	prepaidAmountPhp: z.number().int(),
+	postpaidQredits: z.number().int().nonnegative(),
+	postpaidAmountPhp: z.number().int().nonnegative(),
+	byService: z.array(
+		z.object({
+			service: z.enum([
+				"IEN",
+				"REN",
+				"HYBRID",
+				"CONSULTATION",
+				"COMMISSION_HEARING",
+				"KYC",
+				"OTHER",
+			]),
+			sessions: z.number().int().nonnegative(),
+			qredits: z.number().int(),
+			amountPhp: z.number().int(),
+			postpaidQredits: z.number().int().nonnegative(),
+			charges: z.array(
+				z.object({
+					chargeType: z.string(),
+					chargeLabel: z.string(),
+					count: z.number().int().nonnegative(),
+					qredits: z.number().int(),
+					amountPhp: z.number().int(),
+				})
+			),
+		})
+	),
+})
+
+export const AdminQreditUsageSummaryResultSchema = z.object({
+	period: z.object({
+		preset: AdminQreditUsagePeriodPresetEnum,
+		from: z.string().datetime({ offset: true }),
+		to: z.string().datetime({ offset: true }),
+	}),
+	phpPerQredit: z.number().int().positive(),
+	overall: AdminQreditUsageOverallSchema,
+	page: z.number().int().nonnegative(),
+	limit: z.number().int().positive(),
+	itemsTotal: z.number().int().nonnegative(),
+	items: z.array(
+		z.object({
+			enp: z.object({
+				id: z.string().min(1),
+				name: z.string(),
+				email: z.string().email(),
+				rollNo: z.string().nullable(),
+			}),
+			totals: z.object({
+				qredits: z.number().int(),
+				amountPhp: z.number().int(),
+				prepaidQredits: z.number().int(),
+				prepaidAmountPhp: z.number().int(),
+				postpaidQredits: z.number().int().nonnegative(),
+				postpaidAmountPhp: z.number().int().nonnegative(),
+			}),
+			byService: AdminQreditUsageOverallSchema.shape.byService,
+		})
+	),
+})
+
+export const AdminListQreditUsageResultSchema = z.object({
+	period: z.object({
+		preset: AdminQreditUsagePeriodPresetEnum,
+		from: z.string().datetime({ offset: true }),
+		to: z.string().datetime({ offset: true }),
+	}),
+	phpPerQredit: z.number().int().positive(),
+	items: z.array(
+		z.object({
+			id: z.string().min(1),
+			chargedAt: z.string().datetime({ offset: true }),
+			billableAt: z.string().datetime({ offset: true }),
+			enp: z.object({
+				id: z.string().min(1),
+				name: z.string(),
+				email: z.string().email(),
+				rollNo: z.string().nullable(),
+			}),
+			workspace: z
+				.object({
+					id: z.string().min(1),
+					name: z.string(),
+					kind: z.enum(["personal", "firm"]),
+				})
+				.nullable(),
+			service: z.enum([
+				"IEN",
+				"REN",
+				"HYBRID",
+				"CONSULTATION",
+				"COMMISSION_HEARING",
+				"KYC",
+				"OTHER",
+			]),
+			chargeType: z.string(),
+			chargeLabel: z.string(),
+			qredits: z.number().int(),
+			amountPhp: z.number().int(),
+			postpaidQredits: z.number().int().nonnegative(),
+			appointment: z
+				.object({
+					id: z.string().min(1),
+					title: z.string().nullable(),
+					status: z.string(),
+					scheduledAt: z.string().datetime({ offset: true }),
+					durationMinutes: z.number().int().nullable(),
+					completedAt: z.string().datetime({ offset: true }).nullable(),
+					sessionMode: z.enum(["remote", "in_person", "hybrid"]),
+					purpose: z.enum(["notarization", "consultation"]),
+					notarizationType: z.string(),
+					signerCount: z.number().int().nullable(),
+					client: z
+						.object({ id: z.string().min(1), name: z.string(), email: z.string() })
+						.nullable(),
+				})
+				.nullable(),
+		})
+	),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(0),
+	limit: z.number().int().min(1).max(500),
+})
+
+export type AdminQreditUsagePeriodPreset = z.infer<typeof AdminQreditUsagePeriodPresetEnum>
+export type AdminGetQreditUsageSummaryInput = z.infer<typeof AdminGetQreditUsageSummaryInputSchema>
+export type AdminListQreditUsageInput = z.infer<typeof AdminListQreditUsageInputSchema>
+export type AdminQreditUsageOverall = z.infer<typeof AdminQreditUsageOverallSchema>
+export type AdminQreditUsageSummaryResult = z.infer<typeof AdminQreditUsageSummaryResultSchema>
+export type AdminListQreditUsageResult = z.infer<typeof AdminListQreditUsageResultSchema>

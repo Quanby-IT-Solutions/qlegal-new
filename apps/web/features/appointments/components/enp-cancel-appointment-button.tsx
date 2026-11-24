@@ -9,7 +9,9 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
 import { useCancelAppointmentMutation } from "../api/appointments.hooks"
-import { DeclineDialog } from "./decline-dialog"
+import { enpCancelPaidBookingNotice } from "../lib/client-appointment-lifecycle-toast"
+import { canCancelRenInSessionAppointment } from "../lib/ren-in-session-cancel"
+import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
 const ENP_CANCELLABLE_STATUSES: Appointment["status"][] = [
 	"pending",
@@ -30,6 +32,17 @@ export function EnpCancelAppointmentButton({
 
 	if (!ENP_CANCELLABLE_STATUSES.includes(appointment.status)) return null
 
+	const inSessionRen = canCancelRenInSessionAppointment(appointment)
+	const paidPhp =
+		typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
+			? appointment.quoteTotalPhp
+			: 0
+	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
+	const paidBookingNotice =
+		paidPhp > 0
+			? enpCancelPaidBookingNotice({ amountPhp: paidPhp, isConsultation })
+			: null
+
 	async function handleConfirm(payload: { reason: string; reasonCode: string }) {
 		try {
 			await cancel.mutateAsync({
@@ -37,7 +50,7 @@ export function EnpCancelAppointmentButton({
 				reason: payload.reason,
 				reasonCode: payload.reasonCode,
 			})
-			toast.success("Appointment cancelled")
+			toast.success(inSessionRen ? "Session cancelled" : "Appointment cancelled")
 			setOpen(false)
 			onCancelled?.()
 		} catch (error) {
@@ -54,14 +67,17 @@ export function EnpCancelAppointmentButton({
 				onClick={() => setOpen(true)}
 				disabled={cancel.isPending}
 			>
-				Cancel
+				{inSessionRen ? "Cancel session" : "Cancel"}
 			</Button>
-			<DeclineDialog
+			<CancelAppointmentDialog
 				open={open}
 				onOpenChange={setOpen}
 				appointmentTitle={`${appointment.clientName} · ${appointment.title}`}
+				actor="enp"
+				inSessionRen={inSessionRen}
+				enpPaidBookingNotice={paidBookingNotice}
+				isPending={cancel.isPending}
 				onConfirm={handleConfirm}
-				cancelMode
 			/>
 		</>
 	)

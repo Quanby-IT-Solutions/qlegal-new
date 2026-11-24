@@ -149,8 +149,8 @@ function QLearnCertificationCourseStep() {
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
 				<CardDescription>
-					Click below to open <strong>{brand.shortName} Enp Certification</strong> on QLearn in a new
-					tab. Work through every module, then complete the <strong>Final Quiz</strong> at the
+					Click below to open <strong>{brand.shortName} Enp Certification</strong> on QLearn in a
+					new tab. Work through every module, then complete the <strong>Final Quiz</strong> at the
 					bottom of the course. When you return here, progress syncs automatically if QLearn shows
 					you passed.
 					<br />

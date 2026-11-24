@@ -1,12 +1,15 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -153,6 +156,25 @@ export function IdentityVerificationCard({
 
 	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
 	const identityVerified = profile.identityStatus === "verified"
+
+	// A KYC gate (e.g. the locked-notary upload dialog) sends ?returnTo=<path> so the
+	// client resumes where they left off once verification lands. Same-app paths only.
+	const router = useRouter()
+	const searchParams = useSearchParams()
+	const rawReturnTo = searchParams.get("returnTo")?.trim() ?? ""
+	const returnTo = rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//") ? rawReturnTo : null
+	const verifiedOnMountRef = React.useRef<boolean | null>(null)
+	React.useEffect(() => {
+		if (verifiedOnMountRef.current === null) {
+			verifiedOnMountRef.current = identityVerified
+			return
+		}
+		// Redirect only on the flip to verified during this visit — arriving already
+		// verified keeps the profile page open with the Continue button below.
+		if (!identityVerified || verifiedOnMountRef.current) return
+		verifiedOnMountRef.current = true
+		if (returnTo) router.replace(returnTo as Route)
+	}, [identityVerified, returnTo, router])
 	const govIdReminder = identityVerified ? governmentIdExpiryReminderBadge(profile) : null
 	const idTypeLabel =
 		formatGovernmentIdTypeLabel(profile.governmentIdType) ||
@@ -166,7 +188,18 @@ export function IdentityVerificationCard({
 			<div className="space-y-1">
 				<p className="text-muted-foreground text-xs font-medium">Status</p>
 				<div className="flex flex-wrap items-center gap-2">
-					<Badge variant={duplicateBlocked ? "destructive" : "outline"} className="w-fit">
+					<Badge
+						variant={duplicateBlocked ? "destructive" : "outline"}
+						className={cn(
+							"w-fit",
+							!duplicateBlocked &&
+								profile.identityStatus === "verified" &&
+								"border-transparent bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100",
+							!duplicateBlocked &&
+								profile.identityStatus === "pending" &&
+								"border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+						)}
+					>
 						{duplicateBlocked ? "Blocked" : statusLabel(profile.identityStatus)}
 					</Badge>
 					{identityVerified && profile.identityDedupeEnrolled ? (
@@ -210,6 +243,14 @@ export function IdentityVerificationCard({
 			{hv.error && !identityVerified && !duplicateBlocked ? (
 				<p className="text-destructive text-xs break-words">{hv.error}</p>
 			) : null}
+			{identityVerified && returnTo ? (
+				<Link
+					href={returnTo as Route}
+					className={cn(buttonVariants({ size: "lg" }), "min-h-11 w-full sm:w-auto")}
+				>
+					Continue where you left off
+				</Link>
+			) : null}
 		</>
 	)
 
@@ -234,10 +275,19 @@ export function IdentityVerificationCard({
 					</p>
 				</div>
 			) : (
-				<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5">
+				<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5 lg:space-y-2 lg:py-2">
 					<div className="space-y-1">
 						<p className="text-muted-foreground text-xs font-medium">ID used for verification</p>
-						<p className="text-sm font-medium">{idTypeDisplay}</p>
+						{idTypeLabel ? (
+							<p className="text-sm font-medium">{idTypeDisplay}</p>
+						) : (
+							<Badge
+								variant="outline"
+								className="w-fit border-transparent bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-100"
+							>
+								{idTypeDisplay}
+							</Badge>
+						)}
 					</div>
 					{expiryKind === "dated" && profile.governmentIdExpiry ? (
 						<div className="space-y-1">
@@ -295,7 +345,7 @@ export function IdentityVerificationCard({
 					<CardTitle className="text-base">Identity verification</CardTitle>
 					<CardDescription className="line-clamp-3 leading-relaxed">{description}</CardDescription>
 				</CardHeader>
-				<CardContent className="space-y-4">{statusSection}</CardContent>
+				<CardContent className="space-y-4 lg:space-y-3">{statusSection}</CardContent>
 			</Card>
 		)
 	}
@@ -315,15 +365,18 @@ export function IdentityVerificationCard({
 	}
 
 	return (
-		<Card id="profile-kyc-verification" className={cn("border-border/80 shadow-md", className)}>
+		<Card
+			id="profile-kyc-verification"
+			className={cn("border-border/80 shadow-md lg:gap-3 lg:py-3", className)}
+		>
 			<CardHeader>
 				<CardTitle className="text-base">Identity verification</CardTitle>
 				<CardDescription className="leading-relaxed">{description}</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-4">
+			<CardContent className="space-y-4 lg:space-y-3">
 				{statusSection}
 				{managesGovernmentIdExpiry && identityVerified ? (
-					<div className="space-y-3 border-t pt-4">
+					<div className="space-y-3 border-t pt-4 lg:space-y-2 lg:pt-3">
 						<p className="text-sm font-medium">Government ID</p>
 						{governmentIdSection}
 					</div>

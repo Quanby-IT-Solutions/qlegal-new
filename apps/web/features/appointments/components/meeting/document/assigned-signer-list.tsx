@@ -15,11 +15,10 @@ function statusBadgeVariant(
 	return "outline"
 }
 
-function statusLabel(
-	status: ListMeetingDocumentSignersResult["signers"][number]["status"]
-): string {
-	if (status === "signed") return "Signed"
-	if (status === "current") return "Current"
+function statusLabel(signer: ListMeetingDocumentSignersResult["signers"][number]): string {
+	if (signer.isViewer) return "Presigned"
+	if (signer.status === "signed") return "Signed"
+	if (signer.status === "current") return "Current"
 	return "Waiting"
 }
 
@@ -31,9 +30,10 @@ function appearanceLabel(
 	return null
 }
 
-function roleLabel(role: ListMeetingDocumentSignersResult["signers"][number]["role"]): string {
-	if (role === "notary") return "Notary"
-	if (role === "witness") return "Witness"
+function roleLabel(role: string): string {
+	const value = role.trim().toLowerCase()
+	if (value === "notary" || value === "enp") return "Notary"
+	if (value === "witness") return "Witness"
 	return "Principal"
 }
 
@@ -66,7 +66,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 							variant={statusBadgeVariant(s.status)}
 							className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
 						>
-							{statusLabel(s.status)}
+							{statusLabel(s)}
 						</Badge>
 					</li>
 				))}
@@ -96,7 +96,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 							variant={statusBadgeVariant(s.status)}
 							className={cn("shrink-0 text-[0.625rem]", s.status === "signed" && "bg-green-600")}
 						>
-							{statusLabel(s.status)}
+							{statusLabel(s)}
 						</Badge>
 					</li>
 				))}

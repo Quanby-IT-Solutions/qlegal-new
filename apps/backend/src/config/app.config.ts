@@ -8,12 +8,13 @@ import { parseCorsOrigins } from "./cors-origins.config"
 
 const logger = new Logger("AppConfig")
 
-// The only route that needs a body limit above the global default: chatbot OCR uploads
-// send a base64-encoded image, up to ~8,000,000 chars per the contract. Matched against
-// the raw incoming req.path (global prefix + oRPC's "/v1" contract prefix), not just the
-// oRPC route's own path, since that's what actually arrives on the wire.
+// Routes that need a body limit above the global default. Chatbot OCR sends base64 images,
+// and prepared enterprise forms send base64 PDFs. Match the raw req.path (global prefix plus
+// oRPC's "/v1" contract prefix), since that is what arrives on the wire.
 const OCR_EXTRACT_ROUTE = "/api/v1/admin/chatbot/ocr/extract"
 const ENTERPRISE_APPLICATION_SUBMIT_ROUTE = "/api/v1/enterprise-applications"
+const ENTERPRISE_PREPARED_DOCUMENT_UPLOAD_ROUTE =
+	/^\/api\/v1\/enterprise-prepared-forms\/[^/]+\/documents$/
 
 /**
  * Configure body parser middleware for non-auth routes
@@ -35,19 +36,20 @@ function configureBodyParser(app: INestApplication): void {
 			},
 		})
 
-	// 1mb comfortably covers ordinary API payloads and keeps the DoS surface small. Only the
-	// OCR upload route needs the much larger 12mb limit, so that's scoped to just that one
-	// route instead of raising the limit globally via app.use().
+	// 1mb comfortably covers ordinary API payloads and keeps the DoS surface small. Base64 PDF
+	// uploads need the larger 12mb limit, scoped to the specific OCR and prepared-form routes.
 	const defaultJsonParser = buildJsonParser("1mb")
-	const ocrJsonParser = buildJsonParser("12mb")
+	const largeJsonParser = buildJsonParser("12mb")
 	const enterpriseAppJsonParser = buildJsonParser("2mb")
 	httpAdapter.use((req: Request, res: Response, next: NextFunction) => {
 		const parser =
 			req.path === OCR_EXTRACT_ROUTE
-				? ocrJsonParser
-				: req.path === ENTERPRISE_APPLICATION_SUBMIT_ROUTE && req.method === "POST"
-					? enterpriseAppJsonParser
-					: defaultJsonParser
+				? largeJsonParser
+				: req.method === "POST" && ENTERPRISE_PREPARED_DOCUMENT_UPLOAD_ROUTE.test(req.path)
+					? largeJsonParser
+					: req.path === ENTERPRISE_APPLICATION_SUBMIT_ROUTE && req.method === "POST"
+						? enterpriseAppJsonParser
+						: defaultJsonParser
 		parser(req, res, next)
 	})
 	httpAdapter.use(express.urlencoded({ extended: true }))

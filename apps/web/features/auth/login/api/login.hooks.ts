@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { betterAuthError } from "@/features/auth/lib/better-auth-error"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
@@ -24,7 +25,7 @@ export function useLoginMutation(options?: { postAuthRedirectPath?: string | nul
 			await prepareFreshAuthSignIn()
 			const result = await authClient.signIn.email(data)
 			if (result.error) {
-				throw new Error(result.error.message || "Failed to sign in")
+				throw betterAuthError(result.error, "Failed to sign in")
 			}
 			return result
 		},

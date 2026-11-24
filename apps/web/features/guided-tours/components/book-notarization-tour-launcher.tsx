@@ -9,7 +9,7 @@ import { BOOK_NOTARIZATION_TOUR } from "@/features/guided-tours/lib/tour-ids"
 
 /**
  * Auto-starts the book-notarization tour the first time a client lands on
- * `/book-appointments`. Marked complete as soon as it starts so it never
+ * `/transactions`. Marked complete as soon as it starts so it never
  * re-launches after dismiss/refresh/navigate-away (header Guides menu still
  * replays on demand via reset).
  */
@@ -19,7 +19,7 @@ export function BookNotarizationTourLauncher() {
 	const startedRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (pathname !== "/book-appointments") return
+		if (pathname !== "/transactions") return
 		if (hasCompletedTour(BOOK_NOTARIZATION_TOUR)) return
 		if (startedRef.current) return
 

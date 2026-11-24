@@ -56,7 +56,7 @@ export function ClientUploadPhoneFields({ onSaved }: { onSaved: () => void }) {
 	}
 
 	return (
-		<div className="space-y-3 rounded-lg border border-dashed p-4">
+		<div className="space-y-3 rounded-lg border border-dashed p-4" data-guide-field="phone">
 			<div className="space-y-1.5">
 				<Label htmlFor="upload-mobile">Mobile number</Label>
 				<p className="text-muted-foreground text-xs leading-relaxed">
@@ -136,8 +136,7 @@ export function ClientUploadPhoneDialog({
 				<DialogHeader>
 					<DialogTitle>Mobile number required</DialogTitle>
 					<DialogDescription>
-						Add your mobile number to finish uploading this document. It is saved to your
-						profile.
+						Add your mobile number to finish uploading this document. It is saved to your profile.
 					</DialogDescription>
 				</DialogHeader>
 				<ClientUploadPhoneFields onSaved={onSaved} />

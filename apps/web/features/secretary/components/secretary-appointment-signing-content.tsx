@@ -101,7 +101,7 @@ function SecretarySigningDocumentCard({
 				{showCreateProject ? (
 					<div className="space-y-2">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Create the Blockchain signing project before adding signers and plotting fields. This
+							Create the signing project before adding signers and plotting fields. This
 							uses the assigned ENP&apos;s Blockchain credentials.
 							{attachment.quicksignProjectId?.trim() && !hasDcProject
 								? " A draft exists locally — create the Blockchain project to continue."
@@ -215,6 +215,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 
 	const inSession = apt.status === "in_session"
 	const canPrepSigning = inSession || apt.status === "confirmed"
+	const canViewEdst = canPrepSigning || apt.status === "ended"
 	const requestsBackHref = (
 		inSession ? "/secretary/requests?when=in_session" : "/secretary/requests?when=upcoming"
 	) as Route
@@ -244,7 +245,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				</Badge>
 			</div>
 
-			{!canPrepSigning ? (
+			{!canPrepSigning && apt.status !== "ended" ? (
 				<Card>
 					<CardContent className="pt-6">
 						<p className="text-muted-foreground text-sm leading-relaxed">
@@ -256,7 +257,7 @@ export function SecretaryAppointmentSigningContent({ appointmentId }: { appointm
 				</Card>
 			) : null}
 
-			{canPrepSigning ? <EdstDetailsCard source="appointment" id={appointmentId} /> : null}
+			{canViewEdst ? <EdstDetailsCard source="appointment" id={appointmentId} /> : null}
 
 			{canPrepSigning && attachments.length === 0 ? (
 				<Card>

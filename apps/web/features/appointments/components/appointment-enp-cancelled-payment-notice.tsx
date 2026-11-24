@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment } from "@repo/contracts"
@@ -51,49 +51,13 @@ export function AppointmentEnpCancelledPaymentNotice({
 
 	if (appointment.refundRequestStatus) return null
 
-	const credit = appointment.releasedPaymentCredit
 	const hadOnlinePayment =
-		appointment.bookingPaymentMethod === "online" || (credit !== undefined && credit !== null)
+		appointment.bookingPaymentMethod === "online" ||
+		(appointment.releasedPaymentCredit !== undefined &&
+			appointment.releasedPaymentCredit !== null) ||
+		(typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0)
 
 	if (!hadOnlinePayment) return null
-
-	const creditUsed = credit?.status === "applied"
-
-	if (creditUsed) {
-		const appliedTitle = credit.appliedToAppointmentTitle?.trim()
-
-		return (
-			<Alert className="border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30">
-				<HugeiconsIcon
-					icon={CheckmarkCircle02Icon}
-					strokeWidth={2}
-					className="text-emerald-600 dark:text-emerald-400"
-				/>
-				<AlertTitle className="text-emerald-800 dark:text-emerald-200">Payment status</AlertTitle>
-				<AlertDescription className="space-y-2 text-left">
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						Your notary cancelled this appointment
-						{appointment.declineReason ? (
-							<>
-								{" "}
-								<span className="text-foreground/80">({appointment.declineReason})</span>
-							</>
-						) : null}
-						. The payment credit from this cancellation was applied
-						{appliedTitle ? (
-							<>
-								{" "}
-								to <strong>{appliedTitle}</strong>
-							</>
-						) : (
-							" to another booking"
-						)}
-						.
-					</p>
-				</AlertDescription>
-			</Alert>
-		)
-	}
 
 	return (
 		<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
@@ -108,8 +72,10 @@ export function AppointmentEnpCancelledPaymentNotice({
 							<span className="text-foreground/80">({appointment.declineReason})</span>
 						</>
 					) : null}
-					. The payment credit from this cancellation is available in your wallet. It is applied
-					automatically to your next notarization quote.
+					. The platform fee and EDST are non-refundable and are not returned to your original
+					payment method. Any refund of the notarial act fee is between you and the ENP. The
+					platform does not decide or issue that refund. If you need help with this payment, contact
+					support from Transactions or QChat.
 				</p>
 			</AlertDescription>
 		</Alert>

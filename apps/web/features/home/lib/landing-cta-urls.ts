@@ -7,9 +7,14 @@ export function resolveAppUrl(path = ""): string {
 	return `${base}${path.startsWith("/") ? path : `/${path}`}`
 }
 
-/** Find-an-ENP / book flow — always points at the app env URL, not a relative site path. */
+/**
+ * Public structured-data and landing links. `/transactions` is signed-in and
+ * disallowed in robots.txt, so the public ItemList points at the notary directory.
+ */
 export function findEnpUrl(query?: string): string {
-	const path = query ? `/book-appointments?${query}` : "/book-appointments"
+	const path = query
+		? `/consultation?purpose=notarization&${query}`
+		: "/consultation?purpose=notarization"
 	return resolveAppUrl(path)
 }
 
@@ -21,9 +26,9 @@ export function notariophAppUrl(path = ""): string {
 	return `${appUrl}${normalized}`
 }
 
-/** Start ENotarization / Start Online ENotarization. */
+/** Start ENotarization CTAs open the public ENP directory before sign-in. */
 export function startEnotarizationHref(): string {
-	return notariophAppUrl("/login")
+	return notariophAppUrl("/consultation?purpose=notarization")
 }
 
 /** Landing header Sign In. */
@@ -41,12 +46,12 @@ export function exploreForEnpsHref(): string {
 	return notariophAppUrl("/enp-commission-application")
 }
 
-/** Explore Business Solutions signs the visitor in and returns them to talk-to-sales. */
+/** Explore Business Solutions opens the public business overview. */
 export function exploreBusinessSolutionsHref(): string {
-	return notariophAppUrl("/login?intent=signin&redirect=%2Ftalk-to-sales")
+	return notariophAppUrl("/business-electronic-notarization")
 }
 
-/** Find an ENP Near You. */
+/** Find an ENP Near You opens the same public ENP directory as online notarization. */
 export function findEnpNearYouHref(): string {
-	return notariophAppUrl("/register")
+	return startEnotarizationHref()
 }

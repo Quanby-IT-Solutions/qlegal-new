@@ -75,6 +75,10 @@ vi.mock("@/features/navigation/components/client-enp-reassignment-notifier", () 
 	ClientEnpReassignmentNotifier: () => null,
 }))
 
+vi.mock("@/features/appointments/components/client-appointment-lifecycle-notifier", () => ({
+	ClientAppointmentLifecycleNotifier: () => null,
+}))
+
 vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
 	PrincipalDocumentApprovedNotifier: () => null,
 }))
@@ -276,7 +280,7 @@ describe("SiteNav account controls", () => {
 		)
 		expect(screen.getByRole("link", { name: /help & support/i })).toHaveAttribute(
 			"href",
-			"/submit-ticket"
+			"https://support.notario.ph/"
 		)
 		expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument()
 	}, 15_000)

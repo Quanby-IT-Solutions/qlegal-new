@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	CONSULTATION_BOOKING_HOLD_MINUTES,
 	CONSULTATION_DURATION_OPTIONS_MINUTES,
 	CONSULTATION_RATE_PHP_PER_STEP,
-	CONSULTATION_BOOKING_HOLD_MINUTES,
+	CONSULTATION_SLOT_TAKEN_MESSAGE,
 	consultationBookingHoldMinutes,
 	consultationFeePhpForDuration,
 	formatConsultationDurationLabel,
@@ -36,5 +37,11 @@ describe("consultation duration pricing", () => {
 		expect(formatConsultationDurationLabel(30)).toBe("30 minutes")
 		expect(formatConsultationDurationLabel(60)).toBe("1 hour")
 		expect(formatConsultationDurationLabel(90)).toBe("1 hour 30 minutes")
+	})
+
+	it("explains a taken slot without calendar-hold jargon", () => {
+		expect(CONSULTATION_SLOT_TAKEN_MESSAGE).toBe(
+			"The selected time slot is no longer available. Please select a different schedule."
+		)
 	})
 })

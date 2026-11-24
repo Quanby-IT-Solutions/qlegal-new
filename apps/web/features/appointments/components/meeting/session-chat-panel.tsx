@@ -35,7 +35,7 @@ export function SessionChatPanel({
 	const send = useSendSessionChatMutation()
 	const filterTermsQuery = useFilterTerms()
 	const [draft, setDraft] = React.useState("")
-	const bottomRef = React.useRef<HTMLDivElement>(null)
+	const messagesRef = React.useRef<HTMLDivElement>(null)
 	const draftFilter = React.useMemo(() => {
 		const terms = filterTermsQuery.data ?? []
 		if (!draft || terms.length === 0) {
@@ -46,7 +46,9 @@ export function SessionChatPanel({
 	const hasBlock = draftFilter.blocked.length > 0
 
 	React.useEffect(() => {
-		bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+		const scroller = messagesRef.current
+		if (!scroller) return
+		scroller.scrollTop = scroller.scrollHeight
 	}, [messages.length])
 
 	function submit() {
@@ -70,7 +72,7 @@ export function SessionChatPanel({
 	}
 
 	return (
-		<Card className="flex h-full min-h-0 w-full flex-1 flex-col">
+		<Card className="flex h-full min-h-[20rem] w-full flex-1 flex-col lg:min-h-0">
 			<CardHeader className="shrink-0 pb-2">
 				<CardTitle className="text-sm font-semibold">Meeting log</CardTitle>
 				<CardDescription className="text-xs">
@@ -80,7 +82,10 @@ export function SessionChatPanel({
 			</CardHeader>
 			<CardContent className="flex min-h-0 flex-1 flex-col gap-2">
 				<div className="border-input bg-muted/30 flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
-					<div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-2">
+					<div
+						ref={messagesRef}
+						className="min-h-[12rem] flex-1 space-y-3 overflow-y-auto overscroll-y-contain p-2 lg:min-h-0"
+					>
 						{isLoading && <p className="text-muted-foreground text-xs">Loading chat…</p>}
 						{!isLoading && messages.length === 0 && (
 							<p className="text-muted-foreground text-xs">Say hello — this thread is persisted.</p>
@@ -102,7 +107,6 @@ export function SessionChatPanel({
 								/>
 							</div>
 						))}
-						<div ref={bottomRef} />
 					</div>
 				</div>
 				<form

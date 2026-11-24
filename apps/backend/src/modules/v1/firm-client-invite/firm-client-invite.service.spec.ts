@@ -3,7 +3,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from "@nes
 import { db } from "@/common/database/database.client"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import { hashFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
-import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { firmSubOrgIdForEnpUser, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 jest.mock("better-auth/crypto", () => ({
 	hashPassword: jest.fn().mockResolvedValue("hashed-password"),
@@ -21,6 +21,7 @@ jest.mock("@orpc/server", () => ({
 
 jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
 	firmSubOrgIdForEnpUser: jest.fn(),
+	loadFirmBranding: jest.fn(),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -46,6 +47,7 @@ const dbMock = db as unknown as {
 const firmSubOrgIdForEnpUserMock = firmSubOrgIdForEnpUser as jest.MockedFunction<
 	typeof firmSubOrgIdForEnpUser
 >
+const loadFirmBrandingMock = loadFirmBranding as jest.MockedFunction<typeof loadFirmBranding>
 
 function inviteRow(overrides: Record<string, unknown> = {}) {
 	return {
@@ -353,14 +355,36 @@ describe("FirmClientInviteService QR join", () => {
 
 	it("resolves a reusable QR token without a locked email", async () => {
 		mockSelectSequence([[], [], [firmOrg()]])
+		loadFirmBrandingMock.mockResolvedValue({
+			subOrgId: "firm-org-1",
+			name: "Armando",
+			primaryColor: null,
+			accentColor: null,
+			logoUrl: "/v1/org-logos/logo-file-1",
+		})
 		const result = await service.resolve("reusable-join-token-value")
 		expect(result).toEqual({
 			token: "reusable-join-token-value",
 			kind: "qr",
 			email: null,
 			orgName: "Armando",
-			photoUrl: null,
+			photoUrl: "/v1/org-logos/logo-file-1",
 		})
+		expect(loadFirmBrandingMock).toHaveBeenCalledWith("firm-org-1")
+	})
+
+	it("resolves QR invites with a null photo when the firm has no logo", async () => {
+		mockSelectSequence([[], [], [firmOrg()]])
+		loadFirmBrandingMock.mockResolvedValue({
+			subOrgId: "firm-org-1",
+			name: "Armando",
+			primaryColor: null,
+			accentColor: null,
+			logoUrl: null,
+		})
+		const result = await service.resolve("reusable-join-token-value")
+		expect(result.photoUrl).toBeNull()
+		expect(result.orgName).toBe("Armando")
 	})
 
 	it("records a pending QR join without creating an account", async () => {

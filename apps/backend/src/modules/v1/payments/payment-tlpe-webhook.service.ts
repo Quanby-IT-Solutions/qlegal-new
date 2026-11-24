@@ -16,13 +16,13 @@ import { tlpeAuthorizationHeader } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
+import { settleClientReschedulePayment } from "@/modules/v1/appointments/lib/settle-client-reschedule"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { GoogleCalendarService } from "@/modules/v1/google-calendar/google-calendar.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
-import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
 
@@ -37,8 +37,6 @@ export class PaymentTlpeWebhookService {
 	constructor(
 		private readonly tlpe: TlpeService,
 		private readonly events: EventsService,
-		@Inject(forwardRef(() => WalletService))
-		private readonly wallet: WalletService,
 		@Inject(forwardRef(() => TokensService))
 		private readonly tokens: TokensService,
 		@Inject(forwardRef(() => SubOrgTokensService))
@@ -223,6 +221,11 @@ export class PaymentTlpeWebhookService {
 			return
 		}
 
+		if (intent.purpose === "reschedule_fee") {
+			await settleClientReschedulePayment(intent)
+			return
+		}
+
 		if (intent.purpose === "sub_org_token_allocation") {
 			const succeededIntent = alreadySucceeded
 				? intent
@@ -283,11 +286,13 @@ export class PaymentTlpeWebhookService {
 					this.documentReviewRequests.bootstrapQuicksignAfterQuoteFinalize(args),
 			}
 		)
-
-		/** Quote checkout may include deferred cancellation fees — mark them collected now. */
-		await this.wallet.collectPendingCancellationFeeDebts({
-			clientUserId: apt.clientUserId,
-			collectedOnAppointmentId: appointmentId,
+		await this.documentReviewRequests.finalizeInPersonQuoteAfterOnlinePayment(appointmentId)
+		void this.tokens.chargeEnpQreditsForPaidQuote(appointmentId).catch(error => {
+			this.log.warn(
+				`Quote-paid Qredit charge failed for appointment ${appointmentId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
 		})
 	}
 }

@@ -83,7 +83,10 @@ describe("SiteLayout platform entry gate", () => {
 
 	it.each([
 		["terms not accepted", { termsAcceptedAt: null, identityStatus: "verified" }],
-		["identity unverified", { termsAcceptedAt: "2026-01-01T00:00:00.000Z", identityStatus: "unverified" }],
+		[
+			"identity unverified",
+			{ termsAcceptedAt: "2026-01-01T00:00:00.000Z", identityStatus: "unverified" },
+		],
 		["neither complete", { termsAcceptedAt: null, identityStatus: "unverified" }],
 	])("redirects to /platform-entry when %s", async (_label, overrides) => {
 		bootstrapServer.loadSessionBootstrap.mockResolvedValue(bootstrap(overrides))
@@ -91,6 +94,17 @@ describe("SiteLayout platform entry gate", () => {
 		await expect(SiteLayout({ children: <PageSegment /> })).rejects.toThrow("NEXT_REDIRECT")
 
 		expect(redirect).toHaveBeenCalledWith("/platform-entry")
+	})
+
+	it("lets the Operations Admin (maxwell) through without KYC, so /dashboard can send them home (T-008 D4)", async () => {
+		bootstrapServer.loadSessionBootstrap.mockResolvedValue(
+			bootstrap({ role: "maxwell", identityStatus: "unverified" })
+		)
+
+		render(await SiteLayout({ children: <PageSegment /> }))
+
+		expect(redirect).not.toHaveBeenCalledWith("/platform-entry")
+		expect(screen.getByTestId("page-segment")).toBeInTheDocument()
 	})
 
 	it("never renders the page segment or sidebar while gated", async () => {

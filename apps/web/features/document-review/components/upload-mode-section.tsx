@@ -93,6 +93,7 @@ export function UploadModeSection({
 	hybridParticipants,
 	onHybridParticipantsChange,
 	hybridParticipantsDisabled = false,
+	purposeOnly = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -115,23 +116,60 @@ export function UploadModeSection({
 	hybridParticipants?: HybridParticipant[]
 	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
 	hybridParticipantsDisabled?: boolean
+	/**
+	 * FEAT-033 notarization Step 2: each document picks its own mode, so only the
+	 * Notarization / Consultation choice is shown here (nothing when it is fixed).
+	 */
+	purposeOnly?: boolean
 }) {
-	const sessionModeOptions = reviewSessionModesForPurpose(lockedPurpose ?? appointmentPurpose)
+	const effectivePurpose = lockedPurpose ?? appointmentPurpose
+	const sessionModeOptions = reviewSessionModesForPurpose(effectivePurpose)
 	const showHybridAppearance =
 		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
+	// "Mode" alone did not say mode of what. The purpose is pickable right below when it
+	// is not locked, so the heading follows the choice instead of always saying notarization.
+	const selectModeLabel =
+		effectivePurpose === "consultation"
+			? "Select Mode of Consultation"
+			: "Select Mode of Notarization"
+
+	if (purposeOnly) {
+		if (lockedToConsultationRen || lockedToNotarizationRen || lockedPurpose) return null
+		return (
+			<section className="space-y-3">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Service</p>
+				<div className="grid gap-2 sm:grid-cols-2">
+					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
+						<ChoiceCard
+							key={option.value}
+							selected={appointmentPurpose === option.value}
+							title={option.label}
+							onClick={() => onAppointmentPurposeChange(option.value)}
+						/>
+					))}
+				</div>
+			</section>
+		)
+	}
 
 	if (lockedToConsultationRen || lockedToNotarizationRen) {
 		return (
 			<section id={tourAnchors.notarizationMode} className="space-y-3">
-				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Mode</p>
+				{/* Fixed here, so the heading names the mode without inviting a choice. */}
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					Mode of {lockedToNotarizationRen ? "Notarization" : "Consultation"}
+				</p>
 				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
+					{/* REN names remote notarization; a consultation is just a remote video session. */}
 					<p className="text-sm font-semibold tracking-tight">
-						{lockedToNotarizationRen ? "Notarization" : "Consultation"} &middot; Remote (REN)
+						{lockedToNotarizationRen
+							? "Notarization · Remote (REN)"
+							: "Consultation · Remote video"}
 					</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{lockedToNotarizationRen
 							? "Upload your document for remote notarization with your selected ENP."
-							: "Consultations are remote (REN) video sessions. In-person (IEN) is not available for consultations."}
+							: "Consultations are remote video sessions. In-person meetings are not available for consultations."}
 					</p>
 				</div>
 				<SharedSessionAdmissionNotice />
@@ -141,7 +179,9 @@ export function UploadModeSection({
 
 	return (
 		<section id={tourAnchors.notarizationMode} className="space-y-4">
-			<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Mode</p>
+			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				{selectModeLabel}
+			</p>
 			<div className="space-y-3">
 				{lockedPurpose ? null : (
 					<div className="grid gap-2 sm:grid-cols-2">
@@ -172,7 +212,7 @@ export function UploadModeSection({
 				) : null}
 				{showHybridAppearance ? (
 					<div className="space-y-2">
-						<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Your appearance
 						</p>
 						<div className="grid gap-2 sm:grid-cols-2">

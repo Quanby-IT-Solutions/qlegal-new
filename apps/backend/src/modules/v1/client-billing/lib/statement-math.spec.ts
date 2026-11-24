@@ -14,9 +14,7 @@ describe("billing statement math", () => {
 			{ kind: "retainer_usage", amountPhp: 800 },
 			{ kind: "charge", amountPhp: 2_000 },
 		]
-		const forStatement = lines
-			.filter(line => line.kind === "charge")
-			.map(line => line.amountPhp)
+		const forStatement = lines.filter(line => line.kind === "charge").map(line => line.amountPhp)
 		expect(arrangementTotalPhp(forStatement)).toBe(12_000)
 	})
 })

@@ -41,4 +41,11 @@ describe("SessionContextMiddleware", () => {
 
 		expect(resolveForRequest).toHaveBeenCalledTimes(1)
 	})
+
+	it("resolves the bootstrap route so deactivated accounts can receive account status", async () => {
+		const next = await run("/api/v1/profile/bootstrap")
+
+		expect(resolveForRequest).toHaveBeenCalledTimes(1)
+		expect(next).toHaveBeenCalledWith()
+	})
 })

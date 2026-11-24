@@ -12,6 +12,7 @@ export const TemplateIdSchema = z.enum([
 	"affidavit-of-undertaking-psa-birth-marriage-certificate",
 	"omnibus-sworn-statement",
 	"copy-certification",
+	"copy-request-verification",
 	"verification-and-certification-against-forum-shopping",
 	"petition-for-voluntary-confinement-treatment",
 	"gsis-board-of-trustees-petition",
@@ -32,11 +33,12 @@ export const BuiltInTemplateIdSchema = TemplateIdSchema
 export type TemplateId = z.infer<typeof TemplateIdSchema>
 export type BuiltInTemplateId = z.infer<typeof BuiltInTemplateIdSchema>
 
-/** Built-in templates shown to basic / non-firm clients and ENPs: the three deeds. */
+/** Built-in templates shown to basic / non-firm clients and ENPs. */
 export const BASIC_DEFAULT_TEMPLATE_IDS = [
-	"deed-of-absolute-sale",
+	"affidavit-of-loss",
 	"deed-of-absolute-sale-land",
 	"deed-of-absolute-sale-motor-vehicle",
+	"copy-request-verification",
 ] as const satisfies readonly TemplateId[]
 
 /**
@@ -44,9 +46,10 @@ export const BASIC_DEFAULT_TEMPLATE_IDS = [
  * kept in the codebase but hidden for now; add an id here to show one again.
  */
 export const FIRM_DEFAULT_TEMPLATE_IDS = [
-	"deed-of-absolute-sale",
+	"affidavit-of-loss",
 	"deed-of-absolute-sale-land",
 	"deed-of-absolute-sale-motor-vehicle",
+	"copy-request-verification",
 ] as const satisfies readonly TemplateId[]
 
 export const BASIC_DEFAULT_TEMPLATE_LIMIT = BASIC_DEFAULT_TEMPLATE_IDS.length

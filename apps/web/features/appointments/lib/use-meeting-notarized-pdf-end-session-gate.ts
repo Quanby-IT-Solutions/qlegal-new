@@ -5,17 +5,18 @@ import { useQueries, useQueryClient } from "@tanstack/react-query"
 
 import type { AppointmentAttachment, ListMeetingDocumentSignersResult } from "@repo/contracts"
 
-import { env } from "@/env"
+import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
-	REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	documentNotarizedPdfFetchable,
+	isDocumentSigningCompleteForNotarizedPdf,
+	REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	renEndSessionNotarizedPdfGate,
 	type RenNotarizedPdfGateDoc,
 } from "@/features/appointments/lib/ren-end-session-notarized-pdf-gate"
 import { useNotarizedPdfPrefetchMany } from "@/features/appointments/lib/use-notarized-pdf-prefetch-many"
-import { orpc } from "@/services/orpc/client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { env } from "@/env"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -53,9 +54,9 @@ export function useMeetingNotarizedPdfEndSessionGate(
 				const data = query.state.data
 				if (!data?.doconchainProjectUuid) return false
 				if (data.doconchainDeclined) return false
-				const pdfAvailable =
-					data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
-				if (data.completed && !pdfAvailable) return 4_000
+				// Same as live: keep polling until vault storage is reported so View/prefetch
+				// and End Session can clear. Do not stop early on pre_signed notarizedPdfReady.
+				if (data.completed && !data.notarizedStoredInDb) return 4_000
 				return false
 			},
 		})),
@@ -98,6 +99,7 @@ export function useMeetingNotarizedPdfEndSessionGate(
 					: null,
 			}
 		})
+		// eslint-disable-next-line @tanstack/query/no-unstable-deps
 	}, [attachmentIdsKey, attachments, signerQueries, wakeKey])
 
 	const prefetchItems = React.useMemo(() => {
@@ -124,9 +126,17 @@ export function useMeetingNotarizedPdfEndSessionGate(
 
 	const { blocked, awaitingCount } = renEndSessionNotarizedPdfGate(gateDocs)
 
+	const allDocumentsSigned =
+		enabled &&
+		attachments.length > 0 &&
+		signerQueries.length === attachments.length &&
+		signerQueries.every(q => q.isSuccess) &&
+		gateDocsWithoutPrefetch.every(doc => isDocumentSigningCompleteForNotarizedPdf(doc.signers))
+
 	return {
 		blocked: enabled && blocked,
 		awaitingCount,
+		allDocumentsSigned,
 		message: REN_END_SESSION_NOTARIZED_PDF_MESSAGE,
 	}
 }

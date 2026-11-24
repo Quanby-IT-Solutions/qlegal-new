@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	Body,
 	Controller,
 	Delete,
 	Get,
@@ -13,11 +14,18 @@ import {
 	UseInterceptors,
 } from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
+import { ORPCError } from "@orpc/server"
 import { randomUUID } from "node:crypto"
 import * as os from "node:os"
 import * as path from "node:path"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
+
+import {
+	AdminUploadEnpCommissionCertificateFieldsSchema,
+	type AdminUploadEnpCommissionCertificateFields,
+	type AdminUploadEnpCommissionCertificateResult,
+} from "@repo/contracts"
 
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
@@ -31,7 +39,7 @@ import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
-import { FilesService, type FileUploadResult } from "./files.service"
+import { discardTempUpload, FilesService, type FileUploadResult } from "./files.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -121,11 +129,24 @@ export class FilesController {
 		if (typeof rawNotaryId !== "string" || rawNotaryId.trim().length === 0) {
 			throw new BadRequestException("Form field `notary_id` is required")
 		}
-		return this.filesService.uploadAppointmentAttachmentForNotary({
-			notaryUserId: rawNotaryId.trim(),
-			userId: q.userId,
-			file,
-		})
+		const rawPurpose = body["purpose"] ?? req.query["purpose"]
+		try {
+			return await this.filesService.uploadAppointmentAttachmentForNotary({
+				notaryUserId: rawNotaryId.trim(),
+				userId: q.userId,
+				file,
+				clientActiveContext: q.activeContext,
+				appointmentPurpose:
+					rawPurpose === "notarization" || rawPurpose === "consultation" ? rawPurpose : undefined,
+			})
+		} catch (e) {
+			// T-007 QA: `assertEnpCanNotarize` throws an oRPC BAD_REQUEST, which this REST route
+			// would surface as a 500. Keep its message (the web maps the §9 copy by message).
+			if (e instanceof ORPCError && e.code === "BAD_REQUEST") {
+				throw new BadRequestException(e.message)
+			}
+			throw e
+		}
 	}
 
 	/**
@@ -200,6 +221,7 @@ export class FilesController {
 			enpUserId: q.userId,
 			clientUserId: rawClientId.trim(),
 			clientEmail: typeof rawClientEmail === "string" ? rawClientEmail.trim() : undefined,
+			activeContext: q.activeContext,
 			file,
 		})
 	}
@@ -357,7 +379,7 @@ export class FilesController {
 	async uploadEnpCommissionCertificate(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
-	): Promise<{ fileObjectId: string; status: "pending" }> {
+	): Promise<{ fileObjectId: string; status: "pending" | "approved" }> {
 		if (!file) {
 			throw new BadRequestException("Multipart field `file` is required")
 		}
@@ -374,6 +396,101 @@ export class FilesController {
 			userId: q.userId,
 			file,
 		})
+	}
+
+	/**
+	 * Superadmin uploads a commission certificate for a lawyer or client user; it is approved at
+	 * once (T-007 scope addition). Multipart: `file` (required), `userId`, `replace` (`true` to
+	 * replace a pending or approved certificate), `clearRevocation` (`true` to clear an active
+	 * revocation), optional `expectedRevision`. A missing `replace` or `clearRevocation`, or a stale
+	 * revision, is a `409` whose `error.details.code` says which.
+	 *
+	 * Super admin and Operations Admin (T-008, Ken: Operations Admin gets upload on behalf).
+	 */
+	@Post("admin/enp-commission-certificate-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("super_admin", "maxwell")
+	async adminUploadEnpCommissionCertificate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Body() body: Record<string, unknown>,
+		@Req() req: Request
+	): Promise<AdminUploadEnpCommissionCertificateResult> {
+		if (!file) {
+			throw new BadRequestException("Choose the certificate file to upload.")
+		}
+		let actorUserId: string
+		let fields: AdminUploadEnpCommissionCertificateFields
+		try {
+			const q = req.qlegalSessionContext
+			if (!q?.userId) {
+				throw new BadRequestException("Missing session")
+			}
+			const parsed = AdminUploadEnpCommissionCertificateFieldsSchema.safeParse(body ?? {})
+			if (!parsed.success) {
+				throw new BadRequestException(parsed.error.issues[0]?.message ?? "Invalid upload")
+			}
+			await this.rateLimit.check(`file-upload:${q.userId}`, {
+				limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+				windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+				message: "File upload rate limit exceeded. Try again later.",
+			})
+			actorUserId = q.userId
+			fields = parsed.data
+		} catch (error) {
+			// Refused before the service: drop the multer temp file (T-007 review).
+			await discardTempUpload(file)
+			throw error
+		}
+		return this.filesService.adminUploadEnpCommissionCertificateForUser({
+			actorUserId,
+			file,
+			fields,
+		})
+	}
+
+	@Post("lawyer-document-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadLawyerDocument(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const body = req.body as Record<string, unknown>
+		const rawPurpose = body["purpose"]
+		const allowed = ["lawyer_ibp_card", "lawyer_mcle_certificate", "lawyer_ptr_receipt"] as const
+		if (
+			typeof rawPurpose !== "string" ||
+			!allowed.includes(rawPurpose as (typeof allowed)[number])
+		) {
+			throw new BadRequestException(`Field "purpose" must be one of: ${allowed.join(", ")}`)
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadLawyerVerificationDocument({
+			userId: q.userId,
+			file,
+			purpose: rawPurpose as (typeof allowed)[number],
+		})
+	}
+
+	@Post("lawyer-verification-submit")
+	@UseInterceptors(SessionContextInterceptor)
+	async submitLawyerVerification(@Req() req: Request): Promise<{ status: "pending" }> {
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		return this.filesService.submitLawyerVerification(q.userId)
 	}
 
 	@Post("quote-payment-proof-upload")
@@ -430,6 +547,36 @@ export class FilesController {
 			message: "File upload rate limit exceeded. Try again later.",
 		})
 		return this.filesService.uploadQreditPurchaseProof({
+			userId: q.userId,
+			paymentIntentId: rawIntentId.trim(),
+			file,
+		})
+	}
+
+	@Post("recording-extension-proof-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadRecordingExtensionProof(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const body = req.body as Record<string, unknown>
+		const rawIntentId = body["payment_intent_id"]
+		if (typeof rawIntentId !== "string" || rawIntentId.trim().length === 0) {
+			throw new BadRequestException("Form field `payment_intent_id` is required")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadRecordingExtensionProof({
 			userId: q.userId,
 			paymentIntentId: rawIntentId.trim(),
 			file,
@@ -505,7 +652,10 @@ export class FilesController {
 		const q = req.qlegalSessionContext!
 		if (variant === "signed") {
 			const payload = await this.filesService.getSignedDownloadUrl(id, q, 3600)
-			res.status(200).json(payload)
+			// T-009 M2/L-c: null = no signed URL or storage key for this caller. Answer the JSON
+			// variant with `{ url: null }` (callers then fetch this route without `variant`, which
+			// streams); never a file body where JSON is expected.
+			res.status(200).json(payload ?? { url: null })
 			return
 		}
 		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(id, q)

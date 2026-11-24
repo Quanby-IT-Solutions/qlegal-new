@@ -77,7 +77,7 @@ test.describe("authenticated dashboard", () => {
 
 test.describe("authenticated client workflow entry points", () => {
 	test("shows the empty Book Appointment workspace", async ({ page }) => {
-		await page.goto("/book-appointments")
+		await page.goto("/transactions")
 
 		await expect(page.getByRole("heading", { name: /book appointment/i })).toBeVisible()
 		await expect(page.getByRole("tab", { name: /uploads/i })).toBeVisible()
@@ -85,7 +85,7 @@ test.describe("authenticated client workflow entry points", () => {
 	})
 
 	test("shows the empty appointments state", async ({ page }) => {
-		await page.goto("/book-appointments?tab=appointments")
+		await page.goto("/transactions?tab=appointments")
 
 		await expect(page.getByText(/no appointments yet/i)).toBeVisible()
 	})
@@ -93,11 +93,11 @@ test.describe("authenticated client workflow entry points", () => {
 	test("redirects legacy appointment routes to the client workspace", async ({ page }) => {
 		await page.goto("/appointments")
 
-		await expect(page).toHaveURL(/\/book-appointments\?tab=appointments/)
+		await expect(page).toHaveURL(/\/transactions\/?$/)
 	})
 
 	test("shows the empty messaging workspace", async ({ page }) => {
-		await page.goto("/messages")
+		await page.goto("/qchat")
 
 		await expect(page.getByText(/^messages$/i).first()).toBeVisible()
 		await expect(page.getByText(/no conversations yet/i)).toBeVisible()

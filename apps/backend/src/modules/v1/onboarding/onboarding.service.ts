@@ -20,7 +20,11 @@ import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
+import {
+	resolveEffectiveIdentityStatus,
+	type IdentityStatusProfile,
+} from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
+import { isIdentityVerificationStillEffective } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
@@ -250,6 +254,7 @@ export class OnboardingService {
 	private async assertNoKycAwaitingDecision(
 		profile:
 			| Pick<typeof enpProfiles.$inferSelect, "identityStatus" | "latestHypervergeTxnId">
+			| IdentityStatusProfile
 			| undefined
 	): Promise<void> {
 		if (profile?.identityStatus !== "pending" || !profile.latestHypervergeTxnId) return
@@ -272,6 +277,9 @@ export class OnboardingService {
 		userId: string,
 		workflow: "onboarding" = "onboarding"
 	): Promise<StartAttemptDto> {
+		// Downgrade verified+expired-gov-ID before the verified gate so renewed-ID KYC can start.
+		await expireIdentityIfNeeded(userId)
+
 		const loaded = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!loaded.enp && !loaded.client) {
 			throw new ORPCError("FORBIDDEN", {
@@ -300,7 +308,17 @@ export class OnboardingService {
 				enp: identity.enp,
 				client: identity.client,
 			})
-			if (effective.status === "verified") {
+			const verifiedProfile =
+				effective.source === "enp"
+					? identity.enp
+					: effective.source === "client"
+						? identity.client
+						: null
+			// Still-valid verified KYC blocks a new attempt; expired government ID does not.
+			if (
+				effective.status === "verified" &&
+				(!verifiedProfile || isIdentityVerificationStillEffective(verifiedProfile))
+			) {
 				throw new ORPCError("CONFLICT", {
 					message: "Your identity is already verified.",
 				})

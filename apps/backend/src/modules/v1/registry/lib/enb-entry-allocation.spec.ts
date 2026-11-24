@@ -47,6 +47,46 @@ describe("allocateEnbEntries", () => {
 		])
 	})
 
+	it("continues after cancelled quote-paid reservations without skipping a gap", () => {
+		// Paid quote locked docs 15–16; cancel published incomplete rows with those numbers.
+		// The next completed act must be 17 (page 5), not jump past a hidden gap.
+		const cursor = buildAllocationCursor({
+			referenceDate: OCTOBER,
+			yearlyActCount: 16,
+			yearlyActNumbers: ["ACT-2026-015", "ACT-2026-016"],
+			yearlyActEntryNumbers: ["15-003-10-2026", "16-004-10-2026"],
+			monthPageNos: ["3", "4"],
+			monthEntryNumbers: ["15-003-10-2026", "16-004-10-2026"],
+			lockedEntryNumbers: ["15-003-10-2026", "16-004-10-2026"],
+		})
+
+		expect(allocateEnbEntries(cursor, 1, OCTOBER)[0]?.entryNumber).toBe("17-005-10-2026")
+	})
+
+	it("reuses a quote-time lock instead of allocating a second number for the same document", () => {
+		const locked = "15-003-10-2026"
+		const cursor = buildAllocationCursor({
+			referenceDate: OCTOBER,
+			yearlyActCount: 15,
+			yearlyActNumbers: ["ACT-2026-015"],
+			yearlyActEntryNumbers: [locked],
+			monthPageNos: ["3"],
+			monthEntryNumbers: [locked],
+			lockedEntryNumbers: [locked],
+		})
+
+		expect(
+			previewEntryNumbers(
+				[
+					{ fileObjectId: "doc-a", entryNumber: locked },
+					{ fileObjectId: "doc-b", entryNumber: null },
+				],
+				cursor,
+				OCTOBER
+			).map(row => row.entryNumber)
+		).toEqual([locked, "16-004-10-2026"])
+	})
+
 	it("does not reuse a document number when the yearly act count is ahead of parsed numbers", () => {
 		const cursor = buildAllocationCursor({
 			referenceDate: OCTOBER,

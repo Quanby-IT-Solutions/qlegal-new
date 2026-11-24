@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm"
 
 import { EDST_HEADER, normalizeEdstAtcCode, normalizeEdstCount } from "@repo/contracts"
 import {
@@ -44,6 +44,8 @@ import type {
 	DoconchainElectronicNotaryFields,
 	DoconchainStampSigner,
 } from "@/utils/build-doconchain-document-stamp"
+
+import { pickBestEdstReceipt } from "./edst-receipt-pick"
 
 const SESSION_LOCATION_AUDIT_EVENT = "session_location_verify"
 
@@ -196,7 +198,44 @@ async function loadDocumentContext(args: {
 			.limit(1)
 			.then(rows => rows[0]),
 	])
-	const edstReceipt = apptEdstReceipt ?? reviewEdstReceipt
+
+	/**
+	 * IEN QuickSign copies the PDF to a new file for signing while the BIR receipt stays on the
+	 * original review upload. Follow the project link so the certificate stamp still finds it.
+	 */
+	const reviewViaQuicksign = quicksign
+		? await db
+				.select({
+					documentType: documentReviewRequestFiles.documentType,
+					notarizationType: documentReviewRequestFiles.notarizationType,
+					edstCount: documentReviewRequestFiles.edstCount,
+					transactionNo: documentReviewRequestFiles.edstTransactionNo,
+					paidAt: documentReviewRequestFiles.edstPaidAt,
+					amountCentavos: documentReviewRequestFiles.edstAmountCentavos,
+					atcCode: documentReviewRequestFiles.edstAtcCode,
+				})
+				.from(documentReviewRequestFiles)
+				.where(
+					and(
+						eq(documentReviewRequestFiles.quicksignProjectId, quicksign.id),
+						isNull(documentReviewRequestFiles.removedAt)
+					)
+				)
+				.orderBy(asc(documentReviewRequestFiles.sortOrder))
+				.limit(1)
+				.then(rows => rows[0])
+		: undefined
+
+	const reviewViaQsReceipt = reviewViaQuicksign
+		? {
+				transactionNo: reviewViaQuicksign.transactionNo,
+				paidAt: reviewViaQuicksign.paidAt,
+				amountCentavos: reviewViaQuicksign.amountCentavos,
+				atcCode: reviewViaQuicksign.atcCode,
+			}
+		: null
+
+	const edstReceipt = pickBestEdstReceipt(apptEdstReceipt, reviewEdstReceipt, reviewViaQsReceipt)
 
 	const quicksignDocType = quicksign
 		? await db
@@ -216,11 +255,20 @@ async function loadDocumentContext(args: {
 		appointmentId: args.appointmentId ?? quicksign?.appointmentId ?? null,
 		documentType:
 			trimmed(reviewDoc?.documentType) ||
+			trimmed(reviewViaQuicksign?.documentType) ||
 			trimmed(apptDoc?.documentType) ||
 			trimmed(quicksignDocType) ||
 			null,
-		notarizationType: reviewDoc?.notarizationType ?? apptDoc?.notarizationType ?? null,
-		edstCount: normalizeEdstCount(apptDoc?.edstCount ?? reviewDoc?.edstCount ?? 0),
+		// The session file is the act the ENP confirmed. A review row can still say jurat
+		// after they change the quote, and an affidavit filename must not replace it.
+		notarizationType:
+			trimmed(apptDoc?.notarizationType) ||
+			trimmed(reviewDoc?.notarizationType) ||
+			trimmed(reviewViaQuicksign?.notarizationType) ||
+			null,
+		edstCount: normalizeEdstCount(
+			apptDoc?.edstCount ?? reviewDoc?.edstCount ?? reviewViaQuicksign?.edstCount ?? 0
+		),
 		edstReceipt: edstReceipt ?? null,
 	}
 }
@@ -250,7 +298,36 @@ async function withUserIdsByEmail(
 	}))
 }
 
-/** Affiants only — witnesses and the ENP are not listed on the jurat certificate. */
+/**
+ * How many principals/witnesses the notarial certificate table should list for this
+ * instrument. Used to refuse Create Project when parties exist but the stamp would
+ * ship `signers: []` (pre-signed assign used to sync Viewers only and never rebuild).
+ */
+export async function countDoconchainCertificatePartyCandidates(args: {
+	enpUserId: string
+	fileObjectId: string
+	appointmentId?: string | null
+	pendingAffiants?: readonly DoconchainPendingAffiant[]
+}): Promise<number> {
+	const doc = await loadDocumentContext({
+		enpUserId: args.enpUserId,
+		fileObjectId: args.fileObjectId,
+		appointmentId: trimmed(args.appointmentId) || null,
+	})
+	const candidates = await loadSignerCandidates({
+		fileObjectId: args.fileObjectId,
+		appointmentId: doc.appointmentId,
+		quicksignProjectId: doc.quicksignProjectId,
+		pendingAffiants: args.pendingAffiants ?? [],
+	})
+	return candidates.length
+}
+
+/**
+ * Party signers on the notarial certificate table: principals and witnesses.
+ * Includes an ENP when they were invited as a party signer (principal/witness).
+ * The session notary (`notary` role) stays on the seal block, not this table.
+ */
 async function loadSignerCandidates(args: {
 	fileObjectId: string
 	appointmentId: string | null
@@ -266,7 +343,7 @@ async function loadSignerCandidates(args: {
 				and(
 					eq(meetingSignatureRequests.appointmentId, args.appointmentId),
 					eq(meetingSignatureRequests.documentFileObjectId, args.fileObjectId),
-					eq(meetingSignatureRequests.signerRole, "principal")
+					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"])
 				)
 			)
 			.orderBy(asc(meetingSignatureRequests.signingOrder))
@@ -284,7 +361,7 @@ async function loadSignerCandidates(args: {
 			.where(
 				and(
 					eq(quicksignSigners.projectId, args.quicksignProjectId),
-					eq(quicksignSigners.role, "principal")
+					inArray(quicksignSigners.role, ["principal", "witness"])
 				)
 			)
 			.orderBy(asc(quicksignSigners.sequenceOrder))
@@ -402,7 +479,9 @@ async function loadSignerIdentity(
 				: ""
 			// Profile page shows the ENP record for notaries and the client record for everyone else.
 			const profileName =
-				candidate.userId && roleByUser.get(candidate.userId) === "enp" && enpName
+				candidate.userId &&
+				(roleByUser.get(candidate.userId) as string | undefined) === "enp" &&
+				enpName
 					? enpName
 					: clientName
 
@@ -411,9 +490,7 @@ async function loadSignerIdentity(
 				email: candidate.email,
 				validIdType,
 				validIdNumber: evidence.ocr ? extractIdNumberFromOcr(evidence.ocr) : null,
-				idDateOfIssuance: evidence.issueYmd
-					? new Date(`${evidence.issueYmd}T12:00:00.000Z`)
-					: null,
+				idDateOfIssuance: evidence.issueYmd ? new Date(`${evidence.issueYmd}T12:00:00.000Z`) : null,
 				idPlaceOfIssuance: placeOfIssue,
 			}
 		})
@@ -435,10 +512,16 @@ async function resolveIdEvidence(
 		  }
 		| undefined,
 	kycLogs: HypervergeKycLogsService | undefined
-): Promise<{ ocr: Record<string, unknown> | null; idType: string | null; issueYmd: string | null }> {
+): Promise<{
+	ocr: Record<string, unknown> | null
+	idType: string | null
+	issueYmd: string | null
+}> {
 	const stored = flattenKycOcrJson(txn?.ocrJson)
 	let ocr = stored
-	let idType = formatGovernmentIdTypeLabel(readHypervergeTransactionDocumentType(txn?.rawResponseJson))
+	let idType = formatGovernmentIdTypeLabel(
+		readHypervergeTransactionDocumentType(txn?.rawResponseJson)
+	)
 
 	const hvTransactionId = trimmed(txn?.hvTransactionId)
 	const needsLogs = !stored || !extractIdNumberFromOcr(stored) || !idType
@@ -535,8 +618,8 @@ async function loadSessionPaidAt(appointmentId: string | null): Promise<Date | n
 }
 
 /**
- * Per-instrument data for the DocOnChain Affidavit with Jurat certificate: affiants with
- * competent evidence of identity, where/when the ENP notarized, and attached BIR eDST.
+ * Per-instrument data for the DocOnChain notarial certificate: party signers (principals and
+ * witnesses) with competent evidence of identity, where/when the ENP notarized, and BIR eDST.
  */
 export async function resolveDoconchainJuratStampContext(args: {
 	enpUserId: string

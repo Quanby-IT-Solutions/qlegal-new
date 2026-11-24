@@ -81,6 +81,7 @@ function KeyStatusBadge({ apiKey }: { apiKey: AdminIntegrationApiKey }) {
 	if (apiKey.revokedAt) {
 		return <Badge variant="destructive">Revoked</Badge>
 	}
+	// eslint-disable-next-line react-hooks/purity
 	if (apiKey.expiresAt && new Date(apiKey.expiresAt).getTime() <= Date.now()) {
 		return <Badge variant="secondary">Expired</Badge>
 	}
@@ -95,6 +96,11 @@ const SCOPE_OPTIONS: { value: IntegrationScope; label: string; description: stri
 		value: "notarization",
 		label: "notarization",
 		description: `Link ${brand.shortName} users (/connect) and notarize on their behalf`,
+	},
+	{
+		value: "billing:read",
+		label: "billing:read",
+		description: "Read ENP Qredit usage (IEN, REN, consultation) for billing",
 	},
 ]
 

@@ -66,6 +66,11 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("identity_required"), detail: z.string() }),
 	z.object({ kind: z.literal("guest_invite_invalid") }),
 	z.object({ kind: z.literal("guest_invite_expired") }),
+	/**
+	 * Notarization meeting whose assigned ENP no longer has an approved commission certificate
+	 * (revoked or under re-review). No one is admitted; consultations never get this.
+	 */
+	z.object({ kind: z.literal("notarization_unavailable"), detail: z.string() }),
 	z.object({
 		kind: z.literal("ok"),
 		sessionRoomId: z.string(),
@@ -141,15 +146,13 @@ export const SaveHybridSignerSetupInputSchema = z.object({
 	 * Additional principals/witnesses; omitted seats stay unassigned and can be filled later.
 	 * Only the ENP sets each guest's `appearanceMode`; the ENP always joins by video (REN).
 	 */
-	guests: z
-		.array(
-			z.object({
-				role: SessionGuestIntendedRoleSchema,
-				email: z.string().email(),
-				appearanceMode: SignerAppearanceModeEnum.optional(),
-			})
-		)
-		.max(10),
+	guests: z.array(
+		z.object({
+			role: SessionGuestIntendedRoleSchema,
+			email: z.string().email(),
+			appearanceMode: SignerAppearanceModeEnum.optional(),
+		})
+	),
 })
 
 export const IssueJoinTokenInputSchema = z.object({
@@ -226,6 +229,11 @@ export const JoinTokenPayloadSchema = z.object({
 	displayName: z.string(),
 	/** When set, all participants share the same REN session time limit. */
 	meetingEndsAt: z.string().datetime().nullable().optional(),
+	/**
+	 * When set, the ENP has left mid-session and the meeting timer is frozen at this instant
+	 * until they rejoin (`meetingEndsAt` is then extended by the pause duration).
+	 */
+	meetingPausedAt: z.string().datetime().nullable().optional(),
 	/** When the ENP started the LiveKit session (`session_rooms.started_at`). */
 	sessionStartedAt: z.string().datetime().nullable().optional(),
 	/** Minutes after session start before ENP may cancel as client no-show. */
@@ -236,7 +244,8 @@ export const JoinTokenPayloadSchema = z.object({
 
 export const IssueGuestJoinTokenInputSchema = z.object({
 	appointmentId: z.string().uuid(),
-	guestInviteToken: z.string().min(8),
+	/** Optional when the signed-in user already has a guest invite on file for this appointment. */
+	guestInviteToken: z.string().min(8).optional(),
 })
 
 export const EnableGuestSignerOutputSchema = z.object({
@@ -277,11 +286,18 @@ export const StartSessionRecordingResultSchema = z.object({
 			"ended",
 			"finalized",
 			"failed",
+			"finalizing",
 			"skipped",
 		])
 		.optional(),
 	message: z.string().nullable().optional(),
 	recordingStartedAt: z.string().datetime().nullable().optional(),
+	/**
+	 * The room's current meeting run (same numbering as `MeetingRecording.sessionRun`, 1 = first
+	 * meeting). After a reschedule it is higher than every saved recording's run, which is how the
+	 * panel places the live row in a new meeting instead of the last saved one.
+	 */
+	sessionRun: z.number().int().positive().nullable().optional(),
 })
 
 export const StopSessionRecordingResultSchema = z.object({
@@ -294,6 +310,8 @@ export const SessionMeetingPauseStateSchema = z.object({
 	paused: z.boolean(),
 	pausedAt: z.string().datetime().nullable(),
 	pausedByUserId: z.string().nullable(),
+	/** Current meeting end; after resume this includes pause time added back. */
+	meetingEndsAt: z.string().datetime().nullable().optional(),
 })
 
 /** ENP: read the REN timer, or ask for another 30-minute block. */
@@ -311,6 +329,70 @@ export const SyncMeetingTimeBlockInputSchema = z.object({
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 })
 
+/** ENP covers one REN block. The client is charged ₱0. One Qredit is debited when time is added. */
+export const GrantEnpFaultMeetingExtensionInputSchema = z.object({
+	appointmentId: z.string().min(1),
+	reason: z.string().trim().min(1).max(500),
+	idempotencyKey: z
+		.string()
+		.trim()
+		.regex(/^[A-Za-z0-9_-]{8,80}$/),
+})
+
+export const GrantEnpFaultMeetingExtensionResultSchema = z.object({
+	replayed: z.boolean(),
+	charged: z.boolean(),
+	blocksChargedTotal: z.number().int().nonnegative(),
+	blocksJustCharged: z.number().int().nonnegative(),
+	tokensCharged: z.number().int().nonnegative(),
+	meetingEndsAt: z.string().datetime().nullable(),
+	nextBlockWillChargeTokens: z.number().int().nonnegative(),
+	message: z.string().nullable(),
+	availableTokens: z.number().int().nonnegative(),
+	tokenDebt: z.number().int().nonnegative(),
+	sessionRoomId: z.string().nullable(),
+})
+
+export const UnfinishedExtensionChoiceSchema = z.object({
+	choiceRequired: z.boolean(),
+	canRequest: z.boolean(),
+	canDecide: z.boolean(),
+	holdsAutomaticEnd: z.boolean(),
+	requestStatus: z.enum(["none", "pending", "approved", "rejected", "granted", "session_ended"]),
+	clientFeePhp: z.number().int().nonnegative().nullable(),
+	blockMinutes: z.number().int().positive().nullable(),
+})
+
+export const CreateClientExtensionRequestSchema = z.object({
+	appointmentId: z.string().min(1),
+	idempotencyKey: z
+		.string()
+		.trim()
+		.regex(/^[A-Za-z0-9_-]{8,80}$/),
+})
+
+export const ClientExtensionRequestResultSchema = z.object({
+	replayed: z.boolean(),
+	status: z.enum(["pending", "approved", "rejected", "granted", "session_ended"]),
+})
+
+export const AppointmentIdSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const ApproveUnfinishedExtensionResultSchema = z.object({
+	replayed: z.boolean(),
+	charged: z.boolean(),
+	waitingForPayment: z.boolean(),
+	clientFeePhp: z.number().int().nonnegative(),
+	blocksChargedTotal: z.number().int().nonnegative(),
+	blocksJustCharged: z.number().int().nonnegative(),
+	tokensCharged: z.number().int().nonnegative(),
+	meetingEndsAt: z.string().datetime().nullable(),
+	message: z.string().nullable(),
+	sessionRoomId: z.string().nullable(),
+})
+
 export const SyncMeetingTimeBlockResultSchema = z.object({
 	charged: z.boolean(),
 	blocksChargedTotal: z.number().int().nonnegative(),
@@ -322,6 +404,9 @@ export const SyncMeetingTimeBlockResultSchema = z.object({
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative(),
 	sessionRoomId: z.string().nullable(),
+	payer: z.enum(["client", "enp"]).optional(),
+	addedMinutes: z.number().int().positive().optional(),
+	clientFeePhp: z.number().int().nonnegative().optional(),
 })
 
 export const SessionMeetingTimeBlockWsEventSchema = z.object({
@@ -335,6 +420,9 @@ export const SessionMeetingTimeBlockWsEventSchema = z.object({
 	message: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative().optional(),
 	tokenDebt: z.number().int().nonnegative().optional(),
+	payer: z.enum(["client", "enp"]).optional(),
+	addedMinutes: z.number().int().positive().optional(),
+	clientFeePhp: z.number().int().nonnegative().optional(),
 })
 
 export const SessionMeetingPauseNoticeSchema = z.object({
@@ -482,6 +570,8 @@ export const MarkSignedForCurrentUserResultSchema = z.object({
 
 export const ListMeetingSignerParticipantsInputSchema = z.object({
 	meetingId: z.string().min(1),
+	/** When set, include this document's upload signing status (Presigned badge). */
+	documentId: z.string().min(1).optional(),
 })
 
 export const MeetingSignerParticipantSchema = z.object({
@@ -495,6 +585,10 @@ export const MeetingSignerParticipantSchema = z.object({
 	appearanceMode: SignerAppearanceModeEnum.optional(),
 	/** Invited by email but has no account / has not joined yet. Shown in Select Signers, not assignable. */
 	pendingJoin: z.boolean().optional(),
+	/** From this document's upload signing details when `documentId` was passed. */
+	signingStatus: z.enum(["pre_signed", "to_sign"]).optional(),
+	signedAt: z.string().nullable().optional(),
+	signedLocation: z.string().nullable().optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({
@@ -515,6 +609,8 @@ export const MeetingDocumentSignerStatusSchema = z.object({
 	signedAt: z.string().nullable(),
 	status: z.enum(["signed", "current", "waiting"]),
 	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
+	/** Pre-signed party added as a document viewer (no required signature). */
+	isViewer: z.boolean().optional(),
 })
 
 export const InitiateMeetingSigningInputSchema = z
@@ -538,6 +634,7 @@ export const MeetingSignerAssignmentSchema = z.object({
 	role: z.enum(["notary", "principal", "witness"]),
 	signingOrder: z.number().int().positive(),
 	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
+	participationRole: z.enum(["signer", "viewer"]).optional(),
 })
 
 export const SetMeetingDocumentSignersInputSchema = z.object({
@@ -549,9 +646,27 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 				userId: z.string().min(1),
 				role: z.enum(["notary", "principal", "witness"]),
 				appearanceMode: SignerAppearanceModeEnum.optional(),
+				/** Defaults to signer. Pre-signed parties should be sent as viewer. */
+				participationRole: z.enum(["signer", "viewer"]).optional(),
 			})
 		)
 		.min(1),
+})
+
+/**
+ * Mid-session: reorder only unsigned non-notary signers.
+ * Signed rows stay fixed ahead; notary stays last. Same assignee set (permutation only).
+ */
+export const ReorderMeetingDocumentSignersInputSchema = z.object({
+	meetingId: z.coerce.string(),
+	documentId: z.string().min(1),
+	pendingSignerUserIds: z.array(z.string().min(1)).min(1),
+})
+
+/** ENP/secretary: recreate the DocOnChain draft after a recipient decline (same appointment + signers). */
+export const RestartMeetingDocumentSigningInputSchema = z.object({
+	meetingId: z.string().min(1),
+	documentId: z.string().min(1),
 })
 
 export const ListMeetingDocumentSignerAssignmentsInputSchema = z.object({
@@ -572,6 +687,8 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	completed: z.boolean(),
 	/** ISO8601 when ENP confirmed signature field plotting in DocOnChain; null until then. */
 	plotCompletedAt: z.string().nullable(),
+	/** ISO8601 when the ENP saved the signer list via Add Signers; null until then. */
+	signersConfirmedAt: z.string().nullable().optional(),
 	/** Authoritative DocOnChain create-project id — always read from server, never cached client UUID. */
 	doconchainProjectUuid: z.string().nullable(),
 	/**
@@ -592,6 +709,11 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	documentPassword: z.string().nullable(),
 	/** True when DocOnChain reports the envelope was declined/voided by a recipient. */
 	doconchainDeclined: z.boolean().optional(),
+	/**
+	 * On a mixed `pre_signed` file: how many parties are still tagged Unsigned (`to_sign`)
+	 * and must sign on DocOnChain before the ENP. 0 for pure live or pure pre-signed.
+	 */
+	liveToSignCount: z.number().int().nonnegative().default(0),
 })
 
 export type NotarialSession = z.infer<typeof NotarialSessionSchema>
@@ -614,6 +736,9 @@ export type SessionMeetingTimeBlockWsEvent = z.infer<typeof SessionMeetingTimeBl
 export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema
+>
+export type ReorderMeetingDocumentSignersInput = z.infer<
+	typeof ReorderMeetingDocumentSignersInputSchema
 >
 export type ListMeetingDocumentSignersResult = z.infer<
 	typeof ListMeetingDocumentSignersResultSchema

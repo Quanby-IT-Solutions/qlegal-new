@@ -29,6 +29,18 @@ export function safeOriginalFileName(name: string): string {
 	return base.length > 0 ? base : "upload.bin"
 }
 
+/**
+ * T-009 M2: folder labels for staff uploads (e.g. QChat attachments). Fixed words, so a storage
+ * key never names the staff member.
+ */
+export const STAFF_STORAGE_LABELS = { orgName: "QLegal", personName: "Team" } as const
+
+/** T-009 M2: `attachment.{ext}` for a staff upload's storage key (the original name stays in the DB). */
+export function neutralStaffStorageFileName(originalName: string): string {
+	const ext = /\.([A-Za-z0-9]{1,8})$/.exec(originalName.trim())?.[1]?.toLowerCase()
+	return ext ? `attachment.${ext}` : "attachment"
+}
+
 export function buildDocumentStorageKey(args: {
 	orgName: string
 	personName: string

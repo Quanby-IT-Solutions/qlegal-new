@@ -152,9 +152,10 @@ export function FullPageSocialAuth({
 		}
 	}
 
-	const dialogTitle = isLogin ? "Nice to see you again." : "Create your account"
+	const dialogTitle = isLogin ? "Welcome back" : "Create your account"
 	const dialogSubtitle = isLogin ? (
 		<>
+			Sign in to your{" "}
 			<Link
 				href={AUTH_HOME_HREF}
 				aria-label={`Go to ${brand.shortName} home`}
@@ -165,14 +166,11 @@ export function FullPageSocialAuth({
 			account.
 		</>
 	) : (
-		`Create a free ${brand.name} account to get started with digital notarization.`
+		`Create a free ${brand.shortName} account to get started with electronic notarization.`
 	)
 
 	return (
-		<AuthBrandShell
-			formWidth={isLogin ? "narrow" : "wide"}
-			contentVariant="card"
-		>
+		<AuthBrandShell formWidth={isLogin ? "narrow" : "wide"} contentVariant="card">
 			<AuthColumnHeading
 				headingKey={isLogin ? "login" : "register"}
 				title={dialogTitle}

@@ -30,7 +30,7 @@ export const bookNotarizationTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.document,
-			title: "Upload a document",
+			title: "Upload Document",
 			content: `Click here to start a new upload. A certified notary can review your file and contact you through ${brand.shortName}.`,
 			selector: `#${tourAnchors.uploadDocument}`,
 			side: "bottom",
@@ -40,18 +40,18 @@ export const bookNotarizationTour: Tour = {
 			icon: tourIcon.upload,
 			title: "Upload your documents",
 			content:
-				"Drag and drop PDF files here or use Choose files. Your notary will classify each document when they review your upload.",
+				"Step 1 is just your files: drag and drop PDFs here or use Choose files, then continue to document details. Your notary will classify each document when they review your upload.",
 			selector: `#${tourAnchors.documentUpload}`,
 			side: "top",
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.video,
-			title: "Choose notarization mode",
+			icon: tourIcon.users,
+			title: "Document details",
 			content:
-				"For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
-			selector: `#${tourAnchors.notarizationMode}`,
-			side: "bottom",
+				"Step 2 asks about each document: its type and purpose, single or multiple parties, the notarization mode (REN, IEN or Hybrid) and each signer. You are added as a signer automatically. One appointment time covers the whole request.",
+			selector: `#${tourAnchors.documentDetails}`,
+			side: "top",
 		},
 		{
 			...dialogStepOptions,

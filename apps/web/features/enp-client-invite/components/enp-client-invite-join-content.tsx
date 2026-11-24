@@ -13,13 +13,17 @@ import { Logo } from "@/core/components/logo"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
-import { useEnpClientInviteResolveQuery } from "@/features/enp-client-invite/api/enp-client-invite.hooks"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import {
+	useAcceptEnpClientInviteMutation,
+	useEnpClientInviteResolveQuery,
+} from "@/features/enp-client-invite/api/enp-client-invite.hooks"
 import {
 	bookAppointmentsUploadHref,
 	writeEnpClientInviteTarget,
 } from "@/features/enp-client-invite/lib/enp-client-invite-target"
 
-const BOOK_APPOINTMENTS_PATH = "/book-appointments"
+const BOOK_APPOINTMENTS_PATH = "/transactions"
 
 type InviteErrorKind = "missing" | "unavailable" | "firm" | "unknown"
 
@@ -103,7 +107,7 @@ function EnpAvatar({ name, photoUrl }: { name: string; photoUrl: string | null }
 	return (
 		<div
 			aria-hidden
-			className="from-primary/90 to-primary text-primary-foreground bg-linear-to-br flex size-20 items-center justify-center rounded-2xl text-2xl font-semibold tracking-wide shadow-md"
+			className="from-primary/90 to-primary text-primary-foreground flex size-20 items-center justify-center rounded-2xl bg-linear-to-br text-2xl font-semibold tracking-wide shadow-md"
 		>
 			{initials || "?"}
 		</div>
@@ -141,8 +145,10 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 	const router = useRouter()
 	const reduceMotion = useReducedMotion()
 	const resolveQ = useEnpClientInviteResolveQuery(token)
+	const acceptM = useAcceptEnpClientInviteMutation()
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const invite = resolveQ.data
+	const directoryJoinStarted = React.useRef(false)
 
 	const joinPath = `/join/enp/${encodeURIComponent(token)}`
 	const redirectParam = encodeURIComponent(joinPath)
@@ -164,13 +170,30 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 			inviteToken: invite.token,
 		}
 		writeEnpClientInviteTarget(target)
-		router.push(bookAppointmentsUploadHref(target) as Route)
+		const uploadHref = bookAppointmentsUploadHref(target)
+		// A session can exist with MFA still pending — the site layout then bounces this
+		// push to bare /mfa, dropping the upload query. Persist the destination so MFA
+		// success returns the client to this notary's upload instead of the dashboard.
+		savePostLoginRedirect(uploadHref)
+		router.push(uploadHref as Route)
 	}, [invite, router])
 
 	React.useEffect(() => {
 		if (!invite || sessionPending) return
 		if (!session?.user) return
-		continueToUpload()
+		if (directoryJoinStarted.current) return
+		directoryJoinStarted.current = true
+
+		void acceptM
+			.mutateAsync({ token: invite.token })
+			.catch(() => {
+				// Directory join is best-effort; upload still proceeds with the locked ENP.
+			})
+			.finally(() => {
+				continueToUpload()
+			})
+		// acceptM is stable enough for a one-shot join; ref guards against re-entry.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot directory join on sign-in
 	}, [continueToUpload, invite, session?.user, sessionPending])
 
 	return (
@@ -181,7 +204,7 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 			/>
 			<div
 				aria-hidden
-				className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]"
+				className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)] [background-size:48px_48px] opacity-[0.35]"
 			/>
 
 			<header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
@@ -189,7 +212,7 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 				<p className="text-muted-foreground hidden text-sm sm:block">Direct notary upload</p>
 			</header>
 
-			<main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-16 pt-4">
+			<main className="relative z-10 flex flex-1 items-center justify-center px-4 pt-4 pb-16">
 				<motion.div
 					className="w-full max-w-md"
 					initial={reduceMotion ? false : "hidden"}
@@ -197,7 +220,7 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 					variants={fadeUp}
 				>
 					<div className="bg-card/90 border-border/70 overflow-hidden rounded-3xl border shadow-[0_24px_80px_-32px_rgba(0,0,0,0.35)] backdrop-blur-md">
-						<div className="from-primary/12 via-primary/5 bg-linear-to-b flex flex-col items-center gap-4 to-transparent px-6 pb-2 pt-8 text-center sm:px-8">
+						<div className="from-primary/12 via-primary/5 flex flex-col items-center gap-4 bg-linear-to-b to-transparent px-6 pt-8 pb-2 text-center sm:px-8">
 							{resolveQ.isPending ? (
 								<div className="bg-muted size-20 animate-pulse rounded-2xl" />
 							) : invite ? (
@@ -213,7 +236,7 @@ export function EnpClientInviteJoinContent({ token }: { token: string }) {
 							)}
 
 							<div className="space-y-1.5">
-								<p className="text-muted-foreground text-xs font-medium uppercase tracking-[0.14em]">
+								<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
 									{failure ? "Direct notary upload" : "Send documents to"}
 								</p>
 								<h1 className="font-montserrat text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem]">

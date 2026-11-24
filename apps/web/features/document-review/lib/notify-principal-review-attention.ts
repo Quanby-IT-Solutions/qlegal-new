@@ -22,7 +22,7 @@ function markAlerted(key: string) {
 	return true
 }
 
-function alertCopy(
+export function principalReviewAttentionCopy(
 	status: PrincipalReviewAttentionStatus,
 	docTitle?: string | null
 ): { title: string; description: string } {
@@ -38,8 +38,8 @@ function alertCopy(
 		return {
 			title: "Notary approved your upload",
 			description: docTitle?.trim()
-				? `${docTitle.trim()} needs you to accept or deny the notary.`
-				: "A notary approved your upload. Accept or deny them before they send a quote.",
+				? `${docTitle.trim()} was approved. The notary will send a quote next.`
+				: "A notary approved your upload. They will send a quote next.",
 		}
 	}
 	return {
@@ -73,7 +73,7 @@ export function notifyPrincipalReviewAttention(options: {
 		playDocumentUploadNotificationVoice()
 	}
 
-	const copy = alertCopy(status, docTitle)
+	const copy = principalReviewAttentionCopy(status, docTitle)
 	const toastId = `document-review-${status}-${reviewRequestId}`
 	const handleOpen = onOpen ?? (() => undefined)
 
@@ -93,7 +93,7 @@ export function notifyPrincipalReviewAttention(options: {
 			body: copy.description,
 			tag: toastId,
 			href:
-				status === "enp_decision" ? `/upload-document/${reviewRequestId}` : "/book-appointments",
+				status === "enp_decision" ? `/upload-document/${reviewRequestId}` : "/transactions",
 			onClickNavigate: handleOpen,
 		})
 	}

@@ -11,6 +11,7 @@ import { Logo } from "@/core/components/logo"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { absoluteApiFileUrl } from "@/core/lib/firm-branding"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
@@ -36,12 +37,13 @@ function OrgAvatar({ name, photoUrl }: { name: string; photoUrl: string | null }
 		.map(part => part[0]?.toUpperCase() ?? "")
 		.join("")
 
-	if (photoUrl) {
+	const resolvedPhotoUrl = absoluteApiFileUrl(photoUrl) ?? photoUrl
+	if (resolvedPhotoUrl) {
 		return (
 			// Firm logos may be absolute CDN URLs — plain img avoids next/image remote config.
 			// eslint-disable-next-line @next/next/no-img-element
 			<img
-				src={photoUrl}
+				src={resolvedPhotoUrl}
 				alt={`${name} logo`}
 				className="size-20 rounded-2xl object-cover shadow-md ring-1 ring-black/5"
 			/>

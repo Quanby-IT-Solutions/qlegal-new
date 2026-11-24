@@ -185,6 +185,25 @@ export class PlatformModulesController {
 		})
 	}
 
+	@Implement(v1.platformModules.getPostpaidStatementPayment)
+	@AllowAnonymous()
+	async getPostpaidStatementPayment() {
+		return implement(v1.platformModules.getPostpaidStatementPayment).handler(async () => {
+			return this.service.getPostpaidStatementPayment()
+		})
+	}
+
+	@Implement(v1.platformModules.setPostpaidStatementPayment)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setPostpaidStatementPayment(@Session() session: UserSession) {
+		return implement(v1.platformModules.setPostpaidStatementPayment).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setPostpaidStatementPayment(input, actorId)
+		})
+	}
+
 	@Implement(v1.platformModules.getEmailMfaDefault)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
 	@Roles("super_admin")

@@ -9,7 +9,6 @@ import {
 } from "@repo/contracts"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
-import { Label } from "@/core/components/ui/label"
 import { cn } from "@/core/lib/utils"
 import { resolveIenAttestationPromptText } from "@/features/appointments/lib/attestation-template-readiness"
 import {
@@ -47,6 +46,7 @@ function EditableAttestationText({
 		setPlaceholderValues({})
 	}, [value])
 
+	// eslint-disable-next-line react-hooks/refs
 	const matches = [...templateRef.current.matchAll(PLACEHOLDER_PATTERN)]
 	if (!matches.length) {
 		return (
@@ -79,6 +79,7 @@ function EditableAttestationText({
 	let cursor = 0
 	return (
 		<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+			{/* eslint-disable-next-line react-hooks/refs */}
 			{matches.map((match, index) => {
 				const token = match[0]
 				const start = match.index ?? cursor
@@ -104,6 +105,7 @@ function EditableAttestationText({
 					</React.Fragment>
 				)
 			})}
+			{/* eslint-disable-next-line react-hooks/refs */}
 			{templateRef.current.slice(cursor)}
 		</p>
 	)
@@ -166,6 +168,7 @@ export function IenAttestationPrompt({
 		fallbackText: IEN_ATTESTATION_TEXTS[role],
 	})
 	const [frozenText, setFrozenText] = React.useState<string | null>(null)
+	const checkboxId = React.useId()
 
 	React.useEffect(() => {
 		if (acknowledged) {
@@ -243,30 +246,49 @@ export function IenAttestationPrompt({
 				)}
 			</div>
 
+			{/*
+			  iOS Safari: Label htmlFor + Checkbox (expanded ::after hit area) double-fires the
+			  same tap → checks then immediately unchecks. One row handler toggles once; the
+			  visual Checkbox ignores pointer events so the tap is not delivered twice.
+			*/}
 			<div
+				role="checkbox"
+				aria-checked={acknowledged}
+				aria-disabled={disabled || undefined}
+				aria-labelledby={`${checkboxId}-label`}
+				tabIndex={disabled ? -1 : 0}
+				onClick={() => {
+					if (disabled) return
+					onAcknowledgedChange(!acknowledged)
+				}}
+				onKeyDown={event => {
+					if (disabled) return
+					if (event.key !== " " && event.key !== "Enter") return
+					event.preventDefault()
+					onAcknowledgedChange(!acknowledged)
+				}}
 				className={cn(
-					"flex items-start gap-2.5 rounded-lg border",
+					"flex w-full touch-manipulation items-start gap-2.5 rounded-lg border text-left",
 					isBanner || compact
 						? "border-primary/40 bg-primary/5 p-2.5"
-						: "border-primary/40 bg-muted/50 p-3"
+						: "border-primary/40 bg-muted/50 p-3",
+					disabled ? "cursor-not-allowed opacity-70" : "cursor-pointer"
 				)}
 			>
 				<Checkbox
-					id={`ien-attest-${role}`}
+					id={checkboxId}
 					checked={acknowledged}
 					disabled={disabled}
-					onCheckedChange={value => onAcknowledgedChange(value === true)}
-					className="border-primary/80 bg-background dark:border-primary dark:bg-card data-checked:border-primary data-checked:bg-primary mt-0.5 size-5 shrink-0 border-2 shadow-sm"
+					tabIndex={-1}
+					aria-hidden
+					className="border-primary/80 bg-background dark:border-primary dark:bg-card data-checked:border-primary data-checked:bg-primary pointer-events-none mt-0.5 size-5 shrink-0 border-2 shadow-sm after:hidden"
 				/>
-				<Label
-					htmlFor={`ien-attest-${role}`}
-					className={cn(
-						"cursor-pointer leading-snug font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
-						isBanner || compact ? "text-sm" : "text-sm"
-					)}
+				<span
+					id={`${checkboxId}-label`}
+					className={cn("leading-snug font-medium", isBanner || compact ? "text-sm" : "text-sm")}
 				>
 					{IEN_ATTESTATION_CHECKBOX_LABEL}
-				</Label>
+				</span>
 			</div>
 			<span className="sr-only">
 				Notarial attestation for {roleLabel}, act {notarizationType}

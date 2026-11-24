@@ -33,10 +33,61 @@ describe("mapApiRegistryActToRow fee remarks", () => {
 		expect(row.feeRemarks).toBe("Collected at the office")
 	})
 
-	it("maps a blank note to null so the book can show an em dash", () => {
+	it("maps a blank note to null so the book can show Completed without storing it", () => {
 		const row = mapApiRegistryActToRow(apiAct("  ", 0))
 		expect(row.fee).toBe(0)
+		expect(row.quotedFeePhp).toBe(0)
 		expect(row.feeRemarks).toBeNull()
+	})
+
+	it("keeps a missing quote fee distinct from a waived zero and copies eDST", () => {
+		const waived = mapApiRegistryActToRow({ ...apiAct(null, 0), edstAmountPhp: 30 })
+		expect(waived.fee).toBe(0)
+		expect(waived.quotedFeePhp).toBe(0)
+		expect(waived.edstAmountPhp).toBe(30)
+
+		const legacy = mapApiRegistryActToRow({ ...apiAct(null), feePhp: null })
+		expect(legacy.fee).toBe(0)
+		expect(legacy.quotedFeePhp).toBeNull()
+		expect(legacy.edstAmountPhp).toBeNull()
+	})
+
+	it("keeps each principal and witness address from their own profile", () => {
+		const row = mapApiRegistryActToRow({
+			...apiAct(null),
+			parties: [
+				{
+					name: "Ana Cruz",
+					role: "principal",
+					address: {
+						homeStreet: "12 Mabini St",
+						barangay: "San Roque",
+						cityProvince: "Quezon City",
+					},
+				},
+				{
+					name: "Jose Reyes",
+					role: "witness",
+					address: {
+						homeStreet: "8 Luna St",
+						barangay: "Poblacion",
+						cityProvince: "Makati",
+					},
+				},
+				{ name: "Atty. Vega", role: "Notary" },
+			],
+		})
+		expect(row.principals).toEqual([
+			{
+				name: "Ana Cruz",
+				role: "principal",
+				address: "12 Mabini St, San Roque, Quezon City",
+			},
+		])
+		expect(row.witnesses).toEqual(["Jose Reyes"])
+		expect(row.witnessAddressByName).toEqual({
+			"jose reyes": "8 Luna St, Poblacion, Makati",
+		})
 	})
 
 	it("keeps the purpose the client entered at upload", () => {

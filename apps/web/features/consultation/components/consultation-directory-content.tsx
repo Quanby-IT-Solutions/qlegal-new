@@ -3,15 +3,21 @@
 import * as React from "react"
 import type { Route } from "next"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Search01Icon } from "@hugeicons/core-free-icons"
+import { FilterHorizontalFreeIcons, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { NotaryDirectoryEntry } from "@repo/contracts"
+import {
+	CONSULTATION_DURATION_STEP_MINUTES,
+	CONSULTATION_RATE_PHP_PER_STEP,
+	type NotaryDirectoryEntry,
+} from "@repo/contracts"
 
 import { ErrorState } from "@/core/components/shared-states"
 import { Button } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import {
 	Select,
 	SelectContent,
@@ -20,11 +26,14 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
+import { getDirectoryLocation, getDirectoryLocationOptions } from "@/core/lib/directory-location"
 import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
 import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import type { BookingPurpose } from "@/features/consultation/lib/consultation-booking"
+import { matchesDirectoryNameSearch } from "@/features/consultation/lib/directory-name-search"
 
+import { directoryRotationSeed, rotationRanks } from "../lib/directory-rotation"
 import {
 	ConsultationBookingDialog,
 	type ConsultationBookingSelection,
@@ -40,22 +49,14 @@ import type { ConsultationSlotSelection } from "./consultation-schedule-grid"
 const ANY = "any"
 const DIRECTORY_PAGE_SIZE_OPTIONS = [5, 10, 20, 50]
 
-type SortOption = "recommended" | "rating" | "name"
-type KindFilter = typeof ANY | ConsultationProfessionalKind
+type SortOption = "recommended" | "name"
 
 const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 	{ value: "recommended", label: "Recommended" },
-	{ value: "rating", label: "Highest rated" },
 	{ value: "name", label: "Name (A–Z)" },
 ]
 
-const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
-	{ value: ANY, label: "All" },
-	{ value: "lawyer", label: "Lawyers" },
-	{ value: "enp", label: "ENPs" },
-]
-
-const TRIGGER_CLASS = "bg-background h-10 w-full min-w-0 rounded-lg px-3"
+const TRIGGER_CLASS = "bg-background h-11! w-full min-w-0 rounded-lg px-3"
 const VALUE_CLASS = "min-w-0 truncate"
 
 function uniqueSorted(values: Iterable<string>): string[] {
@@ -64,9 +65,11 @@ function uniqueSorted(values: Iterable<string>): string[] {
 	)
 }
 
-function matchesSpecialization(entry: NotaryDirectoryEntry, value: string): boolean {
-	if (value === ANY) return true
-	return (entry.legalSpecializations ?? []).some(item => item.trim() === value)
+function matchesSpecialization(entry: NotaryDirectoryEntry, values: string[]): boolean {
+	if (values.length === 0) return true
+	return values.some(value =>
+		(entry.legalSpecializations ?? []).some(item => item.trim() === value)
+	)
 }
 
 function FilterField({
@@ -81,7 +84,7 @@ function FilterField({
 	children: React.ReactNode
 }) {
 	return (
-		<div className={className}>
+		<div className={cn("min-w-0", className)}>
 			<Label htmlFor={id} className="text-muted-foreground mb-1.5 text-xs font-medium">
 				{label}
 			</Label>
@@ -90,11 +93,22 @@ function FilterField({
 	)
 }
 
-function compareLawyers(sort: SortOption) {
+/**
+ * Every branch ends in the rotation, never in the order the query happened to return.
+ *
+ * There is no rating sort because there are no ratings: the directory returns zero for
+ * everyone until reviews are stored server-side, and a dropdown option that sorts a column
+ * of zeros is a control that does nothing. See `directory-rotation` for why the tiebreaker
+ * is a shuffle and not a ranking.
+ */
+function compareLawyers(sort: SortOption, rank: Map<string, number>) {
+	const rotation = (a: NotaryDirectoryEntry, b: NotaryDirectoryEntry) =>
+		(rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0)
 	return (a: NotaryDirectoryEntry, b: NotaryDirectoryEntry) => {
-		if (sort === "name") return lawyerDisplayName(a).localeCompare(lawyerDisplayName(b))
-		if (sort === "rating") return b.rating - a.rating || b.reviewCount - a.reviewCount
-		return Number(b.isOnline) - Number(a.isOnline) || b.rating - a.rating
+		if (sort === "name") {
+			return lawyerDisplayName(a).localeCompare(lawyerDisplayName(b)) || rotation(a, b)
+		}
+		return Number(b.isOnline) - Number(a.isOnline) || rotation(a, b)
 	}
 }
 
@@ -114,10 +128,10 @@ export function ConsultationDirectoryContent({
 	const searchParams = useSearchParams()
 	const chatParam = searchParams.get("chat")?.trim() ?? ""
 	const allQuery = useNotaryDirectoryQuery({ purpose })
-	const lawyersQuery = useNotaryDirectoryQuery({ listing: "lawyers", purpose })
+	/** Fixed per mount: re-reading it would reshuffle the list under whoever is reading. */
+	const [rotationSeed] = React.useState(directoryRotationSeed)
 	const [search, setSearch] = React.useState("")
-	const [specialization, setSpecialization] = React.useState(ANY)
-	const [kind, setKind] = React.useState<KindFilter>(ANY)
+	const [specializations, setSpecializations] = React.useState<string[]>([])
 	const [region, setRegion] = React.useState(ANY)
 	const [sort, setSort] = React.useState<SortOption>("recommended")
 	const [page, setPage] = React.useState(1)
@@ -126,46 +140,54 @@ export function ConsultationDirectoryContent({
 	const [chatPeer, setChatPeer] = React.useState<ConsultationChatPeer | null>(null)
 
 	const lawyers = React.useMemo(() => allQuery.data ?? [], [allQuery.data])
-	const lawyerIds = React.useMemo(
-		() => new Set((lawyersQuery.data ?? []).map(entry => entry.id)),
-		[lawyersQuery.data]
-	)
+	/**
+	 * The backend decides ENP vs Lawyer (approved commission certificate). Anything without
+	 * an explicit `enp` is treated as a Lawyer so nobody is shown as able to notarize by mistake.
+	 */
 	const kindOf = React.useCallback(
 		(entry: NotaryDirectoryEntry): ConsultationProfessionalKind =>
-			lawyerIds.has(entry.id) ? "lawyer" : "enp",
-		[lawyerIds]
+			entry.kind === "enp" ? "enp" : "lawyer",
+		[]
 	)
 
 	const specializationOptions = React.useMemo(
 		() => uniqueSorted(lawyers.flatMap(l => l.legalSpecializations ?? [])),
 		[lawyers]
 	)
-	const regionOptions = React.useMemo(
-		() => uniqueSorted(lawyers.flatMap(l => [l.province, l.city])),
-		[lawyers]
-	)
+	const regionOptions = React.useMemo(() => getDirectoryLocationOptions(lawyers), [lawyers])
+	const selectedRegionLabel =
+		regionOptions.find(option => option.value === region)?.label ?? "All locations"
+	const selectedSpecializationLabel =
+		specializations.length === 0
+			? "All specializations"
+			: specializations.length === 1
+				? specializations[0]
+				: `${specializations.length} selected`
 
 	const filtered = React.useMemo(() => {
 		const q = search.trim().toLowerCase()
+		const rank = rotationRanks(
+			lawyers.map(lawyer => lawyer.id),
+			rotationSeed
+		)
 		return lawyers
 			.filter(lawyer => {
 				const lawyerKind = kindOf(lawyer)
 				if (isNotarization && lawyerKind !== "enp") return false
-				if (!isNotarization && kind !== ANY && lawyerKind !== kind) return false
-				if (!matchesSpecialization(lawyer, specialization)) return false
-				if (region !== ANY && lawyer.province !== region && lawyer.city !== region) {
+				if (!matchesSpecialization(lawyer, specializations)) return false
+				if (region !== ANY && getDirectoryLocation(lawyer)?.value !== region) {
 					return false
 				}
 				if (!q) return true
-				return [
-					lawyerDisplayName(lawyer),
-					lawyer.city,
-					lawyer.province,
-					...(lawyer.legalSpecializations ?? []),
-				].some(value => value?.toLowerCase().includes(q))
+				// Name only — Labor Law practice is filtered via Specialization, not this search.
+				return matchesDirectoryNameSearch(lawyer, q)
 			})
-			.toSorted(compareLawyers(sort))
-	}, [lawyers, kindOf, search, kind, specialization, region, sort, isNotarization])
+			.toSorted(compareLawyers(sort, rank))
+	}, [lawyers, kindOf, search, specializations, region, sort, isNotarization, rotationSeed])
+	const activeDirectoryCount = React.useMemo(
+		() => lawyers.filter(lawyer => kindOf(lawyer) === (isNotarization ? "enp" : "lawyer")).length,
+		[lawyers, kindOf]
+	)
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const currentPage = Math.min(page, totalPages)
 	const paginatedLawyers = React.useMemo(() => {
@@ -182,7 +204,7 @@ export function ConsultationDirectoryContent({
 	React.useEffect(() => {
 		if (!chatParam || !isLoggedIn) return
 		if (consumedChatParamRef.current === chatParam) return
-		if (allQuery.isPending || lawyersQuery.isPending) return
+		if (allQuery.isPending) return
 
 		consumedChatParamRef.current = chatParam
 		const entry = lawyers.find(professional => professional.id === chatParam)
@@ -196,37 +218,22 @@ export function ConsultationDirectoryContent({
 		next.delete("chat")
 		const query = next.toString()
 		router.replace((query ? `${pathname}?${query}` : pathname) as Route, { scroll: false })
-	}, [
-		allQuery.isPending,
-		chatParam,
-		isLoggedIn,
-		kindOf,
-		lawyers,
-		lawyersQuery.isPending,
-		pathname,
-		router,
-		searchParams,
-	])
+	}, [allQuery.isPending, chatParam, isLoggedIn, kindOf, lawyers, pathname, router, searchParams])
 
 	React.useEffect(() => {
 		setPage(1)
-	}, [search, specialization, kind, region, sort])
+	}, [search, specializations, region, sort])
 	React.useEffect(() => {
 		if (page > totalPages) setPage(totalPages)
 	}, [page, totalPages])
 
-	const hasFilters =
-		search.trim() !== "" ||
-		specialization !== ANY ||
-		(!isNotarization && kind !== ANY) ||
-		region !== ANY
-	const isPending = allQuery.isPending || lawyersQuery.isPending
-	const isError = allQuery.isError || lawyersQuery.isError
+	const hasFilters = search.trim() !== "" || specializations.length > 0 || region !== ANY
+	const isPending = allQuery.isPending
+	const isError = allQuery.isError
 
 	function clearFilters() {
 		setSearch("")
-		setSpecialization(ANY)
-		setKind(ANY)
+		setSpecializations([])
 		setRegion(ANY)
 	}
 
@@ -252,132 +259,155 @@ export function ConsultationDirectoryContent({
 							: "text-foreground text-2xl font-semibold tracking-tight sm:text-3xl"
 					}
 				>
-					{isNotarization ? "Find an ENP in the Philippines" : "Find a Philippines Lawyer"}
+					{isNotarization
+						? "Find an ENP in the Philippines"
+						: "Book a Consultation with a Philippine Lawyer"}
 				</Title>
 				<p className="text-muted-foreground text-sm sm:text-base">
 					{isNotarization
-						? "Pick an electronic notary and an open time slot for remote notarization."
-						: "Browse verified lawyers, choose your preferred legal professional, and book an available time slot for a convenient online consultation."}
+						? "Select an electronic notary and choose an available time slot to schedule your notarization. You can pick REN, IEN, or Hybrid when you upload."
+						: `Browse the list of available lawyers, select your preferred lawyer and their field of specialization, and choose a convenient appointment slot. A platform fee of ₱${CONSULTATION_RATE_PHP_PER_STEP} for the first ${CONSULTATION_DURATION_STEP_MINUTES} minutes applies, with each succeeding ${CONSULTATION_DURATION_STEP_MINUTES}-minute extension charged at an additional ₱${CONSULTATION_RATE_PHP_PER_STEP}, plus the lawyer’s consultation fee and applicable taxes.`}
 				</p>
 			</div>
 
-			<div className="bg-card border-border/70 mx-auto max-w-5xl space-y-4 rounded-2xl border p-4 shadow-sm sm:p-5">
-				<div className="relative">
-					<HugeiconsIcon
-						icon={Search01Icon}
-						strokeWidth={1.75}
-						className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
-						aria-hidden
-					/>
-					<Input
-						value={search}
-						onChange={event => setSearch(event.target.value)}
-						placeholder="Search by name, city, or area of law…"
-						aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
-						className="bg-background h-11 rounded-lg pl-10"
-					/>
-				</div>
+			<div className="bg-card border-border/70 w-full min-w-0 overflow-hidden rounded-2xl border shadow-sm">
+				<div className="border-border/70 space-y-4 border-b p-4 sm:p-5">
+					<div className="flex flex-wrap items-start justify-between gap-3">
+						<div className="flex items-center gap-2.5">
+							<HugeiconsIcon
+								icon={FilterHorizontalFreeIcons}
+								className="text-primary size-4"
+								strokeWidth={1.8}
+								aria-hidden
+							/>
+							<h2 className="text-foreground text-sm font-semibold">
+								Find the right {isNotarization ? "ENP" : "legal professional"}
+							</h2>
+						</div>
+						{hasFilters ? (
+							<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+								Clear filters
+							</Button>
+						) : (
+							<span className="text-muted-foreground text-xs">No filters applied</span>
+						)}
+					</div>
 
-				{!isNotarization ? (
-					<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-						<p id="consultation-kind-label" className="text-muted-foreground text-xs font-medium">
-							Professional
-						</p>
-						<div
-							role="group"
-							aria-labelledby="consultation-kind-label"
-							className="bg-muted inline-flex w-full rounded-lg p-1 sm:w-auto"
-						>
-							{KIND_OPTIONS.map(option => {
-								const selected = kind === option.value
-								return (
-									<button
-										key={option.value}
-										type="button"
-										aria-pressed={selected}
-										onClick={() => setKind(option.value)}
+					<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						<FilterField id="consultation-search" label="Search">
+							<div className="relative">
+								<HugeiconsIcon
+									icon={Search01Icon}
+									strokeWidth={1.75}
+									className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+									aria-hidden
+								/>
+								<Input
+									id="consultation-search"
+									value={search}
+									onChange={event => setSearch(event.target.value)}
+									placeholder={isNotarization ? "Search ENP by name…" : "Search by name…"}
+									aria-label={isNotarization ? "Search ENPs" : "Search lawyers and ENPs"}
+									className="bg-background h-11 w-full rounded-lg pl-9"
+								/>
+							</div>
+						</FilterField>
+
+						<FilterField id="consultation-specialization" label="Specialization">
+							<Popover>
+								<PopoverTrigger
+									className={cn(
+										TRIGGER_CLASS,
+										"border-input flex items-center justify-between gap-2 border text-left"
+									)}
+								>
+									<span
 										className={cn(
-											"h-9 min-w-0 flex-1 rounded-md px-3 text-sm font-medium transition-colors sm:flex-none sm:px-4",
-											selected
-												? "bg-background text-foreground shadow-sm"
-												: "text-muted-foreground hover:text-foreground"
+											"block min-w-0 flex-1 truncate",
+											specializations.length === 0 && "text-muted-foreground"
 										)}
 									>
-										{option.label}
-									</button>
-								)
-							})}
-						</div>
+										{selectedSpecializationLabel}
+									</span>
+								</PopoverTrigger>
+								<PopoverContent align="start" className="w-(--anchor-width) gap-0 p-1">
+									<div className="max-h-60 overflow-y-auto">
+										{specializationOptions.length === 0 ? (
+											<p className="text-muted-foreground px-2 py-2 text-sm">
+												No specializations available.
+											</p>
+										) : (
+											specializationOptions.map(option => {
+												const checked = specializations.includes(option)
+												return (
+													<label
+														key={option}
+														className="hover:bg-muted flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm"
+														onMouseDown={event => event.preventDefault()}
+													>
+														<Checkbox
+															checked={checked}
+															onCheckedChange={value =>
+																setSpecializations(current =>
+																	value === true
+																		? [...current, option]
+																		: current.filter(item => item !== option)
+																)
+															}
+														/>
+														<span className="min-w-0 truncate">{option}</span>
+													</label>
+												)
+											})
+										)}
+									</div>
+								</PopoverContent>
+							</Popover>
+						</FilterField>
+
+						<FilterField id="consultation-region" label="Location">
+							<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
+								<SelectTrigger
+									id="consultation-region"
+									className={TRIGGER_CLASS}
+									title={selectedRegionLabel}
+								>
+									<SelectValue className={VALUE_CLASS}>{selectedRegionLabel}</SelectValue>
+								</SelectTrigger>
+								<SelectContent alignItemWithTrigger={false} className="max-h-80">
+									<SelectItem value={ANY}>All locations</SelectItem>
+									{regionOptions.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											<span className="min-w-0 whitespace-normal">{option.label}</span>
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</FilterField>
+
+						<FilterField id="consultation-sort" label="Sort by">
+							<Select
+								value={sort}
+								onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
+							>
+								<SelectTrigger id="consultation-sort" className={TRIGGER_CLASS}>
+									<SelectValue className={VALUE_CLASS}>
+										{(value: SortOption) =>
+											SORT_OPTIONS.find(option => option.value === value)?.label ?? "Recommended"
+										}
+									</SelectValue>
+								</SelectTrigger>
+								<SelectContent alignItemWithTrigger={false}>
+									{SORT_OPTIONS.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</FilterField>
 					</div>
-				) : null}
-
-				<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-					<FilterField id="consultation-specialization" label="Specialization">
-						<Select value={specialization} onValueChange={value => setSpecialization(value ?? ANY)}>
-							<SelectTrigger id="consultation-specialization" className={TRIGGER_CLASS}>
-								<SelectValue className={VALUE_CLASS}>
-									{(value: string) => (value === ANY ? "All specializations" : value)}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent alignItemWithTrigger={false} className="max-h-80">
-								<SelectItem value={ANY}>All specializations</SelectItem>
-								{specializationOptions.map(option => (
-									<SelectItem key={option} value={option}>
-										{option}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</FilterField>
-
-					<FilterField id="consultation-region" label="Location">
-						<Select value={region} onValueChange={value => setRegion(value ?? ANY)}>
-							<SelectTrigger id="consultation-region" className={TRIGGER_CLASS}>
-								<SelectValue className={VALUE_CLASS}>
-									{(value: string) => (value === ANY ? "All locations" : value)}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent alignItemWithTrigger={false} className="max-h-80">
-								<SelectItem value={ANY}>All locations</SelectItem>
-								{regionOptions.map(option => (
-									<SelectItem key={option} value={option}>
-										{option}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</FilterField>
-
-					<FilterField id="consultation-sort" label="Sort by">
-						<Select
-							value={sort}
-							onValueChange={value => setSort((value as SortOption | null) ?? "recommended")}
-						>
-							<SelectTrigger id="consultation-sort" className={TRIGGER_CLASS}>
-								<SelectValue className={VALUE_CLASS}>
-									{(value: SortOption) =>
-										SORT_OPTIONS.find(option => option.value === value)?.label ?? "Recommended"
-									}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent alignItemWithTrigger={false}>
-								{SORT_OPTIONS.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</FilterField>
 				</div>
-
-				{hasFilters ? (
-					<div className="flex justify-end">
-						<Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-							Clear filters
-						</Button>
-					</div>
-				) : null}
 			</div>
 
 			{isPending ? (
@@ -393,22 +423,26 @@ export function ConsultationDirectoryContent({
 					}
 					onRetry={() => {
 						void allQuery.refetch()
-						void lawyersQuery.refetch()
 					}}
 				/>
 			) : (
 				<>
-					<div className="text-muted-foreground space-y-1 text-center text-sm">
-						<p>
-							We&apos;ve found{" "}
-							<span className="text-foreground font-semibold">{filtered.length}</span>{" "}
-							{isNotarization ? "ENP" : "professional"}
-							{filtered.length === 1 ? "" : "s"} available for{" "}
-							{isNotarization ? "remote notarization" : "online consultation"}.
-						</p>
-						<p className="text-xs">
-							Times are shown in each {isNotarization ? "ENP" : "professional"}&apos;s timezone.
-						</p>
+					<div className="border-border/70 flex items-end justify-between gap-4 border-b pb-4">
+						<div className="min-w-0">
+							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
+								Directory results
+							</p>
+							<h2 className="text-foreground mt-1 text-lg font-semibold sm:text-xl">
+								Available {isNotarization ? "ENPs" : "legal professionals"}
+							</h2>
+						</div>
+						<div className="bg-primary/10 text-primary flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium">
+							<HugeiconsIcon icon={Search01Icon} className="size-4" strokeWidth={1.8} aria-hidden />
+							<span>
+								{activeDirectoryCount.toLocaleString("en-PH")}{" "}
+								{isNotarization ? "active ENPs" : "active lawyers"}
+							</span>
+						</div>
 					</div>
 
 					{filtered.length === 0 ? (
@@ -416,8 +450,8 @@ export function ConsultationDirectoryContent({
 							{isNotarization
 								? "No ENPs match your filters or are available right now."
 								: lawyers.length === 0
-									? "No lawyers are available for consultation right now."
-									: "No lawyers match your filters."}
+									? "No professionals are available for consultation right now."
+									: "No professionals match your filters."}
 							{hasFilters ? (
 								<Button type="button" variant="link" size="sm" onClick={clearFilters}>
 									Clear filters

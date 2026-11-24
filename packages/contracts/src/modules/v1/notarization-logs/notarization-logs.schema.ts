@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { SessionQreditChargedSchema } from "../tokens/tokens.schema.js"
+
 export const NOTARIZATION_LOG_TIME_ZONE = "Asia/Manila"
 
 export const NotarizationLogActTypeSchema = z.enum([
@@ -68,6 +70,21 @@ export const NotarizationLogRowSchema = z.object({
 	completionStatus: NotarizationLogCompletionStatusSchema,
 	scStatus: NotarizationLogScStatusSchema,
 	appointmentId: z.string().nullable(),
+	/**
+	 * How many registry acts share this row's appointment (meeting). 1 when alone or
+	 * unlinked; >1 means several documents were stamped in the same session.
+	 */
+	meetingDocumentCount: z.number().int().positive().default(1),
+	/** ENP session Qredits charged for the linked appointment; null when uncharged. */
+	qreditsConsumed: SessionQreditChargedSchema.nullable(),
+	/** When the upload was approved to proceed, or the ENP's claim when that is the only record. */
+	approvedAt: z.string().nullable(),
+	/** When the act was synced to the Supreme Court. */
+	syncedAt: z.string().nullable(),
+	/** Seconds from approval to a completed act. Null until both timestamps exist. */
+	approvalToCompletedSeconds: z.number().int().nonnegative().nullable(),
+	/** Seconds from a completed act to Supreme Court sync. Null until both timestamps exist. */
+	completedToSyncedSeconds: z.number().int().nonnegative().nullable(),
 })
 
 export const NotarizationLogsSummarySchema = z.object({
@@ -77,6 +94,8 @@ export const NotarizationLogsSummarySchema = z.object({
 	voided: z.number().int().nonnegative(),
 	uniqueEnps: z.number().int().nonnegative(),
 	feePhp: z.number().int().nonnegative(),
+	/** Unique by appointmentId across acts in the filtered range. */
+	qreditsConsumed: z.number().int().nonnegative(),
 	/** Completed count for the immediately previous period of the same length. */
 	previousCompleted: z.number().int().nonnegative(),
 })
@@ -97,6 +116,13 @@ export const NotarizationLogsEnpCountSchema = z.object({
 	count: z.number().int().nonnegative(),
 	completed: z.number().int().nonnegative(),
 	feePhp: z.number().int().nonnegative(),
+	/** Unique by appointmentId for this ENP in the filtered range. */
+	qreditsConsumed: z.number().int().nonnegative(),
+})
+
+export const NotarizationLogsEnpOptionSchema = z.object({
+	enpUserId: z.string(),
+	enpName: z.string(),
 })
 
 export const NotarizationLogsResultSchema = z.object({
@@ -105,6 +131,8 @@ export const NotarizationLogsResultSchema = z.object({
 	to: IsoDateSchema,
 	generatedAt: z.string(),
 	summary: NotarizationLogsSummarySchema,
+	/** Notaries with entries in this range, ignoring the selected-notary filter. */
+	enpOptions: z.array(NotarizationLogsEnpOptionSchema),
 	/** Filled for a single calendar day so the page can show hourly volume. */
 	byHour: z.array(NotarizationLogsHourSchema),
 	byActType: z.array(NotarizationLogsActTypeCountSchema),
@@ -145,6 +173,37 @@ export const NotarizationUploadsQuerySchema = z.object({
 	offset: z.coerce.number().int().min(0).default(0),
 })
 
+export const NotarizationUploadDrrStatusSchema = z.enum([
+	"open",
+	"pending",
+	"quote_sent",
+	"approved",
+	"rejected",
+	"declined",
+	"cancelled",
+])
+
+export const NotarizationUploadAppointmentStatusSchema = z.enum([
+	"pending",
+	"quote_sent",
+	"confirmed",
+	"in_session",
+	"ended",
+	"declined",
+	"cancelled",
+])
+
+export const NotarizationUploadSigningStatusSchema = z.enum(["not_started", "active", "completed"])
+
+export const NotarizationUploadQuicksignStatusSchema = z.enum([
+	"draft",
+	"pending_signatures",
+	"partially_signed",
+	"completed",
+	"expired",
+	"cancelled",
+])
+
 export const NotarizationUploadRowSchema = z.object({
 	id: z.string(),
 	title: z.string(),
@@ -157,8 +216,37 @@ export const NotarizationUploadRowSchema = z.object({
 	/** Appointment or quoted time, when one is set. */
 	scheduledAt: z.string().nullable(),
 	createdAt: z.string(),
-	/** Latest change on the upload, its appointment, or its QuickSign project. */
-	lastActivityAt: z.string(),
+	/**
+	 * Current progress milestone (Uploaded / Quote sent / Approved / …) and when that
+	 * milestone happened. Not a raw DB `updatedAt` — that was confusing admins.
+	 */
+	latestEventLabel: z.string(),
+	latestEventAt: z.string(),
+
+	/** Raw document review request status. */
+	drrStatus: NotarizationUploadDrrStatusSchema,
+	/** Raw appointment status, null when no appointment exists yet. */
+	appointmentStatus: NotarizationUploadAppointmentStatusSchema.nullable(),
+	/** ENB e-signing phase status on the appointment. */
+	signingStatus: NotarizationUploadSigningStatusSchema.nullable(),
+	/** QuickSign (IEN) project status, null when path is meeting or no project exists. */
+	quicksignStatus: NotarizationUploadQuicksignStatusSchema.nullable(),
+	/** `meeting` = REN video session; `quicksign` = IEN in-person e-sign. */
+	approvedPath: z.enum(["meeting", "quicksign"]).nullable(),
+	/** Appointment ID for cross-referencing with the notarial book. */
+	appointmentId: z.string().nullable(),
+
+	/** Who cancelled the appointment (client or enp), null if not cancelled. */
+	cancelledBy: z.enum(["client", "enp"]).nullable(),
+	/** Human-readable cancellation or decline reason. */
+	cancelReason: z.string().nullable(),
+
+	/** When the ENP sent a quote to the client. */
+	quoteSentAt: z.string().nullable(),
+	/** When the client responded to the quote (approved/rejected/declined). */
+	respondedAt: z.string().nullable(),
+	/** Payment channel used for the quote fees. */
+	paymentChannel: z.string().nullable(),
 })
 
 export const NotarizationUploadStageCountsSchema = z.object({

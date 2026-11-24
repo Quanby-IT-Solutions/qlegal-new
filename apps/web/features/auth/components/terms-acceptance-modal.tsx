@@ -41,6 +41,7 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { setTermsAcceptanceOpen } from "@/features/auth/lib/terms-acceptance-bridge"
 import {
 	canCompletePlatformEntry,
+	isPlatformEntryKycExempt,
 	resolveTermsModalIdentityStatus,
 } from "@/features/auth/lib/terms-platform-entry-gate"
 import { KycNameReviewDialog } from "@/features/kyc/components/kyc-name-review-dialog"
@@ -307,7 +308,9 @@ export function TermsAcceptanceModal({
 	})
 
 	const identityStatus = resolveTermsModalIdentityStatus(liveIdentityStatus, initialIdentityStatus)
-	const kycVerified = KYC_VERIFICATION_TEMPORARILY_DISABLED || isProfileKycVerified(identityStatus)
+	const roleKycExempt = isPlatformEntryKycExempt(role)
+	const kycVerified =
+		KYC_VERIFICATION_TEMPORARILY_DISABLED || roleKycExempt || isProfileKycVerified(identityStatus)
 	const canAccept = canCompletePlatformEntry({
 		isFinalStep,
 		kycVerified,
@@ -318,280 +321,302 @@ export function TermsAcceptanceModal({
 
 	return (
 		<>
-		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
-			<DialogContent
-				showCloseButton={false}
-				className={cn(
-					// Base: full-screen on mobile, modal on desktop
-					"bg-popover text-popover-foreground border-border flex flex-col gap-0 overflow-hidden border p-0 shadow-[0_28px_90px_rgba(0,0,0,0.18)] transition-[filter,transform,opacity] duration-150 dark:shadow-[0_28px_90px_rgba(0,0,0,0.42)]",
-					"h-[100dvh] w-full rounded-none",
-					"sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-2xl sm:rounded-2xl",
-					isCancelConfirmOpen && "scale-[0.995] blur-sm"
-				)}
-			>
-				{/* ── Header ── */}
-				<DialogHeader className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
-					<div className="flex items-start gap-3 pr-10">
-						<div className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl shadow-[0_12px_24px_color-mix(in_srgb,var(--primary)_24%,transparent)] sm:size-11">
-							<HugeiconsIcon icon={ShieldUserIcon} className="size-5 sm:size-6" strokeWidth={1.8} />
-						</div>
-						<div className="min-w-0 flex-1">
-							<DialogTitle className="text-foreground font-poppins text-sm leading-tight font-bold tracking-normal sm:text-base">
-								Before you enter the platform
-							</DialogTitle>
-							<p className="font-montserrat mt-1 text-[0.6875rem] leading-snug text-[#c9bfdc] sm:text-xs">
-								{kycOnlyMode ? (
-									"Complete identity verification on the final step, then enter the platform."
-								) : (
-									<>
-										Read all 3 documents, verify your identity on the final step, check the box,
-										then tap <strong className="font-bold text-[#c084fc]">Accept</strong>.
-									</>
-								)}
-							</p>
-						</div>
-					</div>
-					<AlertDialog onOpenChange={setIsCancelConfirmOpen}>
-						<AlertDialogTrigger
-							render={
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-sm"
-									disabled={acceptMutation.isPending || signOutMutation.isPending}
-									className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-3 right-3 rounded-full"
-									aria-label="Cancel and sign out"
-								>
-									<HugeiconsIcon icon={Cancel01Icon} className="size-4" strokeWidth={2} />
-								</Button>
-							}
-						/>
-						<AlertDialogContent size="sm">
-							<AlertDialogHeader>
-								<AlertDialogTitle>Cancel onboarding and sign out?</AlertDialogTitle>
-								<AlertDialogDescription>
-									You have not accepted the required platform documents yet. If you cancel now, you
-									will be signed out and will need to review them again before entering the
-									platform.
-								</AlertDialogDescription>
-							</AlertDialogHeader>
-							<AlertDialogFooter>
-								<AlertDialogCancel disabled={signOutMutation.isPending}>
-									Stay here
-								</AlertDialogCancel>
-								<AlertDialogAction
-									variant="destructive"
-									disabled={signOutMutation.isPending}
-									onClick={() => signOutMutation.mutate()}
-								>
-									{signOutMutation.isPending ? "Signing out..." : "Sign out"}
-								</AlertDialogAction>
-							</AlertDialogFooter>
-						</AlertDialogContent>
-					</AlertDialog>
-				</DialogHeader>
-
-				{/* ── Wizard stepper ── */}
-				<div className="border-border shrink-0 border-b px-4 pb-4 sm:px-6">
-					<WizardStepper activeIndex={activeStep} />
-				</div>
-
-				{/* ── Document content ── */}
-				<div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto">
-					<div className="px-4 py-4 sm:px-6 sm:py-5">
-						<div className="bg-muted/30 border-border rounded-2xl border p-4 shadow-sm sm:p-5">
-							<div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-								<div className="min-w-0 flex-1">
-									<div className="flex flex-wrap items-center gap-3">
-										<span className="border-primary/30 bg-primary/10 text-primary font-montserrat rounded-xl border px-2.5 py-1 text-xs font-bold">
-											{tab.badge}
-										</span>
-										<div className="min-w-0">
-											<p className="text-foreground font-poppins text-sm leading-tight font-bold sm:text-base">
-												{tab.title}
-											</p>
-											<p className="text-muted-foreground font-montserrat mt-0.5 text-[0.6875rem] sm:text-xs">
-												{tab.subtitle}
-											</p>
-										</div>
-									</div>
-								</div>
-								{tab.href && (
-									<a href={tab.href} target="_blank" rel="noreferrer noopener" className="shrink-0">
-										<Button
-											variant="ghost"
-											size="sm"
-											className="text-primary hover:bg-muted hover:text-foreground font-montserrat h-8 gap-1.5 px-2 text-xs font-bold"
-										>
-											<HugeiconsIcon icon={LinkSquare01Icon} className="size-3.5" strokeWidth={2} />
-											Official source
-										</Button>
-									</a>
-								)}
-							</div>
-
-							<div className="space-y-3">
-								{tab.sections.map((s, index) => (
-									<Section
-										key={s.heading}
-										heading={s.heading}
-										body={s.body}
-										icon={SECTION_ICONS[index] ?? SECTION_ICONS[0]}
-									/>
-								))}
-							</div>
-						</div>
-					</div>
-
-					{/* Scroll hint */}
-					{showScrollHint && (
-						<div className="pointer-events-none sticky bottom-0 flex justify-center pb-2">
-							<span className="bg-popover/90 border-border text-muted-foreground font-montserrat flex items-center gap-1 rounded-full border px-3 py-1 text-[0.625rem] shadow-sm backdrop-blur-sm">
-								Scroll to read more
-							</span>
-						</div>
+			<Dialog open disablePointerDismissal onOpenChange={() => {}}>
+				<DialogContent
+					showCloseButton={false}
+					className={cn(
+						// Base: full-screen on mobile, modal on desktop
+						"bg-popover text-popover-foreground border-border flex flex-col gap-0 overflow-hidden border p-0 shadow-[0_28px_90px_rgba(0,0,0,0.18)] transition-[filter,transform,opacity] duration-150 dark:shadow-[0_28px_90px_rgba(0,0,0,0.42)]",
+						"h-[100dvh] w-full rounded-none",
+						"sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-2xl sm:rounded-2xl",
+						isCancelConfirmOpen && "scale-[0.995] blur-sm"
 					)}
-				</div>
-
-				{/* ── Footer ── */}
-				<div className="pb-safe-area-inset-bottom bg-muted/40 border-border shrink-0 border-t px-4 pt-2 pb-4 sm:px-6 dark:border-white/10 dark:bg-[#120d1f]">
-					{isFinalStep && !KYC_VERIFICATION_TEMPORARILY_DISABLED ? (
-						<TermsIdentityVerificationSection
-							initialIdentityStatus={initialIdentityStatus}
-							role={role}
-							onIdentityStatusChange={setLiveIdentityStatus}
-						/>
-					) : null}
-
-					{/* Consent checkbox */}
-					{isFinalStep && !termsAlreadyAccepted ? (
-						<label
-							className={cn(
-								"border-primary bg-primary/10 mb-3 flex items-start gap-3 rounded-xl border p-3 transition-colors sm:p-3.5",
-								kycVerified
-									? "hover:border-primary/80 hover:bg-primary/15 cursor-pointer"
-									: "cursor-not-allowed opacity-70"
-							)}
-						>
-							<Checkbox
-								checked={checked}
-								disabled={!kycVerified}
-								onCheckedChange={v => setChecked(v === true)}
-								className="border-primary bg-background data-checked:border-primary data-checked:bg-primary mt-0.5 size-5 shrink-0 rounded-md disabled:opacity-50 dark:bg-[#221735]"
-								aria-label={
-									kycVerified
-										? "I have read and accept the terms"
-										: "Accept the terms after identity verification is complete"
+				>
+					{/* ── Header ── */}
+					<DialogHeader className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-4">
+						<div className="flex items-start gap-3 pr-10">
+							<div className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl shadow-[0_12px_24px_color-mix(in_srgb,var(--primary)_24%,transparent)] sm:size-11">
+								<HugeiconsIcon
+									icon={ShieldUserIcon}
+									className="size-5 sm:size-6"
+									strokeWidth={1.8}
+								/>
+							</div>
+							<div className="min-w-0 flex-1">
+								<DialogTitle className="text-foreground font-poppins text-sm leading-tight font-bold tracking-normal sm:text-base">
+									Before you enter the platform
+								</DialogTitle>
+								<p className="font-montserrat mt-1 text-[0.6875rem] leading-snug text-[#c9bfdc] sm:text-xs">
+									{kycOnlyMode ? (
+										"Complete identity verification on the final step, then enter the platform."
+									) : roleKycExempt ? (
+										<>
+											Read all 3 documents, check the box, then tap{" "}
+											<strong className="font-bold text-[#c084fc]">Accept</strong>.
+										</>
+									) : (
+										<>
+											Read all 3 documents, verify your identity on the final step, check the box,
+											then tap <strong className="font-bold text-[#c084fc]">Accept</strong>.
+										</>
+									)}
+								</p>
+							</div>
+						</div>
+						<AlertDialog onOpenChange={setIsCancelConfirmOpen}>
+							<AlertDialogTrigger
+								render={
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										disabled={acceptMutation.isPending || signOutMutation.isPending}
+										className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-3 right-3 rounded-full"
+										aria-label="Cancel and sign out"
+									>
+										<HugeiconsIcon icon={Cancel01Icon} className="size-4" strokeWidth={2} />
+									</Button>
 								}
 							/>
-							<span className="text-muted-foreground font-montserrat text-[0.6875rem] leading-relaxed select-none sm:text-xs dark:text-[#d8cdef]">
-								By clicking, I have read and understood all three documents. I consent to the
-								collection and processing of my personal information under{" "}
-								<strong className="text-foreground font-bold dark:text-white">RA 10173</strong> and
-								agree to transmission of notarial records to the Supreme Court per the{" "}
-								<strong className="text-primary font-bold dark:text-[#d8b4fe]">
-									Electronic Notarization Data Sharing Guidelines
-								</strong>
-								.
-							</span>
-						</label>
-					) : null}
+							<AlertDialogContent size="sm">
+								<AlertDialogHeader>
+									<AlertDialogTitle>Cancel onboarding and sign out?</AlertDialogTitle>
+									<AlertDialogDescription>
+										You have not accepted the required platform documents yet. If you cancel now,
+										you will be signed out and will need to review them again before entering the
+										platform.
+									</AlertDialogDescription>
+								</AlertDialogHeader>
+								<AlertDialogFooter>
+									<AlertDialogCancel disabled={signOutMutation.isPending}>
+										Stay here
+									</AlertDialogCancel>
+									<AlertDialogAction
+										variant="destructive"
+										disabled={signOutMutation.isPending}
+										onClick={() => signOutMutation.mutate()}
+									>
+										{signOutMutation.isPending ? "Signing out..." : "Sign out"}
+									</AlertDialogAction>
+								</AlertDialogFooter>
+							</AlertDialogContent>
+						</AlertDialog>
+					</DialogHeader>
 
-					{isFinalStep && !canAccept && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !kycVerified ? (
-						<p className="text-muted-foreground font-montserrat mb-2 text-[0.625rem] leading-relaxed sm:text-[0.6875rem] dark:text-[#b9aecf]">
-							Complete identity verification above to unlock the acknowledgement checkbox and{" "}
-							{kycOnlyMode ? "Enter Platform" : "Accept & Enter Platform"}.
-						</p>
-					) : null}
+					{/* ── Wizard stepper ── */}
+					<div className="border-border shrink-0 border-b px-4 pb-4 sm:px-6">
+						<WizardStepper activeIndex={activeStep} />
+					</div>
 
-					{/* Action buttons */}
-					<div className="grid gap-2 sm:grid-cols-[minmax(0,15rem)_1fr] sm:items-center sm:gap-3">
-						<div className="order-2 flex gap-2 sm:order-1">
-							{activeStep > 0 ? (
+					{/* ── Document content ── */}
+					<div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto">
+						<div className="px-4 py-4 sm:px-6 sm:py-5">
+							<div className="bg-muted/30 border-border rounded-2xl border p-4 shadow-sm sm:p-5">
+								<div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+									<div className="min-w-0 flex-1">
+										<div className="flex flex-wrap items-center gap-3">
+											<span className="border-primary/30 bg-primary/10 text-primary font-montserrat rounded-xl border px-2.5 py-1 text-xs font-bold">
+												{tab.badge}
+											</span>
+											<div className="min-w-0">
+												<p className="text-foreground font-poppins text-sm leading-tight font-bold sm:text-base">
+													{tab.title}
+												</p>
+												<p className="text-muted-foreground font-montserrat mt-0.5 text-[0.6875rem] sm:text-xs">
+													{tab.subtitle}
+												</p>
+											</div>
+										</div>
+									</div>
+									{tab.href && (
+										<a
+											href={tab.href}
+											target="_blank"
+											rel="noreferrer noopener"
+											className="shrink-0"
+										>
+											<Button
+												variant="ghost"
+												size="sm"
+												className="text-primary hover:bg-muted hover:text-foreground font-montserrat h-8 gap-1.5 px-2 text-xs font-bold"
+											>
+												<HugeiconsIcon
+													icon={LinkSquare01Icon}
+													className="size-3.5"
+													strokeWidth={2}
+												/>
+												Official source
+											</Button>
+										</a>
+									)}
+								</div>
+
+								<div className="space-y-3">
+									{tab.sections.map((s, index) => (
+										<Section
+											key={s.heading}
+											heading={s.heading}
+											body={s.body}
+											icon={SECTION_ICONS[index] ?? SECTION_ICONS[0]}
+										/>
+									))}
+								</div>
+							</div>
+						</div>
+
+						{/* Scroll hint */}
+						{showScrollHint && (
+							<div className="pointer-events-none sticky bottom-0 flex justify-center pb-2">
+								<span className="bg-popover/90 border-border text-muted-foreground font-montserrat flex items-center gap-1 rounded-full border px-3 py-1 text-[0.625rem] shadow-sm backdrop-blur-sm">
+									Scroll to read more
+								</span>
+							</div>
+						)}
+					</div>
+
+					{/* ── Footer ── */}
+					<div className="pb-safe-area-inset-bottom bg-muted/40 border-border shrink-0 border-t px-4 pt-2 pb-4 sm:px-6 dark:border-white/10 dark:bg-[#120d1f]">
+						{isFinalStep && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !roleKycExempt ? (
+							<TermsIdentityVerificationSection
+								initialIdentityStatus={initialIdentityStatus}
+								role={role}
+								onIdentityStatusChange={setLiveIdentityStatus}
+							/>
+						) : null}
+
+						{/* Consent checkbox */}
+						{isFinalStep && !termsAlreadyAccepted ? (
+							<label
+								className={cn(
+									"border-primary bg-primary/10 mb-3 flex items-start gap-3 rounded-xl border p-3 transition-colors sm:p-3.5",
+									kycVerified
+										? "hover:border-primary/80 hover:bg-primary/15 cursor-pointer"
+										: "cursor-not-allowed opacity-70"
+								)}
+							>
+								<Checkbox
+									checked={checked}
+									disabled={!kycVerified}
+									onCheckedChange={v => setChecked(v === true)}
+									className="border-primary bg-background data-checked:border-primary data-checked:bg-primary mt-0.5 size-5 shrink-0 rounded-md disabled:opacity-50 dark:bg-[#221735]"
+									aria-label={
+										kycVerified
+											? "I have read and accept the terms"
+											: "Accept the terms after identity verification is complete"
+									}
+								/>
+								<span className="text-muted-foreground font-montserrat text-[0.6875rem] leading-relaxed select-none sm:text-xs dark:text-[#d8cdef]">
+									By clicking, I have read and understood all three documents. I consent to the
+									collection and processing of my personal information under{" "}
+									<strong className="text-foreground font-bold dark:text-white">RA 10173</strong>{" "}
+									and agree to transmission of notarial records to the Supreme Court per the{" "}
+									<strong className="text-primary font-bold dark:text-[#d8b4fe]">
+										Electronic Notarization Data Sharing Guidelines
+									</strong>
+									.
+								</span>
+							</label>
+						) : null}
+
+						{isFinalStep && !canAccept && !KYC_VERIFICATION_TEMPORARILY_DISABLED && !kycVerified ? (
+							<p className="text-muted-foreground font-montserrat mb-2 text-[0.625rem] leading-relaxed sm:text-[0.6875rem] dark:text-[#b9aecf]">
+								Complete identity verification above to unlock the acknowledgement checkbox and{" "}
+								{kycOnlyMode ? "Enter Platform" : "Accept & Enter Platform"}.
+							</p>
+						) : null}
+
+						{/* Action buttons */}
+						<div className="grid gap-2 sm:grid-cols-[minmax(0,15rem)_1fr] sm:items-center sm:gap-3">
+							<div className="order-2 flex gap-2 sm:order-1">
+								{activeStep > 0 ? (
+									<Button
+										type="button"
+										variant="outline"
+										disabled={acceptMutation.isPending || signOutMutation.isPending}
+										onClick={() => goToStep(activeStep - 1)}
+										className="font-montserrat border-border bg-background hover:bg-muted hover:text-foreground h-10 flex-1 rounded-xl text-sm font-semibold sm:h-11 sm:max-w-28"
+									>
+										<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
+										Back
+									</Button>
+								) : (
+									<AlertDialog onOpenChange={setIsCancelConfirmOpen}>
+										<AlertDialogTrigger
+											render={
+												<Button
+													type="button"
+													variant="outline"
+													disabled={acceptMutation.isPending || signOutMutation.isPending}
+													className="font-montserrat border-border bg-background hover:bg-muted hover:text-foreground h-10 flex-1 rounded-xl text-sm font-semibold sm:h-11"
+												>
+													<HugeiconsIcon
+														icon={ArrowLeft01Icon}
+														className="size-4"
+														strokeWidth={2}
+													/>
+													Cancel & Sign out
+												</Button>
+											}
+										/>
+										<AlertDialogContent size="sm">
+											<AlertDialogHeader>
+												<AlertDialogTitle>Cancel onboarding and sign out?</AlertDialogTitle>
+												<AlertDialogDescription>
+													You have not accepted the required platform documents yet. If you cancel
+													now, you will be signed out and will need to review them again before
+													entering the platform.
+												</AlertDialogDescription>
+											</AlertDialogHeader>
+											<AlertDialogFooter>
+												<AlertDialogCancel disabled={signOutMutation.isPending}>
+													Stay here
+												</AlertDialogCancel>
+												<AlertDialogAction
+													variant="destructive"
+													disabled={signOutMutation.isPending}
+													onClick={() => signOutMutation.mutate()}
+												>
+													{signOutMutation.isPending ? "Signing out..." : "Sign out"}
+												</AlertDialogAction>
+											</AlertDialogFooter>
+										</AlertDialogContent>
+									</AlertDialog>
+								)}
+							</div>
+							<div className="order-1 sm:order-2">
 								<Button
 									type="button"
-									variant="outline"
-									disabled={acceptMutation.isPending || signOutMutation.isPending}
-									onClick={() => goToStep(activeStep - 1)}
-									className="font-montserrat border-border bg-background hover:bg-muted hover:text-foreground h-10 flex-1 rounded-xl text-sm font-semibold sm:h-11 sm:max-w-28"
-								>
-									<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
-									Back
-								</Button>
-							) : (
-								<AlertDialog onOpenChange={setIsCancelConfirmOpen}>
-									<AlertDialogTrigger
-										render={
-											<Button
-												type="button"
-												variant="outline"
-												disabled={acceptMutation.isPending || signOutMutation.isPending}
-												className="font-montserrat border-border bg-background hover:bg-muted hover:text-foreground h-10 flex-1 rounded-xl text-sm font-semibold sm:h-11"
-											>
-												<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
-												Cancel & Sign out
-											</Button>
-										}
-									/>
-									<AlertDialogContent size="sm">
-										<AlertDialogHeader>
-											<AlertDialogTitle>Cancel onboarding and sign out?</AlertDialogTitle>
-											<AlertDialogDescription>
-												You have not accepted the required platform documents yet. If you cancel
-												now, you will be signed out and will need to review them again before
-												entering the platform.
-											</AlertDialogDescription>
-										</AlertDialogHeader>
-										<AlertDialogFooter>
-											<AlertDialogCancel disabled={signOutMutation.isPending}>
-												Stay here
-											</AlertDialogCancel>
-											<AlertDialogAction
-												variant="destructive"
-												disabled={signOutMutation.isPending}
-												onClick={() => signOutMutation.mutate()}
-											>
-												{signOutMutation.isPending ? "Signing out..." : "Sign out"}
-											</AlertDialogAction>
-										</AlertDialogFooter>
-									</AlertDialogContent>
-								</AlertDialog>
-							)}
-						</div>
-						<div className="order-1 sm:order-2">
-							<Button
-								type="button"
-								disabled={
-									(isFinalStep && !canAccept) ||
-									acceptMutation.isPending ||
-									signOutMutation.isPending
-								}
-								onClick={() => {
-									if (isFinalStep) {
-										acceptMutation.mutate()
-										return
+									disabled={
+										(isFinalStep && !canAccept) ||
+										acceptMutation.isPending ||
+										signOutMutation.isPending
 									}
-									goToStep(activeStep + 1)
-								}}
-								className="font-montserrat bg-primary text-primary-foreground hover:bg-primary/90 h-10 w-full rounded-xl text-sm font-bold tracking-normal shadow-[0_14px_28px_color-mix(in_srgb,var(--primary)_24%,transparent)] disabled:shadow-none sm:h-11"
-							>
-								{isFinalStep
-									? acceptMutation.isPending
-										? "Saving…"
-										: kycOnlyMode
-											? "Enter Platform"
-											: "Accept & Enter Platform"
-									: "Continue to Next Document"}
-								{!isFinalStep ? (
-									<HugeiconsIcon icon={ArrowRight01Icon} className="size-5" strokeWidth={2} />
-								) : null}
-							</Button>
+									onClick={() => {
+										if (isFinalStep) {
+											acceptMutation.mutate()
+											return
+										}
+										goToStep(activeStep + 1)
+									}}
+									className="font-montserrat bg-primary text-primary-foreground hover:bg-primary/90 h-10 w-full rounded-xl text-sm font-bold tracking-normal shadow-[0_14px_28px_color-mix(in_srgb,var(--primary)_24%,transparent)] disabled:shadow-none sm:h-11"
+								>
+									{isFinalStep
+										? acceptMutation.isPending
+											? "Saving…"
+											: kycOnlyMode
+												? "Enter Platform"
+												: "Accept & Enter Platform"
+										: "Continue to Next Document"}
+									{!isFinalStep ? (
+										<HugeiconsIcon icon={ArrowRight01Icon} className="size-5" strokeWidth={2} />
+									) : null}
+								</Button>
+							</div>
 						</div>
 					</div>
-				</div>
-			</DialogContent>
-		</Dialog>
-		<KycNameReviewDialog />
+				</DialogContent>
+			</Dialog>
+			<KycNameReviewDialog />
 		</>
 	)
 }

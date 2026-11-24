@@ -24,7 +24,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	registryNotarizedPdfFetchOptions,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
@@ -37,10 +37,13 @@ import {
 import {
 	displayDocNo,
 	displayEntryNumber,
+	formatLedgerEnpRemarks,
+	isCancelledRegistryAct,
 	notarizedPdfDownloadFilename,
 	REGISTRY_SC_ENVIRONMENT_LABELS,
 	type RegistryAct,
 } from "../lib/fixtures"
+import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
@@ -88,7 +91,7 @@ function DetailRow({
 	return (
 		<div className={cn("min-w-0 space-y-0.5", className)}>
 			<p className="text-muted-foreground text-xs">{label}</p>
-			<p className="text-sm leading-relaxed font-medium break-words">{value}</p>
+			<p className="break-words text-sm font-medium leading-relaxed">{value}</p>
 		</div>
 	)
 }
@@ -98,7 +101,7 @@ function IdRow({ label, value }: { label: string; value: string }) {
 		<div className="min-w-0 space-y-1">
 			<p className="text-muted-foreground text-xs">{label}</p>
 			<div className="flex min-w-0 flex-wrap items-center gap-2">
-				<code className="bg-muted max-w-full rounded px-2 py-1 font-mono text-xs wrap-break-word">
+				<code className="bg-muted wrap-break-word max-w-full rounded px-2 py-1 font-mono text-xs">
 					{value}
 				</code>
 				<Button
@@ -176,8 +179,13 @@ export function RegistryExpandPanel({
 	const hasEnbSignatures = act.principalEnbSignatures.length > 0
 	const hasIenAttestations = act.ienNotarialAttestations.length > 0
 	const isVoid = act.completionStatus === "void"
+	const canMarkVoid = act.completionStatus === "completed"
+	const isCancelled = isCancelledRegistryAct(act)
+	const cancelRemarks =
+		act.appointmentCancelReason?.trim() ||
+		(isCancelled ? act.incompleteReason?.trim() || null : null)
 	const hasPendingVoidRequest = Boolean(
-		!isVoid && act.voidRequestReason?.trim() && act.voidRequestedAt
+		canMarkVoid && !isVoid && act.voidRequestReason?.trim() && act.voidRequestedAt
 	)
 	const trimmedVoidReason = voidReason.trim()
 	const canConfirmVoid = trimmedVoidReason.length > 0 && !voidActMutation.isPending
@@ -202,7 +210,7 @@ export function RegistryExpandPanel({
 	) : null
 
 	const handleVoidAct = async () => {
-		if (isVoid || !canConfirmVoid) return
+		if (isVoid || !canMarkVoid || !canConfirmVoid) return
 		try {
 			await voidActMutation.mutateAsync({ actId: act.id, reason: trimmedVoidReason })
 			setVoidConfirmOpen(false)
@@ -237,8 +245,7 @@ export function RegistryExpandPanel({
 			try {
 				await viewNotarizedPdfFromApiUrl(viewHref, registryNotarizedPdfFetchOptions)
 			} catch (e) {
-				const message = notarizedPdfOpenErrorMessage(e)
-				if (message) toast.error(message)
+				notifyNotarizedPdfOpenFailure(e)
 			} finally {
 				setOpeningPdf(false)
 			}
@@ -259,8 +266,7 @@ export function RegistryExpandPanel({
 					registryNotarizedPdfFetchOptions
 				)
 			} catch (e) {
-				const message = notarizedPdfOpenErrorMessage(e)
-				if (message) toast.error(message)
+				notifyNotarizedPdfOpenFailure(e)
 			} finally {
 				setOpeningPdf(false)
 			}
@@ -276,7 +282,7 @@ export function RegistryExpandPanel({
 		}
 	}
 
-	const canOpenPdf = canProxyNotarizedPdf || Boolean(storedUrl)
+	const canOpenPdf = !isCancelled && (canProxyNotarizedPdf || Boolean(storedUrl))
 
 	return (
 		<div
@@ -303,7 +309,11 @@ export function RegistryExpandPanel({
 								Pre-signed
 							</Badge>
 						) : null}
-						{act.completionStatus === "incomplete" ? (
+						{isCancelled ? (
+							<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+								Cancelled
+							</Badge>
+						) : act.completionStatus === "incomplete" ? (
 							<Badge variant="outline" className="text-xs">
 								Incomplete
 							</Badge>
@@ -320,7 +330,7 @@ export function RegistryExpandPanel({
 						) : null}
 						<RegistryStorageStatusBadge act={act} />
 					</div>
-					<h3 className="text-base leading-snug font-semibold wrap-break-word">
+					<h3 className="wrap-break-word text-base font-semibold leading-snug">
 						{act.documentTitle}
 					</h3>
 				</div>
@@ -334,7 +344,11 @@ export function RegistryExpandPanel({
 							Pre-signed
 						</Badge>
 					) : null}
-					{act.completionStatus === "incomplete" ? (
+					{isCancelled ? (
+						<Badge variant="outline" className="border-destructive/40 text-destructive text-xs">
+							Cancelled
+						</Badge>
+					) : act.completionStatus === "incomplete" ? (
 						<Badge variant="outline" className="text-xs">
 							Incomplete
 						</Badge>
@@ -353,7 +367,21 @@ export function RegistryExpandPanel({
 				</div>
 			)}
 
-			{act.completionStatus === "incomplete" ? (
+			{isCancelled ? (
+				<div className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm">
+					<p className="font-medium">This booking was cancelled.</p>
+					{cancelRemarks ? (
+						<p className="mt-1">
+							<span className="font-medium">Reason:</span> {cancelRemarks}
+						</p>
+					) : null}
+					{act.incompleteCircumstances && act.incompleteCircumstances.trim() !== cancelRemarks ? (
+						<p className="mt-1">
+							<span className="font-medium">Circumstances:</span> {act.incompleteCircumstances}
+						</p>
+					) : null}
+				</div>
+			) : act.completionStatus === "incomplete" ? (
 				<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
 					{act.incompleteReason ? (
 						<p>
@@ -383,7 +411,7 @@ export function RegistryExpandPanel({
 					) : null}
 					{voidAttachmentLink ? <p className="mt-2">{voidAttachmentLink}</p> : null}
 				</div>
-			) : (
+			) : canMarkVoid ? (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
@@ -413,7 +441,7 @@ export function RegistryExpandPanel({
 							</AlertDialogHeader>
 							{hasPendingVoidRequest ? (
 								<div className="bg-muted/40 rounded-md border px-3 py-2 text-sm">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 										Client reason
 									</p>
 									<p className="mt-1">{act.voidRequestReason}</p>
@@ -453,7 +481,7 @@ export function RegistryExpandPanel({
 						</AlertDialogContent>
 					</AlertDialog>
 				</div>
-			)}
+			) : null}
 
 			{act.actType === "protest" ? <ProtestProceedingsForm registryActId={act.id} /> : null}
 
@@ -464,11 +492,14 @@ export function RegistryExpandPanel({
 				<DetailRow label="Doc / page / book" value={bookPage} />
 				<DetailRow label="Date & time" value={formatRegistryDateTime(act.executedAt)} />
 				{act.location ? <DetailRow label="Location" value={act.location} /> : null}
+				{act.purposeOfNotarization?.trim() ? (
+					<DetailRow label="Purpose of notarization" value={act.purposeOfNotarization.trim()} />
+				) : null}
 				{act.appointmentPurpose?.trim() ? (
 					<DetailRow label="Purpose of request" value={act.appointmentPurpose.trim()} />
 				) : null}
-				<DetailRow label="Fee" value={`₱${act.fee.toLocaleString()}`} />
-				<DetailRow label="Remarks" value={act.feeRemarks?.trim() || "—"} />
+				<DetailRow label="Fee" value={formatRegistryScreenFee(act)} />
+				<DetailRow label="Remarks" value={formatLedgerEnpRemarks(act)} />
 				{act.signingMode === "pre_signed" ? (
 					<DetailRow
 						className="sm:col-span-2 lg:col-span-3"
@@ -482,7 +513,7 @@ export function RegistryExpandPanel({
 				<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 					<div className="min-w-0 space-y-1">
 						<p className="text-sm font-medium">{scMode} notarial acknowledgments</p>
-						<p className="text-muted-foreground text-xs wrap-break-word">
+						<p className="text-muted-foreground wrap-break-word text-xs">
 							Attestations each party confirmed before notarization.
 						</p>
 					</div>
@@ -493,13 +524,13 @@ export function RegistryExpandPanel({
 								className="bg-muted/30 space-y-2 rounded-md border p-3"
 							>
 								<div className="space-y-0.5">
-									<p className="text-sm font-medium wrap-break-word">{att.signerName}</p>
+									<p className="wrap-break-word text-sm font-medium">{att.signerName}</p>
 									<p className="text-muted-foreground text-xs">
 										{IEN_ATTESTATION_ROLE_LABELS[att.role]} · {formatShortDate(att.confirmedAt)}
 									</p>
 								</div>
-								<div className="bg-background max-h-32 overflow-x-hidden overflow-y-auto rounded-md border px-3 py-2">
-									<p className="text-xs leading-relaxed break-words whitespace-pre-wrap">
+								<div className="bg-background max-h-32 overflow-y-auto overflow-x-hidden rounded-md border px-3 py-2">
+									<p className="whitespace-pre-wrap break-words text-xs leading-relaxed">
 										{att.acknowledgmentText}
 									</p>
 								</div>
@@ -513,7 +544,7 @@ export function RegistryExpandPanel({
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<div className="min-w-0 space-y-1">
 					<p className="text-sm font-medium">ENB electronic signatures</p>
-					<p className="text-muted-foreground text-xs wrap-break-word">
+					<p className="text-muted-foreground wrap-break-word text-xs">
 						Rule §4 · live session · principal and witness e-signatures (ENP acknowledgment is
 						recorded above)
 					</p>
@@ -535,7 +566,7 @@ export function RegistryExpandPanel({
 									/>
 								) : null}
 								<div className="min-w-0 flex-1 space-y-0.5">
-									<p className="text-sm font-medium wrap-break-word">{sig.signerName}</p>
+									<p className="wrap-break-word text-sm font-medium">{sig.signerName}</p>
 									<p className="text-muted-foreground text-xs capitalize">
 										{sig.signerRole ?? "signer"} · {formatShortDate(sig.signedAt)}
 									</p>
@@ -575,7 +606,7 @@ export function RegistryExpandPanel({
 										) : null}
 										{accessOutcomeBadge(request.outcome)}
 									</div>
-									<p className="text-muted-foreground text-xs wrap-break-word">
+									<p className="text-muted-foreground wrap-break-word text-xs">
 										{request.lawfulPurpose}
 									</p>
 									<p className="text-muted-foreground text-xs">
@@ -603,7 +634,7 @@ export function RegistryExpandPanel({
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
 				<p className="text-sm font-medium">Notarized document</p>
 				{documentCode ? (
-					<p className="text-muted-foreground font-mono text-xs wrap-break-word">
+					<p className="text-muted-foreground wrap-break-word font-mono text-xs">
 						Verification: {documentCode}
 					</p>
 				) : null}
@@ -669,7 +700,7 @@ export function RegistryExpandPanel({
 
 			{/* Registry identifiers */}
 			<div className="bg-background min-w-0 space-y-3 rounded-lg border p-4">
-				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				<p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
 					Supreme Court registry identifiers
 				</p>
 				<div className="grid min-w-0 gap-3">
@@ -682,7 +713,7 @@ export function RegistryExpandPanel({
 						/>
 					) : null}
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
-					{act.documentPassword ? (
+					{!isCancelled && act.documentPassword ? (
 						<IdRow label="Document password" value={act.documentPassword} />
 					) : null}
 				</div>
@@ -700,7 +731,7 @@ export function RegistryExpandPanel({
 							</span>
 						) : null}
 					</div>
-					<p className="text-destructive mt-2 text-sm leading-relaxed break-words">
+					<p className="text-destructive mt-2 break-words text-sm leading-relaxed">
 						We couldn&apos;t sync this act with the Supreme Court registry. Please try again later
 						or contact support if the problem persists.
 					</p>

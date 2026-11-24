@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	EmailMonthlyNotarialBook,
 	EnbAccessRequest,
 	EnpLedgerSignature,
 	ProtestProceedings,
@@ -37,7 +38,7 @@ function hasRecentUnsyncedAct(acts: RegistryAct[] | undefined): boolean {
 	const cutoff = Date.now() - SC_SYNC_POLL_WINDOW_MS
 	return (acts ?? []).some(
 		act =>
-			act.completionStatus === "completed" &&
+			(act.completionStatus === "completed" || act.completionStatus === "incomplete") &&
 			SC_UNSYNCED_STATUSES.has(act.scStatus) &&
 			new Date(act.createdAt).getTime() >= cutoff
 	)
@@ -76,6 +77,13 @@ export function useSaveLedgerSignatureMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.registry.getLedgerSignature.key() })
 		},
+	})
+}
+
+export function useEmailMonthlyNotarialBookMutation() {
+	return useMutation({
+		mutationFn: async (input: EmailMonthlyNotarialBook) =>
+			(orpcClient as any).registry.emailMonthlyNotarialBook(input),
 	})
 }
 

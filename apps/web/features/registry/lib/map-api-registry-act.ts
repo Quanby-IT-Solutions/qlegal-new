@@ -24,18 +24,34 @@ function mapScSync(api: RegistryActApi): SCSyncStatus {
 	}
 }
 
+function formatPartyAddress(address: RegistryActApi["parties"][number]["address"]): string | null {
+	if (!address) return null
+	const line = [address.homeStreet, address.barangay, address.cityProvince]
+		.map(part => part.trim())
+		.filter(Boolean)
+		.join(", ")
+	return line || null
+}
+
 function splitParties(api: RegistryActApi): {
 	principals: RegistryPrincipal[]
 	witnesses: string[]
+	witnessAddressByName: Record<string, string>
 } {
 	const principals: RegistryPrincipal[] = []
 	const witnesses: string[] = []
+	const witnessAddressByName: Record<string, string> = {}
 	for (const p of api.parties) {
 		if (/\bnotary\b/i.test(p.role)) continue
-		if (/\bwitness\b/i.test(p.role)) witnesses.push(p.name)
-		else principals.push({ name: p.name, role: p.role })
+		if (/\bwitness\b/i.test(p.role)) {
+			witnesses.push(p.name)
+			const address = formatPartyAddress(p.address)
+			if (address) witnessAddressByName[p.name.trim().toLowerCase()] = address
+			continue
+		}
+		principals.push({ name: p.name, role: p.role, address: formatPartyAddress(p.address) })
 	}
-	return { principals, witnesses }
+	return { principals, witnesses, witnessAddressByName }
 }
 
 function formatLocation(api: RegistryActApi): string {
@@ -70,7 +86,7 @@ function timestampIso(value: RegistryActApi["updatedAt"]): string | null {
 
 /** Maps API {@link RegistryActApi} to the richer row model used by the registry table UI. */
 export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
-	const { principals, witnesses } = splitParties(api)
+	const { principals, witnesses, witnessAddressByName } = splitParties(api)
 	const scSync = mapScSync(api)
 	const { nrid, nrn } = parseScExternalRefs(api.scExternalRef)
 
@@ -91,6 +107,8 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		documentTitle: api.title,
 		actType: api.actType,
 		fee: api.feePhp ?? 0,
+		quotedFeePhp: api.feePhp ?? null,
+		edstAmountPhp: api.edstAmountPhp ?? null,
 		feeRemarks: api.feeRemarks?.trim() || null,
 		scSync,
 		nrid,
@@ -99,13 +117,17 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		bookNo: api.bookNo ?? null,
 		pageNo: api.pageNo ?? null,
 		appointmentId: api.appointmentId ?? null,
+		appointmentStatus: api.appointmentStatus ?? null,
+		appointmentCancelReason: api.appointmentCancelReason?.trim() || null,
 		appointmentPurpose: api.appointmentPurpose ?? null,
 		purposeOfNotarization: api.purposeOfNotarization?.trim() || null,
 		sessionMode: api.sessionMode ?? null,
 		signingMode: api.signingMode ?? null,
 		notarizationLocation: api.notarizationLocation ?? null,
 		partySigningLocations: api.partySigningLocations ?? [],
+		preSignedFacts: api.preSignedFacts ?? [],
 		principals,
+		witnessAddressByName,
 		principalEnbSignatures: api.principalEnbSignatures ?? [],
 		ienNotarialAttestations: api.ienNotarialAttestations ?? [],
 		partyIdentityEvidence: api.partyIdentityEvidence ?? [],

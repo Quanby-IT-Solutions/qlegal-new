@@ -65,7 +65,7 @@ export function AppointmentEnpChangeRequestPanel({
 			},
 			{
 				onSuccess: () => {
-					toast.success("ENP change denied. Your payment credit remains in your wallet.")
+					toast.success("ENP change denied. The appointment stays cancelled.")
 					setReason("")
 				},
 				onError: error => {
@@ -128,8 +128,8 @@ export function AppointmentEnpChangeRequestPanel({
 							<AlertDialogHeader>
 								<AlertDialogTitle>Deny Lawyer Change?</AlertDialogTitle>
 								<AlertDialogDescription>
-									The appointment stays cancelled and any eligible payment credit remains available
-									in your wallet.
+									The appointment stays cancelled. Any online payment for this appointment is not
+									returned.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
 							<div className="space-y-2">

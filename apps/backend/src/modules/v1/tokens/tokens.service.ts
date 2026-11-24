@@ -2,16 +2,22 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm"
 
-import type {
-	CreateTokenPurchaseResult,
-	MeetingPaymentBrands,
-	SessionTokenChargePreview,
-	TokenApplyToQuoteResult,
-	TokenBalance,
-	TokenLedgerEntry,
-	TokenPurchaseChannel,
-	TokenPurchaseStatus,
-	TokenRemoveFromQuoteResult,
+import {
+	CLIENT_RESCHEDULE_ENP_CANNOT_COVER,
+	ENP_FULL_CANCELLATION_INSUFFICIENT_QREDITS,
+	ENP_FULL_CANCELLATION_POSTPAID_LIMIT,
+	ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
+	ENP_RESCHEDULE_POSTPAID_LIMIT,
+	preferredQuotedSessionSignerRoles,
+	type CreateTokenPurchaseResult,
+	type MeetingPaymentBrands,
+	type SessionTokenChargePreview,
+	type TokenApplyToQuoteResult,
+	type TokenBalance,
+	type TokenLedgerEntry,
+	type TokenPurchaseChannel,
+	type TokenPurchaseStatus,
+	type TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -21,6 +27,8 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
+	meetingExtensionEvents,
+	meetingExtensionRequests,
 	meetingSignatureRequests,
 	paymentIntents,
 	sessionRoomGuests,
@@ -62,9 +70,24 @@ import {
 } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import {
+	formatExtensionBlockDurationPhrase,
+	resolveMeetingTimeExtensionPolicy,
+	type MeetingTimeExtensionPolicy,
+} from "@/modules/v1/appointments/lib/meeting-time-extension"
+import { resolveClientIsInPhilippinesFromUploadAudit } from "@/modules/v1/sessions/lib/upload-location-guard"
+import {
+	evaluateEnpFaultExtension,
+	offerUnfinishedDocumentExtendOrEnd,
+	planClientExtensionRequest,
+	planRejectClientExtension,
+	planTimerZeroExtend,
+	renSessionNotarizationComplete,
+	unansweredRequestHoldsAutomaticEnd,
+	type EnpFaultEvaluation,
+	type RenNotarizationDocument,
+} from "@/modules/v1/appointments/lib/ren-extension-request"
+import {
 	isRenMeetingExtensionPayment,
-	REN_MEETING_BLOCK_MS,
-	REN_MEETING_EXTENSION_PHP,
 	renExtensionClockAlreadyApplied,
 	renMeetingExtensionOfferOpen,
 } from "@/modules/v1/appointments/lib/ren-meeting-extension"
@@ -77,6 +100,9 @@ import {
 	atomicCreditPurchasedTokensPending,
 	atomicCreditTokenWalletAgainstDebt,
 	atomicDebitTokenWallet,
+	loadSharedBonusTokens,
+	recomputeAvailableWithSharedBonus,
+	resolvePersonalWorkspaceSubOrgIdTx,
 	splitBonusFirst,
 } from "@/modules/v1/payments/lib/atomic-balance"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
@@ -87,6 +113,7 @@ import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/
 import {
 	isPostpaidActive,
 	loadPostpaidWalletStatus,
+	loadPostpaidWalletStatusOn,
 	postpaidLimitReachedMessage,
 	type PostpaidWalletStatus,
 } from "@/modules/v1/postpaid/lib/postpaid-status"
@@ -106,12 +133,12 @@ import {
 import { resolveEnpSessionWalletWorkspace } from "./lib/resolve-enp-session-wallet-workspace"
 import {
 	defaultSessionSignerRoles,
-	pickSessionSignerRolesForEstimate,
 	quotedSessionSignerCountForFile,
 } from "./lib/session-signer-roles"
 import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
+	buildSessionTokenDebitsFromParticipantCount,
 	estimateSessionTokenCharge,
 	isValidTokenPurchaseAmountPhp,
 	resolveConsultationChargeDurationMinutes,
@@ -179,6 +206,8 @@ type SessionChargeComputation = {
 	documentCount: number
 	chargeDurationMinutes: number | null
 	uploadLimitMb: number | null
+	/** Consultation only: false → overseas per-block rate. Null when unknown. */
+	isInPhilippines: boolean | null
 	debits: SessionTokenDebit[]
 	summary: ReturnType<typeof summarizeSessionTokenDebits>
 }
@@ -214,6 +243,8 @@ export type PreparedSessionCharge = {
 	 * no cap) and the rest of the charge becomes unbilled usage.
 	 */
 	postpaid?: { maxFromBalance: number | null }
+	/** Merged into each ledger debit row metadata (e.g. `chargePhase: "quote_paid"`). */
+	ledgerMetadata?: Record<string, unknown>
 }
 
 export type EnpSpendPlan = {
@@ -252,6 +283,8 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"sub_org_grant",
 		"storage_upgrade",
 		"ren_reschedule",
+		"enp_full_cancellation",
+		"enp_reschedule",
 		"voucher_redeem",
 		"billeroo_sync",
 		"postpaid_settlement",
@@ -360,7 +393,11 @@ const BILLEROO_REDEEM_RETRY_DELAYS_MS = [400, 1200] as const
 /** Settles paid postpaid statements; implemented by PostpaidService (avoids a module cycle). */
 export interface PostpaidSettler {
 	settlePaidStatementsForWallet(userId: string, workspaceSubOrgId: string): Promise<void>
-	settleExternalBankPayment(paymentIntentId: string, actorUserId: string): Promise<void>
+	settleExternalBankPayment(
+		paymentIntentId: string,
+		actorUserId: string,
+		amountReceivedPhp: number
+	): Promise<void>
 	/** Send the one-time 80% limit warning, or re-arm it once usage drops back below 80%. */
 	syncPostpaidLimitWarning(
 		userId: string,
@@ -384,6 +421,23 @@ function shapePostpaidBalanceState(
 	}
 }
 
+function throwEnpFaultBlock(decision: Extract<EnpFaultEvaluation, { ok: false }>): never {
+	const status =
+		decision.code === "notarization_complete" ||
+		decision.code === "not_ren" ||
+		decision.code === "in_person"
+			? "PRECONDITION_FAILED"
+			: decision.code === "extension_already_open"
+				? "CONFLICT"
+				: "BAD_REQUEST"
+	throw new ORPCError(status, { message: decision.message })
+}
+
+function isUniqueViolation(error: unknown): boolean {
+	const current = error as { code?: string; cause?: { code?: string } } | null
+	return current?.code === "23505" || current?.cause?.code === "23505"
+}
+
 @Injectable()
 export class TokensService {
 	private readonly log = new Logger(TokensService.name)
@@ -400,9 +454,17 @@ export class TokensService {
 		this.postpaidSettler = settler
 	}
 
-	/** Superadmin confirmed a bank transfer that pays a monthly postpaid statement. */
-	async settlePostpaidExternalPayment(paymentIntentId: string, actorUserId: string): Promise<void> {
-		await this.postpaidSettler?.settleExternalBankPayment(paymentIntentId, actorUserId)
+	/** Superadmin confirmed pesos from a bank transfer toward a monthly postpaid statement. */
+	async settlePostpaidExternalPayment(
+		paymentIntentId: string,
+		actorUserId: string,
+		amountReceivedPhp: number
+	): Promise<void> {
+		await this.postpaidSettler?.settleExternalBankPayment(
+			paymentIntentId,
+			actorUserId,
+			amountReceivedPhp
+		)
 	}
 
 	async getBalance(ctx: QlegalSessionContext | null): Promise<TokenBalance> {
@@ -567,48 +629,60 @@ export class TokensService {
 					}
 				}
 
-				const walletWhere = and(
-					eq(clientTokenWallets.userId, userId),
-					eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
-				)
+				const { lockSharedBonusPool, recomputeAvailableWithSharedBonus: recompute } =
+					await import("@/modules/v1/payments/lib/atomic-balance")
+				const pool = await lockSharedBonusPool(tx, userId)
 				const [wallet] = await tx
 					.select({
 						availableTokens: clientTokenWallets.availableTokens,
-						bonusTokens: clientTokenWallets.bonusTokens,
 						tokenDebt: clientTokenWallets.tokenDebt,
 					})
 					.from(clientTokenWallets)
-					.where(walletWhere)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
 					.limit(1)
-					.for("update")
 				const available = wallet?.availableTokens ?? 0
-				const forfeited = Math.max(
-					0,
-					Math.min(TOKEN_SIGNUP_BONUS, wallet?.bonusTokens ?? 0, available)
-				)
+				const forfeited = Math.max(0, Math.min(TOKEN_SIGNUP_BONUS, pool.bonusTokens, available))
 				const now = new Date()
+				if (forfeited > 0) {
+					await recompute(
+						tx,
+						userId,
+						pool.bonusTokens - forfeited,
+						pool.personalWorkspaceSubOrgId,
+						now
+					)
+				}
+				const [after] = await tx
+					.select({ availableTokens: clientTokenWallets.availableTokens })
+					.from(clientTokenWallets)
+					.where(
+						and(
+							eq(clientTokenWallets.userId, userId),
+							eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+						)
+					)
+					.limit(1)
 				await tx.insert(clientTokenLedger).values({
 					userId,
 					workspaceSubOrgId,
 					amountTokens: -forfeited,
-					balanceAfterTokens: available - forfeited,
+					balanceAfterTokens: after?.availableTokens ?? available - forfeited,
 					entryType: "signup_bonus_forfeit" satisfies ClientTokenLedgerEntryType,
-					metadata: { reason: "postpaid_billing", tokens: forfeited },
+					metadata: {
+						reason: "postpaid_billing",
+						tokens: forfeited,
+						bonusTokensUsed: forfeited,
+					},
 					createdAt: now,
 				})
-				if (forfeited > 0) {
-					await tx
-						.update(clientTokenWallets)
-						.set({
-							availableTokens: sql`greatest(${clientTokenWallets.availableTokens} - ${forfeited}, 0)`,
-							bonusTokens: sql`greatest(${clientTokenWallets.bonusTokens} - ${forfeited}, 0)`,
-							updatedAt: now,
-						})
-						.where(walletWhere)
-				}
 				return {
 					forfeited,
-					availableTokens: available - forfeited,
+					availableTokens: after?.availableTokens ?? available - forfeited,
 					tokenDebt: wallet?.tokenDebt ?? 0,
 				}
 			})
@@ -1478,11 +1552,12 @@ export class TokensService {
 			const billerooAvailable = await this.billerooVoucherCountCached(companyCode, opts?.fresh)
 
 			const synced = await db.transaction(async tx => {
+				const sharedBonus = await loadSharedBonusTokens(tx, userId)
+				const personalId = await resolvePersonalWorkspaceSubOrgIdTx(tx, userId)
 				const [row] = await tx
 					.select({
 						availableTokens: clientTokenWallets.availableTokens,
 						tokenDebt: clientTokenWallets.tokenDebt,
-						bonusTokens: clientTokenWallets.bonusTokens,
 						purchasedTokens: clientTokenWallets.purchasedTokens,
 					})
 					.from(clientTokenWallets)
@@ -1497,20 +1572,44 @@ export class TokensService {
 				if (!row) return null
 
 				const purchasedTokens = Math.max(row.purchasedTokens, billerooAvailable)
-				const availableTokens = Math.min(purchasedTokens, billerooAvailable) + row.bonusTokens
+				const availableTokens = Math.min(purchasedTokens, billerooAvailable) + sharedBonus
 				const pendingApprovalTokens = Math.max(0, purchasedTokens - billerooAvailable)
 				const delta = availableTokens - row.availableTokens
 				if (delta !== 0 || purchasedTokens !== row.purchasedTokens) {
 					const now = new Date()
 					await tx
 						.update(clientTokenWallets)
-						.set({ availableTokens, purchasedTokens, updatedAt: now })
+						.set({ purchasedTokens, updatedAt: now })
 						.where(
 							and(
 								eq(clientTokenWallets.userId, userId),
 								eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
 							)
 						)
+					if (personalId) {
+						await recomputeAvailableWithSharedBonus(tx, userId, sharedBonus, personalId, now)
+						if (workspaceSubOrgId === personalId) {
+							await tx
+								.update(clientTokenWallets)
+								.set({ availableTokens, updatedAt: now })
+								.where(
+									and(
+										eq(clientTokenWallets.userId, userId),
+										eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+									)
+								)
+						}
+					} else {
+						await tx
+							.update(clientTokenWallets)
+							.set({ availableTokens, updatedAt: now })
+							.where(
+								and(
+									eq(clientTokenWallets.userId, userId),
+									eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+								)
+							)
+					}
 					if (delta !== 0) {
 						await tx.insert(clientTokenLedger).values({
 							userId,
@@ -1522,7 +1621,7 @@ export class TokensService {
 								companyCode,
 								billerooAvailableVouchers: billerooAvailable,
 								purchasedTokens,
-								bonusTokens: row.bonusTokens,
+								bonusTokens: sharedBonus,
 								pendingApprovalTokens,
 							},
 							createdAt: now,
@@ -1534,7 +1633,7 @@ export class TokensService {
 					result: {
 						availableTokens,
 						tokenDebt: row.tokenDebt,
-						bonusTokens: row.bonusTokens,
+						bonusTokens: sharedBonus,
 						pendingApprovalTokens,
 						billerooAvailableVouchers: billerooAvailable,
 					},
@@ -1625,17 +1724,21 @@ export class TokensService {
 
 	/**
 	 * Phase 1 of an ENP Qredit spend (outside any transaction). Prepaid: redeem the non-bonus
-	 * part on Billeroo as before. Postpaid: redeem only what the approved purchased balance
-	 * covers; the rest becomes unbilled usage in `applyEnpSpendTx`.
+	 * part on Billeroo as before. Postpaid: free/bonus Qredits may cover the spend; purchased
+	 * prepaid does not — the remainder becomes unbilled usage in `applyEnpSpendTx`.
 	 */
-	async prepareEnpSpend(input: {
-		userId: string
-		workspaceSubOrgId: string
-		tokens: number
-		referenceId: string
-		entryType: ClientTokenLedgerEntryType
-	}): Promise<EnpSpendPlan> {
+	async prepareEnpSpend(
+		input: {
+			userId: string
+			workspaceSubOrgId: string
+			tokens: number
+			referenceId: string
+			entryType: ClientTokenLedgerEntryType
+		},
+		tx?: DbTx
+	): Promise<EnpSpendPlan> {
 		const tokens = Math.max(0, Math.floor(input.tokens))
+		if (tx) return this.prepareEnpSpendOn(tx, input, tokens)
 		const postpaidStatus = await loadPostpaidWalletStatus(input.userId, input.workspaceSubOrgId)
 		if (!postpaidStatus.active) {
 			const { redeem, fromBonus } = await this.redeemNonBonusQreditsOnBilleroo(input)
@@ -1644,35 +1747,54 @@ export class TokensService {
 
 		const wallet = await this.loadWalletBuckets(input.userId, input.workspaceSubOrgId)
 		const fromBonus = Math.min(Math.max(0, wallet.bonusTokens), tokens)
-		const purchasedSpendable = Math.max(0, wallet.availableTokens - wallet.bonusTokens)
-		const purchasedCover = Math.min(tokens - fromBonus, purchasedSpendable)
-		if (tokens - fromBonus - purchasedCover > postpaidStatus.remainingTokens) {
+		if (tokens - fromBonus > postpaidStatus.remainingTokens) {
 			throw new ORPCError("FORBIDDEN", { message: postpaidLimitReachedMessage(postpaidStatus) })
 		}
-		if (!this.billeroo.isConfigured()) {
-			return { postpaid: true, redeem: null, fromBonus, maxFromBalance: null }
+		return { postpaid: true, redeem: null, fromBonus, maxFromBalance: fromBonus }
+	}
+
+	/**
+	 * Same plan as {@link prepareEnpSpend}, using the open transaction's connection so a
+	 * locked extension grant does not take a second pool client.
+	 */
+	private async prepareEnpSpendOn(
+		tx: DbTx,
+		input: {
+			userId: string
+			workspaceSubOrgId: string
+			tokens: number
+			referenceId: string
+			entryType: ClientTokenLedgerEntryType
+		},
+		tokens: number
+	): Promise<EnpSpendPlan> {
+		const postpaidStatus = await loadPostpaidWalletStatusOn(
+			tx,
+			input.userId,
+			input.workspaceSubOrgId
+		)
+		const wallet = await this.loadWalletBucketsTx(tx, input.userId, input.workspaceSubOrgId)
+		if (!postpaidStatus.active) {
+			const { fromBonus, fromPurchased } = splitBonusFirst(wallet.bonusTokens, tokens)
+			if (wallet.availableTokens < tokens || fromPurchased <= 0) {
+				return { postpaid: false, redeem: null, fromBonus, maxFromBalance: null }
+			}
+			const redeem = await this.redeemQreditsOnBilleroo({
+				transactionReference: billerooRedeemReference(input.referenceId, input.entryType),
+				label: `${input.entryType} ${input.referenceId}`,
+				enpUserId: input.userId,
+				workspaceSubOrgId: input.workspaceSubOrgId,
+				voucherCount: fromPurchased,
+				unreachableMessage: "Could not reach Billeroo to redeem your Qredits. Try again.",
+				refusedMessage: SPEND_QREDIT_REDEEM_FAILED_MESSAGE,
+			})
+			return { postpaid: false, redeem, fromBonus, maxFromBalance: null }
 		}
-		const redeem =
-			purchasedCover > 0
-				? await this.redeemQreditsOnBilleroo({
-						transactionReference: billerooRedeemReference(input.referenceId, input.entryType),
-						label: `${input.entryType} ${input.referenceId}`,
-						enpUserId: input.userId,
-						workspaceSubOrgId: input.workspaceSubOrgId,
-						voucherCount: purchasedCover,
-						unreachableMessage: "Could not reach Billeroo to redeem your Qredits. Try again.",
-						refusedMessage: SPEND_QREDIT_REDEEM_FAILED_MESSAGE,
-					}).catch(e => {
-						if (e instanceof ORPCError && e.code === "PRECONDITION_FAILED") return null
-						throw e
-					})
-				: null
-		return {
-			postpaid: true,
-			redeem,
-			fromBonus,
-			maxFromBalance: fromBonus + (redeem ? purchasedCover : 0),
+		const fromBonus = Math.min(Math.max(0, wallet.bonusTokens), tokens)
+		if (tokens - fromBonus > postpaidStatus.remainingTokens) {
+			throw new ORPCError("FORBIDDEN", { message: postpaidLimitReachedMessage(postpaidStatus) })
 		}
+		return { postpaid: true, redeem: null, fromBonus, maxFromBalance: fromBonus }
 	}
 
 	/**
@@ -1688,7 +1810,7 @@ export class TokensService {
 		if (!plan.postpaid) {
 			const debited = await atomicDebitTokenWallet(tx, input)
 			if (!debited) return null
-			return { ...debited, debitedFromBalance: Math.floor(input.tokens), postpaidTokens: 0 }
+			return { ...debited, debitedFromBalance: input.tokens, postpaidTokens: 0 }
 		}
 		const applied = await atomicApplyPostpaidDebit(tx, {
 			...input,
@@ -1758,12 +1880,15 @@ export class TokensService {
 	/** Block ENP review actions when wallet balance cannot cover the estimated session Qredits. */
 	async assertSufficientSessionQredits(input: {
 		enpUserId: string
+		/** Consultation overseas rate uses the client's upload-location audit when set. */
+		clientUserId?: string | null
 		expectedSessionSignerCount: number
 		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
 		documentCount: number
 		sessionMode: "remote" | "in_person" | "hybrid"
 		appointmentPurpose?: "notarization" | "consultation"
 		durationMinutes?: number | null
+		isInPhilippines?: boolean | null
 		clientRecordingRequested?: boolean
 		enpRecordingRequested?: boolean
 		uploadLimitMb?: number | null
@@ -1774,13 +1899,23 @@ export class TokensService {
 		const workspaceSubOrgId =
 			input.workspaceSubOrgId?.trim() || (await this.resolvePersonalWorkspaceSubOrgId(enpUserId))
 
+		const purpose = input.appointmentPurpose ?? "notarization"
+		const isInPhilippines =
+			purpose === "consultation"
+				? (input.isInPhilippines ??
+					(input.clientUserId
+						? await resolveClientIsInPhilippinesFromUploadAudit(input.clientUserId)
+						: null))
+				: null
+
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			sessionSignerRoles: input.sessionSignerRoles,
 			documentCount: input.documentCount,
 			sessionMode: input.sessionMode,
-			appointmentPurpose: input.appointmentPurpose,
+			appointmentPurpose: purpose,
 			durationMinutes: input.durationMinutes,
+			isInPhilippines,
 			clientRecordingRequested: Boolean(input.clientRecordingRequested),
 			enpRecordingRequested: Boolean(input.enpRecordingRequested),
 			uploadLimitMb: input.uploadLimitMb,
@@ -1854,7 +1989,7 @@ export class TokensService {
 					throw new ORPCError("BAD_REQUEST", {
 						message: plan.postpaid
 							? "This reschedule would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
-							: "You need at least 1 Qredit to reschedule a live REN meeting. Increase Qredits, then try again.",
+							: "You need at least 1 Qredit (PHP 50) to reschedule a live REN meeting. Increase Qredits, then try again.",
 					})
 				}
 
@@ -1903,6 +2038,287 @@ export class TokensService {
 			if (e instanceof ORPCError) throw e
 			throw e
 		}
+	}
+
+	/**
+	 * Debit 1 Qredit when the assigned ENP cancels the transaction entirely.
+	 * Idempotent per appointment. Does not run for a client cancellation or a reschedule.
+	 * A shortfall refuses the debit and leaves the appointment open.
+	 */
+	async chargeEnpFullCancellationToken(input: {
+		userId: string
+		appointmentId: string
+	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const appointmentId = input.appointmentId.trim()
+		if (!appointmentId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
+		}
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
+		const alreadyCharged = await this.findEnpFullCancellationLedger(input.userId, appointmentId)
+		if (alreadyCharged) {
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+			return {
+				charged: false,
+				availableTokens: wallet.availableTokens,
+				tokenDebt: wallet.tokenDebt,
+			}
+		}
+
+		const plan = await this.prepareEnpSpend({
+			userId: input.userId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: `${appointmentId}:enp_full_cancellation`,
+			entryType: "enp_full_cancellation",
+		})
+		const { redeem } = plan
+
+		const result = await db.transaction(async tx => {
+			const duplicate = await this.findEnpFullCancellationLedger(input.userId, appointmentId, tx)
+			if (duplicate) {
+				const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+				return {
+					charged: false,
+					availableTokens: wallet.availableTokens,
+					tokenDebt: wallet.tokenDebt,
+				}
+			}
+			const now = new Date()
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: input.userId,
+				workspaceSubOrgId,
+				tokens: 1,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? ENP_FULL_CANCELLATION_POSTPAID_LIMIT
+						: ENP_FULL_CANCELLATION_INSUFFICIENT_QREDITS,
+				})
+			}
+			await tx.insert(clientTokenLedger).values({
+				userId: input.userId,
+				workspaceSubOrgId,
+				amountTokens: -1,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "enp_full_cancellation" satisfies ClientTokenLedgerEntryType,
+				appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "enp_full_cancellation",
+					detail:
+						"ENP cancelled the transaction entirely. 1 Qredit (PHP 50) is non-refundable.",
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					...(plan.postpaid
+						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
+						: {}),
+					...billerooRedeemLedgerMetadata(redeem),
+				},
+				createdAt: now,
+			})
+			return {
+				charged: true,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+			}
+		})
+
+		if (result.charged) {
+			if (plan.postpaid) {
+				await this.emitWalletBalance(input.userId, workspaceSubOrgId, {
+					reason: "enp_full_cancellation",
+					appointmentId,
+				})
+			} else {
+				this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+					reason: "enp_full_cancellation",
+					appointmentId,
+				})
+			}
+			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
+		}
+		return result
+	}
+
+	/**
+	 * Debit 1 Qredit for one reschedule. Idempotent on `rescheduleKey`.
+	 * Throws before any schedule change when the wallet cannot cover it.
+	 */
+	async chargeEnpRescheduleToken(input: {
+		userId: string
+		appointmentId: string
+		rescheduleKey: string
+		audience?: "enp" | "client"
+	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const appointmentId = input.appointmentId.trim()
+		const rescheduleKey = input.rescheduleKey.trim()
+		if (!appointmentId || !rescheduleKey) {
+			throw new ORPCError("BAD_REQUEST", { message: "Appointment is required" })
+		}
+		const audience = input.audience ?? "enp"
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(appointmentId, input.userId)
+		if (await this.findEnpRescheduleLedger(input.userId, appointmentId, rescheduleKey)) {
+			const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+			return { charged: false, availableTokens: wallet.availableTokens, tokenDebt: wallet.tokenDebt }
+		}
+		await this.assertEnpRescheduleAffordable({
+			userId: input.userId,
+			appointmentId,
+			audience,
+		})
+
+		const plan = await this.prepareEnpSpend({
+			userId: input.userId,
+			workspaceSubOrgId,
+			tokens: 1,
+			referenceId: rescheduleKey,
+			entryType: "enp_reschedule",
+		})
+		const { redeem } = plan
+		const result = await db.transaction(async tx => {
+			if (await this.findEnpRescheduleLedger(input.userId, appointmentId, rescheduleKey, tx)) {
+				const wallet = await this.loadWalletState(input.userId, workspaceSubOrgId)
+				return {
+					charged: false,
+					availableTokens: wallet.availableTokens,
+					tokenDebt: wallet.tokenDebt,
+				}
+			}
+			const now = new Date()
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: input.userId,
+				workspaceSubOrgId,
+				tokens: 1,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? audience === "client"
+							? CLIENT_RESCHEDULE_ENP_CANNOT_COVER
+							: ENP_RESCHEDULE_POSTPAID_LIMIT
+						: audience === "client"
+							? CLIENT_RESCHEDULE_ENP_CANNOT_COVER
+							: ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
+				})
+			}
+			await tx.insert(clientTokenLedger).values({
+				userId: input.userId,
+				workspaceSubOrgId,
+				amountTokens: -1,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "enp_reschedule" satisfies ClientTokenLedgerEntryType,
+				appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "enp_reschedule",
+					rescheduleKey,
+					detail: "Reschedule. 1 Qredit (PHP 50) is non-refundable.",
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					audience,
+					...(plan.postpaid
+						? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
+						: {}),
+					...billerooRedeemLedgerMetadata(redeem),
+				},
+				createdAt: now,
+			})
+			return {
+				charged: true,
+				availableTokens: applied.availableTokens,
+				tokenDebt: applied.tokenDebt,
+			}
+		})
+		if (result.charged) {
+			if (plan.postpaid) {
+				await this.emitWalletBalance(input.userId, workspaceSubOrgId, {
+					reason: "enp_reschedule",
+					appointmentId,
+				})
+			} else {
+				this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+					reason: "enp_reschedule",
+					appointmentId,
+				})
+			}
+			if (redeem) void this.syncWalletWithBilleroo(input.userId, workspaceSubOrgId, { fresh: true })
+		}
+		return result
+	}
+
+	/** Refuse a reschedule before checkout or a schedule write when 1 Qredit is unavailable. */
+	async assertEnpRescheduleAffordable(input: {
+		userId: string
+		appointmentId: string
+		audience?: "enp" | "client"
+	}): Promise<void> {
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			input.userId
+		)
+		const audience = input.audience ?? "enp"
+		const postpaid = await loadPostpaidWalletStatus(input.userId, workspaceSubOrgId)
+		const wallet = await this.loadWalletBuckets(input.userId, workspaceSubOrgId)
+		const clientMessage = CLIENT_RESCHEDULE_ENP_CANNOT_COVER
+		if (!postpaid.active) {
+			if (wallet.availableTokens < 1) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: audience === "client" ? clientMessage : ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
+				})
+			}
+			return
+		}
+		const fromBonus = Math.min(Math.max(0, wallet.bonusTokens), 1)
+		if (1 - fromBonus > postpaid.remainingTokens) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: audience === "client" ? clientMessage : ENP_RESCHEDULE_POSTPAID_LIMIT,
+			})
+		}
+	}
+
+	private async findEnpRescheduleLedger(
+		userId: string,
+		appointmentId: string,
+		rescheduleKey: string,
+		tx: DbTx | typeof db = db
+	): Promise<boolean> {
+		const [row] = await tx
+			.select({ id: clientTokenLedger.id })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					eq(clientTokenLedger.entryType, "enp_reschedule"),
+					sql`${clientTokenLedger.metadata}->>'rescheduleKey' = ${rescheduleKey}`
+				)
+			)
+			.limit(1)
+		return Boolean(row)
+	}
+
+	private async findEnpFullCancellationLedger(
+		userId: string,
+		appointmentId: string,
+		tx: DbTx | typeof db = db
+	): Promise<boolean> {
+		const [row] = await tx
+			.select({ id: clientTokenLedger.id })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, userId),
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					eq(clientTokenLedger.entryType, "enp_full_cancellation")
+				)
+			)
+			.limit(1)
+		return Boolean(row)
 	}
 
 	async assertNoTokenDebt(enpUserId: string, workspaceSubOrgId?: string | null): Promise<void> {
@@ -1962,6 +2378,7 @@ export class TokensService {
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines: computed.isInPhilippines,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb: computed.uploadLimitMb,
@@ -2081,25 +2498,37 @@ export class TokensService {
 		const documentCount = fileRows.length
 		const quotedFiles = fileRows.filter(f => typeof f.feePhp === "number" && f.feePhp > 0)
 		const quotedSignerCounts = quotedFiles.map(f => quotedSessionSignerCountForFile(f))
-		const declaredCount =
-			quotedSignerCounts.length > 0
-				? Math.max(...quotedSignerCounts)
-				: quotedSessionSignerCountForFile({
-						expectedSessionSignerCount: row.expectedSessionSignerCount,
-						signingMode: fileRows[0]?.signingMode,
-					})
+		const fallbackSignerCount = quotedSessionSignerCountForFile({
+			expectedSessionSignerCount: row.expectedSessionSignerCount,
+			signingMode: fileRows[0]?.signingMode,
+		})
 		const declaredRoles =
 			quotedFiles.length > 0
-				? pickSessionSignerRolesForEstimate(quotedFiles)
-				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
+				? preferredQuotedSessionSignerRoles({
+						lines: quotedFiles.map(file => ({
+							expectedSessionSignerCount: file.expectedSessionSignerCount ?? undefined,
+							sessionSignerRoles: file.sessionSignerRoles ?? undefined,
+							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
+						})),
+						requestExpectedSessionSignerCount: row.expectedSessionSignerCount,
+						requestSessionSignerRoles: row.sessionSignerRoles,
+					})
+				: (row.sessionSignerRoles ?? defaultSessionSignerRoles(fallbackSignerCount))
+		const declaredCount = quotedFiles.length > 0 ? declaredRoles.length : fallbackSignerCount
 		const quoteFinalized = quotedSignerCounts.length > 0
+		const purpose = row.appointmentPurpose ?? "notarization"
+		const isInPhilippines =
+			purpose === "consultation"
+				? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+				: null
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
 			sessionSignerRoles: declaredRoles,
 			documentCount,
 			sessionMode: row.sessionMode,
-			appointmentPurpose: row.appointmentPurpose ?? "notarization",
+			appointmentPurpose: purpose,
 			durationMinutes: row.quoteDurationMinutes,
+			isInPhilippines,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb: row.uploadLimitMb,
@@ -2148,7 +2577,8 @@ export class TokensService {
 	 * Debit the ENP for completed sessions. Notarization: 1 Qredit per registered
 	 * participant (including ENP). Consultation: 1 Qredit per 30 minutes of actual
 	 * (or scheduled) meeting length. Shortfall increases ENP token_debt; idempotent
-	 * per (appointment, user, entryType).
+	 * per (appointment, user, entryType). No-ops when the quote-paid charge already
+	 * wrote core `session_*` ledger rows.
 	 */
 	async chargeEnpTokensForCompletedSession(
 		appointmentId: string,
@@ -2163,6 +2593,42 @@ export class TokensService {
 	}
 
 	/**
+	 * Debit ENP session Qredits when the client pays / locks in the quote, using quoted
+	 * signer count and scheduled duration (not live participants). Idempotent with
+	 * end-session charging via the same `session_*` ledger uniqueness / alreadyCharged gate.
+	 * Callers should catch failures so payment confirmation is never rolled back.
+	 * Pass `chargePhase: "quote_paid_backfill"` from the one-off backfill script.
+	 */
+	async chargeEnpQreditsForPaidQuote(
+		appointmentId: string,
+		opts?: { chargePhase?: string }
+	): Promise<{
+		charged: boolean
+		totalTokens: number
+		availableTokens: number
+		tokenDebt: number
+	}> {
+		const chargePhase = opts?.chargePhase?.trim() || "quote_paid"
+		let prepared: PreparedSessionCharge | null = null
+		try {
+			prepared = await this.prepareQuotePaidSessionCharge(appointmentId, { chargePhase })
+		} catch (e) {
+			this.log.error(
+				`Billeroo redeem on quote pay failed for appointment ${appointmentId}: ${e instanceof Error ? e.message : String(e)}`
+			)
+			const unredeemed = await this.prepareQuotePaidSessionChargeWithoutRedeem(appointmentId, {
+				chargePhase,
+			})
+			prepared = unredeemed ? await this.postpaidFallbackForUnredeemedCharge(unredeemed) : null
+		}
+		if (!prepared) {
+			this.log.warn(`Quote-paid Qredit charge skipped: appointment ${appointmentId} not found`)
+			return { charged: false, totalTokens: 0, availableTokens: 0, tokenDebt: 0 }
+		}
+		return this.chargeSessionTokensForCompletedSession(appointmentId, prepared)
+	}
+
+	/**
 	 * Compute the session Qredits and redeem the same number of vouchers on the wallet
 	 * owner's Billeroo company. Call BEFORE marking the appointment ended, then pass the
 	 * result to `chargeEnpTokensForCompletedSession` so the local debit matches the redeem.
@@ -2171,61 +2637,15 @@ export class TokensService {
 	async prepareSessionCharge(appointmentId: string): Promise<PreparedSessionCharge | null> {
 		const loaded = await this.prepareSessionChargeWithoutRedeem(appointmentId)
 		if (!loaded) return null
-		const { computed } = loaded
-		if (computed.alreadyCharged) return loaded
-		const enpUserId = loaded.row.enpUserId
-		let totalTokens = 0
-		let enpTokens = 0
-		for (const d of computed.debits) {
-			const amount = Math.max(0, d.amountTokens)
-			totalTokens += amount
-			if (d.userId === enpUserId) enpTokens += amount
-		}
-		const wallet = await this.loadWalletBuckets(enpUserId, loaded.workspaceSubOrgId)
-		const { fromBonus } = splitBonusFirst(wallet.bonusTokens, enpTokens)
-
-		if (await isPostpaidActive(enpUserId, loaded.workspaceSubOrgId)) {
-			const purchasedSpendable = Math.max(0, wallet.availableTokens - wallet.bonusTokens)
-			const purchasedCover = Math.min(totalTokens - fromBonus, purchasedSpendable)
-			if (!this.billeroo.isConfigured()) {
-				return { ...loaded, bonusTokensUsed: fromBonus, postpaid: { maxFromBalance: null } }
-			}
-			const redeem =
-				purchasedCover > 0
-					? await this.redeemSessionQreditsOnBilleroo({
-							appointmentId,
-							enpUserId,
-							workspaceSubOrgId: loaded.workspaceSubOrgId,
-							voucherCount: purchasedCover,
-						}).catch(e => {
-							if (e instanceof ORPCError && e.code === "PRECONDITION_FAILED") return null
-							throw e
-						})
-					: null
-			return {
-				...loaded,
-				redeem,
-				bonusTokensUsed: fromBonus,
-				postpaid: { maxFromBalance: fromBonus + (redeem ? purchasedCover : 0) },
-			}
-		}
-
-		const redeem = await this.redeemSessionQreditsOnBilleroo({
-			appointmentId,
-			enpUserId,
-			workspaceSubOrgId: loaded.workspaceSubOrgId,
-			voucherCount: totalTokens - fromBonus,
-		})
-		return { ...loaded, redeem, bonusTokensUsed: fromBonus }
+		return this.attachSessionChargeRedeem(appointmentId, loaded)
 	}
 
-	/** Postpaid cap for a charge that skipped the Billeroo redeem: only local bonus Qredits. */
+	/** Postpaid cap for a charge that skipped Billeroo redeem: free/bonus Qredits only. */
 	private async postpaidFallbackForUnredeemedCharge(
 		prepared: PreparedSessionCharge
 	): Promise<PreparedSessionCharge> {
 		const enpUserId = prepared.row.enpUserId
 		if (!(await isPostpaidActive(enpUserId, prepared.workspaceSubOrgId))) return prepared
-		if (!this.billeroo.isConfigured()) return { ...prepared, postpaid: { maxFromBalance: null } }
 		const { bonusTokens } = await this.loadWalletBuckets(enpUserId, prepared.workspaceSubOrgId)
 		return { ...prepared, postpaid: { maxFromBalance: Math.max(0, bonusTokens) } }
 	}
@@ -2243,6 +2663,8 @@ export class TokensService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				durationMinutes: appointments.durationMinutes,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2255,6 +2677,107 @@ export class TokensService {
 		)
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		return { appointmentId, row, workspaceSubOrgId, computed, redeem: null }
+	}
+
+	/**
+	 * Quote-basis prepare + Billeroo redeem. Same redeem path as end-session; amount uses
+	 * declared signers / scheduled duration instead of live participants.
+	 */
+	async prepareQuotePaidSessionCharge(
+		appointmentId: string,
+		opts?: { chargePhase?: string }
+	): Promise<PreparedSessionCharge | null> {
+		const loaded = await this.prepareQuotePaidSessionChargeWithoutRedeem(appointmentId, opts)
+		if (!loaded) return null
+		return this.attachSessionChargeRedeem(appointmentId, loaded)
+	}
+
+	/** Redeem Billeroo vouchers (when configured) for a prepared session/quote charge. */
+	private async attachSessionChargeRedeem(
+		appointmentId: string,
+		loaded: PreparedSessionCharge
+	): Promise<PreparedSessionCharge> {
+		const { computed } = loaded
+		if (computed.alreadyCharged) return loaded
+		const enpUserId = loaded.row.enpUserId
+		let totalTokens = 0
+		let enpTokens = 0
+		for (const d of computed.debits) {
+			const amount = Math.max(0, d.amountTokens)
+			totalTokens += amount
+			if (d.userId === enpUserId) enpTokens += amount
+		}
+		const wallet = await this.loadWalletBuckets(enpUserId, loaded.workspaceSubOrgId)
+		const { fromBonus } = splitBonusFirst(wallet.bonusTokens, enpTokens)
+
+		if (await isPostpaidActive(enpUserId, loaded.workspaceSubOrgId)) {
+			// Free/bonus Qredits may cover; purchased prepaid does not offset monthly postpaid.
+			return {
+				...loaded,
+				redeem: null,
+				bonusTokensUsed: fromBonus,
+				postpaid: { maxFromBalance: fromBonus },
+			}
+		}
+
+		// Billeroo vouchers are whole numbers; fractional remainder stays local (bonus/purchased).
+		const voucherCount = Math.floor(Math.max(0, totalTokens - fromBonus))
+		const redeem = await this.redeemSessionQreditsOnBilleroo({
+			appointmentId,
+			enpUserId,
+			workspaceSubOrgId: loaded.workspaceSubOrgId,
+			voucherCount,
+		})
+		return { ...loaded, redeem, bonusTokensUsed: fromBonus }
+	}
+
+	private async prepareQuotePaidSessionChargeWithoutRedeem(
+		appointmentId: string,
+		opts?: { chargePhase?: string }
+	): Promise<PreparedSessionCharge | null> {
+		const [row] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
+				durationMinutes: appointments.durationMinutes,
+				expectedSessionSignerCount: appointments.expectedSessionSignerCount,
+				sessionSignerRoles: appointments.sessionSignerRoles,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row) return null
+
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			appointmentId,
+			row.enpUserId
+		)
+		const computed = await this.computeQuotePaidSessionChargeInputs(appointmentId, row)
+		const chargePhase = opts?.chargePhase?.trim() || "quote_paid"
+		return {
+			appointmentId,
+			row: {
+				id: row.id,
+				enpUserId: row.enpUserId,
+				clientUserId: row.clientUserId,
+				sessionMode: row.sessionMode,
+				appointmentPurpose: row.appointmentPurpose,
+				clientRecordingRequested: row.clientRecordingRequested,
+				enpRecordingRequested: row.enpRecordingRequested,
+				durationMinutes: row.durationMinutes,
+			},
+			workspaceSubOrgId,
+			computed,
+			redeem: null,
+			ledgerMetadata: { chargePhase },
+		}
 	}
 
 	private redeemSessionQreditsOnBilleroo(input: {
@@ -2389,6 +2912,7 @@ export class TokensService {
 		const redeemMetadata = {
 			...billerooRedeemLedgerMetadata(redeem),
 			...(prepared.bonusTokensUsed ? { sessionBonusTokensUsed: prepared.bonusTokensUsed } : {}),
+			...(prepared.ledgerMetadata ?? {}),
 		}
 
 		if (computed.alreadyCharged) {
@@ -2409,10 +2933,26 @@ export class TokensService {
 
 		const postpaid = prepared.postpaid ?? null
 		let postpaidBalanceCap = postpaid?.maxFromBalance ?? null
+		/** Remaining free Qredits to attribute across session debit rows (bonus spent first). */
+		let remainingBonusForAttribution: number | null =
+			prepared.bonusTokensUsed != null ? Math.max(0, Math.floor(prepared.bonusTokensUsed)) : null
 
 		try {
 			await db.transaction(async tx => {
 				const now = new Date()
+				if (remainingBonusForAttribution === null) {
+					const [bonusWallet] = await tx
+						.select({ bonusTokens: clientTokenWallets.bonusTokens })
+						.from(clientTokenWallets)
+						.where(
+							and(
+								eq(clientTokenWallets.userId, row.enpUserId),
+								eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+							)
+						)
+						.limit(1)
+					remainingBonusForAttribution = Math.max(0, bonusWallet?.bonusTokens ?? 0)
+				}
 				for (const debit of computed.debits) {
 					if (debit.amountTokens <= 0) continue
 
@@ -2442,6 +2982,11 @@ export class TokensService {
 						if (postpaidBalanceCap !== null) {
 							postpaidBalanceCap = Math.max(0, postpaidBalanceCap - charged.debitedFromBalance)
 						}
+						const bonusTokensUsed = Math.min(
+							remainingBonusForAttribution ?? 0,
+							Math.max(0, charged.debitedFromBalance)
+						)
+						remainingBonusForAttribution = (remainingBonusForAttribution ?? 0) - bonusTokensUsed
 						await tx.insert(clientTokenLedger).values({
 							userId: debit.userId,
 							workspaceSubOrgId,
@@ -2455,6 +3000,7 @@ export class TokensService {
 								debitedFromBalance: charged.debitedFromBalance,
 								postpaidTokens: charged.postpaidTokens,
 								postpaidUnbilledAfter: charged.postpaidUnbilledTokens,
+								bonusTokensUsed,
 								documentCount:
 									debit.entryType === "session_documents" ? computed.documentCount : undefined,
 								...redeemMetadata,
@@ -2483,6 +3029,12 @@ export class TokensService {
 							}),
 					})
 
+					const bonusTokensUsed = Math.min(
+						remainingBonusForAttribution ?? 0,
+						Math.max(0, applied.debitedFromBalance)
+					)
+					remainingBonusForAttribution = (remainingBonusForAttribution ?? 0) - bonusTokensUsed
+
 					await tx.insert(clientTokenLedger).values({
 						userId: debit.userId,
 						workspaceSubOrgId,
@@ -2494,6 +3046,7 @@ export class TokensService {
 							debitedFromBalance: applied.debitedFromBalance,
 							addedToDebt: applied.addedToDebt,
 							tokenDebtAfter: applied.tokenDebt,
+							bonusTokensUsed,
 							documentCount:
 								debit.entryType === "session_documents" ? computed.documentCount : undefined,
 							...redeemMetadata,
@@ -2548,10 +3101,10 @@ export class TokensService {
 	}
 
 	/**
-	 * Read the current REN timer. When `confirmExtension` is set, the ENP adds another
-	 * 30 minutes immediately and 1 Qredit is charged. A positive quote records ₱50 on
-	 * the ledger for audit; that amount is paid outside the meeting and does not open
-	 * a checkout. A ₱0 quote records no client fee.
+	 * Read the current remote/hybrid meeting timer. When `confirmExtension` is set, the
+	 * ENP adds another time block. REN: +30 min / ₱50 / 1 Qredit. Consultation: quoted
+	 * duration / full quote fee / proportional Qredits. A positive fee waits for Payment
+	 * tab confirmation; a ₱0 quote grants immediately. Not in-person.
 	 */
 	async syncMeetingTimeBlocks(
 		appointmentId: string,
@@ -2567,13 +3120,20 @@ export class TokensService {
 		availableTokens: number
 		tokenDebt: number
 		sessionRoomId: string | null
+		payer?: "client" | "enp"
+		addedMinutes?: number
+		clientFeePhp?: number
 	}> {
 		const [row] = await db
 			.select({
 				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
 				status: appointments.status,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
+				durationMinutes: appointments.durationMinutes,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 				roomId: sessionRooms.id,
 				endedAt: sessionRooms.endedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
@@ -2612,34 +3172,53 @@ export class TokensService {
 		if (row.status !== "in_session" || row.endedAt) {
 			throw new ORPCError("BAD_REQUEST", { message: "This meeting is no longer in session" })
 		}
-		if (
-			row.sessionMode === "in_person" ||
-			(row.appointmentPurpose ?? "notarization") === "consultation"
-		) {
+		if (row.sessionMode === "in_person") {
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message: "Extra meeting time applies to REN notarization sessions only",
+				message: "Extra meeting time applies to remote and hybrid sessions only",
 			})
 		}
 		if (!row.meetingEndsAt) {
 			throw new ORPCError("BAD_REQUEST", { message: "This meeting has no end time yet" })
 		}
 
-		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+		const sessionFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		const isInPhilippines =
+			isConsultation
+				? typeof row.clientIsInPhilippines === "boolean"
+					? row.clientIsInPhilippines
+					: row.clientUserId
+						? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+						: null
+				: null
+		const timeMultiplier =
+			typeof row.qreditTimeMultiplier === "number" &&
+			Number.isFinite(row.qreditTimeMultiplier) &&
+			row.qreditTimeMultiplier > 0
+				? row.qreditTimeMultiplier
+				: null
+		const policy = resolveMeetingTimeExtensionPolicy({
+			appointmentPurpose: row.appointmentPurpose,
+			durationMinutes: row.durationMinutes,
+			sessionFeePhp,
+			isInPhilippines,
+			timeMultiplier,
+		})
 		return this.startRenMeetingExtension({
 			appointmentId,
 			roomId: row.roomId,
 			meetingEndsAt: row.meetingEndsAt,
 			timeBlocksCharged: row.timeBlocksCharged ?? 0,
 			extensionAlreadyRequested: Boolean(row.extensionRequestedAt),
-			extensionPhp: notarialFeePhp > 0 ? REN_MEETING_EXTENSION_PHP : 0,
+			policy,
 			wallet,
 		})
 	}
 
 	/**
-	 * Claim the extension, debit 1 Qredit, and start the block. A positive quote
-	 * records `extensionPhp` on the ledger for audit. The client pays that outside
-	 * the meeting, so a failed debit clears the request and leaves no checkout open.
+	 * Ask for another time block. A ₱0 quote grants immediately (Qredits only).
+	 * A positive fee only sets `extensionRequestedAt` — the clock moves after
+	 * payment is confirmed (cash/external intent or cash/billed Record).
 	 */
 	private async startRenMeetingExtension(input: {
 		appointmentId: string
@@ -2647,7 +3226,7 @@ export class TokensService {
 		meetingEndsAt: Date
 		timeBlocksCharged: number
 		extensionAlreadyRequested: boolean
-		extensionPhp: number
+		policy: MeetingTimeExtensionPolicy
 		wallet: { availableTokens: number; tokenDebt: number }
 	}): Promise<{
 		charged: boolean
@@ -2660,16 +3239,21 @@ export class TokensService {
 		availableTokens: number
 		tokenDebt: number
 		sessionRoomId: string | null
+		payer?: "client" | "enp"
+		addedMinutes?: number
+		clientFeePhp?: number
 	}> {
+		const { policy } = input
+		const waitForClientPayment = policy.extensionPhp > 0
+		const durationPhrase = formatExtensionBlockDurationPhrase(policy.blockMinutes)
+		const qreditPhrase = policy.tokens === 1 ? "1 Qredit" : `${policy.tokens} Qredits`
+
 		if (!input.extensionAlreadyRequested) {
 			const nowMs = Date.now()
 			const endsMs = input.meetingEndsAt.getTime()
 			if (!renMeetingExtensionOfferOpen({ nowMs, meetingEndsAtMs: endsMs })) {
 				throw new ORPCError("BAD_REQUEST", {
-					message:
-						nowMs < endsMs
-							? "You can add 30 minutes in the last 5 minutes of this block"
-							: "This block has already ended and can no longer be extended",
+					message: "This block has already ended and can no longer be extended",
 				})
 			}
 
@@ -2686,9 +3270,23 @@ export class TokensService {
 				)
 		}
 
+		if (waitForClientPayment) {
+			return {
+				charged: false,
+				blocksChargedTotal: input.timeBlocksCharged,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: input.meetingEndsAt.toISOString(),
+				nextBlockWillChargeTokens: policy.tokens,
+				message: `Extra ${durationPhrase} ${durationPhrase.endsWith("s") ? "are" : "is"} ready. ${durationPhrase.endsWith("s") ? "They start" : "It starts"} after ₱${policy.extensionPhp} is confirmed on the Payment tab.`,
+				...input.wallet,
+				sessionRoomId: input.roomId,
+			}
+		}
+
 		try {
 			const granted = await this.grantPendingRenMeetingExtension(input.appointmentId, {
-				extensionPhp: input.extensionPhp,
+				policy,
 			})
 			if (granted) {
 				return {
@@ -2697,11 +3295,14 @@ export class TokensService {
 					blocksJustCharged: 1,
 					tokensCharged: granted.tokensCharged,
 					meetingEndsAt: granted.meetingEndsAt,
-					nextBlockWillChargeTokens: 1,
+					nextBlockWillChargeTokens: policy.tokens,
 					message: granted.message,
 					availableTokens: granted.availableTokens,
 					tokenDebt: granted.tokenDebt,
 					sessionRoomId: granted.sessionRoomId,
+					payer: granted.payer,
+					addedMinutes: granted.addedMinutes,
+					clientFeePhp: granted.clientFeePhp,
 				}
 			}
 
@@ -2722,14 +3323,12 @@ export class TokensService {
 				charged: blocksJustCharged > 0,
 				blocksChargedTotal,
 				blocksJustCharged,
-				tokensCharged: blocksJustCharged,
+				tokensCharged: blocksJustCharged > 0 ? policy.tokens : 0,
 				meetingEndsAt: fresh?.meetingEndsAt?.toISOString() ?? input.meetingEndsAt.toISOString(),
-				nextBlockWillChargeTokens: 1,
+				nextBlockWillChargeTokens: policy.tokens,
 				message:
 					blocksJustCharged > 0
-						? input.extensionPhp > 0
-							? `Added 30 minutes. ₱${input.extensionPhp} is recorded for audit. The client pays you outside this meeting.`
-							: "Added 30 minutes. 1 Qredit was charged."
+						? `Added ${durationPhrase}. ${qreditPhrase} ${policy.tokens === 1 ? "was" : "were"} charged.`
 						: null,
 				...input.wallet,
 				sessionRoomId: input.roomId,
@@ -2741,13 +3340,13 @@ export class TokensService {
 	}
 
 	/**
-	 * Start a requested 30-minute block and charge 1 Qredit. A positive quote records
+	 * Start a requested time block and charge Qredits. A positive quote records
 	 * `extensionPhp` for audit; that amount is not collected in the meeting.
 	 * A ₱0 quote passes `extensionPhp: 0`. Returns null when nothing is waiting.
 	 */
 	async grantPendingRenMeetingExtension(
 		appointmentId: string,
-		opts?: { extensionPhp?: number }
+		opts?: { extensionPhp?: number; policy?: MeetingTimeExtensionPolicy }
 	): Promise<{
 		meetingEndsAt: string
 		blocksChargedTotal: number
@@ -2756,10 +3355,16 @@ export class TokensService {
 		tokenDebt: number
 		sessionRoomId: string
 		message: string
+		payer: "client" | "enp"
+		addedMinutes: number
+		clientFeePhp: number
+		blocksJustCharged: number
 	} | null> {
 		const [row] = await db
 			.select({
 				enpUserId: appointments.enpUserId,
+				appointmentPurpose: appointments.appointmentPurpose,
+				durationMinutes: appointments.durationMinutes,
 				roomId: sessionRooms.id,
 				endedAt: sessionRooms.endedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
@@ -2772,7 +3377,20 @@ export class TokensService {
 			.limit(1)
 		if (!row?.extensionRequestedAt || row.endedAt || !row.enpUserId) return null
 
-		const extensionPhp = Math.max(0, Math.floor(opts?.extensionPhp ?? REN_MEETING_EXTENSION_PHP))
+		const sessionFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+		const policy =
+			opts?.policy ??
+			resolveMeetingTimeExtensionPolicy({
+				appointmentPurpose: row.appointmentPurpose,
+				durationMinutes: row.durationMinutes,
+				sessionFeePhp,
+			})
+		const extensionPhp = Math.max(0, Math.floor(opts?.extensionPhp ?? policy.extensionPhp))
+		const tokens = Math.max(1, Math.floor(policy.tokens))
+		const durationPhrase = formatExtensionBlockDurationPhrase(policy.blockMinutes)
+		const qreditPhrase = tokens === 1 ? "1 Qredit" : `${tokens} Qredits`
+		const qreditVerb = tokens === 1 ? "was" : "were"
+
 		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
 			appointmentId,
 			row.enpUserId
@@ -2782,35 +3400,79 @@ export class TokensService {
 		const clockAlreadyApplied = renExtensionClockAlreadyApplied({
 			extensionRequestedAtMs: row.extensionRequestedAt.getTime(),
 			meetingEndsAtMs: row.meetingEndsAt?.getTime() ?? Date.now(),
+			blockMs: policy.blockMs,
 		})
 		const plan = await this.prepareEnpSpend({
 			userId: row.enpUserId,
 			workspaceSubOrgId,
-			tokens: 1,
+			tokens,
 			referenceId: `${appointmentId}:time:${nextBlocks}`,
 			entryType: "session_time",
 		})
 
 		const extended = await db.transaction(async tx => {
 			const now = new Date()
+			const [locked] = await tx
+				.select({
+					extensionRequestedAt: sessionRooms.extensionRequestedAt,
+					endedAt: sessionRooms.endedAt,
+					timeBlocksCharged: sessionRooms.timeBlocksCharged,
+					meetingEndsAt: sessionRooms.meetingEndsAt,
+				})
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, row.roomId))
+				.for("update")
+				.limit(1)
+			if (!locked?.extensionRequestedAt || locked.endedAt) return null
+			const lockedBlocks = locked.timeBlocksCharged ?? 0
+			if (lockedBlocks + 1 !== nextBlocks) {
+				throw new ORPCError("CONFLICT", {
+					message: "Meeting time changed while the payment was confirming. Try again.",
+				})
+			}
+			const [openRequest] = await tx
+				.select({
+					id: meetingExtensionRequests.id,
+					openedAtBlock: meetingExtensionRequests.openedAtBlock,
+				})
+				.from(meetingExtensionRequests)
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, appointmentId),
+						eq(meetingExtensionRequests.kind, "client_request"),
+						eq(meetingExtensionRequests.status, "approved"),
+						isNull(meetingExtensionRequests.blockNumber)
+					)
+				)
+				.for("update")
+				.limit(1)
+			if (
+				openRequest?.openedAtBlock !== null &&
+				openRequest?.openedAtBlock !== undefined &&
+				openRequest.openedAtBlock !== lockedBlocks
+			) {
+				throw new ORPCError("CONFLICT", {
+					message: "This payment does not match the open extension block.",
+				})
+			}
 			const applied = await this.applyEnpSpendTx(tx, plan, {
 				userId: row.enpUserId,
 				workspaceSubOrgId,
-				tokens: 1,
+				tokens,
 				now,
 			})
 			if (!applied) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: plan.postpaid
-						? "Adding 30 minutes would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again."
-						: "You need at least 1 Qredit to add 30 minutes. Increase Qredits, then try again.",
+						? `Adding ${durationPhrase} would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again.`
+						: `You need at least ${tokens} Qredit${tokens === 1 ? "" : "s"} to add ${durationPhrase}. Increase Qredits, then try again.`,
 				})
 			}
 
-			const endsMs = row.meetingEndsAt?.getTime() ?? now.getTime()
+			const endsMs = locked.meetingEndsAt?.getTime() ?? now.getTime()
 			const nextEnds = clockAlreadyApplied
 				? new Date(endsMs)
-				: new Date(Math.max(now.getTime(), endsMs) + REN_MEETING_BLOCK_MS)
+				: new Date(Math.max(now.getTime(), endsMs) + policy.blockMs)
 			const [updated] = await tx
 				.update(sessionRooms)
 				.set({
@@ -2833,11 +3495,45 @@ export class TokensService {
 					message: "Meeting time changed while the payment was confirming. Try again.",
 				})
 			}
+			if (openRequest) {
+				const [linked] = await tx
+					.update(meetingExtensionRequests)
+					.set({
+						status: "granted",
+						terminalOutcome: "granted",
+						qredits: tokens,
+						blockNumber: nextBlocks,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(meetingExtensionRequests.id, openRequest.id),
+							eq(meetingExtensionRequests.status, "approved"),
+							isNull(meetingExtensionRequests.blockNumber)
+						)
+					)
+					.returning({ id: meetingExtensionRequests.id })
+				if (!linked) {
+					throw new ORPCError("CONFLICT", {
+						message: "This extension was already granted.",
+					})
+				}
+				await tx.insert(meetingExtensionEvents).values({
+					requestId: linked.id,
+					appointmentId,
+					eventType: "granted",
+					actorUserId: row.enpUserId,
+					clientPhp: extensionPhp,
+					qredits: tokens,
+					blockNumber: nextBlocks,
+					createdAt: now,
+				})
+			}
 
 			await tx.insert(clientTokenLedger).values({
 				userId: row.enpUserId,
 				workspaceSubOrgId,
-				amountTokens: -1,
+				amountTokens: -tokens,
 				balanceAfterTokens: applied.availableTokens,
 				entryType: "session_time" satisfies ClientTokenLedgerEntryType,
 				appointmentId,
@@ -2846,6 +3542,8 @@ export class TokensService {
 					reason: "ren_meeting_time_extension",
 					block: nextBlocks,
 					extensionPhp,
+					blockMinutes: policy.blockMinutes,
+					appointmentPurpose: policy.isConsultation ? "consultation" : "notarization",
 					grantedAt: now.toISOString(),
 					debitedFromBalance: applied.debitedFromBalance,
 					tokenDebtAfter: applied.tokenDebt,
@@ -2862,6 +3560,7 @@ export class TokensService {
 				tokenDebt: applied.tokenDebt,
 			}
 		})
+		if (!extended) return null
 
 		if (plan.postpaid) {
 			await this.emitWalletBalance(row.enpUserId, workspaceSubOrgId, {
@@ -2878,21 +3577,1330 @@ export class TokensService {
 			void this.syncWalletWithBilleroo(row.enpUserId, workspaceSubOrgId, { fresh: true })
 		}
 
+		const payer = "client" as const
 		return {
 			meetingEndsAt: extended.meetingEndsAt.toISOString(),
 			blocksChargedTotal: nextBlocks,
-			tokensCharged: 1,
+			tokensCharged: tokens,
 			availableTokens: extended.availableTokens,
 			tokenDebt: extended.tokenDebt,
 			sessionRoomId: row.roomId,
+			payer,
+			addedMinutes: policy.blockMinutes,
+			clientFeePhp: extensionPhp,
+			blocksJustCharged: 1,
 			message: clockAlreadyApplied
 				? extensionPhp > 0
-					? `₱${extensionPhp} is recorded for the extra 30 minutes, and 1 Qredit was charged. The client pays you outside this meeting.`
-					: "1 Qredit was charged for the extra 30 minutes."
+					? `₱${extensionPhp} confirmed for the extra ${durationPhrase}, and ${qreditPhrase} ${qreditVerb} charged.`
+					: `${qreditPhrase} ${qreditVerb} charged for the extra ${durationPhrase}.`
 				: extensionPhp > 0
-					? `Added 30 minutes. ₱${extensionPhp} is recorded for audit, and 1 Qredit was charged. The client pays you outside this meeting.`
-					: "Added 30 minutes. 1 Qredit was charged.",
+					? `Added ${durationPhrase}. ₱${extensionPhp} confirmed, and ${qreditPhrase} ${qreditVerb} charged.`
+					: `Added ${durationPhrase}. ${qreditPhrase} ${qreditVerb} charged.`,
 		}
+	}
+
+	/**
+	 * ENP-fault grant. The client is charged ₱0. One ENP Qredit is debited when the
+	 * clock moves. Does not set `extension_requested_at` and does not open a payment.
+	 * The same idempotency key returns the original grant and does not debit again.
+	 */
+	async grantEnpFaultMeetingExtension(input: {
+		appointmentId: string
+		actorUserId: string
+		reason: string
+		idempotencyKey: string
+	}): Promise<{
+		replayed: boolean
+		charged: boolean
+		blocksChargedTotal: number
+		blocksJustCharged: number
+		tokensCharged: number
+		meetingEndsAt: string | null
+		nextBlockWillChargeTokens: number
+		message: string | null
+		availableTokens: number
+		tokenDebt: number
+		sessionRoomId: string | null
+	}> {
+		const loaded = await this.loadEnpFaultMeeting(input.appointmentId)
+		const decision = evaluateEnpFaultExtension({
+			...loaded.evaluation,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+			nowMs: Date.now(),
+		})
+		if (!decision.ok) throwEnpFaultBlock(decision)
+
+		const existing = await this.findExtensionRequestByKey(
+			input.appointmentId,
+			decision.idempotencyKey
+		)
+		if (existing) {
+			return this.replayEnpFaultGrant(existing, input.actorUserId, loaded.wallet)
+		}
+
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			loaded.enpUserId
+		)
+		const durationPhrase = formatExtensionBlockDurationPhrase(loaded.policy.blockMinutes)
+
+		try {
+			const granted = await db.transaction(async tx => {
+				const [room] = await tx
+					.select({
+						id: sessionRooms.id,
+						endedAt: sessionRooms.endedAt,
+						meetingEndsAt: sessionRooms.meetingEndsAt,
+						timeBlocksCharged: sessionRooms.timeBlocksCharged,
+						extensionRequestedAt: sessionRooms.extensionRequestedAt,
+					})
+					.from(sessionRooms)
+					.where(eq(sessionRooms.id, loaded.roomId))
+					.for("update")
+					.limit(1)
+				if (!room) {
+					throw new ORPCError("NOT_FOUND", { message: "This meeting has no live room" })
+				}
+				const documents = await this.loadRenNotarizationDocuments(input.appointmentId, tx)
+				const [appointment] = await tx
+					.select({ status: appointments.status })
+					.from(appointments)
+					.where(eq(appointments.id, input.appointmentId))
+					.limit(1)
+				const [pendingRequest] = await tx
+					.select({ id: meetingExtensionRequests.id })
+					.from(meetingExtensionRequests)
+					.where(
+						and(
+							eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+							eq(meetingExtensionRequests.kind, "client_request"),
+							eq(meetingExtensionRequests.status, "pending")
+						)
+					)
+					.limit(1)
+				const fresh = evaluateEnpFaultExtension({
+					reason: decision.reason,
+					idempotencyKey: decision.idempotencyKey,
+					appointmentPurpose: loaded.appointmentPurpose,
+					sessionMode: loaded.sessionMode,
+					inSession: appointment?.status === "in_session" && !room.endedAt,
+					meetingEndsAtMs: room.meetingEndsAt?.getTime() ?? null,
+					nowMs: Date.now(),
+					notarizationComplete: renSessionNotarizationComplete(documents),
+					extensionAlreadyOpen: Boolean(room.extensionRequestedAt) || Boolean(pendingRequest),
+				})
+				if (!fresh.ok) throwEnpFaultBlock(fresh)
+
+				const [keyed] = await tx
+					.select({ id: meetingExtensionRequests.id })
+					.from(meetingExtensionRequests)
+					.where(
+						and(
+							eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+							eq(meetingExtensionRequests.idempotencyKey, fresh.idempotencyKey)
+						)
+					)
+					.limit(1)
+				if (keyed) return { replay: true as const }
+
+				const now = new Date()
+				const blocksCharged = room.timeBlocksCharged ?? 0
+				const nextBlocks = blocksCharged + 1
+				const plan = await this.prepareEnpSpend(
+					{
+						userId: loaded.enpUserId,
+						workspaceSubOrgId,
+						tokens: fresh.qredits,
+						referenceId: `${input.appointmentId}:time:${nextBlocks}`,
+						entryType: "session_time",
+					},
+					tx
+				)
+				const endsMs = room.meetingEndsAt?.getTime() ?? now.getTime()
+				const nextEnds = new Date(Math.max(now.getTime(), endsMs) + loaded.policy.blockMs)
+				const [faultRequest] = await tx
+					.insert(meetingExtensionRequests)
+					.values({
+						appointmentId: input.appointmentId,
+						sessionRoomId: room.id,
+						kind: "enp_fault",
+						status: "granted",
+						requestedByUserId: input.actorUserId,
+						requestedAt: now,
+						approvedByUserId: input.actorUserId,
+						approvedAt: now,
+						terminalOutcome: "granted",
+						openedAtBlock: blocksCharged,
+						reason: fresh.reason,
+						clientPhp: fresh.clientPhp,
+						qredits: fresh.qredits,
+						idempotencyKey: fresh.idempotencyKey,
+						blockNumber: nextBlocks,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning({ id: meetingExtensionRequests.id })
+				if (!faultRequest) {
+					throw new ORPCError("CONFLICT", {
+						message: "Could not record the ENP-covered extension.",
+					})
+				}
+				await tx.insert(meetingExtensionEvents).values({
+					requestId: faultRequest.id,
+					appointmentId: input.appointmentId,
+					eventType: "granted",
+					actorUserId: input.actorUserId,
+					clientPhp: 0,
+					qredits: fresh.qredits,
+					blockNumber: nextBlocks,
+					reason: fresh.reason,
+					createdAt: now,
+				})
+				const applied = await this.applyEnpSpendTx(tx, plan, {
+					userId: loaded.enpUserId,
+					workspaceSubOrgId,
+					tokens: fresh.qredits,
+					now,
+				})
+				if (!applied) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: plan.postpaid
+							? `Adding ${durationPhrase} would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again.`
+							: `You need at least ${fresh.qredits} Qredit to add ${durationPhrase}. Increase Qredits, then try again.`,
+					})
+				}
+				const [updated] = await tx
+					.update(sessionRooms)
+					.set({
+						timeBlocksCharged: nextBlocks,
+						meetingEndsAt: nextEnds,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(sessionRooms.id, room.id),
+							eq(sessionRooms.timeBlocksCharged, blocksCharged),
+							isNull(sessionRooms.extensionRequestedAt),
+							isNull(sessionRooms.endedAt)
+						)
+					)
+					.returning({ id: sessionRooms.id, meetingEndsAt: sessionRooms.meetingEndsAt })
+				if (!updated?.meetingEndsAt) {
+					throw new ORPCError("CONFLICT", {
+						message: "Meeting time changed while the extension was confirming. Try again.",
+					})
+				}
+
+				await tx.insert(clientTokenLedger).values({
+					userId: loaded.enpUserId,
+					workspaceSubOrgId,
+					amountTokens: -fresh.qredits,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "session_time" satisfies ClientTokenLedgerEntryType,
+					appointmentId: input.appointmentId,
+					postpaidTokens: applied.postpaidTokens,
+					metadata: {
+						reason: "ren_meeting_time_extension",
+						payer: "enp",
+						responsibility: "enp_qredit",
+						faultReason: fresh.reason,
+						block: nextBlocks,
+						extensionPhp: fresh.extensionPhpMetadata,
+						blockMinutes: loaded.policy.blockMinutes,
+						appointmentPurpose: "notarization",
+						grantedAt: now.toISOString(),
+						debitedFromBalance: applied.debitedFromBalance,
+						tokenDebtAfter: applied.tokenDebt,
+						bonusTokensUsed: plan.fromBonus,
+						...(plan.postpaid
+							? { billing: "postpaid", postpaidTokens: applied.postpaidTokens }
+							: {}),
+						...billerooRedeemLedgerMetadata(plan.redeem),
+					},
+					createdAt: now,
+				})
+
+				return {
+					replay: false as const,
+					plan,
+					meetingEndsAt: updated.meetingEndsAt.toISOString(),
+					blocksChargedTotal: nextBlocks,
+					availableTokens: applied.availableTokens,
+					tokenDebt: applied.tokenDebt,
+					sessionRoomId: room.id,
+				}
+			})
+			if (granted.replay) {
+				const raced = await this.findExtensionRequestByKey(
+					input.appointmentId,
+					decision.idempotencyKey
+				)
+				if (!raced) {
+					throw new ORPCError("CONFLICT", { message: "This extension key was already used." })
+				}
+				return this.replayEnpFaultGrant(raced, input.actorUserId, loaded.wallet)
+			}
+			const plan = granted.plan
+
+			if (plan.postpaid) {
+				await this.emitWalletBalance(loaded.enpUserId, workspaceSubOrgId, {
+					reason: "ren_meeting_time_extension",
+					appointmentId: input.appointmentId,
+				})
+			} else {
+				this.emitBalance(loaded.enpUserId, granted.availableTokens, granted.tokenDebt, {
+					reason: "ren_meeting_time_extension",
+					appointmentId: input.appointmentId,
+				})
+			}
+			if (plan.redeem) {
+				void this.syncWalletWithBilleroo(loaded.enpUserId, workspaceSubOrgId, { fresh: true })
+			}
+
+			return {
+				replayed: false,
+				charged: true,
+				blocksChargedTotal: granted.blocksChargedTotal,
+				blocksJustCharged: 1,
+				tokensCharged: decision.qredits,
+				meetingEndsAt: granted.meetingEndsAt,
+				nextBlockWillChargeTokens: decision.qredits,
+				message: `Added ${durationPhrase}. 1 Qredit was charged. The client is not charged for this block.`,
+				availableTokens: granted.availableTokens,
+				tokenDebt: granted.tokenDebt,
+				sessionRoomId: granted.sessionRoomId,
+			}
+		} catch (error) {
+			if (!isUniqueViolation(error)) throw error
+			const raced = await this.findExtensionRequestByKey(
+				input.appointmentId,
+				decision.idempotencyKey
+			)
+			if (!raced) throw error
+			return this.replayEnpFaultGrant(raced, input.actorUserId, loaded.wallet)
+		}
+	}
+
+	private async loadEnpFaultMeeting(appointmentId: string): Promise<{
+		enpUserId: string
+		roomId: string
+		status: string
+		appointmentPurpose: string | null
+		sessionMode: string | null
+		timeBlocksCharged: number
+		policy: MeetingTimeExtensionPolicy
+		wallet: { availableTokens: number; tokenDebt: number }
+		evaluation: {
+			appointmentPurpose: string | null
+			sessionMode: string | null
+			inSession: boolean
+			meetingEndsAtMs: number | null
+			notarizationComplete: boolean
+			extensionAlreadyOpen: boolean
+		}
+	}> {
+		const [row] = await db
+			.select({
+				enpUserId: appointments.enpUserId,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				durationMinutes: appointments.durationMinutes,
+				roomId: sessionRooms.id,
+				endedAt: sessionRooms.endedAt,
+				meetingEndsAt: sessionRooms.meetingEndsAt,
+				timeBlocksCharged: sessionRooms.timeBlocksCharged,
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
+			})
+			.from(appointments)
+			.leftJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row?.roomId || !row.enpUserId) {
+			throw new ORPCError("NOT_FOUND", { message: "This meeting has no live room" })
+		}
+		const [documents, pendingRequest, sessionFeePhp] = await Promise.all([
+			this.loadRenNotarizationDocuments(appointmentId),
+			db
+				.select({ id: meetingExtensionRequests.id })
+				.from(meetingExtensionRequests)
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, appointmentId),
+						eq(meetingExtensionRequests.kind, "client_request"),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.limit(1),
+			resolveMeetingSessionFeeTotal(appointmentId),
+		])
+		const policy = resolveMeetingTimeExtensionPolicy({
+			appointmentPurpose: row.appointmentPurpose,
+			durationMinutes: row.durationMinutes,
+			sessionFeePhp,
+		})
+		const wallet = await this.loadWalletState(
+			row.enpUserId,
+			await this.resolveWorkspaceForAppointment(appointmentId, row.enpUserId)
+		)
+		return {
+			enpUserId: row.enpUserId,
+			roomId: row.roomId,
+			status: row.status,
+			appointmentPurpose: row.appointmentPurpose,
+			sessionMode: row.sessionMode,
+			timeBlocksCharged: row.timeBlocksCharged ?? 0,
+			policy,
+			wallet,
+			evaluation: {
+				appointmentPurpose: row.appointmentPurpose,
+				sessionMode: row.sessionMode,
+				inSession: row.status === "in_session" && !row.endedAt,
+				meetingEndsAtMs: row.meetingEndsAt?.getTime() ?? null,
+				notarizationComplete: renSessionNotarizationComplete(documents),
+				extensionAlreadyOpen: Boolean(row.extensionRequestedAt) || pendingRequest.length > 0,
+			},
+		}
+	}
+
+	private async loadRenNotarizationDocuments(
+		appointmentId: string,
+		tx: DbTx | typeof db = db
+	): Promise<RenNotarizationDocument[]> {
+		const documents = await tx
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+		if (documents.length === 0) return []
+		const signatures = await tx
+			.select({
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					inArray(
+						meetingSignatureRequests.documentFileObjectId,
+						documents.map(document => document.fileObjectId)
+					)
+				)
+			)
+		return documents.map(document => ({
+			fileObjectId: document.fileObjectId,
+			signatures: signatures
+				.filter(row => row.documentFileObjectId === document.fileObjectId)
+				.map(row => ({ signerRole: row.signerRole, status: row.status })),
+		}))
+	}
+
+	private async findExtensionRequestByKey(appointmentId: string, idempotencyKey: string) {
+		const [row] = await db
+			.select({
+				kind: meetingExtensionRequests.kind,
+				requestedByUserId: meetingExtensionRequests.requestedByUserId,
+				sessionRoomId: meetingExtensionRequests.sessionRoomId,
+			})
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, appointmentId),
+					eq(meetingExtensionRequests.idempotencyKey, idempotencyKey)
+				)
+			)
+			.limit(1)
+		return row ?? null
+	}
+
+	private async replayEnpFaultGrant(
+		existing: { kind: string; requestedByUserId: string; sessionRoomId: string },
+		actorUserId: string,
+		wallet: { availableTokens: number; tokenDebt: number }
+	) {
+		if (existing.requestedByUserId !== actorUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "This extension key belongs to another participant.",
+			})
+		}
+		if (existing.kind !== "enp_fault") {
+			throw new ORPCError("CONFLICT", {
+				message: "This extension key was already used.",
+			})
+		}
+		const [room] = await db
+			.select({
+				meetingEndsAt: sessionRooms.meetingEndsAt,
+				timeBlocksCharged: sessionRooms.timeBlocksCharged,
+			})
+			.from(sessionRooms)
+			.where(eq(sessionRooms.id, existing.sessionRoomId))
+			.limit(1)
+		return {
+			replayed: true,
+			charged: false,
+			blocksChargedTotal: room?.timeBlocksCharged ?? 0,
+			blocksJustCharged: 0,
+			tokensCharged: 0,
+			meetingEndsAt: room?.meetingEndsAt?.toISOString() ?? null,
+			nextBlockWillChargeTokens: 1,
+			message: null,
+			availableTokens: wallet.availableTokens,
+			tokenDebt: wallet.tokenDebt,
+			sessionRoomId: existing.sessionRoomId,
+		}
+	}
+
+	async readUnfinishedExtensionChoice(appointmentId: string): Promise<{
+		choiceRequired: boolean
+		canRequest: boolean
+		canDecide: boolean
+		holdsAutomaticEnd: boolean
+		requestStatus: "none" | "pending" | "approved" | "rejected" | "granted" | "session_ended"
+		clientFeePhp: number | null
+		blockMinutes: number | null
+	}> {
+		const state = await this.loadUnfinishedExtensionChoice(appointmentId)
+		return {
+			choiceRequired: state.choiceRequired,
+			canRequest: state.canRequest,
+			canDecide: state.canDecide,
+			holdsAutomaticEnd: state.holdsAutomaticEnd,
+			requestStatus: state.requestStatus,
+			clientFeePhp: state.clientFeePhp,
+			blockMinutes: state.blockMinutes,
+		}
+	}
+
+	/**
+	 * ENP chooses Extend at timer zero while notarization is unfinished.
+	 * A positive quote only opens the existing client-payment wait. The clock and
+	 * the Qredit move after that payment is confirmed. A ₱0 quote grants now.
+	 */
+	async approveUnfinishedClientExtension(input: {
+		appointmentId: string
+		actorUserId: string
+	}): Promise<{
+		replayed: boolean
+		charged: boolean
+		waitingForPayment: boolean
+		clientFeePhp: number
+		blocksChargedTotal: number
+		blocksJustCharged: number
+		tokensCharged: number
+		meetingEndsAt: string | null
+		message: string | null
+		sessionRoomId: string | null
+	}> {
+		const state = await this.loadUnfinishedExtensionChoice(input.appointmentId)
+		const pendingRequestId = state.pendingRequestId
+		const roomId = state.roomId
+		if (state.extensionPaymentWaitOpen && roomId) {
+			if (pendingRequestId) {
+				await this.linkPendingRequestToOpenPaymentWait({
+					appointmentId: input.appointmentId,
+					actorUserId: input.actorUserId,
+					pendingRequestId,
+					clientPhp: state.clientFeePhp,
+					timeBlocksCharged: state.timeBlocksCharged,
+				})
+			}
+			return this.replayUnfinishedExtensionApproval(input.appointmentId, state.sessionRoomId)
+		}
+		if (!state.canDecide || !pendingRequestId || !roomId) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: state.notarizationComplete
+					? "This session's documents are already notarized. End the session instead."
+					: "There is no unfinished-document extension choice to make.",
+			})
+		}
+		const plan = planTimerZeroExtend(state.clientFeePhp)
+		const durationPhrase = formatExtensionBlockDurationPhrase(state.blockMinutes)
+		if (!plan.usesExistingPaymentWait) {
+			return this.commitFreeQuoteClientExtension({
+				appointmentId: input.appointmentId,
+				actorUserId: input.actorUserId,
+				pendingRequestId,
+				roomId,
+				policy: state.policy,
+			})
+		}
+		const now = new Date()
+		const approved = await db.transaction(async tx => {
+			const [room] = await tx
+				.update(sessionRooms)
+				.set({ extensionRequestedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(sessionRooms.id, roomId),
+						isNull(sessionRooms.extensionRequestedAt),
+						isNull(sessionRooms.endedAt)
+					)
+				)
+				.returning({ id: sessionRooms.id, meetingEndsAt: sessionRooms.meetingEndsAt })
+			if (!room) return null
+			const [request] = await tx
+				.update(meetingExtensionRequests)
+				.set({
+					status: "approved",
+					approvedByUserId: input.actorUserId,
+					approvedAt: now,
+					openedAtBlock: state.timeBlocksCharged,
+					clientPhp: plan.clientPhp,
+					qredits: 0,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.id, pendingRequestId),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (!request) {
+				throw new ORPCError("CONFLICT", {
+					message: "This extension choice was already made.",
+				})
+			}
+			await tx.insert(meetingExtensionEvents).values({
+				requestId: request.id,
+				appointmentId: input.appointmentId,
+				eventType: "approved",
+				actorUserId: input.actorUserId,
+				clientPhp: plan.clientPhp,
+				qredits: 0,
+				blockNumber: null,
+				createdAt: now,
+			})
+			return request
+		})
+		if (!approved) {
+			await this.linkPendingRequestToOpenPaymentWait({
+				appointmentId: input.appointmentId,
+				actorUserId: input.actorUserId,
+				pendingRequestId,
+				clientPhp: plan.clientPhp,
+				timeBlocksCharged: state.timeBlocksCharged,
+			})
+			return this.replayUnfinishedExtensionApproval(input.appointmentId, state.sessionRoomId)
+		}
+
+		return {
+			replayed: false,
+			charged: false,
+			waitingForPayment: true,
+			clientFeePhp: plan.clientPhp,
+			blocksChargedTotal: state.timeBlocksCharged,
+			blocksJustCharged: 0,
+			tokensCharged: 0,
+			meetingEndsAt: state.meetingEndsAt,
+			message: `The extra ${durationPhrase} start after ₱${plan.clientPhp} is confirmed on the Payment tab.`,
+			sessionRoomId: state.sessionRoomId,
+		}
+	}
+
+	/**
+	 * A ₱0 quote grants in the same transaction as the approval. A failed Qredit
+	 * debit rolls the approval and the payment-wait flag back with it.
+	 */
+	private async commitFreeQuoteClientExtension(input: {
+		appointmentId: string
+		actorUserId: string
+		pendingRequestId: string
+		roomId: string
+		policy: MeetingTimeExtensionPolicy
+	}): Promise<{
+		replayed: boolean
+		charged: boolean
+		waitingForPayment: boolean
+		clientFeePhp: number
+		blocksChargedTotal: number
+		blocksJustCharged: number
+		tokensCharged: number
+		meetingEndsAt: string | null
+		message: string | null
+		sessionRoomId: string | null
+	}> {
+		const tokens = Math.max(1, Math.floor(input.policy.tokens))
+		const workspaceSubOrgId = await this.resolveWorkspaceForAppointment(
+			input.appointmentId,
+			input.actorUserId
+		)
+		const durationPhrase = formatExtensionBlockDurationPhrase(input.policy.blockMinutes)
+		const granted = await db.transaction(async tx => {
+			const [room] = await tx
+				.select({
+					id: sessionRooms.id,
+					endedAt: sessionRooms.endedAt,
+					meetingEndsAt: sessionRooms.meetingEndsAt,
+					timeBlocksCharged: sessionRooms.timeBlocksCharged,
+					extensionRequestedAt: sessionRooms.extensionRequestedAt,
+				})
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, input.roomId))
+				.for("update")
+				.limit(1)
+			if (!room || room.endedAt) {
+				throw new ORPCError("CONFLICT", {
+					message: "Meeting time changed while the extension was confirming. Try again.",
+				})
+			}
+			if (room.extensionRequestedAt) {
+				throw new ORPCError("CONFLICT", {
+					message: "This extension choice was already made.",
+				})
+			}
+			const [pending] = await tx
+				.select({ id: meetingExtensionRequests.id })
+				.from(meetingExtensionRequests)
+				.where(
+					and(
+						eq(meetingExtensionRequests.id, input.pendingRequestId),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.for("update")
+				.limit(1)
+			if (!pending) return null
+
+			const now = new Date()
+			const blocksCharged = room.timeBlocksCharged ?? 0
+			const nextBlocks = blocksCharged + 1
+			const plan = await this.prepareEnpSpend(
+				{
+					userId: input.actorUserId,
+					workspaceSubOrgId,
+					tokens,
+					referenceId: `${input.appointmentId}:time:${nextBlocks}`,
+					entryType: "session_time",
+				},
+				tx
+			)
+			const applied = await this.applyEnpSpendTx(tx, plan, {
+				userId: input.actorUserId,
+				workspaceSubOrgId,
+				tokens,
+				now,
+			})
+			if (!applied) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: plan.postpaid
+						? `Adding ${durationPhrase} would pass your postpaid Qredit limit. Buy Qredits or pay your open statement, then try again.`
+						: `You need at least ${tokens} Qredit${tokens === 1 ? "" : "s"} to add ${durationPhrase}. Increase Qredits, then try again.`,
+				})
+			}
+
+			const endsMs = room.meetingEndsAt?.getTime() ?? now.getTime()
+			const nextEnds = new Date(Math.max(now.getTime(), endsMs) + input.policy.blockMs)
+			const [updatedRoom] = await tx
+				.update(sessionRooms)
+				.set({
+					timeBlocksCharged: nextBlocks,
+					meetingEndsAt: nextEnds,
+					extensionRequestedAt: null,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(sessionRooms.id, room.id),
+						eq(sessionRooms.timeBlocksCharged, blocksCharged),
+						isNull(sessionRooms.extensionRequestedAt),
+						isNull(sessionRooms.endedAt)
+					)
+				)
+				.returning({ meetingEndsAt: sessionRooms.meetingEndsAt })
+			if (!updatedRoom?.meetingEndsAt) {
+				throw new ORPCError("CONFLICT", {
+					message: "Meeting time changed while the extension was confirming. Try again.",
+				})
+			}
+			const [linked] = await tx
+				.update(meetingExtensionRequests)
+				.set({
+					status: "granted",
+					approvedByUserId: input.actorUserId,
+					approvedAt: now,
+					terminalOutcome: "granted",
+					openedAtBlock: blocksCharged,
+					clientPhp: 0,
+					qredits: tokens,
+					blockNumber: nextBlocks,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.id, pending.id),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (!linked) {
+				throw new ORPCError("CONFLICT", {
+					message: "This extension choice was already made.",
+				})
+			}
+			await tx.insert(meetingExtensionEvents).values([
+				{
+					requestId: linked.id,
+					appointmentId: input.appointmentId,
+					eventType: "approved",
+					actorUserId: input.actorUserId,
+					clientPhp: 0,
+					qredits: 0,
+					createdAt: now,
+				},
+				{
+					requestId: linked.id,
+					appointmentId: input.appointmentId,
+					eventType: "granted",
+					actorUserId: input.actorUserId,
+					clientPhp: 0,
+					qredits: tokens,
+					blockNumber: nextBlocks,
+					createdAt: new Date(now.getTime() + 1),
+				},
+			])
+			await tx.insert(clientTokenLedger).values({
+				userId: input.actorUserId,
+				workspaceSubOrgId,
+				amountTokens: -tokens,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "session_time" satisfies ClientTokenLedgerEntryType,
+				appointmentId: input.appointmentId,
+				postpaidTokens: applied.postpaidTokens,
+				metadata: {
+					reason: "ren_meeting_time_extension",
+					payer: "client",
+					block: nextBlocks,
+					extensionPhp: 0,
+					blockMinutes: input.policy.blockMinutes,
+					appointmentPurpose: input.policy.isConsultation ? "consultation" : "notarization",
+					grantedAt: now.toISOString(),
+					debitedFromBalance: applied.debitedFromBalance,
+					tokenDebtAfter: applied.tokenDebt,
+					bonusTokensUsed: plan.fromBonus,
+					...(plan.postpaid ? { billing: "postpaid", postpaidTokens: applied.postpaidTokens } : {}),
+					...billerooRedeemLedgerMetadata(plan.redeem),
+				},
+				createdAt: now,
+			})
+			const qreditPhrase = tokens === 1 ? "1 Qredit" : `${tokens} Qredits`
+			const qreditVerb = tokens === 1 ? "was" : "were"
+			return {
+				meetingEndsAt: updatedRoom.meetingEndsAt.toISOString(),
+				blocksChargedTotal: nextBlocks,
+				tokensCharged: tokens,
+				message: `Added ${durationPhrase}. ${qreditPhrase} ${qreditVerb} charged.`,
+				sessionRoomId: room.id,
+				postpaid: plan.postpaid,
+				redeemed: Boolean(plan.redeem),
+			}
+		})
+		if (!granted) {
+			return this.replayUnfinishedExtensionApproval(input.appointmentId, input.roomId)
+		}
+		if (granted.postpaid) {
+			await this.emitWalletBalance(input.actorUserId, workspaceSubOrgId, {
+				reason: "ren_meeting_time_extension",
+				appointmentId: input.appointmentId,
+			})
+		}
+		if (granted.redeemed) {
+			void this.syncWalletWithBilleroo(input.actorUserId, workspaceSubOrgId, { fresh: true })
+		}
+		return {
+			replayed: false,
+			charged: true,
+			waitingForPayment: false,
+			clientFeePhp: 0,
+			blocksChargedTotal: granted.blocksChargedTotal,
+			blocksJustCharged: 1,
+			tokensCharged: granted.tokensCharged,
+			meetingEndsAt: granted.meetingEndsAt,
+			message: granted.message,
+			sessionRoomId: granted.sessionRoomId,
+		}
+	}
+
+	private async loadUnfinishedExtensionChoice(appointmentId: string): Promise<{
+		choiceRequired: boolean
+		canRequest: boolean
+		canDecide: boolean
+		holdsAutomaticEnd: boolean
+		requestStatus: "none" | "pending" | "approved" | "rejected" | "granted" | "session_ended"
+		notarizationComplete: boolean
+		pendingRequestId: string | null
+		roomId: string | null
+		sessionRoomId: string | null
+		meetingEndsAt: string | null
+		timeBlocksCharged: number
+		clientFeePhp: number
+		blockMinutes: number
+		extensionPaymentWaitOpen: boolean
+		policy: MeetingTimeExtensionPolicy
+	}> {
+		const [row] = await db
+			.select({
+				status: appointments.status,
+				appointmentPurpose: appointments.appointmentPurpose,
+				sessionMode: appointments.sessionMode,
+				durationMinutes: appointments.durationMinutes,
+				roomId: sessionRooms.id,
+				endedAt: sessionRooms.endedAt,
+				meetingEndsAt: sessionRooms.meetingEndsAt,
+				timeBlocksCharged: sessionRooms.timeBlocksCharged,
+				extensionRequestedAt: sessionRooms.extensionRequestedAt,
+			})
+			.from(appointments)
+			.leftJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const empty = {
+			choiceRequired: false,
+			canRequest: false,
+			canDecide: false,
+			holdsAutomaticEnd: false,
+			requestStatus: "none" as const,
+			notarizationComplete: false,
+			pendingRequestId: null,
+			roomId: row?.roomId ?? null,
+			sessionRoomId: row?.roomId ?? null,
+			meetingEndsAt: row?.meetingEndsAt?.toISOString() ?? null,
+			timeBlocksCharged: row?.timeBlocksCharged ?? 0,
+			clientFeePhp: 0,
+			blockMinutes: 30,
+			extensionPaymentWaitOpen: Boolean(row?.extensionRequestedAt),
+			policy: resolveMeetingTimeExtensionPolicy({
+				appointmentPurpose: row?.appointmentPurpose,
+				durationMinutes: row?.durationMinutes,
+				sessionFeePhp: 0,
+			}),
+		}
+		if (!row?.roomId) return empty
+		const [pending, latest, documents, sessionFeePhp] = await Promise.all([
+			db
+				.select({ id: meetingExtensionRequests.id })
+				.from(meetingExtensionRequests)
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, appointmentId),
+						eq(meetingExtensionRequests.kind, "client_request"),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.limit(1),
+			db
+				.select({ status: meetingExtensionRequests.status })
+				.from(meetingExtensionRequests)
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, appointmentId),
+						eq(meetingExtensionRequests.kind, "client_request")
+					)
+				)
+				.orderBy(desc(meetingExtensionRequests.createdAt))
+				.limit(1),
+			this.loadRenNotarizationDocuments(appointmentId),
+			resolveMeetingSessionFeeTotal(appointmentId),
+		])
+		const policy = resolveMeetingTimeExtensionPolicy({
+			appointmentPurpose: row.appointmentPurpose,
+			durationMinutes: row.durationMinutes,
+			sessionFeePhp,
+		})
+		const inSession = row.status === "in_session" && !row.endedAt
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		const notarizationComplete = renSessionNotarizationComplete(documents)
+		const hasPending = pending.length > 0
+		const extensionPaymentWaitOpen = Boolean(row.extensionRequestedAt)
+		const choiceRequired = offerUnfinishedDocumentExtendOrEnd({
+			inSession,
+			isConsultation,
+			timerReachedZero: Boolean(row.meetingEndsAt && row.meetingEndsAt.getTime() <= Date.now()),
+			hasPendingClientRequest: hasPending,
+			notarizationComplete,
+			extensionPaymentWaitOpen,
+		})
+		const requestPlan = planClientExtensionRequest({
+			isConsultation,
+			sessionMode: row.sessionMode,
+			inSession,
+			notarizationComplete,
+			idempotencyKey: "request-key-1",
+		})
+		const openClientRequest = hasPending || latest[0]?.status === "approved"
+		return {
+			choiceRequired,
+			canRequest: requestPlan.ok && !openClientRequest,
+			canDecide:
+				inSession &&
+				!isConsultation &&
+				hasPending &&
+				!notarizationComplete &&
+				!extensionPaymentWaitOpen,
+			holdsAutomaticEnd: unansweredRequestHoldsAutomaticEnd({
+				hasPendingClientRequest: hasPending,
+				notarizationComplete,
+			}),
+			requestStatus: latest[0]?.status ?? "none",
+			notarizationComplete,
+			pendingRequestId: pending[0]?.id ?? null,
+			roomId: row.roomId,
+			sessionRoomId: row.roomId,
+			meetingEndsAt: row.meetingEndsAt?.toISOString() ?? null,
+			timeBlocksCharged: row.timeBlocksCharged ?? 0,
+			clientFeePhp: policy.extensionPhp,
+			blockMinutes: policy.blockMinutes,
+			extensionPaymentWaitOpen,
+			policy,
+		}
+	}
+
+	private async linkPendingRequestToOpenPaymentWait(input: {
+		appointmentId: string
+		actorUserId: string
+		pendingRequestId: string
+		clientPhp: number
+		timeBlocksCharged: number
+	}): Promise<void> {
+		const now = new Date()
+		const clientPhp = Math.max(0, Math.floor(input.clientPhp))
+		await db.transaction(async tx => {
+			const [request] = await tx
+				.update(meetingExtensionRequests)
+				.set({
+					status: "approved",
+					approvedByUserId: input.actorUserId,
+					approvedAt: now,
+					openedAtBlock: input.timeBlocksCharged,
+					clientPhp,
+					qredits: 0,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.id, input.pendingRequestId),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (!request) return
+			await tx.insert(meetingExtensionEvents).values({
+				requestId: request.id,
+				appointmentId: input.appointmentId,
+				eventType: "approved",
+				actorUserId: input.actorUserId,
+				clientPhp,
+				qredits: 0,
+				blockNumber: null,
+				createdAt: now,
+			})
+		})
+	}
+
+	private async replayUnfinishedExtensionApproval(
+		appointmentId: string,
+		sessionRoomId: string | null
+	) {
+		const [request] = await db
+			.select({
+				id: meetingExtensionRequests.id,
+				status: meetingExtensionRequests.status,
+				clientPhp: meetingExtensionRequests.clientPhp,
+				qredits: meetingExtensionRequests.qredits,
+			})
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, appointmentId),
+					eq(meetingExtensionRequests.kind, "client_request")
+				)
+			)
+			.orderBy(desc(meetingExtensionRequests.createdAt))
+			.limit(1)
+		const [room] = sessionRoomId
+			? await db
+					.select({
+						meetingEndsAt: sessionRooms.meetingEndsAt,
+						timeBlocksCharged: sessionRooms.timeBlocksCharged,
+						extensionRequestedAt: sessionRooms.extensionRequestedAt,
+					})
+					.from(sessionRooms)
+					.where(eq(sessionRooms.id, sessionRoomId))
+					.limit(1)
+			: []
+		if (request?.status === "granted") {
+			return {
+				replayed: true,
+				charged: false,
+				waitingForPayment: false,
+				clientFeePhp: 0,
+				blocksChargedTotal: room?.timeBlocksCharged ?? 0,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: room?.meetingEndsAt?.toISOString() ?? null,
+				message: null,
+				sessionRoomId,
+			}
+		}
+		if (room?.extensionRequestedAt) {
+			const clientFeePhp =
+				request?.status === "approved" && request.clientPhp > 0
+					? request.clientPhp
+					: request?.status === "pending"
+						? Math.max(0, Math.floor(request.clientPhp ?? 0))
+						: 0
+			return {
+				replayed: true,
+				charged: false,
+				waitingForPayment: true,
+				clientFeePhp,
+				blocksChargedTotal: room.timeBlocksCharged ?? 0,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: room.meetingEndsAt?.toISOString() ?? null,
+				message: null,
+				sessionRoomId,
+			}
+		}
+		if (request?.status === "approved" && request.clientPhp > 0) {
+			return {
+				replayed: true,
+				charged: false,
+				waitingForPayment: true,
+				clientFeePhp: request.clientPhp,
+				blocksChargedTotal: room?.timeBlocksCharged ?? 0,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: room?.meetingEndsAt?.toISOString() ?? null,
+				message: null,
+				sessionRoomId,
+			}
+		}
+		throw new ORPCError("CONFLICT", {
+			message: "This extension choice was already made.",
+		})
+	}
+
+	async createClientExtensionRequest(input: {
+		appointmentId: string
+		actorUserId: string
+		idempotencyKey: string
+	}): Promise<{
+		replayed: boolean
+		status: "pending" | "approved" | "rejected" | "granted" | "session_ended"
+	}> {
+		const state = await this.loadUnfinishedExtensionChoice(input.appointmentId)
+		const roomId = state.roomId
+		if (!roomId) {
+			throw new ORPCError("NOT_FOUND", { message: "This meeting has no live room" })
+		}
+		if (!/^[A-Za-z0-9_-]{8,80}$/.test(input.idempotencyKey.trim())) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This extension needs a stable idempotency key.",
+			})
+		}
+		if (state.holdsAutomaticEnd) return { replayed: true, status: "pending" }
+		if (!state.canRequest) {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: state.notarizationComplete
+					? "Every document in this session is already notarized."
+					: "This session cannot take another extension request.",
+			})
+		}
+		const key = input.idempotencyKey.trim()
+		const now = new Date()
+		let inserted = false
+		try {
+			inserted = await db.transaction(async tx => {
+				await tx
+					.select({ id: sessionRooms.id })
+					.from(sessionRooms)
+					.where(eq(sessionRooms.id, roomId))
+					.for("update")
+					.limit(1)
+				const [pending] = await tx
+					.select({ id: meetingExtensionRequests.id })
+					.from(meetingExtensionRequests)
+					.where(
+						and(
+							eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+							eq(meetingExtensionRequests.kind, "client_request"),
+							eq(meetingExtensionRequests.status, "pending")
+						)
+					)
+					.limit(1)
+				if (pending) return false
+				const [created] = await tx
+					.insert(meetingExtensionRequests)
+					.values({
+						appointmentId: input.appointmentId,
+						sessionRoomId: roomId,
+						kind: "client_request",
+						status: "pending",
+						requestedByUserId: input.actorUserId,
+						requestedAt: now,
+						clientPhp: 0,
+						qredits: 0,
+						idempotencyKey: key,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning({ id: meetingExtensionRequests.id })
+				if (!created) return false
+				await tx.insert(meetingExtensionEvents).values({
+					requestId: created.id,
+					appointmentId: input.appointmentId,
+					eventType: "requested",
+					actorUserId: input.actorUserId,
+					clientPhp: 0,
+					qredits: 0,
+					createdAt: now,
+				})
+				return true
+			})
+		} catch (error) {
+			if (!isUniqueViolation(error)) throw error
+			inserted = false
+		}
+		const [row] = await db
+			.select({ status: meetingExtensionRequests.status })
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+					eq(meetingExtensionRequests.kind, "client_request"),
+					eq(meetingExtensionRequests.idempotencyKey, key)
+				)
+			)
+			.limit(1)
+		if (row) return { replayed: !inserted, status: row.status }
+		return { replayed: true, status: "pending" }
+	}
+
+	async rejectClientExtensionRequest(input: {
+		appointmentId: string
+		actorUserId: string
+	}): Promise<{ replayed: boolean; status: "rejected" }> {
+		const rejected = planRejectClientExtension()
+		const now = new Date()
+		const updated = await db.transaction(async tx => {
+			const [row] = await tx
+				.update(meetingExtensionRequests)
+				.set({
+					status: "rejected",
+					closedByUserId: input.actorUserId,
+					closedAt: now,
+					terminalOutcome: "rejected",
+					clientPhp: rejected.clientPhp,
+					qredits: rejected.qredits,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+						eq(meetingExtensionRequests.kind, "client_request"),
+						eq(meetingExtensionRequests.status, "pending")
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (!row) return null
+			await tx.insert(meetingExtensionEvents).values({
+				requestId: row.id,
+				appointmentId: input.appointmentId,
+				eventType: "rejected",
+				actorUserId: input.actorUserId,
+				clientPhp: 0,
+				qredits: 0,
+				createdAt: now,
+			})
+			return row
+		})
+		if (updated) {
+			return { replayed: false, status: "rejected" as const }
+		}
+		const [latest] = await db
+			.select({ status: meetingExtensionRequests.status })
+			.from(meetingExtensionRequests)
+			.where(
+				and(
+					eq(meetingExtensionRequests.appointmentId, input.appointmentId),
+					eq(meetingExtensionRequests.kind, "client_request")
+				)
+			)
+			.orderBy(desc(meetingExtensionRequests.createdAt))
+			.limit(1)
+		if (latest?.status === "rejected") return { replayed: true, status: "rejected" }
+		throw new ORPCError("PRECONDITION_FAILED", {
+			message: "There is no extension request to reject.",
+		})
+	}
+
+	/**
+	 * Pending client requests end with the session. No time is added and no fee is charged.
+	 * The status write and its audit row commit together. A stranger cannot close the request.
+	 */
+	async closePendingClientExtensionRequests(
+		appointmentId: string,
+		closedByUserId: string,
+		tx?: DbTx
+	): Promise<void> {
+		const run = async (executor: DbTx) => {
+			const [appointment] = await executor
+				.select({
+					enpUserId: appointments.enpUserId,
+					clientUserId: appointments.clientUserId,
+				})
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (
+				!appointment ||
+				(closedByUserId !== appointment.enpUserId && closedByUserId !== appointment.clientUserId)
+			) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only a participant who can end this session can close the extension request.",
+				})
+			}
+			const now = new Date()
+			const closed = await executor
+				.update(meetingExtensionRequests)
+				.set({
+					status: "session_ended",
+					closedByUserId,
+					closedAt: now,
+					terminalOutcome: "session_ended",
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(meetingExtensionRequests.appointmentId, appointmentId),
+						eq(meetingExtensionRequests.kind, "client_request"),
+						inArray(meetingExtensionRequests.status, ["pending", "approved"]),
+						isNull(meetingExtensionRequests.blockNumber)
+					)
+				)
+				.returning({ id: meetingExtensionRequests.id })
+			if (closed.length === 0) return
+			await executor.insert(meetingExtensionEvents).values(
+				closed.map(row => ({
+					requestId: row.id,
+					appointmentId,
+					eventType: "session_ended" as const,
+					actorUserId: closedByUserId,
+					clientPhp: 0,
+					qredits: 0,
+					createdAt: now,
+				}))
+			)
+		}
+		if (tx) {
+			await run(tx)
+			return
+		}
+		await db.transaction(run)
 	}
 
 	/** Drop an unpaid extension request and cancel its open ₱50 checkout. Does not charge a Qredit. */
@@ -3332,18 +5340,10 @@ export class TokensService {
 		}
 	}
 
-	private async computeSessionChargeInputs(
-		appointmentId: string,
-		row: {
-			enpUserId: string
-			clientUserId: string
-			sessionMode: "remote" | "in_person" | "hybrid"
-			appointmentPurpose?: "notarization" | "consultation" | null
-			clientRecordingRequested?: boolean | null
-			enpRecordingRequested?: boolean | null
-			durationMinutes?: number | null
-		}
-	): Promise<SessionChargeComputation> {
+	private async loadExistingSessionChargeFlags(appointmentId: string): Promise<{
+		alreadyCharged: boolean
+		legacyCharged: boolean
+	}> {
 		const existingRows = await db
 			.select({ id: clientTokenLedger.id, entryType: clientTokenLedger.entryType })
 			.from(clientTokenLedger)
@@ -3362,6 +5362,25 @@ export class TokensService {
 				].includes(r.entryType)
 			)
 		const legacyCharged = existingRows.some(r => r.entryType === "session_fee")
+		return { alreadyCharged, legacyCharged }
+	}
+
+	private async computeSessionChargeInputs(
+		appointmentId: string,
+		row: {
+			enpUserId: string
+			clientUserId: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			appointmentPurpose?: "notarization" | "consultation" | null
+			clientRecordingRequested?: boolean | null
+			enpRecordingRequested?: boolean | null
+			durationMinutes?: number | null
+			clientIsInPhilippines?: boolean | null
+			qreditTimeMultiplier?: number | null
+		}
+	): Promise<SessionChargeComputation> {
+		const { alreadyCharged, legacyCharged } =
+			await this.loadExistingSessionChargeFlags(appointmentId)
 
 		const witnessRows = await db
 			.select({
@@ -3406,6 +5425,13 @@ export class TokensService {
 
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		let chargeDurationMinutes: number | null = null
+		let isInPhilippines: boolean | null = null
+		const timeMultiplier =
+			typeof row.qreditTimeMultiplier === "number" &&
+			Number.isFinite(row.qreditTimeMultiplier) &&
+			row.qreditTimeMultiplier > 0
+				? row.qreditTimeMultiplier
+				: null
 		if (isConsultation) {
 			const [room] = await db
 				.select({
@@ -3420,6 +5446,11 @@ export class TokensService {
 				roomStartedAt: room?.startedAt ?? null,
 				roomEndedAt: room?.endedAt ?? null,
 			})
+			// Staff OFW bookings store location explicitly; never fall back to PH default.
+			isInPhilippines =
+				typeof row.clientIsInPhilippines === "boolean"
+					? row.clientIsInPhilippines
+					: await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
 		}
 
 		const debits = buildSessionTokenDebits({
@@ -3430,6 +5461,8 @@ export class TokensService {
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines,
+			timeMultiplier,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb,
@@ -3442,6 +5475,95 @@ export class TokensService {
 			documentCount,
 			chargeDurationMinutes,
 			uploadLimitMb,
+			isInPhilippines,
+			debits,
+			summary,
+		}
+	}
+
+	/**
+	 * Quote-paid charge inputs: declared signer roles/count and scheduled duration.
+	 * Does not require live witnesses/guests (those may not exist until the session).
+	 */
+	private async computeQuotePaidSessionChargeInputs(
+		appointmentId: string,
+		row: {
+			enpUserId: string
+			clientUserId: string
+			sessionMode: "remote" | "in_person" | "hybrid"
+			appointmentPurpose?: "notarization" | "consultation" | null
+			clientRecordingRequested?: boolean | null
+			enpRecordingRequested?: boolean | null
+			durationMinutes?: number | null
+			expectedSessionSignerCount?: number | null
+			sessionSignerRoles?: ("enp" | "principal" | "witness")[] | null
+			clientIsInPhilippines?: boolean | null
+			qreditTimeMultiplier?: number | null
+		}
+	): Promise<SessionChargeComputation> {
+		const { alreadyCharged, legacyCharged } =
+			await this.loadExistingSessionChargeFlags(appointmentId)
+
+		const [[docCountRow], uploadLimitMb] = await Promise.all([
+			db
+				.select({ n: count() })
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, appointmentId)),
+			resolveUploadLimitMbForAppointment(appointmentId),
+		])
+		const documentCount = Number(docCountRow?.n ?? 0)
+		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
+		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const purpose = row.appointmentPurpose ?? "notarization"
+		const chargeDurationMinutes = purpose === "consultation" ? (row.durationMinutes ?? null) : null
+		const timeMultiplier =
+			typeof row.qreditTimeMultiplier === "number" &&
+			Number.isFinite(row.qreditTimeMultiplier) &&
+			row.qreditTimeMultiplier > 0
+				? row.qreditTimeMultiplier
+				: null
+		const isInPhilippines =
+			purpose === "consultation"
+				? typeof row.clientIsInPhilippines === "boolean"
+					? row.clientIsInPhilippines
+					: await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
+				: null
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: declaredCount,
+			sessionSignerRoles: declaredRoles,
+			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: purpose,
+			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines,
+			timeMultiplier,
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			uploadLimitMb,
+			enpUserId: row.enpUserId,
+		})
+		const debits = buildSessionTokenDebitsFromParticipantCount({
+			enpUserId: row.enpUserId,
+			participantCount: estimate.participantCount,
+			documentCount,
+			sessionMode: row.sessionMode,
+			appointmentPurpose: purpose,
+			durationMinutes: chargeDurationMinutes ?? row.durationMinutes,
+			isInPhilippines,
+			timeMultiplier,
+			clientRecordingRequested: Boolean(row.clientRecordingRequested),
+			enpRecordingRequested: Boolean(row.enpRecordingRequested),
+			uploadLimitMb,
+		})
+		const summary = summarizeSessionTokenDebits(debits)
+
+		return {
+			alreadyCharged,
+			legacyCharged,
+			documentCount,
+			chargeDurationMinutes,
+			uploadLimitMb,
+			isInPhilippines,
 			debits,
 			summary,
 		}
@@ -3785,10 +5907,7 @@ export class TokensService {
 			qreditsConsumed,
 			row?.quoteVatApplied ?? false
 		).totalPhp
-		const outstanding = row?.clientUserId
-			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
-			: 0
-		return breakdownTotal + outstanding
+		return breakdownTotal
 	}
 
 	/** Debit wallet tokens for a quote and prefer cancel-origin remaining for segmentation. */
@@ -4013,7 +6132,6 @@ export class TokensService {
 			.select({
 				availableTokens: clientTokenWallets.availableTokens,
 				tokenDebt: clientTokenWallets.tokenDebt,
-				bonusTokens: clientTokenWallets.bonusTokens,
 				purchasedTokens: clientTokenWallets.purchasedTokens,
 			})
 			.from(clientTokenWallets)
@@ -4024,11 +6142,16 @@ export class TokensService {
 				)
 			)
 			.limit(1)
+		const sharedBonus = await loadSharedBonusTokens(tx, userId)
+		const purchasedTokens = row?.purchasedTokens ?? 0
+		const tokenDebt = row?.tokenDebt ?? 0
+		/** Prefer stored available (Billeroo-clamped); fall back to purchased + shared free. */
+		const availableTokens = row?.availableTokens ?? purchasedTokens + sharedBonus
 		return {
-			availableTokens: row?.availableTokens ?? 0,
-			tokenDebt: row?.tokenDebt ?? 0,
-			bonusTokens: row?.bonusTokens ?? 0,
-			purchasedTokens: row?.purchasedTokens ?? 0,
+			availableTokens,
+			tokenDebt,
+			bonusTokens: sharedBonus,
+			purchasedTokens,
 		}
 	}
 

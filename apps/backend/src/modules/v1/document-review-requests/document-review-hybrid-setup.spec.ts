@@ -34,9 +34,7 @@ function chain(result: () => unknown, onFrom?: (table: unknown) => void) {
 		return node
 	})
 	node.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
-		Promise.resolve()
-			.then(result)
-			.then(resolve, reject)
+		Promise.resolve().then(result).then(resolve, reject)
 	return node
 }
 
@@ -90,6 +88,17 @@ jest.mock("../platform-modules/lib/payments-module", () => ({
 	assertPaymentsModuleEnabled: jest.fn(async () => undefined),
 }))
 
+// T-007: acceptQuote re-checks the assigned ENP; these fixtures don't model certificates
+// (covered in accept-quote-notarization-freeze.spec.ts).
+jest.mock("../auth-profile/lib/assert-notarization-not-frozen", () => ({
+	...jest.requireActual("../auth-profile/lib/assert-notarization-not-frozen"),
+	assertAppointmentNotarizationNotFrozen: jest.fn(async () => undefined),
+}))
+jest.mock("../appointments/lib/assert-enp-can-notarize", () => ({
+	...jest.requireActual("../appointments/lib/assert-enp-can-notarize"),
+	assertEnpCanNotarize: jest.fn(async () => undefined),
+}))
+
 const mockSecretaryCanAct = jest.fn()
 jest.mock("../secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: (...args: unknown[]) => mockSecretaryCanAct(...args),
@@ -124,7 +133,11 @@ const hybridRow = {
 }
 
 function makeService() {
-	const events = { emitToUser: jest.fn() }
+	const events = {
+		emitToUser: jest.fn(),
+		connectedUserIds: jest.fn(async () => new Set<string>()),
+		onUserSocketConnected: jest.fn(),
+	}
 	const quoteEinvoice = {
 		isEnabled: jest.fn(() => true),
 		supersedeOpen: jest.fn(async () => 0),
@@ -133,6 +146,12 @@ function makeService() {
 	const quoteExternalPayment = {
 		supersedeOpen: jest.fn(async () => 0),
 		issueForAppointment: jest.fn(async () => null),
+	}
+	const quotePaymongo = {
+		isEnabled: jest.fn(() => false),
+		supersedeOpen: jest.fn(async () => undefined),
+		issueForAppointment: jest.fn(async () => null),
+		assertCanIssue: jest.fn(async () => undefined),
 	}
 	const quicksign = { sendHybridClientIenSigningLink: jest.fn(async () => undefined) }
 	const hybridSignerSetup = { provisionFromReview: jest.fn(async () => undefined) }
@@ -147,6 +166,7 @@ function makeService() {
 		{} as never,
 		quoteEinvoice as never,
 		quoteExternalPayment as never,
+		quotePaymongo as never,
 		{} as never,
 		hybridSignerSetup as never,
 		{} as never,
@@ -190,11 +210,14 @@ beforeEach(() => {
 
 describe("saveHybridParticipants", () => {
 	const save = (service: DocumentReviewRequestsService, userId: string, extra: Row = {}) =>
-		service.saveHybridParticipants({ userId } as never, {
-			id: "rev-1",
-			participants: [participant],
-			...extra,
-		} as never)
+		service.saveHybridParticipants(
+			{ userId } as never,
+			{
+				id: "rev-1",
+				participants: [participant],
+				...extra,
+			} as never
+		)
 
 	it("rejects users who are not a party to the request", async () => {
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
@@ -300,7 +323,7 @@ describe("saveHybridParticipants", () => {
 		expect(quoteEinvoice.issueForAppointment).not.toHaveBeenCalled()
 	})
 
-	it("re-seats the quote, its files, and the unpaid payment shell", async () => {
+	it("re-seats the session quote and the unpaid payment shell without rewriting each document", async () => {
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
 		state.selectByTable.set(documentReviewRequestFiles, [
 			{ fileObjectId: "file-1", signingMode: "live", slots: hybridRow.sessionSignerSlots },
@@ -310,8 +333,11 @@ describe("saveHybridParticipants", () => {
 		await save(service, "enp-1")
 
 		const expectedRoles = ["enp", "principal", "witness"]
-		const fileUpdate = state.updates.find(u => u.table === documentReviewRequestFiles)
-		expect(fileUpdate?.values).toMatchObject({
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		const reviewSeatUpdate = state.updates.find(
+			u => u.table === documentReviewRequests && Array.isArray(u.values.sessionSignerRoles)
+		)
+		expect(reviewSeatUpdate?.values).toMatchObject({
 			sessionSignerRoles: expectedRoles,
 			expectedSessionSignerCount: 3,
 		})
@@ -323,9 +349,59 @@ describe("saveHybridParticipants", () => {
 		expect((shellUpdate?.values.sessionSignerSlots as unknown[]).length).toBe(3)
 	})
 
-	it("rejects removing every participant from a sent quote, which would drop it below 3 signers", async () => {
+	it("accepts removing an extra hybrid guest when the documents already seat 3 and 2", async () => {
+		const at = "2026-11-01T02:00:00.000Z"
+		const doc1 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		const doc2 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
 		state.selectByTable.set(documentReviewRequests, [hybridRow])
-		state.selectByTable.set(documentReviewRequestFiles, [{ signingMode: "live" }])
+		state.selectByTable.set(documentReviewRequestFiles, [
+			{
+				fileObjectId: "file-1",
+				signingMode: "live",
+				slots: doc1,
+				roles: ["enp", "principal", "principal"],
+			},
+			{
+				fileObjectId: "file-2",
+				signingMode: "live",
+				slots: doc2,
+				roles: ["enp", "principal"],
+			},
+		])
+		const { service } = makeService()
+
+		await expect(save(service, "enp-1", { participants: [] })).resolves.toMatchObject({
+			id: "rev-1",
+		})
+
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		const reviewSeatUpdate = state.updates.find(
+			u => u.table === documentReviewRequests && Array.isArray(u.values.sessionSignerRoles)
+		)
+		expect(reviewSeatUpdate?.values).toMatchObject({
+			sessionSignerRoles: ["enp", "principal", "principal"],
+			expectedSessionSignerCount: 3,
+		})
+	})
+
+	it("rejects removing participants when the document aggregate is below 3 signers", async () => {
+		const at = "2026-11-01T02:00:00.000Z"
+		const two = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		state.selectByTable.set(documentReviewRequests, [hybridRow])
+		state.selectByTable.set(documentReviewRequestFiles, [
+			{ fileObjectId: "file-1", signingMode: "live", slots: two, roles: ["enp", "principal"] },
+			{ fileObjectId: "file-2", signingMode: "live", slots: two, roles: ["enp", "principal"] },
+		])
 		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
 
 		await expect(save(service, "enp-1", { participants: [] })).rejects.toMatchObject({
@@ -335,6 +411,54 @@ describe("saveHybridParticipants", () => {
 		expect(state.updates).toHaveLength(0)
 		expect(quoteEinvoice.supersedeOpen).not.toHaveBeenCalled()
 		expect(quoteExternalPayment.supersedeOpen).not.toHaveBeenCalled()
+	})
+
+	it("appends a distinct witness without dropping a document's second principal", async () => {
+		const at = "2026-11-01T02:00:00.000Z"
+		const doc1 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		const doc2 = [
+			{ role: "enp", scheduledAt: at },
+			{ role: "principal", scheduledAt: at },
+		]
+		const extraWitness = {
+			role: "witness" as const,
+			email: "guest@example.com",
+			appearanceMode: "remote" as const,
+			modeEdited: false,
+		}
+		state.selectByTable.set(documentReviewRequests, [hybridRow])
+		state.selectByTable.set(documentReviewRequestFiles, [
+			{
+				fileObjectId: "file-1",
+				signingMode: "live",
+				slots: doc1,
+				roles: ["enp", "principal", "principal"],
+			},
+			{
+				fileObjectId: "file-2",
+				signingMode: "live",
+				slots: doc2,
+				roles: ["enp", "principal"],
+			},
+		])
+		const { service } = makeService()
+
+		await expect(
+			save(service, "enp-1", { participants: [participant, extraWitness] })
+		).resolves.toMatchObject({ id: "rev-1" })
+
+		expect(state.updates.find(u => u.table === documentReviewRequestFiles)).toBeUndefined()
+		const reviewSeatUpdate = state.updates.find(
+			u => u.table === documentReviewRequests && Array.isArray(u.values.sessionSignerRoles)
+		)
+		expect(reviewSeatUpdate?.values).toMatchObject({
+			sessionSignerRoles: ["enp", "principal", "principal", "witness"],
+			expectedSessionSignerCount: 4,
+		})
 	})
 
 	it("still lets participants be cleared before the quote is sent", async () => {
@@ -385,7 +509,10 @@ describe("acceptQuote hybrid setup gate", () => {
 		const { service, internals } = makeService()
 
 		await expect(
-			service.acceptQuote({ userId: "client-1" } as never, { id: "rev-1", offerId: "offer-1" } as never)
+			service.acceptQuote(
+				{ userId: "client-1" } as never,
+				{ id: "rev-1", offerId: "offer-1" } as never
+			)
 		).rejects.toThrow(/confirm your signing setup/i)
 		expect(internals.applyMarketplaceOfferForAccept).not.toHaveBeenCalled()
 		expect(state.updates).toHaveLength(0)
@@ -398,10 +525,13 @@ describe("acceptQuote hybrid setup gate", () => {
 		internals.loadOrderedReviewFiles.mockRejectedValue(new Error("stop after gate"))
 
 		await expect(
-			service.acceptQuote({ userId: "client-1" } as never, {
-				id: "rev-1",
-				confirmHybridSetup: true,
-			} as never)
+			service.acceptQuote(
+				{ userId: "client-1" } as never,
+				{
+					id: "rev-1",
+					confirmHybridSetup: true,
+				} as never
+			)
 		).rejects.toThrow("stop after gate")
 		expect(reviewUpdates()).toEqual([{ hybridSetupConfirmedAt: expect.any(Date) }])
 		expect(internals.syncHybridQuotePayment).toHaveBeenCalledWith("rev-1")
@@ -473,7 +603,9 @@ describe("acceptQuote approving a hybrid review directly", () => {
 		prepareAccept(made)
 		made.internals.loadOrderedReviewFiles.mockResolvedValue([])
 
-		await expect(service_accept(made.service)).resolves.toMatchObject({ appointment: { id: "appt-new" } })
+		await expect(service_accept(made.service)).resolves.toMatchObject({
+			appointment: { id: "appt-new" },
+		})
 
 		const approve = reviewUpdates().find(v => v.status === "approved")
 		expect(approve).toMatchObject({
@@ -562,9 +694,9 @@ describe("ensureQuoteAppointment hybrid setup gate", () => {
 describe("sendQuote payment hold-back (prepareQuotePaymentAfterSend)", () => {
 	type Prepare = (row: Row, useExternalPayment: boolean) => Promise<void>
 	const prepare = (service: DocumentReviewRequestsService) =>
-		(service as unknown as { prepareQuotePaymentAfterSend: Prepare }).prepareQuotePaymentAfterSend.bind(
-			service
-		)
+		(
+			service as unknown as { prepareQuotePaymentAfterSend: Prepare }
+		).prepareQuotePaymentAfterSend.bind(service)
 
 	it("holds back the payment link for an unconfirmed hybrid setup with participants", async () => {
 		const { service, quoteEinvoice, quoteExternalPayment } = makeService()
@@ -741,7 +873,9 @@ describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 	})
 
 	it("still invites the participants when the QuickSign bootstrap throws, and rethrows that error", async () => {
-		state.selectByTable.set(documentReviewRequests, [{ ...paidRow, activeQuicksignProjectId: null }])
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...paidRow, activeQuicksignProjectId: null },
+		])
 		const { service, internals, hybridSignerSetup } = makeService()
 		;(service as unknown as { enqueueCalendarSync: jest.Mock }).enqueueCalendarSync = jest.fn()
 		const quicksignError = new Error("quicksign down")
@@ -760,7 +894,9 @@ describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 	})
 
 	it("keeps the QuickSign error when inviting also fails", async () => {
-		state.selectByTable.set(documentReviewRequests, [{ ...paidRow, activeQuicksignProjectId: null }])
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...paidRow, activeQuicksignProjectId: null },
+		])
 		const { service, internals, hybridSignerSetup } = makeService()
 		;(service as unknown as { enqueueCalendarSync: jest.Mock }).enqueueCalendarSync = jest.fn()
 		const quicksignError = new Error("quicksign down")
@@ -773,5 +909,85 @@ describe("bootstrapQuicksignAfterQuoteFinalize", () => {
 				parentAppointmentId: "appt-1",
 			})
 		).rejects.toBe(quicksignError)
+	})
+})
+
+describe("finalizeInPersonQuoteAfterOnlinePayment", () => {
+	const ienRow = {
+		...hybridRow,
+		sessionMode: "in_person" as const,
+		notarizationType: "acknowledgment",
+		quoteProposedSlots: [] as string[],
+	}
+	const confirmedApt = {
+		status: "confirmed" as const,
+		scheduledAt: new Date("2026-11-01T02:00:00Z"),
+	}
+
+	function prepareIenFinalize() {
+		state.selectByTable.set(documentReviewRequests, [ienRow])
+		state.selectByTable.set(appointments, [confirmedApt])
+		const { service, internals } = makeService()
+		internals.loadOrderedReviewFiles = jest.fn(async () => [
+			{ notarizationType: "acknowledgment", feePhp: 500 },
+		])
+		const approveForQuicksign = jest.fn(async () => ({
+			reviewRequest: { id: "rev-1", status: "approved" },
+			appointment: null,
+			quicksign: { quicksignProjectId: "qs-ien-1" },
+		}))
+		const provisionWitness = jest.fn(async () => undefined)
+		;(service as unknown as { approveForQuicksign: jest.Mock }).approveForQuicksign =
+			approveForQuicksign
+		;(
+			service as unknown as { provisionWitnessInvitesFromSigningDetails: jest.Mock }
+		).provisionWitnessInvitesFromSigningDetails = provisionWitness
+		return { service, approveForQuicksign, provisionWitness, internals }
+	}
+
+	it("approves the IEN quote and bootstraps QuickSign after paid confirmation", async () => {
+		const { service, approveForQuicksign, provisionWitness, internals } = prepareIenFinalize()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(true)
+
+		expect(internals.buildEnpSessionContext).toHaveBeenCalledWith("enp-1")
+		expect(approveForQuicksign).toHaveBeenCalledWith(
+			{ userId: "enp-1" },
+			{
+				id: "rev-1",
+				approvalPath: "quicksign",
+				notarizationType: "acknowledgment",
+			}
+		)
+		expect(provisionWitness).toHaveBeenCalledWith({
+			reviewId: "rev-1",
+			appointmentId: "appt-1",
+		})
+		expect(reviewUpdates().some(u => u.approvedAppointmentId === "appt-1")).toBe(true)
+	})
+
+	it("returns false when there is no quote_sent in-person review for the appointment", async () => {
+		state.selectByTable.set(documentReviewRequests, [])
+		const { service } = makeService()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(false)
+	})
+
+	it("returns false when the staging appointment is not confirmed yet", async () => {
+		state.selectByTable.set(documentReviewRequests, [ienRow])
+		state.selectByTable.set(appointments, [{ status: "quote_sent", scheduledAt: new Date() }])
+		const { service } = makeService()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(false)
+	})
+
+	it("returns false for consultation IEN quotes", async () => {
+		state.selectByTable.set(documentReviewRequests, [
+			{ ...ienRow, appointmentPurpose: "consultation" },
+		])
+		state.selectByTable.set(appointments, [confirmedApt])
+		const { service } = makeService()
+
+		await expect(service.finalizeInPersonQuoteAfterOnlinePayment("appt-1")).resolves.toBe(false)
 	})
 })

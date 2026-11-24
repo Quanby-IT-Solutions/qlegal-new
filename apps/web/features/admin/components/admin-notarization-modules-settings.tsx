@@ -94,8 +94,7 @@ export function AdminNotarizationModulesSettings() {
 				)
 			})
 			.catch((err: unknown) => {
-				const text =
-					err instanceof Error ? err.message : "Could not update queued signer admission"
+				const text = err instanceof Error ? err.message : "Could not update queued signer admission"
 				toast.error(text)
 			})
 	}
@@ -121,7 +120,7 @@ export function AdminNotarizationModulesSettings() {
 						</div>
 						<p className="text-muted-foreground text-xs">
 							{notarizeEnabled
-								? "Clients can open /book-appointments and start notarization."
+								? "Clients can open /transactions and start notarization."
 								: "Client Notarize is paused until Supreme Court–accredited ENPs are available."}
 						</p>
 					</div>

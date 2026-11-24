@@ -32,6 +32,7 @@ import {
 import {
 	buildDoconchainNotarialCertificate,
 	doconchainCertificatePageCount,
+	doconchainCertificateTitle,
 	resolveDoconchainNotarialTemplate,
 } from "@/utils/doconchain-notarial-template"
 import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
@@ -44,7 +45,9 @@ import {
 	isDoconchainUnauthorizedError,
 	shouldRejoinEnpAfterDoconchainTokenFailure,
 } from "./lib/ensure-doconchain-enp-project-access"
+import { assertDoconchainCertificateStampHasPartySigners } from "./lib/assert-doconchain-certificate-stamp-signers"
 import {
+	countDoconchainCertificatePartyCandidates,
 	resolveDoconchainJuratStampContext,
 	type DoconchainPendingAffiant,
 } from "./lib/resolve-doconchain-jurat-stamp-context"
@@ -55,6 +58,35 @@ export type DoconchainProjectCreateResult = {
 }
 
 export { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
+
+/**
+ * DocOnChain's generic create failure. A dedicated certificate must not block signing.
+ *
+ * Matched against what `createProjectFromPdf` actually throws, which is the status and the
+ * raw response body — DocOnChain answers a rejected notarial template with nothing more
+ * specific than `{"message":"An error has occurred while creating the project"}`. The earlier
+ * wording here described a sentence the adapter never produces, so the template-0 retry below
+ * was unreachable and a rejected certificate still failed the whole signing.
+ *
+ * The PDF rejection is excluded deliberately: those same bytes fail again under template 0,
+ * so retrying buys nothing and spends a second call on a rate-limited API.
+ */
+function isDoconchainGenericCreateRejection(message: string): boolean {
+	if (!/DC create project 400:/i.test(message)) return false
+	return !/rejected the PDF/i.test(message)
+}
+
+/** Drop certificate prose so a template-0 retry is the same project without the rejected act text. */
+function stampJsonWithoutNotarialCertificate(stampJson: string): string {
+	try {
+		const parsed = JSON.parse(stampJson) as Record<string, unknown>
+		delete parsed.description
+		delete parsed.additional_texts
+		return JSON.stringify(parsed)
+	} catch {
+		return stampJson
+	}
+}
 
 async function readableToBuffer(stream: Readable): Promise<Buffer> {
 	const chunks: Buffer[] = []
@@ -254,8 +286,7 @@ export class DoconchainProjectProvisionService {
 		})
 		const pdf = await pdfPromise
 		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
-		const certificatePageCount =
-			notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
+		const certificatePageCount = notarialTemplate === 0 ? null : doconchainCertificatePageCount(pdf)
 		const certificate =
 			notarialTemplate === 0 || certificatePageCount === null
 				? null
@@ -269,6 +300,20 @@ export class DoconchainProjectProvisionService {
 				`DC notarial template ${args.logContext} template=${notarialTemplate} documentType=${jurat?.documentType || args.documentName} notarizationType=${jurat?.notarizationType ?? "—"} pages=${certificatePageCount ?? "—"}`
 			)
 		}
+		// Certificate `signers` are immutable after Create Project. Refuse empty tables when
+		// principals/witnesses are already assigned (pre-signed used to seal with signers: []).
+		const expectedPartyCount = await countDoconchainCertificatePartyCandidates({
+			enpUserId: args.enpUserId,
+			fileObjectId: args.fileObjectId,
+			appointmentId: args.appointmentId,
+			pendingAffiants: args.pendingAffiants,
+		})
+		assertDoconchainCertificateStampHasPartySigners({
+			notarialTemplate,
+			expectedPartyCount,
+			resolvedSignerCount: jurat?.signers.length ?? 0,
+			logContext: args.logContext,
+		})
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
 			sessionMode: args.sessionMode,
 			layout: stampLayout,
@@ -279,6 +324,7 @@ export class DoconchainProjectProvisionService {
 			electronicNotary: jurat?.electronicNotary,
 			edst: jurat?.edst,
 			certificate,
+			title: doconchainCertificateTitle(jurat?.notarizationType),
 		})
 		const quanbyUrl = describeDoconchainStampQuanbyUrl(docStamp)
 		const commissionQrOrigin = (() => {
@@ -312,7 +358,8 @@ export class DoconchainProjectProvisionService {
 		/** New Initiate Signing / meeting project create — mint once for the session (DB upsert). */
 		const remintForSigningSession =
 			args.logContext === "quicksign.initiateSigningProject" || args.logContext === "meeting.upload"
-		const maxCreateAttempts = 1
+		// One retry after a 401 / "User not found": join the ENP, then mint with the parent client.
+		const maxCreateAttempts = 2
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 		let membershipEnsured = false
 
@@ -365,7 +412,10 @@ export class DoconchainProjectProvisionService {
 				token = await obtainEnpToken()
 			} catch (tokenErr) {
 				const tokenMsg = tokenErr instanceof Error ? tokenErr.message : String(tokenErr)
-				if (shouldRejoinEnpAfterDoconchainTokenFailure(tokenMsg) && attempt < maxCreateAttempts - 1) {
+				if (
+					shouldRejoinEnpAfterDoconchainTokenFailure(tokenMsg) &&
+					attempt < maxCreateAttempts - 1
+				) {
 					const unauthorized = isDoconchainGenerateTokenUnauthorizedError(tokenMsg)
 					this.log.warn(
 						`DC token ${unauthorized ? "401" : "User not found"} ${args.logContext} email=${enp.email} api=${env.DOCONCHAIN_API_URL ?? "unset"} org=${env.DOCONCHAIN_ORGANIZATION_ID ?? "unset"}; forcing org join and retrying (${attempt + 2}/${maxCreateAttempts})`
@@ -413,7 +463,29 @@ export class DoconchainProjectProvisionService {
 					await ensureMembership(true)
 					continue
 				}
-				throw createErr
+				// Acknowledgment and jurat certificates are sent first. If DocOnChain rejects
+				// that template, create the same project with the default template so IEN and
+				// REN, live and pre-signed, can still start signing.
+				if (notarialTemplate !== 0 && isDoconchainGenericCreateRejection(msg)) {
+					this.log.warn(
+						`DC create rejected notarial template ${notarialTemplate} ${args.logContext}; retrying with the default template so signing can start`
+					)
+					const created = await this.dc.createProjectFromPdf({
+						token,
+						pdf,
+						filename: DOCONCHAIN_UPLOAD_FILENAME,
+						documentStampJson: stampJsonWithoutNotarialCertificate(docStamp),
+						creatorAsViewer: args.creatorAsViewer ?? false,
+						userListEditable: false,
+						projectType: "DOCUMENT",
+						documentPassword,
+						notarialTemplate: 0,
+						allowMock: devMock || !this.dc.isConfigured() || token.startsWith("mock_dc_token_"),
+					})
+					uuid = created.uuid
+				} else {
+					throw createErr
+				}
 			}
 
 			if (token.startsWith("mock_dc_token_")) {

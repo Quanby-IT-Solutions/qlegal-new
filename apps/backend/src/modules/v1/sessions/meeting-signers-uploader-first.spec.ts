@@ -61,14 +61,12 @@ describe("MeetingSignersService.setMeetingDocumentSigners uploader-first order",
 		internals.notarizedArchive = {
 			isPreSignedQuicksignProject: jest.fn().mockResolvedValue(false),
 		}
-		internals.listMeetingSignerParticipants = jest
-			.fn()
-			.mockResolvedValue(
-				["client-1", "witness-1", "guest-1", "enp-1"].map(userId => ({
-					userId,
-					pendingJoin: false,
-				}))
-			)
+		internals.listMeetingSignerParticipants = jest.fn().mockResolvedValue(
+			["client-1", "witness-1", "guest-1", "enp-1"].map(userId => ({
+				userId,
+				pendingJoin: false,
+			}))
+		)
 		internals.loadSignerUserMeta = jest.fn().mockResolvedValue(userMeta)
 		const enforce = jest.fn().mockResolvedValue(undefined)
 		internals.enforceQuoteParticipantModes = enforce

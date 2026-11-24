@@ -1,21 +1,15 @@
 import type { SigningMode } from "@repo/contracts"
 
-type NotarizationType =
-	| "acknowledgment"
-	| "jurat"
-	| "oath_affirmation"
-	| "copy_certification"
-	| "signature_witnessing"
-
+/**
+ * The ENP's per-document choice wins for every notarial act. "Signed" means the parties
+ * already signed the PDF: the ENP is the only DocOnChain Signer and everyone else is a Viewer.
+ * The act type is accepted so existing callers stay compatible; it no longer changes the mode.
+ */
 export function resolveQuicksignSigningModeFromReview(
 	reviewSigningMode: SigningMode | null | undefined,
-	notarizationType: NotarizationType
+	_notarizationType?: string | null
 ): SigningMode {
-	if (reviewSigningMode !== "pre_signed") return "live"
-	if (notarizationType === "acknowledgment" || notarizationType === "oath_affirmation") {
-		return "pre_signed"
-	}
-	return "live"
+	return reviewSigningMode === "pre_signed" ? "pre_signed" : "live"
 }
 
 /** Pre-signed upload with a DocOnChain project — ENP plots and signs the notarial seal. */

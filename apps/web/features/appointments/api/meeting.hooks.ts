@@ -34,6 +34,24 @@ export function useAppointmentAttachmentsQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean; refetchIntervalMs?: number | false }
 ) {
+	const queryClient = useQueryClient()
+
+	useEffect(() => {
+		if (!appointmentId) return
+		const invalidate = (payload: { appointmentId: string }) => {
+			if (payload.appointmentId !== appointmentId) return
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		}
+		const offAdded = subscribeQlegalEvent("appointments:meeting-document-added", invalidate)
+		const offRemoved = subscribeQlegalEvent("appointments:meeting-document-removed", invalidate)
+		return () => {
+			offAdded()
+			offRemoved()
+		}
+	}, [appointmentId, queryClient])
+
 	return useQuery({
 		...api.appointment.listAttachments.queryOptions({
 			input: { id: appointmentId ?? "__skip__" },
@@ -96,9 +114,12 @@ export function useStartSessionRecordingMutation() {
 					| "ended"
 					| "finalized"
 					| "failed"
+					| "finalizing"
 					| "skipped"
 				message?: string | null
 				recordingStartedAt?: string | null
+				/** The room's current meeting run (1 = first); higher after a reschedule. */
+				sessionRun?: number | null
 			}>,
 	})
 }
@@ -112,6 +133,7 @@ export function usePauseMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
 			}>,
 	})
 }
@@ -125,6 +147,91 @@ export function useResumeMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
+			}>,
+	})
+}
+
+export function useUnfinishedExtensionChoiceQuery(appointmentId: string, enabled: boolean) {
+	return useQuery({
+		queryKey: ["session", "unfinished-extension-choice", appointmentId],
+		enabled,
+		refetchInterval: enabled ? 5_000 : false,
+		queryFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.readUnfinishedExtensionChoice({
+				appointmentId,
+			}) as Promise<{
+				choiceRequired: boolean
+				canRequest: boolean
+				canDecide: boolean
+				holdsAutomaticEnd: boolean
+				requestStatus: "none" | "pending" | "approved" | "rejected" | "granted" | "session_ended"
+				clientFeePhp: number | null
+				blockMinutes: number | null
+			}>,
+	})
+}
+
+export function useCreateClientExtensionRequestMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.createClientExtensionRequest(input) as Promise<{
+				replayed: boolean
+				status: "pending" | "approved" | "rejected" | "granted"
+			}>,
+	})
+}
+
+export function useRejectClientExtensionRequestMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.rejectClientExtensionRequest({ appointmentId }) as Promise<{
+				replayed: boolean
+				status: "rejected"
+			}>,
+	})
+}
+
+export function useApproveUnfinishedClientExtensionMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.approveUnfinishedClientExtension({
+				appointmentId,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				waitingForPayment: boolean
+				clientFeePhp: number
+				meetingEndsAt: string | null
+				message: string | null
+			}>,
+	})
+}
+
+export function useGrantEnpFaultMeetingExtensionMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.grantEnpFaultMeetingExtension({
+				appointmentId: input.appointmentId,
+				reason: input.reason,
+				idempotencyKey: input.idempotencyKey,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				blocksChargedTotal: number
+				blocksJustCharged: number
+				tokensCharged: number
+				meetingEndsAt: string | null
+				nextBlockWillChargeTokens: number
+				message: string | null
+				availableTokens: number
+				tokenDebt: number
+				sessionRoomId: string | null
 			}>,
 	})
 }
@@ -178,6 +285,18 @@ function useRenExtensionPaymentMutation<TInput>(
 export function useCreateRenExtensionCashPaymentMutation(appointmentId: string) {
 	return useRenExtensionPaymentMutation(appointmentId, () =>
 		(orpcClient as any).appointment.createRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
+export function useConfirmRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.confirmRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
+export function useRejectRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.rejectRenExtensionCashPayment({ id: appointmentId })
 	)
 }
 
@@ -524,10 +643,16 @@ export function usePrincipalMeetingDocumentUploadMutation(appointmentId: string)
 	})
 }
 
-export function useMeetingSignerParticipantsQuery(meetingId: string | undefined) {
+export function useMeetingSignerParticipantsQuery(
+	meetingId: string | undefined,
+	documentId?: string
+) {
 	return useQuery({
 		...api.session.listMeetingSignerParticipants.queryOptions({
-			input: { meetingId: meetingId ?? "__skip__" },
+			input: {
+				meetingId: meetingId ?? "__skip__",
+				documentId,
+			},
 		}),
 		enabled: Boolean(meetingId),
 		staleTime: 5 * 1000,
@@ -582,10 +707,9 @@ export function useListMeetingDocumentSignersQuery(
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			const pdfAvailable =
-				data.signingMode === "pre_signed" ? data.notarizedPdfReady : data.notarizedStoredInDb
-			// Database read only, so the loader can become View/Download when the webhook stores the file.
-			if (data.completed && !pdfAvailable) return 4_000
+			// Database read only — keep polling until vault storage is reported (live and
+			// pre_signed). View stays clickable with the 10s Pending cooldown before that.
+			if (data.completed && !data.notarizedStoredInDb) return 4_000
 			return false
 		},
 	})
@@ -696,6 +820,61 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 	})
 }
 
+export function useReorderMeetingDocumentSignersMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { pendingSignerUserIds: string[] }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.reorderMeetingDocumentSigners({
+				meetingId,
+				documentId,
+				pendingSignerUserIds: input.pendingSignerUserIds,
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
+export function useRestartMeetingDocumentSigningMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.restartMeetingDocumentSigning({
+				meetingId,
+				documentId,
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
 export function useMeetingEnbSigningStatusQuery(
 	meetingId: string | undefined,
 	options?: {
@@ -715,8 +894,12 @@ export function useMeetingEnbSigningStatusQuery(
 			options?.refetchInterval !== undefined
 				? options.refetchInterval
 				: query => {
-						if (socketConnected) return false
 						const data = query.state.data as MeetingEnbSigningStatus | undefined
+						// Sealed-PDF publish window: signing is done but ending stays blocked until the
+						// notarized PDF is stored. Poll so End session enables even if the webhook-driven
+						// ws event is missed.
+						if (data?.canEndSession === false && data.status !== "not_started") return 5_000
+						if (socketConnected) return false
 						if (data?.status === "active" && data.pendingCount > 0) return 5_000
 						return false
 					},

@@ -3,9 +3,10 @@
 import * as React from "react"
 
 import {
-	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	EXTERNAL_PAYMENT_METHOD_LABELS,
 	ExternalPaymentDetailsSchema,
+	NOTARIAL_FEE_RETAINER_REMARK,
+	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
 	type ClientBillingAvailableCompany,
 	type ExternalPaymentDetails,
 	type ExternalPaymentMethod,
@@ -13,11 +14,16 @@ import {
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
+import { InlineGrantCompanyRetainerForm } from "@/features/client-billing/components/inline-grant-company-retainer-form"
+
+import { PaymongoCardMethodLabel } from "./paymongo-card-brands"
 
 const METHODS: ExternalPaymentMethod[] = ["gcash", "maya", "bank_transfer"]
 
@@ -42,6 +48,7 @@ function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): Exter
 }
 
 export type QuotePaymentSelection =
+	| { paymentChannel: "paymongo" }
 	| { paymentChannel: "altpaynet" }
 	| { paymentChannel: "external"; externalPayment: ExternalPaymentDetails }
 	| { paymentChannel: "cash" }
@@ -50,44 +57,48 @@ export type QuotePaymentSelection =
 
 /**
  * Draft state for the send-quote payment picker. Re-seeds from the ENP's last-used
- * external details each time the dialog opens; defaults to external when they exist.
+ * external details each time the dialog opens. Default is PayMongo when enabled,
+ * otherwise External (GCash / Maya / bank transfer).
  */
 export function useQuotePaymentChannelDraft({
 	open,
 	saved,
 	altpaynetEnabled = true,
+	paymongoEnabled = true,
 }: {
 	open: boolean
 	saved: ExternalPaymentDetails | null | undefined
 	/** When false, a selected AltPayNet channel moves to external. */
 	altpaynetEnabled?: boolean
+	/** When false, PayMongo stays visible but disabled; selection falls back to external. */
+	paymongoEnabled?: boolean
 }) {
 	const savedKey = JSON.stringify(saved ?? null)
-	const altpaynetEnabledRef = React.useRef(altpaynetEnabled)
 	const [channel, setChannel] = React.useState<QuotePaymentChannel>(() =>
-		altpaynetEnabled ? "altpaynet" : "external"
+		paymongoEnabled ? "paymongo" : "external"
 	)
 	const [draft, setDraft] = React.useState<ExternalPaymentDraft>(() => draftFromSaved(saved))
 	const [errors, setErrors] = React.useState<DraftErrors>({})
 	const [billingCompanyId, setBillingCompanyId] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
-		altpaynetEnabledRef.current = altpaynetEnabled
-	}, [altpaynetEnabled])
-
-	React.useEffect(() => {
 		if (!open) return
 		const parsed = JSON.parse(savedKey) as ExternalPaymentDetails | null
-		setChannel(parsed ? "external" : altpaynetEnabledRef.current ? "altpaynet" : "external")
+		setChannel(paymongoEnabled ? "paymongo" : "external")
 		setDraft(draftFromSaved(parsed))
 		setErrors({})
 		setBillingCompanyId(null)
-	}, [open, savedKey])
+	}, [open, savedKey, paymongoEnabled])
 
 	React.useEffect(() => {
 		if (altpaynetEnabled) return
 		setChannel(current => (current === "altpaynet" ? "external" : current))
 	}, [altpaynetEnabled])
+
+	React.useEffect(() => {
+		if (paymongoEnabled) return
+		setChannel(current => (current === "paymongo" ? "external" : current))
+	}, [paymongoEnabled])
 
 	const patchDraft = React.useCallback((patch: Partial<ExternalPaymentDraft>) => {
 		setDraft(current => ({ ...current, ...patch }))
@@ -100,6 +111,7 @@ export function useQuotePaymentChannelDraft({
 
 	/** Validates the draft; returns null (and shows field errors) when invalid. */
 	const resolve = React.useCallback((): QuotePaymentSelection | null => {
+		if (channel === "paymongo") return { paymentChannel: "paymongo" }
 		if (channel === "altpaynet") return { paymentChannel: "altpaynet" }
 		if (channel === "cash") return { paymentChannel: "cash" }
 		if (channel === "billing_arrangement") {
@@ -149,13 +161,12 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export const RETAINER_REQUIRED_FOR_BILLING_MESSAGE =
-	"Grant a billing company and set a monthly retainer first."
+	"Save a company retainer under Billing arrangement, then send the quote."
 
 export const RETAINER_EXCEEDS_REMAINING_MESSAGE =
 	"Document fees exceed the retainer remaining this month."
 
-export const BILLING_COMPANY_REQUIRED_MESSAGE =
-	"Select a billing company with a monthly retainer."
+export const BILLING_COMPANY_REQUIRED_MESSAGE = "Select a billing company with a monthly retainer."
 
 function billingCompanySelectLabel(company: ClientBillingAvailableCompany): string {
 	const remaining = company.activeRetainer.remainingPhp.toLocaleString("en-PH")
@@ -166,6 +177,8 @@ export function quoteSendPaymentSelection(args: {
 	totalPhp: number
 	selection: QuotePaymentSelection | null
 	availableCompanies: ClientBillingAvailableCompany[]
+	/** Consultation quotes never use waive / billing arrangement (notarization only). */
+	isConsultation?: boolean
 }):
 	| {
 			ok: true
@@ -173,6 +186,16 @@ export function quoteSendPaymentSelection(args: {
 			billingCompanyId?: string
 	  }
 	| { ok: false; message: string } {
+	if (args.isConsultation) {
+		// ₱0 consultation sends with no waive / billing choice; nothing is collected.
+		if (args.totalPhp === 0) return { ok: true, payment: { paymentChannel: "altpaynet" } }
+		if (
+			args.selection?.paymentChannel === "waived" ||
+			args.selection?.paymentChannel === "billing_arrangement"
+		) {
+			return { ok: false, message: "Check the payment details before sending" }
+		}
+	}
 	if (args.selection?.paymentChannel === "waived") {
 		if (args.totalPhp !== 0) {
 			return { ok: false, message: WAIVED_FEE_PLATFORM_BALANCE_MESSAGE }
@@ -180,6 +203,9 @@ export function quoteSendPaymentSelection(args: {
 		return { ok: true, payment: { paymentChannel: "waived" } }
 	}
 	if (args.selection?.paymentChannel === "billing_arrangement") {
+		if (args.totalPhp === 0) {
+			return { ok: false, message: "Choose waive for a ₱0 quote." }
+		}
 		const companyId = args.selection.billingCompanyId?.trim()
 		if (!companyId) {
 			return { ok: false, message: BILLING_COMPANY_REQUIRED_MESSAGE }
@@ -195,7 +221,7 @@ export function quoteSendPaymentSelection(args: {
 			}
 		}
 		const remaining = company.activeRetainer.remainingPhp
-		if (args.totalPhp > 0 && args.totalPhp > remaining) {
+		if (args.totalPhp > remaining) {
 			return {
 				ok: false,
 				message: `${RETAINER_EXCEEDS_REMAINING_MESSAGE} ₱${remaining.toLocaleString("en-PH")} left this month.`,
@@ -208,7 +234,7 @@ export function quoteSendPaymentSelection(args: {
 		}
 	}
 	if (args.totalPhp === 0) {
-		return { ok: false, message: "Choose waive or a billing arrangement for a ₱0 quote." }
+		return { ok: false, message: "Choose waive for a ₱0 quote." }
 	}
 	if (!args.selection) return { ok: false, message: "Check the payment details before sending" }
 	return { ok: true, payment: args.selection }
@@ -226,9 +252,12 @@ export function QuotePaymentChannelFields({
 	showOutright = true,
 	showWaiver = false,
 	altpaynetEnabled = true,
+	paymongoEnabled = true,
 	allowCash = false,
 	availableCompanies = [],
 	companiesLoading = false,
+	allowBilling = true,
+	allowInlineGrant = true,
 }: {
 	state: QuotePaymentChannelDraft
 	disabled?: boolean
@@ -238,60 +267,78 @@ export function QuotePaymentChannelFields({
 	/** Waive is available when the platform total is ₱0. */
 	showWaiver?: boolean
 	altpaynetEnabled?: boolean
+	/** When false, PayMongo stays listed but cannot be selected. */
+	paymongoEnabled?: boolean
 	/** Cash is available on remote and in-person notarization quotes. */
 	allowCash?: boolean
 	availableCompanies?: ClientBillingAvailableCompany[]
 	companiesLoading?: boolean
+	/** Billing arrangement is notarization-only; consultation quotes hide it. */
+	allowBilling?: boolean
+	/** Solo ENPs can grant a company inline; firm ENPs cannot. */
+	allowInlineGrant?: boolean
 }) {
 	const { channel, setChannel, draft, patchDraft, errors, billingCompanyId, setBillingCompanyId } =
 		state
 	const isBank = draft.method === "bank_transfer"
 	const canUseBilling = availableCompanies.length > 0
-	const showBilling = true
+	/** Billing arrangement covers a positive platform fee; ₱0 quotes use waive only. */
+	const showBilling = allowBilling && showOutright
 	const showCompanyPicker = channel === "billing_arrangement" && canUseBilling
+	const canInlineGrant =
+		allowInlineGrant && channel === "billing_arrangement" && !companiesLoading
+	/** Empty list: form is always open. Existing companies: expand via "Add company retainer". */
+	const [grantFormOpen, setGrantFormOpen] = React.useState(false)
+	const showInlineGrantForm = canInlineGrant && (!canUseBilling || grantFormOpen)
 
 	React.useEffect(() => {
-		if (!showOutright && channel !== "waived" && channel !== "billing_arrangement") {
+		if (channel !== "billing_arrangement") setGrantFormOpen(false)
+	}, [channel])
+
+	React.useEffect(() => {
+		if (!showOutright && channel !== "waived") {
 			setChannel("waived")
 		}
+		if (!showBilling && channel === "billing_arrangement") {
+			setChannel(showOutright ? "external" : "waived")
+		}
 		if (!showWaiver && channel === "waived") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
+			setChannel("external")
 		}
 		if (!altpaynetEnabled && channel === "altpaynet") setChannel("external")
+		if (!paymongoEnabled && channel === "paymongo") setChannel("external")
 		if (!allowCash && channel === "cash") {
-			setChannel(altpaynetEnabled ? "altpaynet" : "external")
-		}
-		if (channel === "billing_arrangement" && !companiesLoading && !canUseBilling) {
-			setChannel(showOutright ? (altpaynetEnabled ? "altpaynet" : "external") : "waived")
+			setChannel("external")
 		}
 	}, [
 		allowCash,
 		altpaynetEnabled,
-		canUseBilling,
+		paymongoEnabled,
 		channel,
-		companiesLoading,
 		setChannel,
+		showBilling,
 		showOutright,
 		showWaiver,
 	])
 
 	React.useEffect(() => {
 		if (!showCompanyPicker) return
-		if (billingCompanyId && availableCompanies.some(company => company.id === billingCompanyId)) {
-			return
-		}
+		// Keep a freshly granted id while the companies query refreshes.
+		if (billingCompanyId) return
 		setBillingCompanyId(availableCompanies[0]?.id ?? null)
 	}, [availableCompanies, billingCompanyId, setBillingCompanyId, showCompanyPicker])
 
 	const billingHint = companiesLoading
 		? "Loading billing companies…"
 		: !canUseBilling
-			? `No company with a monthly retainer yet. Grant a company under Billing accounts, then send the quote.`
-			: "Select the company whose monthly retainer covers this quote."
+			? allowInlineGrant
+				? "No company with a monthly retainer yet. Create one below, then send the quote."
+				: "No company with a monthly retainer yet. Ask your firm admin to set up a billing arrangement."
+			: allowInlineGrant
+				? "Select the company whose monthly retainer covers this quote, or add another below."
+				: "Select the company whose monthly retainer covers this quote."
 
-	const selectedBillingCompany = availableCompanies.find(
-		company => company.id === billingCompanyId
-	)
+	const selectedBillingCompany = availableCompanies.find(company => company.id === billingCompanyId)
 
 	return (
 		<fieldset className="space-y-3 rounded-lg border p-3" disabled={disabled}>
@@ -299,18 +346,33 @@ export function QuotePaymentChannelFields({
 				{showOutright ? "How the client pays" : "How this ₱0 quote is recorded"}
 			</legend>
 			<RadioGroup
-				value={
-					showOutright
-						? channel
-						: channel === "billing_arrangement"
-							? "billing_arrangement"
-							: "waived"
-				}
+				value={showOutright ? channel : "waived"}
 				onValueChange={value => setChannel(value as QuotePaymentChannel)}
 				className="gap-2"
 			>
 				{showOutright ? (
 					<>
+						<label
+							className={cn(
+								"flex items-start gap-2 text-sm",
+								!paymongoEnabled && "cursor-not-allowed opacity-60"
+							)}
+						>
+							<RadioGroupItem
+								value="paymongo"
+								aria-label="Credit or debit card via PayMongo"
+								className="mt-0.5"
+								disabled={!paymongoEnabled}
+							/>
+							<PaymongoCardMethodLabel
+								title="Credit / Debit Card (PayMongo)"
+								subtitle={
+									paymongoEnabled
+										? "Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout."
+										: "Temporarily unavailable — choose another payment method."
+								}
+							/>
+						</label>
 						{altpaynetEnabled ? (
 							<label className="flex items-start gap-2 text-sm">
 								<RadioGroupItem
@@ -321,7 +383,7 @@ export function QuotePaymentChannelFields({
 								<span>
 									<span className="font-medium">AltPayNet e-invoice</span>
 									<span className="text-muted-foreground block text-xs">
-										The client gets an e-Snapped invoice and payment is confirmed automatically.
+										The client pays the e-Snapped invoice; status updates when payment clears.
 									</span>
 								</span>
 							</label>
@@ -356,24 +418,22 @@ export function QuotePaymentChannelFields({
 						<RadioGroupItem value="waived" aria-label="Waive notarial fee" className="mt-0.5" />
 						<span>
 							<span className="font-medium">Waive notarial fee</span>
-							<span className="text-muted-foreground block text-xs">
-								Nothing is collected.
-							</span>
+							<span className="text-muted-foreground block text-xs">Nothing is collected.</span>
 						</span>
 					</label>
 				) : null}
 				{showBilling ? (
-					<label
-						className={`flex items-start gap-2 text-sm ${canUseBilling || companiesLoading ? "" : "opacity-60"}`}
-					>
+					<label className="flex items-start gap-2 text-sm">
 						<RadioGroupItem
 							value="billing_arrangement"
 							aria-label={`Billing arrangement (paid outside ${brand.shortName})`}
 							className="mt-0.5"
-							disabled={!canUseBilling && !companiesLoading}
+							disabled={companiesLoading}
 						/>
 						<span>
-							<span className="font-medium">Billing arrangement (paid outside {brand.shortName})</span>
+							<span className="font-medium">
+								Billing arrangement (paid outside {brand.shortName})
+							</span>
 							<span className="text-muted-foreground block text-xs">{billingHint}</span>
 						</span>
 					</label>
@@ -381,34 +441,61 @@ export function QuotePaymentChannelFields({
 			</RadioGroup>
 
 			{showCompanyPicker ? (
-				<div className="ml-6 space-y-1 border-l pl-3">
-					<Label className="text-xs" htmlFor={`${idPrefix}-billing-company`}>
-						Billing company
-					</Label>
-					<Select
-						value={billingCompanyId ?? ""}
-						onValueChange={value => setBillingCompanyId(String(value))}
-					>
-						<SelectTrigger
-							id={`${idPrefix}-billing-company`}
-							className="w-full min-w-0"
-							aria-label="Billing company"
+				<div className="ml-6 space-y-2 border-l pl-3">
+					<div className="space-y-1">
+						<Label className="text-xs" htmlFor={`${idPrefix}-billing-company`}>
+							Billing company
+						</Label>
+						<Select
+							value={billingCompanyId ?? ""}
+							onValueChange={value => setBillingCompanyId(String(value))}
 						>
-							<span className="truncate text-left">
-								{selectedBillingCompany
-									? billingCompanySelectLabel(selectedBillingCompany)
-									: "Select company"}
-							</span>
-						</SelectTrigger>
-						<SelectContent>
-							{availableCompanies.map(company => (
-								<SelectItem key={company.id} value={company.id}>
-									{billingCompanySelectLabel(company)}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+							<SelectTrigger
+								id={`${idPrefix}-billing-company`}
+								className="w-full min-w-0"
+								aria-label="Billing company"
+							>
+								<span className="truncate text-left">
+									{selectedBillingCompany
+										? billingCompanySelectLabel(selectedBillingCompany)
+										: "Select company"}
+								</span>
+							</SelectTrigger>
+							<SelectContent>
+								{availableCompanies.map(company => (
+									<SelectItem key={company.id} value={company.id}>
+										{billingCompanySelectLabel(company)}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					{showOutright ? (
+						<p className="text-muted-foreground text-xs">{NOTARIAL_FEE_RETAINER_REMARK}</p>
+					) : null}
+					{canInlineGrant ? (
+						<Button
+							type="button"
+							variant="link"
+							size="sm"
+							className="h-auto px-0 text-xs"
+							onClick={() => setGrantFormOpen(open => !open)}
+						>
+							{grantFormOpen ? "Cancel adding retainer" : "Add company retainer"}
+						</Button>
+					) : null}
 				</div>
+			) : null}
+
+			{showInlineGrantForm ? (
+				<InlineGrantCompanyRetainerForm
+					idPrefix={idPrefix}
+					disabled={disabled}
+					onCreated={accountId => {
+						setBillingCompanyId(accountId)
+						setGrantFormOpen(false)
+					}}
+				/>
 			) : null}
 
 			{channel === "external" ? (

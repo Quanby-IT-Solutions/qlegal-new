@@ -32,7 +32,15 @@ async function copyValue(value: string, label: string) {
 	}
 }
 
-function DetailRow({ label, value, copyable }: { label: string; value: string; copyable?: boolean }) {
+function DetailRow({
+	label,
+	value,
+	copyable,
+}: {
+	label: string
+	value: string
+	copyable?: boolean
+}) {
 	return (
 		<div className="flex items-center justify-between gap-3 px-3 py-2">
 			<dt className="text-muted-foreground">{label}</dt>
@@ -96,6 +104,12 @@ export function ExternalPaymentPanel({
 	const [error, setError] = React.useState<string | null>(null)
 	const [uploading, setUploading] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
+	/** File id from an upload whose proof submit did not finish. */
+	const uploadedProofRef = React.useRef<{
+		name: string
+		size: number
+		fileObjectId: string
+	} | null>(null)
 
 	const busy = uploading || submit.isPending
 	const submitted = summary.proofStatus === "submitted"
@@ -126,13 +140,19 @@ export function ExternalPaymentPanel({
 		setError(null)
 		setUploading(true)
 		try {
-			const { fileObjectId } = await uploadQuotePaymentProof(appointmentId, file)
+			const previous = uploadedProofRef.current
+			const fileObjectId =
+				previous && previous.name === file.name && previous.size === file.size
+					? previous.fileObjectId
+					: (await uploadQuotePaymentProof(appointmentId, file)).fileObjectId
+			uploadedProofRef.current = { name: file.name, size: file.size, fileObjectId }
 			setUploading(false)
 			await submit.mutateAsync({
 				id: appointmentId,
 				proofFileObjectId: fileObjectId,
 				referenceNo: ref,
 			})
+			uploadedProofRef.current = null
 			toast.success("Proof of payment sent to your notary")
 			setFile(null)
 			setReferenceNo("")

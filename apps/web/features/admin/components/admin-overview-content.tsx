@@ -72,7 +72,7 @@ function useBackendHealthQuery() {
 	})
 }
 
-const platformQuickActions: { label: string; href: Route }[] = [
+export const platformQuickActions: { label: string; href: Route }[] = [
 	{ label: "View KYC cases awaiting review", href: "/admin/identity-audit" },
 	{ label: "Request ENB inspect or copy access", href: "/admin/enb-access" },
 	{ label: "Review certified true copy requests", href: "/admin/ctc-requests" },
@@ -81,9 +81,8 @@ const platformQuickActions: { label: string; href: Route }[] = [
 	{ label: "Review suspended user accounts", href: "/admin/users" },
 ]
 
-const subOrgQuickActions: { label: string; href: Route }[] = [
+export const subOrgQuickActions: { label: string; href: Route }[] = [
 	{ label: "Stock Qredits and grant them to ENPs", href: "/admin/tokens" },
-	{ label: "Review users in your organization", href: "/admin/users" },
 	{ label: "View payments for your organization", href: "/admin/payments" },
 ]
 

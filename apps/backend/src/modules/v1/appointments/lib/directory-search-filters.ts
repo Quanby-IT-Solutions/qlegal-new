@@ -38,21 +38,53 @@ export function buildDirectorySearchSessionModeFilter(sessionMode: string): SQL 
 	return sql`(${enpProfiles.directoryOfferedModes} @> ARRAY[${sessionMode}]::text[])`
 }
 
+/** ENP status comes from the approved commission certificate, never from its certificate ID. */
+export function buildApprovedEnpFilter(): SQL {
+	return eq(enpProfiles.commissionCertificateStatus, "approved")
+}
+
 /**
- * Lawyer directory: certified ENP applicants who cannot notarize yet —
- * missing Roll Number / NPN, or expired / SC-blocked commission.
- * Mirrors `resolveAccountRoleBadge` → `"lawyer"`.
+ * SQL mirror of `hasCompleteNotarialCertificateFields`: a profile can be selected for
+ * notarization only when every field printed on the notarial certificate is present.
+ * The MCLE number is not required for newly admitted lawyers, whose certificate prints
+ * their admission status instead.
+ */
+export function buildCompleteNotarialCredentialsFilter(): SQL {
+	return sql`(
+		nullif(btrim(${enpProfiles.rollNo}), '') is not null
+		and ${enpProfiles.rollDate} is not null
+		and nullif(btrim(${enpProfiles.npnCommissionNo}), '') is not null
+		and ${enpProfiles.commissionValidUntil} is not null
+		and nullif(btrim(${enpProfiles.ptrNo}), '') is not null
+		and nullif(btrim(${enpProfiles.ptrLocation}), '') is not null
+		and ${enpProfiles.ptrDate} is not null
+		and nullif(btrim(${enpProfiles.ibpNo}), '') is not null
+		and ${enpProfiles.ibpDate} is not null
+		and nullif(btrim(${enpProfiles.ibpChapter}), '') is not null
+		and nullif(btrim(${enpProfiles.mcleStatus}), '') is not null
+		and nullif(btrim(${enpProfiles.mclePeriod}), '') is not null
+		and (
+			${enpProfiles.mcleStatus} = 'newly_admitted'
+			or nullif(btrim(${enpProfiles.mcleNo}), '') is not null
+		)
+		and ${enpProfiles.mcleDate} is not null
+		and nullif(btrim(${enpProfiles.notaryAddress}), '') is not null
+		and nullif(btrim(${enpProfiles.cityProvince}), '') is not null
+		and nullif(btrim(${enpProfiles.ulasCompliance}), '') is not null
+	)`
+}
+
+/** The shared directory predicate for selecting an ENP to perform notarization. */
+export function buildNotarizationReadyEnpFilter(): SQL {
+	return and(buildApprovedEnpFilter(), buildCompleteNotarialCredentialsFilter()) ?? sql`false`
+}
+
+/**
+ * A directory lawyer is a course-completed profile that does not meet the same approved
+ * certificate and credential requirements used to select an ENP for notarization.
  */
 export function buildDirectoryLawyerOnlyFilter(): SQL {
-	return sql`(
-		coalesce(nullif(btrim(${enpProfiles.rollNo}), ''), null) is null
-		or coalesce(nullif(btrim(${enpProfiles.npnCommissionNo}), ''), null) is null
-		or ${enpProfiles.commissionValidUntil} is null
-		or ${enpProfiles.commissionValidUntil} < now()
-		or lower(coalesce(${enpProfiles.scCommissionStatus}, '')) in (
-			'inactive', 'cancelled', 'canceled', 'revoked', 'disqualified', 'suspended', 'unknown'
-		)
-	)`
+	return sql`not coalesce((${buildNotarizationReadyEnpFilter()}), false)`
 }
 
 export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL[] {
@@ -73,7 +105,7 @@ export function buildDirectorySearchConditions(input: DirectorySearchInput): SQL
 			) ?? sql`true`
 		)
 	} else {
-		conditions.push(eq(enpProfiles.certificateStatus, "certified"))
+		conditions.push(buildNotarizationReadyEnpFilter())
 	}
 
 	if (input.purpose) {
@@ -113,4 +145,11 @@ export function buildDirectoryServiceClause(purpose: "consultation" | "notarizat
 
 export function buildDirectorySearchWhereClause(input: DirectorySearchInput): SQL {
 	return and(...buildDirectorySearchConditions(input)) ?? sql`true`
+}
+
+/** `lawyer` when the row matches the Lawyer-only filter, otherwise `enp`. */
+export function buildDirectoryKindSelect(): SQL<"lawyer" | "enp"> {
+	return sql<
+		"lawyer" | "enp"
+	>`case when ${buildDirectoryLawyerOnlyFilter()} then 'lawyer' else 'enp' end`
 }

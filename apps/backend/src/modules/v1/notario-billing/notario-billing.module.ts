@@ -3,8 +3,8 @@ import { Module } from "@nestjs/common"
 import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 
 import { EventsModule } from "../events/events.module"
-import { NotarioBillingController } from "./notario-billing.controller"
 import { NotarioBillingWebhookController } from "./notario-billing-webhook.controller"
+import { NotarioBillingController } from "./notario-billing.controller"
 import { NotarioBillingService } from "./notario-billing.service"
 
 @Module({

@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest"
 import type { Appointment } from "@repo/contracts"
 
 import {
+	appointmentSessionReturnPath,
 	buildIenSignHref,
 	canAccessMeetingLobby,
+	ienInPersonReturnPath,
 	isInPersonQuicksignAppointment,
+	isSessionEndedForReschedule,
 	resolveDefaultIenSignDocumentFileId,
 	resolveIenSignPathFromLobby,
+	shouldExitLiveMeetingAfterSessionEnded,
 	shouldRedirectEndedPrincipalLobby,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
@@ -82,6 +86,35 @@ describe("shouldRedirectUnavailablePrincipalSessionRoute", () => {
 	})
 })
 
+describe("shouldExitLiveMeetingAfterSessionEnded", () => {
+	it("exits guests and principals when the session ended", () => {
+		expect(
+			shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: "ended", isEnp: false })
+		).toBe(true)
+	})
+
+	it("keeps the ENP on the ended session panel", () => {
+		expect(
+			shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: "ended", isEnp: true })
+		).toBe(false)
+	})
+
+	it("does not exit while the session is still live", () => {
+		expect(
+			shouldExitLiveMeetingAfterSessionEnded({ appointmentStatus: "in_session", isEnp: false })
+		).toBe(false)
+	})
+})
+
+describe("isSessionEndedForReschedule", () => {
+	it("is true only for reschedule room closes", () => {
+		expect(isSessionEndedForReschedule("rescheduled")).toBe(true)
+		expect(isSessionEndedForReschedule("completed")).toBe(false)
+		expect(isSessionEndedForReschedule(undefined)).toBe(false)
+		expect(isSessionEndedForReschedule(null)).toBe(false)
+	})
+})
+
 describe("canAccessMeetingLobby", () => {
 	it("does not expose a LiveKit lobby for in-person IEN appointments", () => {
 		expect(
@@ -113,6 +146,44 @@ describe("canAccessMeetingLobby", () => {
 		expect(canAccessMeetingLobby(hybridIen, { viewerUserId: "client_123" })).toBe(false)
 		expect(viewerIsHybridIenBookingClient(hybridIen, "client_123")).toBe(true)
 		expect(viewerIsHybridIenBookingClient(hybridIen, "enp_123")).toBe(false)
+	})
+})
+
+describe("ienInPersonReturnPath", () => {
+	it("sends the ENP to the IEN session workspace and others to the appointment", () => {
+		expect(ienInPersonReturnPath({ isEnp: true, appointmentId: "apt_1" })).toBe("/ien-session")
+		expect(ienInPersonReturnPath({ isEnp: false, appointmentId: "apt_1" })).toBe(
+			"/appointments/apt_1"
+		)
+	})
+})
+
+describe("appointmentSessionReturnPath", () => {
+	it("does not send in-person QuickSign participants to the video meeting route", () => {
+		const appointment = { kind: "quicksign" as const, sessionMode: "in_person" as const }
+		expect(
+			appointmentSessionReturnPath({ appointmentId: "apt_1", appointment, isEnp: true })
+		).toBe("/ien-session")
+		expect(
+			appointmentSessionReturnPath({ appointmentId: "apt_1", appointment, isEnp: false })
+		).toBe("/appointments/apt_1")
+	})
+
+	it("keeps hybrid and remote sessions on the meeting route", () => {
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: { kind: "quicksign", sessionMode: "hybrid" },
+				isEnp: true,
+			})
+		).toBe("/appointments/apt_1/meeting")
+		expect(
+			appointmentSessionReturnPath({
+				appointmentId: "apt_1",
+				appointment: { kind: "standard", sessionMode: "remote" },
+				isEnp: false,
+			})
+		).toBe("/appointments/apt_1/meeting")
 	})
 })
 
@@ -256,6 +327,66 @@ describe("isMeetingNotarizedPdfLocked", () => {
 						processingFeePhp: 0,
 						vatPhp: 0,
 						totalPhp: 300,
+					},
+				},
+				false
+			)
+		).toBe(false)
+	})
+
+	it("unlocks cash bookings even when paid is still false mid-session", async () => {
+		const { isMeetingNotarizedPdfLocked } = await import("./meeting-access")
+		expect(
+			isMeetingNotarizedPdfLocked(
+				{
+					appointmentId: "apt-1",
+					required: true,
+					paid: false,
+					totalFeePhp: 300,
+					amountDuePhp: 300,
+					bookingPaymentMethod: "cash",
+					status: null,
+					paymentIntentId: null,
+					qrCode: null,
+					checkoutUrl: null,
+					breakdown: {
+						notarialFeePhp: 300,
+						qreditsConsumed: 0,
+						qreditsFeePhp: 0,
+						convenienceFeePhp: 0,
+						processingFeePhp: 0,
+						vatPhp: 0,
+						totalPhp: 300,
+					},
+				},
+				false
+			)
+		).toBe(false)
+	})
+
+	it("unlocks waived / pro bono bookings without an online payment intent", async () => {
+		const { isMeetingNotarizedPdfLocked } = await import("./meeting-access")
+		expect(
+			isMeetingNotarizedPdfLocked(
+				{
+					appointmentId: "apt-1",
+					required: true,
+					paid: true,
+					totalFeePhp: 0,
+					amountDuePhp: 0,
+					bookingPaymentMethod: "waived",
+					status: null,
+					paymentIntentId: null,
+					qrCode: null,
+					checkoutUrl: null,
+					breakdown: {
+						notarialFeePhp: 0,
+						qreditsConsumed: 0,
+						qreditsFeePhp: 0,
+						convenienceFeePhp: 0,
+						processingFeePhp: 0,
+						vatPhp: 0,
+						totalPhp: 0,
 					},
 				},
 				false

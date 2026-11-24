@@ -141,6 +141,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			replyTo?: string
 		}
 	) {
 		const key = env.RESEND_API_KEY
@@ -149,6 +150,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 			return
 		}
 		const from = this.fromAddress()
+		const replyTo = payload.replyTo?.trim()
 		const res = await fetch("https://api.resend.com/emails", {
 			method: "POST",
 			headers: { "Authorization": `Bearer ${key}`, "Content-Type": "application/json" },
@@ -158,6 +160,7 @@ export class ResendEmailAdapter implements EmailAdapter {
 				subject: payload.subject,
 				html: payload.html,
 				text: payload.text,
+				...(replyTo ? { reply_to: replyTo } : {}),
 				attachments: [
 					{
 						filename: payload.filename,

@@ -74,11 +74,17 @@ describe("Token wallet workspace isolation wiring", () => {
 		)
 	})
 
-	it("firm grants credit the firm workspace wallet", () => {
-		expect(grantSource).toMatch(/transferToEnp[\s\S]*const workspaceSubOrgId = input\.subOrgId/)
+	it("firm inventory grants credit the ENP shared free pool (personal)", () => {
+		expect(grantSource).toMatch(/transferToEnp[\s\S]*personalWorkspaceSubOrgId/)
 		expect(grantSource).toMatch(
-			/atomicCreditTokenWalletAgainstDebt\(tx,\s*\{[\s\S]*workspaceSubOrgId/
+			/atomicCreditTokenWalletAgainstDebt\(tx,\s*\{[\s\S]*workspaceSubOrgId:\s*personalWorkspaceSubOrgId/
 		)
-		expect(grantSource).toMatch(/eq\(clientTokenWallets\.workspaceSubOrgId,\s*subOrgId\)/)
+		expect(grantSource).toMatch(/sharedPool:\s*true/)
+	})
+
+	it("atomic layer exposes shared free Qredit pool helpers", () => {
+		expect(atomicSource).toMatch(/export async function lockSharedBonusPool/)
+		expect(atomicSource).toMatch(/export async function loadSharedBonusTokens/)
+		expect(atomicSource).toMatch(/export async function recomputeAvailableWithSharedBonus/)
 	})
 })

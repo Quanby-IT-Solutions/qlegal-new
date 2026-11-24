@@ -1,12 +1,13 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Injectable,
 	Logger,
 	NotFoundException,
 	UnauthorizedException,
 } from "@nestjs/common"
-import { and, count, desc, eq, gt, isNotNull, isNull, or } from "drizzle-orm"
+import { and, count, desc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm"
 
 import type {
 	PartnerConnectApproveInput,
@@ -61,7 +62,9 @@ function resolveRoleAndIdentity(
 	enp: typeof enpProfiles.$inferSelect | undefined,
 	client: typeof clientProfiles.$inferSelect | undefined
 ) {
-	const role = qlegalRoleFromProfiles(platformRole, enp, client)
+	const appRole = qlegalRoleFromProfiles(platformRole, enp, client)
+	// T-008: the partner API has no Operations Admin value; a staff account is not a partner user.
+	const role = appRole === "maxwell" ? ("none" as const) : appRole
 	const profile = role === "enp" && enp ? enp : (client ?? null)
 	const identityStatus: IdentityStatus = profile
 		? mapIdentityStatus(profile.identityStatus)
@@ -133,7 +136,15 @@ export class PartnerService {
 			})
 			.from(integrationUserLinks)
 			.innerJoin(integrationApiKeys, eq(integrationApiKeys.id, integrationUserLinks.apiKeyId))
-			.where(and(eq(integrationUserLinks.userId, userId), isNull(integrationUserLinks.revokedAt)))
+			.where(
+				and(
+					eq(integrationUserLinks.userId, userId),
+					and(
+						isNull(integrationUserLinks.revokedAt),
+						eq(integrationUserLinks.accessMode, "notarization")
+					)
+				)
+			)
 			.orderBy(desc(integrationUserLinks.createdAt))
 		return {
 			items: rows.map(row => ({
@@ -152,7 +163,7 @@ export class PartnerService {
 			.from(integrationUserLinks)
 			.where(and(eq(integrationUserLinks.id, linkId), eq(integrationUserLinks.userId, userId)))
 			.limit(1)
-		if (!link) throw new NotFoundException("Connected app not found")
+		if (!link || link.source === "link_code") throw new NotFoundException("Connected app not found")
 		await this.revokeLink(link)
 		return { ok: true }
 	}
@@ -223,7 +234,10 @@ export class PartnerService {
 	): Promise<PartnerListUsersResult> {
 		const where = and(
 			eq(integrationUserLinks.apiKeyId, apiKeyId),
-			isNull(integrationUserLinks.revokedAt)
+			and(
+				isNull(integrationUserLinks.revokedAt),
+				eq(integrationUserLinks.accessMode, "notarization")
+			)
 		)
 		const [links, [totalRow]] = await Promise.all([
 			db
@@ -331,7 +345,10 @@ export class PartnerService {
 			.leftJoin(clientProfiles, eq(clientProfiles.userId, integrationUserLinks.userId))
 			.where(
 				and(
-					isNull(integrationUserLinks.revokedAt),
+					and(
+						isNull(integrationUserLinks.revokedAt),
+						eq(integrationUserLinks.accessMode, "notarization")
+					),
 					isNull(integrationApiKeys.revokedAt),
 					isNotNull(integrationApiKeys.webhookUrl),
 					isNull(users.deletedAt),
@@ -437,36 +454,52 @@ export class PartnerService {
 		const tokenHash = hashPartnerSecret(userToken)
 		const tokenPrefix = integrationApiKeyPrefix(userToken)
 
-		const [previous] = await db
-			.select({ sessionId: integrationUserLinks.sessionId })
-			.from(integrationUserLinks)
-			.where(
-				and(eq(integrationUserLinks.apiKeyId, apiKeyId), eq(integrationUserLinks.userId, userId))
+		const link = await db.transaction(async tx => {
+			await tx.execute(
+				sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["partner-user", apiKeyId, userId])}, 0))`
 			)
-			.limit(1)
-
-		const [link] = await db
-			.insert(integrationUserLinks)
-			.values({ apiKeyId, userId, tokenHash, tokenPrefix, source, createdAt: now, updatedAt: now })
-			.onConflictDoUpdate({
-				target: [integrationUserLinks.apiKeyId, integrationUserLinks.userId],
-				set: {
+			const existing = await tx
+				.select()
+				.from(integrationUserLinks)
+				.where(
+					and(eq(integrationUserLinks.apiKeyId, apiKeyId), eq(integrationUserLinks.userId, userId))
+				)
+			if (existing.some(row => row.source === "link_code" && !row.revokedAt)) {
+				throw new ConflictException(
+					"Disconnect the DMS account connection before authorizing notarization access"
+				)
+			}
+			const previous = existing.find(row => row.source !== "link_code")
+			const [issued] = await tx
+				.insert(integrationUserLinks)
+				.values({
+					apiKeyId,
+					userId,
 					tokenHash,
 					tokenPrefix,
 					source,
-					sessionId: null,
-					revokedAt: null,
-					lastUsedAt: null,
 					createdAt: now,
 					updatedAt: now,
-				},
-			})
-			.returning()
-		if (!link) throw new BadRequestException("Failed to link user")
-
-		if (previous?.sessionId) {
-			await db.delete(sessions).where(eq(sessions.id, previous.sessionId))
-		}
+				})
+				.onConflictDoUpdate({
+					target: [integrationUserLinks.apiKeyId, integrationUserLinks.userId],
+					targetWhere: sql`${integrationUserLinks.source} <> 'link_code'`,
+					set: {
+						tokenHash,
+						tokenPrefix,
+						source,
+						sessionId: null,
+						revokedAt: null,
+						lastUsedAt: null,
+						createdAt: now,
+						updatedAt: now,
+					},
+				})
+				.returning()
+			if (!issued) throw new BadRequestException("Failed to link user")
+			if (previous?.sessionId) await tx.delete(sessions).where(eq(sessions.id, previous.sessionId))
+			return issued
+		})
 
 		const user = await this.buildLinkedUser(link)
 		await db
@@ -484,7 +517,10 @@ export class PartnerService {
 				and(
 					eq(integrationUserLinks.apiKeyId, apiKeyId),
 					eq(integrationUserLinks.userId, userId),
-					isNull(integrationUserLinks.revokedAt)
+					and(
+						isNull(integrationUserLinks.revokedAt),
+						eq(integrationUserLinks.accessMode, "notarization")
+					)
 				)
 			)
 			.limit(1)

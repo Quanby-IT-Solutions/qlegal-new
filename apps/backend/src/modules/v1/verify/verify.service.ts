@@ -95,7 +95,7 @@ export class VerifyService {
 			}
 		}
 
-		const registryContext = await this.loadRegistryContext({
+		let registryContext = await this.loadRegistryContext({
 			actNumber,
 			projectUuid: projectUuidInput,
 			code,
@@ -238,6 +238,13 @@ export class VerifyService {
 						`Verify: passport certificate_url missing for project ${doconchainProjectUuid.slice(0, 12)}`
 					)
 				}
+			}
+
+			// A code alone finds no register entry up front: the lookup reads an act number or a
+			// project uuid. DocOnChain has now named the project, so read the register by it, or
+			// the notary, the act number and the date come back empty for a sealed document.
+			if (!registryContext.actId && doconchainProjectUuid) {
+				registryContext = await this.loadRegistryContext({ projectUuid: doconchainProjectUuid })
 			}
 
 			return {
@@ -569,10 +576,14 @@ export class VerifyService {
 				ibpDate: enpProfiles.ibpDate,
 				ibpChapter: enpProfiles.ibpChapter,
 				mcleNo: enpProfiles.mcleNo,
+				mcleStatus: enpProfiles.mcleStatus,
 				mclePeriod: enpProfiles.mclePeriod,
 				mcleDate: enpProfiles.mcleDate,
 				ulasCompliance: enpProfiles.ulasCompliance,
+				ulasNote: enpProfiles.ulasNote,
+				ulasDate: enpProfiles.ulasDate,
 				notaryAddress: enpProfiles.notaryAddress,
+				commissionArea: enpProfiles.cityProvince,
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
@@ -612,10 +623,14 @@ export class VerifyService {
 			ibpDate: present(row.ibpDate),
 			ibpChapter: present(row.ibpChapter),
 			mcleNo: present(row.mcleNo),
+			mcleStatus: row.mcleStatus ?? null,
 			mclePeriod: present(row.mclePeriod),
 			mcleDate: formatDcRollDate(row.mcleDate) || null,
 			ulasCompliance: present(row.ulasCompliance),
+			ulasNote: present(row.ulasNote),
+			ulasDate: formatDcRollDate(row.ulasDate) || null,
 			officeAddress: present(row.notaryAddress),
+			commissionArea: present(row.commissionArea),
 			headline,
 			message,
 		}
@@ -677,10 +692,14 @@ export type VerifyEnpPublicProfileResult = {
 	ibpDate: string | null
 	ibpChapter: string | null
 	mcleNo: string | null
+	mcleStatus: "newly_admitted" | "practicing" | null
 	mclePeriod: string | null
 	mcleDate: string | null
 	ulasCompliance: string | null
+	ulasNote: string | null
+	ulasDate: string | null
 	officeAddress: string | null
+	commissionArea: string | null
 	headline: string | null
 	message: string | null
 }
@@ -717,10 +736,14 @@ function emptyEnpPublicProfile(headline: string, message: string): VerifyEnpPubl
 		ibpDate: null,
 		ibpChapter: null,
 		mcleNo: null,
+		mcleStatus: null,
 		mclePeriod: null,
 		mcleDate: null,
 		ulasCompliance: null,
+		ulasNote: null,
+		ulasDate: null,
 		officeAddress: null,
+		commissionArea: null,
 		headline,
 		message,
 	}

@@ -52,6 +52,13 @@ describe("resolveMeetingSessionFeeTotal", () => {
 		expect(resolveDocumentReviewQuoteNotarialFeePhp).toHaveBeenCalledWith("apt-1")
 	})
 
+	it("does not add the linked quote again to consultation document fees", async () => {
+		mockAttachmentFees([{ feePhp: 0 }, { feePhp: 100 }])
+		resolveDocumentReviewQuoteNotarialFeePhp.mockResolvedValue(100)
+		await expect(resolveMeetingSessionFeeTotal("consultation-1")).resolves.toBe(100)
+		expect(resolveDocumentReviewQuoteNotarialFeePhp).not.toHaveBeenCalled()
+	})
+
 	it("falls back when there are no attachment rows", async () => {
 		mockAttachmentFees([])
 		resolveDocumentReviewQuoteNotarialFeePhp.mockResolvedValue(42)

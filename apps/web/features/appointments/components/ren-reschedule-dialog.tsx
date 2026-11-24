@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { Appointment } from "@repo/contracts"
+import { ENP_RESCHEDULE_POLICY, type Appointment } from "@repo/contracts"
 
 import {
 	Dialog,
@@ -44,7 +44,8 @@ export function RenRescheduleDialog({
 					<DialogTitle>Reschedule meeting</DialogTitle>
 					<DialogDescription className="[overflow-wrap:anywhere] break-words">
 						Update signer meeting times
-						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.
+						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.{" "}
+						{ENP_RESCHEDULE_POLICY}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -64,8 +65,9 @@ export function RenRescheduleDialog({
 								data-testid="ren-reschedule-live-fee-notice"
 							>
 								This meeting is in session. Saving a new schedule ends the live room, returns the
-								appointment to confirmed, charges <strong>1 Qredit</strong>, and Start meeting is
-								available again only at the new signer schedule.
+								appointment to confirmed, charges <strong>1 Qredit</strong>, transfers remaining
+								meeting time to the next Start meeting, and Start meeting is available again only at
+								the new signer schedule.
 							</div>
 						) : null}
 						<RenSignerScheduleEditor

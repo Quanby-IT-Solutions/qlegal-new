@@ -43,8 +43,12 @@ export const ClientBillingRetainerSchema = z.object({
  */
 export const ClientBillingAccountSchema = z.object({
 	id: z.string(),
-	enpUserId: z.string(),
+	/** Null for firm-shared accounts managed by the firm admin. */
+	enpUserId: z.string().nullable(),
+	/** ENP display name, or firm label for firm-shared accounts. */
 	enpName: z.string(),
+	/** Firm workspace that owns a firm-shared account; personal workspace for solo ENP grants. */
+	workspaceSubOrgId: z.string().nullable().default(null),
 	/** Legacy per-client accounts only; null for company accounts. */
 	clientUserId: z.string().nullable(),
 	/** Legacy display; company accounts use companyName. */
@@ -59,7 +63,7 @@ export const ClientBillingAccountSchema = z.object({
 	arrangementUnbilledPhp: z.number().int().nonnegative(),
 	/** Always ₱0. The client does not pay this account on the platform. */
 	platformDuePhp: z.literal(0),
-	/** The retainer currently in force, if the ENP has set one. */
+	/** The retainer currently in force, if one has been set. */
 	activeRetainer: ClientBillingRetainerSchema.nullable(),
 	createdAt: z.string(),
 })
@@ -124,6 +128,11 @@ export const ClientBillingAvailableCompanySchema = z.object({
 
 export const ListAvailableBillingCompaniesResultSchema = z.object({
 	items: z.array(ClientBillingAvailableCompanySchema),
+	/**
+	 * Solo ENPs may grant a company inline on the quote form.
+	 * Firm ENPs (and secretaries acting for them) cannot — firm admin owns retainers.
+	 */
+	canInlineGrant: z.boolean(),
 })
 
 export const ClientBillingEligibleClientSchema = z.object({
@@ -194,7 +203,10 @@ export const GetClientBillingEligibilityInputSchema = z.object({
 })
 
 export const ListAvailableBillingCompaniesInputSchema = z.object({
-	/** ENP the quote is from; defaults to the caller. */
+	/**
+	 * ENP the quote is from. ENPs may omit this (defaults to self).
+	 * Secretaries must pass the notary they are quoting for.
+	 */
 	enpUserId: z.string().min(1).optional(),
 })
 
@@ -241,7 +253,9 @@ export type ListClientBillingEligibleClientsInput = z.infer<
 export type ListClientBillingEligibleClientsResult = z.infer<
 	typeof ListClientBillingEligibleClientsResultSchema
 >
-export type GetClientBillingEligibilityInput = z.infer<typeof GetClientBillingEligibilityInputSchema>
+export type GetClientBillingEligibilityInput = z.infer<
+	typeof GetClientBillingEligibilityInputSchema
+>
 export type ListMyClientBillingStatementsInput = z.infer<
 	typeof ListMyClientBillingStatementsInputSchema
 >

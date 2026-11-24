@@ -13,6 +13,8 @@ export type NotarialAttestationActType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+	| "inspection_request"
+	| "reproduction_request"
 
 export type NotarialAttestationSessionMode = "remote" | "in_person" | "hybrid"
 
@@ -51,8 +53,10 @@ export const NOTARIAL_ACT_ATTESTATION_LABELS: Record<NotarialAttestationActType,
 	acknowledgment: "Acknowledgment",
 	jurat: "Jurat",
 	oath_affirmation: "Oath / affirmation",
-	copy_certification: "Copy certification",
+	copy_certification: "Certified true copy",
 	signature_witnessing: "Signature witnessing",
+	inspection_request: "Inspection request",
+	reproduction_request: "Reproduction request",
 }
 
 /** Book-entry confirmation, distinct from act-specific pre-sign attestations. */
@@ -244,7 +248,7 @@ function resolveActType(
 	if (notarizationType === "jurat") return "jurat"
 	if (notarizationType === "oath_affirmation") return "oath_affirmation"
 	if (notarizationType === "signature_witnessing") return "signature_witnessing"
-	// copy_certification uses acknowledgment-style party statements until SC supplies distinct copy text
+	// Notarial requests use acknowledgment-style party statements until SC supplies distinct text.
 	return "acknowledgment"
 }
 

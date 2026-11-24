@@ -63,10 +63,10 @@ export function ConsultationLawyerDisclaimer({
 						profession.
 					</li>
 					<li>
-						<span className="font-semibold">Attorney-Client Relationship:</span> Any
-						attorney-client relationship arising from a consultation is between me and the client,
-						subject to applicable law and professional rules. I am responsible for clarifying the
-						scope and terms of any professional engagement.
+						<span className="font-semibold">Attorney-Client Relationship:</span> Any attorney-client
+						relationship arising from a consultation is between me and the client, subject to
+						applicable law and professional rules. I am responsible for clarifying the scope and
+						terms of any professional engagement.
 					</li>
 					<li>
 						<span className="font-semibold">Professional Responsibility:</span> I am solely
@@ -76,10 +76,10 @@ export function ConsultationLawyerDisclaimer({
 						guarantor of my professional judgment.
 					</li>
 					<li>
-						<span className="font-semibold">Confidentiality and Data Privacy:</span> I shall
-						protect the confidentiality of client communications and personal information and
-						comply with applicable legal, ethical, and data privacy obligations. I shall use client
-						information only for authorized and legitimate purposes.
+						<span className="font-semibold">Confidentiality and Data Privacy:</span> I shall protect
+						the confidentiality of client communications and personal information and comply with
+						applicable legal, ethical, and data privacy obligations. I shall use client information
+						only for authorized and legitimate purposes.
 					</li>
 					<li>
 						<span className="font-semibold">No Unauthorized Recording or Disclosure:</span> I shall
@@ -91,8 +91,8 @@ export function ConsultationLawyerDisclaimer({
 					</li>
 					<li>
 						<span className="font-semibold">Recording and Platform Security:</span> I shall use the
-						platform responsibly and shall not circumvent its security features or make
-						unauthorized copies of consultation recordings, documents, or other platform materials.
+						platform responsibly and shall not circumvent its security features or make unauthorized
+						copies of consultation recordings, documents, or other platform materials.
 					</li>
 					<li>
 						<span className="font-semibold">Independent Relationship with the Platform:</span> My
@@ -116,7 +116,7 @@ export function ConsultationLawyerDisclaimer({
 			<div className="flex items-start gap-3">
 				<Checkbox
 					id="lawyer-consultation-disclaimer-accepted"
-					className="mt-0.5 border-yellow-600 bg-white focus-visible:border-yellow-600 focus-visible:ring-yellow-600/50 data-checked:border-yellow-700 data-checked:bg-yellow-700 data-checked:text-white"
+					className="mt-0.5 border-yellow-600 bg-white focus-visible:border-yellow-600 focus-visible:ring-yellow-600/50 data-checked:border-yellow-700 data-checked:bg-yellow-700 data-checked:text-white dark:bg-white dark:data-checked:border-yellow-700 dark:data-checked:bg-yellow-700 dark:data-checked:text-white"
 					checked={accepted}
 					disabled={disabled}
 					onCheckedChange={onAcceptedChange}

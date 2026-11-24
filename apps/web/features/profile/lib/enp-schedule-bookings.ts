@@ -10,7 +10,7 @@ export interface EnpScheduleBooking {
 	time: string
 	clientName: string
 	initials: string
-	/** Short chip label, e.g. Consult · REN */
+	/** Short chip label, e.g. "Consult" or "REN" */
 	sessionLabel: string
 	source: "appointment" | "pending_review"
 	scheduledAtIso: string
@@ -31,12 +31,16 @@ function sessionLabel(input: {
 	appointmentPurpose?: string | null
 	sessionMode: Appointment["sessionMode"] | DocumentReviewRequest["sessionMode"]
 }): string {
-	const mode =
-		input.sessionMode === "remote" ? "REN" : input.sessionMode === "in_person" ? "IEN" : "Hybrid"
+	// REN/IEN abbreviate remote / in-person *notarization*. A consultation is always a remote
+	// video session, so its chip names the service and skips the mode.
 	if ((input.appointmentPurpose ?? "notarization") === "consultation") {
-		return `Consult · ${mode}`
+		return "Consult"
 	}
-	return mode
+	return input.sessionMode === "remote"
+		? "REN"
+		: input.sessionMode === "in_person"
+			? "IEN"
+			: "Hybrid"
 }
 
 function timeInZone(iso: string, timeZone: string): string | null {

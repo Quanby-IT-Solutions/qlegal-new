@@ -7,11 +7,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { setAuthLifecycleHandlers } from "@repo/auth"
+import { auditEvents } from "@repo/db/schema"
 
 import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { AppModule } from "@/app.module"
 import { brandForUser } from "@/common/brand/brand-account"
 import { createBrandContextMiddleware } from "@/common/brand/brand.middleware"
+import { db } from "@/common/database/database.client"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
@@ -40,7 +42,40 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 	} else {
 		logger.warn("DMS signup provisioning disabled: configure DMS_API_BASE_URL and DMS_API_KEY")
 	}
+	const flushPendingGuestInviteQchat = async (userId: string, email: string) => {
+		try {
+			await messages.deliverPendingGuestInviteQchat(userId, email)
+		} catch (error) {
+			logger.error(
+				`Pending guest-invite QChat delivery failed for ${email}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+	}
 	setAuthLifecycleHandlers({
+		onPasswordChanged: async ({ userId, revokedOtherSessions }) => {
+			try {
+				await db.insert(auditEvents).values({
+					actorUserId: userId,
+					subOrgId: null,
+					eventType: "account_password_changed",
+					targetTable: "users",
+					targetId: userId,
+					payload: { revokedOtherSessions },
+				})
+			} catch (error) {
+				// T-008 review: logged, never rethrown (the password already changed). Only the error
+				// class and SQL state are logged, not the message, which can echo query parameters.
+				const code = (error as { code?: unknown } | null)?.code
+				logger.error(
+					`Password-change audit failed for user ${userId} (${error instanceof Error ? error.name : "unknown"}${typeof code === "string" ? ` ${code}` : ""})`
+				)
+			}
+		},
+		onUserCreated: async user => {
+			await flushPendingGuestInviteQchat(user.id, user.email)
+		},
 		onEmailSignUp: async payload => {
 			try {
 				await dmsProvisioning.provisionOnSignUp(payload)
@@ -49,6 +84,7 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 					`DMS provisioning failed for user ${payload.user.id}: ${error instanceof Error ? error.message : String(error)}`
 				)
 			}
+			await flushPendingGuestInviteQchat(payload.user.id, payload.user.email)
 		},
 		onGoogleSignUp: async payload => {
 			try {
@@ -56,6 +92,7 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 			} catch {
 				logger.error(`DMS Google provisioning failed for user ${payload.user.id}`)
 			}
+			await flushPendingGuestInviteQchat(payload.user.id, payload.user.email)
 		},
 		/**
 		 * After MFA OTP success, or immediately on sign-in when MFA is off.
@@ -63,6 +100,7 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 		 * returning logins do not re-send.
 		 */
 		onAuthenticatedAccess: async user => {
+			await flushPendingGuestInviteQchat(user.id, user.email)
 			try {
 				const claimed = await messages.postWelcomeSystemMessage(user.id)
 				if (!claimed) return
@@ -102,6 +140,21 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 			} catch (error) {
 				logger.error(
 					`MFA code delivery failed for user ${userId}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
+		// BEN-6: the passwordless sign-in code reuses the email verification template.
+		onSignInOtpEmail: async ({ email: address, otp, type }) => {
+			try {
+				await email.sendTransactional(address, "email_verification_otp", {
+					otp,
+					expiresMinutes: "5",
+					name: "",
+				})
+			} catch (error) {
+				// The code itself must never reach a log.
+				logger.error(
+					`Sign-in OTP email failed for ${address} (type=${type}): ${error instanceof Error ? error.message : String(error)}`
 				)
 			}
 		},

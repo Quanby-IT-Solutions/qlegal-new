@@ -37,7 +37,22 @@ export const ConversationSchema = z.object({
 	superAdminArchivedAt: z.string().nullable(),
 	superAdminDeletedAt: z.string().nullable(),
 	unreadCount: z.number().int(),
+	/** T-008 §6.1: `team` = the shared QLegal Tech Team thread (absent on older payloads). */
+	kind: z.enum(["direct", "team"]).optional(),
 	...TimestampFields,
+})
+
+/** Compact quote of the message being replied to (Messenger-style). */
+export const MessageReplyToSchema = z.object({
+	id: z.string(),
+	senderId: z.string(),
+	senderName: z.string(),
+	type: MessageTypeEnum,
+	content: z.string(),
+	fileUrl: z.string().nullable(),
+	isDeletedForEveryone: z.boolean(),
+	/** True when the original row is missing (hard-deleted / broken reference). */
+	unavailable: z.boolean(),
 })
 
 export const MessageSchema = z.object({
@@ -52,6 +67,16 @@ export const MessageSchema = z.object({
 	ticketCode: z.string().nullable(),
 	isRead: z.boolean(),
 	isDeletedForEveryone: z.boolean(),
+	replyTo: MessageReplyToSchema.nullable(),
+	/**
+	 * T-008 §3.6, staff viewers only: who on the team sent it (snapshot at send time) and the
+	 * attachment name the client sees. Never present for non-staff viewers.
+	 */
+	staffSender: z
+		.object({ name: z.string(), email: z.string().nullable(), roleLabel: z.string() })
+		.nullable()
+		.optional(),
+	customerFileName: z.string().nullable().optional(),
 	...TimestampFields,
 })
 
@@ -63,6 +88,8 @@ export const SendMessageSchema = z
 		type: MessageTypeEnum.default("text"),
 		fileUrl: z.string().url().optional(),
 		ticketId: z.coerce.number().int().positive().optional(),
+		/** Optional message in the same conversation to quote as a reply. */
+		replyToMessageId: z.string().min(1).optional(),
 	})
 	.superRefine((value, ctx) => {
 		const hasText = value.content.trim().length > 0
@@ -85,11 +112,6 @@ export const ConversationIdSchema = z.object({
 
 export const SetConversationArchiveSchema = ConversationIdSchema.extend({
 	archived: z.boolean(),
-})
-
-export const DeleteMessageSchema = z.object({
-	messageId: z.string().min(1),
-	scope: z.literal("me"),
 })
 
 export const GetMessagesInputSchema = ConversationIdSchema.extend({
@@ -125,9 +147,11 @@ export const ResolveDmPeerByEmailSchema = z.object({
 })
 
 export const DmPeerSchema = z.object({
+	/** For a non-staff viewer every super admin is the alias id `qlegal-tech-team` (T-009). */
 	id: z.string(),
 	name: z.string(),
-	email: z.string().email(),
+	/** Null when a non-staff viewer looks at a staff member (T-009). */
+	email: z.string().email().nullable(),
 	isVerified: z.boolean(),
 	existingConversationId: z.string().nullable(),
 	/** e.g. Tech issues or Legal / notarial issues */
@@ -141,14 +165,16 @@ export const DmPeerIdSchema = z.object({
 export const DmPeerProfileSchema = z.object({
 	id: z.string(),
 	name: z.string(),
-	email: z.string().email(),
+	/** Null when a non-staff viewer looks at a staff member (T-009). */
+	email: z.string().email().nullable(),
 	image: z.string().nullable(),
 	role: z.enum(["ENP", "Client", "Admin", "Sales", "Accounting", "Warehouse", "User", "System"]),
 	/** e.g. Tech issues, Legal / notarial, or Sales & enterprise */
 	supportTag: z.string().nullable().optional(),
 	isVerified: z.boolean(),
 	bio: z.string().nullable(),
-	joinedAt: z.string(),
+	/** Null for the team profile a team-thread customer sees (T-008). */
+	joinedAt: z.string().nullable(),
 	/** City and province, or a country fallback, for the profile-chat confirm card. */
 	location: z.string().nullable().optional(),
 	isOnline: z.boolean().optional(),
@@ -159,6 +185,7 @@ export const DmPeerProfileSchema = z.object({
 })
 
 export type Conversation = z.infer<typeof ConversationSchema>
+export type MessageReplyTo = z.infer<typeof MessageReplyToSchema>
 export type Message = z.infer<typeof MessageSchema>
 export type MessageListResponse = z.infer<typeof MessageListResponseSchema>
 export type PublicMessageFilterTerm = z.infer<typeof PublicMessageFilterTermSchema>

@@ -1,16 +1,19 @@
 import type { SessionSignerRole, SessionSignerSlot } from "@repo/contracts"
 
-/** Map meeting signature roles onto session signer slot roles. */
-export function sessionRoleFromMeetingSignerRole(
-	role: "notary" | "principal" | "witness" | "enp"
-): SessionSignerRole {
-	if (role === "notary" || role === "enp") return "enp"
-	return role
+/**
+ * Map meeting and signing-party roles onto session signer slot roles.
+ * An added client is a principal. An added ENP shares the notary seat.
+ */
+export function sessionRoleFromMeetingSignerRole(role: string): SessionSignerRole {
+	const value = role.trim().toLowerCase()
+	if (value === "notary" || value === "enp") return "enp"
+	if (value === "witness") return "witness"
+	return "principal"
 }
 
 export function findSignerSlotScheduledAt(args: {
 	slots: SessionSignerSlot[] | null | undefined
-	role: "notary" | "principal" | "witness" | "enp"
+	role: string
 	/** Prefer the Nth matching role when multiple principals/witnesses exist. */
 	occurrenceIndex?: number
 }): string | null {
@@ -85,8 +88,13 @@ function formatPhScheduleLabel(value: Date | string): string {
 	})
 }
 
-export function formatSignerScheduleNotOpenMessage(scheduledAt: Date | string): string {
-	return `Available at ${formatPhScheduleLabel(scheduledAt)}`
+export function formatSignerScheduleNotOpenMessage(
+	scheduledAt: Date | string,
+	opts?: { suggestReschedule?: boolean }
+): string {
+	const available = `Available at ${formatPhScheduleLabel(scheduledAt)}`
+	if (!opts?.suggestReschedule) return available
+	return `${available}. Reschedule the signing time to continue in this live session.`
 }
 
 export function formatSignerScheduleWindowEndedMessage(

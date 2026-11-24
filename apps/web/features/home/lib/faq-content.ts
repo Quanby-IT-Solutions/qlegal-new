@@ -5,7 +5,7 @@ export const faqCategories = [
 	"Electronic Notarization",
 	"Legal Compliance",
 	"Pricing",
-	"For Electronic Notary Publics (ENPs)",
+	"For Electronic Notaries Public (ENPs)",
 	"For Enterprises",
 ] as const
 
@@ -54,7 +54,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `${brand.name} is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notaries Public through ${brand.shortName}’s secure Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.`,
+				text: `${brand.name} is a digital trust network connecting consumers, businesses, institutions, and commissioned Electronic Notaries Public through ${brand.accreditedFacility}’s Supreme Court-accredited Electronic Notarization Facility. We combine trusted professionals and secure technology to enable simple, accessible, and verifiable notarization.`,
 			},
 		],
 	},
@@ -64,7 +64,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `${brand.name} is designed for individuals, businesses, organizations, and participating Electronic Notary Publics (ENPs), providing a secure and convenient network for trusted electronic notarization.`,
+				text: `${brand.name} is designed for individuals, businesses, organizations, and participating Electronic Notaries Public (ENPs), providing a secure and convenient network for trusted electronic notarization.`,
 			},
 		],
 	},
@@ -114,7 +114,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `Yes. ${brand.name} is available anytime, anywhere, so you can start your notarization request whenever it’s convenient for you. Your notarization session will then be scheduled with an available participating ENP.`,
+				text: `Yes. ${brand.shortName} is available 24×7×365 for private and retail clients, so you can start a notarization request whenever it is convenient. A live session is then scheduled with an available participating ENP.`,
 			},
 		],
 	},
@@ -122,7 +122,7 @@ export const faqs: FaqEntry[] = [
 	// Electronic Notarization
 	{
 		category: "Electronic Notarization",
-		question: "What is Electronic Notarization or ENotarization?",
+		question: "What is electronic notarization or eNotarization?",
 		blocks: [
 			{
 				type: "p",
@@ -137,9 +137,10 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ol",
 				items: [
-					"Upload your document. Create an account, provide the required information, and upload your document.",
-					"Verify your identity and meet your ENP. Complete identity verification and meet with a commissioned ENP via secure video or in person.",
-					"Sign, notarize, and get your secure document. Electronically sign, have your document notarized, and receive a copy with a digital seal and verification.",
+					"Click Book a Notary and select the schedule you would like to have the notarization done.",
+					"Create a free account if you are new to the platform. You can message the ENP directly regarding your document needing notarization.",
+					"Upload a document. Fill out the required information and choose remote or in-person electronic notarization. Make sure you are in the Philippines for notarization, unless the notarization is at a Philippine embassy or consulate.",
+					"Pay and join the notarization session you scheduled. Sign and get your document notarized.",
 				],
 			},
 		],
@@ -211,7 +212,7 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Electronic Notarization",
-		question: "Do I need to be physically present for Enotarization?",
+		question: "Do I need to be physically present for eNotarization?",
 		blocks: [
 			{
 				type: "p",
@@ -281,13 +282,13 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "No. Witnesses must also create and use their own accounts because the identity and credential of each participant is verified by the ENF prior to the performance of the notarial act. This procedure ensures the integrity of the notarial transaction.",
+				text: "No. Witnesses must also create and use their own accounts because the identity and credentials of each participant are verified by the ENF prior to the performance of the notarial act. This procedure ensures the integrity of the notarial transaction.",
 			},
 		],
 	},
 	{
 		category: "Electronic Notarization",
-		question: "How long does Enotarization take?",
+		question: "How long does eNotarization take?",
 		blocks: [
 			{
 				type: "p",
@@ -311,7 +312,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: "Yes. Electronic Notary Publics (ENPs) may perform Remote Electronic Notarization (REN) for principals located outside the Philippines, but only under specific conditions. At the time of the electronic notarial act:",
+				text: "Yes. Electronic Notaries Public (ENPs) may perform Remote Electronic Notarization (REN) for principals located outside the Philippines, but only under specific conditions. At the time of the electronic notarial act:",
 			},
 			{
 				type: "ul",
@@ -506,11 +507,11 @@ export const faqs: FaqEntry[] = [
 	// Pricing
 	{
 		category: "Pricing",
-		question: "How much does Electronic Notarization cost?",
+		question: "How much does electronic notarization cost?",
 		blocks: [
 			{
 				type: "p",
-				text: "Fees vary depending on the type of notarization, the document, and the applicable Electronic Notary Public (ENP) fees. As a general guide, fees may start at approximately ₱400–₱600 or more, depending on the transaction.",
+				text: "The starting platform fee is PHP 100 (2 Qredits) for the live session and the first signer. 1 Qredit = PHP 50, and Qredit prices are exclusive of VAT, which is added on top. Each additional new signer costs 1 Qredit. Consultations cost 1 Qredit per 30 minutes. The ENP’s or lawyer’s professional fee is separate and varies.",
 			},
 			{
 				type: "p",
@@ -533,9 +534,9 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ul",
 				items: [
-					"REN session recording – secure audiovisual recording upon request",
-					"Additional document upload capacity – an additional 25 MB beyond the standard limit",
-					"Extended document access – extend online access to a completed notarized document for up to one year per document",
+					"REN session recording – ₱50 for a secure audiovisual recording kept available online for 90 days",
+					"Additional document upload capacity – 1 Qredit (₱50) for an additional 25 MB beyond the standard limit",
+					"Extended document access – ₱50 to extend online access to a completed notarized document for up to one year per document",
 				],
 			},
 			{
@@ -550,7 +551,7 @@ export const faqs: FaqEntry[] = [
 		blocks: [
 			{
 				type: "p",
-				text: `Payments can be made through the available cash and online payment options provided by ${brand.name}. For Electronic Notary Publics (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.`,
+				text: `Payments can be made through the available cash and online payment options provided by ${brand.name}. For Electronic Notaries Public (ENPs) using designated payment facilities, applicable payments may be credited directly to the ENP’s account, subject to the terms, conditions, and processing requirements of the applicable payment provider.`,
 			},
 			{
 				type: "p",
@@ -571,11 +572,8 @@ export const faqs: FaqEntry[] = [
 				text: "Cancellation during an ongoing notarization session",
 			},
 			{
-				type: "ul",
-				items: [
-					"First cancellation: The cancellation fee is waived.",
-					"Second and subsequent cancellations: A ₱75 cancellation fee will apply when the cancellation is initiated by the client/signatory during an ongoing session.",
-				],
+				type: "p",
+				text: "When a client cancels, the platform fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any refund of the notarial act fee is between the client and the ENP. The platform does not decide or issue that refund. A client cancellation does not debit a Qredit and does not return the payment as wallet credit.",
 			},
 			{
 				type: "h",
@@ -584,8 +582,9 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "ul",
 				items: [
-					"You may reschedule your session free of charge up to 24 hours before the scheduled appointment, subject to ENP availability.",
-					"If rescheduling is requested during an ongoing notarization session, a ₱50 rescheduling fee will apply.",
+					"Before payment, rescheduling has no charge. After payment, a client reschedule costs 1 Qredit (PHP 50). The ENP or lawyer is not charged.",
+					"An ENP or lawyer who reschedules is debited 1 Qredit (PHP 50). The client pays nothing.",
+					"An ENP who will continue with the client should reschedule instead of cancelling the transaction.",
 				],
 			},
 			{
@@ -594,7 +593,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "A ₱50 no-show fee applies if the client/signatory fails to appear or participate during the scheduled notarization session.",
+				text: "If the client/signatory fails to appear or participate during the scheduled notarization session, the ENP may cancel as a client no-show. A no-show does not debit a Qredit. The platform fee and EDST are non-refundable. Any refund of the notarial act fee is between the client and the ENP.",
 			},
 			{
 				type: "p",
@@ -603,9 +602,9 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 
-	// For Electronic Notary Publics (ENPs)
+	// For Electronic Notaries Public (ENPs)
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: `How do I become a ${brand.name} Partner ENP?`,
 		blocks: [
 			{
@@ -614,17 +613,17 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "Once your application is submitted, our team will review your requirements and send you an email with the application status and confirmation. The review and confirmation process typically takes up to three (3) business days, subject to the completeness and verification of your submitted documents.",
+				text: "Once your application is submitted, our team reviews your requirements and emails the application status and confirmation. ENP partner onboarding can proceed right away once the requirements are complete.",
 			},
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: "How does an ENP receive notarization requests?",
 		blocks: [
 			{
 				type: "p",
-				text: `Participating Electronic Notary Publics (ENPs) can receive notarization requests from clients through the ${brand.name} platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.`,
+				text: `Participating Electronic Notaries Public (ENPs) can receive notarization requests from clients through the ${brand.name} platform. Requests may be matched or assigned based on the ENP’s profile, availability, service coverage, and applicable booking procedures.`,
 			},
 			{
 				type: "p",
@@ -633,7 +632,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: "Can I set my own schedule and availability?",
 		blocks: [
 			{
@@ -647,7 +646,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: "Can I reschedule a notarization session?",
 		blocks: [
 			{
@@ -656,12 +655,12 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "p",
-				text: "If an ENP initiates or requests rescheduling during an ongoing electronic notarization session, a 1 Qredit rescheduling fee will apply.",
+				text: "If an ENP or lawyer reschedules, 1 Qredit (PHP 50) is debited from their Qredit wallet. The client pays nothing.",
 			},
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: "How do ENPs receive payments?",
 		blocks: [
 			{
@@ -679,25 +678,29 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
-		question: "What are QRedits and how are they consumed?",
+		category: "For Electronic Notaries Public (ENPs)",
+		question: "What are Qredits and how are they consumed?",
 		blocks: [
 			{
 				type: "p",
-				text: `QRedits are ${brand.name}’s platform usage credits. 1 Qredit = ₱50 and may be used for eligible platform services and features.`,
+				text: `Qredits are ${brand.shortName}’s platform usage credits. 1 Qredit = PHP 50, exclusive of VAT, which is added on top. The starting platform fee is PHP 100 (2 Qredits) for a live session and the first signer. Each additional new signer costs 1 Qredit. Consultations cost 1 Qredit per 30 minutes.`,
 			},
 			{
 				type: "p",
-				text: "For participating Partner ENPs, the applicable partnership package may include a minimum monthly or annual QRedits commitment, with credits consumed based on the services used.",
+				text: "There is no subscription. Qredits are billed on a prepaid or postpaid plan. There is no minimum monthly or annual Qredits commitment.",
 			},
 			{
 				type: "p",
-				text: "Qredit validity and transferability depend on the applicable partnership terms and policies.",
+				text: `Qredits never expire and can be transferred to other lawyers or Electronic Notaries Public onboarded on ${brand.name}.`,
+			},
+			{
+				type: "p",
+				text: "Qredits consumed in a transaction are non-refundable, except where a refund is required by Philippine law.",
 			},
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: "What happens when my ENP commission expires, is suspended, or revoked?",
 		blocks: [
 			{
@@ -715,7 +718,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: "What is the jurisdiction of ENPs?",
 		blocks: [
 			{
@@ -736,7 +739,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question:
 			"Do I have to possess an existing notarial commission under the 2004 Notarial Rules before I can apply for and be issued an Electronic Notarial Commission?",
 		blocks: [
@@ -751,7 +754,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question: "What steps should I take if a principal is located abroad?",
 		blocks: [
 			{
@@ -777,7 +780,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question:
 			"Do ENPs have the same reportorial obligation as those under the 2004 Notarial Rules?",
 		blocks: [
@@ -811,7 +814,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question:
 			"Is the creation and retention of AV recordings of the electronic notarial act mandatory?",
 		blocks: [
@@ -826,7 +829,7 @@ export const faqs: FaqEntry[] = [
 		],
 	},
 	{
-		category: "For Electronic Notary Publics (ENPs)",
+		category: "For Electronic Notaries Public (ENPs)",
 		question:
 			"Are the ENPs required to retain copies of the notarized documents, and copies of the Electronic Notarial Book?",
 		blocks: [
@@ -876,7 +879,7 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Enterprises",
-		question: "Can we automate our ENotarization workflows?",
+		question: "Can we automate our eNotarization workflows?",
 		blocks: [
 			{
 				type: "p",
@@ -890,7 +893,7 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Enterprises",
-		question: "Can multiple users manage ENotarization requests?",
+		question: "Can multiple users manage eNotarization requests?",
 		blocks: [
 			{
 				type: "p",
@@ -918,7 +921,7 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "For Enterprises",
-		question: "Can we track and audit ENotarization transactions?",
+		question: "Can we track and audit eNotarization transactions?",
 		blocks: [
 			{
 				type: "p",

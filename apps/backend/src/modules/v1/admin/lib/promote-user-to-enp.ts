@@ -16,6 +16,9 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
  * Admin bypass of course, exam, KYC and SC checks: creates or completes the ENP profile so the
  * user is a certified, verified, commission-active ENP. Existing profile values are kept; only
  * missing fields get placeholders. Same logic as `packages/db/scripts/promote-client-to-enp.ts`.
+ *
+ * It never touches the commission certificate: an ENP is a profile whose commission certificate a
+ * Superadmin approved, so a promoted account reads as a lawyer until that approval happens.
  */
 export async function promoteUserToEnp(userId: string): Promise<{ created: boolean }> {
 	const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
@@ -68,7 +71,7 @@ export async function promoteUserToEnp(userId: string): Promise<{ created: boole
 		directoryBaseFeePhp: existingEnp?.directoryBaseFeePhp ?? 500,
 		directorySpecializations: existingEnp?.directorySpecializations?.length
 			? existingEnp.directorySpecializations
-			: ["acknowledgment", "jurat", "oath_affirmation"],
+			: ["acknowledgment", "jurat", "oath_affirmation", "signature_witnessing"],
 		directoryOfferedModes: existingEnp?.directoryOfferedModes?.length
 			? existingEnp.directoryOfferedModes
 			: ["remote", "in_person", "hybrid"],

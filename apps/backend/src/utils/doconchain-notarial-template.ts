@@ -62,22 +62,59 @@ function isLandContractInstrument(name: string): boolean {
 }
 
 /**
- * Dedicated certificates only. Any other act (oath, copy certification, a plain
- * acknowledgment, and so on) uses DocOnChain template `0`.
+ * The notarial act picks the certificate. An acknowledgment uses the acknowledgment
+ * certificate for every document type. Jurat uses the jurat certificate.
+ * Oath/affirmation and signature witnessing reuse DocOnChain template `2` (same certificate
+ * layout as acknowledgment) with a distinct `document_stamp.title` heading.
+ * Other named acts use DocOnChain template `0`. Document type is only a fallback when the act is blank.
  */
 export function resolveDoconchainNotarialTemplate(input: {
 	documentType?: string | null
 	notarizationType?: string | null
 }): DoconchainNotarialTemplateId {
 	const name = input.documentType?.trim() ?? ""
-	const act = input.notarizationType?.trim() ?? ""
+	const act = (input.notarizationType?.trim() ?? "").toLowerCase().replace(/\s+/g, "_")
 
 	if (act === "jurat") return 1
-	if (act && act !== "acknowledgment") return 0
+	if (
+		act === "acknowledgment" ||
+		act === "acknowledgement" ||
+		act === "oath_affirmation" ||
+		act === "oath" ||
+		act === "affirmation" ||
+		act === "signature_witnessing"
+	) {
+		return 2
+	}
+	if (act) return 0
 	if (isMotorVehicleInstrument(name)) return 2
 	if (isLandContractInstrument(name)) return 3
-	if (!act && /\baffidavits?\b/i.test(name)) return 1
+	if (/\baffidavits?\b/i.test(name)) return 1
 	return 0
+}
+
+/**
+ * An affidavit filename selects the jurat certificate only when no act was chosen.
+ * Acknowledgment (and every other act) must replace that filename guess before plotting.
+ */
+export function notarialActReplacesFilenameJurat(input: {
+	documentName?: string | null
+	documentType?: string | null
+	notarizationType?: string | null
+}): boolean {
+	if (!input.notarizationType?.trim()) return false
+	const chosen = resolveDoconchainNotarialTemplate({
+		documentType: input.documentType || input.documentName,
+		notarizationType: input.notarizationType,
+	})
+	if (chosen === 1) return false
+	const filenameTemplate = resolveDoconchainNotarialTemplate({
+		documentType: input.documentName,
+	})
+	const typeTemplate = resolveDoconchainNotarialTemplate({
+		documentType: input.documentType,
+	})
+	return filenameTemplate === 1 || typeTemplate === 1
 }
 
 /**
@@ -88,6 +125,35 @@ export function doconchainCertificatePageCount(pdf: Buffer): number {
 	const sourcePages = pdfApproxPageCount(pdf)
 	if (sourcePages < 1) return 2
 	return sourcePages + 1
+}
+
+/**
+ * DocOnChain `document_stamp.title` — certificate heading on the sealed PDF.
+ * Matches partner notarial template samples (e.g. `AFFIRMATION OR OATH`).
+ */
+export function doconchainCertificateTitle(notarizationType?: string | null): string | null {
+	const act = (notarizationType ?? "").trim().toLowerCase().replace(/\s+/g, "_")
+	switch (act) {
+		case "acknowledgment":
+		case "acknowledgement":
+			return "ACKNOWLEDGMENT"
+		case "jurat":
+			return "JURAT"
+		case "oath_affirmation":
+		case "oath":
+		case "affirmation":
+			return "AFFIRMATION OR OATH"
+		case "copy_certification":
+			return "COPY CERTIFICATION"
+		case "signature_witnessing":
+			return "SIGNATURE WITNESSING"
+		case "inspection_request":
+			return "INSPECTION REQUEST"
+		case "reproduction_request":
+			return "REPRODUCTION REQUEST"
+		default:
+			return null
+	}
 }
 
 export type DoconchainNotarialCertificate = {

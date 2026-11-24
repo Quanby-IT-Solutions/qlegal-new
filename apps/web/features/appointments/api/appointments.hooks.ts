@@ -1,5 +1,11 @@
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import {
+	useInfiniteQuery,
+	useMutation,
+	useQuery,
+	useQueryClient,
+	type UseQueryResult,
+} from "@tanstack/react-query"
 
 import type {
 	AcceptBookingQuote,
@@ -15,15 +21,22 @@ import type {
 	ExternalQuotePaymentProofUrl,
 	GetMyEnpAvailabilityResult,
 	ListAppointmentsInput,
+	ListEnpBusyHoldsInput,
+	ListEnpBusyHoldsResult,
 	ListEnpOpenSlotsInput,
 	ListEnpOpenSlotsResult,
+	ListMyEnpBusyHoldsInput,
+	ListMyEnpBusyHoldsResult,
 	ListPendingPrincipalIenQuicksignResponse,
 	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
 	RejectExternalQuotePayment,
+	RescheduleConsultation,
 	RescheduleIenSignerSlots,
 	RescheduleRenSignerSlots,
 	SendBookingQuote,
+	SetQuotePaymentDeadline,
+	SetQuotePaymentDeadlineResult,
 	SubmitExternalQuotePayment,
 	UpdateMyEnpAvailability,
 } from "@repo/contracts"
@@ -36,6 +49,19 @@ import {
 } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent, useQlegalSocketConnected } from "@/services/ws/ws-client"
+import {
+	prepareIenCancellation,
+	refreshQueriesAfterIenCancel,
+	rollbackIenCancellation,
+	settleIenCancellation,
+} from "@/features/quicksign/lib/refresh-after-ien-cancel"
+import {
+	appointmentListNeedsStartWindowPoll,
+	appointmentNeedsStartWindowPoll,
+	appointmentStartWindowRefetchInterval,
+} from "@/features/appointments/lib/appointment-start-window-poll"
+import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
+import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -43,12 +69,17 @@ const api = orpc as any
 
 export const APPOINTMENTS_PAGE_SIZE = 10
 
+/** Max page size allowed by `PaginationInputSchema` (`limit` max 100). */
+export const APPOINTMENTS_LIST_MAX_PAGE_SIZE = 100
+
 export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {}) {
 	const page = input.page ?? 1
 	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
 	const status = input.status
 	const excludeInPersonQuicksign = input.excludeInPersonQuicksign
+	const includeDocumentReviewQuoteStaging = input.includeDocumentReviewQuoteStaging
 	const asPrincipal = input.asPrincipal
+	const order = input.order
 	const socketConnected = useQlegalSocketConnected()
 
 	return useQuery({
@@ -58,19 +89,88 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 				limit,
 				...(status ? { status } : {}),
 				...(excludeInPersonQuicksign ? { excludeInPersonQuicksign } : {}),
+				...(includeDocumentReviewQuoteStaging ? { includeDocumentReviewQuoteStaging } : {}),
 				...(asPrincipal ? { asPrincipal } : {}),
+				...(order ? { order } : {}),
 			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
 			refetchOnWindowFocus: true,
 		}),
-		refetchInterval: () => {
-			if (socketConnected) return false
+		refetchInterval: query => {
 			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
-			return 12 * 1000
+			const items = selectAppointmentList(query.state.data)?.items
+			return appointmentStartWindowRefetchInterval(
+				appointmentListNeedsStartWindowPoll(items),
+				socketConnected
+			)
 		},
 		refetchIntervalInBackground: false,
 	})
+}
+
+/**
+ * Calendar needs every appointment in scope, not a truncated first page.
+ * Walks pages at the API max page size until `totalPages` is exhausted.
+ */
+export function useAllAppointmentsQuery(
+	input: Omit<Partial<ListAppointmentsInput>, "page" | "limit"> = {}
+) {
+	const status = input.status
+	const excludeInPersonQuicksign = input.excludeInPersonQuicksign
+	const includeDocumentReviewQuoteStaging = input.includeDocumentReviewQuoteStaging
+	const asPrincipal = input.asPrincipal
+	const order = input.order
+	const socketConnected = useQlegalSocketConnected()
+
+	const query = useInfiniteQuery({
+		...api.appointment.list.infiniteOptions({
+			input: (page: number) => ({
+				page,
+				limit: APPOINTMENTS_LIST_MAX_PAGE_SIZE,
+				...(status ? { status } : {}),
+				...(excludeInPersonQuicksign ? { excludeInPersonQuicksign } : {}),
+				...(includeDocumentReviewQuoteStaging ? { includeDocumentReviewQuoteStaging } : {}),
+				...(asPrincipal ? { asPrincipal } : {}),
+				...(order ? { order } : {}),
+			}),
+			initialPageParam: 1,
+			getNextPageParam: (lastPage: AppointmentListResponse) => {
+				const page = lastPage.meta?.page ?? 1
+				const totalPages = lastPage.meta?.totalPages ?? 0
+				return page < totalPages ? page + 1 : undefined
+			},
+			staleTime: 5 * 1000,
+			refetchOnWindowFocus: true,
+		}),
+		refetchInterval: (q: { state: { data?: { pages?: AppointmentListResponse[] } } }) => {
+			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
+			const items = q.state.data?.pages?.flatMap(page => page.items) ?? []
+			return appointmentStartWindowRefetchInterval(
+				appointmentListNeedsStartWindowPoll(items),
+				socketConnected
+			)
+		},
+		refetchIntervalInBackground: false,
+	})
+
+	React.useEffect(() => {
+		if (query.hasNextPage && !query.isFetchingNextPage) {
+			void query.fetchNextPage()
+		}
+	}, [query.hasNextPage, query.isFetchingNextPage, query.fetchNextPage])
+
+	const items = React.useMemo(() => {
+		const pages = (query.data?.pages ?? []) as AppointmentListResponse[]
+		return pages.flatMap(page => page.items)
+	}, [query.data?.pages])
+
+	return {
+		...query,
+		items,
+		/** True until the first page resolves, or while remaining pages are still loading. */
+		isLoadingAll: query.isLoading || Boolean(query.hasNextPage) || query.isFetchingNextPage,
+	}
 }
 
 export function selectAppointmentList(data: unknown): AppointmentListResponse | undefined {
@@ -86,11 +186,21 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 		if (!appointmentId) return
 		return subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.appointmentId !== appointmentId) return
+			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
+			if (!shouldApplyRealtimeEvent(`appointment:${appointmentId}`, payload)) return
 			void queryClient.invalidateQueries({
 				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 			})
 		})
 	}, [appointmentId, queryClient])
+
+	// SE-5: events emitted while the socket was down are gone; converge on reconnect.
+	useRefetchOnSocketReconnect(() => {
+		if (!appointmentId) return
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+	})
 
 	return useQuery<Appointment>({
 		...api.appointment.get.queryOptions({
@@ -98,9 +208,15 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 		}),
 		enabled: Boolean(appointmentId),
 		staleTime: 15 * 1000,
-		// Socket events are the primary refresh path. Poll only while disconnected so
-		// a client does not remain stale after an ENP starts a REN offline/reconnecting.
-		refetchInterval: socketConnected ? false : 12_000,
+		// Socket events are the primary refresh path. Poll while disconnected so a
+		// client does not remain stale after an ENP starts a REN offline, and also
+		// while confirmed + !canStart because the start window is time-based and
+		// does not emit appointments:updated.
+		refetchInterval: query =>
+			appointmentStartWindowRefetchInterval(
+				appointmentNeedsStartWindowPoll(query.state.data as Appointment | undefined),
+				socketConnected
+			),
 		refetchIntervalInBackground: false,
 	})
 }
@@ -134,13 +250,19 @@ export function useEnpOpenSlotsQuery(
 		live?: boolean
 		/** Consultation bookings read the consultation week; notarization is the default. */
 		purpose?: "notarization" | "consultation"
+		/**
+		 * Notarization lane filter. IEN ignores REN holds; REN/hybrid ignore IEN holds.
+		 * Omit to use the API default (remote).
+		 */
+		sessionMode?: ListEnpOpenSlotsInput["sessionMode"]
 	}
 ) {
 	const id = enpId?.trim() || ""
 	const live = opts?.live ?? false
 	const purpose = opts?.purpose ?? "notarization"
+	const sessionMode = opts?.sessionMode
 	return useQuery<ListEnpOpenSlotsResult>({
-		queryKey: ["appointments", "enp-open-slots", id, purpose],
+		queryKey: ["appointments", "enp-open-slots", id, purpose, sessionMode ?? null],
 		enabled: Boolean(id) && (opts?.enabled ?? true),
 		staleTime: live ? 0 : 15 * 1000,
 		gcTime: 60 * 1000,
@@ -151,7 +273,11 @@ export function useEnpOpenSlotsQuery(
 		refetchIntervalInBackground: false,
 		retry: 1,
 		queryFn: async () => {
-			const input: ListEnpOpenSlotsInput = { enpId: id, purpose }
+			const input: ListEnpOpenSlotsInput = {
+				enpId: id,
+				purpose,
+				...(sessionMode ? { sessionMode } : {}),
+			}
 			return (orpcClient as any).appointment.listEnpOpenSlots(
 				input
 			) as Promise<ListEnpOpenSlotsResult>
@@ -173,6 +299,97 @@ export function useMyEnpAvailabilityQuery(input: {
 				fromDate: input.fromDate,
 				toDate: input.toDate,
 			}) as Promise<GetMyEnpAvailabilityResult>,
+	})
+}
+
+/** Signed-in ENP: busy/hold windows for one Manila day (Send Quote taken-schedules panel). */
+export function useMyEnpBusyHoldsQuery(input: {
+	date: string | null | undefined
+	sessionMode?: ListMyEnpBusyHoldsInput["sessionMode"]
+	excludeReviewId?: string | null
+	enabled?: boolean
+	/** When true (dialog open), poll so concurrent bookings appear without a refresh. */
+	live?: boolean
+}) {
+	const date = input.date?.trim() || ""
+	const sessionMode = input.sessionMode
+	const excludeReviewId = input.excludeReviewId?.trim() || undefined
+	const live = input.live ?? false
+	return useQuery<ListMyEnpBusyHoldsResult>({
+		queryKey: [
+			"appointments",
+			"my-enp-busy-holds",
+			date,
+			sessionMode ?? null,
+			excludeReviewId ?? null,
+		],
+		enabled: Boolean(date) && (input.enabled ?? true),
+		staleTime: live ? 0 : 15_000,
+		gcTime: 60_000,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: true,
+		refetchInterval: live ? 5_000 : false,
+		refetchIntervalInBackground: false,
+		retry: 1,
+		queryFn: async () => {
+			const payload: ListMyEnpBusyHoldsInput = {
+				date,
+				...(sessionMode ? { sessionMode } : {}),
+				...(excludeReviewId ? { excludeReviewId } : {}),
+			}
+			return (orpcClient as any).appointment.listMyEnpBusyHolds(
+				payload
+			) as Promise<ListMyEnpBusyHoldsResult>
+		},
+	})
+}
+
+/**
+ * Client busy/hold windows for one Manila day.
+ * With inviteToken: QR/personal invite. Without: signed-in directory / Book Notarization lock.
+ */
+export function useEnpBusyHoldsQuery(input: {
+	enpId: string | null | undefined
+	inviteToken?: string | null | undefined
+	date: string | null | undefined
+	sessionMode?: ListEnpBusyHoldsInput["sessionMode"]
+	enabled?: boolean
+	/** When true (dialog open), poll so concurrent bookings appear without a refresh. */
+	live?: boolean
+}) {
+	const enpId = input.enpId?.trim() || ""
+	const inviteToken = input.inviteToken?.trim() || ""
+	const date = input.date?.trim() || ""
+	const sessionMode = input.sessionMode
+	const live = input.live ?? false
+	return useQuery<ListEnpBusyHoldsResult>({
+		queryKey: [
+			"appointments",
+			"enp-busy-holds",
+			enpId,
+			inviteToken || null,
+			date,
+			sessionMode ?? null,
+		],
+		enabled: Boolean(enpId && date) && (input.enabled ?? true),
+		staleTime: live ? 0 : 15_000,
+		gcTime: 60_000,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: true,
+		refetchInterval: live ? 5_000 : false,
+		refetchIntervalInBackground: false,
+		retry: 1,
+		queryFn: async () => {
+			const payload: ListEnpBusyHoldsInput = {
+				enpId,
+				date,
+				...(inviteToken ? { inviteToken } : {}),
+				...(sessionMode ? { sessionMode } : {}),
+			}
+			return (orpcClient as any).appointment.listEnpBusyHolds(
+				payload
+			) as Promise<ListEnpBusyHoldsResult>
+		},
 	})
 }
 
@@ -284,7 +501,7 @@ export function useBookingQuotePaymentStatusQuery(
 		/** Set false when realtime events are enough (e.g. ENP-side cards in long lists). */
 		pollWhileUnpaid?: boolean
 	}
-) {
+): UseQueryResult<BookingQuotePaymentStatus> {
 	const pollWhileUnpaid = options?.pollWhileUnpaid !== false
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	const paymentOptionCodeRef = React.useRef(paymentOptionCode)
@@ -345,13 +562,13 @@ export function useBookingQuotePaymentStatusQuery(
 		})
 	}, [appointmentId, options?.enabled, refetch])
 
-	return query
+	return query as UseQueryResult<BookingQuotePaymentStatus>
 }
 
 /** After AltPayNet redirects back with ?payment=return&appointmentId=… */
 export function useBookingQuotePaymentReturnFromAltPayNet(
 	onSynced?: (synced: BookingQuotePaymentReturnSynced) => void,
-	returnPath = "/book-appointments"
+	returnPath = "/transactions"
 ) {
 	const queryClient = useQueryClient()
 	const onSyncedRef = React.useRef(onSynced)
@@ -491,6 +708,22 @@ export function useRejectExternalQuotePaymentMutation() {
 	)
 }
 
+export function useSetQuotePaymentDeadlineMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetQuotePaymentDeadline) =>
+			(orpcClient as any).appointment.setQuotePaymentDeadline(
+				input
+			) as Promise<SetQuotePaymentDeadlineResult>,
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
+			])
+		},
+	})
+}
+
 export function useExternalQuotePaymentProofUrlMutation() {
 	return useMutation({
 		mutationFn: async (appointmentId: string) =>
@@ -505,8 +738,18 @@ export function useCancelAppointmentMutation() {
 	return useMutation({
 		mutationFn: async (input: { id: string; reason: string; reasonCode?: string }) =>
 			(orpcClient as any).appointment.cancelAppointment(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
+		onMutate: input => prepareIenCancellation(queryClient, { appointmentId: input.id }),
+		onError: (_error, _variables, context) => rollbackIenCancellation(queryClient, context),
+		onSuccess: async (_data, variables, context) => {
+			settleIenCancellation(context, true)
+			await Promise.all([
+				// IEN QuickSign sessions share this cancel path: keep cancelled project
+				// detail disabled, refresh Resume list and close the approved review card.
+				refreshQueriesAfterIenCancel(queryClient, { appointmentId: variables.id }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.listPendingPrincipalIenQuicksign.key(),
+				}),
+			])
 		},
 	})
 }
@@ -552,6 +795,46 @@ export function useRescheduleRenSignerSlotsMutation() {
 				queryClient.invalidateQueries({
 					predicate: q => JSON.stringify(q.queryKey).includes("token"),
 				}),
+			])
+		},
+	})
+}
+
+export function useClientRescheduleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; scheduledAt: string }) =>
+			(orpcClient as any).appointment.clientReschedule(input) as Promise<{
+				applied: boolean
+				paymentRequired: boolean
+				amountPhp: number
+				paymentIntentId: string | null
+				checkoutUrl: string | null
+				message: string
+			}>,
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+			])
+		},
+	})
+}
+
+export function useRescheduleConsultationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RescheduleConsultation) =>
+			(orpcClient as any).appointment.rescheduleConsultation(input) as Promise<Appointment>,
+		onSuccess: async (_data, variables) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.appointment.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.get.queryKey({ input: { id: variables.id } }),
+				}),
+				queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() }),
 			])
 		},
 	})

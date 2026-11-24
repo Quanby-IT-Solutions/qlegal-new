@@ -1,19 +1,21 @@
 "use client"
 
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import {
 	POSTPAID_CREDIT_LIMIT_MAX_TOKENS,
+	PostpaidReloadRequestStatusEnum,
 	type AdminListPostpaidReloadRequestsInput,
 	type AdminListPostpaidReloadRequestsResult,
 	type AdminPostpaidReloadRequest,
 	type PostpaidReloadRequest,
+	type PostpaidReloadRequestStatus,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -24,7 +26,13 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Skeleton } from "@/core/components/ui/skeleton"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import {
 	Table,
 	TableBody,
@@ -36,6 +44,12 @@ import {
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
+import {
+	PostpaidListError,
+	PostpaidListPaging,
+	PostpaidListSkeleton,
+} from "@/features/admin/components/admin-postpaid-list-parts"
+import { POSTPAID_ADMIN_PAGE_SIZE } from "@/features/admin/lib/postpaid-admin-tabs"
 import { formatPostpaidDate } from "@/features/tokens/lib/postpaid-display"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -57,48 +71,90 @@ type ReloadAdminClient = {
 
 const client = orpcClient as unknown as ReloadAdminClient
 
-const QUERY_KEY = ["admin", "postpaid-reload-requests"] as const
+export const RELOAD_REQUESTS_QUERY_KEY = ["admin", "postpaid-reload-requests"] as const
 
 type PendingDecision = { kind: "approve" | "reject"; request: AdminPostpaidReloadRequest }
 
-/** Pending ENP reload requests; approving raises that ENP's postpaid limit. */
-export function AdminPostpaidReloadRequestsCard() {
+type ReloadStatusFilter = PostpaidReloadRequestStatus | "all"
+
+const RELOAD_STATUS_LABELS: Record<ReloadStatusFilter, string> = {
+	all: "All",
+	pending: "Pending",
+	approved: "Approved",
+	rejected: "Rejected",
+	cancelled: "Cancelled",
+}
+
+/** ENP reload requests; approving raises that ENP's postpaid limit. */
+export function AdminPostpaidReloadRequestsPanel() {
 	const queryClient = useQueryClient()
 	const [decision, setDecision] = React.useState<PendingDecision | null>(null)
+	const [status, setStatus] = React.useState<ReloadStatusFilter>("pending")
+	const [page, setPage] = React.useState(0)
 
+	const offset = page * POSTPAID_ADMIN_PAGE_SIZE
 	const listQ = useQuery({
-		queryKey: QUERY_KEY,
+		queryKey: [...RELOAD_REQUESTS_QUERY_KEY, "list", status, offset],
 		staleTime: 15_000,
-		queryFn: () => client.tokens.adminListPostpaidReloadRequests({ status: "pending", limit: 100, offset: 0 }),
+		placeholderData: keepPreviousData,
+		queryFn: () =>
+			client.tokens.adminListPostpaidReloadRequests({
+				...(status === "all" ? {} : { status }),
+				limit: POSTPAID_ADMIN_PAGE_SIZE,
+				offset,
+			}),
 	})
 
 	const onDecided = () =>
 		Promise.all([
-			queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
+			queryClient.invalidateQueries({ queryKey: RELOAD_REQUESTS_QUERY_KEY }),
 			queryClient.invalidateQueries({ queryKey: ["admin", "postpaid-statements"] }),
 		])
 
 	const items = listQ.data?.items ?? []
+	const total = listQ.data?.total ?? 0
 
 	return (
 		<Card>
-			<CardHeader>
-				<CardTitle className="text-base">
-					Reload requests{items.length > 0 ? ` (${items.length})` : ""}
-				</CardTitle>
-			</CardHeader>
-			<CardContent>
-				{listQ.isPending ? (
-					<div className="space-y-2">
-						<Skeleton className="h-8 w-full" />
-						<Skeleton className="h-8 w-full" />
+			<CardContent className="space-y-4">
+				<div className="flex flex-wrap items-end gap-3">
+					<div className="w-full space-y-1.5 sm:w-44">
+						<Label htmlFor="reload-status">Status</Label>
+						<Select
+							value={status}
+							onValueChange={value => {
+								setStatus((value as ReloadStatusFilter) || "pending")
+								setPage(0)
+							}}
+						>
+							<SelectTrigger id="reload-status" className="w-full">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{PostpaidReloadRequestStatusEnum.options.map(option => (
+									<SelectItem key={option} value={option}>
+										{RELOAD_STATUS_LABELS[option]}
+									</SelectItem>
+								))}
+								<SelectItem value="all">{RELOAD_STATUS_LABELS.all}</SelectItem>
+							</SelectContent>
+						</Select>
 					</div>
+				</div>
+
+				{listQ.isPending ? (
+					<PostpaidListSkeleton />
 				) : listQ.isError ? (
-					<p className="text-destructive text-sm" role="alert">
-						{getOrpcMutationErrorMessage(listQ.error, "Could not load reload requests.")}
-					</p>
+					<PostpaidListError
+						message="Could not load reload requests."
+						onRetry={() => void listQ.refetch()}
+					/>
 				) : items.length === 0 ? (
-					<p className="text-muted-foreground text-sm">No pending reload requests.</p>
+					<p className="text-muted-foreground py-6 text-center text-sm">
+						{status === "pending"
+							? "No pending reload requests."
+							: "No reload requests match these filters."}
+					</p>
 				) : (
 					<Table>
 						<TableHeader>
@@ -128,29 +184,37 @@ export function AdminPostpaidReloadRequestsCard() {
 										{formatPostpaidDate(request.createdAt)}
 									</TableCell>
 									<TableCell>
-										<div className="flex justify-end gap-1.5">
-											<Button
-												type="button"
-												size="sm"
-												onClick={() => setDecision({ kind: "approve", request })}
-											>
-												Approve
-											</Button>
-											<Button
-												type="button"
-												size="sm"
-												variant="ghost"
-												onClick={() => setDecision({ kind: "reject", request })}
-											>
-												Reject
-											</Button>
-										</div>
+										{request.status === "pending" ? (
+											<div className="flex justify-end gap-1.5">
+												<Button
+													type="button"
+													size="sm"
+													onClick={() => setDecision({ kind: "approve", request })}
+												>
+													Approve
+												</Button>
+												<Button
+													type="button"
+													size="sm"
+													variant="ghost"
+													onClick={() => setDecision({ kind: "reject", request })}
+												>
+													Reject
+												</Button>
+											</div>
+										) : (
+											<span className="text-muted-foreground block text-right text-xs">—</span>
+										)}
 									</TableCell>
 								</TableRow>
 							))}
 						</TableBody>
 					</Table>
 				)}
+
+				{!listQ.isPending && !listQ.isError ? (
+					<PostpaidListPaging page={page} total={total} onPageChange={setPage} />
+				) : null}
 			</CardContent>
 
 			<ReloadDecisionDialog

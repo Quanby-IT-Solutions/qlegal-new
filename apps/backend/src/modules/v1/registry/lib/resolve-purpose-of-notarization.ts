@@ -24,6 +24,8 @@ export type PurposeReviewFile = {
 	sha256: string | null
 	/** Client places of signing for this document, in party order. */
 	signedLocations?: string[]
+	/** Date and place each party entered for a pre-signed document. */
+	signedFacts?: { signedAt: string | null; signedLocation: string | null }[]
 }
 
 export type PurposeAppointmentDocument = {
@@ -119,6 +121,13 @@ function resolveOne(
 		if (byName) return byName
 	}
 
+	// One review file is enough even when the appointment has several meeting docs
+	// (hash/name can miss after a sealed copy replaces the meeting file id).
+	if (files.length === 1) {
+		const only = purposeOf(files[0])
+		if (only) return only
+	}
+
 	const parentId = act.appointmentId
 		? (input.parentByAppointmentId.get(act.appointmentId) ?? null)
 		: null
@@ -178,6 +187,12 @@ function uniquePlaces(files: PurposeReviewFile[]): string[] {
 	return places
 }
 
+function fileHasSignedFacts(file: PurposeReviewFile): boolean {
+	return (file.signedFacts ?? []).some(
+		fact => Boolean(trimmed(fact.signedAt) || trimmed(fact.signedLocation))
+	)
+}
+
 function matchedReviewFiles(
 	act: PurposeActRef,
 	input: {
@@ -223,13 +238,21 @@ function matchedReviewFiles(
 		if (named.length === 1 || solePurpose(named)) return named
 	}
 
+	// Prefer a sole review file before requiring a single appointment document. Multi-doc
+	// sessions often leave the act on a sealed/copy id whose hash no longer matches upload,
+	// which used to drop invited pre-signed witness date/place from the ledger.
+	if (files.length === 1) return files
+
+	const withPlaces = files.filter(file => uniquePlaces([file]).length > 0)
+	if (withPlaces.length === 1) return withPlaces
+	const withFacts = files.filter(fileHasSignedFacts)
+	if (withFacts.length === 1) return withFacts
+
 	const parentId = act.appointmentId
 		? (input.parentByAppointmentId.get(act.appointmentId) ?? null)
 		: null
 	if (documentCount(act, parentId, input.appointmentDocuments) !== 1) return []
-	const withPlaces = files.filter(file => uniquePlaces([file]).length > 0)
-	if (withPlaces.length === 1) return withPlaces
-	return files.length === 1 ? files : []
+	return []
 }
 
 /**
@@ -269,4 +292,62 @@ export function resolvePartySigningLocations(input: {
 		)
 	}
 	return locations
+}
+
+export type PreSignedFact = {
+	signedAt: string | null
+	signedLocation: string | null
+}
+
+function uniqueFacts(files: PurposeReviewFile[]): PreSignedFact[] {
+	const facts: PreSignedFact[] = []
+	const seen = new Set<string>()
+	for (const file of files) {
+		for (const raw of file.signedFacts ?? []) {
+			const signedAt = trimmed(raw.signedAt) || null
+			const signedLocation = trimmed(raw.signedLocation) || null
+			if (!signedAt && !signedLocation) continue
+			const key = `${signedAt ?? ""}|${(signedLocation ?? "").toLowerCase()}`
+			if (seen.has(key)) continue
+			seen.add(key)
+			facts.push({ signedAt, signedLocation })
+		}
+	}
+	return facts
+}
+
+/** Date and place of signing captured at upload for a pre-signed document. */
+export function resolvePreSignedFacts(input: {
+	acts: PurposeActRef[]
+	appointments: PurposeAppointmentParent[]
+	reviews: PurposeReviewLink[]
+	reviewFiles: PurposeReviewFile[]
+	appointmentDocuments: PurposeAppointmentDocument[]
+	fileHashes: PurposeFileHash[]
+}): Map<string, PreSignedFact[]> {
+	const parentByAppointmentId = new Map(
+		input.appointments.map(row => [row.id, row.parentAppointmentId])
+	)
+	const hashByFileId = new Map(
+		input.fileHashes.flatMap(file => {
+			const hash = trimmed(file.sha256)
+			return hash ? [[file.id, hash] as const] : []
+		})
+	)
+	const facts = new Map<string, PreSignedFact[]>()
+	for (const act of input.acts) {
+		facts.set(
+			act.id,
+			uniqueFacts(
+				matchedReviewFiles(act, {
+					parentByAppointmentId,
+					reviews: input.reviews,
+					reviewFiles: input.reviewFiles,
+					appointmentDocuments: input.appointmentDocuments,
+					hashByFileId,
+				})
+			)
+		)
+	}
+	return facts
 }

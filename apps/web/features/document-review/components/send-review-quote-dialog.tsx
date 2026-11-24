@@ -8,41 +8,60 @@ import { toast } from "sonner"
 
 import {
 	adjustQuotedFeePhpForEdstAmount,
-	alignSlotsWithParticipants,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	defaultEdstCountForNotarialAct,
 	defaultSessionSignerRoles,
 	defaultSessionSignerRolesForSigningMode,
-	EDST_REQUIRED_FOR_ACT_MESSAGE,
-	normalizeEdstAtcCode,
-	parseEdstAmountPhp,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	formatRenSessionDurationLabel,
+	hybridSessionSignerMinimumMessage,
+	isRenSessionDurationMinutes,
 	MEETING_ADDRESS_MIN_LENGTH,
 	migrateSessionSignerSlotsToSigningMode,
 	minEdstCountForNotarialAct,
+	normalizeEdstAtcCode,
 	notarialActRateFor,
-	notarialActRequiresEdst,
+	notarialActRequiresUnsigned,
+	parseEdstAmountPhp,
 	parseQuotedFeePhp,
-	pickSessionSignerRolesForEstimate,
+	quotedSessionSignerRolesFromDocumentSigning,
 	resolveQuotedFeeAndEdst,
+	resolveQuotedSessionSignerSeats,
 	rolesFromSessionSignerSlots,
 	seedQuotedFeePhp,
 	sessionSignerDisplayNames,
 	sessionSignerSlotsFromRoles,
 	sessionUsesVideoMeeting,
 	syncEnpScheduledAtFromNonEnpSigners,
+	validateNotarialFeeRemarks,
 	validateSessionSignerSlots,
 	type DocumentReviewRequest,
 	type HybridParticipant,
 	type NotarialActRates,
+	type PartySigningStatus,
+	type QuotePartySigningStatusUpdate,
+	type RenSessionDurationMinutes,
 	type SendDocumentReviewQuote,
 	type SessionSignerSlot,
 	type SigningMode,
 } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
+import { FieldHelp } from "@/core/components/field-help"
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -53,7 +72,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
+import { SelectAppearanceContext } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import {
 	Tooltip,
@@ -61,11 +80,14 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
-import { brand } from "@/core/brand/brand"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { HIDE_SCHEDULE_TIMES, scheduleSlotsNow } from "@/core/lib/schedule-visibility"
 import {
 	FeeRemarksField,
+	quoteLineFeeRemarksForSubmit,
+	showSendQuoteFeeRemarks,
+	showSendQuoteZeroFeeControls,
+	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
@@ -83,11 +105,11 @@ import {
 	RenRecordingPreferenceCheckbox,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
-import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAvailableBillingCompaniesQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 import { enpSavedAddressesQueryKey } from "@/features/enp-saved-addresses/api/enp-saved-addresses.hooks"
@@ -100,6 +122,7 @@ import {
 	useDocumentReviewQreditPreview,
 } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
@@ -109,46 +132,65 @@ import {
 	useSendDocumentReviewQuoteMutation,
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
-import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
-import {
-	clampConsultationDurationMinutes,
-	CONSULTATION_DURATION_MAX_MINUTES,
-	formatConsultationDurationLabel,
-	stepConsultationDurationMinutes,
-} from "../lib/consultation-duration"
 import { clientRequestedScheduleSentence } from "../lib/client-requested-time"
-import { isFutureSlot, isSameSlot } from "../lib/consultation-schedule"
+import { clampConsultationDurationMinutes } from "../lib/consultation-duration"
+import {
+	isFutureSlot,
+	isSameSlot,
+	resolveConsultationTimeDecision,
+} from "../lib/consultation-schedule"
+import { signingModesAllowedForNotarialAct } from "../lib/notarial-category"
+import {
+	groupQuoteAutofillOverwrites,
+	planQuoteLineAutofill,
+	quoteAutofillPlansMatch,
+	type QuoteLineAutofillPlan,
+} from "../lib/quote-line-autofill"
 import { downloadReviewFile } from "../lib/review-file-actions"
 import { resetReviewerConfirmations } from "../lib/reviewer-confirmation-state"
+import { quoteSeedSignerCount, withSharedQuoteSchedule } from "../lib/seed-quote-session-slots"
+import {
+	canShowNextQuoteDocument,
+	canShowPreviousQuoteDocument,
+	clampQuoteDocumentPage,
+	findFirstInvalidQuoteLine,
+	pageIndexForDocumentId,
+	quoteDocumentPositionLabel,
+	quoteLineFieldFocusId,
+	quoteLinePatchClearsFieldError,
+	quoteSubmitToastForIssue,
+	removeQuoteLineById,
+	shouldPaginateQuoteDocuments,
+	sumQuotedFeePhp,
+	type QuoteLineField,
+	type QuoteLineFieldIssue,
+} from "../lib/send-quote-document-pages"
 import { ConsultationDateTimeFields } from "./consultation-schedule-picker"
+import { ConsultationSessionLengthStepper } from "./consultation-session-length-stepper"
 import { EnpReviewDocumentDialog, type EnpReviewDocumentTarget } from "./enp-review-document-dialog"
 import { HybridSetupPanel, type HybridSetupDraftState } from "./hybrid-setup-panel"
 import { MeetingAddressField } from "./meeting-address-field"
+import { NotarialCategoryField } from "./notarial-category-field"
 import {
 	CLIENT_SIGNING_STATUS_CONFIRM_LABEL,
 	QuoteSigningModeField,
 } from "./quote-signing-mode-field"
-import { QuoteSigningPartyList } from "./quote-signing-party-list"
+import { quotePartySigningStatusEditable, QuoteSigningPartyList } from "./quote-signing-party-list"
+import { SessionDurationPicker } from "./session-duration-picker"
 import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
-/** Hybrid: live lines seat ENP + booking client + one per participant (matches the server). */
-function alignLiveSlotsToHybridParticipants(
-	slots: SessionSignerSlot[],
-	signingMode: SigningMode,
-	participants: HybridParticipant[] | null
-): SessionSignerSlot[] {
-	if (!participants || participants.length === 0 || signingMode !== "live") return slots
-	return alignSlotsWithParticipants(
-		slots,
-		participants,
-		slots[0]?.scheduledAt || new Date().toISOString()
-	)
-}
-
 function formatPhpLabel(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function quoteLineMustStayUnsigned(input: {
+	notarizationType: string
+	documentType?: string
+	phDocumentType?: string | null
+}): boolean {
+	return notarialActRequiresUnsigned(input.notarizationType)
 }
 
 function ConfirmationTooltip({
@@ -202,8 +244,115 @@ interface QuoteLineDraft {
 	edstAtcCode: string
 	documentTypeConfirmed: boolean
 	signingStatusConfirmed: boolean
+	/**
+	 * Per-party Pre-signed / Unsigned overrides for multi-party pre-signed docs.
+	 * Facts are kept so flipping Unsigned → Pre-signed can restore date/place.
+	 */
+	partySigningStatuses: QuotePartySigningStatusUpdate[]
 	/** Client's reason for notarizing this file. */
 	purposeOfNotarization: string
+}
+
+/**
+ * Seed overrides only when the ENP can edit them (pre-signed + multiple parties).
+ * Otherwise return [] so live / single-party quotes keep the file's stored statuses
+ * and do not invent Pre-signed badges or rewrite clientSigningDetails on send.
+ */
+function seedPartySigningStatuses(
+	parties:
+		| ReadonlyArray<{
+				signingStatus?: string | null
+				signedAt?: string | null
+				signedLocation?: string | null
+		  }>
+		| null
+		| undefined,
+	opts: { signingMode: SigningMode; partyStructure?: string | null }
+): QuotePartySigningStatusUpdate[] {
+	if (!parties?.length) return []
+	if (!quotePartySigningStatusEditable(opts.signingMode, parties, opts.partyStructure)) {
+		return []
+	}
+	return parties.map(party => {
+		const signingStatus: PartySigningStatus =
+			party.signingStatus === "to_sign" ? "to_sign" : "pre_signed"
+		return {
+			signingStatus,
+			signedAt: party.signedAt ?? null,
+			signedLocation: party.signedLocation ?? null,
+		}
+	})
+}
+
+function partiesWithQuoteSigningStatuses<
+	T extends {
+		signingStatus?: string | null
+		signedAt?: string | null
+		signedLocation?: string | null
+	},
+>(parties: readonly T[], statuses: readonly QuotePartySigningStatusUpdate[]): T[] {
+	if (statuses.length === 0) return [...parties]
+	return parties.map((party, index) => {
+		const update = statuses[index]
+		if (!update) return party
+		if (update.signingStatus === "to_sign") {
+			return {
+				...party,
+				signingStatus: "to_sign",
+				signedAt: null,
+				signedLocation: null,
+			}
+		}
+		return {
+			...party,
+			signingStatus: "pre_signed",
+			signedAt: update.signedAt ?? party.signedAt ?? null,
+			signedLocation: update.signedLocation ?? party.signedLocation ?? null,
+		}
+	})
+}
+
+function focusQuoteDocumentTarget(
+	target:
+		| { kind: "heading"; fileObjectId: string }
+		| { kind: "field"; fileObjectId: string; field: QuoteLineField }
+) {
+	const heading = document.getElementById(`quote-document-heading-${target.fileObjectId}`)
+	if (target.kind === "heading") {
+		heading?.focus()
+		scrollQuoteTarget(heading)
+		return
+	}
+	const fieldId = quoteLineFieldFocusId(target.fileObjectId, target.field)
+	let field: HTMLElement | null = fieldId ? document.getElementById(fieldId) : null
+	// Remarks starts as a reason selector; its textarea exists only for "Other".
+	if (!field && target.field === "feeRemarks" && fieldId) {
+		field = document.getElementById(`${fieldId}-reason`)
+	}
+	if (
+		!field &&
+		(target.field === "edstCount" || target.field === "edstAmount" || target.field === "edstAtc")
+	) {
+		const root = document.getElementById(`rq-edst-${target.fileObjectId}`)
+		const selector =
+			target.field === "edstAmount"
+				? "input[placeholder='Amount paid']"
+				: target.field === "edstAtc"
+					? "input[placeholder='e.g. DS2114']"
+					: "button[aria-label='Add eDST stamp']"
+		field = root?.querySelector<HTMLElement>(selector) ?? null
+	}
+	const focusTarget = field ?? heading
+	focusTarget?.focus({ preventScroll: true })
+	scrollQuoteTarget(focusTarget)
+}
+
+function scrollQuoteTarget(element: HTMLElement | null) {
+	if (!element || typeof element.scrollIntoView !== "function") return
+	element.scrollIntoView({
+		block: "center",
+		behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+	})
 }
 
 export type DraftQuotePayload = Omit<SendDocumentReviewQuote, "id">
@@ -240,7 +389,10 @@ export function SendReviewQuoteDialog({
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const sendPending = draft ? draft.pending : sendQuote.isPending
 	const profileQ = useAuthProfileMeQuery()
-	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
+	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
+	const altpaynetEnabled = false
+	/** Platform PayMongo checkout — temporarily disabled in the send-quote picker. */
+	const paymongoEnabled = false
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
@@ -256,20 +408,37 @@ export function SendReviewQuoteDialog({
 	const queryClient = useQueryClient()
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
+	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
+	const [autofillAllDocuments, setAutofillAllDocuments] = React.useState(false)
+	const [autofillPreview, setAutofillPreview] =
+		React.useState<QuoteLineAutofillPlan<QuoteLineDraft> | null>(null)
+	const [quoteFieldError, setQuoteFieldError] = React.useState<QuoteLineFieldIssue | null>(null)
+	const pendingQuoteFocus = React.useRef<
+		| { kind: "heading"; fileObjectId: string }
+		| { kind: "field"; fileObjectId: string; field: QuoteLineField }
+		| null
+	>(null)
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
+		paymongoEnabled,
 	})
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(open)
+	const quoteEnpId = request?.enpId?.trim() || null
+	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
+		open && Boolean(quoteEnpId),
+		quoteEnpId
+	)
 	const availableCompanies = availableCompaniesQ.data?.items ?? []
+	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
-	const [consultationFeeRemarks, setConsultationFeeRemarks] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
 	)
+	const [sessionDurationMinutes, setSessionDurationMinutes] =
+		React.useState<RenSessionDurationMinutes>(DEFAULT_REN_SESSION_DURATION_MINUTES)
 	const [consultationMeetingIso, setConsultationMeetingIso] = React.useState<string | null>(null)
 	const [clientTimeDecision, setClientTimeDecision] = React.useState<
 		"accept_client_time" | "propose_another_time" | "no_client_time"
@@ -359,113 +528,141 @@ export function SendReviewQuoteDialog({
 				setRemovedDuringSession([])
 				setRemoveTarget(null)
 				setRemoveReason("")
+				setDocumentPageIndex(0)
+				setQuoteFieldError(null)
+				setAutofillAllDocuments(false)
+				setAutofillPreview(null)
 			}
 			return
 		}
 		if (initializedRequestRef.current === request.id) return
 		initializedRequestRef.current = request.id
+		setDocumentPageIndex(0)
+		setQuoteFieldError(null)
+		setAutofillAllDocuments(false)
+		setAutofillPreview(null)
 		const clientProposed = request.proposedSlots?.[0]?.trim()
 		const seededAt =
 			clientProposed && !Number.isNaN(Date.parse(clientProposed))
 				? new Date(clientProposed).toISOString()
 				: undefined
+		// One shared clock for all docs so Autofill does not treat fresh drafts as slot overwrites.
+		const defaultScheduledAt = seededAt ?? new Date().toISOString()
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
-		const initialAct = (request.notarizationType ?? defaultAct) as NotarizationType
+		const fallbackAct = (request.notarizationType ?? defaultAct) as NotarizationType
 		setLines(
-			request.files.filter(f => !f.removedAt && !f.removedReason?.trim()).map(f => {
-				const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
-				const configured = documentTypeOptions.find(
-					option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
-				)
-				const selection =
-					configured?.value ??
-					(documentTypeOptions.some(option => option.value === clientDocumentType)
-						? (clientDocumentType ?? "")
-						: clientDocumentType
-							? DOCUMENT_INSTRUMENT_OTHER_VALUE
-							: "")
-				const signingMode =
-					initialAct === "jurat" ? "live" : (f.clientSigningMode ?? f.signingMode ?? "live")
-				const signerCount = f.expectedSessionSignerCount ?? 2
-				const scheduledAt = seededAt ?? new Date().toISOString()
-				const savedSlots =
-					f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
-						? f.sessionSignerSlots
-						: sessionSignerSlotsFromRoles(
-								defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
-								scheduledAt
+			request.files
+				.filter(f => !f.removedAt && !f.removedReason?.trim())
+				.map(f => {
+					const clientDocumentType = f.clientDocumentType?.trim() || f.documentType?.trim() || null
+					const configured = documentTypeOptions.find(
+						option => option.value === f.enpDocumentTypeId || option.name === clientDocumentType
+					)
+					const selection =
+						configured?.value ??
+						(documentTypeOptions.some(option => option.value === clientDocumentType)
+							? (clientDocumentType ?? "")
+							: clientDocumentType
+								? DOCUMENT_INSTRUMENT_OTHER_VALUE
+								: "")
+					const initialAct = (f.notarizationType ?? fallbackAct) as NotarizationType
+					const documentTypeName = clientDocumentType ?? configured?.name ?? ""
+					const allowedModes = signingModesAllowedForNotarialAct(initialAct)
+					const requestedSigningMode = quoteLineMustStayUnsigned({
+						notarizationType: initialAct,
+						documentType: documentTypeName,
+						phDocumentType: f.phDocumentType,
+					})
+						? "live"
+						: (f.clientSigningMode ?? f.signingMode ?? "live")
+					const signingMode: SigningMode = allowedModes.includes(requestedSigningMode)
+						? requestedSigningMode
+						: (allowedModes[0] ?? "live")
+					const derivedRoles = f.clientSigningDetails
+						? quotedSessionSignerRolesFromDocumentSigning({
+								mode: signingMode,
+								parties: f.clientSigningDetails.parties,
+							})
+						: defaultSessionSignerRolesForSigningMode(
+								signingMode,
+								f.expectedSessionSignerCount ?? 2
 							)
-				const seededSlots = seededAt
-					? savedSlots.map(slot =>
-							slot.role === "principal" ? { ...slot, scheduledAt: seededAt } : slot
-						)
-					: savedSlots
-				const sessionSignerSlots = isConsultation
-					? seededSlots
-					: alignLiveSlotsToHybridParticipants(seededSlots, signingMode, hybridParticipants)
-				return {
-					fileObjectId: f.fileObjectId,
-					label: f.displayName ?? f.fileObjectId.slice(0, 8),
-					notarizationType: initialAct,
-					feePhp: String(
-						isConsultation
-							? seedQuotedFeePhp(
-									typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
-										? request.quoteFeePhp
-										: 0,
-									0
+					const signerCount = quoteSeedSignerCount({
+						hasClientSigningDetails: Boolean(f.clientSigningDetails),
+						expectedSessionSignerCount: f.expectedSessionSignerCount,
+						derivedRolesLength: derivedRoles.length,
+					})
+					const scheduledAt = defaultScheduledAt
+					const savedSlots =
+						f.sessionSignerSlots && f.sessionSignerSlots.length === signerCount
+							? f.sessionSignerSlots
+							: sessionSignerSlotsFromRoles(
+									derivedRoles.length === signerCount
+										? derivedRoles
+										: defaultSessionSignerRolesForSigningMode(signingMode, signerCount),
+									scheduledAt
 								)
-							: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
-					),
-					feeRemarks: f.feeRemarks?.trim() ?? "",
-					documentType: clientDocumentType ?? configured?.name ?? "",
-					documentTypeSelection: selection,
-					enpDocumentTypeId:
-						configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
-					signingMode,
-					sessionSignerSlots,
-					edstCount: defaultEdstCountForNotarialAct(initialAct),
-					edstAmountPhp: "",
-					edstAtcCode: "",
-					documentTypeConfirmed: false,
-					signingStatusConfirmed: false,
-					purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
-				}
-			})
+					const sessionSignerSlots = withSharedQuoteSchedule(savedSlots, scheduledAt)
+					return {
+						fileObjectId: f.fileObjectId,
+						label: f.displayName ?? f.fileObjectId.slice(0, 8),
+						notarizationType: initialAct,
+						feePhp: String(
+							isConsultation
+								? seedQuotedFeePhp(
+										typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
+											? request.quoteFeePhp
+											: 0,
+										0
+									)
+								: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
+						),
+						feeRemarks: f.feeRemarks?.trim() ?? "",
+						documentType: documentTypeName,
+						documentTypeSelection: selection,
+						enpDocumentTypeId:
+							configured?.value === f.enpDocumentTypeId ? f.enpDocumentTypeId : undefined,
+						signingMode,
+						sessionSignerSlots,
+						edstCount: defaultEdstCountForNotarialAct(initialAct),
+						edstAmountPhp: "",
+						edstAtcCode: "",
+						documentTypeConfirmed: false,
+						signingStatusConfirmed: false,
+						partySigningStatuses: seedPartySigningStatuses(f.clientSigningDetails?.parties, {
+							signingMode,
+							partyStructure: f.clientSigningDetails?.partyStructure ?? null,
+						}),
+						purposeOfNotarization: f.purposeOfNotarization?.trim() ?? "",
+					}
+				})
 		)
 		setConsultationFeePhp(
 			typeof request.quoteFeePhp === "number" && request.quoteFeePhp > 0
 				? String(request.quoteFeePhp)
 				: ""
 		)
-		setConsultationFeeRemarks(request.quoteFeeRemarks?.trim() ?? "")
 		setConsultationDurationMinutes(clampConsultationDurationMinutes(request.quoteDurationMinutes))
+		const seededSessionDuration = request.quoteDurationMinutes
+		setSessionDurationMinutes(
+			typeof seededSessionDuration === "number" &&
+				isRenSessionDurationMinutes(seededSessionDuration)
+				? seededSessionDuration
+				: DEFAULT_REN_SESSION_DURATION_MINUTES
+		)
 		setConsultationMeetingIso(isConsultation && isFutureSlot(seededAt) ? (seededAt ?? null) : null)
 		setClientTimeDecision(seededAt ? "accept_client_time" : "no_client_time")
 		setReviewerProposedSlot(null)
 		setNotes("")
 		setSecretaryName("")
 		setSecretaryPhone("")
-		setEnpRecordingRequested(Boolean(request.enpRecordingRequested))
+		setEnpRecordingRequested(
+			Boolean(request.enpRecordingRequested || request.clientRecordingRequested)
+		)
 		// Asked again each time the dialog opens: the undertaking is about this consultation.
 		setLawyerDisclaimerAccepted(false)
 	}, [open, request, defaultAct, actRatesKey])
-
-	// Hybrid: re-seat live lines whenever the saved participant list changes.
-	React.useEffect(() => {
-		if (!open || !hybridParticipants) return
-		setLines(current =>
-			current.map(line => ({
-				...line,
-				sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-					line.sessionSignerSlots,
-					line.signingMode,
-					hybridParticipants
-				),
-			}))
-		)
-	}, [open, hybridParticipants])
 
 	React.useEffect(() => {
 		if (!open || !request || !documentTypesQ.data?.length) return
@@ -486,7 +683,19 @@ export function SendReviewQuoteDialog({
 		)
 	}, [documentTypeOptions, documentTypesQ.data, open, request?.id])
 
+	React.useLayoutEffect(() => {
+		const pending = pendingQuoteFocus.current
+		if (!pending) return
+		pendingQuoteFocus.current = null
+		focusQuoteDocumentTarget(pending)
+	}, [documentPageIndex, quoteFieldError])
+
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
+		setQuoteFieldError(current =>
+			current?.fileObjectId === fileObjectId && quoteLinePatchClearsFieldError(current.field, patch)
+				? null
+				: current
+		)
 		setLines(prev =>
 			prev.map(l => {
 				if (l.fileObjectId !== fileObjectId) return l
@@ -495,11 +704,44 @@ export function SendReviewQuoteDialog({
 					...next,
 					...resetReviewerConfirmations(next, {
 						documentTypeChanged: "documentTypeSelection" in patch || "documentType" in patch,
-						signingModeChanged: "signingMode" in patch,
+						signingModeChanged: "signingMode" in patch || "partySigningStatuses" in patch,
 					}),
 				}
 			})
 		)
+		if (autofillPreview) setAutofillPreview(null)
+	}
+
+	function applyAutofillPlan(plan: QuoteLineAutofillPlan<QuoteLineDraft>) {
+		setLines(plan.nextLines)
+		setAutofillAllDocuments(true)
+		setAutofillPreview(null)
+		setQuoteFieldError(null)
+	}
+
+	function requestAutofill(checked: boolean) {
+		if (!checked) {
+			setAutofillAllDocuments(false)
+			setAutofillPreview(null)
+			return
+		}
+		const plan = planQuoteLineAutofill(lines)
+		if (!plan) return
+		if (plan.overwrites.length > 0) {
+			setAutofillPreview(plan)
+			return
+		}
+		applyAutofillPlan(plan)
+	}
+
+	function confirmAutofill() {
+		if (!autofillPreview) return
+		const fresh = planQuoteLineAutofill(lines)
+		if (!fresh || !quoteAutofillPlansMatch(autofillPreview, fresh)) {
+			setAutofillPreview(null)
+			return
+		}
+		applyAutofillPlan(fresh)
 	}
 
 	function handleView(fileObjectId: string, displayName: string | null) {
@@ -533,7 +775,21 @@ export function SendReviewQuoteDialog({
 				fileObjectId: removeTarget.fileObjectId,
 				reason,
 			})
-			setLines(current => current.filter(line => line.fileObjectId !== removeTarget.fileObjectId))
+			const removedId = removeTarget.fileObjectId
+			const nextPage = { index: documentPageIndex }
+			setLines(current => {
+				const currentId =
+					current[clampQuoteDocumentPage(documentPageIndex, current.length)]?.fileObjectId ?? null
+				const next = removeQuoteLineById(current, removedId)
+				nextPage.index = pageIndexForDocumentId(
+					next.map(line => line.fileObjectId),
+					currentId === removedId ? null : currentId,
+					documentPageIndex
+				)
+				return next
+			})
+			setDocumentPageIndex(nextPage.index)
+			setQuoteFieldError(current => (current?.fileObjectId === removedId ? null : current))
 			setRemovedDuringSession(current => [
 				...current,
 				{ fileObjectId: removeTarget.fileObjectId, label: removeTarget.label, reason },
@@ -564,6 +820,7 @@ export function SendReviewQuoteDialog({
 		notes?: string
 		lineItems: Array<Record<string, unknown>>
 		consultationFeePhp?: number
+		quoteFeeRemarks?: string
 		durationMinutes?: number
 	}) {
 		if (!request || sendPending) return
@@ -586,6 +843,7 @@ export function SendReviewQuoteDialog({
 					? paymentChannel.resolve()
 					: { paymentChannel: "altpaynet" },
 			availableCompanies,
+			isConsultation,
 		})
 		if (!payment.ok) {
 			toast.error(payment.message)
@@ -594,14 +852,21 @@ export function SendReviewQuoteDialog({
 
 		const clientPaysOnPlatform =
 			totalPhp > 0 && payment.payment.paymentChannel !== "billing_arrangement"
+		const consultationTimeDecision = isConsultation
+			? resolveConsultationTimeDecision(request.proposedSlots?.[0], consultationMeetingIso)
+			: null
 
 		const quote: DraftQuotePayload = {
 			...payment.payment,
 			...(payment.billingCompanyId ? { billingCompanyId: payment.billingCompanyId } : {}),
 			quoteProposedSlots: quoteDraft.quoteProposedSlots,
-			clientTimeDecision: quoteDraft.clientTimeDecision,
-			...(quoteDraft.reviewerProposedSlot
-				? { reviewerProposedSlot: quoteDraft.reviewerProposedSlot }
+			clientTimeDecision:
+				consultationTimeDecision?.clientTimeDecision ?? quoteDraft.clientTimeDecision,
+			...((consultationTimeDecision?.reviewerProposedSlot ?? quoteDraft.reviewerProposedSlot)
+				? {
+						reviewerProposedSlot:
+							consultationTimeDecision?.reviewerProposedSlot ?? quoteDraft.reviewerProposedSlot,
+					}
 				: {}),
 			notes: quoteDraft.notes,
 			secretaryName: clientPaysOnPlatform ? secretaryName.trim() : "",
@@ -615,6 +880,7 @@ export function SendReviewQuoteDialog({
 			...(quoteDraft.consultationFeePhp !== undefined
 				? { consultationFeePhp: quoteDraft.consultationFeePhp }
 				: {}),
+			...(quoteDraft.quoteFeeRemarks ? { quoteFeeRemarks: quoteDraft.quoteFeeRemarks } : {}),
 			// One place, for every consultation quote: the undertaking travels with the quote.
 			...(isConsultation
 				? {
@@ -624,7 +890,9 @@ export function SendReviewQuoteDialog({
 						),
 						...(consultationMeetingIso ? { consultationScheduledAt: consultationMeetingIso } : {}),
 					}
-				: {}),
+				: {
+						durationMinutes: quoteDraft.durationMinutes ?? sessionDurationMinutes,
+					}),
 		}
 
 		if (draft) {
@@ -686,82 +954,58 @@ export function SendReviewQuoteDialog({
 				return
 			}
 			const feePhp = parseQuotedFeePhp(consultationFeePhp)
-			if (feePhp === 0 && consultationFeeRemarks.trim().length === 0) {
-				toast.error(FEE_REMARKS_REQUIRED_MESSAGE)
-				return
-			}
 
 			sendReviewQuote({
 				id: request.id,
 				quoteProposedSlots: [],
-				clientTimeDecision: isConsultation
-					? consultationMeetingIso
-						? request.proposedSlots?.[0] &&
-							isSameSlot(consultationMeetingIso, request.proposedSlots[0])
-							? "accept_client_time"
-							: "propose_another_time"
-						: "no_client_time"
-					: clientTimeDecision,
-				...(isConsultation &&
-				consultationMeetingIso &&
-				request.proposedSlots?.[0] &&
-				!isSameSlot(consultationMeetingIso, request.proposedSlots[0])
-					? { reviewerProposedSlot: consultationMeetingIso }
-					: !isConsultation && reviewerProposedSlot
-						? { reviewerProposedSlot }
-						: {}),
+				clientTimeDecision,
 				notes: notes.trim() || undefined,
 				lineItems: [],
 				consultationFeePhp: feePhp,
-				...(consultationFeeRemarks.trim()
-					? { quoteFeeRemarks: consultationFeeRemarks.trim() }
-					: {}),
 				durationMinutes: consultationDurationMinutes,
 			})
 			return
 		}
 
-		if (isConsultation) {
-			const missingType = lines.find(line => line.documentType.trim().length === 0)
-			if (missingType) {
-				toast.error(`${missingType.label}: Select a document type before sending the quote.`)
-				return
+		const fieldIssue = findFirstInvalidQuoteLine(lines, {
+			isConsultation,
+			signerError: line => {
+				const draftLine = lines.find(item => item.fileObjectId === line.fileObjectId)
+				if (!draftLine || isConsultation) return null
+				const slotsForQuote = HIDE_SCHEDULE_TIMES
+					? scheduleSlotsNow(draftLine.sessionSignerSlots)
+					: sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person"
+						? syncEnpScheduledAtFromNonEnpSigners(draftLine.sessionSignerSlots)
+						: draftLine.sessionSignerSlots
+				return validateSessionSignerSlots(slotsForQuote, draftLine.signingMode, {
+					sharedSchedule: sessionUsesVideoMeeting(request.sessionMode),
+				})
+			},
+		})
+		if (fieldIssue) {
+			toast.error(quoteSubmitToastForIssue(fieldIssue, lines, isConsultation))
+			{
+				const nextIndex = lines.findIndex(line => line.fileObjectId === fieldIssue.fileObjectId)
+				pendingQuoteFocus.current = {
+					kind: "field",
+					fileObjectId: fieldIssue.fileObjectId,
+					field: fieldIssue.field,
+				}
+				setQuoteFieldError(fieldIssue)
+				if (nextIndex >= 0) setDocumentPageIndex(nextIndex)
 			}
-			const unconfirmedType = lines.filter(line => !line.documentTypeConfirmed)
-			if (unconfirmedType.length > 0) {
-				const labels = unconfirmedType.map(line => line.label).join(", ")
-				toast.error(`Confirm the document type for ${labels} before sending the quote.`)
-				return
-			}
-		} else {
-			const unconfirmed = lines.filter(
-				line => !line.documentTypeConfirmed || !line.signingStatusConfirmed
-			)
-			if (unconfirmed.length > 0) {
-				const labels = unconfirmed.map(line => line.label).join(", ")
-				toast.error(
-					`Confirm the document type and signing status for ${labels} before sending the quote.`
-				)
-				return
-			}
-		}
-
-		const missingRemarks = lines.find(
-			line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-		)
-		if (missingRemarks) {
-			toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
 			return
 		}
-
-		if (!isConsultation) {
-			const missingEdst = lines.find(
-				line => notarialActRequiresEdst(line.notarizationType) && line.edstCount < 1
+		if (quoteFieldError) setQuoteFieldError(null)
+		if (quoteGate.sessionBlockers.length) {
+			toast.error(quoteGate.sessionBlockers[0])
+			const form = document.getElementById("send-review-quote-form")
+			const invalid = form?.querySelector<HTMLElement>(
+				'[aria-invalid="true"], input:invalid, textarea:invalid, select:invalid'
 			)
-			if (missingEdst) {
-				toast.error(`${missingEdst.label}: ${EDST_REQUIRED_FOR_ACT_MESSAGE}`)
-				return
-			}
+			invalid?.focus({ preventScroll: true })
+			scrollQuoteTarget(invalid ?? null)
+			return
 		}
 
 		const lineItems = []
@@ -770,14 +1014,6 @@ export function SendReviewQuoteDialog({
 				!isConsultation && line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
 			const edstAtcCode =
 				!isConsultation && line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
-			if (!isConsultation && line.edstCount > 0 && edstAmountPhp <= 0) {
-				toast.error(`${line.label}: Enter the eDST amount paid.`)
-				return
-			}
-			if (!isConsultation && line.edstCount > 0 && !edstAtcCode) {
-				toast.error(`${line.label}: Enter the eDST ATC code.`)
-				return
-			}
 			const resolved = isConsultation
 				? { feePhp: parseQuotedFeePhp(line.feePhp), edstCount: 0, edstAmountPhp: 0 }
 				: resolveQuotedFeeAndEdst(parseQuotedFeePhp(line.feePhp), line.edstCount, edstAmountPhp)
@@ -789,18 +1025,16 @@ export function SendReviewQuoteDialog({
 					  (sessionUsesVideoMeeting(request.sessionMode) || request.sessionMode === "in_person")
 					? syncEnpScheduledAtFromNonEnpSigners(line.sessionSignerSlots)
 					: line.sessionSignerSlots
-			if (!isConsultation) {
-				const roleError = validateSessionSignerSlots(slotsForQuote, line.signingMode)
-				if (roleError) {
-					toast.error(`${line.label}: ${roleError}`)
-					return
-				}
-			}
+			const feeRemarks = quoteLineFeeRemarksForSubmit({
+				feePhp: line.feePhp,
+				feeRemarks: line.feeRemarks,
+				isConsultation,
+			})
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
+				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
 				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
 				documentTypeConfirmed: line.documentTypeConfirmed,
@@ -812,6 +1046,9 @@ export function SendReviewQuoteDialog({
 							expectedSessionSignerCount: slotsForQuote.length,
 							sessionSignerRoles: rolesFromSessionSignerSlots(slotsForQuote),
 							sessionSignerSlots: slotsForQuote,
+							...(line.partySigningStatuses.length > 0
+								? { partySigningStatuses: line.partySigningStatuses }
+								: {}),
 						}),
 				...(line.documentType ? { documentType: line.documentType } : {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
@@ -825,7 +1062,7 @@ export function SendReviewQuoteDialog({
 			...(reviewerProposedSlot ? { reviewerProposedSlot } : {}),
 			notes: notes.trim() || undefined,
 			lineItems,
-			durationMinutes: consultationDurationMinutes,
+			durationMinutes: isConsultation ? consultationDurationMinutes : sessionDurationMinutes,
 		})
 	}
 
@@ -840,10 +1077,13 @@ export function SendReviewQuoteDialog({
 				const feePhp = Number.parseInt(consultationFeePhp, 10)
 				return Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0
 			})()
-		: lines.reduce((sum, line) => {
-				const feePhp = Number.parseInt(line.feePhp, 10)
-				return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
-			}, 0)
+		: sumQuotedFeePhp(lines.map(line => line.feePhp))
+
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: totalPhp,
+		lines,
+		includeEdst: !isConsultationQuote,
+	})
 
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	// A consultation is a video meeting that is never recorded, so the quote does not offer it.
@@ -853,27 +1093,36 @@ export function SendReviewQuoteDialog({
 	})
 	const signerAdmissionFields = isVideoMeeting ? <SharedSessionAdmissionNotice /> : null
 
+	const sessionQuoteSeats = React.useMemo(() => {
+		if (isConsultationQuote || lines.length === 0) return null
+		const fallbackScheduledAt =
+			lines.find(line => line.sessionSignerSlots[0]?.scheduledAt)?.sessionSignerSlots[0]
+				?.scheduledAt || new Date().toISOString()
+		return resolveQuotedSessionSignerSeats({
+			lines: lines.map(line => ({
+				expectedSessionSignerCount: line.sessionSignerSlots.length,
+				sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
+				signingMode: line.signingMode,
+				sessionSignerSlots: line.sessionSignerSlots,
+			})),
+			participants: hybridParticipants,
+			fallbackScheduledAt,
+			includeHybridParticipants:
+				request?.sessionMode === "hybrid" && (hybridParticipants?.length ?? 0) > 0,
+		})
+	}, [hybridParticipants, isConsultationQuote, lines, request?.sessionMode])
 	const draftSessionSignerCount = isConsultationQuote
 		? 2
-		: lines.length > 0
-			? Math.max(...lines.map(line => line.sessionSignerSlots.length))
-			: (request?.expectedSessionSignerCount ?? EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
-	const draftSessionSignerRoles = React.useMemo(
-		() =>
-			isConsultationQuote
-				? defaultSessionSignerRoles(2)
-				: lines.length > 0
-					? pickSessionSignerRolesForEstimate(
-							lines.map(line => ({
-								expectedSessionSignerCount: line.sessionSignerSlots.length,
-								sessionSignerRoles: rolesFromSessionSignerSlots(line.sessionSignerSlots),
-								signingMode: line.signingMode,
-							}))
-						)
-					: defaultSessionSignerRoles(draftSessionSignerCount),
-		[isConsultationQuote, lines, draftSessionSignerCount]
-	)
+		: (sessionQuoteSeats?.roles.length ??
+			request?.expectedSessionSignerCount ??
+			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
+	const draftSessionSignerRoles = isConsultationQuote
+		? defaultSessionSignerRoles(2)
+		: (sessionQuoteSeats?.roles ?? defaultSessionSignerRoles(draftSessionSignerCount))
 
+	const quotedDurationMinutes = isConsultationQuote
+		? consultationDurationMinutes
+		: sessionDurationMinutes
 	const qreditLiveDraft = React.useMemo(
 		() =>
 			request
@@ -883,7 +1132,7 @@ export function SendReviewQuoteDialog({
 						documentCount: lines.length,
 						sessionMode: request.sessionMode,
 						appointmentPurpose: request.appointmentPurpose ?? "notarization",
-						durationMinutes: consultationDurationMinutes,
+						durationMinutes: quotedDurationMinutes,
 						clientRecordingRequested: Boolean(request.clientRecordingRequested),
 						enpRecordingRequested,
 						uploadLimitMb: request.uploadLimitMb,
@@ -895,7 +1144,7 @@ export function SendReviewQuoteDialog({
 			lines.length,
 			request,
 			enpRecordingRequested,
-			consultationDurationMinutes,
+			quotedDurationMinutes,
 		]
 	)
 	const qreditPreviewQ = useDocumentReviewQreditPreview(
@@ -911,10 +1160,7 @@ export function SendReviewQuoteDialog({
 		.join(" ")
 		.trim()
 	const quoteEnpName =
-		request?.enpName?.trim() ||
-		profileEnpName ||
-		profileQ.data?.name?.trim() ||
-		null
+		request?.enpName?.trim() || profileEnpName || profileQ.data?.name?.trim() || null
 	const hybridParticipantLabels = (hybridParticipants ?? []).map(participant => participant.email)
 	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
 	const quotedClientTotalPhp = computeQuotationPesoPreview({
@@ -928,22 +1174,23 @@ export function SendReviewQuoteDialog({
 	const needsPaymentChannel = clientPaysOnPlatform
 	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
 	const showOutrightPayments = totalPhp > 0
-	const showPaymentFields =
-		showOutrightPayments || totalPhp === 0 || isArrangementChannel
+	/** Waive / billing arrangement are notarization-only, so a ₱0 consultation shows no picker. */
+	const showPaymentFields = isConsultationQuote
+		? showOutrightPayments
+		: showOutrightPayments || totalPhp === 0 || isArrangementChannel
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
-	const feeFieldHelper = ZERO_PLATFORM_FEE_HELPER
-	const documentFeeLabel = isConsultationQuote
-		? "Consultation fee (PHP)"
-		: "Fee (PHP)"
+	const consultationFeeHelper = ZERO_CONSULTATION_FEE_HELPER
+	const documentFeeLabel = isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"
 	const consultationFeeLabel = "Consultation fee (PHP)"
-	const quoteBlockers = React.useMemo(() => {
-		if (!request) return []
+	const quoteGate = React.useMemo(() => {
+		if (!request) return { sessionBlockers: [] as string[], documentBlockers: [] as string[] }
 
-		const blockers: string[] = []
+		const sessionBlockers: string[] = []
+		const documentBlockers: string[] = []
 		if (hybridSetupBlocksSend) {
-			blockers.push(
+			sessionBlockers.push(
 				!hybridDraft.valid
 					? "Enter a valid email for every hybrid-session participant."
 					: hybridDraft.dirty
@@ -952,76 +1199,79 @@ export function SendReviewQuoteDialog({
 			)
 		}
 		if (isConsultationQuote && !lawyerDisclaimerAccepted) {
-			blockers.push("Read and accept the Professional Acknowledgment.")
+			sessionBlockers.push("Read and accept the Professional Acknowledgment.")
 		}
 		if (isConsultationQuote && !isFutureSlot(consultationMeetingIso)) {
-			blockers.push("Choose a future consultation meeting time.")
+			sessionBlockers.push("Choose a future consultation meeting time.")
 		}
 		if (!isConsultationQuote && lines.length === 0) {
-			blockers.push("Add at least one document before sending the quote.")
+			sessionBlockers.push("Add at least one document before sending the quote.")
+		}
+		if (!isConsultationQuote && request.sessionMode === "hybrid") {
+			const hybridMinimum = hybridSessionSignerMinimumMessage(draftSessionSignerCount)
+			if (hybridMinimum) sessionBlockers.push(hybridMinimum)
 		}
 
 		const missingType = lines.filter(line => line.documentType.trim().length === 0)
 		if (missingType.length > 0) {
-			blockers.push(`Select a document type for ${missingType.map(line => line.label).join(", ")}.`)
+			documentBlockers.push(
+				`Select a document type for ${missingType.map(line => line.label).join(", ")}.`
+			)
 		}
 		const unconfirmedType = lines.filter(line => !line.documentTypeConfirmed)
 		if (unconfirmedType.length > 0) {
-			blockers.push(
+			documentBlockers.push(
 				`Confirm the document type for ${unconfirmedType.map(line => line.label).join(", ")}.`
 			)
 		}
 		if (!isConsultationQuote) {
 			const unconfirmedSigning = lines.filter(line => !line.signingStatusConfirmed)
 			if (unconfirmedSigning.length > 0) {
-				blockers.push(
+				documentBlockers.push(
 					`Confirm the signing status for ${unconfirmedSigning.map(line => line.label).join(", ")}.`
 				)
 			}
 		}
 
-		const missingRemarks = consultationOnlyQuote
-			? parseQuotedFeePhp(consultationFeePhp) === 0 && consultationFeeRemarks.trim().length === 0
-				? ["Consultation fee"]
-				: []
-			: lines
-					.filter(
-						line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-					)
-					.map(line => line.label)
-		if (missingRemarks.length > 0) {
-			blockers.push(
-				`Add remarks for the ₱0 fee on ${missingRemarks.join(", ")}. ${FEE_REMARKS_REQUIRED_MESSAGE}`
-			)
+		if (!isConsultationQuote) {
+			const remarkIssues = lines
+				.map(line => {
+					const message = validateNotarialFeeRemarks({ feeRemarks: line.feeRemarks })
+					return message ? `${line.label}: ${message}` : null
+				})
+				.filter((message): message is string => Boolean(message))
+			if (remarkIssues.length > 0) {
+				documentBlockers.push(remarkIssues.join(" "))
+			}
 		}
 		if (
 			!isConsultationQuote &&
 			request.sessionMode === "in_person" &&
 			meetingAddress.trim().length < MEETING_ADDRESS_MIN_LENGTH
 		) {
-			blockers.push("Add the meeting address for this in-person session.")
+			sessionBlockers.push("Add the meeting address for this in-person session.")
 		}
 		if (esnappedBlocked) {
-			blockers.push("Complete the required e-Snapped setup before using AltPayNet.")
+			sessionBlockers.push("Complete the required e-Snapped setup before using AltPayNet.")
 		}
 		if (
 			qreditPreviewQ.preview &&
 			qreditPreviewQ.insufficientQredits &&
 			qreditPreviewQ.shortfall > 0
 		) {
-			blockers.push(
+			sessionBlockers.push(
 				`You need ${formatQreditsLabel(qreditPreviewQ.shortfall)} more to send this quote.`
 			)
 		}
 
-		return blockers
+		return { sessionBlockers, documentBlockers }
 	}, [
 		consultationFeePhp,
-		consultationFeeRemarks,
 		consultationOnlyQuote,
 		esnappedBlocked,
 		hybridDraft.dirty,
 		hybridDraft.valid,
+		draftSessionSignerCount,
 		hybridSetupBlocksSend,
 		isConsultationQuote,
 		lawyerDisclaimerAccepted,
@@ -1033,26 +1283,78 @@ export function SendReviewQuoteDialog({
 		request,
 	])
 
+	const paginateDocuments = shouldPaginateQuoteDocuments(lines.length)
+	const safeDocumentPage = clampQuoteDocumentPage(documentPageIndex, lines.length)
+	const visibleLine = lines[safeDocumentPage]
+	const renderedQuoteLines = paginateDocuments
+		? visibleLine
+			? [{ line: visibleLine, index: safeDocumentPage }]
+			: []
+		: lines.map((line, index) => ({ line, index }))
+	const onLastQuoteDocument = !paginateDocuments || safeDocumentPage >= lines.length - 1
+	const quotePrimaryLabel = sendPending
+		? "Sending…"
+		: !onLastQuoteDocument
+			? "Next document"
+			: (draft?.submitLabel ?? "Send quote")
+
+	function quoteLineFieldMessage(fileObjectId: string, field: QuoteLineField) {
+		if (quoteFieldError?.fileObjectId !== fileObjectId || quoteFieldError.field !== field) {
+			return undefined
+		}
+		return quoteFieldError.message
+	}
+
+	function goToQuoteDocument(nextIndex: number) {
+		const clamped = clampQuoteDocumentPage(nextIndex, lines.length)
+		if (clamped === safeDocumentPage) return
+		const line = lines[clamped]
+		if (!line) return
+		pendingQuoteFocus.current = { kind: "heading", fileObjectId: line.fileObjectId }
+		setDocumentPageIndex(clamped)
+	}
+
 	return (
-		<>
+		<SelectAppearanceContext.Provider value={true}>
 			<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 				<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
-						<DialogHeader className="space-y-2 pb-1 text-left">
+					<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+						<DialogHeader className="space-y-2 border-b pr-8 pb-4 text-left">
 							<DialogTitle className="text-lg">{draft?.title ?? "Send quote"}</DialogTitle>
-							<DialogDescription className="leading-relaxed">
-								{draft ? `${draft.description} ` : null}
-								{consultationOnlyQuote
-									? "Set your consultation fee and send the quote to the client."
-									: "Review each document and send quote."}
-								{isConsultationQuote
-									? " Consultation sessions are an online meeting between you and the client."
-									: " EDST is non-refundable. Once completed go to Appointments for plotting of signatures."}
+							<DialogDescription className="text-sm leading-relaxed">
+								Review the details and fees before sending to {request?.clientName || "your client"}
+								.
 							</DialogDescription>
+							<div className="text-muted-foreground flex items-center gap-2 text-xs">
+								<span>
+									{isConsultationQuote ? "Online consultation" : "eDST is non-refundable."}
+								</span>
+								<FieldHelp label="About sending this quote">
+									{draft?.description}{" "}
+									{isConsultationQuote
+										? "Consultations are online meetings between you and your client."
+										: "Review each document before sending. After completion, open Appointments to place signatures."}
+								</FieldHelp>
+							</div>
 						</DialogHeader>
 
+						{request?.offersOpenUntil && request.status === "pending" ? (
+							<div className="mt-4">
+								<MarketplaceOfferCountdown
+									offersOpenUntil={request.offersOpenUntil}
+									isEnp
+									mode="send-quote"
+								/>
+							</div>
+						) : null}
+
 						{request && (
-							<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
+							<form
+								id="send-review-quote-form"
+								noValidate
+								onSubmit={handleSubmit}
+								className="mt-4 space-y-5"
+							>
 								{isConsultationQuote ? (
 									<section className="space-y-3">
 										{signerAdmissionFields}
@@ -1069,6 +1371,9 @@ export function SendReviewQuoteDialog({
 											id="quote-consultation-schedule"
 											value={consultationMeetingIso}
 											onChange={setConsultationMeetingIso}
+											durationMinutes={consultationDurationMinutes}
+											showTakenSchedules
+											excludeReviewId={request.id}
 										/>
 										{consultationMeetingIso &&
 										request.proposedSlots?.[0] &&
@@ -1091,6 +1396,34 @@ export function SendReviewQuoteDialog({
 										) : null}
 									</div>
 
+									{!consultationOnlyQuote && lines.length >= 2 ? (
+										<div className="border-border/80 bg-muted/20 flex items-center gap-3 rounded-xl border px-3.5 py-2">
+											<Checkbox
+												checked={autofillAllDocuments}
+												disabled={sendPending}
+												onCheckedChange={value => requestAutofill(value === true)}
+												aria-labelledby="quote-autofill-all-documents-label"
+												aria-describedby="quote-autofill-all-documents-help"
+												className="mt-0.5"
+											/>
+											<div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+												<span
+													id="quote-autofill-all-documents-label"
+													className="text-sm leading-none font-medium"
+												>
+													Autofill all documents
+												</span>
+												<FieldHelp label="How autofill works">
+													Copies document type, notarial act, fee, eDST, signing status, and signer
+													roles from the first document to every other document.
+												</FieldHelp>
+												<span id="quote-autofill-all-documents-help" className="sr-only">
+													Copies details from the first document to all documents.
+												</span>
+											</div>
+										</div>
+									) : null}
+
 									{consultationOnlyQuote ? (
 										<div className="bg-muted/20 space-y-4 rounded-lg border p-4">
 											<p className="text-muted-foreground text-sm">
@@ -1110,63 +1443,19 @@ export function SendReviewQuoteDialog({
 													type="number"
 													min={0}
 													step={1}
+													inputMode="numeric"
 													className="w-full"
 													placeholder="e.g. 500"
 													value={consultationFeePhp}
 													onChange={e => setConsultationFeePhp(e.target.value)}
 												/>
-												<p className="text-muted-foreground text-xs">{feeFieldHelper}</p>
-												<FeeRemarksField
-													id="rq-consultation-fee-remarks"
-													value={consultationFeeRemarks}
-													onChange={setConsultationFeeRemarks}
-													required={parseQuotedFeePhp(consultationFeePhp) === 0}
-													disabled={sendPending}
-												/>
+												<p className="text-muted-foreground text-xs">{consultationFeeHelper}</p>
 											</div>
-											<div className="space-y-2">
-												<Label>Session length</Label>
-												<div className="flex flex-wrap items-center gap-2">
-													<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-														{formatConsultationDurationLabel(consultationDurationMinutes)}
-													</p>
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={
-															sendPending ||
-															consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
-														}
-														onClick={() =>
-															setConsultationDurationMinutes(mins =>
-																stepConsultationDurationMinutes(mins, -1)
-															)
-														}
-													>
-														Remove 30 min
-													</Button>
-													<Button
-														type="button"
-														variant="outline"
-														size="sm"
-														disabled={
-															sendPending ||
-															consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
-														}
-														onClick={() =>
-															setConsultationDurationMinutes(mins =>
-																stepConsultationDurationMinutes(mins, 1)
-															)
-														}
-													>
-														Add 30 min
-													</Button>
-												</div>
-												<p className="text-muted-foreground text-xs">
-													1 Qredit per 30 minutes. You can extend up to 3 hours.
-												</p>
-											</div>
+											<ConsultationSessionLengthStepper
+												minutes={consultationDurationMinutes}
+												onMinutesChange={setConsultationDurationMinutes}
+												disabled={sendPending}
+											/>
 										</div>
 									) : (
 										<div className="space-y-4">
@@ -1175,34 +1464,119 @@ export function SendReviewQuoteDialog({
 													{clientRequestedScheduleSentence(request.proposedSlots[0])}
 												</p>
 											) : null}
-											{lines.map((line, index) => {
+											{paginateDocuments ? (
+												<nav
+													aria-label="Quote documents"
+													className="flex w-full flex-wrap items-center justify-between gap-2"
+												>
+													<Button
+														type="button"
+														variant="outline"
+														size="sm"
+														className="shrink-0"
+														disabled={!canShowPreviousQuoteDocument(safeDocumentPage)}
+														onClick={() => goToQuoteDocument(safeDocumentPage - 1)}
+														aria-label="Show previous document"
+													>
+														Previous
+													</Button>
+													<p
+														aria-live="polite"
+														aria-atomic="true"
+														className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
+													>
+														{quoteDocumentPositionLabel(safeDocumentPage, lines.length)}
+													</p>
+													<Button
+														type="button"
+														variant="outline"
+														size="sm"
+														className="shrink-0"
+														disabled={!canShowNextQuoteDocument(safeDocumentPage, lines.length)}
+														onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+														aria-label="Show next document"
+													>
+														Next
+													</Button>
+												</nav>
+											) : null}
+											{renderedQuoteLines.map(({ line, index }) => {
 												const lineFile = request.files.find(
 													file => file.fileObjectId === line.fileObjectId
+												)
+												const lineParties = partiesWithQuoteSigningStatuses(
+													lineFile?.clientSigningDetails?.parties ?? [],
+													line.partySigningStatuses
 												)
 												const isViewBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 												const isDownloadBusy =
 													fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
+												const showFeeRemarks = showSendQuoteFeeRemarks(isConsultationQuote)
+												const showZeroFeeControls = showSendQuoteZeroFeeControls(
+													line.feePhp,
+													isConsultationQuote
+												)
+												const dstNote =
+													line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
+														? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+														: null
+												const feeHelper = isConsultationQuote
+													? ZERO_CONSULTATION_FEE_HELPER
+													: showZeroFeeControls
+														? ZERO_PLATFORM_FEE_HELPER
+														: null
+												const feeHelpText = [dstNote, feeHelper].filter(Boolean).join(" ")
+												const feeRemarksError = quoteLineFieldMessage(
+													line.fileObjectId,
+													"feeRemarks"
+												)
+												const edstError =
+													quoteLineFieldMessage(line.fileObjectId, "edstCount") ??
+													quoteLineFieldMessage(line.fileObjectId, "edstAmount") ??
+													quoteLineFieldMessage(line.fileObjectId, "edstAtc")
+												const signerError = quoteLineFieldMessage(
+													line.fileObjectId,
+													"sessionSigners"
+												)
 												return (
 													<article
 														key={line.fileObjectId}
-														className="bg-muted/20 space-y-4 rounded-lg border p-4"
+														id={`quote-document-card-${line.fileObjectId}`}
+														className="min-w-0 space-y-4"
 													>
-														<div className="flex items-start justify-between gap-3 border-b pb-3">
+														<div className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
 															<div className="min-w-0 space-y-1">
-																<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-																	Document {index + 1}
-																</p>
-																<p className="truncate text-sm font-medium" title={line.label}>
-																	{line.label}
-																</p>
+																{paginateDocuments ? (
+																	<h4
+																		id={`quote-document-heading-${line.fileObjectId}`}
+																		tabIndex={-1}
+																		className="focus:ring-ring scroll-mt-4 rounded-sm text-sm font-medium break-all outline-none focus:ring-2"
+																	>
+																		<span className="sr-only">
+																			{quoteDocumentPositionLabel(index, lines.length)}
+																		</span>
+																		<span className="mt-1 block" title={line.label}>
+																			{line.label}
+																		</span>
+																	</h4>
+																) : (
+																	<>
+																		<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+																			Document {index + 1}
+																		</p>
+																		<p className="truncate text-sm font-medium" title={line.label}>
+																			{line.label}
+																		</p>
+																	</>
+																)}
 																{line.purposeOfNotarization ? (
 																	<p className="text-muted-foreground text-xs">
 																		Purpose: {line.purposeOfNotarization}
 																	</p>
 																) : null}
 															</div>
-															<div className={draft ? "hidden" : "flex shrink-0 gap-2"}>
+															<div className={draft ? "hidden" : "flex shrink-0 flex-wrap gap-2"}>
 																<Button
 																	type="button"
 																	variant="outline"
@@ -1236,99 +1610,119 @@ export function SendReviewQuoteDialog({
 															</div>
 														</div>
 
-														<div className="grid gap-4 sm:grid-cols-2">
-															<div className="space-y-2 sm:col-span-2">
-																<DocumentInstrumentSelect
-																	id={`rq-document-type-${line.fileObjectId}`}
-																	selected={line.documentTypeSelection}
-																	customTitle={line.documentType}
-																	options={documentTypeOptions}
-																	onSelectedChange={selected => {
-																		const option = documentTypeOptions.find(
-																			item => item.value === selected
-																		)
-																		const choosingOther =
-																			selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
-																		const catalog = documentTypesQ.data?.find(
-																			type => type.id === selected
-																		)
-																		const stampAmount =
-																			line.edstCount > 0
-																				? parseEdstAmountPhp(line.edstAmountPhp)
-																				: 0
-																		const serviceRate =
-																			catalog?.pricePhp ??
-																			notarialActRateFor(actRates, line.notarizationType)
-																		patchLine(line.fileObjectId, {
-																			documentTypeSelection: selected,
-																			documentType: choosingOther
+														<QuoteSection title="Document details & fees">
+															<div className="grid items-start gap-5 sm:grid-cols-2">
+																<div className="space-y-2 sm:col-span-2">
+																	<DocumentInstrumentSelect
+																		id={`rq-document-type-${line.fileObjectId}`}
+																		selected={line.documentTypeSelection}
+																		customTitle={line.documentType}
+																		options={documentTypeOptions}
+																		onSelectedChange={selected => {
+																			const option = documentTypeOptions.find(
+																				item => item.value === selected
+																			)
+																			const choosingOther =
+																				selected === DOCUMENT_INSTRUMENT_OTHER_VALUE
+																			const catalog = documentTypesQ.data?.find(
+																				type => type.id === selected
+																			)
+																			const stampAmount =
+																				line.edstCount > 0
+																					? parseEdstAmountPhp(line.edstAmountPhp)
+																					: 0
+																			const serviceRate =
+																				catalog?.pricePhp ??
+																				notarialActRateFor(actRates, line.notarizationType)
+																			const nextDocumentType = choosingOther
 																				? line.documentTypeSelection ===
 																					DOCUMENT_INSTRUMENT_OTHER_VALUE
 																					? line.documentType
 																					: ""
-																				: (option?.name ?? selected),
-																			enpDocumentTypeId: catalog ? selected : undefined,
-																			...(typeof serviceRate === "number"
-																				? {
-																						feePhp: String(
-																							seedQuotedFeePhp(serviceRate, stampAmount)
-																						),
-																					}
-																				: {}),
-																		})
-																	}}
-																	onCustomTitleChange={customTitle =>
-																		patchLine(line.fileObjectId, { documentType: customTitle })
-																	}
-																	disabled={sendQuote.isPending}
-																	placeholder="Select document type"
-																/>
-																<p className="text-muted-foreground text-xs">
-																	Confirm the client&apos;s suggested type or change it before
-																	sending.
-																</p>
-																<div className="flex items-start gap-2 text-sm">
-																	<ConfirmationTooltip
-																		disabled={false}
-																		message={
-																			sendQuote.isPending
-																				? "This confirmation is temporarily locked while the quote is being sent."
-																				: line.documentType.trim()
-																					? "Confirm the document type shown above."
-																					: "The client document type has not reached this request yet. Refresh the request or create a new upload."
-																		}
-																	>
-																		<input
-																			type="checkbox"
-																			id={`rq-document-type-confirm-${line.fileObjectId}`}
-																			checked={line.documentTypeConfirmed}
-																			required
-																			onChange={event =>
-																				patchLine(line.fileObjectId, {
-																					documentTypeConfirmed: event.currentTarget.checked,
-																				})
-																			}
-																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
-																		/>
-																	</ConfirmationTooltip>
-																	<Label
-																		htmlFor={`rq-document-type-confirm-${line.fileObjectId}`}
-																		className="cursor-pointer text-sm font-normal"
-																	>
-																		I confirm this is the correct document type.
-																	</Label>
+																				: (option?.name ?? selected)
+																			const stayUnsigned = quoteLineMustStayUnsigned({
+																				notarizationType: line.notarizationType,
+																				documentType: nextDocumentType,
+																				phDocumentType: lineFile?.phDocumentType,
+																			})
+																			const scheduledAt =
+																				line.sessionSignerSlots[0]?.scheduledAt ||
+																				new Date().toISOString()
+																			patchLine(line.fileObjectId, {
+																				documentTypeSelection: selected,
+																				documentType: nextDocumentType,
+																				enpDocumentTypeId: catalog ? selected : undefined,
+																				...(typeof serviceRate === "number"
+																					? {
+																							feePhp: String(
+																								seedQuotedFeePhp(serviceRate, stampAmount)
+																							),
+																						}
+																					: {}),
+																				...(stayUnsigned && line.signingMode !== "live"
+																					? {
+																							signingMode: "live" as const,
+																							partySigningStatuses: [],
+																							sessionSignerSlots:
+																								migrateSessionSignerSlotsToSigningMode(
+																									line.sessionSignerSlots,
+																									"live",
+																									scheduledAt
+																								),
+																						}
+																					: {}),
+																			})
+																		}}
+																		onCustomTitleChange={customTitle => {
+																			const stayUnsigned = quoteLineMustStayUnsigned({
+																				notarizationType: line.notarizationType,
+																				documentType: customTitle,
+																				phDocumentType: lineFile?.phDocumentType,
+																			})
+																			const scheduledAt =
+																				line.sessionSignerSlots[0]?.scheduledAt ||
+																				new Date().toISOString()
+																			patchLine(line.fileObjectId, {
+																				documentType: customTitle,
+																				...(stayUnsigned && line.signingMode !== "live"
+																					? {
+																							signingMode: "live" as const,
+																							partySigningStatuses: [],
+																							sessionSignerSlots:
+																								migrateSessionSignerSlotsToSigningMode(
+																									line.sessionSignerSlots,
+																									"live",
+																									scheduledAt
+																								),
+																						}
+																					: {}),
+																			})
+																		}}
+																		disabled={sendQuote.isPending}
+																		placeholder="Select document type"
+																		error={quoteLineFieldMessage(line.fileObjectId, "documentType")}
+																	/>
 																</div>
-															</div>
-															{!isConsultationQuote ? (
-																<div className="space-y-2">
-																	<Label>Notarial act</Label>
-																	<Select
+																{!isConsultationQuote ? (
+																	<NotarialCategoryField
+																		compact
+																		idPrefix={`rq-notarial-${line.fileObjectId}`}
 																		value={line.notarizationType}
-																		onValueChange={v => {
-																			const act = v as NotarizationType
+																		allowedTypes={actOptions}
+																		disabled={sendPending}
+																		onChange={act => {
 																			const rate = notarialActRateFor(actRates, act)
-																			const nextSigningMode: SigningMode =
-																				act === "jurat" ? "live" : line.signingMode
+																			const allowedModes = signingModesAllowedForNotarialAct(act)
+																			const mustStayUnsigned = quoteLineMustStayUnsigned({
+																				notarizationType: act,
+																				documentType: line.documentType,
+																				phDocumentType: lineFile?.phDocumentType,
+																			})
+																			const nextSigningMode: SigningMode = mustStayUnsigned
+																				? "live"
+																				: allowedModes.includes(line.signingMode)
+																					? line.signingMode
+																					: (allowedModes[0] ?? "live")
 																			const scheduledAt =
 																				line.sessionSignerSlots[0]?.scheduledAt ||
 																				new Date().toISOString()
@@ -1339,17 +1733,24 @@ export function SendReviewQuoteDialog({
 																			patchLine(line.fileObjectId, {
 																				notarizationType: act,
 																				signingMode: nextSigningMode,
-																				sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-																					migrateSessionSignerSlotsToSigningMode(
-																						line.sessionSignerSlots,
-																						nextSigningMode,
-																						scheduledAt
-																					),
+																				sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
+																					line.sessionSignerSlots,
 																					nextSigningMode,
-																					hybridParticipants
+																					scheduledAt
 																				),
 																				...(nextSigningMode !== line.signingMode
-																					? { signingStatusConfirmed: false }
+																					? {
+																							signingStatusConfirmed: false,
+																							partySigningStatuses: seedPartySigningStatuses(
+																								lineFile?.clientSigningDetails?.parties,
+																								{
+																									signingMode: nextSigningMode,
+																									partyStructure:
+																										lineFile?.clientSigningDetails
+																											?.partyStructure ?? null,
+																								}
+																							),
+																						}
 																					: {}),
 																				...(nextEdstCount !== line.edstCount
 																					? { edstCount: nextEdstCount }
@@ -1368,188 +1769,236 @@ export function SendReviewQuoteDialog({
 																					: {}),
 																			})
 																		}}
-																	>
-																		<SelectTrigger className="w-full">
-																			{NOTARIZATION_TYPE_LABELS[line.notarizationType]}
-																		</SelectTrigger>
-																		<SelectContent>
-																			{NOTARIZATION_TYPE_OPTIONS.filter(o =>
-																				actOptions.includes(o.value)
-																			).map(t => {
-																				const rate = notarialActRateFor(actRates, t.value)
-																				return (
-																					<SelectItem key={t.value} value={t.value}>
-																						{rate !== null
-																							? `${t.label} · ${formatPhpLabel(rate)}`
-																							: t.label}
-																					</SelectItem>
-																				)
-																			})}
-																		</SelectContent>
-																	</Select>
+																	/>
+																) : null}
+																<div className="space-y-2">
+																	<div className="flex items-center justify-between gap-2">
+																		<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
+																			{documentFeeLabel}
+																		</Label>
+																		{feeHelpText ? (
+																			<FieldHelp label="About this fee">{feeHelpText}</FieldHelp>
+																		) : null}
+																	</div>
+																	<Input
+																		id={`rq-fee-${line.fileObjectId}`}
+																		type="number"
+																		min={0}
+																		step={1}
+																		inputMode="numeric"
+																		className="h-10 w-full"
+																		placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
+																		value={line.feePhp}
+																		onChange={e =>
+																			patchLine(line.fileObjectId, { feePhp: e.target.value })
+																		}
+																	/>
+
+																	{showFeeRemarks ? (
+																		<FeeRemarksField
+																			id={`rq-fee-remarks-${line.fileObjectId}`}
+																			value={line.feeRemarks}
+																			onChange={feeRemarks =>
+																				patchLine(line.fileObjectId, { feeRemarks })
+																			}
+																			required
+																			disabled={sendPending}
+																			aria-invalid={feeRemarksError ? true : undefined}
+																			aria-describedby={
+																				feeRemarksError
+																					? `rq-fee-remarks-error-${line.fileObjectId}`
+																					: undefined
+																			}
+																		/>
+																	) : null}
+																	{feeRemarksError ? (
+																		<p
+																			id={`rq-fee-remarks-error-${line.fileObjectId}`}
+																			role="alert"
+																			className="text-destructive text-xs font-medium"
+																		>
+																			{feeRemarksError}
+																		</p>
+																	) : null}
 																</div>
-															) : null}
-															<div className="space-y-2">
-																<Label htmlFor={`rq-fee-${line.fileObjectId}`}>
-																	{documentFeeLabel}
-																</Label>
-																<Input
-																	id={`rq-fee-${line.fileObjectId}`}
-																	type="number"
-																	min={0}
-																	step={1}
-																	className="w-full"
-																	placeholder={isConsultationQuote ? "e.g. 500" : "e.g. 1500"}
-																	value={line.feePhp}
-																	onChange={e =>
-																		patchLine(line.fileObjectId, { feePhp: e.target.value })
-																	}
-																/>
-																<p className="text-muted-foreground text-xs">
-																	{				line.edstCount > 0 &&
-																	parseEdstAmountPhp(line.edstAmountPhp) > 0
-																		? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
-																		: feeFieldHelper}
-																</p>
-																<FeeRemarksField
-																	id={`rq-fee-remarks-${line.fileObjectId}`}
-																	value={line.feeRemarks}
-																	onChange={feeRemarks =>
-																		patchLine(line.fileObjectId, { feeRemarks })
-																	}
-																	required={parseQuotedFeePhp(line.feePhp) === 0}
-																	disabled={sendPending}
-																/>
 															</div>
-														</div>
+														</QuoteSection>
 														{!isConsultationQuote ? (
-															<>
-																<QuoteSigningModeField
-																	idPrefix={`rq-signing-${line.fileObjectId}`}
-																	value={line.signingMode}
-							notarizationType={line.notarizationType}
-																	onChange={signingMode =>
-																		patchLine(line.fileObjectId, {
-																			signingMode,
-																			sessionSignerSlots: alignLiveSlotsToHybridParticipants(
-																				migrateSessionSignerSlotsToSigningMode(
+															<QuoteSection title="Signers & signing">
+																<>
+																	<QuoteSigningModeField
+																		idPrefix={`rq-signing-${line.fileObjectId}`}
+																		value={line.signingMode}
+																		allowedModes={signingModesAllowedForNotarialAct(
+																			line.notarizationType
+																		)}
+																		unsignedOnly={quoteLineMustStayUnsigned({
+																			notarizationType: line.notarizationType,
+																			documentType: line.documentType,
+																			phDocumentType: lineFile?.phDocumentType,
+																		})}
+																		onChange={signingMode =>
+																			patchLine(line.fileObjectId, {
+																				signingMode,
+																				signingStatusConfirmed: false,
+																				partySigningStatuses: seedPartySigningStatuses(
+																					lineFile?.clientSigningDetails?.parties,
+																					{
+																						signingMode,
+																						partyStructure:
+																							lineFile?.clientSigningDetails?.partyStructure ??
+																							null,
+																					}
+																				),
+																				sessionSignerSlots: migrateSessionSignerSlotsToSigningMode(
 																					line.sessionSignerSlots,
 																					signingMode,
 																					line.sessionSignerSlots[0]?.scheduledAt ||
 																						new Date().toISOString()
 																				),
-																				signingMode,
-																				hybridParticipants
-																			),
-																		})
-																	}
-																	disabled={sendPending}
-																/>
-																<div className="flex items-start gap-2 text-sm">
-																	<ConfirmationTooltip
-																		disabled={false}
-																		message={
-																			sendQuote.isPending
-																				? "This confirmation is temporarily locked while the quote is being sent."
-																				: "Confirm the signing status selected above."
+																			})
 																		}
-																	>
-																		<input
-																			type="checkbox"
-																			id={`rq-signing-status-confirm-${line.fileObjectId}`}
-																			checked={line.signingStatusConfirmed}
-																			required={!isConsultationQuote}
-																			onChange={event =>
-																				patchLine(line.fileObjectId, {
-																					signingStatusConfirmed: event.currentTarget.checked,
-																				})
+																		disabled={sendPending}
+																	/>
+
+																	{index === 0 ? signerAdmissionFields : null}
+																	<SessionSignerRolesField
+																		addSignerButtons
+																		id={`rq-signers-${line.fileObjectId}`}
+																		value={line.sessionSignerSlots}
+																		signingMode={line.signingMode}
+																		sessionMode={request.sessionMode}
+																		sharedSchedule={isVideoMeeting}
+																		signerNames={sessionSignerDisplayNames({
+																			slots: line.sessionSignerSlots,
+																			signingMode: line.signingMode,
+																			enpName: quoteEnpName,
+																			clientName: request.clientName,
+																			parties: lineParties,
+																			hybridParticipantLabels:
+																				request.sessionMode === "hybrid"
+																					? hybridParticipantLabels
+																					: null,
+																		})}
+																		onChange={sessionSignerSlots =>
+																			patchLine(line.fileObjectId, { sessionSignerSlots })
+																		}
+																		disabled={sendPending}
+																		showTakenSchedules
+																		excludeReviewId={request.id}
+																	/>
+																	{signerError ? (
+																		<p
+																			id={`rq-signers-error-${line.fileObjectId}`}
+																			role="alert"
+																			className="text-destructive text-xs font-medium"
+																		>
+																			{signerError}
+																		</p>
+																	) : null}
+																	<QuoteSigningPartyList
+																		parties={lineParties}
+																		signingMode={line.signingMode}
+																		expectedSessionSignerCount={line.sessionSignerSlots.length}
+																		notarizationMode={
+																			lineFile?.clientSigningDetails?.notarizationMode ?? null
+																		}
+																		partyStructure={
+																			lineFile?.clientSigningDetails?.partyStructure ?? null
+																		}
+																		editable
+																		disabled={sendPending}
+																		onPartySigningStatusChange={(partyIndex, status) => {
+																			const seedOpts = {
+																				signingMode: line.signingMode,
+																				partyStructure:
+																					lineFile?.clientSigningDetails?.partyStructure ?? null,
 																			}
-																			className="border-input accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
-																		/>
-																	</ConfirmationTooltip>
-																	<Label
-																		htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
-																		className="cursor-pointer text-sm font-normal"
-																	>
-																		{CLIENT_SIGNING_STATUS_CONFIRM_LABEL}
-																	</Label>
-																</div>
-																{index === 0 ? signerAdmissionFields : null}
-																<SessionSignerRolesField
-																	id={`rq-signers-${line.fileObjectId}`}
-																	value={line.sessionSignerSlots}
-																	signingMode={line.signingMode}
-																	sessionMode={request.sessionMode}
-																	sharedSchedule={isVideoMeeting}
-																	signerNames={sessionSignerDisplayNames({
-																		slots: line.sessionSignerSlots,
-																		signingMode: line.signingMode,
-																		enpName: quoteEnpName,
-																		clientName: request.clientName,
-																		parties: lineFile?.clientSigningDetails?.parties,
-																		hybridParticipantLabels:
-																			request.sessionMode === "hybrid"
-																				? hybridParticipantLabels
-																				: null,
-																	})}
-																	onChange={sessionSignerSlots =>
-																		patchLine(line.fileObjectId, { sessionSignerSlots })
-																	}
-																	disabled={sendPending}
-																/>
-																<QuoteSigningPartyList
-																	parties={lineFile?.clientSigningDetails?.parties ?? []}
-																	signingMode={line.signingMode}
-																	expectedSessionSignerCount={line.sessionSignerSlots.length}
-																/>
-															</>
+																			const nextStatuses = (
+																				line.partySigningStatuses.length > 0
+																					? line.partySigningStatuses
+																					: seedPartySigningStatuses(
+																							lineFile?.clientSigningDetails?.parties,
+																							seedOpts
+																						)
+																			).map((entry, i) =>
+																				i === partyIndex
+																					? {
+																							...entry,
+																							signingStatus: status,
+																						}
+																					: entry
+																			)
+																			patchLine(line.fileObjectId, {
+																				partySigningStatuses: nextStatuses,
+																			})
+																		}}
+																	/>
+																</>
+															</QuoteSection>
 														) : null}
 														{!isConsultationQuote ? (
-															<EdstQuoteAttach
-																editable
-																count={line.edstCount}
-																amountPhp={line.edstAmountPhp}
-																atcCode={line.edstAtcCode}
-																feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
-																minCount={minEdstCountForNotarialAct(line.notarizationType)}
-																documentType={line.documentType || line.label}
-																onCountChange={edstCount => {
-																	const previousAmount =
-																		line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-																	const nextAmount =
-																		edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-																	patchLine(line.fileObjectId, {
-																		edstCount,
-																		...(edstCount === 0
-																			? { edstAmountPhp: "", edstAtcCode: "" }
-																			: {}),
-																		feePhp: String(
-																			adjustQuotedFeePhpForEdstAmount(
-																				parseQuotedFeePhp(line.feePhp),
-																				previousAmount,
-																				nextAmount
-																			)
-																		),
-																	})
-																}}
-																onAmountChange={edstAmountPhp => {
-																	const previousAmount =
-																		line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
-																	patchLine(line.fileObjectId, {
-																		edstAmountPhp,
-																		feePhp: String(
-																			adjustQuotedFeePhpForEdstAmount(
-																				parseQuotedFeePhp(line.feePhp),
-																				previousAmount,
-																				parseEdstAmountPhp(edstAmountPhp)
-																			)
-																		),
-																	})
-																}}
-																onAtcCodeChange={edstAtcCode =>
-																	patchLine(line.fileObjectId, { edstAtcCode })
-																}
-															/>
+															<QuoteSection title="eDST">
+																<div id={`rq-edst-${line.fileObjectId}`} className="space-y-2">
+																	{edstError ? (
+																		<p
+																			role="alert"
+																			className="text-destructive text-xs font-medium"
+																		>
+																			{edstError}
+																		</p>
+																	) : null}
+																	<EdstQuoteAttach
+																		editable
+																		count={line.edstCount}
+																		amountPhp={line.edstAmountPhp}
+																		atcCode={line.edstAtcCode}
+																		feeWaived={parseQuotedFeePhp(line.feePhp) === 0}
+																		minCount={minEdstCountForNotarialAct(line.notarizationType)}
+																		documentType={line.documentType || line.label}
+																		onCountChange={edstCount => {
+																			const previousAmount =
+																				line.edstCount > 0
+																					? parseEdstAmountPhp(line.edstAmountPhp)
+																					: 0
+																			const nextAmount =
+																				edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
+																			patchLine(line.fileObjectId, {
+																				edstCount,
+																				...(edstCount === 0
+																					? { edstAmountPhp: "", edstAtcCode: "" }
+																					: {}),
+																				feePhp: String(
+																					adjustQuotedFeePhpForEdstAmount(
+																						parseQuotedFeePhp(line.feePhp),
+																						previousAmount,
+																						nextAmount
+																					)
+																				),
+																			})
+																		}}
+																		onAmountChange={edstAmountPhp => {
+																			const previousAmount =
+																				line.edstCount > 0
+																					? parseEdstAmountPhp(line.edstAmountPhp)
+																					: 0
+																			patchLine(line.fileObjectId, {
+																				edstAmountPhp,
+																				feePhp: String(
+																					adjustQuotedFeePhpForEdstAmount(
+																						parseQuotedFeePhp(line.feePhp),
+																						previousAmount,
+																						parseEdstAmountPhp(edstAmountPhp)
+																					)
+																				),
+																			})
+																		}}
+																		onAtcCodeChange={edstAtcCode =>
+																			patchLine(line.fileObjectId, { edstAtcCode })
+																		}
+																	/>
+																</div>
+															</QuoteSection>
 														) : null}
 													</article>
 												)
@@ -1568,49 +2017,11 @@ export function SendReviewQuoteDialog({
 								</section>
 
 								{isConsultationQuote && !consultationOnlyQuote ? (
-									<section className="space-y-2">
-										<Label>Session length</Label>
-										<div className="flex flex-wrap items-center gap-2">
-											<p className="min-w-0 flex-1 text-sm font-medium tabular-nums">
-												{formatConsultationDurationLabel(consultationDurationMinutes)}
-											</p>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendPending ||
-													consultationDurationMinutes <= CONSULTATION_DEFAULT_DURATION_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, -1)
-													)
-												}
-											>
-												Remove 30 min
-											</Button>
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={
-													sendPending ||
-													consultationDurationMinutes >= CONSULTATION_DURATION_MAX_MINUTES
-												}
-												onClick={() =>
-													setConsultationDurationMinutes(mins =>
-														stepConsultationDurationMinutes(mins, 1)
-													)
-												}
-											>
-												Add 30 min
-											</Button>
-										</div>
-										<p className="text-muted-foreground text-xs">
-											1 Qredit per 30 minutes. You can extend up to 3 hours.
-										</p>
-									</section>
+									<ConsultationSessionLengthStepper
+										minutes={consultationDurationMinutes}
+										onMinutesChange={setConsultationDurationMinutes}
+										disabled={sendPending}
+									/>
 								) : null}
 
 								{showHybridSetup ? (
@@ -1627,7 +2038,7 @@ export function SendReviewQuoteDialog({
 												checked={hybridAllSignersConfirmed}
 												onChange={e => setHybridAllSignersConfirmed(e.target.checked)}
 												disabled={sendPending}
-												className="border-input accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
+												className="border-muted-foreground accent-primary mt-0.5 size-4 shrink-0 cursor-pointer rounded border"
 											/>
 											<Label
 												htmlFor="rq-hybrid-all-signers"
@@ -1685,6 +2096,28 @@ export function SendReviewQuoteDialog({
 									/>
 								</section>
 
+								{!isConsultationQuote ? (
+									<section className="space-y-3">
+										{typeof request.quoteDurationMinutes === "number" &&
+										request.quoteDurationMinutes > 0 ? (
+											<div className="border-primary/25 bg-primary/5 text-primary rounded-lg border px-3 py-2 text-xs leading-relaxed">
+												The client requested a{" "}
+												<strong>
+													{formatRenSessionDurationLabel(request.quoteDurationMinutes)}
+												</strong>{" "}
+												session. Confirm or change the length below before sending.
+											</div>
+										) : null}
+										<SessionDurationPicker
+											value={sessionDurationMinutes}
+											onChange={setSessionDurationMinutes}
+											documentCount={lines.length}
+											disabled={sendPending}
+											id="review-quote-session-duration"
+										/>
+									</section>
+								) : null}
+
 								{!isConsultationQuote && request.sessionMode === "in_person" ? (
 									<MeetingAddressField
 										key={`${request.id}-${open}`}
@@ -1693,51 +2126,69 @@ export function SendReviewQuoteDialog({
 									/>
 								) : null}
 
-								{canRecordSession ? (
-									<RenRecordingPreferenceCheckbox
-										id="review-quote-enp-recording"
-										checked={enpRecordingRequested}
-										onCheckedChange={setEnpRecordingRequested}
-										disabled={sendPending}
-										label="Record my screen in this session (optional)"
-									/>
-								) : null}
-
 								{showQreditQuotation ? (
-									<SessionQuotationBreakdown
-										qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
-										qreditsConsumed={qreditsConsumed}
-										notarialFeePhp={totalPhp}
-										isLoading={qreditPreviewQ.isLoading}
-										isError={qreditPreviewQ.isError}
-										availableTokens={qreditPreviewQ.preview?.availableTokens}
-										postpaidActive={qreditPreviewQ.preview?.postpaidActive}
-										tokenDebt={qreditPreviewQ.preview?.tokenDebt}
-										isEstimate={qreditPreviewQ.preview?.isEstimate ?? true}
-										isConsultation={isConsultationQuote}
-										signerCountLabel={
-											isConsultationQuote
-												? consultationQreditCountLabel(
-														qreditPreviewQ.preview?.isEstimate ?? true,
-														consultationDurationMinutes
-													)
-												: `${draftSessionSignerCount} signer${draftSessionSignerCount === 1 ? "" : "s"} for this session. Final once you send the quote.`
-										}
-										showVat={enpVatRegistered}
-									/>
+									<QuoteSection title="Quote total">
+										<SessionQuotationBreakdown
+											qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
+											qreditsConsumed={qreditsConsumed}
+											notarialFeePhp={quoteFees.serviceFeePhp}
+											inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+											edstFeePhp={quoteFees.edstFeePhp}
+											isLoading={qreditPreviewQ.isLoading}
+											isError={qreditPreviewQ.isError}
+											availableTokens={qreditPreviewQ.preview?.availableTokens}
+											postpaidActive={qreditPreviewQ.preview?.postpaidActive}
+											tokenDebt={qreditPreviewQ.preview?.tokenDebt}
+											isEstimate={qreditPreviewQ.preview?.isEstimate ?? true}
+											isConsultation={isConsultationQuote}
+											signerCountLabel={
+												isConsultationQuote
+													? consultationQreditCountLabel(
+															qreditPreviewQ.preview?.isEstimate ?? true,
+															consultationDurationMinutes,
+															qreditPreviewQ.preview?.breakdown.some(row =>
+																row.label.includes("× 5 Qredit")
+															)
+																? false
+																: null
+														)
+													: null
+											}
+											showVat={enpVatRegistered}
+										/>
+									</QuoteSection>
+								) : null}
+								{showPaymentFields && request.companyRetainerName?.trim() ? (
+									<div
+										className="border-primary/20 bg-primary/5 rounded-lg border px-3 py-2 text-sm"
+										role="status"
+									>
+										<p className="font-medium">
+											Client noted company retainer: {request.companyRetainerName.trim()}
+										</p>
+										<p className="text-muted-foreground mt-0.5 text-xs">
+											Choose billing arrangement yourself below if this quote should draw from a
+											company retainer.
+										</p>
+									</div>
 								) : null}
 								{showPaymentFields ? (
-									<QuotePaymentChannelFields
-										state={paymentChannel}
-										disabled={sendPending}
-										idPrefix="review-quote-payment"
-										showOutright={showOutrightPayments}
-										showWaiver={totalPhp === 0}
-										altpaynetEnabled={altpaynetEnabled}
-										allowCash={allowCashQuote}
-										availableCompanies={availableCompanies}
-										companiesLoading={availableCompaniesQ.isLoading}
-									/>
+									<QuoteSection title="Payment options">
+										<QuotePaymentChannelFields
+											state={paymentChannel}
+											disabled={sendPending}
+											idPrefix="review-quote-payment"
+											showOutright={showOutrightPayments}
+											showWaiver={!isConsultationQuote && totalPhp === 0}
+											allowBilling={!isConsultationQuote}
+											allowInlineGrant={canInlineGrant}
+											altpaynetEnabled={altpaynetEnabled}
+											paymongoEnabled={paymongoEnabled}
+											allowCash={allowCashQuote}
+											availableCompanies={availableCompanies}
+											companiesLoading={availableCompaniesQ.isLoading}
+										/>
+									</QuoteSection>
 								) : null}
 								{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (
 									<QuoteEinvoiceRequirementNotice
@@ -1757,11 +2208,148 @@ export function SendReviewQuoteDialog({
 										disabled={sendQuote.isPending}
 									/>
 								) : null}
+								<QuoteSection title="Confirmations & recording">
+									{renderedQuoteLines.map(({ line }) => {
+										const typeConfirmError = quoteLineFieldMessage(
+											line.fileObjectId,
+											"documentTypeConfirmed"
+										)
+										const signingConfirmError = quoteLineFieldMessage(
+											line.fileObjectId,
+											"signingStatusConfirmed"
+										)
+										return (
+											<div key={line.fileObjectId} className="space-y-3">
+												<p className="text-sm font-medium break-words">{line.label}</p>
+												<div className="flex items-start gap-2 text-sm">
+													<ConfirmationTooltip
+														disabled={false}
+														message={
+															sendQuote.isPending
+																? "This confirmation is temporarily locked while the quote is being sent."
+																: line.documentType.trim()
+																	? "Confirm the document type shown above."
+																	: "The client document type has not reached this request yet. Refresh the request or create a new upload."
+														}
+													>
+														<input
+															type="checkbox"
+															id={`rq-document-type-confirm-${line.fileObjectId}`}
+															checked={line.documentTypeConfirmed}
+															required
+															aria-invalid={typeConfirmError ? true : undefined}
+															aria-describedby={
+																typeConfirmError
+																	? `rq-document-type-confirm-error-${line.fileObjectId}`
+																	: undefined
+															}
+															onChange={event =>
+																patchLine(line.fileObjectId, {
+																	documentTypeConfirmed: event.currentTarget.checked,
+																})
+															}
+															className="border-muted-foreground accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+														/>
+													</ConfirmationTooltip>
+													<Label
+														htmlFor={`rq-document-type-confirm-${line.fileObjectId}`}
+														className="cursor-pointer text-sm font-normal"
+													>
+														I confirm the document type.
+													</Label>
+												</div>
+												{typeConfirmError ? (
+													<p
+														id={`rq-document-type-confirm-error-${line.fileObjectId}`}
+														role="alert"
+														className="text-destructive text-xs font-medium"
+													>
+														{typeConfirmError}
+													</p>
+												) : null}
+												{!isConsultationQuote && (
+													<>
+														<div className="flex items-start gap-2 text-sm">
+															<ConfirmationTooltip
+																disabled={false}
+																message={
+																	sendQuote.isPending
+																		? "This confirmation is temporarily locked while the quote is being sent."
+																		: "Confirm the signing status selected above."
+																}
+															>
+																<input
+																	type="checkbox"
+																	id={`rq-signing-status-confirm-${line.fileObjectId}`}
+																	checked={line.signingStatusConfirmed}
+																	required={!isConsultationQuote}
+																	aria-invalid={signingConfirmError ? true : undefined}
+																	aria-describedby={
+																		signingConfirmError
+																			? `rq-signing-status-confirm-error-${line.fileObjectId}`
+																			: undefined
+																	}
+																	onChange={event =>
+																		patchLine(line.fileObjectId, {
+																			signingStatusConfirmed: event.currentTarget.checked,
+																		})
+																	}
+																	className="border-muted-foreground accent-primary relative z-10 size-4 shrink-0 cursor-pointer rounded border"
+																/>
+															</ConfirmationTooltip>
+															<Label
+																htmlFor={`rq-signing-status-confirm-${line.fileObjectId}`}
+																className="cursor-pointer text-sm font-normal"
+															>
+																{CLIENT_SIGNING_STATUS_CONFIRM_LABEL}
+															</Label>
+														</div>
+														{signingConfirmError ? (
+															<p
+																id={`rq-signing-status-confirm-error-${line.fileObjectId}`}
+																role="alert"
+																className="text-destructive text-xs font-medium"
+															>
+																{signingConfirmError}
+															</p>
+														) : null}
+													</>
+												)}
+											</div>
+										)
+									})}
+									<div className="space-y-2">
+										{canRecordSession ? (
+											<div className="space-y-2">
+												{request?.clientRecordingRequested ? (
+													<div className="border-primary/25 bg-primary/5 text-primary rounded-lg border px-3 py-2 text-xs">
+														The client requested that this meeting be recorded. Recording is enabled
+														by default, but you can turn it off below.
+													</div>
+												) : null}
+												<RenRecordingPreferenceCheckbox
+													inline
+													id="review-quote-enp-recording"
+													checked={enpRecordingRequested}
+													onCheckedChange={setEnpRecordingRequested}
+													disabled={sendPending}
+													label="Record my screen in this session (optional)"
+												/>
+											</div>
+										) : request?.clientRecordingRequested ? (
+											<div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-50">
+												The client requested a meeting recording. Recording is only available for
+												remote or hybrid notarization sessions, so it cannot be enabled for this
+												in-person quote.
+											</div>
+										) : null}
+									</div>
+								</QuoteSection>
 							</form>
 						)}
 					</div>
 
-					<div className="bg-background flex shrink-0 flex-col gap-4 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+					<div className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">
 						<p className="text-muted-foreground text-sm leading-none">
 							{isArrangementChannel ? (
 								<>
@@ -1769,7 +2357,6 @@ export function SendReviewQuoteDialog({
 									<span className="text-foreground text-base font-semibold tabular-nums">
 										{formatPhpLabel(0)}
 									</span>
-									
 								</>
 							) : (
 								<>
@@ -1788,33 +2375,17 @@ export function SendReviewQuoteDialog({
 							>
 								{draft?.onBack ? "Back" : "Cancel"}
 							</Button>
-							{quoteBlockers.length > 0 ? (
-								<TooltipProvider delay={200}>
-									<Tooltip>
-										<TooltipTrigger
-											render={<span className="inline-flex cursor-not-allowed" tabIndex={0} />}
-										>
-											<Button type="submit" form="send-review-quote-form" disabled>
-												{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
-											</Button>
-										</TooltipTrigger>
-										<TooltipContent
-											side="top"
-											align="end"
-											className="max-w-80 flex-col items-start gap-1 p-3"
-										>
-											<p className="font-semibold">Complete before sending</p>
-											<ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed">
-												{quoteBlockers.map(blocker => (
-													<li key={blocker}>{blocker}</li>
-												))}
-											</ul>
-										</TooltipContent>
-									</Tooltip>
-								</TooltipProvider>
+							{!onLastQuoteDocument ? (
+								<Button
+									type="button"
+									disabled={sendPending}
+									onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+								>
+									{quotePrimaryLabel}
+								</Button>
 							) : (
 								<Button type="submit" form="send-review-quote-form" disabled={sendPending}>
-									{sendPending ? "Sending…" : (draft?.submitLabel ?? "Send quote")}
+									{quotePrimaryLabel}
 								</Button>
 							)}
 						</div>
@@ -1883,6 +2454,55 @@ export function SendReviewQuoteDialog({
 					showClientKyc
 				/>
 			) : null}
-		</>
+			<AlertDialog
+				open={autofillPreview !== null}
+				onOpenChange={openDialog => {
+					if (!openDialog) setAutofillPreview(null)
+				}}
+			>
+				<AlertDialogContent className="data-[size=default]:max-w-lg data-[size=default]:sm:max-w-lg">
+					<AlertDialogHeader>
+						<AlertDialogTitle>Overwrite document details?</AlertDialogTitle>
+						<AlertDialogDescription>
+							Some documents already have quote details that differ from the first document.
+							Autofill replaces only the fields listed here.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<ul className="max-h-64 space-y-3 overflow-y-auto text-left text-sm">
+						{groupQuoteAutofillOverwrites(autofillPreview?.overwrites ?? []).map(group => (
+							<li key={group.fileObjectId}>
+								<p className="font-medium">{group.documentName}</p>
+								<ul className="text-muted-foreground mt-1 list-disc space-y-1 pl-5">
+									{group.rows.map(row => (
+										<li key={`${row.fileObjectId}-${row.field}`}>
+											{row.label}: {row.fromLabel} → {row.toLabel}
+										</li>
+									))}
+								</ul>
+							</li>
+						))}
+					</ul>
+					<AlertDialogFooter>
+						<AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+						<AlertDialogAction type="button" onClick={confirmAutofill}>
+							Autofill and overwrite
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</SelectAppearanceContext.Provider>
+	)
+}
+
+function QuoteSection({ title, children }: { title: string; children: React.ReactNode }) {
+	return (
+		<Card className="gap-3 overflow-visible shadow-none">
+			<CardHeader className="border-b">
+				<CardTitle>
+					<h3 className="text-sm font-semibold">{title}</h3>
+				</CardTitle>
+			</CardHeader>
+			<CardContent className="space-y-4">{children}</CardContent>
+		</Card>
 	)
 }

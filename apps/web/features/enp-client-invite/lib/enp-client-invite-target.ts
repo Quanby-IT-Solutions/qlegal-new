@@ -61,7 +61,7 @@ export function bookAppointmentsUploadHref(target: EnpClientInviteTarget): strin
 		upload: "1",
 	})
 	if (target.inviteToken) params.set("enpInviteToken", target.inviteToken)
-	return `/book-appointments?${params.toString()}`
+	return `/transactions?${params.toString()}`
 }
 
 export function resolveLockedEnpFromSearchParams(
@@ -79,4 +79,31 @@ export function resolveLockedEnpFromSearchParams(
 	}
 	const stored = readEnpClientInviteTarget()
 	return stored ? withLockedEnpSource(stored) : null
+}
+
+/**
+ * Firm clients may only lock a notary who is in their firm directory.
+ * Stale directory/invite URL params (independent ENPs) must not stick the upload UI.
+ * While `firmNotaryIds` is null (directory still loading), return null so a non-firm
+ * lock is never shown as “Your notary”.
+ */
+export function effectiveLockedEnpForUpload<T extends { id: string }>(args: {
+	lockedEnp: T | null | undefined
+	isFirmClient: boolean
+	firmNotaryIds: ReadonlySet<string> | null
+}): T | null {
+	const locked = args.lockedEnp ?? null
+	if (!locked) return null
+	if (!args.isFirmClient) return locked
+	if (!args.firmNotaryIds) return null
+	return args.firmNotaryIds.has(locked.id) ? locked : null
+}
+
+/** Query keys that pin a locked ENP on create/upload URLs. */
+export const LOCKED_ENP_SEARCH_PARAM_KEYS = ["enpId", "enpName", "enpInviteToken"] as const
+
+export function stripLockedEnpSearchParams(searchParams: URLSearchParams): URLSearchParams {
+	const next = new URLSearchParams(searchParams.toString())
+	for (const key of LOCKED_ENP_SEARCH_PARAM_KEYS) next.delete(key)
+	return next
 }

@@ -5,15 +5,15 @@ import type { Route } from "next"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
-	ArrowDown01Icon,
 	Download04FreeIcons,
+	File02Icon,
+	FilterHorizontalIcon,
 	MoreHorizontalCircle01Icon,
 	Search01Icon,
 	Tick02Icon,
 	ViewFreeIcons,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { createPortal } from "react-dom"
 import { toast } from "sonner"
 
 import type {
@@ -26,8 +26,9 @@ import type {
 	SecretaryRequestFile,
 } from "@repo/contracts"
 
+import { ErrorState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import {
 	Command,
@@ -37,6 +38,13 @@ import {
 	CommandItem,
 	CommandList,
 } from "@/core/components/ui/command"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -53,6 +61,7 @@ import {
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { cn, getInitials } from "@/core/lib/utils"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
 import {
@@ -76,9 +85,9 @@ import {
 import { SecretaryFinalizeCancellationButton } from "@/features/secretary/components/secretary-finalize-cancellation-button"
 import { SecretaryMessageClientButton } from "@/features/secretary/components/secretary-message-client-button"
 import { SecretaryReassignEnpDialog } from "@/features/secretary/components/secretary-reassign-enp-dialog"
-import { SecretaryUploadForClientDialog } from "@/features/secretary/components/secretary-upload-for-client-dialog"
 import { secretaryReassignmentDisplay } from "@/features/secretary/lib/reassignment-display"
 import { useIsEnterpriseSecretary } from "@/features/secretary/lib/secretary-kind-context"
+import { secretaryListQueryUi } from "@/features/secretary/lib/secretary-list-query-ui"
 import {
 	appointmentStatusLabel,
 	ENTERPRISE_SECRETARY_REQUEST_VIEWS,
@@ -86,6 +95,7 @@ import {
 	partitionSecretaryAppointments,
 	SECRETARY_ACTIVE_QUICKSIGN_STATUSES,
 	SECRETARY_BOOKED_APPOINTMENT_STATUSES,
+	SECRETARY_COMPLETED_QUICKSIGN_STATUSES,
 	SECRETARY_REQUEST_VIEWS,
 	secretaryAppointmentsWhenFromParam,
 	secretaryRequestsSearchParams,
@@ -146,12 +156,19 @@ const EMPTY_COPY: Record<SecretaryRequestsView, string> = {
 	reassigned: "No pending or accepted ENP reassignments.",
 	appointments: "No booked appointments in this view.",
 	quicksign: "No IEN sessions found.",
+	completed: "No completed notarizations.",
 }
 
 function formatDateTime(value: string): string {
 	const d = new Date(value)
 	if (Number.isNaN(d.getTime())) return value.slice(0, 16)
-	return d.toLocaleString()
+	return d.toLocaleString("en-PH", {
+		month: "short",
+		day: "numeric",
+		year: "numeric",
+		hour: "numeric",
+		minute: "2-digit",
+	})
 }
 
 function reassignmentStatusLabel(status: SecretaryReassignment["proposal"]["status"]): string {
@@ -185,6 +202,7 @@ export function SecretaryRequestsContent() {
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const [enpUserId, setEnpUserId] = React.useState("all")
+	const [filtersOpen, setFiltersOpen] = React.useState(false)
 	const [searchQuery, setSearchQuery] = React.useState("")
 	const enterprise = useIsEnterpriseSecretary()
 	const requestedView = secretaryRequestsViewFromSearch(searchParams)
@@ -215,11 +233,27 @@ export function SecretaryRequestsContent() {
 		{ ...scopedInput, status: secretaryStatusListParam(SECRETARY_ACTIVE_QUICKSIGN_STATUSES) },
 		{ enabled: view === "quicksign" && !enterprise }
 	)
+	const completedEndedQ = useSecretaryAppointmentsQuery({
+		...scopedInput,
+		status: "ended",
+		includeInPersonQuicksign: true,
+	})
+	const completedIenQ = useSecretaryQuicksignProjectsQuery({
+		...scopedInput,
+		status: secretaryStatusListParam(SECRETARY_COMPLETED_QUICKSIGN_STATUSES),
+	})
 	const uploadQueries = {
 		needs_quote: needsQuoteQ,
 		quote_sent: quoteSentQ,
 	} as const
 	const activeUploadsQ = isSecretaryUploadsView(view) ? uploadQueries[view] : needsQuoteQ
+	const activeUploadsUi = secretaryListQueryUi(activeUploadsQ)
+	const cancelledUi = secretaryListQueryUi(cancelledQ)
+	const reassignedUi = secretaryListQueryUi(reassignedQ)
+	const appointmentsUi = secretaryListQueryUi(appointmentsQ)
+	const quicksignUi = secretaryListQueryUi(quicksignQ)
+	const completedEndedUi = secretaryListQueryUi(completedEndedQ)
+	const completedIenUi = secretaryListQueryUi(completedIenQ)
 	const reviews = listItems<SecretaryDocumentReview>(
 		activeUploadsQ.data as { items?: SecretaryDocumentReview[] } | undefined
 	)
@@ -234,6 +268,12 @@ export function SecretaryRequestsContent() {
 	const projects = listItems<SecretaryQuicksignProject>(
 		quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined
 	)
+	const completedEndedAppointments = listItems<SecretaryAppointment>(
+		completedEndedQ.data as { items?: SecretaryAppointment[] } | undefined
+	)
+	const completedIenSessions = listItems<SecretaryQuicksignProject>(
+		completedIenQ.data as { items?: SecretaryQuicksignProject[] } | undefined
+	)
 	const filteredReviews = reviews.filter(row => matchesSearch(row, searchQuery))
 	const filteredCancelledAppointments = cancelledAppointments.filter(row =>
 		matchesSearch(row, searchQuery)
@@ -246,12 +286,23 @@ export function SecretaryRequestsContent() {
 	)
 	const filteredAppointments = appointments.filter(row => matchesSearch(row, searchQuery))
 	const filteredProjects = projects.filter(row => matchesSearch(row, searchQuery))
+	const filteredCompletedEnded = completedEndedAppointments.filter(row =>
+		matchesSearch(row, searchQuery)
+	)
+	const filteredCompletedIen = completedIenSessions.filter(row => matchesSearch(row, searchQuery))
+	const endedTotal = pageTotal(completedEndedQ.data as { total?: number } | undefined)
+	const completedIenTotal = pageTotal(completedIenQ.data as { total?: number } | undefined)
+	const completedTotal =
+		typeof endedTotal === "number" || typeof completedIenTotal === "number"
+			? (endedTotal ?? 0) + (completedIenTotal ?? 0)
+			: undefined
 	const viewCounts: Partial<Record<SecretaryRequestsView, number | undefined>> = {
 		needs_quote: pageTotal(needsQuoteQ.data as { total?: number } | undefined),
 		quote_sent: pageTotal(quoteSentQ.data as { total?: number } | undefined),
 		cancelled: pageTotal(cancelledQ.data as { total?: number } | undefined),
 		reassigned: pageTotal(reassignedQ.data as { total?: number } | undefined),
 		appointments: pageTotal(appointmentsQ.data as { total?: number } | undefined),
+		completed: completedTotal,
 	}
 	const awaitingClientCount = cancelledAppointments.filter(
 		row => row.activeReassignmentProposal?.status === "pending"
@@ -294,14 +345,27 @@ export function SecretaryRequestsContent() {
 			)}
 
 			<div className="flex flex-col gap-3">
-				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-					<div className="relative min-w-0 flex-1 sm:min-w-[16rem]">
+				<div className="flex flex-wrap items-center gap-3">
+					<Button
+						type="button"
+						variant="outline"
+						className="h-10 shrink-0 rounded-xl"
+						onClick={() => setFiltersOpen(true)}
+						aria-haspopup="dialog"
+					>
+						<HugeiconsIcon icon={FilterHorizontalIcon} className="size-4" />
+						Filters
+						{enpUserId !== "all" ? (
+							<span className="bg-primary/10 text-primary rounded-full px-1.5 text-xs">1</span>
+						) : null}
+					</Button>
+					<div className="relative min-w-0 flex-1">
 						<label htmlFor="secretary-requests-search" className="sr-only">
 							Search
 						</label>
 						<HugeiconsIcon
 							icon={Search01Icon}
-							className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
+							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
 							strokeWidth={2}
 						/>
 						<Input
@@ -313,100 +377,77 @@ export function SecretaryRequestsContent() {
 						/>
 					</div>
 
-					<div className="w-full sm:w-56 sm:shrink-0">
-						<EnpFilter
-							enps={enpsQ.data ?? []}
-							value={enpUserId}
-							loading={enpsQ.isPending}
-							onValueChange={setEnpUserId}
-						/>
-					</div>
-
-					<div className="flex flex-wrap items-center gap-2">
+					{view === "needs_quote" && !enterprise ? (
 						<Button
-							type="button"
-							variant="outline"
-							size="lg"
-							className="bg-background/70 h-10 shrink-0 rounded-xl"
-							onClick={() => {
-								setEnpUserId("all")
-								setSearchQuery("")
-							}}
+							nativeButton={false}
+							render={<Link href={"/secretary/requests/create" as Route} />}
+							className="h-10 shrink-0 rounded-xl"
 						>
-							Reset
+							<HugeiconsIcon icon={File02Icon} className="size-4" />
+							Upload for client
 						</Button>
-						{view === "needs_quote" && !enterprise ? <SecretaryUploadForClientDialog /> : null}
-					</div>
-				</div>
-
-				<nav
-					className="border-border/80 bg-card hidden gap-0.5 overflow-x-auto rounded-xl border p-1 backdrop-blur-sm md:flex"
-					aria-label="Request views"
-				>
-					{requestViews.map(item => {
-						const selected = view === item.id
-						const count = viewCounts[item.id]
-						return (
-							<button
-								key={item.id}
-								type="button"
-								aria-current={selected ? "page" : undefined}
-								className={cn(
-									"flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm transition-colors",
-									selected
-										? "bg-card text-foreground font-medium shadow-sm"
-										: "text-muted-foreground hover:bg-background/70 hover:text-foreground"
-								)}
-								onClick={() =>
-									replaceView({
-										view: item.id,
-										appointmentsWhen,
-									})
-								}
-							>
-								{item.label}
-								{typeof count === "number" ? (
-									<span
-										className={cn(
-											"rounded-full px-1.5 py-0.5 text-[0.6875rem] tabular-nums leading-none",
-											selected ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-										)}
-									>
-										{count}
-									</span>
-								) : null}
-							</button>
-						)
-					})}
-				</nav>
-
-				<div className="md:hidden">
-					<label htmlFor="secretary-request-view" className="sr-only">
-						Request view
-					</label>
-					<Select
-						value={view}
-						onValueChange={value => {
-							const nextView = requestViews.find(item => item.id === value)?.id
-							if (nextView) replaceView({ view: nextView, appointmentsWhen })
-						}}
-					>
-						<SelectTrigger
-							id="secretary-request-view"
-							className="border-border/80 bg-card h-10 w-full rounded-xl"
-							aria-label="Request view"
-						>
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{requestViews.map(item => (
-								<SelectItem key={item.id} value={item.id}>
-									{item.label}
-									{typeof viewCounts[item.id] === "number" ? ` (${viewCounts[item.id]})` : ""}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</Select>
+					) : null}
+					<Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
+						<DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-md">
+							<DialogHeader>
+								<DialogTitle>Filter requests</DialogTitle>
+								<DialogDescription>
+									Choose a request status and assigned ENP. Changes apply immediately.
+								</DialogDescription>
+							</DialogHeader>
+							<fieldset className="space-y-3">
+								<legend className="text-sm font-medium">Request status</legend>
+								<div className="grid grid-cols-2 gap-2">
+									{requestViews.map(item => (
+										<button
+											key={item.id}
+											type="button"
+											aria-pressed={view === item.id}
+											className={cn(
+												"flex min-h-10 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+												view === item.id
+													? "border-primary bg-primary/10 text-primary font-medium"
+													: "border-border hover:bg-muted"
+											)}
+											onClick={() => replaceView({ view: item.id, appointmentsWhen })}
+										>
+											<span>{item.label}</span>
+											{typeof viewCounts[item.id] === "number" ? (
+												<span className="bg-muted text-muted-foreground rounded-full px-1.5 text-xs tabular-nums">
+													{viewCounts[item.id]}
+												</span>
+											) : null}
+										</button>
+									))}
+								</div>
+							</fieldset>
+							<div className="space-y-2 py-2">
+								<p className="text-sm font-medium">Assigned ENP</p>
+								<EnpFilter
+									enps={enpsQ.data ?? []}
+									value={enpUserId}
+									loading={enpsQ.isPending}
+									onValueChange={setEnpUserId}
+								/>
+							</div>
+							<div className="flex items-center justify-between gap-3 border-t pt-4">
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => {
+										setEnpUserId("all")
+										setSearchQuery("")
+										replaceView({ view: "needs_quote", appointmentsWhen: "upcoming" })
+									}}
+								>
+									Reset filters
+								</Button>
+								<Button type="button" onClick={() => setFiltersOpen(false)}>
+									Done
+								</Button>
+							</div>
+						</DialogContent>
+					</Dialog>
 				</div>
 			</div>
 
@@ -439,28 +480,36 @@ export function SecretaryRequestsContent() {
 			{isSecretaryUploadsView(view) ? (
 				<DocumentReviewsTable
 					rows={filteredReviews}
-					loading={activeUploadsQ.isPending}
+					loading={activeUploadsUi.loading}
+					error={activeUploadsUi.error}
+					onRetry={activeUploadsUi.onRetry}
 					empty={EMPTY_COPY[view]}
 				/>
 			) : null}
 			{view === "cancelled" ? (
 				<CancelledAppointmentsTable
 					rows={filteredCancelledAppointments}
-					loading={cancelledQ.isPending}
+					loading={cancelledUi.loading}
+					error={cancelledUi.error}
+					onRetry={cancelledUi.onRetry}
 					empty={EMPTY_COPY.cancelled}
 				/>
 			) : null}
 			{view === "reassigned" ? (
 				<ReassignmentsTable
 					rows={filteredReassignmentRows}
-					loading={reassignedQ.isPending}
+					loading={reassignedUi.loading}
+					error={reassignedUi.error}
+					onRetry={reassignedUi.onRetry}
 					empty={EMPTY_COPY.reassigned}
 				/>
 			) : null}
 			{view === "appointments" ? (
 				<AppointmentsTable
 					rows={filteredAppointments}
-					loading={appointmentsQ.isPending}
+					loading={appointmentsUi.loading}
+					error={appointmentsUi.error}
+					onRetry={appointmentsUi.onRetry}
 					empty={
 						appointmentsWhen === "upcoming"
 							? "No upcoming appointments."
@@ -471,7 +520,46 @@ export function SecretaryRequestsContent() {
 				/>
 			) : null}
 			{view === "quicksign" ? (
-				<QuicksignTable rows={filteredProjects} loading={quicksignQ.isPending} />
+				<QuicksignTable
+					rows={filteredProjects}
+					loading={quicksignUi.loading}
+					error={quicksignUi.error}
+					onRetry={quicksignUi.onRetry}
+				/>
+			) : null}
+			{view === "completed" ? (
+				<div className="space-y-5">
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-semibold">Ended appointments</h3>
+							<p className="text-muted-foreground text-sm">
+								REN and meeting notarizations that have finished.
+							</p>
+						</div>
+						<AppointmentsTable
+							rows={filteredCompletedEnded}
+							loading={completedEndedUi.loading}
+							error={completedEndedUi.error}
+							onRetry={completedEndedUi.onRetry}
+							empty="No ended appointments."
+						/>
+					</section>
+					<section className="space-y-3">
+						<div>
+							<h3 className="font-semibold">Completed IEN sessions</h3>
+							<p className="text-muted-foreground text-sm">
+								In-person electronic notarizations that are fully completed.
+							</p>
+						</div>
+						<QuicksignTable
+							rows={filteredCompletedIen}
+							loading={completedIenUi.loading}
+							error={completedIenUi.error}
+							onRetry={completedIenUi.onRetry}
+							empty="No completed IEN sessions."
+						/>
+					</section>
+				</div>
 			) : null}
 		</div>
 	)
@@ -491,7 +579,7 @@ function QueueSummary({
 	return (
 		<Card className="border-border/70 bg-card rounded-2xl backdrop-blur-sm">
 			<CardContent className="p-4 sm:p-5">
-				<p className="text-muted-foreground text-[0.6875rem] font-medium uppercase tracking-wide">
+				<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 					{label}
 				</p>
 				<div className="mt-1 flex items-baseline gap-2">
@@ -502,7 +590,7 @@ function QueueSummary({
 						</>
 					) : (
 						<>
-							<p className="text-3xl font-semibold tabular-nums leading-none">{value}</p>
+							<p className="text-3xl leading-none font-semibold tabular-nums">{value}</p>
 							<p className="text-muted-foreground truncate text-sm">{helper}</p>
 						</>
 					)}
@@ -523,169 +611,35 @@ export function EnpFilter({
 	loading: boolean
 	onValueChange: (value: string) => void
 }) {
-	const [open, setOpen] = React.useState(false)
-	const [dropdownRect, setDropdownRect] = React.useState<{
-		top: number
-		left: number
-		width: number
-		listMaxHeight: number
-	} | null>(null)
-	const rootRef = React.useRef<HTMLDivElement | null>(null)
-	const triggerRef = React.useRef<HTMLDivElement | null>(null)
-	const dropdownRef = React.useRef<HTMLDivElement | null>(null)
-	const listboxId = React.useId()
-	const selectedEnp = enps.find(enp => enp.id === value)
-	const selectedLabel = selectedEnp?.name ?? "All assigned ENPs"
-
-	const updateDropdownRect = React.useCallback(() => {
-		const trigger = triggerRef.current
-		if (!trigger) return
-
-		const rect = trigger.getBoundingClientRect()
-		const viewportWidth = window.innerWidth
-		const viewportHeight = window.innerHeight
-		const width = Math.min(448, viewportWidth - 32)
-		const left = Math.min(Math.max(16, rect.left), viewportWidth - width - 16)
-		const belowTop = rect.bottom + 8
-		const belowSpace = viewportHeight - belowTop - 16
-		const listMaxHeight = Math.max(160, Math.min(288, belowSpace - 52))
-
-		setDropdownRect({ top: belowTop, left, width, listMaxHeight })
-	}, [])
-
-	React.useLayoutEffect(() => {
-		if (open) {
-			updateDropdownRect()
-		}
-	}, [open, updateDropdownRect])
-
-	React.useEffect(() => {
-		if (!open) return
-
-		function handlePointerDown(event: PointerEvent) {
-			const target = event.target as Node
-			if (!rootRef.current?.contains(target) && !dropdownRef.current?.contains(target)) {
-				setOpen(false)
-			}
-		}
-
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.key === "Escape") {
-				setOpen(false)
-			}
-		}
-
-		function handlePositionChange() {
-			updateDropdownRect()
-		}
-
-		document.addEventListener("pointerdown", handlePointerDown)
-		document.addEventListener("keydown", handleKeyDown)
-		window.addEventListener("resize", handlePositionChange)
-		window.addEventListener("scroll", handlePositionChange, true)
-		return () => {
-			document.removeEventListener("pointerdown", handlePointerDown)
-			document.removeEventListener("keydown", handleKeyDown)
-			window.removeEventListener("resize", handlePositionChange)
-			window.removeEventListener("scroll", handlePositionChange, true)
-		}
-	}, [open, updateDropdownRect])
-
 	return (
-		<div ref={rootRef}>
-			<label className="sr-only">ENP</label>
-			<div ref={triggerRef}>
-				<Button
-					type="button"
-					variant="outline"
-					size="lg"
-					className="border-border/80 bg-card h-10 w-full justify-between gap-3 rounded-xl px-3 active:translate-y-0"
-					aria-controls={listboxId}
-					aria-expanded={open}
-					aria-haspopup="listbox"
-					aria-label="Assigned ENP"
-					onClick={() => setOpen(current => !current)}
-				>
-					<span className="min-w-0 truncate text-left">{selectedLabel}</span>
-					<HugeiconsIcon
-						icon={ArrowDown01Icon}
-						className="text-muted-foreground size-4 shrink-0"
-						strokeWidth={2}
-					/>
-				</Button>
-			</div>
-			{open && dropdownRect
-				? createPortal(
-						<div
-							ref={dropdownRef}
-							id={listboxId}
-							role="listbox"
-							className="bg-popover text-popover-foreground ring-foreground/10 fixed z-[100] overflow-hidden rounded-lg shadow-md ring-1"
-							style={
-								{
-									"top": dropdownRect.top,
-									"left": dropdownRect.left,
-									"width": dropdownRect.width,
-									"--enp-filter-list-max-height": `${dropdownRect.listMaxHeight}px`,
-								} as React.CSSProperties
-							}
+		<Command className="rounded-xl border">
+			<CommandInput placeholder="Search assigned ENPs..." />
+			<CommandList className="max-h-64">
+				<CommandEmpty>{loading ? "Loading ENPs…" : "No ENPs found."}</CommandEmpty>
+				<CommandGroup>
+					<CommandItem value="All assigned ENPs" onSelect={() => onValueChange("all")}>
+						<span className="flex-1">All assigned ENPs</span>
+						{value === "all" ? <HugeiconsIcon icon={Tick02Icon} className="size-4" /> : null}
+					</CommandItem>
+					{enps.map(enp => (
+						<CommandItem
+							key={enp.id}
+							value={enp.id + " " + enp.name + " " + enp.email}
+							onSelect={() => onValueChange(enp.id)}
 						>
-							<Command>
-								<CommandInput placeholder="Search ENP by name or email..." />
-								<CommandList className="max-h-[var(--enp-filter-list-max-height)]">
-									<CommandEmpty>{loading ? "Loading ENPs..." : "No ENPs found."}</CommandEmpty>
-									<CommandGroup>
-										<CommandItem
-											value="all assigned enps"
-											data-checked={value === "all"}
-											onSelect={() => {
-												onValueChange("all")
-												setOpen(false)
-											}}
-										>
-											<div className="min-w-0 flex-1">
-												<p className="truncate font-medium">All assigned ENPs</p>
-												<p className="text-muted-foreground group-hover/command-item:text-primary-foreground truncate text-xs">
-													Show every request assigned to this secretary
-												</p>
-											</div>
-										</CommandItem>
-										{enps.map(enp => (
-											<CommandItem
-												key={enp.id}
-												value={`${enp.name} ${enp.email}`}
-												data-checked={value === enp.id}
-												onSelect={() => {
-													onValueChange(enp.id)
-													setOpen(false)
-												}}
-											>
-												<div className="bg-primary/10 text-primary group-hover/command-item:bg-primary-foreground/20 group-hover/command-item:text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-													{getInitials(enp.name)}
-												</div>
-												<div className="min-w-0 flex-1">
-													<p className="truncate font-medium">{enp.name}</p>
-													<p className="text-muted-foreground group-hover/command-item:text-primary-foreground truncate text-xs">
-														{enp.email}
-													</p>
-												</div>
-												{value === enp.id ? (
-													<HugeiconsIcon
-														icon={Tick02Icon}
-														className="size-4 shrink-0"
-														strokeWidth={2}
-													/>
-												) : null}
-											</CommandItem>
-										))}
-									</CommandGroup>
-								</CommandList>
-							</Command>
-						</div>,
-						document.body
-					)
-				: null}
-		</div>
+							<span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-full text-xs">
+								{getInitials(enp.name)}
+							</span>
+							<span className="min-w-0 flex-1">
+								<span className="block truncate font-medium">{enp.name}</span>
+								<span className="text-muted-foreground block truncate text-xs">{enp.email}</span>
+							</span>
+							{value === enp.id ? <HugeiconsIcon icon={Tick02Icon} className="size-4" /> : null}
+						</CommandItem>
+					))}
+				</CommandGroup>
+			</CommandList>
+		</Command>
 	)
 }
 
@@ -702,21 +656,27 @@ export function CancelledAppointmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryCancelledAppointment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Appointment", "Cancelled By", "Price", "Reassignment", "Actions"]}
 			rows={rows.map(row => {
 				const reassignment = secretaryReassignmentDisplay(row)
 				const price = row.releasedPaymentCreditPhp ?? row.quoteTotalPhp
 				return [
-					<div key="appointment" className="min-w-0 space-y-1">
+					<div key="appointment" className="min-w-0 space-y-1.5">
 						<p className="max-w-56 truncate font-medium">{row.title}</p>
 						<p className="text-muted-foreground text-xs">{formatDateTime(row.scheduledAt)}</p>
 					</div>,
@@ -789,14 +749,20 @@ export function ReassignmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryReassignment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Appointment", "Original ENP", "Proposed ENP", "Status", "Replacement"]}
 			rows={rows.map(row => [
@@ -847,15 +813,21 @@ export function AppointmentsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryAppointment[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Scheduled", "Actions"]}
 			rows={rows.map(row => [
@@ -870,15 +842,15 @@ export function AppointmentsTable({
 				) : (
 					<RequestActions key="actions">
 						{row.status === "in_session" || row.status === "confirmed" ? (
-							<Link
-								href={`/secretary/appointments/${row.id}/signing` as Route}
-								className={cn(buttonVariants({ variant: "default", size: "sm" }))}
+							<DropdownMenuItem
+								render={<Link href={`/secretary/appointments/${row.id}/signing` as Route} />}
 							>
 								Signers & plot
-							</Link>
+							</DropdownMenuItem>
 						) : null}
-						<SecretaryReviewFilesButton files={row.files} />
+						<SecretaryReviewFilesButton menuItem files={row.files} />
 						<SecretaryMessageClientButton
+							menuItem
 							clientUserId={row.clientUserId}
 							sourceLabel={row.title}
 							attachments={appointmentComposeAttachments(row)}
@@ -894,21 +866,58 @@ function ViewOnlyLabel() {
 	return <span className="text-muted-foreground text-xs">View only</span>
 }
 
-function SecretarySendQuoteButton({ request }: { request: SecretaryDocumentReview }) {
-	const [open, setOpen] = React.useState(false)
-	const detailQ = useDocumentReviewRequestQuery(open ? request.id : undefined)
+/**
+ * Menu + dialogs as siblings so closing the actions menu does not unmount quote/payment
+ * UI, and an open menu cannot steal digit keystrokes from Fee / schedule fields.
+ */
+function DocumentReviewRequestActions({ row }: { row: SecretaryDocumentReview }) {
+	const [quoteOpen, setQuoteOpen] = React.useState(false)
+	const [paymentOpen, setPaymentOpen] = React.useState(false)
+	const detailQ = useDocumentReviewRequestQuery(quoteOpen ? row.id : undefined)
+	const canSendQuote = row.status === "pending"
+	const canReviewPayment = row.status === "quote_sent" && Boolean(row.quoteAppointmentId)
 
 	return (
 		<>
-			<Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-				Send quote
-			</Button>
+			<RequestActions>
+				<SecretaryReviewFilesButton menuItem files={row.files} />
+				{/* Once a quote is out (from the ENP or this secretary), only payment/cancel
+				    flows remain — mirrors the ENP side, which also only quotes at "pending". */}
+				{canSendQuote ? (
+					<DropdownMenuItem onClick={() => setQuoteOpen(true)}>Send quote</DropdownMenuItem>
+				) : null}
+				{canReviewPayment ? (
+					<DropdownMenuItem onClick={() => setPaymentOpen(true)}>Review payment</DropdownMenuItem>
+				) : null}
+				<SecretaryMessageClientButton
+					menuItem
+					clientUserId={row.clientUserId}
+					sourceLabel={row.title}
+					attachments={reviewComposeAttachments(row)}
+				/>
+			</RequestActions>
 			<SendReviewQuoteDialog
 				request={detailQ.data ?? null}
-				open={open}
-				onOpenChange={setOpen}
-				onSent={() => setOpen(false)}
+				open={quoteOpen}
+				onOpenChange={setQuoteOpen}
+				onSent={() => setQuoteOpen(false)}
 			/>
+			{row.quoteAppointmentId ? (
+				<Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
+					<DialogContent className="sm:max-w-md">
+						<DialogHeader>
+							<DialogTitle>Review payment</DialogTitle>
+							<DialogDescription>
+								Confirm or reject the client&apos;s proof for {row.title}.
+							</DialogDescription>
+						</DialogHeader>
+						<ExternalPaymentReviewCard
+							appointmentId={row.quoteAppointmentId}
+							enabled={paymentOpen}
+						/>
+					</DialogContent>
+				</Dialog>
+			) : null}
 		</>
 	)
 }
@@ -917,38 +926,42 @@ export function DocumentReviewsTable({
 	rows,
 	loading,
 	empty,
+	error,
+	onRetry,
 }: {
 	rows: SecretaryDocumentReview[]
 	loading: boolean
 	empty: string
+	error?: boolean
+	onRetry?: () => void
 }) {
 	const enterprise = useIsEnterpriseSecretary()
 	return (
 		<RequestCardList
 			loading={loading}
+			error={error}
+			onRetry={onRetry}
 			empty={empty}
 			headers={["Title", "ENP", "Status", "Created", "Actions"]}
 			rows={rows.map(row => [
 				row.title,
 				row.enpName,
-				<Badge key="status" variant={REVIEW_STATUS_VARIANT[row.status as ReviewRequestStatus]}>
+				<Badge
+					key="status"
+					variant={REVIEW_STATUS_VARIANT[row.status as ReviewRequestStatus]}
+					className={
+						row.status === "quote_sent"
+							? "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
+							: undefined
+					}
+				>
 					{reviewStatusLabel(row.status as ReviewRequestStatus)}
 				</Badge>,
 				formatDateTime(row.createdAt),
 				enterprise ? (
 					<ViewOnlyLabel key="actions" />
 				) : (
-					<RequestActions key="actions">
-						<SecretaryReviewFilesButton files={row.files} />
-						{row.status === "pending" || row.status === "quote_sent" ? (
-							<SecretarySendQuoteButton request={row} />
-						) : null}
-						<SecretaryMessageClientButton
-							clientUserId={row.clientUserId}
-							sourceLabel={row.title}
-							attachments={reviewComposeAttachments(row)}
-						/>
-					</RequestActions>
+					<DocumentReviewRequestActions key="actions" row={row} />
 				),
 			])}
 		/>
@@ -958,14 +971,22 @@ export function DocumentReviewsTable({
 export function QuicksignTable({
 	rows,
 	loading,
+	error,
+	onRetry,
+	empty = "No QuickSign projects found.",
 }: {
 	rows: SecretaryQuicksignProject[]
 	loading: boolean
+	error?: boolean
+	onRetry?: () => void
+	empty?: string
 }) {
 	return (
 		<RequestCardList
 			loading={loading}
-			empty="No QuickSign projects found."
+			error={error}
+			onRetry={onRetry}
+			empty={empty}
 			headers={["Title", "ENP", "Status", "Signing mode", "Actions"]}
 			rows={rows.map(row => [
 				row.title,
@@ -976,6 +997,7 @@ export function QuicksignTable({
 				row.signingMode,
 				<RequestActions key="actions">
 					<SecretaryReviewFilesButton
+						menuItem
 						files={[
 							{
 								fileObjectId: row.documentFileObjectId,
@@ -985,6 +1007,7 @@ export function QuicksignTable({
 					/>
 					{row.clientUserId ? (
 						<SecretaryMessageClientButton
+							menuItem
 							clientUserId={row.clientUserId}
 							sourceLabel={row.title}
 							attachments={quicksignComposeAttachments(row)}
@@ -997,7 +1020,26 @@ export function QuicksignTable({
 }
 
 function RequestActions({ children }: { children: React.ReactNode }) {
-	return <div className="flex flex-wrap items-center gap-2">{children}</div>
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						type="button"
+						variant="outline"
+						size="icon"
+						className="size-9 shrink-0 rounded-xl"
+						aria-label="Request actions"
+					/>
+				}
+			>
+				<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-4" />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-52">
+				{children}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	)
 }
 
 function SecretaryReviewFilesButton({
@@ -1082,11 +1124,15 @@ function RequestCardList({
 	rows,
 	empty,
 	loading,
+	error,
+	onRetry,
 }: {
 	headers: string[]
 	rows: React.ReactNode[][]
 	empty: string
 	loading: boolean
+	error?: boolean
+	onRetry?: () => void
 }) {
 	if (loading) {
 		return (
@@ -1095,6 +1141,16 @@ function RequestCardList({
 					<RequestCardSkeleton key={index} />
 				))}
 			</div>
+		)
+	}
+
+	if (error) {
+		return (
+			<ErrorState
+				message="Could not load requests."
+				onRetry={onRetry}
+				className="rounded-xl border border-dashed py-10"
+			/>
 		)
 	}
 
@@ -1110,42 +1166,45 @@ function RequestCardList({
 		<div className="space-y-2.5" aria-label={`${headers[0]} list`}>
 			{rows.map((cells, index) => {
 				const primary = cells[0]
-				const actions = cells[cells.length - 1]
-				const details = cells.slice(1, -1)
-
+				const hasActions = headers[headers.length - 1] === "Actions"
+				const actions = hasActions ? cells[cells.length - 1] : null
+				const details = cells.slice(1, hasActions ? -1 : undefined)
 				return (
 					<article
 						key={index}
-						className="border-border/70 bg-card hover:border-primary/30 rounded-2xl border transition-colors"
+						className="border-border/70 bg-card rounded-2xl border p-4 shadow-xs transition-shadow hover:shadow-sm sm:p-5"
 					>
-						<div className="flex items-start gap-3 p-3 sm:gap-3.5 sm:p-4">
-							<div className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums sm:size-8">
-								{String(index + 1).padStart(2, "0")}
-							</div>
-							<div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-								<div className="min-w-0 space-y-2">
-									<div className="wrap-break-word text-sm font-medium">{primary}</div>
-									{details.length > 0 ? (
-										<dl className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-											{details.map((cell, detailIndex) => (
-												<div
-													key={detailIndex}
-													className="flex min-w-0 items-center gap-1.5 text-sm"
-												>
-													<dt className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
-														{headers[detailIndex + 1]}
-													</dt>
-													<dd className="text-foreground/90 min-w-0">{cell}</dd>
-												</div>
-											))}
-										</dl>
-									) : null}
-								</div>
-								<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-									{actions}
+						<div className="flex items-start justify-between gap-3">
+							<div className="flex min-w-0 items-start gap-3">
+								<span
+									className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"
+									aria-hidden="true"
+								>
+									<HugeiconsIcon icon={File02Icon} className="size-5" />
+								</span>
+								<div className="min-w-0 self-center text-sm leading-6 font-semibold wrap-break-word sm:text-base">
+									{primary}
 								</div>
 							</div>
+							{actions ? <div className="shrink-0">{actions}</div> : null}
 						</div>
+						<dl className="border-border/60 mt-4 grid grid-cols-2 gap-x-5 gap-y-4 border-t pt-4 sm:ml-13 sm:grid-cols-3 sm:gap-x-8">
+							{details.map((cell, detailIndex) => (
+								<div
+									key={detailIndex}
+									className={
+										detailIndex === details.length - 1
+											? "col-span-2 min-w-0 space-y-1.5 sm:col-span-1"
+											: "min-w-0 space-y-1"
+									}
+								>
+									<dt className="text-muted-foreground text-xs font-medium">
+										{headers[detailIndex + 1]}
+									</dt>
+									<dd className="text-foreground/90 text-sm wrap-break-word">{cell}</dd>
+								</div>
+							))}
+						</dl>
 					</article>
 				)
 			})}

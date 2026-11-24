@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { Loading03Icon, Pdf01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type {
@@ -30,6 +32,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -48,12 +51,13 @@ import {
 } from "@/core/components/ui/table"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { downloadAdminQreditBankTransfersPdf } from "@/features/admin/lib/export-admin-qredit-bank-transfers"
 import {
 	useAdminConfirmExternalTokenPurchaseMutation,
 	useAdminExternalTokenPurchasesQuery,
 	useAdminRejectExternalTokenPurchaseMutation,
-	useExternalTokenPurchaseProofUrlMutation,
 } from "@/features/tokens/api/tokens.hooks"
+import { ExternalTokenPurchaseProofDialog } from "@/features/tokens/components/external-token-purchase-proof-dialog"
 import { formatQreditsLabel } from "@/features/tokens/lib/token-display"
 
 const FILTER_OPTIONS: { value: AdminExternalTokenPurchaseFilter; label: string }[] = [
@@ -89,64 +93,6 @@ function statusVariant(status: ExternalTokenPurchaseProofStatus) {
 	return "secondary" as const
 }
 
-/** Inline viewer for the ENP's transfer receipt (image, or PDF in an iframe). */
-function TransferProofDialog({
-	purchase,
-	onOpenChange,
-}: {
-	purchase: AdminExternalTokenPurchase | null
-	onOpenChange: (open: boolean) => void
-}) {
-	const proofUrl = useExternalTokenPurchaseProofUrlMutation()
-	const { mutate, reset } = proofUrl
-	const paymentIntentId = purchase?.paymentIntentId ?? null
-
-	React.useEffect(() => {
-		if (!paymentIntentId) return
-		reset()
-		mutate(paymentIntentId, {
-			onError: err => {
-				onOpenChange(false)
-				toast.error(getOrpcMutationErrorMessage(err, "Could not open the proof of payment"))
-			},
-		})
-	}, [mutate, onOpenChange, paymentIntentId, reset])
-
-	const proof = proofUrl.data
-	const proofIsImage = Boolean(proof?.mimeType?.startsWith("image/"))
-
-	return (
-		<Dialog open={Boolean(purchase)} onOpenChange={onOpenChange}>
-			<DialogContent className="flex h-[85vh] max-w-3xl flex-col gap-3 sm:max-w-3xl">
-				<DialogHeader>
-					<DialogTitle>Proof of payment</DialogTitle>
-					<DialogDescription>
-						{purchase
-							? `${purchase.enpName ?? purchase.enpEmail ?? "ENP"} · ${formatPhp(purchase.amountPhp)}${
-									purchase.referenceNo ? ` · Reference no. ${purchase.referenceNo}` : ""
-								}`
-							: null}
-					</DialogDescription>
-				</DialogHeader>
-				<div className="bg-muted/40 min-h-0 flex-1 overflow-auto rounded-md border">
-					{proofUrl.isPending || !proof ? (
-						<p className="text-muted-foreground p-4 text-sm">Loading proof…</p>
-					) : proofIsImage ? (
-						// eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL, not optimizable
-						<img
-							src={proof.url}
-							alt="Proof of payment"
-							className="mx-auto h-auto max-w-full object-contain"
-						/>
-					) : (
-						<iframe src={proof.url} title="Proof of payment" className="h-full w-full" />
-					)}
-				</div>
-			</DialogContent>
-		</Dialog>
-	)
-}
-
 /** Super-admin review of ENP Qredit purchases paid by bank transfer to Quanby. */
 export function AdminQreditBankTransfersContent() {
 	const [filter, setFilter] = React.useState<AdminExternalTokenPurchaseFilter>("submitted")
@@ -157,8 +103,10 @@ export function AdminQreditBankTransfersContent() {
 
 	const [proofTarget, setProofTarget] = React.useState<AdminExternalTokenPurchase | null>(null)
 	const [confirmTarget, setConfirmTarget] = React.useState<AdminExternalTokenPurchase | null>(null)
+	const [confirmAmount, setConfirmAmount] = React.useState("")
 	const [rejectTarget, setRejectTarget] = React.useState<AdminExternalTokenPurchase | null>(null)
 	const [rejectReason, setRejectReason] = React.useState("")
+	const [exportingPdf, setExportingPdf] = React.useState(false)
 
 	const closeProof = React.useCallback((open: boolean) => {
 		if (!open) setProofTarget(null)
@@ -168,19 +116,84 @@ export function AdminQreditBankTransfersContent() {
 	const total = listQ.data?.total ?? 0
 	const pageSize = listQ.data?.pageSize ?? 20
 	const pageCount = Math.max(1, Math.ceil(total / pageSize))
+	const filterLabel = FILTER_OPTIONS.find(o => o.value === filter)?.label ?? filter
+
+	async function handleExportPdf() {
+		if (items.length === 0) {
+			toast.error("No loaded bank transfers to export.")
+			return
+		}
+		setExportingPdf(true)
+		try {
+			await downloadAdminQreditBankTransfersPdf(items, {
+				scopeLabel: `Status: ${filterLabel} · Loaded page ${page} (${items.length} of ${total} transfers)`,
+			})
+			toast.success(
+				`Exported ${items.length} transfer${items.length === 1 ? "" : "s"} as PDF.`
+			)
+		} catch {
+			toast.error("Could not generate PDF.")
+		} finally {
+			setExportingPdf(false)
+		}
+	}
+
+	const confirmRemainingPhp = confirmTarget
+		? Math.max(
+				0,
+				(confirmTarget.statementAmountPhp ?? confirmTarget.amountPhp) -
+					(confirmTarget.amountPaidPhp ?? 0)
+			)
+		: 0
+	const confirmAmountValue = Math.floor(Number(confirmAmount) || 0)
+	const confirmIsStatement = confirmTarget?.kind === "postpaid_statement"
+	const confirmIsPartial =
+		confirmIsStatement && confirmAmountValue > 0 && confirmAmountValue < confirmRemainingPhp
+
+	function openConfirm(row: AdminExternalTokenPurchase) {
+		setConfirmTarget(row)
+		const remaining = Math.max(
+			0,
+			(row.statementAmountPhp ?? row.amountPhp) - (row.amountPaidPhp ?? 0)
+		)
+		setConfirmAmount(String(row.kind === "postpaid_statement" ? remaining : row.amountPhp))
+	}
 
 	function handleConfirm() {
 		if (!confirmTarget) return
 		const target = confirmTarget
-		confirmM.mutate(target.paymentIntentId, {
-			onSuccess: () => {
-				toast.success(
-					`Confirmed · ${formatQreditsLabel(target.tokensToCredit)} added for ${target.enpName ?? target.enpEmail ?? "the ENP"}`
+		if (target.kind === "postpaid_statement") {
+			if (confirmAmountValue < 1) {
+				toast.error("Enter the amount received from the bank transfer")
+				return
+			}
+			if (confirmAmountValue > confirmRemainingPhp) {
+				toast.error(
+					`Amount cannot exceed the remaining balance of ${formatPhp(confirmRemainingPhp)}`
 				)
-				setConfirmTarget(null)
+				return
+			}
+		}
+		confirmM.mutate(
+			{
+				paymentIntentId: target.paymentIntentId,
+				...(target.kind === "postpaid_statement" ? { amountReceivedPhp: confirmAmountValue } : {}),
 			},
-			onError: err => toast.error(getOrpcMutationErrorMessage(err, "Could not confirm transfer")),
-		})
+			{
+				onSuccess: () => {
+					toast.success(
+						target.kind === "postpaid_statement"
+							? confirmIsPartial
+								? `Recorded ${formatPhp(confirmAmountValue)} · ${formatPhp(confirmRemainingPhp - confirmAmountValue)} still due`
+								: `Confirmed · statement marked paid for ${target.enpName ?? target.enpEmail ?? "the ENP"}`
+							: `Confirmed · ${formatQreditsLabel(target.tokensToCredit)} added for ${target.enpName ?? target.enpEmail ?? "the ENP"}`
+					)
+					setConfirmTarget(null)
+					setConfirmAmount("")
+				},
+				onError: err => toast.error(getOrpcMutationErrorMessage(err, "Could not confirm transfer")),
+			}
+		)
 	}
 
 	function handleReject(e: React.FormEvent) {
@@ -208,7 +221,7 @@ export function AdminQreditBankTransfersContent() {
 		<Card>
 			<CardHeader className="flex flex-row flex-wrap items-end justify-between gap-3 space-y-0">
 				<CardTitle className="text-base">Bank transfers</CardTitle>
-				<div className="flex items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Label htmlFor="qredit-transfer-filter" className="text-muted-foreground text-xs">
 						Status
 					</Label>
@@ -233,6 +246,25 @@ export function AdminQreditBankTransfersContent() {
 							))}
 						</SelectContent>
 					</Select>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={exportingPdf || listQ.isPending || items.length === 0}
+						onClick={() => void handleExportPdf()}
+						aria-label="Export loaded bank transfers page as PDF"
+					>
+						{exportingPdf ? (
+							<HugeiconsIcon
+								icon={Loading03Icon}
+								className="size-3.5 animate-spin"
+								strokeWidth={2}
+							/>
+						) : (
+							<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+						)}
+						Save as PDF
+					</Button>
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -265,10 +297,27 @@ export function AdminQreditBankTransfersContent() {
 										<div className="text-muted-foreground text-xs">{row.enpEmail ?? ""}</div>
 									</TableCell>
 									<TableCell className="text-right tabular-nums">
-										{formatPhp(row.amountPhp)}
+										<div>{formatPhp(row.amountPhp)}</div>
+										{row.kind === "postpaid_statement" &&
+										row.statementAmountPhp !== null &&
+										row.statementAmountPhp !== undefined &&
+										(row.amountPaidPhp ?? 0) > 0 ? (
+											<div className="text-muted-foreground text-xs">
+												of {formatPhp(row.statementAmountPhp)} · {formatPhp(row.amountPaidPhp ?? 0)}{" "}
+												paid
+											</div>
+										) : row.kind === "postpaid_statement" &&
+										  row.statementAmountPhp !== null &&
+										  row.statementAmountPhp !== undefined ? (
+											<div className="text-muted-foreground text-xs">
+												statement {formatPhp(row.statementAmountPhp)}
+											</div>
+										) : null}
 									</TableCell>
 									<TableCell className="text-right tabular-nums">
-										{row.tokensToCredit.toLocaleString("en-PH")}
+										{row.kind === "postpaid_statement"
+											? "—"
+											: row.tokensToCredit.toLocaleString("en-PH")}
 									</TableCell>
 									<TableCell className="tabular-nums">{row.referenceNo ?? "—"}</TableCell>
 									<TableCell className="text-xs">{formatDateTime(row.proofSubmittedAt)}</TableCell>
@@ -291,7 +340,7 @@ export function AdminQreditBankTransfersContent() {
 											) : null}
 											{row.proofStatus === "submitted" ? (
 												<>
-													<Button size="sm" onClick={() => setConfirmTarget(row)}>
+													<Button size="sm" onClick={() => openConfirm(row)}>
 														Confirm
 													</Button>
 													<Button
@@ -339,12 +388,25 @@ export function AdminQreditBankTransfersContent() {
 				) : null}
 			</CardContent>
 
-			<TransferProofDialog purchase={proofTarget} onOpenChange={closeProof} />
+			<ExternalTokenPurchaseProofDialog
+				paymentIntentId={proofTarget?.paymentIntentId ?? null}
+				description={
+					proofTarget
+						? `${proofTarget.enpName ?? proofTarget.enpEmail ?? "ENP"} · ${formatPhp(proofTarget.amountPhp)}${
+								proofTarget.referenceNo ? ` · Reference no. ${proofTarget.referenceNo}` : ""
+							}`
+						: null
+				}
+				onOpenChange={closeProof}
+			/>
 
 			<AlertDialog
 				open={Boolean(confirmTarget)}
 				onOpenChange={open => {
-					if (!open) setConfirmTarget(null)
+					if (!open) {
+						setConfirmTarget(null)
+						setConfirmAmount("")
+					}
 				}}
 			>
 				<AlertDialogContent>
@@ -352,12 +414,16 @@ export function AdminQreditBankTransfersContent() {
 						<AlertDialogTitle>Confirm this bank transfer?</AlertDialogTitle>
 						<AlertDialogDescription>
 							{confirmTarget
-								? confirmTarget.kind === "postpaid_statement"
-									? `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
+								? confirmIsStatement
+									? `Enter the amount that reached Quanby's account${
 											confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
-										} reached Quanby's account. This marks ${
-											confirmTarget.enpName ?? confirmTarget.enpEmail ?? "the ENP"
-										}'s postpaid statement paid.`
+										}. Statement total ${formatPhp(
+											confirmTarget.statementAmountPhp ?? confirmTarget.amountPhp
+										)}${
+											(confirmTarget.amountPaidPhp ?? 0) > 0
+												? ` · ${formatPhp(confirmTarget.amountPaidPhp ?? 0)} already recorded`
+												: ""
+										} · ${formatPhp(confirmRemainingPhp)} still due.`
 									: `Only confirm after checking that ${formatPhp(confirmTarget.amountPhp)}${
 											confirmTarget.referenceNo ? ` (reference ${confirmTarget.referenceNo})` : ""
 										} reached Quanby's account. ${formatQreditsLabel(confirmTarget.tokensToCredit)} will be added to ${
@@ -366,6 +432,22 @@ export function AdminQreditBankTransfersContent() {
 								: null}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
+					{confirmIsStatement ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="qredit-transfer-confirm-amount">Amount received (₱)</Label>
+							<Input
+								id="qredit-transfer-confirm-amount"
+								type="number"
+								min={1}
+								max={confirmRemainingPhp}
+								step={1}
+								inputMode="numeric"
+								value={confirmAmount}
+								onChange={e => setConfirmAmount(e.target.value)}
+								disabled={confirmM.isPending}
+							/>
+						</div>
+					) : null}
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={confirmM.isPending}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
@@ -377,8 +459,10 @@ export function AdminQreditBankTransfersContent() {
 						>
 							{confirmM.isPending
 								? "Confirming…"
-								: confirmTarget?.kind === "postpaid_statement"
-									? "Confirm & mark paid"
+								: confirmIsStatement
+									? confirmIsPartial
+										? "Record partial payment"
+										: "Confirm & mark paid"
 									: "Confirm & add Qredits"}
 						</AlertDialogAction>
 					</AlertDialogFooter>

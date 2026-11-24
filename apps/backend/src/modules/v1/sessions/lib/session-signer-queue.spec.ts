@@ -145,7 +145,9 @@ describe("renumberWaitingQueueBySigningOrder", () => {
 		)
 		const active = next.find(row => row.id === "b")
 		expect(active).toEqual(rows[1])
-		expect(next.filter(row => row.id !== "b").map(row => [row.signerUserId, row.queueNumber, row.status])).toEqual([
+		expect(
+			next.filter(row => row.id !== "b").map(row => [row.signerUserId, row.queueNumber, row.status])
+		).toEqual([
 			["earliest", 1, "next"],
 			["later", 3, "waiting"],
 		])

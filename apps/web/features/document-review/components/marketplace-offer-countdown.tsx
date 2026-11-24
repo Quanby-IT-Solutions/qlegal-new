@@ -2,15 +2,16 @@
 
 import * as React from "react"
 
-import { DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS } from "@repo/contracts"
+import {
+	DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS,
+	formatQuotePaymentCountdown,
+} from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 
+/** hh:mm:ss; ceil so the last second does not flash 00:00:00 early. */
 function formatRemaining(ms: number): string {
-	const totalSec = Math.max(0, Math.ceil(ms / 1000))
-	const m = Math.floor(totalSec / 60)
-	const s = totalSec % 60
-	return `${m}:${s.toString().padStart(2, "0")}`
+	return formatQuotePaymentCountdown(Math.ceil(ms / 1000))
 }
 
 interface MarketplaceOfferCountdownProps {
@@ -19,18 +20,25 @@ interface MarketplaceOfferCountdownProps {
 	/** Compact inline badge vs callout block. */
 	variant?: "badge" | "callout"
 	isEnp?: boolean
+	/**
+	 * `send-quote` = assigned ENP must send within 30 minutes.
+	 * `offer` = open-pool competing quotes (legacy marketplace copy).
+	 */
+	mode?: "send-quote" | "offer"
 	/** Hide the countdown while the selected ENP is reviewing a submitted payment. */
 	paused?: boolean
 }
 
 /**
- * Live 1-minute marketplace window countdown shared on client + ENP upload cards.
+ * Live countdown for the 30-minute quote-send / open-pool offer window.
+ * Shown on client and ENP cards, detail pages, and the Send quote dialog.
  */
 export function MarketplaceOfferCountdown({
 	offersOpenUntil,
 	className,
 	variant = "callout",
 	isEnp = false,
+	mode = "send-quote",
 	paused = false,
 }: MarketplaceOfferCountdownProps) {
 	const untilMs = offersOpenUntil ? Date.parse(offersOpenUntil) : NaN
@@ -47,8 +55,9 @@ export function MarketplaceOfferCountdown({
 
 	const remaining = untilMs - nowMs
 	const open = remaining > 0
-	const elapsedRatio = open ? 1 - remaining / DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS : 1
-	const urgent = open && remaining <= 15_000
+	const elapsedRatio = open ? 1 - remaining / DOCUMENT_REVIEW_QUOTE_SEND_WINDOW_MS : 1
+	const urgent = open && remaining <= 5 * 60_000
+	const sendQuoteMode = mode === "send-quote"
 
 	if (variant === "badge") {
 		return (
@@ -69,6 +78,38 @@ export function MarketplaceOfferCountdown({
 		)
 	}
 
+	const title = open
+		? isEnp
+			? sendQuoteMode
+				? "Time left to send quote"
+				: "Offer window"
+			: sendQuoteMode
+				? "Waiting for quote"
+				: "Notaries can quote for"
+		: isEnp
+			? sendQuoteMode
+				? "Quote window ended"
+				: "Offer window ended"
+			: sendQuoteMode
+				? "Quote window ended"
+				: "Quote window ended"
+
+	const detail = open
+		? isEnp
+			? sendQuoteMode
+				? "You have 30 minutes from approval to send this quote. The client sees the same timer."
+				: "View details and send a quote before the timer ends. The client picks one offer to accept."
+			: sendQuoteMode
+				? "Your notary has 30 minutes to send a quote. You will review it here once it arrives. If none arrives, cancel and upload again, or book another notary."
+				: "Certified notaries can send competing quotes. Accept one offer to approve your notary. If none arrive before the timer ends, cancel and upload again."
+		: isEnp
+			? sendQuoteMode
+				? "This upload’s 30-minute quote window has closed. You can no longer send a new quote."
+				: "You can no longer send a new quote unless you already submitted one."
+			: sendQuoteMode
+				? "The notary did not send a quote in time. Cancel and upload again, or book another notary."
+				: "New quotes are closed. If any offers arrived, accept one below. Otherwise cancel and upload again."
+
 	return (
 		<div
 			className={cn(
@@ -79,22 +120,14 @@ export function MarketplaceOfferCountdown({
 			aria-live="polite"
 		>
 			<div className="flex items-center justify-between gap-2">
-				<p className="text-xs font-medium">
-					{open
-						? isEnp
-							? "Offer window"
-							: "Notaries can quote for"
-						: isEnp
-							? "Offer window ended"
-							: "Quote window ended"}
-				</p>
+				<p className="text-xs font-medium">{title}</p>
 				<span
 					className={cn(
-						"font-mono text-sm tabular-nums",
+						"font-mono text-sm font-semibold tabular-nums",
 						urgent && open ? "text-amber-800 dark:text-amber-300" : "text-foreground"
 					)}
 				>
-					{open ? formatRemaining(remaining) : "0:00"}
+					{open ? formatRemaining(remaining) : "00:00:00"}
 				</span>
 			</div>
 			<div className="bg-muted h-1 overflow-hidden rounded-full">
@@ -106,15 +139,7 @@ export function MarketplaceOfferCountdown({
 					style={{ width: `${Math.min(100, Math.max(0, elapsedRatio * 100))}%` }}
 				/>
 			</div>
-			<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">
-				{open
-					? isEnp
-						? "View details and send a quote before the timer ends. The client picks one offer to accept."
-						: "Certified notaries can send competing quotes. Accept one offer to approve your notary."
-					: isEnp
-						? "You can no longer send a new quote unless you already submitted one."
-						: "New quotes are closed. Accept an existing offer below, or cancel and upload again."}
-			</p>
+			<p className="text-muted-foreground text-[0.6875rem] leading-relaxed">{detail}</p>
 		</div>
 	)
 }

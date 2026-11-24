@@ -3,34 +3,29 @@ import { describe, expect, it } from "vitest"
 import {
 	buildDocumentReviewClaimAndQuotePath,
 	buildDocumentReviewClaimAndQuoteUrl,
-	DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM,
 	documentReviewClaimAndQuoteRequested,
 	documentReviewClaimTokenFrom,
 } from "./document-review-claim-link"
 
 describe("document-review-claim-link", () => {
-	it("builds path with claimAndQuote flag", () => {
+	it("points share links at Available Documents", () => {
 		expect(buildDocumentReviewClaimAndQuotePath("abc-123")).toBe(
-			`/upload-document/abc-123?${DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM}=1`
+			"/available-documents?review=abc-123"
 		)
 	})
 
 	it("builds absolute URL when origin is provided", () => {
 		expect(buildDocumentReviewClaimAndQuoteUrl("abc-123", "https://qlegal.example.com/")).toBe(
-			"https://qlegal.example.com/upload-document/abc-123?claimAndQuote=1"
+			"https://qlegal.example.com/available-documents?review=abc-123"
 		)
 	})
 
-	it("embeds the claim token so the chosen notary can claim through a deck reservation", () => {
+	it("keeps the review id when an old claim token is passed", () => {
 		expect(buildDocumentReviewClaimAndQuotePath("abc-123", "tok 1")).toBe(
-			"/upload-document/abc-123?claimAndQuote=1&claimToken=tok%201"
+			"/available-documents?review=abc-123"
 		)
 		expect(buildDocumentReviewClaimAndQuoteUrl("abc-123", "https://qlegal.example.com", "t")).toBe(
-			"https://qlegal.example.com/upload-document/abc-123?claimAndQuote=1&claimToken=t"
-		)
-		// Old tokenless links keep working unchanged.
-		expect(buildDocumentReviewClaimAndQuotePath("abc-123")).toBe(
-			"/upload-document/abc-123?claimAndQuote=1"
+			"https://qlegal.example.com/available-documents?review=abc-123"
 		)
 	})
 

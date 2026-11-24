@@ -28,7 +28,8 @@ import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/
 import { GuestUploadDocumentForm } from "./guest-upload-document-form"
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
 
-interface UploadDocumentDialogProps {
+export interface UploadDocumentDialogProps {
+	rmsHandoffToken?: string
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	/** Landing-page guests can prepare an upload before creating an account. */
@@ -50,6 +51,13 @@ interface UploadDocumentDialogProps {
 	lockNotarizationRen?: boolean
 	/** Prefill consultation length from Find a Notary (minutes). */
 	initialDurationMinutes?: number | null
+	/**
+	 * The server rejected the submit because the upload location check is missing or stale. The
+	 * form keeps all its state; the host re-opens the location gate and the user submits again.
+	 */
+	onLocationVerificationRequired?: () => void
+	/** Rendered inside the dialog so a nested modal (the location gate) stacks above it properly. */
+	nestedDialogs?: React.ReactNode
 }
 
 const MARKETPLACE_TRUST_POINTS = [
@@ -70,6 +78,13 @@ const DIRECT_ENP_TRUST_POINTS = [
 	{ icon: FileValidationIcon, label: "Done in minutes" },
 ] as const
 
+// Consultations are booked with a lawyer or ENP — no document is required or "sent".
+const CONSULTATION_TRUST_POINTS = [
+	{ icon: Upload04Icon, label: "Documents optional" },
+	{ icon: SecurityCheckIcon, label: "Lawyer or ENP" },
+	{ icon: FileValidationIcon, label: "Done in minutes" },
+] as const
+
 export function UploadDocumentDialog({
 	open,
 	onOpenChange,
@@ -79,7 +94,10 @@ export function UploadDocumentDialog({
 	lockConsultationRen = false,
 	lockedPurpose,
 	lockNotarizationRen = false,
+	rmsHandoffToken,
 	initialDurationMinutes = null,
+	onLocationVerificationRequired,
+	nestedDialogs,
 }: UploadDocumentDialogProps) {
 	if (guestMode) {
 		return (
@@ -108,6 +126,9 @@ export function UploadDocumentDialog({
 			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
+			onLocationVerificationRequired={onLocationVerificationRequired}
+			nestedDialogs={nestedDialogs}
+			rmsHandoffToken={rmsHandoffToken}
 		/>
 	)
 }
@@ -121,6 +142,9 @@ function AuthenticatedUploadDocumentDialog({
 	lockedPurpose,
 	lockNotarizationRen,
 	initialDurationMinutes,
+	onLocationVerificationRequired,
+	nestedDialogs,
+	rmsHandoffToken,
 }: Pick<
 	UploadDocumentDialogProps,
 	| "open"
@@ -130,15 +154,21 @@ function AuthenticatedUploadDocumentDialog({
 	| "lockConsultationRen"
 	| "lockedPurpose"
 	| "lockNotarizationRen"
+	| "rmsHandoffToken"
 	| "initialDurationMinutes"
+	| "onLocationVerificationRequired"
+	| "nestedDialogs"
 >) {
 	const profileQ = useAuthProfileMeQuery()
 	const isFirmClient = Boolean(profileQ.data?.firmBranding)
-	const trustPoints = lockedEnp
-		? DIRECT_ENP_TRUST_POINTS
-		: isFirmClient
-			? FIRM_TRUST_POINTS
-			: MARKETPLACE_TRUST_POINTS
+	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
+	const trustPoints = isConsultation
+		? CONSULTATION_TRUST_POINTS
+		: lockedEnp
+			? DIRECT_ENP_TRUST_POINTS
+			: isFirmClient
+				? FIRM_TRUST_POINTS
+				: MARKETPLACE_TRUST_POINTS
 
 	return (
 		<UploadDocumentDialogShell
@@ -151,6 +181,9 @@ function AuthenticatedUploadDocumentDialog({
 			lockedPurpose={lockedPurpose}
 			lockNotarizationRen={lockNotarizationRen}
 			initialDurationMinutes={initialDurationMinutes}
+			onLocationVerificationRequired={onLocationVerificationRequired}
+			nestedDialogs={nestedDialogs}
+			rmsHandoffToken={rmsHandoffToken}
 			trustPoints={trustPoints}
 		/>
 	)
@@ -166,7 +199,10 @@ function UploadDocumentDialogShell({
 	lockConsultationRen = false,
 	lockedPurpose,
 	lockNotarizationRen = false,
+	rmsHandoffToken,
 	initialDurationMinutes = null,
+	onLocationVerificationRequired,
+	nestedDialogs,
 	trustPoints,
 }: UploadDocumentDialogProps & {
 	isFirmClient: boolean
@@ -174,16 +210,25 @@ function UploadDocumentDialogShell({
 		| typeof MARKETPLACE_TRUST_POINTS
 		| typeof FIRM_TRUST_POINTS
 		| typeof DIRECT_ENP_TRUST_POINTS
+		| typeof CONSULTATION_TRUST_POINTS
 }) {
 	// Locked by a lawyer's profile, or chosen on the Consultations tab — same dialog either way.
 	const isConsultation = lockConsultationRen || lockedPurpose === "consultation"
 	const [confirmClose, setConfirmClose] = React.useState(false)
+	const [hasSelectedFiles, setHasSelectedFiles] = React.useState(false)
 
 	React.useEffect(() => {
-		if (!open) setConfirmClose(false)
+		if (!open) {
+			setConfirmClose(false)
+			setHasSelectedFiles(false)
+		}
 	}, [open])
 
 	function requestClose() {
+		if (!hasSelectedFiles) {
+			onOpenChange(false)
+			return
+		}
 		setConfirmClose(true)
 	}
 
@@ -192,18 +237,30 @@ function UploadDocumentDialogShell({
 		onOpenChange(false)
 	}
 
+	const dialogDescription = guestMode
+		? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
+		: isConsultation
+			? lockedEnp
+				? `Remote video consultation with ${lockedEnp.displayName}. Documents are optional.`
+				: "A consultation is booked directly with your chosen professional. Pick a lawyer or ENP, choose a time on their schedule, and describe your concern — you’ll receive a consultation quote to review and approve before your session is confirmed."
+			: lockedEnp
+				? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
+				: isFirmClient
+					? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
+					: null
+
 	return (
 		<>
 			<Dialog
 				open={open}
-				onOpenChange={nextOpen => (nextOpen ? onOpenChange(true) : requestClose())}
+				onOpenChange={(nextOpen) => (nextOpen ? onOpenChange(true) : requestClose())}
 				disablePointerDismissal
 			>
 				<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-					<div className="border-border/70 from-primary/[0.08] via-background to-background bg-linear-to-br relative shrink-0 overflow-hidden border-b px-5 pb-4 pt-5 sm:px-6">
+					<div className="border-border/70 from-primary/[0.08] via-background to-background relative shrink-0 overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
 						<div
 							aria-hidden
-							className="bg-primary/15 pointer-events-none absolute -right-10 -top-16 size-40 rounded-full blur-3xl"
+							className="bg-primary/15 pointer-events-none absolute -top-16 -right-10 size-40 rounded-full blur-3xl"
 						/>
 						<div
 							aria-hidden
@@ -220,21 +277,13 @@ function UploadDocumentDialogShell({
 											? "Book a Consultation"
 											: lockNotarizationRen
 												? "Upload for Notarization"
-												: "Upload a Document"}
+												: "Upload Document"}
 									</DialogTitle>
-									<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
-										{guestMode
-											? "Prepare your upload now. After you create an account and verify your identity, we will send it to a certified notary for review."
-											: isConsultation
-												? lockedEnp
-													? `Remote consultation (REN) with ${lockedEnp.displayName}. Documents are optional.`
-													: "Select your preferred lawyer’s area of expertise and describe your concern. Upload a supporting PDF document, if applicable, for review by the lawyer. You’ll receive a consultation quote to review and approve before your session is confirmed."
-												: lockedEnp
-													? `Send your PDF directly to ${lockedEnp.displayName}. They receive it automatically.`
-													: isFirmClient
-														? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see this upload."
-														: "Send your PDF for review. Certified notaries can send competing quotes for five minutes at a time — you pick which offer to accept."}
-									</DialogDescription>
+									{dialogDescription ? (
+										<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
+											{dialogDescription}
+										</DialogDescription>
+									) : null}
 									{/*
 									 * The invitation, under the instructions.
 									 *
@@ -252,7 +301,7 @@ function UploadDocumentDialogShell({
 							</div>
 							{guestMode ? null : (
 								<ul className="flex flex-wrap gap-2">
-									{trustPoints.map(point => (
+									{trustPoints.map((point) => (
 										<li
 											key={point.label}
 											className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.6875rem] font-medium backdrop-blur-sm"
@@ -278,17 +327,21 @@ function UploadDocumentDialogShell({
 							/>
 						) : (
 							<PrincipalUploadDocumentForm
+								onHasSelectedFiles={setHasSelectedFiles}
 								lockedEnp={lockedEnp}
 								initialScheduledAtIso={initialScheduledAtIso}
 								lockConsultationRen={lockConsultationRen}
 								lockedPurpose={lockedPurpose}
 								lockNotarizationRen={lockNotarizationRen}
 								initialDurationMinutes={initialDurationMinutes}
+								rmsHandoffToken={rmsHandoffToken}
 								onCancel={requestClose}
 								onSubmitted={() => onOpenChange(false)}
+								onUploadLocationVerificationRequired={onLocationVerificationRequired}
 							/>
 						)}
 					</div>
+					{nestedDialogs}
 				</DialogContent>
 			</Dialog>
 			<AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
@@ -313,6 +366,10 @@ function UploadDocumentDialogShell({
 	)
 }
 
+/**
+ * Standalone trigger. Currently unreferenced. It opens the ungated dialog, so a client entry must
+ * use `GatedUploadDocumentDialog` instead (notarization uploads need the location check).
+ */
 export function UploadDocumentDialogTrigger() {
 	const [open, setOpen] = React.useState(false)
 
@@ -327,7 +384,7 @@ export function UploadDocumentDialogTrigger() {
 		<>
 			<Button onClick={() => setOpen(true)}>
 				<HugeiconsIcon icon={Upload04Icon} className="size-4" />
-				Upload a Document
+				Upload Document
 			</Button>
 			<UploadDocumentDialog open={open} onOpenChange={setOpen} />
 		</>

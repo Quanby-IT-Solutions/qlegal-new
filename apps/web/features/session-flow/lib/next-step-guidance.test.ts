@@ -1,0 +1,284 @@
+import { describe, expect, it } from "vitest"
+
+import { AppointmentStatusEnum, DocumentReviewRequestStatusEnum } from "@repo/contracts"
+
+import {
+	clientAppointmentNextStep,
+	clientReviewNextStep,
+	CONFIRM_NOTARIAL_BOOK_ACTION,
+	enpAppointmentNextStep,
+	enpReviewNextStep,
+} from "./next-step-guidance"
+
+const openGates = { detailsReviewBlocked: false }
+
+describe("ENP next-step guidance map", () => {
+	it("has an ENP entry for every review lifecycle status", () => {
+		for (const status of DocumentReviewRequestStatusEnum.options) {
+			const step = enpReviewNextStep(
+				{
+					status,
+					approvedPath: null,
+					notarizationComplete: false,
+					appointmentPurpose: "notarization",
+				},
+				openGates
+			)
+			expect(step.instruction.length, `status "${status}" has no ENP guidance`).toBeGreaterThan(0)
+		}
+	})
+
+	it("has an ENP entry for every appointment lifecycle status", () => {
+		for (const status of AppointmentStatusEnum.options) {
+			const step = enpAppointmentNextStep(status, openGates)
+			expect(step.instruction.length, `status "${status}" has no ENP guidance`).toBeGreaterThan(0)
+		}
+	})
+
+	it("points the ENP to View Details while SE-1 blocks the IEN start", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "quicksign",
+				notarizationComplete: false,
+				appointmentPurpose: "notarization",
+			},
+			{ detailsReviewBlocked: true }
+		)
+		expect(step.action).toBe("Review View Details")
+		expect(step.instruction).toMatch(/View Details/)
+		expect(step.waitingOnOthers).toBe(false)
+	})
+
+	it("offers Open IEN session once details are reviewed", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "quicksign",
+				notarizationComplete: false,
+				appointmentPurpose: "notarization",
+			},
+			openGates
+		)
+		expect(step.action).toBe("Open IEN session")
+	})
+
+	it("says what the client must do while a quote is out", () => {
+		const review = enpReviewNextStep(
+			{
+				status: "quote_sent",
+				approvedPath: null,
+				notarizationComplete: false,
+				appointmentPurpose: "notarization",
+			},
+			openGates
+		)
+		expect(review.waitingOnOthers).toBe(true)
+		expect(review.instruction).toMatch(/client/i)
+
+		const appointment = enpAppointmentNextStep("quote_sent", openGates)
+		expect(appointment.waitingOnOthers).toBe(true)
+		expect(appointment.instruction).toMatch(/client/i)
+	})
+
+	it("asks for eDST details before a confirmed appointment session when blocked", () => {
+		expect(enpAppointmentNextStep("confirmed", { detailsReviewBlocked: true }).action).toBe(
+			"Save eDST details"
+		)
+		expect(enpAppointmentNextStep("confirmed", openGates).action).toBe("Start session")
+	})
+
+	it("marks an ended consultation complete without waiting for a notarized document", () => {
+		const step = enpAppointmentNextStep("ended", {
+			...openGates,
+			appointmentPurpose: "consultation",
+		})
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/consultation is complete/i)
+		expect(step.instruction).not.toMatch(/notarized document/i)
+	})
+
+	it("keeps WAITING when an ended notarization appointment still needs publishing", () => {
+		const step = enpAppointmentNextStep("ended", openGates)
+		expect(step.waitingOnOthers).toBe(true)
+		expect(step.instruction).toMatch(/notarized document publishes shortly/i)
+	})
+
+	it("describes a complete consultation upload without notarization delivery copy", () => {
+		const step = enpReviewNextStep(
+			{
+				status: "approved",
+				approvedPath: "meeting",
+				notarizationComplete: true,
+				appointmentPurpose: "consultation",
+			},
+			openGates
+		)
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/consultation is complete/i)
+		expect(step.instruction).not.toMatch(/notarized document/i)
+	})
+})
+
+describe("client next-step guidance map", () => {
+	const baseReview = {
+		approvedPath: null,
+		notarizationComplete: false,
+		appointmentPurpose: "notarization" as const,
+		rejectionReason: null,
+		declineReason: null,
+		activeIenSigning: null,
+	} as const
+
+	const baseAppointment = {
+		declineReason: null,
+		hybridClientLinkSentAt: null,
+		appointmentPurpose: "notarization" as const,
+		enbSigningStatus: "not_started" as const,
+		notarizationComplete: null as boolean | null,
+	}
+
+	it("has a client entry for every review lifecycle status", () => {
+		for (const status of DocumentReviewRequestStatusEnum.options) {
+			const step = clientReviewNextStep({ ...baseReview, status })
+			expect(step.instruction.length, `status "${status}" has no client guidance`).toBeGreaterThan(
+				0
+			)
+		}
+	})
+
+	it("has a client entry for every appointment lifecycle status", () => {
+		for (const status of AppointmentStatusEnum.options) {
+			const step = clientAppointmentNextStep(status, baseAppointment)
+			expect(step.instruction.length, `status "${status}" has no client guidance`).toBeGreaterThan(
+				0
+			)
+		}
+	})
+
+	it("tells the client to review the quote when one is out", () => {
+		expect(clientReviewNextStep({ ...baseReview, status: "quote_sent" }).action).toBe(
+			"Review quote"
+		)
+		expect(clientAppointmentNextStep("quote_sent", baseAppointment).action).toBe("Review quote")
+	})
+
+	it("points at QChat once the IEN signing link was sent, until signing completes (SE-6)", () => {
+		const linkSent = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeIenSigning: {
+				appointmentId: "apt_1",
+				documentFileId: "file_1",
+				linksSentAt: "2026-11-02T01:00:00.000Z",
+			},
+		})
+		expect(linkSent.action).toBe("Open QChat")
+		expect(linkSent.instruction).toMatch(/session link is in QChat/)
+		expect(linkSent.waitingOnOthers).toBe(false)
+
+		const beforeLink = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "quicksign",
+		})
+		expect(beforeLink.action).toBeNull()
+		expect(beforeLink.instruction).not.toMatch(/link is in QChat/)
+	})
+
+	it("prioritizes Confirm notarial book when ENB confirmation is still pending", () => {
+		const step = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "quicksign",
+			notarizationComplete: true,
+			pendingEnbSignAppointmentId: "apt_enb_1",
+		})
+		expect(step.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+		expect(step.instruction).toMatch(/notarial book/i)
+
+		const ended = clientAppointmentNextStep("ended", {
+			...baseAppointment,
+			enbSigningStatus: "active",
+		})
+		expect(ended.action).toBe(CONFIRM_NOTARIAL_BOOK_ACTION)
+	})
+
+	it("says the session link arrives in QChat once a meeting is approved", () => {
+		const step = clientReviewNextStep({
+			...baseReview,
+			status: "approved",
+			approvedPath: "meeting",
+		})
+		expect(step.instruction).toMatch(/QChat/)
+		expect(step.waitingOnOthers).toBe(true)
+	})
+
+	it("shows the outcome and the recorded reason on a terminal status", () => {
+		const step = clientReviewNextStep({
+			...baseReview,
+			status: "declined",
+			declineReason: "Fee too high",
+		})
+		expect(step.instruction).toMatch(/cancelled/i)
+		expect(step.instruction).toMatch(/Fee too high/)
+
+		const booking = clientAppointmentNextStep("cancelled", {
+			...baseAppointment,
+			declineReason: "Client no-show",
+		})
+		expect(booking.instruction).toMatch(/Client no-show/)
+	})
+
+	it("points a hybrid client at QChat once their signing link went out (SE-6)", () => {
+		const linkSent = clientAppointmentNextStep("confirmed", {
+			...baseAppointment,
+			hybridClientLinkSentAt: "2026-11-02T01:00:00.000Z",
+		})
+		expect(linkSent.action).toBe("Open QChat")
+		expect(linkSent.instruction).toMatch(/session link is in QChat/)
+
+		const beforeLink = clientAppointmentNextStep("confirmed", baseAppointment)
+		expect(beforeLink.action).toBe("Join session")
+	})
+
+	it("marks waiting states as waiting on others", () => {
+		expect(clientReviewNextStep({ ...baseReview, status: "pending" }).waitingOnOthers).toBe(true)
+		expect(clientAppointmentNextStep("pending", baseAppointment).waitingOnOthers).toBe(true)
+	})
+
+	it("keeps WAITING when an ended notarization is not finished yet", () => {
+		const step = clientAppointmentNextStep("ended", baseAppointment)
+		expect(step.waitingOnOthers).toBe(true)
+		expect(step.instruction).toMatch(/being prepared/)
+	})
+
+	it("stops WAITING once ENB signing completes on an ended booking", () => {
+		const step = clientAppointmentNextStep("ended", {
+			...baseAppointment,
+			enbSigningStatus: "completed",
+		})
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/session is complete/i)
+		expect(step.instruction).toMatch(/documents are available/i)
+	})
+
+	it("stops WAITING when the linked upload is notarization-complete", () => {
+		const step = clientAppointmentNextStep("ended", {
+			...baseAppointment,
+			notarizationComplete: true,
+		})
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/session is complete/i)
+	})
+
+	it("marks an ended consultation complete without waiting", () => {
+		const step = clientAppointmentNextStep("ended", {
+			...baseAppointment,
+			appointmentPurpose: "consultation",
+		})
+		expect(step.waitingOnOthers).toBe(false)
+		expect(step.instruction).toMatch(/consultation is complete/i)
+	})
+})

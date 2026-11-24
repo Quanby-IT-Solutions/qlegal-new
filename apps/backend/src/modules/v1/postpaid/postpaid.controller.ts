@@ -90,12 +90,68 @@ export class PostpaidController {
 		})
 	}
 
+	@Implement(v1.tokens.exportPostpaidStatementPdf)
+	async exportPostpaidStatementPdf(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.exportPostpaidStatementPdf).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.exportStatementPdf(ctx, input.statementId))
+		})
+	}
+
 	@Implement(v1.tokens.adminListPostpaidStatements)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting", "maxwell")
 	async adminListPostpaidStatements() {
 		return implement(v1.tokens.adminListPostpaidStatements).handler(async ({ input }) => {
 			return runOrpcHandler(() => this.service.adminListStatements(input))
+		})
+	}
+
+	@Implement(v1.tokens.adminListEnpPostpaidPeriods)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting", "maxwell")
+	async adminListEnpPostpaidPeriods() {
+		return implement(v1.tokens.adminListEnpPostpaidPeriods).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.adminListEnpPeriods(input))
+		})
+	}
+
+	@Implement(v1.tokens.adminListEnpPostpaidUsage)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting", "maxwell")
+	async adminListEnpPostpaidUsage() {
+		return implement(v1.tokens.adminListEnpPostpaidUsage).handler(async ({ input }) => {
+			return runOrpcHandler(() =>
+				this.service.adminListEnpUsage({
+					userId: input.userId,
+					statementId: input.statementId,
+					periodKey: input.periodKey,
+					cursor: input.cursor,
+					limit: input.limit,
+				})
+			)
+		})
+	}
+
+	@Implement(v1.tokens.adminExportEnpPostpaidStatement)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting")
+	async adminExportEnpPostpaidStatement() {
+		return implement(v1.tokens.adminExportEnpPostpaidStatement).handler(async ({ input }) => {
+			return runOrpcHandler(() =>
+				this.service.adminExportEnpStatementCsv(input.userId, input.statementId)
+			)
+		})
+	}
+
+	@Implement(v1.tokens.adminExportEnpPostpaidStatementPdf)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting")
+	async adminExportEnpPostpaidStatementPdf() {
+		return implement(v1.tokens.adminExportEnpPostpaidStatementPdf).handler(async ({ input }) => {
+			return runOrpcHandler(() =>
+				this.service.adminExportEnpStatementPdf(input.userId, input.statementId)
+			)
 		})
 	}
 
@@ -113,14 +169,20 @@ export class PostpaidController {
 
 	@Implement(v1.tokens.adminMarkPostpaidStatementPaid)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
-	async adminMarkPostpaidStatementPaid(@Session() session: UserSession) {
-		return implement(v1.tokens.adminMarkPostpaidStatementPaid).handler(async ({ input }) => {
-			const actorId = requireActorId(session)
-			return runOrpcHandler(() =>
-				this.service.adminMarkStatementPaid(input.statementId, actorId, input.note)
-			)
-		})
+	@Roles("super_admin", "accounting", "maxwell")
+	async adminMarkPostpaidStatementPaid(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.tokens.adminMarkPostpaidStatementPaid).handler(
+			async ({ input, context }) => {
+				const actorId = requireActorId(session)
+				const actorRole = resolveQlegalAuth(context, session, req).role
+				return runOrpcHandler(() =>
+					this.service.adminMarkStatementPaid(input.statementId, actorId, input.note, {
+						expectedStatus: input.expectedStatus,
+						actorRole,
+					})
+				)
+			}
+		)
 	}
 
 	@Implement(v1.tokens.adminLiftPostpaidSuspension)
@@ -206,6 +268,81 @@ export class PostpaidController {
 				})
 			)
 		})
+	}
+
+	@Implement(v1.tokens.createPostpaidWaiveRequest)
+	async createPostpaidWaiveRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.createPostpaidWaiveRequest).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.createWaiveRequest(ctx, input))
+		})
+	}
+
+	@Implement(v1.tokens.cancelPostpaidWaiveRequest)
+	async cancelPostpaidWaiveRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.cancelPostpaidWaiveRequest).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.cancelWaiveRequest(ctx, input.requestId))
+		})
+	}
+
+	@Implement(v1.tokens.adminListPostpaidWaiveRequests)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting", "maxwell")
+	async adminListPostpaidWaiveRequests() {
+		return implement(v1.tokens.adminListPostpaidWaiveRequests).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.adminListWaiveRequests(input))
+		})
+	}
+
+	@Implement(v1.tokens.adminGetPostpaidWaiveRequestDetail)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting", "maxwell")
+	async adminGetPostpaidWaiveRequestDetail() {
+		return implement(v1.tokens.adminGetPostpaidWaiveRequestDetail).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.service.adminGetWaiveRequestDetail(input.requestId))
+		})
+	}
+
+	@Implement(v1.tokens.adminApprovePostpaidWaiveRequest)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting", "maxwell")
+	async adminApprovePostpaidWaiveRequest(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.tokens.adminApprovePostpaidWaiveRequest).handler(
+			async ({ input, context }) => {
+				const actorUserId = requireActorId(session)
+				const actorRole = resolveQlegalAuth(context, session, req).role
+				return runOrpcHandler(() =>
+					this.service.adminApproveWaiveRequest({
+						requestId: input.requestId,
+						actorUserId,
+						actorRole,
+						expectedStatus: input.expectedStatus,
+					})
+				)
+			}
+		)
+	}
+
+	@Implement(v1.tokens.adminRejectPostpaidWaiveRequest)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin", "accounting", "maxwell")
+	async adminRejectPostpaidWaiveRequest(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.tokens.adminRejectPostpaidWaiveRequest).handler(
+			async ({ input, context }) => {
+				const actorUserId = requireActorId(session)
+				const actorRole = resolveQlegalAuth(context, session, req).role
+				return runOrpcHandler(() =>
+					this.service.adminRejectWaiveRequest({
+						requestId: input.requestId,
+						reason: input.reason,
+						actorUserId,
+						actorRole,
+						expectedStatus: input.expectedStatus,
+					})
+				)
+			}
+		)
 	}
 
 	@Implement(v1.tokens.adminGetPostpaidDefaultCreditLimit)

@@ -174,7 +174,7 @@ export function scAddressFromProfile(row: {
  * Cognito USER_PASSWORD_AUTH → ID Token (ENF(P) Guide).
  * Falls back to AccessToken if IdToken is absent.
  */
-export async function getSupremeCourtAccessToken(): Promise<string> {
+export async function getSupremeCourtAccessToken(opts?: { signal?: AbortSignal }): Promise<string> {
 	const authUrl = env.SUPREME_COURT_AUTH_URL?.trim()
 	const clientId = env.SUPREME_COURT_CLIENT_ID?.trim()
 	const username = env.SUPREME_COURT_USERNAME?.trim()
@@ -199,7 +199,10 @@ export async function getSupremeCourtAccessToken(): Promise<string> {
 			ClientId: clientId,
 			AuthParameters: { USERNAME: username, PASSWORD: password },
 		}),
-		signal: scFetchTimeoutSignal(),
+		// A caller with its own deadline (the admin NPN lookup) can stop the auth call too.
+		signal: opts?.signal
+			? AbortSignal.any([scFetchTimeoutSignal(), opts.signal])
+			: scFetchTimeoutSignal(),
 	})
 
 	const raw = await res.text()
@@ -487,7 +490,9 @@ export async function uploadEnbToSupremeCourt(args: {
 	pdfBytes: Buffer
 }): Promise<ScEnbUploadResult> {
 	if (!Number.isInteger(args.notarialBookNumber) || args.notarialBookNumber <= 0) {
-		throw new Error(`ENB notarialBookNumber must be a positive integer (got ${args.notarialBookNumber})`)
+		throw new Error(
+			`ENB notarialBookNumber must be a positive integer (got ${args.notarialBookNumber})`
+		)
 	}
 
 	let resp: Record<string, unknown>
@@ -507,7 +512,10 @@ export async function uploadEnbToSupremeCourt(args: {
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
 		if (msg.includes("SC API 409")) {
-			return { status: "already_exists", detail: msg.replace(/^SC API 409 on \/enb\/upload:\s*/, "") }
+			return {
+				status: "already_exists",
+				detail: msg.replace(/^SC API 409 on \/enb\/upload:\s*/, ""),
+			}
 		}
 		throw e
 	}
@@ -516,7 +524,9 @@ export async function uploadEnbToSupremeCourt(args: {
 	const s3Key = typeof resp.s3Key === "string" ? resp.s3Key : ""
 	const documentId = typeof resp.documentId === "string" ? resp.documentId : ""
 	if (!uploadUrl) {
-		throw new Error(`SC /enb/upload response missing uploadUrl: ${JSON.stringify(resp).slice(0, 200)}`)
+		throw new Error(
+			`SC /enb/upload response missing uploadUrl: ${JSON.stringify(resp).slice(0, 200)}`
+		)
 	}
 
 	const putRes = await scFetchWithBackoff(uploadUrl, () => ({

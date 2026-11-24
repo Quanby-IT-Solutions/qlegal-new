@@ -25,9 +25,9 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
-import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
+import { EnpClientInviteQrCard } from "@/features/enp-client-invite/components/enp-client-invite-qr-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -36,7 +36,7 @@ import { EnpBionoteCard } from "@/features/profile/components/enp-bionote-card"
 import { EnpPaymentPolicyCard } from "@/features/profile/components/enp-payment-policy-card"
 import {
 	accountRoleBadgeLabel,
-	isLawyerAccount,
+	isConsultationOnlyAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
 import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
@@ -60,7 +60,6 @@ import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
 import { EnpReviewsCard } from "./enp-reviews-card"
 import { EnpServicesProvidedCard } from "./enp-services-provided-card"
 import { EnpTaxInformationCard } from "./enp-tax-information-card"
-import { EsnappedAccountCard } from "./esnapped-account-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
 import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
@@ -68,6 +67,7 @@ import { NotarialCredentialField } from "./notarial-credential-field"
 import { NotarialFieldLabel } from "./notarial-field-label"
 import { PrincipalProfileBento } from "./principal-profile-bento"
 import { ProfileDatePicker } from "./profile-date-picker"
+import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -103,9 +103,19 @@ function sanitizeProfileName(value: string) {
 	return value.replace(/[^\p{L}\s'.-]/gu, "")
 }
 
-function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
+function ReadOnlyField({
+	label,
+	value,
+	id,
+	className,
+}: {
+	label: string
+	value: string
+	id?: string
+	className?: string
+}) {
 	return (
-		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
+		<div id={id} className={cn("min-w-0 scroll-mt-24 space-y-1", className)}>
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
 			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
 		</div>
@@ -116,6 +126,7 @@ type ProfileFormState = {
 	firstName: string
 	middleName: string
 	lastName: string
+	suffix: string
 	email: string
 	phone: string
 	rollNumber: string
@@ -148,6 +159,7 @@ const PERSONAL_FIELDS: Array<keyof ProfileFormState> = [
 	"firstName",
 	"middleName",
 	"lastName",
+	"suffix",
 	"email",
 	"phone",
 	"residentialAddress",
@@ -182,6 +194,7 @@ function emptyProfileForm(): ProfileFormState {
 		firstName: "",
 		middleName: "",
 		lastName: "",
+		suffix: "",
 		email: "",
 		phone: "",
 		rollNumber: "",
@@ -214,6 +227,7 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		firstName: profile.firstName?.trim() ?? "",
 		middleName: profile.middleName?.trim() ?? "",
 		lastName: profile.lastName?.trim() ?? "",
+		suffix: profile.nameSuffix?.trim() ?? "",
 		email: profile.email,
 		phone: profile.phone ?? "",
 		rollNumber: profile.rollNumber ?? "",
@@ -354,7 +368,7 @@ export function ProfilePageContent({
 	const [savedFormSnapshot, setSavedFormSnapshot] =
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
-	const requireUlas = profile ? !isLawyerAccount(profile) : false
+	const requireUlas = profile ? !isConsultationOnlyAccount(profile) : false
 	const certificateMcleLine = mcleCertificateLine({
 		status: form.mcleStatus,
 		number: form.mcleNumber,
@@ -448,6 +462,7 @@ export function ProfilePageContent({
 		const firstName = form.firstName.trim()
 		const middleName = form.middleName.trim()
 		const lastName = form.lastName.trim()
+		const suffix = form.suffix.trim()
 		if (!firstName || !lastName) {
 			toast.error("First name and last name are required.")
 			return false
@@ -463,6 +478,7 @@ export function ProfilePageContent({
 				firstName,
 				middleName,
 				lastName,
+				suffix,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress.trim() } : {}),
 				...(showPrincipalAddressParts
@@ -477,6 +493,7 @@ export function ProfilePageContent({
 				firstName,
 				middleName,
 				lastName,
+				suffix,
 				email: form.email,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),
@@ -562,7 +579,7 @@ export function ProfilePageContent({
 	}
 
 	const isEnp = profile.role === "enp"
-	const isLawyer = isLawyerAccount(profile)
+	const isLawyer = isConsultationOnlyAccount(profile)
 	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||
@@ -694,6 +711,16 @@ export function ProfilePageContent({
 								/>
 							</div>
 							<div className="space-y-1.5">
+								<Label htmlFor="p-suffix">Suffix (optional)</Label>
+								<Input
+									id="p-suffix"
+									value={form.suffix}
+									autoComplete="honorific-suffix"
+									placeholder="Jr., Sr., III"
+									onChange={e => update("suffix", sanitizeProfileName(e.target.value))}
+								/>
+							</div>
+							<div className="space-y-1.5">
 								<Label htmlFor="p-email">Email (cannot be changed)</Label>
 								<Input
 									id="p-email"
@@ -777,20 +804,33 @@ export function ProfilePageContent({
 							) : null}
 						</div>
 					) : (
-						<div className="grid gap-4 sm:grid-cols-3">
+						<div className="grid gap-4 sm:grid-cols-3 lg:gap-x-4 lg:gap-y-3">
 							<ReadOnlyField label="First name" value={form.firstName} />
 							<ReadOnlyField label="Middle name" value={form.middleName} />
 							<ReadOnlyField label="Last name" value={form.lastName} />
+							<ReadOnlyField label="Suffix (optional)" value={form.suffix} />
 							<ReadOnlyField label="Email" value={form.email} />
 							<ReadOnlyField label="Phone" value={form.phone} />
 							{showPersonalAddress && isClient ? (
 								<>
 									<div className="sm:col-span-3">
-										<ReadOnlyField label="House no. / Street" value={form.residentialAddress} />
+										<ReadOnlyField
+											label="House no. / Street"
+											value={form.residentialAddress}
+											className={form.residentialAddress ? undefined : "space-y-0.5"}
+										/>
 									</div>
-									<ReadOnlyField label="Barangay" value={form.residentialBarangay} />
+									<ReadOnlyField
+										label="Barangay"
+										value={form.residentialBarangay}
+										className={form.residentialBarangay ? undefined : "space-y-0.5"}
+									/>
 									<div className="sm:col-span-2">
-										<ReadOnlyField label="City / Province" value={form.residentialCityProvince} />
+										<ReadOnlyField
+											label="City / Province"
+											value={form.residentialCityProvince}
+											className={form.residentialCityProvince ? undefined : "space-y-0.5"}
+										/>
 									</div>
 								</>
 							) : showPersonalAddress ? (
@@ -1249,13 +1289,18 @@ export function ProfilePageContent({
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
-						description="Open times appear on Find a Lawyer and repeat every week."
+						description="Click a day to set consultation open hours. Clients see these when booking a consultation."
 						purposes={["consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
-				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
+				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
 				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
@@ -1279,13 +1324,13 @@ export function ProfilePageContent({
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
 						<EnpCommissionCertificateCard profile={profile} />
-						<EsnappedAccountCard />
 					</div>
 				}
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
-						title="Notarization availability"
-						description="Open times appear when clients book you and repeat every week."
+						title="Schedule & availability"
+						description="One calendar for both services. Click a day to set Notarization and Consultation hours separately."
+						purposes={["notarization", "consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}
@@ -1301,10 +1346,13 @@ export function ProfilePageContent({
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
-				bionoteCard={<EnpBionoteCard saved={profile.bionote ?? ""} />}
-				paymentPolicyCard={
-					<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
 				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
+				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
@@ -1328,7 +1376,9 @@ export function ProfilePageContent({
 							orgName={profile.firmBranding.name}
 							className="flex h-full flex-col"
 						/>
-					) : null
+					) : (
+						<EnpClientInviteQrCard className="flex h-full flex-col" />
+					)
 				}
 			/>
 		)
@@ -1345,9 +1395,12 @@ export function ProfilePageContent({
 			accountTypeCard={accountTypeCard}
 			identityCard={
 				isClient || isEnpLike ? (
-					<div className="flex flex-col gap-4">
+					<div className="flex flex-col gap-4 lg:gap-3">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
+						{profile.hasEnpProfile && profile.accountRoleBadge !== "enp" ? (
+							<EnpCommissionCertificateCard profile={profile} />
+						) : null}
 					</div>
 				) : undefined
 			}
@@ -1356,9 +1409,7 @@ export function ProfilePageContent({
 					<div
 						id="profile-wallet"
 						className="bg-card border-border/80 scroll-mt-24 rounded-xl border p-5 shadow-sm empty:hidden"
-					>
-						<ClientWalletBanner />
-					</div>
+					></div>
 				) : undefined
 			}
 		/>

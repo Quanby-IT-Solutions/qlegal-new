@@ -51,6 +51,49 @@ function documentLabel(document: ClientIenSignDocument, index: number): string {
 	return document.displayName?.trim() || document.documentType?.trim() || `Document ${index + 1}`
 }
 
+/**
+ * Decide which `activeIenSigning` should drive the Sign IEN button.
+ *
+ * NEXT STEP / QChat uses the raw `activeIenSigning` (including pre-signed attestation).
+ * Sign IEN only covers live / UNSIGNED documents. When the quicksign project file id was
+ * rewritten (ENP-tenant meeting copy) it may not appear on any review file — still pass the
+ * active target through so {@link buildClientIenSignItems} can unlock the current live doc
+ * and match the QChat NEXT STEP. Suppress only when the active target is explicitly a
+ * pre-signed review file.
+ */
+export function resolveActiveIenSigningForLiveSign(input: {
+	activeIenSigning: ClientIenActiveSigning | null
+	liveDocuments: ClientIenSignDocument[]
+	reviewFiles: Array<{
+		fileObjectId: string
+		removedAt?: string | null
+		clientSigningMode?: string | null
+		signingMode?: string | null
+		versions?: Array<{ fileObjectId: string }> | null
+	}>
+	requestSigningMode?: string | null
+}): ClientIenActiveSigning | null {
+	const active = input.activeIenSigning
+	if (!active) return null
+	if (input.liveDocuments.length === 0) return null
+
+	const matchesLive = input.liveDocuments.some(document =>
+		documentMatchesActiveSigning(document, active.documentFileId)
+	)
+	if (matchesLive) return active
+
+	const matchesPreSignedFile = input.reviewFiles.some(file => {
+		if (file.removedAt) return false
+		const mode = file.clientSigningMode ?? file.signingMode ?? input.requestSigningMode ?? "live"
+		if (mode !== "pre_signed") return false
+		const ids = [file.fileObjectId, ...(file.versions ?? []).map(version => version.fileObjectId)]
+		return ids.includes(active.documentFileId)
+	})
+	if (matchesPreSignedFile) return null
+
+	return active
+}
+
 export function buildClientIenSignItems(input: {
 	documents: ClientIenSignDocument[]
 	activeIenSigning: ClientIenActiveSigning | null
@@ -75,21 +118,25 @@ export function buildClientIenSignItems(input: {
 				key: input.activeIenSigning.documentFileId,
 				label: "Document",
 				turn: "ready",
-				href: signHref(
-					input.activeIenSigning.appointmentId,
-					input.activeIenSigning.documentFileId
-				),
+				href: signHref(input.activeIenSigning.appointmentId, input.activeIenSigning.documentFileId),
 			},
 		]
 	}
 
+	const active = input.activeIenSigning
+	// Prefer an exact review-file / version match. If the QuickSign project file id was rewritten
+	// (e.g. ENP-tenant meeting copy), that id may not appear on any review file — still unlock the
+	// current queue document once links were sent so Sign IEN matches the QChat NEXT STEP.
+	const matchedIndex = active
+		? ordered.findIndex(document => documentMatchesActiveSigning(document, active.documentFileId))
+		: -1
+
 	return ordered.map((document, index) => {
 		const position = index + 1
-		const matchesActive = Boolean(
-			input.activeIenSigning &&
-				documentMatchesActiveSigning(document, input.activeIenSigning.documentFileId)
-		)
-		const turn: ClientIenSignTurn = matchesActive
+		const matchesActive = matchedIndex === index
+		const unlockCurrentWithoutMatch = Boolean(active) && matchedIndex < 0 && position === currentIndex
+		const isReady = matchesActive || unlockCurrentWithoutMatch
+		const turn: ClientIenSignTurn = isReady
 			? "ready"
 			: position < currentIndex
 				? "done"
@@ -100,10 +147,7 @@ export function buildClientIenSignItems(input: {
 			key: document.fileObjectId,
 			label: documentLabel(document, index),
 			turn,
-			href:
-				matchesActive && input.activeIenSigning
-					? signHref(input.activeIenSigning.appointmentId, input.activeIenSigning.documentFileId)
-					: null,
+			href: isReady && active ? signHref(active.appointmentId, active.documentFileId) : null,
 		}
 	})
 }
@@ -157,7 +201,7 @@ export function ClientIenSignActions({
 	}
 
 	return (
-		<section aria-label="Sign IEN" className="rounded-xl border bg-card p-4 shadow-xs">
+		<section aria-label="Sign IEN" className="bg-card rounded-xl border p-4 shadow-xs">
 			<div className="mb-3 space-y-1">
 				<h2 className="text-sm font-semibold">Sign IEN</h2>
 				<p className="text-muted-foreground text-sm leading-relaxed">
@@ -180,7 +224,9 @@ export function ClientIenSignActions({
 							</span>
 							<div className="min-w-0">
 								<p className="truncate text-sm font-medium">{item.label}</p>
-								<p className="text-muted-foreground text-xs leading-relaxed">{turnHint(item.turn)}</p>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{turnHint(item.turn)}
+								</p>
 							</div>
 						</div>
 						<div className="mt-auto">

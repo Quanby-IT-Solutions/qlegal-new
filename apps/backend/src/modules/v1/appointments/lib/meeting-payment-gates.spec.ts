@@ -2,7 +2,10 @@ import { ORPCError } from "@orpc/server"
 
 import { db } from "@/common/database/database.client"
 
-import { assertMeetingNotarizedPdfViewAllowed } from "./meeting-payment-gates"
+import {
+	assertMeetingNotarizedPdfViewAllowed,
+	isMeetingNotarizedPdfUnlockedForClients,
+} from "./meeting-payment-gates"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -28,11 +31,7 @@ jest.mock("@repo/db/schema", () => ({
 		appointmentId: "appointmentId",
 		entryType: "entryType",
 		createdAt: "createdAt",
-	},
-	clientWalletLedger: {
-		appointmentId: "appointmentId",
-		amountPhp: "amountPhp",
-		entryType: "entryType",
+		metadata: "metadata",
 	},
 	fileObjects: { id: "id", purpose: "purpose", deletedAt: "deletedAt" },
 	paymentIntents: {
@@ -116,11 +115,20 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		).resolves.toBeUndefined()
 	})
 
+	it("allows waived / pro bono bookings without a succeeded online intent", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+
+		await expect(
+			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
+				bookingPaymentMethod: "waived",
+			})
+		).resolves.toBeUndefined()
+	})
+
 	it("blocks non-cash viewers when fees exist and payment has not succeeded", async () => {
 		mockSelectResolved([{ feePhp: 100 }])
 		mockNoTimeExtension()
 		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([]) // no wallet quote_apply
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
@@ -132,27 +140,15 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		})
 	})
 
-	it("allows non-ENP when wallet credit fully covers fees without a card intent", async () => {
+	it("blocks when there is no succeeded payment even if wallet credit would cover fees", async () => {
 		mockSelectResolved([{ feePhp: 100 }])
 		mockNoTimeExtension()
 		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([{ amountPhp: 100, entryType: "quote_apply" }])
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1", {
 				bookingPaymentMethod: "online",
 			})
-		).resolves.toBeUndefined()
-	})
-
-	it("blocks when wallet credit only partially covers fees", async () => {
-		mockSelectResolved([{ feePhp: 100 }])
-		mockNoTimeExtension()
-		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([{ amountPhp: 40, entryType: "quote_apply" }])
-
-		await expect(
-			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
 			message: "Complete session fee payment before viewing or downloading notarized documents",
@@ -267,10 +263,39 @@ describe("assertMeetingNotarizedPdfViewAllowed", () => {
 		mockSelectResolved([{ feePhp: 10 }])
 		mockNoTimeExtension()
 		mockSelectLimit([], { withOrderBy: true })
-		mockSelectResolved([])
 
 		await expect(
 			assertMeetingNotarizedPdfViewAllowed("apt-1", "client-1", "enp-1")
 		).rejects.toBeInstanceOf(ORPCError)
+	})
+})
+
+describe("isMeetingNotarizedPdfUnlockedForClients", () => {
+	beforeEach(() => {
+		;(db.select as jest.Mock).mockReset()
+	})
+
+	it("is false while online session fees are unpaid", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+		mockNoTimeExtension()
+		mockSelectLimit([], { withOrderBy: true })
+
+		await expect(isMeetingNotarizedPdfUnlockedForClients("apt-1")).resolves.toBe(false)
+	})
+
+	it("is true for cash bookings even when fees exist", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+
+		await expect(
+			isMeetingNotarizedPdfUnlockedForClients("apt-1", { bookingPaymentMethod: "cash" })
+		).resolves.toBe(true)
+	})
+
+	it("is true for waived / pro bono bookings even when fees exist", async () => {
+		mockSelectResolved([{ feePhp: 100 }])
+
+		await expect(
+			isMeetingNotarizedPdfUnlockedForClients("apt-1", { bookingPaymentMethod: "waived" })
+		).resolves.toBe(true)
 	})
 })

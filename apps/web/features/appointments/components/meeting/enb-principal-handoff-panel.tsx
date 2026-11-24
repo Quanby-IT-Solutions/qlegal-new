@@ -6,7 +6,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
-import { cn } from "@/core/lib/utils"
 
 import { MeetingPaymentQrCanvas } from "./meeting-payment-qr"
 
@@ -21,6 +20,39 @@ interface EnbPrincipalHandoffPanelProps {
 	showOpenButton?: boolean
 }
 
+function SigningLinkRow({
+	signUrl,
+	copied,
+	onCopy,
+}: {
+	signUrl: string
+	copied: boolean
+	onCopy: () => void
+}) {
+	return (
+		<div className="flex w-full min-w-0 items-center">
+			<Input
+				readOnly
+				value={signUrl}
+				title={signUrl}
+				className="w-0 min-w-0 flex-1 truncate rounded-r-none border-r-0 text-xs"
+				aria-label="Signing link"
+			/>
+			<Button
+				type="button"
+				size="icon"
+				variant="outline"
+				className="size-8 shrink-0 rounded-l-none"
+				onClick={onCopy}
+				aria-label={copied ? "Signing link copied" : "Copy signing link"}
+				title={copied ? "Copied" : "Copy signing link"}
+			>
+				<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-4" aria-hidden />
+			</Button>
+		</div>
+	)
+}
+
 /** In-person handoff: QR + open link so signers can complete signing without opening email. */
 export function EnbPrincipalHandoffPanel({
 	signUrl,
@@ -33,10 +65,13 @@ export function EnbPrincipalHandoffPanel({
 
 	function handleCopy() {
 		if (!signUrl) return
-		navigator.clipboard.writeText(signUrl).then(() => {
-			setCopied(true)
-			setTimeout(() => setCopied(false), 2000)
-		})
+		void navigator.clipboard
+			.writeText(signUrl)
+			.then(() => {
+				setCopied(true)
+				setTimeout(() => setCopied(false), 2000)
+			})
+			.catch(() => {})
 	}
 
 	function handleOpen() {
@@ -50,12 +85,13 @@ export function EnbPrincipalHandoffPanel({
 
 	if (compact) {
 		return (
-			<div className="bg-muted/40 max-w-full overflow-hidden rounded-lg border p-3">
-				<div className="flex flex-col gap-3 sm:flex-row">
+			<div className="bg-muted/40 @container max-w-full overflow-x-hidden rounded-lg border p-3">
+				{/* Row only when this panel is wide enough for the 152px QR plus actions. */}
+				<div className="flex max-w-full min-w-0 flex-col gap-3 @min-[22rem]:flex-row @min-[22rem]:items-start">
 					<MeetingPaymentQrCanvas
 						payload={signUrl}
 						width={qrWidth}
-						className="mx-auto shrink-0 self-start p-2 sm:mx-0"
+						className="mx-auto shrink-0 self-start p-2 @min-[22rem]:mx-0"
 						label={qrLabel ?? `QR code for ${principalLabel} to sign`}
 					/>
 					<div className="min-w-0 flex-1 space-y-2">
@@ -66,35 +102,22 @@ export function EnbPrincipalHandoffPanel({
 						</p>
 						<div className="flex min-w-0 flex-col gap-2">
 							{showOpenButton ? (
-								<Button type="button" size="sm" className="w-full" onClick={handleOpen}>
+								<Button
+									type="button"
+									size="sm"
+									className="w-full min-w-0 gap-2"
+									onClick={handleOpen}
+								>
 									<HugeiconsIcon
 										icon={LinkSquare02Icon}
 										strokeWidth={2}
-										className="size-4"
+										className="size-4 shrink-0"
 										aria-hidden
 									/>
-									Open
+									<span>Open</span>
 								</Button>
 							) : null}
-							<div className="flex min-w-0">
-								<Input
-									readOnly
-									value={signUrl}
-									className="min-w-0 rounded-r-none border-r-0 text-xs"
-									aria-label="Signing link"
-								/>
-								<Button
-									type="button"
-									size="icon"
-									variant="outline"
-									className="size-9 shrink-0 rounded-l-none"
-									onClick={handleCopy}
-									aria-label={copied ? "Signing link copied" : "Copy signing link"}
-									title={copied ? "Copied" : "Copy signing link"}
-								>
-									<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-4" />
-								</Button>
-							</div>
+							<SigningLinkRow signUrl={signUrl} copied={copied} onCopy={handleCopy} />
 						</div>
 					</div>
 				</div>
@@ -103,7 +126,7 @@ export function EnbPrincipalHandoffPanel({
 	}
 
 	return (
-		<div className="bg-muted/40 max-w-full overflow-hidden rounded-lg border p-3">
+		<div className="bg-muted/40 @container max-w-full overflow-x-hidden rounded-lg border p-3">
 			<div className="space-y-1">
 				<p className="text-sm font-medium">Sign without opening email</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
@@ -119,44 +142,35 @@ export function EnbPrincipalHandoffPanel({
 				</p>
 			</div>
 
-			<div className={cn("mt-3 flex min-w-0 gap-4", "flex-col sm:flex-row sm:items-start")}>
+			{/* Viewport sm:flex-row used to fire inside a sm:max-w-sm dialog, squeezing the
+			    200px QR against the open button and signing link. Switch at the panel width. */}
+			<div
+				data-slot="enb-handoff-layout"
+				className="mt-3 flex max-w-full min-w-0 flex-col items-stretch gap-3 @min-[28rem]:flex-row @min-[28rem]:items-start"
+			>
 				<MeetingPaymentQrCanvas
 					payload={signUrl}
 					width={qrWidth}
-					className="mx-auto shrink-0 sm:mx-0"
+					className="mx-auto shrink-0 @min-[28rem]:mx-0"
 					label={qrLabel ?? `QR code for ${principalLabel} to sign the notarial book`}
 				/>
-				<div className="min-w-0 flex-1 space-y-2">
+				<div className="flex w-full min-w-0 flex-1 flex-col justify-center gap-2">
 					{showOpenButton ? (
-						<Button type="button" className="w-full" onClick={handleOpen}>
+						<Button
+							type="button"
+							className="w-full min-w-0 justify-center gap-2"
+							onClick={handleOpen}
+						>
 							<HugeiconsIcon
 								icon={LinkSquare02Icon}
 								strokeWidth={2}
-								className="size-4"
+								className="size-4 shrink-0"
 								aria-hidden
 							/>
-							Open signing page
+							<span>Open signing page</span>
 						</Button>
 					) : null}
-					<div className="flex min-w-0">
-						<Input
-							readOnly
-							value={signUrl}
-							className="min-w-0 rounded-r-none border-r-0 text-xs"
-							aria-label="Signing link"
-						/>
-						<Button
-							type="button"
-							size="icon"
-							variant="outline"
-							className="size-10 shrink-0 rounded-l-none"
-							onClick={handleCopy}
-							aria-label={copied ? "Signing link copied" : "Copy signing link"}
-							title={copied ? "Copied" : "Copy signing link"}
-						>
-							<HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-4" />
-						</Button>
-					</div>
+					<SigningLinkRow signUrl={signUrl} copied={copied} onCopy={handleCopy} />
 				</div>
 			</div>
 		</div>

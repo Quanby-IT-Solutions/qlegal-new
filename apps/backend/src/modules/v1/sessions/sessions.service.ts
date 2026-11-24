@@ -1,12 +1,15 @@
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
+import { forwardRef, Inject, Injectable, Logger, Optional } from "@nestjs/common"
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm"
+import { EgressStatus } from "livekit-server-sdk"
 
 import {
 	areSignerSchedulesShared,
 	canAccessRenSessionRecording,
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
 	nonEnpSessionSignerSlots,
+	REN_DEFAULT_DURATION_MINUTES,
 	sessionUsesVideoMeeting,
 	shouldAutoStartRenRoomRecording,
 	signerUsesIenSigningPath,
@@ -39,19 +42,27 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isAppointmentNotarizationFrozen,
+	NOTARIZATION_UNAVAILABLE_MESSAGE,
+} from "@/modules/v1/auth-profile/lib/assert-notarization-not-frozen"
 import { buildSessionGuestInviteEmail } from "@/services/email/session-guest-invite-email"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
+import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { bookingClientBelongsToMeeting } from "@/modules/v1/appointments/lib/booking-client-in-split-child"
 import { meetingStartWindowOpensAt } from "@/modules/v1/appointments/lib/compute-can-start"
 import {
-	REN_MEETING_BLOCK_MS,
-	REN_MEETING_EXTENSION_DECISION_MS,
-} from "@/modules/v1/appointments/lib/ren-meeting-extension"
+	authorizeExtensionAction,
+	confirmedExtensionAnnouncement,
+	guestMeetingTimeBlockPayload,
+	meetingTimeRecipientIds,
+} from "@/modules/v1/appointments/lib/ren-extension-request"
 import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule-ien-signer-slots"
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
@@ -66,14 +77,22 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { MessagesService } from "../messages/messages.service"
 import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { activeSessionConflictMessage } from "./lib/active-session-guard"
+import { meetingEndsAtAfterPauseResume } from "./lib/meeting-timer-pause"
 import {
 	loadReviewManagedParticipants,
 	REVIEW_MANAGED_PARTICIPANTS_LOCKED_MESSAGE,
 } from "./lib/is-review-managed-appointment"
+import { isRecordingClaim, RECORDING_CLAIM_PREFIX } from "./lib/recording-claim"
+import {
+	egressEndedAt,
+	egressHasEndedAt,
+	priorEgressMinutesAfterClosingSegment,
+} from "./lib/recording-egress-minutes"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 import { SessionSignerQueueService } from "./session-signer-queue.service"
 
@@ -98,6 +117,46 @@ function mapSessionStatus(
 	return "scheduled"
 }
 
+/** A claim older than this is treated as abandoned (the process died between claim and start). */
+const RECORDING_CLAIM_STALE_MS = 2 * 60 * 1000
+
+/**
+ * A LiveKit egress that finished but whose file never turned up is retried on every rejoin for
+ * this long (the upload may just be slow). After that the segment is given up on, so it cannot
+ * block recording for the rest of the meeting.
+ */
+const RECORDING_FINALIZE_GIVE_UP_MS = 30 * 60 * 1000
+
+function isStaleRecordingClaim(claimedAt: Date | null): boolean {
+	return !claimedAt || Date.now() - claimedAt.getTime() > RECORDING_CLAIM_STALE_MS
+}
+
+type StartServerRecordingResult = {
+	recordingActive: boolean
+	reason:
+		| "started"
+		| "already_active"
+		| "not_configured"
+		| "ended"
+		| "finalized"
+		| "failed"
+		| "finalizing"
+		| "skipped"
+	message: string | null
+	recordingStartedAt: string | null
+} & {
+	/**
+	 * The room's current meeting run (`session_rooms.recording_session_seq`), so the panel
+	 * can tell "same meeting, new part" from "new meeting after a reschedule". Null when the
+	 * room could not be read.
+	 */
+	sessionRun: number | null
+}
+
+/** Start-recording calls allowed per user per room per window. */
+const START_RECORDING_RATE_LIMIT = 30
+const START_RECORDING_RATE_WINDOW_MS = 60_000
+
 @Injectable()
 export class SessionsService {
 	private readonly log = new Logger(SessionsService.name)
@@ -112,8 +171,19 @@ export class SessionsService {
 		private readonly signerQueue: SessionSignerQueueService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
-		private readonly appointments: AppointmentsService
+		private readonly appointments: AppointmentsService,
+		@Inject(forwardRef(() => MessagesService))
+		private readonly messages: MessagesService,
+		// Optional so callers that build the service by hand keep working (no limit then).
+		@Optional() private readonly rateLimit?: SlidingWindowRateLimitService
 	) {}
+
+	/**
+	 * Starts already running per room, so concurrent callers (every participant, guests included,
+	 * calls startRecording on connect and polls it while a part is finalizing) share one run
+	 * instead of each polling LiveKit for several seconds.
+	 */
+	private readonly recordingStartsInFlight = new Map<string, Promise<StartServerRecordingResult>>()
 
 	async ensureRoomForAppointment(appointmentId: string): Promise<void> {
 		const [apt] = await db
@@ -121,6 +191,12 @@ export class SessionsService {
 				id: appointments.id,
 				status: appointments.status,
 				sessionMode: appointments.sessionMode,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				appointmentPurpose: appointments.appointmentPurpose,
+				kind: appointments.kind,
+				clientRecordingRequested: appointments.clientRecordingRequested,
+				enpRecordingRequested: appointments.enpRecordingRequested,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -134,12 +210,119 @@ export class SessionsService {
 			.where(eq(sessionRooms.appointmentId, appointmentId))
 			.limit(1)
 		if (existing) {
+			const now = new Date()
+			/**
+			 * Mid-session REN reschedule ends the room and banks leftover minutes onto
+			 * appointments.durationMinutes. Reopen that row so Start meeting is not stuck on
+			 * session_ended, and clear the timer so mintJoinPayload recomputes from duration.
+			 */
+			if (existing.endedAt) {
+				/**
+				 * A reschedule is a brand-new meeting, so it must start with fresh recording state and
+				 * record into its own run. A leftover egress that was never finalized is finalized into
+				 * the old run first (the room still carries the old run number). Then ONE transaction
+				 * with the room row locked banks its minutes and bumps the run. Two requests reopening
+				 * at once therefore bump the run once: the second one waits for the lock, sees the room
+				 * already open and does nothing.
+				 */
+				const reopenCap = existing.endedAt
+				// The LiveKit stop/wait can take several seconds, so it runs BEFORE the row lock is taken
+				// (and outside any transaction, so its swallowed errors cannot abort the reopen). It is
+				// safe to run from two racing requests: the link insert is idempotent and its final
+				// write is guarded by the egress id. The lock below then re-checks everything.
+				let segmentEndedAt: Date | null = null
+				// Which egress segmentEndedAt belongs to; the locked row must still hold that egress.
+				let finalizedEgressId: string | null = null
+				if (
+					existing.recordingEgressId &&
+					!existing.recordingStoppedAt &&
+					!isRecordingClaim(existing.recordingEgressId)
+				) {
+					try {
+						const finalized = await this.finalizeActiveEgressRecording(existing, apt, {
+							endedAtCap: reopenCap,
+						})
+						segmentEndedAt = finalized.endedAt
+						finalizedEgressId = existing.recordingEgressId
+						if (!finalized.finalized) {
+							this.log.error(
+								`Reopening room ${existing.id}: previous run's egress ${existing.recordingEgressId} could not be finalized; its file stays in storage but is not linked`
+							)
+						}
+					} catch (e) {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.error(
+							`Reopening room ${existing.id}: finalizing egress ${existing.recordingEgressId} failed: ${msg}`
+						)
+					}
+				}
+
+				await db.transaction(async tx => {
+					const [locked] = await tx
+						.select()
+						.from(sessionRooms)
+						.where(eq(sessionRooms.id, existing.id))
+						.for("update")
+						.limit(1)
+					// Someone else already reopened it: nothing to do, and no second bump.
+					if (!locked?.endedAt) return
+
+					// Whatever happened above, an old segment that is still open is over: give it a real
+					// end so its minutes are banked. Bounded by when the room ended, never "until now"
+					// (a reopen can come days later).
+					if (
+						locked.recordingEgressId &&
+						!locked.recordingStoppedAt &&
+						!isRecordingClaim(locked.recordingEgressId)
+					) {
+						// The end time found above is only valid for the egress it was read from.
+						const knownEnd = locked.recordingEgressId === finalizedEgressId ? segmentEndedAt : null
+						await tx
+							.update(sessionRooms)
+							.set({ recordingStoppedAt: knownEnd ?? locked.endedAt ?? now })
+							.where(
+								and(
+									eq(sessionRooms.id, locked.id),
+									isNull(sessionRooms.recordingStoppedAt),
+									isNotNull(sessionRooms.recordingStartedAt),
+									eq(sessionRooms.recordingEgressId, locked.recordingEgressId)
+								)
+							)
+					}
+					await tx
+						.update(sessionRooms)
+						.set({
+							endedAt: null,
+							startedAt: now,
+							// Each reopen is a new run: its recordings are grouped apart from earlier runs.
+							recordingSessionSeq: sql`${sessionRooms.recordingSessionSeq} + 1`,
+							recordingEgressSessionSeq: null,
+							// Bank the ended segment's egress minutes before its columns are cleared.
+							recordingPriorEgressMinutes: priorEgressMinutesAfterClosingSegment(),
+							// Keep historical recordings in appointment_documents. These columns
+							// describe only the active recording lifecycle of this room.
+							recordingEgressId: null,
+							recordingStartedAt: null,
+							recordingFileObjectId: null,
+							recordingStoppedAt: null,
+							meetingEndsAt: null,
+							timeBlocksCharged: 0,
+							extensionRequestedAt: null,
+							meetingPausedAt: null,
+							meetingPausedByUserId: null,
+							updatedAt: now,
+						})
+						// Only an ended room is reopened (and bumped), however many requests race here.
+						.where(and(eq(sessionRooms.id, locked.id), isNotNull(sessionRooms.endedAt)))
+						.returning({ id: sessionRooms.id })
+				})
+				return
+			}
 			/**
 			 * Room may have been created early so the ENP could email guest invites from
 			 * the appointment details page. Reset the billing clock when the session actually opens.
 			 */
-			if (!existing.endedAt && !existing.meetingEndsAt && (existing.timeBlocksCharged ?? 0) === 0) {
-				const now = new Date()
+			if (!existing.meetingEndsAt && (existing.timeBlocksCharged ?? 0) === 0) {
 				await db
 					.update(sessionRooms)
 					.set({ startedAt: now, updatedAt: now })
@@ -195,7 +378,11 @@ export class SessionsService {
 		})
 	}
 
-	async endRoomForAppointment(appointmentId: string): Promise<void> {
+	async endRoomForAppointment(
+		appointmentId: string,
+		opts?: { reason?: "completed" | "rescheduled" }
+	): Promise<void> {
+		const reason = opts?.reason ?? "completed"
 		const now = new Date()
 		const [room] = await db
 			.select()
@@ -220,18 +407,42 @@ export class SessionsService {
 			.limit(1)
 
 		let recordingFileObjectId = room.recordingFileObjectId
-		let recordingStoppedAt = room.recordingStoppedAt
-		const hadActiveEgress = Boolean(room.recordingEgressId && !room.recordingStoppedAt)
+		const hadActiveEgress = Boolean(
+			room.recordingEgressId &&
+			!room.recordingStoppedAt &&
+			!isRecordingClaim(room.recordingEgressId)
+		)
 
+		let segmentEndedAt: Date | null = null
 		if (apt && hadActiveEgress) {
-			recordingFileObjectId = await this.finalizeActiveEgressRecording(room, apt)
-			recordingStoppedAt = now
+			const finalized = await this.finalizeActiveEgressRecording(room, apt)
+			recordingFileObjectId = finalized.fileObjectId
+			segmentEndedAt = finalized.endedAt
+			if (!finalized.finalized) {
+				this.log.warn(`Recording finalization remains retryable for room ${room.id}`)
+			}
 		}
 
 		await db
 			.update(sessionRooms)
-			.set({ endedAt: now, recordingFileObjectId, recordingStoppedAt, updatedAt: now })
+			.set({
+				endedAt: now,
+				recordingFileObjectId,
+				recordingStoppedAt:
+					apt && hadActiveEgress && recordingFileObjectId
+						? (segmentEndedAt ?? now)
+						: room.recordingStoppedAt,
+				updatedAt: now,
+			})
 			.where(eq(sessionRooms.id, room.id))
+
+		/** Tell every WS client still in the session room (incl. invited guests) to leave. */
+		this.events.emitToSession(room.id, "session:ended", {
+			sessionRoomId: room.id,
+			appointmentId,
+			status: "ended" as const,
+			reason,
+		})
 
 		if (hadActiveEgress) {
 			this.events.emitToSession(room.id, "session:recording-notice", {
@@ -244,10 +455,25 @@ export class SessionsService {
 		}
 
 		try {
-			await this.livekitUsage.finalizeRoomUsage(room.id, now)
+			await this.livekitUsage.finalizeRoomUsage(room.id, now, {
+				// A segment that could not be finalized is still open: it ended when LiveKit ended
+				// the egress (when known), else when the room ended.
+				openSegmentEndedAt: segmentEndedAt,
+			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`LiveKit usage finalize failed for room ${room.id}: ${msg}`)
+		}
+
+		/**
+		 * Close the LiveKit room so principals/witnesses still connected are force-disconnected.
+		 * Without this, invited guests remain in the call after the ENP ends the session.
+		 */
+		try {
+			await this.livekit.deleteRoom(room.livekitRoomName)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`LiveKit deleteRoom failed for ${room.livekitRoomName}: ${msg}`)
 		}
 	}
 
@@ -324,7 +550,18 @@ export class SessionsService {
 
 		const lobbyMeta = await this.loadLobbyAppointmentMeta(apt)
 
+		// T-007 freeze: a notarization meeting admits no one (ENP, client or guest) once the
+		// assigned ENP's certificate is no longer approved. Every join token is minted through
+		// here. Checked only after the caller is known to belong to the meeting, so a stranger
+		// still just gets `forbidden`. People already connected are not kicked; consultations
+		// are never frozen.
+		const notarizationUnavailable = {
+			kind: "notarization_unavailable" as const,
+			detail: NOTARIZATION_UNAVAILABLE_MESSAGE,
+		}
+
 		if (isEnp || isClient) {
+			if (await isAppointmentNotarizationFrozen(apt)) return notarizationUnavailable
 			const role = isEnp ? "enp" : "client"
 			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
 			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
@@ -369,30 +606,34 @@ export class SessionsService {
 			}
 		}
 
-		if (!input.guestInviteToken?.trim()) {
-			return { kind: "forbidden" }
-		}
-
-		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
-		if (guestOk === "ok" && apt.sessionMode === "hybrid") {
-			// The room token is shared, so a valid token alone must not admit a guest the ENP
-			// has since moved to in-person (IEN) signing.
-			if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
-				return { kind: "guest_invite_invalid" }
+		const inviteToken = input.guestInviteToken?.trim()
+		if (inviteToken) {
+			const guestOk = await this.verifyGuestInvite(sessionRoom, inviteToken)
+			if (guestOk === "ok" && apt.sessionMode === "hybrid") {
+				// The room token is shared, so a valid token alone must not admit a guest the ENP
+				// has since moved to in-person (IEN) signing.
+				if (await this.hasHybridInPersonInviteForUser(sessionRoom.id, ctx.userId)) {
+					return { kind: "guest_invite_invalid" }
+				}
 			}
-		}
-		if (guestOk !== "ok") {
-			/**
-			 * The room keeps one link token, so each new invite replaces it. Guests invited
-			 * by email still get in with an older link once signed in with that email.
-			 */
+			if (guestOk !== "ok") {
+				/**
+				 * The room keeps one link token, so each new invite replaces it. Guests invited
+				 * by email still get in with an older link once signed in with that email.
+				 */
+				const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
+				if (!invited) {
+					return guestOk === "expired"
+						? { kind: "guest_invite_expired" }
+						: { kind: "guest_invite_invalid" }
+				}
+			}
+		} else {
+			// Logged-in invitees opening from Transactions have no email token.
 			const invited = await this.hasMeetingInviteForUser(sessionRoom.id, ctx.userId, apt)
-			if (!invited) {
-				return guestOk === "expired"
-					? { kind: "guest_invite_expired" }
-					: { kind: "guest_invite_invalid" }
-			}
+			if (!invited) return { kind: "forbidden" }
 		}
+		if (await isAppointmentNotarizationFrozen(apt)) return notarizationUnavailable
 
 		const guestKycComplete = await isGuestIdentityVerified(ctx.userId)
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
@@ -415,12 +656,14 @@ export class SessionsService {
 			if (slotGate) return slotGate
 		}
 
+		const guestLiveness = await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
+			mode: "appointment",
+		})
+		if (!guestLiveness.ok) {
+			return { kind: "identity_required", detail: guestLiveness.detail }
+		}
+
 		const displayName = await this.loadDisplayName(ctx.userId)
-		const guestLivenessComplete = (
-			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId, {
-				mode: "appointment",
-			})
-		).ok
 		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
@@ -431,7 +674,7 @@ export class SessionsService {
 			displayName,
 			guestIntendedRole,
 			guestKycComplete,
-			guestLivenessComplete,
+			guestLivenessComplete: true,
 			...lobbyMeta,
 		}
 	}
@@ -474,7 +717,7 @@ export class SessionsService {
 
 	async issueGuestJoinToken(
 		ctx: QlegalSessionContext | null,
-		input: { appointmentId: string; guestInviteToken: string }
+		input: { appointmentId: string; guestInviteToken?: string }
 	): Promise<JoinTokenPayload> {
 		const lobby = await this.lobbyCheck(ctx, {
 			appointmentId: input.appointmentId,
@@ -513,6 +756,42 @@ export class SessionsService {
 	async startServerRecording(
 		ctx: QlegalSessionContext | null,
 		sessionRoomId: string
+	): Promise<StartServerRecordingResult> {
+		const apt = await this.assertSessionChatAccess(ctx, sessionRoomId)
+		// T-007: recording a notarial session is notarial work; consultations stay exempt.
+		await assertAppointmentNotarizationNotFrozen(apt)
+		// A caller (guests included) may hit this repeatedly and each call can poll LiveKit for
+		// up to ~8s. The client's own finalizing retry is 5 tries 3s apart, so this limit is far
+		// above normal use and only stops abuse. It is keyed on the caller's own identity (the
+		// access check above already rejected anyone without one), so one participant can never
+		// use up another's allowance.
+		const participantId = ctx?.userId
+		if (!participantId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await this.rateLimit?.check(`start-recording:${sessionRoomId}:${participantId}`, {
+			limit: START_RECORDING_RATE_LIMIT,
+			windowMs: START_RECORDING_RATE_WINDOW_MS,
+			message: "Too many recording start requests. Please wait a moment and try again.",
+		})
+		const running = this.recordingStartsInFlight.get(sessionRoomId)
+		if (running) return running
+		const started = this.startServerRecordingNow(sessionRoomId).finally(() => {
+			this.recordingStartsInFlight.delete(sessionRoomId)
+		})
+		this.recordingStartsInFlight.set(sessionRoomId, started)
+		return started
+	}
+
+	private async startServerRecordingNow(
+		sessionRoomId: string
+	): Promise<StartServerRecordingResult> {
+		const run: { current: number | null } = { current: null }
+		const result = await this.ensureServerRecording(sessionRoomId, run)
+		return { ...result, sessionRun: run.current }
+	}
+
+	private async ensureServerRecording(
+		sessionRoomId: string,
+		run: { current: number | null } = { current: null }
 	): Promise<{
 		recordingActive: boolean
 		reason:
@@ -522,23 +801,7 @@ export class SessionsService {
 			| "ended"
 			| "finalized"
 			| "failed"
-			| "skipped"
-		message: string | null
-		recordingStartedAt: string | null
-	}> {
-		await this.assertSessionChatAccess(ctx, sessionRoomId)
-		return this.ensureServerRecording(sessionRoomId)
-	}
-
-	private async ensureServerRecording(sessionRoomId: string): Promise<{
-		recordingActive: boolean
-		reason:
-			| "started"
-			| "already_active"
-			| "not_configured"
-			| "ended"
-			| "finalized"
-			| "failed"
+			| "finalizing"
 			| "skipped"
 		message: string | null
 		recordingStartedAt: string | null
@@ -557,6 +820,7 @@ export class SessionsService {
 			.from(sessionRooms)
 			.where(eq(sessionRooms.id, sessionRoomId))
 			.limit(1)
+		run.current = room?.recordingSessionSeq ?? null
 		if (!room || room.endedAt) {
 			return {
 				recordingActive: false,
@@ -568,6 +832,9 @@ export class SessionsService {
 
 		const [apt] = await db
 			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
 				appointmentPurpose: appointments.appointmentPurpose,
 				sessionMode: appointments.sessionMode,
 				kind: appointments.kind,
@@ -602,31 +869,149 @@ export class SessionsService {
 				recordingStartedAt: null,
 			}
 		}
-		// One recording per appointment: never start again after finalize.
-		if (room.recordingStoppedAt) {
-			return {
-				recordingActive: false,
-				reason: "finalized",
-				message: "Session recording already finalized.",
-				recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+		const aptSnapshot = apt
+			? {
+					id: apt.id,
+					enpUserId: apt.enpUserId,
+					clientUserId: apt.clientUserId,
+					sessionMode: apt.sessionMode,
+					appointmentPurpose: apt.appointmentPurpose,
+					kind: apt.kind,
+					clientRecordingRequested: apt.clientRecordingRequested,
+					enpRecordingRequested: apt.enpRecordingRequested,
+				}
+			: null
+		const alreadyActive = {
+			recordingActive: true,
+			reason: "already_active" as const,
+			message: null,
+			recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+		}
+
+		// A room can hold several recording segments: LiveKit ends the egress when the room
+		// empties, and a later rejoin starts the next one. The slot is free when no egress id
+		// is stored. A segment that was finalized without the room ending (stoppedAt set) or
+		// whose egress is gone is reconciled first and its slot released.
+		const storedEgressId = room.recordingEgressId
+		if (storedEgressId && isRecordingClaim(storedEgressId)) {
+			// Another request claimed the slot and is starting LiveKit egress right now.
+			// Only a claim old enough to be abandoned (process died mid-start) is taken over.
+			if (!isStaleRecordingClaim(room.recordingStartedAt)) return alreadyActive
+			await this.releaseRecordingSlot(room.id, storedEgressId)
+		} else if (storedEgressId) {
+			if (room.recordingStoppedAt) {
+				// Finalized earlier (empty-room end); the file is already linked. Free the slot.
+				await this.releaseRecordingSlot(room.id, storedEgressId)
+			} else {
+				try {
+					const egress = await this.egress.getRoomRecording(storedEgressId)
+					// `null` means LiveKit has no such egress: nothing is recording, so it is not
+					// "active" and there is nothing to stop or link. Start a new segment.
+					let endedAt: Date | null = null
+					if (egress) {
+						if (
+							egress.status === EgressStatus.EGRESS_STARTING ||
+							egress.status === EgressStatus.EGRESS_ACTIVE
+						) {
+							return alreadyActive
+						}
+						if (egress.status === EgressStatus.EGRESS_ENDING) {
+							// Still shutting down: not recording, and not finished either. Tell the caller to
+							// try again shortly instead of claiming a recording is active.
+							return {
+								recordingActive: false,
+								reason: "finalizing",
+								message:
+									"The previous session recording is still finishing. Please try again shortly.",
+								recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+							}
+						}
+						const finalized = aptSnapshot
+							? await this.finalizeActiveEgressRecording(room, aptSnapshot)
+							: { fileObjectId: null, finalized: false, endedAt: null }
+						endedAt =
+							finalized.endedAt ??
+							(egressHasEndedAt(egress) ? egressEndedAt(egress, room.recordingStartedAt) : null)
+						if (
+							!finalized.finalized &&
+							![EgressStatus.EGRESS_FAILED, EgressStatus.EGRESS_ABORTED].includes(egress.status)
+						) {
+							// COMPLETE (or limit reached) but no usable file yet. Retry while the upload may
+							// still be arriving; give up once it has been too long, so one lost file cannot
+							// block recording for the rest of the meeting.
+							// Without a known end time there is nothing to measure the age from: keep retrying.
+							const sinceEnd = endedAt ? Date.now() - endedAt.getTime() : 0
+							if (sinceEnd <= RECORDING_FINALIZE_GIVE_UP_MS) {
+								return {
+									recordingActive: false,
+									reason: "failed",
+									message: "The previous session recording is still being finalized.",
+									recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+								}
+							}
+							this.log.error(
+								`Giving up on egress ${storedEgressId} for room ${room.id}: it ended ${Math.round(sinceEnd / 60000)} min ago and no recording file was produced. Releasing the slot; nothing is linked for that segment.`
+							)
+						}
+					}
+					await this.releaseRecordingSlot(room.id, storedEgressId, endedAt)
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(`Could not reconcile LiveKit egress ${storedEgressId}: ${msg}`)
+					return alreadyActive
+				}
 			}
 		}
-		if (room.recordingEgressId) {
+
+		// Claim the slot in the database BEFORE starting LiveKit egress, so two overlapping
+		// rejoins cannot both start one. Exactly one conditional UPDATE can win.
+		const claimId = `${RECORDING_CLAIM_PREFIX}${randomUUID()}`
+		const claimedAt = new Date()
+		const claimed = await db
+			.update(sessionRooms)
+			.set({
+				recordingEgressId: claimId,
+				recordingStartedAt: claimedAt,
+				recordingStoppedAt: null,
+				recordingFileObjectId: null,
+				// Stamp the meeting run when the segment is claimed, in the same atomic write. A
+				// late finalize must link to the run the segment started in, even if a reschedule
+				// has since moved the room on to the next run.
+				recordingEgressSessionSeq: sql`${sessionRooms.recordingSessionSeq}`,
+				updatedAt: claimedAt,
+			})
+			.where(
+				and(
+					eq(sessionRooms.id, sessionRoomId),
+					isNull(sessionRooms.endedAt),
+					isNull(sessionRooms.recordingEgressId)
+				)
+			)
+			.returning({ id: sessionRooms.id })
+		if (claimed.length !== 1) return alreadyActive
+
+		let startedEgressId: string | null = null
+		try {
+			const started = await this.egress.startRoomRecording(room.livekitRoomName)
+			startedEgressId = started.egressId
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Could not start LiveKit egress for session ${sessionRoomId}: ${msg}`)
+			await this.releaseRecordingSlot(sessionRoomId, claimId).catch(() => undefined)
 			return {
-				recordingActive: true,
-				reason: "already_active",
-				message: null,
-				recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+				recordingActive: false,
+				reason: "failed",
+				message: msg,
+				recordingStartedAt: null,
 			}
 		}
 
 		try {
 			const now = new Date()
-			const started = await this.egress.startRoomRecording(room.livekitRoomName)
-			await db
+			const written = await db
 				.update(sessionRooms)
 				.set({
-					recordingEgressId: started.egressId,
+					recordingEgressId: startedEgressId,
 					recordingStartedAt: now,
 					recordingStoppedAt: null,
 					updatedAt: now,
@@ -634,10 +1019,21 @@ export class SessionsService {
 				.where(
 					and(
 						eq(sessionRooms.id, sessionRoomId),
-						isNull(sessionRooms.recordingEgressId),
-						isNull(sessionRooms.recordingStoppedAt)
+						isNull(sessionRooms.endedAt),
+						eq(sessionRooms.recordingEgressId, claimId)
 					)
 				)
+				.returning({ id: sessionRooms.id })
+			if (written.length !== 1) {
+				// The claim is gone (room ended or claim taken over): this egress is an orphan.
+				await this.stopOrphanEgress(startedEgressId, sessionRoomId)
+				return {
+					recordingActive: false,
+					reason: "failed",
+					message: "The session recording could not be saved. Please try again.",
+					recordingStartedAt: null,
+				}
+			}
 			return {
 				recordingActive: true,
 				reason: "started",
@@ -646,7 +1042,9 @@ export class SessionsService {
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`Could not start LiveKit egress for session ${sessionRoomId}: ${msg}`)
+			this.log.warn(`Could not record LiveKit egress for session ${sessionRoomId}: ${msg}`)
+			await this.stopOrphanEgress(startedEgressId, sessionRoomId)
+			await this.releaseRecordingSlot(sessionRoomId, claimId).catch(() => undefined)
 			return {
 				recordingActive: false,
 				reason: "failed",
@@ -657,8 +1055,69 @@ export class SessionsService {
 	}
 
 	/**
-	 * Mid-session stop is disabled — one continuous recording is finalized only when
-	 * the ENP ends the session (`endRoomForAppointment`).
+	 * Free the recording slot held by `expectedEgressId` (a stored egress id or a claim).
+	 * Conditional on that value, so it never clears a slot another request has since taken.
+	 * The recordings themselves live in appointment_documents and are not touched.
+	 */
+	private async releaseRecordingSlot(
+		sessionRoomId: string,
+		expectedEgressId: string,
+		/**
+		 * When the egress being released really ended, if it was never finalized (so no stop
+		 * time is stored). It is stamped first so the segment's minutes are banked up to the real
+		 * end, not to now. Omit it for a claim placeholder or an egress LiveKit no longer knows.
+		 */
+		endedAt?: Date | null
+	) {
+		const now = new Date()
+		if (endedAt && !isRecordingClaim(expectedEgressId)) {
+			await db
+				.update(sessionRooms)
+				.set({ recordingStoppedAt: endedAt })
+				.where(
+					and(
+						eq(sessionRooms.id, sessionRoomId),
+						eq(sessionRooms.recordingEgressId, expectedEgressId),
+						isNull(sessionRooms.recordingStoppedAt),
+						isNotNull(sessionRooms.recordingStartedAt)
+					)
+				)
+		}
+		await db
+			.update(sessionRooms)
+			.set({
+				recordingEgressId: null,
+				recordingStartedAt: null,
+				recordingFileObjectId: null,
+				recordingStoppedAt: null,
+				recordingEgressSessionSeq: null,
+				// Bank the ended segment's egress minutes before its columns are cleared.
+				recordingPriorEgressMinutes: priorEgressMinutesAfterClosingSegment(),
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(sessionRooms.id, sessionRoomId),
+					eq(sessionRooms.recordingEgressId, expectedEgressId)
+				)
+			)
+	}
+
+	/** Best-effort stop of an egress that no room row owns, so it does not record unattended. */
+	private async stopOrphanEgress(egressId: string, sessionRoomId: string) {
+		try {
+			await this.egress.stopRoomRecording(egressId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(
+				`Orphan LiveKit egress ${egressId} for session ${sessionRoomId} could not be stopped: ${msg}`
+			)
+		}
+	}
+
+	/**
+	 * Mid-session stop is disabled — the recording is finalized only when the ENP ends
+	 * the session (`endRoomForAppointment`); a meeting may hold several parts.
 	 */
 	async stopServerRecording(
 		ctx: QlegalSessionContext | null,
@@ -679,6 +1138,7 @@ export class SessionsService {
 		paused: boolean
 		pausedAt: string | null
 		pausedByUserId: string | null
+		meetingEndsAt: string | null
 	}> {
 		const { room, apt } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
 		const now = new Date()
@@ -696,11 +1156,13 @@ export class SessionsService {
 				.where(eq(sessionRooms.id, room.id))
 		}
 
+		const meetingEndsAt = room.meetingEndsAt?.toISOString() ?? null
 		const payload = {
 			sessionRoomId: room.id,
 			paused: true as const,
 			pausedAt: pausedAt.toISOString(),
 			pausedByUserId,
+			meetingEndsAt,
 		}
 		this.events.emitToSession(room.id, "session:meeting-paused", payload)
 		this.events.emitToUser(apt.clientUserId, "session:meeting-paused", payload)
@@ -710,6 +1172,7 @@ export class SessionsService {
 			paused: true,
 			pausedAt: pausedAt.toISOString(),
 			pausedByUserId,
+			meetingEndsAt,
 		}
 	}
 
@@ -721,14 +1184,22 @@ export class SessionsService {
 		paused: boolean
 		pausedAt: string | null
 		pausedByUserId: string | null
+		meetingEndsAt: string | null
 	}> {
 		const { room, apt } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
 		const now = new Date()
+		let meetingEndsAt = room.meetingEndsAt
 
 		if (room.meetingPausedAt) {
+			meetingEndsAt = meetingEndsAtAfterPauseResume({
+				meetingEndsAt: room.meetingEndsAt,
+				pausedAt: room.meetingPausedAt,
+				resumedAt: now,
+			})
 			await db
 				.update(sessionRooms)
 				.set({
+					meetingEndsAt,
 					meetingPausedAt: null,
 					meetingPausedByUserId: null,
 					updatedAt: now,
@@ -736,11 +1207,13 @@ export class SessionsService {
 				.where(eq(sessionRooms.id, room.id))
 		}
 
+		const meetingEndsAtIso = meetingEndsAt?.toISOString() ?? null
 		const payload = {
 			sessionRoomId: room.id,
 			paused: false as const,
 			pausedAt: null,
 			pausedByUserId: null,
+			meetingEndsAt: meetingEndsAtIso,
 		}
 		this.events.emitToSession(room.id, "session:meeting-resumed", payload)
 		this.events.emitToUser(apt.clientUserId, "session:meeting-resumed", payload)
@@ -750,11 +1223,12 @@ export class SessionsService {
 			paused: false,
 			pausedAt: null,
 			pausedByUserId: null,
+			meetingEndsAt: meetingEndsAtIso,
 		}
 	}
 
 	/**
-	 * Stop active LiveKit egress (if any) and persist the single meeting recording.
+	 * Stop active LiveKit egress (if any) and persist the current meeting recording.
 	 * Called only from end-session. Does not clear state in a way that allows a second start.
 	 */
 	private async finalizeActiveEgressRecording(
@@ -768,16 +1242,33 @@ export class SessionsService {
 			kind: (typeof appointments.$inferSelect)["kind"]
 			clientRecordingRequested: boolean
 			enpRecordingRequested: boolean
-		}
-	): Promise<string | null> {
+		},
+		opts: {
+			/**
+			 * The latest the segment can have ended (the room's own end time when finalizing a
+			 * leftover egress long after the room closed). Used as "now" for the end-time clamp and
+			 * fallback, so a late finalize never banks the time between the room end and today.
+			 */
+			endedAtCap?: Date | null
+		} = {}
+	): Promise<{ fileObjectId: string | null; finalized: boolean; endedAt: Date | null }> {
 		const now = new Date()
-		if (!room.recordingEgressId || room.recordingStoppedAt) {
-			return room.recordingFileObjectId
+		if (
+			!room.recordingEgressId ||
+			room.recordingStoppedAt ||
+			isRecordingClaim(room.recordingEgressId)
+		) {
+			return { fileObjectId: room.recordingFileObjectId, finalized: true, endedAt: null }
 		}
 
 		let recordingFileObjectId = room.recordingFileObjectId
+		let finalized = false
+		// When the egress really ended (LiveKit ends it when the room empties), not when we got
+		// around to finalizing it: a rejoin hours later must not bank those hours.
+		let segmentEndedAt: Date | null = null
 		try {
 			const stopped = await this.egress.stopRoomRecording(room.recordingEgressId)
+			segmentEndedAt = egressEndedAt(stopped.info, room.recordingStartedAt, opts.endedAtCap ?? now)
 			const fileInfo = stopped.info.fileResults[0]
 			const rawKey = stopped.s3Key ?? fileInfo?.filename ?? ""
 			const s3Key = rawKey ? normalizeLogicalFileKey("qlegal-sessions", rawKey) : ""
@@ -796,6 +1287,7 @@ export class SessionsService {
 							and(
 								eq(appointmentDocuments.appointmentId, apt.id),
 								eq(fileObjects.purpose, "session_recording"),
+								eq(fileObjects.s3Key, s3Key),
 								isNull(fileObjects.deletedAt)
 							)
 						)
@@ -803,77 +1295,99 @@ export class SessionsService {
 
 					if (existingRecording[0]?.fileObjectId) {
 						recordingFileObjectId = existingRecording[0].fileObjectId
+						this.log.warn(
+							`Recording ${recordingFileObjectId} of room ${room.id} was already linked by another finalizer; not announcing it again`
+						)
 					} else {
-						const [file] = await db
-							.insert(fileObjects)
-							.values({
-								subOrgId: enp.subOrgId,
-								ownerUserId: apt.enpUserId,
-								bucket: "qlegal-sessions",
-								s3Key,
-								mime: "video/mp4",
-								sizeBytes: Number(fileInfo?.size ?? 0n),
-								sha256: createHash("sha256")
-									.update(`${room.recordingEgressId}:${s3Key}`)
-									.digest("hex"),
-								purpose: "session_recording",
-								virusScanStatus: "skipped",
-							})
-							.returning({ id: fileObjects.id })
+						const [existingFile] = await db
+							.select({ id: fileObjects.id })
+							.from(fileObjects)
+							.where(and(eq(fileObjects.s3Key, s3Key), isNull(fileObjects.deletedAt)))
+							.limit(1)
+						const [file] = existingFile
+							? [existingFile]
+							: await db
+									.insert(fileObjects)
+									.values({
+										subOrgId: enp.subOrgId,
+										ownerUserId: apt.enpUserId,
+										bucket: "qlegal-sessions",
+										s3Key,
+										mime: "video/mp4",
+										sizeBytes: Number(fileInfo?.size ?? 0n),
+										sha256: createHash("sha256")
+											.update(`${room.recordingEgressId}:${s3Key}`)
+											.digest("hex"),
+										purpose: "session_recording",
+										virusScanStatus: "skipped",
+									})
+									.onConflictDoNothing({ target: fileObjects.s3Key })
+									.returning({ id: fileObjects.id })
 						recordingFileObjectId = file?.id ?? recordingFileObjectId
-						if (file?.id) {
-							await db
+						if (recordingFileObjectId) {
+							const linkedRows = await db
 								.insert(appointmentDocuments)
 								.values({
 									appointmentId: apt.id,
-									fileObjectId: file.id,
+									fileObjectId: recordingFileObjectId,
 									displayName: `Session recording ${now.toISOString()}`,
 									documentType: "SESSION_RECORDING",
 									createdAt: now,
+									// The run the segment started in, not the room's current run.
+									recordingSessionSeq: room.recordingEgressSessionSeq ?? room.recordingSessionSeq,
 								})
 								.onConflictDoNothing()
-							const recordingPayload = {
-								appointmentId: apt.id,
-								fileObjectId: file.id,
-							}
-							const accessInput = {
-								sessionMode: apt.sessionMode,
-								appointmentPurpose: apt.appointmentPurpose,
-								kind: apt.kind,
-								clientRecordingRequested: apt.clientRecordingRequested,
-								enpRecordingRequested: apt.enpRecordingRequested,
-							}
-							if (
-								canAccessRenSessionRecording({
-									...accessInput,
-									viewerRole: "client",
-								})
-							) {
-								this.events.emitToUser(
-									apt.clientUserId,
+								.returning({ fileObjectId: appointmentDocuments.fileObjectId })
+							if (linkedRows.length === 0) {
+								// A concurrent finalizer linked this recording first and announced it.
+								this.log.warn(
+									`Recording ${recordingFileObjectId} of room ${room.id} was already linked by another finalizer; not announcing it again`
+								)
+							} else {
+								const recordingPayload = {
+									appointmentId: apt.id,
+									fileObjectId: recordingFileObjectId,
+								}
+								const accessInput = {
+									sessionMode: apt.sessionMode,
+									appointmentPurpose: apt.appointmentPurpose,
+									kind: apt.kind,
+									clientRecordingRequested: apt.clientRecordingRequested,
+									enpRecordingRequested: apt.enpRecordingRequested,
+								}
+								if (
+									canAccessRenSessionRecording({
+										...accessInput,
+										viewerRole: "client",
+									})
+								) {
+									this.events.emitToUser(
+										apt.clientUserId,
+										"appointments:meeting-recording-added",
+										recordingPayload
+									)
+								}
+								if (
+									canAccessRenSessionRecording({
+										...accessInput,
+										viewerRole: "enp",
+									})
+								) {
+									this.events.emitToUser(
+										apt.enpUserId,
+										"appointments:meeting-recording-added",
+										recordingPayload
+									)
+								}
+								this.events.emitToSession(
+									room.id,
 									"appointments:meeting-recording-added",
 									recordingPayload
 								)
 							}
-							if (
-								canAccessRenSessionRecording({
-									...accessInput,
-									viewerRole: "enp",
-								})
-							) {
-								this.events.emitToUser(
-									apt.enpUserId,
-									"appointments:meeting-recording-added",
-									recordingPayload
-								)
-							}
-							this.events.emitToSession(
-								room.id,
-								"appointments:meeting-recording-added",
-								recordingPayload
-							)
 						}
 					}
+					finalized = Boolean(recordingFileObjectId)
 				}
 			}
 		} catch (e) {
@@ -881,28 +1395,45 @@ export class SessionsService {
 			this.log.warn(`Could not stop LiveKit egress for room ${room.id}: ${msg}`)
 		}
 
-		await db
-			.update(sessionRooms)
-			.set({
-				recordingFileObjectId,
-				recordingStoppedAt: now,
-				meetingPausedAt: null,
-				meetingPausedByUserId: null,
-				// Keep egress id for audit; recordingStoppedAt blocks ensureServerRecording restart.
-				updatedAt: now,
-			})
-			.where(eq(sessionRooms.id, room.id))
+		if (finalized) {
+			await db
+				.update(sessionRooms)
+				.set({
+					recordingFileObjectId,
+					recordingStoppedAt: segmentEndedAt ?? now,
+					meetingPausedAt: null,
+					meetingPausedByUserId: null,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(sessionRooms.id, room.id),
+						// Only the segment that was finalized. A concurrent rejoin may already have
+						// released this slot and started the next segment; never mark that one stopped.
+						eq(sessionRooms.recordingEgressId, room.recordingEgressId),
+						isNull(sessionRooms.recordingStoppedAt)
+					)
+				)
+		}
 
-		return recordingFileObjectId
+		return { fileObjectId: recordingFileObjectId, finalized, endedAt: segmentEndedAt }
 	}
 
 	/**
 	 * Refuse the LiveKit token unless the lobby location pipeline produced a
 	 * recent allowed audit row for this user/appointment, so a client cannot
-	 * skip the in-browser check by calling the mint directly. Honors
+	 * skip the in-browser check by calling the mint directly. Consultation
+	 * sessions skip the location gate entirely. Honors
 	 * `SESSION_DEV_RELAX_LOCATION=true` in development.
 	 */
 	private async assertRecentAllowedLocation(userId: string, appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({ appointmentPurpose: appointments.appointmentPurpose })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if ((apt?.appointmentPurpose ?? "notarization") === "consultation") return
+
 		const ok = await hasRecentAllowedLocationAudit(userId, appointmentId)
 		if (ok) return
 		throw new ORPCError("FORBIDDEN", {
@@ -1261,6 +1792,25 @@ export class SessionsService {
 				rescheduled: input.rescheduled,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
+			const qchatSenderUserId = apt.clientUserId || invitedByUserId
+			try {
+				await this.messages.deliverGuestInviteLink({
+					senderUserId: qchatSenderUserId,
+					recipientEmail: input.recipientEmail,
+					appointmentId: apt.id,
+					appointmentTitle: apt.title,
+					intendedRole,
+					inviteKind,
+					joinUrl: joinMeetingUrl,
+					rescheduled: input.rescheduled,
+				})
+			} catch (error) {
+				this.log.warn(
+					`Guest invite QChat delivery failed appointment=${apt.id}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
 		}
 
 		return {
@@ -1441,9 +1991,10 @@ export class SessionsService {
 				appointmentId: sessionRooms.appointmentId,
 				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
-				extensionRequestedAt: sessionRooms.extensionRequestedAt,
+				meetingPausedAt: sessionRooms.meetingPausedAt,
 				sessionMode: appointments.sessionMode,
 				appointmentPurpose: appointments.appointmentPurpose,
+				durationMinutes: appointments.durationMinutes,
 				signerAdmissionMode: appointments.signerAdmissionMode,
 				enpUserId: appointments.enpUserId,
 			})
@@ -1488,12 +2039,23 @@ export class SessionsService {
 		})
 
 		let meetingEndsAt = roomMeta.meetingEndsAt
-		const isRen =
-			roomMeta.sessionMode !== "in_person" &&
-			(roomMeta.appointmentPurpose ?? "notarization") !== "consultation"
-		if (isRen && !meetingEndsAt) {
-			// REN notarization runs in 30-minute blocks. The first block is included.
-			const computed = new Date(roomMeta.startedAt.getTime() + REN_MEETING_BLOCK_MS)
+		const isConsultation = (roomMeta.appointmentPurpose ?? "notarization") === "consultation"
+		const isTimedRemoteMeeting = roomMeta.sessionMode !== "in_person"
+		if (isTimedRemoteMeeting && !meetingEndsAt) {
+			const firstBlockMs = isConsultation
+				? Math.max(
+						1,
+						roomMeta.durationMinutes && roomMeta.durationMinutes > 0
+							? roomMeta.durationMinutes
+							: DEFAULT_CONSULTATION_DURATION_MINUTES
+					) * 60_000
+				: Math.max(
+						1,
+						roomMeta.durationMinutes && roomMeta.durationMinutes > 0
+							? roomMeta.durationMinutes
+							: REN_DEFAULT_DURATION_MINUTES
+					) * 60_000
+			const computed = new Date(roomMeta.startedAt.getTime() + firstBlockMs)
 			await db
 				.update(sessionRooms)
 				.set({ meetingEndsAt: computed, updatedAt: new Date() })
@@ -1501,7 +2063,7 @@ export class SessionsService {
 			meetingEndsAt = computed
 		}
 
-		if (isRen) {
+		if (isTimedRemoteMeeting) {
 			try {
 				const synced = await this.tokens.syncMeetingTimeBlocks(roomMeta.appointmentId)
 				if (synced.meetingEndsAt) {
@@ -1514,18 +2076,6 @@ export class SessionsService {
 					}`
 				)
 			}
-		}
-
-		// Time is up, and the ENP's window to add another block has passed.
-		// A pending ₱50 request keeps the room joinable until it is paid or the meeting is ended.
-		if (
-			!roomMeta.extensionRequestedAt &&
-			meetingEndsAt &&
-			meetingEndsAt.getTime() + REN_MEETING_EXTENSION_DECISION_MS <= Date.now()
-		) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "This session's booked time is up, so it can no longer be joined.",
-			})
 		}
 
 		let token: string
@@ -1548,7 +2098,16 @@ export class SessionsService {
 			sessionRoomId: lobby.sessionRoomId,
 			participantRole: lobby.participantRole,
 			displayName: lobby.displayName,
-			meetingEndsAt: isRen ? (meetingEndsAt ? meetingEndsAt.toISOString() : null) : null,
+			meetingEndsAt: isTimedRemoteMeeting
+				? meetingEndsAt
+					? meetingEndsAt.toISOString()
+					: null
+				: null,
+			meetingPausedAt: isTimedRemoteMeeting
+				? roomMeta.meetingPausedAt
+					? roomMeta.meetingPausedAt.toISOString()
+					: null
+				: null,
 			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
 			clientNoShowGraceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
 			enpNoShowGraceMinutes: env.ENP_NO_SHOW_GRACE_MINUTES,
@@ -1648,6 +2207,19 @@ export class SessionsService {
 				.insert(sessionRoomGuests)
 				.values({ sessionRoomId, userId: inviteeUserId, createdAt: now })
 				.onConflictDoNothing()
+
+			const [room] = await db
+				.select({ appointmentId: sessionRooms.appointmentId })
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, sessionRoomId))
+				.limit(1)
+			if (room?.appointmentId) {
+				this.events.emitToUser(inviteeUserId, "sessions:guest-invited", {
+					appointmentId: room.appointmentId,
+					intendedRole: role,
+					appearanceMode: appearance,
+				})
+			}
 		}
 	}
 
@@ -2068,7 +2640,11 @@ export class SessionsService {
 		if (!ok) throw new ORPCError("FORBIDDEN", { message: "You cannot access this session" })
 	}
 
-	private async assertSessionChatAccess(ctx: QlegalSessionContext | null, sessionRoomId: string) {
+	/** Returns the room's appointment once the caller is allowed in. */
+	private async assertSessionChatAccess(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<typeof appointments.$inferSelect> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
@@ -2086,7 +2662,7 @@ export class SessionsService {
 		}
 
 		const isParty = ctx.userId === row.apt.clientUserId || ctx.userId === row.apt.enpUserId
-		if (isParty) return
+		if (isParty) return row.apt
 
 		const [guest] = await db
 			.select({ one: sessionRoomGuests.userId })
@@ -2100,6 +2676,7 @@ export class SessionsService {
 			.limit(1)
 
 		if (!guest) throw new ORPCError("FORBIDDEN", { message: "You cannot access this session chat" })
+		return row.apt
 	}
 
 	private async loadDisplayName(userId: string): Promise<string> {
@@ -2200,7 +2777,7 @@ export class SessionsService {
 		})
 	}
 
-	/** ENP adds another 30 minutes. Without confirm, this only reads the timer. */
+	/** ENP adds another time block. Without confirm, this only reads the timer. */
 	async syncMeetingTimeBlock(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -2252,7 +2829,7 @@ export class SessionsService {
 		}
 		if ((confirmExtension || confirmCashReceived) && ctx.userId !== apt.enpUserId) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can add another 30 minutes",
+				message: "Only the assigned ENP can extend meeting time",
 			})
 		}
 
@@ -2263,39 +2840,53 @@ export class SessionsService {
 				return {
 					...read,
 					charged: true,
-					blocksJustCharged: 1,
-					tokensCharged: 1,
-					nextBlockWillChargeTokens: 1,
-					message: "Added 30 minutes. 1 Qredit was charged.",
+					blocksJustCharged: Math.max(1, read.blocksJustCharged),
+					tokensCharged: Math.max(1, read.tokensCharged),
+					nextBlockWillChargeTokens: Math.max(1, read.nextBlockWillChargeTokens),
+					message: read.message ?? "Extra meeting time confirmed.",
 				}
 			}
 			const granted = await this.tokens.grantPendingRenMeetingExtension(appointmentId)
 			if (!granted) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "There is no unpaid extra 30 minutes to confirm",
+					message: "There is no unpaid extra meeting time to confirm",
 				})
 			}
-			const payload = {
-				sessionRoomId: granted.sessionRoomId,
-				appointmentId,
-				meetingEndsAt: granted.meetingEndsAt,
-				timeBlocksCharged: granted.blocksChargedTotal,
-				blocksJustCharged: 1,
-				tokensCharged: granted.tokensCharged,
-				nextBlockWillChargeTokens: 1,
-				message: granted.message,
-				availableTokens: granted.availableTokens,
-				tokenDebt: granted.tokenDebt,
+			const notice = confirmedExtensionAnnouncement({
+				blocksJustCharged: granted.blocksJustCharged,
+				payer: granted.payer,
+				addedMinutes: granted.addedMinutes,
+				clientFeePhp: granted.clientFeePhp,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: granted.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: granted.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: granted.meetingEndsAt,
+						timeBlocksCharged: granted.blocksChargedTotal,
+						blocksJustCharged: granted.blocksJustCharged,
+						tokensCharged: granted.tokensCharged,
+						nextBlockWillChargeTokens: granted.tokensCharged,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+						availableTokens: granted.availableTokens,
+						tokenDebt: granted.tokenDebt,
+					},
+				})
 			}
-			this.events.emitToUser(apt.clientUserId, "session:meeting-time-block", payload)
-			this.events.emitToUser(apt.enpUserId, "session:meeting-time-block", payload)
 			return {
 				charged: true,
 				blocksChargedTotal: granted.blocksChargedTotal,
 				blocksJustCharged: 1,
 				tokensCharged: granted.tokensCharged,
 				meetingEndsAt: granted.meetingEndsAt,
-				nextBlockWillChargeTokens: 1,
+				nextBlockWillChargeTokens: granted.tokensCharged,
 				message: granted.message,
 				availableTokens: granted.availableTokens,
 				tokenDebt: granted.tokenDebt,
@@ -2309,20 +2900,34 @@ export class SessionsService {
 
 		const result = await this.tokens.syncMeetingTimeBlocks(appointmentId, { confirmExtension })
 		if (confirmExtension && result.sessionRoomId && result.meetingEndsAt) {
-			const payload = {
-				sessionRoomId: result.sessionRoomId,
-				appointmentId,
-				meetingEndsAt: result.meetingEndsAt,
-				timeBlocksCharged: result.blocksChargedTotal,
+			const notice = confirmedExtensionAnnouncement({
 				blocksJustCharged: result.blocksJustCharged,
-				tokensCharged: result.tokensCharged,
-				nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
-				message: result.message,
-				availableTokens: result.availableTokens,
-				tokenDebt: result.tokenDebt,
+				payer: result.payer ?? "client",
+				addedMinutes: result.addedMinutes ?? 30,
+				clientFeePhp: result.clientFeePhp ?? 0,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: result.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: result.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: result.meetingEndsAt,
+						timeBlocksCharged: result.blocksChargedTotal,
+						blocksJustCharged: result.blocksJustCharged,
+						tokensCharged: result.tokensCharged,
+						nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+						availableTokens: result.availableTokens,
+						tokenDebt: result.tokenDebt,
+					},
+				})
 			}
-			this.events.emitToUser(apt.clientUserId, "session:meeting-time-block", payload)
-			this.events.emitToUser(apt.enpUserId, "session:meeting-time-block", payload)
 		}
 		if (confirmExtension) {
 			const payment = { appointmentId, status: "refresh" as const }
@@ -2330,5 +2935,248 @@ export class SessionsService {
 			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payment)
 		}
 		return result
+	}
+
+	async readUnfinishedExtensionChoice(ctx: QlegalSessionContext | null, appointmentId: string) {
+		await this.assertMeetingParty(ctx, appointmentId)
+		return this.tokens.readUnfinishedExtensionChoice(appointmentId)
+	}
+
+	async createClientExtensionRequest(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		idempotencyKey: string
+	) {
+		const apt = await this.assertMeetingParty(ctx, appointmentId)
+		if (
+			!ctx?.userId ||
+			!authorizeExtensionAction({
+				action: "request",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can request more meeting time",
+			})
+		}
+		const result = await this.tokens.createClientExtensionRequest({
+			appointmentId,
+			actorUserId: apt.clientUserId,
+			idempotencyKey,
+		})
+		this.notifyExtensionParties(apt, appointmentId)
+		return result
+	}
+
+	async rejectClientExtensionRequest(ctx: QlegalSessionContext | null, appointmentId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.assertMeetingParty(ctx, appointmentId)
+		if (
+			!authorizeExtensionAction({
+				action: "reject",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can reject an extension request",
+			})
+		}
+		const result = await this.tokens.rejectClientExtensionRequest({
+			appointmentId,
+			actorUserId: ctx.userId,
+		})
+		this.notifyExtensionParties(apt, appointmentId)
+		return result
+	}
+
+	/** ENP Extend at timer zero. Does not change the two-minute decision timeout. */
+	async approveUnfinishedClientExtension(ctx: QlegalSessionContext | null, appointmentId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const apt = await this.assertMeetingParty(ctx, appointmentId)
+		if (
+			!authorizeExtensionAction({
+				action: "approve",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can extend meeting time",
+			})
+		}
+		const result = await this.tokens.approveUnfinishedClientExtension({
+			appointmentId,
+			actorUserId: ctx.userId,
+		})
+		if (!result.replayed && result.charged && result.sessionRoomId && result.meetingEndsAt) {
+			const notice = confirmedExtensionAnnouncement({
+				blocksJustCharged: result.blocksJustCharged,
+				payer: "client",
+				addedMinutes: 30,
+				clientFeePhp: result.clientFeePhp,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: result.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: result.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: result.meetingEndsAt,
+						timeBlocksCharged: result.blocksChargedTotal,
+						blocksJustCharged: result.blocksJustCharged,
+						tokensCharged: result.tokensCharged,
+						nextBlockWillChargeTokens: result.tokensCharged,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+					},
+				})
+			}
+		}
+		if (!result.replayed && result.waitingForPayment) {
+			this.notifyExtensionParties(apt, appointmentId)
+		}
+		return result
+	}
+
+	private notifyExtensionParties(
+		apt: { clientUserId: string; enpUserId: string },
+		appointmentId: string
+	) {
+		const payment = { appointmentId, status: "refresh" as const }
+		this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payment)
+		if (apt.enpUserId !== apt.clientUserId) {
+			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payment)
+		}
+	}
+
+	private async assertMeetingParty(ctx: QlegalSessionContext | null, appointmentId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (
+			!authorizeExtensionAction({
+				action: "read",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", { message: "Not a participant of this meeting" })
+		}
+		return apt
+	}
+
+	/** ENP covers the extension. Client is charged ₱0. One Qredit is debited when time is added. */
+	async grantEnpFaultMeetingExtension(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		input: { reason: string; idempotencyKey: string }
+	) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+		if (
+			!authorizeExtensionAction({
+				action: "enp_fault",
+				userId: ctx.userId,
+				clientUserId: apt.clientUserId,
+				enpUserId: apt.enpUserId,
+			}).ok
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can cover an extension",
+			})
+		}
+		const result = await this.tokens.grantEnpFaultMeetingExtension({
+			appointmentId,
+			actorUserId: ctx.userId,
+			reason: input.reason,
+			idempotencyKey: input.idempotencyKey,
+		})
+		if (!result.replayed && result.sessionRoomId && result.meetingEndsAt) {
+			const notice = confirmedExtensionAnnouncement({
+				blocksJustCharged: result.blocksJustCharged,
+				replayed: result.replayed,
+				payer: "enp",
+				addedMinutes: 30,
+				clientFeePhp: 0,
+			})
+			if (notice.emit) {
+				await emitSessionMeetingTimeBlock(this.events, {
+					sessionRoomId: result.sessionRoomId,
+					clientUserId: apt.clientUserId,
+					enpUserId: apt.enpUserId,
+					payload: {
+						sessionRoomId: result.sessionRoomId,
+						appointmentId,
+						meetingEndsAt: result.meetingEndsAt,
+						timeBlocksCharged: result.blocksChargedTotal,
+						blocksJustCharged: result.blocksJustCharged,
+						tokensCharged: result.tokensCharged,
+						nextBlockWillChargeTokens: result.nextBlockWillChargeTokens,
+						message: notice.message,
+						payer: notice.payer,
+						addedMinutes: notice.addedMinutes,
+						clientFeePhp: notice.clientFeePhp,
+						availableTokens: result.availableTokens,
+						tokenDebt: result.tokenDebt,
+					},
+				})
+			}
+		}
+		return result
+	}
+}
+
+async function emitSessionMeetingTimeBlock(
+	events: EventsService,
+	input: {
+		sessionRoomId: string
+		clientUserId: string
+		enpUserId: string
+		payload: Record<string, unknown>
+	}
+) {
+	const guests = await db
+		.select({ userId: sessionRoomGuests.userId })
+		.from(sessionRoomGuests)
+		.where(eq(sessionRoomGuests.sessionRoomId, input.sessionRoomId))
+	const guestPayload = guestMeetingTimeBlockPayload(input.payload)
+	const partyIds = new Set([input.clientUserId, input.enpUserId])
+	for (const userId of meetingTimeRecipientIds(
+		input.clientUserId,
+		input.enpUserId,
+		guests.map(guest => guest.userId)
+	)) {
+		events.emitToUser(
+			userId,
+			"session:meeting-time-block",
+			partyIds.has(userId) ? input.payload : guestPayload
+		)
 	}
 }

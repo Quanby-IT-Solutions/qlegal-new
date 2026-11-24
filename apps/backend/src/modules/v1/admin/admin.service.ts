@@ -1,11 +1,11 @@
 import {
 	BadRequestException,
-	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
 	Logger,
 	NotFoundException,
+	Optional,
 } from "@nestjs/common"
 import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
@@ -18,8 +18,10 @@ import {
 	gte,
 	ilike,
 	inArray,
+	isNotNull,
 	isNull,
 	lte,
+	max,
 	notInArray,
 	or,
 	sql,
@@ -29,15 +31,19 @@ import {
 import { invalidateEmailMfaPreferenceCache } from "@repo/auth/mfa-requirement"
 import {
 	CHATBOT_FEATURED_QUESTION_LIMIT,
-	formatTicketCode,
 	labelForCancelReasonCode,
+	can,
+	resolveAccountRole,
 	resolveCancelReasonCodeFromStored,
-	TicketCategoryMetadata,
+	roleLabel,
+	type AccountRole,
 	type AccountTier,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminDailyDocumentAppointmentAnalytics,
+	type AdminDailyDocumentAppointmentAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
@@ -48,16 +54,20 @@ import {
 	type AdminDoconchainParentOrgSyncResult,
 	type AdminDoconchainSubOrg,
 	type AdminEnpPartnerApplication,
+	type AdminGrantQreditsToEnpInput,
+	type AdminGrantQreditsToEnpResult,
 	type AdminIntegrationApiKey,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListCtcRequestsInput,
 	type AdminListCtcRequestsResult,
 	type AdminListEnpPartnerApplicationsInput,
+	type AdminListFreeQreditsInput,
+	type AdminListFreeQreditsResult,
+	type AdminListFreeQreditUsageInput,
+	type AdminListFreeQreditUsageResult,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
-	type AdminListTicketsInput,
-	type AdminListTicketsResult,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminListUsersInput,
@@ -69,18 +79,15 @@ import {
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
-	type AdminTicket,
-	type AdminTicketAnalyticsInput,
-	type AdminTicketAnalyticsResult,
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type AdminUpdateIntegrationApiKeyInput,
 	type AdminUser,
+	type AdminUserRole,
 	type AdminUserSummary,
 	type ChatbotConversationDetail,
 	type ChatbotDocumentUpload,
 	type ChatbotKnowledgeItem,
 	type ChatbotOcrUpload,
-	type TicketCategory,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -94,9 +101,12 @@ import {
 	chatbotOcrUploads,
 	clientProfiles,
 	clientTokenLedger,
+	clientTokenWallets,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
+	documentReviewRequestFiles,
+	documentReviewRequests,
 	enbAccessRequests,
 	enpPartnerApplications,
 	enpProfiles,
@@ -107,6 +117,7 @@ import {
 	integrationUserLinks,
 	partnerOrders,
 	paymentIntents,
+	quicksignProjects,
 	registryActs,
 	salesLeads,
 	salesPreparedEnterpriseForms,
@@ -115,16 +126,17 @@ import {
 	sessions,
 	subOrgAdminInvites,
 	subOrgs,
-	tickets,
 	users,
+	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
+import { brandForUser } from "@/common/brand/brand-account"
+import { db } from "@/common/database/database.client"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
-import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
@@ -140,6 +152,7 @@ import {
 	findCredentialForLiveOrg,
 	findLiveOrgForCreated,
 } from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
+import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -154,13 +167,24 @@ import {
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import { EventsService } from "@/modules/v1/events/events.service"
 import {
 	generateIntegrationApiKeyPlaintext,
 	generatePartnerWebhookSecret,
 	hashIntegrationApiKey,
 	integrationApiKeyPrefix,
 } from "@/modules/v1/external-api/lib/integration-api-key"
-import { enpInAnyFirm, enpInFirm, firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import {
+	enpInAnyFirm,
+	enpInFirm,
+	firmLogoUrl,
+	firmSubOrgIdForEnpUser,
+	firmSubOrgIdForOwner,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
+import {
+	isQuanbyLegalSystemUserId,
+	QUANBY_LEGAL_SYSTEM_EMAIL,
+} from "@/utils/quanby-legal-system-user"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
@@ -168,6 +192,7 @@ import {
 	kycArtifactsMissing,
 } from "../onboarding/hyperverge-manual-review-sync.service"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
+import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
@@ -179,11 +204,23 @@ import {
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
 import {
+	resolveAdminIdentityStatus,
+	shouldIncludeIdentityAuditTxn,
+	userHasVerifiedIdentity,
+} from "./lib/admin-identity-status"
+import {
 	approveEnpCommissionCertificate,
 	listEnpCommissionCertificates,
 	rejectEnpCommissionCertificate,
+	revokeEnpCommissionCertificate,
 } from "./lib/enp-commission-certificates"
+import {
+	approveLawyerVerification,
+	listLawyerVerifications,
+	rejectLawyerVerification,
+} from "./lib/lawyer-verifications"
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
+import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
@@ -193,66 +230,6 @@ function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | n
 	const documentType = typeof o.documentType === "string" ? o.documentType : undefined
 	const reason = typeof o.reason === "string" ? o.reason : null
 	return { documentType, reason }
-}
-
-function parseTicketCode(value: string): { category: TicketCategory; id: number } | null {
-	const match = /^([A-Z]+)-(\d+)-TICKET$/i.exec(value)
-	if (!match) return null
-
-	const category = (
-		Object.entries(TicketCategoryMetadata) as Array<
-			[TicketCategory, (typeof TicketCategoryMetadata)[TicketCategory]]
-		>
-	).find(([, metadata]) => metadata.code === match[1]?.toUpperCase())?.[0]
-	const id = Number(match[2])
-
-	if (!category || !Number.isSafeInteger(id) || id < 1) return null
-	return { category, id }
-}
-
-function ticketCategoryFilter(category: TicketCategory): SQL {
-	if (category === "other") {
-		return or(eq(tickets.category, category), isNull(tickets.category))!
-	}
-	return eq(tickets.category, category)
-}
-
-function ticketStatusLabel(status: string): string {
-	const label = status.replaceAll("_", " ")
-	return `${label.slice(0, 1).toUpperCase()}${label.slice(1)}`
-}
-
-type TicketAnalyticsQueryRow = {
-	summary: unknown
-	timing: unknown
-	categoryBreakdown: unknown
-	statusBreakdown: unknown
-	trend: unknown
-}
-
-function ticketAnalyticsJson<T>(value: unknown, fallback: T): T {
-	if (typeof value === "string") {
-		try {
-			return JSON.parse(value) as T
-		} catch {
-			return fallback
-		}
-	}
-	return (value as T | null | undefined) ?? fallback
-}
-
-function ticketAnalyticsBounds(input: { from: string; to: string }) {
-	return {
-		from: input.from,
-		to: input.to,
-	}
-}
-
-function ticketAnalyticsCategoryFilter(category: TicketCategory): SQL {
-	if (category === "other") {
-		return sql`(t.category = ${category} OR t.category IS NULL)`
-	}
-	return sql`t.category = ${category}`
 }
 
 function slugify(name: string, id: string): string {
@@ -342,6 +319,22 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
 	return { firstName, lastName }
 }
 
+/** T-009 Fix B: platform roles only a super admin may grant or remove. */
+type PlatformRoleValue = (typeof users.$inferSelect)["platformRole"]
+export const ROLE_CHANGE_FORBIDDEN_MESSAGE = "You don't have permission to make this role change."
+export const ROLE_CHANGE_CONFLICT_MESSAGE =
+	"This user's role changed since you opened it. Refresh and try again."
+export const LAST_SUPER_ADMIN_MESSAGE = "There must be at least one Super Admin."
+export const SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE =
+	"Sub-org Admin needs a firm this user manages. Create or assign the firm first."
+/** T-009 H1: platform roles the sub-org create flow may turn into `sub_org_admin`. */
+const SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE =
+	"A user with this email already exists. Choose a unique work email for the sub-org admin."
+export const SUB_ORG_ADMIN_PROMOTABLE_ROLES: ReadonlySet<string> = new Set(["none", "sub_org_admin"])
+/** Neutral: doesn't say what role the existing account has. */
+export const SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE =
+	"An account with this email can't be made a sub-org admin. Use a different email for the sub-org admin."
+
 @Injectable()
 export class AdminService {
 	private readonly log = new Logger(AdminService.name)
@@ -356,7 +349,9 @@ export class AdminService {
 		private readonly lmsSync: LmsSyncService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly doconchainInvites: DoconchainInviteService,
-		private readonly authProfile: AuthProfileService
+		private readonly authProfile: AuthProfileService,
+		private readonly appointments: AppointmentsService,
+		@Optional() private readonly events?: EventsService
 	) {}
 
 	private async insertAudit(
@@ -444,18 +439,32 @@ export class AdminService {
 		}
 	}
 
-	private requireSingleSubOrgAdminScope(ctx: QlegalSessionContext | null | undefined): string {
+	/**
+	 * Secretaries are firm-scoped. Prefer the active firm workspace, then the
+	 * workspace-resolved firm, then an owned firm — never `subOrgIds.length === 1`,
+	 * which breaks when the admin also owns a personal workspace.
+	 */
+	private async requireSingleSubOrgAdminScope(
+		ctx: QlegalSessionContext | null | undefined
+	): Promise<string> {
 		if (ctx?.role !== "sub_org_admin") {
 			throw new ForbiddenException("Only sub-organization admins can manage secretaries")
 		}
-		if (ctx.subOrgIds.length !== 1) {
-			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
+
+		if (ctx.activeContext === "firm") {
+			const activeId = ctx.activeSubOrgId?.trim()
+			if (activeId) return activeId
 		}
-		const subOrgId = ctx.subOrgIds[0]
-		if (!subOrgId) {
-			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
-		}
-		return subOrgId
+
+		const availableFirmId = ctx.availableContexts.firm?.subOrgId?.trim()
+		if (availableFirmId) return availableFirmId
+
+		const ownedFirmId = await firmSubOrgIdForOwner(ctx.userId)
+		if (ownedFirmId) return ownedFirmId
+
+		throw new ForbiddenException(
+			"Secretary management requires a law firm organization. Switch to your firm workspace."
+		)
 	}
 
 	private async secretaryCoverageForSubOrg(subOrgId: string) {
@@ -1184,6 +1193,8 @@ export class AdminService {
 			logoUrl: firmLogoUrl(row.logoFileObjectId),
 			primaryColor: row.primaryColor,
 			accentColor: row.accentColor,
+			dashboardHeadline: row.dashboardHeadline?.trim() || null,
+			dashboardTagline: row.dashboardTagline?.trim() || null,
 			kind: row.kind,
 			ownerName,
 			memberCount,
@@ -1193,38 +1204,54 @@ export class AdminService {
 		}
 	}
 
+	/**
+	 * Users & Roles role. `enp` only with a Superadmin-approved commission certificate;
+	 * `lawyer` = QLearn course done without one; other ENP applicants read as `client`.
+	 */
 	private deriveAppRole(
 		platformRole:
 			| "none"
 			| "admin"
 			| "super_admin"
+			| "maxwell"
 			| "sub_org_admin"
 			| "secretary"
 			| "warehouse"
 			| "accounting"
 			| "sales",
-		hasEnp: boolean,
-		hasClient: boolean
-	):
-		| "enp"
-		| "client"
-		| "admin"
-		| "super_admin"
-		| "sub_org_admin"
-		| "secretary"
-		| "warehouse"
-		| "accounting"
-		| "sales" {
+		enp:
+			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
+			| null
+			| undefined,
+		_hasClient: boolean
+	): AdminUserRole {
 		if (platformRole === "super_admin") return "super_admin"
+		if (platformRole === "maxwell") return "maxwell"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (platformRole === "secretary") return "secretary"
 		if (platformRole === "warehouse") return "warehouse"
 		if (platformRole === "accounting") return "accounting"
 		if (platformRole === "sales") return "sales"
-		if (hasEnp) return "enp"
-		if (hasClient) return "client"
-		return "client"
+		// T-008 §3.7: the non-staff label is the shared predicate (ENP = approved certificate).
+		return this.accountRoleOf(enp)
+	}
+
+	/** T-008 §3.7: the user's normal (non-staff) role, e.g. what "Remove staff role" saves. */
+	private accountRoleOf(
+		enp:
+			| (Pick<typeof enpProfiles.$inferSelect, "commissionCertificateStatus" | "courseCompletedAt"> &
+					Partial<Pick<typeof enpProfiles.$inferSelect, "lawyerVerificationStatus">>)
+			| null
+			| undefined
+	): AccountRole {
+		return resolveAccountRole({
+			hasEnpProfile: Boolean(enp),
+			commissionCertificateStatus: enp?.commissionCertificateStatus ?? null,
+			courseCompletedAt: enp?.courseCompletedAt ?? null,
+			lawyerVerificationStatus: enp?.lawyerVerificationStatus ?? null,
+		})
 	}
 
 	async getDashboardStats(ctx?: QlegalSessionContext | null) {
@@ -1412,6 +1439,7 @@ export class AdminService {
 			active: 0,
 			deactivated: 0,
 			enps: 0,
+			lawyers: 0,
 			clients: 0,
 			qlearnCertificates: 0,
 			issuedToday: 0,
@@ -1424,7 +1452,9 @@ export class AdminService {
 
 		const filters: SQL[] = []
 		if (tenantUserIds) filters.push(inArray(users.id, tenantUserIds))
-		if (!input.includeDeleted) filters.push(isNull(users.deletedAt))
+		const accountStatus = input.accountStatus ?? (input.includeDeleted ? "all" : "active")
+		if (accountStatus === "active") filters.push(isNull(users.deletedAt))
+		if (accountStatus === "deactivated") filters.push(isNotNull(users.deletedAt))
 
 		const createdFrom = datePresetStart(createdAtPreset)
 		if (createdFrom) filters.push(gte(users.createdAt, createdFrom))
@@ -1443,9 +1473,28 @@ export class AdminService {
 
 		const role = input.role
 		if (role === "enp") {
-			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is not null`)!)
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					eq(enpProfiles.commissionCertificateStatus, "approved")
+				)!
+			)
+		} else if (role === "lawyer") {
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					sql`${enpProfiles.userId} is not null`,
+					sql`${enpProfiles.commissionCertificateStatus} <> 'approved'`,
+					sql`${enpProfiles.courseCompletedAt} is not null`
+				)!
+			)
 		} else if (role === "client") {
-			filters.push(and(eq(users.platformRole, "none"), sql`${enpProfiles.userId} is null`)!)
+			filters.push(
+				and(
+					eq(users.platformRole, "none"),
+					sql`(${enpProfiles.userId} is null or (${enpProfiles.commissionCertificateStatus} <> 'approved' and ${enpProfiles.courseCompletedAt} is null))`
+				)!
+			)
 		} else if (role) {
 			filters.push(eq(users.platformRole, role))
 		}
@@ -1545,8 +1594,27 @@ export class AdminService {
 			.limit(limit)
 			.offset(offset)
 
+		// `roleEdit` is per viewer; without one (internal callers) the rows carry no edit state.
+		const ownedFirms = ctx?.userId
+			? await this.ownedFirmNames(rows.map(row => row.user.id))
+			: new Map<string, string>()
 		return {
-			items: rows.map(row => this.toAdminUser(row)),
+			items: rows.map(row => {
+				const dto = this.toAdminUser(row)
+				if (!ctx?.userId) return dto
+				return {
+					...dto,
+					roleEdit: computeRoleEdit({
+						viewerId: ctx.userId,
+						viewerPlatformRole: ctx.role as PlatformRoleValue,
+						targetId: row.user.id,
+						targetPlatformRole: row.user.platformRole ?? "none",
+						targetAppRole: dto.role,
+						targetAccountRole: dto.accountRole ?? this.accountRoleOf(row.enp),
+						targetSubOrgName: ownedFirms.get(row.user.id) ?? null,
+					}),
+				}
+			}),
 			total: Number(countRow?.n ?? 0),
 			page,
 			limit,
@@ -1555,7 +1623,7 @@ export class AdminService {
 	}
 
 	async listSecretaries(ctx?: QlegalSessionContext | null): Promise<AdminSecretary[]> {
-		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const subOrgId = await this.requireSingleSubOrgAdminScope(ctx)
 		const rows = await db
 			.select({
 				user: users,
@@ -1601,16 +1669,12 @@ export class AdminService {
 		subOrgName: string | null
 	}): AdminUser {
 		const { user: u, enp, client } = row
-		const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const role = this.deriveAppRole(u.platformRole ?? "none", enp, Boolean(client))
 		const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
-		let identityStatus: AdminUser["identityStatus"] = "unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus: AdminUser["certificateStatus"] = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
-
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -1622,6 +1686,8 @@ export class AdminService {
 			name: u.name,
 			phone,
 			role,
+			roleLabel: roleLabel(role),
+			accountRole: this.accountRoleOf(enp),
 			complianceAuditAccess: u.complianceAuditAccess ?? false,
 			emailMfaEnabled: u.emailMfaEnabled,
 			kycBypass: u.kycBypass,
@@ -1657,6 +1723,7 @@ export class AdminService {
 		let active = 0
 		let deactivated = 0
 		let enps = 0
+		let lawyers = 0
 		let clients = 0
 		let qlearnCertificates = 0
 		let issuedToday = 0
@@ -1667,8 +1734,11 @@ export class AdminService {
 			else deactivated += 1
 
 			const dto = this.toAdminUser(row)
-			if (dto.role === "enp") enps += 1
-			if (dto.role === "client") clients += 1
+			if (row.user.deletedAt === null) {
+				if (dto.role === "enp") enps += 1
+				if (dto.role === "lawyer") lawyers += 1
+				if (dto.role === "client") clients += 1
+			}
 			if (!dto.hasQlearnCertificate || !dto.courseCompletedAt) continue
 
 			qlearnCertificates += 1
@@ -1685,6 +1755,7 @@ export class AdminService {
 			active,
 			deactivated,
 			enps,
+			lawyers,
 			clients,
 			qlearnCertificates,
 			issuedToday,
@@ -1697,7 +1768,7 @@ export class AdminService {
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
 	): Promise<AdminCreateSecretaryResult> {
-		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const subOrgId = await this.requireSingleSubOrgAdminScope(ctx)
 		const name = input.name.trim()
 		const email = input.email.trim().toLowerCase()
 		const kind = input.kind ?? "enp"
@@ -1823,7 +1894,7 @@ export class AdminService {
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
 	): Promise<{ ok: true }> {
-		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const subOrgId = await this.requireSingleSubOrgAdminScope(ctx)
 
 		const [pendingInvite] = await db
 			.select({ id: secretaryInvites.id, email: secretaryInvites.email })
@@ -1895,25 +1966,185 @@ export class AdminService {
 		return { ok: true as const }
 	}
 
+	/** T-009: one `admin_user_role_updated` row for role changes made outside `updateUserRole`. */
+	private async insertRoleChangeAudit(
+		actorUserId: string,
+		targetId: string,
+		change: { source: string; before: Record<string, unknown>; after: Record<string, unknown> },
+		executor: Pick<typeof db, "insert"> = db
+	): Promise<void> {
+		await executor.insert(auditEvents).values({
+			actorUserId,
+			subOrgId: null,
+			eventType: "admin_user_role_updated",
+			targetTable: "users",
+			targetId,
+			payload: { actorId: actorUserId, targetId, ...change },
+		})
+	}
+
+	/** Oldest owned firm per user, for the Users & Roles `roleEdit` column. */
+	private async ownedFirmNames(userIds: string[]): Promise<Map<string, string>> {
+		const out = new Map<string, string>()
+		if (userIds.length === 0) return out
+		const rows = await db
+			.select({ ownerId: subOrgs.ownerId, name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(inArray(subOrgs.ownerId, userIds), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.createdAt)
+		for (const row of rows) {
+			if (row.ownerId && !out.has(row.ownerId)) out.set(row.ownerId, row.name)
+		}
+		return out
+	}
+
+	/** The firm a user owns (Sub-org Admin needs one; plan §9 conflict b). */
+	private async ownedFirmName(
+		userId: string,
+		executor: Pick<typeof db, "select"> = db
+	): Promise<string | null> {
+		const [row] = await executor
+			.select({ name: subOrgs.name })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt)))
+			.orderBy(subOrgs.createdAt)
+			.limit(1)
+		return row?.name ?? null
+	}
+
 	async updateUserRole(
 		userId: string,
-		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
-		actorUserId: string
+		role: "enp" | "client" | "admin" | "super_admin" | "maxwell" | "sub_org_admin",
+		actorUserId: string,
+		expectedCurrentRole: AdminUserRole
 	) {
-		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
-		if (!u) throw new NotFoundException(`User ${userId} not found`)
-
-		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" = "none"
-		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
-			platform = role
+		// T-009 Fix B: nobody changes their own role.
+		if (userId === actorUserId) {
+			throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
 		}
 
-		await db
-			.update(users)
-			.set({ platformRole: platform, updatedAt: new Date() })
-			.where(eq(users.id, userId))
+		let platform: "none" | "admin" | "super_admin" | "maxwell" | "sub_org_admin" = "none"
+		if (
+			role === "admin" ||
+			role === "super_admin" ||
+			role === "maxwell" ||
+			role === "sub_org_admin"
+		) {
+			platform = role
+		}
+		let actorPlatformRole: PlatformRoleValue = "none"
 
-		await this.insertAudit(actorUserId, "admin_user_role_updated", "users", userId, { role })
+		await db.transaction(async tx => {
+			// Lock every super admin row first, in id order, so concurrent role changes serialize
+			// (two super admins demoting each other can't both pass the last-super-admin check)
+			// and the actor's own role is read fresh.
+			const supers = await tx
+				.select({ id: users.id, deletedAt: users.deletedAt })
+				.from(users)
+				.where(eq(users.platformRole, "super_admin"))
+				.orderBy(users.id)
+				.for("update")
+			const [actor] = await tx
+				.select({ platformRole: users.platformRole, deletedAt: users.deletedAt })
+				.from(users)
+				.where(eq(users.id, actorUserId))
+				.limit(1)
+			// T-009 (QA FAIL 4): defense in depth. Only an active account with `users.changeRole`
+			// (super admin, Operations Admin, admin) may change roles, whatever the route let through.
+			if (!actor || actor.deletedAt !== null || !can(actor.platformRole, "users.changeRole")) {
+				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
+			}
+			actorPlatformRole = actor.platformRole ?? "none"
+			const [u] = await tx.select().from(users).where(eq(users.id, userId)).for("update").limit(1)
+			if (!u) throw new NotFoundException(`User ${userId} not found`)
+			const [enpBefore] = await tx
+				.select({
+					commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
+					courseCompletedAt: enpProfiles.courseCompletedAt,
+					lawyerVerificationStatus: enpProfiles.lawyerVerificationStatus,
+				})
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, userId))
+				.limit(1)
+			const [clientBefore] = await tx
+				.select({ userId: clientProfiles.userId })
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+			const beforePlatform = u.platformRole ?? "none"
+			const beforeAppRole = this.deriveAppRole(beforePlatform, enpBefore, Boolean(clientBefore))
+
+			// Compare-and-swap on what the caller saw.
+			if (beforeAppRole !== expectedCurrentRole) {
+				throw new ORPCError("CONFLICT", {
+					message: ROLE_CHANGE_CONFLICT_MESSAGE,
+					data: { currentRole: beforeAppRole },
+				})
+			}
+
+			// T-008 §3.3 / plan §9: the same rules that build the role cell's options. Only a super
+			// admin grants, removes or edits super_admin / Operations Admin / admin and the legacy
+			// staff roles; Operations Admin and admin may set Sub-org Admin (firm owners only) or
+			// remove a sub-org admin role.
+			const decision = decideRoleChange(
+				{
+					viewerId: actorUserId,
+					viewerPlatformRole: actorPlatformRole,
+					targetId: userId,
+					targetPlatformRole: beforePlatform,
+					targetAppRole: beforeAppRole,
+					targetAccountRole: this.accountRoleOf(enpBefore),
+					targetSubOrgName: await this.ownedFirmName(userId, tx),
+				},
+				role
+			)
+			if (!decision.ok) {
+				if (decision.error === "NEEDS_SUB_ORG") {
+					throw new ORPCError("BAD_REQUEST", { message: SUB_ORG_ADMIN_NEEDS_FIRM_MESSAGE })
+				}
+				throw new ORPCError("FORBIDDEN", { message: ROLE_CHANGE_FORBIDDEN_MESSAGE })
+			}
+
+			// The last active super admin can't be demoted (rows locked above).
+			if (beforePlatform === "super_admin" && platform !== "super_admin") {
+				const othersActive = supers.filter(row => row.id !== userId && row.deletedAt === null)
+				if (othersActive.length === 0) {
+					throw new ORPCError("PRECONDITION_FAILED", {
+						message: LAST_SUPER_ADMIN_MESSAGE,
+						data: { reason: "last_super_admin" },
+					})
+				}
+			}
+
+			const [updated] = await tx
+				.update(users)
+				.set({ platformRole: platform, updatedAt: new Date() })
+				.where(and(eq(users.id, userId), eq(users.platformRole, beforePlatform)))
+				.returning({ id: users.id })
+			if (!updated) {
+				throw new ORPCError("CONFLICT", {
+					message: ROLE_CHANGE_CONFLICT_MESSAGE,
+					data: { currentRole: beforeAppRole },
+				})
+			}
+
+			const afterAppRole = this.deriveAppRole(platform, enpBefore, Boolean(clientBefore))
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_user_role_updated",
+				targetTable: "users",
+				targetId: userId,
+				payload: {
+					role,
+					actorId: actorUserId,
+					actorRole: actor?.platformRole ?? "none",
+					targetId: userId,
+					before: { platformRole: beforePlatform, appRole: beforeAppRole },
+					after: { platformRole: platform, appRole: afterAppRole },
+				},
+			})
+		})
 
 		const [after] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
@@ -1922,10 +2153,26 @@ export class AdminService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
+		// T-008 §4: refetch bootstrap in the user's tabs and drop them from staff-only rooms.
+		// The role is DB-read per request, so the next request already sees the new role.
+		try {
+			await this.events?.onUserRoleChanged(userId, { roleLabel: roleLabel(r) })
+		} catch (e) {
+			this.log.warn(`role:changed notify failed user=${userId}: ${String(e)}`)
+		}
+		const accountRole = this.accountRoleOf(enp)
+		const roleEdit = computeRoleEdit({
+			viewerId: actorUserId,
+			viewerPlatformRole: actorPlatformRole,
+			targetId: userId,
+			targetPlatformRole: after!.platformRole ?? "none",
+			targetAppRole: r,
+			targetAccountRole: accountRole,
+			targetSubOrgName: await this.ownedFirmName(userId),
+		})
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -1936,9 +2183,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -1950,6 +2194,9 @@ export class AdminService {
 			name: after!.name,
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
+			roleLabel: roleLabel(r),
+			roleEdit,
+			accountRole,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			accountTier:
 				after!.accountTier === "enterprise" ? ("enterprise" as const) : ("normal" as const),
@@ -2137,26 +2384,150 @@ export class AdminService {
 		return listEnpCommissionCertificates(input)
 	}
 
-	async approveEnpCommissionCertificate(userId: string, actorUserId: string) {
-		const result = await approveEnpCommissionCertificate(userId, actorUserId)
+	async approveEnpCommissionCertificate(
+		userId: string,
+		actorUserId: string,
+		options: { actorRole?: string | null; expectedRevision?: string } = {}
+	) {
+		// The approval and its audit row commit in one transaction in the lib (T-007 review).
+		return approveEnpCommissionCertificate(userId, actorUserId, options)
+	}
+
+	/**
+	 * Superadmin revoke (T-007). The status change and its audit row commit together in the lib;
+	 * the one notice email follows the committed transition and can never undo it. A repeat or
+	 * stale revoke gets `CONFLICT` and sends nothing new; when the certificate is already revoked
+	 * and its notice never went out, that conflict retries the same (deduplicated) notice.
+	 */
+	async revokeEnpCommissionCertificate(
+		input: { userId: string; reason: string; expectedRevision: string },
+		actorUserId: string
+	) {
+		let result: Awaited<ReturnType<typeof revokeEnpCommissionCertificate>>
+		try {
+			result = await revokeEnpCommissionCertificate({ ...input, actorUserId })
+		} catch (error) {
+			if (
+				error instanceof ORPCError &&
+				error.code === "CONFLICT" &&
+				(error.data as { currentStatus?: string } | undefined)?.currentStatus === "revoked"
+			) {
+				const revision = Number((error.data as { currentRevision?: string }).currentRevision)
+				if (Number.isInteger(revision)) {
+					await this.deliverEnpCommissionRevocationNotice(input.userId, revision)
+				}
+			}
+			throw error
+		}
+		await this.deliverEnpCommissionRevocationNotice(input.userId, result.revision)
+		return result.certificate
+	}
+
+	/**
+	 * Exactly one email per committed revocation: the send is claimed by stamping
+	 * `commission_certificate_revocation_notified_at` for that revision first, so a repeat, a
+	 * second tab or a retry can not send it twice. A failed send releases the claim so a later
+	 * retry can try again; it never touches the revocation itself. The reason never reaches the
+	 * application log.
+	 */
+	async deliverEnpCommissionRevocationNotice(
+		userId: string,
+		revision: number
+	): Promise<"sent" | "skipped" | "failed"> {
+		try {
+			const [claimed] = await db
+				.update(enpProfiles)
+				.set({ commissionCertificateRevocationNotifiedAt: new Date() })
+				.where(
+					and(
+						eq(enpProfiles.userId, userId),
+						eq(enpProfiles.commissionCertificateRevision, revision),
+						eq(enpProfiles.commissionCertificateStatus, "revoked"),
+						isNotNull(enpProfiles.commissionCertificateRevokedAt),
+						isNull(enpProfiles.commissionCertificateRevocationNotifiedAt)
+					)
+				)
+				.returning({
+					revokedAt: enpProfiles.commissionCertificateRevokedAt,
+					reason: enpProfiles.commissionCertificateRevocationReason,
+					firstName: enpProfiles.firstName,
+				})
+			if (!claimed?.revokedAt) return "skipped"
+
+			const [account] = await db
+				.select({ email: users.email, name: users.name })
+				.from(users)
+				.where(eq(users.id, userId))
+				.limit(1)
+			if (!account?.email) {
+				this.log.warn(`enp_commission_certificate_revoked skipped: no email user=${userId}`)
+				return "skipped"
+			}
+
+			try {
+				await this.email.sendTransactional(account.email, "enp_commission_certificate_revoked", {
+					name: claimed.firstName?.trim() || account.name || "",
+					revokedAtIso: claimed.revokedAt.toISOString(),
+					reason: claimed.reason ?? "",
+				})
+				return "sent"
+			} catch (error) {
+				await db
+					.update(enpProfiles)
+					.set({ commissionCertificateRevocationNotifiedAt: null })
+					.where(
+						and(
+							eq(enpProfiles.userId, userId),
+							eq(enpProfiles.commissionCertificateRevision, revision)
+						)
+					)
+				const message = error instanceof Error ? error.name : "unknown"
+				this.log.warn(
+					`enp_commission_certificate_revoked send failed user=${userId} revision=${revision} (${message}); will retry on the next revoke attempt`
+				)
+				return "failed"
+			}
+		} catch (error) {
+			const message = error instanceof Error ? error.name : "unknown"
+			this.log.warn(`enp_commission_certificate_revoked notice error user=${userId} (${message})`)
+			return "failed"
+		}
+	}
+
+	async rejectEnpCommissionCertificate(
+		userId: string,
+		reason: string,
+		actorUserId: string,
+		options: { expectedRevision: string }
+	) {
+		// The rejection and its audit row commit in one transaction in the lib (T-007 review).
+		return rejectEnpCommissionCertificate(userId, reason, actorUserId, options)
+	}
+
+	listLawyerVerifications(status: "pending" | "approved" | "rejected" | "all") {
+		return listLawyerVerifications(status)
+	}
+
+	async approveLawyerVerification(userId: string, actorUserId: string) {
+		const result = await approveLawyerVerification(userId, actorUserId)
 		await this.insertAudit(
 			actorUserId,
-			"admin_enp_commission_certificate_approved",
+			"admin_lawyer_verification_approved",
 			"enp_profiles",
 			userId,
-			{ fileObjectId: result.fileObjectId, actorId: actorUserId }
+			{ actorId: actorUserId }
 		)
 		return result
 	}
 
-	async rejectEnpCommissionCertificate(userId: string, reason: string, actorUserId: string) {
-		const result = await rejectEnpCommissionCertificate(userId, reason, actorUserId)
+	async rejectLawyerVerification(userId: string, reason: string, actorUserId: string) {
+		const result = await rejectLawyerVerification(userId, reason, actorUserId)
 		await this.insertAudit(
 			actorUserId,
-			"admin_enp_commission_certificate_rejected",
+			"admin_lawyer_verification_rejected",
 			"enp_profiles",
 			userId,
-			{ fileObjectId: result.fileObjectId, reason, actorId: actorUserId }
+			{ reason, actorId: actorUserId }
 		)
 		return result
 	}
@@ -2182,10 +2553,9 @@ export class AdminService {
 			.from(clientProfiles)
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
-		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+		const r = this.deriveAppRole(after!.platformRole ?? "none", enp, Boolean(client))
 
-		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
-			"unverified"
+		const identityStatus = resolveAdminIdentityStatus(enp, client)
 		let certificateStatus:
 			| "none"
 			| "studying"
@@ -2196,9 +2566,6 @@ export class AdminService {
 			| "expired"
 			| "revoked" = "none"
 		if (enp) {
-			if (enp.identityStatus === "pending") identityStatus = "pending"
-			else if (enp.identityStatus === "verified") identityStatus = "verified"
-			else if (enp.identityStatus === "failed") identityStatus = "rejected"
 			if (enp.certificateStatus === "none") certificateStatus = "none"
 			else if (enp.certificateStatus === "certified") certificateStatus = "active"
 			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
@@ -2210,6 +2577,7 @@ export class AdminService {
 			name: after!.name,
 			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
+			roleLabel: roleLabel(r),
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			accountTier:
 				after!.accountTier === "enterprise" ? ("enterprise" as const) : ("normal" as const),
@@ -2220,6 +2588,78 @@ export class AdminService {
 		}
 	}
 
+	async notifyIdentityAudit(txnId: string, actorUserId: string) {
+		const [txn] = await db
+			.select({
+				id: hypervergeTransactions.id,
+				userId: hypervergeTransactions.userId,
+				deletedAt: hypervergeTransactions.deletedAt,
+			})
+			.from(hypervergeTransactions)
+			.where(eq(hypervergeTransactions.id, txnId))
+			.limit(1)
+		if (!txn || txn.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "KYC record not found" })
+		}
+
+		const [account] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, txn.userId))
+			.limit(1)
+		if (!account?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "This user has no email address on file." })
+		}
+
+		const brand = await brandForUser(txn.userId)
+		const supportUrl =
+			brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`
+
+		await this.email.sendTransactional(
+			account.email,
+			"kyc_incomplete_outreach",
+			{
+				name: account.name ?? "",
+				supportUrl,
+				supportEmail: brand.supportEmail,
+				profileUrl: `${brand.appUrl.replace(/\/$/, "")}/profile?focus=kyc`,
+				brandName: brand.name,
+				brandShortName: brand.shortName,
+				brandOperator: brand.operator,
+				appUrl: brand.appUrl,
+				logoPath: brand.emailLogoPath,
+			},
+			{ fromName: brand.emailFromName }
+		)
+
+		const emailedAt = new Date()
+		await this.insertAudit(
+			actorUserId,
+			"admin_identity_audit_outreach_emailed",
+			"hyperverge_transactions",
+			txn.id,
+			{ targetUserId: txn.userId, email: account.email }
+		)
+
+		const [outreach] = await db
+			.select({ n: count() })
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+					eq(auditEvents.targetTable, "hyperverge_transactions"),
+					eq(auditEvents.targetId, txn.id)
+				)
+			)
+
+		return {
+			ok: true as const,
+			email: account.email,
+			emailedAt: emailedAt.toISOString(),
+			outreachEmailCount: Number(outreach?.n ?? 1),
+		}
+	}
+
 	async listIdentityAudits() {
 		const rows = await db
 			.select()
@@ -2227,16 +2667,82 @@ export class AdminService {
 			.where(isNull(hypervergeTransactions.deletedAt))
 			.orderBy(desc(hypervergeTransactions.createdAt))
 
+		const userIds = [...new Set(rows.map(t => t.userId))]
+		const txnIds = rows.map(t => t.id)
+		const [userRows, enpRows, clientRows, outreachRows] = userIds.length
+			? await Promise.all([
+					db
+						.select({ id: users.id, name: users.name, email: users.email })
+						.from(users)
+						.where(inArray(users.id, userIds)),
+					db
+						.select({
+							userId: enpProfiles.userId,
+							identityStatus: enpProfiles.identityStatus,
+						})
+						.from(enpProfiles)
+						.where(inArray(enpProfiles.userId, userIds)),
+					db
+						.select({
+							userId: clientProfiles.userId,
+							identityStatus: clientProfiles.identityStatus,
+						})
+						.from(clientProfiles)
+						.where(inArray(clientProfiles.userId, userIds)),
+					txnIds.length
+						? db
+								.select({
+									targetId: auditEvents.targetId,
+									lastEmailedAt: max(auditEvents.occurredAt),
+									emailCount: count(),
+								})
+								.from(auditEvents)
+								.where(
+									and(
+										eq(auditEvents.eventType, "admin_identity_audit_outreach_emailed"),
+										eq(auditEvents.targetTable, "hyperverge_transactions"),
+										inArray(auditEvents.targetId, txnIds)
+									)
+								)
+								.groupBy(auditEvents.targetId)
+						: Promise.resolve([]),
+				])
+			: [[], [], [], []]
+		const usersById = new Map(userRows.map(u => [u.id, u]))
+		const enpByUserId = new Map(enpRows.map(row => [row.userId, row]))
+		const clientByUserId = new Map(clientRows.map(row => [row.userId, row]))
+		const outreachByTxnId = new Map(
+			outreachRows
+				.filter((row): row is typeof row & { targetId: string } => Boolean(row.targetId))
+				.map(row => [
+					row.targetId,
+					{
+						emailedAt: row.lastEmailedAt?.toISOString() ?? null,
+						emailCount: Number(row.emailCount ?? 0),
+					},
+				])
+		)
+
 		const out = []
 		for (const t of rows) {
-			const [u] = await db
-				.select({ name: users.name, email: users.email })
-				.from(users)
-				.where(eq(users.id, t.userId))
-				.limit(1)
+			const u = usersById.get(t.userId)
 			const meta = readTxnMeta(t.rawResponseJson)
 			const apiStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
+			const userVerified = userHasVerifiedIdentity(
+				enpByUserId.get(t.userId),
+				clientByUserId.get(t.userId)
+			)
+			if (
+				!shouldIncludeIdentityAuditTxn({
+					workflowRaw: t.rawResponseJson,
+					adminStatus: apiStatus,
+					userVerified,
+				})
+			) {
+				continue
+			}
 			const reviewed = t.status === "success" || t.status === "fail"
+			const outreach = outreachByTxnId.get(t.id)
 			out.push({
 				id: t.id,
 				userId: t.userId,
@@ -2250,6 +2756,8 @@ export class AdminService {
 				reviewerNotes: meta.reason ?? null,
 				hvDecisionReady: hvManualDecisionReady(t.rawResponseJson),
 				kycArtifactsMissing: kycArtifactsMissing(t),
+				outreachEmailedAt: outreach?.emailedAt ?? null,
+				outreachEmailCount: outreach?.emailCount ?? 0,
 			})
 		}
 		return out
@@ -2289,17 +2797,21 @@ export class AdminService {
 			.where(notInArray(registryActs.scStatus, ["synced", "rejected"]))
 			.orderBy(desc(registryActs.updatedAt))
 
+		const enpUserIds = [...new Set(rows.map(act => act.enpUserId))]
+		const nameRows = enpUserIds.length
+			? await db
+					.select({ id: users.id, name: users.name })
+					.from(users)
+					.where(inArray(users.id, enpUserIds))
+			: []
+		const nameById = new Map(nameRows.map(u => [u.id, u.name]))
+
 		const out = []
 		for (const act of rows) {
-			const [u] = await db
-				.select({ name: users.name })
-				.from(users)
-				.where(eq(users.id, act.enpUserId))
-				.limit(1)
 			out.push({
 				id: act.id,
 				actNumber: act.actNumber,
-				enpName: u?.name ?? "Unknown",
+				enpName: nameById.get(act.enpUserId) ?? "Unknown",
 				scStatus: act.scStatus,
 				lastAttemptAt: act.scSubmittedAt?.toISOString() ?? act.updatedAt.toISOString(),
 				errorMessage: act.scRejectionReason ?? null,
@@ -2311,7 +2823,11 @@ export class AdminService {
 	async softDeleteUser(targetUserId: string, actorUserId: string) {
 		const [u] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${targetUserId} not found`)
-		if (u.platformRole === "admin" || u.platformRole === "super_admin") {
+		if (
+			u.platformRole === "admin" ||
+			u.platformRole === "super_admin" ||
+			u.platformRole === "maxwell"
+		) {
 			throw new BadRequestException("Cannot deactivate platform operator accounts")
 		}
 		if (u.deletedAt) return { ok: true as const }
@@ -2554,6 +3070,14 @@ export class AdminService {
 				meta && typeof meta.documentTokens === "number" && Number.isFinite(meta.documentTokens)
 					? Math.max(0, Math.floor(meta.documentTokens))
 					: null
+			const reason =
+				meta && typeof meta.reason === "string" && meta.reason.trim() ? meta.reason.trim() : null
+			const workspaceRaw = meta && typeof meta.workspace === "string" ? meta.workspace : null
+			const workspace = workspaceRaw === "personal" || workspaceRaw === "firm" ? workspaceRaw : null
+			const adminActorId =
+				meta && typeof meta.adminActorId === "string" && meta.adminActorId.trim()
+					? meta.adminActorId.trim()
+					: null
 
 			const base = {
 				id: row.id,
@@ -2568,6 +3092,9 @@ export class AdminService {
 				appointmentId: row.appointmentId ?? null,
 				paymentIntentId: row.paymentIntentId ?? null,
 				hypervergeTransactionId: row.hypervergeTransactionId ?? null,
+				reason,
+				workspace,
+				adminActorId,
 			}
 
 			if (row.entryType !== "session_fee") {
@@ -2640,6 +3167,291 @@ export class AdminService {
 		}
 	}
 
+	async listFreeQredits(input: AdminListFreeQreditsInput): Promise<AdminListFreeQreditsResult> {
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const includeZero = Boolean(input.includeZero)
+		/** Shared free pool lives on the personal wallet only after cutover. */
+		const filters: SQL[] = [isNull(subOrgs.deletedAt), eq(subOrgs.kind, "personal")]
+		if (!includeZero) {
+			filters.push(gt(clientTokenWallets.bonusTokens, 0))
+		}
+		if (input.workspace === "firm") {
+			filters.push(sql`${enpProfiles.firmSubOrgId} is not null`)
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = and(...filters)
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(whereClause)
+
+		const rows = await db
+			.select({
+				userId: clientTokenWallets.userId,
+				userName: users.name,
+				userEmail: users.email,
+				workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId,
+				workspaceName: subOrgs.name,
+				bonusTokens: clientTokenWallets.bonusTokens,
+				availableTokens: clientTokenWallets.availableTokens,
+				purchasedTokens: clientTokenWallets.purchasedTokens,
+				lifetimeAdminGranted: sql<number>`coalesce((
+					SELECT sum(${clientTokenLedger.amountTokens})
+					FROM ${clientTokenLedger}
+					WHERE ${clientTokenLedger.userId} = ${clientTokenWallets.userId}
+					  AND ${clientTokenLedger.entryType} = 'admin_grant'
+					  AND ${clientTokenLedger.amountTokens} > 0
+				), 0)`.mapWith(Number),
+				lifetimeOtherBonusCredits: sql<number>`coalesce((
+					SELECT sum(${clientTokenLedger.amountTokens})
+					FROM ${clientTokenLedger}
+					WHERE ${clientTokenLedger.userId} = ${clientTokenWallets.userId}
+					  AND ${clientTokenLedger.entryType} IN ('signup_bonus', 'voucher_redeem', 'sub_org_grant', 'cancel_credit')
+					  AND ${clientTokenLedger.amountTokens} > 0
+				), 0)`.mapWith(Number),
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(whereClause)
+			.orderBy(desc(clientTokenWallets.bonusTokens), users.email)
+			.limit(limit)
+			.offset(offset)
+
+		return {
+			total: Number(totalRow?.n ?? 0),
+			items: rows.map(row => ({
+				userId: row.userId,
+				userName: row.userName,
+				userEmail: row.userEmail,
+				workspaceSubOrgId: row.workspaceSubOrgId,
+				workspaceName: `${row.workspaceName} (shared free pool)`,
+				workspaceKind: "personal" as const,
+				bonusTokens: row.bonusTokens,
+				availableTokens: row.availableTokens,
+				purchasedTokens: row.purchasedTokens,
+				lifetimeAdminGranted: Math.max(0, Math.floor(row.lifetimeAdminGranted ?? 0)),
+				lifetimeOtherBonusCredits: Math.max(0, Math.floor(row.lifetimeOtherBonusCredits ?? 0)),
+			})),
+		}
+	}
+
+	async listFreeQreditUsage(
+		input: AdminListFreeQreditUsageInput
+	): Promise<AdminListFreeQreditUsageResult> {
+		const { resolveQreditUsagePeriod } = await import("./lib/qredit-usage-period")
+		const periodPreset = input.period ?? "month"
+		const period = resolveQreditUsagePeriod({
+			period: periodPreset,
+			from: input.from,
+			to: input.to,
+		})
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const fromDate = new Date(period.from)
+		const toDate = new Date(period.to)
+
+		const filters: SQL[] = [isNull(subOrgs.deletedAt)]
+		if (input.workspace === "personal" || input.workspace === "firm") {
+			filters.push(eq(subOrgs.kind, input.workspace))
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = and(...filters)
+
+		const freeSpendExpr = sql<number>`coalesce((
+			SELECT sum(
+				least(
+					abs(l.amount_tokens),
+					greatest(
+						coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+						coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+					)
+				)
+			)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.amount_tokens < 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+		), 0)`.mapWith(Number)
+
+		const purchasedSpendExpr = sql<number>`coalesce((
+			SELECT sum(
+				greatest(
+					abs(l.amount_tokens)
+					- greatest(
+						coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+						coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+					),
+					0
+				)
+			)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.amount_tokens < 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+			  AND (
+			  	(l.metadata ? 'bonusTokensUsed')
+			  	OR (l.metadata ? 'sessionBonusTokensUsed')
+			  )
+		), 0)`.mapWith(Number)
+
+		const adminGrantedExpr = sql<number>`coalesce((
+			SELECT sum(l.amount_tokens)
+			FROM client_token_ledger l
+			WHERE l.user_id = ${clientTokenWallets.userId}
+			  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+			  AND l.entry_type = 'admin_grant'
+			  AND l.amount_tokens > 0
+			  AND l.created_at >= ${fromDate}
+			  AND l.created_at < ${toDate}
+		), 0)`.mapWith(Number)
+
+		const activityFilter = sql`(
+			${freeSpendExpr} > 0
+			OR ${purchasedSpendExpr} > 0
+			OR ${adminGrantedExpr} > 0
+			OR ${clientTokenWallets.bonusTokens} > 0
+		)`
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+
+		const rows = await db
+			.select({
+				userId: clientTokenWallets.userId,
+				userName: users.name,
+				userEmail: users.email,
+				workspaceSubOrgId: clientTokenWallets.workspaceSubOrgId,
+				workspaceName: subOrgs.name,
+				workspaceKind: subOrgs.kind,
+				bonusTokens: clientTokenWallets.bonusTokens,
+				freeQreditsSpent: freeSpendExpr,
+				purchasedQreditsSpent: purchasedSpendExpr,
+				adminGrantedInPeriod: adminGrantedExpr,
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+			.orderBy(desc(freeSpendExpr), desc(clientTokenWallets.bonusTokens), users.email)
+			.limit(limit)
+			.offset(offset)
+
+		const items = rows.map(row => ({
+			userId: row.userId,
+			userName: row.userName,
+			userEmail: row.userEmail,
+			workspaceSubOrgId: row.workspaceSubOrgId,
+			workspaceName: row.workspaceName,
+			workspaceKind: row.workspaceKind === "firm" ? ("firm" as const) : ("personal" as const),
+			bonusTokens: row.bonusTokens,
+			freeQreditsSpent: Math.max(0, Math.floor(row.freeQreditsSpent ?? 0)),
+			purchasedQreditsSpent: Math.max(0, Math.floor(row.purchasedQreditsSpent ?? 0)),
+			adminGrantedInPeriod: Math.max(0, Math.floor(row.adminGrantedInPeriod ?? 0)),
+		}))
+
+		const [overallRow] = await db
+			.select({
+				freeQreditsSpent: sql<number>`coalesce(sum((
+					SELECT sum(
+						least(
+							abs(l.amount_tokens),
+							greatest(
+								coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+								coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+							)
+						)
+					)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.amount_tokens < 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+				)), 0)`.mapWith(Number),
+				purchasedQreditsSpent: sql<number>`coalesce(sum((
+					SELECT sum(
+						greatest(
+							abs(l.amount_tokens)
+							- greatest(
+								coalesce((l.metadata->>'bonusTokensUsed')::int, 0),
+								coalesce((l.metadata->>'sessionBonusTokensUsed')::int, 0)
+							),
+							0
+						)
+					)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.amount_tokens < 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+					  AND (
+					  	(l.metadata ? 'bonusTokensUsed')
+					  	OR (l.metadata ? 'sessionBonusTokensUsed')
+					  )
+				)), 0)`.mapWith(Number),
+				adminGranted: sql<number>`coalesce(sum((
+					SELECT sum(l.amount_tokens)
+					FROM client_token_ledger l
+					WHERE l.user_id = ${clientTokenWallets.userId}
+					  AND l.workspace_sub_org_id = ${clientTokenWallets.workspaceSubOrgId}
+					  AND l.entry_type = 'admin_grant'
+					  AND l.amount_tokens > 0
+					  AND l.created_at >= ${fromDate}
+					  AND l.created_at < ${toDate}
+				)), 0)`.mapWith(Number),
+				enpWalletCount: count(),
+			})
+			.from(clientTokenWallets)
+			.innerJoin(users, eq(clientTokenWallets.userId, users.id))
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, clientTokenWallets.userId))
+			.innerJoin(subOrgs, eq(clientTokenWallets.workspaceSubOrgId, subOrgs.id))
+			.where(and(whereClause, activityFilter))
+
+		return {
+			period: {
+				preset: periodPreset,
+				from: period.from,
+				to: period.to,
+			},
+			items,
+			total: Number(totalRow?.n ?? 0),
+			overall: {
+				freeQreditsSpent: Math.max(0, Math.floor(overallRow?.freeQreditsSpent ?? 0)),
+				purchasedQreditsSpent: Math.max(0, Math.floor(overallRow?.purchasedQreditsSpent ?? 0)),
+				adminGranted: Math.max(0, Math.floor(overallRow?.adminGranted ?? 0)),
+				enpWalletCount: Number(overallRow?.enpWalletCount ?? 0),
+			},
+		}
+	}
+
 	async markPaymentPaid(paymentIntentId: string, actorUserId: string) {
 		const dto = await this.payments.markSucceededByAdmin(paymentIntentId, actorUserId)
 		await this.insertAudit(
@@ -2650,6 +3462,34 @@ export class AdminService {
 			{}
 		)
 		return dto
+	}
+
+	async recordExternalQuotePaymentProof(
+		input: {
+			appointmentId: string
+			referenceNo: string
+			reasonEvidenceNote: string
+			proofFileObjectId?: string
+		},
+		actorUserId: string
+	) {
+		const status = await this.appointments.recordExternalQuotePaymentProofReceived({
+			...input,
+			actorUserId,
+		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_external_quote_payment_proof_received",
+			"appointments",
+			input.appointmentId,
+			{
+				referenceNo: input.referenceNo,
+				reasonEvidenceNote: input.reasonEvidenceNote,
+				proofFileObjectId: input.proofFileObjectId ?? null,
+				outcome: "processing_awaiting_enp_confirmation",
+			}
+		)
+		return status
 	}
 
 	async listRefundRequests(status?: "pending_approval" | "all") {
@@ -2723,363 +3563,6 @@ export class AdminService {
 			paymentIntent,
 			refundRequest,
 		}
-	}
-
-	private toAdminTicket(row: typeof tickets.$inferSelect): AdminTicket {
-		const category = row.category ?? "other"
-
-		return {
-			id: row.id,
-			ticketCode: formatTicketCode(category, row.id),
-			category,
-			name: row.name,
-			email: row.email,
-			subject: row.subject,
-			priority: row.priority,
-			concern: row.concern,
-			status: row.status,
-			authorId: row.authorId,
-			firstViewedAt: row.firstViewedAt?.toISOString() ?? null,
-			firstViewedByUserId: row.firstViewedByUserId,
-			isUnread: row.firstViewedAt === null,
-			createdAt: row.createdAt.toISOString(),
-			updatedAt: row.updatedAt.toISOString(),
-		}
-	}
-
-	async listTickets(input: AdminListTicketsInput) {
-		const filters: SQL[] = []
-
-		if (input.status) {
-			filters.push(eq(tickets.status, input.status))
-		} else if (input.statusGroup === "active") {
-			filters.push(inArray(tickets.status, ["received", "in_progress"]))
-		} else if (input.statusGroup === "history") {
-			filters.push(inArray(tickets.status, ["resolved", "closed"]))
-		}
-
-		if (input.priority) {
-			filters.push(eq(tickets.priority, input.priority))
-		}
-
-		if (input.category) {
-			filters.push(ticketCategoryFilter(input.category))
-		}
-
-		if (input.readStatus === "unread") {
-			filters.push(isNull(tickets.firstViewedAt))
-		}
-
-		if (input.readStatus === "viewed") {
-			filters.push(sql`${tickets.firstViewedAt} is not null`)
-		}
-
-		const q = input.q?.trim()
-		if (q) {
-			const like = `%${q}%`
-			const ticketCode = parseTicketCode(q)
-			const searchFilters: SQL[] = [
-				ilike(tickets.name, like),
-				ilike(tickets.email, like),
-				ilike(tickets.subject, like),
-				ilike(tickets.concern, like),
-			]
-			if (ticketCode) {
-				searchFilters.push(
-					and(ticketCategoryFilter(ticketCode.category), eq(tickets.id, ticketCode.id))!
-				)
-			}
-			filters.push(or(...searchFilters)!)
-		}
-
-		const where = filters.length > 0 ? and(...filters) : undefined
-
-		const [countRow] = await db.select({ n: count() }).from(tickets).where(where)
-		const rows = await db
-			.select()
-			.from(tickets)
-			.where(where)
-			.orderBy(desc(tickets.createdAt))
-			.limit(input.limit)
-			.offset(input.offset)
-		const statusRows = await db
-			.select({ status: tickets.status, n: count() })
-			.from(tickets)
-			.groupBy(tickets.status)
-
-		const statusCounts: AdminListTicketsResult["statusCounts"] = {
-			received: 0,
-			inProgress: 0,
-			resolved: 0,
-			closed: 0,
-		}
-		for (const row of Array.isArray(statusRows) ? statusRows : []) {
-			if (row.status === "received") statusCounts.received = Number(row.n)
-			if (row.status === "in_progress") statusCounts.inProgress = Number(row.n)
-			if (row.status === "resolved") statusCounts.resolved = Number(row.n)
-			if (row.status === "closed") statusCounts.closed = Number(row.n)
-		}
-
-		return {
-			items: rows.map(row => this.toAdminTicket(row)),
-			total: Number(countRow?.n ?? 0),
-			statusCounts: {
-				received: statusCounts.received,
-				inProgress: statusCounts.inProgress,
-				resolved: statusCounts.resolved,
-				closed: statusCounts.closed,
-			},
-		}
-	}
-
-	async ticketAnalytics(input: AdminTicketAnalyticsInput): Promise<AdminTicketAnalyticsResult> {
-		const { from, to } = ticketAnalyticsBounds(input)
-		const filters: SQL[] = [
-			sql`t.author_id is not null`,
-			sql`t.created_at >= ${from}::date`,
-			sql`t.created_at < (${to}::date + interval '1 day')`,
-		]
-		if (input.status) filters.push(sql`t.status = ${input.status}`)
-		if (input.category) filters.push(ticketAnalyticsCategoryFilter(input.category))
-		const resolutionFilters: SQL[] = [sql`t.author_id is not null`]
-		if (input.status) resolutionFilters.push(sql`t.status = ${input.status}`)
-		if (input.category) resolutionFilters.push(ticketAnalyticsCategoryFilter(input.category))
-
-		const result = await db.execute(sql`
-			WITH filtered_tickets AS (
-				SELECT t.id, t.category, t.status, t.first_viewed_at, t.created_at
-				FROM tickets AS t
-				WHERE ${sql.join(filters, sql` AND `)}
-			), first_responses AS (
-				SELECT message.ticket_id, MIN(message.created_at) AS responded_at
-				FROM dm_messages AS message
-				INNER JOIN users AS sender ON sender.id = message.sender_user_id
-				INNER JOIN filtered_tickets AS ticket ON ticket.id = message.ticket_id
-				WHERE sender.platform_role = 'super_admin'
-				GROUP BY message.ticket_id
-			), cohort_first_resolutions AS (
-				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
-				FROM filtered_tickets AS ticket
-				INNER JOIN audit_events AS audit
-					ON audit.target_table = 'tickets'
-					AND audit.target_id = ticket.id::text
-					AND audit.event_type = 'admin_ticket_status_updated'
-					AND audit.payload->>'to' IN ('resolved', 'closed')
-				GROUP BY ticket.id
-			), resolution_eligible_tickets AS (
-				SELECT t.id
-				FROM tickets AS t
-				WHERE ${sql.join(resolutionFilters, sql` AND `)}
-			), first_resolutions AS (
-				SELECT ticket.id AS ticket_id, MIN(audit.occurred_at) AS resolved_at
-				FROM resolution_eligible_tickets AS ticket
-				INNER JOIN audit_events AS audit
-					ON audit.target_table = 'tickets'
-					AND audit.target_id = ticket.id::text
-					AND audit.event_type = 'admin_ticket_status_updated'
-					AND audit.payload->>'to' IN ('resolved', 'closed')
-				GROUP BY ticket.id
-			), days AS (
-				SELECT generate_series(${from}::date, ${to}::date, interval '1 day')::date AS day
-			)
-			SELECT
-				(SELECT json_build_object(
-					'submitted', count(*)::int,
-					'unread', count(*) FILTER (WHERE first_viewed_at IS NULL)::int,
-					'open', count(*) FILTER (WHERE status = 'received')::int,
-					'inProgress', count(*) FILTER (WHERE status = 'in_progress')::int,
-					'resolved', count(*) FILTER (WHERE status = 'resolved')::int,
-					'closed', count(*) FILTER (WHERE status = 'closed')::int
-				) FROM filtered_tickets) AS summary,
-				(SELECT json_build_object(
-					'responseRate', COALESCE(
-						100.0 * count(response.ticket_id) FILTER (WHERE response.responded_at >= ticket.created_at)
-						/ NULLIF(count(ticket.id), 0),
-						0
-					),
-					'averageFirstResponseMinutes', AVG(EXTRACT(EPOCH FROM (response.responded_at - ticket.created_at)) / 60.0)
-						FILTER (WHERE response.responded_at >= ticket.created_at),
-					'averageResolutionMinutes', AVG(EXTRACT(EPOCH FROM (resolution.resolved_at - ticket.created_at)) / 60.0)
-						FILTER (WHERE resolution.resolved_at >= ticket.created_at)
-				) FROM filtered_tickets AS ticket
-					LEFT JOIN first_responses AS response ON response.ticket_id = ticket.id
-					LEFT JOIN cohort_first_resolutions AS resolution ON resolution.ticket_id = ticket.id
-				) AS timing,
-				(SELECT COALESCE(json_agg(json_build_object('key', category, 'count', count) ORDER BY count DESC, category), '[]'::json)
-					FROM (SELECT COALESCE(category, 'other') AS category, count(*)::int AS count FROM filtered_tickets GROUP BY COALESCE(category, 'other')) AS category_counts
-				) AS "categoryBreakdown",
-				(SELECT COALESCE(json_agg(json_build_object('key', status, 'count', count) ORDER BY count DESC, status), '[]'::json)
-					FROM (SELECT status, count(*)::int AS count FROM filtered_tickets GROUP BY status) AS status_counts
-				) AS "statusBreakdown",
-				(SELECT COALESCE(json_agg(json_build_object(
-					'date', to_char(days.day, 'YYYY-MM-DD'),
-					'submitted', COALESCE(submissions.count, 0)::int,
-					'resolved', COALESCE(resolutions.count, 0)::int
-				) ORDER BY days.day), '[]'::json)
-					FROM days
-					LEFT JOIN (SELECT created_at::date AS day, count(*)::int AS count FROM filtered_tickets GROUP BY created_at::date) AS submissions ON submissions.day = days.day
-					LEFT JOIN (
-						SELECT resolved_at::date AS day, count(*)::int AS count
-						FROM first_resolutions
-						WHERE resolved_at >= ${from}::date
-							AND resolved_at < (${to}::date + interval '1 day')
-						GROUP BY resolved_at::date
-					) AS resolutions ON resolutions.day = days.day
-				) AS trend
-		`)
-		const row = (result as unknown as { rows: TicketAnalyticsQueryRow[] }).rows[0]
-
-		return {
-			range: { from: input.from, to: input.to },
-			totals: ticketAnalyticsJson(row?.summary, {
-				submitted: 0,
-				unread: 0,
-				open: 0,
-				inProgress: 0,
-				resolved: 0,
-				closed: 0,
-			}),
-			timing: ticketAnalyticsJson(row?.timing, {
-				responseRate: 0,
-				averageFirstResponseMinutes: null,
-				averageResolutionMinutes: null,
-			}),
-			categoryBreakdown: ticketAnalyticsJson(row?.categoryBreakdown, []),
-			statusBreakdown: ticketAnalyticsJson(row?.statusBreakdown, []),
-			trend: ticketAnalyticsJson(row?.trend, []),
-		}
-	}
-
-	async getTicket(id: number) {
-		const [row] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!row) {
-			throw new NotFoundException(`Ticket ${id} not found`)
-		}
-
-		return this.toAdminTicket(row)
-	}
-
-	async listTicketAudits(id: number) {
-		const rows = await db
-			.select()
-			.from(auditEvents)
-			.where(
-				and(
-					inArray(auditEvents.eventType, ["admin_ticket_status_updated", "admin_ticket_viewed"]),
-					eq(auditEvents.targetTable, "tickets"),
-					eq(auditEvents.targetId, String(id))
-				)
-			)
-			.orderBy(desc(auditEvents.occurredAt))
-
-		return rows.map(r => ({
-			id: r.id,
-			actorUserId: r.actorUserId,
-			eventType: r.eventType,
-			targetTable: r.targetTable,
-			targetId: r.targetId,
-			occurredAt: r.occurredAt.toISOString(),
-			payload: (r.payload as Record<string, unknown> | null) ?? null,
-		}))
-	}
-
-	async markTicketViewed(id: number, actorUserId: string): Promise<AdminTicket> {
-		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!existing) throw new NotFoundException(`Ticket ${id} not found`)
-
-		if (existing.firstViewedAt) {
-			return this.toAdminTicket(existing)
-		}
-
-		const updated = await db.transaction(async tx => {
-			const [updated] = await tx
-				.update(tickets)
-				.set({
-					firstViewedAt: new Date(),
-					firstViewedByUserId: actorUserId,
-					updatedAt: new Date(),
-				})
-				.where(and(eq(tickets.id, id), isNull(tickets.firstViewedAt)))
-				.returning()
-
-			if (updated) {
-				await tx.insert(auditEvents).values({
-					actorUserId,
-					subOrgId: null,
-					eventType: "admin_ticket_viewed",
-					targetTable: "tickets",
-					targetId: String(id),
-					payload: { firstView: true },
-				})
-			}
-
-			return updated
-		})
-
-		if (updated) {
-			return this.toAdminTicket(updated)
-		}
-
-		const [current] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!current) throw new NotFoundException(`Ticket ${id} not found`)
-
-		return this.toAdminTicket(current)
-	}
-
-	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
-		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
-		if (!existing) {
-			throw new NotFoundException(`Ticket ${id} not found`)
-		}
-		if (existing.status === status) {
-			return this.toAdminTicket(existing)
-		}
-
-		const updated = await db.transaction(async tx => {
-			const [updated] = await tx
-				.update(tickets)
-				.set({ status, updatedAt: new Date() })
-				.where(and(eq(tickets.id, id), eq(tickets.status, existing.status)))
-				.returning()
-
-			if (!updated) {
-				throw new ConflictException(`Ticket ${id} status changed before update`)
-			}
-
-			await tx.insert(auditEvents).values({
-				actorUserId,
-				subOrgId: null,
-				eventType: "admin_ticket_status_updated",
-				targetTable: "tickets",
-				targetId: String(id),
-				payload: { from: existing.status, to: status },
-			})
-
-			return updated
-		})
-
-		if (updated.authorId) {
-			const category = updated.category ?? "other"
-			const ticketCode = formatTicketCode(category, updated.id)
-			try {
-				await this.email.sendTransactional(updated.email, "ticket_status_updated", {
-					ticketId: String(updated.id),
-					ticketCode,
-					subject: updated.subject,
-					category: TicketCategoryMetadata[category].label,
-					previousStatus: ticketStatusLabel(existing.status),
-					newStatus: ticketStatusLabel(updated.status),
-				})
-			} catch (err) {
-				this.log.warn(
-					`Failed to send ticket status email for ticket ${updated.id} (${ticketCode}): ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
-			}
-		}
-
-		return this.toAdminTicket(updated)
 	}
 
 	private toAdminSalesLead(
@@ -3816,7 +4299,31 @@ export class AdminService {
 			.limit(1)
 
 		let promoteExistingUserId: string | null = null
+		let promoteBeforePlatformRole: "none" | "sub_org_admin" | null = null
+		/** Legacy orphan row whose email is freed, only once DocOnChain has created the org (L-a). */
+		let freeOrphanUser: { id: string; platformRole: "none" | "sub_org_admin" } | null = null
+		// T-009 L-a: the QChat system account is never a sub-org admin, nor freed as an "orphan".
+		if (
+			adminEmail === QUANBY_LEGAL_SYSTEM_EMAIL ||
+			(existingUser && isQuanbyLegalSystemUserId(existingUser.id))
+		) {
+			throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+		}
+		// T-009 H1 (QA FAIL 3): a deleted account's email is never reused by this flow.
+		if (existingUser?.deletedAt) {
+			throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+		}
 		if (existingUser && !existingUser.deletedAt) {
+			// T-009 H1: this flow may only turn a no-role or sub-org-admin account into a sub-org
+			// admin (same rule as claim-pending-sub-org-admin and the sub-org admin invite). It never
+			// demotes staff (admin, super_admin, …) and never touches the caller's own account.
+			if (
+				existingUser.id === actorUserId ||
+				!SUB_ORG_ADMIN_PROMOTABLE_ROLES.has(existingUser.platformRole ?? "none")
+			) {
+				throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+			}
+			promoteBeforePlatformRole = existingUser.platformRole as "none" | "sub_org_admin"
 			const [activeOwnedFirm] = await db
 				.select({ id: subOrgs.id })
 				.from(subOrgs)
@@ -3829,9 +4336,7 @@ export class AdminService {
 				)
 				.limit(1)
 			if (activeOwnedFirm) {
-				throw new BadRequestException(
-					"A user with this email already exists. Choose a unique work email for the sub-org admin."
-				)
+				throw new BadRequestException(SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE)
 			}
 
 			const [existingAccount] = await db
@@ -3844,17 +4349,12 @@ export class AdminService {
 				// Official account already exists — promote them when the firm is created.
 				promoteExistingUserId = existingUser.id
 			} else {
-				// Legacy orphan row (reserved email, no password). Free the email for real sign-up.
-				const freedAt = new Date()
-				await db
-					.update(users)
-					.set({
-						email: `freed.${existingUser.id}.${freedAt.getTime()}@invalid.local`,
-						platformRole: "none",
-						deletedAt: freedAt,
-						updatedAt: freedAt,
-					})
-					.where(eq(users.id, existingUser.id))
+				// Legacy orphan row (reserved email, no password). Its email is freed for real sign-up
+				// inside the provisioning transaction below, after DocOnChain succeeded (T-009 L-a).
+				freeOrphanUser = {
+					id: existingUser.id,
+					platformRole: existingUser.platformRole as "none" | "sub_org_admin",
+				}
 			}
 		}
 		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
@@ -3910,8 +4410,45 @@ export class AdminService {
 		const inviteAcceptedAt = promoteExistingUserId ? now : null
 
 		const provisioned = await db.transaction(async tx => {
+			if (freeOrphanUser) {
+				// T-009 L-a: free the orphan's email only now (DocOnChain created the org), only if the
+				// row is still a live no-role/sub-org-admin row, and audit only a row that changed.
+				// Any failure later in this transaction rolls it back.
+				const freedAt = now
+				const freed = await tx
+					.update(users)
+					.set({
+						email: `freed.${freeOrphanUser.id}.${freedAt.getTime()}@invalid.local`,
+						platformRole: "none",
+						deletedAt: freedAt,
+						updatedAt: freedAt,
+					})
+					.where(
+						and(
+							eq(users.id, freeOrphanUser.id),
+							isNull(users.deletedAt),
+							inArray(users.platformRole, [...SUB_ORG_ADMIN_PROMOTABLE_ROLES] as (
+								| "none"
+								| "sub_org_admin"
+							)[])
+						)
+					)
+					.returning({ id: users.id })
+				if (freed.length === 0) throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+				await this.insertRoleChangeAudit(
+					actorUserId,
+					freeOrphanUser.id,
+					{
+						source: "doconchain_sub_org_create_free_email",
+						before: { platformRole: freeOrphanUser.platformRole, deleted: false },
+						after: { platformRole: "none", deleted: true },
+					},
+					tx
+				)
+			}
 			if (promoteExistingUserId) {
-				await tx
+				// Compare-and-swap: the role must still be one this flow may change.
+				const [promoted] = await tx
 					.update(users)
 					.set({
 						name: adminName,
@@ -3920,7 +4457,47 @@ export class AdminService {
 						deletedAt: null,
 						updatedAt: now,
 					})
-					.where(eq(users.id, promoteExistingUserId))
+					.where(
+						and(
+							eq(users.id, promoteExistingUserId),
+							inArray(users.platformRole, [...SUB_ORG_ADMIN_PROMOTABLE_ROLES] as (
+								| "none"
+								| "sub_org_admin"
+							)[])
+						)
+					)
+					.returning({ id: users.id })
+				if (!promoted) throw new BadRequestException(SUB_ORG_ADMIN_EMAIL_IN_USE_MESSAGE)
+				// T-009 LOW: the update above holds this user's row lock until commit, so a concurrent
+				// create for the same email waits here and then sees the first one's firm.
+				const [ownedFirmNow] = await tx
+					.select({ id: subOrgs.id })
+					.from(subOrgs)
+					.where(
+						and(
+							eq(subOrgs.ownerId, promoteExistingUserId),
+							eq(subOrgs.kind, "firm"),
+							isNull(subOrgs.deletedAt)
+						)
+					)
+					.limit(1)
+				if (ownedFirmNow) throw new BadRequestException(SUB_ORG_ADMIN_FIRM_OWNER_MESSAGE)
+				if (promoteBeforePlatformRole !== "sub_org_admin") {
+					await tx.insert(auditEvents).values({
+						actorUserId,
+						subOrgId: null,
+						eventType: "admin_user_role_updated",
+						targetTable: "users",
+						targetId: promoteExistingUserId,
+						payload: {
+							source: "doconchain_sub_org_create",
+							actorId: actorUserId,
+							targetId: promoteExistingUserId,
+							before: { platformRole: promoteBeforePlatformRole ?? "none" },
+							after: { platformRole: "sub_org_admin" },
+						},
+					})
+				}
 			}
 
 			const [firm] = await tx
@@ -4897,6 +5474,8 @@ export class AdminService {
 			primaryColor?: string | null
 			accentColor?: string | null
 			logoFileObjectId?: string | null
+			dashboardHeadline?: string | null
+			dashboardTagline?: string | null
 		},
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
@@ -4910,7 +5489,9 @@ export class AdminService {
 		const brandingPatch =
 			input.primaryColor !== undefined ||
 			input.accentColor !== undefined ||
-			input.logoFileObjectId !== undefined
+			input.logoFileObjectId !== undefined ||
+			input.dashboardHeadline !== undefined ||
+			input.dashboardTagline !== undefined
 		if (brandingPatch && existing.kind !== "firm") {
 			throw new ORPCError("BAD_REQUEST", { message: "Branding can only be set on a law firm" })
 		}
@@ -4937,6 +5518,12 @@ export class AdminService {
 		if (input.primaryColor !== undefined) patch.primaryColor = input.primaryColor
 		if (input.accentColor !== undefined) patch.accentColor = input.accentColor
 		if (input.logoFileObjectId !== undefined) patch.logoFileObjectId = input.logoFileObjectId
+		if (input.dashboardHeadline !== undefined) {
+			patch.dashboardHeadline = input.dashboardHeadline?.trim() || null
+		}
+		if (input.dashboardTagline !== undefined) {
+			patch.dashboardTagline = input.dashboardTagline?.trim() || null
+		}
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
 		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
@@ -4944,6 +5531,8 @@ export class AdminService {
 			primaryColor: input.primaryColor,
 			accentColor: input.accentColor,
 			logoFileObjectId: input.logoFileObjectId,
+			dashboardHeadline: input.dashboardHeadline,
+			dashboardTagline: input.dashboardTagline,
 		})
 		return this.toSubOrgDto(row)
 	}
@@ -5262,6 +5851,196 @@ export class AdminService {
 		})
 
 		return { totals, reasonBreakdown, trend, recent }
+	}
+
+	/**
+	 * Daily document + appointment metrics for Admin Reports.
+	 * Days are Asia/Manila calendar dates (same as notarization logs).
+	 */
+	async dailyDocumentAppointmentAnalytics(
+		input: AdminDailyDocumentAppointmentAnalyticsInput
+	): Promise<AdminDailyDocumentAppointmentAnalytics> {
+		const from = input.from.trim()
+		const to = input.to.trim()
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+			throw new ORPCError("BAD_REQUEST", { message: "from/to must be YYYY-MM-DD" })
+		}
+		if (from > to) {
+			throw new ORPCError("BAD_REQUEST", { message: "`from` must be on or before `to`" })
+		}
+
+		const fromDate = new Date(`${from}T00:00:00.000Z`)
+		const toDate = new Date(`${to}T00:00:00.000Z`)
+		const daySpan =
+			Math.round((toDate.getTime() - fromDate.getTime()) / 86_400_000) + 1
+		if (daySpan > 366) {
+			throw new ORPCError("BAD_REQUEST", { message: "Date range cannot exceed 366 days" })
+		}
+
+		const endExclusive = new Date(toDate)
+		endExclusive.setUTCDate(endExclusive.getUTCDate() + 1)
+		const endExclusiveIso = endExclusive.toISOString().slice(0, 10)
+
+		const manilaDay = (column: SQL) =>
+			sql<string>`to_char((${column} at time zone 'UTC') at time zone 'Asia/Manila', 'YYYY-MM-DD')`
+
+		const inManilaRange = (column: SQL) =>
+			and(
+				sql`${column} >= ((${from}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`,
+				sql`${column} < ((${endExclusiveIso}::date)::timestamp AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'UTC'`
+			)
+
+		const notarizationPurpose = eq(documentReviewRequests.appointmentPurpose, "notarization")
+		const activeFile = isNull(documentReviewRequestFiles.removedAt)
+		const fileCreatedAt = sql`${documentReviewRequestFiles.createdAt}`
+		const fileCreatedDay = manilaDay(fileCreatedAt)
+		const qsCompletedAt = sql`${quicksignProjects.completedAt}`
+		const qsCompletedDay = manilaDay(qsCompletedAt)
+		const aptUpdatedAt = sql`${appointments.updatedAt}`
+		const aptUpdatedDay = manilaDay(aptUpdatedAt)
+		const declinedAt = sql`coalesce(${documentReviewRequests.respondedAt}, ${documentReviewRequests.updatedAt})`
+		const declinedDay = manilaDay(declinedAt)
+
+		const [currentlyAvailableRow] = await db
+			.select({ n: count() })
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					notarizationPurpose,
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					activeFile
+				)
+			)
+
+		// Daily "available" = open-pool uploads that day (marketplace), not only rows still open now.
+		const availableRows = await db
+			.select({
+				date: fileCreatedDay,
+				n: count(),
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(
+				and(
+					notarizationPurpose,
+					isNull(documentReviewRequests.directEnpUserId),
+					eq(documentReviewRequests.initiatedBy, "client"),
+					activeFile,
+					inManilaRange(fileCreatedAt)
+				)
+			)
+			.groupBy(fileCreatedDay)
+
+		const newRows = await db
+			.select({
+				date: fileCreatedDay,
+				n: count(),
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(and(notarizationPurpose, activeFile, inManilaRange(fileCreatedAt)))
+			.groupBy(fileCreatedDay)
+
+		const notarizedRows = await db
+			.select({
+				date: qsCompletedDay,
+				n: count(),
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					eq(quicksignProjects.status, "completed"),
+					isNotNull(quicksignProjects.completedAt),
+					inManilaRange(qsCompletedAt)
+				)
+			)
+			.groupBy(qsCompletedDay)
+
+		const cancelledRows = await db
+			.select({
+				date: aptUpdatedDay,
+				n: count(),
+			})
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.status, "cancelled"),
+					eq(appointments.appointmentPurpose, "notarization"),
+					inManilaRange(aptUpdatedAt)
+				)
+			)
+			.groupBy(aptUpdatedDay)
+
+		const declinedRows = await db
+			.select({
+				date: declinedDay,
+				n: count(),
+			})
+			.from(documentReviewRequests)
+			.where(
+				and(
+					notarizationPurpose,
+					inArray(documentReviewRequests.status, ["declined", "rejected"]),
+					inManilaRange(declinedAt)
+				)
+			)
+			.groupBy(declinedDay)
+
+		const toMap = (rows: { date: string; n: number }[]) => {
+			const map = new Map<string, number>()
+			for (const row of rows) {
+				if (!row.date) continue
+				map.set(row.date, Number(row.n) || 0)
+			}
+			return map
+		}
+
+		const availableMap = toMap(availableRows)
+		const newMap = toMap(newRows)
+		const notarizedMap = toMap(notarizedRows)
+		const cancelledMap = toMap(cancelledRows)
+		const declinedMap = toMap(declinedRows)
+
+		const trend: AdminDailyDocumentAppointmentAnalytics["trend"] = []
+		const cursor = new Date(fromDate)
+		while (cursor <= toDate) {
+			const date = cursor.toISOString().slice(0, 10)
+			trend.push({
+				date,
+				availableDocuments: availableMap.get(date) ?? 0,
+				newDocuments: newMap.get(date) ?? 0,
+				notarizedDocuments: notarizedMap.get(date) ?? 0,
+				cancelledAppointments: cancelledMap.get(date) ?? 0,
+				declinedRequests: declinedMap.get(date) ?? 0,
+			})
+			cursor.setUTCDate(cursor.getUTCDate() + 1)
+		}
+
+		const sum = (key: keyof AdminDailyDocumentAppointmentAnalytics["totals"]) =>
+			trend.reduce((acc, point) => acc + point[key], 0)
+
+		return {
+			currentlyAvailable: Number(currentlyAvailableRow?.n) || 0,
+			totals: {
+				availableDocuments: sum("availableDocuments"),
+				newDocuments: sum("newDocuments"),
+				notarizedDocuments: sum("notarizedDocuments"),
+				cancelledAppointments: sum("cancelledAppointments"),
+				declinedRequests: sum("declinedRequests"),
+			},
+			trend,
+		}
 	}
 
 	private toChatbotKnowledgeItem(
@@ -6082,6 +6861,104 @@ export class AdminService {
 			revokedAt: row.revokedAt ? row.revokedAt.toISOString() : null,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async grantQreditsToEnp(
+		input: AdminGrantQreditsToEnpInput,
+		adminActorId: string
+	): Promise<AdminGrantQreditsToEnpResult> {
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, input.enpUserId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("NOT_FOUND", { message: "User is not a registered ENP" })
+		}
+
+		/** Free Qredits always credit the shared personal pool (usable in personal + firm). */
+		const workspace = input.workspace ?? "personal"
+		const { ensureClientPersonalSubOrgId } = await import("@/common/session/resolve-user-workspace")
+		const workspaceSubOrgId = await ensureClientPersonalSubOrgId(input.enpUserId)
+		if (workspace === "firm") {
+			const firmId = await firmSubOrgIdForEnpUser(input.enpUserId)
+			if (!firmId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"This ENP has no firm workspace (workspace note only; credits still go to shared free pool).",
+				})
+			}
+		}
+		const tokens = Math.floor(input.tokens)
+		const reason = input.reason ?? "Admin bonus Qredit grant"
+
+		const result = await db.transaction(async tx => {
+			const now = new Date()
+			await tx
+				.insert(clientTokenWallets)
+				.values({
+					userId: input.enpUserId,
+					workspaceSubOrgId,
+					availableTokens: 0,
+					tokenDebt: 0,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing()
+
+			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+				userId: input.enpUserId,
+				workspaceSubOrgId,
+				creditTokens: tokens,
+				now,
+			})
+
+			const [ledger] = await tx
+				.insert(clientTokenLedger)
+				.values({
+					userId: input.enpUserId,
+					workspaceSubOrgId,
+					amountTokens: tokens,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "admin_grant" satisfies ClientTokenLedgerEntryType,
+					metadata: {
+						kind: "free_qredits",
+						workspace,
+						sharedPool: true,
+						adminActorId,
+						reason,
+						debtRepaid: applied.debtRepaid,
+						creditedToBalance: applied.creditedToBalance,
+					},
+					createdAt: now,
+				})
+				.returning({ id: clientTokenLedger.id })
+
+			return { availableTokens: applied.availableTokens, ledgerEntryId: ledger!.id }
+		})
+
+		await this.insertAudit(
+			adminActorId,
+			"admin_free_qredit_grant",
+			"client_token_ledger",
+			result.ledgerEntryId,
+			{
+				enpUserId: input.enpUserId,
+				tokens,
+				reason,
+				workspace,
+				workspaceSubOrgId,
+				kind: "free_qredits",
+			}
+		)
+
+		return {
+			ok: true,
+			enpAvailableTokens: result.availableTokens,
+			ledgerEntryId: result.ledgerEntryId,
+			workspace,
+			workspaceSubOrgId,
 		}
 	}
 }

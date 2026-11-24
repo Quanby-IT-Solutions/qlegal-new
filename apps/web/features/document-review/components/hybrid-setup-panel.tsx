@@ -60,7 +60,9 @@ function draftError(rows: HybridParticipant[], reservedEmails: string[]): string
 }
 
 function ModeBadge({ mode }: { mode: SignerAppearanceMode }) {
-	return <Badge variant={mode === "remote" ? "secondary" : "outline"}>{HYBRID_MODE_LABEL[mode]}</Badge>
+	return (
+		<Badge variant={mode === "remote" ? "secondary" : "outline"}>{HYBRID_MODE_LABEL[mode]}</Badge>
+	)
 }
 
 /**
@@ -223,7 +225,7 @@ export function HybridSetupPanel({
 						checked={confirmed}
 						required
 						onChange={e => handleConfirmToggle(e.currentTarget.checked)}
-						className="border-input accent-primary size-4 shrink-0 cursor-pointer rounded border"
+						className="border-muted-foreground accent-primary size-4 shrink-0 cursor-pointer rounded border"
 					/>
 					<Label htmlFor={confirmId} className="cursor-pointer text-sm font-normal">
 						I confirm the signing setup

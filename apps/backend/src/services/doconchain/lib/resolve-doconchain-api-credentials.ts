@@ -44,88 +44,23 @@ export function decryptStoredDoconchainClientSecret(
 }
 
 /**
- * ENPs in an **active firm workspace** mint JWTs with that firm's DocOnChain sub-org
- * `client_key` / `client_secret` (firm logo in DOC Sign). Personal workspace and everyone
- * else use `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` (parent branding).
+ * One DocOnChain JWT per user, always minted with the parent organization
+ * `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET`.
+ *
+ * Personal and enterprise workspaces still store uploads separately. Switching
+ * workspace does not mint a second token from a sub-organization client key.
  */
 export async function resolveDoconchainApiCredentialsForEmail(
 	email: string,
 	options?: {
 		forceParent?: boolean
-		/** Prefer session active workspace; otherwise resolved from the user record. */
+		/** Kept for callers. Workspace does not change which DocOnChain token is minted. */
 		activeContext?: "personal" | "firm" | null
 	}
 ): Promise<DoconchainApiCredentials | null> {
-	const parent = parentDoconchainApiCredentialsFromEnv()
-	if (options?.forceParent) return parent
-
-	const normalized = email.trim().toLowerCase()
-	if (!normalized) return parent
-
-	try {
-		const { resolveDoconchainFirmQlegalSubOrgIdForEmail } =
-			await import("./resolve-doconchain-workspace-scope")
-		const firmQlegalSubOrgId = await resolveDoconchainFirmQlegalSubOrgIdForEmail(
-			normalized,
-			options?.activeContext
-		)
-		if (!firmQlegalSubOrgId) return parent
-
-		const { db } = await import("@/common/database/database.client")
-		const [row] = await db
-			.select({
-				clientKey: doconchainSubOrgCredentials.clientKey,
-				clientSecretEncrypted: doconchainSubOrgCredentials.clientSecretEncrypted,
-				subOrganizationUuid: doconchainSubOrgCredentials.subOrganizationUuid,
-			})
-			.from(doconchainSubOrgInvites)
-			.innerJoin(
-				doconchainSubOrgCredentials,
-				or(
-					eq(
-						doconchainSubOrgCredentials.subOrganizationUuid,
-						doconchainSubOrgInvites.subOrganizationUuid
-					),
-					eq(
-						doconchainSubOrgCredentials.doconchainOrganizationId,
-						doconchainSubOrgInvites.doconchainOrganizationId
-					),
-					eq(
-						doconchainSubOrgCredentials.subOrganizationUuid,
-						doconchainSubOrgInvites.doconchainOrganizationId
-					),
-					eq(
-						doconchainSubOrgCredentials.doconchainOrganizationId,
-						doconchainSubOrgInvites.subOrganizationUuid
-					)
-				)
-			)
-			.where(eq(doconchainSubOrgInvites.qlegalSubOrgId, firmQlegalSubOrgId))
-			.orderBy(desc(doconchainSubOrgInvites.updatedAt))
-			.limit(1)
-
-		const clientKey = row?.clientKey?.trim()
-		if (!row) return parent
-		const clientSecret = row
-			? decryptStoredDoconchainClientSecret(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
-			: null
-		if (clientKey && clientSecret) {
-			return {
-				source: "sub-org",
-				clientKey,
-				clientSecret,
-				subOrganizationUuid: row.subOrganizationUuid,
-			}
-		}
-	} catch (err) {
-		log.warn(
-			`DocOnChain sub-org credential lookup failed for ${normalized}: ${
-				err instanceof Error ? err.message : String(err)
-			}`
-		)
-	}
-
-	return parent
+	void email
+	void options
+	return parentDoconchainApiCredentialsFromEnv()
 }
 
 export async function resolveDoconchainApiCredentialsForSubOrganization(

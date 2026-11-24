@@ -52,11 +52,13 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import { isNavItemActive, secretaryNavItems, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { SecretaryRealtimeNotifier } from "@/features/secretary/components/secretary-realtime-notifier"
@@ -76,7 +78,10 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 }
 
 const navGroups = [
-	{ label: "Workspace", hrefs: ["/secretary", "/secretary/availability", "/secretary/requests", "/secretary/messages"] },
+	{
+		label: "Workspace",
+		hrefs: ["/secretary", "/secretary/availability", "/secretary/requests", "/secretary/messages"],
+	},
 	{
 		label: "Records",
 		hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"],
@@ -103,7 +108,8 @@ const secretaryPageHeaders = [
 	{
 		path: "/secretary/requests",
 		title: "Document requests",
-		description: "Needs quote, quote sent, appointments, and IEN sessions.",
+		description:
+			"Needs quote, quote sent, appointments, IEN sessions, and completed notarizations.",
 	},
 	{
 		path: "/secretary/enb-access",
@@ -314,7 +320,9 @@ function SecretaryAccountMenu({
 				</DropdownMenuItem>
 				<DropdownMenuItem
 					className={accountMenuItemClass}
-					render={<Link href="/submit-ticket" className="gap-2" />}
+					render={
+						<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="gap-2" />
+					}
 				>
 					<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 					Help & Support
@@ -357,6 +365,7 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 				<SecretaryRealtimeNotifier />
 				<SidebarProvider
 					className={cn((fullBleedContent || overviewContent) && "h-svh max-h-dvh overflow-hidden")}
+					style={firmThemeStyle(firmBranding)}
 				>
 					<Sidebar collapsible="icon">
 						<SidebarHeader className="gap-3">
@@ -425,7 +434,9 @@ export function SecretarySidebarShell({ user, profile, children }: SecretarySide
 									: overviewContent
 										? "min-h-0 min-w-0 flex-1 overflow-auto"
 										: requestsContent
-											? "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
+											? pathname === "/secretary/requests/create"
+												? "bg-muted/20 min-h-0 min-w-0 flex-1 overflow-visible p-4 md:p-8"
+												: "bg-muted/20 min-h-0 flex-1 overflow-auto p-4 md:p-8"
 											: "min-h-0 flex-1 p-4 md:p-6"
 							)}
 						>

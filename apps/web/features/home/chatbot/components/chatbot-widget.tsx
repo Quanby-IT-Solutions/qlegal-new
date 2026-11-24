@@ -12,12 +12,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { AnimatePresence, motion } from "motion/react"
 
 import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
 import { useChatbotMutation, useFeaturedQuestionsQuery } from "../api/chatbot.hooks"
-import { brandAssets } from "@/core/brand/brand-assets"
 import {
 	ChatMessageContent,
 	Conversation,

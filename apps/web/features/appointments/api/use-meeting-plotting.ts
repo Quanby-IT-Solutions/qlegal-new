@@ -7,7 +7,11 @@ import { toast } from "sonner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
-import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
+import {
+	ensureDoconchainPlotLinkForOpen,
+	extractMintedDoconchainProjectUuid,
+	openedDoconchainPlotLinkMatchesProject,
+} from "@/features/appointments/lib/ensure-doconchain-plot-link"
 import {
 	extractDoconchainLink,
 	extractPlotLink,
@@ -289,7 +293,19 @@ export function useMeetingPlotting(meetingId: string) {
 					plotProviderByDocumentIdRef.current.delete(documentId)
 				}
 
-				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
+				const readyLink = ensureDoconchainPlotLinkForOpen(link)
+				const mintedUuid = extractMintedDoconchainProjectUuid(data)
+				// FIX-120523: do not arm plot-complete confirm for a tab that opened a
+				// different DocOnChain project than the one just minted.
+				if (!openedDoconchainPlotLinkMatchesProject(readyLink, mintedUuid)) {
+					closeDoconchainTab(pendingTab)
+					toast.error(
+						"The plotter opened a different signing project. Refresh the page and try Plot Signature Fields again."
+					)
+					return
+				}
+
+				navigateDoconchainTab(pendingTab, readyLink)
 
 				plotPopupWindowRef.current = pendingTab
 				plotPopupDocumentIdRef.current = documentId

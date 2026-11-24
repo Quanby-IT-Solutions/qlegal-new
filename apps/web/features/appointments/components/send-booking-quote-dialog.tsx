@@ -10,6 +10,7 @@ import {
 	defaultEdstCountForNotarialAct,
 	EDST_REQUIRED_FOR_ACT_MESSAGE,
 	FEE_REMARKS_REQUIRED_MESSAGE,
+	validateNotarialFeeRemarks,
 	minEdstCountForNotarialAct,
 	normalizeEdstAtcCode,
 	notarialActRateFor,
@@ -73,15 +74,30 @@ import {
 	downloadReviewFile,
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
+import {
+	canShowNextQuoteDocument,
+	canShowPreviousQuoteDocument,
+	clampQuoteDocumentPage,
+	quoteDocumentPositionLabel,
+	shouldPaginateQuoteDocuments,
+} from "@/features/document-review/lib/send-quote-document-pages"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	consultationQreditCountLabel,
 	useAppointmentQreditPreview,
 } from "@/features/tokens/components/enp-session-qredit-estimate"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
-import { FeeRemarksField, ZERO_PLATFORM_FEE_HELPER } from "./external-paid-quote-statement"
+import {
+	FeeRemarksField,
+	quoteLineFeeRemarksForSubmit,
+	showSendQuoteFeeRemarks,
+	showSendQuoteZeroFeeControls,
+	ZERO_CONSULTATION_FEE_HELPER,
+	ZERO_PLATFORM_FEE_HELPER,
+} from "./external-paid-quote-statement"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -117,7 +133,10 @@ export function SendBookingQuoteDialog({
 }: SendBookingQuoteDialogProps) {
 	const sendQuote = useSendBookingQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
-	const altpaynetEnabled = profileQ.data?.paymentsModuleEnabled === true
+	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
+	const altpaynetEnabled = false
+	/** Platform PayMongo checkout — temporarily disabled in the send-quote picker. */
+	const paymongoEnabled = false
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
@@ -125,13 +144,20 @@ export function SendBookingQuoteDialog({
 	const [secretaryPhone, setSecretaryPhone] = React.useState("")
 	const [enpRecordingRequested, setEnpRecordingRequested] = React.useState(false)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
+	const [documentPageIndex, setDocumentPageIndex] = React.useState(0)
 	const paymentChannel = useQuotePaymentChannelDraft({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
 		altpaynetEnabled,
+		paymongoEnabled,
 	})
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(open)
+	const quoteEnpId = appointment?.enpId?.trim() || null
+	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
+		open && Boolean(quoteEnpId),
+		quoteEnpId
+	)
 	const availableCompanies = availableCompaniesQ.data?.items ?? []
+	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
 	const isArrangementChannel =
 		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [fileBusy, setFileBusy] = React.useState<{
@@ -199,6 +225,7 @@ export function SendBookingQuoteDialog({
 				edstAtcCode: "",
 			}))
 		)
+		setDocumentPageIndex(0)
 		setNotes("")
 		setSecretaryName("")
 		setSecretaryPhone("")
@@ -218,6 +245,15 @@ export function SendBookingQuoteDialog({
 		setLines(prev =>
 			prev.map(line => (line.fileObjectId === fileObjectId ? { ...line, ...patch } : line))
 		)
+	}
+
+	function goToQuoteDocument(nextIndex: number) {
+		setDocumentPageIndex(clampQuoteDocumentPage(nextIndex, lines.length))
+	}
+
+	function showQuoteDocument(fileObjectId: string) {
+		const index = lines.findIndex(line => line.fileObjectId === fileObjectId)
+		if (index >= 0) setDocumentPageIndex(index)
 	}
 
 	function selectBookedType(fileObjectId: string, typeId: string) {
@@ -261,18 +297,24 @@ export function SendBookingQuoteDialog({
 		const booking = appointment
 
 		const lineItems: BookingQuoteLineItem[] = []
-		const missingRemarks = lines.find(
-			line => parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-		)
-		if (missingRemarks) {
-			toast.error(`${missingRemarks.label}: ${FEE_REMARKS_REQUIRED_MESSAGE}`)
-			return
+		const isConsultation = (booking.appointmentPurpose ?? "notarization") === "consultation"
+		if (!isConsultation) {
+			const missingRemarks = lines.find(
+				line => validateNotarialFeeRemarks({ feeRemarks: line.feeRemarks })
+			)
+			if (missingRemarks) {
+				const message = validateNotarialFeeRemarks({ feeRemarks: missingRemarks.feeRemarks })
+				showQuoteDocument(missingRemarks.fileObjectId)
+				toast.error(`${missingRemarks.label}: ${message ?? FEE_REMARKS_REQUIRED_MESSAGE}`)
+				return
+			}
 		}
 
 		const missingEdst = lines.find(
 			line => notarialActRequiresEdst(line.notarizationType) && line.edstCount < 1
 		)
 		if (missingEdst) {
+			showQuoteDocument(missingEdst.fileObjectId)
 			toast.error(`${missingEdst.label}: ${EDST_REQUIRED_FOR_ACT_MESSAGE}`)
 			return
 		}
@@ -281,10 +323,12 @@ export function SendBookingQuoteDialog({
 			const edstAmountPhp = line.edstCount > 0 ? parseEdstAmountPhp(line.edstAmountPhp) : 0
 			const edstAtcCode = line.edstCount > 0 ? normalizeEdstAtcCode(line.edstAtcCode) : null
 			if (line.edstCount > 0 && edstAmountPhp <= 0) {
+				showQuoteDocument(line.fileObjectId)
 				toast.error(`${line.label}: Enter the eDST amount paid.`)
 				return
 			}
 			if (line.edstCount > 0 && !edstAtcCode) {
+				showQuoteDocument(line.fileObjectId)
 				toast.error(`${line.label}: Enter the eDST ATC code.`)
 				return
 			}
@@ -293,11 +337,16 @@ export function SendBookingQuoteDialog({
 				line.edstCount,
 				edstAmountPhp
 			)
+			const feeRemarks = quoteLineFeeRemarksForSubmit({
+				feePhp: line.feePhp,
+				feeRemarks: line.feeRemarks,
+				isConsultation,
+			})
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
-				...(line.feeRemarks.trim() ? { feeRemarks: line.feeRemarks.trim() } : {}),
+				...(feeRemarks ? { feeRemarks } : {}),
 				edstCount,
 				...(edstCount > 0 && edstAtcCode ? { edstAmountPhp, edstAtcCode } : {}),
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
@@ -311,6 +360,7 @@ export function SendBookingQuoteDialog({
 					? paymentChannel.resolve()
 					: { paymentChannel: "altpaynet" },
 			availableCompanies,
+			isConsultation,
 		})
 		if (!payment.ok) {
 			toast.error(payment.message)
@@ -351,25 +401,36 @@ export function SendBookingQuoteDialog({
 		)
 	}
 
+	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const totalPhp = lines.reduce((sum, line) => {
 		const feePhp = Number.parseInt(line.feePhp, 10)
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
+
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: totalPhp,
+		lines,
+		includeEdst: !isConsultationQuote,
+	})
 
 	const qreditPreviewQ = useAppointmentQreditPreview(appointment?.id, {
 		enabled: open && Boolean(appointment),
 		expectedSessionSignerCount: appointment?.expectedSessionSignerCount,
 		sessionMode: appointment?.sessionMode,
 		appointmentPurpose: appointment?.appointmentPurpose ?? "notarization",
+		durationMinutes: appointment?.durationMinutes,
 		clientRecordingRequested: Boolean(appointment?.clientRecordingRequested),
 		enpRecordingRequested,
 	})
 	const qreditsConsumed = qreditPreviewQ.preview?.totalTokens ?? 0
-	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
+	const consultationOverseasRate = qreditPreviewQ.preview?.breakdown.some(row =>
+		row.label.includes("× 5 Qredit")
+	)
 	const qreditSignerCountLabel = isConsultationQuote
 		? consultationQreditCountLabel(
 				qreditPreviewQ.preview?.isEstimate ?? true,
-				appointment?.durationMinutes
+				appointment?.durationMinutes,
+				consultationOverseasRate ? false : null
 			)
 		: `${appointment?.expectedSessionSignerCount ?? qreditPreviewQ.preview?.expectedSessionSignerCount ?? 2} signers for this session (including you and the principal).`
 	const enpVatRegistered = profileQ.data?.vatRegistrationType === "vat"
@@ -380,21 +441,30 @@ export function SendBookingQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation = Boolean(appointment)
 	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
-	const needsPaymentChannel =
-		clientPaysOnPlatform && appointment?.bookingPaymentMethod !== "cash"
+	const needsPaymentChannel = clientPaysOnPlatform && appointment?.bookingPaymentMethod !== "cash"
 	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
-	const showOutrightPayments =
-		totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
+	const showOutrightPayments = totalPhp > 0 && appointment?.bookingPaymentMethod !== "cash"
 	const allowCashQuote =
 		appointment?.sessionMode === "remote" &&
 		(appointment?.appointmentPurpose ?? "notarization") === "notarization"
-	const showPaymentFields =
-		showOutrightPayments || totalPhp === 0 || isArrangementChannel
+	/** Waive / billing arrangement are notarization-only, so a ₱0 consultation shows no picker. */
+	const showPaymentFields = isConsultationQuote
+		? showOutrightPayments
+		: showOutrightPayments || totalPhp === 0 || isArrangementChannel
 	const esnappedBlocked = useEsnappedQuoteBlocked(
 		needsPaymentChannel && paymentChannel.channel === "altpaynet"
 	)
 	const feeFieldLabel = "Fee (PHP)"
-	const feeFieldHelper = ZERO_PLATFORM_FEE_HELPER
+	const paginateDocuments = shouldPaginateQuoteDocuments(lines.length)
+	const safeDocumentPage = clampQuoteDocumentPage(documentPageIndex, lines.length)
+	const visibleLine = lines[safeDocumentPage]
+	const renderedQuoteLines = paginateDocuments
+		? visibleLine
+			? [{ line: visibleLine, index: safeDocumentPage }]
+			: []
+		: lines.map((line, index) => ({ line, index }))
+	const onLastQuoteDocument =
+		!paginateDocuments || safeDocumentPage >= lines.length - 1
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
@@ -415,20 +485,87 @@ export function SendBookingQuoteDialog({
 					) : (
 						<form id="send-booking-quote-form" onSubmit={handleSubmit} className="space-y-4 pb-4">
 							<div className="space-y-3">
-								{lines.map(line => {
+								{paginateDocuments ? (
+									<nav
+										aria-label="Quote documents"
+										className="flex w-full flex-wrap items-center justify-between gap-2"
+									>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											disabled={!canShowPreviousQuoteDocument(safeDocumentPage)}
+											onClick={() => goToQuoteDocument(safeDocumentPage - 1)}
+											aria-label="Show previous document"
+										>
+											Previous
+										</Button>
+										<p
+											aria-live="polite"
+											aria-atomic="true"
+											className="text-muted-foreground min-w-0 flex-1 text-center text-xs sm:text-sm"
+										>
+											{quoteDocumentPositionLabel(safeDocumentPage, lines.length)}
+										</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											disabled={!canShowNextQuoteDocument(safeDocumentPage, lines.length)}
+											onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+											aria-label="Show next document"
+										>
+											Next
+										</Button>
+									</nav>
+								) : null}
+								{renderedQuoteLines.map(({ line, index }) => {
 									const selectedBookedType = bookedTypes?.find(t => t.id === line.enpDocumentTypeId)
 									const isViewBusy =
 										fileBusy?.id === line.fileObjectId && fileBusy.action === "view"
 									const isDownloadBusy =
 										fileBusy?.id === line.fileObjectId && fileBusy.action === "download"
 									const anyFileBusy = fileBusy !== null
+									const showFeeRemarks = showSendQuoteFeeRemarks(isConsultationQuote)
+									const showZeroFeeControls = showSendQuoteZeroFeeControls(
+										line.feePhp,
+										isConsultationQuote
+									)
+									const dstNote =
+										line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
+											? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document.`
+											: null
+									const feeHelper = isConsultationQuote
+										? ZERO_CONSULTATION_FEE_HELPER
+										: showZeroFeeControls
+											? ZERO_PLATFORM_FEE_HELPER
+											: null
+									const feeHelpText = [dstNote, feeHelper].filter(Boolean).join(" ")
 									return (
 										<div
 											key={line.fileObjectId}
+											id={`quote-document-card-${line.fileObjectId}`}
 											className="min-w-0 space-y-3 rounded-lg border p-3"
 										>
 											<div className="space-y-2">
-												<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
+												{paginateDocuments ? (
+													<h4
+														id={`quote-document-heading-${line.fileObjectId}`}
+														tabIndex={-1}
+														className="focus:ring-ring scroll-mt-4 rounded-sm text-sm leading-snug font-medium break-all outline-none focus:ring-2"
+													>
+														<span className="text-muted-foreground block text-xs font-medium tracking-wide uppercase">
+															{quoteDocumentPositionLabel(index, lines.length)}
+														</span>
+														<span className="mt-1 block" title={line.label}>
+															{line.label}
+														</span>
+													</h4>
+												) : (
+													<p className="text-sm leading-snug font-medium break-all">{line.label}</p>
+												)}
 												<div className="flex flex-wrap gap-2">
 													<Button
 														type="button"
@@ -526,18 +663,18 @@ export function SendBookingQuoteDialog({
 														value={line.feePhp}
 														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
 													/>
-													<p className="text-muted-foreground text-xs">
-														{line.edstCount > 0 && parseEdstAmountPhp(line.edstAmountPhp) > 0
-															? `DST (${formatPhpLabel(parseEdstAmountPhp(line.edstAmountPhp))}) stays on the document. ${feeFieldHelper}`
-															: feeFieldHelper}
-													</p>
-													<FeeRemarksField
-														id={`booking-quote-fee-remarks-${line.fileObjectId}`}
-														value={line.feeRemarks}
-														onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
-														required={parseQuotedFeePhp(line.feePhp) === 0}
-														disabled={sendQuote.isPending}
-													/>
+													{feeHelpText ? (
+														<p className="text-muted-foreground text-xs">{feeHelpText}</p>
+													) : null}
+													{showFeeRemarks ? (
+														<FeeRemarksField
+															id={`booking-quote-fee-remarks-${line.fileObjectId}`}
+															value={line.feeRemarks}
+															onChange={feeRemarks => patchLine(line.fileObjectId, { feeRemarks })}
+															required
+															disabled={sendQuote.isPending}
+														/>
+													) : null}
 												</div>
 											</div>
 											{(bookedTypes?.length ?? 0) > 0 && (
@@ -688,7 +825,9 @@ export function SendBookingQuoteDialog({
 								<SessionQuotationBreakdown
 									qreditLines={qreditPreviewQ.preview?.breakdown ?? []}
 									qreditsConsumed={qreditsConsumed}
-									notarialFeePhp={totalPhp}
+									notarialFeePhp={quoteFees.serviceFeePhp}
+									inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+									edstFeePhp={quoteFees.edstFeePhp}
 									isLoading={qreditPreviewQ.isLoading}
 									isError={qreditPreviewQ.isError}
 									availableTokens={qreditPreviewQ.preview?.availableTokens}
@@ -712,8 +851,11 @@ export function SendBookingQuoteDialog({
 									disabled={sendQuote.isPending}
 									idPrefix="booking-quote-payment"
 									showOutright={showOutrightPayments}
-									showWaiver={totalPhp === 0}
+									showWaiver={!isConsultationQuote && totalPhp === 0}
+									allowBilling={!isConsultationQuote}
+									allowInlineGrant={canInlineGrant}
 									altpaynetEnabled={altpaynetEnabled}
+									paymongoEnabled={paymongoEnabled}
 									allowCash={allowCashQuote}
 									availableCompanies={availableCompanies}
 									companiesLoading={availableCompaniesQ.isLoading}
@@ -731,20 +873,31 @@ export function SendBookingQuoteDialog({
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 							Cancel
 						</Button>
-						<Button
-							type="submit"
-							form="send-booking-quote-form"
-							disabled={
-								sendQuote.isPending ||
-								esnappedBlocked ||
-								lines.some(
-									line =>
-										parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
-								)
-							}
-						>
-							{sendQuote.isPending ? "Sending…" : "Send quote"}
-						</Button>
+						{!onLastQuoteDocument ? (
+							<Button
+								type="button"
+								disabled={sendQuote.isPending}
+								onClick={() => goToQuoteDocument(safeDocumentPage + 1)}
+							>
+								Next document
+							</Button>
+						) : (
+							<Button
+								type="submit"
+								form="send-booking-quote-form"
+								disabled={
+									sendQuote.isPending ||
+									esnappedBlocked ||
+									(!isConsultationQuote &&
+										lines.some(
+											line =>
+												parseQuotedFeePhp(line.feePhp) === 0 && line.feeRemarks.trim().length === 0
+										))
+								}
+							>
+								{sendQuote.isPending ? "Sending…" : "Send quote"}
+							</Button>
+						)}
 					</DialogFooter>
 				) : null}
 			</DialogContent>

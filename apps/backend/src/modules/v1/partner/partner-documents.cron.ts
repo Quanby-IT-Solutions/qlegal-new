@@ -4,6 +4,9 @@ import { Cron, CronExpression } from "@nestjs/schedule"
 import { DistributedLockService } from "@/common/distributed-lock/distributed-lock.service"
 
 import { PartnerDocumentsService } from "./partner-documents.service"
+import { RmsDocumentCertificatesService } from "./rms-document-certificates.service"
+import { RmsDocumentReturnsService } from "./rms-document-returns.service"
+import { RmsDocumentStatusService } from "./rms-document-status.service"
 
 @Injectable()
 export class PartnerDocumentsCron {
@@ -11,7 +14,10 @@ export class PartnerDocumentsCron {
 
 	constructor(
 		private readonly locks: DistributedLockService,
-		private readonly documents: PartnerDocumentsService
+		private readonly documents: PartnerDocumentsService,
+		private readonly rmsStatus: RmsDocumentStatusService,
+		private readonly rmsReturns: RmsDocumentReturnsService,
+		private readonly rmsCertificates: RmsDocumentCertificatesService
 	) {}
 
 	@Cron(CronExpression.EVERY_MINUTE)
@@ -26,5 +32,33 @@ export class PartnerDocumentsCron {
 				this.log.error("Partner document returns failed", error as Error)
 			}
 		})
+	}
+	@Cron("*/10 * * * * *", { waitForCompletion: true })
+	async returnRmsDocuments() {
+		try {
+			await this.rmsReturns.process()
+		} catch {
+			this.log.warn("RMS PDF returns will resume on the next scheduled run")
+		}
+	}
+
+	@Cron("*/10 * * * * *", { waitForCompletion: true })
+	async synchronizeRmsDocuments() {
+		await this.locks.withLock("cron:rms-document-status", 55_000, async () => {
+			try {
+				await this.rmsStatus.process()
+			} catch {
+				this.log.warn("RMS status synchronization will retry on the next scheduled run")
+			}
+		})
+	}
+
+	@Cron("*/10 * * * * *", { waitForCompletion: true })
+	async returnRmsCertificates() {
+		try {
+			await this.rmsCertificates.process()
+		} catch {
+			this.log.warn("RMS certificates will resume on the next scheduled run")
+		}
 	}
 }

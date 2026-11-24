@@ -1,5 +1,5 @@
-import { config } from "dotenv"
 import { resolve } from "node:path"
+import { config } from "dotenv"
 
 /**
  * Compose and PM2 often inject `S3_*=` as empty strings. Dotenv will not
@@ -14,6 +14,9 @@ const BLANK_ENV_KEYS = [
 	"S3_ENDPOINT",
 	"S3_FORCE_PATH_STYLE",
 	"NODE_ENV",
+	"SENTRY_DSN",
+	"SENTRY_ENVIRONMENT",
+	"SENTRY_TRACES_SAMPLE_RATE",
 ] as const
 
 export function unsetBlankEnv(env: Record<string, string | undefined>): void {

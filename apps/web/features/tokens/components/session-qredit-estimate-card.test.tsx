@@ -52,6 +52,25 @@ describe("SessionQreditEstimateCard", () => {
 		).toBeInTheDocument()
 		expect(screen.queryByText(/per 30 minutes/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/You may need .* more before this session ends/)).toBeInTheDocument()
+		expect(screen.queryByRole("status", { name: /Your balance/i })).not.toBeInTheDocument()
+		expect(screen.queryByText("Your balance")).not.toBeInTheDocument()
+	})
+
+	it("shows postpaid shortfall footer without balance banner", () => {
+		render(
+			<SessionQreditEstimateCard
+				preview={preview({
+					availableTokens: 0,
+					totalTokens: 3,
+					postpaidActive: true,
+				})}
+				signerCountLabel="3 signers for this session (including you and the principal). Locked when you sent the quote."
+			/>
+		)
+
+		expect(screen.getByText(/3 Qredits billed on your next statement/)).toBeInTheDocument()
+		expect(screen.queryByRole("status", { name: /Your balance/i })).not.toBeInTheDocument()
+		expect(screen.queryByText("Your balance")).not.toBeInTheDocument()
 	})
 
 	it("shows approve gate copy on estimate shortfall", () => {
@@ -99,7 +118,7 @@ describe("SessionQreditEstimateCard", () => {
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				/Based on session length \(1 Qredit \/ 30 min\)\. Final charge uses actual meeting length/
+				/Based on session length and client location\. Final charge uses actual meeting length/
 			)
 		).toBeInTheDocument()
 		expect(screen.queryByText(/signer/i)).not.toBeInTheDocument()

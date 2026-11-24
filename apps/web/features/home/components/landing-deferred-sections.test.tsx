@@ -38,17 +38,11 @@ describe("LandingDeferredSections", () => {
 			/>
 		)
 
-		for (const id of [
-			"services",
-			"enp-booking-qr",
-			"for-businesses",
-			"network",
-			"enp-practice",
-			"faqs",
-			"contact",
-		]) {
+		for (const id of ["services", "for-businesses", "enp-practice", "faqs", "contact"]) {
 			expect(document.querySelectorAll(`#${id}`)).toHaveLength(1)
 		}
+		expect(screen.queryByTestId("enp-booking-qr")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("network")).not.toBeInTheDocument()
 	})
 
 	it("renders below-hero sections in the landing wireframe order", () => {
@@ -63,10 +57,8 @@ describe("LandingDeferredSections", () => {
 		const ids = [
 			"help-paths",
 			"services",
-			"enp-booking-qr",
 			"for-businesses",
 			"notarize-options",
-			"network",
 			"enp-practice",
 			"faq",
 			"footer",

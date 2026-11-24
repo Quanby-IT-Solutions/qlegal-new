@@ -14,7 +14,7 @@ import {
 
 /**
  * Principals no longer have a standalone Appointments sidebar entry — the hub
- * lives under Book Appointment (`/book-appointments`). Redirect list-page visits.
+ * lives under Book Appointment (`/transactions`). Redirect list-page visits.
  */
 export function AppointmentsUploadsRedirect() {
 	const router = useRouter()

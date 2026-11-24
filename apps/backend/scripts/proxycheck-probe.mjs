@@ -14,8 +14,8 @@
  * Falls back to PROXYCHECK_API_KEY in apps/backend/.env when the var is unset.
  * Exits non-zero if any assumption the gate relies on does not hold.
  */
-import { dirname, resolve } from "node:path"
 import { existsSync, readFileSync } from "node:fs"
+import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -75,7 +75,9 @@ async function probe({ label, ip, expectVpn }) {
 
 	if (!response.ok) {
 		// 429 here is the quota ceiling, which is worth distinguishing from a bad key.
-		failures.push(`${ip}: HTTP ${response.status}${response.status === 429 ? " (quota exhausted)" : ""}`)
+		failures.push(
+			`${ip}: HTTP ${response.status}${response.status === 429 ? " (quota exhausted)" : ""}`
+		)
 		console.log(`  FAIL  HTTP ${response.status}`)
 		return
 	}
@@ -114,7 +116,10 @@ async function probe({ label, ip, expectVpn }) {
 	}
 
 	// The subscriber-type tolerance that keeps shared carrier NAT out of the block path.
-	check(typeof data.type === "string" && data.type.length > 0, "type is present (drives the trust decision)")
+	check(
+		typeof data.type === "string" && data.type.length > 0,
+		"type is present (drives the trust decision)"
+	)
 
 	const listed = data.proxy === "yes"
 	const namedService = ANONYMISER_SERVICE_TYPES.has(String(data.type ?? "").toLowerCase())
@@ -154,7 +159,9 @@ async function confirmKeyIsRecognised() {
 		const body = await response.json()
 
 		if (body && typeof body === "object" && !("error" in body)) {
-			console.log(`  PASS  proxycheck recognises this key (usage: ${JSON.stringify(body).slice(0, 120)})`)
+			console.log(
+				`  PASS  proxycheck recognises this key (usage: ${JSON.stringify(body).slice(0, 120)})`
+			)
 			return
 		}
 

@@ -83,7 +83,7 @@ export function FindNotaryProfileDialog({
 								<DialogHeader className="gap-1 text-left">
 									<DialogTitle className="text-lg">Book with {notary.displayName}</DialogTitle>
 									<DialogDescription>
-										Choose a time for a remote consultation (REN) ·{" "}
+										Choose a time for a remote video consultation ·{" "}
 										{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)} / 30 minutes
 									</DialogDescription>
 								</DialogHeader>

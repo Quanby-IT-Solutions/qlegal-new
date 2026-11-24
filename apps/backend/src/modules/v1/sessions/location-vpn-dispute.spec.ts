@@ -171,6 +171,68 @@ describe("LocationVerificationService.disputeVpnBlock", () => {
 		)
 	})
 
+	it("finds a pre-GPS warning row that is not stored as vpn_detected", async () => {
+		mockSelects([
+			{
+				payload: {
+					appointmentId: APPOINTMENT_ID,
+					allowed: false,
+					reason: "vpn_warning",
+					stage: "check_vpn",
+					decision: "warn",
+					reputationFlagged: true,
+					gateMode: "gps_first",
+					clientIp: "175.176.30.40",
+					requestId: "quick-1",
+					vpnDetails: {
+						proxy: "yes",
+						type: "Wireless",
+						organisation: "Cloudflare WARP",
+						isocode: "SG",
+					},
+					ipApiDetails: {
+						checked: true,
+						isProxy: true,
+						isHosting: false,
+						countryCode: "SG",
+						isp: "Cloudflare",
+					},
+				},
+				targetId: APPOINTMENT_ID,
+				occurredAt: new Date("2026-11-13T12:00:00Z"),
+			},
+		])
+
+		const result = await service.disputeVpnBlock(ctx, { appointmentId: APPOINTMENT_ID })
+
+		expect(result.recorded).toBe(true)
+		expect(result.requestId).toBe("quick-1")
+		const concern = (insertValues.mock.calls[0]![0] as Record<string, string>).concern
+		expect(concern).toContain("Cloudflare WARP")
+		expect(concern).toContain("gps_first")
+	})
+
+	it("ignores a clean quick check when looking for a flagged row", async () => {
+		mockSelects([
+			{
+				payload: {
+					appointmentId: APPOINTMENT_ID,
+					allowed: false,
+					reason: "vpn_check_clean",
+					stage: "check_vpn",
+					decision: "allow",
+					reputationFlagged: false,
+				},
+				targetId: APPOINTMENT_ID,
+				occurredAt: new Date(),
+			},
+		])
+
+		await expect(service.disputeVpnBlock(ctx, { appointmentId: APPOINTMENT_ID })).rejects.toThrow(
+			"No recent VPN block found"
+		)
+	})
+
 	it("ignores an allowed verification when looking for the block", async () => {
 		mockSelects([
 			{

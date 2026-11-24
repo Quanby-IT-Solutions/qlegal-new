@@ -23,6 +23,10 @@ export type ExternalIntentMetadata = {
 	rejectionReason?: string | null
 	rejectedAt?: string | null
 	confirmedByUserId?: string | null
+	proofReceivedOutsidePlatform?: boolean
+	proofReceivedOutsidePlatformAt?: string | null
+	proofReceivedOutsidePlatformByUserId?: string | null
+	proofReceiptNote?: string | null
 	supersededAt?: string | null
 	supersededReason?: string | null
 	/** This checkout is the extra ₱50 that starts the next 30 minutes. */
@@ -64,8 +68,9 @@ export function externalQuotePaymentSummary(
 	const meta = externalIntentMetadata(intent)
 	if (!meta) return null
 	const hasProof = Boolean(meta.proofFileObjectId)
+	const proofReceived = hasProof || meta.proofReceivedOutsidePlatform === true
 	const proofStatus =
-		(intent.status === "processing" || intent.status === "succeeded") && hasProof
+		(intent.status === "processing" || intent.status === "succeeded") && proofReceived
 			? "submitted"
 			: meta.rejectionReason
 				? "rejected"
@@ -103,7 +108,11 @@ function requireExternalIntent(intent: PaymentIntentRow | null): {
 	return { intent, meta }
 }
 
-/** A quote timer stays frozen while this direct-payment proof is waiting on the ENP. */
+/**
+ * A quote timer stays frozen once a direct-payment receipt is on the intent.
+ * `processing` is a submitted proof waiting on the ENP. `pending` with a file id
+ * is the gap where the upload saved and the proof form did not finish.
+ */
 export function externalProofPausesQuoteTimer(
 	row:
 		| {
@@ -115,28 +124,31 @@ export function externalProofPausesQuoteTimer(
 		| null
 		| undefined
 ): boolean {
-	if (!row || row.provider !== "external" || row.status !== "processing") return false
+	if (!row || row.provider !== "external") return false
+	if (row.status !== "processing" && row.status !== "pending") return false
 	if (row.purpose !== "meeting_session") return false
 	const meta = row.metadata
 	if (!meta || typeof meta !== "object") return false
 	const record = meta as ExternalIntentMetadata
 	if (!record.details || record.renMeetingExtension) return false
-	return true
+	if (row.status === "processing") return true
+	return Boolean(record.proofFileObjectId)
 }
 
-/** Client uploaded proof: pending → processing. */
+/** Client uploaded proof: pending → processing, or replace while still under ENP review. */
 export function applyProofSubmission(
 	current: PaymentIntentRow | null,
 	input: { proofFileObjectId: string; referenceNo: string; pausedQuoteRemainingMs?: number },
 	now: Date
 ): { status: "processing"; metadata: ExternalIntentMetadata } {
 	const { intent, meta } = requireExternalIntent(current)
-	if (intent.status === "processing") {
+	const replacingUnderReview = intent.status === "processing" && Boolean(meta.proofFileObjectId)
+	if (intent.status === "processing" && !replacingUnderReview) {
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Your proof of payment is already waiting for the ENP to confirm",
 		})
 	}
-	if (intent.status !== "pending") {
+	if (!replacingUnderReview && intent.status !== "pending") {
 		throw new ORPCError("BAD_REQUEST", { message: "This payment can no longer be updated" })
 	}
 	return {
@@ -149,7 +161,9 @@ export function applyProofSubmission(
 			pausedQuoteRemainingMs:
 				typeof input.pausedQuoteRemainingMs === "number"
 					? Math.max(0, Math.floor(input.pausedQuoteRemainingMs))
-					: null,
+					: replacingUnderReview
+						? (meta.pausedQuoteRemainingMs ?? null)
+						: null,
 			rejectionReason: null,
 			rejectedAt: null,
 		},
@@ -163,7 +177,10 @@ export function applyProofRejection(
 	now: Date
 ): { status: "pending"; metadata: ExternalIntentMetadata } {
 	const { intent, meta } = requireExternalIntent(current)
-	if (intent.status !== "processing" || !meta.proofFileObjectId) {
+	if (
+		intent.status !== "processing" ||
+		(!meta.proofFileObjectId && !meta.proofReceivedOutsidePlatform)
+	) {
 		throw new ORPCError("BAD_REQUEST", { message: "There is no submitted proof to reject" })
 	}
 	return {
@@ -180,12 +197,52 @@ export function applyProofRejection(
 	}
 }
 
+/** Superadmin recorded proof received outside the client upload flow. */
+export function applyExternalProofReceived(
+	current: PaymentIntentRow | null,
+	input: {
+		referenceNo: string
+		reasonEvidenceNote: string
+		proofFileObjectId?: string
+		actorUserId: string
+	},
+	now: Date
+): { status: "processing"; metadata: ExternalIntentMetadata } {
+	const { intent, meta } = requireExternalIntent(current)
+	if (meta.renMeetingExtension) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "This recovery action is only for quote payments",
+		})
+	}
+	if (intent.status !== "pending") {
+		throw new ORPCError("BAD_REQUEST", { message: "This payment is no longer awaiting proof" })
+	}
+	return {
+		status: "processing",
+		metadata: {
+			...meta,
+			proofFileObjectId: input.proofFileObjectId ?? meta.proofFileObjectId ?? null,
+			referenceNo: input.referenceNo.trim(),
+			proofSubmittedAt: now.toISOString(),
+			proofReceivedOutsidePlatform: true,
+			proofReceivedOutsidePlatformAt: now.toISOString(),
+			proofReceivedOutsidePlatformByUserId: input.actorUserId,
+			proofReceiptNote: input.reasonEvidenceNote.trim(),
+			rejectionReason: null,
+			rejectedAt: null,
+		},
+	}
+}
+
 /** ENP may only confirm once the client has submitted proof. */
 export function assertCanConfirmExternalPayment(
 	current: PaymentIntentRow | null
 ): PaymentIntentRow {
 	const { intent, meta } = requireExternalIntent(current)
-	if (intent.status !== "processing" || !meta.proofFileObjectId) {
+	if (
+		intent.status !== "processing" ||
+		(!meta.proofFileObjectId && !meta.proofReceivedOutsidePlatform)
+	) {
 		throw new ORPCError("BAD_REQUEST", {
 			message: "The client has not submitted proof of payment yet",
 		})

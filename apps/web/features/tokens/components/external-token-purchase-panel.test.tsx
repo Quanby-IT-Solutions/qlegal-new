@@ -12,7 +12,10 @@ const uploadProof = vi.fn()
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock("../api/tokens.hooks", () => ({
-	useSubmitExternalTokenPurchaseProofMutation: () => ({ mutateAsync: submitProof, isPending: false }),
+	useSubmitExternalTokenPurchaseProofMutation: () => ({
+		mutateAsync: submitProof,
+		isPending: false,
+	}),
 	useCancelExternalTokenPurchaseMutation: () => ({ mutateAsync: cancelPurchase, isPending: false }),
 }))
 vi.mock("../lib/upload-qredit-purchase-proof", () => ({
@@ -62,8 +65,8 @@ describe("ExternalTokenPurchasePanel", () => {
 		renderPanel(makeStatus())
 
 		expect(screen.getByText("QUANBY SOLUTIONS INC")).toBeInTheDocument()
-		expect(screen.getByText("012748005712")).toBeInTheDocument()
-		expect(screen.getByText("00-024-001990-8")).toBeInTheDocument()
+		expect(screen.getByText("6272-1130-23")).toBeInTheDocument()
+		expect(screen.getByText("Landbank Rotonda Branch")).toBeInTheDocument()
 		expect(screen.getByText("₱500")).toBeInTheDocument()
 	})
 
@@ -123,7 +126,9 @@ describe("ExternalTokenPurchasePanel", () => {
 
 		expect(screen.getByText("Under review by Quanby")).toBeInTheDocument()
 		expect(screen.getByText(/reference REF-9/)).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Submit proof of payment" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Submit proof of payment" })
+		).not.toBeInTheDocument()
 	})
 
 	it("confirms the Qredits were added", async () => {

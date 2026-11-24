@@ -111,7 +111,7 @@ export async function atomicCreditPlatformTokenWallet(
 		.where(eq(platformTokenWallets.id, PLATFORM_TOKEN_WALLET_ID))
 		.returning({ availableTokens: platformTokenWallets.availableTokens })
 	const row = rows[0] as PoolState | undefined
-	if (!row) throw new Error("Failed to credit NotarioPH token inventory")
+	if (!row) throw new Error("Failed to credit Notario.PH token inventory")
 	return row
 }
 

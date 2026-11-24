@@ -3,7 +3,7 @@ import { hashPassword } from "better-auth/crypto"
 import { and, eq } from "drizzle-orm"
 
 import type { DBClient } from "./client.js"
-import { accounts, users } from "./schema.js"
+import { accounts, auditEvents, users } from "./schema.js"
 
 export const OPERATOR_ROLES = ["admin", "super_admin", "warehouse", "accounting", "sales"] as const
 
@@ -12,6 +12,7 @@ export type PlatformRole =
 	| "none"
 	| "admin"
 	| "super_admin"
+	| "maxwell"
 	| "sub_org_admin"
 	| "secretary"
 	| "warehouse"
@@ -24,6 +25,12 @@ export type ProvisionOperatorInput = {
 	name?: string
 	password?: string
 	rotatePassword?: boolean
+	/**
+	 * T-009 L4. `"sync"` (default, the explicit `pnpm operator:provision` CLI) updates an existing
+	 * account to this role and audits a role change. `"createOnly"` (app boot) never touches an
+	 * existing account: no role, name, password or restore changes.
+	 */
+	existingUser?: "sync" | "createOnly"
 }
 
 export type ProvisionOperatorResult = {
@@ -33,6 +40,10 @@ export type ProvisionOperatorResult = {
 	userCreated: boolean
 	credentialCreated: boolean
 	passwordChanged: boolean
+	/** The account already existed and was left untouched (`existingUser: "createOnly"`). */
+	skippedExisting: boolean
+	/** Role before this call when it changed an existing account's role, else null. */
+	previousRole: PlatformRole | null
 }
 
 type OperatorUserRow = {
@@ -64,6 +75,13 @@ type OperatorProvisioningStore = {
 	updateUser(userId: string, patch: Partial<OperatorUserRow>): Promise<void>
 	insertCredentialAccount(row: OperatorAccountRow): Promise<void>
 	updateCredentialAccount(userId: string, patch: Partial<OperatorAccountRow>): Promise<void>
+	/** Writes an `audit_events` row (optional for in-memory stores). */
+	insertAuditEvent?(row: {
+		eventType: string
+		targetTable: string
+		targetId: string
+		payload: Record<string, unknown>
+	}): Promise<void>
 }
 
 const LEGACY_LOCAL_OPERATOR_IDS: Record<string, string> = {
@@ -74,7 +92,9 @@ const LEGACY_LOCAL_OPERATOR_IDS: Record<string, string> = {
 	"sales@qlegal.local": "dev-user-sales",
 }
 
-function isOperatorProvisioningStore(db: DBClient | OperatorProvisioningStore): db is OperatorProvisioningStore {
+function isOperatorProvisioningStore(
+	db: DBClient | OperatorProvisioningStore
+): db is OperatorProvisioningStore {
 	return "findUserByEmail" in db
 }
 
@@ -146,6 +166,9 @@ function storeFor(db: DBClient | OperatorProvisioningStore): OperatorProvisionin
 				.set(patch)
 				.where(and(eq(accounts.providerId, "credential"), eq(accounts.accountId, userId)))
 		},
+		async insertAuditEvent(row) {
+			await db.insert(auditEvents).values({ actorUserId: null, subOrgId: null, ...row })
+		},
 	}
 }
 
@@ -157,11 +180,25 @@ export async function provisionOperator(
 	const email = normalizeEmail(input.email)
 	const store = storeFor(db)
 	const existingUser = await store.findUserByEmail(email)
+	if (existingUser && input.existingUser === "createOnly") {
+		return {
+			userId: existingUser.id,
+			email,
+			role: input.role,
+			userCreated: false,
+			credentialCreated: false,
+			passwordChanged: false,
+			skippedExisting: true,
+			previousRole: null,
+		}
+	}
 	const now = new Date()
 	const userId = existingUser?.id ?? createOperatorUserId(email)
 	const name = input.name?.trim() || existingUser?.name || defaultNameFor(email)
 	let userCreated = false
 
+	const previousRole =
+		existingUser && existingUser.platformRole !== input.role ? existingUser.platformRole : null
 	if (existingUser) {
 		await store.updateUser(userId, {
 			name,
@@ -170,6 +207,19 @@ export async function provisionOperator(
 			deletedAt: null,
 			updatedAt: now,
 		})
+		if (previousRole !== null) {
+			await store.insertAuditEvent?.({
+				eventType: "admin_user_role_updated",
+				targetTable: "users",
+				targetId: userId,
+				payload: {
+					source: "operator_provision",
+					targetId: userId,
+					before: { platformRole: previousRole },
+					after: { platformRole: input.role },
+				},
+			})
+		}
 	} else {
 		await store.insertUser({
 			id: userId,
@@ -221,6 +271,8 @@ export async function provisionOperator(
 		userCreated,
 		credentialCreated,
 		passwordChanged,
+		skippedExisting: false,
+		previousRole,
 	}
 }
 

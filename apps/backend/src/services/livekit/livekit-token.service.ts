@@ -14,6 +14,13 @@ export type LiveKitParticipantRole =
 
 const LOAD_TEST_LIVEKIT_URL = "ws://127.0.0.1:17880"
 
+/**
+ * Join JWT lifetime. LiveKit keeps an already-connected participant online after
+ * expiry (server-side refresh), but the app-held token is reused for remounts and
+ * fresh `connect()` calls — it must outlast a REN block plus extensions.
+ */
+export const LIVEKIT_PARTICIPANT_TOKEN_TTL = "2h"
+
 @Injectable()
 export class LiveKitTokenService {
 	/**
@@ -40,7 +47,7 @@ export class LiveKitTokenService {
 			identity: args.identity,
 			name: args.displayName,
 			metadata,
-			ttl: "15m",
+			ttl: LIVEKIT_PARTICIPANT_TOKEN_TTL,
 		})
 		token.addGrant({
 			roomJoin: true,
@@ -76,6 +83,27 @@ export class LiveKitTokenService {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err)
 			if (/not found|does not exist|participant/i.test(message)) return
+			throw err
+		}
+	}
+
+	/**
+	 * Tear down the LiveKit room so every remaining participant is disconnected.
+	 * Best-effort: missing rooms are ignored (already empty / already deleted).
+	 */
+	async deleteRoom(roomName: string): Promise<void> {
+		if (env.LOAD_TEST_MODE === "true") return
+		const host = env.LIVEKIT_URL?.trim()
+		const apiKey = env.LIVEKIT_API_KEY?.trim()
+		const apiSecret = env.LIVEKIT_API_SECRET?.trim()
+		if (!host || !apiKey || !apiSecret) return
+
+		const client = new RoomServiceClient(host, apiKey, apiSecret)
+		try {
+			await client.deleteRoom(roomName)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (/not found|does not exist|room/i.test(message)) return
 			throw err
 		}
 	}

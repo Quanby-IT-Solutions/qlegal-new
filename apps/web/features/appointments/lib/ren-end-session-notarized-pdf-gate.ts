@@ -1,6 +1,6 @@
 /**
  * REN End Session should stay disabled until each sealed notarized PDF can actually be
- * fetched/viewed (DocOnChain may report signing complete before vault bytes are ready).
+ * fetched/viewed (signing may complete before sealed bytes are ready).
  */
 
 export type RenNotarizedPdfGateSigners = {
@@ -42,9 +42,7 @@ export function documentIsPreSignedForNotarizedPdf(doc: RenNotarizedPdfGateDoc):
 }
 
 export function documentHasDoconchainProjectForNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolean {
-	return (
-		doc.attachmentHasDoconchainProject || Boolean(doc.signers?.doconchainProjectUuid?.trim())
-	)
+	return doc.attachmentHasDoconchainProject || Boolean(doc.signers?.doconchainProjectUuid?.trim())
 }
 
 /** Signing finished and a sealed PDF is expected for this instrument. */
@@ -55,12 +53,14 @@ export function documentExpectsNotarizedPdf(doc: RenNotarizedPdfGateDoc): boolea
 	return !isPreSigned || hasProject
 }
 
-/** Backend reports bytes are available enough to start fetching. */
+/** Backend reports sealed bytes are stored enough to start fetching. */
 export function documentNotarizedPdfFetchable(doc: RenNotarizedPdfGateDoc): boolean {
 	if (!documentExpectsNotarizedPdf(doc)) return false
-	const isPreSigned = documentIsPreSignedForNotarizedPdf(doc)
 	const sealedPdfStored = doc.signers?.notarizedStoredInDb === true
-	return isPreSigned || sealedPdfStored
+	// Live and pre_signed: gate End session / prefetch on vault storage. Do not
+	// auto-prefetch just because signingMode is pre_signed (that locked View on
+	// "Preparing seal…"). Click View still uses the 10s Pending… cooldown.
+	return sealedPdfStored
 }
 
 /**
@@ -86,4 +86,4 @@ export function renEndSessionNotarizedPdfGate(docs: RenNotarizedPdfGateDoc[]): {
 }
 
 export const REN_END_SESSION_NOTARIZED_PDF_MESSAGE =
-	"End session can't be used until each notarized document has finished fetching and can be viewed in Documents."
+	"Please wait until each notarized document finishes processing and can be viewed in Documents before ending the session."

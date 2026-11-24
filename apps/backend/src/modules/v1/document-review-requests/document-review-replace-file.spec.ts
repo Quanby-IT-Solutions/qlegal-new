@@ -58,16 +58,48 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
-const files = [
-	{ fileObjectId: "file-old", displayName: "Affidavit.pdf" },
-	{ fileObjectId: "file-other", displayName: "ID.pdf" },
-]
+const signedDetails = {
+	mode: "pre_signed",
+	partyStructure: "multiple",
+	principalCapacity: "individual",
+	parties: [
+		{
+			partyIndex: 0,
+			name: "Ana Cruz",
+			role: "client",
+			signingStatus: "pre_signed",
+			signedAt: "2026-10-01",
+			signedLocation: "Makati",
+		},
+		{
+			partyIndex: 1,
+			name: "Ben Reyes",
+			role: "client",
+			signingStatus: "pre_signed",
+			signedAt: "2026-10-02",
+			signedLocation: "Pasig",
+		},
+	],
+}
+
+let files: Array<Record<string, unknown>> = []
+function resetFiles() {
+	files = [
+		{ fileObjectId: "file-old", displayName: "Affidavit.pdf", clientSigningDetails: null },
+		{ fileObjectId: "file-other", displayName: "ID.pdf", clientSigningDetails: null },
+	]
+}
 
 function makeService() {
-	const events = { emitToUser: jest.fn() }
+	const events = {
+		emitToUser: jest.fn(),
+		connectedUserIds: jest.fn(async () => new Set<string>()),
+		onUserSocketConnected: jest.fn(),
+	}
 	const service = new DocumentReviewRequestsService(
 		{} as never,
 		events as never,
+		{} as never,
 		{} as never,
 		{} as never,
 		{} as never,
@@ -108,6 +140,12 @@ const input = {
 	previousFileObjectId: "file-old",
 	fileObjectId: "file-new",
 	displayName: "Affidavit-v2.pdf",
+	signerStatuses: [] as Array<{
+		partyIndex: number
+		signingStatus: "pre_signed" | "to_sign"
+		signedAt?: string | null
+		signedLocation?: string | null
+	}>,
 }
 
 describe("DocumentReviewRequestsService.replaceFile", () => {
@@ -115,6 +153,7 @@ describe("DocumentReviewRequestsService.replaceFile", () => {
 		state.review = null
 		state.updates = []
 		state.withdrawnOffers = []
+		resetFiles()
 	})
 
 	it("swaps the file while waiting for a notary and withdraws stale marketplace offers", async () => {
@@ -137,7 +176,7 @@ describe("DocumentReviewRequestsService.replaceFile", () => {
 			notarizationType: null,
 		})
 		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
-		expect(reviewUpdate?.values).toMatchObject({ offersOpenUntil: null })
+		expect(reviewUpdate?.values.offersOpenUntil).toBeInstanceOf(Date)
 		expect(events.emitToUser).toHaveBeenCalledWith("enp-offer", "document-review:updated", {
 			reviewRequestId: "rev-1",
 			status: "open",
@@ -200,5 +239,156 @@ describe("DocumentReviewRequestsService.replaceFile", () => {
 		await expect(
 			service.replaceFile(clientCtx, { ...input, fileObjectId: "file-other" })
 		).rejects.toThrow("That file is already attached to this upload")
+	})
+})
+
+describe("DocumentReviewRequestsService.replaceFile signer statuses (QUA-266)", () => {
+	beforeEach(() => {
+		state.review = review()
+		state.updates = []
+		state.withdrawnOffers = []
+		resetFiles()
+		files[0] = { ...files[0], documentType: "Deed of Sale", clientSigningDetails: signedDetails }
+	})
+
+	it("rejects the replacement until every signer is confirmed", async () => {
+		const { service } = makeService()
+
+		await expect(
+			service.replaceFile(clientCtx, {
+				...input,
+				signerStatuses: [{ partyIndex: 0, signingStatus: "to_sign" }],
+			})
+		).rejects.toThrow("Confirm whether each signer has already signed the new document.")
+		expect(state.updates).toHaveLength(0)
+	})
+
+	it("requires the date and place for a pre-signed signer", async () => {
+		const { service } = makeService()
+
+		await expect(
+			service.replaceFile(clientCtx, {
+				...input,
+				signerStatuses: [
+					{ partyIndex: 0, signingStatus: "pre_signed", signedAt: null, signedLocation: "Makati" },
+					{ partyIndex: 1, signingStatus: "to_sign" },
+				],
+			})
+		).rejects.toThrow("Enter the date Ana Cruz signed the new document.")
+	})
+
+	it("saves only the new statuses and drops the old signing facts", async () => {
+		const { service } = makeService()
+
+		await service.replaceFile(clientCtx, {
+			...input,
+			signerStatuses: [
+				{
+					partyIndex: 0,
+					signingStatus: "pre_signed",
+					signedAt: "2026-11-04",
+					signedLocation: "Quezon City",
+				},
+				{ partyIndex: 1, signingStatus: "to_sign" },
+			],
+		})
+
+		const fileUpdate = state.updates.find(u => u.table === documentReviewRequestFiles)
+		const details = fileUpdate?.values.clientSigningDetails as typeof signedDetails
+		expect(fileUpdate?.values).toMatchObject({ signingMode: "pre_signed" })
+		expect(details.parties).toEqual([
+			expect.objectContaining({
+				partyIndex: 0,
+				signingStatus: "pre_signed",
+				signedAt: "2026-11-04",
+				signedLocation: "Quezon City",
+			}),
+			expect.objectContaining({
+				partyIndex: 1,
+				signingStatus: "to_sign",
+				signedAt: null,
+				signedLocation: null,
+			}),
+		])
+	})
+
+	it("marks the file live when every signer is unsigned", async () => {
+		const { service } = makeService()
+
+		await service.replaceFile(clientCtx, {
+			...input,
+			signerStatuses: [
+				{ partyIndex: 0, signingStatus: "to_sign" },
+				{ partyIndex: 1, signingStatus: "to_sign" },
+			],
+		})
+
+		const fileUpdate = state.updates.find(u => u.table === documentReviewRequestFiles)
+		expect(fileUpdate?.values).toMatchObject({ signingMode: "live", clientSigningMode: "live" })
+		expect((fileUpdate?.values.clientSigningDetails as { mode: string }).mode).toBe("live")
+	})
+
+	it("rejects a missing answer list with the readable message", async () => {
+		const { service } = makeService()
+		const { signerStatuses: _omit, ...withoutStatuses } = input
+		void _omit
+
+		await expect(service.replaceFile(clientCtx, withoutStatuses)).rejects.toThrow(
+			"Confirm whether each signer has already signed the new document."
+		)
+		expect(state.updates).toHaveLength(0)
+	})
+
+	it("gives a pre-signed file replaced as all-Unsigned two seats, on the file and the request", async () => {
+		files[0] = {
+			...files[0],
+			signingMode: "pre_signed",
+			expectedSessionSignerCount: 1,
+			clientSigningDetails: {
+				...signedDetails,
+				partyStructure: "individual",
+				parties: [signedDetails.parties[0]],
+			},
+		}
+		files[1] = { ...files[1], signingMode: "live", expectedSessionSignerCount: 2 }
+		const { service } = makeService()
+
+		await service.replaceFile(clientCtx, {
+			...input,
+			signerStatuses: [{ partyIndex: 0, signingStatus: "to_sign" }],
+		})
+
+		const fileUpdate = state.updates.find(u => u.table === documentReviewRequestFiles)
+		expect(fileUpdate?.values).toMatchObject({
+			signingMode: "live",
+			expectedSessionSignerCount: 2,
+			sessionSignerRoles: ["enp", "principal"],
+		})
+		const reviewUpdate = state.updates.find(u => u.table === documentReviewRequests)
+		expect(reviewUpdate?.values).toMatchObject({
+			signingMode: "live",
+			expectedSessionSignerCount: 2,
+			sessionSignerRoles: ["enp", "principal"],
+		})
+	})
+
+	it("forces Unsigned when replacing a Jurat signed during the session", async () => {
+		files[0] = { ...files[0], notarizationType: "jurat" }
+		const { service } = makeService()
+
+		await expect(
+			service.replaceFile(clientCtx, {
+				...input,
+				signerStatuses: [
+					{
+						partyIndex: 0,
+						signingStatus: "pre_signed",
+						signedAt: "2026-11-04",
+						signedLocation: "QC",
+					},
+					{ partyIndex: 1, signingStatus: "to_sign" },
+				],
+			})
+		).rejects.toThrow("every signer must be Unsigned")
 	})
 })

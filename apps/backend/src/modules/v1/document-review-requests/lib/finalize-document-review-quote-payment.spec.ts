@@ -45,10 +45,13 @@ jest.mock("@repo/db/schema", () => ({
 	appointmentDocuments: {
 		appointmentId: "appointmentDocuments.appointmentId",
 		fileObjectId: "appointmentDocuments.fileObjectId",
+		displayName: "appointmentDocuments.displayName",
 		createdAt: "appointmentDocuments.createdAt",
 	},
 	documentReviewRequestFiles: {
 		reviewRequestId: "documentReviewRequestFiles.reviewRequestId",
+		fileObjectId: "documentReviewRequestFiles.fileObjectId",
+		displayName: "documentReviewRequestFiles.displayName",
 		sortOrder: "documentReviewRequestFiles.sortOrder",
 		createdAt: "documentReviewRequestFiles.createdAt",
 		sessionSignerSlots: "documentReviewRequestFiles.sessionSignerSlots",
@@ -59,6 +62,10 @@ jest.mock("@repo/db/schema", () => ({
 		id: "documentReviewRequests.id",
 		quoteAppointmentId: "documentReviewRequests.quoteAppointmentId",
 		status: "documentReviewRequests.status",
+	},
+	fileObjects: {
+		id: "fileObjects.id",
+		sha256: "fileObjects.sha256",
 	},
 }))
 
@@ -78,6 +85,7 @@ jest.mock("drizzle-orm", () => ({
 	eq: (a: unknown, b: unknown) => ({ eq: [a, b] }),
 	asc: (a: unknown) => ({ asc: a }),
 	isNull: (column: unknown) => ({ isNull: column }),
+	inArray: (column: unknown, values: unknown) => ({ inArray: [column, values] }),
 }))
 
 function mockSelectLimit(rows: unknown[]) {
@@ -94,6 +102,13 @@ function mockSelectOrdered(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ where })
 	;(db.select as jest.Mock).mockReturnValueOnce({ from })
 	return { from, where, orderBy }
+}
+
+function mockSelectWhere(rows: unknown[]) {
+	const where = jest.fn().mockResolvedValue(rows)
+	const from = jest.fn().mockReturnValue({ where })
+	;(db.select as jest.Mock).mockReturnValueOnce({ from })
+	return { from, where }
 }
 
 function mockUpdateWhere() {
@@ -360,14 +375,32 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
 		mockUpdateWhere()
 		mockSelectOrdered([
-			{ sessionSignerSlots: threeSeats, sessionSignerRoles: null, expectedSessionSignerCount: 3 },
 			{
+				fileObjectId: "review-a",
+				displayName: "a.pdf",
+				sessionSignerSlots: threeSeats,
+				sessionSignerRoles: null,
+				expectedSessionSignerCount: 3,
+			},
+			{
+				fileObjectId: "review-b",
+				displayName: "b.pdf",
 				sessionSignerSlots: [{ role: "enp", scheduledAt: at }],
 				sessionSignerRoles: ["enp"],
 				expectedSessionSignerCount: 1,
 			},
 		])
-		mockSelectOrdered([{ fileObjectId: "doc-a" }, { fileObjectId: "doc-b" }])
+		// Shell list is intentionally reversed vs review order — sha pairing must still seat correctly.
+		mockSelectOrdered([
+			{ fileObjectId: "doc-b", displayName: "b.pdf" },
+			{ fileObjectId: "doc-a", displayName: "a.pdf" },
+		])
+		mockSelectWhere([
+			{ id: "review-a", sha256: "sha-a" },
+			{ id: "review-b", sha256: "sha-b" },
+			{ id: "doc-a", sha256: "sha-a" },
+			{ id: "doc-b", sha256: "sha-b" },
+		])
 		const docA = mockUpdateWhere()
 		const docB = mockUpdateWhere()
 		mockUpdateWhere()
@@ -388,6 +421,12 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		expect(docB.set).toHaveBeenCalledWith(
 			expect.objectContaining({ sessionSignerRoles: ["enp"], expectedSessionSignerCount: 1 })
 		)
+		expect(docB.where).toHaveBeenCalledWith({
+			and: [
+				{ eq: ["appointmentDocuments.appointmentId", "apt-1"] },
+				{ eq: ["appointmentDocuments.fileObjectId", "doc-b"] },
+			],
+		})
 	})
 
 	it("leaves shell documents alone when they cannot be paired with the review files", async () => {
@@ -397,9 +436,18 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		mockSelectLimit([{ status: "confirmed", scheduledAt, durationMinutes: 60 }])
 		mockUpdateWhere()
 		mockSelectOrdered([
-			{ sessionSignerSlots: [], sessionSignerRoles: null, expectedSessionSignerCount: 2 },
+			{
+				fileObjectId: "review-a",
+				displayName: "a.pdf",
+				sessionSignerSlots: [],
+				sessionSignerRoles: null,
+				expectedSessionSignerCount: 2,
+			},
 		])
-		mockSelectOrdered([{ fileObjectId: "doc-a" }, { fileObjectId: "doc-b" }])
+		mockSelectOrdered([
+			{ fileObjectId: "doc-a", displayName: "a.pdf" },
+			{ fileObjectId: "doc-b", displayName: "b.pdf" },
+		])
 		const reviewUpdate = mockUpdateWhere()
 
 		await tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)

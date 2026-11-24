@@ -39,6 +39,11 @@ const idleMutation = { mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), is
 const queryClient = { invalidateQueries: vi.fn(), setQueryData: vi.fn() }
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }))
+vi.mock("next/link", () => ({
+	default: ({ children, href }: { children: React.ReactNode; href: string }) => (
+		<a href={href}>{children}</a>
+	),
+}))
 vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => queryClient }))
 vi.mock("sonner", () => ({
 	toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() },
@@ -49,7 +54,9 @@ vi.mock("@/core/hooks/use-auto-tlpe-payment-link", () => ({
 		return { paymentUrl: null, linkReady: false, preparing: false, checkoutError: null }
 	},
 }))
-vi.mock("@/core/hooks/use-refetch-on-payment-return", () => ({ useRefetchOnPaymentReturn: () => {} }))
+vi.mock("@/core/hooks/use-refetch-on-payment-return", () => ({
+	useRefetchOnPaymentReturn: () => {},
+}))
 vi.mock("@/services/ws/ws-client", () => ({ subscribeQlegalEvent: () => () => {} }))
 vi.mock("@/features/appointments/components/meeting/meeting-payment-panel", () => ({
 	MeetingPaymentLinkDisplay: () => null,
@@ -124,11 +131,23 @@ describe("TokensContent postpaid", () => {
 		expect(screen.getByText("Includes 5 Qredits from your balance")).toBeInTheDocument()
 	})
 
+	it("shows View usage on the balance card while postpaid is active", () => {
+		balanceQ.data = postpaidBalance()
+		render(<TokensContent role="enp" variant="summary" />)
+
+		expect(screen.getByRole("link", { name: "View usage" })).toHaveAttribute(
+			"href",
+			"/tokens/usage"
+		)
+		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
+	})
+
 	it("hides Increase Qredits when the postpaid limit is reached", () => {
 		balanceQ.data = postpaidBalance({ remainingTokens: 0 })
 		render(<TokensContent role="enp" />)
 
 		expect(screen.queryByRole("button", { name: "Increase Qredits" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "View usage" })).toBeInTheDocument()
 		expect(screen.getByText("Postpaid limit reached")).toBeInTheDocument()
 	})
 
@@ -137,6 +156,7 @@ describe("TokensContent postpaid", () => {
 		render(<TokensContent role="enp" />)
 
 		expect(screen.getByRole("button", { name: "Increase Qredits" })).toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "View usage" })).not.toBeInTheDocument()
 	})
 })
 
@@ -181,12 +201,12 @@ describe("TokensContent payment method", () => {
 		await openBuyDialog()
 
 		await userEvent.click(screen.getByRole("radio", { name: /Bank transfer to Quanby/ }))
-		expect(screen.getByText(/Confirming shows Quanby's bank accounts/)).toBeInTheDocument()
+		expect(screen.getByText(/Confirming shows Quanby's Landbank account/)).toBeInTheDocument()
 
 		await userEvent.click(screen.getByRole("button", { name: /Confirm purchase · ₱1,000/ }))
 
 		expect(createExternalMutate).toHaveBeenCalledWith(1_000, expect.any(Object))
-		expect(await screen.findByText("012748005712")).toBeInTheDocument()
+		expect(await screen.findByText("6272-1130-23")).toBeInTheDocument()
 		expect(screen.getByLabelText("Reference number")).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit proof of payment" })).toBeInTheDocument()
 		expect(autoCheckout).not.toHaveBeenCalledWith(true)

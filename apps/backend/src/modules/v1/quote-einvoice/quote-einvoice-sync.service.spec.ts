@@ -53,9 +53,6 @@ describe("QuoteEinvoiceSyncService", () => {
 	}
 	const appointments = { confirmEsnappedMeetingPayment: jest.fn(async () => true) }
 	const ctcPayments = { confirmEsnappedPayment: jest.fn(async () => true) }
-	const wallet = {
-		creditFromSupersededEsnappedInvoice: jest.fn(async () => ({ creditedPhp: 1500 })),
-	}
 
 	let service: QuoteEinvoiceSyncService
 
@@ -65,8 +62,7 @@ describe("QuoteEinvoiceSyncService", () => {
 		service = new QuoteEinvoiceSyncService(
 			quoteEinvoice as never,
 			appointments as never,
-			ctcPayments as never,
-			wallet as never
+			ctcPayments as never
 		)
 	})
 
@@ -87,7 +83,7 @@ describe("QuoteEinvoiceSyncService", () => {
 			expect(appointments.confirmEsnappedMeetingPayment).not.toHaveBeenCalled()
 		})
 
-		it("credits the wallet once when a superseded invoice gets paid", async () => {
+		it("marks a paid superseded invoice handled without crediting the client", async () => {
 			const superseded = makeIntent({
 				status: "cancelled",
 				metadata: {
@@ -99,7 +95,6 @@ describe("QuoteEinvoiceSyncService", () => {
 			intentRows = [superseded]
 
 			await expect(service.confirmPaidIntent("intent-1", "esnapped_poll")).resolves.toBe("refunded")
-			expect(wallet.creditFromSupersededEsnappedInvoice).toHaveBeenCalledTimes(1)
 			expect(quoteEinvoice.markSupersededPaidHandled).toHaveBeenCalledWith("intent-1")
 			expect(appointments.confirmEsnappedMeetingPayment).not.toHaveBeenCalled()
 
@@ -110,7 +105,7 @@ describe("QuoteEinvoiceSyncService", () => {
 				},
 			]
 			await expect(service.confirmPaidIntent("intent-1", "esnapped_poll")).resolves.toBe("ignored")
-			expect(wallet.creditFromSupersededEsnappedInvoice).toHaveBeenCalledTimes(1)
+			expect(quoteEinvoice.markSupersededPaidHandled).toHaveBeenCalledTimes(1)
 		})
 
 		it("ignores non-e-Snapped intents", async () => {

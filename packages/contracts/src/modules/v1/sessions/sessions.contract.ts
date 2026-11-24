@@ -10,12 +10,18 @@ import {
 	SessionSignerQueueSnapshotSchema,
 } from "./session-signer-queue.schema.js"
 import {
+	AppointmentIdSchema,
+	ApproveUnfinishedExtensionResultSchema,
+	ClientExtensionRequestResultSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
+	CreateClientExtensionRequestSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
 	GenerateDocoChainSignLinkInputSchema,
+	GrantEnpFaultMeetingExtensionInputSchema,
+	GrantEnpFaultMeetingExtensionResultSchema,
 	HybridSignerSetupInputSchema,
 	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
@@ -30,6 +36,7 @@ import {
 	ListMeetingDocumentSignersInputSchema,
 	ListMeetingDocumentSignersResultSchema,
 	ListMeetingSignerParticipantsInputSchema,
+	RestartMeetingDocumentSigningInputSchema,
 	LobbyCheckInputSchema,
 	LobbyCheckResultSchema,
 	MarkMeetingDocumentPlotCompleteInputSchema,
@@ -52,6 +59,7 @@ import {
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
 	SessionMeetingPauseStateSchema,
+	ReorderMeetingDocumentSignersInputSchema,
 	SetMeetingDocumentSignersInputSchema,
 	SignMeetingEnbEntryInputSchema,
 	SignMeetingEnbEntryResultSchema,
@@ -63,6 +71,7 @@ import {
 	SyncMeetingDocumentPlotStatusResultSchema,
 	SyncMeetingTimeBlockInputSchema,
 	SyncMeetingTimeBlockResultSchema,
+	UnfinishedExtensionChoiceSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -272,7 +281,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/{id}/meeting/pause",
-			summary: "ENP leave: mark meeting paused without stopping server recording",
+			summary:
+				"ENP leave: pause meeting and freeze the Time left countdown (egress keeps running)",
 			tags: ["Sessions"],
 		})
 		.input(SessionIdSchema)
@@ -282,7 +292,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/{id}/meeting/resume",
-			summary: "ENP rejoin: clear meeting paused state (egress keeps running)",
+			summary:
+				"ENP rejoin: resume meeting and add paused time back to the countdown (egress keeps running)",
 			tags: ["Sessions"],
 		})
 		.input(SessionIdSchema)
@@ -298,6 +309,59 @@ export const sessionsContract = {
 		})
 		.input(SyncMeetingTimeBlockInputSchema)
 		.output(SyncMeetingTimeBlockResultSchema),
+
+	grantEnpFaultMeetingExtension: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/enp-fault",
+			summary:
+				"ENP covers one REN 30-minute block. The client is charged ₱0. One Qredit is debited when the time is added.",
+			tags: ["Sessions"],
+		})
+		.input(GrantEnpFaultMeetingExtensionInputSchema)
+		.output(GrantEnpFaultMeetingExtensionResultSchema),
+
+	readUnfinishedExtensionChoice: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meeting-time-block/unfinished-choice/{appointmentId}",
+			summary:
+				"Whether the ENP must choose Extend or End because the timer is at zero and a document is still unfinished",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(UnfinishedExtensionChoiceSchema),
+
+	approveUnfinishedClientExtension: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/unfinished-choice/extend",
+			summary:
+				"ENP extends an unfinished REN session. A positive quote waits for client payment before time is added.",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(ApproveUnfinishedExtensionResultSchema),
+
+	createClientExtensionRequest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/client-request",
+			summary: "Client asks for one more REN block. No time or charge until the ENP approves.",
+			tags: ["Sessions"],
+		})
+		.input(CreateClientExtensionRequestSchema)
+		.output(ClientExtensionRequestResultSchema),
+
+	rejectClientExtensionRequest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/client-request/reject",
+			summary: "ENP rejects a client extension request. No time or charge is added.",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(ClientExtensionRequestResultSchema),
 
 	listMeetingSignerParticipants: oc
 		.route({
@@ -349,6 +413,28 @@ export const sessionsContract = {
 			tags: ["Sessions"],
 		})
 		.input(SetMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
+
+	reorderMeetingDocumentSigners: oc
+		.route({
+			method: "PATCH",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers/order",
+			summary:
+				"Reorder unsigned pending signers mid-session without resetting plot or signatures",
+			tags: ["Sessions"],
+		})
+		.input(ReorderMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
+
+	restartMeetingDocumentSigning: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/restart-signing",
+			summary:
+				"Recreate the DocOnChain signing project after a recipient decline (keeps appointment + signers)",
+			tags: ["Sessions"],
+		})
+		.input(RestartMeetingDocumentSigningInputSchema)
 		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
 
 	listMeetingDocumentSigners: oc

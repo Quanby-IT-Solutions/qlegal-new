@@ -5,12 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-} from "@/core/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -27,8 +22,12 @@ import { AppointmentsListPagination } from "@/features/appointments/components/a
 import {
 	useBillingAccountQuery,
 	useEndBillingRetainerMutation,
+	useEndFirmBillingRetainerMutation,
+	useFirmBillingAccountQuery,
 	useSetBillingRetainerMutation,
+	useSetFirmBillingRetainerMutation,
 	useUpdateBillingRetainerCoverageMutation,
+	useUpdateFirmBillingRetainerCoverageMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
 
 const TABLE_PAGE_SIZE = 10
@@ -56,11 +55,36 @@ function retainerUsageSourceLabel(charge: {
 	return "—"
 }
 
-export function BillingAccountDetailContent({ accountId }: { accountId: string }) {
-	const accountQ = useBillingAccountQuery(accountId)
-	const setRetainer = useSetBillingRetainerMutation()
-	const endRetainer = useEndBillingRetainerMutation()
-	const updateCoverage = useUpdateBillingRetainerCoverageMutation()
+export function BillingAccountDetailContent({
+	accountId,
+	variant = "enp",
+	readOnly = false,
+	firmBasePath = "/admin/billing-accounts",
+}: {
+	accountId: string
+	/** Firm admin/secretary uses firm-scoped APIs and list links. */
+	variant?: "enp" | "firm"
+	/** Firm ENPs can view but not edit retainers. */
+	readOnly?: boolean
+	/** List path when variant is firm (admin or secretary shell). */
+	firmBasePath?: "/admin/billing-accounts" | "/secretary/billing-accounts"
+}) {
+	const isFirm = variant === "firm"
+	const enpAccountQ = useBillingAccountQuery(accountId, !isFirm)
+	const firmAccountQ = useFirmBillingAccountQuery(accountId, isFirm)
+	const accountQ = isFirm ? firmAccountQ : enpAccountQ
+	const setEnpRetainer = useSetBillingRetainerMutation()
+	const setFirmRetainer = useSetFirmBillingRetainerMutation()
+	const endEnpRetainer = useEndBillingRetainerMutation()
+	const endFirmRetainer = useEndFirmBillingRetainerMutation()
+	const updateEnpCoverage = useUpdateBillingRetainerCoverageMutation()
+	const updateFirmCoverage = useUpdateFirmBillingRetainerCoverageMutation()
+	const setRetainer = isFirm ? setFirmRetainer : setEnpRetainer
+	const endRetainer = isFirm ? endFirmRetainer : endEnpRetainer
+	const updateCoverage = isFirm ? updateFirmCoverage : updateEnpCoverage
+	const listHref = isFirm ? firmBasePath : "/billing-accounts"
+	const listLabel = isFirm ? "Billing arrangements" : "Billing accounts"
+	const canManage = !readOnly
 	const [monthlyAmountPhp, setMonthlyAmountPhp] = React.useState("")
 	const [coverage, setCoverage] = React.useState("")
 	const [startsOn, setStartsOn] = React.useState("")
@@ -155,9 +179,7 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 	if (!detail) return <p className="text-destructive text-sm">Billing company not found.</p>
 
 	const title =
-		detail.account.companyName?.trim() ||
-		detail.account.clientName?.trim() ||
-		"Billing company"
+		detail.account.companyName?.trim() || detail.account.clientName?.trim() || "Billing company"
 	const pagedHistory = history.slice(
 		(safeAgreementsPage - 1) * TABLE_PAGE_SIZE,
 		safeAgreementsPage * TABLE_PAGE_SIZE
@@ -170,13 +192,18 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 	return (
 		<div className="space-y-6">
 			<div>
-				<Link href="/billing-accounts" className="text-muted-foreground text-sm hover:underline">
-					Billing companies
+				<Link href={listHref} className="text-muted-foreground text-sm hover:underline">
+					{listLabel}
 				</Link>
 				<h1 className="mt-2 text-2xl font-semibold tracking-tight">{title}</h1>
 				{detail.account.clientName ? (
 					<p className="text-muted-foreground text-sm">
 						Legacy client account · {detail.account.clientName}
+					</p>
+				) : null}
+				{readOnly ? (
+					<p className="text-muted-foreground mt-1 text-sm">
+						Your firm admin manages retainers. You can use this company when quoting.
 					</p>
 				) : null}
 			</div>
@@ -220,10 +247,11 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 								rows={2}
 								maxLength={500}
 								value={activeCoverage}
+								readOnly={!canManage}
 								onChange={event => setActiveCoverage(event.target.value)}
 							/>
 						</div>
-						{coverageDirty ? (
+						{canManage && coverageDirty ? (
 							<div className="sm:col-span-2">
 								<Button
 									type="button"
@@ -239,36 +267,38 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				) : (
 					<p className="text-muted-foreground text-sm">No active retainer.</p>
 				)}
-				<div className="flex flex-wrap gap-2">
-					{active ? (
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							disabled={endRetainer.isPending}
-							onClick={() =>
-								endRetainer.mutate(accountId, {
-									onSuccess: () => toast.success("Retainer ended."),
-									onError: error =>
-										toast.error(
-											getOrpcMutationErrorMessage(error, "Could not end the retainer.")
-										),
-								})
-							}
-						>
-							End retainer
-						</Button>
-					) : null}
-					{detail.account.status === "active" ? (
-						<Button type="button" onClick={() => setRetainerDialogOpen(true)}>
-							{retainerActionLabel}
-						</Button>
-					) : (
-						<p className="text-muted-foreground text-sm">
-							Reactivate this account before setting a retainer.
-						</p>
-					)}
-				</div>
+				{canManage ? (
+					<div className="flex flex-wrap gap-2">
+						{active ? (
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={endRetainer.isPending}
+								onClick={() =>
+									endRetainer.mutate(accountId, {
+										onSuccess: () => toast.success("Retainer ended."),
+										onError: error =>
+											toast.error(
+												getOrpcMutationErrorMessage(error, "Could not end the retainer.")
+											),
+									})
+								}
+							>
+								End retainer
+							</Button>
+						) : null}
+						{detail.account.status === "active" ? (
+							<Button type="button" onClick={() => setRetainerDialogOpen(true)}>
+								{retainerActionLabel}
+							</Button>
+						) : (
+							<p className="text-muted-foreground text-sm">
+								Reactivate this account before setting a retainer.
+							</p>
+						)}
+					</div>
+				) : null}
 			</section>
 
 			{history.length > 0 ? (
@@ -316,7 +346,6 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>{retainerActionLabel}</DialogTitle>
-
 					</DialogHeader>
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div className="space-y-1 sm:col-span-2">
@@ -425,7 +454,10 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 				) : (
 					<ul className="space-y-2">
 						{detail.unbilledCharges.map(charge => (
-							<li key={charge.id} className="flex justify-between rounded-md border px-3 py-2 text-sm">
+							<li
+								key={charge.id}
+								className="flex justify-between rounded-md border px-3 py-2 text-sm"
+							>
 								<span>{charge.description}</span>
 								<span className="tabular-nums">{formatPhp(charge.amountPhp)}</span>
 							</li>
@@ -444,12 +476,12 @@ export function BillingAccountDetailContent({ accountId }: { accountId: string }
 							<li key={statement.id}>
 								<Link
 									href={`/billing-statements/${statement.id}`}
-									className="flex justify-between rounded-md border px-3 py-2 text-sm hover:bg-muted/40"
+									className="hover:bg-muted/40 flex justify-between rounded-md border px-3 py-2 text-sm"
 								>
 									<span>{statement.periodLabel}</span>
 									<span className="tabular-nums">
-										{formatPhp(statement.arrangementPhp)} outside · {formatPhp(statement.platformDuePhp)}{" "}
-										due
+										{formatPhp(statement.arrangementPhp)} outside ·{" "}
+										{formatPhp(statement.platformDuePhp)} due
 									</span>
 								</Link>
 							</li>

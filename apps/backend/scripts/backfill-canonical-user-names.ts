@@ -1,5 +1,7 @@
-import { clientProfiles, enpProfiles, userIdentityNames, users } from "@repo/db/schema"
 import { eq } from "drizzle-orm"
+
+import { clientProfiles, enpProfiles, userIdentityNames, users } from "@repo/db/schema"
+
 import { db } from "../src/common/database/database.client"
 import { chooseLegacyCanonicalName } from "../src/modules/v1/auth-profile/lib/backfill-canonical-user-names"
 

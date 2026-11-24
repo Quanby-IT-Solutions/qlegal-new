@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { ORPCError } from "@orpc/server"
 import { randomUUID } from "node:crypto"
+import { ORPCError } from "@orpc/server"
 import { and, eq, isNull } from "drizzle-orm"
 
 import { auditEvents, hypervergeTransactions } from "@repo/db/schema"

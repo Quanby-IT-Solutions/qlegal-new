@@ -3,12 +3,14 @@ import {
 	Injectable,
 	InternalServerErrorException,
 	Logger,
+	NotFoundException,
 } from "@nestjs/common"
 import { createReadStream, promises as fs } from "node:fs"
 import * as path from "node:path"
 import { Readable } from "node:stream"
 import {
 	CopyObjectCommand,
+	DeleteObjectCommand,
 	GetObjectCommand,
 	S3Client,
 	type S3ClientConfig,
@@ -51,6 +53,17 @@ export interface FileStorageGetSignedUrlParams {
 	expiresSeconds: number
 	/** Override response Content-Type on the presigned GET (e.g. video/mp4 for recordings). */
 	responseContentType?: string
+	/** e.g. `attachment; filename="IBP-card.pdf"` (T-008 dossier documents). */
+	responseContentDisposition?: string
+	/** e.g. `no-store` (T-008 dossier documents). */
+	responseCacheControl?: string
+}
+
+export interface FileStorageDeleteParams {
+	bucket: QlegalFileBucket
+	/** Must be tenant-owned for `subOrgId` (same rule as puts and copies). */
+	key: string
+	subOrgId: string
 }
 
 export interface FileStorageOpenStreamResult {
@@ -65,6 +78,8 @@ export interface FileStorageAdapter {
 	copyObject(params: FileStorageCopyParams): Promise<void>
 	getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string>
 	openReadStream(bucket: QlegalFileBucket, key: string): Promise<FileStorageOpenStreamResult>
+	/** Removes a tenant-owned object (and nothing else). A missing object is not an error. */
+	deleteObject(params: FileStorageDeleteParams): Promise<void>
 }
 
 function assertTenantKeyPrefix(key: string, subOrgId: string): void {
@@ -192,12 +207,29 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 		}
 	}
 
+	async deleteObject(params: FileStorageDeleteParams): Promise<void> {
+		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const location = this.locate(params.bucket, params.key)
+		try {
+			await this.client.send(
+				new DeleteObjectCommand({ Bucket: location.bucket, Key: location.key })
+			)
+		} catch (err) {
+			this.log.warn(`S3 deleteObject failed: ${err instanceof Error ? err.message : String(err)}`)
+			throw new BadGatewayException("Object storage delete failed")
+		}
+	}
+
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {
 		const location = this.locate(params.bucket, params.key)
 		const cmd = new GetObjectCommand({
 			Bucket: location.bucket,
 			Key: location.key,
 			...(params.responseContentType ? { ResponseContentType: params.responseContentType } : {}),
+			...(params.responseContentDisposition
+				? { ResponseContentDisposition: params.responseContentDisposition }
+				: {}),
+			...(params.responseCacheControl ? { ResponseCacheControl: params.responseCacheControl } : {}),
 		})
 		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
 	}
@@ -213,8 +245,17 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 				new GetObjectCommand({ Bucket: location.bucket, Key: location.key })
 			)
 		} catch (err) {
-			this.log.warn(`S3 getObject failed: ${err instanceof Error ? err.message : String(err)}`)
-			throw new BadGatewayException("Object storage read failed")
+			const errName = err instanceof Error ? err.name : "UnknownError"
+			this.log.warn(
+				`S3 getObject failed (${errName}): ${err instanceof Error ? err.message : String(err)}`
+			)
+			// The DB row exists but the object is gone — a 404, not a storage outage.
+			if (errName === "NoSuchKey" || errName === "NotFound") {
+				throw new NotFoundException("File object not found in storage")
+			}
+			// The S3 error name in the message keeps distinct causes (timeouts,
+			// auth, throttling) as distinct issues in error tracking.
+			throw new BadGatewayException(`Object storage read failed (${errName})`, { cause: err })
 		}
 		const stream = out.Body
 		if (!stream || !(stream instanceof Readable)) {
@@ -276,6 +317,13 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 			this.log.warn(`Disk copy failed: ${err instanceof Error ? err.message : String(err)}`)
 			throw new BadGatewayException("Local disk storage copy failed")
 		}
+	}
+
+	async deleteObject(params: FileStorageDeleteParams): Promise<void> {
+		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const dest = this.objectPath(params.bucket, params.key)
+		await fs.rm(dest, { force: true })
+		await fs.rm(`${dest}.meta.json`, { force: true })
 	}
 
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {

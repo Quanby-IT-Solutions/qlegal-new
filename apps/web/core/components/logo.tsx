@@ -5,10 +5,10 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 
+import { brandAssets } from "@/core/brand/brand-assets"
 import { AuthenticatedFileImage } from "@/core/components/authenticated-file-image"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
-import { brandAssets } from "@/core/brand/brand-assets"
 
 export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
 	size?: "sm" | "default" | "lg"

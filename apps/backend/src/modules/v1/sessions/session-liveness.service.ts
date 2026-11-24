@@ -36,7 +36,7 @@ import {
 } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
-import { isIenQuicksignWitnessOnAppointment } from "@/modules/v1/sessions/lib/is-ien-quicksign-witness"
+import { isMeetingSigningParticipant } from "@/modules/v1/sessions/lib/is-assigned-meeting-signer"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
@@ -183,21 +183,22 @@ export class SessionLivenessService {
 				)
 				.limit(1)
 			if (guest) return apt
+			/**
+			 * Transactions opens `/lobby` without `?guest=`. Same rule as lobbyCheck: a signed-in
+			 * invitee may run session liveness without the email token.
+			 */
+			if (await hasMeetingInviteForUser(room.id, userId, apt.sessionMode)) return apt
 		}
 
 		const token = guestInviteToken?.trim()
 		if (token && room) {
 			const ok = await this.verifyGuestInviteToken(room.id, token)
 			if (ok) return apt
-			/**
-			 * The room keeps one link token, so each new invite replaces it. Same fallback as the
-			 * join gate: the signed-in account must match a meeting invite on this room.
-			 */
-			if (await hasMeetingInviteForUser(room.id, userId, apt.sessionMode)) return apt
 		}
 
-		// IEN witnesses complete liveness on the sign page without joining a LiveKit room.
-		if (await isIenQuicksignWitnessOnAppointment(apt, userId)) return apt
+		// IEN witnesses and additional to-sign principals complete liveness on the
+		// sign page without joining a LiveKit room.
+		if (await isMeetingSigningParticipant(apt, userId)) return apt
 
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
@@ -709,17 +710,23 @@ export class SessionLivenessService {
 		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<StartDto> {
 		const trimmedGuest = guestInviteToken?.trim()
+		const apt = await this.assertLobbyLivenessAccess(
+			userId,
+			appointmentId,
+			trimmedGuest,
+			access?.role,
+			access?.subOrgIds
+		)
+		const isBookingParty = apt.clientUserId === userId || apt.enpUserId === userId
 
-		/** Non-guest parties use once-per-day profile liveness (Asia/Manila). */
+		/** Commission-hearing platform hosts can use the authenticated-session auto-pass. */
 		if (!trimmedGuest) {
-			await this.assertLobbyLivenessAccess(
-				userId,
-				appointmentId,
-				undefined,
-				access?.role,
-				access?.subOrgIds
-			)
+			const autoPass = await this.maybeHearingHostDailyAutoPass(userId, appointmentId)
+			if (autoPass) return autoPass
+		}
 
+		/** Booking client/ENP use once-per-day profile liveness (Asia/Manila). Invitees do not. */
+		if (!trimmedGuest && isBookingParty) {
 			if (await isDevSessionLivenessBypass(userId)) {
 				const transactionId = generateLivenessTransactionId(userId)
 				this.logger.log(
@@ -743,9 +750,6 @@ export class SessionLivenessService {
 				}
 			}
 
-			const autoPass = await this.maybeHearingHostDailyAutoPass(userId, appointmentId)
-			if (autoPass) return autoPass
-
 			const lobbyPath =
 				returnShell === "admin"
 					? `/admin/appointments/${appointmentId}/lobby`
@@ -753,14 +757,6 @@ export class SessionLivenessService {
 			const safeReturnPath = returnPathOverride?.startsWith("/") ? returnPathOverride : lobbyPath
 			return this.startDailyLiveness(userId, safeReturnPath)
 		}
-
-		const apt = await this.assertLobbyLivenessAccess(
-			userId,
-			appointmentId,
-			trimmedGuest,
-			access?.role,
-			access?.subOrgIds
-		)
 
 		if (await isDevSessionLivenessBypass(userId)) {
 			const transactionId = generateLivenessTransactionId(userId)
@@ -775,14 +771,14 @@ export class SessionLivenessService {
 
 		const transactionId = generateLivenessTransactionId(userId)
 		const returnParams = new URLSearchParams()
-		returnParams.set("guest", trimmedGuest)
+		if (trimmedGuest) returnParams.set("guest", trimmedGuest)
 		const returnQuery = returnParams.toString()
 		const returnPath = `${publicAppUrl().replace(/\/$/, "")}/appointments/${appointmentId}/meeting${returnQuery ? `?${returnQuery}` : ""}`
 		const callbackParams = new URLSearchParams({
 			redirect: returnPath,
 			appointmentId,
 		})
-		callbackParams.set("guest", trimmedGuest)
+		if (trimmedGuest) callbackParams.set("guest", trimmedGuest)
 		const callbackUrl = `${webAppBaseUrl()}/appointments/liveness/callback?${callbackParams.toString()}`
 
 		await expireIdentityIfNeeded(userId)
@@ -802,10 +798,11 @@ export class SessionLivenessService {
 			user?.platformRole === "super_admin" ||
 			user?.platformRole === "sub_org_admin"
 		const identityVerified = platformIdentityAllowed || isProfileIdentityVerified(enp, client)
-		const guestKycComplete = trimmedGuest ? await hasSuccessfulHypervergeKyc(userId) : false
-		if (!identityVerified && !(trimmedGuest && guestKycComplete)) {
+		const isInviteeLiveness = Boolean(trimmedGuest) || !isBookingParty
+		const guestKycComplete = isInviteeLiveness ? await hasSuccessfulHypervergeKyc(userId) : false
+		if (!identityVerified && !(isInviteeLiveness && guestKycComplete)) {
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message: trimmedGuest
+				message: isInviteeLiveness
 					? "Complete identity verification (government ID) in this session first, then run the liveness check."
 					: "Complete identity verification on your Profile first, then run the session liveness check.",
 			})
@@ -865,7 +862,7 @@ export class SessionLivenessService {
 			}
 
 			throw new ORPCError("PRECONDITION_FAILED", {
-				message: trimmedGuest ? GUEST_FACE_AUTH_PENDING_MESSAGE : FACE_AUTH_REVERIFY_MESSAGE,
+				message: isInviteeLiveness ? GUEST_FACE_AUTH_PENDING_MESSAGE : FACE_AUTH_REVERIFY_MESSAGE,
 			})
 		}
 
@@ -900,15 +897,16 @@ export class SessionLivenessService {
 		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<StatusDto> {
 		const trimmedGuest = guestInviteToken?.trim()
-		await this.assertLobbyLivenessAccess(
+		const apt = await this.assertLobbyLivenessAccess(
 			userId,
 			appointmentId,
 			trimmedGuest,
 			access?.role,
 			access?.subOrgIds
 		)
+		const isBookingParty = apt.clientUserId === userId || apt.enpUserId === userId
 
-		if (!trimmedGuest) {
+		if (!trimmedGuest && isBookingParty) {
 			return this.getDailyLivenessStatus(userId)
 		}
 
@@ -955,15 +953,16 @@ export class SessionLivenessService {
 		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<CompleteDto> {
 		const trimmedGuest = guestInviteToken?.trim()
-		await this.assertLobbyLivenessAccess(
+		const apt = await this.assertLobbyLivenessAccess(
 			userId,
 			appointmentId,
 			trimmedGuest,
 			access?.role,
 			access?.subOrgIds
 		)
+		const isBookingParty = apt.clientUserId === userId || apt.enpUserId === userId
 
-		if (!trimmedGuest) {
+		if (!trimmedGuest && isBookingParty) {
 			return this.completeDailyLiveness(userId, transactionId)
 		}
 

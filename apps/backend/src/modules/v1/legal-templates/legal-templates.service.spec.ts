@@ -16,6 +16,14 @@ import { firmSubOrgIdForDirectoryViewer } from "@/modules/v1/sub-orgs/lib/firm-s
 import { type DocumentConversionService } from "./document-conversion.service"
 import { LegalTemplatesService } from "./legal-templates.service"
 
+jest.mock("@/config/env.config", () => ({
+	env: new Proxy(
+		{ NODE_ENV: "test" },
+		{ get: (target, key) => (key in target ? target[key as keyof typeof target] : undefined) }
+	),
+	publicAppUrl: () => "http://localhost:3000",
+}))
+
 jest.mock("drizzle-orm", () => {
 	const actual = jest.requireActual<typeof import("drizzle-orm")>("drizzle-orm")
 	return {
@@ -529,7 +537,9 @@ describe("LegalTemplatesService", () => {
 			accessUrl: "https://files.example.test/template.pdf",
 			expiresAt: "2026-07-28T01:10:00.000Z",
 		})
-		expect(filesService.getSignedDownloadUrlById).toHaveBeenCalledWith("file-id", 600)
+		expect(filesService.getSignedDownloadUrlById).toHaveBeenCalledWith("file-id", 600, {
+			viewerUserId: "enp-a",
+		})
 		jest.useRealTimers()
 	})
 

@@ -1,6 +1,7 @@
 import { ORPCError } from "@orpc/server"
 
 import {
+	applyExternalProofReceived,
 	applyProofRejection,
 	applyProofSubmission,
 	assertCanConfirmExternalPayment,
@@ -89,10 +90,30 @@ describe("applyProofSubmission", () => {
 		})
 	})
 
-	it("refuses a second submission while one is under review", () => {
+	it("allows replace while under review", () => {
+		const result = applyProofSubmission(
+			makeIntent(
+				{ status: "processing" },
+				{ proofFileObjectId: "file-1", referenceNo: "OLD", pausedQuoteRemainingMs: 60_000 }
+			),
+			{ proofFileObjectId: "file-2", referenceNo: "  NEW-REF " },
+			NOW
+		)
+		expect(result.status).toBe("processing")
+		expect(result.metadata).toMatchObject({
+			proofFileObjectId: "file-2",
+			referenceNo: "NEW-REF",
+			proofSubmittedAt: NOW.toISOString(),
+			pausedQuoteRemainingMs: 60_000,
+			rejectionReason: null,
+			rejectedAt: null,
+		})
+	})
+
+	it("refuses processing intents that have no proof yet", () => {
 		expect(() =>
 			applyProofSubmission(
-				makeIntent({ status: "processing" }, { proofFileObjectId: "file-1" }),
+				makeIntent({ status: "processing" }, { proofFileObjectId: null }),
 				{ proofFileObjectId: "file-2", referenceNo: "REF" },
 				NOW
 			)
@@ -155,11 +176,57 @@ describe("applyProofRejection", () => {
 	})
 })
 
+describe("applyExternalProofReceived", () => {
+	it("moves a pending quote to processing without inventing a file", () => {
+		const result = applyExternalProofReceived(
+			makeIntent(),
+			{
+				referenceNo: " REF-OUTSIDE ",
+				reasonEvidenceNote: "ENP confirmed receipt by phone",
+				actorUserId: "superadmin-1",
+			},
+			NOW
+		)
+		expect(result.status).toBe("processing")
+		expect(result.metadata).toMatchObject({
+			proofFileObjectId: null,
+			referenceNo: "REF-OUTSIDE",
+			proofReceivedOutsidePlatform: true,
+			proofReceivedOutsidePlatformByUserId: "superadmin-1",
+			proofReceiptNote: "ENP confirmed receipt by phone",
+		})
+		const recoveredIntent = makeIntent({ status: result.status }, result.metadata)
+		expect(() => assertCanConfirmExternalPayment(recoveredIntent)).not.toThrow()
+	})
+
+	it("does not allow settled payments to be recovered", () => {
+		expect(() =>
+			applyExternalProofReceived(
+				makeIntent({ status: "succeeded" }),
+				{
+					referenceNo: "REF",
+					reasonEvidenceNote: "Confirmed",
+					actorUserId: "superadmin-1",
+				},
+				NOW
+			)
+		).toThrow(/no longer awaiting proof/)
+	})
+})
+
 describe("externalProofPausesQuoteTimer", () => {
 	it("pauses while a quote proof is under review", () => {
 		expect(
 			externalProofPausesQuoteTimer(
 				makeIntent({ status: "processing" }, { proofFileObjectId: "file-1" })
+			)
+		).toBe(true)
+	})
+
+	it("pauses when the receipt is stored but the proof form has not finished", () => {
+		expect(
+			externalProofPausesQuoteTimer(
+				makeIntent({ status: "pending" }, { proofFileObjectId: "file-1" })
 			)
 		).toBe(true)
 	})
@@ -170,6 +237,14 @@ describe("externalProofPausesQuoteTimer", () => {
 			externalProofPausesQuoteTimer(
 				makeIntent(
 					{ status: "processing" },
+					{ proofFileObjectId: "file-1", renMeetingExtension: true }
+				)
+			)
+		).toBe(false)
+		expect(
+			externalProofPausesQuoteTimer(
+				makeIntent(
+					{ status: "pending" },
 					{ proofFileObjectId: "file-1", renMeetingExtension: true }
 				)
 			)

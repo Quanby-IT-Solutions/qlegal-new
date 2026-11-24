@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { BookingQuoteLineItemSchema } from "./appointments.schema.js"
+import {
+	BookingQuoteLineItemSchema,
+	ConsultationQuoteLineItemSchema,
+} from "./appointments.schema.js"
 import {
 	adjustQuotedFeePhpForEdstAmount,
 	defaultEdstCountForNotarialAct,
@@ -124,13 +127,13 @@ describe("notarialBookFeePhp", () => {
 
 describe("persistedEdstQuote", () => {
 	it("stores the entered amount and ATC", () => {
-		expect(
-			persistedEdstQuote({ edstCount: 1, edstAmountPhp: 80, edstAtcCode: " ds200 " })
-		).toEqual({
-			edstCount: 1,
-			edstAmountCentavos: 8000,
-			edstAtcCode: "DS200",
-		})
+		expect(persistedEdstQuote({ edstCount: 1, edstAmountPhp: 80, edstAtcCode: " ds200 " })).toEqual(
+			{
+				edstCount: 1,
+				edstAmountCentavos: 8000,
+				edstAtcCode: "DS200",
+			}
+		)
 	})
 
 	it("clears amount and ATC when no stamps are attached", () => {
@@ -145,6 +148,15 @@ describe("persistedEdstQuote", () => {
 })
 
 describe("BookingQuoteLineItemSchema edst", () => {
+	it("does not require eDST for consultation documents", () => {
+		const result = ConsultationQuoteLineItemSchema.parse({
+			fileObjectId: "file-consultation",
+			notarizationType: "jurat",
+			feePhp: 500,
+		})
+		expect(result.edstCount).toBe(0)
+	})
+
 	it("rejects pre-signed jurat documents", () => {
 		const result = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",
@@ -200,9 +212,11 @@ describe("BookingQuoteLineItemSchema edst", () => {
 			feePhp: 1500,
 		})
 		expect(omitted.success).toBe(false)
-		expect(omitted.success ? null : omitted.error.issues.some(issue => issue.message === EDST_REQUIRED_FOR_ACT_MESSAGE)).toBe(
-			true
-		)
+		expect(
+			omitted.success
+				? null
+				: omitted.error.issues.some(issue => issue.message === EDST_REQUIRED_FOR_ACT_MESSAGE)
+		).toBe(true)
 
 		const zero = BookingQuoteLineItemSchema.safeParse({
 			fileObjectId: "file-1",

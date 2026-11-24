@@ -4,6 +4,53 @@ import { describe, expect, it } from "vitest"
 import { SessionQuotationBreakdown } from "./session-quotation-breakdown"
 
 describe("SessionQuotationBreakdown", () => {
+	it("labels consultation quotes without changing the 100 + 100 total", () => {
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[]}
+				qreditsConsumed={2}
+				notarialFeePhp={100}
+				isConsultation
+				showVat={false}
+			/>
+		)
+		expect(screen.getByText("ENP Consultation Fee")).toBeInTheDocument()
+		expect(screen.queryByText(/notarial/i)).not.toBeInTheDocument()
+		expect(screen.getAllByText("₱200")).toHaveLength(2)
+	})
+
+	it("splits eDST without adding it again to subtotal, VAT, or total", () => {
+		const { unmount } = render(
+			<SessionQuotationBreakdown
+				qreditLines={[]}
+				qreditsConsumed={5}
+				notarialFeePhp={100}
+				inclusiveNotarialFeePhp={130}
+				edstFeePhp={30}
+				showVat={false}
+			/>
+		)
+		expect(screen.getByText("Electronic Documentary Stamp Tax (eDST)")).toBeVisible()
+		expect(screen.getByText("₱100")).toBeVisible()
+		expect(screen.getByText("₱30")).toBeVisible()
+		expect(screen.getAllByText("₱380")).toHaveLength(2)
+		unmount()
+		render(
+			<SessionQuotationBreakdown
+				audience="client"
+				qreditLines={[]}
+				qreditsConsumed={5}
+				notarialFeePhp={100}
+				inclusiveNotarialFeePhp={130}
+				edstFeePhp={30}
+				showVat={false}
+			/>
+		)
+		expect(screen.getByText("Electronic Documentary Stamp Tax (eDST)")).toBeVisible()
+		expect(screen.getAllByText("₱380")).toHaveLength(2)
+	})
+
 	it("renders outside Qredit lines and inside peso quotation for ENP (300+100+48=448)", () => {
 		render(
 			<SessionQuotationBreakdown
@@ -17,7 +64,7 @@ describe("SessionQuotationBreakdown", () => {
 			/>
 		)
 
-		expect(screen.getByText("Qredits consumption")).toBeInTheDocument()
+		expect(screen.getByText("Credit Consumption Breakdown")).toBeInTheDocument()
 		expect(screen.getByText("1 Principal × 1 Qredit")).toBeInTheDocument()
 		expect(screen.getByText("ENP × 1 Qredit")).toBeInTheDocument()
 		expect(screen.getByText("2 Qredits")).toBeInTheDocument()
@@ -45,7 +92,7 @@ describe("SessionQuotationBreakdown", () => {
 			/>
 		)
 
-		expect(screen.queryByText("Qredits consumption")).not.toBeInTheDocument()
+		expect(screen.queryByText("Credit Consumption Breakdown")).not.toBeInTheDocument()
 		expect(screen.queryByText("1 Principal × 1 Qredit")).not.toBeInTheDocument()
 		expect(screen.getByText("Platform fee")).toBeInTheDocument()
 		expect(screen.queryByText(/Qredits consumed/i)).not.toBeInTheDocument()
@@ -91,24 +138,36 @@ describe("SessionQuotationBreakdown", () => {
 		expect(screen.getByText("₱412")).toBeInTheDocument()
 	})
 
-	it("bills the 50 MB upgrade Qredit inside the Platform fee and nets out wallet credit", () => {
+	it("bills the 50 MB upgrade Qredit inside the Platform fee", () => {
 		render(
 			<SessionQuotationBreakdown
 				audience="client"
 				qreditLines={[{ label: "Upload limit upgrade (50 MB) × 1 Qredit", tokens: 1 }]}
 				qreditsConsumed={3}
 				notarialFeePhp={300}
-				walletCreditPhp={100}
 			/>
 		)
 
-		// 300 + 150 platform + VAT 54 = 504, - 100 credit = 404
+		// 300 + 150 platform + VAT 54 = 504
 		expect(screen.queryByText("Upload limit upgrade (50 MB)")).not.toBeInTheDocument()
 		expect(screen.getByText("₱150")).toBeInTheDocument()
 		expect(screen.getByText("₱504")).toBeInTheDocument()
-		expect(screen.getByText("Wallet credit applied")).toBeInTheDocument()
-		expect(screen.getByText("-₱100")).toBeInTheDocument()
-		expect(screen.getByText("₱404")).toBeInTheDocument()
+		expect(screen.queryByText("Wallet credit applied")).not.toBeInTheDocument()
 		expect(screen.queryByText("Signer wallet")).not.toBeInTheDocument()
+	})
+
+	it("does not show the ENP balance banner on the quote breakdown", () => {
+		render(
+			<SessionQuotationBreakdown
+				qreditLines={[{ label: "ENP × 1 Qredit", tokens: 1 }]}
+				qreditsConsumed={2}
+				notarialFeePhp={70}
+				availableTokens={99872}
+				showVat={false}
+			/>
+		)
+
+		expect(screen.queryByRole("status", { name: /Your balance/i })).not.toBeInTheDocument()
+		expect(screen.queryByText("Your balance")).not.toBeInTheDocument()
 	})
 })

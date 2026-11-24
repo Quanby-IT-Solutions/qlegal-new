@@ -70,11 +70,46 @@ describe("getOrpcMutationErrorMessage", () => {
 				data: {
 					body: {
 						error: {
-							issues: [{ path: ["lineItems", 0, "feeRemarks"], message: "Enter remarks when the fee is ₱0." }],
+							issues: [
+								{
+									path: ["lineItems", 0, "feeRemarks"],
+									message: "Enter remarks when the fee is ₱0.",
+								},
+							],
 						},
 					},
 				},
 			})
-		).toBe("Enter remarks when the fee is ₱0.")
+		).toBe("Document 1 fee remarks: Enter remarks when the fee is ₱0.")
+	})
+
+	it("names consultation fields in validation errors", () => {
+		expect(
+			getOrpcMutationErrorMessage({
+				message: "Input validation failed",
+				data: {
+					body: { issues: [{ path: ["consultationScheduledAt"], message: "Choose a time" }] },
+				},
+			})
+		).toBe("Meeting time: Choose a time")
+	})
+
+	it("surfaces a nested consultation slot conflict from Nest OpenAPI bodies", () => {
+		expect(
+			getOrpcMutationErrorMessage({
+				message: "Internal server error",
+				data: {
+					body: {
+						success: false,
+						error: {
+							message:
+								"The selected time slot is no longer available. Please select a different schedule.",
+						},
+					},
+				},
+			})
+		).toBe(
+			"The selected time slot is no longer available. Please select a different schedule."
+		)
 	})
 })

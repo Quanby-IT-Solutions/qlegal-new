@@ -11,7 +11,7 @@ describe("isDelegatedRouteAllowed", () => {
 		["GET", "/api/v1/files/file-1"],
 		["POST", "/api/v1/quicksign/p1/send"],
 		["GET", "/api/v1/appointments/a1"],
-		["POST", "/api/v1/wallet/apply-to-quote"],
+		["GET", "/api/v1/wallet/enp"],
 		["GET", "/api/v1/profile/me"],
 		["GET", "/api/v1/registry/acts"],
 	])("allows %s %s", (method, path) => {
@@ -24,7 +24,6 @@ describe("isDelegatedRouteAllowed", () => {
 		["GET", "/api/v1/partner-connect/links"],
 		["POST", "/api/v1/partner-connect/approve"],
 		["POST", "/api/v1/partner/oauth/token"],
-		["POST", "/api/v1/wallet/request-refund"],
 		["DELETE", "/api/v1/files/file-1"],
 		["POST", "/api/v1/files"],
 		["PUT", "/api/v1/profile/me"],
@@ -33,6 +32,13 @@ describe("isDelegatedRouteAllowed", () => {
 		["GET", "/api/v2/document-review-requests"],
 		["GET", "/api/v1/document-review-requests/../admin/users"],
 		["GET", "/other"],
+		// A partner must never mint client upload location records with arbitrary coordinates.
+		["POST", "/api/v1/upload-location/verify"],
+		["GET", "/api/v1/upload-location/verify"],
+		["PUT", "/api/v1/upload-location/verify"],
+		["POST", "/api/v1/upload-location"],
+		["POST", "/api/v1/sessions/../upload-location/verify"],
+		["POST", "/api/v1/document-review-requests/../upload-location/verify"],
 	])("denies %s %s", (method, path) => {
 		expect(isDelegatedRouteAllowed(method, path)).toBe(false)
 	})

@@ -16,6 +16,7 @@ const mutableEnv = env as {
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: { userId: "userId" },
 	clientProfiles: { userId: "userId" },
+	users: { id: "id", platformRole: "platformRole" },
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -64,6 +65,23 @@ function mockEnpThenClient(enpRows: unknown[], clientRows: unknown[]) {
 			call += 1
 			if (call === 1) return { where: enpWhere }
 			return { where: clientWhere }
+		}),
+	}))
+}
+
+function mockUserRoleThenEnpClient(
+	platformRole: string,
+	enpRows: unknown[],
+	clientRows: unknown[]
+) {
+	let call = 0
+	;(db.select as jest.Mock).mockImplementation(() => ({
+		from: jest.fn().mockImplementation(() => {
+			call += 1
+			const limit = jest
+				.fn()
+				.mockResolvedValue(call === 1 ? [{ platformRole }] : call === 2 ? enpRows : clientRows)
+			return { where: jest.fn().mockReturnValue({ limit }) }
 		}),
 	}))
 }
@@ -229,23 +247,41 @@ describe("assertPlatformEntryKycVerified", () => {
 	})
 
 	it("returns ok when client profile is verified", async () => {
-		mockEnpThenClient([], [{ identityStatus: "verified" }])
+		mockUserRoleThenEnpClient("none", [], [{ identityStatus: "verified" }])
 
 		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
 	})
 
 	it("returns ok when ENP profile is verified", async () => {
-		mockEnpThenClient([{ identityStatus: "verified" }], [])
+		mockUserRoleThenEnpClient("none", [{ identityStatus: "verified" }], [])
 
 		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
 	})
 
 	it("returns platform entry detail when neither profile is verified", async () => {
-		mockEnpThenClient([], [{ identityStatus: "pending" }])
+		mockUserRoleThenEnpClient("none", [], [{ identityStatus: "pending" }])
 
 		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({
 			ok: false,
 			detail: "Complete identity verification before entering the platform.",
 		})
+	})
+
+	it("bypasses KYC for sub_org_admin role", async () => {
+		mockUserRoleThenEnpClient("sub_org_admin", [], [])
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
+	})
+
+	it("bypasses KYC for admin role", async () => {
+		mockUserRoleThenEnpClient("admin", [], [])
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
+	})
+
+	it("bypasses KYC for maxwell (Operations Admin), even with an unverified client profile", async () => {
+		mockUserRoleThenEnpClient("maxwell", [], [{ identityStatus: "pending" }])
+
+		await expect(assertPlatformEntryKycVerified("user-1")).resolves.toEqual({ ok: true })
 	})
 })

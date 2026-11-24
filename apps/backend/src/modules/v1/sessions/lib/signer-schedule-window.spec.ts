@@ -40,6 +40,27 @@ describe("signer schedule window", () => {
 		).toBe(true)
 	})
 
+	it("maps a client party onto the principal slot and an ENP onto the notary slot", () => {
+		expect(
+			findSignerSlotScheduledAt({
+				slots: [
+					{ role: "enp", scheduledAt },
+					{ role: "principal", scheduledAt: "2026-09-11T10:00:00.000Z" },
+				],
+				role: "client",
+			})
+		).toBe("2026-09-11T10:00:00.000Z")
+		expect(
+			findSignerSlotScheduledAt({
+				slots: [
+					{ role: "enp", scheduledAt },
+					{ role: "principal", scheduledAt: "2026-09-11T10:00:00.000Z" },
+				],
+				role: "enp",
+			})
+		).toBe(scheduledAt)
+	})
+
 	it("maps notary meeting role onto ENP slot", () => {
 		expect(
 			findSignerSlotScheduledAt({
@@ -54,6 +75,9 @@ describe("signer schedule window", () => {
 
 	it("formats a soft UI gate message", () => {
 		expect(formatSignerScheduleNotOpenMessage(scheduledAt)).toMatch(/^Available at /)
+		expect(formatSignerScheduleNotOpenMessage(scheduledAt, { suggestReschedule: true })).toMatch(
+			/Reschedule the signing time to continue in this live session/
+		)
 	})
 
 	it("gates LiveKit admission from lead open through duration end", () => {

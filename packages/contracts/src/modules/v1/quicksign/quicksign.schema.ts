@@ -6,7 +6,7 @@ import {
 } from "../appointments/appointments.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { QuicksignStatusEnum } from "../shared/enums.js"
-import { EXPECTED_SESSION_SIGNER_COUNT_MAX, TimestampFields } from "../shared/schemas.js"
+import { TimestampFields } from "../shared/schemas.js"
 
 /** Machine-readable codes returned on `ORPCError` via `data.quicksign.code` for UI recovery (Flow 8). */
 export const QuicksignErrorCodeSchema = z.enum([
@@ -43,7 +43,10 @@ export const QuicksignProjectSchema = z.object({
 	documentUrl: z.string(),
 	doconchainProjectUuid: z.string().nullable(),
 	appointmentId: z.string().nullable(),
+	/** Review booking to cancel before finalize links the signing appointment. */
+	cancellationAppointmentId: z.string().nullable().optional(),
 	plotCompletedAt: z.string().nullable(),
+	signersConfirmedAt: z.string().nullable().optional(),
 	principalSigningInviteSentAt: z.string().nullable().optional(),
 	signatories: z.array(
 		z.object({
@@ -113,16 +116,16 @@ export const QuicksignAddSignerSchema = z.object({
 export const QuicksignSetQuoteSignersSchema = z.object({
 	id: z.coerce.string(),
 	/** Extra client slots beyond the review principal (quote `principalCount - 1`). */
-	additionalPrincipals: z
-		.array(QuicksignSignerInputSchema)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
-		.default([]),
+	additionalPrincipals: z.array(QuicksignSignerInputSchema).default([]),
 	/** Extra ENP slots beyond the session notary (quote `enpCount - 1`). */
-	additionalEnps: z
-		.array(QuicksignSignerInputSchema)
-		.max(EXPECTED_SESSION_SIGNER_COUNT_MAX)
-		.default([]),
-	witnesses: z.array(QuicksignSignerInputSchema).max(EXPECTED_SESSION_SIGNER_COUNT_MAX),
+	additionalEnps: z.array(QuicksignSignerInputSchema).default([]),
+	witnesses: z.array(QuicksignSignerInputSchema),
+	/**
+	 * When present (including `[]`), IEN prepare saves the review-upload roster:
+	 * additionalPrincipals + witnesses are the selected to_sign parties, and these
+	 * rows are selected presigned Viewers. Quote slot counts are not enforced.
+	 */
+	presignedViewers: z.array(QuicksignSignerInputSchema).optional(),
 })
 
 /** @deprecated Prefer `QuicksignSetQuoteSignersSchema` — same shape with optional party arrays. */

@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import userEvent from "@testing-library/user-event"
+import { describe, expect, it, vi } from "vitest"
 
 import { formatQuoteSigningPartyDate, QuoteSigningPartyList } from "./quote-signing-party-list"
 
@@ -53,6 +54,68 @@ describe("QuoteSigningPartyList", () => {
 			screen.getByText(`Juan P. dela Cruz — Principal — Quezon City — ${signedOn}`)
 		).toBeInTheDocument()
 		expect(screen.getByText(`Ana L. Reyes — Witness — Makati — ${signedOn}`)).toBeInTheDocument()
+	})
+
+	it("labels an added client and a legacy ENP party as Witness", () => {
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					principal,
+					{ ...witness, role: "client", name: "ignored", signedAt: null },
+					{
+						name: "Atty. Reyes",
+						role: "enp",
+						signedAt: null,
+						signedLocation: "Manila",
+					},
+				]}
+				signingMode="live"
+				expectedSessionSignerCount={3}
+			/>
+		)
+
+		expect(screen.getByText("Ana L. Reyes — Client — Makati")).toBeInTheDocument()
+		expect(screen.getByText("Atty. Reyes — Witness — Manila")).toBeInTheDocument()
+	})
+
+	it("shows each party's signing status to the ENP and leaves older rows blank", () => {
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, signingStatus: "pre_signed", signedAt: "2026-10-01" },
+					{ ...witness, signingStatus: "to_sign", signedAt: null, signedLocation: null },
+					{ ...witness, name: "Older Row", signedAt: null },
+				]}
+				signingMode="pre_signed"
+				expectedSessionSignerCount={3}
+			/>
+		)
+
+		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
+		expect(screen.getByText("Unsigned")).toBeInTheDocument()
+		expect(screen.getAllByText(/Pre-signed|Unsigned/)).toHaveLength(2)
+	})
+
+	it("lets the ENP change each party's Pre-signed or Unsigned status", async () => {
+		const user = userEvent.setup()
+		const onPartySigningStatusChange = vi.fn()
+		render(
+			<QuoteSigningPartyList
+				parties={[
+					{ ...principal, signingStatus: "pre_signed", signedAt: "2026-10-01" },
+					{ ...witness, signingStatus: "pre_signed", signedAt: "2026-10-01" },
+				]}
+				signingMode="pre_signed"
+				expectedSessionSignerCount={2}
+				partyStructure="multiple"
+				editable
+				onPartySigningStatusChange={onPartySigningStatusChange}
+			/>
+		)
+
+		await user.click(screen.getByRole("combobox", { name: /Signing status for Ana/i }))
+		await user.click(await screen.findByRole("option", { name: "Unsigned" }))
+		expect(onPartySigningStatusChange).toHaveBeenCalledWith(1, "to_sign")
 	})
 
 	it("warns when the quote signer count leaves the client party list, without a form control", () => {

@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import { brand } from "@/core/brand/brand"
 
@@ -84,10 +84,7 @@ export async function buildExternalPaidQuoteStatementPdf(
 
 export function buildExternalPaidQuoteStatementCsv(input: ExternalPaidQuoteStatementInput): string {
 	const lines = input.lines.length > 0 ? input.lines : [{ label: "Notarial service" }]
-	const rows = [
-		"Billing arrangement",
-		`Reference,${escapeCsvField(input.reference)}`,
-	]
+	const rows = ["Billing arrangement", `Reference,${escapeCsvField(input.reference)}`]
 	if (input.issuedAt) rows.push(`Issued,${escapeCsvField(input.issuedAt)}`)
 	if (input.clientName) rows.push(`Client,${escapeCsvField(input.clientName)}`)
 	if (input.enpName) rows.push(`Notary,${escapeCsvField(input.enpName)}`)
@@ -137,7 +134,9 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 	URL.revokeObjectURL(url)
 }
 
-export function downloadExternalPaidQuoteStatementCsv(input: ExternalPaidQuoteStatementInput): void {
+export function downloadExternalPaidQuoteStatementCsv(
+	input: ExternalPaidQuoteStatementInput
+): void {
 	const csv = buildExternalPaidQuoteStatementCsv(input)
 	triggerBrowserDownload(
 		new Blob([csv], { type: "text/csv;charset=utf-8" }),

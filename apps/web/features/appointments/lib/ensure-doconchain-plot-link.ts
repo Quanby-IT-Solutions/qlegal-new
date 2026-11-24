@@ -76,7 +76,8 @@ function normalizeDoconchainPlotLink(link: string): string {
 }
 
 function isDoconchainPlotWorkspaceUrlReady(link: string): boolean {
-	if (isDoconchainShortPlotLink(link)) return true
+	// FIX-120523: short links must be expanded + normalized on the backend first.
+	if (isDoconchainShortPlotLink(link)) return false
 
 	try {
 		const url = new URL(link.trim())
@@ -92,9 +93,46 @@ function isDoconchainPlotWorkspaceUrlReady(link: string): boolean {
 }
 
 /**
+ * FIX-120523: true when the opened long plot URL is the minted DocOnChain project,
+ * or the URL has no path slug we can judge (token-query sessions, DocuSign).
+ * Unexpanded short links never match — they must not be opened.
+ */
+export function openedDoconchainPlotLinkMatchesProject(
+	openedLink: string,
+	mintedProjectUuid: string | null | undefined
+): boolean {
+	const expected = mintedProjectUuid?.trim()
+	if (!expected) return true
+	try {
+		const url = new URL(openedLink.trim())
+		if (url.hostname === "link.doconchain.com") return false
+		if (isDocusignEmbeddedViewUrl(openedLink)) return true
+		if (!plotLinkHasPathSession(url)) return true
+		const slug = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean)[0] ?? ""
+		return slug === expected
+	} catch {
+		return false
+	}
+}
+
+export function extractMintedDoconchainProjectUuid(data: unknown): string | null {
+	if (!data || typeof data !== "object") return null
+	const root = data as Record<string, unknown>
+	if (typeof root.projectUuid === "string" && root.projectUuid.trim()) {
+		return root.projectUuid.trim()
+	}
+	const nested = root.data
+	if (nested && typeof nested === "object") {
+		const d = nested as Record<string, unknown>
+		if (typeof d.projectUuid === "string" && d.projectUuid.trim()) return d.projectUuid.trim()
+	}
+	return null
+}
+
+/**
  * Normalize/validate a plot link before opening in a new tab (notario-aligned).
- * DocuSign/Adobe Sign embedded views and short `link.doconchain.com/…` URLs
- * pass through unchanged (including short links, for browser redirect).
+ * FIX-120523: never open a raw `link.doconchain.com` short link — the backend must
+ * expand and add `api=true`. DocuSign/Adobe Sign embedded URLs pass through unchanged.
  */
 export function ensureDoconchainPlotLinkForOpen(link: string): string {
 	const trimmed = link.trim()
@@ -102,12 +140,14 @@ export function ensureDoconchainPlotLinkForOpen(link: string): string {
 		throw new Error("Plot link is empty")
 	}
 
-	if (
-		isDocusignEmbeddedViewUrl(trimmed) ||
-		isAdobeSignEmbeddedViewUrl(trimmed) ||
-		isDoconchainShortPlotLink(trimmed)
-	) {
+	if (isDocusignEmbeddedViewUrl(trimmed) || isAdobeSignEmbeddedViewUrl(trimmed)) {
 		return trimmed
+	}
+
+	if (isDoconchainShortPlotLink(trimmed)) {
+		throw new Error(
+			"Blockchain plot link is a short redirect that was not expanded. Refresh the page and try Plot Signature Fields again."
+		)
 	}
 
 	if (!/^https?:\/\//i.test(trimmed)) {

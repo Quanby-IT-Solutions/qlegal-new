@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest"
 
 import {
 	groupTransactionsByDay,
+	isWaivedConsultationAppointment,
+	matchesEnpTransactionsAppointment,
 	matchesTransactionService,
 	mergeAppointmentLists,
 	monthGridDays,
 	transactionCounterpart,
 	transactionStatus,
+	transactionViewDetailsDestination,
 	uploadIdsByAppointment,
 } from "./transaction-calendar"
 import { transactionsLocationFromParams, transactionsSearch } from "./transactions-view"
@@ -20,6 +23,31 @@ describe("transactionStatus", () => {
 		)
 	})
 
+	it("shows waived confirmed bookings as free", () => {
+		expect(
+			transactionStatus({
+				status: "confirmed",
+				rescheduledAt: null,
+				quotePaymentChannel: "waived",
+				bookingPaymentMethod: "waived",
+			})
+		).toBe("free")
+		expect(
+			transactionStatus({
+				status: "ended",
+				rescheduledAt: null,
+				bookingPaymentMethod: "waived",
+			})
+		).toBe("free")
+		expect(
+			transactionStatus({
+				status: "confirmed",
+				rescheduledAt: null,
+				bookingPaymentMethod: "online",
+			})
+		).toBe("paid")
+	})
+
 	it("folds declined into cancelled and leaves unpaid bookings off the calendar", () => {
 		expect(transactionStatus({ status: "declined", rescheduledAt: null })).toBe("cancelled")
 		expect(transactionStatus({ status: "cancelled", rescheduledAt: "2026-10-10T00:00:00Z" })).toBe(
@@ -27,6 +55,67 @@ describe("transactionStatus", () => {
 		)
 		expect(transactionStatus({ status: "pending", rescheduledAt: null })).toBeNull()
 		expect(transactionStatus({ status: "quote_sent", rescheduledAt: null })).toBeNull()
+	})
+})
+
+describe("isWaivedConsultationAppointment", () => {
+	it("matches consultation bookings with a waived fee", () => {
+		expect(
+			isWaivedConsultationAppointment({
+				appointmentPurpose: "consultation",
+				quotePaymentChannel: "waived",
+				bookingPaymentMethod: "waived",
+			})
+		).toBe(true)
+		expect(
+			isWaivedConsultationAppointment({
+				appointmentPurpose: "consultation",
+				quotePaymentChannel: null,
+				bookingPaymentMethod: "online",
+			})
+		).toBe(false)
+		expect(
+			isWaivedConsultationAppointment({
+				appointmentPurpose: "notarization",
+				quotePaymentChannel: "waived",
+				bookingPaymentMethod: "waived",
+			})
+		).toBe(false)
+	})
+})
+
+describe("matchesEnpTransactionsAppointment", () => {
+	it("rejects waived consultations and keeps paid consultations", () => {
+		expect(
+			matchesEnpTransactionsAppointment(
+				{
+					appointmentPurpose: "consultation",
+					quotePaymentChannel: "waived",
+					bookingPaymentMethod: "waived",
+				},
+				"all"
+			)
+		).toBe(false)
+		expect(
+			matchesEnpTransactionsAppointment(
+				{
+					appointmentPurpose: "consultation",
+					quotePaymentChannel: "paymongo",
+					bookingPaymentMethod: "online",
+				},
+				"consultation"
+			)
+		).toBe(true)
+		expect(
+			matchesEnpTransactionsAppointment(
+				{
+					appointmentPurpose: "consultation",
+					quotePaymentChannel: "paymongo",
+					bookingPaymentMethod: "online",
+				},
+				"notarization"
+			)
+		).toBe(false)
 	})
 })
 
@@ -147,5 +236,27 @@ describe("uploadIdsByAppointment", () => {
 		expect(map.get("apt-1b")).toBe("upload-1")
 		expect(map.get("apt-2")).toBe("upload-2")
 		expect(map.get("direct-booking")).toBeUndefined()
+	})
+})
+
+describe("transactionViewDetailsDestination", () => {
+	const uploads = new Map([["apt-1", "upload-1"]])
+
+	it("opens the ledger sheet for ended appointments even when an upload exists", () => {
+		expect(transactionViewDetailsDestination({ id: "apt-1", status: "ended" }, uploads)).toEqual({
+			kind: "sheet",
+		})
+	})
+
+	it("opens the upload page for in-progress upload-linked bookings", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "apt-1", status: "confirmed" }, uploads)
+		).toEqual({ kind: "upload", uploadId: "upload-1" })
+	})
+
+	it("opens the ledger sheet when there is no linked upload", () => {
+		expect(
+			transactionViewDetailsDestination({ id: "direct", status: "confirmed" }, uploads)
+		).toEqual({ kind: "sheet" })
 	})
 })

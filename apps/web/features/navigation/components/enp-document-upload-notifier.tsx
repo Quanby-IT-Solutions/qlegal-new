@@ -7,8 +7,8 @@ import { toast } from "sonner"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
-import { orpc, orpcClient } from "@/services/orpc/client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { availableDocumentsHref } from "@/features/available-documents/lib/available-documents-route"
 import {
 	ensureNotificationServiceWorker,
 	showDocumentUploadDesktopNotification,
@@ -18,6 +18,8 @@ import {
 	playDocumentUploadNotificationSound,
 	playDocumentUploadNotificationVoice,
 } from "@/features/settings/lib/play-notification-sound"
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -50,10 +52,16 @@ type UploadKind = "open" | "pending"
 /**
  * In-app toast + OS desktop notification (+ optional sound/voice) when a principal uploads.
  * Respects Settings → Notifications preferences (browser-local).
+ *
+ * Shared-pool (`document-review:open`) alerts are suppressed in firm / enterprise workspace:
+ * Available Documents hides open-pool rows there, so Open would land on an empty list.
+ * Directed (`pending`) uploads for this ENP still alert in either workspace.
  */
 export function EnpDocumentUploadNotifier() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
+	const profileQ = useSessionBootstrapQuery()
+	const activeContext = profileQ.data?.activeContext
 
 	React.useEffect(() => {
 		void ensureNotificationServiceWorker()
@@ -89,11 +97,13 @@ export function EnpDocumentUploadNotifier() {
 			const toastId = `document-upload-${reviewRequestId}`
 			const description =
 				kind === "open"
-					? "A client uploaded documents to the shared pool — approve it from Document reviews."
+					? "A client uploaded documents to the shared pool — approve it from Available Documents."
 					: "A client uploaded documents for your review."
 
-			const goToAppointments = () => {
-				router.push("/appointments")
+			const destination =
+				kind === "open" ? availableDocumentsHref(reviewRequestId) : "/appointments"
+			const openDestination = () => {
+				router.push(destination as "/appointments")
 			}
 
 			toast.message("New client document upload", {
@@ -102,22 +112,22 @@ export function EnpDocumentUploadNotifier() {
 				duration: 12_000,
 				action: {
 					label: "Open",
-					onClick: goToAppointments,
+					onClick: openDestination,
 				},
 			})
 
 			void showDocumentUploadDesktopNotification({
 				body: description,
 				tag: toastId,
-				href: "/appointments",
-				onClickNavigate: goToAppointments,
+				href: destination,
+				onClickNavigate: openDestination,
 			})
 
 			void fetchReviewTitle(reviewRequestId).then(title => {
 				if (!title) return
 				const titledDescription =
 					kind === "open"
-						? `${title} is available to approve in Document reviews.`
+						? `${title} is available to approve in Available Documents.`
 						: `${title} is awaiting your review.`
 
 				toast.message("New client document upload", {
@@ -126,49 +136,33 @@ export function EnpDocumentUploadNotifier() {
 					duration: 12_000,
 					action: {
 						label: "Open",
-						onClick: goToAppointments,
+						onClick: openDestination,
 					},
 				})
 
 				void showDocumentUploadDesktopNotification({
 					body: titledDescription,
 					tag: toastId,
-					href: "/appointments",
-					onClickNavigate: goToAppointments,
+					href: destination,
+					onClickNavigate: openDestination,
 				})
 			})
 		}
 
 		const offOpen = subscribeQlegalEvent("document-review:open", payload => {
+			// Firm / enterprise workspace cannot browse or claim the shared pool.
+			if (activeContext === "firm") return
 			alertUpload("open", payload.reviewRequestId)
 		})
 		const offPending = subscribeQlegalEvent("document-review:pending", payload => {
 			alertUpload("pending", payload.reviewRequestId)
 		})
-		const offDecision = subscribeQlegalEvent("document-review:updated", payload => {
-			if (payload.clientEnpDecision !== "accepted" && payload.clientEnpDecision !== "denied") return
-			if (!markAlerted(`${payload.reviewRequestId}:${payload.clientEnpDecision}`)) return
-			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
-			const accepted = payload.clientEnpDecision === "accepted"
-			const goToReview = () => {
-				router.push(`/upload-document/${payload.reviewRequestId}` as "/appointments")
-			}
-			toast.message(accepted ? "Client accepted you" : "Client denied you", {
-				id: `enp-decision-${payload.reviewRequestId}`,
-				description: accepted
-					? "You can send the quote now."
-					: "The upload is back in the pool. You can approve it again in 30 minutes.",
-				duration: 12_000,
-				action: { label: "Open", onClick: goToReview },
-			})
-		})
 
 		return () => {
 			offOpen()
 			offPending()
-			offDecision()
 		}
-	}, [queryClient, router])
+	}, [activeContext, queryClient, router])
 
 	return null
 }

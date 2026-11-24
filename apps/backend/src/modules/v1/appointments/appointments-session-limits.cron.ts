@@ -8,8 +8,11 @@ import { AppointmentsService } from "./appointments.service"
 /**
  * Keeps live meetings inside their booking, every minute:
  *
- * - A meeting whose booked time is up (`session_rooms.meeting_ends_at`) is ended. Both parties
- *   saw the countdown and the 5- and 1-minute warnings; signed documents are kept.
+ * - A meeting whose booked time is up (`session_rooms.meeting_ends_at`) may be ended. Both parties
+ *   saw the countdown and the 5- and 1-minute warnings. Consultations always auto-end.
+ *   Notarization meetings auto-end only after notarization is complete (docs + ENB + sealed PDFs);
+ *   unfinished notarizations stay open so the ENP can extend or finish signing.
+ *   Rooms paused because the ENP left mid-session are skipped (timer frozen until rejoin).
  *
  * A client or ENP no-show is not cancelled here. The meeting stays open until that party
  * cancels it from the session.

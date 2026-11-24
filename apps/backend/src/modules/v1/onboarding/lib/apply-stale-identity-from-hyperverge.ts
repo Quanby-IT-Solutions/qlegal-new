@@ -1,8 +1,5 @@
 import { manualReviewDecision, mapHypervergeStatusToDbStatus } from "../hyperverge-status-mapping"
-import {
-	loadKycProfilePair,
-	persistDisplayedKycIdentity,
-} from "./displayed-kyc-identity"
+import { loadKycProfilePair, persistDisplayedKycIdentity } from "./displayed-kyc-identity"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,

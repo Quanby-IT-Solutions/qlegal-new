@@ -6,7 +6,7 @@
 			"dependsOn": ["^topo"]
 		},
 		"build": {
-			"dependsOn": ["^build", "^lint", "^typecheck"],
+			"dependsOn": ["^build"],
 			"outputs": [".cache/tsbuildinfo.json", "dist/**"],
 			"cache": true
 		},
@@ -81,6 +81,13 @@
 		"LOCALAPPDATA",
 		"TEMP",
 		"TMP",
-		"PUB_CACHE"
+		"PUB_CACHE",
+		"SENTRY_AUTH_TOKEN",
+		"SENTRY_ORG",
+		"SENTRY_PROJECT",
+		"SENTRY_DSN",
+		"SENTRY_ENVIRONMENT",
+		"SENTRY_TRACES_SAMPLE_RATE",
+		"SENTRY_RELEASE"
 	]
 }

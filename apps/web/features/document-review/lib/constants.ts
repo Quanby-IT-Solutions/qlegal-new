@@ -4,8 +4,10 @@ export const NOTARIZATION_TYPE_OPTIONS = [
 	{ value: "acknowledgment", label: "Acknowledgment" },
 	{ value: "jurat", label: "Jurat" },
 	{ value: "oath_affirmation", label: "Oath / Affirmation" },
-	{ value: "copy_certification", label: "Copy Certification" },
 	{ value: "signature_witnessing", label: "Signature Witnessing" },
+	{ value: "copy_certification", label: "Certified True Copy" },
+	{ value: "inspection_request", label: "Inspection Request" },
+	{ value: "reproduction_request", label: "Reproduction Request" },
 ] as const
 
 export const SESSION_MODE_OPTIONS = [
@@ -63,13 +65,16 @@ export const HYBRID_CLIENT_APPEARANCE_OPTIONS = [
 
 export type WizardClientAppearanceMode = (typeof HYBRID_CLIENT_APPEARANCE_OPTIONS)[number]["value"]
 
-/** Principal-facing session delivery for consultation uploads — remote (REN) only. */
+/**
+ * Principal-facing session delivery for consultation uploads — remote video only.
+ * No REN/IEN here: those abbreviate remote / in-person *notarization*, not consultations.
+ */
 export const REVIEW_CONSULTATION_SESSION_MODES = [
 	{
 		value: "remote" as const,
-		label: "Remote (REN)",
+		label: "Remote video",
 		description:
-			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person (IEN) is not available.",
+			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person is not available.",
 	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
@@ -145,13 +150,10 @@ export function reviewStatusLabel(
 		case "approved":
 			if (notarizationComplete) return "Completed"
 			return approvedPath === "meeting" ? "Scheduled" : "Approved"
-		// One word for every way an upload stops. `rejected` (the notary turned it down) and
-		// `declined` (the client turned the quote down) have not been written since uploads
-		// started returning to the open pool; the rows that still carry them read as what
-		// they are to anyone looking now — cancelled. The reason is on the card.
+		// ENP declined a direct upload, or the client declined a closed-in-place quote.
 		case "rejected":
 		case "declined":
-			return "Cancelled"
+			return "Declined"
 		case "cancelled":
 			return "Cancelled"
 	}

@@ -11,8 +11,17 @@ import { PartnerDocumentsController } from "./partner-documents.controller"
 import { PartnerDocumentsCron } from "./partner-documents.cron"
 import { PartnerDocumentsService } from "./partner-documents.service"
 import { PartnerIdentitySyncCron } from "./partner-identity-sync.cron"
+import {
+	PartnerLinkConsentController,
+	PartnerLinkingController,
+} from "./partner-linking.controller"
+import { PartnerLinkingCron } from "./partner-linking.cron"
+import { PartnerLinkingService } from "./partner-linking.service"
 import { PartnerConnectController, PartnerController } from "./partner.controller"
 import { PartnerService } from "./partner.service"
+import { RmsDocumentCertificatesService } from "./rms-document-certificates.service"
+import { RmsDocumentReturnsService } from "./rms-document-returns.service"
+import { RmsDocumentStatusService } from "./rms-document-status.service"
 
 @Module({
 	imports: [
@@ -21,9 +30,20 @@ import { PartnerService } from "./partner.service"
 		DocumentReviewRequestsModule,
 		NotarizedPdfArchiveModule,
 	],
-	controllers: [PartnerController, PartnerConnectController, PartnerDocumentsController],
+	controllers: [
+		PartnerController,
+		PartnerConnectController,
+		PartnerDocumentsController,
+		PartnerLinkingController,
+		PartnerLinkConsentController,
+	],
 	providers: [
+		RmsDocumentReturnsService,
+		RmsDocumentCertificatesService,
+		RmsDocumentStatusService,
 		PartnerService,
+		PartnerLinkingService,
+		PartnerLinkingCron,
 		PartnerDocumentsService,
 		PartnerIdentitySyncCron,
 		PartnerDocumentsCron,

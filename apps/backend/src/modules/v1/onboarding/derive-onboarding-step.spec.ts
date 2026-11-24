@@ -1,6 +1,6 @@
 import type { clientProfiles, enpProfiles } from "@repo/db/schema"
 
-import { deriveOnboardingStep } from "./derive-onboarding-step"
+import { deriveOnboardingStep, isEnpOnboardingComplete } from "./derive-onboarding-step"
 
 type EnpRow = typeof enpProfiles.$inferSelect
 
@@ -32,12 +32,25 @@ describe("deriveOnboardingStep", () => {
 		).toBe("complete")
 	})
 
-	it("treats legacy certified ENPs as complete without the new upload status", () => {
-		expect(
-			deriveOnboardingStep(
-				enp({ certificateStatus: "certified", commissionCertificateStatus: "none" }),
-				undefined
-			)
-		).toBe("complete")
+	it("skips QLearn and Commission steps while a commissioned certificate is pending", () => {
+		expect(deriveOnboardingStep(enp({ commissionCertificateStatus: "pending" }), undefined)).toBe(
+			"review"
+		)
+	})
+
+	it("returns a rejected commissioned applicant to the start of setup", () => {
+		expect(deriveOnboardingStep(enp({ commissionCertificateStatus: "rejected" }), undefined)).toBe(
+			"professional_profile"
+		)
+	})
+
+	it("does not treat course-certified profiles as ENP without an approved commission", () => {
+		const row = enp({ certificateStatus: "certified", commissionCertificateStatus: "none" })
+		expect(isEnpOnboardingComplete(row)).toBe(false)
+		expect(deriveOnboardingStep(row, undefined)).not.toBe("complete")
+	})
+
+	it("treats an approved commission certificate as ENP", () => {
+		expect(isEnpOnboardingComplete(enp({ commissionCertificateStatus: "approved" }))).toBe(true)
 	})
 })

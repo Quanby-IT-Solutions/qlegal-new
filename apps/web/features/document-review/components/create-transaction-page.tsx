@@ -1,0 +1,95 @@
+"use client"
+
+import * as React from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+
+import {
+	PageNoticeButton,
+	showPhNoticeOnFirstCreateVisit,
+} from "@/core/components/enotarization-ph-notice"
+import { resolveLockedEnpFromSearchParams } from "@/features/enp-client-invite/lib/enp-client-invite-target"
+
+import { GatedUploadDocumentDialog } from "./gated-upload-document-dialog"
+import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
+
+export function CreateTransactionPage() {
+	const router = useRouter()
+	const params = useSearchParams()
+	const target = resolveLockedEnpFromSearchParams(params)
+	const handoffToken = params.get("rmsHandoff")
+	const rmsHandoffToken =
+		handoffToken && /^qlh_[A-Za-z0-9_-]{43}$/.test(handoffToken) ? handoffToken : undefined
+	const purpose =
+		!rmsHandoffToken && params.get("purpose") === "consultation" ? "consultation" : "notarization"
+	const [hasFiles, setHasFiles] = React.useState(false)
+	React.useEffect(() => {
+		showPhNoticeOnFirstCreateVisit()
+	}, [])
+	React.useEffect(() => {
+		if (!hasFiles) return
+		const warn = (event: BeforeUnloadEvent) => {
+			event.preventDefault()
+			event.returnValue = ""
+		}
+		window.addEventListener("beforeunload", warn)
+		return () => window.removeEventListener("beforeunload", warn)
+	}, [hasFiles])
+	const cancel = () => {
+		if (!hasFiles || window.confirm("Leave this upload? Your request has not been submitted."))
+			router.push("/transactions")
+	}
+	return (
+		<main className="mx-auto w-full max-w-[1900px] space-y-6">
+			<header className="flex items-start justify-between gap-3">
+				<div className="min-w-0">
+					<h1
+						id="create-transaction-heading"
+						tabIndex={-1}
+						className="scroll-mt-24 text-xl font-semibold outline-none sm:text-2xl"
+					>
+						Create transaction
+					</h1>
+					<p className="text-muted-foreground mt-1 text-sm leading-relaxed sm:text-base">
+						Upload your documents, review the preview and complete your request details.
+					</p>
+				</div>
+				<div className="flex shrink-0 items-center gap-2">
+					<PageNoticeButton />
+				</div>
+			</header>
+			<GatedUploadDocumentDialog
+				open
+				onOpenChange={open => {
+					if (!open) cancel()
+				}}
+				lockedPurpose={purpose}
+				renderUpload={reverify => (
+					<PrincipalUploadDocumentForm
+						pageLayout
+						rmsHandoffToken={rmsHandoffToken}
+						lockedPurpose={purpose}
+						lockedEnp={
+							target
+								? {
+										id: target.enpId,
+										displayName: target.enpDisplayName,
+										inviteToken: target.inviteToken,
+										source: target.source,
+									}
+								: null
+						}
+						initialScheduledAtIso={params.get("scheduledAt")}
+						initialDurationMinutes={
+							params.has("durationMinutes") ? Number(params.get("durationMinutes")) : null
+						}
+						lockConsultationRen={purpose === "consultation" && params.get("mode") === "remote"}
+						lockNotarizationRen={purpose === "notarization" && params.get("mode") === "remote"}
+						onHasSelectedFiles={setHasFiles}
+						onCancel={cancel}
+						onUploadLocationVerificationRequired={reverify}
+					/>
+				)}
+			/>
+		</main>
+	)
+}

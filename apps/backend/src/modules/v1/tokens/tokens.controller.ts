@@ -148,14 +148,12 @@ export class TokensController {
 	async getExternalPurchaseProofUrl(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.tokens.getExternalPurchaseProofUrl).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() =>
-				this.externalPurchases.getProofUrl(ctx, input.paymentIntentId)
-			)
+			return runOrpcHandler(() => this.externalPurchases.getProofUrl(ctx, input.paymentIntentId))
 		})
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	@Implement(v1.tokens.adminListExternalPurchases)
 	async adminListExternalPurchases() {
 		return implement(v1.tokens.adminListExternalPurchases).handler(async ({ input }) => {
@@ -164,20 +162,20 @@ export class TokensController {
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	@Implement(v1.tokens.adminConfirmExternalPurchase)
 	async adminConfirmExternalPurchase(@Session() session: UserSession) {
 		return implement(v1.tokens.adminConfirmExternalPurchase).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return runOrpcHandler(() =>
-				this.externalPurchases.adminConfirm(input.paymentIntentId, actorId)
+				this.externalPurchases.adminConfirm(input.paymentIntentId, actorId, input.amountReceivedPhp)
 			)
 		})
 	}
 
 	@UseGuards(QlegalSessionGuard, RoleGuard)
-	@Roles("super_admin")
+	@Roles("super_admin", "accounting")
 	@Implement(v1.tokens.adminRejectExternalPurchase)
 	async adminRejectExternalPurchase(@Session() session: UserSession) {
 		return implement(v1.tokens.adminRejectExternalPurchase).handler(async ({ input }) => {

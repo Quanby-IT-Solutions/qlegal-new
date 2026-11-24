@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
+	Alert02FreeIcons,
 	ArrowRight01FreeIcons,
 	ArrowRight01Icon,
 	Award04FreeIcons,
@@ -17,6 +18,7 @@ import {
 	Message01Icon,
 	SecurityCheckFreeIcons,
 	Shield01FreeIcons,
+	StampFreeIcons,
 	Upload04Icon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
@@ -33,12 +35,13 @@ import {
 } from "@repo/contracts"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
-	surfaceEdge,
 	surfaceMark,
+	surfaceSolid,
 	surfaceText,
 	type SurfaceTone,
 } from "@/core/lib/surface-palette"
@@ -46,16 +49,33 @@ import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { appointmentLobbyPath } from "@/features/appointments/lib/appointment-lobby-routes"
 import { canAccessMeetingLobby } from "@/features/appointments/lib/meeting-access"
+import { firmDashboardWelcome } from "@/features/dashboard/lib/firm-dashboard-welcome"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
-import { UploadDocumentDialog } from "@/features/document-review/components/upload-document-dialog"
+import { GatedUploadDocumentDialog } from "@/features/document-review/components/gated-upload-document-dialog"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { ClientDashboardGuidesMenu } from "@/features/guided-tours/components/client-dashboard-guides-menu"
 import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
 import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
+import { StatusPill } from "@/features/notary-directory/components/client-status-pill"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import {
+	clientStatusFromAppointment,
+	isSyntheticClientTransactionTitle,
+	type ClientTransactionStatus,
+} from "@/features/notary-directory/lib/client-transaction-rows"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useAllMeetingRecordingsQuery } from "@/features/recordings/api/recordings.hooks"
+
+import {
+	flatAccentButtonClass,
+	FlatAccentChip,
+	FlatAccentChips,
+	FlatAccentCta,
+	FlatAccentNote,
+	FlatAccentStat,
+} from "./dashboard-flat-accent"
 
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
 const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
@@ -65,14 +85,12 @@ const CLOSED_REVIEW = new Set<DocumentReviewRequest["status"]>([
 ])
 const READY_REVIEW = new Set<DocumentReviewRequest["status"]>(["open", "pending", "quote_sent"])
 
-type TxTone = "paid" | "completed" | "pending" | "quote"
-
 interface RecentTransaction {
 	id: string
 	title: string
 	when: string
 	counterpart: string | null
-	tone: TxTone
+	status: ClientTransactionStatus
 	amount: number | null
 	href: Route
 }
@@ -84,6 +102,33 @@ export function clientDashboardName(profile: UserProfile | null | undefined): st
 	if (clientName) return clientName
 	const parts = profile?.name?.trim().split(/\s+/).filter(Boolean) ?? []
 	return parts[0] ?? ""
+}
+
+/** Greeting only: first name, title case. The avatar still uses {@link clientDashboardName}. */
+export function clientWelcomeName(profile: UserProfile | null | undefined): string {
+	const first = profile?.firstName?.trim()
+	if (first) return toTitleCaseName(first)
+	const fallback = firstTokenFromDisplayName(profile?.name ?? "")
+	return fallback ? toTitleCaseName(fallback) : ""
+}
+
+/** "VEGA, CLARENCE BALLERAS" stores the given name after the comma. */
+function firstTokenFromDisplayName(name: string): string {
+	const trimmed = name.trim()
+	if (!trimmed) return ""
+	if (trimmed.includes(",")) {
+		const given = trimmed.split(",")[1]?.trim().split(/\s+/).filter(Boolean)[0]
+		if (given) return given
+	}
+	return trimmed.split(/\s+/).filter(Boolean)[0] ?? ""
+}
+
+function toTitleCaseName(value: string): string {
+	return value
+		.toLocaleLowerCase("en-PH")
+		.replace(/(^|[\s'-])(\p{L})/gu, (_, boundary: string, letter: string) => {
+			return `${boundary}${letter.toLocaleUpperCase("en-PH")}`
+		})
 }
 
 function initialsFrom(name: string): string {
@@ -125,7 +170,9 @@ function appointmentSummary(
 	const upcoming = appointments.filter(
 		appointment => !CLOSED_APPOINTMENT.has(appointment.status) && appointment.status !== "ended"
 	).length
-	const completed = appointments.filter(appointment => appointment.status === "ended").length
+	const completed = appointments.filter(
+		appointment => clientStatusFromAppointment(appointment) === "completed"
+	).length
 	return { upcoming, completed, total: upcoming + completed }
 }
 
@@ -138,7 +185,8 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
 	for (const review of reviews) {
 		if (review.approvedAppointmentId) linkedAppointmentIds.add(review.approvedAppointmentId)
 		if (CLOSED_REVIEW.has(review.status)) continue
-		if (review.status === "approved") completed += 1
+		if (review.status === "approved" && review.notarizationComplete) completed += 1
+		else if (review.status === "approved") ready += 1
 		else if (READY_REVIEW.has(review.status)) ready += 1
 		else uploaded += 1
 	}
@@ -147,11 +195,14 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
 		if (linkedAppointmentIds.has(appointment.id) || CLOSED_APPOINTMENT.has(appointment.status))
 			continue
 		if (appointment.documentsCount <= 0) continue
-		if (appointment.status === "ended") completed += appointment.documentsCount
+		const clientStatus = clientStatusFromAppointment(appointment)
+		if (clientStatus === "completed") completed += appointment.documentsCount
 		else if (
 			appointment.status === "confirmed" ||
 			appointment.status === "in_session" ||
-			appointment.status === "quote_sent"
+			appointment.status === "quote_sent" ||
+			clientStatus === "incomplete" ||
+			clientStatus === "scheduled"
 		) {
 			ready += appointment.documentsCount
 		} else {
@@ -162,17 +213,25 @@ function documentBuckets(reviews: DocumentReviewRequest[], appointments: Appoint
 	return { ready, completed, uploaded, total: ready + completed + uploaded }
 }
 
-function appointmentTone(status: Appointment["status"]): TxTone {
-	if (status === "ended") return "completed"
-	if (status === "confirmed" || status === "in_session") return "paid"
-	if (status === "quote_sent") return "quote"
-	return "pending"
-}
-
-function reviewTone(status: DocumentReviewRequest["status"]): TxTone {
-	if (status === "approved") return "completed"
-	if (status === "quote_sent") return "quote"
-	return "pending"
+/**
+ * Same vocabulary as the book-appointments transactions list: approved is only
+ * "Completed" when notarization (or a consultation) actually finished.
+ */
+function reviewStatus(review: DocumentReviewRequest): ClientTransactionStatus {
+	switch (review.status) {
+		case "approved":
+			if (isConsultationOnlyPurpose(review.appointmentPurpose)) return "completed"
+			if (review.notarizationComplete) return "completed"
+			return review.approvedPath === "meeting" ? "scheduled" : "incomplete"
+		case "quote_sent":
+			return "quote_sent"
+		case "rejected":
+		case "declined":
+		case "cancelled":
+			return "cancelled"
+		default:
+			return "pending"
+	}
 }
 
 function recentTransactions(
@@ -183,19 +242,21 @@ function recentTransactions(
 	const rows: RecentTransaction[] = []
 
 	for (const appointment of appointments) {
+		if (isSyntheticClientTransactionTitle(appointment.title)) continue
 		if (CLOSED_APPOINTMENT.has(appointment.status)) continue
 		rows.push({
 			id: appointment.id,
 			title: appointment.title,
 			when: appointment.scheduledAt,
 			counterpart: appointment.enpName,
-			tone: appointmentTone(appointment.status),
+			status: clientStatusFromAppointment(appointment),
 			amount: appointment.quoteTotalPhp ?? null,
 			href: `/appointments/${appointment.id}` as Route,
 		})
 	}
 
 	for (const review of reviews) {
+		if (isSyntheticClientTransactionTitle(review.title)) continue
 		if (review.approvedAppointmentId && appointmentIds.has(review.approvedAppointmentId)) continue
 		if (CLOSED_REVIEW.has(review.status)) continue
 		rows.push({
@@ -203,7 +264,7 @@ function recentTransactions(
 			title: review.title,
 			when: review.createdAt,
 			counterpart: review.enpName,
-			tone: reviewTone(review.status),
+			status: reviewStatus(review),
 			amount: review.quoteTotalPhp ?? review.quoteFeePhp ?? null,
 			href: `/upload-document/${review.id}` as Route,
 		})
@@ -229,13 +290,6 @@ function upcomingAppointments(appointments: Appointment[]): Appointment[] {
 			(left, right) => new Date(right.scheduledAt).getTime() - new Date(left.scheduledAt).getTime()
 		)
 		.slice(0, 3)
-}
-
-const TX_PILL: Record<TxTone, { label: string; className: string }> = {
-	paid: { label: "Paid", className: surfaceMark.navy },
-	completed: { label: "Completed", className: surfaceMark.navy },
-	quote: { label: "Quote sent", className: surfaceMark.teal },
-	pending: { label: "Pending", className: surfaceMark.crimson },
 }
 
 function IconMark({
@@ -265,6 +319,7 @@ function StatCard({
 	detail,
 	loading,
 	tone,
+	valueColor = "ink",
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
@@ -273,40 +328,20 @@ function StatCard({
 	detail: React.ReactNode
 	loading?: boolean
 	tone: SurfaceTone
+	valueColor?: "ink" | "red"
 }) {
 	return (
-		<Link
+		<FlatAccentStat
 			href={href}
-			className={cn(
-				"border-border bg-card text-foreground hover:bg-muted/40 flex items-center gap-3 rounded-xl border border-t-2 px-4 py-3 transition",
-				surfaceEdge[tone]
-			)}
+			icon={icon}
+			tone={tone}
+			label={label}
+			value={loading ? "…" : value}
+			valueColor={valueColor}
 		>
-			<IconMark icon={icon} tone={tone} />
-			<div className="min-w-0 flex-1">
-				<p className="text-muted-foreground text-xs">{label}</p>
-				<p
-					className={cn(
-						"mt-1 text-xl leading-none font-semibold tabular-nums",
-						surfaceText[tone]
-					)}
-				>
-					{loading ? "…" : value}
-				</p>
-				<div className="text-muted-foreground mt-1.5 text-xs leading-relaxed">{detail}</div>
-			</div>
-			<HugeiconsIcon
-				icon={ArrowRight01Icon}
-				className="text-muted-foreground size-4 shrink-0"
-				strokeWidth={2}
-				aria-hidden
-			/>
-		</Link>
+			{detail}
+		</FlatAccentStat>
 	)
-}
-
-function CountLine({ children }: { children: React.ReactNode }) {
-	return <p className="break-words">{children}</p>
 }
 
 function SectionCard({
@@ -324,12 +359,7 @@ function SectionCard({
 		<section className="border-border bg-card flex min-w-0 flex-col rounded-xl border p-4 sm:p-5">
 			<div className="mb-2 flex items-center justify-between gap-3">
 				<h2 className={cn("flex min-w-0 items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-					<HugeiconsIcon
-						icon={icon}
-						className="size-4 shrink-0"
-						strokeWidth={2}
-						aria-hidden
-					/>
+					<HugeiconsIcon icon={icon} className="size-4 shrink-0" strokeWidth={2} aria-hidden />
 					<span className="break-words">{title}</span>
 				</h2>
 				<Link
@@ -380,7 +410,7 @@ function QuickAction({
 	wide?: boolean
 }) {
 	const className = cn(
-		"border-border bg-card hover:bg-muted/40 flex min-w-0 items-center gap-3 rounded-xl border px-3 py-3 text-left transition",
+		"hover:bg-muted/50 flex min-w-0 items-center gap-3 rounded-lg px-2 py-2.5 text-left transition",
 		wide && "sm:col-span-2"
 	)
 	const body = (
@@ -446,12 +476,18 @@ export function ClientActivityBento({
 	const shownAppointments = upcomingAppointments(appointments)
 	const transactions = recentTransactions(appointments, reviews)
 	const displayName = clientDashboardName(profile)
-	const welcome = displayName ? `Welcome back, ${displayName}!` : "Welcome back!"
+	const welcomeName = clientWelcomeName(profile)
+	const { headline: welcome, tagline: welcomeDetail } = firmDashboardWelcome({
+		welcomeName,
+		dashboardHeadline: profile.firmBranding?.dashboardHeadline,
+		dashboardTagline: profile.firmBranding?.dashboardTagline,
+	})
 	const kycHref = profilePath(profile.role, { focus: "kyc" })
 	const appointmentsHref = bookAppointmentHref("appointments") as Route
 	const uploadsHref = bookAppointmentHref("uploads") as Route
 	const signingHref = bookAppointmentHref("ien-signing") as Route
 	const findLawyerHref = bookAppointmentHref("find-lawyer") as Route
+	const bookNotarizationHref = bookAppointmentHref("find-notary") as Route
 	const actionHref: Route = identityNeedsAction
 		? kycHref
 		: pendingSignatures > 0
@@ -461,39 +497,60 @@ export function ClientActivityBento({
 
 	return (
 		<div className="space-y-4 sm:space-y-5">
-			<div className="flex min-w-0 items-center gap-4">
-				<Avatar className="size-12">
-					{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
-					<AvatarFallback className="bg-[#384B70] text-sm font-medium text-white">
-						{initialsFrom(displayName || profile.name || "")}
-					</AvatarFallback>
-				</Avatar>
-				<div className="min-w-0">
-					<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>{welcome}</h1>
-					<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-						Manage your notarizations, documents, and appointments in one place.
-					</p>
-					{profile.firmBranding?.name ? (
-						<p className="text-muted-foreground mt-1 text-sm break-words">
-							Client of{" "}
-							<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
+			<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+				<div className="flex min-w-0 flex-1 items-center gap-4">
+					<Avatar className="size-12 shrink-0">
+						{profile.avatarUrl ? <AvatarImage src={profile.avatarUrl} alt="" /> : null}
+						<AvatarFallback className={cn("text-sm font-medium", surfaceSolid.navy)}>
+							{initialsFrom(displayName || profile.name || "")}
+						</AvatarFallback>
+					</Avatar>
+					<div className="min-w-0 flex-1">
+						<h1 className={cn("text-xl font-semibold break-words", surfaceText.navy)}>
+							{welcome}
+						</h1>
+						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
+							{welcomeDetail}
 						</p>
-					) : null}
-					<div className="mt-3">
-						<ClientDashboardGuidesMenu />
+						{profile.firmBranding?.name ? (
+							<p className="text-muted-foreground mt-1 text-sm break-words">
+								Client of{" "}
+								<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
+							</p>
+						) : null}
+						<div className="mt-3">
+							<ClientDashboardGuidesMenu />
+						</div>
 					</div>
+				</div>
+				<div className="flex w-full min-w-0 shrink-0 items-center justify-end gap-2 sm:w-auto">
+					<PageNoticeButton />
+					<Link
+						href={bookNotarizationHref}
+						className={cn(buttonVariants(), "min-h-11 min-w-0 flex-1 sm:flex-none")}
+					>
+						<HugeiconsIcon icon={StampFreeIcons} className="size-4" aria-hidden />
+						Book a Notarization
+					</Link>
 				</div>
 			</div>
 
-			<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+			<div id="client-overview-stats" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
 				<StatCard
 					href={actionHref}
-					icon={File01Icon}
-					tone={actionCount > 0 ? "crimson" : "navy"}
+					icon={Alert02FreeIcons}
+					tone="crimson"
+					valueColor="red"
 					label="Action Required"
 					value={actionCount}
 					loading={appointmentsLoading || pendingQ.isPending}
-					detail={actionCount > 0 ? "Please complete your pending items." : "You're all caught up."}
+					detail={
+						actionCount > 0 ? (
+							<FlatAccentNote>Please complete your pending items.</FlatAccentNote>
+						) : (
+							<FlatAccentNote dot="ok">You&apos;re all caught up.</FlatAccentNote>
+						)
+					}
 				/>
 				<StatCard
 					href={uploadsHref}
@@ -503,11 +560,15 @@ export function ClientActivityBento({
 					value={documents.total}
 					loading={appointmentsLoading || reviewsQ.isPending}
 					detail={
-						<>
-							<CountLine>{documents.ready} ready for review</CountLine>
-							<CountLine>{documents.completed} completed</CountLine>
-							<CountLine>{documents.uploaded} uploaded</CountLine>
-						</>
+						<FlatAccentChips>
+							<FlatAccentChip count={documents.ready}>ready for review</FlatAccentChip>
+							<FlatAccentChip count={documents.completed} dot="ok">
+								completed
+							</FlatAccentChip>
+							<FlatAccentChip count={documents.uploaded} dot="dim">
+								uploaded
+							</FlatAccentChip>
+						</FlatAccentChips>
 					}
 				/>
 				<StatCard
@@ -518,10 +579,12 @@ export function ClientActivityBento({
 					value={appointmentCounts.total}
 					loading={appointmentsLoading}
 					detail={
-						<>
-							<CountLine>{appointmentCounts.upcoming} upcoming</CountLine>
-							<CountLine>{appointmentCounts.completed} completed</CountLine>
-						</>
+						<FlatAccentChips>
+							<FlatAccentChip count={appointmentCounts.upcoming}>upcoming</FlatAccentChip>
+							<FlatAccentChip count={appointmentCounts.completed} dot="ok">
+								completed
+							</FlatAccentChip>
+						</FlatAccentChips>
 					}
 				/>
 				<StatCard
@@ -532,10 +595,12 @@ export function ClientActivityBento({
 					value={recordingCount}
 					loading={recordingsQ.isPending}
 					detail={
-						<>
-							<CountLine>{recordingCount} available</CountLine>
-							<CountLine>0 expiring soon</CountLine>
-						</>
+						<FlatAccentChips>
+							<FlatAccentChip count={recordingCount}>available</FlatAccentChip>
+							<FlatAccentChip count={0} dot="dim">
+								expiring soon
+							</FlatAccentChip>
+						</FlatAccentChips>
 					}
 				/>
 			</div>
@@ -573,7 +638,10 @@ export function ClientActivityBento({
 										<div className="min-w-0 flex-1">
 											<Link
 												href={detailsHref}
-												className={cn("font-semibold break-words hover:underline", surfaceText.navy)}
+												className={cn(
+													"font-semibold break-words hover:underline",
+													surfaceText.navy
+												)}
 											>
 												{appointment.title}
 											</Link>
@@ -646,17 +714,13 @@ export function ClientActivityBento({
 					) : (
 						<ul>
 							{transactions.map(transaction => {
-								const pill = TX_PILL[transaction.tone]
 								return (
 									<li key={transaction.id} className="border-border border-b last:border-b-0">
 										<Link
 											href={transaction.href}
 											className="hover:bg-muted/50 flex flex-col gap-2 rounded-xl px-1 py-3 transition sm:flex-row sm:items-center sm:gap-3"
 										>
-											<IconMark
-												icon={File01Icon}
-												tone={transaction.tone === "pending" ? "crimson" : "navy"}
-											/>
+											<IconMark icon={File01Icon} tone="navy" />
 											<span className="min-w-0 flex-1">
 												<span className={cn("block font-semibold break-words", surfaceText.navy)}>
 													{transaction.title}
@@ -668,17 +732,10 @@ export function ClientActivityBento({
 												</span>
 											</span>
 											<span className="flex items-center justify-between gap-3 sm:justify-end">
-												<span
-													className={cn("rounded-md px-2 py-0.5 text-xs font-medium", pill.className)}
-												>
-													{pill.label}
-												</span>
+												<StatusPill status={transaction.status} />
 												{transaction.amount !== null ? (
 													<span
-														className={cn(
-															"text-sm font-medium tabular-nums",
-															surfaceText.navy
-														)}
+														className={cn("text-sm font-medium tabular-nums", surfaceText.navy)}
 													>
 														{formatPeso(transaction.amount)}
 													</span>
@@ -702,7 +759,12 @@ export function ClientActivityBento({
 			<div className="grid items-stretch gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,0.95fr)_minmax(22rem,1.5fr)_minmax(0,0.95fr)]">
 				<section className="border-border bg-card order-1 flex h-full flex-col rounded-xl border p-5">
 					<h2 className={cn("mb-3 flex items-center gap-2 text-sm font-medium", surfaceText.navy)}>
-						<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
+						<HugeiconsIcon
+							icon={Shield01FreeIcons}
+							className="size-4"
+							strokeWidth={2}
+							aria-hidden
+						/>
 						Document Verification
 					</h2>
 					{identityBlocked ? (
@@ -761,7 +823,7 @@ export function ClientActivityBento({
 						<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
 						Quick Actions
 					</h2>
-					<div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+					<div className="grid grid-cols-1 gap-x-2 gap-y-1 sm:grid-cols-2">
 						<QuickAction
 							href={findLawyerHref}
 							icon={Calendar03Icon}
@@ -770,7 +832,7 @@ export function ClientActivityBento({
 							description="Find a lawyer or ENP and book a session."
 						/>
 						<QuickAction
-							href={"/messages" as Route}
+							href={"/qchat" as Route}
 							icon={Message01Icon}
 							tone="teal"
 							title="QChat"
@@ -780,7 +842,7 @@ export function ClientActivityBento({
 							onClick={() => setUploadOpen(true)}
 							icon={Upload04Icon}
 							tone="navy"
-							title="Upload Documents"
+							title="Upload a document"
 							description="Send a document for notarization."
 						/>
 						<QuickAction
@@ -833,7 +895,7 @@ export function ClientActivityBento({
 							<span>
 								<span className="text-foreground font-medium">Call or Message</span>
 								<br />
-								Mon – Fri, 8:00 AM – 5:00 PM
+								{brand.supportHours}
 							</span>
 						</p>
 						<p className="flex items-start gap-2">
@@ -855,16 +917,17 @@ export function ClientActivityBento({
 				</section>
 			</div>
 
-			<div className="grid gap-4 lg:grid-cols-2">
-				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#384B70] p-5 sm:flex-row sm:items-center">
-					<IconMark icon={Award04FreeIcons} tone="navy" />
-					<div className="min-w-0 flex-1">
-						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>Are you a Lawyer?</h2>
-						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-							Join the {brand.name} network and be part of a growing community of legal
-							professionals.
-						</p>
-						<Link href={findLawyerHref} className={cn(buttonVariants({ size: "sm" }), "mt-3")}>
+			<div id="client-overview-signups" className="grid gap-5 lg:grid-cols-2">
+				<FlatAccentCta
+					tone="navy"
+					icon={Award04FreeIcons}
+					title="Are you a Lawyer?"
+					description={`Join the ${brand.name} network and be part of a growing community of legal professionals.`}
+					action={
+						<Link
+							href={"/enp-partner-network" as Route}
+							className={flatAccentButtonClass("primary", "w-full sm:w-auto")}
+						>
 							Learn More
 							<HugeiconsIcon
 								icon={ArrowRight01Icon}
@@ -873,26 +936,25 @@ export function ClientActivityBento({
 								aria-hidden
 							/>
 						</Link>
-					</div>
-				</section>
-
-				<section className="border-border bg-card flex flex-col gap-3 rounded-xl border border-l-4 border-l-[#507687] p-5 sm:flex-row sm:items-center">
-					<IconMark icon={File01Icon} tone="teal" />
-					<div className="min-w-0 flex-1">
-						<h2 className={cn("text-sm font-medium break-words", surfaceText.navy)}>
-							Want to apply as an ENP?
-						</h2>
-						<p className="text-muted-foreground mt-1 text-sm leading-relaxed break-words">
-							Become an accredited Electronic Notary Public (ENP) on {brand.name}.
-						</p>
-						<div className="mt-3">
-							<ApplyAsEnpButton profile={profile} visibility="always" />
-						</div>
-					</div>
-				</section>
+					}
+				/>
+				<FlatAccentCta
+					tone="teal"
+					icon={Award04FreeIcons}
+					title="Want to apply as an ENP?"
+					description={`Become a Supreme Court-commissioned Electronic Notary Public (ENP) on ${brand.name}.`}
+					action={
+						<ApplyAsEnpButton
+							profile={profile}
+							visibility="always"
+							glyph="arrow"
+							className={flatAccentButtonClass("primary", "w-full sm:w-auto")}
+						/>
+					}
+				/>
 			</div>
 
-			<UploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
+			<GatedUploadDocumentDialog open={uploadOpen} onOpenChange={setUploadOpen} />
 		</div>
 	)
 }

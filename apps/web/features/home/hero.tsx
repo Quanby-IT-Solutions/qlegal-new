@@ -22,7 +22,6 @@ import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { HeroTrustGrid } from "@/features/home/components/hero-trust-grid"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
-import { startEnotarizationHref } from "@/features/home/lib/landing-cta-urls"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
@@ -32,14 +31,14 @@ const orbitItems = [
 		label: "Compliant",
 		shortLabel: "Compliant",
 		angle: 0,
-		className: "text-[var(--brand-royal-soft)]",
+		className: "text-[var(--brand-royal-soft)] dark:text-white",
 	},
 	{
 		icon: SignatureIcon,
 		label: "E-sign",
 		shortLabel: "E-sign",
 		angle: 72,
-		className: "text-[var(--brand-royal)]",
+		className: "text-[var(--brand-royal)] dark:text-white",
 	},
 	{
 		icon: Certificate01Icon,
@@ -53,14 +52,14 @@ const orbitItems = [
 		label: "Registry",
 		shortLabel: "Registry",
 		angle: 216,
-		className: "text-[var(--brand-royal-soft)]",
+		className: "text-[var(--brand-royal-soft)] dark:text-white",
 	},
 	{
 		icon: UserGroupIcon,
 		label: "Sessions",
 		shortLabel: "Sessions",
 		angle: 288,
-		className: "text-[var(--brand-red)]",
+		className: "text-[var(--brand-red)] dark:text-white",
 	},
 ] as const
 
@@ -313,7 +312,7 @@ export function Hero({
 						) : null}
 
 						<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
-							Digital. Secure. trusted.
+							Digital. Secure. Trusted.
 						</p>
 
 						<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight text-[var(--brand-navy)] sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl dark:text-white">
@@ -341,9 +340,9 @@ export function Hero({
 						</h1>
 
 						<p className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-[var(--brand-navy)]/80 sm:mt-5 sm:text-lg 2xl:max-w-3xl dark:text-white/80">
-							Connect with a Supreme Court accredited Electronic Notaries Public (ENP) through{" "}
-							<strong>{brand.operator} Facility</strong> via a secure online or in-person electronic
-							notarization, anywhere in the Philippines.
+							Connect with Supreme Court-accredited Electronic Notaries Public (ENPs) through{" "}
+							<strong>{brand.shortName}</strong> for secure online or in-person electronic
+							notarization anywhere in the Philippines.
 						</p>
 
 						<div className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
@@ -366,35 +365,23 @@ export function Hero({
 							) : (
 								<>
 									<Link
-										href={startEnotarizationHref() as Route}
-										className={cn(
-											buttonVariants({ size: "lg" }),
-											"h-12 w-full bg-[var(--brand-navy)] px-6 text-white sm:w-auto",
-											"hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
-											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-navy)_72%,#000000)]",
-											"dark:bg-[var(--brand-royal)]",
-											"dark:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
-											"dark:[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
-										)}
-									>
-										Start ENotarization
-									</Link>
-									<Link
 										href="https://notario.ph/consultation?purpose=notarization"
 										className={cn(
 											buttonVariants({ size: "lg" }),
-											"h-12 w-full border-transparent bg-[var(--brand-red)] px-6 text-white sm:w-auto",
-											"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
-											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
+											"h-12 w-full border-transparent bg-[var(--brand-royal)] px-6 text-white sm:w-auto",
+											"hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
+											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
 										)}
 									>
-										Find a Notary
+										Book a Notary
 									</Link>
 									<Link
 										href="https://notario.ph/consultation"
 										className={cn(
-											buttonVariants({ variant: "outline", size: "lg" }),
-											"h-12 w-full gap-2 px-6 sm:w-auto"
+											buttonVariants({ size: "lg" }),
+											"h-12 w-full gap-2 bg-[var(--brand-red)] px-6 text-white sm:w-auto",
+											"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
+											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
 										)}
 									>
 										<HugeiconsIcon

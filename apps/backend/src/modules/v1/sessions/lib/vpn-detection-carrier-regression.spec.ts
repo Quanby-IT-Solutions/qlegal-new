@@ -1,6 +1,6 @@
 import type { IpApiCheckResult } from "./ip-api-client"
 import type { VpnCheckResult } from "./proxycheck-client"
-import { isVpnOrProxyActive } from "./vpn-detection"
+import { decideQuickVpnCheck, isVpnOrProxyActive } from "./vpn-detection"
 
 /**
  * The reported bug, reproduced from live provider data.
@@ -154,6 +154,31 @@ const CASES = [
 		expect: false,
 	},
 ]
+
+describe("gps_first does not revive the carrier hard block", () => {
+	it("treats ip-api proxy on a WARP-labelled address as a warning", () => {
+		const decision = decideQuickVpnCheck(
+			{
+				...SMART_MOBILE_NO_VPN,
+				isProxy: true,
+				org: "Cloudflare WARP",
+				countryCode: "SG",
+			},
+			PROXYCHECK_UNCONFIGURED,
+			"gps_first"
+		)
+		expect(decision.decision).toBe("warn")
+	})
+
+	it("still hard-blocks that proxy flag in strict mode", () => {
+		const decision = decideQuickVpnCheck(
+			{ ...SMART_MOBILE_NO_VPN, isProxy: true },
+			PROXYCHECK_UNCONFIGURED,
+			"strict"
+		)
+		expect(decision.decision).toBe("block")
+	})
+})
 
 describe("isVpnOrProxyActive against every real observation", () => {
 	it.each(CASES)("$what -> blocks=$expect", ({ ip, p, expect: want }) => {

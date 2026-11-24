@@ -1,3 +1,9 @@
+import {
+	atomicApplyPostpaidDebit,
+	atomicMoveUnbilledToStatement,
+	splitPostpaidDebit,
+} from "./atomic-balance"
+
 const mockDefaultLimit = jest.fn(async () => 1000)
 const mockUnpaidStatementTokens = jest.fn(async () => 0)
 
@@ -10,27 +16,52 @@ jest.mock("@/modules/v1/postpaid/lib/postpaid-status", () => ({
 	loadUnpaidStatementTokens: () => mockUnpaidStatementTokens(),
 }))
 
-import {
-	atomicApplyPostpaidDebit,
-	atomicMoveUnbilledToStatement,
-	splitPostpaidDebit,
-} from "./atomic-balance"
-
 function walletTx(row: Record<string, number> | undefined) {
 	const updates: Record<string, unknown>[] = []
+	let selectCount = 0
 	const tx = {
-		select: () => ({
-			from: () => ({
-				where: () => ({
-					for: () => ({ limit: async () => (row ? [row] : []) }),
+		select: () => {
+			selectCount += 1
+			const n = selectCount
+			const limitFn = async () => {
+				// Always resolve personal workspace so lockSharedBonusPool can run; wallet rows
+				// are empty only when the fixture has no wallet.
+				if (!row) {
+					if (n === 1) return [{ subOrgId: "ws-1" }]
+					if (n === 2) return [{ id: "ws-1", deletedAt: null, kind: "personal" }]
+					return []
+				}
+				return [
+					{
+						...row,
+						subOrgId: "ws-1",
+						id: "ws-1",
+						deletedAt: null,
+						kind: "personal",
+						bonusTokens: row.bonusTokens ?? Math.max(0, row.availableTokens ?? 0),
+						purchasedTokens: row.purchasedTokens ?? 0,
+					},
+				]
+			}
+			return {
+				from: () => ({
+					where: () => ({
+						for: () => ({ limit: limitFn }),
+						limit: limitFn,
+					}),
 				}),
-			}),
-		}),
+			}
+		},
 		update: () => ({
 			set: (values: Record<string, unknown>) => {
 				updates.push(values)
 				return { where: async () => undefined }
 			},
+		}),
+		insert: () => ({
+			values: () => ({
+				onConflictDoNothing: async () => undefined,
+			}),
 		}),
 	}
 	return { tx, updates }
@@ -69,23 +100,31 @@ describe("splitPostpaidDebit", () => {
 
 describe("atomicApplyPostpaidDebit", () => {
 	it("debits the balance bonus-first and adds the remainder to unbilled usage", async () => {
-		const { tx, updates } = walletTx({ availableTokens: 2, tokenDebt: 0, postpaidUnbilledTokens: 5 })
+		const { tx, updates } = walletTx({
+			availableTokens: 2,
+			tokenDebt: 0,
+			postpaidUnbilledTokens: 5,
+		})
 		const result = await atomicApplyPostpaidDebit(tx, {
 			userId: "enp-1",
 			workspaceSubOrgId: "ws-1",
 			tokens: 6,
 		})
-		expect(result).toMatchObject({ availableTokens: 0, debitedFromBalance: 2, postpaidTokens: 4 })
-		expect(updates[0]).toMatchObject({ availableTokens: 0, postpaidUnbilledTokens: 9 })
-		expect(updates[0]).toHaveProperty("bonusTokens")
-		expect(updates[0]).toHaveProperty("purchasedTokens")
+		expect(result).toMatchObject({ debitedFromBalance: 2, postpaidTokens: 4, fromBonus: 2 })
+		// Shared pool recompute, then unbilled counter (purchased only when needed).
+		expect(updates.some(u => "bonusTokens" in u)).toBe(true)
+		expect(updates.some(u => u.postpaidUnbilledTokens === 9)).toBe(true)
 	})
 
-	it("leaves bonus/purchased buckets alone when nothing comes from the balance", async () => {
-		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 0 })
+	it("leaves purchased alone when nothing comes from the balance", async () => {
+		const { tx, updates } = walletTx({
+			availableTokens: 0,
+			tokenDebt: 0,
+			postpaidUnbilledTokens: 0,
+		})
 		await atomicApplyPostpaidDebit(tx, { userId: "enp-1", workspaceSubOrgId: "ws-1", tokens: 3 })
-		expect(updates[0]).toMatchObject({ availableTokens: 0, postpaidUnbilledTokens: 3 })
-		expect(updates[0]).not.toHaveProperty("bonusTokens")
+		expect(updates.every(u => !("purchasedTokens" in u))).toBe(true)
+		expect(updates.some(u => u.postpaidUnbilledTokens === 3)).toBe(true)
 	})
 
 	it("rejects non-positive debits and missing wallets", async () => {
@@ -116,7 +155,11 @@ describe("atomicApplyPostpaidDebit with enforceLimit", () => {
 	it("posts a spend that fits inside the remaining headroom", async () => {
 		mockDefaultLimit.mockResolvedValue(10)
 		mockUnpaidStatementTokens.mockResolvedValue(4)
-		const { tx, updates } = walletTx({ availableTokens: 1, tokenDebt: 0, postpaidUnbilledTokens: 2 })
+		const { tx, updates } = walletTx({
+			availableTokens: 1,
+			tokenDebt: 0,
+			postpaidUnbilledTokens: 2,
+		})
 		const result = await atomicApplyPostpaidDebit(tx, {
 			userId: "enp-1",
 			workspaceSubOrgId: "ws-1",
@@ -124,13 +167,17 @@ describe("atomicApplyPostpaidDebit with enforceLimit", () => {
 			enforceLimit: true,
 		})
 		expect(result).toMatchObject({ debitedFromBalance: 1, postpaidTokens: 4 })
-		expect(updates[0]).toMatchObject({ postpaidUnbilledTokens: 6 })
+		expect(updates.some(u => u.postpaidUnbilledTokens === 6)).toBe(true)
 	})
 
 	it("returns null without writing when the unbilled part passes the limit", async () => {
 		mockDefaultLimit.mockResolvedValue(10)
 		mockUnpaidStatementTokens.mockResolvedValue(4)
-		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 2 })
+		const { tx, updates } = walletTx({
+			availableTokens: 0,
+			tokenDebt: 0,
+			postpaidUnbilledTokens: 2,
+		})
 		await expect(
 			atomicApplyPostpaidDebit(tx, {
 				userId: "enp-1",
@@ -162,14 +209,18 @@ describe("atomicApplyPostpaidDebit with enforceLimit", () => {
 
 	it("still posts past the limit without enforceLimit (end-of-session charges)", async () => {
 		mockDefaultLimit.mockResolvedValue(1)
-		const { tx, updates } = walletTx({ availableTokens: 0, tokenDebt: 0, postpaidUnbilledTokens: 5 })
+		const { tx, updates } = walletTx({
+			availableTokens: 0,
+			tokenDebt: 0,
+			postpaidUnbilledTokens: 5,
+		})
 		const result = await atomicApplyPostpaidDebit(tx, {
 			userId: "enp-1",
 			workspaceSubOrgId: "ws-1",
 			tokens: 3,
 		})
 		expect(result.postpaidTokens).toBe(3)
-		expect(updates[0]).toMatchObject({ postpaidUnbilledTokens: 8 })
+		expect(updates.some(u => u.postpaidUnbilledTokens === 8)).toBe(true)
 	})
 })
 

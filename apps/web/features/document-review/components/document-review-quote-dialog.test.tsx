@@ -13,6 +13,7 @@ const acceptMutate = vi.fn()
 
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useAppointmentQuery: () => ({ data: undefined }),
+	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
 }))
 
 vi.mock("@/features/appointments/components/booking-quote-payment-content", () => ({
@@ -76,8 +77,9 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.getByRole("button", { name: "Decline" })).toBeVisible()
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByText(/Preparing your e-invoice/i)).not.toBeInTheDocument()
-		expect(screen.getByText(/and eDST fees are strictly non-refundable/i)).toBeVisible()
-		expect(screen.getByText(/at least four \(4\) hours/i)).toBeVisible()
+		expect(
+			screen.getAllByText(/platform fee and applicable eDST fees are non-refundable/i).length
+		).toBeGreaterThan(0)
 		expect(screen.queryByText(/my secretary/i)).not.toBeInTheDocument()
 		expect(screen.getByText(/send me a message through/i)).toBeVisible()
 
@@ -129,7 +131,89 @@ describe("DocumentReviewQuoteDialog", () => {
 		expect(screen.queryByRole("button", { name: "Pay now" })).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
 		expect(screen.queryByText(/proof of payment is uploaded/i)).not.toBeInTheDocument()
-		expect(screen.queryByText(/and eDST fees are strictly non-refundable/i)).not.toBeInTheDocument()
+		expect(screen.queryByText(/eDST fees are non-refundable/i)).not.toBeInTheDocument()
+	})
+
+	it("keeps several waived documents free while the stamps stay attached", () => {
+		const waived = {
+			...requestFixture,
+			quotePaymentChannel: "waived",
+			quoteTotalPhp: 0,
+			files: [
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_1",
+					displayName: "Affidavit of Loss",
+					feePhp: 0,
+					edstCount: 1,
+					edstAmountPhp: 40,
+				},
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_2",
+					displayName: "Special Power of Attorney",
+					feePhp: 0,
+					edstCount: 2,
+					edstAmountPhp: 55,
+				},
+			],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={waived} open onOpenChange={vi.fn()} />)
+
+		expect(screen.getByText("Platform due: ₱0")).toBeVisible()
+		expect(screen.queryByText("Electronic Documentary Stamp Tax (eDST)")).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱-/)).not.toBeInTheDocument()
+		expect(screen.getAllByTestId("edst-attach").map(stamp => stamp.textContent)).toEqual([
+			"eDST ×1",
+			"eDST ×2",
+		])
+	})
+
+	it("does not subtract a waived document's eDST from a mixed quote", () => {
+		const mixed = {
+			...requestFixture,
+			quoteTotalPhp: 380,
+			quoteVatApplied: false,
+			files: [
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_1",
+					displayName: "Affidavit of Loss",
+					feePhp: 130,
+					edstCount: 1,
+					edstAmountPhp: 30,
+				},
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_2",
+					displayName: "Waiver",
+					feePhp: 0,
+					edstCount: 3,
+					edstAmountPhp: 80,
+				},
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_3",
+					displayName: "Deed of Sale",
+					feePhp: 250,
+					edstCount: 1,
+				},
+			],
+		} as unknown as DocumentReviewRequest
+
+		render(<DocumentReviewQuoteDialog request={mixed} open onOpenChange={vi.fn()} />)
+
+		const row = (label: string) => screen.getByText(label).parentElement?.textContent ?? ""
+		expect(row("ENP notarial act fee")).toContain("₱320")
+		expect(row("Electronic Documentary Stamp Tax (eDST)")).toContain("₱60")
+		expect(screen.queryByText("₱80")).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱-/)).not.toBeInTheDocument()
+		expect(screen.getAllByTestId("edst-attach").map(stamp => stamp.textContent)).toEqual([
+			"eDST ×1",
+			"eDST ×3",
+			"eDST ×1",
+		])
 	})
 
 	it("hides peso figures for a billing arrangement and shows the internal-billing notice", () => {
@@ -264,6 +348,60 @@ describe("DocumentReviewQuoteDialog", () => {
 			await waitFor(() => expect(screen.getByTestId("inline-payment")).toBeVisible())
 			expect(ensureMutateAsync).not.toHaveBeenCalled()
 		})
+	})
+
+	it("shows per-party signing status and the client as principal, not the ENP", () => {
+		render(
+			<DocumentReviewQuoteDialog
+				request={
+					{
+						...requestFixture,
+						enpName: "New Testing",
+						clientName: "clients Testing",
+						signingMode: "pre_signed",
+						files: [
+							{
+								...requestFixture.files[0],
+								signingMode: "pre_signed",
+								sessionSignerRoles: ["enp"],
+								sessionSignerSlots: [],
+								clientSigningDetails: {
+									mode: "pre_signed",
+									partyStructure: "multiple",
+									principalCapacity: "individual",
+									parties: [
+										{
+											partyIndex: 0,
+											name: "clients Testing",
+											role: "enp",
+											signingStatus: "pre_signed",
+											signedAt: "2026-10-01",
+											signedLocation: "Manila",
+										},
+										{
+											partyIndex: 1,
+											name: "Ana Reyes",
+											role: "witness",
+											signingStatus: "to_sign",
+											signedAt: null,
+											signedLocation: null,
+										},
+									],
+								},
+							},
+						],
+					} as unknown as DocumentReviewRequest
+				}
+				open
+				onOpenChange={vi.fn()}
+			/>
+		)
+
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
+		expect(screen.getByText("Pre-signed")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
+		expect(screen.queryByText("ENP — New Testing")).not.toBeInTheDocument()
+		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
 	})
 
 	it("shows a removed document and its reason to the client", () => {

@@ -1,5 +1,6 @@
 import { oc } from "@orpc/contract"
 
+import { accountSessionsContract } from "./account-sessions/account-sessions.contract.js"
 import { adminContract } from "./admin/admin.contract.js"
 import { appointmentsContract } from "./appointments/appointments.contract.js"
 import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
@@ -8,6 +9,7 @@ import { chatbotContract } from "./chatbot/chatbot.contract.js"
 import { clientBillingContract } from "./client-billing/client-billing.contract.js"
 import { commissionHearingsContract } from "./commission-hearings/commission-hearings.contract.js"
 import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
+import { consultationLogsContract } from "./consultation-logs/consultation-logs.schema.js"
 import { contentFilterContract } from "./content-filter/content-filter.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
@@ -39,26 +41,31 @@ import { legalTemplatesContract } from "./legal-templates/legal-templates.contra
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
-import { notarizationLogsContract } from "./notarization-logs/notarization-logs.contract.js"
 import { notarioBillingContract } from "./notario-billing/notario-billing.contract.js"
+import { notarizationLogsContract } from "./notarization-logs/notarization-logs.contract.js"
 import { notificationReadStateContract } from "./notification-read-state/notification-read-state.contract.js"
 import { onboardingPartnersContract } from "./onboarding-partners/onboarding-partners.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
+import {
+	partnerLinkConsentContract,
+	partnerLinkingContract,
+} from "./partner/partner-linking.contract.js"
 import { partnerConnectContract, partnerContract } from "./partner/partner.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
+import { publicProfileContract } from "./public-profile/public-profile.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { salesEventContract } from "./sales-events/sales-events.contract.js"
 import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
 import { secretaryContract } from "./secretary/secretary.contract.js"
+import { staffConsultationsContract } from "./staff-consultations/staff-consultations.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
 import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
 import { subOrgTokensContract } from "./sub-org-tokens/sub-org-tokens.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
-import { ticketContract } from "./tickets/tickets.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
 import { vouchersContract } from "./vouchers/vouchers.contract.js"
@@ -74,9 +81,9 @@ export type V1Contract = {
 	googleCalendar: typeof googleCalendarContract
 	home: typeof homeContract
 	example: typeof v1Example
-	ticket: typeof ticketContract
 	salesLead: typeof salesLeadContract
 	salesEvent: typeof salesEventContract
+	staffConsultations: typeof staffConsultationsContract
 	enterpriseApplication: typeof enterpriseApplicationContract
 	enterprise: typeof enterprisesContract
 	enterprisePrefilledForms: typeof enterprisePrefilledFormsContract
@@ -88,6 +95,7 @@ export type V1Contract = {
 	platformModules: typeof platformModulesContract
 	authProfile: typeof authProfileContract
 	emailMfa: typeof emailMfaContract
+	accountSessions: typeof accountSessionsContract
 	emailVerification: typeof emailVerificationContract
 	onboarding: typeof onboardingContract
 	certExam: typeof certExamContract
@@ -117,6 +125,7 @@ export type V1Contract = {
 	contentFilter: typeof contentFilterContract
 	complianceAudit: typeof complianceAuditContract
 	verify: typeof verifyContract
+	publicProfile: typeof publicProfileContract
 	documentReviewRequest: typeof documentReviewRequestsContract
 	enpCommissionApplication: typeof enpCommissionApplicationsContract
 	commissionHearing: typeof commissionHearingsContract
@@ -125,10 +134,13 @@ export type V1Contract = {
 	notificationReadState: typeof notificationReadStateContract
 	integration: typeof integrationContract
 	externalApi: typeof externalApiContract
+	partnerLinking: typeof partnerLinkingContract
+	partnerLinkConsent: typeof partnerLinkConsentContract
 	partner: typeof partnerContract
 	partnerConnect: typeof partnerConnectContract
 	legalTemplates: typeof legalTemplatesContract
 	livekitUsage: typeof livekitUsageContract
+	consultationLogs: typeof consultationLogsContract
 	notarizationLogs: typeof notarizationLogsContract
 	notarioBilling: typeof notarioBillingContract
 	wallet: typeof walletContract
@@ -143,9 +155,9 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		googleCalendar: googleCalendarContract,
 		home: homeContract,
 		example: v1Example,
-		ticket: ticketContract,
 		salesLead: salesLeadContract,
 		salesEvent: salesEventContract,
+		staffConsultations: staffConsultationsContract,
 		enterpriseApplication: enterpriseApplicationContract,
 		enterprise: enterprisesContract,
 		enterprisePrefilledForms: enterprisePrefilledFormsContract,
@@ -157,6 +169,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,
 		emailMfa: emailMfaContract,
+		accountSessions: accountSessionsContract,
 		emailVerification: emailVerificationContract,
 		onboarding: onboardingContract,
 		certExam: certExamContract,
@@ -186,6 +199,7 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,
 		verify: verifyContract,
+		publicProfile: publicProfileContract,
 		documentReviewRequest: documentReviewRequestsContract,
 		enpCommissionApplication: enpCommissionApplicationsContract,
 		commissionHearing: commissionHearingsContract,
@@ -194,10 +208,13 @@ export const v1Contract: V1Contract = oc.prefix("/v1").router(
 		notificationReadState: notificationReadStateContract,
 		integration: integrationContract,
 		externalApi: externalApiContract,
+		partnerLinking: partnerLinkingContract,
+		partnerLinkConsent: partnerLinkConsentContract,
 		partner: partnerContract,
 		partnerConnect: partnerConnectContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
+		consultationLogs: consultationLogsContract,
 		notarizationLogs: notarizationLogsContract,
 		notarioBilling: notarioBillingContract,
 		wallet: walletContract,

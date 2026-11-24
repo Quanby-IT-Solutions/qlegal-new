@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import {
 	clientNoShowAppliesToSession,
+	clientNoShowUiEligible,
 	endSessionConfirmVariant,
 	HYBRID_END_SESSION_CONFIRM_COPY,
+	notarizationCompleteBlocksCancel,
 } from "./meeting-client-no-show"
 
 describe("clientNoShowAppliesToSession", () => {
@@ -16,6 +18,67 @@ describe("clientNoShowAppliesToSession", () => {
 		expect(clientNoShowAppliesToSession("in_person")).toBe(true)
 		expect(clientNoShowAppliesToSession(undefined)).toBe(true)
 		expect(clientNoShowAppliesToSession(null)).toBe(true)
+	})
+})
+
+describe("notarizationCompleteBlocksCancel", () => {
+	it("blocks cancel when ENB signing is completed for notarization", () => {
+		expect(
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "completed",
+			})
+		).toBe(true)
+		expect(notarizationCompleteBlocksCancel({ enbSigningStatus: "completed" })).toBe(true)
+	})
+
+	it("does not block unfinished notarization or consultations", () => {
+		expect(
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: "notarization",
+				enbSigningStatus: "active",
+			})
+		).toBe(false)
+		expect(
+			notarizationCompleteBlocksCancel({
+				appointmentPurpose: "consultation",
+				enbSigningStatus: "completed",
+			})
+		).toBe(false)
+	})
+})
+
+describe("clientNoShowUiEligible", () => {
+	const base = {
+		sessionMode: "remote" as const,
+		status: "in_session" as const,
+		clientHasJoinedRoom: false,
+		appointmentPurpose: "notarization" as const,
+		enbSigningStatus: "not_started" as const,
+	}
+
+	it("allows no-show UI for an unfinished remote in-session meeting with an absent client", () => {
+		expect(clientNoShowUiEligible(base)).toBe(true)
+	})
+
+	it("hides no-show UI once notarization is complete", () => {
+		expect(clientNoShowUiEligible({ ...base, enbSigningStatus: "completed" })).toBe(false)
+	})
+
+	it("hides no-show UI when the client joined, hybrid, or not in session", () => {
+		expect(clientNoShowUiEligible({ ...base, clientHasJoinedRoom: true })).toBe(false)
+		expect(clientNoShowUiEligible({ ...base, sessionMode: "hybrid" })).toBe(false)
+		expect(clientNoShowUiEligible({ ...base, status: "ended" })).toBe(false)
+	})
+
+	it("keeps consultation no-show eligible even if enbSigningStatus is completed", () => {
+		expect(
+			clientNoShowUiEligible({
+				...base,
+				appointmentPurpose: "consultation",
+				enbSigningStatus: "completed",
+			})
+		).toBe(true)
 	})
 })
 

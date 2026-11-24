@@ -7,8 +7,9 @@ import { toast } from "sonner"
 
 import { useFilterTerms } from "@/core/hooks/use-filter-terms"
 import { scan } from "@/core/lib/content-filter/client-filter"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
-import { orpc, orpcClient } from "@/services/orpc/client"
+import { orpc } from "@/services/orpc/client"
 import {
 	emitQlegalClientEvent,
 	ensureQlegalSocketConnected,
@@ -20,7 +21,6 @@ import {
 	flattenMessagePages,
 	useConversationMessagesQuery,
 	useConversationsQuery,
-	useDeleteMessageMutation,
 	useMarkConversationReadMutation,
 	useOpenDmConversationMutation,
 	useSendMessageMutation,
@@ -39,10 +39,6 @@ import {
 	findSalesSupportPeer,
 	findTechSupportPeer,
 } from "@/features/messages/lib/support-peer-display"
-import {
-	pendingTicketHandoffFromRoute,
-	sendTextWithTicketHandoff,
-} from "@/features/messages/lib/ticket-message-handoff"
 import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,
@@ -75,9 +71,10 @@ type MessagesContextValue = {
 	clearSelectedConversation: () => void
 	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
-	deleteMessage: (messageId: string, scope: "me") => Promise<void>
 	loadOlderMessages: () => void
 	sendMessage: (opts?: { file?: File | null; content?: string }) => void
+	replyingTo: Message | null
+	setReplyingTo: (message: Message | null) => void
 	startConversationWithPeer: (
 		peerUserId: string,
 		existingConversationId?: string | null,
@@ -86,8 +83,6 @@ type MessagesContextValue = {
 	/** ENP or lawyer id from a profile "Chat with me" link. Empty when the chat is not pending. */
 	profileChatPeerId: string
 }
-
-type TicketStatus = "received" | "in_progress" | "resolved" | "closed"
 
 const MessagesContext = React.createContext<MessagesContextValue | null>(null)
 
@@ -101,9 +96,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const draftParam = searchParams.get("draft")
 	const supportParam = searchParams.get("support")
 	const withParam = searchParams.get("with")?.trim() ?? ""
-	const ticketIdParam = searchParams.get("ticketId")
-	const statusTicketIdParam = searchParams.get("statusTicketId")
-	const ticketStatusParam = searchParams.get("ticketStatus")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 	const profileQuery = useAuthProfileMeQuery()
@@ -120,6 +112,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[]
 	)
 	const [composeSourceLabel, setComposeSourceLabel] = React.useState<string | null>(null)
+	const [replyingTo, setReplyingTo] = React.useState<Message | null>(null)
 	const filterTermsQuery = useFilterTerms()
 	const draftFilter = React.useMemo(() => {
 		const terms = filterTermsQuery.data ?? []
@@ -135,7 +128,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const loadingOlderMessages = messagesQuery.isFetchingNextPage
 
 	const send = useSendMessageMutation()
-	const deleteMessageMutation = useDeleteMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
 	const supportPeers = useSupportPeersQuery(supportParam === "sales")
@@ -171,6 +163,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	}, [draftParam, selectedId])
 
 	React.useEffect(() => {
+		setReplyingTo(null)
 		if (!selectedId) {
 			setPendingSharedFiles([])
 			setComposeSourceLabel(null)
@@ -275,32 +268,13 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 
 	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
-	const consumedTicketStatusUpdateRef = React.useRef("")
-	const consumedTicketHandoffRef = React.useRef("")
-	const [pendingTicketHandoff, setPendingTicketHandoff] = React.useState<{
-		ticketId: number
-		conversationId: string
-	} | null>(null)
-
-	React.useEffect(() => {
-		const handoff = pendingTicketHandoffFromRoute({
-			ticketIdParam,
-			handoffConversationId: conversationParam,
-		})
-		if (!handoff) {
-			return
-		}
-
-		const handoffKey = `${handoff.ticketId}:${handoff.conversationId}`
-		if (consumedTicketHandoffRef.current === handoffKey) return
-		setPendingTicketHandoff(handoff)
-	}, [conversationParam, ticketIdParam])
 
 	const sendMessage = React.useCallback(
 		(opts?: { file?: File | null; content?: string }) => {
 			const text = (opts?.content ?? draft).trim()
 			const file = opts?.file ?? null
 			const sharedFiles = pendingSharedFiles
+			const replyToMessageId = replyingTo?.id
 			const textFilter = opts?.content ? scan(text, filterTermsQuery.data ?? []) : draftFilter
 			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return
@@ -309,76 +283,56 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			const run = async () => {
 				try {
 					if (file) setIsUploadingAttachment(true)
+					let replyAttached = false
+					const withReply = <T extends Record<string, unknown>>(payload: T): T & {
+						replyToMessageId?: string
+					} => {
+						if (replyAttached || !replyToMessageId) return payload
+						replyAttached = true
+						return { ...payload, replyToMessageId }
+					}
 
 					if (file) {
 						const uploaded = await uploadDmAttachmentFile({
 							file,
 							conversationId: selectedId,
 						})
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: file.name,
-							type: "file",
-							fileUrl: uploaded.fileUrl,
-						})
+						await send.mutateAsync(
+							withReply({
+								conversationId: selectedId,
+								content: file.name,
+								type: "file" as const,
+								fileUrl: uploaded.fileUrl,
+							})
+						)
 					}
 
 					for (const shared of sharedFiles) {
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: serializeSecretaryDocumentShare(shared),
-							type: "file",
-							fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
-						})
+						await send.mutateAsync(
+							withReply({
+								conversationId: selectedId,
+								content: serializeSecretaryDocumentShare(shared),
+								type: "file" as const,
+								fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
+							})
+						)
 					}
 
 					if (text) {
-						const nextPendingTicketHandoff = await sendTextWithTicketHandoff({
-							send: send.mutateAsync,
-							pending: pendingTicketHandoff,
-							message: {
+						await send.mutateAsync(
+							withReply({
 								conversationId: selectedId,
 								content: text,
-								type: "text",
-							},
-						})
-						if (!nextPendingTicketHandoff && pendingTicketHandoff) {
-							consumedTicketHandoffRef.current = `${pendingTicketHandoff.ticketId}:${pendingTicketHandoff.conversationId}`
-						}
-						setPendingTicketHandoff(nextPendingTicketHandoff)
+								type: "text" as const,
+							})
+						)
 					}
 
 					setDraft("")
+					setReplyingTo(null)
 					setPendingSharedFiles([])
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
-
-					const ticketStatusId = Number(statusTicketIdParam ?? ticketIdParam)
-					if (
-						Number.isInteger(ticketStatusId) &&
-						ticketStatusId > 0 &&
-						ticketStatusParam === "received" &&
-						consumedTicketStatusUpdateRef.current !== `${ticketStatusId}:${selectedId}`
-					) {
-						try {
-							await (
-								orpcClient as {
-									admin: {
-										updateTicketStatus: (input: {
-											id: number
-											status: TicketStatus
-										}) => Promise<unknown>
-									}
-								}
-							).admin.updateTicketStatus({ id: ticketStatusId, status: "in_progress" })
-							consumedTicketStatusUpdateRef.current = `${ticketStatusId}:${selectedId}`
-							await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
-							await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
-							await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
-						} catch {
-							toast.error("Message sent, but the ticket status could not be updated.")
-						}
-					}
 				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
@@ -396,19 +350,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			void run()
 		},
-		[
-			draft,
-			draftFilter.blocked.length,
-			filterTermsQuery.data,
-			pendingSharedFiles,
-			pendingTicketHandoff,
-			queryClient,
-			selectedId,
-			send,
-			ticketIdParam,
-			statusTicketIdParam,
-			ticketStatusParam,
-		]
+		[draft, draftFilter.blocked.length, filterTermsQuery.data, pendingSharedFiles, replyingTo?.id, selectedId, send]
 	)
 
 	const loadOlderMessages = React.useCallback(() => {
@@ -440,8 +382,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 				)
 				setSelectedId(conversation.id)
 				return { ok: true }
-			} catch {
-				return { ok: false, message: "Could not start the conversation. Please try again." }
+			} catch (error) {
+				return {
+					ok: false,
+					message: getOrpcMutationErrorMessage(
+						error,
+						"Could not start the conversation. Please try again."
+					),
+				}
 			}
 		},
 		[openConversation]
@@ -478,12 +426,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[selectedId]
 	)
 
-	const deleteMessage = React.useCallback(
-		async (messageId: string, scope: "me") => {
-			await deleteMessageMutation.mutateAsync({ messageId, scope })
-		},
-		[deleteMessageMutation]
-	)
 
 	const isPeerTyping = selectedId ? (typingByConversation[selectedId]?.isTyping ?? false) : false
 	const typingParticipantName = isPeerTyping
@@ -522,9 +464,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
-			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
+			replyingTo,
+			setReplyingTo,
 			startConversationWithPeer,
 			profileChatPeerId,
 		}),
@@ -551,9 +494,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			clearSelectedConversation,
 			clearPendingSharedFile,
 			setTyping,
-			deleteMessage,
 			loadOlderMessages,
 			sendMessage,
+			replyingTo,
+			setReplyingTo,
 			startConversationWithPeer,
 			profileChatPeerId,
 		]

@@ -1,5 +1,17 @@
-import type { RegistryAct } from "@repo/contracts"
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib"
+
+import {
+	ENB_FACILITY_NAME,
+	enpRemarksForNotarialBook,
+	formatFeesCharged,
+	isNotarialNotaryRole,
+	isNotarialWitnessRole,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookDocumentStatusLines,
+	resolvePartyGovernmentIdType,
+	type RegistryAct,
+} from "@repo/contracts"
 
 import { joinEnpRemarks } from "./enp-remarks"
 import { requestPurposes } from "./request-purposes"
@@ -16,6 +28,11 @@ export type EnbBookPdfHeader = {
 	month: number
 	/** ENP ledger signature (PNG/JPEG data URL) printed in the certification box. */
 	enpSignatureImageData?: string | null
+	/**
+	 * Platform/facility named in the header and certification. Defaults to the Quanby
+	 * Legal book string so existing callers and tests stay on that wording.
+	 */
+	facilityName?: string
 }
 
 const PAGE_WIDTH = 841.89
@@ -25,7 +42,11 @@ const FONT_SIZE = 6
 const HEADER_FONT_SIZE = 5.5
 const LINE_GAP = 1.6
 const CELL_PADDING = 2.5
-const FACILITY_NAME = "Quanby Legal - Electronic Notary Services"
+const CERT_FONT_SIZE = 6.5
+const CERT_LEADING = 8.5
+const ENGLISH_CERT_BEFORE =
+	"I certify that the instruments listed above were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization, and to the accuracy and chronology of the entries in this Electronic Notarial Book, using the facility "
+const FILIPINO_CERT_BEFORE = "Sa aklat na ito, na isinagawa gamit ang pasilidad "
 
 const COLUMNS: { title: string; weight: number }[] = [
 	{ title: "ENTRY NO.", weight: 1 },
@@ -57,8 +78,8 @@ function toWinAnsi(value: string): string {
 		.replace(/[^\x20-\x7E\xA0-\xFF]/g, "?")
 }
 
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-	const words = toWinAnsi(text).split(/\s+/).filter(Boolean)
+function wrapParagraph(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	const words = text.split(/\s+/).filter(Boolean)
 	if (words.length === 0) return [""]
 	const lines: string[] = []
 	let line = ""
@@ -82,6 +103,101 @@ function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): 
 	return lines
 }
 
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	const paragraphs = toWinAnsi(text).split("\n")
+	const lines = paragraphs.flatMap(paragraph => wrapParagraph(paragraph, font, size, maxWidth))
+	return lines.length > 0 ? lines : [""]
+}
+
+export type EnbCertificationSegment = {
+	text: string
+	underline: boolean
+	x: number
+	width: number
+}
+
+/**
+ * Wraps ordinary words and keeps each underlined part, the facility name, on one line.
+ * When the name does not fit in the space left on the current line, it moves intact
+ * to the next line so the underline can span it without a break.
+ */
+export function layoutEnbCertification(
+	parts: ReadonlyArray<{ text: string; underline?: boolean }>,
+	font: PDFFont,
+	size: number,
+	maxWidth: number
+): EnbCertificationSegment[][] {
+	const lines: EnbCertificationSegment[][] = []
+	let line: EnbCertificationSegment[] = []
+	let x = 0
+
+	const commit = () => {
+		if (line.length > 0) lines.push(line)
+		line = []
+		x = 0
+	}
+
+	const place = (text: string, underline: boolean) => {
+		const width = font.widthOfTextAtSize(text, size)
+		line.push({ text, underline, x, width })
+		x += width
+	}
+
+	for (const part of parts) {
+		const text = toWinAnsi(part.text)
+		if (!text) continue
+		if (part.underline) {
+			const width = font.widthOfTextAtSize(text, size)
+			if (width > maxWidth) {
+				throw new Error("Electronic Notarial Book facility name does not fit on one line")
+			}
+			if (x > 0 && x + width > maxWidth) commit()
+			place(text, true)
+			continue
+		}
+		for (const token of text.split(/(\s+)/)) {
+			if (!token) continue
+			const blank = token.trim().length === 0
+			if (blank && x === 0) continue
+			const width = font.widthOfTextAtSize(token, size)
+			if (!blank && x > 0 && x + width > maxWidth) commit()
+			if (blank && x === 0) continue
+			place(token, false)
+		}
+	}
+	commit()
+	return lines
+}
+
+/** Wraps on spaces, but never breaks `phrase` across lines. */
+function wrapKeepingPhrase(
+	text: string,
+	phrase: string,
+	font: PDFFont,
+	size: number,
+	maxWidth: number
+): string[] {
+	const marker = "\u0000"
+	const shielded = phrase ? text.replaceAll(phrase, phrase.replaceAll(" ", marker)) : text
+	const words = shielded
+		.split(/\s+/)
+		.filter(Boolean)
+		.map(word => word.replaceAll(marker, " "))
+	const lines: string[] = []
+	let line = ""
+	for (const word of words) {
+		const candidate = line ? `${line} ${word}` : word
+		if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+			line = candidate
+			continue
+		}
+		if (line) lines.push(line)
+		line = word
+	}
+	if (line) lines.push(line)
+	return lines.length > 0 ? lines : [""]
+}
+
 function formatDateTime(iso: string): string {
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return iso
@@ -100,32 +216,61 @@ function titleCase(value: string): string {
 	return value.replace(/\b\w/g, c => c.toUpperCase())
 }
 
-function partyNamesFor(act: RegistryAct, witness: boolean): string[] {
-	return act.parties
-		.filter(p => /witness/i.test(p.role) === witness)
-		.map(p => p.name.trim())
-		.filter(Boolean)
+function partyRowsFor(act: RegistryAct, witness: boolean): RegistryAct["parties"] {
+	return act.parties.filter(party => {
+		if (!party.name.trim()) return false
+		if (isNotarialNotaryRole(party.role)) return false
+		return isNotarialWitnessRole(party.role) === witness
+	})
 }
 
-function partiesWithEvidence(act: RegistryAct, witness: boolean): string {
-	const names = partyNamesFor(act, witness)
-	if (names.length === 0) return "-"
+function partyNamesFor(act: RegistryAct, witness: boolean): string[] {
+	return partyRowsFor(act, witness).map(party => party.name.trim())
+}
+
+/** The party's own address. A missing address stays blank rather than using the notary's. */
+function formatPartyAddress(party: RegistryAct["parties"][number]): string | null {
+	const address = party.address
+	if (!address) return null
+	const line = [address.homeStreet, address.barangay, address.cityProvince]
+		.map(part => part.trim())
+		.filter(Boolean)
+		.join(", ")
+	return line || null
+}
+
+export function partiesWithEvidence(act: RegistryAct, witness: boolean): string {
+	const parties = partyRowsFor(act, witness)
+	if (parties.length === 0) return "-"
 	const role = witness ? "witness" : "principal"
-	return names
-		.map(name => {
-			const evidence = (act.partyIdentityEvidence ?? []).find(
-				r => r.role === role && r.name.trim().toLowerCase() === name.toLowerCase()
-			)
-			return `${name} (${evidence?.governmentIdType?.trim() || "evidence of identity on file"})`
+	return parties
+		.map(party => {
+			const name = party.name.trim()
+			const idType =
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					name,
+					role,
+					parties.map(p => p.name.trim())
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+			// Same placeholders as the HTML register: principals say "Address not on file",
+			// witnesses keep an em dash so the cell is never blank in one export and filled in another.
+			const address =
+				formatPartyAddress(party) ?? (witness ? "—" : NOTARIAL_BOOK_ADDRESS_MISSING)
+			return `${name}, ${address} (${idType})`
 		})
 		.join("; ")
 }
 
 function signatures(act: RegistryAct, witness: boolean): string {
 	const role = witness ? "witness" : "principal"
-	const signed = (act.principalEnbSignatures ?? []).filter(s => (s.signerRole ?? "principal") === role)
+	const signed = (act.principalEnbSignatures ?? []).filter(
+		s => (s.signerRole ?? "principal") === role
+	)
 	if (signed.length > 0) {
-		return signed.map(s => `Signed electronically by ${s.signerName}, ${formatDateTime(s.signedAt)}`).join("; ")
+		return signed
+			.map(s => `Signed electronically by ${s.signerName}, ${formatDateTime(s.signedAt)}`)
+			.join("; ")
 	}
 	if (partyNamesFor(act, witness).length === 0) return "-"
 	return act.completionStatus === "completed"
@@ -133,15 +278,33 @@ function signatures(act: RegistryAct, witness: boolean): string {
 		: "[pending signature]"
 }
 
-function documentDescription(act: RegistryAct): string {
-	const title = act.title.trim() || "-"
-	if (act.signingMode === "pre_signed") return `${title} (pre-signed before the notarization session)`
-	if (act.signingMode === "live") return `${title} (signed during the notarization session)`
-	return title
+/**
+ * DOCUMENT TITLE OR DESCRIPTION column: document title, then Pre-signed or For Signature.
+ * Pre-signed entries add the signing date and place captured at upload (BUG-024).
+ */
+export function documentDescription(
+	act: Pick<RegistryAct, "title" | "signingMode"> & Partial<Pick<RegistryAct, "preSignedFacts">>
+): string {
+	const title = act.title.trim()
+	const status = notarialBookDocumentStatusLines(act).join("; ")
+	return title ? `${title}\n${status}` : status
 }
 
+function partySigningPlace(act: RegistryAct): string {
+	const places: string[] = []
+	const seen = new Set<string>()
+	for (const raw of act.partySigningLocations ?? []) {
+		const place = raw.trim()
+		if (!place || seen.has(place)) continue
+		seen.add(place)
+		places.push(place)
+	}
+	return places.join("; ")
+}
+
+/** Same location rules as the HTML register so the cell is never blank in one export only. */
 function partiesLocation(act: RegistryAct): string {
-	const location = act.notarizationLocation?.trim() ?? ""
+	const location = act.notarizationLocation?.trim() || partySigningPlace(act) || ""
 	if (/embassy|consular|honorary consul|extraterritorial/i.test(location)) {
 		return `Party is abroad (${location})`
 	}
@@ -150,16 +313,55 @@ function partiesLocation(act: RegistryAct): string {
 		: "All parties are within the Philippines"
 }
 
-function notCompletedReason(act: RegistryAct): string {
-	let note = "-"
-	if (act.completionStatus === "void") {
-		note = `Void${act.voidReason?.trim() ? ` - ${act.voidReason.trim()}` : ""}`
-	} else if (act.completionStatus === "incomplete") {
-		note =
-			[act.incompleteReason?.trim(), act.incompleteCircumstances?.trim()].filter(Boolean).join(" - ") ||
-			"Incomplete"
+/** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
+function recordedBookReason(...parts: Array<string | null | undefined>): string {
+	for (const part of parts) {
+		const value = part?.trim() ?? ""
+		if (!value || value === MID_SESSION_INCOMPLETE_REASON) continue
+		return value
 	}
-	return joinEnpRemarks(note, act.feePhp, act.feeRemarks)
+	return ""
+}
+
+/** Status paired with ENP remarks — matches the HTML register. */
+function notarialBookStatusLabel(act: RegistryAct): string {
+	if (act.completionStatus === "void") return "void"
+	if (act.completionStatus === "completed") return "notarized"
+	if (act.appointmentStatus === "cancelled") return "cancelled"
+	if (act.completionStatus === "incomplete") return "not completed"
+	return "notarized"
+}
+
+function notCompletedReason(act: RegistryAct): string {
+	const status = notarialBookStatusLabel(act)
+	let note = "-"
+	if (status === "void") {
+		note = recordedBookReason(act.voidReason, act.voidRequestReason) || "Void"
+		if (note !== "Void") note = `Void - ${note}`
+	} else if (status === "cancelled") {
+		note =
+			recordedBookReason(
+				act.appointmentCancelReason,
+				act.incompleteReason,
+				act.incompleteCircumstances
+			) || "-"
+	} else if (status === "not completed") {
+		note =
+			[recordedBookReason(act.incompleteReason), recordedBookReason(act.incompleteCircumstances)]
+				.filter(Boolean)
+				.join(" - ") || "Incomplete"
+	}
+	const joined = joinEnpRemarks(note, act.feePhp, act.feeRemarks)
+	const explicit = act.feeRemarks?.trim() ?? ""
+	const blankJoined = joined === "-" || joined.length === 0
+	const remark = status === "notarized" && blankJoined && explicit ? explicit : joined
+	return enpRemarksForNotarialBook({
+		status,
+		remark,
+		empty: "-",
+	})
 }
 
 function notarialActOrRequest(act: RegistryAct): string {
@@ -180,26 +382,68 @@ function notarialActOrRequest(act: RegistryAct): string {
 	return `${label}; Notarial Request: ${kinds.join(", ")}`
 }
 
-function requestedDocumentInfo(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return "-"
-	return requests
-		.map(req => {
-			const form = req.enbComplianceForm ?? req.ctcComplianceForm
-			if (!form) return req.registryActTitle?.trim() || "-"
-			const witnesses = form.witnessNames?.trim() ? `; Witness: ${form.witnessNames.trim()}` : ""
-			return `${form.notarialActDate} ${form.documentType}; Principal: ${form.principalNames}${witnesses}`
-		})
-		.join(" | ")
+/** Date-only label for the document-information column (matches the HTML register). */
+function documentInfoDate(iso: string): string {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) return iso
+	return new Intl.DateTimeFormat("en-GB", {
+		timeZone: "Asia/Manila",
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+	})
+		.format(d)
+		.replace(/,/g, "")
+}
+
+function electronicDocumentType(title: string): string {
+	const cleaned = title
+		.trim()
+		.replace(/\.pdf$/i, "")
+		.trim()
+	return cleaned || "-"
+}
+
+function actDocumentInfo(act: RegistryAct): string {
+	const parts = [documentInfoDate(act.executedAt), electronicDocumentType(act.title)]
+	const principals = partyNamesFor(act, false)
+	const witnesses = partyNamesFor(act, true)
+	if (principals.length > 0) parts.push(`Principal: ${principals.join(", ")}`)
+	if (witnesses.length > 0) parts.push(`Witness: ${witnesses.join(", ")}`)
+	return parts.join("; ")
+}
+
+/**
+ * Same content as the HTML register: the notarized document first, then any inspect/copy request.
+ * Never leave this column blank when the HTML export has the act's document details.
+ */
+export function requestedDocumentInfo(act: RegistryAct): string {
+	const blocks = [actDocumentInfo(act)]
+	for (const req of act.enbAccessRequests ?? []) {
+		const form = req.enbComplianceForm ?? req.ctcComplianceForm
+		if (!form) {
+			const title = req.registryActTitle?.trim()
+			if (title) blocks.push(electronicDocumentType(title))
+			continue
+		}
+		const witnesses = form.witnessNames?.trim() ? `; Witness: ${form.witnessNames.trim()}` : ""
+		blocks.push(
+			`${form.notarialActDate.trim() || "-"} ${form.documentType.trim() || "-"}; Principal: ${form.principalNames.trim() || "-"}${witnesses}`
+		)
+	}
+	return blocks.join(" | ")
 }
 
 function actAndRequestStatus(act: RegistryAct): string {
+	const label = notarialBookStatusLabel(act)
 	const status =
-		act.completionStatus === "void"
+		label === "void"
 			? "Void"
-			: act.completionStatus === "incomplete"
-				? "Not completed"
-				: "Notarized"
+			: label === "cancelled"
+				? "Cancelled"
+				: label === "not completed"
+					? "Not completed"
+					: "Notarized"
 	const requests = (act.enbAccessRequests ?? []).map(req =>
 		req.outcome === "granted"
 			? "Request granted"
@@ -230,11 +474,15 @@ function rowCells(act: RegistryAct, header: EnbBookPdfHeader): string[] {
 		signatures(act, false),
 		partiesWithEvidence(act, true),
 		signatures(act, true),
-		`PHP ${(act.feePhp ?? 0).toLocaleString("en-PH")}`,
+		formatFeesCharged({
+			feePhp: act.feePhp,
+			edstAmountPhp: act.edstAmountPhp,
+			positiveFeeLabel: `PHP ${(act.feePhp ?? 0).toLocaleString("en-PH")}`,
+		}),
 		partiesLocation(act),
 		resolveModeOfNotarization(act.sessionMode),
 		notCompletedReason(act),
-		`${[header.notaryFacilityNumber, header.notaryPublicNumber, entryNo].filter(Boolean).join("-")}; NRID: ${nrid(act)}`,
+		`${[header.notaryFacilityNumber, header.notaryPublicNumber].filter(Boolean).join("-")}; Entry No.: ${entryNo}; NRID: ${nrid(act)}`,
 		requestPurposes(act),
 		requestedDocumentInfo(act),
 		actAndRequestStatus(act),
@@ -253,7 +501,11 @@ async function embedSignatureImage(doc: PDFDocument, dataUrl: string | null | un
 }
 
 /** Renders the monthly Electronic Notarial Book (Rule on Electronic Notarization columns) as a PDF. */
-export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHeader): Promise<Buffer> {
+export async function buildEnbBookPdf(
+	acts: RegistryAct[],
+	header: EnbBookPdfHeader
+): Promise<Buffer> {
+	const facilityName = header.facilityName?.trim() || ENB_FACILITY_NAME
 	const doc = await PDFDocument.create()
 	const font = await doc.embedFont(StandardFonts.Helvetica)
 	const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -274,7 +526,13 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	let page!: PDFPage
 	let y = 0
 
-	const drawCellRow = (cells: string[][], rowHeight: number, f: PDFFont, size: number, shade: boolean) => {
+	const drawCellRow = (
+		cells: string[][],
+		rowHeight: number,
+		f: PDFFont,
+		size: number,
+		shade: boolean
+	) => {
 		let x = MARGIN
 		cells.forEach((lines, i) => {
 			const w = widths[i] ?? 0
@@ -318,12 +576,15 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 			size: 8,
 			font,
 		})
-		page.drawText(`ELECTRONIC NOTARIAL BOOK - Book ${header.bookNumber} (${monthName} ${header.year})`, {
-			x: MARGIN,
-			y: y - 21,
-			size: 11,
-			font: bold,
-		})
+		page.drawText(
+			`ELECTRONIC NOTARIAL BOOK - Book ${header.bookNumber} (${monthName} ${header.year})`,
+			{
+				x: MARGIN,
+				y: y - 21,
+				size: 11,
+				font: bold,
+			}
+		)
 		const validUntil = header.commissionValidUntil
 			? header.commissionValidUntil.toLocaleDateString("en-PH", {
 					timeZone: "Asia/Manila",
@@ -332,16 +593,26 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 					year: "numeric",
 				})
 			: "-"
-		const meta = [
-			`ENP Name: ${header.enpName}`,
-			`Roll Number: ${header.rollNumber}`,
-			`ENP NPN: ${header.notaryPublicNumber}`,
-			`Commission valid until: ${validUntil}`,
-			`Facility: ${FACILITY_NAME}`,
-			`ENF Accreditation No.: ${header.notaryFacilityNumber}`,
-		].join("   |   ")
-		page.drawText(toWinAnsi(meta), { x: MARGIN, y: y - 32, size: 6.5, font })
-		y -= 40
+		const meta = toWinAnsi(
+			[
+				`ENP Name: ${header.enpName}`,
+				`Roll Number: ${header.rollNumber}`,
+				`ENP NPN: ${header.notaryPublicNumber}`,
+				`Commission valid until: ${validUntil}`,
+				`Facility: ${facilityName}`,
+				`ENF Accreditation No.: ${header.notaryFacilityNumber}`,
+			].join("   |   ")
+		)
+		const metaSize = 6.5
+		const metaLines =
+			font.widthOfTextAtSize(meta, metaSize) <= tableWidth
+				? [meta]
+				: wrapKeepingPhrase(meta, toWinAnsi(facilityName), font, metaSize, tableWidth)
+		const metaLeading = 8
+		metaLines.forEach((line, i) => {
+			page.drawText(line, { x: MARGIN, y: y - 32 - i * metaLeading, size: metaSize, font })
+		})
+		y -= 40 + Math.max(0, metaLines.length - 1) * metaLeading
 		drawCellRow(headerCells, headerRowHeight, bold, HEADER_FONT_SIZE, true)
 	}
 
@@ -372,17 +643,42 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 		drawCellRow(cells, rowHeight, font, FONT_SIZE, false)
 	}
 
-	const certification = toWinAnsi(
-		`I certify that the instruments listed above were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization, and to the accuracy and chronology of the entries in this Electronic Notarial Book, using the facility ${FACILITY_NAME}.`
+	const certificationParagraphs = [
+		[{ text: ENGLISH_CERT_BEFORE }, { text: facilityName, underline: true }],
+		[{ text: FILIPINO_CERT_BEFORE }, { text: facilityName, underline: true }],
+	]
+	const certificationLines = certificationParagraphs.map(parts =>
+		layoutEnbCertification(parts, font, CERT_FONT_SIZE, tableWidth)
 	)
-	const certLines = wrapText(certification, font, 6.5, tableWidth)
+	const certHeight =
+		certificationLines.reduce((sum, lines) => sum + 12 + lines.length * CERT_LEADING, 0) + 4
 	const sigBoxWidth = 160
 	const sigBoxHeight = 44
-	if (y - certLines.length * 8.5 - 18 - sigBoxHeight < MARGIN + 14) startPage()
-	certLines.forEach((line, i) => {
-		page.drawText(line, { x: MARGIN, y: y - 12 - i * 8.5, size: 6.5, font })
-	})
-	y -= 12 + certLines.length * 8.5 + 4
+	if (y - certHeight - sigBoxHeight < MARGIN + 14) startPage()
+	for (const lines of certificationLines) {
+		lines.forEach((segments, i) => {
+			const baseline = y - 12 - i * CERT_LEADING
+			for (const segment of segments) {
+				page.drawText(segment.text, {
+					x: MARGIN + segment.x,
+					y: baseline,
+					size: CERT_FONT_SIZE,
+					font,
+					color: black,
+				})
+				if (!segment.underline) continue
+				const underlineY = baseline - 1.15
+				page.drawLine({
+					start: { x: MARGIN + segment.x, y: underlineY },
+					end: { x: MARGIN + segment.x + segment.width, y: underlineY },
+					thickness: 0.8,
+					color: black,
+				})
+			}
+		})
+		y -= 12 + lines.length * CERT_LEADING
+	}
+	y -= 4
 
 	const sigX = PAGE_WIDTH - MARGIN - sigBoxWidth
 	page.drawRectangle({
@@ -395,12 +691,23 @@ export async function buildEnbBookPdf(acts: RegistryAct[], header: EnbBookPdfHea
 	})
 	const signature = await embedSignatureImage(doc, header.enpSignatureImageData)
 	if (signature) {
-		const scale = Math.min((sigBoxWidth - 8) / signature.width, (sigBoxHeight - 14) / signature.height, 1)
+		const scale = Math.min(
+			(sigBoxWidth - 8) / signature.width,
+			(sigBoxHeight - 14) / signature.height,
+			1
+		)
 		const w = signature.width * scale
 		const h = signature.height * scale
-		page.drawImage(signature, { x: sigX + (sigBoxWidth - w) / 2, y: y - 4 - h, width: w, height: h })
+		page.drawImage(signature, {
+			x: sigX + (sigBoxWidth - w) / 2,
+			y: y - 4 - h,
+			width: w,
+			height: h,
+		})
 	}
-	const sigCaption = toWinAnsi(signature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature")
+	const sigCaption = toWinAnsi(
+		signature ? `ENP Digital Signature - ${header.enpName}` : "ENP Digital Signature"
+	)
 	page.drawText(sigCaption, {
 		x: sigX + (sigBoxWidth - font.widthOfTextAtSize(sigCaption, 6)) / 2,
 		y: y - sigBoxHeight + 4,

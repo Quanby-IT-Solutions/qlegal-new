@@ -55,7 +55,7 @@ const servicesJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "ItemList",
 	"name": `${brand.name} electronic notarization document types`,
-	"description": `Common Philippine document types you can notarize online or in person with a Supreme Court–accredited Electronic Notary Public on ${brand.name}.`,
+	"description": `Common Philippine document types you can notarize online or in person with a Supreme Court-accredited Electronic Notary Public on ${brand.name}.`,
 	"numberOfItems": services.length,
 	"itemListElement": services.map((service, index) => ({
 		"@type": "ListItem",
@@ -71,10 +71,7 @@ const servicesJsonLd = {
 	})),
 }
 
-export function ServicesGrid(_props: {
-	isLoggedIn?: boolean
-	homeHref?: HomeHref
-}) {
+export function ServicesGrid(_props: { isLoggedIn?: boolean; homeHref?: HomeHref }) {
 	return (
 		<section
 			id="services"
@@ -171,13 +168,14 @@ export function ServicesGrid(_props: {
 								Do I have to sign the electronic document before uploading?
 							</h3>
 							<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
-								As in the 2004 Notarial Rules, electronic documents requiring a{" "}
+								Under A.M. No. 24-10-14-SC (Rules on Electronic Notarization), electronic
+								documents requiring a{" "}
 								<strong className="text-foreground font-semibold">
 									jurat must be electronically signed in the presence of the ENP
 								</strong>
 								. Thus, they should not be signed before uploading to the ENF.{" "}
 								<strong className="text-foreground font-semibold">
-									Acknowledgement, affirmation and oath can be digitally signed
+									Acknowledgment, affirmation, or oath can be digitally signed
 								</strong>{" "}
 								and uploaded in the system prior to notarization.
 							</p>
@@ -197,7 +195,7 @@ export function ServicesGrid(_props: {
 							</h3>
 							<p className="text-muted-foreground mt-3 text-sm leading-relaxed sm:text-base">
 								<strong className="text-foreground font-semibold">
-									Execution of notarial wills, deposition taking, and paper documents and
+									Execution of notarial wills, deposition-taking, and paper documents and
 									instruments with wet signatures or marks
 								</strong>{" "}
 								are strictly not covered and cannot be notarized electronically.

@@ -31,18 +31,27 @@ export type TransactionalEmailTemplate =
 	| "postpaid_statement_settled"
 	| "postpaid_limit_warning"
 	| "postpaid_reload_decided"
+	| "postpaid_waive_decided"
 	| "enp_document_ready_to_pay"
 	| "enp_approved_client_upload"
 	| "client_accepted_assigned_enp"
 	| "client_denied_assigned_enp"
 	| "upload_needs_quote"
 	| "upload_needs_quote_enp"
+	| "upload_not_accepted"
+	| "open_pool_upload_completeness_reminder"
+	| "open_pool_upload_expired"
 	| "quote_sent"
 	| "quote_sent_enp"
+	| "quote_payment_deadline"
 	| "client_billing_account_opened"
 	| "client_billing_statement_issued"
 	| "notario_billing_invoice_issued"
 	| "notario_billing_invoice_reminder"
+	| "monthly_notarial_book_submitted"
+	| "enp_commission_certificate_revoked"
+	| "enp_commission_certificate_uploaded_for_you"
+	| "kyc_incomplete_outreach"
 
 /** File attached to a transactional email, e.g. an appointment .ics. */
 export interface EmailAttachment {
@@ -86,6 +95,8 @@ export interface EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			/** Account that submitted the attachment. Replies go here; From stays the server mailbox. */
+			replyTo?: string
 		}
 	): Promise<void>
 
@@ -107,7 +118,8 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	// `{brand}` is the product the recipient is in — QLegal, or NotarioPH under the white
 	// label (`SET-3`). Substituted by `transactionalSubject`; a subject that reached a user
 	// with the placeholder still in it would be worse than one naming the wrong brand, which
-	// is why the map is not exported for direct reads any more.
+	// is why the map is not exported for direct reads any more. `{brandShortName}` is the same
+	// brand's short name, matching the body copy that uses `brand.shortName`.
 	welcome: "Welcome to {brand}",
 	password_reset: "Reset your {brand} password",
 	login_mfa_otp: "Your {brand} Login Code",
@@ -123,7 +135,7 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	appointment_signing_slot_rescheduled: "Your signing time was changed",
 	document_voided: "A notarized document was voided",
 	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
-	sub_org_admin_invite: "Create your Quanby Legal sub-organization admin account",
+	sub_org_admin_invite: "Your {brandShortName} firm admin invite",
 	secretary_invite: "Create your Quanby Legal secretary account",
 	firm_client_invite: "Join your law firm on Quanby Legal",
 	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
@@ -136,18 +148,28 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	postpaid_statement_settled: "Payment received for your Qredit statement",
 	postpaid_limit_warning: "You're close to your postpaid Qredit limit",
 	postpaid_reload_decided: "Update on your postpaid reload request",
+	postpaid_waive_decided: "Update on your Qredit waive request",
 	enp_document_ready_to_pay: "Your notary prepared a document for notarization",
 	enp_approved_client_upload: "A notary approved your upload",
-	client_accepted_assigned_enp: "The client accepted you for their upload",
+	client_accepted_assigned_enp: "Send a quote for an approved upload",
 	client_denied_assigned_enp: "The client chose a different notary",
 	upload_needs_quote: "Your upload is waiting for a quote",
 	upload_needs_quote_enp: "An upload needs a quote from you",
+	upload_not_accepted: "A notary did not accept your upload",
+	open_pool_upload_completeness_reminder: "Please review your uploaded document",
+	open_pool_upload_expired: "Your upload expired — please upload again",
 	quote_sent: "Your notary sent a quote",
 	quote_sent_enp: "Your quote was sent to the client",
+	quote_payment_deadline: "Your notary sent a payment notice",
 	client_billing_account_opened: "Your notary opened a billing account",
 	client_billing_statement_issued: "Your billing statement is ready",
 	notario_billing_invoice_issued: "Your Notario Billing invoice is ready",
 	notario_billing_invoice_reminder: "Reminder: unpaid Notario Billing invoice",
+	monthly_notarial_book_submitted: "Your monthly notarial book was submitted",
+	enp_commission_certificate_revoked: "Your ENP commission certificate approval was revoked",
+	enp_commission_certificate_uploaded_for_you:
+		"Your ENP commission certificate was uploaded and approved",
+	kyc_incomplete_outreach: "Help with your identity verification — {brandShortName}",
 }
 
 /**
@@ -158,8 +180,11 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
  */
 export function transactionalSubject(
 	template: TransactionalEmailTemplate,
-	brand?: { name: string }
+	brand?: { name: string; shortName?: string }
 ): string {
 	const name = brand?.name?.trim() || currentBrand().name
-	return TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES[template].replaceAll("{brand}", name)
+	const shortName = brand?.shortName?.trim() || currentBrand().shortName
+	return TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES[template]
+		.replaceAll("{brandShortName}", shortName)
+		.replaceAll("{brand}", name)
 }

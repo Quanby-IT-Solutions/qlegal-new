@@ -8,9 +8,16 @@ import {
 	startOfWeek,
 } from "date-fns"
 
-import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
+import {
+	signerUsesIenSigningPath,
+	type Appointment,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
+import { buildIenSignHref } from "@/features/appointments/lib/meeting-access"
+import type { SessionModeTab } from "@/features/document-review/lib/review-session-mode-tabs"
 import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
+import { scNotarizationMode } from "@/features/registry/lib/sc-notarial-act-labels"
 
 export type ClientTransactionTab =
 	| "all"
@@ -22,8 +29,11 @@ export type ClientTransactionsView = "list" | "calendar" | "signing"
 export type ClientTransactionKind = "notarization" | "ren" | "consultation"
 export type ClientTransactionStatus =
 	| "scheduled"
+	| "rescheduled"
 	| "in_session"
 	| "completed"
+	/** Session closed without a finished notarization (or consultation). */
+	| "incomplete"
 	| "cancelled"
 	| "pending"
 	| "quote_sent"
@@ -37,12 +47,44 @@ export type ClientTransactionRow = {
 	title: string
 	reference: string
 	kind: ClientTransactionKind
+	/**
+	 * Kept alongside [kind] because `kind` cannot express it: `in_person` and `hybrid` both
+	 * collapse into `notarization` there, so the mode is only recoverable from this field.
+	 */
+	sessionMode: Appointment["sessionMode"] | null
 	enpName: string
 	start: Date | null
 	amountPhp: number | null
 	status: ClientTransactionStatus
 	notarizationType: Appointment["notarizationType"] | null
 	notes: string | null
+	/** Viewer is on this booking only as an invited guest principal/witness. */
+	viewerIsGuestInvitee: boolean
+	viewerInviteRole: "principal" | "witness" | null
+}
+
+/**
+ * CTO audit rows such as `cto_ai_agent_sig_c3`. Appointments and uploads have no
+ * synthetic flag, so the client list matches this narrow title pattern only.
+ * Nothing is deleted.
+ */
+const SYNTHETIC_CLIENT_TRANSACTION_TITLE = /^cto_ai_agent_[a-z0-9_]+$/i
+
+export function isSyntheticClientTransactionTitle(title: string | null | undefined): boolean {
+	return SYNTHETIC_CLIENT_TRANSACTION_TITLE.test(title?.trim() ?? "")
+}
+
+/** Join / sign destination for an invited guest principal or witness. */
+export function guestInviteJoinHref(appointment: Appointment): string | null {
+	if (appointment.viewerIsGuestInvitee !== true) return null
+	const role =
+		appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
+			? appointment.viewerInviteRole
+			: "witness"
+	if (signerUsesIenSigningPath(appointment.sessionMode, appointment.viewerAppearanceMode)) {
+		return buildIenSignHref({ appointmentId: appointment.id, role })
+	}
+	return `/appointments/${appointment.id}/lobby`
 }
 
 export function clientTransactionReference(id: string): string {
@@ -62,16 +104,77 @@ export function clientTransactionKind(input: {
 	return "notarization"
 }
 
+/** The service half of the Type column: what was booked, ignoring how it is attended. */
+export function clientTransactionService(kind: ClientTransactionKind): string {
+	return kind === "consultation" ? "Consultation" : "Notarization"
+}
+
+/**
+ * The Type column label: the service, then the mode in brackets — "Notarization (REN)".
+ *
+ * The column used to say "REN Session" for a remote notarization and a bare "Notarization" for
+ * everything else — half service name, half mode name, with the mode shown for only one of the
+ * three modes. A row reading "Notarization" was really an IEN or a Hybrid booking, and neither
+ * word appeared anywhere.
+ *
+ * The service leads and the mode is bracketed because that is the question the column is asked
+ * first: *is this a notarization or a consultation?* REN is an attendance mode, never a service
+ * of its own, and the shape says so — the same way "Remote (REN)" reads in the upload dialog.
+ *
+ * A remote consultation is the one case that drops the bracket: every consultation is booked
+ * remote, so "(REN)" there distinguishes nothing from nothing. The condition is on the *mode*
+ * rather than on the kind because remote-only is a convention of the booking UI
+ * (`reviewSessionModesForPurpose`), not an invariant of the schema — nothing in the contract or
+ * the backend stops a consultation carrying another mode. If one ever does, the column says so
+ * instead of quietly swallowing it.
+ */
+export function clientTransactionTypeLabel(
+	row: Pick<ClientTransactionRow, "kind" | "sessionMode">
+): string {
+	const service = clientTransactionService(row.kind)
+	// Nothing to qualify it with — an older row, or a source that never recorded the mode.
+	if (!row.sessionMode) return service
+	if (row.kind === "consultation" && row.sessionMode === "remote") return service
+	return `${service} (${scNotarizationMode(row.sessionMode)})`
+}
+
+/**
+ * Whether an `ended` booking is finished work from the client's point of view.
+ * Shared by the transactions list and the details next-step banner so they cannot drift.
+ */
+export function isClientEndedAppointmentComplete(
+	appointment: Pick<Appointment, "appointmentPurpose" | "enbSigningStatus">,
+	opts?: { notarizationComplete?: boolean | null }
+): boolean {
+	if (isConsultationOnlyPurpose(appointment.appointmentPurpose)) return true
+	if (opts?.notarizationComplete === true) return true
+	return appointment.enbSigningStatus === "completed"
+}
+
+/**
+ * Client-facing status for an appointment row.
+ *
+ * `ended` alone is not "Completed" — that label is reserved for finished work
+ * (consultation ended, or notarization with ENB signing / linked review complete).
+ * Otherwise the client sees "Session ended" so a closed empty meeting is not mistaken
+ * for a successful notarization.
+ */
 export function clientStatusFromAppointment(
-	status: Appointment["status"]
+	appointment: Pick<
+		Appointment,
+		"status" | "appointmentPurpose" | "enbSigningStatus" | "rescheduledAt" | "canStart"
+	>,
+	opts?: { notarizationComplete?: boolean | null }
 ): ClientTransactionStatus {
-	switch (status) {
+	switch (appointment.status) {
 		case "confirmed":
-			return "scheduled"
+			return appointment.rescheduledAt != null && appointment.canStart === false
+				? "rescheduled"
+				: "scheduled"
 		case "in_session":
 			return "in_session"
 		case "ended":
-			return "completed"
+			return isClientEndedAppointmentComplete(appointment, opts) ? "completed" : "incomplete"
 		case "cancelled":
 		case "declined":
 			return "cancelled"
@@ -114,7 +217,10 @@ function uploadStart(upload: DocumentReviewRequest): Date | null {
 	)
 }
 
-function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
+function rowFromAppointment(
+	appointment: Appointment,
+	linkedUpload?: DocumentReviewRequest | null
+): ClientTransactionRow {
 	const notes = [appointment.notes, appointment.quoteNotes, appointment.description]
 		.map(part => part?.trim())
 		.filter(Boolean)
@@ -127,24 +233,42 @@ function rowFromAppointment(appointment: Appointment): ClientTransactionRow {
 		title: appointment.title,
 		reference: clientTransactionReference(appointment.id),
 		kind: clientTransactionKind(appointment),
+		sessionMode: appointment.sessionMode ?? null,
 		enpName: appointment.enpName?.trim() || "Unassigned",
 		start: parseDate(appointment.scheduledAt),
 		amountPhp: typeof appointment.quoteTotalPhp === "number" ? appointment.quoteTotalPhp : null,
-		status: clientStatusFromAppointment(appointment.status),
+		status: clientStatusFromAppointment(appointment, {
+			notarizationComplete: linkedUpload?.notarizationComplete,
+		}),
 		notarizationType: appointment.notarizationType,
 		notes: notes || null,
+		viewerIsGuestInvitee: appointment.viewerIsGuestInvitee === true,
+		viewerInviteRole:
+			appointment.viewerInviteRole === "principal" || appointment.viewerInviteRole === "witness"
+				? appointment.viewerInviteRole
+				: null,
 	}
 }
 
 function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | null {
 	const status = clientStatusFromUpload(upload.status) ?? "scheduled"
-	if (upload.status === "approved" && (upload.approvedAppointmentId || upload.quoteAppointmentId)) {
-		return null
-	}
+	// Do not drop approved uploads here. buildClientTransactionRows already skips an upload
+	// when its linked appointment is in the list; if that appointment is staging-excluded or
+	// outside the page window, hiding the upload too makes the booking vanish from Transactions.
 	const notes = [upload.note, upload.quoteNotes]
 		.map(part => part?.trim())
 		.filter(Boolean)
 		.join("\n\n")
+	// Pending/open bookings may carry an estimate on quoteFeePhp (e.g. consultation duration).
+	// Only show Amount after the ENP finalizes the quote (quote_sent).
+	const amountFinalized = upload.status === "quote_sent"
+	const amountPhp = amountFinalized
+		? typeof upload.quoteTotalPhp === "number"
+			? upload.quoteTotalPhp
+			: typeof upload.quoteFeePhp === "number"
+				? upload.quoteFeePhp
+				: null
+		: null
 	return {
 		id: `upload:${upload.id}`,
 		source: "upload",
@@ -153,14 +277,13 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		title: upload.title,
 		reference: clientTransactionReference(upload.id),
 		kind: clientTransactionKind(upload),
-		enpName: upload.enpName?.trim() || "Waiting for a notary",
+		sessionMode: upload.sessionMode ?? null,
+		enpName:
+			upload.enpName?.trim() || (status === "cancelled" ? "Unassigned" : "Waiting for a notary"),
 		start: uploadStart(upload),
-		amountPhp:
-			typeof upload.quoteTotalPhp === "number"
-				? upload.quoteTotalPhp
-				: typeof upload.quoteFeePhp === "number"
-					? upload.quoteFeePhp
-					: null,
+		viewerIsGuestInvitee: false,
+		viewerInviteRole: null,
+		amountPhp,
 		status,
 		notarizationType: upload.notarizationType,
 		notes: notes || null,
@@ -173,8 +296,20 @@ export function buildClientTransactionRows(
 	uploads: DocumentReviewRequest[]
 ): ClientTransactionRow[] {
 	const appointmentIds = new Set(appointments.map(appointment => appointment.id))
-	const rows = appointments.map(rowFromAppointment)
+	const uploadByAppointmentId = new Map<string, DocumentReviewRequest>()
 	for (const upload of uploads) {
+		const linkedId = upload.approvedAppointmentId?.trim()
+		if (linkedId && !uploadByAppointmentId.has(linkedId)) {
+			uploadByAppointmentId.set(linkedId, upload)
+		}
+	}
+	const rows = appointments
+		.filter(appointment => !isSyntheticClientTransactionTitle(appointment.title))
+		.map(appointment =>
+			rowFromAppointment(appointment, uploadByAppointmentId.get(appointment.id) ?? null)
+		)
+	for (const upload of uploads) {
+		if (isSyntheticClientTransactionTitle(upload.title)) continue
 		const linked = [
 			upload.approvedAppointmentId,
 			upload.quoteAppointmentId,
@@ -254,6 +389,34 @@ function matchesDate(row: ClientTransactionRow, date: ClientDateFilter, now: Dat
 	return isWithinInterval(row.start, range)
 }
 
+/**
+ * Whether a row belongs under a service tab.
+ *
+ * The tabs are services; `kind` is not, because `ren` is a *mode* of notarization sharing the
+ * union with the two services. Comparing `row.kind !== tab` therefore dropped every remote
+ * notarization from the Notarizations tab — they were listed under All Transactions and
+ * nowhere else. Stated once here so the two axes cannot be confused again.
+ */
+function rowMatchesTab(row: ClientTransactionRow, tab: ClientTransactionTab): boolean {
+	if (tab === "notarization") return row.kind !== "consultation"
+	if (tab === "consultation") return row.kind === "consultation"
+	return true
+}
+
+/**
+ * Whether a row is attended the way the Mode filter asks for.
+ *
+ * A row with no recorded mode answers only to "All Modes": an unknown mode must not be claimed
+ * as a specific one, or the IEN filter would quietly inherit every row the data is silent about.
+ *
+ * Deliberately not `matchesSessionModeTab` from the notary queue — that one takes a
+ * non-nullable `sessionMode`, and widening it to swallow this page's nulls would cost that
+ * helper its guarantee for the sake of one line here.
+ */
+function rowMatchesSessionMode(row: ClientTransactionRow, mode: SessionModeTab): boolean {
+	return mode === "all" || row.sessionMode === mode
+}
+
 export function filterClientTransactionRows(
 	rows: ClientTransactionRow[],
 	filters: {
@@ -261,17 +424,14 @@ export function filterClientTransactionRows(
 		status: ClientTransactionStatus | "all"
 		date: ClientDateFilter
 		documentType: string
+		sessionMode: SessionModeTab
 		query: string
 		now: Date
 	}
 ): ClientTransactionRow[] {
 	return rows.filter(row => {
-		if (
-			(filters.tab === "notarization" || filters.tab === "consultation") &&
-			row.kind !== filters.tab
-		) {
-			return false
-		}
+		if (!rowMatchesTab(row, filters.tab)) return false
+		if (!rowMatchesSessionMode(row, filters.sessionMode)) return false
 		if (filters.status !== "all" && row.status !== filters.status) return false
 		if (filters.documentType === "consultation" && row.kind !== "consultation") return false
 		if (

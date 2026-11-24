@@ -2,12 +2,12 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { Message01FreeIcons, Search01Icon, Upload04Icon } from "@hugeicons/core-free-icons"
+import { Message01FreeIcons, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { UploadDocumentDialog } from "@/features/document-review/components/upload-document-dialog"
+import { GatedUploadDocumentDialog } from "@/features/document-review/components/gated-upload-document-dialog"
 import {
 	clearEnpClientInviteTarget,
 	resolveLockedEnpFromSearchParams,
@@ -33,9 +33,11 @@ export function BookNotarizationPageActions({
 	 * The service the tab is showing.
 	 *
 	 * The action is the tab's own verb — "Upload a Document" under Notarizations, "Book a
-	 * Consultation" under Consultations — and the dialog opens with that service already
-	 * settled. Asking again inside the dialog is what made the page read as two different
-	 * questions about the same thing.
+	 * Consultation" under Consultations. Upload opens the dialog with the service already
+	 * settled; Book a Consultation opens the professional directory instead, because a
+	 * consultation is always booked directly with a chosen lawyer — never sent to the shared
+	 * pool the way an unassigned upload is. The dialog here only opens for a consultation via
+	 * the directory handoff (`upload=1` with a locked lawyer).
 	 */
 	purpose?: "notarization" | "consultation"
 	label?: string
@@ -85,13 +87,39 @@ export function BookNotarizationPageActions({
 
 		if (shouldAutoOpen && !autoOpenedRef.current) {
 			autoOpenedRef.current = true
+			// `upload=1` and the ENP params stay until the gate passes or the user dismisses, so a
+			// reload during the location check re-runs the gate with the notary still locked.
 			setOpen(true)
-			const params = new URLSearchParams(searchParams.toString())
-			params.delete("upload")
-			const qs = params.toString()
-			router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
 		}
-	}, [listenForInvite, pathname, router, searchParams])
+	}, [listenForInvite, searchParams])
+
+	// The upload dialog is now actually open (the location gate passed, or none applied).
+	// From here `upload=1` is spent; the ENP params stay for the dialog.
+	const handleDialogOpened = React.useCallback(() => {
+		const params = new URLSearchParams(searchParams.toString())
+		if (pathname === "/transactions") {
+			params.delete("upload")
+			params.set(
+				"purpose",
+				searchParams.get("purpose") === "consultation" ? "consultation" : purpose
+			)
+			if (lockRen) params.set("mode", "remote")
+			router.push(`/transactions/create?${params.toString()}`)
+			return
+		}
+		if (!params.has("upload")) return
+		params.delete("upload")
+		const qs = params.toString()
+		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
+	}, [pathname, router, searchParams, purpose, lockRen])
+
+	// Navigate first; only the create page owns location verification.
+	React.useEffect(() => {
+		if (open && pathname === "/transactions") {
+			setOpen(false)
+			handleDialogOpened()
+		}
+	}, [open, pathname, handleDialogOpened])
 
 	function handleOpenChange(next: boolean) {
 		setOpen(next)
@@ -145,7 +173,16 @@ export function BookNotarizationPageActions({
 				className={cn("inline-flex", block && "w-full")}
 			>
 				{showButton ? (
-					<Button onClick={() => setOpen(true)} className={cn(block && "w-full", className)}>
+					<Button
+						onClick={() =>
+							isConsultation
+								? router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })
+								: pathname === "/transactions"
+									? handleDialogOpened()
+									: setOpen(true)
+						}
+						className={cn(block && "w-full", className)}
+					>
 						<HugeiconsIcon
 							icon={icon ?? (isConsultation ? Message01FreeIcons : Upload04Icon)}
 							className="size-4"
@@ -153,40 +190,29 @@ export function BookNotarizationPageActions({
 						{label ?? (isConsultation ? "Book a Consultation" : "Upload a Document")}
 					</Button>
 				) : null}
-				<UploadDocumentDialog
-					open={open}
-					onOpenChange={handleOpenChange}
-								lockedEnp={
-									lockedEnp
-										? {
-												id: lockedEnp.enpId,
-												displayName: lockedEnp.enpDisplayName,
-												inviteToken: lockedEnp.inviteToken,
-												source: lockedEnp.source,
-											}
-										: null
-								}
-					initialScheduledAtIso={searchParams.get("scheduledAt")}
-					lockConsultationRen={lockConsultationRen}
-					lockedPurpose={handoffPurpose}
-					lockNotarizationRen={lockNotarizationRen}
-					initialDurationMinutes={initialDurationMinutes}
-				/>
+				{pathname !== "/transactions" && (
+					<GatedUploadDocumentDialog
+						open={open}
+						onOpenChange={handleOpenChange}
+						onDialogOpened={handleDialogOpened}
+						lockedEnp={
+							lockedEnp
+								? {
+										id: lockedEnp.enpId,
+										displayName: lockedEnp.enpDisplayName,
+										inviteToken: lockedEnp.inviteToken,
+										source: lockedEnp.source,
+									}
+								: null
+						}
+						initialScheduledAtIso={searchParams.get("scheduledAt")}
+						lockConsultationRen={lockConsultationRen}
+						lockedPurpose={handoffPurpose}
+						lockNotarizationRen={lockNotarizationRen}
+						initialDurationMinutes={initialDurationMinutes}
+					/>
+				)}
 			</span>
-			{/*
-			 * Consultations only. The directory is lawyers offering consultations — on the
-			 * notarization tab it sent people looking for a notary to the wrong list.
-			 */}
-			{isConsultation ? (
-				<Button
-					type="button"
-					variant="outline"
-					onClick={() => router.replace(bookAppointmentHref("find-lawyer"), { scroll: false })}
-				>
-					<HugeiconsIcon icon={Search01Icon} className="size-4" aria-hidden />
-					Find a Lawyer
-				</Button>
-			) : null}
 		</span>
 	)
 }

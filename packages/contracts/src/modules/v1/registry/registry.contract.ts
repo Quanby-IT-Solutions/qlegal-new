@@ -2,15 +2,21 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	AdminEnpNotarialBookSchema,
+	AdminEnpNotarialBookSummarySchema,
+	AdminMonthlyBookSubmissionSchema,
 	BulkScSyncInputSchema,
 	BulkScSyncResultSchema,
 	CreateEnbAccessRequestSchema,
 	CreateRegistryActSchema,
 	DecideEnbAccessRequestSchema,
+	EmailMonthlyNotarialBookResultSchema,
+	EmailMonthlyNotarialBookSchema,
 	EnbAccessRequestSchema,
 	EnpLedgerSignatureSchema,
 	EnpRegistryStatsSchema,
 	FinalizeSessionDraftInputSchema,
+	ListAdminMonthlyBookSubmissionsSchema,
 	ProtestProceedingsSchema,
 	RecordIncompleteActSchema,
 	RefreshRegistryNotarizedDocumentResultSchema,
@@ -18,7 +24,9 @@ import {
 	RegistryActSchema,
 	RegistryExportContextSchema,
 	SaveEnpLedgerSignatureSchema,
+	ScpEnbSubmitScheduleSchema,
 	SendCtcQuoteSchema,
+	SetScpEnbSubmitScheduleSchema,
 	SubmitMonthlyNotarialBookResultSchema,
 	SubmitMonthlyNotarialBookSchema,
 	UpsertProtestProceedingsSchema,
@@ -71,6 +79,55 @@ export const registryContract = {
 			tags: ["Registry"],
 		})
 		.output(RegistryExportContextSchema),
+
+	listAdminEnpBooks: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/enp-books",
+			summary: "List ENP notarial books (super_admin, accounting)",
+			tags: ["Registry"],
+		})
+		.output(z.array(AdminEnpNotarialBookSummarySchema)),
+
+	getAdminEnpBook: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/enp-books/{enpUserId}",
+			summary: "Open one ENP notarial book (super_admin, accounting)",
+			tags: ["Registry"],
+		})
+		.input(z.object({ enpUserId: z.string().min(1) }))
+		.output(AdminEnpNotarialBookSchema),
+
+	getScpEnbSubmitSchedule: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/scp-submit-date",
+			summary: "Day when the current month's ENB may be uploaded to the Supreme Court",
+			tags: ["Registry"],
+		})
+		.output(ScpEnbSubmitScheduleSchema),
+
+	setScpEnbSubmitSchedule: oc
+		.route({
+			method: "PUT",
+			path: "/registry/admin/scp-submit-date",
+			summary: "Set or clear the day when the current month's ENB may be uploaded",
+			tags: ["Registry"],
+		})
+		.input(SetScpEnbSubmitScheduleSchema)
+		.output(ScpEnbSubmitScheduleSchema),
+
+	listAdminMonthlyBookSubmissions: oc
+		.route({
+			method: "GET",
+			path: "/registry/admin/monthly-book-submissions",
+			summary:
+				"List ENPs who already emailed ENF or uploaded a monthly notarial book (super_admin, accounting)",
+			tags: ["Registry"],
+		})
+		.input(ListAdminMonthlyBookSubmissionsSchema)
+		.output(z.array(AdminMonthlyBookSubmissionSchema)),
 
 	saveLedgerSignature: oc
 		.route({
@@ -171,6 +228,17 @@ export const registryContract = {
 		})
 		.input(UpsertProtestProceedingsSchema)
 		.output(ProtestProceedingsSchema),
+
+	emailMonthlyNotarialBook: oc
+		.route({
+			method: "POST",
+			path: "/registry/monthly-book/email",
+			summary:
+				"Email a monthly notarial book PDF to ENF accreditation and upload it to the Supreme Court",
+			tags: ["Registry"],
+		})
+		.input(EmailMonthlyNotarialBookSchema)
+		.output(EmailMonthlyNotarialBookResultSchema),
 
 	submitMonthlyNotarialBook: oc
 		.route({

@@ -8,6 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment, AppointmentStatusCounts, EnpDocumentTypeOverview } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Card, CardContent, CardHeader } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
@@ -15,7 +16,6 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { mapDocumentTypeOverviewChartData } from "@/features/dashboard/lib/document-type-overview"
 
 import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
-import { brand } from "@/core/brand/brand"
 
 /** Slice colours for the document-type donut, from this build's brand (`SET-3`). */
 const DOCUMENT_TYPE_COLORS = [
@@ -388,7 +388,7 @@ export function EnpWorkspaceBento({
 							description="Review notarial acts and Supreme Court sync status."
 						/>
 						<QuickActionRow
-							href={"/messages" as Route}
+							href={"/qchat" as Route}
 							icon={icons.messages}
 							title="QChat"
 							description="Message clients and follow up on documents."

@@ -1,4 +1,11 @@
-import { ArgumentsHost, BadRequestException, HttpException, HttpStatus } from "@nestjs/common"
+import {
+	BadRequestException,
+	HttpException,
+	HttpStatus,
+	InternalServerErrorException,
+	type ArgumentsHost,
+} from "@nestjs/common"
+import * as Sentry from "@sentry/nestjs"
 
 import { env } from "@/config/env.config"
 
@@ -6,6 +13,10 @@ import { HttpExceptionFilter } from "./http-exception.filter"
 
 jest.mock("@/config/env.config", () => ({
 	env: { NODE_ENV: "production" },
+}))
+
+jest.mock("@sentry/nestjs", () => ({
+	captureException: jest.fn(),
 }))
 
 const mockEnv = env as unknown as { NODE_ENV: "development" | "production" | "test" }
@@ -35,6 +46,7 @@ function runFilter(exception: HttpException) {
 describe("HttpExceptionFilter", () => {
 	beforeEach(() => {
 		mockEnv.NODE_ENV = "production"
+		jest.clearAllMocks()
 	})
 
 	it("whitelists production error details and strips arbitrary exception keys", () => {
@@ -89,5 +101,19 @@ describe("HttpExceptionFilter", () => {
 			code: "BadRequestException",
 			message: "Bad input",
 		})
+	})
+
+	it("reports 5xx exceptions to Sentry", () => {
+		const exception = new InternalServerErrorException("boom")
+
+		runFilter(exception)
+
+		expect(Sentry.captureException).toHaveBeenCalledWith(exception)
+	})
+
+	it("does not report 4xx exceptions to Sentry", () => {
+		runFilter(new BadRequestException("Bad input"))
+
+		expect(Sentry.captureException).not.toHaveBeenCalled()
 	})
 })

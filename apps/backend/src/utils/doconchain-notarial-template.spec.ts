@@ -7,13 +7,23 @@ import { buildDoconchainStampJsonFromEnpRow } from "./build-doconchain-document-
 import {
 	buildDoconchainNotarialCertificate,
 	doconchainCertificatePageCount,
+	doconchainCertificateTitle,
 	doconchainCountWord,
+	notarialActReplacesFilenameJurat,
 	resolveDoconchainNotarialTemplate,
 } from "./doconchain-notarial-template"
 
 const SIGNED_AT = new Date("2026-08-18T02:24:15.000Z")
 
 describe("doconchain notarial templates", () => {
+	it("maps notarization types to document_stamp title headings", () => {
+		expect(doconchainCertificateTitle("acknowledgment")).toBe("ACKNOWLEDGMENT")
+		expect(doconchainCertificateTitle("jurat")).toBe("JURAT")
+		expect(doconchainCertificateTitle("oath_affirmation")).toBe("AFFIRMATION OR OATH")
+		expect(doconchainCertificateTitle("signature_witnessing")).toBe("SIGNATURE WITNESSING")
+		expect(doconchainCertificateTitle(null)).toBeNull()
+	})
+
 	it("maps jurats, motor-vehicle deeds, and land instruments", () => {
 		expect(
 			resolveDoconchainNotarialTemplate({
@@ -30,6 +40,24 @@ describe("doconchain notarial templates", () => {
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Deed of Sale of Motor Vehicle",
+				notarizationType: "Jurat",
+			})
+		).toBe(1)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Special Power of Attorney",
+				notarizationType: "jurat",
+			})
+		).toBe(1)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Contract Affecting Land",
+				notarizationType: "jurat",
+			})
+		).toBe(1)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "Deed of Sale of Motor Vehicle",
 				notarizationType: "acknowledgment",
 			})
 		).toBe(2)
@@ -38,13 +66,19 @@ describe("doconchain notarial templates", () => {
 				documentType: "Special Power of Attorney",
 				notarizationType: "acknowledgment",
 			})
-		).toBe(0)
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Affidavit of Loss",
 				notarizationType: "oath_affirmation",
 			})
-		).toBe(0)
+		).toBe(2)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "SPA",
+				notarizationType: "signature_witnessing",
+			})
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Contract of Lease",
@@ -56,7 +90,7 @@ describe("doconchain notarial templates", () => {
 				documentType: "Deed of Absolute Sale",
 				notarizationType: "acknowledgment",
 			})
-		).toBe(3)
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Contract Affecting Land",
@@ -67,14 +101,39 @@ describe("doconchain notarial templates", () => {
 				documentType: "Deed of Absolute Sale (Contract Affecting Land)",
 				notarizationType: "acknowledgment",
 			})
-		).toBe(3)
+		).toBe(2)
 		expect(
 			resolveDoconchainNotarialTemplate({
 				documentType: "Deed of Absolute Sale of Motor Vehicle",
 				notarizationType: "acknowledgment",
 			})
 		).toBe(2)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "GSIS Board of Trustees Petition",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(2)
+		expect(
+			resolveDoconchainNotarialTemplate({
+				documentType: "AFFIDAVIT OF LOSS - JAELA.pdf",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(2)
 		expect(resolveDoconchainNotarialTemplate({ documentType: "Affidavit of Loss" })).toBe(1)
+		expect(
+			notarialActReplacesFilenameJurat({
+				documentName: "AFFIDAVIT OF LOSS - JAELA.pdf",
+				documentType: "GSIS Board of Trustees Petition",
+				notarizationType: "acknowledgment",
+			})
+		).toBe(true)
+		expect(
+			notarialActReplacesFilenameJurat({
+				documentName: "AFFIDAVIT OF LOSS - JAELA.pdf",
+				notarizationType: "jurat",
+			})
+		).toBe(false)
 		expect(
 			resolveDoconchainNotarialTemplate({ documentType: "Deed of Absolute Sale of Motor Vehicle" })
 		).toBe(2)
@@ -114,7 +173,9 @@ describe("doconchain notarial templates", () => {
 			pageCount: 3,
 			parcelCount: 1,
 		})
-		expect(certificate.mainText).toContain("<u>**18th**</u> day of <u>**August**</u>, 20<u>**26**</u>")
+		expect(certificate.mainText).toContain(
+			"<u>**18th**</u> day of <u>**August**</u>, 20<u>**26**</u>"
+		)
 		expect(certificate.additionalTexts?.[0]).toContain(
 			"consisting of <u>**three**</u> (<u>**3**</u>) pages"
 		)
@@ -150,7 +211,7 @@ describe("doconchain notarial templates", () => {
 			{
 				documentType: "Special Power of Attorney",
 				notarizationType: "acknowledgment",
-				template: 0,
+				template: 2,
 			},
 			{ documentType: "Affidavit of Loss", notarizationType: "jurat", template: 1 },
 			{
@@ -161,7 +222,7 @@ describe("doconchain notarial templates", () => {
 			{
 				documentType: "Deed of Absolute Sale",
 				notarizationType: "acknowledgment",
-				template: 3,
+				template: 2,
 			},
 		] as const
 
@@ -210,9 +271,7 @@ describe("doconchain notarial templates", () => {
 				pdf,
 			})
 			expect(multipartContainsIntactPdf(body, pdf)).toBe(true)
-			expect(body.toString("utf8")).toContain(
-				`name="notarial_template"\r\n\r\n${template}\r\n`
-			)
+			expect(body.toString("utf8")).toContain(`name="notarial_template"\r\n\r\n${template}\r\n`)
 		}
 	})
 

@@ -27,7 +27,7 @@ function escapeHtml(input: string): string {
 }
 
 function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp", brand: Brand) {
-	// The short name, not the lockup: these read inside sentences, where "NotarioPH by
+	// The short name, not the lockup: these read inside sentences, where "Notario.PH by
 	// Qlegal account" would be said three times in one paragraph.
 	const label = brand.shortName
 	if (template === "login_mfa_otp") {
@@ -82,7 +82,7 @@ function brandForRender(vars: Vars): Brand {
 		appUrl,
 		...(explicit.name ? { name: explicit.name, shortName: explicit.name } : {}),
 		// The lockup introduces the brand; mid-sentence it is the short name, so a caller that
-		// knows both says both. Without this the welcome reads "NotarioPH by Qlegal" five times.
+		// knows both says both. Without this the welcome reads "Notario.PH by Qlegal" five times.
 		...(explicit.shortName ? { shortName: explicit.shortName } : {}),
 		...(explicit.operator ? { operator: explicit.operator } : {}),
 		...(explicit.emailLogoPath ? { emailLogoPath: explicit.emailLogoPath } : {}),
@@ -403,7 +403,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	const inviteUrl = vars.inviteUrl?.trim() || registerUrl
 	const subject =
 		subjectFallback ??
-		`Create your ${brandForRender(vars).shortName} sub-organization admin account`
+		`Your ${brandForRender(vars).shortName} firm admin invite`
 	const text = [
 		`Hello ${name},`,
 		"",
@@ -533,7 +533,7 @@ function renderEnpApprovedClientUploadEmail(vars: Vars, subjectFallback?: string
 		`Hello ${name},`,
 		"",
 		`${enpName} approved "${title}".`,
-		`Accept or deny this ${roleLabel} before they can send a quote:`,
+		`That approval is final. Your ${roleLabel} will send a quote next:`,
 		reviewUrl,
 	].join("\n")
 	return { subject, text }
@@ -552,12 +552,12 @@ function renderClientEnpDecisionEmail(
 	const reason = vars.reason?.trim()
 	const subject =
 		subjectFallback ??
-		(accepted ? "The client accepted you for their upload" : "The client chose a different notary")
+		(accepted ? "Send a quote for an approved upload" : "The client chose a different notary")
 	const text = accepted
 		? [
 				`Hello ${name},`,
 				"",
-				`${clientName} accepted you for "${title}".`,
+				`Your approval of "${title}" for ${clientName} is final.`,
 				"You can send the quote now:",
 				reviewUrl,
 			].join("\n")
@@ -608,17 +608,113 @@ function renderUploadNeedsQuoteEmail(vars: Vars, subjectFallback?: string): Rend
 	return { subject, text }
 }
 
+function renderUploadNotAcceptedEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "A notary"
+	const title = vars.title?.trim() || "your upload"
+	const roleLabel = vars.roleLabel?.trim() || "notary"
+	const reason = vars.reason?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "A notary did not accept your upload"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`${enpName} did not accept "${title}".`,
+		reason ? `Reason: ${reason}` : "",
+		`Your upload is still open and will be offered to another ${roleLabel}.`,
+		reviewUrl,
+	]
+		.filter(line => line !== "")
+		.join("\n")
+	return { subject, text }
+}
+
+function renderOpenPoolUploadCompletenessReminderEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const title = vars.title?.trim() || "your document"
+	const hoursLeft = vars.hoursLeft?.trim() || "12"
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Please review your uploaded document"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`This is a follow-up about "${title}", which is still waiting for a notary in Available Documents.`,
+		"Kindly update your information in the file. Make sure that all necessary information in this document for notarization is in place so that an ENP will be able to view your completed document properly.",
+		`If anything is missing or outdated, re-upload or replace the file now. Unclaimed uploads leave the Available Documents list after 24 hours (about ${hoursLeft} hours remaining).`,
+		"Review or update your upload:",
+		reviewUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderOpenPoolUploadExpiredEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const title = vars.title?.trim() || "your document"
+	const uploadUrl = vars.uploadUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Your upload expired — please upload again"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your upload "${title}" was removed from Available Documents because it was not claimed by a notary within 24 hours.`,
+		"Please upload a new document (or an updated version) so an ENP can review a complete file for notarization.",
+		"Upload a new document:",
+		uploadUrl,
+	].join("\n")
+	return { subject, text }
+}
+
 function renderUploadNeedsQuoteEnpEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const clientName = vars.clientName?.trim() || "A client"
 	const title = vars.title?.trim() || "an upload"
 	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
-	const subject = subjectFallback ?? "An upload needs a quote from you"
+	const viaQrInvite = vars.viaQrInvite === "yes"
+	const subject = viaQrInvite
+		? "A client booked you via your QR code"
+		: (subjectFallback ?? "An upload needs a quote from you")
+	const text = viaQrInvite
+		? [
+				`Hello ${name},`,
+				"",
+				`${clientName} booked you directly using your QR code and submitted "${title}".`,
+				"Open the upload to review the documents and send your quote:",
+				reviewUrl,
+			].join("\n")
+		: [
+				`Hello ${name},`,
+				"",
+				`${clientName} submitted "${title}" and it is waiting for your quote.`,
+				"Open the upload to review the documents and send pricing:",
+				reviewUrl,
+			].join("\n")
+	return { subject, text }
+}
+
+function renderQuotePaymentDeadlineEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const replaced = vars.replaced === "yes"
+	const name = vars.name?.trim() || "there"
+	const enpName = vars.enpName?.trim() || "Your notary"
+	const title = vars.title?.trim() || "your quote"
+	const windowLabel = vars.windowLabel?.trim() || "the time they chose"
+	const deadlineAt = vars.deadlineAt?.trim()
+	const reviewUrl = vars.reviewUrl?.trim() || publicAppUrl()
+	const subject = replaced
+		? "Your notary updated the payment deadline"
+		: (subjectFallback ?? "Your notary sent a payment notice")
+	const lead = replaced
+		? `${enpName} replaced the payment window for "${title}". You have ${windowLabel} from now.`
+		: `${enpName} sent a payment notice for "${title}". You have ${windowLabel} to pay.`
 	const text = [
 		`Hello ${name},`,
 		"",
-		`${clientName} submitted "${title}" and it is waiting for your quote.`,
-		"Open the upload to review the documents and send pricing:",
+		lead,
+		deadlineAt
+			? `Pay by ${deadlineAt}. The quote can be cancelled if it is still unpaid when that time passes.`
+			: "The quote can be cancelled if it is still unpaid when the deadline passes.",
+		"Review and pay:",
 		reviewUrl,
 	].join("\n")
 	return { subject, text }
@@ -817,6 +913,33 @@ function renderPostpaidReloadDecidedEmail(vars: Vars): RenderedEmail {
 		.filter((line): line is string => line !== null)
 		.join("\n")
 	return { subject: "Your postpaid reload request was not approved", text }
+}
+
+function renderPostpaidWaiveDecidedEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const tokens = vars.tokens?.trim() || "0"
+	const usageUrl = vars.usageUrl?.trim() || `${publicAppUrl()}/tokens/usage`
+	if (vars.approved === "true") {
+		const text = [
+			`Hello ${name},`,
+			"",
+			`Your request to waive ${tokens} postpaid Qredits was approved. Those Qredits were removed from your open bill.`,
+			"",
+			`See your Qredit usage: ${usageUrl}`,
+		].join("\n")
+		return { subject: "Your Qredit waive request was approved", text }
+	}
+	const reason = vars.reason?.trim()
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your request to waive ${tokens} postpaid Qredits was not approved.`,
+		reason ? `Reason: ${reason}` : null,
+		"Contact Quanby support if you need more information.",
+	]
+		.filter((line): line is string => line !== null)
+		.join("\n")
+	return { subject: "Your Qredit waive request was not approved", text }
 }
 
 function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
@@ -1130,24 +1253,45 @@ const APPOINTMENT_LIFECYCLE_COPY: Record<
 	},
 }
 
+function appointmentLifecycleCopy(
+	template: AppointmentLifecycleTemplate,
+	vars: Vars
+): (typeof APPOINTMENT_LIFECYCLE_COPY)[AppointmentLifecycleTemplate] {
+	const base = APPOINTMENT_LIFECYCLE_COPY[template]
+	if (template !== "appointment_cancelled") return base
+	if ((vars.appointmentPurpose?.trim() || "notarization") !== "consultation") return base
+	return {
+		heading: "Your consultation was cancelled",
+		intro: "This consultation booking is no longer scheduled.",
+		calloutLabel: "Reason given",
+	}
+}
+
 function renderAppointmentLifecycleEmail(
 	template: AppointmentLifecycleTemplate,
 	vars: Vars,
 	subjectFallback?: string
 ): RenderedEmail {
-	const copy = APPOINTMENT_LIFECYCLE_COPY[template]
+	const copy = appointmentLifecycleCopy(template, vars)
+	const isConsultation = (vars.appointmentPurpose?.trim() || "notarization") === "consultation"
 	const scheduledAt = vars.scheduledAt?.trim() ?? ""
 	const rows = [
-		{ label: "Appointment", value: vars.appointmentTitle?.trim() || "Notarization appointment" },
+		{
+			label: isConsultation ? "Consultation" : "Appointment",
+			value:
+				vars.appointmentTitle?.trim() ||
+				(isConsultation ? "Consultation booking" : "Notarization appointment"),
+		},
 		{ label: "Date and time", value: scheduledAt ? formatAppointmentDateTime(scheduledAt) : "" },
-		{ label: "Notary public", value: vars.enpName?.trim() || "" },
+		{ label: isConsultation ? "Lawyer" : "Notary public", value: vars.enpName?.trim() || "" },
 		{ label: "Location", value: vars.location?.trim() || "" },
 	]
 	const appointmentUrl = vars.appointmentUrl?.trim()
 	const reason = vars.declineReason?.trim() || vars.reason?.trim() || ""
 
 	return renderNoticeEmail({
-		subject: subjectFallback ?? copy.heading,
+		// Consultation cancel must not keep the generic notarization subject.
+		subject: isConsultation && template === "appointment_cancelled" ? copy.heading : (subjectFallback ?? copy.heading),
 		heading: copy.heading,
 		intro: copy.intro,
 		rows,
@@ -1155,7 +1299,14 @@ function renderAppointmentLifecycleEmail(
 			? { callout: { label: copy.calloutLabel, value: reason } }
 			: {}),
 		...(appointmentUrl
-			? { cta: { label: vars.ctaLabel?.trim() || "View appointment", url: appointmentUrl } }
+			? {
+					cta: {
+						label:
+							vars.ctaLabel?.trim() ||
+							(isConsultation ? "View consultation" : "View appointment"),
+						url: appointmentUrl,
+					},
+				}
 			: {}),
 		...(copy.footerNote ? { footerNote: copy.footerNote } : {}),
 	})
@@ -1184,6 +1335,144 @@ function renderDocumentVoidedEmail(vars: Vars, subjectFallback?: string): Render
 	})
 }
 
+function renderMonthlyNotarialBookSubmittedEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const bookLabel = vars.bookLabel?.trim() || "your monthly notarial book"
+	const entryCountRaw = vars.entryCount?.trim()
+	const entryCount = entryCountRaw ? Number.parseInt(entryCountRaw, 10) : NaN
+	const entryLabel = Number.isFinite(entryCount)
+		? `${entryCount} ${entryCount === 1 ? "entry" : "entries"}`
+		: ""
+	const registryUrl = vars.registryUrl?.trim() || `${publicAppUrl()}/registry`
+	const brand = currentBrand().name
+	const subject = subjectFallback ?? `Your monthly notarial book was submitted — ${bookLabel}`
+
+	return renderNoticeEmail({
+		subject,
+		heading: "Your monthly notarial book was submitted",
+		intro: name
+			? `Hello ${name}, this confirms that ${brand} recorded your monthly Electronic Notarial Book submission.`
+			: `This confirms that ${brand} recorded your monthly Electronic Notarial Book submission.`,
+		rows: [
+			{ label: "Book", value: bookLabel },
+			...(entryLabel ? [{ label: "Entries", value: entryLabel }] : []),
+			...(vars.submittedAt?.trim()
+				? [
+						{
+							label: "Submitted on",
+							value: formatAppointmentDateTime(vars.submittedAt.trim()),
+						},
+					]
+				: []),
+		],
+		cta: { label: "Open notarial book", url: registryUrl },
+		footerNote:
+			"Keep this email for your records. Each monthly book is submitted only once to the Supreme Court.",
+	})
+}
+
+/**
+ * One notice per committed revocation (T-007). The reason is the superadmin's own words, so it is
+ * escaped like every value here; the revoker is never named. No attachment.
+ */
+function renderKycIncompleteOutreachEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const brand = brandForRender(vars)
+	const name = firstName(String(vars.name ?? ""))
+	const supportUrl =
+		vars.supportUrl?.trim() ||
+		(brand.id === "notarioph" ? "https://support.notario.ph/" : `mailto:${brand.supportEmail}`)
+	const supportEmail = vars.supportEmail?.trim() || brand.supportEmail
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(brand)}/profile?focus=kyc`
+
+	return renderNoticeEmail({
+		subject:
+			subjectFallback ?? `Help with your identity verification — ${brand.shortName}`,
+		heading: "We can help finish your identity verification",
+		intro: `Good day ${name}, this is Technical Support from ${brand.name}. We noticed you signed up on our platform, but your identity verification did not complete. If anything blocked you during KYC — camera access, an unclear ID scan, or a stuck review — please reach out and we will help you finish verification.`,
+		rows: [
+			{ label: "Support Center", value: supportUrl },
+			{ label: "Support email", value: supportEmail },
+		],
+		cta: { label: "Retry identity verification", url: profileUrl },
+		footerNote: `You can reply to this email or contact us at ${supportEmail}. Our team is glad to help.`,
+	})
+}
+
+function renderEnpCommissionCertificateRevokedEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const reason = vars.reason?.trim() || ""
+	const revokedAt = vars.revokedAtIso?.trim()
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "Your ENP commission certificate approval was revoked",
+		heading: "Your commission certificate approval was revoked",
+		intro: `Hello ${name}, your platform approval for notarization was revoked. You can still hold consultations. To notarize again, submit a replacement certificate from your Profile for review by the QLegal team.`,
+		rows: [
+			{ label: "Effective", value: revokedAt ? formatAppointmentDateTime(revokedAt) : "" },
+			{ label: "Notarization", value: "Unavailable. No new notarial steps or room admission." },
+			{ label: "Consultations", value: "Available as usual." },
+			{
+				label: "Existing records",
+				value: "Kept. Bookings are not cancelled or refunded automatically.",
+			},
+		],
+		...(reason ? { callout: { label: "Reason", value: reason } } : {}),
+		cta: { label: "Submit replacement certificate", url: profileUrl },
+		footerNote:
+			"This is a one-time notice. Your dashboard and Profile show this status until the QLegal team approves a replacement.",
+	})
+}
+
+/**
+ * A superadmin uploaded the user's commission certificate for them and approved it (T-007 upload
+ * on behalf). Same notice style as the revocation email. `missing` lists what still pauses
+ * notarization (Roll number, NPN number, …), or is empty.
+ */
+function renderEnpCommissionCertificateUploadedForYouEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const approvedAt = vars.approvedAtIso?.trim()
+	const missing = vars.missing?.trim() || ""
+	const profileUrl =
+		vars.profileUrl?.trim() || `${brandOrigin(currentBrand())}/profile?focus=commission-certificate`
+
+	return renderNoticeEmail({
+		subject: subjectFallback ?? "Your ENP commission certificate was uploaded and approved",
+		heading: "Your commission certificate was uploaded and approved",
+		intro: `Hello ${name}, the QLegal team uploaded your commission status certificate for you and approved it. You don't need to upload it yourself.`,
+		rows: [
+			{ label: "Approved", value: approvedAt ? formatAppointmentDateTime(approvedAt) : "" },
+			{
+				label: "Notarization",
+				value: missing
+					? `Paused until you add: ${missing}.`
+					: "Available once your other notarial credentials are complete.",
+			},
+			{ label: "Consultations", value: "Available as usual." },
+		],
+		cta: {
+			label: missing ? "Complete your credentials" : "Review your certificate",
+			url: profileUrl,
+		},
+		footerNote:
+			"This is a one-time notice. If you didn't expect this, contact support. Your Profile shows the certificate and what's still missing.",
+	})
+}
+
 function renderNotarioBillingInvoiceEmail(
 	template: "notario_billing_invoice_issued" | "notario_billing_invoice_reminder",
 	vars: Vars,
@@ -1193,7 +1482,8 @@ function renderNotarioBillingInvoiceEmail(
 	const invoiceNumber = vars.invoiceNumber?.trim() || "your invoice"
 	const amountPhp = vars.amountPhp?.trim() || "0"
 	const dueDate = vars.dueDate?.trim() || ""
-	const payUrl = vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
+	const payUrl =
+		vars.payUrl?.trim() || vars.invoiceUrl?.trim() || `${publicAppUrl()}/profile?focus=tokens`
 	const brand = currentBrand().name
 	if (template === "notario_billing_invoice_reminder") {
 		const subject = subjectFallback ?? `Reminder: unpaid invoice ${invoiceNumber}`
@@ -1316,6 +1606,22 @@ export function renderTransactionalEmail(
 		return renderUploadNeedsQuoteEnpEmail(vars, opts?.subjectFallback)
 	}
 
+	if (template === "quote_payment_deadline") {
+		return renderQuotePaymentDeadlineEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "upload_not_accepted") {
+		return renderUploadNotAcceptedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "open_pool_upload_completeness_reminder") {
+		return renderOpenPoolUploadCompletenessReminderEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "open_pool_upload_expired") {
+		return renderOpenPoolUploadExpiredEmail(vars, opts?.subjectFallback)
+	}
+
 	if (template === "quote_sent") {
 		return renderQuoteSentEmail(vars, opts?.subjectFallback)
 	}
@@ -1341,6 +1647,10 @@ export function renderTransactionalEmail(
 		return renderPostpaidReloadDecidedEmail(vars)
 	}
 
+	if (template === "postpaid_waive_decided") {
+		return renderPostpaidWaiveDecidedEmail(vars)
+	}
+
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {
 		return renderEnpTokenGrantDecisionEmail(template, vars, opts?.subjectFallback)
 	}
@@ -1357,6 +1667,22 @@ export function renderTransactionalEmail(
 
 	if (template === "document_voided") {
 		return renderDocumentVoidedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "monthly_notarial_book_submitted") {
+		return renderMonthlyNotarialBookSubmittedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_commission_certificate_revoked") {
+		return renderEnpCommissionCertificateRevokedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_commission_certificate_uploaded_for_you") {
+		return renderEnpCommissionCertificateUploadedForYouEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "kyc_incomplete_outreach") {
+		return renderKycIncompleteOutreachEmail(vars, opts?.subjectFallback)
 	}
 
 	if (

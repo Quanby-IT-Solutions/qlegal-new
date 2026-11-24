@@ -1,7 +1,6 @@
 import Image from "next/image"
 
 import { brand } from "@/core/brand/brand"
-
 import { cn } from "@/core/lib/utils"
 
 /** Static QR for scheduling with an ENP — used in the How it works section. */

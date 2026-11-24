@@ -1,4 +1,4 @@
-import type { AccountRoleBadge } from "@repo/contracts"
+import { isConsultationOnly, type AccountRoleBadge } from "@repo/contracts"
 
 /** Short UI label for the Client / Lawyer / ENP account badge. */
 export function accountRoleBadgeLabel(badge: AccountRoleBadge): string {
@@ -26,7 +26,8 @@ export function accountRoleBadgeLongLabel(badge: AccountRoleBadge): string {
 
 /**
  * Prefer API `accountRoleBadge` when present; fall back for stale cached payloads.
- * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
+ * Approved lawyer verification is Lawyer before the course. After the course, ENP
+ * requires an approved commission certificate, Roll Number, NPN, and an open commission.
  */
 export function resolveProfileAccountRoleBadge(profile: {
 	accountRoleBadge?: AccountRoleBadge
@@ -35,13 +36,16 @@ export function resolveProfileAccountRoleBadge(profile: {
 	rollNumber?: string | null
 	commissionNumber?: string | null
 	courseCompletedAt?: string | null
-	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | null
+	commissionCertificateStatus?: "none" | "pending" | "approved" | "rejected" | "revoked" | null
 	commissionValidation?: { blocked?: boolean } | null
 	commissionExpiry?: string | null
+	lawyerVerificationStatus?: "none" | "pending" | "approved" | "rejected" | null
 }): AccountRoleBadge {
 	if (profile.accountRoleBadge) return profile.accountRoleBadge
 	if (!profile.hasEnpProfile) return "client"
-	if (!profile.courseCompletedAt) return "client"
+	if (!profile.courseCompletedAt) {
+		return profile.lawyerVerificationStatus === "approved" ? "lawyer" : "client"
+	}
 	if (profile.commissionCertificateStatus !== "approved") return "lawyer"
 	const hasRoll = Boolean(profile.rollNumber?.trim())
 	const hasNpn = Boolean(profile.commissionNumber?.trim())
@@ -50,7 +54,10 @@ export function resolveProfileAccountRoleBadge(profile: {
 	return "enp"
 }
 
-/** Lawyer accounts stay on the ENP shell but are consultation-only. */
+/**
+ * Label check ("is this account shown as Lawyer?"). Don't use it for gating: T-008 §3.7 moved
+ * consultation-only gating to `isConsultationOnlyAccount` (capability, not label).
+ */
 export function isLawyerAccount(
 	profile:
 		| {
@@ -66,6 +73,30 @@ export function isLawyerAccount(
 ): boolean {
 	if (!profile) return false
 	return resolveProfileAccountRoleBadge(profile) === "lawyer"
+}
+
+/**
+ * T-008 §3.7: ENP portal gating. Has an ENP profile but can't notarize right now, so the portal
+ * offers consultations only. Reads the server-computed `notarization` capability; a stale cached
+ * payload without it falls back to the old label rule.
+ */
+export function isConsultationOnlyAccount(
+	profile:
+		| {
+				accountRoleBadge?: AccountRoleBadge
+				role?: string
+				hasEnpProfile?: boolean
+				rollNumber?: string | null
+				commissionNumber?: string | null
+				commissionValidation?: { blocked?: boolean } | null
+				notarization?: { available: boolean } | null
+		  }
+		| null
+		| undefined
+): boolean {
+	if (!profile) return false
+	if (!profile.notarization) return isLawyerAccount(profile)
+	return isConsultationOnly(profile)
 }
 
 export function isConsultationOnlyPurpose(

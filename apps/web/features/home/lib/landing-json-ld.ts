@@ -6,14 +6,11 @@ type JsonLdGraphNode = Record<string, unknown>
 /**
  * Other names this organization answers to, for entity resolution.
  *
- * NotarioPH is operated by Quanby Legal, so its structured data names both — a searcher
- * looking for either should land on the same entity. The QLegal site says only its own
- * names: claiming "Notario PH" there points the white label's searches at the wrong door.
+ * Public names only. "Quanby Legal" is not a public alias on this site.
  */
 function brandAlternateNames(): string[] {
-	const names =
-		brand.id === "notarioph" ? ["Notario PH", brand.shortName, brand.operator] : [brand.shortName]
-	return [...new Set(names)].filter(name => name !== LANDING_BRAND.name)
+	const names = [brand.shortName, brand.accreditedFacility]
+	return [...new Set(names)].filter(name => name !== LANDING_BRAND.name && name !== brand.operator)
 }
 
 function normalizeBaseUrl(baseUrl: string) {
@@ -68,7 +65,7 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@id": `${base}/#website`,
 				"url": `${base}/`,
 				"name": LANDING_BRAND.name,
-				"description": description,
+				description,
 				"inLanguage": "en-PH",
 				"publisher": { "@id": `${base}/#organization` },
 			},
@@ -77,7 +74,7 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@id": `${base}/#webpage`,
 				"url": `${base}/`,
 				"name": `Online Electronic Notarization in the Philippines | ${brand.name}`,
-				"description": description,
+				description,
 				"isPartOf": { "@id": `${base}/#website` },
 				"about": { "@id": `${base}/#electronic-notarization-service` },
 				"primaryImageOfPage": {

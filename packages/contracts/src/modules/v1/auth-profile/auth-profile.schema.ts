@@ -2,6 +2,8 @@ import { z } from "zod"
 
 import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import { EnpCommissionCertificateSchema } from "../enp-commission-certificates/enp-commission-certificates.schema.js"
+import { LawyerVerificationSchema } from "../lawyer-verification/lawyer-verification.schema.js"
+import { CAPABILITIES } from "../shared/capabilities.js"
 import {
 	AccountRoleBadgeEnum,
 	CertificateStatusEnum,
@@ -18,6 +20,18 @@ import { LegalSpecializationsSchema } from "./legal-specializations.js"
 import { NotarialActRatesSchema } from "./notarial-act-rates.js"
 import { collectNotarialCredentialIssues, MCLE_STATUSES } from "./notarial-credential-patterns.js"
 
+/**
+ * T-008 §3.7: "can they notarize right now?" (display mirror of the server guard). Separate from
+ * the `accountRoleBadge` label; ENP portal gating reads this, never the label.
+ */
+export const NotarizationEligibilitySchema = z.object({
+	available: z.boolean(),
+	reason: z
+		.enum(["not_enp", "missing_roll", "missing_npn", "commission_expired", "sc_blocked"])
+		.nullable(),
+})
+export type NotarizationEligibilityDto = z.infer<typeof NotarizationEligibilitySchema>
+
 export const UserProfileSchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
@@ -32,6 +46,8 @@ export const UserProfileSchema = z.object({
 	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
 	 */
 	accountRoleBadge: AccountRoleBadgeEnum,
+	/** T-008 §3.7: notarization capability; optional so stale cached payloads still parse. */
+	notarization: NotarizationEligibilitySchema.optional(),
 	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
 	phone: z.string().nullable(),
@@ -125,6 +141,8 @@ export const UserProfileSchema = z.object({
 	hasEnpProfile: z.boolean(),
 	/** Commission status certificate uploaded during ENP onboarding; null when not applying. */
 	enpCommissionCertificate: EnpCommissionCertificateSchema.nullable().optional(),
+	/** Lawyer credential verification (IBP card, MCLE cert, PTR receipt); null when not applying. */
+	lawyerVerification: LawyerVerificationSchema.nullable().optional(),
 	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
 	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
 	/** Areas of law the ENP practices (e.g. Corporate Law). ENP-only. */
@@ -191,6 +209,8 @@ export const UserProfileSchema = z.object({
 			primaryColor: z.string().nullable(),
 			accentColor: z.string().nullable(),
 			logoUrl: z.string().nullable(),
+			dashboardHeadline: z.string().nullable().optional(),
+			dashboardTagline: z.string().nullable().optional(),
 		})
 		.nullable()
 		.default(null),
@@ -428,15 +448,26 @@ export const IdentityLatestWorkflowFlagsSchema = z.object({
  * Read-only shell payload for authenticated layouts. No invite claiming, SC sync, or other writes.
  */
 export const SessionBootstrapSchema = z.object({
+	/** Account access state. Older bootstrap/profile payloads may omit this and are active by default. */
+	accountStatus: z.enum(["active", "deactivated"]).optional(),
 	id: z.string(),
 	email: z.string().email(),
 	name: z.string(),
 	role: UserRoleEnum,
 	/**
+	 * T-008 §3.1: display label for `role` from the shared role-label map. Render this, never the
+	 * raw `role` (the internal Operations Admin value is never shown).
+	 */
+	roleLabel: z.string().optional(),
+	/** T-008 §3.2: server-computed capabilities; nav, page guards and buttons read these. */
+	capabilities: z.array(z.enum(CAPABILITIES)).optional(),
+	/**
 	 * Display badge: Client | Lawyer | ENP.
 	 * Lawyer = applied as ENP but cannot notarize (missing Roll/NPN or blocked commission).
 	 */
 	accountRoleBadge: AccountRoleBadgeEnum,
+	/** T-008 §3.7: notarization capability; optional so stale cached payloads still parse. */
+	notarization: NotarizationEligibilitySchema.optional(),
 	avatarUrl: z.string().nullable(),
 	termsAcceptedAt: z.string().nullable(),
 	hasEnpProfile: z.boolean(),
@@ -459,6 +490,8 @@ export const SessionBootstrapSchema = z.object({
 			primaryColor: z.string().nullable(),
 			accentColor: z.string().nullable(),
 			logoUrl: z.string().nullable(),
+			dashboardHeadline: z.string().nullable().optional(),
+			dashboardTagline: z.string().nullable().optional(),
 		})
 		.nullable()
 		.default(null),

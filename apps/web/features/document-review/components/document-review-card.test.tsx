@@ -1,18 +1,33 @@
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { downloadReviewFile } from "../lib/review-file-actions"
 import { DocumentReviewCard } from "./document-review-card"
+
+vi.mock("../lib/review-file-actions", () => ({
+	downloadReviewFile: vi.fn(() => Promise.resolve()),
+}))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn() }),
 }))
 
-// The only appointments hook the card calls. Unmocked it needs a QueryClientProvider,
-// and no test here drives external payment proof state.
+// Unmocked, these hooks need a QueryClientProvider. No test here drives payment proof or EDST state.
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
+}))
+
 vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+
+vi.mock("@/features/appointments/components/external-payment-review-card", () => ({
+	ExternalPaymentReviewCard: () => null,
 }))
 
 vi.mock("@/features/tokens/components/enp-session-qredit-estimate", () => ({
@@ -52,6 +67,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		enpName: "Atty. Reyes",
 		title: "Affidavit",
 		note: null,
+		companyRetainerName: null,
 		notarizationType: "acknowledgment",
 		sessionMode: "remote",
 		signingMode: "live",
@@ -76,6 +92,7 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		activeQuicksignProjectId: null,
 		quicksignQueue: null,
 		notarizationComplete: false,
+		participantsTimeline: [],
 		expectedSessionSignerCount: 2,
 		sessionSignerRoles: ["enp", "principal"],
 		sessionSignerSlots: [],
@@ -83,6 +100,8 @@ function request(overrides: Partial<DocumentReviewRequest> = {}): DocumentReview
 		offersOpenUntil: null,
 		offers: [],
 		alreadyApprovedByViewer: false,
+		declinedByViewer: false,
+		viewerDeclineReason: null,
 		viewerBusyWithExclusiveUpload: false,
 		respondedAt: null,
 		files: [],
@@ -114,7 +133,69 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
 
-	it("shows Approve for open-pool uploads", () => {
+	it("hides the duration-based estimate until the ENP actually sends a quote", () => {
+		// A pending consultation already carries ₱50/30 min on quoteTotalPhp from upload time.
+		const { rerender } = render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					status: "pending",
+					quoteTotalPhp: 50,
+				})}
+				isEnp={false}
+			/>
+		)
+		expect(screen.queryByText(/₱50/)).not.toBeInTheDocument()
+
+		rerender(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					status: "quote_sent",
+					quoteSentAt: "2026-09-04T01:00:00.000Z",
+					quoteTotalPhp: 50,
+				})}
+				isEnp={false}
+			/>
+		)
+		expect(screen.getByText(/₱50 quoted/)).toBeVisible()
+	})
+
+	it("lets the ENP set a payment deadline while the client still owes the quote", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "altpaynet",
+					quoteTotalPhp: 1500,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client payment")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
+	})
+
+	it("does not offer a payment deadline when nothing is due on the platform", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "quote_sent",
+					quoteAppointmentId: "apt_1",
+					quotePaymentChannel: "waived",
+					quoteTotalPhp: 0,
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client acceptance")).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Send payment notice" })).not.toBeInTheDocument()
+	})
+
+	it("does not offer Approve for open-pool uploads", () => {
 		render(
 			<DocumentReviewCard
 				request={request({ status: "open", enpId: null, enpName: null })}
@@ -123,7 +204,11 @@ describe("DocumentReviewCard", () => {
 			/>
 		)
 
-		expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toHaveAttribute(
+			"href",
+			"/available-documents?review=review_123"
+		)
 	})
 
 	it("lays out an open-pool upload as the notary's approval card", () => {
@@ -163,22 +248,19 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Remote (Online)")).toBeInTheDocument()
 		expect(screen.getByText("Document review")).toBeInTheDocument()
 		expect(screen.getByText("Client document for approval")).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Review deed.pdf" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Download deed.pdf" })).toBeInTheDocument()
-		fireEvent.click(screen.getByRole("button", { name: "Review deed.pdf" }))
-		expect(screen.getByRole("dialog")).toHaveAttribute("data-kyc", "true")
-		expect(screen.getByRole("dialog")).toHaveTextContent("deed.pdf")
-		expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute(
+		expect(screen.queryByRole("button", { name: "Review deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Download deed.pdf" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toHaveAttribute(
 			"href",
-			"/upload-document/review_123"
+			"/available-documents?review=review_123"
 		)
 		expect(screen.getByText("Client note:")).toBeInTheDocument()
 		expect(screen.getByText("TEST")).toBeInTheDocument()
 
 		fireEvent.click(screen.getByRole("button", { name: "QChat" }))
 		expect(onMessageClient).toHaveBeenCalledTimes(1)
-		fireEvent.click(screen.getByRole("button", { name: "Approve" }))
-		expect(onApprove).toHaveBeenCalledWith("review_123")
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(onApprove).not.toHaveBeenCalled()
 	})
 
 	it("does not offer Review to the client", () => {
@@ -243,6 +325,53 @@ describe("DocumentReviewCard", () => {
 		expect(screen.queryByText("1AFFIDAVIT OF LOSS.pdf")).not.toBeInTheDocument()
 	})
 
+	it("shows a Session record on a completed notarization card", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					status: "approved",
+					approvedPath: "meeting",
+					notarizationComplete: true,
+					participantsTimeline: [
+						{
+							userId: "enp_123",
+							email: "enp@example.com",
+							partyIndex: null,
+							name: "Atty. Reyes",
+							role: "notary",
+							mode: "remote",
+							joinedAt: "2026-11-16T05:30:00.000Z",
+							geolocationAt: null,
+							signedAt: "2026-11-16T05:58:00.000Z",
+							documents: [],
+						},
+						{
+							userId: "client_123",
+							email: "maya@example.com",
+							partyIndex: 0,
+							name: "Maya Cruz",
+							role: "principal",
+							mode: "remote",
+							joinedAt: "2026-11-16T05:41:00.000Z",
+							geolocationAt: null,
+							signedAt: "2026-11-16T05:52:00.000Z",
+							documents: [],
+						},
+					],
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Notarization complete")).toBeInTheDocument()
+		expect(screen.getByText("Session record")).toBeInTheDocument()
+		expect(screen.getByText("Atty. Reyes")).toBeInTheDocument()
+		expect(screen.getByText("Maya Cruz")).toBeInTheDocument()
+		expect(
+			screen.getByText("Joined Nov 16, 2026, 1:41 PM \u00B7 Signed 1:52 PM")
+		).toBeInTheDocument()
+	})
+
 	it("shows Completed (not Scheduled) for an ended file-less consultation meeting", () => {
 		render(
 			<DocumentReviewCard
@@ -263,6 +392,33 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Completed")).toBeInTheDocument()
 		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
 		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
+		expect(screen.getByText("Consultation complete")).toBeInTheDocument()
+		expect(screen.getByText("This consultation session is finished.")).toBeInTheDocument()
+		expect(screen.queryByText("Notarization complete")).not.toBeInTheDocument()
+		expect(screen.queryByText(/notarized documents/i)).not.toBeInTheDocument()
+		expect(screen.queryByText("Session record")).not.toBeInTheDocument()
+	})
+
+	it("shows Cancelled (not Scheduled) after a REN meeting is cancelled", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					title: "Memorandum of Agreement",
+					status: "cancelled",
+					approvedPath: "meeting",
+					approvedAppointmentId: "apt_cancelled",
+					sessionMode: "remote",
+					quoteScheduledAt: "2026-11-09T05:30:00.000Z",
+					declineReason: "Conflict of Time / Schedule",
+				})}
+				isEnp
+			/>
+		)
+
+		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.queryByText("Scheduled")).not.toBeInTheDocument()
+		expect(screen.queryByText(/REN meeting ready/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "View details" })).not.toBeInTheDocument()
 	})
 
 	/**
@@ -287,15 +443,13 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("Please re-upload page 2 — it is unreadable.")).toBeInTheDocument()
 	})
 
-	it("reads the reason off either field for the legacy terminal statuses", () => {
-		// Rows from before uploads returned to the pool carry their reason in whichever of
-		// the two columns the path of the day wrote to, and read as Cancelled either way.
+	it("reads the reason off either field for declined terminal statuses", () => {
 		const { unmount } = render(
 			<DocumentReviewCard
 				request={request({ status: "declined", declineReason: "Too expensive." })}
 			/>
 		)
-		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.getByText("Declined")).toBeInTheDocument()
 		expect(screen.getByText("Too expensive.")).toBeInTheDocument()
 		expect(screen.queryByText("Quote declined")).not.toBeInTheDocument()
 		unmount()
@@ -305,7 +459,7 @@ describe("DocumentReviewCard", () => {
 				request={request({ status: "rejected", rejectionReason: "Not a notarizable document." })}
 			/>
 		)
-		expect(screen.getByText("Cancelled")).toBeInTheDocument()
+		expect(screen.getByText("Declined")).toBeInTheDocument()
 		expect(screen.getByText("Not a notarizable document.")).toBeInTheDocument()
 		expect(screen.queryByText("Rejected")).not.toBeInTheDocument()
 	})
@@ -375,41 +529,38 @@ describe("DocumentReviewCard", () => {
 		expect(badge).toHaveAttribute("data-peer", "client_123")
 	})
 
-	it("asks the client to accept or deny the notary before a quote", () => {
-		const onAcceptEnp = vi.fn()
-		const onDenyEnp = vi.fn()
+	it("shows the assigned notary's quote step without accept or deny controls", () => {
 		render(
 			<DocumentReviewCard
-				request={request({ status: "pending" })}
+				request={request({ status: "pending", clientAcceptedEnpAt: null })}
 				isEnp={false}
-				onAcceptEnp={onAcceptEnp}
-				onDenyEnp={onDenyEnp}
 			/>
 		)
 
-		fireEvent.click(screen.getByRole("button", { name: "Accept notary" }))
-		expect(onAcceptEnp).toHaveBeenCalledWith("review_123")
-		expect(screen.getByRole("button", { name: "Deny notary" })).toBeInTheDocument()
-		expect(screen.getByText(/Accept or deny this notary/)).toBeInTheDocument()
+		expect(screen.getByText("Waiting for Atty. Reyes to send a quote.")).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Accept notary" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Deny notary" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 	})
 
-	it("hides send quote until the client accepts the notary", () => {
+	it("lets the ENP send a quote as soon as the upload is pending", () => {
+		const onSendQuote = vi.fn()
 		render(
 			<DocumentReviewCard
-				request={request({ status: "pending" })}
+				request={request({ status: "pending", clientAcceptedEnpAt: null })}
 				isEnp
-				onSendQuote={vi.fn()}
+				onSendQuote={onSendQuote}
 				onReject={vi.fn()}
 			/>
 		)
 
-		expect(screen.getByText("Waiting for the client to accept you")).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onSendQuote).toHaveBeenCalled()
+		expect(screen.queryByText("Waiting for the client to accept you")).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument()
 	})
 
-	it("tells a denied notary when they can approve again", () => {
+	it("does not keep the cooldown Approve control on the open-pool card", () => {
 		const reclaimAvailableAt = new Date(Date.now() + 20 * 60 * 1000).toISOString()
 		render(
 			<DocumentReviewCard
@@ -425,9 +576,8 @@ describe("DocumentReviewCard", () => {
 			/>
 		)
 
-		const approve = screen.getByRole("button", { name: "Approve" })
-		expect(approve).toBeDisabled()
-		expect(approve).toHaveAttribute("title", "You can approve this upload again in 20 minutes")
+		expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Available Documents" })).toBeInTheDocument()
 	})
 
 	it("offers the notary Decline rather than Reject on a pending request", () => {
@@ -556,6 +706,21 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("123 Ayala Ave, Makati City")).toBeInTheDocument()
 	})
 
+	it("still shows a stored test area beside a real one on an existing consultation", () => {
+		render(
+			<DocumentReviewCard
+				request={request({
+					appointmentPurpose: "consultation",
+					legalSpecializations: ["test", "Criminal Law"],
+				})}
+			/>
+		)
+
+		expect(screen.getByText("Fields of law:")).toBeVisible()
+		expect(screen.getByText("test", { exact: true })).toBeVisible()
+		expect(screen.getByText("Criminal Law")).toBeVisible()
+	})
+
 	it("shows a removed document and its reason to the client", () => {
 		render(
 			<DocumentReviewCard
@@ -583,5 +748,274 @@ describe("DocumentReviewCard", () => {
 		expect(screen.getByText("deed.pdf").className).toContain("line-through")
 		expect(screen.getByText("Removed — Wrong affidavit")).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Download deed.pdf" })).not.toBeInTheDocument()
+	})
+})
+
+function groupFile(
+	displayName: string,
+	documentType: string,
+	overrides: Record<string, unknown> = {}
+) {
+	return {
+		fileObjectId: `id-${displayName}`,
+		displayName,
+		sizeBytes: 2_048,
+		mime: "application/pdf",
+		documentType,
+		notarizationType: "acknowledgment",
+		feePhp: null,
+		documentTypeId: null,
+		documentTypeName: null,
+		signingMode: "live",
+		clientSigningDetails: {
+			notarizationMode: "remote",
+			parties: [{ name: "Ana Cruz", role: "principal", signingStatus: "to_sign" }],
+		},
+		...overrides,
+	}
+}
+
+function fileTitles(): string[] {
+	return screen.getAllByTitle(/\.pdf$/).map(node => node.getAttribute("title") ?? "")
+}
+
+function renderPendingEnp(
+	files: ReturnType<typeof groupFile>[],
+	handlers?: {
+		onSendQuote?: (request: unknown) => void
+		onReject?: (request: unknown) => void
+		onMessageClient?: (request: unknown) => void
+	}
+) {
+	const onSendQuote = handlers?.onSendQuote ?? vi.fn()
+	const onReject = handlers?.onReject ?? vi.fn()
+	const onMessageClient = handlers?.onMessageClient ?? vi.fn()
+	const view = render(
+		<DocumentReviewCard
+			request={request({ status: "pending", files })}
+			isEnp
+			onSendQuote={onSendQuote}
+			onReject={onReject}
+			onMessageClient={onMessageClient}
+		/>
+	)
+	return { ...view, onSendQuote, onReject, onMessageClient }
+}
+
+describe("document group file collapse", () => {
+	it("shows the first two files and toggles the rest with the keyboard", async () => {
+		const user = userEvent.setup()
+		const onSendQuote = vi.fn()
+		const onReject = vi.fn()
+		const onMessageClient = vi.fn()
+		renderPendingEnp(
+			[
+				groupFile("a.pdf", "Memorandum of Agreement", { sizeBytes: 2_048 }),
+				groupFile("b.pdf", "Memorandum of Agreement", { sizeBytes: 4_096 }),
+				groupFile("c.pdf", "Memorandum of Agreement", {
+					sizeBytes: 512,
+					clientSigningDetails: {
+						notarizationMode: "remote",
+						parties: [{ name: "Ben Santos", role: "principal", signingStatus: "to_sign" }],
+					},
+				}),
+				groupFile("d.pdf", "Memorandum of Agreement", { sizeBytes: 3_072 }),
+			],
+			{ onSendQuote, onReject, onMessageClient }
+		)
+
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf"])
+		expect(screen.getByText("2.0 KB")).toBeVisible()
+		expect(screen.getByText("4.0 KB")).toBeVisible()
+		expect(screen.queryByText("512 B")).not.toBeInTheDocument()
+		expect(screen.getAllByText("0 of 1 already signed")).toHaveLength(2)
+		expect(screen.getAllByText("REN")).toHaveLength(2)
+		expect(screen.queryByText(/Ana Cruz/)).not.toBeInTheDocument()
+		expect(screen.queryByText(/Notarization mode: REN/)).not.toBeInTheDocument()
+		expect(screen.getAllByText("Unsigned")).toHaveLength(2)
+		expect(screen.getByTitle("a.pdf").className).toContain("truncate")
+		expect(screen.queryByRole("button", { name: "Review c.pdf" })).not.toBeInTheDocument()
+
+		const toggle = screen.getByRole("button", { name: "View 2 more" })
+		expect(toggle).toHaveAttribute("aria-expanded", "false")
+		expect(toggle.className).toContain("focus-visible:ring")
+		const listId = toggle.getAttribute("aria-controls")
+		expect(listId).toBeTruthy()
+		const list = document.getElementById(listId!)
+		expect(list).not.toBeNull()
+		expect(within(list!).getByText("a.pdf")).toBeVisible()
+		expect(within(list!).queryByText("c.pdf")).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: "QChat" }))
+		await user.click(screen.getByRole("button", { name: "Decline" }))
+		await user.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onMessageClient).toHaveBeenCalledTimes(1)
+		expect(onReject).toHaveBeenCalledTimes(1)
+		expect(onSendQuote).toHaveBeenCalledTimes(1)
+
+		toggle.focus()
+		await user.keyboard("{Enter}")
+		expect(toggle).toHaveAttribute("aria-expanded", "true")
+		expect(toggle).toHaveAccessibleName("View less")
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf", "c.pdf", "d.pdf"])
+		expect(screen.getByText("512 B")).toBeVisible()
+		expect(screen.getAllByText("0 of 1 already signed")).toHaveLength(4)
+		expect(screen.queryByText(/Ben Santos/)).not.toBeInTheDocument()
+		expect(screen.getByText("3.0 KB")).toBeVisible()
+		expect(within(list!).getByText("c.pdf")).toBeVisible()
+
+		await user.click(screen.getByRole("button", { name: "Review c.pdf" }))
+		expect(screen.getByRole("dialog")).toHaveTextContent("c.pdf")
+		await user.click(screen.getByRole("button", { name: "Download c.pdf" }))
+		expect(downloadReviewFile).toHaveBeenCalledTimes(1)
+		expect(downloadReviewFile).toHaveBeenCalledWith("id-c.pdf", "c.pdf")
+
+		await user.click(screen.getByRole("button", { name: "QChat" }))
+		await user.click(screen.getByRole("button", { name: "Decline" }))
+		await user.click(screen.getByRole("button", { name: "Send quote" }))
+		expect(onMessageClient).toHaveBeenCalledTimes(2)
+		expect(onReject).toHaveBeenCalledTimes(2)
+		expect(onSendQuote).toHaveBeenCalledTimes(2)
+
+		toggle.focus()
+		await user.keyboard(" ")
+		expect(toggle).toHaveAttribute("aria-expanded", "false")
+		expect(toggle).toHaveAccessibleName("View 2 more")
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf"])
+		expect(screen.queryByTitle("c.pdf")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review c.pdf" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Download c.pdf" })).not.toBeInTheDocument()
+	})
+
+	it("shows exactly two files with no toggle", () => {
+		renderPendingEnp([
+			groupFile("a.pdf", "Memorandum of Agreement"),
+			groupFile("b.pdf", "Memorandum of Agreement"),
+		])
+
+		expect(fileTitles()).toEqual(["a.pdf", "b.pdf"])
+		expect(
+			screen.queryByRole("button", { name: /View \d+ more|View less/ })
+		).not.toBeInTheDocument()
+	})
+
+	it("shows one file with no toggle", () => {
+		renderPendingEnp([groupFile("a.pdf", "Memorandum of Agreement")])
+
+		expect(fileTitles()).toEqual(["a.pdf"])
+		expect(
+			screen.queryByRole("button", { name: /View \d+ more|View less/ })
+		).not.toBeInTheDocument()
+	})
+
+	it("keeps each group's expansion on that document type when groups reorder", async () => {
+		const user = userEvent.setup()
+		const memorandum = [
+			groupFile("moa-1.pdf", "Memorandum of Agreement"),
+			groupFile("moa-2.pdf", "Memorandum of Agreement"),
+			groupFile("moa-3.pdf", "Memorandum of Agreement"),
+		]
+		const affidavit = [
+			groupFile("affidavit-1.pdf", "Affidavit"),
+			groupFile("affidavit-2.pdf", "Affidavit"),
+			groupFile("affidavit-3.pdf", "Affidavit"),
+		]
+		const view = renderPendingEnp([...memorandum, ...affidavit])
+
+		expect(fileTitles()).toEqual(["moa-1.pdf", "moa-2.pdf", "affidavit-1.pdf", "affidavit-2.pdf"])
+		const [memorandumToggle, affidavitToggle] = screen.getAllByRole("button", {
+			name: "View 1 more",
+		})
+		expect(memorandumToggle).toHaveAttribute("aria-expanded", "false")
+		expect(affidavitToggle).toHaveAttribute("aria-expanded", "false")
+
+		await user.click(memorandumToggle)
+		expect(fileTitles()).toEqual([
+			"moa-1.pdf",
+			"moa-2.pdf",
+			"moa-3.pdf",
+			"affidavit-1.pdf",
+			"affidavit-2.pdf",
+		])
+		expect(memorandumToggle).toHaveAttribute("aria-expanded", "true")
+		expect(affidavitToggle).toHaveAttribute("aria-expanded", "false")
+
+		view.rerender(
+			<DocumentReviewCard
+				request={request({ status: "pending", files: [...affidavit, ...memorandum] })}
+				isEnp
+				onSendQuote={view.onSendQuote}
+				onReject={view.onReject}
+				onMessageClient={view.onMessageClient}
+			/>
+		)
+
+		expect(fileTitles()).toEqual([
+			"affidavit-1.pdf",
+			"affidavit-2.pdf",
+			"moa-1.pdf",
+			"moa-2.pdf",
+			"moa-3.pdf",
+		])
+		expect(screen.queryByText("affidavit-3.pdf")).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "View 1 more" })).toHaveAttribute(
+			"aria-expanded",
+			"false"
+		)
+		expect(screen.getByRole("button", { name: "View less" })).toHaveAttribute(
+			"aria-expanded",
+			"true"
+		)
+	})
+})
+
+describe("review file signer summary on the appointment card", () => {
+	it("shows the pre-signed count, expands signer rows, and still opens Review", async () => {
+		const user = userEvent.setup()
+		render(
+		<DocumentReviewCard
+			request={request({
+				status: "quote_sent",
+				files: [
+					groupFile("spa.pdf", "Special Power of Attorney", {
+						feePhp: 130,
+						clientSigningDetails: {
+							notarizationMode: "in_person",
+							parties: [
+								{ name: "Luke Client", role: "principal", signingStatus: "to_sign" },
+								{
+									name: "asdzxcz zxcasdaqwdas",
+									role: "client",
+									signingStatus: "pre_signed",
+									signedAt: "2026-11-05",
+								},
+								{
+									name: "asdasd asdasd",
+									role: "client",
+									signingStatus: "pre_signed",
+									signedAt: "2026-11-06",
+								},
+						],
+					},
+				}),
+				],
+			})}
+			isEnp
+		/>
+	)
+
+		expect(screen.getByText("2 of 3 already signed")).toBeVisible()
+		expect(screen.getByText("Mixed")).toBeVisible()
+		expect(screen.getByText("IEN")).toBeVisible()
+		expect(screen.getByText("₱130")).toBeVisible()
+		expect(screen.queryByText("Luke Client")).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /View signers/i }))
+		expect(screen.getByText("Luke Client")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
+		expect(screen.getAllByText("Pre-signed")).toHaveLength(2)
+
+		await user.click(screen.getByRole("button", { name: "Review spa.pdf" }))
+		expect(screen.getByRole("dialog")).toHaveTextContent("spa.pdf")
 	})
 })

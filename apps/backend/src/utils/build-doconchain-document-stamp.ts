@@ -4,7 +4,8 @@
  * Two layouts:
  * - `live` — REN/IEN live QuickSign and meeting sessions (Affidavit with Jurat certificate:
  *   `seal`, `electronic_notary`, `notary_info` with eDST, `signers`).
- * - `presigned` — pre-signed IEN flow (legacy compact footer; roll/IBP dates omitted).
+ * - `presigned` — pre-signed IEN flow. Certificate ENP detail lines match `live`
+ *   (commission validity, PTR/IBP/MCLE composites); adds entry-number + email/address aliases.
  */
 
 /** `live` = REN/IEN plotting/signing; `presigned` = pre-signed seal application. */
@@ -158,9 +159,7 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 	try {
 		const parsed = JSON.parse(stampJson) as Record<string, unknown>
 		const sealIn =
-			parsed.seal && typeof parsed.seal === "object"
-				? (parsed.seal as Record<string, unknown>)
-				: {}
+			parsed.seal && typeof parsed.seal === "object" ? (parsed.seal as Record<string, unknown>) : {}
 		const notaryIn =
 			parsed.notary_info && typeof parsed.notary_info === "object"
 				? (parsed.notary_info as Record<string, unknown>)
@@ -214,6 +213,9 @@ export function toDoconchainCreateProjectStamp(stampJson: string): string {
 			)
 			if (texts.length > 0) stamp.additional_texts = texts
 		}
+
+		const title = stampString(parsed.title)
+		if (title) stamp.title = title
 
 		return JSON.stringify(stamp)
 	} catch {
@@ -735,12 +737,14 @@ function buildElectronicNotaryBlock(fields: DoconchainElectronicNotaryFields) {
 	}
 }
 
+const SIGNER_ID_NOT_AVAILABLE = "N/A"
+
 function buildSignerRows(signers: readonly DoconchainStampSigner[]) {
 	return signers.map(signer => ({
 		type: "signer",
 		signer_name: truncateSealField(str(signer.name), 56),
-		valid_id_type: truncateSealField(str(signer.validIdType), 40),
-		valid_id_number: truncateSealField(str(signer.validIdNumber), 32),
+		valid_id_type: truncateSealField(str(signer.validIdType), 40) || SIGNER_ID_NOT_AVAILABLE,
+		valid_id_number: truncateSealField(str(signer.validIdNumber), 32) || SIGNER_ID_NOT_AVAILABLE,
 		id_date_of_issuance: formatDcPtrOrMcleDate(signer.idDateOfIssuance),
 		id_place_of_issuance: truncateSealField(str(signer.idPlaceOfIssuance), 40),
 		email: truncateSealField(str(signer.email), 48),
@@ -763,44 +767,26 @@ function buildPresignedNotaryInfo(
 		edst?: DoconchainEdstStampFields | null
 	}
 ) {
+	// Same printed certificate lines as live; keep presigned-only aliases + ENB entry number.
+	const live = buildLiveNotaryInfo(enp, {
+		sealName: args.sealName,
+		roll: args.roll,
+		commission: args.commission,
+		mode: args.mode,
+		mcle: args.mcle,
+		email: args.email,
+		businessAddress: args.businessAddress,
+		notarialBook: args.notarialBook,
+		publicAppUrl: args.publicAppUrl,
+		edst: args.edst,
+	})
 	return {
-		type: "notary",
-		atty_name: args.sealName,
-		roll_no: args.roll,
-		roll_no_date: "",
-		commission_no: args.commission,
-		commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
-		PTR_no: str(enp.ptrNo),
-		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
-		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
-		IBP_no: str(enp.ibpNo),
-		IBP_no_date: "",
-		IBP_chapter: truncateSealField(str(enp.ibpChapter), 32),
-		email_address: args.email,
-		business_address: args.businessAddress,
+		...live,
 		email: args.email,
 		address: args.businessAddress,
-		MCLE_no_period: args.mcle.MCLE_no_period,
-		MCLE_no: args.mcle.MCLE_no,
 		MCLE_no_date: args.mcle.MCLE_no_date,
-		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
-		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
-		ULAS_compliance: truncateSealField(str(enp.ulasCompliance), 48) || "N/A",
-		mode_of_notarization: args.mode,
-		doc_no: str(args.notarialBook?.docNo),
-		page_no: str(args.notarialBook?.pageNo),
-		book_no: str(args.notarialBook?.bookNo),
-		series_of: str(args.notarialBook?.seriesOf),
 		entry_number: args.entryNumber,
 		notarial_entry_number: args.entryNumber,
-		quanby_url:
-			str(args.notarialBook?.quanbyUrl) ||
-			buildDoconchainCommissionStatusUrl({
-				publicAppUrl: args.publicAppUrl,
-				commissionNo: args.commission,
-				rollNo: args.roll,
-			}),
-		...(buildEdstNotaryFields(args.edst) ?? {}),
 	}
 }
 
@@ -826,6 +812,8 @@ export type DoconchainDocumentStampOptions = {
 		mainText: string
 		additionalTexts?: readonly string[]
 	} | null
+	/** Certificate heading (`document_stamp.title`), e.g. `AFFIRMATION OR OATH`. */
+	title?: string | null
 }
 
 export function buildDoconchainDocumentStampJson(
@@ -838,7 +826,8 @@ export function buildDoconchainDocumentStampJson(
 	const enpRoleNumber = roll || commission
 	const mcle = resolveDoconchainMcleStampFields(enp)
 	const email = truncateSealField(str(enp.email), 48)
-	const businessAddress = truncateSealField(str(enp.notaryAddress), 56)
+	/** Full address — do not ellipsize; DocOnChain wraps long business addresses on the cert. */
+	const businessAddress = str(enp.notaryAddress)
 
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
@@ -880,6 +869,7 @@ export function buildDoconchainDocumentStampJson(
 	const signers = options?.signers ?? (layout === "live" ? [] : null)
 
 	const additionalTexts = options?.certificate?.additionalTexts?.filter(text => text.trim()) ?? []
+	const title = str(options?.title)
 	const stamp = {
 		seal: {
 			type: "seal",
@@ -888,9 +878,12 @@ export function buildDoconchainDocumentStampJson(
 			// Partner field — some DocOnChain builds read commission QR URL from `seal`.
 			quanby_url: commissionQrUrl,
 		},
-		...(electronicNotary ? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) } : {}),
+		...(electronicNotary
+			? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) }
+			: {}),
 		notary_info: notaryInfo,
 		...(signers ? { signers: buildSignerRows(signers) } : {}),
+		...(title ? { title } : {}),
 		...(options?.certificate?.mainText
 			? { description: { main_text: options.certificate.mainText } }
 			: {}),

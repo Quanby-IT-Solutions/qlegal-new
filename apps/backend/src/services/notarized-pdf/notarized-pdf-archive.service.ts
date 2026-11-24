@@ -41,6 +41,10 @@ import {
 
 import { IntegratedNotarizedBundleService } from "./integrated-notarized-bundle.service"
 
+/** User-facing copy when the sealed PDF is still publishing (D2 — no vendor names). */
+const NOTARIZED_PDF_NOT_READY_MESSAGE =
+	"Please wait, your document is still processing. We will notify you once your document is ready."
+
 /** One vault download per run. DocOnChain stores a new PDF on every download GET. */
 const ARCHIVE_RETRY_DELAYS_MS = [0]
 /** After one vault download, ignore further archive requests for this project. */
@@ -337,10 +341,7 @@ export class NotarizedPdfArchiveService {
 					return null
 				}
 				try {
-					this.archivePollCooldownUntil.set(
-						projectId,
-						Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS
-					)
+					this.archivePollCooldownUntil.set(projectId, Date.now() + ARCHIVE_DOWNLOAD_COOLDOWN_MS)
 					bytes =
 						(await this.fetchFromDoconchainVault(
 							enp.email,
@@ -484,6 +485,8 @@ export class NotarizedPdfArchiveService {
 
 		const [reviewLink] = await db
 			.select({
+				fileSigningMode: documentReviewRequestFiles.signingMode,
+				fileNotarizationType: documentReviewRequestFiles.notarizationType,
 				reviewSigningMode: documentReviewRequests.signingMode,
 				notarizationType: documentReviewRequests.notarizationType,
 			})
@@ -497,8 +500,8 @@ export class NotarizedPdfArchiveService {
 
 		const effectiveSigningMode = reviewLink
 			? resolveQuicksignSigningModeFromReview(
-					reviewLink.reviewSigningMode,
-					reviewLink.notarizationType ?? "acknowledgment"
+					reviewLink.fileSigningMode ?? reviewLink.reviewSigningMode,
+					reviewLink.fileNotarizationType ?? reviewLink.notarizationType ?? "acknowledgment"
 				)
 			: row.signingMode
 
@@ -634,12 +637,10 @@ export class NotarizedPdfArchiveService {
 		if (!notarizedPdf?.length) {
 			throw new HttpException(
 				{
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+					message: NOTARIZED_PDF_NOT_READY_MESSAGE,
 					error: {
 						code: "NOTARIZED_PDF_NOT_READY",
-						message:
-							"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+						message: NOTARIZED_PDF_NOT_READY_MESSAGE,
 					},
 				},
 				425
@@ -807,12 +808,10 @@ export class NotarizedPdfArchiveService {
 
 		throw new HttpException(
 			{
-				message:
-					"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+				message: NOTARIZED_PDF_NOT_READY_MESSAGE,
 				error: {
 					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+					message: NOTARIZED_PDF_NOT_READY_MESSAGE,
 				},
 			},
 			425

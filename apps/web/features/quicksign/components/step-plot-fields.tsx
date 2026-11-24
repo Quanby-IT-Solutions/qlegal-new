@@ -24,6 +24,9 @@ import {
 	useDocumentReviewRequestQuery,
 	usePrepareReviewQuicksignSigningMutation,
 } from "@/features/document-review/api/document-review.hooks"
+import { useEdstDocumentsQuery } from "@/features/edst/api/edst.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -110,6 +113,13 @@ export function StepPlotFields({
 	const autoInitiateAttemptedRef = React.useRef(false)
 	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
 	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
+	const reviewRequestId = reviewQueue?.reviewRequestId ?? ""
+	const showSessionEdst = Boolean(ienFromReview && reviewRequestId)
+	const sessionEdstQ = useEdstDocumentsQuery("documentReviewRequest", reviewRequestId, {
+		enabled: showSessionEdst,
+	})
+	const sessionEdstIncomplete = sessionStartBlockedByIncompleteEdst(sessionEdstQ.data?.documents)
+	const sessionEdstHasDocuments = (sessionEdstQ.data?.documents?.length ?? 0) > 0
 
 	const plotting = useQuicksignPlotting(projectId)
 	const initiateSigning = useInitiateQuicksignSigningMutation()
@@ -187,8 +197,7 @@ export function StepPlotFields({
 	const plotLoading = plotting.isPlottingPending
 
 	const plotDone = Boolean(plotCompletedAt)
-	const autoPrepareSingleDoc =
-		ienFromReview && !multiDocReview && reviewQueue?.totalDocuments === 1
+	const autoPrepareReviewDocs = ienFromReview && Boolean(reviewQueue?.reviewRequestId)
 	const sessionPhase: IenSessionHeadlinePhase = showReviewDocumentsPanel
 		? headlinePhase
 		: "plotting"
@@ -274,9 +283,10 @@ export function StepPlotFields({
 
 	React.useEffect(() => {
 		if (
-			!autoPrepareSingleDoc ||
+			!autoPrepareReviewDocs ||
 			!needsInitiate ||
 			!projectLoaded ||
+			sessionEdstIncomplete ||
 			autoInitiateAttemptedRef.current
 		) {
 			return
@@ -286,10 +296,11 @@ export function StepPlotFields({
 			if (!ok) setAutoInitiateFailed(true)
 		})
 	}, [
-		autoPrepareSingleDoc,
+		autoPrepareReviewDocs,
 		handleInitiateSigning,
 		needsInitiate,
 		projectLoaded,
+		sessionEdstIncomplete,
 	])
 
 	async function handleDone() {
@@ -327,6 +338,9 @@ export function StepPlotFields({
 
 	return (
 		<>
+			{showSessionEdst && sessionEdstHasDocuments && sessionEdstIncomplete ? (
+				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} />
+			) : null}
 			<Card
 				className={
 					showReviewDocumentsPanel
@@ -391,13 +405,13 @@ export function StepPlotFields({
 				<CardContent className="space-y-4">
 					{multiDocReview && !showReviewDocumentsPanel ? (
 						<p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs leading-relaxed">
-							{`This review has ${reviewQueue!.totalDocuments} documents. Use Initiate Signing Process once to prepare every document, then plot and send links for each file.`}
+							{`This review has ${reviewQueue!.totalDocuments} documents. Signing projects are prepared automatically. After that, plot and send links for each file.`}
 						</p>
 					) : null}
 
-					{needsInitiate ? (
+					{needsInitiate && !(autoPrepareReviewDocs && sessionEdstIncomplete) ? (
 						<div className="flex flex-col gap-3 rounded-md border border-dashed p-3">
-							{!autoPrepareSingleDoc ? (
+							{!autoPrepareReviewDocs ? (
 								<p className="text-xs leading-relaxed">
 									{multiDocReview
 										? "Continue will create and initiate every document in this review before you plot and send links for each file."
@@ -406,7 +420,9 @@ export function StepPlotFields({
 							) : autoInitiateFailed ? (
 								<>
 									<p className="text-destructive text-xs leading-relaxed">
-										Could not prepare the signing project. Try again to continue to signature plotting.
+										{multiDocReview
+											? "Could not prepare the signing projects. Try again to create every document, then plot and send links for each file."
+											: "Could not prepare the signing project. Try again to continue to signature plotting."}
 									</p>
 									<Button
 										type="button"
@@ -424,9 +440,14 @@ export function StepPlotFields({
 									</Button>
 								</>
 							) : (
-								<div className="text-muted-foreground flex items-center gap-2 text-xs" role="status">
+								<div
+									className="text-muted-foreground flex items-center gap-2 text-xs"
+									role="status"
+								>
 									<Spinner className="size-4" />
-									Preparing the signing project…
+									{multiDocReview
+										? `Preparing all ${reviewQueue?.totalDocuments ?? ""} signing projects…`
+										: `Preparing the signing project…`}
 								</div>
 							)}
 						</div>
@@ -540,7 +561,7 @@ export function StepPlotFields({
 								{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
 								Done
 							</Button>
-						) : autoPrepareSingleDoc && needsInitiate ? null : (
+						) : autoPrepareReviewDocs && needsInitiate && !sessionEdstIncomplete ? null : (
 							<Button
 								type="button"
 								disabled={
@@ -562,6 +583,14 @@ export function StepPlotFields({
 					</div>
 				</CardContent>
 			</Card>
+
+			{showSessionEdst && sessionEdstHasDocuments && !sessionEdstIncomplete ? (
+				<EdstDetailsCard
+					source="documentReviewRequest"
+					id={reviewRequestId}
+					collapseWhenSaved
+				/>
+			) : null}
 
 			{!showReviewDocumentsPanel ? (
 				<PlotConfirmDialog

@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { toast } from "sonner"
 
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -20,110 +20,61 @@ import {
 	useGrantBillingAccountMutation,
 	useUpdateBillingAccountMutation,
 } from "@/features/client-billing/api/client-billing.hooks"
-
-function formatPhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
-}
-
-function accountTitle(account: {
-	companyName: string | null
-	clientName: string | null
-}): string {
-	return account.companyName?.trim() || account.clientName?.trim() || "Billing account"
-}
+import { BillingAccountsTable } from "@/features/client-billing/components/billing-accounts-table"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 export function BillingAccountsContent() {
+	const profileQ = useAuthProfileMeQuery()
+	const readOnly = Boolean(profileQ.data?.firmBranding)
 	const accountsQ = useBillingAccountsQuery()
 	const updateAccount = useUpdateBillingAccountMutation()
 	const [grantOpen, setGrantOpen] = React.useState(false)
 	const items = accountsQ.data?.items ?? []
-
 	return (
-		<div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-6">
+		<div className="mx-auto w-full space-y-6">
 			<div className="flex flex-wrap items-end justify-between gap-3">
 				<div>
-					<h1 className="text-2xl font-semibold tracking-tight">Billing companies</h1>
+					<div className="flex w-full items-start justify-between gap-3">
+						<div className="min-w-0">
+							<h1 className="text-2xl font-semibold tracking-tight">Billing accounts</h1>
+						</div>
+						<PageNoticeButton />
+					</div>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Grant companies a monthly retainer. Quotes draw from that pool and record which client
-						used it. Clients pay ₱0 on the platform.
+						{readOnly
+							? "View firm billing companies and remaining retainer. Your firm admin sets retainers; you can use them when quoting."
+							: "Grant companies a monthly retainer. Quotes draw from that pool and record which client used it. Clients pay ₱0 on the platform."}
 					</p>
 				</div>
-				<Button type="button" onClick={() => setGrantOpen(true)}>
-					Grant company
-				</Button>
+				{readOnly ? null : (
+					<Button type="button" onClick={() => setGrantOpen(true)}>
+						Grant company
+					</Button>
+				)}
 			</div>
 
-			{accountsQ.isLoading ? <p className="text-muted-foreground text-sm">Loading companies…</p> : null}
+			{accountsQ.isLoading ? (
+				<p className="text-muted-foreground text-sm">Loading companies…</p>
+			) : null}
 			{accountsQ.isError ? (
 				<p className="text-destructive text-sm">Could not load billing companies.</p>
 			) : null}
-			{!accountsQ.isLoading && items.length === 0 ? (
-				<p className="text-muted-foreground text-sm">No billing companies yet.</p>
-			) : null}
+			{!accountsQ.isLoading && !accountsQ.isError && (
+				<BillingAccountsTable
+					items={items}
+					basePath={"/billing-accounts"}
+					readOnly={readOnly}
+					pending={updateAccount.isPending}
+					onStatusChange={(accountId, status) =>
+						updateAccount.mutate(
+							{ accountId, status },
+							{ onError: () => toast.error("Could not update the company") }
+						)
+					}
+				/>
+			)}
 
-			<ul className="space-y-3">
-				{items.map(account => (
-					<li key={account.id} className="rounded-lg border p-4">
-						<div className="flex flex-wrap items-start justify-between gap-3">
-							<div>
-								<Link href={`/billing-accounts/${account.id}`} className="font-medium hover:underline">
-									{accountTitle(account)}
-								</Link>
-								{account.clientName ? (
-									<p className="text-muted-foreground text-xs">
-										Legacy client account · {account.clientName}
-										{account.clientEmail ? ` · ${account.clientEmail}` : ""}
-									</p>
-								) : null}
-								<p className="mt-2 text-sm">
-									Outside fees not yet on a statement: {formatPhp(account.arrangementUnbilledPhp)}
-								</p>
-								{account.activeRetainer ? (
-									<p className="text-sm">
-										Retainer: {formatPhp(account.activeRetainer.remainingPhp)} of{" "}
-										{formatPhp(account.activeRetainer.monthlyAmountPhp)} left this month
-									</p>
-								) : null}						
-							</div>
-							<div className="flex flex-wrap gap-2">
-								<span className="text-muted-foreground text-xs capitalize">{account.status}</span>
-								{account.status === "active" ? (
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										disabled={updateAccount.isPending}
-										onClick={() =>
-											updateAccount.mutate(
-												{ accountId: account.id, status: "suspended" },
-												{ onError: () => toast.error("Could not update the company") }
-											)
-										}
-									>
-										Suspend
-									</Button>
-								) : (
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										disabled={updateAccount.isPending}
-										onClick={() =>
-											updateAccount.mutate(
-												{ accountId: account.id, status: "active" },
-												{ onError: () => toast.error("Could not update the company") }
-											)
-										}
-									>
-										Reactivate
-									</Button>
-								)}
-							</div>
-						</div>
-					</li>
-				))}
-			</ul>
-			<GrantBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />
+			{readOnly ? null : <GrantBillingCompanyDialog open={grantOpen} onOpenChange={setGrantOpen} />}
 		</div>
 	)
 }

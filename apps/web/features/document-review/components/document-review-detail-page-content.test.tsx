@@ -4,8 +4,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
+import { resetRealtimeEventGuard } from "@/features/realtime/lib/realtime-event-guard"
+
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 
 import { DocumentReviewDetailPageContent } from "./document-review-detail-page-content"
+
+const edstGate = vi.hoisted(() => ({
+	appointment: false,
+	documentReviewRequest: false,
+	lastEdstEnabled: undefined as boolean | undefined,
+}))
+
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => {
+		edstGate.lastEdstEnabled = enabled
+		return enabled ? edstGate[source] : false
+	},
+	useSessionStartBlockedByUnreviewedDetails: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => (enabled ? edstGate[source] : false),
+}))
 
 const routerPush = vi.hoisted(() => vi.fn())
 const rejectMutate = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
@@ -19,6 +44,7 @@ const requestFixture: DocumentReviewRequest = {
 	enpName: "Atty. Reyes",
 	title: "Affidavit",
 	note: "Need notarization.",
+	companyRetainerName: null,
 	notarizationType: "acknowledgment",
 	sessionMode: "remote",
 	signingMode: "live",
@@ -43,6 +69,7 @@ const requestFixture: DocumentReviewRequest = {
 	activeQuicksignProjectId: null,
 	quicksignQueue: null,
 	notarizationComplete: false,
+	participantsTimeline: [],
 	expectedSessionSignerCount: 2,
 	sessionSignerRoles: ["enp", "principal"],
 	sessionSignerSlots: [],
@@ -51,6 +78,8 @@ const requestFixture: DocumentReviewRequest = {
 	offersOpenUntil: null,
 	offers: [],
 	alreadyApprovedByViewer: false,
+	declinedByViewer: false,
+	viewerDeclineReason: null,
 	viewerBusyWithExclusiveUpload: false,
 	respondedAt: null,
 	files: [
@@ -104,8 +133,6 @@ const socketHandlers = new Map<string, (payload: never) => void>()
 vi.mock("@/features/document-review/api/document-review.hooks", () => ({
 	useCancelDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useClaimDocumentReviewRequestMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useAcceptAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-	useDenyAssignedEnpMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useRejectDocumentReviewRequestMutation: () => ({
 		mutateAsync: rejectMutate,
 		isPending: false,
@@ -129,6 +156,7 @@ vi.mock("@/services/ws/ws-client", () => ({
 		socketHandlers.set(event, handler)
 		return () => socketHandlers.delete(event)
 	}),
+	subscribeQlegalSocketConnected: () => () => {},
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
@@ -149,6 +177,7 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/appointments/components/client-cancel-appointment-button", () => ({
@@ -162,6 +191,12 @@ vi.mock("@/features/appointments/components/external-payment-review-card", () =>
 vi.mock("@/features/appointments/components/meeting/meeting-payment-qr", () => ({
 	MeetingPaymentQrCanvas: ({ label }: { label?: string }) => (
 		<div role="img" aria-label={label ?? "QR code"} />
+	),
+}))
+
+vi.mock("@/features/appointments/components/appointment-payment-receipt-disclosure", () => ({
+	AppointmentPaymentReceiptDisclosure: ({ appointmentId }: { appointmentId: string }) => (
+		<div data-testid={`payment-receipt-${appointmentId}`}>Payment receipt</div>
 	),
 }))
 
@@ -195,6 +230,15 @@ vi.mock("./upload-review-file-version-button", () => ({
 	canUploadReviewFileVersion: () => false,
 	UploadReviewFileVersionButton: () => null,
 }))
+vi.mock("./replace-review-file-version-button", () => ({
+	DOCUMENT_REVIEW_REPLACE_ADVISORY:
+		"Please review the uploaded document to ensure it is correct. If changes are needed, click Replace to upload a new version.",
+	ReplaceReviewFileVersionButton: ({ displayName }: { displayName?: string | null }) => (
+		<button type="button" aria-label={`Replace ${displayName ?? "document"}`}>
+			Replace
+		</button>
+	),
+}))
 vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
 	DmPeerChatSheet: () => null,
 }))
@@ -210,7 +254,9 @@ vi.mock("./send-review-quote-dialog", () => ({
 }))
 
 vi.mock("@/features/edst/components/edst-details-card", () => ({
-	EdstDetailsCard: () => null,
+	EdstDetailsCard: ({ source, id }: { source: string; id: string }) => (
+		<div data-testid="edst-details" data-source={source} data-id={id} />
+	),
 }))
 
 vi.mock("./split-ren-child-meeting-actions", () => ({
@@ -227,6 +273,8 @@ vi.mock("./split-ren-child-meeting-actions", () => ({
 
 describe("DocumentReviewDetailPageContent", () => {
 	beforeEach(() => {
+		edstGate.appointment = false
+		edstGate.documentReviewRequest = false
 		requestData = requestFixture
 		requestPending = false
 		profileData = { role: "user" }
@@ -252,6 +300,53 @@ describe("DocumentReviewDetailPageContent", () => {
 		vi.restoreAllMocks()
 	})
 
+	it("shows per-party signing status on the client and ENP upload detail", () => {
+		const withParties = {
+			...requestFixture,
+			files: [
+				{
+					...requestFixture.files[0],
+					signingMode: "pre_signed" as const,
+					clientSigningDetails: {
+						mode: "pre_signed" as const,
+						partyStructure: "multiple" as const,
+						principalCapacity: "individual" as const,
+						parties: [
+							{
+								partyIndex: 0,
+								name: "clients Testing",
+								signingStatus: "pre_signed" as const,
+								signedAt: "2026-10-01",
+								signedLocation: "Manila",
+							},
+							{
+								partyIndex: 1,
+								name: "Ana Reyes",
+								role: "witness" as const,
+								signingStatus: "to_sign" as const,
+								signedAt: null,
+								signedLocation: null,
+							},
+						],
+					},
+				},
+			],
+		}
+		requestData = withParties
+		const clientView = render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
+		expect(screen.getByText("Pre-signed")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
+		clientView.unmount()
+
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = { ...withParties, enpId: "enp_123" }
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeVisible()
+		expect(screen.getByText("Pre-signed")).toBeVisible()
+		expect(screen.getByText("Unsigned")).toBeVisible()
+	})
+
 	it("shows the client's mobile number on the contact details", () => {
 		requestData = { ...requestFixture, clientPhone: "+639171234567" }
 
@@ -262,6 +357,235 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText("Timeline history")).not.toBeInTheDocument()
 		expect(screen.queryByRole("heading", { name: "Status" })).not.toBeInTheDocument()
 		expect(screen.getByText("+639171234567")).toBeVisible()
+	})
+
+	it("shows the client-noted company retainer to the ENP", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			enpId: "enp_123",
+			companyRetainerName: "Acme Holdings",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/Client noted company retainer:/)).toBeVisible()
+		expect(screen.getByText("Acme Holdings")).toBeVisible()
+	})
+
+	it("hides the company retainer hint from the client", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			companyRetainerName: "Acme Holdings",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText(/Client noted company retainer:/)).not.toBeInTheDocument()
+	})
+
+	it("shows the client note on consultation details for the ENP", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			enpId: "enp_123",
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			note: "talk about intellectual property about the project that i think has been stolen from me.",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("status", { name: "Client note" })).toBeVisible()
+		expect(screen.getByText("Client note:")).toBeVisible()
+		expect(
+			screen.getByText(
+				/talk about intellectual property about the project that i think has been stolen from me\./
+			)
+		).toBeVisible()
+	})
+
+	it("labels the same note as Your note for the client", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			note: "Please review the attached SPA.",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("status", { name: "Your note" })).toBeVisible()
+		expect(screen.getByText("Your note:")).toBeVisible()
+		expect(screen.getByText(/Please review the attached SPA\./)).toBeVisible()
+	})
+
+	it("omits the note callout when the request has no note", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			enpId: "enp_123",
+			note: null,
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByRole("status", { name: "Client note" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Client note:")).not.toBeInTheDocument()
+	})
+
+	it("keeps Open IEN session disabled until View Details (eDST) is saved", () => {
+		edstGate.documentReviewRequest = true
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const openIen = screen.getByRole("button", { name: "Open IEN session" })
+		expect(openIen).toBeDisabled()
+		expect(openIen).toHaveAttribute("title", "Review details and EDST in View Details first.")
+		expect(screen.getByText(/Review details and EDST in View Details first/)).toBeVisible()
+	})
+
+	it("shows Cancel for the ENP on a paid IEN (quicksign) before Open IEN session", () => {
+		edstGate.documentReviewRequest = false
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_ien_shell",
+			activeQuicksignProjectId: "qs_1",
+			enpId: "enp_123",
+		}
+		appointmentData = {
+			id: "apt_ien_shell",
+			status: "confirmed",
+			sessionMode: "in_person",
+			enpId: "enp_123",
+			clientId: "client_123",
+			clientName: "Maya Cruz",
+			title: "Affidavit",
+			canRejoin: false,
+			canStart: true,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Cancel" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Open IEN session" })).toBeVisible()
+		expect(screen.queryByRole("link", { name: "Start meeting" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
+	})
+
+	it("keeps Start REN available when no eDST was added", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			sessionMode: "remote",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canStart: true,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+	})
+
+	it("keeps Start REN disabled for the ENP until saved eDST details when stamps were added", () => {
+		edstGate.appointment = true
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+			sessionMode: "remote",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canStart: true,
+			canRejoin: false,
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(true)
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeDisabled()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
+	})
+
+	it("asks the ENP for eDST details on the upload after an IEN quote is paid", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_payment_shell",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "documentReviewRequest")
+		expect(card).toHaveAttribute("data-id", "review_123")
+	})
+
+	it("shows the assigned secretary the same IEN eDST card", () => {
+		profileData = { id: "sec_1", role: "secretary" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "in_person",
+			approvedPath: "quicksign",
+			approvedAppointmentId: "apt_payment_shell",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "documentReviewRequest")
+		expect(card).toHaveAttribute("data-id", "review_123")
+	})
+
+	it("asks the ENP for eDST details on the appointment after a REN quote is paid", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			sessionMode: "remote",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_ren",
+			enpId: "enp_123",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const card = screen.getByTestId("edst-details")
+		expect(card).toHaveAttribute("data-source", "appointment")
+		expect(card).toHaveAttribute("data-id", "apt_ren")
 	})
 
 	it("shows the upload detail skeleton while the request is loading", () => {
@@ -366,6 +690,21 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByRole("checkbox")).not.toBeInTheDocument()
 	})
 
+	it("shows a secretary the Direct payment review card on a sent quote", () => {
+		profileData = { id: "sec_1", role: "secretary" }
+		requestData = {
+			...requestFixture,
+			status: "quote_sent",
+			quoteAppointmentId: "apt_quote",
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("External payment review")).toBeVisible()
+		expect(screen.queryByText("Waiting for the ENP's approval")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Review quote" })).not.toBeInTheDocument()
+	})
+
 	it("lets the assigned ENP edit the hybrid signing setup on a sent quote", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
@@ -384,12 +723,54 @@ describe("DocumentReviewDetailPageContent", () => {
 	})
 
 	it("renders a focused upload page with the current quote action", () => {
+		profileData = { id: "client_123", role: "user" }
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByRole("heading", { name: "Affidavit" })).toBeVisible()
 		expect(screen.getAllByText("Atty. Reyes").length).toBeGreaterThan(0)
 		expect(screen.getByText("affidavit.pdf")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Review quote" })).toBeVisible()
+	})
+
+	it("keeps Replace on the latest document version only, with an accessible name", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			files: [
+				{
+					...requestFixture.files[0],
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+					versions: [
+						{
+							fileObjectId: "file_old",
+							displayName: "A-DEED OF SALE OF MOTOR VEHICLE_v1.pdf",
+						},
+						{
+							fileObjectId: "file_new",
+							displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+						},
+					],
+				},
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("A-DEED OF ABSOLUTE SALE.pdf")).toBeVisible()
+		expect(screen.getByText("A-DEED OF SALE OF MOTOR VEHICLE_v1.pdf")).toBeVisible()
+		const replaceLatest = screen.getByRole("button", {
+			name: "Replace A-DEED OF ABSOLUTE SALE.pdf",
+		})
+		expect(replaceLatest).toBeVisible()
+		expect(
+			screen.queryByRole("button", { name: "Replace A-DEED OF SALE OF MOTOR VEHICLE_v1.pdf" })
+		).not.toBeInTheDocument()
+		const row = replaceLatest.closest("li")
+		expect(row).not.toBeNull()
+		expect(row?.className).toMatch(/min-w-0/)
+		expect(row?.className).toMatch(/flex-col/)
 	})
 
 	it("shows shared progress and timeline history for quote payment and session start", () => {
@@ -463,6 +844,35 @@ describe("DocumentReviewDetailPageContent", () => {
 			"href",
 			"/appointments/apt_123/lobby"
 		)
+	})
+
+	it("does not disable Start REN for the client when eDST receipts are incomplete", () => {
+		edstGate.appointment = true
+		edstGate.lastEdstEnabled = undefined
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			status: "confirmed",
+			canRejoin: false,
+			canStart: true,
+			clientId: "client_123",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(false)
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
+		expect(screen.queryByText(EDST_SESSION_START_BLOCKED_TITLE)).not.toBeInTheDocument()
 	})
 
 	it("hides the ENP meeting action after the appointment is cancelled", () => {
@@ -605,7 +1015,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(screen.queryByText(/open the room/)).not.toBeInTheDocument()
 	})
 
-	it("lets the client accept or deny the notary who approved the upload", () => {
+	it("shows the assigned notary and the quote step without accept or deny controls", () => {
 		profileData = { id: "client_123", role: "user" }
 		requestData = {
 			...requestFixture,
@@ -617,13 +1027,16 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getByRole("button", { name: "Accept notary" })).toBeVisible()
-		expect(screen.getByRole("button", { name: "Deny notary" })).toBeVisible()
+		expect(
+			screen.getByText("Atty. Reyes approved this upload and will send a quote next.")
+		).toBeVisible()
+		expect(screen.queryByRole("button", { name: "Accept notary" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Deny notary" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
 		expect(screen.getByText("Contact details")).toBeVisible()
 	})
 
-	it("hides send quote from the ENP until the client accepts", () => {
+	it("lets the ENP send a quote while the client acceptance stamp is still empty", () => {
 		profileData = { id: "enp_123", role: "enp" }
 		requestData = {
 			...requestFixture,
@@ -635,8 +1048,48 @@ describe("DocumentReviewDetailPageContent", () => {
 
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
-		expect(screen.getAllByText(/Waiting for the client to accept you/).length).toBeGreaterThan(0)
-		expect(screen.queryByRole("button", { name: "Send quote" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeVisible()
+		expect(screen.queryByText(/Waiting for the client to accept you/)).not.toBeInTheDocument()
+	})
+
+	it("lets an assigned lawyer send a consultation quote with the ENP role and Lawyer badge", () => {
+		profileData = { id: "enp_123", role: "enp", accountRoleBadge: "lawyer" }
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeVisible()
+		expect(
+			screen.queryByText(/approved this upload and will send a quote next/)
+		).not.toBeInTheDocument()
+	})
+
+	it("lets the assigned lawyer send a quote even when bootstrap still says client", () => {
+		profileData = { id: "enp_123", role: "client", accountRoleBadge: "lawyer" }
+		requestData = {
+			...requestFixture,
+			title: "Consultation",
+			appointmentPurpose: "consultation",
+			status: "pending",
+			clientAcceptedEnpAt: null,
+			quoteSentAt: null,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByRole("button", { name: "Send quote" })).toBeVisible()
+		expect(
+			screen.queryByText(/approved this upload and will send a quote next/)
+		).not.toBeInTheDocument()
 	})
 
 	it("still describes a notarization as one", () => {
@@ -820,6 +1273,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		).toBeVisible()
 	})
 
+	it("shows the payment receipt after the approved meeting ends", () => {
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			approvedAppointmentId: "apt_123",
+		}
+		appointmentData = {
+			id: "apt_123",
+			title: "Affidavit",
+			status: "ended",
+		} as Appointment
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByTestId("payment-receipt-apt_123")).toBeVisible()
+	})
+
 	it("labels a sent quote without fees instead of calling it unquoted", () => {
 		requestData = {
 			...requestFixture,
@@ -830,7 +1301,24 @@ describe("DocumentReviewDetailPageContent", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
 		expect(screen.getByText("No notarial fee")).toBeVisible()
-		expect(screen.queryByText("Not quoted yet")).not.toBeInTheDocument()
+	})
+
+	it("hides the quote row while a consultation is still awaiting the lawyer's quote", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			appointmentPurpose: "consultation",
+			status: "pending",
+			quoteSentAt: null,
+			quoteTotalPhp: 50,
+			quoteDurationMinutes: 30,
+			files: [],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText("Quote")).not.toBeInTheDocument()
+		expect(screen.queryByText(/₱/)).not.toBeInTheDocument()
 	})
 
 	it("disables start meeting until the scheduled window opens", () => {
@@ -966,6 +1454,147 @@ describe("DocumentReviewDetailPageContent", () => {
 		expect(refetchMock).toHaveBeenCalledTimes(1)
 	})
 
+	it("applies a stamped websocket update once and drops stale versions (SE-5)", () => {
+		resetRealtimeEventGuard()
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		const update = {
+			reviewRequestId: "review_123",
+			status: "quote_sent",
+			eventId: "evt-1",
+			emittedAtMs: 2_000,
+		}
+		socketHandlers.get("document-review:updated")?.(update as never)
+		socketHandlers.get("document-review:updated")?.(update as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(1)
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "review_123",
+			status: "pending",
+			eventId: "evt-0",
+			emittedAtMs: 1_000,
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(1)
+
+		socketHandlers.get("document-review:updated")?.({
+			reviewRequestId: "review_123",
+			status: "approved",
+			eventId: "evt-2",
+			emittedAtMs: 3_000,
+		} as never)
+
+		expect(refetchMock).toHaveBeenCalledTimes(2)
+	})
+
+	it("tells the client their session link is in QChat once IEN links are sent (SE-6)", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			activeIenSigning: {
+				appointmentId: "apt_1",
+				documentFileId: "file_123",
+				linksSentAt: "2026-11-02T01:00:00.000Z",
+			},
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Open QChat" })).toBeVisible()
+	})
+
+	it("enables Sign IEN when links were sent even if the project file id no longer matches review files", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			notarizationComplete: false,
+			activeIenSigning: {
+				appointmentId: "apt_1",
+				// Meeting-tenant copy rewrites quicksignProjects.documentFileObjectId.
+				documentFileId: "copied-meeting-file",
+				linksSentAt: "2026-11-02T01:00:00.000Z",
+			},
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
+		const signLink = screen.getByRole("link", { name: "Sign IEN" })
+		expect(signLink).toHaveAttribute(
+			"href",
+			"/appointments/apt_1/ien-sign?documentFileId=copied-meeting-file&role=principal"
+		)
+		expect(screen.queryByText(/Available once your notary sends the signing link/)).toBeNull()
+	})
+
+	it("drops the QChat link message once signing completes (SE-6)", () => {
+		profileData = { id: "client_123", role: "user" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "quicksign",
+			activeQuicksignProjectId: "qs_1",
+			activeIenSigning: null,
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("shows a Session record on a completed notarization detail page", () => {
+		profileData = { id: "enp_123", role: "enp" }
+		requestData = {
+			...requestFixture,
+			status: "approved",
+			approvedPath: "meeting",
+			notarizationComplete: true,
+			participantsTimeline: [
+				{
+					userId: "enp_123",
+					email: "enp@example.com",
+					partyIndex: null,
+					name: "Atty. Reyes",
+					role: "notary",
+					mode: "remote",
+					joinedAt: "2026-11-16T05:30:00.000Z",
+					geolocationAt: null,
+					signedAt: "2026-11-16T05:58:00.000Z",
+					documents: [],
+				},
+				{
+					userId: "client_123",
+					email: "maya@example.com",
+					partyIndex: 0,
+					name: "Maya Cruz",
+					role: "principal",
+					mode: "remote",
+					joinedAt: "2026-11-16T05:41:00.000Z",
+					geolocationAt: null,
+					signedAt: "2026-11-16T05:52:00.000Z",
+					documents: [],
+				},
+			],
+		}
+
+		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
+
+		expect(screen.getByText("Session record")).toBeInTheDocument()
+		expect(
+			screen.getByText("Joined Nov 16, 2026, 1:41 PM \u00B7 Signed 1:52 PM")
+		).toBeInTheDocument()
+		expect(screen.getByText("Principal \u00B7 REN")).toBeInTheDocument()
+	})
+
 	it("badges the client's QChat button with unread messages from the assigned ENP", () => {
 		render(<DocumentReviewDetailPageContent reviewRequestId="review_123" />)
 
@@ -1036,7 +1665,7 @@ describe("DocumentReviewDetailPageContent", () => {
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: affidavit.pdf")).toBeInTheDocument()
 		})
-		fireEvent.click(screen.getByRole("button", { name: /deed\.pdf/ }))
+		fireEvent.click(screen.getByRole("button", { name: /PDF\s+deed\.pdf/ }))
 		await waitFor(() => {
 			expect(screen.getByTitle("Document preview: deed.pdf")).toBeInTheDocument()
 		})

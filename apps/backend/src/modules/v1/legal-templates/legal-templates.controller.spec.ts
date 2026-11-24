@@ -4,6 +4,14 @@ import { LegalTemplatesController } from "./legal-templates.controller"
 import { LegalTemplatesService } from "./legal-templates.service"
 import { PersonalTemplatesService } from "./personal-templates.service"
 
+jest.mock("@/config/env.config", () => ({
+	env: new Proxy(
+		{ NODE_ENV: "test" },
+		{ get: (target, key) => (key in target ? target[key as keyof typeof target] : undefined) }
+	),
+	publicAppUrl: () => "http://localhost:3000",
+}))
+
 jest.mock("@orpc/nest", () => ({
 	Implement: () => () => undefined,
 }))

@@ -6,6 +6,8 @@ export type NotarizationType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+	| "inspection_request"
+	| "reproduction_request"
 
 export type SessionMode = "remote" | "in-person" | "hybrid"
 
@@ -13,7 +15,6 @@ export interface NotaryProfile {
 	id: string
 	firstName: string
 	lastName: string
-	email: string
 	phone: string
 	avatarUrl: string | null
 	npn: string
@@ -74,7 +75,6 @@ export const FIXTURE_NOTARIES: NotaryProfile[] = [
 		id: "notary-001",
 		firstName: "Maria",
 		lastName: "Cruz",
-		email: "maria.cruz@enp.ph",
 		phone: "+63 917 123 4567",
 		avatarUrl: null,
 		npn: "NPN-2024-001234",
@@ -94,7 +94,6 @@ export const FIXTURE_NOTARIES: NotaryProfile[] = [
 		id: "notary-002",
 		firstName: "Jose",
 		lastName: "Reyes",
-		email: "jose.reyes@enp.ph",
 		phone: "+63 918 234 5678",
 		avatarUrl: null,
 		npn: "NPN-2024-002345",
@@ -114,7 +113,6 @@ export const FIXTURE_NOTARIES: NotaryProfile[] = [
 		id: "notary-003",
 		firstName: "Ana",
 		lastName: "Santos",
-		email: "ana.santos@enp.ph",
 		phone: "+63 919 345 6789",
 		avatarUrl: null,
 		npn: "NPN-2024-003456",
@@ -134,7 +132,6 @@ export const FIXTURE_NOTARIES: NotaryProfile[] = [
 		id: "notary-004",
 		firstName: "Miguel",
 		lastName: "Garcia",
-		email: "miguel.garcia@enp.ph",
 		phone: "+63 920 456 7890",
 		avatarUrl: null,
 		npn: "NPN-2024-004567",
@@ -154,7 +151,6 @@ export const FIXTURE_NOTARIES: NotaryProfile[] = [
 		id: "notary-005",
 		firstName: "Carmen",
 		lastName: "Lim",
-		email: "carmen.lim@enp.ph",
 		phone: "+63 921 567 8901",
 		avatarUrl: null,
 		npn: "NPN-2024-005678",
@@ -180,7 +176,6 @@ export const FIXTURE_NOTARIES: NotaryProfile[] = [
 		id: "notary-006",
 		firstName: "Ricardo",
 		lastName: "Tan",
-		email: "ricardo.tan@enp.ph",
 		phone: "+63 922 678 9012",
 		avatarUrl: null,
 		npn: "NPN-2024-006789",

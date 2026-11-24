@@ -1,10 +1,43 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
+
 import { AppointmentDetailPageContent } from "./appointment-detail-page-content"
+
+const edstGate = vi.hoisted(() => ({
+	appointment: false,
+	documentReviewRequest: false,
+	lastEdstEnabled: undefined as boolean | undefined,
+	lastDetailsEnabled: undefined as boolean | undefined,
+}))
+const routerPush = vi.hoisted(() => vi.fn())
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: routerPush, replace: vi.fn(), prefetch: vi.fn() }),
+}))
+
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => {
+		edstGate.lastEdstEnabled = enabled
+		return enabled ? edstGate[source] : false
+	},
+	useSessionStartBlockedByUnreviewedDetails: (
+		source: "appointment" | "documentReviewRequest",
+		_id: string | null | undefined,
+		enabled: boolean
+	) => {
+		edstGate.lastDetailsEnabled = enabled
+		return enabled ? edstGate[source] : false
+	},
+}))
 
 const appointmentFixture: Appointment = {
 	id: "apt_123",
@@ -73,12 +106,75 @@ vi.mock("@/features/appointments/api/appointments.hooks", () => ({
 		mutateAsync: vi.fn(),
 		isPending: false,
 	}),
+	useRescheduleConsultationMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useClientRescheduleMutation: () => ({
+		mutateAsync: vi.fn(),
+		isPending: false,
+	}),
+	useBookingQuotePaymentStatusQuery: () => ({ data: undefined }),
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => ({
 		data: profileData,
 	}),
+}))
+
+const linkedReview = vi.hoisted(() => ({
+	current: null as null | Record<string, unknown>,
+}))
+
+vi.mock("@/features/document-review/api/document-review.hooks", () => ({
+	useDocumentReviewRequestsQuery: () => ({
+		data: linkedReview.current ? [linkedReview.current] : [],
+		isPending: false,
+	}),
+	useDocumentReviewRequestQuery: (id: string | undefined) => ({
+		data: id && linkedReview.current?.id === id ? linkedReview.current : undefined,
+		isPending: false,
+	}),
+}))
+
+vi.mock("@/features/document-review/components/upload-review-file-version-button", () => ({
+	canUploadReviewFileVersion: (
+		request: { status: string },
+		viewer: "client" | "assigned-enp" | "other"
+	) => viewer !== "other" && request.status === "approved",
+	UploadReviewFileVersionButton: ({ disabledReason }: { disabledReason?: string }) => (
+		<button type="button" disabled={Boolean(disabledReason)}>
+			Upload
+		</button>
+	),
+}))
+
+vi.mock("@/features/document-review/components/replace-review-file-version-button", () => ({
+	DOCUMENT_REVIEW_REPLACE_ADVISORY:
+		"Please review the uploaded document to ensure it is correct. If changes are needed, click Replace to upload a new version.",
+	ReplaceReviewFileVersionButton: ({
+		displayName,
+		disabled,
+		disabledReason,
+	}: {
+		displayName?: string | null
+		disabled?: boolean
+		disabledReason?: string
+	}) => (
+		<button
+			type="button"
+			disabled={Boolean(disabled) || Boolean(disabledReason)}
+			aria-label={`Replace ${displayName ?? "document"}`}
+		>
+			Replace
+		</button>
+	),
+}))
+
+vi.mock("@/features/document-review/components/enp-review-document-dialog", () => ({
+	EnpReviewDocumentDialog: () => null,
 }))
 
 vi.mock("./appointment-quote-payment-hold-notice", () => ({
@@ -148,17 +244,26 @@ vi.mock("@/features/edst/components/edst-details-card", () => ({
 	EdstDetailsCard: () => null,
 }))
 
+vi.mock("@/features/messages/components/dm-peer-chat-sheet", () => ({
+	DmPeerChatSheet: ({ open }: { open: boolean }) =>
+		open ? <div role="dialog">QChat sheet</div> : null,
+}))
+
 vi.mock("@/features/tokens/components/session-qredits-consumed-card", () => ({
 	SessionQreditsConsumedCard: () => <div data-testid="session-qredits-consumed" />,
 }))
 
 describe("AppointmentDetailPageContent", () => {
 	beforeEach(() => {
+		edstGate.appointment = false
+		edstGate.documentReviewRequest = false
+		routerPush.mockReset()
 		appointmentData = appointmentFixture
 		profileData = {
 			id: "client_123",
 			identityStatus: "verified",
 		}
+		linkedReview.current = null
 	})
 
 	it("shows the client's mobile number under their name", () => {
@@ -326,6 +431,56 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("button", { name: "Cancel appointment" })).not.toBeInTheDocument()
 	})
 
+	it("does not disable Start REN for the client when eDST receipts are incomplete", () => {
+		edstGate.appointment = true
+		edstGate.lastEdstEnabled = undefined
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 60,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(edstGate.lastEdstEnabled).toBe(false)
+		expect(screen.getByRole("link", { name: "Start REN" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/lobby"
+		)
+		expect(screen.queryByRole("button", { name: "Start REN" })).not.toBeInTheDocument()
+		expect(screen.queryByText(EDST_SESSION_START_BLOCKED_TITLE)).not.toBeInTheDocument()
+	})
+
+	it("keeps Start REN disabled until saved eDST details when stamps were added", () => {
+		edstGate.appointment = true
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			quoteSentAt: null,
+			confirmedAt: "2026-08-10T10:00:00.000Z",
+			bookingPaymentMethod: "online",
+			canRejoin: false,
+			canStart: true,
+			scheduledAt: new Date().toISOString(),
+			durationMinutes: 60,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("button", { name: "Start REN" })).toBeDisabled()
+		expect(screen.queryByRole("link", { name: "Start REN" })).not.toBeInTheDocument()
+	})
+
 	it("disables start meeting before the schedule window", () => {
 		profileData = {
 			id: "enp_123",
@@ -477,7 +632,7 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("link", { name: "Open lobby" })).not.toBeInTheDocument()
 	})
 
-	it("keeps a single live meeting open when rescheduling, so no Qredit fee notice", () => {
+	it("shows the Qredit fee notice when rescheduling a single live meeting", () => {
 		profileData = {
 			id: "enp_123",
 			identityStatus: "verified",
@@ -498,7 +653,9 @@ describe("AppointmentDetailPageContent", () => {
 		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
-		expect(screen.queryByTestId("ren-schedule-live-fee-notice")).not.toBeInTheDocument()
+		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
+		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+		expect(screen.getByText(/transfers remaining meeting time/i)).toBeVisible()
 	})
 
 	it("does not show reassignment decisions to the assigned ENP", () => {
@@ -536,6 +693,29 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.queryByRole("button", { name: "Deny Change" })).not.toBeInTheDocument()
 	})
 
+	it("does not load eDST session-start gates for a cancelled REN appointment", () => {
+		profileData = {
+			id: "enp_123",
+			identityStatus: "verified",
+		}
+		appointmentData = {
+			...appointmentFixture,
+			status: "cancelled",
+			cancelledBy: "client",
+			declineReason: "Conflict of Time / Schedule",
+			sessionMode: "remote",
+			quoteSentAt: null,
+			confirmedAt: "2026-11-09T04:00:00.000Z",
+			bookingPaymentMethod: "online",
+		}
+		edstGate.lastEdstEnabled = undefined
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getAllByText("Appointment cancelled").length).toBeGreaterThan(0)
+		expect(edstGate.lastEdstEnabled).toBe(false)
+	})
+
 	it("shows reassignment decisions to the principal", () => {
 		appointmentData = {
 			...appointmentFixture,
@@ -565,6 +745,111 @@ describe("AppointmentDetailPageContent", () => {
 		expect(screen.getByText("Lawyer Change Requested")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Accept Change" })).toBeVisible()
 		expect(screen.getByRole("button", { name: "Deny Change" })).toBeVisible()
+	})
+
+	it("keeps shared document versions on a confirmed REN receipt before the session starts", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			documentsCount: 1,
+			canStart: true,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			clientName: "Maya Cruz",
+			status: "approved",
+			approvedAppointmentId: "apt_123",
+			quoteAppointmentId: "apt_123",
+			childAppointmentIds: [],
+			notarizationComplete: false,
+			uploadLimitMb: 15,
+			enpId: "enp_123",
+			clientId: "client_123",
+			files: [
+				{
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+					sizeBytes: 1200,
+					feePhp: 500,
+					signingLocked: false,
+					versions: [
+						{
+							fileObjectId: "file_old",
+							displayName: "A-DEED OF ABSOLUTE SALE v1.pdf",
+						},
+						{
+							fileObjectId: "file_new",
+							displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+						},
+					],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText("A-DEED OF ABSOLUTE SALE.pdf")).toBeVisible()
+		expect(screen.getByText("A-DEED OF ABSOLUTE SALE v1.pdf")).toBeVisible()
+		expect(screen.getByText(/upload new versions/i)).toBeVisible()
+		expect(screen.getByText(/Latest version/)).toBeVisible()
+		expect(screen.getByRole("button", { name: "Upload" })).toBeEnabled()
+		expect(
+			screen.getByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE.pdf" })
+		).toBeEnabled()
+		expect(
+			screen.queryByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE v1.pdf" })
+		).not.toBeInTheDocument()
+	})
+
+	it("closes shared document versions once REN has started", () => {
+		profileData = { id: "enp_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "in_session",
+			confirmedAt: "2026-08-10T11:00:00.000Z",
+			documentsCount: 1,
+			canRejoin: true,
+		}
+		linkedReview.current = {
+			id: "review_123",
+			status: "approved",
+			approvedAppointmentId: "apt_123",
+			notarizationComplete: false,
+			files: [
+				{
+					fileObjectId: "file_new",
+					documentKey: "doc_1",
+					displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+					sizeBytes: 1200,
+					signingLocked: false,
+					versions: [
+						{
+							fileObjectId: "file_old",
+							displayName: "A-DEED OF ABSOLUTE SALE v1.pdf",
+						},
+						{
+							fileObjectId: "file_new",
+							displayName: "A-DEED OF ABSOLUTE SALE.pdf",
+						},
+					],
+				},
+			],
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText("A-DEED OF ABSOLUTE SALE.pdf")).not.toBeInTheDocument()
+		expect(screen.queryByText("A-DEED OF ABSOLUTE SALE v1.pdf")).not.toBeInTheDocument()
+		expect(screen.queryByText(/upload new versions/i)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Upload" })).not.toBeInTheDocument()
+		expect(
+			screen.queryByRole("button", { name: "Replace A-DEED OF ABSOLUTE SALE.pdf" })
+		).not.toBeInTheDocument()
+		expect(screen.getByText("1 document")).toBeVisible()
+		expect(screen.queryByText(/attached to this appointment/i)).not.toBeInTheDocument()
 	})
 
 	it("shows consultation duration on appointment details", () => {
@@ -628,5 +913,55 @@ describe("AppointmentDetailPageContent", () => {
 
 		expect(screen.getByText("Duration")).toBeVisible()
 		expect(screen.getByText("30 minutes")).toBeVisible()
+	})
+
+	it("tells a hybrid client their session link is in QChat and opens the chat (SE-6)", () => {
+		profileData = { id: "client_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			sessionMode: "hybrid",
+			hybridClientLinkSentAt: "2026-11-02T01:00:00.000Z",
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByText(/Your session link is in QChat/)).toBeVisible()
+		fireEvent.click(screen.getByRole("button", { name: "Open QChat" }))
+		expect(screen.getByRole("dialog", { name: "" })).toHaveTextContent("QChat sheet")
+	})
+
+	it("keeps the plain join guidance while no hybrid link was sent (SE-6)", () => {
+		profileData = { id: "client_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "confirmed",
+			sessionMode: "hybrid",
+			hybridClientLinkSentAt: null,
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.queryByText(/Your session link is in QChat/)).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Open QChat" })).not.toBeInTheDocument()
+	})
+
+	it("shows Confirm notarial book when ENB signing is still pending for the client", async () => {
+		profileData = { id: "client_123", identityStatus: "verified" }
+		appointmentData = {
+			...appointmentFixture,
+			status: "ended",
+			enbSigningStatus: "active",
+		}
+
+		render(<AppointmentDetailPageContent appointmentId="apt_123" />)
+
+		expect(screen.getByRole("link", { name: "Confirm notarial book" })).toHaveAttribute(
+			"href",
+			"/appointments/apt_123/enb-sign"
+		)
+		expect(screen.getByText(/Confirm the electronic notarial book entry/i)).toBeVisible()
+		await userEvent.click(screen.getByRole("button", { name: "Confirm notarial book" }))
+		expect(routerPush).toHaveBeenCalledWith("/appointments/apt_123/enb-sign")
 	})
 })

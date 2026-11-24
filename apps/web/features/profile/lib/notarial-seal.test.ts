@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	buildEnpVerificationUrl,
+	formatNotarialSealDisplayName,
 	NOTARIAL_SEAL_FONT_PX,
 	NOTARIAL_SEAL_HEIGHT,
 	NOTARIAL_SEAL_WIDTH,
-	buildEnpVerificationUrl,
-	formatNotarialSealDisplayName,
-	notarialSealNameFromProfile,
 	notarialSealCaptionLines,
 	notarialSealFileSlug,
+	notarialSealNameFromProfile,
 } from "./notarial-seal"
 
 describe("notarial seal copy", () => {

@@ -4,26 +4,45 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { format, parseISO } from "date-fns"
+import { format } from "date-fns"
+import { toast } from "sonner"
 
-import type { ListPendingPrincipalIenQuicksignResponse, QuicksignProject } from "@repo/contracts"
+import type { QuicksignProject } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useInPersonQuicksignSessionsQuery } from "@/features/quicksign/api/quicksign.hooks"
+import { useCancelAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import {
+	useCancelInPersonQuicksignSessionMutation,
+	useInPersonQuicksignSessionsQuery,
+} from "@/features/quicksign/api/quicksign.hooks"
 import { formatQuicksignProjectLabel } from "@/features/quicksign/lib/quicksign-error"
 import {
 	deriveWizardStepFromProject,
-	loadPersistedQuicksignSession,
 	primeQuicksignProjectResume,
 	quicksignWizardStepLabel,
 } from "@/features/quicksign/lib/quicksign-session"
 import { env } from "@/env"
 
+import { DeclineDialog } from "./decline-dialog"
+
+function projectIsFinished(project: QuicksignProject): boolean {
+	if (project.status === "completed" || project.signingComplete === true || project.completedAt) {
+		return true
+	}
+	const principal = project.signatories.find(signer => signer.role === "principal")
+	const notary = project.signatories.find(signer => signer.role === "notary")
+	if (!principal?.signedAt || !notary?.signedAt) return false
+	return project.signatories
+		.filter(signer => signer.role === "witness")
+		.every(signer => signer.signedAt)
+}
+
 function projectStatusLabel(project: QuicksignProject): string {
-	if (project.status === "completed" || project.signingComplete === true) return "Complete"
+	if (projectIsFinished(project)) return "Notarized"
 	if (project.appointmentId) return "Signing in progress"
 	if (!project.doconchainProjectUuid?.trim()) return "Draft"
 	if (!project.plotCompletedAt) return "Plot signatures"
@@ -46,18 +65,31 @@ function signerStatusLabel(signed: boolean): string {
 export function EnpQuicksignSessionsContent() {
 	const router = useRouter()
 	const sessionsQ = useInPersonQuicksignSessionsQuery()
-	const [persisted, setPersisted] =
-		React.useState<ReturnType<typeof loadPersistedQuicksignSession>>(null)
-
-	React.useEffect(() => {
-		setPersisted(loadPersistedQuicksignSession())
-	}, [])
-
+	const cancelAppointment = useCancelAppointmentMutation()
+	const cancelProject = useCancelInPersonQuicksignSessionMutation()
+	const [cancelTarget, setCancelTarget] = React.useState<QuicksignProject | null>(null)
 	const projects = sortSessions((sessionsQ.data as QuicksignProject[] | undefined) ?? [])
 
 	function handleResume(project: QuicksignProject) {
 		primeQuicksignProjectResume(project.id, { ienFromReview: true })
 		router.push("/ien-session" as Route)
+	}
+
+	async function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
+		const appointmentId = cancelTarget?.cancellationAppointmentId ?? cancelTarget?.appointmentId
+		if (!cancelTarget) return
+		try {
+			if (appointmentId) {
+				await cancelAppointment.mutateAsync({ id: appointmentId, ...payload })
+			} else {
+				await cancelProject.mutateAsync({ id: cancelTarget.id, ...payload })
+			}
+			toast.success(appointmentId ? "Appointment cancelled" : "Session cancelled")
+			setCancelTarget(null)
+			await sessionsQ.refetch()
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel appointment"))
+		}
 	}
 
 	return (
@@ -87,11 +119,14 @@ export function EnpQuicksignSessionsContent() {
 				</div>
 			) : (
 				projects.map(project => {
-					const step = deriveWizardStepFromProject(project, persisted)
+					const finished = projectIsFinished(project)
+					const step = finished ? null : deriveWizardStepFromProject(project, null)
 					const principal = project.signatories.find(s => s.role === "principal")
 					const notary = project.signatories.find(s => s.role === "notary")
 					const principalSigned = Boolean(principal?.signedAt)
 					const notarySigned = Boolean(notary?.signedAt)
+					const canCancel =
+						!finished && project.status !== "cancelled" && project.status !== "expired"
 					return (
 						<Card key={project.id}>
 							<CardContent className="space-y-3 py-4">
@@ -99,10 +134,11 @@ export function EnpQuicksignSessionsContent() {
 									<div className="min-w-0">
 										<p className="text-sm font-semibold">{project.title}</p>
 										<p className="text-muted-foreground text-xs">
-											{formatQuicksignProjectLabel(project.id)} · {quicksignWizardStepLabel(step)}
+											{formatQuicksignProjectLabel(project.id)}
+											{step ? ` · ${quicksignWizardStepLabel(step)}` : " · Notarized"}
 										</p>
 									</div>
-									<Badge variant="secondary" className="shrink-0">
+									<Badge variant={finished ? "default" : "secondary"} className="shrink-0">
 										{projectStatusLabel(project)}
 									</Badge>
 								</div>
@@ -122,14 +158,41 @@ export function EnpQuicksignSessionsContent() {
 										) : null}
 									</div>
 								) : null}
-								<Button type="button" size="sm" onClick={() => handleResume(project)}>
-									Resume session
-								</Button>
+								<div className="flex flex-wrap items-center gap-2">
+									<Button type="button" size="sm" onClick={() => handleResume(project)}>
+										{finished ? "View session" : "Resume session"}
+									</Button>
+									{canCancel ? (
+										<Button
+											type="button"
+											size="sm"
+											variant="destructive"
+											disabled={cancelAppointment.isPending || cancelProject.isPending}
+											onClick={() => setCancelTarget(project)}
+										>
+											Cancel
+										</Button>
+									) : null}
+								</div>
 							</CardContent>
 						</Card>
 					)
 				})
 			)}
+
+			<DeclineDialog
+				open={cancelTarget !== null}
+				onOpenChange={open => {
+					if (!open) setCancelTarget(null)
+				}}
+				appointmentTitle={cancelTarget?.title}
+				onConfirm={payload => void handleCancelConfirm(payload)}
+				cancelMode
+				sessionOnly={
+					cancelTarget !== null &&
+					!(cancelTarget.cancellationAppointmentId ?? cancelTarget.appointmentId)
+				}
+			/>
 		</div>
 	)
 }

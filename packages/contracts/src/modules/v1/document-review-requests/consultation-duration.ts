@@ -9,6 +9,10 @@ export const CONSULTATION_DURATION_STEP_MINUTES = 30 as const
  */
 export const CONSULTATION_BOOKING_HOLD_MINUTES = 60 as const
 
+/** Shown when another client already reserved the chosen consultation start. */
+export const CONSULTATION_SLOT_TAKEN_MESSAGE =
+	"The selected time slot is no longer available. Please select a different schedule."
+
 /** Product rate: ₱50 per 30-minute interval. */
 export const CONSULTATION_RATE_PHP_PER_STEP = 50 as const
 

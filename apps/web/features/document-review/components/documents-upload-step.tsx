@@ -24,8 +24,15 @@ import {
 	uploadDocumentReviewFile,
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
+import { notarizationRefusalMessage } from "@/features/consultation/lib/notarization-availability"
 
 import { formatBytes } from "../lib/constants"
+import { isUploadSizeLimitError } from "../lib/upload-limit-error"
+import {
+	CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS,
+	CLIENT_JURAT_UNSIGNED_TITLE,
+	JuratUnsignedReminder,
+} from "./jurat-unsigned-reminder"
 
 export interface UploadedDocument {
 	fileObjectId: string
@@ -43,8 +50,11 @@ export interface LocalPendingDocument {
 }
 
 interface DocumentsUploadStepProps {
+	compact?: boolean
 	/** When omitted, files upload to the open principal pool (no notary picked yet). */
 	notaryId?: string | null
+	/** Sent with a notary upload; `notarization` has the server check the ENP first (T-007). */
+	notaryUploadPurpose?: "notarization" | "consultation"
 	uploaded: UploadedDocument[]
 	onChange: (next: UploadedDocument[] | ((prev: UploadedDocument[]) => UploadedDocument[])) => void
 	onUploadingChange?: (uploading: boolean) => void
@@ -63,8 +73,13 @@ interface DocumentsUploadStepProps {
 	onUploadLimitChange?: (limitMb: DocumentUploadLimitMb) => void
 	/** Show the 25 MB / 50 MB choice (authenticated flow). */
 	allowUploadLimitChoice?: boolean
-	/** Client-facing reminder for jurat documents, which must be uploaded unsigned. */
+	/** Any document type and notarial act may be uploaded already signed. */
 	showJuratUploadNotice?: boolean
+	/**
+	 * Notarial requests (Certified True Copy, inspection, reproduction): remind the client
+	 * to upload the already-notarized document before filling the request form.
+	 */
+	showNotarialRequestUploadNotice?: boolean
 }
 
 const NEAR_UPLOAD_LIMIT_RATIO = 0.85
@@ -172,7 +187,9 @@ function LocalFileChip({
 }
 
 export function DocumentsUploadStep({
+	compact = false,
 	notaryId,
+	notaryUploadPurpose,
 	uploaded,
 	onChange,
 	onUploadingChange,
@@ -185,6 +202,7 @@ export function DocumentsUploadStep({
 	onUploadLimitChange,
 	allowUploadLimitChoice = false,
 	showJuratUploadNotice = false,
+	showNotarialRequestUploadNotice = false,
 }: DocumentsUploadStepProps) {
 	const [busy, setBusy] = React.useState<{ name: string; progress: number } | null>(null)
 	const [dropActive, setDropActive] = React.useState(false)
@@ -284,7 +302,11 @@ export function DocumentsUploadStep({
 					const { fileObjectId } = uploadFile
 						? await uploadFile(pdf)
 						: notaryId
-							? await uploadDocumentReviewFile({ file: pdf, notaryId })
+							? await uploadDocumentReviewFile({
+									file: pdf,
+									notaryId,
+									purpose: notaryUploadPurpose,
+								})
 							: await uploadOpenDocumentFile({ file: pdf })
 					setBusy({ name: pdf.name, progress: 100 })
 					onChange(prev => [
@@ -313,10 +335,10 @@ export function DocumentsUploadStep({
 				}
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
-				if (!skipTotalUploadLimit && /exceed|limit|MB or smaller/i.test(msg) && canUpgrade) {
+				if (!skipTotalUploadLimit && isUploadSizeLimitError(msg) && canUpgrade) {
 					promptLimitReached(msg)
 				} else {
-					toast.error(msg)
+					toast.error(notarizationRefusalMessage(msg))
 				}
 				break
 			} finally {
@@ -336,13 +358,29 @@ export function DocumentsUploadStep({
 	return (
 		<div className="space-y-4">
 			{showJuratUploadNotice ? (
-				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
-					If this document will be notarized as a jurat, upload it <strong>unsigned</strong> — the
-					principal must sign during the notarization session. Acknowledgement, affirmation and oath
-					documents may be pre-signed.
+				<JuratUnsignedReminder title={CLIENT_JURAT_UNSIGNED_TITLE}>
+					{CLIENT_JURAT_UNSIGNED_BODY_PARAGRAPHS}
+				</JuratUnsignedReminder>
+			) : null}
+			{showNotarialRequestUploadNotice && compact ? (
+				<p role="note" className="text-muted-foreground text-xs">
+					For Certified True Copy, inspection or reproduction, upload the notarized document.
 				</p>
+			) : showNotarialRequestUploadNotice ? (
+				<div
+					role="note"
+					className="border-border bg-muted/40 space-y-1 rounded-lg border px-4 py-3 text-sm"
+				>
+					<p className="font-medium">Notarial requests need the notarized document</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						For Certified True Copy, inspection, or reproduction, upload the already notarized
+						document here first. On the next step, fill out the Copy Request form and any other
+						required details, then submit as usual.
+					</p>
+				</div>
 			) : null}
 			<section
+				data-guide-field="files"
 				className={cn(
 					"flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
 					dropActive ? "border-primary bg-primary/5" : "border-border hover:bg-muted/20"
@@ -363,11 +401,16 @@ export function DocumentsUploadStep({
 				}}
 			>
 				<p className="text-sm font-medium">
-					{dropActive ? "Drop files here" : "Drag and drop PDF files here"}
+					{dropActive
+						? "Drop files here"
+						: compact
+							? "Drop files here or choose files"
+							: "Drag and drop PDF, Word, or image files here"}
 				</p>
 				<p className="text-muted-foreground mt-1 max-w-sm text-xs leading-relaxed">
-					Or choose files from your device. Your notary will classify each document when they review
-					your upload.
+					{compact
+						? "PDF, Word or images"
+						: "Or choose files from your device. Your notary will classify each document when they review your upload."}
 				</p>
 				<div className="mt-3 flex flex-wrap items-center justify-center gap-2">
 					<Button
@@ -414,7 +457,7 @@ export function DocumentsUploadStep({
 			) : null}
 
 			{showLimitChoice ? (
-				<div className="space-y-2">
+				<div className="space-y-2" data-guide-field="limit">
 					<p className="text-xs font-medium">Upload limit for this request</p>
 					<div role="radiogroup" aria-label="Upload limit" className="grid gap-2 sm:grid-cols-2">
 						{([DOCUMENT_UPLOAD_LIMIT_BASE_MB, DOCUMENT_UPLOAD_LIMIT_MAX_MB] as const).map(mb => {
@@ -495,11 +538,11 @@ export function DocumentsUploadStep({
 						>
 							{atUploadLimit
 								? canUpgrade
-									? `Upload limit reached (${uploadLimitMb}MB). Choose ${DOCUMENT_UPLOAD_LIMIT_MAX_MB} MB to add more files.`
+									? `Upload limit reached (${uploadLimitMb} MB). Choose ${DOCUMENT_UPLOAD_LIMIT_MAX_MB} MB to add more files.`
 									: guestMode
-										? `Upload limit reached (${uploadLimitMb}MB). `
-										: `Upload limit reached (${uploadLimitMb}MB). Remove a file before adding another.`
-								: `You're close to the ${uploadLimitMb}MB upload limit.`}
+										? `Upload limit reached (${uploadLimitMb} MB). `
+										: `Upload limit reached (${uploadLimitMb} MB). Remove a file before adding another.`
+								: `You're close to the ${uploadLimitMb} MB upload limit.`}
 							{atUploadLimit && guestMode ? (
 								<Link href="/register" className="underline underline-offset-2">
 									Sign up to choose a higher limit
@@ -508,7 +551,9 @@ export function DocumentsUploadStep({
 						</p>
 					) : null}
 					<p className="text-muted-foreground text-xs">
-						{meetingDocumentHintForLimitMb(uploadLimitMb)}
+						{compact
+							? `Up to ${uploadLimitMb} MB total. Word and images convert to PDF.`
+							: meetingDocumentHintForLimitMb(uploadLimitMb)}
 						{activeUploaded.length > 0
 							? ` ${activeUploaded.length} file${activeUploaded.length === 1 ? "" : "s"} added.`
 							: null}

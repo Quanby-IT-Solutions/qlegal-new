@@ -27,7 +27,13 @@ import {
 	useNotarizationUploadsQuery,
 } from "@/features/admin/api/admin-notarization-logs.hooks"
 import {
+	appointmentStatusLabel,
+	approvedPathLabel,
+	drrStatusLabel,
 	formatManilaDateTime,
+	paymentChannelLabel,
+	quicksignStatusLabel,
+	signingStatusLabel,
 	UPLOAD_PROGRESS_STEPS,
 	UPLOAD_STAGE_OPTIONS,
 	uploadStageLabel,
@@ -83,6 +89,54 @@ function StageProgress({ row }: { row: NotarizationUploadRow }) {
 	)
 }
 
+function DetailItem({ label, value }: { label: string; value: string }) {
+	return (
+		<div className="flex gap-2 text-xs">
+			<span className="text-muted-foreground min-w-28 shrink-0">{label}</span>
+			<span className="font-medium">{value}</span>
+		</div>
+	)
+}
+
+function UploadDetailPanel({ row }: { row: NotarizationUploadRow }) {
+	const hasCancellation = row.stage === "cancelled"
+	return (
+		<div className="bg-muted/50 grid gap-x-8 gap-y-1 rounded-md px-4 py-3 sm:grid-cols-2 lg:grid-cols-3">
+			<DetailItem label="Request status" value={drrStatusLabel(row.drrStatus)} />
+			<DetailItem label="Appointment" value={appointmentStatusLabel(row.appointmentStatus)} />
+			<DetailItem label="Path" value={approvedPathLabel(row.approvedPath)} />
+			{row.approvedPath === "quicksign" ? (
+				<DetailItem label="QuickSign" value={quicksignStatusLabel(row.quicksignStatus)} />
+			) : row.appointmentStatus ? (
+				<DetailItem label="ENB signing" value={signingStatusLabel(row.signingStatus)} />
+			) : null}
+			<DetailItem label="Payment" value={paymentChannelLabel(row.paymentChannel)} />
+			{row.appointmentId ? <DetailItem label="Appointment ID" value={row.appointmentId} /> : null}
+			<DetailItem
+				label="Quote sent"
+				value={row.quoteSentAt ? formatManilaDateTime(row.quoteSentAt) : "—"}
+			/>
+			<DetailItem
+				label="Responded"
+				value={row.respondedAt ? formatManilaDateTime(row.respondedAt) : "—"}
+			/>
+			{hasCancellation ? (
+				<>
+					<DetailItem
+						label="Cancelled by"
+						value={
+							row.cancelledBy
+								? row.cancelledBy.charAt(0).toUpperCase() + row.cancelledBy.slice(1)
+								: "—"
+						}
+					/>
+					<DetailItem label="Reason" value={row.cancelReason || "—"} />
+				</>
+			) : null}
+		</div>
+	)
+}
+
 function LiveIndicator({ updatedAt, fetching }: { updatedAt: number; fetching: boolean }) {
 	return (
 		<p className="text-muted-foreground flex items-center gap-2 text-xs" aria-live="polite">
@@ -117,6 +171,7 @@ export function AdminNotarizationUploadProgress({
 }) {
 	const [stage, setStage] = React.useState<NotarizationUploadStage | undefined>()
 	const [offset, setOffset] = React.useState(0)
+	const [expandedIds, setExpandedIds] = React.useState<Set<string>>(new Set())
 
 	React.useEffect(() => {
 		setOffset(0)
@@ -138,6 +193,16 @@ export function AdminNotarizationUploadProgress({
 	function selectStage(next: NotarizationUploadStage | undefined) {
 		setStage(current => (current === next ? undefined : next))
 		setOffset(0)
+		setExpandedIds(new Set())
+	}
+
+	function toggleExpanded(id: string) {
+		setExpandedIds(prev => {
+			const next = new Set(prev)
+			if (next.has(id)) next.delete(id)
+			else next.add(id)
+			return next
+		})
 	}
 
 	return (
@@ -197,7 +262,7 @@ export function AdminNotarizationUploadProgress({
 								<TableHead>Notary</TableHead>
 								<TableHead>Progress</TableHead>
 								<TableHead>Scheduled</TableHead>
-								<TableHead>Last update</TableHead>
+								<TableHead>Latest event</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
@@ -217,29 +282,48 @@ export function AdminNotarizationUploadProgress({
 								</TableRow>
 							) : (
 								data.rows.map(row => (
-									<TableRow key={row.id}>
-										<TableCell className="max-w-72">
-											<p className="truncate font-medium" title={row.title}>
-												{row.title}
-											</p>
-											<p className="text-muted-foreground truncate text-xs" title={row.clientEmail}>
-												{row.clientName}
-												{row.appointmentPurpose === "consultation" ? " · Consultation" : ""}
-											</p>
-										</TableCell>
-										<TableCell className="whitespace-nowrap">
-											{row.enpName ?? <span className="text-muted-foreground">Not assigned</span>}
-										</TableCell>
-										<TableCell>
-											<StageProgress row={row} />
-										</TableCell>
-										<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-											{row.scheduledAt ? formatManilaDateTime(row.scheduledAt) : "—"}
-										</TableCell>
-										<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-											{formatManilaDateTime(row.lastActivityAt)}
-										</TableCell>
-									</TableRow>
+									<React.Fragment key={row.id}>
+										<TableRow
+											className="hover:bg-muted/50 cursor-pointer"
+											onClick={() => toggleExpanded(row.id)}
+											title="Click to see detailed status"
+										>
+											<TableCell className="max-w-72">
+												<p className="truncate font-medium" title={row.title}>
+													{row.title}
+												</p>
+												<p
+													className="text-muted-foreground truncate text-xs"
+													title={row.clientEmail}
+												>
+													{row.clientName}
+													{row.appointmentPurpose === "consultation" ? " · Consultation" : ""}
+												</p>
+											</TableCell>
+											<TableCell className="whitespace-nowrap">
+												{row.enpName ?? <span className="text-muted-foreground">Not assigned</span>}
+											</TableCell>
+											<TableCell>
+												<StageProgress row={row} />
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm whitespace-nowrap">
+												{row.scheduledAt ? formatManilaDateTime(row.scheduledAt) : "—"}
+											</TableCell>
+											<TableCell className="text-sm whitespace-nowrap">
+												<p className="font-medium">{row.latestEventLabel}</p>
+												<p className="text-muted-foreground text-xs">
+													{formatManilaDateTime(row.latestEventAt)}
+												</p>
+											</TableCell>
+										</TableRow>
+										{expandedIds.has(row.id) ? (
+											<TableRow>
+												<TableCell colSpan={5} className="p-2">
+													<UploadDetailPanel row={row} />
+												</TableCell>
+											</TableRow>
+										) : null}
+									</React.Fragment>
 								))
 							)}
 						</TableBody>

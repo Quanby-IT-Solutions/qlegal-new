@@ -2,6 +2,8 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import type { SessionBootstrap } from "@repo/contracts"
+
 import { SecretarySidebarShell } from "./secretary-sidebar-shell"
 
 const pathnameState = vi.hoisted(() => ({ value: "/secretary" }))
@@ -73,8 +75,35 @@ describe("SecretarySidebarShell", () => {
 		expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute("href", "/settings")
 		expect(screen.getByRole("menuitem", { name: "Help & Support" })).toHaveAttribute(
 			"href",
-			"/submit-ticket"
+			"https://support.notario.ph/"
 		)
 		expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument()
+	})
+
+	it("applies firm theme CSS variables when firm branding is present", () => {
+		const profile = {
+			firmBranding: {
+				subOrgId: "firm-1",
+				name: "Acme Law",
+				primaryColor: "#123456",
+				accentColor: "#654321",
+				logoUrl: null,
+			},
+			secretaryKind: "enp",
+		} as SessionBootstrap
+
+		const { container } = render(
+			<SecretarySidebarShell
+				user={{ name: "Firm secretary", email: "sec@acme.test" }}
+				profile={profile}
+			>
+				<p>Branded content</p>
+			</SecretarySidebarShell>
+		)
+
+		const themed = container.querySelector("[style*='--primary']")
+		expect(themed).toBeTruthy()
+		expect(themed).toHaveStyle({ "--primary": "#123456" })
+		expect(screen.getByRole("link", { name: /Acme Law/i })).toBeInTheDocument()
 	})
 })

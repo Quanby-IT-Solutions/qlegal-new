@@ -106,7 +106,11 @@ export function dedupeMatchedUidFromTxnRaw(raw: unknown): string | null {
 async function reassertRejectedDedupe(userId: string, txnId: string): Promise<void> {
 	const now = new Date()
 	const { enp, client, target } = await loadKycProfilePair(userId)
-	if (!target || target.row.latestHypervergeTxnId !== txnId || target.row.identityStatus === "failed") {
+	if (
+		!target ||
+		target.row.latestHypervergeTxnId !== txnId ||
+		target.row.identityStatus === "failed"
+	) {
 		return
 	}
 	await persistDisplayedKycIdentity(

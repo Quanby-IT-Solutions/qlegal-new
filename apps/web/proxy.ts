@@ -8,6 +8,8 @@ import { NextResponse, type NextRequest } from "next/server"
 import { detectUnsupportedBrowser, type UnsupportedBrowser } from "@/core/lib/browser-support"
 import { renderUnsupportedBrowserHtml } from "@/core/lib/unsupported-browser-html"
 
+import { forwardAdminPathname } from "./proxy-admin-path"
+
 const NEXT_ROUTER_VARY_HEADERS = [
 	"RSC",
 	"Next-Router-State-Tree",
@@ -78,6 +80,12 @@ export async function proxy(req: NextRequest) {
 	const ua = req.headers.get("user-agent")
 
 	try {
+		// Sentry browser-event tunnel (see next.config.ts `tunnelRoute`) — must reach
+		// the rewrite untouched by maintenance/MFA gates or Sentry loses the event.
+		if (pathname.startsWith("/monitoring")) {
+			return NextResponse.next()
+		}
+
 		// Dedicated page / static file — never run maintenance or MFA gates.
 		if (pathname === "/unsupported-browser" || pathname === "/unsupported-browser.html") {
 			return unsupportedBrowserResponse()
@@ -91,17 +99,29 @@ export async function proxy(req: NextRequest) {
 		// Lazy-load env-dependent gates so a validation/import failure cannot
 		// block the unsupported-browser short-circuit above.
 		const { runAppProxyGates } = await import("./proxy-app-gates")
-		return hardenNextRouteResponse(req, await runAppProxyGates(req))
+		return hardenNextRouteResponse(req, forwardAdminPathname(req, await runAppProxyGates(req)))
 	} catch (error) {
 		console.error("[proxy] unhandled error", error)
+		// Caught errors never reach instrumentation's onRequestError, so report here.
+		// Lazy import keeps this file's "no heavy top-level imports" rule intact.
+		try {
+			const Sentry = await import("@sentry/nextjs")
+			Sentry.captureException(error)
+		} catch {
+			// Reporting must never break the fallback response.
+		}
 		const unsupported = detectUnsupportedBrowser(ua)
 		if (unsupported) return unsupportedBrowserResponse(unsupported)
-		return hardenNextRouteResponse(req, NextResponse.next())
+		return hardenNextRouteResponse(req, forwardAdminPathname(req, NextResponse.next()))
 	}
 }
 
 export const config = {
 	matcher: [
 		"/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|map|txt|woff|woff2|ttf)$).*)",
+		// T-008 review LOW 2: every /admin path, even one ending in a static extension, so the
+		// admin-path header is always set or stripped here and never passed through from a client.
+		"/admin",
+		"/admin/:path*",
 	],
 }

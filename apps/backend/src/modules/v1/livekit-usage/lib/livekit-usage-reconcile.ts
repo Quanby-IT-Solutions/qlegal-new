@@ -11,6 +11,9 @@ import { db } from "@/common/database/database.client"
 
 import { billableMinutesFromSeconds } from "./livekit-billable-minutes"
 
+/** The database or an open transaction on it. */
+export type DbExecutor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0]
+
 type ParticipantRole = "enp" | "client" | "guest_signer" | "unknown"
 
 export type RoomParticipantEstimate = {
@@ -55,8 +58,11 @@ export function cappedReconcileLeftAt(
  * When LiveKit webhooks were missed (localhost), infer attendees from appointment + guests
  * and bill each for the (capped) room duration (conservative; matches typical 2-party REN).
  */
-export async function reconcileParticipantSessionsFromRoom(sessionRoomId: string): Promise<number> {
-	const [room] = await db
+export async function reconcileParticipantSessionsFromRoom(
+	sessionRoomId: string,
+	dbx: DbExecutor = db
+): Promise<number> {
+	const [room] = await dbx
 		.select({
 			id: sessionRooms.id,
 			appointmentId: sessionRooms.appointmentId,
@@ -80,14 +86,14 @@ export async function reconcileParticipantSessionsFromRoom(sessionRoomId: string
 
 	const billableMinutes = billableMinutesFromSeconds(durationSeconds)
 
-	const existing = await db
+	const existing = await dbx
 		.select({ participantUserId: livekitParticipantSessions.participantUserId })
 		.from(livekitParticipantSessions)
 		.where(eq(livekitParticipantSessions.sessionRoomId, sessionRoomId))
 
 	const existingUserIds = new Set(existing.map(r => r.participantUserId))
 
-	const guests = await db
+	const guests = await dbx
 		.select({ userId: sessionRoomGuests.userId })
 		.from(sessionRoomGuests)
 		.where(eq(sessionRoomGuests.sessionRoomId, sessionRoomId))
@@ -110,7 +116,7 @@ export async function reconcileParticipantSessionsFromRoom(sessionRoomId: string
 
 	const now = new Date()
 	for (const participant of missing) {
-		await db.insert(livekitParticipantSessions).values({
+		await dbx.insert(livekitParticipantSessions).values({
 			joinEventId: null,
 			sessionRoomId,
 			appointmentId: room.appointmentId,

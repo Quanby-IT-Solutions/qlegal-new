@@ -18,7 +18,12 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
-import { dateToDateKey } from "@/core/lib/date-time-parts"
+import {
+	isPastDateTimeLocal,
+	manilaDateTimeLocalToIso,
+	manilaNowDateTimeLocal,
+	PAST_APPOINTMENT_ERROR,
+} from "@/core/lib/manila-date-bounds"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
 import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
 import {
@@ -56,7 +61,8 @@ function toApiSessionMode(mode: SessionMode): "remote" | "in_person" | "hybrid" 
 function resolveScheduledAt(date: string, time: string): string {
 	// Date/time are optional in booking; default to the next full hour when omitted.
 	if (date && time) {
-		return new Date(`${date}T${time}:00`).toISOString()
+		const iso = manilaDateTimeLocalToIso(`${date}T${time}`)
+		if (iso) return iso
 	}
 	const fallback = new Date()
 	fallback.setMinutes(0, 0, 0)
@@ -107,9 +113,17 @@ export function AppointmentRequestForm({
 	const isValid =
 		form.title.trim() !== "" && form.mode !== "" && typeIds.length > 0 && uploadedDocs.length > 0
 
+	const nowLocal = manilaNowDateTimeLocal()
+	const pastSelection =
+		Boolean(form.date && form.time) && isPastDateTimeLocal(`${form.date}T${form.time}`)
+
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!kycVerified || !isValid || createAppointment.isPending || docsUploading) return
+		if (pastSelection) {
+			toast.error(PAST_APPOINTMENT_ERROR)
+			return
+		}
 
 		const mode = form.mode as SessionMode
 		const title = form.title.trim()
@@ -262,10 +276,16 @@ export function AppointmentRequestForm({
 						date={form.date}
 						time={form.time}
 						onChange={next => patch(next)}
-						minDate={dateToDateKey(new Date())}
+						minDate={nowLocal.slice(0, 10)}
+						minTime={nowLocal.slice(11, 16)}
 						dateLabel="Preferred Date"
-						timeLabel="Preferred Time"
+						timeLabel="Preferred Time (PHT)"
 					/>
+					{pastSelection ? (
+						<p className="text-destructive text-xs" role="alert">
+							{PAST_APPOINTMENT_ERROR}
+						</p>
+					) : null}
 
 					<div className="space-y-1.5">
 						<Label htmlFor="req-purpose">Purpose / Notes</Label>
@@ -300,7 +320,6 @@ export function AppointmentRequestForm({
 							uploaded={uploadedDocs}
 							onChange={setUploadedDocs}
 							onUploadingChange={setDocsUploading}
-							showJuratUploadNotice
 						/>
 					</div>
 

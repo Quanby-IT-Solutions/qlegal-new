@@ -3,48 +3,54 @@ import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 /** First REN block, and each extension the ENP accepts. */
 export const REN_MEETING_BLOCK_MS = 30 * 60_000
 
-/** The ENP can add the next block during the last five minutes of the current one. */
-export const REN_MEETING_EXTEND_OFFER_MS = 5 * 60_000
-
 /**
- * After the clock hits zero the ENP can still add another block. The meeting is
- * ended only once this decision window has passed.
+ * After the clock hits zero, cron waits this long before auto-ending eligible
+ * meetings (consultations / completed notarizations). Join and extend stay
+ * available for the whole open session; this grace is only for auto-end.
  */
 export const REN_MEETING_EXTENSION_DECISION_MS = 2 * 60_000
 
-/** True while the ENP may press extend: the last 5 minutes, plus the short window after zero. */
+/**
+ * True while the ENP may press extend for a timed open session: any time a
+ * meeting end is set, including after the clock hits zero.
+ */
 export function renMeetingExtensionOfferOpen(input: {
 	nowMs: number
 	meetingEndsAtMs: number
 }): boolean {
-	const remainingMs = input.meetingEndsAtMs - input.nowMs
-	return (
-		remainingMs <= REN_MEETING_EXTEND_OFFER_MS &&
-		remainingMs >= -REN_MEETING_EXTENSION_DECISION_MS
-	)
+	void input.nowMs
+	return Number.isFinite(input.meetingEndsAtMs)
 }
 
 /**
  * The ENP pressed extend. One block is added onto whatever time is still left,
  * or onto now when the current block has already hit zero.
+ * `blockMs` defaults to the REN 30-minute block; consultation passes the quoted duration.
  */
 export function renMeetingEndsAfterEnpExtend(input: {
 	nowMs: number
 	meetingEndsAtMs: number
+	blockMs?: number
 }): number {
-	return Math.max(input.nowMs, input.meetingEndsAtMs) + REN_MEETING_BLOCK_MS
+	const blockMs =
+		typeof input.blockMs === "number" && input.blockMs > 0 ? input.blockMs : REN_MEETING_BLOCK_MS
+	return Math.max(input.nowMs, input.meetingEndsAtMs) + blockMs
 }
 
 /**
- * The extend button already moved the clock by one block. Confirming the ₱50
+ * The extend button already moved the clock by one block. Confirming payment
  * must not add a second block. A request that has not moved the clock yet
  * (the end is still near the request time) still needs the block applied.
+ * `blockMs` defaults to the REN 30-minute block; consultation passes the quoted duration.
  */
 export function renExtensionClockAlreadyApplied(input: {
 	extensionRequestedAtMs: number
 	meetingEndsAtMs: number
+	blockMs?: number
 }): boolean {
-	return input.meetingEndsAtMs >= input.extensionRequestedAtMs + REN_MEETING_BLOCK_MS - 10_000
+	const blockMs =
+		typeof input.blockMs === "number" && input.blockMs > 0 ? input.blockMs : REN_MEETING_BLOCK_MS
+	return input.meetingEndsAtMs >= input.extensionRequestedAtMs + blockMs - 10_000
 }
 
 /** Client session-fee add-on for one extra 30-minute block. Flat; no MDR or VAT. */
@@ -91,16 +97,36 @@ export function withRenMeetingExtensionMetadata(metadata: unknown): Record<strin
 
 export function applyRenMeetingExtensionFee<
 	T extends { qreditsConsumed: number; qreditsFeePhp: number; totalPhp: number },
->(breakdown: T, blocks: number, phpPerBlock: number = REN_MEETING_EXTENSION_PHP): T {
+>(
+	breakdown: T,
+	blocks: number,
+	phpPerBlock: number = REN_MEETING_EXTENSION_PHP,
+	tokensPerBlock: number = 1
+): T {
 	const extraBlocks = Math.max(0, Math.floor(blocks))
 	const extraPhp = extraBlocks * Math.max(0, Math.floor(phpPerBlock))
+	const extraTokens = extraBlocks * Math.max(0, Math.floor(tokensPerBlock))
 	if (extraPhp <= 0) return breakdown
 	return {
 		...breakdown,
-		qreditsConsumed: breakdown.qreditsConsumed + extraBlocks,
+		qreditsConsumed: breakdown.qreditsConsumed + extraTokens,
 		qreditsFeePhp: breakdown.qreditsFeePhp + extraPhp,
 		totalPhp: breakdown.totalPhp + extraPhp,
 	}
+}
+
+/** Prefer ledger `extensionPhp` metadata; fall back for older REN rows that only charged ₱50. */
+export function extensionPhpFromSessionTimeLedgerMetadata(
+	metadata: unknown,
+	fallbackPhp: number = REN_MEETING_EXTENSION_PHP
+): number {
+	if (metadata && typeof metadata === "object") {
+		const php = (metadata as { extensionPhp?: unknown }).extensionPhp
+		if (typeof php === "number" && Number.isFinite(php) && php >= 0) {
+			return Math.floor(php)
+		}
+	}
+	return Math.max(0, Math.floor(fallbackPhp))
 }
 
 /**

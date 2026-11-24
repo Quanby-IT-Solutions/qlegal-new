@@ -3,14 +3,13 @@
 import * as React from "react"
 import { Download01Icon, EyeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
-	notarizedPdfOpenErrorMessage,
+	notifyNotarizedPdfOpenFailure,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 
@@ -39,8 +38,7 @@ export function IntegratedBundleActions({
 		try {
 			await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setBusy(null)
 		}
@@ -51,8 +49,7 @@ export function IntegratedBundleActions({
 		try {
 			await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
 		} catch (e) {
-			const message = notarizedPdfOpenErrorMessage(e)
-			if (message) toast.error(message)
+			notifyNotarizedPdfOpenFailure(e)
 		} finally {
 			setBusy(null)
 		}

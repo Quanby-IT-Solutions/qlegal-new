@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -8,6 +10,7 @@ import {
 	POSTPAID_CREDIT_LIMIT_MAX_TOKENS,
 	type AdminListPostpaidStatementsInput,
 	type AdminListPostpaidStatementsResult,
+	type AdminPostpaidBankProof,
 	type AdminPostpaidStatement,
 	type AdminSetPostpaidCreditLimitInput,
 	type AdminSetPostpaidCreditLimitResult,
@@ -26,6 +29,15 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -47,6 +59,13 @@ import {
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpcClient } from "@/services/orpc/client"
+import {
+	PostpaidAuditFooterNote,
+	PostpaidConflictBox,
+	postpaidConflictStatus,
+	PostpaidDecisionSummary,
+} from "@/features/admin/components/admin-postpaid-decision-parts"
+import { ExternalTokenPurchaseProofDialog } from "@/features/tokens/components/external-token-purchase-proof-dialog"
 import {
 	formatPhpAmount,
 	formatPostpaidDate,
@@ -80,6 +99,8 @@ type PostpaidAdminClient = {
 		adminMarkPostpaidStatementPaid: (input: {
 			statementId: string
 			note?: string
+			/** CAS (T-008 §3.3): the status the admin saw. */
+			expectedStatus: PostpaidStatementStatus
 		}) => Promise<PostpaidStatement>
 		adminLiftPostpaidSuspension: (input: {
 			userId: string
@@ -104,7 +125,7 @@ const ACTION_COPY = {
 		success: "Statement voided",
 	},
 	"mark-paid": {
-		title: "Mark statement paid",
+		title: "Mark statement paid?",
 		description:
 			"Use this for payments collected outside Billeroo. The statement is settled without redeeming vouchers and any suspension is lifted.",
 		confirm: "Mark paid",
@@ -116,11 +137,147 @@ function canVoid(status: PostpaidStatementStatus): boolean {
 	return status !== "settled" && status !== "void"
 }
 
-function canMarkPaid(status: PostpaidStatementStatus): boolean {
-	return status === "pending_issue" || status === "issued" || status === "overdue" || status === "paid"
+/** T-008 R7: a paid statement is never re-marked (the server also answers 409). */
+function canMarkPaid(statement: AdminPostpaidStatement): boolean {
+	if (statement.actions) return statement.actions.markPaid
+	const status = statement.status
+	return status === "pending_issue" || status === "issued" || status === "overdue"
 }
 
-export function AdminPostpaidStatementsContent() {
+function isStatementStatus(value: string): value is PostpaidStatementStatus {
+	return (STATUS_FILTERS as readonly string[]).includes(value) && value !== "all"
+}
+
+function StatementStatusBadge({ status }: { status: PostpaidStatementStatus }) {
+	const badge = postpaidStatusBadge(status)
+	return <Badge variant={badge.variant}>{badge.label}</Badge>
+}
+
+function bankProofsWithFile(statement: AdminPostpaidStatement): AdminPostpaidBankProof[] {
+	return (statement.bankProofs ?? []).filter(proof => proof.hasProof)
+}
+
+function proofDialogDescription(
+	statement: AdminPostpaidStatement,
+	proof: AdminPostpaidBankProof
+): string {
+	const parts = [
+		statement.enpName,
+		statement.periodLabel,
+		proof.amountPhp != null ? formatPhpAmount(proof.amountPhp) : null,
+		proof.referenceNo ? `Reference no. ${proof.referenceNo}` : null,
+	].filter(Boolean)
+	return parts.join(" · ")
+}
+
+function StatementRowActionsMenu({
+	statement,
+	actions,
+	liftPending,
+	onViewProof,
+	onSetLimit,
+	onMarkPaid,
+	onLiftSuspension,
+	onVoid,
+}: {
+	statement: AdminPostpaidStatement
+	actions: Required<AdminPostpaidStatementsActions>
+	liftPending: boolean
+	onViewProof: (proof: AdminPostpaidBankProof) => void
+	onSetLimit: () => void
+	onMarkPaid: () => void
+	onLiftSuspension: () => void
+	onVoid: () => void
+}) {
+	const proofs = bankProofsWithFile(statement)
+	const canSetLimit = actions.setLimit
+	const canMark = actions.markPaid && canMarkPaid(statement)
+	const canLift = actions.liftSuspension && statement.status === "overdue"
+	const canVoidRow = actions.void && canVoid(statement.status)
+	const hasMenu = proofs.length > 0 || canSetLimit || canMark || canLift || canVoidRow
+
+	if (!hasMenu) {
+		return <span className="text-muted-foreground text-xs">—</span>
+	}
+
+	return (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						aria-label={`Actions for ${statement.enpName} ${statement.periodLabel}`}
+					/>
+				}
+			>
+				<HugeiconsIcon icon={MoreHorizontalCircle01Icon} className="size-4" strokeWidth={2} />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="min-w-44">
+				{proofs.length === 1 ? (
+					<DropdownMenuItem onClick={() => onViewProof(proofs[0]!)}>View proof</DropdownMenuItem>
+				) : null}
+				{proofs.length > 1 ? (
+					<DropdownMenuSub>
+						<DropdownMenuSubTrigger>View proof</DropdownMenuSubTrigger>
+						<DropdownMenuSubContent className="min-w-44">
+							{[...proofs].reverse().map((proof, index) => (
+								<DropdownMenuItem
+									key={proof.paymentIntentId}
+									onClick={() => onViewProof(proof)}
+								>
+									{proof.referenceNo ? `Ref ${proof.referenceNo}` : `Proof ${index + 1}`}
+									{proof.amountPhp != null ? ` · ${formatPhpAmount(proof.amountPhp)}` : ""}
+								</DropdownMenuItem>
+							))}
+						</DropdownMenuSubContent>
+					</DropdownMenuSub>
+				) : null}
+				{canSetLimit ? (
+					<DropdownMenuItem onClick={onSetLimit}>Set limit</DropdownMenuItem>
+				) : null}
+				{canMark ? <DropdownMenuItem onClick={onMarkPaid}>Mark paid</DropdownMenuItem> : null}
+				{canLift ? (
+					<DropdownMenuItem disabled={liftPending} onClick={onLiftSuspension}>
+						Lift suspension
+					</DropdownMenuItem>
+				) : null}
+				{canVoidRow ? (
+					<DropdownMenuItem variant="destructive" onClick={onVoid}>
+						Void
+					</DropdownMenuItem>
+				) : null}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	)
+}
+
+export type AdminPostpaidStatementsActions = {
+	/** Record offline payments. Default true. */
+	markPaid?: boolean
+	/** Void / write off a statement. Default true. */
+	void?: boolean
+	/** Edit the ENP wallet credit limit. Default true. */
+	setLimit?: boolean
+	/** Restore billing after overdue suspension. Default true. */
+	liftSuspension?: boolean
+}
+
+const DEFAULT_ACTIONS: Required<AdminPostpaidStatementsActions> = {
+	markPaid: true,
+	void: true,
+	setLimit: true,
+	liftSuspension: true,
+}
+
+export function AdminPostpaidStatementsContent({
+	actions: actionsProp,
+}: {
+	/** Which statement actions to show. Accounting typically only marks paid. */
+	actions?: AdminPostpaidStatementsActions
+} = {}) {
+	const actions = { ...DEFAULT_ACTIONS, ...actionsProp }
 	const queryClient = useQueryClient()
 	const [page, setPage] = React.useState(0)
 	const [status, setStatus] = React.useState<StatusFilter>("all")
@@ -128,7 +285,16 @@ export function AdminPostpaidStatementsContent() {
 	const [search, setSearch] = React.useState("")
 	const [pending, setPending] = React.useState<PendingAction | null>(null)
 	const [note, setNote] = React.useState("")
+	const [conflictStatus, setConflictStatus] = React.useState<string | null>(null)
 	const [limitTarget, setLimitTarget] = React.useState<AdminPostpaidStatement | null>(null)
+	const [proofTarget, setProofTarget] = React.useState<{
+		statement: AdminPostpaidStatement
+		proof: AdminPostpaidBankProof
+	} | null>(null)
+
+	const closeProof = React.useCallback((open: boolean) => {
+		if (!open) setProofTarget(null)
+	}, [])
 
 	React.useEffect(() => {
 		const t = window.setTimeout(() => {
@@ -162,15 +328,34 @@ export function AdminPostpaidStatementsContent() {
 			}
 			return action.kind === "void"
 				? client.tokens.adminVoidPostpaidStatement(input)
-				: client.tokens.adminMarkPostpaidStatementPaid(input)
+				: client.tokens.adminMarkPostpaidStatementPaid({
+						...input,
+						expectedStatus: action.statement.status,
+					})
 		},
 		onSuccess: async (_data, action) => {
-			toast.success(ACTION_COPY[action.kind].success)
+			toast.success(
+				ACTION_COPY[action.kind].success,
+				action.kind === "mark-paid"
+					? {
+							description: `${action.statement.enpName} · ${action.statement.periodLabel}. Recorded in the audit log.`,
+						}
+					: undefined
+			)
 			setPending(null)
 			setNote("")
 			await invalidate()
 		},
-		onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+		onError: async (err, action) => {
+			const current = action.kind === "mark-paid" ? postpaidConflictStatus(err) : null
+			if (current) {
+				// Keep the dialog (and the typed note) open with the conflict state (design §7).
+				setConflictStatus(current)
+				await invalidate()
+				return
+			}
+			toast.error(getOrpcMutationErrorMessage(err))
+		},
 	})
 
 	const liftM = useMutation({
@@ -260,6 +445,8 @@ export function AdminPostpaidStatementsContent() {
 						<TableBody>
 							{items.map(statement => {
 								const badge = postpaidStatusBadge(statement.status)
+								const isPartial =
+									statement.amountPaidPhp > 0 && statement.amountRemainingPhp > 0
 								return (
 									<TableRow key={statement.id}>
 										<TableCell>
@@ -271,7 +458,18 @@ export function AdminPostpaidStatementsContent() {
 											{formatQreditsLabel(statement.usageTokens)}
 										</TableCell>
 										<TableCell className="text-right tabular-nums">
-											{formatPhpAmount(statement.amountPhp)}
+											<div>{formatPhpAmount(statement.amountPhp)}</div>
+											{statement.vatPhp > 0 ? (
+												<div className="text-muted-foreground text-xs">
+													incl. {formatPhpAmount(statement.vatPhp)} VAT
+												</div>
+											) : null}
+											{isPartial ? (
+												<div className="text-muted-foreground text-xs">
+													{formatPhpAmount(statement.amountPaidPhp)} paid ·{" "}
+													{formatPhpAmount(statement.amountRemainingPhp)} remaining
+												</div>
+											) : null}
 										</TableCell>
 										<TableCell>
 											<Badge variant={badge.variant}>{badge.label}</Badge>
@@ -290,48 +488,17 @@ export function AdminPostpaidStatementsContent() {
 												{statement.isDefaultLimit ? "Default" : "Custom"}
 											</p>
 										</TableCell>
-										<TableCell>
-											<div className="flex justify-end gap-1.5">
-												<Button
-													type="button"
-													size="sm"
-													variant="outline"
-													onClick={() => setLimitTarget(statement)}
-												>
-													Set limit
-												</Button>
-												{canMarkPaid(statement.status) ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														onClick={() => setPending({ kind: "mark-paid", statement })}
-													>
-														Mark paid
-													</Button>
-												) : null}
-												{statement.status === "overdue" ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														disabled={liftM.isPending}
-														onClick={() => liftM.mutate(statement)}
-													>
-														Lift suspension
-													</Button>
-												) : null}
-												{canVoid(statement.status) ? (
-													<Button
-														type="button"
-														size="sm"
-														variant="ghost"
-														onClick={() => setPending({ kind: "void", statement })}
-													>
-														Void
-													</Button>
-												) : null}
-											</div>
+										<TableCell className="text-right">
+											<StatementRowActionsMenu
+												statement={statement}
+												actions={actions}
+												liftPending={liftM.isPending}
+												onViewProof={proof => setProofTarget({ statement, proof })}
+												onSetLimit={() => setLimitTarget(statement)}
+												onMarkPaid={() => setPending({ kind: "mark-paid", statement })}
+												onLiftSuspension={() => liftM.mutate(statement)}
+												onVoid={() => setPending({ kind: "void", statement })}
+											/>
 										</TableCell>
 									</TableRow>
 								)
@@ -375,6 +542,7 @@ export function AdminPostpaidStatementsContent() {
 					if (!open) {
 						setPending(null)
 						setNote("")
+						setConflictStatus(null)
 					}
 				}}
 			>
@@ -389,37 +557,104 @@ export function AdminPostpaidStatementsContent() {
 									{ACTION_COPY[pending.kind].description}
 								</DialogDescription>
 							</DialogHeader>
+							<PostpaidDecisionSummary
+								rows={[
+									{
+										label: "ENP",
+										value: `${pending.statement.enpName} · ${pending.statement.enpEmail}`,
+									},
+									{ label: "Period", value: pending.statement.periodLabel },
+									{ label: "Amount", value: formatPhpAmount(pending.statement.amountPhp) },
+									{
+										label: "Status",
+										value: (
+											<StatementStatusBadge
+												status={
+													conflictStatus && isStatementStatus(conflictStatus)
+														? conflictStatus
+														: pending.statement.status
+												}
+											/>
+										),
+									},
+								]}
+							/>
 							<div className="space-y-1.5">
 								<Label htmlFor="postpaid-action-note">Note (optional)</Label>
 								<Textarea
 									id="postpaid-action-note"
 									value={note}
 									maxLength={500}
+									aria-describedby="postpaid-action-note-help"
 									onChange={e => setNote(e.target.value)}
 								/>
+								<p
+									id="postpaid-action-note-help"
+									className="text-muted-foreground flex justify-between text-xs"
+								>
+									<span>Saved with the audit record.</span>
+									<span className="tabular-nums">{note.length}/500</span>
+								</p>
 							</div>
+							{conflictStatus ? (
+								<PostpaidConflictBox
+									detail={`Someone else updated it to ${
+										isStatementStatus(conflictStatus)
+											? postpaidStatusBadge(conflictStatus).label
+											: conflictStatus
+									}. Nothing was changed by you.`}
+								/>
+							) : null}
+							{pending.kind === "mark-paid" ? <PostpaidAuditFooterNote /> : null}
 							<DialogFooter>
 								<Button
 									type="button"
 									variant="outline"
 									disabled={actionM.isPending}
-									onClick={() => setPending(null)}
+									onClick={() => {
+										setPending(null)
+										setConflictStatus(null)
+									}}
 								>
 									Cancel
 								</Button>
-								<Button
-									type="button"
-									variant={pending.kind === "void" ? "destructive" : "default"}
-									disabled={actionM.isPending}
-									onClick={() => actionM.mutate({ ...pending, note })}
-								>
-									{actionM.isPending ? "Saving…" : ACTION_COPY[pending.kind].confirm}
-								</Button>
+								{conflictStatus ? (
+									<Button
+										type="button"
+										onClick={() => {
+											void invalidate()
+											setPending(null)
+											setNote("")
+											setConflictStatus(null)
+										}}
+									>
+										Refresh
+									</Button>
+								) : (
+									<Button
+										type="button"
+										variant={pending.kind === "void" ? "destructive" : "default"}
+										disabled={actionM.isPending}
+										onClick={() => actionM.mutate({ ...pending, note })}
+									>
+										{actionM.isPending ? "Saving…" : ACTION_COPY[pending.kind].confirm}
+									</Button>
+								)}
 							</DialogFooter>
 						</>
 					) : null}
 				</DialogContent>
 			</Dialog>
+
+			<ExternalTokenPurchaseProofDialog
+				paymentIntentId={proofTarget?.proof.paymentIntentId ?? null}
+				description={
+					proofTarget
+						? proofDialogDescription(proofTarget.statement, proofTarget.proof)
+						: null
+				}
+				onOpenChange={closeProof}
+			/>
 
 			<CreditLimitDialog
 				statement={limitTarget}
@@ -492,10 +727,9 @@ function CreditLimitDialog({
 						<DialogHeader>
 							<DialogTitle>Postpaid limit</DialogTitle>
 							<DialogDescription>
-								{statement.enpName} · currently{" "}
-								{formatQreditsLabel(statement.creditLimitTokens)}
-								{statement.isDefaultLimit ? " (platform default)" : ""}. New spends are blocked
-								once unbilled usage plus unpaid statements reach this limit.
+								{statement.enpName} · currently {formatQreditsLabel(statement.creditLimitTokens)}
+								{statement.isDefaultLimit ? " (platform default)" : ""}. New spends are blocked once
+								unbilled usage plus unpaid statements reach this limit.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="space-y-1.5">
@@ -523,7 +757,12 @@ function CreditLimitDialog({
 								Use default
 							</Button>
 							<div className="flex gap-2">
-								<Button type="button" variant="outline" disabled={saveM.isPending} onClick={onClose}>
+								<Button
+									type="button"
+									variant="outline"
+									disabled={saveM.isPending}
+									onClick={onClose}
+								>
 									Cancel
 								</Button>
 								<Button type="submit" disabled={!valid || saveM.isPending}>

@@ -4,6 +4,8 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
@@ -21,7 +23,7 @@ export class MessagesController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Conversations")
-			return this.service.listConversations(userId)
+			return runOrpcHandler(() => this.service.listConversations(userId))
 		})
 	}
 
@@ -33,10 +35,12 @@ export class MessagesController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return { items: [], hasMore: false, nextCursor: null }
 			applyCommonScenario(scenario, "Messages")
-			return this.service.getMessages(userId, input.id, {
-				limit: input.limit,
-				before: input.before,
-			})
+			return runOrpcHandler(() =>
+				this.service.getMessages(userId, input.id, {
+					limit: input.limit,
+					before: input.before,
+				})
+			)
 		})
 	}
 
@@ -47,7 +51,10 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Message")
-			return this.service.sendMessage(userId, input)
+			const fileAccessCtx = (
+				req as Request & { qlegalSessionContext?: QlegalSessionContext | null }
+			).qlegalSessionContext
+			return runOrpcHandler(() => this.service.sendMessage(userId, input, fileAccessCtx))
 		})
 	}
 
@@ -67,7 +74,9 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Conversation")
-			return this.service.openConversation(userId, input.peerUserId, input.source)
+			return runOrpcHandler(() =>
+				this.service.openConversation(userId, input.peerUserId, input.source)
+			)
 		})
 	}
 
@@ -78,7 +87,7 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Conversation")
-			return this.service.resolvePeerByEmail(userId, input.email)
+			return runOrpcHandler(() => this.service.resolvePeerByEmail(userId, input.email))
 		})
 	}
 
@@ -89,7 +98,7 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Conversation")
-			return this.service.searchPeers(userId, input.query)
+			return runOrpcHandler(() => this.service.searchPeers(userId, input.query))
 		})
 	}
 
@@ -101,7 +110,7 @@ export class MessagesController {
 			const scenario = getMockScenario(req)
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Conversation")
-			return this.service.listSupportPeers(userId)
+			return runOrpcHandler(() => this.service.listSupportPeers(userId))
 		})
 	}
 
@@ -112,7 +121,7 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Conversation")
-			return this.service.getPeerProfile(userId, input.peerUserId)
+			return runOrpcHandler(() => this.service.getPeerProfile(userId, input.peerUserId))
 		})
 	}
 
@@ -123,7 +132,7 @@ export class MessagesController {
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Conversation")
-			return this.service.markRead(userId, input.id)
+			return runOrpcHandler(() => this.service.markRead(userId, input.id))
 		})
 	}
 
@@ -132,25 +141,9 @@ export class MessagesController {
 		return implement(v1.message.setConversationArchive).handler(async ({ input }) => {
 			const userId = session.user?.id
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.setConversationArchive(userId, input.id, input.archived)
-		})
-	}
-
-	@Implement(v1.message.deleteConversation)
-	async deleteConversation(@Session() session: UserSession) {
-		return implement(v1.message.deleteConversation).handler(async ({ input }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.deleteConversation(userId, input.id)
-		})
-	}
-
-	@Implement(v1.message.deleteMessage)
-	async deleteMessage(@Session() session: UserSession) {
-		return implement(v1.message.deleteMessage).handler(async ({ input }) => {
-			const userId = session.user?.id
-			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.deleteMessage(userId, input.messageId, input.scope)
+			return runOrpcHandler(() =>
+				this.service.setConversationArchive(userId, input.id, input.archived)
+			)
 		})
 	}
 }

@@ -63,8 +63,8 @@ export function SessionQreditsConsumedCard({
 					{charged
 						? `${signerLine}${
 								chargedAt
-									? `Charged when the session ended (${chargedAt}).`
-									: "Charged when the session ended."
+									? `Charged when the quote was paid (${chargedAt}).`
+									: "Charged when the quote was paid."
 							}`
 						: "No Qredits were charged for this session."}
 				</CardDescription>

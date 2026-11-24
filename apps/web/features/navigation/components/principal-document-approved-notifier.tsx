@@ -9,8 +9,10 @@ import type { DocumentReviewRequest } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { clientMustDecideAssignedEnp } from "@/features/document-review/lib/client-enp-decision"
-import { notifyPrincipalReviewAttention } from "@/features/document-review/lib/notify-principal-review-attention"
+import {
+	notifyPrincipalReviewAttention,
+	principalReviewAttentionCopy,
+} from "@/features/document-review/lib/notify-principal-review-attention"
 import type { PrincipalReviewAttentionStatus } from "@/features/document-review/lib/principal-review-approved-signal"
 import { ensureNotificationServiceWorker } from "@/features/settings/lib/desktop-notifications"
 
@@ -48,7 +50,7 @@ export function PrincipalDocumentApprovedNotifier() {
 		const onMessage = (event: MessageEvent) => {
 			const data = event.data as { type?: string; url?: string } | undefined
 			if (data?.type !== "qlegal:notification-navigate" || !data.url) return
-			router.push(data.url as "/book-appointments")
+			router.push(data.url as "/transactions")
 		}
 
 		navigator.serviceWorker.addEventListener("message", onMessage)
@@ -57,11 +59,11 @@ export function PrincipalDocumentApprovedNotifier() {
 
 	React.useEffect(() => {
 		const goToUploads = () => {
-			router.push("/book-appointments")
+			router.push("/transactions")
 		}
 
 		const goToReview = (reviewRequestId: string) => {
-			router.push(`/upload-document/${reviewRequestId}` as "/book-appointments")
+			router.push(`/upload-document/${reviewRequestId}` as "/transactions")
 		}
 
 		const alertPrincipal = (reviewRequestId: string, status: PrincipalReviewAttentionStatus) => {
@@ -78,28 +80,16 @@ export function PrincipalDocumentApprovedNotifier() {
 				const title = review?.title?.trim()
 				if (!title) return
 				const toastId = `document-review-${status}-${reviewRequestId}`
-				const description =
-					status === "quote_sent"
-						? `${title} has a quote ready for your review.`
-						: status === "enp_decision"
-							? `${title} needs you to accept or deny the notary.`
-							: `${title} was approved by a notary.`
-				toast.message(
-					status === "quote_sent"
-						? "Quote ready"
-						: status === "enp_decision"
-							? "Notary approved your upload"
-							: "Document approved",
-					{
-						id: toastId,
-						description,
-						duration: 12_000,
-						action: {
-							label: "Open",
-							onClick: status === "enp_decision" ? () => goToReview(reviewRequestId) : goToUploads,
-						},
-					}
-				)
+				const copy = principalReviewAttentionCopy(status, title)
+				toast.message(copy.title, {
+					id: toastId,
+					description: copy.description,
+					duration: 12_000,
+					action: {
+						label: "Open",
+						onClick: status === "enp_decision" ? () => goToReview(reviewRequestId) : goToUploads,
+					},
+				})
 			})
 		}
 
@@ -108,11 +98,9 @@ export function PrincipalDocumentApprovedNotifier() {
 				alertPrincipal(payload.reviewRequestId, payload.status)
 				return
 			}
-			if (payload.status !== "pending") return
-			void fetchReview(payload.reviewRequestId).then(review => {
-				if (!review || !clientMustDecideAssignedEnp(review)) return
-				alertPrincipal(review.id, "enp_decision")
-			})
+			if (payload.status === "pending" && payload.enpApprovalFinal) {
+				alertPrincipal(payload.reviewRequestId, "enp_decision")
+			}
 		})
 
 		return () => {

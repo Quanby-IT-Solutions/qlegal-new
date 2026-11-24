@@ -1,39 +1,62 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or } from "drizzle-orm"
 
 import {
-	alignSlotsWithParticipants,
-	clampPreSignedSessionSignerCount,
+	additionalPartyInvitesFromSigningDetails,
+	applyQuotePartySigningStatuses,
+	applyReplacementSignerStatuses,
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
 	consultationFeePhpForDuration,
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
 	DEFAULT_SIGNER_ADMISSION_MODE,
 	defaultSessionSignerRoles,
+	defaultSessionSignerRolesForSigningMode,
 	DOCUMENT_REVIEW_ENP_MAX_ACTIVE_EXCLUSIVE_UPLOADS,
 	DOCUMENT_REVIEW_MARKETPLACE_OFFER_WINDOW_MS,
+	DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS,
+	DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS,
+	documentReviewOpenPoolExpiresAt,
+	documentReviewQuoteSendExpiresAt,
 	DocumentSigningDetailsSchema,
-	FEE_REMARKS_REQUIRED_MESSAGE,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
+	validateNotarialFeeRemarks,
+	formatQuotePaymentWindow,
 	isConsultationDurationMinutes,
+	isEnpAvailableDocumentsRole,
+	isLegacyPendingClientAcceptance,
+	isRenSessionDurationMinutes,
+	isStaleAllUnsignedUnderPreSignedMode,
 	normalizeDocumentUploadLimitMb,
 	normalizeEdstCount,
 	normalizeFeeRemarks,
 	normalizeLegalSpecializations,
+	notarialActRequiresEdst,
+	notarialActRequiresUnsigned,
 	persistedEdstQuote,
+	persistedNotarialQuoteFeeRemarks,
 	pickSessionSignerRolesForEstimate,
+	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	QUOTE_PAYMENT_WINDOW_MINUTES,
+	reconcileSigningDetailsForMode,
+	REN_DEFAULT_DURATION_MINUTES,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS,
+	REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE,
 	resolveClientAppearanceModeForSession,
 	resolveConsultationPlatformFeePhp,
 	resolveCreateFileSigning,
 	resolveQuotedFeeAndEdst,
+	resolveQuotedSessionSignerSeats,
 	resolveQuoteExternalPaidFeePhp,
+	quotedSessionSignerRolesFromDocumentSigning,
 	sessionUsesVideoMeeting,
+	storedSigningPartyRole,
 	syncParticipantsToClientMode,
+	toAvailableDocumentRows,
 	validateHybridParticipants,
-	QUEUED_SIGNER_ADMISSION_RETIRED_MESSAGE,
 	validateSessionSignerRolesForSigningMode,
 	WAIVED_FEE_PLATFORM_BALANCE_MESSAGE,
-	witnessEmailsFromSigningDetails,
 	witnessPartyEmailErrors,
 	type AcceptAssignedEnp,
 	type AcceptDocumentReviewQuote,
@@ -44,6 +67,7 @@ import {
 	type ApproveDocumentReviewQuicksignBootstrap,
 	type ApproveDocumentReviewRequest,
 	type ApproveDocumentReviewRequestResponse,
+	type AvailableDocument,
 	type CreateDocumentReviewRequest,
 	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
@@ -53,11 +77,13 @@ import {
 	type DocumentReviewOffer,
 	type DocumentReviewQuicksignQueue,
 	type DocumentReviewRequest,
+	type DocumentSigningDetails,
 	type EnpClient,
 	type HybridParticipant,
 	type ListEnpClientsInput,
-	type ReplaceDocumentReviewFile,
 	type RemoveDocumentReviewFile,
+	type ReplaceDocumentReviewFile,
+	type ReplacementSignerStatus,
 	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
@@ -71,7 +97,6 @@ import {
 	appointmentReassignmentProposals,
 	appointments,
 	clientProfiles,
-	documentReviewDeckTurns,
 	documentReviewEnpApprovals,
 	documentReviewFileVersions,
 	documentReviewOffers,
@@ -79,23 +104,28 @@ import {
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpProfiles,
-	sessionRoomGuestInvites,
 	fileObjects,
 	hypervergeTransactions,
+	partnerDocumentHandoffs,
 	paymentIntents,
 	quicksignProjects,
+	registryActs,
 	secretarySubOrgMemberships,
+	sessionRoomGuestInvites,
 	subOrgs,
 	users,
-	userWorkspacePresence,
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-session-invite-email"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { env, publicAppUrl } from "@/config/env.config"
-import { assertConsultationSlotsOpen } from "@/modules/v1/appointments/lib/consultation-slot-holds"
+import { publicAppUrl } from "@/config/env.config"
+import {
+	DETAILS_REVIEW_REQUIRED_MESSAGE,
+	sessionStartBlockedByUnreviewedDetails,
+} from "@/modules/v1/appointments/lib/session-details-review-gate"
+import { claimRmsHandoffForReview } from "@/modules/v1/partner/lib/rms-handoff"
 import { enpInSecretaryOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import {
 	assertSameFirmOrIndependent,
@@ -109,9 +139,14 @@ import {
 	listReviewRequestEdstDocuments,
 	updateReviewRequestDocumentEdst,
 } from "../appointments/lib/appointment-edst-documents"
+import { assertEnpCanNotarize } from "../appointments/lib/assert-enp-can-notarize"
+import {
+	assertAppointmentNotarizationNotFrozen,
+	isNotarialAppointment,
+} from "../auth-profile/lib/assert-notarization-not-frozen"
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
-import { SessionsService } from "../sessions/sessions.service"
+import { assertNotarizationSlotsOpen } from "../appointments/lib/consultation-slot-holds"
 import { resolveEnpQuoteVatApplied } from "../appointments/lib/enp-quote-vat"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { resolveMeetingSessionFeeTotal } from "../appointments/lib/resolve-meeting-session-fee-total"
@@ -137,16 +172,29 @@ import { MessagesService } from "../messages/messages.service"
 import { isEnpApproveLimitEnabled } from "../platform-modules/lib/enp-approve-limit-module"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
+import { healCancelledMeetingReviews } from "../quicksign/lib/cancel-meeting-review-requests"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
 import { QuoteEinvoiceService } from "../quote-einvoice/quote-einvoice.service"
 import { QuoteExternalPaymentService } from "../quote-external-payment/quote-external-payment.service"
+import { QuotePaymongoService } from "../quote-paymongo/quote-paymongo.service"
+import { MID_SESSION_INCOMPLETE_REASON } from "../registry/lib/registry-act-populate-guard"
+import {
+	AWAITING_NOTARIZATION_REASON,
+	tryReserveEnbEntriesForPaidQuote,
+} from "../registry/lib/reserve-enb-on-quote-paid"
+import {
+	parseDocumentFileObjectId,
+	rewriteRegistryActFileMarker,
+} from "../registry/select-registry-act-for-meeting-document"
 import {
 	secretaryCanActForEnp,
 	secretaryCanViewForEnp,
 } from "../secretary/lib/secretary-can-act-for-enp"
 import { HybridSignerSetupService } from "../sessions/hybrid-signer-setup.service"
+import { assertUploadLocationVerified } from "../sessions/lib/upload-location-guard"
+import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { activeReviewFileSql } from "./lib/active-review-file"
 import {
@@ -154,13 +202,9 @@ import {
 	emptyClientKycIdPayload,
 } from "./lib/client-kyc-id-for-review.js"
 import { resolveClientUploadPhone } from "./lib/client-upload-phone"
-import { computeDeckOfferExpiresAt, pickNextDeckEnp, type DeckCandidate } from "./lib/deck-rotation"
 import { dmsSubmissionHash } from "./lib/dms-submission-hash"
-import {
-	classifyEnpApproval,
-	denialCooldownMessage,
-	enpExcludedFromDeck,
-} from "./lib/enp-approval-block"
+import { classifyEnpApproval, denialCooldownMessage } from "./lib/enp-approval-block"
+import { ensureEnpClientDirectoryMembership } from "../enp-client-invite/lib/enp-client-directory.js"
 import { enpCanUploadForClient, listEnpClients } from "./lib/enp-clients.js"
 import {
 	assertHybridParticipantsEditable,
@@ -174,6 +218,11 @@ import {
 	HYBRID_QUOTE_PAYMENT_IN_FLIGHT_MESSAGE,
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
+import { loadParticipantsTimelineByReviewId } from "./lib/load-participants-timeline"
+import { loadPendingEnbSignAppointmentByReviewId } from "./lib/load-pending-enb-sign.js"
+import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
+import { assertPartySigningStatuses } from "./lib/party-signing-status"
+import { persistedPhDocumentTypeForUploadFile } from "./lib/persist-ph-document-type"
 import { isVisibleInPersonalWorkspace } from "./lib/personal-workspace-visibility.js"
 import {
 	normalizeQuoteProposedSlots,
@@ -183,6 +232,7 @@ import {
 	resolveConsultationQuoteSchedule,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
+import { assertNoEnpSigningPartyRoles } from "./lib/reject-enp-signing-party"
 import { resolveCreateProposedSlots } from "./lib/resolve-create-proposed-slots.js"
 import { validateReviewerQuoteConfirmations } from "./lib/reviewer-confirmations.js"
 import {
@@ -192,6 +242,10 @@ import {
 	rolesFromSessionSignerSlots,
 	sharedOrEarliestSignerSchedule,
 } from "./lib/session-signer-slots.js"
+import {
+	preferredUploadedReviewFileName,
+	versionedReviewDisplayName,
+} from "./lib/versioned-review-display-name"
 
 type DocumentReviewRequestRow = typeof documentReviewRequests.$inferSelect
 
@@ -210,6 +264,42 @@ function resolveClientConsultationQuote(
 		durationMinutes,
 		feePhp: consultationFeePhpForDuration(durationMinutes),
 	}
+}
+
+/**
+ * Client-chosen REN notarization length → stored as `quoteDurationMinutes`.
+ * Defaults to 30 minutes when the client omits a selection.
+ */
+function resolveClientRenSessionDurationMinutes(
+	appointmentPurpose: string,
+	durationMinutes: number | undefined
+): number | null {
+	if (appointmentPurpose !== "notarization") return null
+	if (durationMinutes === undefined) return DEFAULT_REN_SESSION_DURATION_MINUTES
+	if (!isRenSessionDurationMinutes(durationMinutes)) {
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Choose a valid session length (30 minutes, 1 hour, or 2 hours).",
+		})
+	}
+	return durationMinutes
+}
+
+/**
+ * Prefer the ENP override, else keep the client's stored length, else the purpose default.
+ * Notarization must not wipe `quoteDurationMinutes` when the quote payload omits duration.
+ */
+function resolveQuoteDurationMinutes(args: {
+	inputDurationMinutes: number | undefined
+	storedDurationMinutes: number | null | undefined
+	isConsultation: boolean
+}): number {
+	if (typeof args.inputDurationMinutes === "number" && args.inputDurationMinutes > 0) {
+		return args.inputDurationMinutes
+	}
+	if (typeof args.storedDurationMinutes === "number" && args.storedDurationMinutes > 0) {
+		return args.storedDurationMinutes
+	}
+	return args.isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : REN_DEFAULT_DURATION_MINUTES
 }
 
 function quoteExternalPaidFeeOrThrow(input: {
@@ -236,25 +326,14 @@ function assertQuoteFeeRemarks(input: {
 		edstAmountPhp?: number
 		feeRemarks?: string | null
 	}[]
-	consultationOnly: boolean
-	consultationFeePhp: number | null
-	quoteFeeRemarks?: string | null
+	/** Consultation quotes do not use notarization / notarial-book remarks. */
+	isConsultation: boolean
 }) {
-	if (
-		input.consultationOnly &&
-		input.consultationFeePhp === 0 &&
-		!normalizeFeeRemarks(input.quoteFeeRemarks)
-	) {
-		throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
-	}
+	if (input.isConsultation) return
 	for (const item of input.lineItems) {
-		const { feePhp } = resolveQuotedFeeAndEdst(
-			item.feePhp,
-			item.edstCount ?? 0,
-			item.edstAmountPhp ?? 0
-		)
-		if (feePhp === 0 && !normalizeFeeRemarks(item.feeRemarks)) {
-			throw new ORPCError("BAD_REQUEST", { message: FEE_REMARKS_REQUIRED_MESSAGE })
+		const remarksIssue = validateNotarialFeeRemarks({ feeRemarks: item.feeRemarks })
+		if (remarksIssue) {
+			throw new ORPCError("BAD_REQUEST", { message: remarksIssue })
 		}
 	}
 }
@@ -276,17 +355,28 @@ function backfillLegacySigningPartyNames(value: unknown): unknown {
 			if (!party || typeof party !== "object" || index === 0) return party
 			const row = party as {
 				name?: unknown
+				role?: unknown
 				firstName?: unknown
+				middleName?: unknown
 				lastName?: unknown
+				suffix?: unknown
 			}
 			const first = typeof row.firstName === "string" ? row.firstName.trim() : ""
+			const middle = typeof row.middleName === "string" ? row.middleName.trim() : ""
 			const last = typeof row.lastName === "string" ? row.lastName.trim() : ""
-			if (first && last) return party
-			const name = typeof row.name === "string" ? row.name.trim() : ""
-			const parts = name.split(/\s+/).filter(Boolean)
-			if (parts.length < 2) return party
+			const suffix = typeof row.suffix === "string" ? row.suffix.trim() : ""
+			const storedName = typeof row.name === "string" ? row.name.trim() : ""
+			const composed = [first, middle, last, suffix].filter(Boolean).join(" ")
+			const role = storedSigningPartyRole(row.role)
+			const next: typeof row = { ...row, role }
+			if (composed) next.name = composed
+			else if (storedName) next.name = storedName
+			if (first && last) return next
+			const parts = storedName.split(/\s+/).filter(Boolean)
+			if (parts.length < 2) return next
 			return {
-				...row,
+				...next,
+				name: storedName,
 				firstName: parts[0],
 				middleName: parts.slice(1, -1).join(" "),
 				lastName: parts[parts.length - 1],
@@ -312,45 +402,7 @@ function normalizeReviewSigningMode(
 function deriveReviewSigningModeFromQuoteLineItems(
 	lineItems: { signingMode?: "live" | "pre_signed" }[]
 ): "live" | "pre_signed" {
-	return lineItems.some(item => item.signingMode === "pre_signed") ? "pre_signed" : "live"
-}
-
-function normalizeQuoteLineSignerCount(
-	value: number | undefined,
-	signingMode: "live" | "pre_signed" = "live"
-): number {
-	if (signingMode === "pre_signed") {
-		return clampPreSignedSessionSignerCount(value)
-	}
-	const parsed = Math.floor(Number(value) || 2)
-	return Math.min(10, Math.max(2, parsed))
-}
-
-function deriveReviewSignerCountFromQuoteLineItems(
-	lineItems: {
-		expectedSessionSignerCount?: number
-		sessionSignerRoles?: string[]
-		signingMode?: "live" | "pre_signed"
-	}[]
-): number {
-	if (!lineItems.length) return 2
-	return Math.max(
-		...lineItems.map(item =>
-			normalizeQuoteLineSignerCount(
-				item.sessionSignerRoles?.length ?? item.expectedSessionSignerCount,
-				item.signingMode === "pre_signed" ? "pre_signed" : "live"
-			)
-		)
-	)
-}
-
-function deriveReviewSignerRolesFromQuoteLineItems(
-	lineItems: {
-		expectedSessionSignerCount?: number
-		sessionSignerRoles?: ("enp" | "principal" | "witness")[]
-	}[]
-): ("enp" | "principal" | "witness")[] {
-	return pickSessionSignerRolesForEstimate(lineItems)
+	return lineItems.some((item) => item.signingMode === "pre_signed") ? "pre_signed" : "live"
 }
 
 function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
@@ -360,6 +412,50 @@ function requireAssignedEnpUserId(row: DocumentReviewRequestRow): string {
 		})
 	}
 	return row.enpUserId
+}
+
+function persistedSignerFields(signing: {
+	signingMode: "live" | "pre_signed"
+	expectedSessionSignerCount: number
+	clientSigningDetails: { mode: "live" | "pre_signed"; parties: readonly unknown[] } | null
+}): {
+	expectedSessionSignerCount: number
+	sessionSignerRoles: ("enp" | "principal" | "witness")[]
+} {
+	const sessionSignerRoles = signing.clientSigningDetails
+		? quotedSessionSignerRolesFromDocumentSigning(signing.clientSigningDetails)
+		: defaultSessionSignerRolesForSigningMode(
+				signing.signingMode,
+				signing.expectedSessionSignerCount
+			)
+	return {
+		expectedSessionSignerCount: sessionSignerRoles.length,
+		sessionSignerRoles,
+	}
+}
+
+function persistedRequestSignerFields(files: Parameters<typeof persistedSignerFields>[0][]): {
+	expectedSessionSignerCount: number
+	sessionSignerRoles: ("enp" | "principal" | "witness")[]
+} {
+	if (files.length === 0) {
+		return {
+			expectedSessionSignerCount: 2,
+			sessionSignerRoles: defaultSessionSignerRoles(2),
+		}
+	}
+	const perFile = files.map(persistedSignerFields)
+	const roles = pickSessionSignerRolesForEstimate(
+		files.map((file, index) => ({
+			signingMode: file.signingMode,
+			expectedSessionSignerCount: perFile[index]?.expectedSessionSignerCount,
+			sessionSignerRoles: perFile[index]?.sessionSignerRoles,
+		}))
+	)
+	return {
+		expectedSessionSignerCount: roles.length,
+		sessionSignerRoles: roles,
+	}
 }
 
 function splitDisplayName(name: string): { firstName: string; lastName: string } {
@@ -387,8 +483,10 @@ function formatNotarizationLabel(
 		| "oath_affirmation"
 		| "copy_certification"
 		| "signature_witnessing"
+		| "inspection_request"
+		| "reproduction_request"
 ): string {
-	return type.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase())
+	return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 function fileNameFromS3Key(key: string): string {
@@ -414,11 +512,22 @@ const HYBRID_SETUP_PENDING_REASON = "Waiting for the client to confirm the signi
 const HYBRID_SETUP_CLIENT_READ_ONLY_MESSAGE =
 	"Your notary sets the signing setup. Review it and confirm to continue."
 
+/** Server-set options for {@link DocumentReviewRequestsService.create}; never derived from request input. */
+export interface CreateDocumentReviewRequestOptions {
+	/** Skip upload location enforcement. See the `create` parameter docs for the allowed setters. */
+	skipUploadLocationCheck?: boolean
+	/**
+	 * Set only by the oRPC handler, with the id of the RMS handoff it validated (the token was
+	 * checked server-side, never trusted from the client). `create` then claims that handoff
+	 * atomically inside its transaction and fails with CONFLICT `RMS_HANDOFF_ALREADY_USED`, rolling
+	 * everything back, if another create got there first.
+	 */
+	rmsHandoffId?: string
+}
+
 @Injectable()
 export class DocumentReviewRequestsService {
 	private readonly log = new Logger(DocumentReviewRequestsService.name)
-	/** Last lazy deck sweep (ms since epoch); throttles the list-read backstop. */
-	private lazyDeckSweepAtMs = 0
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -431,6 +540,7 @@ export class DocumentReviewRequestsService {
 		private readonly googleCalendar: GoogleCalendarService,
 		private readonly quoteEinvoice: QuoteEinvoiceService,
 		private readonly quoteExternalPayment: QuoteExternalPaymentService,
+		private readonly quotePaymongo: QuotePaymongoService,
 		private readonly clientBilling: ClientBillingService,
 		@Inject(forwardRef(() => HybridSignerSetupService))
 		private readonly hybridSignerSetup: HybridSignerSetupService,
@@ -471,11 +581,49 @@ export class DocumentReviewRequestsService {
 		return true
 	}
 
+	/**
+	 * Close approved meeting-path reviews whose linked appointment is already
+	 * cancelled/declined (left behind before finalizeCancellation cancelled REN cards).
+	 * Reloads healed rows so list/get return Cancelled instead of Scheduled.
+	 */
+	private async healOrphanedCancelledMeetingReviews(
+		rows: (typeof documentReviewRequests.$inferSelect)[]
+	): Promise<(typeof documentReviewRequests.$inferSelect)[]> {
+		const candidates = rows.filter(
+			(row) => row.status === "approved" && row.approvedPath === "meeting"
+		)
+		if (!candidates.length) return rows
+
+		const healed = await healCancelledMeetingReviews({
+			reviewIds: candidates.map((row) => row.id),
+		})
+		if (!healed.length) return rows
+
+		const healedIds = new Set(healed.map((row) => row.id))
+		for (const review of healed) {
+			const payload = { reviewRequestId: review.id, status: "cancelled" as const }
+			this.events.emitToUser(review.clientUserId, "document-review:updated", payload)
+			if (review.enpUserId && review.enpUserId !== review.clientUserId) {
+				this.events.emitToUser(review.enpUserId, "document-review:updated", payload)
+			}
+			if (review.enpUserId) {
+				this.notifySecretaryUsersForEnp(review.enpUserId, "document-review:updated", payload)
+			}
+		}
+
+		const refreshed = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(inArray(documentReviewRequests.id, [...healedIds]))
+		const byId = new Map(refreshed.map((row) => [row.id, row]))
+		return rows.map((row) => byId.get(row.id) ?? row)
+	}
+
 	private enqueueCalendarSync(
 		appointmentId: string,
 		operation: "upsert" | "delete" = "upsert"
 	): void {
-		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId, operation).catch(error => {
+		void this.googleCalendar.enqueueEnpAppointmentSync(appointmentId, operation).catch((error) => {
 			this.log.warn(
 				`Google Calendar enqueue failed for appointment ${appointmentId}: ${
 					error instanceof Error ? error.message : String(error)
@@ -506,7 +654,7 @@ export class DocumentReviewRequestsService {
 			const fileLinks = await this.loadOrderedReviewFiles(row.id)
 			const primaryNotarizationType =
 				row.notarizationType ??
-				fileLinks.find(f => f.notarizationType)?.notarizationType ??
+				fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 				"acknowledgment"
 			const enpCtx = await this.buildEnpSessionContext(enpUserId)
 			const targets = row.activeQuicksignProjectId ? [] : [args.parentAppointmentId]
@@ -532,7 +680,7 @@ export class DocumentReviewRequestsService {
 			}
 			await this.quicksign
 				.sendHybridClientIenSigningLink(args.parentAppointmentId)
-				.catch(error =>
+				.catch((error) =>
 					this.log.warn(
 						`Hybrid client IEN link failed appointment=${args.parentAppointmentId}: ${
 							error instanceof Error ? error.message : String(error)
@@ -551,7 +699,108 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	/** Additional parties on a remote or in-person upload must name a witness email. */
+	/**
+	 * IEN: after online quote payment confirms the staging appointment, approve the review and
+	 * bootstrap QuickSign. REN/hybrid use tryFinalizeDocumentReviewAfterQuotePayment instead;
+	 * IEN previously relied on the client payment UI calling acceptQuote, which often never ran
+	 * when external GCash proof was confirmed asynchronously.
+	 * Safe to call repeatedly — no-ops when not applicable or already approved.
+	 */
+	async finalizeInPersonQuoteAfterOnlinePayment(appointmentId: string): Promise<boolean> {
+		const [review] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.quoteAppointmentId, appointmentId),
+					eq(documentReviewRequests.status, "quote_sent"),
+					eq(documentReviewRequests.sessionMode, "in_person")
+				)
+			)
+			.limit(1)
+		if (!review) return false
+		if ((review.appointmentPurpose ?? "notarization") === "consultation") return false
+
+		const [apt] = await db
+			.select({
+				status: appointments.status,
+				scheduledAt: appointments.scheduledAt,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || apt.status !== "confirmed") return false
+
+		const enpUserId = requireAssignedEnpUserId(review)
+		const fileLinks = await this.loadOrderedReviewFiles(review.id)
+		const primaryNotarizationType =
+			review.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
+			"acknowledgment"
+
+		const scheduledAt =
+			review.quoteScheduledAt ?? apt.scheduledAt ?? resolveQuoteAppointmentPlaceholderSlot(review)
+		const now = new Date()
+
+		await db
+			.update(appointments)
+			.set({
+				scheduledAt,
+				canStart: true,
+				updatedAt: now,
+			})
+			.where(eq(appointments.id, appointmentId))
+
+		await db
+			.update(documentReviewRequests)
+			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
+			.where(eq(documentReviewRequests.id, review.id))
+
+		const enpCtx = await this.buildEnpSessionContext(enpUserId)
+		const result = await this.approveForQuicksign(enpCtx, {
+			id: review.id,
+			approvalPath: "quicksign",
+			notarizationType: primaryNotarizationType,
+		})
+
+		await db
+			.update(documentReviewRequests)
+			.set({
+				approvedAppointmentId: appointmentId,
+				updatedAt: now,
+			})
+			.where(eq(documentReviewRequests.id, review.id))
+
+		this.events.emitToUser(review.clientUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
+		this.notifySecretaryUsersForEnp(enpUserId, "appointments:updated", {
+			appointmentId,
+			status: "confirmed",
+		})
+		await this.provisionWitnessInvitesFromSigningDetails({
+			reviewId: review.id,
+			appointmentId,
+		})
+
+		this.events.emitToUser(enpUserId, "document-review:updated", {
+			reviewRequestId: review.id,
+			status: "approved",
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			appointmentId,
+		})
+		this.notifySecretaryUsersForEnp(enpUserId, "document-review:updated", {
+			reviewRequestId: review.id,
+			status: "approved",
+			quicksignProjectId: result.quicksign?.quicksignProjectId,
+			appointmentId,
+		})
+
+		return true
+	}
+
+	/** Additional parties on a remote or in-person upload must name an email. */
 	private async assertWitnessEmails(
 		files: Array<{ clientSigningDetails: { parties: { email?: string | null }[] } | null }>,
 		clientUserId: string,
@@ -571,7 +820,7 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	/** Emails each uploaded witness once the remote or in-person session is confirmed. */
+	/** Emails each added client or witness once the remote or in-person session is confirmed. */
 	private async provisionWitnessInvitesFromSigningDetails(args: {
 		reviewId: string
 		appointmentId: string
@@ -600,27 +849,27 @@ export class DocumentReviewRequestsService {
 				.from(users)
 				.where(eq(users.id, apt.clientUserId))
 				.limit(1)
-			const emails = witnessEmailsFromSigningDetails(files, clientUser?.email)
-			if (emails.length === 0) return
+			const invites = additionalPartyInvitesFromSigningDetails(files, clientUser?.email)
+			if (invites.length === 0) return
 
 			const room = await this.sessions.prepareGuestInviteRoom(apt.id)
 			const existing = await db
 				.select({ inviteeEmail: sessionRoomGuestInvites.inviteeEmail })
 				.from(sessionRoomGuestInvites)
 				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
-			const existingEmails = new Set(existing.map(row => row.inviteeEmail.trim().toLowerCase()))
+			const existingEmails = new Set(existing.map((row) => row.inviteeEmail.trim().toLowerCase()))
 
-			for (const email of emails) {
-				if (existingEmails.has(email)) continue
+			for (const invite of invites) {
+				if (existingEmails.has(invite.email)) continue
 				try {
 					await this.sessions.deliverGuestInvite(apt, room.id, apt.enpUserId, {
-						recipientEmail: email,
-						intendedRole: "witness",
+						recipientEmail: invite.email,
+						intendedRole: invite.intendedRole,
 					})
-					existingEmails.add(email)
+					existingEmails.add(invite.email)
 				} catch (error) {
 					this.log.error(
-						`Witness invite failed appointment=${apt.id} email=${email}: ${
+						`Party invite failed appointment=${apt.id} email=${invite.email} role=${invite.intendedRole}: ${
 							error instanceof Error ? error.message : String(error)
 						}`
 					)
@@ -684,38 +933,23 @@ export class DocumentReviewRequestsService {
 
 		const ownedVisibility = or(clientOwned, eq(documentReviewRequests.enpUserId, ctx.userId))
 
+		// Declined open-pool claims stay in this ENP's history after enpUserId is cleared.
+		const viewerDeclineHistory = await this.loadAlreadyApprovedReviewIds(ctx.userId)
+		const declinedHistoryIds = [...viewerDeclineHistory.declinedIds]
+		const declinedHistoryVisibility =
+			declinedHistoryIds.length > 0
+				? inArray(documentReviewRequests.id, declinedHistoryIds)
+				: undefined
+
+		// Open uploads are visible to every eligible certified ENP. The first
+		// successful claim assigns the upload; there is no per-ENP timer.
 		const visibility = canBrowseOpenPool
 			? or(
 					ownedVisibility,
-					and(
-						isNull(documentReviewRequests.enpUserId),
-						eq(documentReviewRequests.status, "open"),
-						// Decking: an upload reserved for another ENP is invisible to
-						// everyone else — including while the window is lapsed but not
-						// yet advanced. Leaking it in that gap made the card flicker
-						// into every ENP's list for up to 30s per rotation hop and
-						// briefly revived fastest-click-wins. Only the system (sweep
-						// cron, or the lazy sweep below) moves the deck forward; a
-						// null offer covers both unoffered and exhausted uploads.
-						or(
-							isNull(documentReviewRequests.deckOfferedEnpUserId),
-							eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)
-						)
-					)
+					and(isNull(documentReviewRequests.enpUserId), eq(documentReviewRequests.status, "open")),
+					declinedHistoryVisibility
 				)
-			: ownedVisibility
-
-		// Liveness backstop: lapsed offers are hidden from everyone except their
-		// holder, so if the decking cron ever dies nothing would surface them.
-		// Any pool browser's poll nudges the sweep instead (throttled; the cron
-		// remains the primary advancer and concurrent sweeps converge via CAS).
-		if (canBrowseOpenPool && this.deckingEnabled()) {
-			const nowMs = Date.now()
-			if (nowMs - this.lazyDeckSweepAtMs > 10_000) {
-				this.lazyDeckSweepAtMs = nowMs
-				void this.sweepExpiredDeckOffers().catch(() => {})
-			}
-		}
+			: or(ownedVisibility, declinedHistoryVisibility)
 
 		const rows = await db
 			.select()
@@ -727,7 +961,7 @@ export class DocumentReviewRequestsService {
 		if (ctx.activeContext !== "firm") {
 			const stampedWorkspaceIds = [
 				...new Set(
-					rows.map(r => r.workspaceSubOrgId).filter((id): id is string => Boolean(id?.trim()))
+					rows.map((r) => r.workspaceSubOrgId).filter((id): id is string => Boolean(id?.trim()))
 				),
 			]
 			const firmWorkspaceIds = new Set<string>()
@@ -744,26 +978,44 @@ export class DocumentReviewRequestsService {
 					)
 				for (const org of firmOrgs) firmWorkspaceIds.add(org.id)
 			}
-			candidateRows = rows.filter(r =>
+			candidateRows = rows.filter((r) =>
 				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
 			)
 		} else if (inFirmContext) {
 			// Same policy as appointments: firm lists only show jobs stamped with this firm.
-			candidateRows = rows.filter(r => r.workspaceSubOrgId === ctx.activeSubOrgId)
+			candidateRows = rows.filter((r) => r.workspaceSubOrgId === ctx.activeSubOrgId)
 		}
 
-		const shaped = await this.shapeMany(candidateRows, { viewerUserId: ctx.userId })
+		const visibleRows = await this.promoteLegacyPendingClientAcceptances(candidateRows)
+		const healedRows = await this.healOrphanedCancelledMeetingReviews(visibleRows)
+		const shaped = await this.shapeMany(healedRows, { viewerUserId: ctx.userId })
 		if (!canBrowseOpenPool) return shaped
 
-		const viewerApprovals = await this.loadAlreadyApprovedReviewIds(ctx.userId)
-		return shaped.filter(request => {
+		return shaped.filter((request) => {
 			if (request.clientId === ctx.userId || request.enpId === ctx.userId) return true
+			// Keep the declining ENP's Declined history even though the shared row is open again.
+			if (request.declinedByViewer) return true
 			if (request.status !== "open") return true
 			// Hide a permanent bar and a client denial still inside the 30-minute cooldown.
 			// After the cooldown, classifyEnpApproval returns reclaimable and the id
-			// is in neither set, so the upload can appear again under deck rules.
-			return !viewerApprovals.blockedIds.has(request.id)
+			// is in neither set, so the upload can appear again.
+			return !viewerDeclineHistory.blockedIds.has(request.id)
 		})
+	}
+
+	/**
+	 * ENP Available Documents. Same open-pool visibility as `list` — not a second query.
+	 * Clients, principals, and admins are forbidden. Rows are metadata only.
+	 */
+	async listAvailableDocuments(ctx: QlegalSessionContext | null): Promise<AvailableDocument[]> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		if (!isEnpAvailableDocumentsRole(ctx.role)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Available documents are limited to Electronic Notaries",
+			})
+		}
+		const visible = await this.list(ctx)
+		return toAvailableDocumentRows(visible, ctx.userId, Date.now())
 	}
 
 	async listEdstDocuments(
@@ -793,8 +1045,10 @@ export class DocumentReviewRequestsService {
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
 		await this.assertAccessOrOpenPool(ctx, row)
-		const current = await this.relinkAcceptedReassignment(row)
-		return (await this.shapeMany([current], { viewerUserId: ctx.userId }))[0]!
+		const relinked = await this.relinkAcceptedReassignment(row)
+		const [current] = await this.promoteLegacyPendingClientAcceptances([relinked])
+		const [healed] = await this.healOrphanedCancelledMeetingReviews([current ?? relinked])
+		return (await this.shapeMany([healed ?? current ?? relinked], { viewerUserId: ctx.userId }))[0]!
 	}
 
 	/**
@@ -814,7 +1068,7 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 
-		await assertEnpCanViewClientKycForReview(ctx, row, userId => this.userIsCertifiedEnp(userId))
+		await assertEnpCanViewClientKycForReview(ctx, row, (userId) => this.userIsCertifiedEnp(userId))
 
 		const clientName = await this.loadDisplayName(row.clientUserId)
 		const [profile] = await db
@@ -908,7 +1162,8 @@ export class DocumentReviewRequestsService {
 	async downloadDmsResult(ctx: QlegalSessionContext | null, id: string, fileId: string) {
 		const review = await this.getOne(ctx, id)
 		const matches = review.files.filter(
-			file => file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId
+			(file) =>
+				file.notarizedResult?.status === "completed" && file.notarizedResult.fileId === fileId
 		)
 		if (matches.length !== 1)
 			throw new ORPCError("NOT_FOUND", { message: "Finalized result not found for this review" })
@@ -943,7 +1198,15 @@ export class DocumentReviewRequestsService {
 
 	async create(
 		ctx: QlegalSessionContext | null,
-		input: CreateDocumentReviewRequest
+		input: CreateDocumentReviewRequest,
+		/**
+		 * Server-set only; deliberately NOT part of the Zod-validated `input`, so a request body
+		 * cannot carry it. The one exemption from upload location enforcement, with exactly two
+		 * setters: the oRPC handler (from `req.partnerDelegation`, which only the partner
+		 * delegation middleware assigns) and the DMS partner handoff submit. Everything else,
+		 * including enterprise intake, is enforced by default.
+		 */
+		options?: CreateDocumentReviewRequestOptions
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const submissionHash = input.dmsBatchId ? dmsSubmissionHash(input) : null
@@ -967,6 +1230,13 @@ export class DocumentReviewRequestsService {
 			}
 		}
 		await assertNotarizeModuleEnabled()
+		if (options?.skipUploadLocationCheck !== true) {
+			await assertUploadLocationVerified({
+				userId: ctx.userId,
+				appointmentPurpose: input.appointmentPurpose,
+				caller: "create",
+			})
+		}
 
 		// Bootstrap a client profile if missing (mirrors appointments.create logic)
 		let canSendAsClient = ctx.role === "client"
@@ -1015,6 +1285,12 @@ export class DocumentReviewRequestsService {
 		const clientPhoneE164 = resolveClientUploadPhone(await this.loadClientUploadPhone(ctx))
 
 		const targetEnpId = input.enpId?.trim() || null
+		const companyRetainerName = input.companyRetainerName?.trim() || null
+		if (companyRetainerName && !targetEnpId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A company retainer name is only allowed when sending to a specific notary.",
+			})
+		}
 		if (targetEnpId && targetEnpId === ctx.userId) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "You cannot send a document to yourself. Choose another notary.",
@@ -1060,6 +1336,10 @@ export class DocumentReviewRequestsService {
 					throw new ORPCError("BAD_REQUEST", { message: "This ENP invite link is no longer valid" })
 				}
 				directEnpBooking = true
+				await ensureEnpClientDirectoryMembership({
+					enpUserId: targetEnpId,
+					clientUserId: ctx.userId,
+				})
 			}
 			// A directory or firm pick is the same explicit choice as an invite link.
 			if (input.enpSelectedByClient) {
@@ -1089,8 +1369,16 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		// A lawyer (or any non-ENP) can take a consultation, never a notarization.
+		if (targetEnpId && appointmentPurpose === "notarization") {
+			await assertEnpCanNotarize(targetEnpId)
+		}
 
 		const consultationQuote = resolveClientConsultationQuote(
+			appointmentPurpose,
+			input.durationMinutes
+		)
+		const renSessionDurationMinutes = resolveClientRenSessionDurationMinutes(
 			appointmentPurpose,
 			input.durationMinutes
 		)
@@ -1098,7 +1386,7 @@ export class DocumentReviewRequestsService {
 		const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
 		await this.assertClientUploadFiles(
 			ctx.userId,
-			input.documents.map(d => d.fileObjectId),
+			input.documents.map((d) => d.fileObjectId),
 			{
 				skipTotalSizeLimit: appointmentPurpose === "consultation",
 				maxBytes: requestMaxBytesForLimitMb(uploadLimitMb),
@@ -1110,17 +1398,22 @@ export class DocumentReviewRequestsService {
 
 		// Keep every client upload as a separate review file (even byte-identical PDFs).
 		const seenFileIds = new Set<string>()
-		const uniqueDocuments = input.documents.filter(doc => {
+		const uniqueDocuments = input.documents.filter((doc) => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
 			documentSigningDetails: input.documentSigningDetails,
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		for (const file of resolvedSigning.files) {
+			assertPartySigningStatuses(file.clientSigningDetails)
+		}
+		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
 		await this.assertWitnessEmails(
 			resolvedSigning.files,
 			ctx.userId,
@@ -1133,12 +1426,17 @@ export class DocumentReviewRequestsService {
 			proposedSlots: input.proposedSlots,
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
-
-		if (appointmentPurpose === "consultation" && targetEnpId && proposedSlots.length > 0) {
-			await assertConsultationSlotsOpen({
+		if (
+			appointmentPurpose === "notarization" &&
+			targetEnpId &&
+			proposedSlots.length > 0 &&
+			typeof renSessionDurationMinutes === "number"
+		) {
+			await assertNotarizationSlotsOpen({
 				enpId: targetEnpId,
-				slots: proposedSlots,
-				durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
+				starts: proposedSlots,
+				holdMinutes: renSessionDurationMinutes,
+				sessionMode: input.sessionMode,
 			})
 		}
 
@@ -1149,7 +1447,7 @@ export class DocumentReviewRequestsService {
 				.select({ email: users.email })
 				.from(users)
 				.where(inArray(users.id, [ctx.userId, ...(targetEnpId ? [targetEnpId] : [])]))
-			const reservedEmails = partyRows.map(r => r.email).filter((e): e is string => Boolean(e))
+			const reservedEmails = partyRows.map((r) => r.email).filter((e): e is string => Boolean(e))
 			// Only validation errors map to BAD_REQUEST; lookup failures above surface as-is.
 			try {
 				participantsForInsert = normalizeCreateParticipants({
@@ -1169,7 +1467,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		const now = new Date()
-		const creation = await db.transaction(async tx => {
+		const creation = await db.transaction(async (tx) => {
 			const [inserted] = await tx
 				.insert(documentReviewRequests)
 				.values({
@@ -1181,6 +1479,7 @@ export class DocumentReviewRequestsService {
 					workspaceSubOrgId: ctx.activeSubOrgId ?? null,
 					title: input.title.trim(),
 					note: input.note?.trim() || null,
+					companyRetainerName,
 					notarizationType: input.notarizationType ?? null,
 					sessionMode: input.sessionMode,
 					clientAppearanceMode: resolveClientAppearanceModeForSession({
@@ -1190,16 +1489,16 @@ export class DocumentReviewRequestsService {
 					hybridParticipants: participantsForInsert,
 					signingMode: resolvedSigning.requestSigningMode,
 					appointmentPurpose,
-					clientRecordingRequested:
-						sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+					// Persist the request even for IEN so the ENP sees it; actual recording
+					// stays gated to remote/hybrid when the session starts.
+					clientRecordingRequested: Boolean(input.clientRecordingRequested),
 					enpRecordingRequested: false,
 					status: targetEnpId ? "pending" : "open",
 					// A directory pick, firm pick, or valid ENP invite is already an explicit
 					// client choice; do not ask the client to accept that notary again.
 					clientAcceptedEnpAt: directEnpBooking ? now : null,
 					directEnpUserId: directEnpBooking ? targetEnpId : null,
-					// Share-link secret: lets the client's chosen notary claim through
-					// a live deck reservation. Directed uploads skip the pool entirely.
+					// Share-link secret for the client's QR. Directed uploads skip the pool.
 					claimToken: targetEnpId ? null : randomUUID(),
 					proposedSlots,
 					// Notarizations have no field of law to declare; only a consultation carries one.
@@ -1209,11 +1508,19 @@ export class DocumentReviewRequestsService {
 							: [],
 					// The schema refuses a consultation without it; this is when we received it.
 					clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-					expectedSessionSignerCount: resolvedSigning.requestExpectedSessionSignerCount,
+					expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
+					sessionSignerRoles: requestSigners.sessionSignerRoles,
 					uploadLimitMb,
-					quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
+					quoteDurationMinutes:
+						consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 					quoteFeePhp: consultationQuote?.feePhp ?? null,
-					offersOpenUntil: null,
+					/**
+					 * Directed / assigned uploads: 30-minute quote-send window.
+					 * Unclaimed open-pool uploads: 24-hour Available Documents retention.
+					 */
+					offersOpenUntil: targetEnpId
+						? documentReviewQuoteSendExpiresAt(now)
+						: documentReviewOpenPoolExpiresAt(now),
 					signerAdmissionMode,
 					createdAt: now,
 					updatedAt: now,
@@ -1243,20 +1550,26 @@ export class DocumentReviewRequestsService {
 
 			const fileRows = uniqueDocuments.map((doc, index) => {
 				const signing = resolvedSigning.files[index]!
+				const signers = persistedSignerFields(signing)
+				const category = persistedPhDocumentTypeForUploadFile(doc, input)
 				return {
 					reviewRequestId: inserted.id,
 					fileObjectId: doc.fileObjectId,
 					dmsReference: doc.dmsReference ?? null,
 					dmsMetadata: doc.dmsMetadata ?? null,
 					displayName: doc.displayName?.trim() || null,
-					documentType: doc.documentType?.trim() || input.documentType?.trim() || null,
-					clientDocumentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+					documentType: category.documentType,
+					phDocumentType: category.phDocumentType,
+					documentTypeOther: category.documentTypeOther,
+					clientDocumentType: category.documentType,
 					purposeOfNotarization:
 						doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
+					notarizationType: doc.notarizationType ?? input.notarizationType ?? null,
 					signingMode: signing.signingMode,
 					clientSigningMode: signing.clientSigningMode,
 					clientSigningDetails: signing.clientSigningDetails,
-					expectedSessionSignerCount: signing.expectedSessionSignerCount,
+					expectedSessionSignerCount: signers.expectedSessionSignerCount,
+					sessionSignerRoles: signers.sessionSignerRoles,
 					sortOrder: index,
 					createdAt: now,
 				}
@@ -1264,10 +1577,36 @@ export class DocumentReviewRequestsService {
 			if (fileRows.length > 0) {
 				await tx.insert(documentReviewRequestFiles).values(fileRows)
 			}
+			// RMS bypass: bind the validated handoff before anything else can use it. Exactly one
+			// create wins; the loser throws here and the whole transaction rolls back.
+			if (options?.rmsHandoffId) {
+				await claimRmsHandoffForReview(tx, {
+					handoffId: options.rmsHandoffId,
+					userId: ctx.userId,
+					reviewRequestId: inserted.id,
+					fileObjectIds: fileRows.map((file) => file.fileObjectId),
+					now,
+				})
+			}
+			if (fileRows.length > 0) {
+				await tx
+					.update(partnerDocumentHandoffs)
+					.set({ reviewRequestId: inserted.id, updatedAt: now })
+					.where(
+						and(
+							eq(partnerDocumentHandoffs.claimedByUserId, ctx.userId),
+							inArray(
+								partnerDocumentHandoffs.fileObjectId,
+								fileRows.map((file) => file.fileObjectId)
+							),
+							isNull(partnerDocumentHandoffs.reviewRequestId)
+						)
+					)
+			}
 
 			if (selectedDocTypes.length) {
 				await tx.insert(documentReviewRequestDocumentTypes).values(
-					selectedDocTypes.map(t => ({
+					selectedDocTypes.map((t) => ({
 						reviewRequestId: inserted.id,
 						enpDocumentTypeId: t.id,
 						pricePhpSnapshot: Math.floor(t.pricePhp),
@@ -1296,19 +1635,9 @@ export class DocumentReviewRequestsService {
 				reviewRequestId: inserted.id,
 				clientId: ctx.userId,
 			})
-		} else if (this.deckingEnabled()) {
-			// Decking: offer to one ENP at a time in rotation. Do not block the
-			// create response on candidate selection.
-			void this.advanceDeck(inserted.id).catch(err => {
-				this.log.warn(
-					`advanceDeck failed for review=${inserted.id}: ${
-						err instanceof Error ? err.message : String(err)
-					}`
-				)
-			})
 		} else {
 			// Do not block the create response on fan-out to every certified ENP.
-			void this.notifyCertifiedEnpsOfOpenUpload(inserted.id, ctx.userId).catch(err => {
+			void this.notifyCertifiedEnpsOfOpenUpload(inserted.id, ctx.userId).catch((err) => {
 				this.log.warn(
 					`notifyCertifiedEnpsOfOpenUpload failed for review=${inserted.id}: ${
 						err instanceof Error ? err.message : String(err)
@@ -1319,9 +1648,17 @@ export class DocumentReviewRequestsService {
 
 		const shaped = (await this.shapeMany([inserted], { viewerUserId: ctx.userId }))[0]!
 		if (targetEnpId) {
-			void this.notifyUploadNeedsQuote(shaped).catch(err => {
+			const viaQrInvite = Boolean(input.enpClientInviteToken?.trim())
+			const notifyPayload = shaped.enpId
+				? shaped
+				: {
+						...shaped,
+						enpId: targetEnpId,
+						directEnpUserId: shaped.directEnpUserId ?? targetEnpId,
+					}
+			void this.notifyUploadNeedsQuote(notifyPayload, { viaQrInvite }).catch((err) => {
 				this.log.warn(
-					`upload-needs-quote email failed for review=${shaped.id}: ${
+					`upload-needs-quote email failed for review=${shaped.id} viaQr=${viaQrInvite}: ${
 						err instanceof Error ? err.message : String(err)
 					}`
 				)
@@ -1375,7 +1712,10 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
-		await assertSameFirmOrIndependent(clientUserId, enpId)
+		// Firm secretary flow: use firm membership, not the client's live personal/firm toggle.
+		await assertSameFirmOrIndependent(clientUserId, enpId, {
+			clientActiveContext: "firm",
+		})
 
 		const documentTypeIds = input.documentTypeIds ?? []
 		const selectedDocTypes = documentTypeIds.length
@@ -1391,15 +1731,20 @@ export class DocumentReviewRequestsService {
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (appointmentPurpose === "notarization") await assertEnpCanNotarize(enpId)
 
 		const consultationQuote = resolveClientConsultationQuote(
+			appointmentPurpose,
+			input.durationMinutes
+		)
+		const renSessionDurationMinutes = resolveClientRenSessionDurationMinutes(
 			appointmentPurpose,
 			input.durationMinutes
 		)
 
 		await this.assertClientUploadFiles(
 			clientUserId,
-			input.documents.map(d => d.fileObjectId),
+			input.documents.map((d) => d.fileObjectId),
 			{ skipTotalSizeLimit: appointmentPurpose === "consultation" }
 		)
 
@@ -1407,17 +1752,22 @@ export class DocumentReviewRequestsService {
 		const signerAdmissionMode = DEFAULT_SIGNER_ADMISSION_MODE
 
 		const seenFileIds = new Set<string>()
-		const uniqueDocuments = input.documents.filter(doc => {
+		const uniqueDocuments = input.documents.filter((doc) => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
 			seenFileIds.add(doc.fileObjectId)
 			return true
 		})
+		assertNoEnpSigningPartyRoles(input)
 		const resolvedSigning = resolveCreateFileSigning({
 			signingMode: input.signingMode,
 			documentSigningDetails: input.documentSigningDetails,
 			expectedSessionSignerCount: input.expectedSessionSignerCount,
 			documents: uniqueDocuments,
 		})
+		for (const file of resolvedSigning.files) {
+			assertPartySigningStatuses(file.clientSigningDetails)
+		}
+		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
 		await this.assertWitnessEmails(
 			resolvedSigning.files,
 			clientUserId,
@@ -1430,12 +1780,16 @@ export class DocumentReviewRequestsService {
 			proposedSlots: input.proposedSlots,
 			scheduledNotarizationAt: input.scheduledNotarizationAt,
 		})
-
-		if (appointmentPurpose === "consultation" && proposedSlots.length > 0) {
-			await assertConsultationSlotsOpen({
+		if (
+			appointmentPurpose === "notarization" &&
+			proposedSlots.length > 0 &&
+			typeof renSessionDurationMinutes === "number"
+		) {
+			await assertNotarizationSlotsOpen({
 				enpId,
-				slots: proposedSlots,
-				durationMinutes: consultationQuote?.durationMinutes ?? input.durationMinutes,
+				starts: proposedSlots,
+				holdMinutes: renSessionDurationMinutes,
+				sessionMode: input.sessionMode,
 			})
 		}
 
@@ -1450,7 +1804,7 @@ export class DocumentReviewRequestsService {
 				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
-				notarizationType: input.notarizationType ?? null,
+				notarizationType: input.notarizationType ?? uniqueDocuments[0]?.notarizationType ?? null,
 				sessionMode: input.sessionMode,
 				clientAppearanceMode: resolveClientAppearanceModeForSession({
 					sessionMode: input.sessionMode,
@@ -1458,8 +1812,7 @@ export class DocumentReviewRequestsService {
 				}),
 				signingMode: resolvedSigning.requestSigningMode,
 				appointmentPurpose,
-				clientRecordingRequested:
-					sessionUsesVideoMeeting(input.sessionMode) && Boolean(input.clientRecordingRequested),
+				clientRecordingRequested: Boolean(input.clientRecordingRequested),
 				enpRecordingRequested: false,
 				status: "pending",
 				// Secretary assignment is a directed booking: the ENP can quote immediately,
@@ -1474,8 +1827,10 @@ export class DocumentReviewRequestsService {
 						: [],
 				// The schema refuses a consultation without it; this is when we received it.
 				clientDisclaimerAcceptedAt: appointmentPurpose === "consultation" ? now : null,
-				expectedSessionSignerCount: resolvedSigning.requestExpectedSessionSignerCount,
-				quoteDurationMinutes: consultationQuote?.durationMinutes ?? null,
+				expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
+				sessionSignerRoles: requestSigners.sessionSignerRoles,
+				quoteDurationMinutes:
+					consultationQuote?.durationMinutes ?? renSessionDurationMinutes ?? null,
 				quoteFeePhp: consultationQuote?.feePhp ?? null,
 				signerAdmissionMode,
 				createdAt: now,
@@ -1489,18 +1844,24 @@ export class DocumentReviewRequestsService {
 
 		const fileRows = uniqueDocuments.map((doc, index) => {
 			const signing = resolvedSigning.files[index]!
+			const signers = persistedSignerFields(signing)
+			const category = persistedPhDocumentTypeForUploadFile(doc, input)
 			return {
 				reviewRequestId: inserted.id,
 				fileObjectId: doc.fileObjectId,
 				displayName: doc.displayName?.trim() || null,
-				documentType: doc.documentType?.trim() || input.documentType?.trim() || null,
-				clientDocumentType: doc.documentType?.trim() || input.documentType?.trim() || null,
+				documentType: category.documentType,
+				phDocumentType: category.phDocumentType,
+				documentTypeOther: category.documentTypeOther,
+				clientDocumentType: category.documentType,
 				purposeOfNotarization:
 					doc.purposeOfNotarization?.trim() || input.purposeOfNotarization?.trim() || null,
+				notarizationType: doc.notarizationType ?? input.notarizationType ?? null,
 				signingMode: signing.signingMode,
 				clientSigningMode: signing.clientSigningMode,
 				clientSigningDetails: signing.clientSigningDetails,
-				expectedSessionSignerCount: signing.expectedSessionSignerCount,
+				expectedSessionSignerCount: signers.expectedSessionSignerCount,
+				sessionSignerRoles: signers.sessionSignerRoles,
 				sortOrder: index,
 				createdAt: now,
 			}
@@ -1511,7 +1872,7 @@ export class DocumentReviewRequestsService {
 
 		if (selectedDocTypes.length) {
 			await db.insert(documentReviewRequestDocumentTypes).values(
-				selectedDocTypes.map(t => ({
+				selectedDocTypes.map((t) => ({
 					reviewRequestId: inserted.id,
 					enpDocumentTypeId: t.id,
 					pricePhpSnapshot: Math.floor(t.pricePhp),
@@ -1530,7 +1891,7 @@ export class DocumentReviewRequestsService {
 		})
 
 		const shaped = (await this.shapeMany([inserted]))[0]!
-		void this.notifyUploadNeedsQuote(shaped).catch(err => {
+		void this.notifyUploadNeedsQuote(shaped).catch((err) => {
 			this.log.warn(
 				`upload-needs-quote email failed for review=${shaped.id}: ${
 					err instanceof Error ? err.message : String(err)
@@ -1550,7 +1911,7 @@ export class DocumentReviewRequestsService {
 				message: "Only certified Electronic Notaries can upload documents for clients",
 			})
 		}
-		return listEnpClients(ctx.userId, input)
+		return listEnpClients(ctx.userId, input, ctx.activeContext)
 	}
 
 	/**
@@ -1580,9 +1941,16 @@ export class DocumentReviewRequestsService {
 		if (clientUserId === enpUserId) {
 			throw new ORPCError("BAD_REQUEST", { message: "You cannot upload a document for yourself" })
 		}
-		if (!(await enpCanUploadForClient(enpUserId, clientUserId, input.clientEmail))) {
+		if (
+			!(await enpCanUploadForClient(
+				enpUserId,
+				clientUserId,
+				input.clientEmail,
+				ctx.activeContext
+			))
+		) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "You can only upload for clients you have worked with or clients of your firm",
+				message: "You can only upload for a registered client account",
 			})
 		}
 
@@ -1598,11 +1966,10 @@ export class DocumentReviewRequestsService {
 				message: `This client cannot be notarized yet: ${clientGovId.detail}`,
 			})
 		}
-		// Client scope is enpCanUploadForClient. Firm pairing is the booking rule and
-		// rejects personal-workspace clients the ENP is otherwise allowed to upload for.
+		// Client scope is enpCanUploadForClient (any registered client).
 
 		const seenFileIds = new Set<string>()
-		const uniqueDocuments = input.documents.filter(doc => {
+		const uniqueDocuments = input.documents.filter((doc) => {
 			if (seenFileIds.has(doc.fileObjectId)) return false
 			seenFileIds.add(doc.fileObjectId)
 			return true
@@ -1610,13 +1977,38 @@ export class DocumentReviewRequestsService {
 		const uploadLimitMb = normalizeDocumentUploadLimitMb(input.uploadLimitMb)
 		await this.assertClientUploadFiles(
 			clientUserId,
-			uniqueDocuments.map(d => d.fileObjectId),
+			uniqueDocuments.map((d) => d.fileObjectId),
 			{ maxBytes: requestMaxBytesForLimitMb(uploadLimitMb) }
 		)
 		await this.assertFreshEnpUploadsForClient(
 			enpUserId,
-			uniqueDocuments.map(d => d.fileObjectId)
+			uniqueDocuments.map((d) => d.fileObjectId)
 		)
+
+		assertNoEnpSigningPartyRoles(input)
+		const resolvedSigning = resolveCreateFileSigning({
+			signingMode: input.signingMode,
+			documentSigningDetails: undefined,
+			expectedSessionSignerCount: undefined,
+			documents: uniqueDocuments,
+		})
+		for (const file of resolvedSigning.files) {
+			assertPartySigningStatuses(file.clientSigningDetails)
+		}
+		const requestSigners = persistedRequestSignerFields(resolvedSigning.files)
+		await this.assertWitnessEmails(
+			resolvedSigning.files,
+			clientUserId,
+			input.sessionMode,
+			"notarization"
+		)
+
+		// Stamp the ENP's active workspace so personal uploads stay visible in personal
+		// lists (list() hides firm-tagged rows via isVisibleInPersonalWorkspace).
+		const workspaceSubOrgId =
+			ctx.activeContext === "firm"
+				? (ctx.activeSubOrgId ?? (await firmSubOrgIdForEnpUser(enpUserId)))
+				: (ctx.activeSubOrgId ?? null)
 
 		const now = new Date()
 		const [inserted] = await db
@@ -1624,16 +2016,20 @@ export class DocumentReviewRequestsService {
 			.values({
 				clientUserId,
 				enpUserId,
-				workspaceSubOrgId: await firmSubOrgIdForEnpUser(enpUserId),
+				workspaceSubOrgId,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
-				notarizationType: input.notarizationType ?? input.lineItems[0]?.notarizationType ?? null,
+				notarizationType:
+					input.notarizationType ??
+					uniqueDocuments[0]?.notarizationType ??
+					input.lineItems[0]?.notarizationType ??
+					null,
 				sessionMode: input.sessionMode,
 				clientAppearanceMode: resolveClientAppearanceModeForSession({
 					sessionMode: input.sessionMode,
 					preferred: input.clientAppearanceMode,
 				}),
-				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+				signingMode: resolvedSigning.requestSigningMode,
 				appointmentPurpose: "notarization",
 				clientRecordingRequested: false,
 				enpRecordingRequested: false,
@@ -1641,6 +2037,8 @@ export class DocumentReviewRequestsService {
 				initiatedBy: "enp",
 				proposedSlots: [],
 				uploadLimitMb,
+				expectedSessionSignerCount: requestSigners.expectedSessionSignerCount,
+				sessionSignerRoles: requestSigners.sessionSignerRoles,
 				signerAdmissionMode: DEFAULT_SIGNER_ADMISSION_MODE,
 				createdAt: now,
 				updatedAt: now,
@@ -1651,25 +2049,52 @@ export class DocumentReviewRequestsService {
 		}
 
 		await db.insert(documentReviewRequestFiles).values(
-			uniqueDocuments.map((doc, index) => ({
-				reviewRequestId: inserted.id,
-				fileObjectId: doc.fileObjectId,
-				displayName: doc.displayName?.trim() || null,
-				sortOrder: index,
-				createdAt: now,
-			}))
+			uniqueDocuments.map((doc, index) => {
+				const signing = resolvedSigning.files[index]!
+				const signers = persistedSignerFields(signing)
+				const category = persistedPhDocumentTypeForUploadFile(doc, {
+					phDocumentType: undefined,
+					documentType: undefined,
+					documentTypeOther: undefined,
+				})
+				return {
+					reviewRequestId: inserted.id,
+					fileObjectId: doc.fileObjectId,
+					displayName: doc.displayName?.trim() || null,
+					documentType: category.documentType,
+					phDocumentType: category.phDocumentType,
+					documentTypeOther: category.documentTypeOther,
+					clientDocumentType: category.documentType,
+					purposeOfNotarization: doc.purposeOfNotarization?.trim() || null,
+					notarizationType: doc.notarizationType ?? null,
+					signingMode: signing.signingMode,
+					clientSigningMode: signing.clientSigningMode,
+					clientSigningDetails: signing.clientSigningDetails,
+					expectedSessionSignerCount: signers.expectedSessionSignerCount,
+					sessionSignerRoles: signers.sessionSignerRoles,
+					sortOrder: index,
+					createdAt: now,
+				}
+			})
 		)
 
 		let quoted: DocumentReviewRequest
 		try {
 			quoted = await this.sendQuote(ctx, {
 				id: inserted.id,
-				clientTimeDecision: "no_client_time",
+				clientTimeDecision: input.clientTimeDecision ?? "no_client_time",
+				reviewerProposedSlot: input.reviewerProposedSlot,
 				quoteProposedSlots: input.quoteProposedSlots,
 				durationMinutes: input.durationMinutes,
 				notarizationType: input.notarizationType,
 				signingMode: input.signingMode,
 				notes: input.notes,
+				// Zod defaults these on the HTTP parse. This call skips that parse, so
+				// an omitted name or phone must still be a string before sendQuote trims it.
+				secretaryName: input.secretaryName ?? "",
+				secretaryPhone: input.secretaryPhone ?? "",
+				meetingAddress: input.meetingAddress,
+				quoteFeeRemarks: input.quoteFeeRemarks,
 				enpRecordingRequested: input.enpRecordingRequested,
 				signerAdmissionMode: input.signerAdmissionMode,
 				lineItems: input.lineItems,
@@ -1677,8 +2102,6 @@ export class DocumentReviewRequestsService {
 				externalPayment: input.externalPayment,
 				externalPaidFeePhp: input.externalPaidFeePhp,
 				billingCompanyId: input.billingCompanyId,
-				secretaryName: "",
-				secretaryPhone: "",
 			})
 		} catch (err) {
 			// A quote that never went out leaves nothing for the client; drop the draft.
@@ -1783,10 +2206,46 @@ export class DocumentReviewRequestsService {
 		)
 	}
 
+	/** Client: an ENP declined the upload or passed their turn, so it stays open for someone else. */
+	private async notifyClientUploadNotAccepted(input: {
+		clientUserId: string
+		enpUserId: string
+		title: string
+		reviewId: string
+		reason?: string | null
+		appointmentPurpose: string | null
+	}): Promise<void> {
+		try {
+			const email = await this.emailForUser(input.clientUserId)
+			if (!email) return
+			const roleLabel =
+				(input.appointmentPurpose ?? "notarization") === "consultation" ? "lawyer" : "notary"
+			const [clientName, enpName] = await Promise.all([
+				this.loadDisplayName(input.clientUserId),
+				this.loadDisplayName(input.enpUserId),
+			])
+			await this.email.sendTransactional(email, "upload_not_accepted", {
+				name: clientName,
+				enpName,
+				title: input.title,
+				roleLabel,
+				reason: input.reason?.trim() ?? "",
+				reviewUrl: `${publicAppUrl()}/upload-document/${input.reviewId}`,
+			})
+		} catch (error) {
+			this.log.warn(
+				`upload not accepted email failed for review=${input.reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
 	private async notifyClientUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 		const clientEmail = await this.emailForUser(review.clientId)
 		if (!clientEmail) return
 		await this.email.sendTransactional(clientEmail, "upload_needs_quote", {
@@ -1798,22 +2257,35 @@ export class DocumentReviewRequestsService {
 		})
 	}
 
-	/** Client + assigned ENP: upload is pending and waiting for a quote. */
-	private async notifyUploadNeedsQuote(review: DocumentReviewRequest): Promise<void> {
+	/**
+	 * Client + assigned ENP: upload is pending and waiting for a quote.
+	 * When `viaQrInvite` is set, the ENP email says the client booked via their QR code.
+	 */
+	private async notifyUploadNeedsQuote(
+		review: DocumentReviewRequest,
+		opts?: { viaQrInvite?: boolean }
+	): Promise<void> {
 		const roleLabel = this.reviewRoleLabel(review)
 		const reviewUrl = `${publicAppUrl()}/upload-document/${review.id}`
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpUserId = review.enpId ?? review.directEnpUserId ?? null
+		const enpName = review.enpName ?? (enpUserId ? await this.loadDisplayName(enpUserId) : null)
 
 		await this.notifyClientUploadNeedsQuote(review)
 
-		if (!review.enpId || review.enpId === review.clientId) return
-		const enpEmail = await this.emailForUser(review.enpId)
-		if (!enpEmail) return
+		if (!enpUserId || enpUserId === review.clientId) return
+		const enpEmail = await this.emailForUser(enpUserId)
+		if (!enpEmail) {
+			this.log.warn(
+				`upload-needs-quote ENP email skipped: no email for enp=${enpUserId} review=${review.id}`
+			)
+			return
+		}
 		await this.email.sendTransactional(enpEmail, "upload_needs_quote_enp", {
 			name: enpName ?? `Your ${roleLabel}`,
 			clientName: review.clientName,
 			title: review.title,
 			reviewUrl,
+			...(opts?.viaQrInvite ? { viaQrInvite: "yes" } : {}),
 		})
 	}
 
@@ -1828,7 +2300,8 @@ export class DocumentReviewRequestsService {
 			typeof review.quoteTotalPhp === "number" && review.quoteTotalPhp > 0
 				? review.quoteTotalPhp.toLocaleString("en-PH")
 				: ""
-		const enpName = review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
+		const enpName =
+			review.enpName ?? (review.enpId ? await this.loadDisplayName(review.enpId) : null)
 
 		const clientEmail = await this.emailForUser(review.clientId)
 		if (clientEmail) {
@@ -1855,11 +2328,75 @@ export class DocumentReviewRequestsService {
 		})
 	}
 
-	async claim(
-		ctx: QlegalSessionContext | null,
-		id: string,
-		claimToken?: string
-	): Promise<DocumentReviewRequest> {
+	/**
+	 * Rows left in the removed client accept/deny step (pending, ENP assigned,
+	 * clientAcceptedEnpAt null). Stamp the approval as final without changing the
+	 * assigned ENP or skipping the quote. A second pass matches nothing.
+	 */
+	private async promoteLegacyPendingClientAcceptances(
+		rows: DocumentReviewRequestRow[]
+	): Promise<DocumentReviewRequestRow[]> {
+		const legacyIds = rows
+			.filter((row) =>
+				isLegacyPendingClientAcceptance({
+					status: row.status,
+					initiatedBy: row.initiatedBy,
+					enpUserId: row.enpUserId,
+					clientAcceptedEnpAt: row.clientAcceptedEnpAt,
+				})
+			)
+			.map((row) => row.id)
+		if (legacyIds.length === 0) return rows
+
+		const now = new Date()
+		const promoted = await db
+			.update(documentReviewRequests)
+			.set({ clientAcceptedEnpAt: now, updatedAt: now })
+			.where(
+				and(
+					inArray(documentReviewRequests.id, legacyIds),
+					eq(documentReviewRequests.status, "pending"),
+					eq(documentReviewRequests.initiatedBy, "client"),
+					isNotNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.clientAcceptedEnpAt)
+				)
+			)
+			.returning()
+
+		if (promoted.length > 0) {
+			void this.notifyPromotedEnpApprovals(promoted).catch((err) => {
+				this.log.warn(
+					`legacy ENP approval finalize failed: ${err instanceof Error ? err.message : String(err)}`
+				)
+			})
+		}
+
+		const promotedById = new Map(promoted.map((row) => [row.id, row]))
+		return rows.map((row) => promotedById.get(row.id) ?? row)
+	}
+
+	private async notifyPromotedEnpApprovals(rows: DocumentReviewRequestRow[]): Promise<void> {
+		const shaped = await this.shapeMany(rows)
+		await Promise.all(
+			shaped.map(async (review) => {
+				const row = rows.find((item) => item.id === review.id)
+				if (!row) return
+				const payload = {
+					reviewRequestId: row.id,
+					status: "pending" as const,
+					enpApprovalFinal: true,
+				}
+				this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
+				if (row.enpUserId) {
+					this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
+				}
+				await this.notifyEnpOfClientDecision(review, "accepted")
+				await this.notifyClientUploadNeedsQuote(review)
+			})
+		)
+	}
+
+	async claim(ctx: QlegalSessionContext | null, id: string): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const certified = await this.userIsCertifiedEnp(ctx.userId)
@@ -1921,6 +2458,7 @@ export class DocumentReviewRequestsService {
 		const declaredCount = Math.max(2, openRow.expectedSessionSignerCount ?? 2)
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: openRow.clientUserId,
 			expectedSessionSignerCount: isConsultation ? 2 : declaredCount,
 			sessionSignerRoles: isConsultation
 				? defaultSessionSignerRoles(2)
@@ -1952,84 +2490,34 @@ export class DocumentReviewRequestsService {
 			.set({
 				enpUserId: ctx.userId,
 				status: "pending",
-				offersOpenUntil: null,
-				deckOfferedEnpUserId: null,
-				deckOfferExpiresAt: null,
+				// ENP approval is final. The client is not asked to accept or deny.
+				clientAcceptedEnpAt: now,
+				/** Fresh 30-minute window for this ENP to send the quote. */
+				offersOpenUntil: documentReviewQuoteSendExpiresAt(now),
 				updatedAt: now,
 			})
 			.where(
 				and(
 					eq(documentReviewRequests.id, id),
 					eq(documentReviewRequests.status, "open"),
-					isNull(documentReviewRequests.enpUserId),
-					// Decking: while another ENP holds the offer — live or lapsed but
-					// not yet advanced — only they may claim; the lapse is handled by
-					// the sweep, never by a race. A claim carrying the client's
-					// share-link token is the client's direct choice of notary and
-					// takes precedence over the rotation. A null offer covers both
-					// unoffered and exhausted uploads.
-					or(
-						isNull(documentReviewRequests.deckOfferedEnpUserId),
-						eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId),
-						...(claimToken ? [eq(documentReviewRequests.claimToken, claimToken)] : [])
-					)
+					isNull(documentReviewRequests.enpUserId)
 				)
 			)
 			.returning()
 
 		if (!updated) {
-			const [current] = await db
-				.select({
-					status: documentReviewRequests.status,
-					enpUserId: documentReviewRequests.enpUserId,
-					deckOfferedEnpUserId: documentReviewRequests.deckOfferedEnpUserId,
-					deckOfferExpiresAt: documentReviewRequests.deckOfferExpiresAt,
-				})
-				.from(documentReviewRequests)
-				.where(eq(documentReviewRequests.id, id))
-				.limit(1)
-			const reservedForAnother =
-				current?.status === "open" &&
-				!current.enpUserId &&
-				current.deckOfferedEnpUserId &&
-				current.deckOfferedEnpUserId !== ctx.userId &&
-				current.deckOfferExpiresAt &&
-				current.deckOfferExpiresAt.getTime() > now.getTime()
 			throw new ORPCError("CONFLICT", {
-				message: reservedForAnother
-					? "It is currently another notary's turn to review this upload. It will return to the pool if they pass."
-					: "This upload was already approved by another notary or is no longer available",
+				message: "This upload was already approved by another notary or is no longer available",
 			})
 		}
 
 		await this.recordEnpApproval(updated.id, ctx.userId)
 		await this.clearExpiredEnpDenial(updated.id, ctx.userId)
-		await this.settleDeckTurn(updated.id, ctx.userId, "accepted")
-		// A token claim can land while another ENP's window is live; close out any
-		// still-"offered" turn so the ledger never shows two open turns.
-		const displacedTurns = await db
-			.update(documentReviewDeckTurns)
-			.set({ outcome: "superseded", respondedAt: new Date() })
-			.where(
-				and(
-					eq(documentReviewDeckTurns.reviewRequestId, updated.id),
-					eq(documentReviewDeckTurns.outcome, "offered"),
-					ne(documentReviewDeckTurns.enpUserId, ctx.userId)
-				)
-			)
-			.returning({ enpUserId: documentReviewDeckTurns.enpUserId })
-		for (const displaced of displacedTurns) {
-			// A token claim can land mid-window; the displaced holder's card must
-			// leave their screen now, not on the next poll.
-			this.events.emitToUser(displaced.enpUserId, "document-review:updated", {
-				reviewRequestId: updated.id,
-				status: "pending",
-			})
-		}
 
 		this.events.emitToUser(updated.clientUserId, "document-review:updated", {
 			reviewRequestId: updated.id,
 			status: "pending",
+			enpApprovalFinal: true,
 		})
 		if (updated.enpUserId) {
 			this.notifySecretaryUsersForEnp(updated.enpUserId, "document-review:updated", {
@@ -2037,159 +2525,74 @@ export class DocumentReviewRequestsService {
 				status: "pending",
 			})
 		}
+		void this.notifyCertifiedEnpsOfClaimedUpload(
+			updated.id,
+			updated.clientUserId,
+			ctx.userId
+		).catch((error) => {
+			this.log.warn(
+				`Could not notify competing ENPs for review=${updated.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		})
 
 		const shaped = (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
 		if ((updated.initiatedBy ?? "client") === "client") {
-			void this.notifyClientOfAssignedEnp(shaped).catch(err => {
+			void this.notifyClientOfAssignedEnp(shaped).catch((err) => {
 				this.log.warn(
 					`ENP approval email failed for review=${shaped.id}: ${
 						err instanceof Error ? err.message : String(err)
 					}`
 				)
 			})
-		}
-		return shaped
-	}
-
-	/**
-	 * Client accepts the ENP who approved their upload. That ENP may then send a quote.
-	 */
-	async acceptAssignedEnp(
-		ctx: QlegalSessionContext | null,
-		input: AcceptAssignedEnp
-	): Promise<DocumentReviewRequest> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const now = new Date()
-		const [updated] = await db
-			.update(documentReviewRequests)
-			.set({ clientAcceptedEnpAt: now, updatedAt: now })
-			.where(
-				and(
-					eq(documentReviewRequests.id, input.id),
-					eq(documentReviewRequests.clientUserId, ctx.userId),
-					eq(documentReviewRequests.status, "pending"),
-					eq(documentReviewRequests.initiatedBy, "client"),
-					isNotNull(documentReviewRequests.enpUserId),
-					isNull(documentReviewRequests.clientAcceptedEnpAt)
-				)
-			)
-			.returning()
-
-		if (!updated) {
-			throw new ORPCError("CONFLICT", {
-				message: "This notary is no longer waiting for you to accept them",
-			})
-		}
-
-		const payload = {
-			reviewRequestId: updated.id,
-			status: "pending" as const,
-			clientEnpDecision: "accepted" as const,
-		}
-		this.events.emitToUser(updated.clientUserId, "document-review:updated", payload)
-		if (updated.enpUserId) {
-			this.events.emitToUser(updated.enpUserId, "document-review:updated", payload)
-			this.notifySecretaryUsersForEnp(updated.enpUserId, "document-review:updated", payload)
-		}
-
-		const shaped = (await this.shapeMany([updated], { viewerUserId: ctx.userId }))[0]!
-		void this.notifyEnpOfClientDecision(shaped, "accepted").catch(err => {
-			this.log.warn(
-				`ENP acceptance email failed for review=${shaped.id}: ${
-					err instanceof Error ? err.message : String(err)
-				}`
-			)
-		})
-		// ENP already got the "send the quote" email above; confirm to the client only.
-		void this.notifyClientUploadNeedsQuote(shaped).catch(err => {
-			this.log.warn(
-				`upload-needs-quote client email failed for review=${shaped.id}: ${
-					err instanceof Error ? err.message : String(err)
-				}`
-			)
-		})
-		return shaped
-	}
-
-	/**
-	 * Client denies the ENP who approved their upload. The upload returns to the pool
-	 * and that ENP cannot approve it again until the denial cooldown elapses.
-	 */
-	async denyAssignedEnp(
-		ctx: QlegalSessionContext | null,
-		input: DenyAssignedEnp
-	): Promise<DocumentReviewRequest> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const [row] = await db
-			.select()
-			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, input.id))
-			.limit(1)
-		if (!row) {
-			throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
-		}
-		if (row.clientUserId !== ctx.userId) {
-			throw new ORPCError("FORBIDDEN", { message: "Only the client can deny this notary" })
-		}
-		if (
-			row.status !== "pending" ||
-			!row.enpUserId ||
-			row.initiatedBy !== "client" ||
-			row.clientAcceptedEnpAt
-		) {
-			throw new ORPCError("CONFLICT", {
-				message: "This notary is no longer waiting for you to accept them",
-			})
-		}
-
-		const now = new Date()
-		const previousEnpUserId = row.enpUserId
-		await db
-			.insert(documentReviewEnpApprovals)
-			.values({
-				reviewRequestId: row.id,
-				enpUserId: previousEnpUserId,
-				approvedAt: now,
-				clientDeniedAt: now,
-			})
-			.onConflictDoUpdate({
-				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
-				set: { clientDeniedAt: now },
-			})
-
-		const reason = input.reason?.trim()
-		const closed = await this.closeOrPoolUpload(row, {
-			previousEnpUserId,
-			clientNotice: reason || "The client chose not to continue with this notary",
-			enpInitiated: {
-				status: "cancelled",
-				rejectionReason: reason || "The client chose not to continue with this notary",
-			},
-		})
-
-		if (closed.kind === "pooled") {
-			const payload = {
-				reviewRequestId: row.id,
-				status: "open" as const,
-				clientEnpDecision: "denied" as const,
-			}
-			this.events.emitToUser(previousEnpUserId, "document-review:updated", payload)
-			this.notifySecretaryUsersForEnp(previousEnpUserId, "document-review:updated", payload)
-		}
-
-		const shaped = (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
-		if (closed.kind === "pooled") {
-			void this.notifyEnpOfClientDecision(shaped, "denied", previousEnpUserId, reason).catch(err => {
+			// Notices that used to fire when the client accepted, once, on this approval.
+			void this.notifyEnpOfClientDecision(shaped, "accepted").catch((err) => {
 				this.log.warn(
-					`ENP denial email failed for review=${shaped.id}: ${
+					`ENP approval quote email failed for review=${shaped.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			})
+			void this.notifyClientUploadNeedsQuote(shaped).catch((err) => {
+				this.log.warn(
+					`upload-needs-quote client email failed for review=${shaped.id}: ${
 						err instanceof Error ? err.message : String(err)
 					}`
 				)
 			})
 		}
 		return shaped
+	}
+
+	/**
+	 * Retired. ENP approval is final, so the client cannot accept the notary.
+	 * The route stays so an older client gets 409 instead of a missing handler.
+	 * Nothing is read or written.
+	 */
+	async acceptAssignedEnp(
+		ctx: QlegalSessionContext | null,
+		input: AcceptAssignedEnp
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		throw new ORPCError("CONFLICT", {
+			message: `Accepting a notary is no longer required (${input.id}). The notary's approval is final.`,
+		})
+	}
+
+	/**
+	 * Retired. ENP approval is final, so the client cannot deny the notary.
+	 * The route stays so an older client gets 409 instead of a missing handler.
+	 * Nothing is read or written.
+	 */
+	async denyAssignedEnp(
+		ctx: QlegalSessionContext | null,
+		input: DenyAssignedEnp
+	): Promise<DocumentReviewRequest> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		throw new ORPCError("CONFLICT", {
+			message: `Denying a notary is no longer available (${input.id}). The notary's approval is final.`,
+		})
 	}
 
 	/**
@@ -2229,6 +2632,14 @@ export class DocumentReviewRequestsService {
 		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		if ((row.appointmentPurpose ?? "notarization") !== "consultation") {
+			const missingEdst = input.lineItems.find(
+				(line) => notarialActRequiresEdst(line.notarizationType) && (line.edstCount ?? 0) < 1
+			)
+			if (missingEdst) {
+				throw new ORPCError("BAD_REQUEST", { message: EDST_REQUIRED_FOR_ACT_MESSAGE })
+			}
+		}
 		try {
 			validateReviewerQuoteConfirmations({
 				...input,
@@ -2246,11 +2657,11 @@ export class DocumentReviewRequestsService {
 				throw new ORPCError("FORBIDDEN", { message: commission.detail })
 			}
 		}
-		const resolvedDurationMinutes =
-			input.durationMinutes ??
-			(isConsultation && typeof row.quoteDurationMinutes === "number"
-				? row.quoteDurationMinutes
-				: undefined)
+		const resolvedDurationMinutes = resolveQuoteDurationMinutes({
+			inputDurationMinutes: input.durationMinutes,
+			storedDurationMinutes: row.quoteDurationMinutes,
+			isConsultation,
+		})
 		const consultationOnlyFee = resolveConsultationPlatformFeePhp({
 			hasDocuments: fileLinks.length > 0,
 			isConsultation,
@@ -2265,9 +2676,9 @@ export class DocumentReviewRequestsService {
 				})
 			}
 		} else {
-			const linkedIds = new Set(fileLinks.map(f => f.fileObjectId))
-			const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
-			if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
+			const linkedIds = new Set(fileLinks.map((f) => f.fileObjectId))
+			const lineIds = new Set(input.lineItems.map((li) => li.fileObjectId))
+			if (linkedIds.size !== lineIds.size || [...linkedIds].some((id) => !lineIds.has(id))) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Quote must include exactly one line item per uploaded document",
 				})
@@ -2290,17 +2701,29 @@ export class DocumentReviewRequestsService {
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
-			consultationOnly: fileLinks.length === 0,
-			consultationFeePhp: consultationOnlyFee,
-			quoteFeeRemarks: input.quoteFeeRemarks,
+			isConsultation,
 		})
 
-		const quoteSignerCount = isConsultation
-			? 2
-			: deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-		const quoteSignerRoles = isConsultation
-			? defaultSessionSignerRoles(2)
-			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
+		const marketplaceSeats = isConsultation
+			? null
+			: resolveQuotedSessionSignerSeats({
+					lines: input.lineItems.map((item) => ({
+						expectedSessionSignerCount: item.expectedSessionSignerCount,
+						sessionSignerRoles: item.sessionSignerRoles,
+						signingMode: item.signingMode === "pre_signed" ? "pre_signed" : "live",
+						sessionSignerSlots: item.sessionSignerSlots,
+					})),
+					participants: row.hybridParticipants,
+					fallbackScheduledAt:
+						input.lineItems.find((item) => item.sessionSignerSlots?.[0]?.scheduledAt)
+							?.sessionSignerSlots?.[0]?.scheduledAt ?? new Date().toISOString(),
+					includeHybridParticipants:
+						row.sessionMode === "hybrid" &&
+						(row.hybridParticipants?.length ?? 0) > 0 &&
+						input.lineItems.some((item) => item.signingMode !== "pre_signed"),
+				})
+		const quoteSignerCount = isConsultation ? 2 : marketplaceSeats!.roles.length
+		const quoteSignerRoles = isConsultation ? defaultSessionSignerRoles(2) : marketplaceSeats!.roles
 		const hybridSignerErrorOnSend = hybridQuoteSignerError({
 			sessionMode: row.sessionMode,
 			isConsultation,
@@ -2311,15 +2734,13 @@ export class DocumentReviewRequestsService {
 		}
 		await this.tokens.assertSufficientSessionQredits({
 			enpUserId: ctx.userId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
-			durationMinutes:
-				input.durationMinutes ??
-				row.quoteDurationMinutes ??
-				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : 60),
+			durationMinutes: resolvedDurationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -2350,10 +2771,10 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewOffers)
 				.set({
 					quoteNotes: input.notes?.trim() || null,
-					quoteSecretaryName: input.secretaryName.trim() || null,
-					quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+					quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+					quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 					quoteProposedSlots,
-					quoteDurationMinutes: resolvedDurationMinutes ?? null,
+					quoteDurationMinutes: resolvedDurationMinutes,
 					quoteFeePhp: consultationOnlyFee,
 					enpRecordingRequested: Boolean(input.enpRecordingRequested),
 					totalPhp,
@@ -2367,10 +2788,10 @@ export class DocumentReviewRequestsService {
 				enpUserId: ctx.userId,
 				status: "active",
 				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: input.secretaryName.trim() || null,
-				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 				quoteProposedSlots,
-				quoteDurationMinutes: resolvedDurationMinutes ?? null,
+				quoteDurationMinutes: resolvedDurationMinutes,
 				quoteFeePhp: consultationOnlyFee,
 				enpRecordingRequested: Boolean(input.enpRecordingRequested),
 				totalPhp,
@@ -2417,6 +2838,12 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This upload is no longer open for marketplace offers",
 			})
+		}
+		if (isNotarialAppointment(row)) {
+			// T-007 re-review: check the offering ENP before the claim below writes anything, so a
+			// revoked or pending ENP's offer can't leave the review stuck `pending` on them.
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: offer.enpUserId })
+			await assertEnpCanNotarize(offer.enpUserId)
 		}
 
 		const now = new Date()
@@ -2562,7 +2989,7 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		const enpEmail = enp?.email?.trim().toLowerCase()
 		if (!enpEmail) return
-		if (participants.some(p => p.email.trim().toLowerCase() === enpEmail)) {
+		if (participants.some((p) => p.email.trim().toLowerCase() === enpEmail)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `${enpEmail} is listed as a participant on this request. The notary cannot also be a signer; remove that participant before sending the quote.`,
 			})
@@ -2585,30 +3012,30 @@ export class DocumentReviewRequestsService {
 		}
 
 		// Open-pool exclusivity: ENP must approve (claim) before sending a quote.
+		// That approval is final — sending a quote does not wait for the client.
 		if (existing.status === "open" && !existing.enpUserId) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Approve this upload first, then send a quote",
 			})
 		}
 
-		// Client-initiated uploads wait for the client to accept this ENP. ENP-prepared
-		// uploads already land on the quote and are not gated.
-		if (
-			(existing.initiatedBy ?? "client") !== "enp" &&
-			existing.status === "pending" &&
-			!existing.clientAcceptedEnpAt
-		) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Wait for the client to accept you before sending a quote",
-			})
-		}
-
 		// Allow quote_sent so ENPs can update a quote, and recover if a prior send
 		// updated status before a later step failed (e.g. zero-fee payment shell).
+		// ENP Secretaries send quotes on the ENP's behalf (assertEnpCanRespondToReview
+		// admits them); the quote stays attributed to row.enpUserId either way.
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id, {
-			enpOnly: true,
 			allowedStatuses: ["pending", "quote_sent"],
 		})
+		if (
+			row.status === "pending" &&
+			!row.quoteSentAt &&
+			row.offersOpenUntil &&
+			row.offersOpenUntil.getTime() <= Date.now()
+		) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "The 30-minute window to send a quote has ended for this upload.",
+			})
+		}
 		if (row.hybridSetupLockedAt) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Signing setup is locked because the quote has been paid.",
@@ -2658,11 +3085,11 @@ export class DocumentReviewRequestsService {
 				message: "Add the meeting address for this in-person session",
 			})
 		}
-		const resolvedDurationMinutes =
-			input.durationMinutes ??
-			(isConsultation && typeof row.quoteDurationMinutes === "number"
-				? row.quoteDurationMinutes
-				: undefined)
+		const resolvedDurationMinutes = resolveQuoteDurationMinutes({
+			inputDurationMinutes: input.durationMinutes,
+			storedDurationMinutes: row.quoteDurationMinutes,
+			isConsultation,
+		})
 		const consultationOnlyFee = resolveConsultationPlatformFeePhp({
 			hasDocuments: fileLinks.length > 0,
 			isConsultation,
@@ -2682,21 +3109,15 @@ export class DocumentReviewRequestsService {
 				})
 			}
 		} else {
-			const linkedIds = new Set(fileLinks.map(f => f.fileObjectId))
-			const lineIds = new Set(input.lineItems.map(li => li.fileObjectId))
-			if (linkedIds.size !== lineIds.size || [...linkedIds].some(id => !lineIds.has(id))) {
+			const linkedIds = new Set(fileLinks.map((f) => f.fileObjectId))
+			const lineIds = new Set(input.lineItems.map((li) => li.fileObjectId))
+			if (linkedIds.size !== lineIds.size || [...linkedIds].some((id) => !lineIds.has(id))) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Quote must include exactly one line item per uploaded document",
 				})
 			}
 		}
 
-		const derivedQuoteSignerCount = isConsultation
-			? 2
-			: deriveReviewSignerCountFromQuoteLineItems(input.lineItems)
-		const derivedQuoteSignerRoles = isConsultation
-			? defaultSessionSignerRoles(2)
-			: deriveReviewSignerRolesFromQuoteLineItems(input.lineItems)
 		const quoteFallbackSchedule = resolveConsultationQuoteSchedule({
 			consultationScheduledAt: isConsultation
 				? parseConsultationScheduledAtForSend(input.consultationScheduledAt)
@@ -2704,52 +3125,58 @@ export class DocumentReviewRequestsService {
 			quoteProposedSlots,
 			clientProposedSlots: row.proposedSlots,
 		})
-		// Hybrid participants chosen at upload decide the seats: ENP + client + one per participant.
-		// Pre-signed lines never seat the client, so they keep the ENP's own slots.
-		const alignToHybridParticipants =
-			!isConsultation &&
-			row.sessionMode === "hybrid" &&
-			(row.hybridParticipants?.length ?? 0) > 0 &&
-			input.lineItems.some(li => li.signingMode !== "pre_signed")
-		const alignedSlots = (
-			slots: SessionSignerSlot[],
-			signingMode: "live" | "pre_signed" = "live"
-		): SessionSignerSlot[] =>
-			alignToHybridParticipants && signingMode === "live"
-				? alignSlotsWithParticipants(slots, row.hybridParticipants, quoteFallbackSchedule)
-				: slots
-		const quoteSignerSlots: SessionSignerSlot[] = alignedSlots(
-			isConsultation
-				? resolveLineSessionSignerSlots({
-						sessionSignerRoles: derivedQuoteSignerRoles,
+		// Each document keeps the seats the ENP quoted for that file.
+		// Hybrid guests can add session seats, but they do not pad every document.
+		const resolvedLineSlots = new Map<string, SessionSignerSlot[]>()
+		const resolvedLineModes = new Map<string, "live" | "pre_signed">()
+		for (const item of input.lineItems) {
+			const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
+			resolvedLineModes.set(item.fileObjectId, lineSigningMode)
+			try {
+				resolvedLineSlots.set(
+					item.fileObjectId,
+					resolveLineSessionSignerSlots({
+						sessionSignerSlots: item.sessionSignerSlots,
+						sessionSignerRoles: item.sessionSignerRoles,
+						signingMode: lineSigningMode,
 						fallbackScheduledAt: quoteFallbackSchedule,
 					})
-				: (() => {
-						const fromLines = input.lineItems
-							.map(item =>
-								resolveLineSessionSignerSlots({
-									sessionSignerSlots: item.sessionSignerSlots,
-									sessionSignerRoles: item.sessionSignerRoles,
-									signingMode: item.signingMode === "pre_signed" ? "pre_signed" : "live",
-									fallbackScheduledAt: quoteFallbackSchedule,
-								})
-							)
-							.sort((a, b) => b.length - a.length)[0]
-						return (
-							fromLines ??
-							resolveLineSessionSignerSlots({
-								sessionSignerRoles: derivedQuoteSignerRoles,
-								fallbackScheduledAt: quoteFallbackSchedule,
-							})
-						)
-					})()
-		)
-		const quoteSignerCount = alignToHybridParticipants
-			? quoteSignerSlots.length
-			: derivedQuoteSignerCount
-		const quoteSignerRoles = alignToHybridParticipants
-			? rolesFromSessionSignerSlots(quoteSignerSlots)
-			: derivedQuoteSignerRoles
+				)
+			} catch (error) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: error instanceof Error ? error.message : "Invalid signer schedules",
+				})
+			}
+		}
+		const consultationRoles = defaultSessionSignerRoles(2)
+		const sessionSeats = isConsultation
+			? {
+					roles: consultationRoles,
+					slots: resolveLineSessionSignerSlots({
+						sessionSignerRoles: consultationRoles,
+						fallbackScheduledAt: quoteFallbackSchedule,
+					}),
+				}
+			: resolveQuotedSessionSignerSeats({
+					lines: input.lineItems.map((item) => {
+						const slots = resolvedLineSlots.get(item.fileObjectId) ?? []
+						return {
+							signingMode: resolvedLineModes.get(item.fileObjectId) ?? "live",
+							sessionSignerSlots: slots,
+							sessionSignerRoles: rolesFromSessionSignerSlots(slots),
+							expectedSessionSignerCount: slots.length,
+						}
+					}),
+					participants: row.hybridParticipants,
+					fallbackScheduledAt: quoteFallbackSchedule,
+					includeHybridParticipants:
+						row.sessionMode === "hybrid" &&
+						(row.hybridParticipants?.length ?? 0) > 0 &&
+						[...resolvedLineModes.values()].some((mode) => mode !== "pre_signed"),
+				})
+		const quoteSignerSlots = sessionSeats.slots
+		const quoteSignerCount = sessionSeats.roles.length
+		const quoteSignerRoles = sessionSeats.roles
 		const hybridSignerError = hybridQuoteSignerError({
 			sessionMode: row.sessionMode,
 			isConsultation,
@@ -2758,31 +3185,37 @@ export class DocumentReviewRequestsService {
 		if (hybridSignerError) {
 			throw new ORPCError("BAD_REQUEST", { message: hybridSignerError })
 		}
-		if (isConsultation) {
-			await assertConsultationSlotsOpen({
-				enpId: requireAssignedEnpUserId(row),
-				slots: quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
-				durationMinutes: resolvedDurationMinutes,
+		const quoteEnpId = requireAssignedEnpUserId(row)
+		const quoteEnpStarts = quoteSignerSlots
+			.filter((slot) => slot.role === "enp")
+			.map((slot) => slot.scheduledAt)
+		// IEN may overlap REN; REN sessions sync to Google and would falsely conflict.
+		if (row.sessionMode !== "in_person") {
+			await this.googleCalendar.assertSlotsAvailable(
+				quoteEnpId,
+				quoteEnpStarts,
+				resolvedDurationMinutes
+			)
+		}
+		if (!isConsultation && quoteEnpStarts.length > 0) {
+			await assertNotarizationSlotsOpen({
+				enpId: quoteEnpId,
+				starts: quoteEnpStarts,
+				holdMinutes: resolvedDurationMinutes,
+				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
 				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
 		}
-		await this.googleCalendar.assertSlotsAvailable(
-			requireAssignedEnpUserId(row),
-			quoteSignerSlots.filter(slot => slot.role === "enp").map(slot => slot.scheduledAt),
-			input.durationMinutes ?? 60
-		)
 		await this.tokens.assertSufficientSessionQredits({
-			enpUserId: requireAssignedEnpUserId(row),
+			enpUserId: quoteEnpId,
+			clientUserId: row.clientUserId,
 			expectedSessionSignerCount: quoteSignerCount,
 			sessionSignerRoles: quoteSignerRoles,
 			documentCount: fileLinks.length,
 			sessionMode: row.sessionMode,
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
-			durationMinutes:
-				input.durationMinutes ??
-				row.quoteDurationMinutes ??
-				(isConsultation ? CONSULTATION_DEFAULT_DURATION_MINUTES : 60),
+			durationMinutes: resolvedDurationMinutes,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 				? Boolean(input.enpRecordingRequested)
@@ -2808,9 +3241,7 @@ export class DocumentReviewRequestsService {
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
-			consultationOnly: fileLinks.length === 0,
-			consultationFeePhp: consultationOnlyFee,
-			quoteFeeRemarks: input.quoteFeeRemarks,
+			isConsultation,
 		})
 		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
 		const isWaived = input.paymentChannel === "waived"
@@ -2854,11 +3285,27 @@ export class DocumentReviewRequestsService {
 		}
 		const useExternalPayment =
 			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
+		const usePaymongo =
+			inputQuoteTotalPhp > 0 && input.paymentChannel === "paymongo" && !isBillingArrangement
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(
 				requireAssignedEnpUserId(row),
 				input.externalPayment!
 			)
+		} else if (usePaymongo) {
+			try {
+				await this.quotePaymongo.assertCanIssue(
+					requireAssignedEnpUserId(row),
+					row.workspaceSubOrgId
+				)
+			} catch (error) {
+				throw new ORPCError("SERVICE_UNAVAILABLE", {
+					message:
+						error instanceof Error
+							? error.message
+							: "PayMongo is not configured on this server",
+				})
+			}
 		} else if (inputQuoteTotalPhp > 0 && !isCash && !isBillingArrangement && !isWaived) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
@@ -2870,11 +3317,11 @@ export class DocumentReviewRequestsService {
 			.select({ enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId })
 			.from(documentReviewRequestDocumentTypes)
 			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
-		const bookedTypeIds = new Set(bookedTypes.map(t => t.enpDocumentTypeId))
+		const bookedTypeIds = new Set(bookedTypes.map((t) => t.enpDocumentTypeId))
 		const quoteEnpTypeIds = [
 			...new Set(
 				input.lineItems
-					.map(li => li.enpDocumentTypeId?.trim())
+					.map((li) => li.enpDocumentTypeId?.trim())
 					.filter((id): id is string => Boolean(id))
 			),
 		]
@@ -2884,9 +3331,9 @@ export class DocumentReviewRequestsService {
 					documentTypeIds: quoteEnpTypeIds,
 				})
 			: []
-		const enpCatalogTypeIds = new Set(catalogRows.map(t => t.id))
+		const enpCatalogTypeIds = new Set(catalogRows.map((t) => t.id))
 
-		const catalogById = new Map(catalogRows.map(row => [row.id, row.name]))
+		const catalogById = new Map(catalogRows.map((row) => [row.id, row.name]))
 		const now = new Date()
 		for (const item of input.lineItems) {
 			const enpDocTypeId = item.enpDocumentTypeId?.trim()
@@ -2910,24 +3357,10 @@ export class DocumentReviewRequestsService {
 			}
 			const catalogDocumentType = enpDocTypeId ? catalogById.get(enpDocTypeId)?.trim() : undefined
 			const resolvedDocumentType = catalogDocumentType ?? freeTextDocumentType
-			const lineSigningMode = normalizeReviewSigningMode(row.sessionMode, item.signingMode)
-			const lineSignerSlots = alignedSlots(
-				(() => {
-					try {
-						return resolveLineSessionSignerSlots({
-							sessionSignerSlots: item.sessionSignerSlots,
-							sessionSignerRoles: item.sessionSignerRoles,
-							signingMode: lineSigningMode,
-							fallbackScheduledAt: quoteFallbackSchedule,
-						})
-					} catch (error) {
-						throw new ORPCError("BAD_REQUEST", {
-							message: error instanceof Error ? error.message : "Invalid signer schedules",
-						})
-					}
-				})(),
-				lineSigningMode
-			)
+			const lineSigningMode =
+				resolvedLineModes.get(item.fileObjectId) ??
+				normalizeReviewSigningMode(row.sessionMode, item.signingMode)
+			const lineSignerSlots = resolvedLineSlots.get(item.fileObjectId) ?? []
 			const lineSignerCount = lineSignerSlots.length
 			const lineSignerRoles = rolesFromSessionSignerSlots(lineSignerSlots)
 			const roleError = validateSessionSignerRolesForSigningMode(lineSignerRoles, lineSigningMode)
@@ -2939,12 +3372,66 @@ export class DocumentReviewRequestsService {
 				item.edstCount,
 				item.edstAmountPhp
 			)
-			const feeRemarks = normalizeFeeRemarks(item.feeRemarks)
+			const feeRemarks = persistedNotarialQuoteFeeRemarks({
+				feePhp,
+				feeRemarks: item.feeRemarks,
+				isConsultation,
+			})
 			const edst = persistedEdstQuote({
 				edstCount,
 				edstAmountPhp,
 				edstAtcCode: item.edstAtcCode,
 			})
+			const [existingFile] = await db
+				.select({ clientSigningDetails: documentReviewRequestFiles.clientSigningDetails })
+				.from(documentReviewRequestFiles)
+				.where(
+					and(
+						eq(documentReviewRequestFiles.reviewRequestId, row.id),
+						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
+					)
+				)
+				.limit(1)
+			const existingDetails = readClientSigningDetails(existingFile?.clientSigningDetails)
+			let nextClientSigningDetails = existingDetails
+			if (existingDetails && item.partySigningStatuses && item.partySigningStatuses.length > 0) {
+				if (item.partySigningStatuses.length !== existingDetails.parties.length) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: "Party signing statuses must cover every client signing party.",
+					})
+				}
+				const applied = applyQuotePartySigningStatuses(
+					{
+						...existingDetails,
+						mode: lineSigningMode === "pre_signed" ? "pre_signed" : "live",
+					},
+					item.partySigningStatuses
+				)
+				const parsed = DocumentSigningDetailsSchema.safeParse(applied)
+				if (!parsed.success) {
+					const issue = parsed.error.issues[0]
+					const partyMatch = issue?.path?.[0] === "parties" ? Number(issue.path[1]) : NaN
+					const partyLabel = Number.isFinite(partyMatch) ? `Party ${partyMatch + 1}: ` : ""
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							`${partyLabel}${issue?.message ?? "Invalid party signing status update."}`.trim(),
+					})
+				}
+				assertPartySigningStatuses(parsed.data)
+				nextClientSigningDetails = parsed.data
+			} else if (
+				existingDetails &&
+				(existingDetails.mode !== lineSigningMode ||
+					(lineSigningMode === "pre_signed" &&
+						isStaleAllUnsignedUnderPreSignedMode(existingDetails)))
+			) {
+				// Mode-only flip (or stale all-Unsigned under pre_signed): align party statuses
+				// so pre_signed parties become DocOnChain Viewers, not Signers.
+				nextClientSigningDetails = reconcileSigningDetailsForMode(
+					existingDetails,
+					lineSigningMode === "pre_signed" ? "pre_signed" : "live"
+				)
+			}
 			await db
 				.update(documentReviewRequestFiles)
 				.set({
@@ -2953,10 +3440,12 @@ export class DocumentReviewRequestsService {
 					feeRemarks,
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					signingMode: lineSigningMode,
+					clientSigningMode: lineSigningMode,
 					expectedSessionSignerCount: lineSignerCount,
 					sessionSignerRoles: lineSignerRoles,
 					sessionSignerSlots: lineSignerSlots,
 					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
+					...(nextClientSigningDetails ? { clientSigningDetails: nextClientSigningDetails } : {}),
 					documentTypeConfirmedAt: now,
 					signingStatusConfirmedAt: item.signingStatusConfirmed === true ? now : null,
 					edstCount: edst.edstCount,
@@ -2969,6 +3458,13 @@ export class DocumentReviewRequestsService {
 						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
 					)
 				)
+			await db
+				.update(appointmentDocuments)
+				.set({
+					notarizationType: item.notarizationType,
+					...(resolvedDocumentType ? { documentType: resolvedDocumentType } : {}),
+				})
+				.where(eq(appointmentDocuments.fileObjectId, item.fileObjectId))
 		}
 
 		// Persist unique ENP catalog types from the quote so same-type files share one Document Type section.
@@ -2977,7 +3473,7 @@ export class DocumentReviewRequestsService {
 				.delete(documentReviewRequestDocumentTypes)
 				.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
 			await db.insert(documentReviewRequestDocumentTypes).values(
-				catalogRows.map(t => ({
+				catalogRows.map((t) => ({
 					reviewRequestId: row.id,
 					enpDocumentTypeId: t.id,
 					pricePhpSnapshot: Math.floor(t.pricePhp),
@@ -3009,12 +3505,15 @@ export class DocumentReviewRequestsService {
 				sessionSignerSlots: quoteSignerSlots,
 				signerAdmissionMode,
 				quoteSentAt: now,
+				quoteExpiresAt: null,
+				/** Quote-send timer ends once a quote is out; payment uses quoteExpiresAt later. */
+				offersOpenUntil: null,
 				// The record of the undertaking, not just the fact a quote went out.
 				...(isConsultation ? { lawyerAcknowledgmentAcceptedAt: now } : {}),
 				quoteVatApplied: await resolveEnpQuoteVatApplied(requireAssignedEnpUserId(row)),
 				quoteNotes: input.notes?.trim() || null,
-				quoteSecretaryName: input.secretaryName.trim() || null,
-				quoteSecretaryPhone: input.secretaryPhone.trim() || null,
+				quoteSecretaryName: (input.secretaryName ?? "").trim() || null,
+				quoteSecretaryPhone: (input.secretaryPhone ?? "").trim() || null,
 				quoteProposedSlots,
 				quoteClientTimeDecision: input.clientTimeDecision,
 				quoteReviewerProposedSlot: input.reviewerProposedSlot
@@ -3023,7 +3522,7 @@ export class DocumentReviewRequestsService {
 				quoteScheduledAt: areSignerSchedulesShared(quoteSignerSlots)
 					? sharedOrEarliestSignerSchedule(quoteSignerSlots)
 					: null,
-				quoteDurationMinutes: resolvedDurationMinutes ?? null,
+				quoteDurationMinutes: resolvedDurationMinutes,
 				quoteMeetingAddress: meetingAddress || null,
 				quoteFeePhp: consultationOnlyFee,
 				quoteFeeRemarks: fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
@@ -3037,7 +3536,9 @@ export class DocumentReviewRequestsService {
 							? "cash"
 							: useExternalPayment
 								? "external"
-								: "altpaynet",
+								: usePaymongo
+									? "paymongo"
+									: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -3075,7 +3576,7 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Quote update failed" })
 		}
 		const shaped = (await this.shapeMany([refreshed]))[0]!
-		void this.notifyQuoteSent(shaped).catch(err => {
+		void this.notifyQuoteSent(shaped).catch((err) => {
 			this.log.warn(
 				`quote-sent email failed for review=${shaped.id}: ${
 					err instanceof Error ? err.message : String(err)
@@ -3106,7 +3607,8 @@ export class DocumentReviewRequestsService {
 				updated.quotePaymentChannel === "cash" ||
 				updated.quotePaymentChannel === "billing_arrangement" ||
 				updated.quotePaymentChannel === "waived" ||
-				updated.quotePaymentChannel === "external"
+				updated.quotePaymentChannel === "external" ||
+				updated.quotePaymentChannel === "paymongo"
 					? updated.quotePaymentChannel
 					: useExternalPayment
 						? "external"
@@ -3160,6 +3662,12 @@ export class DocumentReviewRequestsService {
 				message: "Quote payment is only available while a quote is open",
 			})
 		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
+			})
+		}
 		const stampHybridConfirmed = this.checkHybridSetupConfirmed(row, input.confirmHybridSetup)
 
 		const appointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
@@ -3208,7 +3716,7 @@ export class DocumentReviewRequestsService {
 	/** Issue (or keep) the client's payment link for a quote shell on its payment channel. */
 	private async issueQuotePayment(
 		appointmentId: string,
-		channel?: "altpaynet" | "external" | "billing_arrangement" | "waived" | "cash"
+		channel?: "paymongo" | "altpaynet" | "external" | "billing_arrangement" | "waived" | "cash"
 	): Promise<void> {
 		let resolvedChannel = channel
 		if (!resolvedChannel) {
@@ -3219,6 +3727,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			resolvedChannel =
 				apt?.quotePaymentChannel === "external" ||
+				apt?.quotePaymentChannel === "paymongo" ||
 				apt?.quotePaymentChannel === "billing_arrangement" ||
 				apt?.quotePaymentChannel === "waived" ||
 				apt?.quotePaymentChannel === "cash"
@@ -3234,19 +3743,31 @@ export class DocumentReviewRequestsService {
 		}
 		if (resolvedChannel === "external") {
 			await this.quoteExternalPayment.issueForAppointment(appointmentId)
-		} else {
-			await assertPaymentsModuleEnabled()
-			await this.quoteExternalPayment.supersedeOpen(
-				appointmentId,
-				"Switched to AltPayNet e-invoice"
-			)
-			await this.issueQuoteEinvoiceSafe(appointmentId)
+			return
 		}
+		if (resolvedChannel === "paymongo") {
+			await assertPaymentsModuleEnabled()
+			await this.quoteExternalPayment.supersedeOpen(appointmentId, "Switched to PayMongo")
+			await this.quoteEinvoice.supersedeOpen(
+				{ appointmentId },
+				"Switched to PayMongo payment link"
+			)
+			await this.issueQuotePaymongoSafe(appointmentId)
+			return
+		}
+		await assertPaymentsModuleEnabled()
+		await this.quoteExternalPayment.supersedeOpen(
+			appointmentId,
+			"Switched to AltPayNet e-invoice"
+		)
+		await this.quotePaymongo.supersedeOpen(appointmentId, "Switched to AltPayNet e-invoice")
+		await this.issueQuoteEinvoiceSafe(appointmentId)
 	}
 
-	/** Void every open payment link (e-invoice and external) for a quote shell. */
+	/** Void every open payment link (e-invoice, PayMongo, and external) for a quote shell. */
 	private async withdrawQuotePayment(appointmentId: string, reason: string): Promise<void> {
 		await this.quoteEinvoice.supersedeOpen({ appointmentId }, reason)
+		await this.quotePaymongo.supersedeOpen(appointmentId, reason)
 		await this.quoteExternalPayment.supersedeOpen(appointmentId, reason)
 	}
 
@@ -3317,13 +3838,13 @@ export class DocumentReviewRequestsService {
 				sessionMode: "hybrid",
 				preferred: input.clientAppearanceMode ?? row.clientAppearanceMode,
 			}) ?? "in_person"
-		const participants = input.participants.map(p => ({
+		const participants = input.participants.map((p) => ({
 			...p,
 			email: p.email.trim().toLowerCase(),
 		}))
 		const validationError = validateHybridParticipants(
 			participants,
-			partyRows.map(r => r.email)
+			partyRows.map((r) => r.email)
 		)
 		if (validationError) throw new ORPCError("BAD_REQUEST", { message: validationError })
 
@@ -3376,9 +3897,10 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
-	 * Re-seating a sent quote gives it ENP + client + one seat per participant. Reject a save that
-	 * would leave a hybrid notarization below the minimum signer count sendQuote enforces.
-	 * Consultations and quotes with only pre-signed lines are not re-seated, so they pass.
+	 * Reject a sent-quote participant save that would leave the session aggregate below the hybrid
+	 * minimum. The aggregate is the quoted document lists plus any remaining guests, the same seats
+	 * `resolveQuotedSessionSignerSeats` uses for send and re-seat. Consultations and quotes with
+	 * only pre-signed lines are not re-seated, so they pass.
 	 */
 	private async assertRealignedQuoteKeepsHybridMinimum(
 		row: typeof documentReviewRequests.$inferSelect,
@@ -3387,15 +3909,40 @@ export class DocumentReviewRequestsService {
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		if (isConsultation) return
 		const files = await db
-			.select({ signingMode: documentReviewRequestFiles.signingMode })
+			.select({
+				signingMode: documentReviewRequestFiles.signingMode,
+				slots: documentReviewRequestFiles.sessionSignerSlots,
+				roles: documentReviewRequestFiles.sessionSignerRoles,
+			})
 			.from(documentReviewRequestFiles)
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
-		if (files.length > 0 && files.every(f => f.signingMode === "pre_signed")) return
-		const seats = alignSlotsWithParticipants([], participants, new Date(0).toISOString()).length
+		const anyLive = files.some((file) => file.signingMode !== "pre_signed")
+		if (files.length > 0 && !anyLive) return
+		const fallback = (row.quoteScheduledAt ?? new Date()).toISOString()
+		const seats = resolveQuotedSessionSignerSeats({
+			lines:
+				files.length > 0
+					? files.map((file) => ({
+							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
+							sessionSignerSlots: file.slots ?? [],
+							sessionSignerRoles: file.roles ?? undefined,
+							expectedSessionSignerCount: file.slots?.length,
+						}))
+					: [
+							{
+								signingMode: "live" as const,
+								sessionSignerSlots: row.sessionSignerSlots ?? [],
+								sessionSignerRoles: row.sessionSignerRoles ?? undefined,
+							},
+						],
+			participants,
+			fallbackScheduledAt: fallback,
+			includeHybridParticipants: anyLive || files.length === 0,
+		})
 		const error = hybridQuoteSignerError({
 			sessionMode: row.sessionMode,
 			isConsultation,
-			signerCount: seats,
+			signerCount: seats.roles.length,
 		})
 		if (error) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -3404,7 +3951,10 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	/** Re-seat a sent quote's signer slots after participants change (live lines only). */
+	/**
+	 * Re-seat a sent quote's session seats after participants change.
+	 * Document files keep the signer list quoted for that document.
+	 */
 	private async realignQuoteSlotsToParticipants(
 		reviewId: string,
 		participants: HybridParticipant[]
@@ -3420,54 +3970,50 @@ export class DocumentReviewRequestsService {
 		const fallback = (review.quoteScheduledAt ?? new Date()).toISOString()
 		const files = await db
 			.select({
-				fileObjectId: documentReviewRequestFiles.fileObjectId,
 				signingMode: documentReviewRequestFiles.signingMode,
 				slots: documentReviewRequestFiles.sessionSignerSlots,
+				roles: documentReviewRequestFiles.sessionSignerRoles,
 			})
 			.from(documentReviewRequestFiles)
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
-		let anyLive = false
-		for (const file of files) {
-			// Pre-signed lines never seat the client; leave their ENP-only slots alone.
-			if (file.signingMode === "pre_signed") continue
-			anyLive = true
-			const aligned = alignSlotsWithParticipants(file.slots ?? [], participants, fallback)
-			await db
-				.update(documentReviewRequestFiles)
-				.set({
-					sessionSignerSlots: aligned,
-					sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
-					expectedSessionSignerCount: aligned.length,
-				})
-				.where(
-					and(
-						eq(documentReviewRequestFiles.reviewRequestId, reviewId),
-						eq(documentReviewRequestFiles.fileObjectId, file.fileObjectId)
-					)
-				)
-		}
+		const anyLive = files.some((file) => file.signingMode !== "pre_signed")
 		if (files.length > 0 && !anyLive) return
-		const aligned = alignSlotsWithParticipants(
-			review.sessionSignerSlots ?? [],
+		const seats = resolveQuotedSessionSignerSeats({
+			lines:
+				files.length > 0
+					? files.map((file) => ({
+							signingMode: file.signingMode === "pre_signed" ? "pre_signed" : "live",
+							sessionSignerSlots: file.slots ?? [],
+							sessionSignerRoles: file.roles ?? undefined,
+							expectedSessionSignerCount: file.slots?.length,
+						}))
+					: [
+							{
+								signingMode: "live" as const,
+								sessionSignerSlots: review.sessionSignerSlots ?? [],
+								sessionSignerRoles: review.sessionSignerRoles ?? undefined,
+							},
+						],
 			participants,
-			fallback
-		)
+			fallbackScheduledAt: fallback,
+			includeHybridParticipants: anyLive || files.length === 0,
+		})
 		await db
 			.update(documentReviewRequests)
 			.set({
-				sessionSignerSlots: aligned,
-				sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
-				expectedSessionSignerCount: aligned.length,
+				sessionSignerSlots: seats.slots,
+				sessionSignerRoles: seats.roles,
+				expectedSessionSignerCount: seats.roles.length,
 			})
 			.where(eq(documentReviewRequests.id, reviewId))
-		// Keep the unpaid payment shell's seats in step with the quote.
+		// Keep the unpaid payment shell's session seats in step with the quote.
 		if (review.quoteAppointmentId) {
 			await db
 				.update(appointments)
 				.set({
-					sessionSignerSlots: aligned,
-					sessionSignerRoles: rolesFromSessionSignerSlots(aligned),
-					expectedSessionSignerCount: aligned.length,
+					sessionSignerSlots: seats.slots,
+					sessionSignerRoles: seats.roles,
+					expectedSessionSignerCount: seats.roles.length,
 					updatedAt: new Date(),
 				})
 				.where(
@@ -3508,6 +4054,13 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (row.status === "approved") {
+			if (isNotarialAppointment(row)) {
+				// T-007 re-review: an approved re-entry still schedules, links documents and starts
+				// QuickSign/DocOnChain, so it gets the same live checks before any of that.
+				const assignedEnpUserId = requireAssignedEnpUserId(row)
+				await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+				await assertEnpCanNotarize(assignedEnpUserId)
+			}
 			await this.ensureInstantScheduleOnApprovedQuote(row)
 			const [refreshed] = await db
 				.select()
@@ -3524,7 +4077,7 @@ export class DocumentReviewRequestsService {
 				const fileLinks = await this.loadOrderedReviewFiles(current.id)
 				const primaryNotarizationType =
 					current.notarizationType ??
-					fileLinks.find(f => f.notarizationType)?.notarizationType ??
+					fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 					"acknowledgment"
 				const enpUserId = requireAssignedEnpUserId(current)
 				await this.ensureConsultationDocumentsLinkedToAppointment(
@@ -3570,6 +4123,19 @@ export class DocumentReviewRequestsService {
 				message: "Only review requests with a sent quote can be accepted",
 			})
 		}
+		if (row.quoteExpiresAt && row.quoteExpiresAt < new Date()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This quote has expired. The notary will need to send a new quote for you to accept.",
+			})
+		}
+		if (isNotarialAppointment(row)) {
+			// T-007: accepting a notarization quote is checked live against the assigned ENP, before
+			// any side effect: the freeze first (its message never says why), then the ENP rule.
+			const assignedEnpUserId = requireAssignedEnpUserId(row)
+			await assertAppointmentNotarizationNotFrozen({ ...row, enpUserId: assignedEnpUserId })
+			await assertEnpCanNotarize(assignedEnpUserId)
+		}
 		if (stampHybridConfirmed) {
 			await this.stampHybridSetupConfirmed(row.id)
 			// The payment link was held back until now (see sendQuote).
@@ -3582,30 +4148,36 @@ export class DocumentReviewRequestsService {
 		const enpSubOrgId = await firmSubOrgIdForEnpUser(enpUserId)
 		const primaryNotarizationType =
 			row.notarizationType ??
-			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 
 		const scheduledAt = resolveAcceptedQuoteSlot(row, input.selectedSlot)
 		const quoteDurationDefault =
 			(row.appointmentPurpose ?? "notarization") === "consultation"
 				? CONSULTATION_DEFAULT_DURATION_MINUTES
-				: 60
+				: REN_DEFAULT_DURATION_MINUTES
 		const quoteDurationMinutes = row.quoteDurationMinutes ?? quoteDurationDefault
-		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
-			await assertConsultationSlotsOpen({
+		const acceptedSlotIso = scheduledAt.toISOString()
+		if (
+			row.sessionMode !== "in_person" &&
+			!enpSubOrgId &&
+			normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0
+		) {
+			await this.googleCalendar.assertSlotsAvailable(
+				enpUserId,
+				[acceptedSlotIso],
+				quoteDurationMinutes
+			)
+		}
+		if ((row.appointmentPurpose ?? "notarization") === "notarization") {
+			await assertNotarizationSlotsOpen({
 				enpId: enpUserId,
-				slots: [scheduledAt.toISOString()],
-				durationMinutes: quoteDurationMinutes,
+				starts: [acceptedSlotIso],
+				holdMinutes: quoteDurationMinutes,
+				sessionMode: row.sessionMode,
 				excludeReviewId: row.id,
 				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
 			})
-		}
-		if (!enpSubOrgId && normalizeQuoteProposedSlots(row.quoteProposedSlots).length > 0) {
-			await this.googleCalendar.assertSlotsAvailable(
-				enpUserId,
-				[scheduledAt.toISOString()],
-				quoteDurationMinutes
-			)
 		}
 
 		if (row.quotePaymentChannel === "waived" && feeTotal > 0) {
@@ -3711,6 +4283,7 @@ export class DocumentReviewRequestsService {
 					)
 				}
 			}
+			await tryReserveEnbEntriesForPaidQuote(quoteAppointmentId)
 
 			if (sessionUsesVideoMeeting(row.sessionMode)) {
 				const now = new Date()
@@ -4067,6 +4640,9 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${reviewId} not found` })
 		if (row.enpUserId !== ctx.userId) {
+			this.log.warn(
+				`Denied QuickSign prepare on review ${reviewId}: user ${ctx.userId} is not the assigned ENP`
+			)
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can prepare QuickSign signing projects",
 			})
@@ -4074,6 +4650,29 @@ export class DocumentReviewRequestsService {
 		if (row.status !== "approved" || row.approvedPath !== "quicksign") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This review request is not an active IEN QuickSign queue",
+			})
+		}
+		// SE-1: View Details (eDST receipts) must be saved before the IEN session starts.
+		const stampedFiles = await db
+			.select({
+				edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
+				edstPaidAt: documentReviewRequestFiles.edstPaidAt,
+				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, row.id),
+					gt(documentReviewRequestFiles.edstCount, 0),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
+		if (sessionStartBlockedByUnreviewedDetails(stampedFiles, row.detailsReviewedAt)) {
+			this.log.warn(
+				`Blocked IEN start on review ${reviewId}: View Details not reviewed (user ${ctx.userId})`
+			)
+			throw new ORPCError("UNPROCESSABLE_CONTENT", {
+				message: DETAILS_REVIEW_REQUIRED_MESSAGE,
 			})
 		}
 
@@ -4185,6 +4784,30 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	/**
+	 * `sendQuote` creates a `quote_sent` appointment for the payment routes. A quote accepted
+	 * without paying gets a new appointment instead, and the unused one used to stay until the
+	 * expiry job cancelled it, so the client saw a Cancelled copy beside the live session. Any
+	 * payment history keeps it. Failing here must not fail the acceptance: the job still runs.
+	 */
+	private async removeUnusedQuoteShell(shellId: string | null): Promise<void> {
+		if (!shellId) return
+		try {
+			const [intent] = await db
+				.select({ id: paymentIntents.id })
+				.from(paymentIntents)
+				.where(eq(paymentIntents.appointmentId, shellId))
+				.limit(1)
+			if (intent) return
+			await db
+				.delete(appointments)
+				.where(and(eq(appointments.id, shellId), eq(appointments.status, "quote_sent")))
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Unused quote appointment ${shellId} not removed: ${msg.slice(0, 120)}`)
+		}
+	}
+
 	private async createRenMeetingFromReview(
 		row: DocumentReviewRequestRow,
 		input: {
@@ -4198,10 +4821,20 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 
 		const enpUserId = requireAssignedEnpUserId(row)
+		if ((row.appointmentPurpose ?? "notarization") === "notarization") {
+			await assertNotarizationSlotsOpen({
+				enpId: enpUserId,
+				starts: [input.scheduledAt.toISOString()],
+				holdMinutes: input.durationMinutes,
+				sessionMode: row.sessionMode,
+				excludeReviewId: row.id,
+				excludeAppointmentId: row.quoteAppointmentId ?? undefined,
+			})
+		}
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
 
 		const meetingFileLinks = await Promise.all(
-			fileLinks.map(async f => {
+			fileLinks.map(async (f) => {
 				const reviewSourceFileId = f.fileObjectId
 				const s3Key = (
 					await db
@@ -4293,7 +4926,7 @@ export class DocumentReviewRequestsService {
 		}
 		if (meetingFileLinks.length) {
 			await db.insert(appointmentDocuments).values(
-				meetingFileLinks.map(f => ({
+				meetingFileLinks.map((f) => ({
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
@@ -4304,6 +4937,9 @@ export class DocumentReviewRequestsService {
 					edstCount: normalizeEdstCount(f.edstCount),
 					edstAmountCentavos: f.edstAmountCentavos ?? null,
 					edstAtcCode: f.edstAtcCode ?? null,
+					edstTransactionNo: f.edstTransactionNo?.trim() || null,
+					edstPaidAt: f.edstPaidAt ?? null,
+					edstEntryNumber: f.edstEntryNumber?.trim() || null,
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					expectedSessionSignerCount:
 						f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
@@ -4321,11 +4957,13 @@ export class DocumentReviewRequestsService {
 			)
 		}
 
+		await tryReserveEnbEntriesForPaidQuote(createdAppt.id)
+
 		await this.ensureConsultationDocumentsLinkedToAppointment(row, createdAppt.id)
 
 		if (reviewDocTypes.length) {
 			await db.insert(appointmentDocumentTypes).values(
-				reviewDocTypes.map(t => ({
+				reviewDocTypes.map((t) => ({
 					appointmentId: createdAppt.id,
 					enpDocumentTypeId: t.enpDocumentTypeId,
 					pricePhpSnapshot: t.pricePhpSnapshot,
@@ -4344,7 +4982,7 @@ export class DocumentReviewRequestsService {
 		)
 		if (activeQuicksignProjectId) {
 			await pruneOrphanAppointmentDocumentLinks(createdAppt.id, {
-				keepFileObjectIds: meetingFileLinks.map(file => file.fileObjectId),
+				keepFileObjectIds: meetingFileLinks.map((file) => file.fileObjectId),
 			})
 		}
 
@@ -4366,6 +5004,7 @@ export class DocumentReviewRequestsService {
 		if (!updated) {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update review request" })
 		}
+		await this.removeUnusedQuoteShell(row.quoteAppointmentId)
 		// A free (or otherwise directly approved) hybrid quote skips the payment finalize, which is
 		// where the setup is locked and the participants are invited; do both here.
 		if (row.sessionMode === "hybrid") {
@@ -4448,6 +5087,10 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: createdAppt.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: createdAppt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: createdAppt.sessionSignerSlots ?? [],
+				sessionSignerSlotSigned: [],
+				viewerIsGuestInvitee: false,
+				viewerInviteRole: null,
+				viewerAppearanceMode: null,
 				signerAdmissionMode: createdAppt.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				parentAppointmentId: createdAppt.parentAppointmentId ?? null,
 				childAppointmentIds: [],
@@ -4483,7 +5126,7 @@ export class DocumentReviewRequestsService {
 		const firstFile = fileLinks[0]!
 		await this.ienAttestation.assertSelectedTemplatesReady(
 			requireAssignedEnpUserId(row),
-			(["enp", "principal", "witness"] as const).map(role => ({
+			(["enp", "principal", "witness"] as const).map((role) => ({
 				notarizationType,
 				sessionMode: row.sessionMode,
 				signingMode: resolveQuicksignSigningModeFromReview(
@@ -4556,8 +5199,7 @@ export class DocumentReviewRequestsService {
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${id} not found` })
 		const isAssignedEnp = row.enpUserId === ctx.userId
-		const holdsOpenDeckOffer = row.status === "open" && row.deckOfferedEnpUserId === ctx.userId
-		if (!isAssignedEnp && !holdsOpenDeckOffer) {
+		if (!isAssignedEnp) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can reject this request",
 			})
@@ -4576,7 +5218,7 @@ export class DocumentReviewRequestsService {
 			previousEnpUserId: actingEnpUserId,
 			clientNotice: rejectionReason.trim(),
 			enpInitiated: {
-				status: "cancelled",
+				status: "rejected",
 				rejectionReason: rejectionReason.trim(),
 			},
 		})
@@ -4591,26 +5233,14 @@ export class DocumentReviewRequestsService {
 				status: "open",
 			})
 
-			const [clientUser] = await db
-				.select({ email: users.email })
-				.from(users)
-				.where(eq(users.id, row.clientUserId))
-				.limit(1)
-			const enpName = await this.loadDisplayName(actingEnpUserId)
-			if (clientUser?.email) {
-				try {
-					await this.email.sendTransactional(clientUser.email, "appointment_declined", {
-						appointmentTitle: row.title,
-						scheduledAt: new Date().toISOString(),
-						enpName,
-						declineReason: rejectionReason.trim(),
-					})
-				} catch (e) {
-					this.log.warn(
-						`rejection email failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 280)
-					)
-				}
-			}
+			await this.notifyClientUploadNotAccepted({
+				clientUserId: row.clientUserId,
+				enpUserId: actingEnpUserId,
+				title: row.title,
+				reviewId: row.id,
+				reason: rejectionReason.trim(),
+				appointmentPurpose: row.appointmentPurpose,
+			})
 		}
 
 		return (await this.shapeMany([closed.row], { viewerUserId: ctx.userId }))[0]!
@@ -4708,11 +5338,11 @@ export class DocumentReviewRequestsService {
 		}
 
 		const files = await this.loadOrderedReviewFiles(row.id)
-		const target = files.find(f => f.fileObjectId === previousFileObjectId)
+		const target = files.find((f) => f.fileObjectId === previousFileObjectId)
 		if (!target) {
 			throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
 		}
-		if (files.some(f => f.fileObjectId === nextFileObjectId)) {
+		if (files.some((f) => f.fileObjectId === nextFileObjectId)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "That file is already attached to this upload",
 			})
@@ -4720,12 +5350,41 @@ export class DocumentReviewRequestsService {
 
 		await this.assertClientUploadFiles(
 			ctx.userId,
-			[...files.filter(f => f !== target).map(f => f.fileObjectId), nextFileObjectId],
+			[...files.filter((f) => f !== target).map((f) => f.fileObjectId), nextFileObjectId],
 			{
 				skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
 				maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
 			}
 		)
+
+		const signing = this.resolveReplacementSigning(target, input.signerStatuses)
+		// QUA-266: seats follow the confirmed statuses, on the file and on the request.
+		const nextSigning = signing
+			? {
+					signingMode: signing.mode,
+					expectedSessionSignerCount: target.expectedSessionSignerCount,
+					clientSigningDetails: signing,
+				}
+			: null
+		const fileSeats = nextSigning ? persistedSignerFields(nextSigning) : null
+		const requestSeats = nextSigning
+			? persistedRequestSignerFields(
+					files.map((f) =>
+						f === target
+							? nextSigning
+							: {
+									signingMode: f.signingMode,
+									expectedSessionSignerCount: f.expectedSessionSignerCount,
+									clientSigningDetails: f.clientSigningDetails ?? null,
+								}
+					)
+				)
+			: null
+		const requestSigningMode = nextSigning
+			? files.some((f) => (f === target ? nextSigning.signingMode : f.signingMode) === "pre_signed")
+				? ("pre_signed" as const)
+				: ("live" as const)
+			: null
 
 		const now = new Date()
 		await db
@@ -4733,6 +5392,17 @@ export class DocumentReviewRequestsService {
 			.set({
 				fileObjectId: nextFileObjectId,
 				displayName: input.displayName?.trim() || target.displayName,
+				// QUA-266: the new file carries only the statuses confirmed for it.
+				...(signing && fileSeats
+					? {
+							clientSigningDetails: signing,
+							signingMode: signing.mode,
+							clientSigningMode: signing.mode,
+							signingStatusConfirmedAt: now,
+							expectedSessionSignerCount: fileSeats.expectedSessionSignerCount,
+							sessionSignerRoles: fileSeats.sessionSignerRoles,
+						}
+					: {}),
 				notarizationType: null,
 				feePhp: null,
 				edstCount: 0,
@@ -4763,12 +5433,26 @@ export class DocumentReviewRequestsService {
 			.update(documentReviewRequests)
 			.set({
 				updatedAt: now,
-				...(withdrawnOffers.length > 0 ? { offersOpenUntil: null } : {}),
+				...(withdrawnOffers.length > 0
+					? {
+							offersOpenUntil:
+								row.status === "open" && !row.enpUserId
+									? documentReviewOpenPoolExpiresAt(row.createdAt)
+									: documentReviewQuoteSendExpiresAt(now),
+						}
+					: {}),
+				...(requestSeats && requestSigningMode
+					? {
+							signingMode: requestSigningMode,
+							expectedSessionSignerCount: requestSeats.expectedSessionSignerCount,
+							sessionSignerRoles: requestSeats.sessionSignerRoles,
+						}
+					: {}),
 			})
 			.where(eq(documentReviewRequests.id, row.id))
 			.returning()
 
-		const notifyEnpIds = new Set(withdrawnOffers.map(o => o.enpUserId))
+		const notifyEnpIds = new Set(withdrawnOffers.map((o) => o.enpUserId))
 		if (row.enpUserId) notifyEnpIds.add(row.enpUserId)
 		for (const enpUserId of notifyEnpIds) {
 			this.events.emitToUser(enpUserId, "document-review:updated", {
@@ -4815,7 +5499,7 @@ export class DocumentReviewRequestsService {
 
 		const fileObjectId = input.fileObjectId.trim()
 		const files = await this.loadOrderedReviewFiles(row.id)
-		const target = files.find(file => file.fileObjectId === fileObjectId)
+		const target = files.find((file) => file.fileObjectId === fileObjectId)
 		if (!target) {
 			throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
 		}
@@ -4910,7 +5594,7 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		const scheduledAt = new Date().toISOString()
 		const staged = await Promise.all(
-			remaining.map(async file => {
+			remaining.map(async (file) => {
 				const displayName = file.displayName?.trim() || "document.pdf"
 				const copied = await this.files.copyReviewAttachmentToMeetingDocument({
 					sourceFileId: file.fileObjectId,
@@ -4923,7 +5607,7 @@ export class DocumentReviewRequestsService {
 		)
 
 		await db.insert(appointmentDocuments).values(
-			staged.map(file => ({
+			staged.map((file) => ({
 				appointmentId,
 				fileObjectId: file.fileObjectId,
 				displayName: file.displayName,
@@ -4934,6 +5618,9 @@ export class DocumentReviewRequestsService {
 				edstCount: normalizeEdstCount(file.edstCount),
 				edstAmountCentavos: file.edstAmountCentavos ?? null,
 				edstAtcCode: file.edstAtcCode ?? null,
+				edstTransactionNo: file.edstTransactionNo?.trim() || null,
+				edstPaidAt: file.edstPaidAt ?? null,
+				edstEntryNumber: file.edstEntryNumber?.trim() || null,
 				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
 				expectedSessionSignerCount:
 					file.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
@@ -4964,7 +5651,7 @@ export class DocumentReviewRequestsService {
 
 		const nextFileObjectId = input.fileObjectId.trim()
 		const refreshedCopies = await this.prepareSigningCopiesForNewVersion(input, nextFileObjectId)
-		const result = await db.transaction(async tx => {
+		const result = await db.transaction(async (tx) => {
 			const [row] = await tx
 				.select()
 				.from(documentReviewRequests)
@@ -4994,13 +5681,13 @@ export class DocumentReviewRequestsService {
 				.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
 			const requestedKey = input.documentKey.trim()
 			const target = fileRows.find(
-				f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+				(f) => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
 			)
 			if (!target) {
 				throw new ORPCError("NOT_FOUND", { message: "That document is not part of this upload" })
 			}
 			const documentKey = target.documentKey ?? target.fileObjectId
-			if (fileRows.some(f => f.fileObjectId === nextFileObjectId)) {
+			if (fileRows.some((f) => f.fileObjectId === nextFileObjectId)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "That file is already attached to this upload",
 				})
@@ -5028,7 +5715,7 @@ export class DocumentReviewRequestsService {
 						.from(appointments)
 						.where(inArray(appointments.id, linkedAppointmentIds))
 				: []
-			if (linkedStatuses.some(a => a.status === "ended" || a.status === "cancelled")) {
+			if (linkedStatuses.some((a) => a.status === "ended" || a.status === "cancelled")) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
 						"The session has finished or been cancelled, so the document can no longer be changed",
@@ -5041,24 +5728,31 @@ export class DocumentReviewRequestsService {
 				appointmentIds: linkedAppointmentIds,
 				quicksignProjectIds: [target.quicksignProjectId, row.activeQuicksignProjectId],
 			})
-			if (signingCopies.projects.some(project => project.atProvider)) {
+			if (signingCopies.projects.some((project) => project.atProvider)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Signing has already started for this document, so it can no longer be changed",
 				})
 			}
 
-			const otherIds = fileRows.filter(f => f !== target).map(f => f.fileObjectId)
+			const signing = this.resolvePaidVersionSigning(target, input.signerStatuses)
+
+			const otherIds = fileRows.filter((f) => f !== target).map((f) => f.fileObjectId)
 			await this.assertClientUploadFiles(row.clientUserId, [...otherIds, nextFileObjectId], {
 				skipTotalSizeLimit: (row.appointmentPurpose ?? "notarization") === "consultation",
 				maxBytes: requestMaxBytesForLimitMb(normalizeDocumentUploadLimitMb(row.uploadLimitMb)),
 			})
 
 			const now = new Date()
-			const baseName = (target.displayName?.trim() || "Document")
-				.replace(/\.[A-Za-z0-9]{1,5}$/, "")
-				.replace(/_v\d+$/i, "")
-			const versionedName = (version: number) => `${baseName}_v${version}.pdf`
 			const nextVersion = (target.version ?? 1) + 1
+			// QUA-298: label follows the newly uploaded file name (not the prior stem + `_vN`).
+			const displayName = await this.resolveNewVersionDisplayName(
+				input,
+				nextFileObjectId,
+				target.displayName,
+				nextVersion
+			)
+			const baseName =
+				displayName.replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/_v\d+$/i, "") || "Document"
 
 			if (!target.documentKey) {
 				// First re-upload: record the original as v1 so the history is complete.
@@ -5078,7 +5772,7 @@ export class DocumentReviewRequestsService {
 				documentKey,
 				version: nextVersion,
 				fileObjectId: nextFileObjectId,
-				displayName: versionedName(nextVersion),
+				displayName,
 				uploadedByUserId: ctx.userId,
 				uploadedByRole: isClient ? "client" : "enp",
 				createdAt: now,
@@ -5088,9 +5782,11 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewRequestFiles)
 				.set({
 					fileObjectId: nextFileObjectId,
-					displayName: versionedName(nextVersion),
+					displayName,
 					documentKey,
 					version: nextVersion,
+					// QUA-266: statuses from the old version do not carry over.
+					...(signing ? { clientSigningDetails: signing, signingStatusConfirmedAt: now } : {}),
 				})
 				.where(
 					and(
@@ -5117,7 +5813,7 @@ export class DocumentReviewRequestsService {
 					.update(appointmentDocuments)
 					.set({
 						fileObjectId: replacementFor(doc.fileObjectId),
-						displayName: versionedName(nextVersion),
+						displayName,
 					})
 					.where(
 						and(
@@ -5134,6 +5830,51 @@ export class DocumentReviewRequestsService {
 						updatedAt: now,
 					})
 					.where(eq(quicksignProjects.id, project.id))
+			}
+
+			// Keep reserved ENB shells pointed at the newest file id so session-end populate
+			// updates the same Doc No instead of inserting a duplicate entry.
+			const fileIdReplacements = new Map<string, string>()
+			fileIdReplacements.set(target.fileObjectId, nextFileObjectId)
+			for (const doc of signingCopies.appointmentDocuments) {
+				const nextId = replacementFor(doc.fileObjectId)
+				if (nextId !== doc.fileObjectId) fileIdReplacements.set(doc.fileObjectId, nextId)
+			}
+			for (const project of signingCopies.projects) {
+				const nextId = replacementFor(project.documentFileObjectId)
+				if (nextId !== project.documentFileObjectId) {
+					fileIdReplacements.set(project.documentFileObjectId, nextId)
+				}
+			}
+			if (linkedAppointmentIds.length > 0 && fileIdReplacements.size > 0) {
+				const reservedActs = await tx
+					.select()
+					.from(registryActs)
+					.where(inArray(registryActs.appointmentId, linkedAppointmentIds))
+				for (const act of reservedActs) {
+					if (act.completionStatus === "void") continue
+					const markedFile = parseDocumentFileObjectId(act.description)
+					if (!markedFile) continue
+					const toFileId = fileIdReplacements.get(markedFile)
+					if (!toFileId || toFileId === markedFile) continue
+					const reason = act.incompleteReason?.trim() ?? ""
+					const retitleIncompleteShell =
+						act.completionStatus === "incomplete" &&
+						(reason === AWAITING_NOTARIZATION_REASON ||
+							reason === MID_SESSION_INCOMPLETE_REASON)
+					await tx
+						.update(registryActs)
+						.set({
+							description: rewriteRegistryActFileMarker(
+								act.description,
+								markedFile,
+								toFileId
+							),
+							...(retitleIncompleteShell ? { title: displayName } : {}),
+							updatedAt: now,
+						})
+						.where(eq(registryActs.id, act.id))
+				}
 			}
 
 			const [updated] = await tx
@@ -5186,6 +5927,35 @@ export class DocumentReviewRequestsService {
 	}
 
 	/**
+	 * QUA-298: visible version label from the uploaded file's name (input or storage),
+	 * falling back to the previous label only when neither is available.
+	 */
+	private async resolveNewVersionDisplayName(
+		input: Pick<UploadDocumentReviewFileVersion, "displayName">,
+		nextFileObjectId: string,
+		previousDisplayName: string | null | undefined,
+		nextVersion: number
+	): Promise<string> {
+		let storageName: string | null = null
+		if (!input.displayName?.trim()) {
+			const [uploadedFile] = await db
+				.select({ s3Key: fileObjects.s3Key })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, nextFileObjectId))
+				.limit(1)
+			storageName = uploadedFile?.s3Key ? fileNameFromS3Key(uploadedFile.s3Key) : null
+		}
+		return versionedReviewDisplayName(
+			preferredUploadedReviewFileName({
+				inputDisplayName: input.displayName,
+				uploadedFileNameFromStorage: storageName,
+				previousDisplayName,
+			}),
+			nextVersion
+		)
+	}
+
+	/**
 	 * Where a review document is used for signing: meeting documents and QuickSign projects
 	 * that hold either the review file itself or the notary's copy of it.
 	 *
@@ -5215,7 +5985,7 @@ export class DocumentReviewRequestsService {
 					.from(fileObjects)
 					.where(and(eq(fileObjects.sha256, source.sha256), isNull(fileObjects.deletedAt)))
 			: []
-		const purposeByFileId = new Map<string, string>(sameBytes.map(f => [f.id, f.purpose]))
+		const purposeByFileId = new Map<string, string>(sameBytes.map((f) => [f.id, f.purpose]))
 		const fileIds = [...new Set([args.reviewFileObjectId, ...purposeByFileId.keys()])]
 
 		const appointmentDocs = args.appointmentIds.length
@@ -5253,7 +6023,7 @@ export class DocumentReviewRequestsService {
 
 		return {
 			appointmentDocuments: appointmentDocs,
-			projects: projectRows.map(project => ({
+			projects: projectRows.map((project) => ({
 				id: project.id,
 				documentFileObjectId: project.documentFileObjectId,
 				atProvider: Boolean(project.doconchainProjectUuid),
@@ -5287,9 +6057,11 @@ export class DocumentReviewRequestsService {
 			.where(and(eq(documentReviewRequestFiles.reviewRequestId, row.id), activeReviewFileSql()))
 		const requestedKey = input.documentKey.trim()
 		const target = fileRows.find(
-			f => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
+			(f) => (f.documentKey ?? f.fileObjectId) === requestedKey || f.fileObjectId === requestedKey
 		)
 		if (!target) return null
+		// QUA-266: validate the signer answers before any signing copy is written.
+		this.resolvePaidVersionSigning(target, input.signerStatuses)
 
 		const copies = await this.findSigningCopiesOfReviewFile(db, {
 			reviewFileObjectId: target.fileObjectId,
@@ -5298,23 +6070,26 @@ export class DocumentReviewRequestsService {
 		})
 		const usedPurposes = new Set(
 			[
-				...copies.appointmentDocuments.map(d => d.fileObjectId),
-				...copies.projects.map(p => p.documentFileObjectId),
+				...copies.appointmentDocuments.map((d) => d.fileObjectId),
+				...copies.projects.map((p) => p.documentFileObjectId),
 			]
-				.filter(id => id !== target.fileObjectId)
-				.map(id => copies.purposeByFileId.get(id))
+				.filter((id) => id !== target.fileObjectId)
+				.map((id) => copies.purposeByFileId.get(id))
 		)
 		if (usedPurposes.size === 0) return null
 
 		const enpUserId = row.enpUserId
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
-		const baseName = (target.displayName?.trim() || "Document")
-			.replace(/\.[A-Za-z0-9]{1,5}$/, "")
-			.replace(/_v\d+$/i, "")
-		const displayName = `${baseName}_v${(target.version ?? 1) + 1}.pdf`
+		// QUA-298: meeting/QS copies use the same new-file label as the review row.
+		const displayName = await this.resolveNewVersionDisplayName(
+			input,
+			nextFileObjectId,
+			target.displayName,
+			(target.version ?? 1) + 1
+		)
 
 		const result: { meetingFileObjectId?: string; qsOriginalFileObjectId?: string } = {}
-		if ([...usedPurposes].some(purpose => purpose !== "qs_original")) {
+		if ([...usedPurposes].some((purpose) => purpose !== "qs_original")) {
 			result.meetingFileObjectId = (
 				await this.files.copyReviewAttachmentToMeetingDocument({
 					sourceFileId: nextFileObjectId,
@@ -5358,7 +6133,7 @@ export class DocumentReviewRequestsService {
 	private async assertEnpCanRespondToReview(
 		ctx: QlegalSessionContext,
 		reviewId: string,
-		opts?: { allowedStatuses?: Array<"pending" | "quote_sent">; enpOnly?: boolean }
+		opts?: { allowedStatuses?: Array<"pending" | "quote_sent"> }
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const allowedStatuses = opts?.allowedStatuses ?? ["pending"]
 		const [row] = await db
@@ -5373,11 +6148,6 @@ export class DocumentReviewRequestsService {
 			})
 		}
 		const isAssignedEnp = row.enpUserId === ctx.userId
-		if (opts?.enpOnly && !isAssignedEnp) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can send a quote",
-			})
-		}
 		const isSecretaryForEnp = isAssignedEnp
 			? false
 			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
@@ -5409,12 +6179,57 @@ export class DocumentReviewRequestsService {
 		return row
 	}
 
+	/**
+	 * QUA-266: a replaced document needs Pre-signed or Unsigned for every stored signer.
+	 * Returns the new signing details, or null when the file has no stored signers.
+	 */
+	private resolveReplacementSigning(
+		target: {
+			clientSigningDetails: unknown
+			notarizationType?: string | null
+		},
+		statuses: ReplacementSignerStatus[] | undefined
+	): DocumentSigningDetails | null {
+		const result = applyReplacementSignerStatuses(
+			(target.clientSigningDetails as DocumentSigningDetails | null) ?? null,
+			statuses ?? [],
+			{
+				requireUnsigned: notarialActRequiresUnsigned(target.notarizationType),
+			}
+		)
+		if (!result.ok) throw new ORPCError("BAD_REQUEST", { message: result.message })
+		return result.details
+	}
+
+	/**
+	 * QUA-266: a new version after payment. The paid quote fixed who signs in the session,
+	 * so the confirmed statuses must keep the quoted signing mode.
+	 */
+	private resolvePaidVersionSigning(
+		target: Parameters<DocumentReviewRequestsService["resolveReplacementSigning"]>[0] & {
+			signingMode: "live" | "pre_signed"
+			clientSigningMode: "live" | "pre_signed" | null
+		},
+		statuses: ReplacementSignerStatus[] | undefined
+	): DocumentSigningDetails | null {
+		const signing = this.resolveReplacementSigning(target, statuses)
+		if (signing && signing.mode !== (target.clientSigningMode ?? target.signingMode)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: REPLACEMENT_CHANGES_SESSION_SIGNERS,
+				data: { code: REPLACEMENT_CHANGES_SESSION_SIGNERS_CODE },
+			})
+		}
+		return signing
+	}
+
 	private async loadOrderedReviewFiles(reviewId: string) {
 		return db
 			.select({
 				fileObjectId: documentReviewRequestFiles.fileObjectId,
 				displayName: documentReviewRequestFiles.displayName,
 				documentType: documentReviewRequestFiles.documentType,
+				phDocumentType: documentReviewRequestFiles.phDocumentType,
+				documentTypeOther: documentReviewRequestFiles.documentTypeOther,
 				clientDocumentType: documentReviewRequestFiles.clientDocumentType,
 				purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
 				sortOrder: documentReviewRequestFiles.sortOrder,
@@ -5424,6 +6239,9 @@ export class DocumentReviewRequestsService {
 				edstCount: documentReviewRequestFiles.edstCount,
 				edstAmountCentavos: documentReviewRequestFiles.edstAmountCentavos,
 				edstAtcCode: documentReviewRequestFiles.edstAtcCode,
+				edstTransactionNo: documentReviewRequestFiles.edstTransactionNo,
+				edstPaidAt: documentReviewRequestFiles.edstPaidAt,
+				edstEntryNumber: documentReviewRequestFiles.edstEntryNumber,
 				signingMode: documentReviewRequestFiles.signingMode,
 				clientSigningMode: documentReviewRequestFiles.clientSigningMode,
 				clientSigningDetails: documentReviewRequestFiles.clientSigningDetails,
@@ -5451,6 +6269,20 @@ export class DocumentReviewRequestsService {
 			this.log.error(
 				`e-Snapped review quote e-invoice failed for appointment ${appointmentId}: ${msg}`
 			)
+		}
+	}
+
+	/** Issue a platform PayMongo payment link for a review quote shell. */
+	private async issueQuotePaymongoSafe(appointmentId: string): Promise<void> {
+		if (!this.quotePaymongo.isEnabled()) {
+			this.log.warn(`PayMongo not configured; skipped quote payment for ${appointmentId}`)
+			return
+		}
+		try {
+			await this.quotePaymongo.issueForAppointment(appointmentId)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.error(`PayMongo review quote payment failed for appointment ${appointmentId}: ${msg}`)
 		}
 	}
 
@@ -5535,11 +6367,11 @@ export class DocumentReviewRequestsService {
 	): number {
 		if (activeQuicksignProjectId?.trim()) {
 			const idx = orderedLinks.findIndex(
-				link => link.quicksignProjectId === activeQuicksignProjectId
+				(link) => link.quicksignProjectId === activeQuicksignProjectId
 			)
 			if (idx >= 0) return idx + 1
 		}
-		const firstWithoutProject = orderedLinks.findIndex(link => !link.quicksignProjectId)
+		const firstWithoutProject = orderedLinks.findIndex((link) => !link.quicksignProjectId)
 		if (firstWithoutProject >= 0) return firstWithoutProject + 1
 		return Math.max(1, orderedLinks.length)
 	}
@@ -5677,18 +6509,38 @@ export class DocumentReviewRequestsService {
 			.where(eq(appointmentDocuments.appointmentId, appointmentId))
 			.orderBy(asc(appointmentDocuments.createdAt))
 
-		const meetingFileLinks = reviewFiles.map((reviewFile, index) => {
-			const apptDoc = apptDocs[index]
-			return {
-				reviewSourceFileId: reviewFile.fileObjectId,
-				fileObjectId: apptDoc?.fileObjectId ?? reviewFile.fileObjectId,
-				displayName: apptDoc?.displayName ?? reviewFile.displayName,
-				notarizationType: (reviewFile.notarizationType ??
-					apptDoc?.documentType ??
-					defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
-				signingMode: reviewFile.signingMode ?? row.signingMode,
-			}
+		// Never pair by list index alone: shell rows often share the same createdAt, and
+		// sortOrder can diverge from insert order — that swaps pre_signed/live onto the
+		// wrong PDF. Match copies by sha256 (then displayName) instead.
+		const shaIds = [
+			...new Set([
+				...reviewFiles.map((file) => file.fileObjectId),
+				...apptDocs.map((doc) => doc.fileObjectId),
+			]),
+		]
+		const shaRows =
+			shaIds.length > 0
+				? await db
+						.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+						.from(fileObjects)
+						.where(inArray(fileObjects.id, shaIds))
+				: []
+		const shaByFileId = new Map(shaRows.map((file) => [file.id, file.sha256]))
+		const paired = pairReviewFilesWithAppointmentDocuments({
+			reviewFiles,
+			appointmentDocs: apptDocs,
+			shaByFileId,
 		})
+
+		const meetingFileLinks = paired.map(({ review: reviewFile, appointmentDoc: apptDoc }) => ({
+			reviewSourceFileId: reviewFile.fileObjectId,
+			fileObjectId: apptDoc?.fileObjectId ?? reviewFile.fileObjectId,
+			displayName: apptDoc?.displayName ?? reviewFile.displayName,
+			notarizationType: (reviewFile.notarizationType ??
+				apptDoc?.documentType ??
+				defaultNotarizationType) as ApproveDocumentReviewRequest["notarizationType"],
+			signingMode: reviewFile.signingMode ?? row.signingMode,
+		}))
 
 		return this.bootstrapRenMeetingQuicksignProjects(
 			ctx,
@@ -5821,7 +6673,7 @@ export class DocumentReviewRequestsService {
 	): Promise<string | null> {
 		const ordered = [...fileLinks].sort((a, b) => a.sortOrder - b.sortOrder)
 		const projectIds = ordered
-			.map(link => link.quicksignProjectId?.trim())
+			.map((link) => link.quicksignProjectId?.trim())
 			.filter((id): id is string => Boolean(id))
 		if (!projectIds.length) return activeQuicksignProjectId ?? null
 
@@ -5830,7 +6682,7 @@ export class DocumentReviewRequestsService {
 			.from(quicksignProjects)
 			.where(inArray(quicksignProjects.id, projectIds))
 
-		const statusById = new Map(rows.map(row => [row.id, row.status]))
+		const statusById = new Map(rows.map((row) => [row.id, row.status]))
 		let firstIncompleteProjectId: string | null = null
 		for (const link of ordered) {
 			const projectId = link.quicksignProjectId?.trim()
@@ -5923,10 +6775,10 @@ export class DocumentReviewRequestsService {
 		if (rows.length === 0) return 0
 
 		const preApprovalCount = rows.filter(
-			row => row.status === "pending" || row.status === "quote_sent"
+			(row) => row.status === "pending" || row.status === "quote_sent"
 		).length
 
-		const approvedRows = rows.filter(row => row.status === "approved")
+		const approvedRows = rows.filter((row) => row.status === "approved")
 		if (approvedRows.length === 0) return preApprovalCount
 
 		const fileRows = await db
@@ -5940,7 +6792,7 @@ export class DocumentReviewRequestsService {
 				and(
 					inArray(
 						documentReviewRequestFiles.reviewRequestId,
-						approvedRows.map(row => row.id)
+						approvedRows.map((row) => row.id)
 					),
 					activeReviewFileSql()
 				)
@@ -5962,7 +6814,7 @@ export class DocumentReviewRequestsService {
 			rawFilesByRequest
 		)
 		const activeApprovedCount = approvedRows.filter(
-			row => !(completeById.get(row.id) ?? false)
+			(row) => !(completeById.get(row.id) ?? false)
 		).length
 		return preApprovalCount + activeApprovedCount
 	}
@@ -5979,11 +6831,15 @@ export class DocumentReviewRequestsService {
 		blockedIds: Set<string>
 		permanentIds: Set<string>
 		reclaimAvailableAtById: Map<string, string>
+		declinedIds: Set<string>
+		declineReasonById: Map<string, string>
 	}> {
 		const empty = {
 			blockedIds: new Set<string>(),
 			permanentIds: new Set<string>(),
 			reclaimAvailableAtById: new Map<string, string>(),
+			declinedIds: new Set<string>(),
+			declineReasonById: new Map<string, string>(),
 		}
 		const conditions = [eq(documentReviewEnpApprovals.enpUserId, enpUserId)]
 		if (reviewIds && reviewIds.length > 0) {
@@ -5995,11 +6851,18 @@ export class DocumentReviewRequestsService {
 			.select({
 				reviewRequestId: documentReviewEnpApprovals.reviewRequestId,
 				clientDeniedAt: documentReviewEnpApprovals.clientDeniedAt,
+				enpDeclinedAt: documentReviewEnpApprovals.enpDeclinedAt,
+				enpDeclineReason: documentReviewEnpApprovals.enpDeclineReason,
 			})
 			.from(documentReviewEnpApprovals)
 			.where(and(...conditions))
 		const now = new Date()
 		for (const row of rows) {
+			if (row.enpDeclinedAt) {
+				empty.declinedIds.add(row.reviewRequestId)
+				const reason = row.enpDeclineReason?.trim()
+				if (reason) empty.declineReasonById.set(row.reviewRequestId, reason)
+			}
 			const block = classifyEnpApproval(row, now)
 			if (block.kind === "permanent") {
 				empty.blockedIds.add(row.reviewRequestId)
@@ -6028,9 +6891,35 @@ export class DocumentReviewRequestsService {
 			})
 	}
 
+	/** Persist Declined history for an ENP who releases a claimed open-pool upload. */
+	private async recordEnpDecline(
+		reviewRequestId: string,
+		enpUserId: string,
+		reason: string
+	): Promise<void> {
+		const now = new Date()
+		const trimmed = reason.trim()
+		await db
+			.insert(documentReviewEnpApprovals)
+			.values({
+				reviewRequestId,
+				enpUserId,
+				approvedAt: now,
+				enpDeclinedAt: now,
+				enpDeclineReason: trimmed || null,
+			})
+			.onConflictDoUpdate({
+				target: [documentReviewEnpApprovals.reviewRequestId, documentReviewEnpApprovals.enpUserId],
+				set: {
+					enpDeclinedAt: now,
+					enpDeclineReason: trimmed || null,
+				},
+			})
+	}
+
 	/**
 	 * ENP-initiated reviews close in place. A booking created for one ENP is
-	 * cancelled and kept off the deck. Only a true open-pool upload is released.
+	 * closed and kept out of the open pool. Only a true open-pool upload is released.
 	 */
 	private async closeOrPoolUpload(
 		row: typeof documentReviewRequests.$inferSelect,
@@ -6038,7 +6927,7 @@ export class DocumentReviewRequestsService {
 			previousEnpUserId: string | null
 			clientNotice: string | null
 			enpInitiated: {
-				status: "declined" | "cancelled"
+				status: "rejected" | "declined" | "cancelled"
 				declineReason?: string
 				rejectionReason?: string
 			}
@@ -6052,12 +6941,21 @@ export class DocumentReviewRequestsService {
 			return { kind: "enp_closed", row: closed }
 		}
 		if (row.directEnpUserId) {
-			const closed = await this.cancelDirectEnpBooking(row, opts.clientNotice)
+			const closed = await this.cancelDirectEnpBooking(row, {
+				status: opts.enpInitiated.status,
+				clientNotice: opts.clientNotice,
+				declineReason: opts.enpInitiated.declineReason,
+				rejectionReason: opts.enpInitiated.rejectionReason,
+			})
 			return { kind: "direct_cancelled", row: closed }
 		}
 		const released = await this.releaseUploadToOpenPool(row, {
 			previousEnpUserId: opts.previousEnpUserId,
 			clientNotice: opts.clientNotice,
+			enpDeclineReason:
+				opts.enpInitiated.status === "rejected"
+					? (opts.enpInitiated.rejectionReason ?? opts.clientNotice)
+					: null,
 		})
 		return { kind: "pooled", row: released }
 	}
@@ -6065,14 +6963,25 @@ export class DocumentReviewRequestsService {
 	/**
 	 * Direct bookings never re-enter the open pool. `directEnpUserId` and `enpUserId`
 	 * stay set so the upload cannot appear in another ENP's Available list.
+	 *
+	 * Terminal status depends on who closed it: ENP decline → `rejected`, client quote
+	 * decline → `declined`, client withdraw → `cancelled`.
 	 */
 	private async cancelDirectEnpBooking(
 		row: typeof documentReviewRequests.$inferSelect,
-		clientNotice: string | null
+		opts: {
+			status: "rejected" | "declined" | "cancelled"
+			clientNotice: string | null
+			declineReason?: string
+			rejectionReason?: string
+		}
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const now = new Date()
 		const reason =
-			clientNotice?.trim() || "This notary did not proceed with your request."
+			opts.clientNotice?.trim() ||
+			opts.declineReason?.trim() ||
+			opts.rejectionReason?.trim() ||
+			"This notary did not proceed with your request."
 
 		if (row.quoteAppointmentId) {
 			await db
@@ -6091,8 +7000,10 @@ export class DocumentReviewRequestsService {
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
-				status: "cancelled",
-				rejectionReason: reason,
+				status: opts.status,
+				...(opts.status === "declined"
+					? { declineReason: reason, rejectionReason: null }
+					: { rejectionReason: reason }),
 				respondedAt: now,
 				updatedAt: now,
 			})
@@ -6102,7 +7013,7 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to cancel review request" })
 		}
 
-		const payload = { reviewRequestId: row.id, status: "cancelled" as const }
+		const payload = { reviewRequestId: row.id, status: opts.status }
 		this.events.emitToUser(row.clientUserId, "document-review:updated", payload)
 		if (row.enpUserId) {
 			this.events.emitToUser(row.enpUserId, "document-review:updated", payload)
@@ -6150,7 +7061,7 @@ export class DocumentReviewRequestsService {
 	private async closeEnpInitiatedReview(
 		row: typeof documentReviewRequests.$inferSelect,
 		opts: {
-			status: "declined" | "cancelled"
+			status: "rejected" | "declined" | "cancelled"
 			declineReason?: string
 			rejectionReason?: string
 		}
@@ -6201,13 +7112,20 @@ export class DocumentReviewRequestsService {
 		opts: {
 			previousEnpUserId: string | null
 			clientNotice: string | null
+			/** When set, the releasing ENP keeps a Declined history row with this reason. */
+			enpDeclineReason?: string | null
 		}
 	): Promise<typeof documentReviewRequests.$inferSelect> {
 		const now = new Date()
 		const previousEnpUserId = opts.previousEnpUserId ?? row.enpUserId
+		const enpDeclineReason = opts.enpDeclineReason?.trim() || null
 
 		if (previousEnpUserId) {
-			await this.recordEnpApproval(row.id, previousEnpUserId)
+			if (enpDeclineReason) {
+				await this.recordEnpDecline(row.id, previousEnpUserId, enpDeclineReason)
+			} else {
+				await this.recordEnpApproval(row.id, previousEnpUserId)
+			}
 		}
 
 		if (row.quoteAppointmentId) {
@@ -6261,30 +7179,17 @@ export class DocumentReviewRequestsService {
 			})
 			.where(eq(documentReviewRequestFiles.reviewRequestId, row.id))
 
-		// A live deck turn becomes moot once the upload is re-pooled; record it so
-		// the ledger stays truthful before the columns are reset below.
-		if (row.deckOfferedEnpUserId) {
-			await this.settleDeckTurn(row.id, row.deckOfferedEnpUserId, "superseded")
-			this.events.emitToUser(row.deckOfferedEnpUserId, "document-review:updated", {
-				reviewRequestId: row.id,
-				status: "open",
-			})
-		}
-
 		const [updated] = await db
 			.update(documentReviewRequests)
 			.set({
 				status: "open",
 				enpUserId: null,
-				offersOpenUntil: null,
-				deckOfferedEnpUserId: null,
-				deckOfferExpiresAt: null,
-				// Restart the rotation among ENPs who have not yet had a turn on
-				// this upload (the turns ledger keeps past decliners excluded).
-				deckExhaustedAt: null,
+				/** Remaining open-pool window from the original upload time (24h retention). */
+				offersOpenUntil: documentReviewOpenPoolExpiresAt(row.createdAt),
 				rejectionReason: opts.clientNotice,
 				declineReason: null,
 				quoteSentAt: null,
+				quoteExpiresAt: null,
 				quoteNotes: null,
 				quoteSecretaryName: null,
 				quoteSecretaryPhone: null,
@@ -6316,15 +7221,310 @@ export class DocumentReviewRequestsService {
 			reviewRequestId: row.id,
 			status: "open",
 		})
-		if (this.deckingEnabled()) {
-			void this.advanceDeck(row.id).catch(() => {})
-		} else {
-			void this.notifyCertifiedEnpsOfOpenUpload(row.id, row.clientUserId, {
-				excludeEnpUserIds: previousEnpUserId ? [previousEnpUserId] : [],
-			}).catch(() => {})
-		}
+		void this.notifyCertifiedEnpsOfOpenUpload(row.id, row.clientUserId, {
+			excludeEnpUserIds: previousEnpUserId ? [previousEnpUserId] : [],
+		}).catch(() => {})
 
 		return updated
+	}
+
+	async expireQuotedRequests(): Promise<number> {
+		const now = new Date()
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "quote_sent"),
+					isNotNull(documentReviewRequests.quoteExpiresAt),
+					lt(documentReviewRequests.quoteExpiresAt, now)
+				)
+			)
+		let expired = 0
+		for (const row of rows) {
+			try {
+				await this.releaseUploadToOpenPool(row, {
+					previousEnpUserId: row.enpUserId,
+					clientNotice: `The quote expired because it was not paid within ${formatQuotePaymentWindow(QUOTE_PAYMENT_WINDOW_MINUTES)}.`,
+				})
+				expired++
+			} catch (error) {
+				this.log.error(`Failed to expire quoted request ${row.id}`, error as Error)
+			}
+		}
+		return expired
+	}
+
+	/**
+	 * Mid-window follow-up: ask the client to complete / update the open-pool upload
+	 * so an ENP can review a finished document before the 24-hour retention ends.
+	 */
+	async sendOpenPoolCompletenessReminders(now = new Date()): Promise<number> {
+		const reminderBefore = new Date(
+			now.getTime() - DOCUMENT_REVIEW_OPEN_POOL_COMPLETENESS_REMINDER_MS
+		)
+		const retentionCutoff = new Date(now.getTime() - DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.openPoolCompletenessReminderSentAt),
+					lte(documentReviewRequests.createdAt, reminderBefore),
+					gt(documentReviewRequests.createdAt, retentionCutoff)
+				)
+			)
+
+		let sent = 0
+		for (const row of rows) {
+			try {
+				const [updated] = await db
+					.update(documentReviewRequests)
+					.set({
+						openPoolCompletenessReminderSentAt: now,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(documentReviewRequests.id, row.id),
+							eq(documentReviewRequests.status, "open"),
+							isNull(documentReviewRequests.enpUserId),
+							isNull(documentReviewRequests.openPoolCompletenessReminderSentAt)
+						)
+					)
+					.returning()
+				if (!updated) continue
+
+				const hoursLeft = Math.max(
+					1,
+					Math.ceil(
+						(row.createdAt.getTime() + DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS - now.getTime()) /
+							(60 * 60 * 1000)
+					)
+				)
+				await this.notifyClientOpenPoolCompletenessReminder({
+					clientUserId: row.clientUserId,
+					title: row.title,
+					reviewId: row.id,
+					hoursLeft,
+				})
+				sent++
+			} catch (error) {
+				this.log.error(
+					`Failed to send open-pool completeness reminder for ${row.id}`,
+					error as Error
+				)
+			}
+		}
+		return sent
+	}
+
+	/**
+	 * Cancel unclaimed open-pool uploads older than 24 hours and email the client to re-upload.
+	 */
+	async expireStaleOpenPoolUploads(now = new Date()): Promise<number> {
+		const cutoff = new Date(now.getTime() - DOCUMENT_REVIEW_OPEN_POOL_RETENTION_MS)
+		const notice =
+			"This upload was removed from Available Documents because it was not claimed within 24 hours. Please upload a new document."
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "open"),
+					isNull(documentReviewRequests.enpUserId),
+					lt(documentReviewRequests.createdAt, cutoff)
+				)
+			)
+
+		let expired = 0
+		for (const row of rows) {
+			try {
+				const [updated] = await db
+					.update(documentReviewRequests)
+					.set({
+						status: "cancelled",
+						rejectionReason: notice,
+						respondedAt: now,
+						offersOpenUntil: null,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(documentReviewRequests.id, row.id),
+							eq(documentReviewRequests.status, "open"),
+							isNull(documentReviewRequests.enpUserId)
+						)
+					)
+					.returning()
+				if (!updated) continue
+
+				await db
+					.update(documentReviewOffers)
+					.set({ status: "withdrawn", updatedAt: now })
+					.where(
+						and(
+							eq(documentReviewOffers.reviewRequestId, row.id),
+							eq(documentReviewOffers.status, "active")
+						)
+					)
+
+				this.events.emitToUser(row.clientUserId, "document-review:updated", {
+					reviewRequestId: row.id,
+					status: "cancelled",
+				})
+				void this.notifyCertifiedEnpsOfExpiredOpenUpload(row.id, row.clientUserId).catch(() => {})
+				await this.notifyClientOpenPoolUploadExpired({
+					clientUserId: row.clientUserId,
+					title: row.title,
+					reviewId: row.id,
+				})
+				expired++
+			} catch (error) {
+				this.log.error(`Failed to expire stale open-pool upload ${row.id}`, error as Error)
+			}
+		}
+		return expired
+	}
+
+	private async notifyClientOpenPoolCompletenessReminder(input: {
+		clientUserId: string
+		title: string
+		reviewId: string
+		hoursLeft: number
+	}): Promise<void> {
+		try {
+			const email = await this.emailForUser(input.clientUserId)
+			if (!email) return
+			const name = await this.loadDisplayName(input.clientUserId)
+			await this.email.sendTransactional(email, "open_pool_upload_completeness_reminder", {
+				name,
+				title: input.title,
+				hoursLeft: String(input.hoursLeft),
+				reviewUrl: `${publicAppUrl()}/upload-document/${input.reviewId}`,
+			})
+		} catch (error) {
+			this.log.warn(
+				`open-pool completeness reminder email failed for review=${input.reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
+	private async notifyClientOpenPoolUploadExpired(input: {
+		clientUserId: string
+		title: string
+		reviewId: string
+	}): Promise<void> {
+		try {
+			const email = await this.emailForUser(input.clientUserId)
+			if (!email) return
+			const name = await this.loadDisplayName(input.clientUserId)
+			await this.email.sendTransactional(email, "open_pool_upload_expired", {
+				name,
+				title: input.title,
+				uploadUrl: `${publicAppUrl()}/upload-document`,
+			})
+		} catch (error) {
+			this.log.warn(
+				`open-pool expired email failed for review=${input.reviewId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`.slice(0, 280)
+			)
+		}
+	}
+
+	/**
+	 * Open-pool marketplace broadcasts skip firm / enterprise workspace notaries.
+	 * Legacy firm-homed ENPs (`subOrg.kind === "firm"`) never browse the pool.
+	 * Dual-workspace firm members only receive pool events while their preferred
+	 * workspace is Personal — firm context hides Available Documents open-pool rows.
+	 */
+	private shouldSkipOpenPoolBroadcast(enp: {
+		userId: string
+		kind: string
+		firmSubOrgId: string | null
+		activeWorkspace: "personal" | "firm" | null
+	}): boolean {
+		if (enp.kind === "firm") return true
+		if (enp.firmSubOrgId && enp.activeWorkspace !== "personal") return true
+		return false
+	}
+
+	private async notifyCertifiedEnpsOfExpiredOpenUpload(
+		reviewRequestId: string,
+		clientId: string
+	): Promise<void> {
+		const enpRows = await db
+			.select({
+				userId: enpProfiles.userId,
+				kind: subOrgs.kind,
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+				activeWorkspace: users.activeWorkspace,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.certificateStatus, "certified"),
+					isNull(users.deletedAt),
+					isNull(subOrgs.deletedAt)
+				)
+			)
+
+		for (const enp of enpRows) {
+			if (enp.userId === clientId || this.shouldSkipOpenPoolBroadcast(enp)) continue
+			this.events.emitToUser(enp.userId, "document-review:updated", {
+				reviewRequestId,
+				status: "cancelled",
+			})
+			this.notifySecretaryUsersForEnp(enp.userId, "document-review:updated", {
+				reviewRequestId,
+				status: "cancelled",
+			})
+		}
+	}
+
+	/**
+	 * Pending uploads whose ENP missed the 30-minute quote-send window.
+	 * Direct / ENP-initiated bookings cancel; open-pool uploads return to Available.
+	 */
+	async expireMissedQuoteSends(now = new Date()): Promise<number> {
+		const rows = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				and(
+					eq(documentReviewRequests.status, "pending"),
+					isNotNull(documentReviewRequests.enpUserId),
+					isNull(documentReviewRequests.quoteSentAt),
+					isNotNull(documentReviewRequests.offersOpenUntil),
+					lte(documentReviewRequests.offersOpenUntil, now)
+				)
+			)
+		let expired = 0
+		const notice =
+			"The notary did not send a quote within the 30-minute window, so this request was closed."
+		for (const row of rows) {
+			try {
+				await this.closeOrPoolUpload(row, {
+					previousEnpUserId: row.enpUserId,
+					clientNotice: notice,
+					enpInitiated: {
+						status: "cancelled",
+						rejectionReason: notice,
+					},
+				})
+				expired++
+			} catch (error) {
+				this.log.error(`Failed to expire missed quote-send ${row.id}`, error as Error)
+			}
+		}
+		return expired
 	}
 
 	/**
@@ -6337,7 +7537,7 @@ export class DocumentReviewRequestsService {
 	): Promise<DocumentReviewRequestRow[]> {
 		const now = Date.now()
 		const toExtend = rows.filter(
-			row =>
+			(row) =>
 				row.status === "open" &&
 				!row.enpUserId &&
 				row.offersOpenUntil !== null &&
@@ -6371,7 +7571,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		if (extendedById.size === 0) return rows
-		return rows.map(row => extendedById.get(row.id) ?? row)
+		return rows.map((row) => extendedById.get(row.id) ?? row)
 	}
 
 	private async notifyCertifiedEnpsOfOpenUpload(
@@ -6381,7 +7581,12 @@ export class DocumentReviewRequestsService {
 	): Promise<void> {
 		const excluded = new Set(opts?.excludeEnpUserIds ?? [])
 		const enpRows = await db
-			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
+			.select({
+				userId: enpProfiles.userId,
+				kind: subOrgs.kind,
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+				activeWorkspace: users.activeWorkspace,
+			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
@@ -6394,7 +7599,7 @@ export class DocumentReviewRequestsService {
 			)
 
 		for (const enp of enpRows) {
-			if (enp.kind === "firm" || enp.userId === clientId) continue
+			if (enp.userId === clientId || this.shouldSkipOpenPoolBroadcast(enp)) continue
 			if (excluded.has(enp.userId)) continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
@@ -6407,18 +7612,58 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
+	private async notifyCertifiedEnpsOfClaimedUpload(
+		reviewRequestId: string,
+		clientId: string,
+		approvedByEnpUserId: string
+	): Promise<void> {
+		const enpRows = await db
+			.select({
+				userId: enpProfiles.userId,
+				kind: subOrgs.kind,
+				firmSubOrgId: enpProfiles.firmSubOrgId,
+				activeWorkspace: users.activeWorkspace,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.certificateStatus, "certified"),
+					isNull(users.deletedAt),
+					isNull(subOrgs.deletedAt)
+				)
+			)
+
+		for (const enp of enpRows) {
+			if (
+				enp.userId === clientId ||
+				enp.userId === approvedByEnpUserId ||
+				this.shouldSkipOpenPoolBroadcast(enp)
+			) {
+				continue
+			}
+			this.events.emitToUser(enp.userId, "document-review:updated", {
+				reviewRequestId,
+				status: "pending",
+				enpApprovalFinal: true,
+				approvedByOtherEnp: true,
+			})
+		}
+	}
+
 	private notifySecretaryUsersForEnp(enpUserId: string, event: string, payload: unknown): void {
 		void db
 			.select({ secretaryUserId: secretarySubOrgMemberships.secretaryUserId })
 			.from(secretarySubOrgMemberships)
 			.innerJoin(enpProfiles, enpInSecretaryOrg())
 			.where(eq(enpProfiles.userId, enpUserId))
-			.then(rows => {
-				for (const secretaryUserId of new Set(rows.map(row => row.secretaryUserId))) {
+			.then((rows) => {
+				for (const secretaryUserId of new Set(rows.map((row) => row.secretaryUserId))) {
 					this.events.emitToUser(secretaryUserId, event, payload)
 				}
 			})
-			.catch(error => {
+			.catch((error) => {
 				const message = error instanceof Error ? error.message : String(error)
 				this.log.warn(`Could not notify secretary users for ENP ${enpUserId}: ${message}`)
 			})
@@ -6433,347 +7678,6 @@ export class DocumentReviewRequestsService {
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
 	}
 
-	// ------------------------------------------------------------------
-	// Decking: one ENP at a time holds an exclusive window on a pool upload
-	// ------------------------------------------------------------------
-
-	private deckingEnabled(): boolean {
-		return env.DOCUMENT_REVIEW_DECKING_ENABLED === "true"
-	}
-
-	/** Record how an ENP's deck turn on this upload ended (idempotent upsert). */
-	private async settleDeckTurn(
-		reviewRequestId: string,
-		enpUserId: string,
-		outcome: "accepted" | "passed" | "expired" | "superseded"
-	): Promise<void> {
-		try {
-			const respondedAt = new Date()
-			await db
-				.insert(documentReviewDeckTurns)
-				.values({ reviewRequestId, enpUserId, outcome, respondedAt })
-				.onConflictDoUpdate({
-					target: [documentReviewDeckTurns.reviewRequestId, documentReviewDeckTurns.enpUserId],
-					set: { outcome, respondedAt },
-				})
-		} catch (error) {
-			this.log.warn(
-				`settleDeckTurn failed review=${reviewRequestId} enp=${enpUserId}: ${
-					error instanceof Error ? error.message : String(error)
-				}`
-			)
-		}
-	}
-
-	/**
-	 * Eligible deck candidates for an upload: certified, non-firm, not the client,
-	 * minus ENPs who already had a turn on it or approved it once before. Presence
-	 * and last-turn-anywhere feed the fairness ordering in `pickNextDeckEnp`.
-	 */
-	private async loadDeckCandidates(
-		reviewRequestId: string,
-		clientUserId: string
-	): Promise<DeckCandidate[]> {
-		const enpRows = await db
-			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
-			.from(enpProfiles)
-			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
-			.where(
-				and(
-					eq(enpProfiles.certificateStatus, "certified"),
-					isNull(users.deletedAt),
-					isNull(subOrgs.deletedAt)
-				)
-			)
-
-		const eligibleIds = enpRows
-			.filter(enp => enp.kind !== "firm" && enp.userId !== clientUserId)
-			.map(enp => enp.userId)
-		if (!eligibleIds.length) return []
-
-		const now = new Date()
-		const [turned, approved, presence, lastTurns] = await Promise.all([
-			db
-				.select({ enpUserId: documentReviewDeckTurns.enpUserId })
-				.from(documentReviewDeckTurns)
-				.where(eq(documentReviewDeckTurns.reviewRequestId, reviewRequestId)),
-			db
-				.select({
-					enpUserId: documentReviewEnpApprovals.enpUserId,
-					clientDeniedAt: documentReviewEnpApprovals.clientDeniedAt,
-				})
-				.from(documentReviewEnpApprovals)
-				.where(eq(documentReviewEnpApprovals.reviewRequestId, reviewRequestId)),
-			db
-				.select({
-					userId: userWorkspacePresence.userId,
-					lastSeenAt: sql<Date | string | null>`max(${userWorkspacePresence.lastSeenAt})`,
-				})
-				.from(userWorkspacePresence)
-				.where(inArray(userWorkspacePresence.userId, eligibleIds))
-				.groupBy(userWorkspacePresence.userId),
-			db
-				.select({
-					enpUserId: documentReviewDeckTurns.enpUserId,
-					lastOfferedAt: sql<Date | string | null>`max(${documentReviewDeckTurns.offeredAt})`,
-				})
-				.from(documentReviewDeckTurns)
-				.where(inArray(documentReviewDeckTurns.enpUserId, eligibleIds))
-				.groupBy(documentReviewDeckTurns.enpUserId),
-		])
-
-		const toDate = (value: Date | string | null): Date | null => {
-			if (!value) return null
-			const parsed = value instanceof Date ? value : new Date(value)
-			return Number.isNaN(parsed.getTime()) ? null : parsed
-		}
-		const turnedIds = new Set(turned.map(t => t.enpUserId))
-		const approvalByEnp = new Map(approved.map(row => [row.enpUserId, row.clientDeniedAt]))
-		const excluded = new Set(
-			eligibleIds.filter(id =>
-				enpExcludedFromDeck({
-					hasDeckTurn: turnedIds.has(id),
-					hasApproval: approvalByEnp.has(id),
-					clientDeniedAt: approvalByEnp.get(id),
-					now,
-				})
-			)
-		)
-		const seenAt = new Map(presence.map(p => [p.userId, toDate(p.lastSeenAt)]))
-		const offeredAt = new Map(lastTurns.map(t => [t.enpUserId, toDate(t.lastOfferedAt)]))
-
-		return eligibleIds
-			.filter(id => !excluded.has(id))
-			.map(userId => ({
-				userId,
-				lastSeenAt: seenAt.get(userId) ?? null,
-				lastOfferedAt: offeredAt.get(userId) ?? null,
-			}))
-	}
-
-	/**
-	 * Offer this open upload to the next ENP in the deck. Falls back to the legacy
-	 * all-ENP broadcast once everyone eligible has had a turn, so a client is
-	 * never stranded by an exhausted deck. Safe to call concurrently: the turn
-	 * ledger's unique index and guarded UPDATEs make racing advancers converge.
-	 */
-	async advanceDeck(reviewRequestId: string): Promise<void> {
-		const [row] = await db
-			.select()
-			.from(documentReviewRequests)
-			.where(eq(documentReviewRequests.id, reviewRequestId))
-			.limit(1)
-		if (!row || row.status !== "open" || row.enpUserId || row.deckExhaustedAt) return
-
-		const now = new Date()
-		if (
-			row.deckOfferedEnpUserId &&
-			row.deckOfferExpiresAt &&
-			row.deckOfferExpiresAt.getTime() > now.getTime()
-		) {
-			return // a live window is already running
-		}
-
-		const approveLimitOn = await isEnpApproveLimitEnabled()
-		let remaining = await this.loadDeckCandidates(row.id, row.clientUserId)
-
-		while (remaining.length > 0) {
-			const picked = pickNextDeckEnp(remaining, now)
-			if (!picked) break
-			remaining = remaining.filter(candidate => candidate.userId !== picked.userId)
-
-			// An ENP at their exclusive-upload cap could not accept anyway; skip
-			// them without burning a fairness turn.
-			if (approveLimitOn && (await this.enpAtExclusiveUploadLimit(picked.userId))) continue
-
-			// Mint the turn first: the unique (upload, ENP) index means a racing
-			// advancer that already offered to this ENP makes us move on.
-			const minted = await db
-				.insert(documentReviewDeckTurns)
-				.values({ reviewRequestId: row.id, enpUserId: picked.userId })
-				.onConflictDoNothing({
-					target: [documentReviewDeckTurns.reviewRequestId, documentReviewDeckTurns.enpUserId],
-				})
-				.returning({ id: documentReviewDeckTurns.id })
-			if (!minted.length) continue
-
-			const expiresAt = computeDeckOfferExpiresAt(now)
-			const [offered] = await db
-				.update(documentReviewRequests)
-				.set({
-					deckOfferedEnpUserId: picked.userId,
-					deckOfferExpiresAt: expiresAt,
-					updatedAt: now,
-				})
-				.where(
-					and(
-						eq(documentReviewRequests.id, row.id),
-						eq(documentReviewRequests.status, "open"),
-						isNull(documentReviewRequests.enpUserId),
-						or(
-							isNull(documentReviewRequests.deckOfferedEnpUserId),
-							lte(documentReviewRequests.deckOfferExpiresAt, now)
-						)
-					)
-				)
-				.returning({ id: documentReviewRequests.id })
-
-			if (!offered) {
-				// Someone claimed it (or another advancer offered) between our read
-				// and write. Withdraw the turn we minted so this ENP is not barred
-				// from a future deck round they never actually got.
-				await db
-					.delete(documentReviewDeckTurns)
-					.where(
-						and(
-							eq(documentReviewDeckTurns.reviewRequestId, row.id),
-							eq(documentReviewDeckTurns.enpUserId, picked.userId),
-							eq(documentReviewDeckTurns.outcome, "offered")
-						)
-					)
-				return
-			}
-
-			// `document-review:open` reuses the existing "new upload" toast; the
-			// deck event carries the exclusivity window for richer UI.
-			this.events.emitToUser(picked.userId, "document-review:open", {
-				reviewRequestId: row.id,
-				clientId: row.clientUserId,
-			})
-			this.events.emitToUser(picked.userId, "document-review:deck-offered", {
-				reviewRequestId: row.id,
-				clientId: row.clientUserId,
-				deckOfferExpiresAt: expiresAt.toISOString(),
-			})
-			this.notifySecretaryUsersForEnp(picked.userId, "document-review:open", {
-				reviewRequestId: row.id,
-				clientId: row.clientUserId,
-			})
-			return
-		}
-
-		// Everyone eligible has had a turn: open to all (legacy behavior).
-		const [exhausted] = await db
-			.update(documentReviewRequests)
-			.set({
-				deckExhaustedAt: now,
-				deckOfferedEnpUserId: null,
-				deckOfferExpiresAt: null,
-				updatedAt: now,
-			})
-			.where(
-				and(
-					eq(documentReviewRequests.id, row.id),
-					eq(documentReviewRequests.status, "open"),
-					isNull(documentReviewRequests.enpUserId),
-					isNull(documentReviewRequests.deckExhaustedAt)
-				)
-			)
-			.returning({ id: documentReviewRequests.id })
-		if (exhausted) {
-			void this.notifyCertifiedEnpsOfOpenUpload(row.id, row.clientUserId).catch(() => {})
-		}
-	}
-
-	/** ENP declines their exclusive window; the deck advances immediately. */
-	async passDeckOffer(
-		ctx: QlegalSessionContext | null,
-		id: string
-	): Promise<DocumentReviewRequest> {
-		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-
-		const now = new Date()
-		const [cleared] = await db
-			.update(documentReviewRequests)
-			.set({ deckOfferedEnpUserId: null, deckOfferExpiresAt: null, updatedAt: now })
-			.where(
-				and(
-					eq(documentReviewRequests.id, id),
-					eq(documentReviewRequests.status, "open"),
-					isNull(documentReviewRequests.enpUserId),
-					eq(documentReviewRequests.deckOfferedEnpUserId, ctx.userId)
-				)
-			)
-			.returning()
-		if (!cleared) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This upload is not currently offered to you",
-			})
-		}
-
-		await this.settleDeckTurn(id, ctx.userId, "passed")
-		void this.advanceDeck(id).catch(error => {
-			this.log.warn(
-				`advanceDeck after pass failed for review=${id}: ${
-					error instanceof Error ? error.message : String(error)
-				}`
-			)
-		})
-
-		return (await this.shapeMany([cleared], { viewerUserId: ctx.userId }))[0]!
-	}
-
-	/**
-	 * Advance every deck whose exclusive window has lapsed. Called by the decking
-	 * cron; returns how many uploads were advanced.
-	 */
-	async sweepExpiredDeckOffers(now = new Date()): Promise<number> {
-		if (!this.deckingEnabled()) return 0
-
-		const rows = await db
-			.select({
-				id: documentReviewRequests.id,
-				deckOfferedEnpUserId: documentReviewRequests.deckOfferedEnpUserId,
-			})
-			.from(documentReviewRequests)
-			.where(
-				and(
-					eq(documentReviewRequests.status, "open"),
-					isNull(documentReviewRequests.enpUserId),
-					isNotNull(documentReviewRequests.deckOfferedEnpUserId),
-					lte(documentReviewRequests.deckOfferExpiresAt, now)
-				)
-			)
-
-		let advanced = 0
-		for (const row of rows) {
-			try {
-				const [cleared] = await db
-					.update(documentReviewRequests)
-					.set({ deckOfferedEnpUserId: null, deckOfferExpiresAt: null, updatedAt: new Date() })
-					.where(
-						and(
-							eq(documentReviewRequests.id, row.id),
-							eq(documentReviewRequests.status, "open"),
-							isNull(documentReviewRequests.enpUserId),
-							eq(documentReviewRequests.deckOfferedEnpUserId, row.deckOfferedEnpUserId!),
-							lte(documentReviewRequests.deckOfferExpiresAt, now)
-						)
-					)
-					.returning({ id: documentReviewRequests.id })
-				if (!cleared) continue
-
-				await this.settleDeckTurn(row.id, row.deckOfferedEnpUserId!, "expired")
-				// The former holder's screen otherwise learns only on its next poll —
-				// the card lingered past the countdown until a manual refresh.
-				this.events.emitToUser(row.deckOfferedEnpUserId!, "document-review:updated", {
-					reviewRequestId: row.id,
-					status: "open",
-				})
-				await this.advanceDeck(row.id)
-				advanced += 1
-			} catch (error) {
-				this.log.warn(
-					`Deck sweep failed for review=${row.id}: ${
-						error instanceof Error ? error.message : String(error)
-					}`
-				)
-			}
-		}
-		return advanced
-	}
-
 	private async assertAccessOrOpenPool(
 		ctx: QlegalSessionContext,
 		row: typeof documentReviewRequests.$inferSelect
@@ -6781,6 +7685,19 @@ export class DocumentReviewRequestsService {
 		if (ctx.userId === row.clientUserId) return
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
 		if (row.enpUserId && (await secretaryCanViewForEnp(ctx.userId, row.enpUserId))) return
+		// ENP who declined an open-pool claim keeps read access to their Declined history.
+		const [viewerDecline] = await db
+			.select({ enpDeclinedAt: documentReviewEnpApprovals.enpDeclinedAt })
+			.from(documentReviewEnpApprovals)
+			.where(
+				and(
+					eq(documentReviewEnpApprovals.reviewRequestId, row.id),
+					eq(documentReviewEnpApprovals.enpUserId, ctx.userId),
+					isNotNull(documentReviewEnpApprovals.enpDeclinedAt)
+				)
+			)
+			.limit(1)
+		if (viewerDecline?.enpDeclinedAt) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
 			if (ctx.activeContext === "firm" && (await firmSubOrgIdForEnpUser(ctx.userId))) {
 				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
@@ -6789,10 +7706,7 @@ export class DocumentReviewRequestsService {
 			if (firmId && row.workspaceSubOrgId === firmId) {
 				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
 			}
-			// Decking hides reserved rows from the pool LIST, but a direct link —
-			// the client's QR hand-off — may still view; the claim gate (not the
-			// view gate) is what enforces the reservation. A client denial still
-			// hides the upload from that ENP until the cooldown ends.
+			// A client denial hides the upload from that ENP until the cooldown ends.
 			const [approval] = await db
 				.select({ clientDeniedAt: documentReviewEnpApprovals.clientDeniedAt })
 				.from(documentReviewEnpApprovals)
@@ -7051,6 +7965,7 @@ export class DocumentReviewRequestsService {
 									notes: row.quoteNotes ?? null,
 									location: row.quoteMeetingAddress ?? null,
 									...(row.quoteSentAt ? { quoteSentAt: row.quoteSentAt } : {}),
+									...(row.quoteExpiresAt ? { quoteExpiresAt: row.quoteExpiresAt } : {}),
 									quoteVatApplied: row.quoteVatApplied,
 								}
 							: {}),
@@ -7078,7 +7993,7 @@ export class DocumentReviewRequestsService {
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
 		const primaryNotarizationType =
 			row.notarizationType ??
-			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 		const scheduledAt = lockedScheduledAt ?? resolveQuoteAppointmentPlaceholderSlot(row)
 		const now = new Date()
@@ -7133,7 +8048,7 @@ export class DocumentReviewRequestsService {
 		const meetingFileLinks = isInPersonQuote
 			? []
 			: await Promise.all(
-					fileLinks.map(async f => {
+					fileLinks.map(async (f) => {
 						const s3Key = (
 							await db
 								.select({ s3Key: fileObjects.s3Key })
@@ -7168,7 +8083,7 @@ export class DocumentReviewRequestsService {
 					row.quoteDurationMinutes ??
 					((row.appointmentPurpose ?? "notarization") === "consultation"
 						? CONSULTATION_DEFAULT_DURATION_MINUTES
-						: 60),
+						: REN_DEFAULT_DURATION_MINUTES),
 				notes: row.quoteNotes ?? null,
 				location: row.quoteMeetingAddress ?? null,
 				notarizationType: primaryNotarizationType,
@@ -7181,6 +8096,7 @@ export class DocumentReviewRequestsService {
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
 				quoteSentAt: row.quoteSentAt ?? now,
+				quoteExpiresAt: row.quoteExpiresAt ?? null,
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,
@@ -7208,7 +8124,7 @@ export class DocumentReviewRequestsService {
 
 		if (meetingFileLinks.length) {
 			await db.insert(appointmentDocuments).values(
-				meetingFileLinks.map(f => ({
+				meetingFileLinks.map((f) => ({
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
@@ -7219,6 +8135,9 @@ export class DocumentReviewRequestsService {
 					edstCount: normalizeEdstCount(f.edstCount),
 					edstAmountCentavos: f.edstAmountCentavos ?? null,
 					edstAtcCode: f.edstAtcCode ?? null,
+					edstTransactionNo: f.edstTransactionNo?.trim() || null,
+					edstPaidAt: f.edstPaidAt ?? null,
+					edstEntryNumber: f.edstEntryNumber?.trim() || null,
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					expectedSessionSignerCount:
 						f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
@@ -7257,7 +8176,7 @@ export class DocumentReviewRequestsService {
 
 		if (reviewDocTypes.length) {
 			await db.insert(appointmentDocumentTypes).values(
-				reviewDocTypes.map(t => ({
+				reviewDocTypes.map((t) => ({
 					appointmentId: createdAppt.id,
 					enpDocumentTypeId: t.enpDocumentTypeId,
 					pricePhpSnapshot: t.pricePhpSnapshot,
@@ -7282,17 +8201,35 @@ export class DocumentReviewRequestsService {
 			enpUserId: string
 		}
 	): Promise<AcceptDocumentReviewQuoteResponse> {
-		if (args.feeTotal <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Consultation quotes require a fee before the session can be confirmed",
-			})
-		}
-		const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, args.selectedSlot)
-		const [apt] = await db
+		const zeroFee = args.feeTotal <= 0
+		const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(
+			row,
+			args.selectedSlot,
+			zeroFee ? { allowZeroFee: true } : undefined
+		)
+		let [apt] = await db
 			.select()
 			.from(appointments)
 			.where(eq(appointments.id, quoteAppointmentId))
 			.limit(1)
+		if (zeroFee && apt && apt.status !== "confirmed") {
+			// ₱0 consultation (fee waived): nothing is due, so confirm without a payment step.
+			const confirmedAt = new Date()
+			;[apt] = await db
+				.update(appointments)
+				.set({
+					status: "confirmed",
+					canStart: true,
+					scheduledAt: args.scheduledAt,
+					appointmentPurpose: "consultation",
+					bookingPaymentMethod: "waived",
+					quotePaymentChannel: "waived",
+					confirmedAt,
+					updatedAt: confirmedAt,
+				})
+				.where(eq(appointments.id, quoteAppointmentId))
+				.returning()
+		}
 		if (!apt || apt.status !== "confirmed") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Complete payment before accepting this quote",
@@ -7381,10 +8318,10 @@ export class DocumentReviewRequestsService {
 				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
 			)
 
-		const existingIds = new Set(existing.map(e => e.fileObjectId))
+		const existingIds = new Set(existing.map((e) => e.fileObjectId))
 		const existingSha = new Set(
 			existing
-				.map(e => e.sha256)
+				.map((e) => e.sha256)
 				.filter((sha): sha is string => typeof sha === "string" && sha.length > 0)
 		)
 
@@ -7395,7 +8332,7 @@ export class DocumentReviewRequestsService {
 		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
 		const primaryNotarizationType =
 			row.notarizationType ??
-			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			fileLinks.find((f) => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
 
 		for (const f of fileLinks) {
@@ -7428,6 +8365,9 @@ export class DocumentReviewRequestsService {
 				edstCount: normalizeEdstCount(f.edstCount),
 				edstAmountCentavos: f.edstAmountCentavos ?? null,
 				edstAtcCode: f.edstAtcCode ?? null,
+				edstTransactionNo: f.edstTransactionNo?.trim() || null,
+				edstPaidAt: f.edstPaidAt ?? null,
+				edstEntryNumber: f.edstEntryNumber?.trim() || null,
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				expectedSessionSignerCount:
 					f.expectedSessionSignerCount ?? row.expectedSessionSignerCount ?? 2,
@@ -7545,9 +8485,13 @@ export class DocumentReviewRequestsService {
 				expectedSessionSignerCount: apt.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: apt.sessionSignerRoles ?? ["enp", "principal"],
 				sessionSignerSlots: apt.sessionSignerSlots ?? [],
+				sessionSignerSlotSigned: [],
+				viewerIsGuestInvitee: false,
+				viewerInviteRole: null,
+				viewerAppearanceMode: null,
 				signerAdmissionMode: apt.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				parentAppointmentId: apt.parentAppointmentId ?? null,
-				childAppointmentIds: childRows.map(child => child.id),
+				childAppointmentIds: childRows.map((child) => child.id),
 				createdAt: apt.createdAt,
 				updatedAt: apt.updatedAt,
 			},
@@ -7564,7 +8508,7 @@ export class DocumentReviewRequestsService {
 			result.set(row.id, false)
 		}
 
-		const approvedRows = rows.filter(r => r.status === "approved")
+		const approvedRows = rows.filter((r) => r.status === "approved")
 		if (!approvedRows.length) return result
 
 		const allProjectIds = new Set<string>()
@@ -7594,7 +8538,7 @@ export class DocumentReviewRequestsService {
 						.where(inArray(quicksignProjects.id, [...allProjectIds]))
 				: []
 
-		const projectById = new Map(projectRows.map(project => [project.id, project]))
+		const projectById = new Map(projectRows.map((project) => [project.id, project]))
 		const appointmentIds = new Set(directAppointmentIds)
 		for (const project of projectRows) {
 			const appointmentId = project.appointmentId?.trim()
@@ -7616,7 +8560,7 @@ export class DocumentReviewRequestsService {
 						.where(inArray(appointments.id, [...appointmentIds]))
 				: []
 
-		const aptById = new Map(aptRows.map(apt => [apt.id, apt]))
+		const aptById = new Map(aptRows.map((apt) => [apt.id, apt]))
 
 		const parentIdsForChildren = [...directAppointmentIds]
 		const childRows =
@@ -7648,17 +8592,17 @@ export class DocumentReviewRequestsService {
 			if (!files.length && row.approvedPath !== "meeting") continue
 
 			const projectIds = files
-				.map(file => file.quicksignProjectId?.trim())
+				.map((file) => file.quicksignProjectId?.trim())
 				.filter((id): id is string => Boolean(id))
 
 			if (row.approvedPath === "quicksign") {
 				if (projectIds.length !== files.length) continue
-				if (!projectIds.every(id => projectById.get(id)?.status === "completed")) continue
+				if (!projectIds.every((id) => projectById.get(id)?.status === "completed")) continue
 
 				const linkedAptIds = [
 					...new Set(
 						projectIds
-							.map(id => projectById.get(id)?.appointmentId?.trim())
+							.map((id) => projectById.get(id)?.appointmentId?.trim())
 							.filter((id): id is string => Boolean(id))
 					),
 				]
@@ -7669,17 +8613,20 @@ export class DocumentReviewRequestsService {
 				}
 
 				/** Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB. */
-				const requiresEnb = projectIds.some(id => projectById.get(id)?.signingMode === "pre_signed")
+				const requiresEnb = projectIds.some(
+					(id) => projectById.get(id)?.signingMode === "pre_signed"
+				)
 				if (!requiresEnb) {
 					result.set(row.id, true)
 					continue
 				}
 
-				const allAppointmentsComplete = linkedAptIds.every(aptId => {
+				const allAppointmentsComplete = linkedAptIds.every((aptId) => {
 					const apt = aptById.get(aptId)
 					if (!apt) return false
 					if (apt.kind === "quicksign" && apt.sessionMode === "in_person") {
-						return apt.enbSigningStatus === "completed" || apt.status === "ended"
+						// Appointment may end before principals finish ENB confirmation — wait on ENB.
+						return apt.enbSigningStatus === "completed"
 					}
 					return apt.status === "ended"
 				})
@@ -7696,7 +8643,7 @@ export class DocumentReviewRequestsService {
 				const children = childrenByParent.get(aptId) ?? []
 				/** Ignore cancelled/declined shells left over from topology changes. */
 				const activeChildren = children.filter(
-					child => child.status !== "cancelled" && child.status !== "declined"
+					(child) => child.status !== "cancelled" && child.status !== "declined"
 				)
 				/**
 				 * Complete when the approved parent session ended (including shared-schedule
@@ -7704,12 +8651,12 @@ export class DocumentReviewRequestsService {
 				 */
 				const completeViaParent = apt.status === "ended"
 				const completeViaChildren =
-					activeChildren.length > 0 && activeChildren.every(child => child.status === "ended")
+					activeChildren.length > 0 && activeChildren.every((child) => child.status === "ended")
 				if (!completeViaParent && !completeViaChildren) continue
 
 				if (
 					projectIds.length > 0 &&
-					!projectIds.every(id => projectById.get(id)?.status === "completed")
+					!projectIds.every((id) => projectById.get(id)?.status === "completed")
 				) {
 					continue
 				}
@@ -7730,12 +8677,14 @@ export class DocumentReviewRequestsService {
 		const viewerApprovals = viewerUserId
 			? await this.loadAlreadyApprovedReviewIds(
 					viewerUserId,
-					rows.map(r => r.id)
+					rows.map((r) => r.id)
 				)
 			: {
 					blockedIds: new Set<string>(),
 					permanentIds: new Set<string>(),
 					reclaimAvailableAtById: new Map<string, string>(),
+					declinedIds: new Set<string>(),
+					declineReasonById: new Map<string, string>(),
 				}
 		const viewerBusyWithExclusiveUpload =
 			viewerUserId && (await isEnpApproveLimitEnabled())
@@ -7744,17 +8693,17 @@ export class DocumentReviewRequestsService {
 
 		const userIds = [
 			...new Set(
-				rows.flatMap(r => [r.clientUserId, r.enpUserId].filter((id): id is string => Boolean(id)))
+				rows.flatMap((r) => [r.clientUserId, r.enpUserId].filter((id): id is string => Boolean(id)))
 			),
 		]
 		const names = await this.loadDisplayNames(userIds)
-		const clientEmails = await this.loadClientEmails(rows.map(r => r.clientUserId))
+		const clientEmails = await this.loadClientEmails(rows.map((r) => r.clientUserId))
 		const firmEnpIds = new Set<string>()
 		const uniqueEnpIds = [
-			...new Set(rows.map(row => row.enpUserId).filter((id): id is string => Boolean(id))),
+			...new Set(rows.map((row) => row.enpUserId).filter((id): id is string => Boolean(id))),
 		]
 		await Promise.all(
-			uniqueEnpIds.map(async enpId => {
+			uniqueEnpIds.map(async (enpId) => {
 				if (await firmSubOrgIdForEnpUser(enpId)) firmEnpIds.add(enpId)
 			})
 		)
@@ -7773,7 +8722,7 @@ export class DocumentReviewRequestsService {
 			}
 		}
 
-		const requestIds = rows.map(r => r.id)
+		const requestIds = rows.map((r) => r.id)
 		const fileRows = requestIds.length
 			? await db
 					.select({
@@ -7783,6 +8732,8 @@ export class DocumentReviewRequestsService {
 						fileObjectId: documentReviewRequestFiles.fileObjectId,
 						displayName: documentReviewRequestFiles.displayName,
 						documentType: documentReviewRequestFiles.documentType,
+						phDocumentType: documentReviewRequestFiles.phDocumentType,
+						documentTypeOther: documentReviewRequestFiles.documentTypeOther,
 						clientDocumentType: documentReviewRequestFiles.clientDocumentType,
 						purposeOfNotarization: documentReviewRequestFiles.purposeOfNotarization,
 						sortOrder: documentReviewRequestFiles.sortOrder,
@@ -7845,7 +8796,9 @@ export class DocumentReviewRequestsService {
 		}
 
 		const projectIdsForResults = [
-			...new Set(fileRows.map(f => f.quicksignProjectId).filter((id): id is string => Boolean(id))),
+			...new Set(
+				fileRows.map((f) => f.quicksignProjectId).filter((id): id is string => Boolean(id))
+			),
 		]
 		const resultRows = projectIdsForResults.length
 			? await db
@@ -7873,7 +8826,7 @@ export class DocumentReviewRequestsService {
 					.innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
 					.where(inArray(quicksignProjects.id, projectIdsForResults))
 			: []
-		const resultsByProject = new Map(resultRows.map(row => [row.projectId, row]))
+		const resultsByProject = new Map(resultRows.map((row) => [row.projectId, row]))
 		// Which documents the signing provider already holds. Costs a few queries per document, so it
 		// is only worked out for a single request (the detail page), where the Upload button lives.
 		const signingLockedFileIds = new Set<string>()
@@ -7886,7 +8839,7 @@ export class DocumentReviewRequestsService {
 					appointmentIds,
 					quicksignProjectIds: [f.quicksignProjectId, only.activeQuicksignProjectId],
 				})
-				if (copies.projects.some(project => project.atProvider)) {
+				if (copies.projects.some((project) => project.atProvider)) {
 					signingLockedFileIds.add(f.fileObjectId)
 				}
 			}
@@ -7931,6 +8884,8 @@ export class DocumentReviewRequestsService {
 				dmsMetadata: f.dmsMetadata ?? null,
 				displayName: f.displayName ?? null,
 				documentType: f.documentType?.trim() || null,
+				phDocumentType: f.phDocumentType ?? null,
+				documentTypeOther: f.documentTypeOther?.trim() || null,
 				clientDocumentType: f.clientDocumentType?.trim() || null,
 				purposeOfNotarization: f.purposeOfNotarization?.trim() || null,
 				mimeType: f.mime ?? "application/octet-stream",
@@ -7978,10 +8933,16 @@ export class DocumentReviewRequestsService {
 			rawFilesByRequest
 		)
 		const activeIenSigningById = await loadActiveIenSigningByReviewId(rows)
+		const pendingEnbSignAppointmentById = await loadPendingEnbSignAppointmentByReviewId(
+			rows,
+			viewerUserId
+		)
 
 		const approvedParentIds = [
 			...new Set(
-				rows.map(row => row.approvedAppointmentId?.trim()).filter((id): id is string => Boolean(id))
+				rows
+					.map((row) => row.approvedAppointmentId?.trim())
+					.filter((id): id is string => Boolean(id))
 			),
 		]
 		const childAppointmentRows =
@@ -8005,7 +8966,25 @@ export class DocumentReviewRequestsService {
 			childIdsByParent.set(parentId, bucket)
 		}
 
-		const reviewIds = rows.map(r => r.id)
+		const participantsTimelineById = await loadParticipantsTimelineByReviewId({
+			rows: rows.map((row) => ({
+				id: row.id,
+				appointmentPurpose: row.appointmentPurpose ?? null,
+				sessionMode: row.sessionMode,
+				clientAppearanceMode: row.clientAppearanceMode ?? null,
+				hybridParticipants: row.hybridParticipants ?? [],
+				clientUserId: row.clientUserId,
+				enpUserId: row.enpUserId ?? null,
+				approvedAppointmentId: row.approvedAppointmentId ?? null,
+			})),
+			notarizationCompleteById,
+			filesByRequest,
+			childIdsByParent,
+			names,
+			clientEmails,
+		})
+
+		const reviewIds = rows.map((r) => r.id)
 		let offerRows: (typeof documentReviewOffers.$inferSelect)[] = []
 		if (reviewIds.length > 0) {
 			try {
@@ -8029,7 +9008,7 @@ export class DocumentReviewRequestsService {
 				offerRows = []
 			}
 		}
-		const offerEnpIds = [...new Set(offerRows.map(o => o.enpUserId))]
+		const offerEnpIds = [...new Set(offerRows.map((o) => o.enpUserId))]
 		for (const enpId of offerEnpIds) {
 			if (!names.has(enpId)) {
 				names.set(enpId, await this.loadDisplayName(enpId))
@@ -8083,6 +9062,7 @@ export class DocumentReviewRequestsService {
 					: null,
 				title: row.title,
 				note: row.note,
+				companyRetainerName: row.companyRetainerName ?? null,
 				notarizationType: row.notarizationType,
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,
@@ -8094,9 +9074,11 @@ export class DocumentReviewRequestsService {
 				hybridParticipants: row.hybridParticipants ?? [],
 				hybridSetupConfirmedAt: row.hybridSetupConfirmedAt?.toISOString() ?? null,
 				hybridSetupLockedAt: row.hybridSetupLockedAt?.toISOString() ?? null,
+				detailsReviewedAt: row.detailsReviewedAt?.toISOString() ?? null,
 				clientRecordingRequested: row.clientRecordingRequested ?? false,
 				enpRecordingRequested: row.enpRecordingRequested ?? false,
-				status: row.status,
+				// Declining ENP keeps Declined history while the shared open-pool row stays `open`.
+				status: viewerApprovals.declinedIds.has(row.id) ? "rejected" : row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				clientTimeDecision: row.quoteClientTimeDecision ?? "no_client_time",
 				reviewerProposedSlot: dateToIsoOrNull(row.quoteReviewerProposedSlot),
@@ -8105,14 +9087,12 @@ export class DocumentReviewRequestsService {
 					: [],
 				clientDisclaimerAcceptedAt: dateToIsoOrNull(row.clientDisclaimerAcceptedAt),
 				lawyerAcknowledgmentAcceptedAt: dateToIsoOrNull(row.lawyerAcknowledgmentAcceptedAt),
-				rejectionReason: row.rejectionReason,
+				rejectionReason: viewerApprovals.declinedIds.has(row.id)
+					? (viewerApprovals.declineReasonById.get(row.id) ?? row.rejectionReason)
+					: row.rejectionReason,
 				declineReason: row.declineReason,
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
-				quoteExpiresAt: row.quoteSentAt
-					? new Date(
-							row.quoteSentAt.getTime() + QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
-						).toISOString()
-					: null,
+				quoteExpiresAt: dateToIsoOrNull(row.quoteExpiresAt),
 				quoteVatApplied: row.quoteVatApplied,
 				quoteNotes: row.quoteNotes,
 				quoteSecretaryName: row.quoteSecretaryName,
@@ -8142,7 +9122,9 @@ export class DocumentReviewRequestsService {
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
 				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
+				pendingEnbSignAppointmentId: pendingEnbSignAppointmentById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
+				participantsTimeline: participantsTimelineById.get(row.id) ?? [],
 				expectedSessionSignerCount: row.expectedSessionSignerCount ?? 2,
 				sessionSignerRoles: row.sessionSignerRoles ?? defaultSessionSignerRoles(),
 				sessionSignerSlots: resolveReviewSessionSignerSlots({
@@ -8156,17 +9138,11 @@ export class DocumentReviewRequestsService {
 				offers: offersByRequest.get(row.id) ?? [],
 				clientAcceptedEnpAt: dateToIsoOrNull(row.clientAcceptedEnpAt),
 				alreadyApprovedByViewer: viewerApprovals.blockedIds.has(row.id),
+				declinedByViewer: viewerApprovals.declinedIds.has(row.id),
+				viewerDeclineReason: viewerApprovals.declineReasonById.get(row.id) ?? null,
 				reclaimAvailableAt: viewerApprovals.reclaimAvailableAtById.get(row.id) ?? null,
 				viewerBusyWithExclusiveUpload,
 				claimToken: viewerUserId === row.clientUserId ? (row.claimToken ?? null) : null,
-				deckOfferedToViewer:
-					Boolean(viewerUserId) &&
-					row.deckOfferedEnpUserId === viewerUserId &&
-					Boolean(row.deckOfferExpiresAt && row.deckOfferExpiresAt.getTime() > Date.now()),
-				deckOfferExpiresAt:
-					viewerUserId && row.deckOfferedEnpUserId === viewerUserId
-						? dateToIsoOrNull(row.deckOfferExpiresAt)
-						: null,
 				signerAdmissionMode: row.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
 				initiatedBy: row.initiatedBy ?? "client",
 				directEnpUserId: row.directEnpUserId ?? null,

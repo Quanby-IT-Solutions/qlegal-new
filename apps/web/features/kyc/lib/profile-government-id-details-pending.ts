@@ -28,7 +28,7 @@ export function isProfileGovernmentIdDetailsPending(profile: UserProfile): boole
 	if (kind === "dated" || kind === "none" || kind === "unknown") return false
 	if (profile.governmentIdType?.trim()) return false
 
-	return kind == null
+	return kind === null || kind === undefined
 }
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))

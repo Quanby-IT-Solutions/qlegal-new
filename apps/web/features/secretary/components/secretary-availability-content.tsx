@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { monthDateKeys, startOfMonth } from "@cla404/full-calendar-availability"
 
 import {
 	Select,
@@ -9,7 +10,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import { toDateKeyInZone } from "@/core/lib/to-date-key-in-zone"
 import { EnpAvailabilityCalendarCard } from "@/features/profile/components/enp-availability-calendar-card"
 import {
 	useSecretaryAssignedEnpsQuery,
@@ -23,11 +23,11 @@ export function SecretaryAvailabilityContent() {
 	const [enpUserId, setEnpUserId] = React.useState<string | null>(null)
 	const selectedId = enpUserId ?? enps[0]?.id ?? ""
 	const selected = enps.find(enp => enp.id === selectedId)
-	const [todayKey] = React.useState(() => toDateKeyInZone(new Date(), "Asia/Manila"))
+	const [monthRange, setMonthRange] = React.useState(() => monthDateKeys(startOfMonth(new Date())))
 	const availabilityQ = useSecretaryEnpAvailabilityQuery({
 		enpUserId: selectedId,
-		fromDate: todayKey,
-		toDate: todayKey,
+		fromDate: monthRange.fromDate,
+		toDate: monthRange.toDate,
 	})
 	const saveMutation = useUpdateSecretaryEnpAvailabilityMutation(selectedId)
 
@@ -39,7 +39,7 @@ export function SecretaryAvailabilityContent() {
 				</label>
 				<Select
 					value={selectedId || undefined}
-					onValueChange={value => setEnpUserId(value)}
+					onValueChange={value => setEnpUserId(value ?? "")}
 					disabled={enpsQ.isPending || enps.length === 0}
 				>
 					<SelectTrigger id="secretary-availability-enp" className="mt-2 w-full">
@@ -66,13 +66,14 @@ export function SecretaryAvailabilityContent() {
 				<EnpAvailabilityCalendarCard
 					key={selected.id}
 					title={`${selected.name}'s availability`}
-					description="Switch between notarization and consultation hours. Clients see the saved week when they book."
+					description="One calendar for both services. Click a day to set Notarization and Consultation hours separately."
 					purposes={["notarization", "consultation"]}
 					source={{
 						data: availabilityQ.data,
 						isPending: availabilityQ.isPending,
 						isSaving: saveMutation.isPending,
 						save: input => saveMutation.mutateAsync(input),
+						onMonthRangeChange: setMonthRange,
 					}}
 				/>
 			) : null}

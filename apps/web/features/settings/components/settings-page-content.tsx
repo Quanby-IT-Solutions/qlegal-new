@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import {
 	ArrowRight01Icon,
 	HelpCircleFreeIcons,
@@ -50,6 +50,7 @@ import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { ConnectedAppsCard } from "@/features/partner-connect/components/connected-apps-card"
 import {
@@ -79,6 +80,7 @@ import {
 	type DocumentUploadAlertMode,
 	type NotificationPreferences,
 } from "@/features/settings/lib/notification-preferences"
+import { settingsSectionFromParam } from "@/features/settings/lib/settings-section"
 import { env } from "@/env"
 
 type SettingsSection =
@@ -89,13 +91,7 @@ type SettingsSection =
 	| "practice"
 	| "support"
 
-type SettingsAccountField =
-	| "firstName"
-	| "lastName"
-	| "phone"
-	| "organization"
-	| "position"
-	| "namePrefix"
+type SettingsAccountField = "firstName" | "lastName" | "phone" | "namePrefix"
 
 type SettingsAccountErrors = Partial<Record<SettingsAccountField, string>>
 
@@ -111,9 +107,7 @@ const ACCOUNT_FIELD_IDS: Record<SettingsAccountField, string> = {
 	firstName: "settings-first-name",
 	lastName: "settings-last-name",
 	phone: "settings-phone",
-	organization: "settings-organization",
-	position: "settings-position",
-	namePrefix: "settings-p refix",
+	namePrefix: "settings-prefix",
 }
 
 function getAccountFieldErrorId(field: SettingsAccountField) {
@@ -153,6 +147,7 @@ function validateAccountForm({
 function roleLabel(
 	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
 ): string {
+	if (profile.role === "client") return "Client"
 	if (
 		profile.role === "admin" ||
 		profile.role === "super_admin" ||
@@ -179,22 +174,21 @@ function roleLabel(
 }
 
 function SettingsNavLink({
-	section,
 	label,
 	icon,
 	active,
-	onSelect,
+	href,
 }: {
-	section: SettingsSection
 	label: string
 	icon: typeof UserCircleFreeIcons
 	active: boolean
-	onSelect: (section: SettingsSection) => void
+	href: Route
 }) {
 	return (
-		<button
-			type="button"
-			onClick={() => onSelect(section)}
+		<Link
+			href={href}
+			scroll={false}
+			aria-current={active ? "page" : undefined}
 			className={cn(
 				"flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap transition-colors lg:w-full",
 				active
@@ -204,7 +198,7 @@ function SettingsNavLink({
 		>
 			<HugeiconsIcon icon={icon} className="size-4 shrink-0" strokeWidth={2} />
 			{label}
-		</button>
+		</Link>
 	)
 }
 
@@ -233,7 +227,6 @@ function PreferenceRow({
 }
 
 export function SettingsPageContent() {
-	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const profileQuery = useAuthProfileMeQuery()
@@ -259,17 +252,15 @@ export function SettingsPageContent() {
 		]
 	}, [isEnp])
 
-	const initialSection = (searchParams.get("section") as SettingsSection | null) ?? "account"
-	const [activeSection, setActiveSection] = React.useState<SettingsSection>(
-		sections.some(s => s.id === initialSection) ? initialSection : "account"
-	)
+	const activeSection = settingsSectionFromParam(
+		searchParams.get("section"),
+		sections.map(section => section.id)
+	) as SettingsSection
 
 	const [firstName, setFirstName] = React.useState("")
 	const [middleName, setMiddleName] = React.useState("")
 	const [lastName, setLastName] = React.useState("")
 	const [phone, setPhone] = React.useState("")
-	const [organization, setOrganization] = React.useState("")
-	const [position, setPosition] = React.useState("")
 	const [namePrefix, setNamePrefix] = React.useState("")
 	const [currentPassword, setCurrentPassword] = React.useState("")
 	const [newPassword, setNewPassword] = React.useState("")
@@ -304,17 +295,8 @@ export function SettingsPageContent() {
 		setMiddleName(profile.middleName?.trim() ?? "")
 		setLastName(profile.lastName?.trim() ?? "")
 		setPhone(sanitizePhoneInput(profile.phone ?? ""))
-		setOrganization(profile.organization ?? "")
-		setPosition(profile.position ?? "")
 		setNamePrefix(profile.namePrefix ?? "")
 	}, [profile])
-
-	React.useEffect(() => {
-		const nextSection = sections.some(section => section.id === initialSection)
-			? initialSection
-			: "account"
-		setActiveSection(current => (current === nextSection ? current : nextSection))
-	}, [initialSection, sections])
 
 	const hasCredentialAccount =
 		linkedAccountsQuery.data?.some(
@@ -387,11 +369,10 @@ export function SettingsPageContent() {
 		}
 	}
 
-	function handleSectionChange(section: SettingsSection) {
-		setActiveSection(section)
+	function sectionHref(section: SettingsSection): Route {
 		const params = new URLSearchParams(searchParams.toString())
 		params.set("section", section)
-		router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+		return `${pathname}?${params.toString()}` as Route
 	}
 
 	async function handleSaveAccount() {
@@ -414,12 +395,6 @@ export function SettingsPageContent() {
 				middleName: middleName.trim(),
 				lastName: lastName.trim(),
 				phone: phone.trim(),
-				...(profile?.role === "client"
-					? {
-							organization: organization.trim(),
-							position: position.trim(),
-						}
-					: {}),
 				...(profile?.role === "enp" ? { namePrefix: namePrefix.trim() } : {}),
 			})
 			setAccountErrors({})
@@ -469,26 +444,31 @@ export function SettingsPageContent() {
 	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? false
 
 	return (
-		<div className="grid w-full max-w-full min-w-0 gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
-			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
+		<div className="grid min-h-0 w-full max-w-full min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] items-start gap-6 overflow-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:grid-rows-1 lg:gap-8">
+			<nav aria-label="Settings sections" className="max-h-full min-w-0 overflow-y-auto">
 				<p className="text-muted-foreground mb-2 hidden px-3 text-[0.6875rem] font-semibold tracking-wide uppercase lg:block">
-					Settings
+					Preferences
 				</p>
 				<div className="flex w-full max-w-full gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
 					{sections.map(section => (
 						<SettingsNavLink
 							key={section.id}
-							section={section.id}
 							label={section.label}
 							icon={section.icon}
 							active={activeSection === section.id}
-							onSelect={handleSectionChange}
+							href={sectionHref(section.id)}
 						/>
 					))}
 				</div>
 			</nav>
 
-			<div className="max-w-full min-w-0 space-y-6">
+			<div
+				key={activeSection}
+				role="region"
+				aria-label={`${sections.find(section => section.id === activeSection)?.label ?? "Settings"} settings`}
+				tabIndex={0}
+				className="h-full min-h-0 max-w-full min-w-0 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain p-1 [scrollbar-gutter:stable]"
+			>
 				{activeSection === "account" && (
 					<Card>
 						<CardHeader>
@@ -498,10 +478,6 @@ export function SettingsPageContent() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<div className="border-border/60 bg-muted/30 text-muted-foreground rounded-xl border px-4 py-3 text-xs">
-								Keep your name and contact details clean and readable. Phone numbers are stored as
-								digits only.
-							</div>
 							<div className="grid gap-4 sm:grid-cols-2">
 								<div className="grid gap-4 sm:col-span-2 sm:grid-cols-3">
 									<div className="space-y-2">
@@ -614,34 +590,6 @@ export function SettingsPageContent() {
 									<Label>Account type</Label>
 									<Input value={roleLabel(profile)} readOnly className="bg-muted/50" />
 								</div>
-								{profile.role === "client" ? (
-									<>
-										<div className="space-y-2">
-											<Label htmlFor="settings-organization">Organization</Label>
-											<Input
-												id="settings-organization"
-												value={organization}
-												onChange={e => {
-													setOrganization(e.target.value)
-													clearAccountError("organization")
-												}}
-												placeholder="Company or institution"
-											/>
-										</div>
-										<div className="space-y-2">
-											<Label htmlFor="settings-position">Position</Label>
-											<Input
-												id="settings-position"
-												value={position}
-												onChange={e => {
-													setPosition(e.target.value)
-													clearAccountError("position")
-												}}
-												placeholder="Your role or title"
-											/>
-										</div>
-									</>
-								) : null}
 								{profile.role === "enp" ? (
 									<div className="space-y-2 sm:col-span-2">
 										<Label htmlFor="settings-prefix">Name prefix</Label>
@@ -669,7 +617,11 @@ export function SettingsPageContent() {
 									</div>
 								) : null}
 							</div>
-							<div className="flex justify-end">
+							<div className="flex flex-wrap justify-end gap-2">
+								<Button variant="outline" nativeButton={false} render={<Link href="/profile" />}>
+									<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
+									View full profile
+								</Button>
 								<Button
 									onClick={handleSaveAccount}
 									disabled={updateProfile.isPending || accountHasErrors}
@@ -688,7 +640,7 @@ export function SettingsPageContent() {
 
 				{activeSection === "security" && (
 					<div className="space-y-6">
-						<ConnectedAppsCard />
+						{/* <ConnectedAppsCard /> */}
 						<Card>
 							<CardHeader>
 								<CardTitle>Email verification (MFA)</CardTitle>
@@ -900,7 +852,8 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Appearance</CardTitle>
 							<CardDescription>
-								Choose how {brand.shortName} looks on this device. Your preferences are saved locally.
+								Choose how {brand.shortName} looks on this device. Your preferences are saved
+								locally.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
@@ -981,7 +934,11 @@ export function SettingsPageContent() {
 							/>
 							<PreferenceRow
 								label="Document updates"
-								description="In-app toast, desktop notification (bottom-right), and bell alerts when a client uploads documents."
+								description={
+									isEnp
+										? "In-app toast, desktop notification, and bell alerts when a client uploads documents."
+										: "In-app toast and bell alerts when a document you uploaded is updated."
+								}
 								checked={notificationPrefs.documentUpdates}
 								onCheckedChange={checked => updateNotificationPref("documentUpdates", checked)}
 							/>
@@ -1154,14 +1111,10 @@ export function SettingsPageContent() {
 								<Button
 									variant="outline"
 									nativeButton={false}
-									render={<Link href="/submit-ticket" />}
+									render={<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" />}
 								>
 									<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-									Submit a support ticket
-								</Button>
-								<Button variant="outline" nativeButton={false} render={<Link href="/profile" />}>
-									<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
-									View full profile
+									Help & Support
 								</Button>
 							</div>
 							<Separator />

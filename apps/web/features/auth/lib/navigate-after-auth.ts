@@ -7,14 +7,13 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { flushPartnerReferral } from "@/features/partner-connect/lib/partner-referral"
 
-import { isAdminRole } from "./admin-role"
+import { homeHrefForRole, isAdminRole } from "./admin-role"
 import {
 	consumePostLoginRedirect,
 	isProfileChatReturn,
 	peekPostLoginRedirect,
 	savePostLoginRedirect,
 } from "./post-login-redirect"
-import { shouldRedirectToOnboarding } from "./should-redirect-to-onboarding"
 import { needsPlatformEntryModal } from "./terms-platform-entry-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestedClient inference gap vs OpenAPI link
@@ -63,6 +62,11 @@ export async function navigateToMfa(
 		await navigateAfterAuth(router, postAuthRedirectPath, options)
 		return
 	}
+	// prepareFreshAuthSignIn() wipes the sessionStorage copy saved by the login/register
+	// page, and /mfa cannot receive this in-memory path. Re-save it so MFA success
+	// (navigateAfterAuth with no path) still returns to e.g. the booking upload flow.
+	const pendingRedirect = safeAppPath(postAuthRedirectPath?.trim() ?? null)
+	if (pendingRedirect) savePostLoginRedirect(pendingRedirect)
 	replaceRoute(router, "/mfa", options)
 }
 
@@ -117,13 +121,19 @@ export async function navigateAfterAuth(
 
 	if (storedRedirect) {
 		if (isProfileChatReturn(storedRedirect)) savePostLoginRedirect(storedRedirect)
-		const gated = me
-			? needsPlatformEntryModal({
-					termsAcceptedAt: me.termsAcceptedAt ?? null,
-					identityStatus: me.identityStatus,
-					role: me.role,
-				})
-			: false
+		const profileReady = Boolean(
+			me && me.termsAcceptedAt !== undefined && me.identityStatus !== undefined
+		)
+		// If /me failed or is incomplete, keep the redirect for platform-entry / retry.
+		// Consuming here would drop QR / booking callbacks for new users.
+		const gated =
+			!profileReady || !me
+				? true
+				: needsPlatformEntryModal({
+						termsAcceptedAt: me.termsAcceptedAt ?? null,
+						identityStatus: me.identityStatus,
+						role: me.role,
+					})
 		// Keep a profile-chat link until QChat opens it. KYC still has to finish first,
 		// and that gate replaces the URL, so consuming here would drop the callback.
 		if (!gated && !isProfileChatReturn(storedRedirect)) {
@@ -136,7 +146,8 @@ export async function navigateAfterAuth(
 	let nextPath: Route = "/dashboard"
 	if (me) {
 		if (isAdminRole(me.role)) {
-			nextPath = "/admin"
+			// "/admin", or the Operations Admin's landing page (T-008).
+			nextPath = homeHrefForRole(me.role)
 		} else if (me.role === "secretary") {
 			nextPath = "/secretary"
 		} else if (me.role === "warehouse") {
@@ -145,8 +156,6 @@ export async function navigateAfterAuth(
 			nextPath = "/accounting"
 		} else if (me.role === "sales") {
 			nextPath = "/sales"
-		} else if (shouldRedirectToOnboarding(me)) {
-			nextPath = "/onboarding"
 		}
 	}
 

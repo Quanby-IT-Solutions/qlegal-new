@@ -2,19 +2,29 @@
 
 import { format, parseISO } from "date-fns"
 
-import type { Appointment } from "@repo/contracts"
+import { quoteRequiresClientPayment, type Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
+import { commissionBlocksSessionStart } from "@/features/dashboard/lib/enp-commission-gate"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 
 import type { AppointmentRowModel } from "../lib/appointment-row-model"
 import { canEnpRescheduleRenAppointment } from "../lib/can-enp-reschedule-ren"
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
+import {
+	appointmentStatusDisplayLabel,
+	isAppointmentRescheduledWaiting,
+	RESCHEDULED_STATUS_BADGE_CLASSNAME,
+	SESSION_MODE_LABELS,
+	type AppointmentStatus,
+} from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
+import { QuotePaymentDeadlineControl } from "./quote-payment-deadline-control"
 
 type RowMode = AppointmentRowModel["mode"]
 
@@ -77,6 +87,11 @@ export function AppointmentRow({
 		: a.mode === "remote"
 			? "Start REN"
 			: "Start meeting"
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		a.id,
+		!isConsultation && a.mode === "remote" && a.status === "confirmed"
+	)
 	const joinMeetingLabel = isConsultation
 		? "Join consultation"
 		: a.mode === "remote"
@@ -109,10 +124,15 @@ export function AppointmentRow({
 								</Badge>
 							) : null}
 							<Badge
-								variant={STATUS_VARIANT[a.status]}
-								className={isCalendar ? "text-xs" : "text-[0.625rem]"}
+								variant={
+									isAppointmentRescheduledWaiting(a) ? "outline" : STATUS_VARIANT[a.status]
+								}
+								className={cn(
+									isCalendar ? "text-xs" : "text-[0.625rem]",
+									isAppointmentRescheduledWaiting(a) && RESCHEDULED_STATUS_BADGE_CLASSNAME
+								)}
 							>
-								{STATUS_LABELS[a.status]}
+								{appointmentStatusDisplayLabel(a)}
 							</Badge>
 						</div>
 
@@ -208,19 +228,49 @@ export function AppointmentRow({
 							</>
 						)}
 						{a.status === "quote_sent" ? (
-							<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
-								Awaiting client response
-							</span>
+							quoteRequiresClientPayment({
+								quotePaymentChannel: a.quotePaymentChannel,
+								quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
+								quoteTotalPhp: a.quoteTotalPhp ?? 0,
+							}) ? (
+								<div className="flex flex-wrap items-center justify-end gap-2">
+									<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
+										Awaiting client payment
+									</span>
+									<QuotePaymentDeadlineControl
+										inline
+										appointmentId={a.id}
+										quoteExpiresAt={a.quoteExpiresAt}
+										align="end"
+									/>
+								</div>
+							) : (
+								<span className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}>
+									Awaiting client response
+								</span>
+							)
 						) : null}
 						{showStartOrJoin && kycVerified ? (
 							<Button
 								size={isCalendar ? "default" : "sm"}
 								type="button"
+								disabled={
+									a.status === "confirmed" &&
+									startMeetingLabel === "Start REN" &&
+									edstBlocksStartRen
+								}
 								onClick={() => onJoinLobby(a.id)}
 								title={
-									commissionBlocked
-										? "Your notarial commission must be active to start or join this session."
-										: undefined
+									a.status === "confirmed" &&
+									startMeetingLabel === "Start REN" &&
+									edstBlocksStartRen
+										? EDST_SESSION_START_BLOCKED_TITLE
+										: commissionBlocksSessionStart(
+													commissionBlocked,
+													a.appointmentPurpose
+											  )
+											? "Your notarial commission must be active to start or join this session."
+											: undefined
 								}
 							>
 								{a.status === "confirmed" ? startMeetingLabel : joinMeetingLabel}
@@ -237,6 +287,7 @@ export function AppointmentRow({
 					</div>
 				</div>
 				<AppointmentPaymentReceiptDisclosure
+					isConsultation={a.appointmentPurpose === "consultation"}
 					appointmentId={a.id}
 					appointmentTitle={a.title}
 					status={a.status}

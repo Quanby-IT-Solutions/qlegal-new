@@ -40,6 +40,21 @@ export const quicksignContract = {
 		})
 		.output(z.array(QuicksignProjectSchema)),
 
+	cancelInPersonSession: oc
+		.route({
+			method: "DELETE",
+			path: "/quicksign/{id}/in-person-session",
+			summary: "Cancel an in-person QuickSign session that is not notarized yet",
+			tags: ["QuickSign"],
+		})
+		.input(
+			QuicksignIdSchema.extend({
+				reason: z.string().trim().min(1).max(2000),
+				reasonCode: z.string().trim().min(1).max(100),
+			})
+		)
+		.output(z.object({ id: z.string(), status: z.literal("cancelled") })),
+
 	get: oc
 		.route({
 			method: "GET",

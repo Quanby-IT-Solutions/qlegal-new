@@ -7,6 +7,8 @@ const CHARGE_LABELS: Record<string, string> = {
 	session_time: "Session time",
 	kyc: "KYC",
 	ren_reschedule: "REN reschedule",
+	enp_full_cancellation: "ENP full cancellation",
+	enp_reschedule: "ENP reschedule",
 	storage_upgrade: "Storage upgrade",
 	quote_apply: "Quote",
 	hearing_apply: "Commission hearing",
@@ -14,8 +16,7 @@ const CHARGE_LABELS: Record<string, string> = {
 
 export function qreditChargeLabel(entryType: string): string {
 	return (
-		CHARGE_LABELS[entryType] ??
-		entryType.replaceAll("_", " ").replace(/^\w/, c => c.toUpperCase())
+		CHARGE_LABELS[entryType] ?? entryType.replaceAll("_", " ").replace(/^\w/, c => c.toUpperCase())
 	)
 }
 
@@ -28,6 +29,8 @@ export const APPOINTMENT_QREDIT_CHARGE_TYPES = [
 	"session_kyc",
 	"session_time",
 	"ren_reschedule",
+	"enp_full_cancellation",
+	"enp_reschedule",
 ] as const
 
 export type AppointmentQreditChargeRow = {
@@ -82,8 +85,7 @@ export function summarizeAppointmentQreditCharges(
 		.reduce((sum, [, tokens]) => sum + tokens, 0)
 	const detailLines = (sessionBreakdown ?? []).filter(line => line.tokens > 0)
 	const useDetail =
-		sessionTokens > 0 &&
-		detailLines.reduce((sum, line) => sum + line.tokens, 0) === sessionTokens
+		sessionTokens > 0 && detailLines.reduce((sum, line) => sum + line.tokens, 0) === sessionTokens
 
 	const lines: AppointmentQreditCharges["lines"] = []
 	if (useDetail) {

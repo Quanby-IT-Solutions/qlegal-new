@@ -36,6 +36,40 @@ describe("QuoteLineSessionDetails", () => {
 		expect(screen.getByText("1 — ENP only (client already signed)")).toBeInTheDocument()
 	})
 
+	it("shows two seats for one principal and three for two client signatories", () => {
+		const { rerender } = render(
+			<QuoteLineSessionDetails
+				documentType="Sworn Statement"
+				signingMode="live"
+				sessionSignerRoles={["enp", "principal"]}
+			/>
+		)
+
+		expect(screen.getByText("2 — you and the principal")).toBeInTheDocument()
+
+		rerender(
+			<QuoteLineSessionDetails
+				documentType="Contract Affecting Land"
+				signingMode="live"
+				sessionSignerRoles={["enp", "principal", "principal"]}
+			/>
+		)
+
+		expect(screen.getByText("3 signers")).toBeInTheDocument()
+	})
+
+	it("labels the second pre-signed session signer as principal", () => {
+		render(
+			<QuoteLineSessionDetails
+				documentType="Affidavit of Loss"
+				signingMode="pre_signed"
+				sessionSignerRoles={["enp", "witness"]}
+			/>
+		)
+
+		expect(screen.getByText("2 — ENP and 1 principal")).toBeInTheDocument()
+	})
+
 	it("lists each signer name when provided", () => {
 		render(
 			<QuoteLineSessionDetails
@@ -49,6 +83,40 @@ describe("QuoteLineSessionDetails", () => {
 		expect(screen.getByText("ENP — Atty. Rivera")).toBeInTheDocument()
 		expect(screen.getByText("Client — Maria Cruz")).toBeInTheDocument()
 		expect(screen.queryByText("2 — you and the principal")).not.toBeInTheDocument()
+	})
+
+	it("shows each party's status and the client as principal, not the ENP seat", () => {
+		render(
+			<QuoteLineSessionDetails
+				documentType="Affidavit of Loss"
+				signingMode="pre_signed"
+				sessionSignerRoles={["enp"]}
+				signerNames={["New Testing"]}
+				parties={[
+					{
+						name: "clients Testing",
+						role: "enp",
+						signingStatus: "pre_signed",
+						signedAt: "2026-10-01",
+						signedLocation: "Manila",
+					},
+					{
+						name: "Ana Reyes",
+						role: "witness",
+						signingStatus: "to_sign",
+						signedAt: null,
+						signedLocation: null,
+					},
+				]}
+			/>
+		)
+
+		expect(screen.getByText(/clients Testing — Principal — Manila/)).toBeInTheDocument()
+		expect(screen.getByText("Pre-signed")).toBeInTheDocument()
+		expect(screen.getByText(/Ana Reyes — Witness/)).toBeInTheDocument()
+		expect(screen.getByText("Unsigned")).toBeInTheDocument()
+		expect(screen.queryByText("ENP — New Testing")).not.toBeInTheDocument()
+		expect(screen.queryByText("Signed")).not.toBeInTheDocument()
 	})
 
 	it("hides signing details for consultation quotes", () => {

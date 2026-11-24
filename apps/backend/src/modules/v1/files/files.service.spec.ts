@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
+import { existsSync } from "node:fs"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -7,6 +8,9 @@ import { Readable } from "node:stream"
 import type { Express } from "express"
 
 import { db } from "@/common/database/database.client"
+import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
+import { assertSameFirmOrIndependent } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { DOCUMENT_STORAGE_PLATFORM } from "./document-storage-key"
 import { type FileStorageAdapter } from "./file-storage.adapter"
@@ -42,6 +46,7 @@ jest.mock("@repo/db/schema", () => {
 		enpProfiles: table,
 		fileObjects: table,
 		fileScanJobs: table,
+		paymentIntents: table,
 		quicksignProjects: table,
 		subOrgs: table,
 		users: table,
@@ -57,15 +62,45 @@ jest.mock("@repo/contracts", () => {
 	}
 })
 
+jest.mock("@/modules/v1/appointments/lib/assert-enp-can-notarize", () => ({
+	...jest.requireActual("@/modules/v1/appointments/lib/assert-enp-can-notarize"),
+	assertEnpCanNotarize: jest.fn().mockResolvedValue(undefined),
+}))
+
 jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
 	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
+}))
+
+jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
+	...jest.requireActual("@/modules/v1/sub-orgs/lib/firm-scope"),
+	assertSameFirmOrIndependent: jest.fn().mockResolvedValue(undefined),
+}))
+
+jest.mock("@/config/env.config", () => ({
+	env: new Proxy(
+		{ NODE_ENV: "test" },
+		{ get: (target, key) => (key in target ? target[key as keyof typeof target] : undefined) }
+	),
+	publicAppUrl: () => "http://localhost:3000",
+}))
+
+// The admin upload path loads these on use; mocked so the commit/read split can be driven.
+jest.mock("@/modules/v1/admin/lib/enp-commission-certificates", () => ({
+	approveCommissionCertificateUploadedForUser: jest.fn(),
+	getEnpCommissionCertificate: jest.fn(),
+	loadAdminCertificateUploadTarget: jest.fn(),
+}))
+jest.mock("@/modules/v1/admin/lib/enp-commission-admin-upload-notice", () => ({
+	deliverEnpCommissionAdminUploadNotice: jest.fn(),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		insert: jest.fn(),
+		update: jest.fn(),
 		transaction: jest.fn(),
+		delete: jest.fn(),
 	},
 }))
 
@@ -83,6 +118,7 @@ describe("FilesService", () => {
 	const mockDb = db as unknown as {
 		select: jest.Mock
 		insert: jest.Mock
+		update: jest.Mock
 		transaction: jest.Mock
 	}
 	const mockResolveLabels = resolveDocumentStorageLabels as jest.MockedFunction<
@@ -93,6 +129,7 @@ describe("FilesService", () => {
 		copyObject: jest.fn(),
 		openReadStream: jest.fn(),
 		getSignedGetUrl: jest.fn(),
+		deleteObject: jest.fn(),
 	}
 	let service: FilesService
 	let insertedValues: Record<string, unknown> | undefined
@@ -104,12 +141,16 @@ describe("FilesService", () => {
 			orgName: "Test Firm",
 			personName: "Atty. Test Enp",
 		})
-		service = new FilesService(storage, {
-			optimizeUpload: jest.fn().mockResolvedValue(null),
-			cleanupOutput: jest.fn().mockResolvedValue(undefined),
-			shouldRun: jest.fn().mockReturnValue(false),
-			isEnabled: jest.fn().mockReturnValue(true),
-		} as never)
+		service = new FilesService(
+			storage,
+			{
+				optimizeUpload: jest.fn().mockResolvedValue(null),
+				cleanupOutput: jest.fn().mockResolvedValue(undefined),
+				shouldRun: jest.fn().mockReturnValue(false),
+				isEnabled: jest.fn().mockReturnValue(true),
+			} as never,
+			{ rememberUploadedProof: jest.fn() } as never
+		)
 		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
 			callback(mockDb)
 		)
@@ -119,6 +160,11 @@ describe("FilesService", () => {
 				return {
 					returning: jest.fn().mockResolvedValue([{ id: "file-object-id" }]),
 				}
+			}),
+		})
+		mockDb.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({
+				where: jest.fn().mockResolvedValue(undefined),
 			}),
 		})
 	})
@@ -204,6 +250,46 @@ describe("FilesService", () => {
 		}
 	})
 
+	it("accepts recording_extension_proof through multipart upload", async () => {
+		const tempPath = await createTempFile("extension-receipt.pdf", "pdf")
+		try {
+			const result = await service.uploadMultipart({
+				subOrgId: "client-sub-org",
+				userId: "client-user-id",
+				file: {
+					path: tempPath,
+					mimetype: "application/pdf",
+					size: 3,
+					originalname: "extension-receipt.pdf",
+				} as Express.Multer.File,
+				rawBucket: "qlegal-documents",
+				rawPurpose: "recording_extension_proof",
+			})
+
+			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(insertedValues).toMatchObject({
+				subOrgId: "client-sub-org",
+				ownerUserId: "client-user-id",
+				bucket: "qlegal-documents",
+				mime: "application/pdf",
+				sizeBytes: 3,
+				purpose: "recording_extension_proof",
+				virusScanStatus: "pending",
+			})
+			expect(storage.putObjectFromFile).toHaveBeenCalledWith(
+				expect.objectContaining({
+					bucket: "qlegal-documents",
+					subOrgId: "client-sub-org",
+					filePath: tempPath,
+					contentType: "application/pdf",
+					key: insertedValues?.s3Key,
+				})
+			)
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
 	it("rejects legal template uploads when the user has no ENP profile", async () => {
 		const tempPath = await createTempFile("template.pdf", "pdf")
 		try {
@@ -229,6 +315,83 @@ describe("FilesService", () => {
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}
+	})
+
+	describe("uploadQreditPurchaseProof", () => {
+		const proofFile = {
+			path: "/tmp/unused.pdf",
+			mimetype: "application/pdf",
+			size: 3,
+			originalname: "receipt.pdf",
+		} as Express.Multer.File
+
+		function mockIntentSelect(
+			intent:
+				| {
+						userId: string
+						purpose: string
+						provider: string
+						status: string
+				  }
+				| undefined
+		) {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue(intent ? [intent] : []),
+					}),
+				}),
+			})
+		}
+
+		it("rejects intents that are not Quanby bank transfers", async () => {
+			mockIntentSelect({
+				userId: "enp-user-id",
+				purpose: "meeting_session",
+				provider: "external",
+				status: "pending",
+			})
+
+			await expect(
+				service.uploadQreditPurchaseProof({
+					userId: "enp-user-id",
+					paymentIntentId: "pi-1",
+					file: proofFile,
+				})
+			).rejects.toThrow("This purchase does not accept proof of payment")
+		})
+
+		it("accepts a pending postpaid statement bank transfer", async () => {
+			mockIntentSelect({
+				userId: "enp-user-id",
+				purpose: "postpaid_statement",
+				provider: "external",
+				status: "pending",
+			})
+			jest
+				.spyOn(
+					service as unknown as { resolveUploaderSubOrgId: (userId: string) => Promise<string> },
+					"resolveUploaderSubOrgId"
+				)
+				.mockResolvedValue("enp-sub-org")
+			jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "proof-file-id" })
+
+			await expect(
+				service.uploadQreditPurchaseProof({
+					userId: "enp-user-id",
+					paymentIntentId: "pi-statement",
+					file: proofFile,
+				})
+			).resolves.toEqual({ fileObjectId: "proof-file-id" })
+
+			expect(service.uploadMultipart).toHaveBeenCalledWith(
+				expect.objectContaining({
+					subOrgId: "enp-sub-org",
+					userId: "enp-user-id",
+					rawPurpose: "qredit_purchase_proof",
+				})
+			)
+		})
 	})
 
 	describe("copyReviewAttachmentToQsOriginal", () => {
@@ -301,6 +464,545 @@ describe("FilesService", () => {
 			expect(result).toEqual({ fileObjectId: "file-object-id" })
 			expect(storage.putObjectFromFile).toHaveBeenCalledTimes(1)
 			expect(insertedValues).toMatchObject({ purpose: "qs_original", sizeBytes: 9 })
+		})
+	})
+
+	describe("uploadAppointmentAttachmentForNotary firm pairing (QUA-294)", () => {
+		const mockAssert = assertSameFirmOrIndependent as jest.MockedFunction<
+			typeof assertSameFirmOrIndependent
+		>
+		const file = { originalname: "doc.pdf" } as Express.Multer.File
+
+		function mockNotaryRow() {
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ subOrgId: "enp-personal-org", certificateStatus: "certified" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValue({ from: jest.fn().mockReturnValue({ innerJoin }) })
+		}
+
+		beforeEach(() => {
+			mockAssert.mockReset()
+			mockAssert.mockResolvedValue(undefined)
+			mockNotaryRow()
+			jest
+				.spyOn(service, "uploadMultipart")
+				.mockResolvedValue({ fileObjectId: "file-object-id" } as never)
+		})
+
+		it("passes the public client's personal context so a firm ENP pairs as personal practice", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "firm-enp",
+				userId: "public-client",
+				file,
+				clientActiveContext: "personal",
+			})
+			expect(mockAssert).toHaveBeenCalledWith("public-client", "firm-enp", {
+				clientActiveContext: "personal",
+			})
+			expect(service.uploadMultipart).toHaveBeenCalledWith(
+				expect.objectContaining({ subOrgId: "enp-personal-org", userId: "public-client" })
+			)
+		})
+
+		it("keeps firm pairing for firm-context uploads", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "firm-enp",
+				userId: "firm-client",
+				file,
+				clientActiveContext: "firm",
+			})
+			expect(mockAssert).toHaveBeenCalledWith("firm-client", "firm-enp", {
+				clientActiveContext: "firm",
+			})
+		})
+
+		it("surfaces the firm pairing error without touching storage", async () => {
+			const { ORPCError } = await import("@orpc/server")
+			mockAssert.mockRejectedValueOnce(
+				new ORPCError("FORBIDDEN", { message: "limited to the firm's notaries" })
+			)
+			await expect(
+				service.uploadAppointmentAttachmentForNotary({
+					notaryUserId: "firm-enp",
+					userId: "outsider",
+					file,
+					clientActiveContext: "firm",
+				})
+			).rejects.toBeDefined()
+			expect(service.uploadMultipart).not.toHaveBeenCalled()
+		})
+
+		it("keeps legacy strict pairing when no context is supplied", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "firm-enp",
+				userId: "client",
+				file,
+			})
+			expect(mockAssert).toHaveBeenCalledWith("client", "firm-enp", undefined)
+		})
+	})
+
+	describe("uploadAppointmentAttachmentForNotary: ENP check before storing (T-007)", () => {
+		const mockCanNotarize = assertEnpCanNotarize as jest.MockedFunction<typeof assertEnpCanNotarize>
+		const file = { originalname: "doc.pdf" } as Express.Multer.File
+
+		beforeEach(() => {
+			mockCanNotarize.mockReset()
+			mockCanNotarize.mockResolvedValue(undefined)
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ subOrgId: "enp-personal-org", certificateStatus: "certified" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValue({ from: jest.fn().mockReturnValue({ innerJoin }) })
+			jest
+				.spyOn(service, "uploadMultipart")
+				.mockResolvedValue({ fileObjectId: "file-object-id" } as never)
+		})
+
+		it("refuses a notarization upload for an ENP who can't notarize, and stores nothing", async () => {
+			const { ORPCError } = await import("@orpc/server")
+			const { ENP_CANNOT_NOTARIZE_MESSAGE } = jest.requireActual<
+				typeof import("@/modules/v1/appointments/lib/assert-enp-can-notarize")
+			>("@/modules/v1/appointments/lib/assert-enp-can-notarize")
+			mockCanNotarize.mockRejectedValueOnce(
+				new ORPCError("BAD_REQUEST", { message: ENP_CANNOT_NOTARIZE_MESSAGE })
+			)
+			await expect(
+				service.uploadAppointmentAttachmentForNotary({
+					notaryUserId: "revoked-enp",
+					userId: "client",
+					file,
+					appointmentPurpose: "notarization",
+				})
+			).rejects.toMatchObject({ code: "BAD_REQUEST", message: ENP_CANNOT_NOTARIZE_MESSAGE })
+			expect(mockCanNotarize).toHaveBeenCalledWith("revoked-enp")
+			expect(service.uploadMultipart).not.toHaveBeenCalled()
+		})
+
+		it("uploads a notarization file once the ENP check passes", async () => {
+			await service.uploadAppointmentAttachmentForNotary({
+				notaryUserId: "enp",
+				userId: "client",
+				file,
+				appointmentPurpose: "notarization",
+			})
+			expect(mockCanNotarize).toHaveBeenCalledWith("enp")
+			expect(service.uploadMultipart).toHaveBeenCalled()
+		})
+
+		it.each([["consultation" as const], [undefined]])(
+			"does not apply the ENP check to a %s upload (lawyers take consultations)",
+			async appointmentPurpose => {
+				await service.uploadAppointmentAttachmentForNotary({
+					notaryUserId: "lawyer",
+					userId: "client",
+					file,
+					appointmentPurpose,
+				})
+				expect(mockCanNotarize).not.toHaveBeenCalled()
+				expect(service.uploadMultipart).toHaveBeenCalled()
+			}
+		)
+	})
+
+	describe("uploadAppointmentAttachmentForNotaryOnBehalf firm pairing", () => {
+		const mockAssert = assertSameFirmOrIndependent as jest.MockedFunction<
+			typeof assertSameFirmOrIndependent
+		>
+		const mockSecretaryCanAct = secretaryCanActForEnp as jest.MockedFunction<
+			typeof secretaryCanActForEnp
+		>
+		const file = { originalname: "doc.pdf" } as Express.Multer.File
+
+		beforeEach(() => {
+			mockAssert.mockReset()
+			mockAssert.mockResolvedValue(undefined)
+			mockSecretaryCanAct.mockResolvedValue(true)
+			const limit = jest.fn().mockResolvedValue([{ userId: "firm-client" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValue({ from: jest.fn().mockReturnValue({ innerJoin }) })
+			jest
+				.spyOn(service, "uploadAppointmentAttachmentForNotary")
+				.mockResolvedValue({ fileObjectId: "file-object-id" } as never)
+		})
+
+		it("pairs with firm context and skips the inner notary pairing check", async () => {
+			await service.uploadAppointmentAttachmentForNotaryOnBehalf({
+				secretaryUserId: "secretary-1",
+				clientUserId: "firm-client",
+				notaryUserId: "firm-enp",
+				file,
+			})
+			expect(mockAssert).toHaveBeenCalledWith("firm-client", "firm-enp", {
+				clientActiveContext: "firm",
+			})
+			expect(service.uploadAppointmentAttachmentForNotary).toHaveBeenCalledWith({
+				notaryUserId: "firm-enp",
+				userId: "firm-client",
+				file,
+				skipFirmPairing: true,
+			})
+		})
+
+		it("surfaces the firm pairing error without uploading", async () => {
+			const { ORPCError } = await import("@orpc/server")
+			mockAssert.mockRejectedValueOnce(
+				new ORPCError("FORBIDDEN", { message: "limited to the firm's notaries" })
+			)
+			await expect(
+				service.uploadAppointmentAttachmentForNotaryOnBehalf({
+					secretaryUserId: "secretary-1",
+					clientUserId: "outsider",
+					notaryUserId: "firm-enp",
+					file,
+				})
+			).rejects.toBeDefined()
+			expect(service.uploadAppointmentAttachmentForNotary).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("uploadEnpCommissionCertificate", () => {
+		function mockEnpSelect(row: {
+			subOrgId: string | null
+			courseCompletedAt: Date | null
+			status: "none" | "pending" | "approved" | "rejected" | "revoked"
+			revision?: number
+		}) {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ revision: 3, ...row }]),
+					}),
+				}),
+			})
+		}
+
+		/** The conditional write: one row back means it won; none means a revoke/review beat it. */
+		function mockConditionalUpdate(rows: Array<{ userId: string }> = [{ userId: "enp-user-id" }]) {
+			const where = jest.fn().mockReturnValue({ returning: jest.fn().mockResolvedValue(rows) })
+			mockDb.update.mockReturnValue({ set: jest.fn().mockReturnValue({ where }) })
+			return where
+		}
+
+		beforeEach(() => {
+			mockConditionalUpdate()
+		})
+
+		it("queues a revoked certificate's replacement as pending and keeps the revocation", async () => {
+			const tempPath = await createTempFile("replacement.pdf", "%PDF-1.4")
+			try {
+				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "revoked" })
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "replacement-id" })
+
+				const result = await service.uploadEnpCommissionCertificate({
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "replacement.pdf",
+					} as Express.Multer.File,
+				})
+
+				expect(result).toEqual({ fileObjectId: "replacement-id", status: "pending" })
+				const setArg = mockDb.update.mock.results[0]?.value.set.mock.calls[0]?.[0] as Record<
+					string,
+					unknown
+				>
+				expect(setArg).toMatchObject({ commissionCertificateStatus: "pending" })
+				// Never approved by an upload, and the active revocation marker is untouched.
+				expect(setArg.commissionCertificateStatus).not.toBe("approved")
+				for (const key of [
+					"commissionCertificateRevokedAt",
+					"commissionCertificateRevokedByUserId",
+					"commissionCertificateRevocationReason",
+				]) {
+					expect(setArg).not.toHaveProperty(key)
+				}
+				expect(setArg).toHaveProperty("commissionCertificateRevision")
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
+		})
+
+		it("refuses an upload that lost a race with a revoke (conditional on the revision read)", async () => {
+			const tempPath = await createTempFile("race.pdf", "%PDF-1.4")
+			try {
+				mockEnpSelect({ subOrgId: "enp-sub-org", courseCompletedAt: new Date(), status: "approved" })
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "race-id" })
+				mockConditionalUpdate([])
+				const deleteWhere = jest.fn(() => ({
+					returning: jest.fn(async () => [
+						{ bucket: "qlegal-documents", s3Key: "k/race.pdf", subOrgId: "enp-sub-org" },
+					]),
+				}))
+				;(db as unknown as { delete: jest.Mock }).delete.mockReturnValue({ where: deleteWhere })
+
+				await expect(
+					service.uploadEnpCommissionCertificate({
+						userId: "enp-user-id",
+						file: {
+							path: tempPath,
+							mimetype: "application/pdf",
+							size: 3,
+							originalname: "race.pdf",
+						} as Express.Multer.File,
+					})
+				).rejects.toThrow(/status changed while you were uploading/)
+				// The stored file is discarded: its row and the object (and any `.original`).
+				expect(deleteWhere).toHaveBeenCalledTimes(1)
+				expect(storage.deleteObject).toHaveBeenCalledWith({
+					bucket: "qlegal-documents",
+					key: "k/race.pdf",
+					subOrgId: "enp-sub-org",
+				})
+				expect(storage.deleteObject).toHaveBeenCalledWith({
+					bucket: "qlegal-documents",
+					key: "k/race.pdf.original",
+					subOrgId: "enp-sub-org",
+				})
+				expect(existsSync(tempPath)).toBe(false)
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
+		})
+
+		it("queues a new upload as pending for non-approved statuses", async () => {
+			const tempPath = await createTempFile("commission.pdf", "%PDF-1.4")
+			try {
+				mockEnpSelect({
+					subOrgId: "enp-sub-org",
+					courseCompletedAt: null,
+					status: "none",
+				})
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({
+					fileObjectId: "new-cert-id",
+				})
+
+				const result = await service.uploadEnpCommissionCertificate({
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "commission.pdf",
+					} as Express.Multer.File,
+				})
+
+				expect(result).toEqual({ fileObjectId: "new-cert-id", status: "pending" })
+				expect(mockDb.update).toHaveBeenCalled()
+				const setArg = mockDb.update.mock.results[0]?.value.set.mock.calls[0]?.[0] as Record<
+					string,
+					unknown
+				>
+				expect(setArg).toMatchObject({
+					commissionCertificateFileObjectId: "new-cert-id",
+					commissionCertificateStatus: "pending",
+					commissionCertificateReviewedAt: null,
+					commissionCertificateReviewedByUserId: null,
+					commissionCertificateRejectionReason: null,
+				})
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
+		})
+
+		it("replaces an approved certificate without changing status", async () => {
+			const tempPath = await createTempFile("commission-replace.pdf", "%PDF-1.4")
+			try {
+				mockEnpSelect({
+					subOrgId: "enp-sub-org",
+					courseCompletedAt: new Date("2026-10-01"),
+					status: "approved",
+				})
+				jest.spyOn(service, "uploadMultipart").mockResolvedValue({
+					fileObjectId: "replaced-cert-id",
+				})
+
+				const result = await service.uploadEnpCommissionCertificate({
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "commission-replace.pdf",
+					} as Express.Multer.File,
+				})
+
+				expect(result).toEqual({ fileObjectId: "replaced-cert-id", status: "approved" })
+				const setArg = mockDb.update.mock.results[0]?.value.set.mock.calls[0]?.[0] as Record<
+					string,
+					unknown
+				>
+				expect(setArg).toMatchObject({
+					commissionCertificateFileObjectId: "replaced-cert-id",
+				})
+				expect(setArg).not.toHaveProperty("commissionCertificateStatus")
+				expect(setArg).not.toHaveProperty("commissionCertificateReviewedAt")
+			} finally {
+				await unlink(tempPath).catch(() => undefined)
+			}
+		})
+	})
+
+	describe("adminUploadEnpCommissionCertificateForUser: discard only when the approval fails", () => {
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const lib = require("@/modules/v1/admin/lib/enp-commission-certificates") as Record<
+			string,
+			jest.Mock
+		>
+		// eslint-disable-next-line @typescript-eslint/no-require-imports
+		const notice = require("@/modules/v1/admin/lib/enp-commission-admin-upload-notice") as Record<
+			string,
+			jest.Mock
+		>
+		const fields = { userId: "enp-user-id", replace: false, clearRevocation: false }
+		let deleteWhere: jest.Mock
+
+		async function upload(name: string) {
+			const path = await createTempFile(name, "%PDF-1.4")
+			try {
+				return await service.adminUploadEnpCommissionCertificateForUser({
+					actorUserId: "super-admin-id",
+					file: {
+						path,
+						mimetype: "application/pdf",
+						size: 8,
+						originalname: name,
+					} as Express.Multer.File,
+					fields,
+				})
+			} finally {
+				await unlink(path).catch(() => undefined)
+			}
+		}
+
+		beforeEach(() => {
+			lib.loadAdminCertificateUploadTarget!.mockResolvedValue({
+				subOrgId: "enp-sub-org",
+				revision: 3,
+			})
+			jest.spyOn(service, "uploadMultipart").mockResolvedValue({ fileObjectId: "admin-file-id" })
+			deleteWhere = jest.fn(() => ({
+				returning: jest.fn(async () => [
+					{ bucket: "qlegal-documents", s3Key: "k/admin.pdf", subOrgId: "enp-sub-org" },
+				]),
+			}))
+			;(db as unknown as { delete: jest.Mock }).delete.mockReturnValue({ where: deleteWhere })
+		})
+
+		it("keeps the stored file when the approval committed but the follow-up read fails", async () => {
+			lib.approveCommissionCertificateUploadedForUser!.mockResolvedValue({
+				replaced: false,
+				approvedAt: new Date(),
+				revision: 4,
+			})
+			lib.getEnpCommissionCertificate!.mockRejectedValue(new Error("read failed"))
+
+			await expect(upload("committed.pdf")).rejects.toThrow("read failed")
+			// The profile now points at the file: neither its row nor the object may go.
+			expect(deleteWhere).not.toHaveBeenCalled()
+			expect(storage.deleteObject).not.toHaveBeenCalled()
+		})
+
+		it("discards the stored file when the approval transaction fails", async () => {
+			lib.approveCommissionCertificateUploadedForUser!.mockRejectedValue(new Error("tx failed"))
+
+			await expect(upload("refused.pdf")).rejects.toThrow("tx failed")
+			expect(deleteWhere).toHaveBeenCalledTimes(1)
+			expect(storage.deleteObject).toHaveBeenCalledWith({
+				bucket: "qlegal-documents",
+				key: "k/admin.pdf",
+				subOrgId: "enp-sub-org",
+			})
+			expect(lib.getEnpCommissionCertificate).not.toHaveBeenCalled()
+		})
+
+		it("returns the certificate read after the commit and sends the notice with it", async () => {
+			const approvedAt = new Date()
+			lib.approveCommissionCertificateUploadedForUser!.mockResolvedValue({
+				replaced: true,
+				approvedAt,
+				revision: 4,
+			})
+			lib.getEnpCommissionCertificate!.mockResolvedValue({
+				userId: "enp-user-id",
+				status: "approved",
+			})
+
+			await expect(upload("ok.pdf")).resolves.toEqual({
+				certificate: { userId: "enp-user-id", status: "approved" },
+				replaced: true,
+			})
+			expect(notice.deliverEnpCommissionAdminUploadNotice).toHaveBeenCalledWith(
+				expect.objectContaining({
+					approvedAt,
+					certificate: { userId: "enp-user-id", status: "approved" },
+				})
+			)
+			expect(deleteWhere).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("openOrgLogoStream", () => {
+		const storage = {
+			putObject: jest.fn(),
+			openReadStream: jest.fn().mockResolvedValue({
+				stream: Readable.from(["logo"]),
+				contentType: "image/png",
+				contentLength: 4,
+			}),
+			deleteObject: jest.fn(),
+			getSignedDownloadUrl: jest.fn(),
+		} as unknown as FileStorageAdapter
+
+		beforeEach(() => {
+			jest.clearAllMocks()
+			mockDb.select.mockReset()
+		})
+
+		it("streams org_logo files", async () => {
+			const files = new FilesService(storage, {} as never, {} as never)
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([
+							{
+								id: "11111111-1111-1111-1111-111111111111",
+								purpose: "org_logo",
+								deletedAt: null,
+								bucket: "qlegal-documents",
+								s3Key: "logos/a.png",
+								mime: "image/png",
+							},
+						]),
+					}),
+				}),
+			})
+
+			const result = await files.openOrgLogoStream("11111111-1111-1111-1111-111111111111")
+			expect(result.contentType).toBe("image/png")
+			expect(storage.openReadStream).toHaveBeenCalledWith("qlegal-documents", "logos/a.png")
+		})
+
+		it("rejects non-org_logo files", async () => {
+			const files = new FilesService(storage, {} as never, {} as never)
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([]),
+					}),
+				}),
+			})
+
+			await expect(
+				files.openOrgLogoStream("11111111-1111-1111-1111-111111111111")
+			).rejects.toBeInstanceOf((await import("@nestjs/common")).NotFoundException)
+			expect(storage.openReadStream).not.toHaveBeenCalled()
 		})
 	})
 })

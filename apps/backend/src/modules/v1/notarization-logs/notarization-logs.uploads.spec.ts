@@ -49,11 +49,17 @@ describe("NotarizationLogsService.listUploads", () => {
 					scheduledAt: "2026-10-20 06:00:00",
 					createdAt: new Date("2026-10-19T02:00:00.000Z"),
 					lastActivityAt: "2026-10-20 05:12:00.123",
+					quoteSentAt: new Date("2026-10-19T04:00:00.000Z"),
+					respondedAt: new Date("2026-10-19T05:00:00.000Z"),
+					confirmedAt: new Date("2026-10-19T05:30:00.000Z"),
+					sessionStartedAt: new Date("2026-10-20T05:12:00.000Z"),
+					completedAt: null,
 				},
 			]
 		)
 
 		const result = await new NotarizationLogsService().listUploads({
+			q: undefined,
 			from: "2026-10-20",
 			to: "2026-10-20",
 			limit: 25,
@@ -77,8 +83,10 @@ describe("NotarizationLogsService.listUploads", () => {
 			enpName: "Atty. Reyes",
 			scheduledAt: "2026-10-20T06:00:00.000Z",
 			createdAt: "2026-10-19T02:00:00.000Z",
-			lastActivityAt: "2026-10-20T05:12:00.123Z",
+			latestEventLabel: "Being notarized",
+			latestEventAt: "2026-10-20T05:12:00.000Z",
 		})
+		expect(result.rows[0]).not.toHaveProperty("lastActivityAt")
 	})
 
 	it("uses the selected stage's count as the total", async () => {
@@ -90,6 +98,7 @@ describe("NotarizationLogsService.listUploads", () => {
 			[]
 		)
 		const result = await new NotarizationLogsService().listUploads({
+			q: undefined,
 			from: "2026-10-01",
 			to: "2026-10-20",
 			stage: "cancelled",
@@ -103,6 +112,7 @@ describe("NotarizationLogsService.listUploads", () => {
 	it("rejects a reversed date range", async () => {
 		await expect(
 			new NotarizationLogsService().listUploads({
+				q: undefined,
 				from: "2026-10-20",
 				to: "2026-10-01",
 				limit: 25,

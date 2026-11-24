@@ -15,9 +15,11 @@ import {
 	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
+	type DocumentSigningPartyDetail,
 	type QuicksignProject,
 	type SessionSignerRole,
 	type SessionSignerSlot,
+	type SigningMode,
 } from "@repo/contracts"
 
 import { brand } from "@/core/brand/brand"
@@ -81,6 +83,8 @@ import {
 	type IenSessionHeadlinePhase,
 } from "../lib/ien-document-party-signing-status"
 import { EnpLocationAnchorCard } from "./enp-location-anchor-card"
+import { IenReviewAddSignersControl } from "./ien-review-add-signers-control"
+import { formatIenReviewPartySummary, savedIenReviewSignerCounts } from "../lib/ien-review-add-signers"
 import {
 	formatQuoteSignerRoleSummary,
 	IenQuoteSignerFields,
@@ -249,6 +253,8 @@ interface IenReviewDocumentCardProps {
 	principal: SignerPayload
 	sessionSignerRoles: SessionSignerRole[]
 	sessionSignerSlots?: SessionSignerSlot[]
+	reviewParties?: DocumentSigningPartyDetail[]
+	signingMode?: SigningMode | null
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
@@ -268,6 +274,8 @@ export function IenReviewDocumentCard({
 	principal,
 	sessionSignerRoles,
 	sessionSignerSlots: quoteSessionSignerSlots = [],
+	reviewParties = [],
+	signingMode: reviewSigningMode = null,
 	notarizationType,
 	meeting,
 	onStatusChange,
@@ -287,6 +295,8 @@ export function IenReviewDocumentCard({
 	const quoteSignersSnapshotRef = React.useRef<QuoteSignerFormState | null>(null)
 	const quoteSignersDidInitialCollapseRef = React.useRef(false)
 	const presignedAutoSessionRef = React.useRef(false)
+	/** Optimistic: DocOnChain can clear project.plotCompletedAt after a successful plot. */
+	const [localPlotCompletedAt, setLocalPlotCompletedAt] = React.useState<string | null>(null)
 
 	const profileQ = useAuthProfileMeQuery()
 	const projectQ = useQuicksignProjectQuery(projectId)
@@ -309,18 +319,27 @@ export function IenReviewDocumentCard({
 			lastName: parts.slice(1).join(" "),
 		}
 	}, [profileQ.data])
-	const plotDone = Boolean(project?.plotCompletedAt)
-	const isPreSigned = project?.signingMode === "pre_signed"
+	const isPreSigned =
+		project?.signingMode === "pre_signed" || reviewSigningMode === "pre_signed"
+	const useReviewAddSigners = isPreSigned && reviewParties.length > 0
+	const reviewSignersReadyForPlot = Boolean(project?.signersConfirmedAt)
+	const reviewSignerEmails = (project?.signatories ?? [])
+		.filter(signatory => signatory.role !== "notary")
+		.map(signatory => signatory.email)
+	const savedReviewSignerCounts = project?.signersConfirmedAt
+		? savedIenReviewSignerCounts(project?.signatories ?? [])
+		: null
 	const appointmentPrepared = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const inviteLinksSent = Boolean(
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
 	)
 	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
+	const projectPlotDone = Boolean(project?.plotCompletedAt)
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
 		Boolean(project?.doconchainProjectUuid?.trim()) &&
-		(project?.status === "draft" || project?.status === "pending_signatures" || plotDone)
+		(project?.status === "draft" || project?.status === "pending_signatures" || projectPlotDone)
 	const savedWitnessCount = witnessesFromProject(project).length
 	const savedAdditionalPrincipalCount = signatoryPayloadsFromProject(project, "principal", {
 		skipFirst: true,
@@ -341,6 +360,9 @@ export function IenReviewDocumentCard({
 	const quoteSignersReadyForPlot =
 		editableQuoteSignerCount === 0 ||
 		(quoteSignersSavedForQuote && quoteSignersCompleteForQuote && !quoteSignersDirty)
+	const quoteSignersBlockPlot =
+		!useReviewAddSigners && editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot
+	const reviewSignersBlockPlot = useReviewAddSigners && !reviewSignersReadyForPlot
 	const quoteSignersSectionSaved =
 		!quoteSignersDirty &&
 		quoteSignersCompleteForQuote &&
@@ -614,6 +636,28 @@ export function IenReviewDocumentCard({
 		inviteLinksSent,
 		meetingSigners: meetingSigners?.signers,
 	})
+	React.useEffect(() => {
+		const serverAt = meetingSigners?.plotCompletedAt ?? project?.plotCompletedAt
+		if (!serverAt) return
+		setLocalPlotCompletedAt(prev => prev ?? String(serverAt))
+	}, [meetingSigners?.plotCompletedAt, project?.plotCompletedAt])
+	React.useEffect(() => {
+		// Presigned session already past plotting (links/attestation) — lock plot as done.
+		if (!isPreSigned) return
+		if (!(effectiveLinksSent || inviteLinksSent)) return
+		setLocalPlotCompletedAt(prev => prev ?? new Date().toISOString())
+	}, [effectiveLinksSent, inviteLinksSent, isPreSigned])
+	/**
+	 * Plot is done when any of: optimistic local confirm, project/meeting timestamp,
+	 * or (presigned) signing links / session already advanced past the plot step.
+	 * DocOnChain recreate can null `project.plotCompletedAt` after a successful plot.
+	 */
+	const plotDone = Boolean(
+		localPlotCompletedAt ||
+			meetingSigners?.plotCompletedAt ||
+			project?.plotCompletedAt ||
+			(isPreSigned && (effectiveLinksSent || inviteLinksSent))
+	)
 	const partyAttestationsQ = useListAppointmentIenAttestationsQuery(
 		appointmentId ?? null,
 		documentFileId ?? null,
@@ -636,10 +680,12 @@ export function IenReviewDocumentCard({
 	])
 	/**
 	 * Live: ENP seals once parties finished this document — ENB is independent.
-	 * Pre-signed: ENP seals once every principal/witness attested from their own device.
+	 * Pre-signed: ENP seals once required (to-sign) parties have attested, and any
+	 * mixed to-sign parties have also finished signing the document. Pure viewers
+	 * are already marked signed, so partiesDocumentComplete is true for those docs.
 	 */
 	const enpReadyToSign = isPreSigned
-		? effectiveLinksSent && partyAttestationsComplete && !enpSigned
+		? effectiveLinksSent && partyAttestationsComplete && partiesDocumentComplete && !enpSigned
 		: effectiveLinksSent && partiesDocumentComplete && !enpSigned
 	/**
 	 * Live (not pre-signed): once the ENP seals, the document is complete — parties already
@@ -670,7 +716,9 @@ export function IenReviewDocumentCard({
 	const documentSigningComplete = signingComplete
 	const headlinePhase = resolveIenDocumentHeadlinePhase({
 		plotDone,
-		clientDone: isPreSigned ? partyAttestationsComplete : partiesDocumentComplete,
+		clientDone: isPreSigned
+			? partyAttestationsComplete && partiesDocumentComplete
+			: partiesDocumentComplete,
 		enpSigned,
 	})
 
@@ -953,6 +1001,31 @@ export function IenReviewDocumentCard({
 		}
 	}
 
+	async function handleSaveReviewSigners(input: {
+		additionalPrincipals: { firstName: string; lastName: string; email: string }[]
+		additionalEnps: { firstName: string; lastName: string; email: string }[]
+		witnesses: { firstName: string; lastName: string; email: string }[]
+		presignedViewers: { firstName: string; lastName: string; email: string }[]
+	}) {
+		await setQuoteSignersMutation.mutateAsync({
+			id: projectId,
+			additionalPrincipals: input.additionalPrincipals,
+			additionalEnps: input.additionalEnps,
+			witnesses: input.witnesses,
+			presignedViewers: input.presignedViewers,
+		})
+		setQuoteSignersPersisted(true)
+		setQuoteSignersExpanded(false)
+		quoteSignersDidInitialCollapseRef.current = true
+		void projectQ.refetch()
+		onStatusChange?.()
+		toast.success(
+			plotDone
+				? "Signers saved. Re-open the plotter so DocOnChain roles match this document."
+				: "Signers saved. To-sign parties will plot as Signers, presigned parties as Viewers, and you sign last."
+		)
+	}
+
 	async function handleUpdateSchedules() {
 		if (!appointmentId || !schedulesDirty || !draftSignerSlots.length) return
 		const clamped = draftSignerSlots.map(slot => ({
@@ -996,7 +1069,11 @@ export function IenReviewDocumentCard({
 			toast.error("Save signers for this document before sending signing links.")
 			return
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (reviewSignersBlockPlot) {
+			toast.error("Add or confirm signers first, then create the signing session.")
+			return
+		}
+		if (quoteSignersBlockPlot) {
 			toast.error("Complete and save all quote signer slots before sending signing links.")
 			return
 		}
@@ -1041,7 +1118,9 @@ export function IenReviewDocumentCard({
 			onStatusChange?.()
 			if (isPreSigned) {
 				toast.success(
-					`Session created for document ${documentIndex}. Attestation links were sent to the signers — you can sign & seal once everyone attests.`
+					result.signingLinksSent
+						? `Session created for document ${documentIndex}. Attestation links were sent to the signers — you can sign & seal once everyone attests.`
+						: `Session created for document ${documentIndex}, but attestation links were not sent. Try Send sign links again.`
 				)
 			} else if (!result.signingLinksSent) {
 				toast.success(
@@ -1056,14 +1135,16 @@ export function IenReviewDocumentCard({
 				)
 			}
 		} catch (e) {
-			// This endpoint can partially succeed (e.g. appointment created + links ready) but still throw.
-			// If we detect that links are actually ready after a refetch, treat it as success to avoid
-			// forcing a second click.
+			// This endpoint can partially succeed (appointment linked, links maybe sent) and still
+			// throw. Refetch to learn what actually happened — but only report success when the
+			// invite flag proves the links went out. On a multi-document session the appointment
+			// always already exists, so "appointment present" alone must NOT read as success.
 			try {
 				const refreshed = await projectQ.refetch()
 				const refreshedProject = refreshed.data as QuicksignProjectWithInviteState | undefined
 				const appointmentId = refreshedProject?.appointmentId?.trim()
 				const documentFileId = refreshedProject?.documentFileId?.trim()
+				const linksActuallySent = Boolean(refreshedProject?.principalSigningInviteSentAt)
 				if (appointmentId && documentFileId) {
 					setFinalizeResult({
 						appointmentId,
@@ -1072,20 +1153,20 @@ export function IenReviewDocumentCard({
 						clientSignDocumentUrl: buildIenPrincipalSignUrl(appointmentId, documentFileId),
 						enpSignDocumentUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "enp"),
 						witnessSignerStatuses: [],
-						signingLinksSent: Boolean(refreshedProject?.principalSigningInviteSentAt),
+						signingLinksSent: linksActuallySent,
 					})
-					setQuoteSignersExpanded(false)
-					quoteSignersDidInitialCollapseRef.current = true
-					setQuoteSignersPersisted(true)
 					onStatusChange?.()
-					toast.success(
-						isPreSigned
-							? `Session is ready for document ${documentIndex}.`
-							: refreshedProject?.principalSigningInviteSentAt
-								? `Signing links are ready for document ${documentIndex}.`
-								: `Session is ready for document ${documentIndex}. Capture your ENP signing location before sending links.`
-					)
-					return
+					if (linksActuallySent) {
+						setQuoteSignersExpanded(false)
+						quoteSignersDidInitialCollapseRef.current = true
+						setQuoteSignersPersisted(true)
+						toast.success(
+							isPreSigned
+								? `Session is ready for document ${documentIndex}.`
+								: `Signing links are ready for document ${documentIndex}.`
+						)
+						return
+					}
 				}
 			} catch {
 				// ignore refetch errors; fall through to toast
@@ -1106,12 +1187,19 @@ export function IenReviewDocumentCard({
 			toast.error("Save signers before confirming plotting.")
 			return false
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (reviewSignersBlockPlot) {
+			toast.error("Add or confirm signers first, then plot signature fields.")
+			return false
+		}
+		if (quoteSignersBlockPlot) {
 			toast.error("Complete and save all quote signer slots before plotting.")
 			return false
 		}
 		const ok = await plotting.handleConfirmPlotDone()
-		if (ok) onStatusChange?.()
+		if (ok) {
+			setLocalPlotCompletedAt(new Date().toISOString())
+			onStatusChange?.()
+		}
 		return ok
 	}
 
@@ -1120,7 +1208,11 @@ export function IenReviewDocumentCard({
 			toast.error("Save signers for this document before plotting.")
 			return
 		}
-		if (editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) {
+		if (reviewSignersBlockPlot) {
+			toast.error("Add or confirm signers first, then plot signature fields.")
+			return
+		}
+		if (quoteSignersBlockPlot) {
 			toast.error("Complete and save all quote signer slots before plotting.")
 			return
 		}
@@ -1185,7 +1277,9 @@ export function IenReviewDocumentCard({
 	}, [effectiveLinksSent, isPreSigned, plotDone, sendLoading])
 
 	return (
-		<>
+		// Single wrapper: the parent panel lays cards out in a grid, and a fragment would split
+		// the location anchor card and the document card into separate grid cells.
+		<div className="min-w-0">
 			{!isPreSigned && appointmentId && !effectiveLinksSent ? (
 				<EnpLocationAnchorCard
 					appointmentId={appointmentId}
@@ -1289,10 +1383,16 @@ export function IenReviewDocumentCard({
 							<div className="min-w-0 space-y-1">
 								<p className="text-xs font-medium">Signers for this document</p>
 								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
-									{formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
+									{useReviewAddSigners
+										? formatIenReviewPartySummary(reviewParties, savedReviewSignerCounts)
+										: formatQuoteSignerRoleSummary(sessionSignerRoles)}{" "}
 									{effectiveLinksSent
 										? "Signing links sent — expand to review signers."
-										: "Signers saved — expand to review or edit."}
+										: useReviewAddSigners && reviewSignersReadyForPlot
+											? "Signers saved — expand to review or edit."
+											: useReviewAddSigners
+												? "Add or confirm signers, then plot."
+												: "Signers saved — expand to review or edit."}
 								</p>
 								{savedSignersSummary ? (
 									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
@@ -1310,6 +1410,28 @@ export function IenReviewDocumentCard({
 						<p className="text-xs font-medium">Signers for this document</p>
 					)}
 					<CollapsibleContent className="space-y-2">
+						{useReviewAddSigners ? (
+							<IenReviewAddSignersControl
+								parties={reviewParties}
+								party0Email={principal.email}
+								enp={{
+									userId: profileQ.data?.id ?? `qs-enp:${sessionEnp.email || "self"}`,
+									email: sessionEnp.email,
+									firstName: sessionEnp.firstName,
+									lastName: sessionEnp.lastName,
+									displayName:
+										[sessionEnp.firstName, sessionEnp.lastName].filter(Boolean).join(" ") ||
+										sessionEnp.email,
+								}}
+								savedEmails={reviewSignerEmails}
+								signersConfirmedAt={project?.signersConfirmedAt}
+								plotDone={plotDone}
+								disabled={signersLocked || plotDone}
+								saving={setQuoteSignersMutation.isPending}
+								onSave={handleSaveReviewSigners}
+							/>
+						) : null}
+						{useReviewAddSigners ? null : (
 						<IenQuoteSignerFields
 							sessionSignerRoles={sessionSignerRoles}
 							sessionEnp={sessionEnp}
@@ -1349,6 +1471,7 @@ export function IenReviewDocumentCard({
 								setQuoteSignersExpanded(true)
 							}}
 						/>
+						)}
 						{!HIDE_SCHEDULE_TIMES && displaySignerSlots.length > 0 ? (
 							<div className="space-y-1.5">
 								<Button
@@ -1384,7 +1507,7 @@ export function IenReviewDocumentCard({
 								)}
 							</div>
 						) : null}
-						{editableQuoteSignerCount > 0 ? (
+						{!useReviewAddSigners && editableQuoteSignerCount > 0 ? (
 							<>
 								<Button
 									type="button"
@@ -1420,6 +1543,7 @@ export function IenReviewDocumentCard({
 
 				{!plotDone || isPreSigned || !effectiveLinksSent ? (
 					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+						{/* Never show Plot after it succeeded or the session moved to attestation / seal. */}
 						{!plotDone ? (
 							<Button
 								type="button"
@@ -1431,7 +1555,8 @@ export function IenReviewDocumentCard({
 									plotting.isPlottingPending ||
 									sendLoading ||
 									quoteSignersDirty ||
-									(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot)
+									quoteSignersBlockPlot ||
+									reviewSignersBlockPlot
 								}
 								onClick={() => void handlePlotClick()}
 							>
@@ -1472,7 +1597,11 @@ export function IenReviewDocumentCard({
 									variant="default"
 									className="sm:flex-1"
 									disabled={
-										!plotDone || sendLoading || quoteSignersDirty || !quoteSignersReadyForPlot
+										!plotDone ||
+										sendLoading ||
+										quoteSignersDirty ||
+										quoteSignersBlockPlot ||
+										reviewSignersBlockPlot
 									}
 									onClick={() => void handleSendSignLink()}
 								>
@@ -1490,7 +1619,8 @@ export function IenReviewDocumentCard({
 									!plotDone ||
 									sendLoading ||
 									quoteSignersDirty ||
-									(editableQuoteSignerCount > 0 && !quoteSignersReadyForPlot) ||
+									quoteSignersBlockPlot ||
+									reviewSignersBlockPlot ||
 									(appointmentPrepared && !enpAnchorReady)
 								}
 								onClick={() => void handleSendSignLink()}
@@ -1724,6 +1854,7 @@ export function IenReviewDocumentCard({
 				documentName={documentTitle}
 				isConfirming={enpSignCompletion.isConfirmingSign}
 				onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
+				onCancel={() => void enpSignCompletion.handleCancelSign()}
 			/>
 
 			<PlotConfirmDialog
@@ -1737,6 +1868,6 @@ export function IenReviewDocumentCard({
 				onDecline={plotting.handleCancelPlot}
 				provider={plotting.plotConfirmProvider ?? undefined}
 			/>
-		</>
+		</div>
 	)
 }

@@ -30,12 +30,13 @@ export function MeetingPaymentStatusStrip({
 	const creditAppliedPhp = Math.max(0, Math.floor(paymentStatus.tokenCreditAppliedPhp ?? 0))
 	const cashDue = !paid && paymentStatus.bookingPaymentMethod === "cash"
 	const billedSettlement = paymentStatus.bookingPaymentMethod === "billed"
-	const settledLook = paid || billedSettlement
+	const waivedSettlement = paymentStatus.bookingPaymentMethod === "waived"
+	const settledLook = paid || billedSettlement || waivedSettlement
 
 	return (
 		<div
 			className={cn(
-				"rounded-md border px-3 py-2 text-xs leading-relaxed",
+				"rounded-md border px-3 py-1.5 text-xs leading-snug sm:py-2 sm:leading-relaxed",
 				settledLook
 					? "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
 					: "border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100",
@@ -49,6 +50,13 @@ export function MeetingPaymentStatusStrip({
 					<span className="font-medium">Billing arrangement</span>
 					{" — "}
 					settled outside the platform.
+					{role === "enp" ? " You can end the session when ready." : null}
+				</p>
+			) : waivedSettlement ? (
+				<p>
+					<span className="font-medium">Pro bono / waived</span>
+					{" — "}
+					quote fees are locked for this session.
 					{role === "enp" ? " You can end the session when ready." : null}
 				</p>
 			) : paid ? (

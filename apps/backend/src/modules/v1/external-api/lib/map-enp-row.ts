@@ -1,4 +1,4 @@
-import type { IntegrationEnpProfile } from "@repo/contracts"
+import { resolveAccountRoleBadge, type IntegrationEnpProfile } from "@repo/contracts"
 
 export type EnpJoinRow = {
 	userId: string
@@ -55,12 +55,49 @@ export type EnpJoinRow = {
 	profileUpdatedAt: Date
 	subOrgName: string
 	subOrgKind: "personal" | "firm"
+	subOrgEnterpriseTag: "department" | "client" | "partner" | "company" | null
+	subOrgParentId: string | null
+	subOrgStatus: "active" | "suspended" | "archived"
+	accountTier: "normal" | "enterprise"
+	commissionCertificateStatus: "none" | "pending" | "approved" | "rejected" | "revoked"
+	lawyerVerificationStatus: "none" | "pending" | "approved" | "rejected"
+	/** `enp_profiles.firm_sub_org_id`. Null means try the legacy firm on `subOrgId`. */
+	firmSubOrgId: string | null
+	linkedFirmId: string | null
+	linkedFirmKind: "personal" | "firm" | null
+	linkedFirmEnterpriseTag: "department" | "client" | "partner" | "company" | null
+	linkedFirmParentId: string | null
+	linkedFirmStatus: "active" | "suspended" | "archived" | null
 }
 
 function iso(value: Date): string
 function iso(value: Date | null): string | null
 function iso(value: Date | null): string | null {
 	return value ? value.toISOString() : null
+}
+
+/**
+ * Firm from `firm_sub_org_id`. When that id is unset, use `sub_org_id` only if that org is a firm.
+ */
+function resolveFirmSubOrg(row: EnpJoinRow): IntegrationEnpProfile["firmSubOrg"] {
+	if (row.firmSubOrgId) {
+		if (!row.linkedFirmId || !row.linkedFirmKind || !row.linkedFirmStatus) return null
+		return {
+			id: row.linkedFirmId,
+			kind: row.linkedFirmKind,
+			enterpriseTag: row.linkedFirmEnterpriseTag,
+			parentId: row.linkedFirmParentId,
+			status: row.linkedFirmStatus,
+		}
+	}
+	if (row.subOrgKind !== "firm") return null
+	return {
+		id: row.subOrgId,
+		kind: row.subOrgKind,
+		enterpriseTag: row.subOrgEnterpriseTag,
+		parentId: row.subOrgParentId,
+		status: row.subOrgStatus,
+	}
 }
 
 export function mapEnpRow(row: EnpJoinRow): IntegrationEnpProfile {
@@ -130,5 +167,20 @@ export function mapEnpRow(row: EnpJoinRow): IntegrationEnpProfile {
 
 		profileCreatedAt: iso(row.profileCreatedAt),
 		profileUpdatedAt: iso(row.profileUpdatedAt),
+
+		accountRoleBadge: resolveAccountRoleBadge({
+			hasEnpProfile: true,
+			rollNumber: row.rollNo,
+			npnCommissionNo: row.npnCommissionNo,
+			courseCompletedAt: row.courseCompletedAt,
+			commissionCertificateStatus: row.commissionCertificateStatus,
+			scCommissionStatus: row.scCommissionStatus,
+			commissionValidUntil: row.commissionValidUntil,
+			lawyerVerificationStatus: row.lawyerVerificationStatus,
+		}),
+		commissionCertificateStatus: row.commissionCertificateStatus,
+		lawyerVerificationStatus: row.lawyerVerificationStatus,
+		accountTier: row.accountTier,
+		firmSubOrg: resolveFirmSubOrg(row),
 	}
 }

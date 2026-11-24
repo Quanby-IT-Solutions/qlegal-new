@@ -16,6 +16,7 @@ import type {
 	OpenExternalTokenPurchase,
 	PostpaidReloadRequest,
 	PostpaidSummary,
+	PostpaidWaiveRequest,
 	TokenBalance,
 	TokenListLedgerResult,
 	TokenPostpaidState,
@@ -32,6 +33,12 @@ import {
 } from "@/core/lib/tlpe-transaction-id"
 import { orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+
+import {
+	buildPostpaidInvoiceCsvPreview,
+	buildPostpaidInvoicePdfPreview,
+	type PostpaidInvoicePreview,
+} from "../lib/export-postpaid-invoice"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const tokensApi = () => (orpcClient as any).tokens
@@ -395,37 +402,119 @@ export function usePostpaidStatementsQuery(enabled = true, limit = 12, offset = 
 		enabled,
 		staleTime: 30_000,
 		queryFn: async () =>
-			tokensApi().listPostpaidStatements({ limit, offset }) as Promise<ListPostpaidStatementsResult>,
+			tokensApi().listPostpaidStatements({
+				limit,
+				offset,
+			}) as Promise<ListPostpaidStatementsResult>,
 	})
 }
 
-/** Itemized postpaid usage; `statementId` null = the current unbilled period. */
-export function usePostpaidUsageQuery(statementId: string | null, limit = 25) {
+/** Accounting/admin: monthly periods for a target ENP personal wallet. */
+export function useAdminEnpPostpaidPeriodsQuery(enpUserId: string | null, limit = 24) {
+	const userId = enpUserId?.trim() || null
+	return useQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "admin-enp-periods", userId, limit],
+		enabled: Boolean(userId),
+		staleTime: 30_000,
+		queryFn: async () =>
+			tokensApi().adminListEnpPostpaidPeriods({
+				userId,
+				limit,
+				offset: 0,
+			}) as Promise<ListPostpaidStatementsResult>,
+	})
+}
+
+/** Itemized usage; omit both ids for the current open month. */
+export function usePostpaidUsageQuery(
+	selection: { statementId?: string | null; periodKey?: string | null },
+	limit = 25,
+	enabled = true
+) {
+	const statementId = selection.statementId?.trim() || null
+	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
+	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
 	return useInfiniteQuery({
-		queryKey: [...POSTPAID_QUERY_KEY, "usage", statementId ?? "current", limit],
+		queryKey: [...POSTPAID_QUERY_KEY, "usage", selectionKey, limit],
+		enabled,
 		initialPageParam: null as string | null,
 		queryFn: async ({ pageParam }) =>
 			tokensApi().listPostpaidUsage({
 				limit,
 				...(statementId ? { statementId } : {}),
+				...(periodKey ? { periodKey } : {}),
 				...(pageParam ? { cursor: pageParam } : {}),
 			}) as Promise<ListPostpaidUsageResult>,
 		getNextPageParam: lastPage => lastPage.nextCursor,
 	})
 }
 
-export async function downloadPostpaidStatementCsv(statementId: string): Promise<void> {
+/** Accounting/admin: itemized usage for a target ENP. */
+export function useAdminEnpPostpaidUsageQuery(
+	enpUserId: string | null,
+	selection: { statementId?: string | null; periodKey?: string | null },
+	limit = 25
+) {
+	const userId = enpUserId?.trim() || null
+	const statementId = selection.statementId?.trim() || null
+	const periodKey = !statementId ? selection.periodKey?.trim() || null : null
+	const selectionKey = statementId ? `statement:${statementId}` : periodKey ? `usage:${periodKey}` : "current"
+	return useInfiniteQuery({
+		queryKey: [...POSTPAID_QUERY_KEY, "admin-enp-usage", userId, selectionKey, limit],
+		enabled: Boolean(userId),
+		initialPageParam: null as string | null,
+		queryFn: async ({ pageParam }) =>
+			tokensApi().adminListEnpPostpaidUsage({
+				userId,
+				limit,
+				...(statementId ? { statementId } : {}),
+				...(periodKey ? { periodKey } : {}),
+				...(pageParam ? { cursor: pageParam } : {}),
+			}) as Promise<ListPostpaidUsageResult>,
+		getNextPageParam: lastPage => lastPage.nextCursor,
+	})
+}
+
+export async function fetchPostpaidStatementCsv(
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
 	const result = (await tokensApi().exportPostpaidStatement({ statementId })) as {
 		filename: string
 		csv: string
 	}
-	const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8" })
-	const url = URL.createObjectURL(blob)
-	const link = document.createElement("a")
-	link.href = url
-	link.download = result.filename
-	link.click()
-	URL.revokeObjectURL(url)
+	return buildPostpaidInvoiceCsvPreview(result.filename, result.csv)
+}
+
+export async function fetchPostpaidStatementPdf(
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
+	const result = (await tokensApi().exportPostpaidStatementPdf({ statementId })) as {
+		filename: string
+		pdfBase64: string
+	}
+	return buildPostpaidInvoicePdfPreview(result.filename, result.pdfBase64)
+}
+
+export async function fetchAdminEnpPostpaidStatementCsv(
+	enpUserId: string,
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
+	const result = (await tokensApi().adminExportEnpPostpaidStatement({
+		userId: enpUserId,
+		statementId,
+	})) as { filename: string; csv: string }
+	return buildPostpaidInvoiceCsvPreview(result.filename, result.csv)
+}
+
+export async function fetchAdminEnpPostpaidStatementPdf(
+	enpUserId: string,
+	statementId: string
+): Promise<PostpaidInvoicePreview> {
+	const result = (await tokensApi().adminExportEnpPostpaidStatementPdf({
+		userId: enpUserId,
+		statementId,
+	})) as { filename: string; pdfBase64: string }
+	return buildPostpaidInvoicePdfPreview(result.filename, result.pdfBase64)
 }
 
 const POSTPAID_EVENTS = [
@@ -435,6 +524,7 @@ const POSTPAID_EVENTS = [
 	"postpaid:statement-settled",
 	"postpaid:limit-warning",
 	"postpaid:reload-decided",
+	"postpaid:waive-decided",
 ] as const
 
 /** Refresh balance + postpaid views when a statement changes server-side. */
@@ -463,6 +553,17 @@ export function usePostpaidRealtimeSync(enabled = true) {
 						description: request.rejectedReason ?? undefined,
 					})
 				}
+			}),
+			subscribeQlegalEvent("postpaid:waive-decided", ({ request }) => {
+				if (request.status === "approved") {
+					toast.success("Qredit waive approved", {
+						description: `${request.requestedTokens} postpaid Qredits were removed from your bill.`,
+					})
+				} else if (request.status === "rejected") {
+					toast.error("Qredit waive not approved", {
+						description: request.rejectedReason ?? undefined,
+					})
+				}
 			})
 		)
 		return () => {
@@ -475,7 +576,9 @@ export function useCreatePostpaidReloadRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (requestedTokens: number) =>
-			tokensApi().createPostpaidReloadRequest({ requestedTokens }) as Promise<PostpaidReloadRequest>,
+			tokensApi().createPostpaidReloadRequest({
+				requestedTokens,
+			}) as Promise<PostpaidReloadRequest>,
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
 	})
 }
@@ -485,6 +588,24 @@ export function useCancelPostpaidReloadRequestMutation() {
 	return useMutation({
 		mutationFn: async (requestId: string) =>
 			tokensApi().cancelPostpaidReloadRequest({ requestId }) as Promise<PostpaidReloadRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
+}
+
+export function useCreatePostpaidWaiveRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { ledgerEntryId: string; reason: string }) =>
+			tokensApi().createPostpaidWaiveRequest(input) as Promise<PostpaidWaiveRequest>,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
+	})
+}
+
+export function useCancelPostpaidWaiveRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (requestId: string) =>
+			tokensApi().cancelPostpaidWaiveRequest({ requestId }) as Promise<PostpaidWaiveRequest>,
 		onSuccess: () => queryClient.invalidateQueries({ queryKey: POSTPAID_QUERY_KEY }),
 	})
 }
@@ -602,12 +723,14 @@ function invalidateAdminExternalPurchases(queryClient: ReturnType<typeof useQuer
 export function useAdminConfirmExternalTokenPurchaseMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (paymentIntentId: string) =>
-			tokensApi().adminConfirmExternalPurchase({
-				paymentIntentId,
-			}) as Promise<AdminExternalTokenPurchase>,
+		mutationFn: async (input: { paymentIntentId: string; amountReceivedPhp?: number }) =>
+			tokensApi().adminConfirmExternalPurchase(input) as Promise<AdminExternalTokenPurchase>,
 		onSuccess: async () => {
 			await invalidateAdminExternalPurchases(queryClient)
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: ["tokens", "postpaid"] }),
+				queryClient.invalidateQueries({ queryKey: ["tokens", "balance"] }),
+			])
 		},
 	})
 }

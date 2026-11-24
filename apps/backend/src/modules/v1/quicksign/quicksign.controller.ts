@@ -82,6 +82,15 @@ export class QuicksignController {
 		})
 	}
 
+	@Implement(v1.quicksign.cancelInPersonSession)
+	async cancelInPersonSession(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.quicksign.cancelInPersonSession).handler(async ({ input, context }) => {
+			applyCommonScenario(getMockScenario(req), "QuickSign Project")
+			const qlegal = resolveQlegalAuth(context, session, req)
+			return this.service.cancelInPersonSession(qlegal, input.id, input)
+		})
+	}
+
 	@Implement(v1.quicksign.get)
 	async get(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.quicksign.get).handler(async ({ input, context }) => {

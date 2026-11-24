@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
-import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
+import { canViewOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { OnboardingWizard } from "@/features/onboarding/components/onboarding-wizard"
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default async function OnboardingShellPage() {
 	const profile = await loadDashboardProfile()
-	if (profile && !shouldRedirectToOnboarding(profile)) {
+	if (profile && !canViewOnboarding(profile)) {
 		redirect("/dashboard")
 	}
 

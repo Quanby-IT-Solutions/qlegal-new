@@ -3,6 +3,7 @@
 import { useMutation } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
+import { betterAuthError } from "@/features/auth/lib/better-auth-error"
 
 export function useResetPasswordMutation() {
 	return useMutation({
@@ -12,7 +13,7 @@ export function useResetPasswordMutation() {
 				token: data.token,
 			})
 			if (result.error) {
-				throw new Error(result.error.message || "Could not reset your password. Please try again.")
+				throw betterAuthError(result.error, "Could not reset your password. Please try again.")
 			}
 			return result
 		},

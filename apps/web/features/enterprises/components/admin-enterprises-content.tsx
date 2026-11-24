@@ -52,6 +52,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { validateOrgLogoFile } from "@/features/admin/lib/upload-org-logo"
 import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -68,6 +69,19 @@ import {
 
 const ENTERPRISE_TAGS = ["department", "client", "partner", "company"] as const
 const PAGE_SIZE = 20
+
+function fileToBase64(file: File): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader()
+		reader.onload = () => {
+			const result = typeof reader.result === "string" ? reader.result : ""
+			const comma = result.indexOf(",")
+			resolve(comma >= 0 ? result.slice(comma + 1) : result)
+		}
+		reader.onerror = () => reject(reader.error ?? new Error("Could not read the logo"))
+		reader.readAsDataURL(file)
+	})
+}
 
 function tagLabel(tag: Enterprise["tag"]): string {
 	if (!tag) return "—"
@@ -170,6 +184,9 @@ export function AdminEnterprisesContent() {
 	const [createAddress, setCreateAddress] = React.useState("")
 	const [createAdminName, setCreateAdminName] = React.useState("")
 	const [createAdminEmail, setCreateAdminEmail] = React.useState("")
+	const [createLogo, setCreateLogo] = React.useState<File | null>(null)
+	const [createLogoPreview, setCreateLogoPreview] = React.useState<string | null>(null)
+	const logoInputRef = React.useRef<HTMLInputElement>(null)
 
 	const [membersTarget, setMembersTarget] = React.useState<Enterprise | null>(null)
 	const [memberEmail, setMemberEmail] = React.useState("")
@@ -181,6 +198,15 @@ export function AdminEnterprisesContent() {
 	const [inviteUrl, setInviteUrl] = React.useState<string | null>(null)
 	const [inviteName, setInviteName] = React.useState("")
 
+	function clearLogo() {
+		setCreateLogoPreview(current => {
+			if (current) URL.revokeObjectURL(current)
+			return null
+		})
+		setCreateLogo(null)
+		if (logoInputRef.current) logoInputRef.current.value = ""
+	}
+
 	function resetCreate() {
 		setCreateName("")
 		setCreateTag("")
@@ -188,6 +214,22 @@ export function AdminEnterprisesContent() {
 		setCreateAdminName("")
 		setCreateAdminEmail("")
 		setCreateParent(null)
+		clearLogo()
+	}
+
+	function onLogoPick(file: File | undefined) {
+		if (!file) return
+		const error = validateOrgLogoFile(file)
+		if (error) {
+			toast.error(error)
+			if (logoInputRef.current) logoInputRef.current.value = ""
+			return
+		}
+		setCreateLogoPreview(current => {
+			if (current) URL.revokeObjectURL(current)
+			return URL.createObjectURL(file)
+		})
+		setCreateLogo(file)
 	}
 
 	function openCreate(parent: Enterprise | null) {
@@ -210,6 +252,13 @@ export function AdminEnterprisesContent() {
 			return
 		}
 		try {
+			const logo = createLogo
+				? {
+						fileName: createLogo.name,
+						mime: createLogo.type as "image/png" | "image/jpeg" | "image/webp" | "image/svg+xml",
+						contentBase64: await fileToBase64(createLogo),
+					}
+				: undefined
 			const created = await createEnterprise.mutateAsync({
 				name: createName.trim(),
 				address: createAddress.trim(),
@@ -217,12 +266,16 @@ export function AdminEnterprisesContent() {
 				adminName: createAdminName.trim(),
 				adminEmail: createAdminEmail.trim(),
 				parentId: createParent?.id ?? null,
+				...(logo ? { logo } : {}),
 			})
 			toast.success(
 				created.adminInvitePending
 					? `Enterprise created. Invite sent to ${created.inviteEmail}`
 					: `Enterprise created. ${created.inviteEmail} is the admin`
 			)
+			if (logo && !created.logoSaved) {
+				toast.error("The enterprise was created, but the logo could not be saved.")
+			}
 			setCreateOpen(false)
 			resetCreate()
 		} catch (error) {
@@ -591,6 +644,47 @@ export function AdminEnterprisesContent() {
 								onChange={event => setCreateName(event.target.value)}
 								placeholder="e.g. Quezon City Branch"
 							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="enterprise-logo">Logo</Label>
+							<input
+								ref={logoInputRef}
+								id="enterprise-logo"
+								type="file"
+								accept="image/png,image/jpeg,image/webp,image/svg+xml"
+								className="hidden"
+								onChange={event => onLogoPick(event.target.files?.[0])}
+							/>
+							<div className="flex items-center gap-3">
+								{createLogoPreview ? (
+									<img
+										src={createLogoPreview}
+										alt=""
+										className="border-input size-10 shrink-0 rounded-md border object-contain"
+									/>
+								) : null}
+								<div className="min-w-0 space-y-1">
+									<div className="flex flex-wrap items-center gap-2">
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => logoInputRef.current?.click()}
+										>
+											{createLogo ? "Change logo" : "Upload logo"}
+										</Button>
+										{createLogo ? (
+											<Button type="button" variant="ghost" size="sm" onClick={clearLogo}>
+												Remove
+											</Button>
+										) : null}
+									</div>
+									<p className="text-muted-foreground text-xs">
+										PNG, JPEG, WebP, or SVG. Max 2MB. Shown beside the enterprise name in the ENP
+										sidebar.
+									</p>
+								</div>
+							</div>
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="enterprise-tag">Type</Label>

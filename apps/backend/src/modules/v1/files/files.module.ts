@@ -1,9 +1,11 @@
 import { Logger, Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
 import { env } from "@/config/env.config"
 import { FileObjectTenancyGuard } from "@/shared/guards/file-object-tenancy.guard"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
+import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import {
 	createFileStorageAdapter,
@@ -12,18 +14,21 @@ import {
 } from "./file-storage.adapter"
 import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
+import { OrgLogosController } from "./org-logos.controller"
 import { ProfilePhotosController } from "./profile-photos.controller"
 
 const fileStorageLog = new Logger("FileStorage")
 
 @Module({
-	controllers: [FilesController, ProfilePhotosController],
+	imports: [QuoteExternalPaymentModule],
+	controllers: [FilesController, ProfilePhotosController, OrgLogosController],
 	exports: [FilesService, FILE_STORAGE_ADAPTER],
 	providers: [
 		FilesService,
 		AiCompressionAgentService,
 		FileObjectTenancyGuard,
 		QlegalSessionGuard,
+		emailAdapterProvider,
 		{
 			provide: FILE_STORAGE_ADAPTER,
 			useFactory: () => {

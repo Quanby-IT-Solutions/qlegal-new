@@ -6,4 +6,23 @@ export const HomeDemoVideoSchema = z.object({
 	expiresInSeconds: z.number().int().positive(),
 })
 
+/** Customer service review dashboard. NotarioPH ratings go here. */
+export const CUSTOMER_SERVICE_REVIEW_URL = "https://q.quanbyit.com/cs"
+
+/** Public live facility snapshot. Counts only — no names or session details. */
+export const LiveFacilityAnalyticsSchema = z.object({
+	generatedAt: z.string().datetime({ offset: true }),
+	/** Mean session length for notarizations that ended in the last 30 days. Null when none finished. */
+	averageNotarizationSeconds: z.number().int().nonnegative().nullable(),
+	averageSampleSize: z.number().int().nonnegative(),
+	/** Online ENPs whose services include consultation. */
+	lawyersOnline: z.number().int().nonnegative(),
+	/** Online ENPs whose services include notarization, or who have not chosen services yet. */
+	enpsOnline: z.number().int().nonnegative(),
+	consultationsOngoing: z.number().int().nonnegative(),
+	notarizationsOngoing: z.number().int().nonnegative(),
+	reviewUrl: z.literal(CUSTOMER_SERVICE_REVIEW_URL),
+})
+
 export type HomeDemoVideo = z.infer<typeof HomeDemoVideoSchema>
+export type LiveFacilityAnalytics = z.infer<typeof LiveFacilityAnalyticsSchema>

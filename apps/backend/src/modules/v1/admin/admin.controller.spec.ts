@@ -7,7 +7,6 @@ describe("AdminController tenant role contract", () => {
 	it("opens tenant-scoped admin routes to sub_org_admin", () => {
 		for (const method of [
 			"dashboard",
-			"listUsers",
 			"listPayments",
 			"listSubOrgs",
 			"listDoconchainSubOrgs",
@@ -53,7 +52,34 @@ describe("AdminController tenant role contract", () => {
 		}
 	})
 
-	it("limits ticket analytics to superadmins", () => {
-		expect(source).toMatch(/@Roles\("super_admin"\)[\s\S]{0,180}async ticketAnalytics\(/)
+	it("limits bonus Qredit grants to platform admin roles", () => {
+		const implementIndex = source.indexOf("@Implement(v1.admin.grantQreditsToEnp)")
+		const grantBlock = source.slice(source.lastIndexOf("@Roles", implementIndex), implementIndex)
+
+		expect(grantBlock).toContain('@Roles("admin", "super_admin")')
+		expect(grantBlock).not.toContain("sub_org_admin")
+	})
+
+	it("limits external quote proof recovery to super_admin", () => {
+		const implementIndex = source.indexOf("@Implement(v1.admin.recordExternalQuotePaymentProof)")
+		const block = source.slice(source.lastIndexOf("@Roles", implementIndex), implementIndex)
+		expect(block).toContain('@Roles("super_admin")')
+		expect(block).not.toContain('@Roles("admin"')
+	})
+
+	it("limits Users & Roles listing to platform admin roles", () => {
+		const implementIndex = source.indexOf("@Implement(v1.admin.listUsers)")
+		const block = source.slice(source.lastIndexOf("@Roles", implementIndex), implementIndex)
+
+		// T-008: Operations Admin (internal `maxwell`) reads Users & Roles too.
+		expect(block).toContain('@Roles("admin", "super_admin", "maxwell")')
+		expect(block).not.toContain("sub_org_admin")
+		expect(block).not.toContain("TENANT_ADMIN_ROLES")
+	})
+
+	it("keeps promoteUserToEnp super_admin-only, directly on the method", () => {
+		expect(source).toMatch(
+			/@Roles\("super_admin"\)\s*@Implement\(v1\.admin\.promoteUserToEnp\)\s*async promoteUserToEnp\(/
+		)
 	})
 })

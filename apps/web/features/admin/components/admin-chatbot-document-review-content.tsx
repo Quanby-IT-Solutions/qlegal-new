@@ -171,8 +171,8 @@ export function AdminChatbotDocumentReviewContent() {
 				<div>
 					<CardTitle>Document knowledge intake</CardTitle>
 					<p className="text-muted-foreground mt-1 text-sm">
-						Upload one or more Word, Markdown, or plain text files — extracted text is queued
-						here for review before it becomes a knowledge base item.
+						Upload one or more Word, Markdown, or plain text files — extracted text is queued here
+						for review before it becomes a knowledge base item.
 					</p>
 				</div>
 				<Input

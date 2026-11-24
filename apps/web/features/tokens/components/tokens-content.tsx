@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -20,7 +22,7 @@ import {
 
 import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -69,6 +71,7 @@ import {
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
+import { postpaidUsageHref } from "../lib/postpaid-display"
 import { formatQreditsLabel } from "../lib/token-display"
 import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { ExternalTokenPurchasePanel } from "./external-token-purchase-panel"
@@ -91,7 +94,11 @@ function tokensFromPhp(amountPhp: number): number {
 
 const PAYMENT_CHANNEL_OPTIONS: { value: TokenPurchaseChannel; label: string; hint: string }[] = [
 	{ value: "altpaynet", label: "AltPayNet", hint: "Billeroo emails you an invoice" },
-	{ value: "external", label: "Bank transfer to Quanby", hint: "BDO / UnionBank, confirmed by Quanby" },
+	{
+		value: "external",
+		label: "Bank transfer to Quanby",
+		hint: "Landbank, confirmed by Quanby",
+	},
 ]
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
@@ -597,6 +604,11 @@ export function TokensContent({
 												</li>
 											)}
 											<li>
+												<span className="text-foreground font-medium">Free Qredits</span> are
+												shared across your personal and firm workspaces and are spent before
+												purchased Qredits.
+											</li>
+											<li>
 												When a notarization session ends, you are charged{" "}
 												<span className="text-foreground font-medium">
 													1 Qredit per registered signer
@@ -684,7 +696,18 @@ export function TokensContent({
 							)}
 						</div>
 					</div>
-					{grantFromSubOrg || postpaidActive ? null : tokenPurchaseDisabled ? (
+					{postpaidActive ? (
+						<Link
+							href={postpaidUsageHref() as Route}
+							className={cn(
+								buttonVariants({ size: "sm", variant: "outline" }),
+								"shrink-0 self-start",
+								isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
+							)}
+						>
+							View usage
+						</Link>
+					) : grantFromSubOrg ? null : tokenPurchaseDisabled ? (
 						<TooltipProvider delay={200}>
 							<Tooltip>
 								<TooltipTrigger
@@ -898,8 +921,8 @@ export function TokensContent({
 						<p className="font-medium">₱{TOKEN_PHP_PER_TOKEN} = 1 Qredit</p>
 						{channel === "external" ? (
 							<p>
-								You&apos;ll pay by bank transfer to Quanby and upload your receipt. Your Qredits
-								are added once {brand.name} confirms the transfer.
+								You&apos;ll pay by bank transfer to Quanby and upload your receipt. Your Qredits are
+								added once {brand.name} confirms the transfer.
 							</p>
 						) : (
 							<>
@@ -1005,7 +1028,7 @@ export function TokensContent({
 							) : amountValid ? (
 								<div className="space-y-2">
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										Confirming shows Quanby&apos;s bank accounts. Transfer the amount, then upload
+										Confirming shows Quanby&apos;s Landbank account. Transfer the amount, then upload
 										your receipt — your Qredits are added once Quanby confirms the transfer.
 									</p>
 									<Button

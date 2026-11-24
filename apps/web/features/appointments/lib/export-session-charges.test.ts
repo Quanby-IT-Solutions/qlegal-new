@@ -48,7 +48,12 @@ function paidExternalStatus(hasProof = true): MeetingPaymentStatus {
 }
 
 function exportInput(hasProof = true): SessionChargesExportInput {
-	const input = buildSessionChargesExportInput("appt-1", "Deed of sale", [], paidExternalStatus(hasProof))
+	const input = buildSessionChargesExportInput(
+		"appt-1",
+		"Deed of sale",
+		[],
+		paidExternalStatus(hasProof)
+	)
 	if (!input) throw new Error("expected a receipt input")
 	return input
 }
@@ -116,44 +121,38 @@ describe("external quote payment receipts", () => {
 			{ appointmentId: "appt-1", intentId: "extension-intent", referenceNo: "REF-50" },
 		])
 	})
-	it(
-		"appends an image proof as an extra PDF page",
-		async () => {
-			const input = exportInput()
-			const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
-			const withProof = await PDFDocument.load(
-				await buildSessionChargesReceiptPdf(input, { bytes: TINY_PNG, mimeType: "image/png" })
-			)
-			expect(withProof.getPageCount()).toBe(plain.getPageCount() + 1)
-		},
-		// pdf-lib embedding is cheap alone and slow when the pre-push suite saturates the machine.
-		30_000
-	)
+	it("appends an image proof as an extra PDF page", async () => {
+		const input = exportInput()
+		const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
+		const withProof = await PDFDocument.load(
+			await buildSessionChargesReceiptPdf(input, { bytes: TINY_PNG, mimeType: "image/png" })
+		)
+		expect(withProof.getPageCount()).toBe(plain.getPageCount() + 1)
+	}, 30_000) // pdf-lib embedding is cheap alone and slow when the pre-push suite saturates the machine.
 
-	it(
-		"copies every page of a PDF proof",
-		async () => {
-			const proofDoc = await PDFDocument.create()
-			proofDoc.addPage()
-			proofDoc.addPage()
-			const proofBytes = await proofDoc.save()
+	it("copies every page of a PDF proof", async () => {
+		const proofDoc = await PDFDocument.create()
+		proofDoc.addPage()
+		proofDoc.addPage()
+		const proofBytes = await proofDoc.save()
 
-			const input = exportInput()
-			const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
-			const withProof = await PDFDocument.load(
-				await buildSessionChargesReceiptPdf(input, {
-					bytes: proofBytes,
-					mimeType: "application/pdf",
-				})
-			)
-			expect(withProof.getPageCount()).toBe(plain.getPageCount() + 2)
-		},
-		30_000
-	)
+		const input = exportInput()
+		const plain = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
+		const withProof = await PDFDocument.load(
+			await buildSessionChargesReceiptPdf(input, {
+				bytes: proofBytes,
+				mimeType: "application/pdf",
+			})
+		)
+		expect(withProof.getPageCount()).toBe(plain.getPageCount() + 2)
+	}, 30_000)
 
 	it("fetches the proof bytes from the backend stream with credentials", async () => {
 		const fetchMock = vi.fn().mockResolvedValue(
-			new Response(TINY_PNG, { status: 200, headers: { "content-type": "image/png; charset=binary" } })
+			new Response(TINY_PNG, {
+				status: 200,
+				headers: { "content-type": "image/png; charset=binary" },
+			})
 		)
 		vi.stubGlobal("fetch", fetchMock)
 
@@ -165,5 +164,57 @@ describe("external quote payment receipts", () => {
 		)
 		expect(proof.mimeType).toBe("image/png")
 		expect(proof.bytes.byteLength).toBe(TINY_PNG.byteLength)
+	})
+})
+
+describe("consultation session charges", () => {
+	it("carries consultation purpose into exports without double-counting document fees", async () => {
+		const status = {
+			...paidExternalStatus(false),
+			totalFeePhp: 200,
+			breakdown: {
+				notarialFeePhp: 100,
+				qreditsFeePhp: 100,
+				processingFeePhp: 0,
+				vatPhp: 0,
+				totalPhp: 200,
+			},
+		}
+		const input = buildSessionChargesExportInput("consultation-1", "Consultation", [], status, {
+			isConsultation: true,
+		})!
+		input.lineItems = [
+			{ name: "Contract of Lease", notarialFeePhp: 0 },
+			{ name: "A-CONTRACT AFFECTING LAND.pdf", notarialFeePhp: 100 },
+		]
+		expect(input.isConsultation).toBe(true)
+		expect(input.breakdown).toEqual(status.breakdown)
+		const csv = buildSessionChargesCsv(input)
+		expect(csv).toContain("Document,Consultation fee (PHP)")
+		expect(csv).toContain("A-CONTRACT AFFECTING LAND.pdf,100")
+		expect(csv).toContain("ENP Consultation Fee,100\nPlatform fee,100\nTotal,200")
+		expect(csv).not.toMatch(/notarial|blockchain/i)
+		const pdf = await PDFDocument.load(await buildSessionChargesReceiptPdf(input))
+		expect(pdf.getPageCount()).toBe(1)
+	}, 30_000)
+	it("preserves the notarial export label by default", () => {
+		expect(buildSessionChargesCsv(exportInput())).toContain("ENP notarial act fee,1000")
+	})
+	it("labels zero consultation summaries without inventing a fee", () => {
+		const input = {
+			...exportInput(),
+			isConsultation: true,
+			breakdown: {
+				notarialFeePhp: 0,
+				qreditsFeePhp: 0,
+				processingFeePhp: 0,
+				vatPhp: 0,
+				totalPhp: 0,
+			},
+		}
+		const csv = buildSessionChargesCsv(input)
+		expect(csv).toContain("ENP Consultation Fee (billing arrangement),0")
+		expect(csv).toContain("Total,0")
+		expect(csv).not.toMatch(/notarial/i)
 	})
 })

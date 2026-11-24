@@ -21,16 +21,19 @@ export class NotarioBillingWebhookController {
 	async receive(@Req() req: Request, @Res() res: Response): Promise<void> {
 		const raw = req.rawBody
 		if (!raw) {
-			res.status(400).json({ success: false, message: "Missing raw body for signature verification" })
+			res
+				.status(400)
+				.json({ success: false, message: "Missing raw body for signature verification" })
 			return
 		}
 
 		try {
 			this.billing.assertValidSignature(req.headers as Record<string, unknown>, raw)
 		} catch (error) {
-			const status = (error as { status?: number; getStatus?: () => number }).status
-				?? (error as { getStatus?: () => number }).getStatus?.()
-				?? 401
+			const status =
+				(error as { status?: number; getStatus?: () => number }).status ??
+				(error as { getStatus?: () => number }).getStatus?.() ??
+				401
 			const message = error instanceof Error ? error.message : "Unauthorized"
 			this.log.warn(`Notario billing webhook rejected: ${message}`)
 			res.status(typeof status === "number" ? status : 401).json({ success: false, message })

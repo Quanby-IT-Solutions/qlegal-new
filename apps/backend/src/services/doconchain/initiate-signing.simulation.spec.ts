@@ -7,6 +7,8 @@ import { Readable } from "node:stream"
 
 import { fileObjects } from "@repo/db/schema"
 
+import { resolveDoconchainNotarialTemplate } from "@/utils/doconchain-notarial-template"
+
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "./doconchain-project-provision.service"
 import { ensureDoconchainEnpMembershipForProjectCreate } from "./lib/ensure-doconchain-enp-project-access"
@@ -83,9 +85,15 @@ jest.mock("@/utils/build-doconchain-document-stamp", () => ({
 	toDoconchainCreateProjectStamp: (s: string) => s,
 }))
 jest.mock("@/utils/doconchain-notarial-template", () => ({
-	resolveDoconchainNotarialTemplate: () => 0,
-	doconchainCertificatePageCount: () => null,
-	buildDoconchainNotarialCertificate: () => null,
+	resolveDoconchainNotarialTemplate: jest.fn(() => 0),
+	doconchainCertificateTitle: () => null,
+	doconchainCertificatePageCount: () => 2,
+	doconchainCertificateTitle: (notarizationType?: string | null) =>
+		notarizationType?.trim() ? notarizationType.trim().toUpperCase() : null,
+	buildDoconchainNotarialCertificate: () => ({
+		template: 1,
+		mainText: "SUBSCRIBED AND SWORN",
+	}),
 }))
 jest.mock("./lib/resolve-doconchain-jurat-stamp-context", () => ({
 	resolveDoconchainJuratStampContext: async () => null,
@@ -107,11 +115,17 @@ jest.mock("./lib/ensure-doconchain-enp-project-access", () => ({
 }))
 
 /** Fake DocOnChain: membership-gated /generate/token + 10 req / 60s throttle across all routes. */
-function createFakeDoconchain(opts: { members: string[]; subOrgKeyValid?: boolean }) {
+function createFakeDoconchain(opts: {
+	members: string[]
+	subOrgKeyValid?: boolean
+	/** First dedicated certificate (template 1–3) is rejected; template 0 is accepted. */
+	rejectDedicatedTemplate?: boolean
+	requestLimit?: number
+}) {
 	const members = new Set(opts.members.map(m => m.toLowerCase()))
 	const calls: string[] = []
 	let windowCount = 0
-	const LIMIT = 10
+	const LIMIT = opts.requestLimit ?? 10
 
 	const field = (body: string, name: string) =>
 		new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(body)?.[1]
@@ -144,7 +158,16 @@ function createFakeDoconchain(opts: { members: string[]; subOrgKeyValid?: boolea
 			)
 		}
 		if (route === "POST /api/v2/projects") {
-			calls.push(`${route} → 200`)
+			const body = Buffer.isBuffer(init?.body) ? init.body.toString("utf8") : String(init?.body)
+			const template = field(body, "notarial_template") ?? "0"
+			if (opts.rejectDedicatedTemplate && template !== "0") {
+				calls.push(`${route} template=${template} → 400`)
+				return new Response(
+					JSON.stringify({ message: "An error has occurred while creating the project" }),
+					{ status: 400 }
+				)
+			}
+			calls.push(`${route} template=${template} → 200`)
 			return new Response(JSON.stringify({ data: { uuid: `Proj${calls.length}abcdEFGH` } }))
 		}
 		calls.push(`${route} → 200`)
@@ -155,6 +178,7 @@ function createFakeDoconchain(opts: { members: string[]; subOrgKeyValid?: boolea
 }
 
 const resolveCredentialsMock = resolveDoconchainApiCredentialsForEmail as jest.Mock
+const resolveTemplateMock = resolveDoconchainNotarialTemplate as jest.Mock
 const ensureMembershipMock = ensureDoconchainEnpMembershipForProjectCreate as jest.Mock
 
 function makeProvision() {
@@ -183,7 +207,9 @@ function initiateSigning(provision: DoconchainProjectProvisionService) {
 function report(title: string, calls: string[], outcome: string) {
 	// eslint-disable-next-line no-console
 	console.info(
-		[`\n=== ${title}`, ...calls.map((c, i) => `  ${i + 1}. ${c}`), `  OUTCOME: ${outcome}`].join("\n")
+		[`\n=== ${title}`, ...calls.map((c, i) => `  ${i + 1}. ${c}`), `  OUTCOME: ${outcome}`].join(
+			"\n"
+		)
 	)
 }
 
@@ -194,12 +220,14 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		jest.spyOn(console, "log").mockImplementation(() => undefined)
-		resolveCredentialsMock.mockImplementation(async (_email: string, o?: { forceParent?: boolean }) =>
-			o?.forceParent
-				? { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
-				: { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+		resolveCredentialsMock.mockImplementation(
+			async (_email: string, o?: { forceParent?: boolean }) =>
+				o?.forceParent
+					? { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
+					: { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
 		)
 		ensureMembershipMock.mockImplementation(async () => undefined)
+		resolveTemplateMock.mockReturnValue(0)
 	})
 	afterEach(() => {
 		fetchSpy?.mockRestore()
@@ -229,7 +257,8 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 			fake.calls,
 			`${error ? "ERROR" : "OK"} — ensureMembership called ${ensureMembershipMock.mock.calls.length}x\n  toast (280 chars): Could not create DocOnChain project: ${error.slice(0, 280)}`
 		)
-		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS/)
+		// Token 401s are enriched with cross-env guidance (QLegal stg-api2 vs Notario sb-api2).
+		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS|do not share users|DocOnChain refused a token/)
 	})
 
 	it("C. Firm-workspace ENP, sub-org key from another host, NOT a parent member", async () => {
@@ -237,15 +266,59 @@ describe("SIMULATION: Initiate Signing → DocOnChain create project", () => {
 		resolveCredentialsMock.mockImplementation(async (_e: string, o?: { forceParent?: boolean }) =>
 			o?.forceParent
 				? { source: "parent", clientKey: "parent-key", clientSecret: "parent-secret" }
-				: { source: "sub-org", clientKey: "sub-key", clientSecret: "sub-secret", subOrganizationUuid: "s" }
+				: {
+						source: "sub-org",
+						clientKey: "sub-key",
+						clientSecret: "sub-secret",
+						subOrganizationUuid: "s",
+					}
 		)
 		const fake = createFakeDoconchain({ members: [], subOrgKeyValid: false })
 		fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(fake.fetchImpl as typeof fetch)
 
 		let error = ""
 		await initiateSigning(makeProvision()).catch(e => (error = (e as Error).message))
-		report("C. firm ENP, stale sub-org key", fake.calls, error ? `ERROR: ${error.slice(0, 160)}` : "OK")
-		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS/)
+		report(
+			"C. firm ENP, stale sub-org key",
+			fake.calls,
+			error ? `ERROR: ${error.slice(0, 160)}` : "OK"
+		)
+		expect(error).toMatch(/E_UNAUTHORIZED_ACCESS|do not share users|DocOnChain refused a token/)
+	})
+
+	it("E. IEN and REN, live and pre-signed, still create a project if the certificate template is rejected", async () => {
+		currentEnpEmail = "member@yopmail.com"
+		resolveTemplateMock.mockReturnValue(1)
+		const fake = createFakeDoconchain({
+			members: [currentEnpEmail],
+			rejectDedicatedTemplate: true,
+			requestLimit: 40,
+		})
+		fetchSpy = jest.spyOn(globalThis, "fetch").mockImplementation(fake.fetchImpl as typeof fetch)
+		const provision = makeProvision()
+		const cases = [
+			{ sessionMode: "in_person" as const, stampLayout: "live" as const },
+			{ sessionMode: "remote" as const, stampLayout: "live" as const },
+			{ sessionMode: "in_person" as const, stampLayout: "presigned" as const },
+			{ sessionMode: "remote" as const, stampLayout: "presigned" as const },
+		]
+
+		for (const session of cases) {
+			const result = await provision.createProjectUuidFromPdfFile({
+				enpUserId: "enp-1",
+				subOrgIds: ["sub-1"],
+				fileObjectId: "file-1",
+				documentName: "Deed of Absolute Sale",
+				sessionMode: session.sessionMode,
+				stampLayout: session.stampLayout,
+				logContext: "quicksign.initiateSigningProject",
+			})
+			expect(result.uuid).toBeTruthy()
+		}
+
+		const projectCalls = fake.calls.filter(call => call.startsWith("POST /api/v2/projects"))
+		expect(projectCalls.filter(call => call.includes("→ 400"))).toHaveLength(4)
+		expect(projectCalls.filter(call => call.includes("template=0 → 200"))).toHaveLength(4)
 	})
 
 	it("D. Burst: 12 member ENPs click Initiate Signing within one minute", async () => {
