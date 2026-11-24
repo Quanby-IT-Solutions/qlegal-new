@@ -766,7 +766,7 @@ export function ClientTransactionsContent({
 						<div className="min-w-0">
 							<h2 className={flatCardTitleClass}>Choose a Notary</h2>
 							<p className={cn(flatCardBodyClass, "mt-1")}>
-								Browse Supreme Court commissioned ENPs and book with the one you pick.
+								Browse Supreme Court-commissioned ENPs and book the notary you choose.
 							</p>
 						</div>
 					</div>
