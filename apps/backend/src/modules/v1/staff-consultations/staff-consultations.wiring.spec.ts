@@ -12,6 +12,9 @@ describe("staff OFW consultation wiring", () => {
 		expect(service).toContain("STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER")
 		expect(service).toContain("STAFF_OFW_BOOKING_SOURCE")
 		expect(service).toContain("chargeEnpQreditsForPaidQuote")
+		expect(service).toContain("formatStaffOfwRegistrationNotes")
+		expect(service).toContain("input.legalConcern.trim()")
+		expect(service).toContain("staffOfwPhoneToE164")
 	})
 
 	it("gates the controller to sales and super_admin", () => {

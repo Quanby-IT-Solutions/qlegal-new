@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query"
 
+import type { CreateStaffOfwConsultationInput, CreateStaffOfwConsultationResult } from "@repo/contracts"
+
 import { orpc } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -56,18 +58,7 @@ export function useStaffConsultationOpenSlotsQuery(enpId: string | null) {
 
 export function useCreateStaffOfwConsultationMutation() {
 	return useMutation({
-		mutationFn: async (input: {
-			clientUserId: string
-			enpUserId: string
-			scheduledAt: string
-		}) =>
-			(await api.staffConsultations.create.call(input)) as {
-				appointmentId: string
-				scheduledAt: string
-				durationMinutes: 30
-				clientFeePhp: 0
-				enpQredits: number
-				bookingSource: "sales_ofw_international"
-			},
+		mutationFn: async (input: CreateStaffOfwConsultationInput) =>
+			(await api.staffConsultations.create.call(input)) as CreateStaffOfwConsultationResult,
 	})
 }
