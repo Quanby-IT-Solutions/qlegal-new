@@ -10,6 +10,14 @@ import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encrypt
  */
 export const signingTsaOutagePolicySchema = z.enum(["proceed", "refuse"]).default("proceed")
 
+/** Timestamp-authority request timeout. The default applies only when the variable is unset. */
+export const signingTsaTimeoutMsSchema = z.coerce
+	.number()
+	.int()
+	.positive()
+	.max(60_000)
+	.default(5_000)
+
 /** Blank Compose values are unset. Never log the original string. */
 const optionalEnvText = z.preprocess(
 	value => (typeof value === "string" && value.trim() === "" ? undefined : value),
@@ -463,7 +471,7 @@ export const env = createEnv({
 		 * own cap (QSIGN_SEAL_TIMEOUT_MS, 120s). The first failure stops the
 		 * remaining attempts, so an outage costs one timeout, not three.
 		 */
-		SIGNING_TSA_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(5_000),
+		SIGNING_TSA_TIMEOUT_MS: signingTsaTimeoutMsSchema,
 		/**
 		 * What an unreachable authority means.
 		 *
