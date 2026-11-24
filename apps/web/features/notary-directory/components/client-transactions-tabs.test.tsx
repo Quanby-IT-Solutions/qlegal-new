@@ -111,7 +111,7 @@ describe("client transaction cards keep the flat accent shell and the current co
 		).toBeVisible()
 		expect(
 			screen.getByText(
-				"Browse Supreme Court commissioned ENPs and book with the one you pick."
+				"Browse Supreme Court-commissioned ENPs and book the notary you choose."
 			)
 		).toBeVisible()
 		expect(document.body.innerHTML).not.toContain("border-l-4")
