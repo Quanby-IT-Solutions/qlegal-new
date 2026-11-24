@@ -6,6 +6,7 @@ export {
 	enbSignatureAckTextFor,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
+	normalizeNotarialAttestationText,
 	notarialAttestationTextFor,
 	NOTARIAL_ACT_ATTESTATION_LABELS,
 	requiresNotarialAttestation,

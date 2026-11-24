@@ -43,6 +43,7 @@ import {
 	ENP_APPLY_COMING_SOON_MESSAGE,
 	ENP_APPLY_TEMPORARILY_DISABLED,
 } from "@/features/navigation/components/apply-as-enp-button"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import type { SiteRole } from "@/features/navigation/nav-config"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import {
@@ -85,16 +86,20 @@ export function SidebarAccountMenu({
 	const accountEmail = profile?.email ?? user.email
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
-	const isEnp = role === "enp" || role === "attorney_enp"
+	const profileSaysEnp = profile?.role === "enp"
+	const isEnp = profileSaysEnp || role === "enp" || role === "attorney_enp"
 	const isLawyer = isLawyerAccount(profile)
+	// Certified ENP chrome — never show "Apply as ENP" when the live profile is already ENP.
 	const showEnpCertified = isEnp && !isLawyer
-	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role })
+	const accountBadge = resolveProfileAccountRoleBadge(profile ?? { role: isEnp ? "enp" : role })
 	const accountBadgeLabel = accountRoleBadgeLabel(accountBadge)
 	const activeContext = profile?.activeContext ?? "personal"
 	const availableFirm = profile?.availableContexts?.firm ?? null
 	const showWorkspaceSwitcher = Boolean(availableFirm)
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
+	const hideApplyAsEnp =
+		role === "client" || isEnp || (Boolean(profile?.hasEnpProfile) && !enpSetupInProgress)
 
 	const continueEnpOnboarding = React.useCallback(() => {
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
@@ -160,11 +165,6 @@ export function SidebarAccountMenu({
 			icon: Shield01FreeIcons,
 			label: "Compliance & Privacy",
 		},
-		{
-			href: "/submit-ticket" as Route,
-			icon: HelpCircleFreeIcons,
-			label: "Help & Support",
-		},
 	]
 
 	return (
@@ -184,7 +184,7 @@ export function SidebarAccountMenu({
 					>
 						Lawyer
 					</Badge>
-				) : (
+				) : hideApplyAsEnp ? null : (
 					<Tooltip>
 						<TooltipTrigger
 							render={
@@ -263,13 +263,13 @@ export function SidebarAccountMenu({
 									<p className="truncate text-sm font-semibold">{accountName}</p>
 									<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
 									<div className="mt-2 flex flex-wrap gap-1.5">
-										<Badge className="bg-primary text-primary-foreground text-[10px] font-semibold tracking-wide uppercase">
+										<Badge className="bg-primary text-primary-foreground text-[0.625rem] font-semibold uppercase tracking-wide">
 											{accountBadgeLabel}
 										</Badge>
 										<Badge
 											variant={isKycVerified ? "secondary" : "outline"}
 											className={cn(
-												"text-[10px] font-semibold",
+												"text-[0.625rem] font-semibold",
 												isKycVerified
 													? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 													: "text-muted-foreground"
@@ -280,7 +280,7 @@ export function SidebarAccountMenu({
 										{showWorkspaceSwitcher ? (
 											<Badge
 												variant="outline"
-												className="text-muted-foreground text-[10px] font-semibold"
+												className="text-muted-foreground text-[0.625rem] font-semibold"
 											>
 												{activeContext === "firm" ? (availableFirm?.name ?? "Firm") : "Personal"}
 											</Badge>
@@ -292,7 +292,7 @@ export function SidebarAccountMenu({
 						{showWorkspaceSwitcher ? (
 							<>
 								<DropdownMenuSeparator />
-								<div className="text-muted-foreground px-2 py-1.5 text-[10px] font-semibold tracking-wide uppercase">
+								<div className="text-muted-foreground px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-wide">
 									Workspace
 								</div>
 								<DropdownMenuItem
@@ -302,7 +302,7 @@ export function SidebarAccountMenu({
 								>
 									Personal
 									{activeContext === "personal" ? (
-										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+										<span className="text-muted-foreground ml-auto text-[0.625rem]">Active</span>
 									) : null}
 								</DropdownMenuItem>
 								<DropdownMenuItem
@@ -312,7 +312,7 @@ export function SidebarAccountMenu({
 								>
 									<span className="truncate">{availableFirm?.name ?? "Firm"}</span>
 									{activeContext === "firm" ? (
-										<span className="text-muted-foreground ml-auto text-[10px]">Active</span>
+										<span className="text-muted-foreground ml-auto text-[0.625rem]">Active</span>
 									) : null}
 								</DropdownMenuItem>
 							</>
@@ -328,6 +328,15 @@ export function SidebarAccountMenu({
 								{item.label}
 							</DropdownMenuItem>
 						))}
+						<DropdownMenuItem
+							className={accountMenuItemClass}
+							render={
+								<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="gap-2" />
+							}
+						>
+							<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
+							Help & Support
+						</DropdownMenuItem>
 						{isEnp ? (
 							<DropdownMenuItem
 								className={cn(accountMenuItemClass, "gap-2")}
@@ -345,7 +354,7 @@ export function SidebarAccountMenu({
 							disabled={signOut.isPending}
 						>
 							<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
-							{signOut.isPending ? "Signing out..." : "Sign Out"}
+							{signOut.isPending ? "Signing out..." : "Sign out"}
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>

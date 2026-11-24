@@ -48,18 +48,30 @@ export function LawyerProfileBento({
 	profile,
 	upgradeCta,
 	identityCard,
+	commissionCertificateCard,
 	scheduleCard,
 	personalInformationCard,
 	credentialsCard,
+	bionoteCard,
+	publicPageCard,
+	servicesCard,
+	specializationsCard,
 	reviewsCard,
 	className,
 }: {
 	profile: UserProfile
 	upgradeCta: ReactNode
 	identityCard: ReactNode
+	commissionCertificateCard?: ReactNode
 	scheduleCard: ReactNode
 	personalInformationCard: ReactNode
 	credentialsCard: ReactNode
+	bionoteCard?: ReactNode
+	/** Link to the public page `/u/{id}`; shown to ENPs and lawyers, not clients. */
+	publicPageCard?: ReactNode
+	/** Notarization, consultation, or both. */
+	servicesCard?: ReactNode
+	specializationsCard?: ReactNode
 	reviewsCard: ReactNode
 	className?: string
 }) {
@@ -77,7 +89,7 @@ export function LawyerProfileBento({
 				/>
 				<div className="relative space-y-4">
 					<div className="space-y-1">
-						<p className="text-primary text-[11px] font-semibold tracking-[0.14em] uppercase">
+						<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.14em] uppercase">
 							Lawyer portal · Profile
 						</p>
 						<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
@@ -94,7 +106,10 @@ export function LawyerProfileBento({
 					<span id="lawyer-profile-readiness">Practice readiness</span>
 				</SectionLabel>
 				<div className="grid items-start gap-4 lg:grid-cols-2">
-					<BentoCell>{identityCard}</BentoCell>
+					<div className="flex min-w-0 flex-col gap-4">
+						<BentoCell>{identityCard}</BentoCell>
+						{commissionCertificateCard ? <BentoCell>{commissionCertificateCard}</BentoCell> : null}
+					</div>
 					<BentoCell>{upgradeCta}</BentoCell>
 				</div>
 			</section>
@@ -106,7 +121,11 @@ export function LawyerProfileBento({
 				<div className="grid items-start gap-4 lg:grid-cols-12">
 					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
 						<BentoCell>{personalInformationCard}</BentoCell>
+						{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
+						{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
 						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+						{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
+						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
 					</div>
 					<aside className="min-w-0 lg:col-span-5">
 						<div className="mb-3 flex items-center gap-2 lg:hidden">
@@ -127,7 +146,7 @@ export function LawyerProfileBento({
 			<section className="space-y-3" aria-labelledby="lawyer-profile-schedule">
 				<SectionLabel
 					icon={Calendar03Icon}
-					hint="Open and block times — clients see these on Find a Lawyer"
+					hint="Open and block times — clients see these when booking a consultation"
 				>
 					<span id="lawyer-profile-schedule">Consultation booking</span>
 				</SectionLabel>

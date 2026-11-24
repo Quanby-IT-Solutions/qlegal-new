@@ -1,21 +1,47 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { BookingQuotePaymentStatusSchema } from "../appointments/appointments.schema.js"
+import {
+	AdminApproveEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificateSchema,
+	AdminEnpCommissionCertificatesPageSchema,
+	AdminListEnpCommissionCertificatesInputSchema,
+	AdminRejectEnpCommissionCertificateSchema,
+	AdminRevokeEnpCommissionCertificateSchema,
+	AdminVerifyNpnCommissionResultSchema,
+	AdminVerifyNpnCommissionSchema,
+} from "../enp-commission-certificates/enp-commission-certificates.schema.js"
 import {
 	GetIntegrationEnpInputSchema,
 	IntegrationEnpProfileSchema,
 	ListIntegrationEnpsInputSchema,
 	ListIntegrationEnpsResultSchema,
 } from "../external-api/external-api.schema.js"
+import {
+	AdminApproveLawyerVerificationSchema,
+	AdminLawyerVerificationSchema,
+	AdminListLawyerVerificationsInputSchema,
+	AdminRejectLawyerVerificationSchema,
+} from "../lawyer-verification/lawyer-verification.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
-import { TicketAnalyticsInputSchema } from "../tickets/tickets.schema.js"
+import {
+	AdminGetProfessionalInputSchema,
+	AdminListProfessionalsInputSchema,
+	AdminListProfessionalsResultSchema,
+	AdminProfessionalDocumentAccessInputSchema,
+	AdminProfessionalDocumentAccessResultSchema,
+	ProfessionalDossierSchema,
+} from "./admin-professionals.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
+	AdminDailyDocumentAppointmentAnalyticsInputSchema,
+	AdminDailyDocumentAppointmentAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
 	AdminChatbotDocumentExtractSchema,
 	AdminChatbotDocumentUploadIdSchema,
@@ -52,8 +78,11 @@ import {
 	AdminEnpPartnerApplicationIdSchema,
 	AdminEnpPartnerApplicationSchema,
 	AdminFirmClientInviteSchema,
+	AdminGetQreditUsageSummaryInputSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
+	AdminGrantQreditsToEnpInputSchema,
+	AdminGrantQreditsToEnpResultSchema,
 	AdminIdentityAuditSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
@@ -65,22 +94,27 @@ import {
 	AdminListEnpPartnerApplicationsInputSchema,
 	AdminListEnpPartnerApplicationsResultSchema,
 	AdminListFirmClientInvitesSchema,
+	AdminListFreeQreditsInputSchema,
+	AdminListFreeQreditsResultSchema,
+	AdminListFreeQreditUsageInputSchema,
+	AdminListFreeQreditUsageResultSchema,
 	AdminListIntegrationApiKeysResultSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
+	AdminListQreditUsageInputSchema,
+	AdminListQreditUsageResultSchema,
 	AdminListRefundRequestsSchema,
 	AdminListSalesLeadsInputSchema,
 	AdminListSalesLeadsResultSchema,
-	AdminListTicketsInputSchema,
-	AdminListTicketsResultSchema,
 	AdminListTokenTransactionsInputSchema,
 	AdminListTokenTransactionsResultSchema,
 	AdminListUsersInputSchema,
 	AdminListUsersResultSchema,
 	AdminMarkPaymentPaidSchema,
-	AdminMarkTicketViewedSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
+	AdminQreditUsageSummaryResultSchema,
+	AdminRecordExternalQuotePaymentProofSchema,
 	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
 	AdminRefundRequestIdSchema,
@@ -100,19 +134,20 @@ import {
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
+	AdminSetUserAccountTierSchema,
 	AdminSetUserEmailMfaSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
+	AdminNotifyIdentityAuditResultSchema,
+	AdminNotifyIdentityAuditSchema,
+	AdminSyncIdentityAuditResultSchema,
+	AdminSyncIdentityAuditSchema,
 	AdminSyncQlearnEnpProfilesResultSchema,
-	AdminTicketAnalyticsResultSchema,
-	AdminTicketIdSchema,
-	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
 	AdminUpdateEnpPartnerApplicationStatusSchema,
 	AdminUpdateIntegrationApiKeyInputSchema,
 	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
-	AdminUpdateTicketStatusSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
 	AdminUserSchema,
@@ -171,66 +206,6 @@ export const adminContract = {
 		})
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ ok: z.literal(true) })),
-
-	listTickets: oc
-		.route({
-			method: "GET",
-			path: "/admin/tickets",
-			summary: "List support tickets (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminListTicketsInputSchema)
-		.output(AdminListTicketsResultSchema),
-
-	ticketAnalytics: oc
-		.route({
-			method: "GET",
-			path: "/admin/analytics/tickets",
-			summary: "Get support ticket operational analytics (super admin)",
-			tags: ["Admin"],
-		})
-		.input(TicketAnalyticsInputSchema)
-		.output(AdminTicketAnalyticsResultSchema),
-
-	getTicket: oc
-		.route({
-			method: "GET",
-			path: "/admin/tickets/{id}",
-			summary: "Get support ticket detail (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminTicketIdSchema)
-		.output(AdminTicketSchema),
-
-	listTicketAudits: oc
-		.route({
-			method: "GET",
-			path: "/admin/tickets/{id}/audits",
-			summary: "Audit events related to a support ticket (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminTicketIdSchema)
-		.output(z.array(AdminAuditEventSchema)),
-
-	updateTicketStatus: oc
-		.route({
-			method: "POST",
-			path: "/admin/tickets/status",
-			summary: "Update support ticket status (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminUpdateTicketStatusSchema)
-		.output(AdminTicketSchema),
-
-	markTicketViewed: oc
-		.route({
-			method: "POST",
-			path: "/admin/tickets/viewed",
-			summary: "Mark support ticket viewed (super admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminMarkTicketViewedSchema)
-		.output(AdminTicketSchema),
 
 	listSalesLeads: oc
 		.route({
@@ -326,7 +301,8 @@ export const adminContract = {
 		.route({
 			method: "PUT",
 			path: "/admin/users/role",
-			summary: "Update user role",
+			summary:
+				"Update user role. Only a super admin grants or removes admin, super_admin or Operations Admin; Operations Admin and admin may set Sub-org Admin or remove a sub-org admin role; nobody changes their own role; the last active super admin stays. A stale expectedCurrentRole is CONFLICT { currentRole }.",
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateUserRoleSchema)
@@ -362,6 +338,17 @@ export const adminContract = {
 		.input(AdminSetUserEmailMfaSchema)
 		.output(AdminUserSchema),
 
+	setUserAccountTier: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/account-tier",
+			summary:
+				"Set a user's account tier (normal / enterprise). Does not control consultation access",
+			tags: ["Admin"],
+		})
+		.input(AdminSetUserAccountTierSchema)
+		.output(AdminUserSchema),
+
 	promoteUserToEnp: oc
 		.route({
 			method: "POST",
@@ -372,6 +359,121 @@ export const adminContract = {
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ created: z.boolean() })),
 
+	/** T-008 §3.5: professionals dossier (Super Admin, Operations Admin). */
+	listProfessionals: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals",
+			summary: "List lawyers and ENPs with credential completeness (no credential numbers)",
+			tags: ["Admin"],
+		})
+		.input(AdminListProfessionalsInputSchema)
+		.output(AdminListProfessionalsResultSchema),
+
+	getProfessional: oc
+		.route({
+			method: "GET",
+			path: "/admin/professionals/{userId}",
+			summary: "A professional's dossier (each view is audited before it is returned)",
+			tags: ["Admin"],
+		})
+		.input(AdminGetProfessionalInputSchema)
+		.output(ProfessionalDossierSchema),
+
+	getProfessionalDocumentAccess: oc
+		.route({
+			method: "POST",
+			path: "/admin/professionals/{userId}/documents/access",
+			summary: "A 60-second signed link to one of a professional's documents (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminProfessionalDocumentAccessInputSchema)
+		.output(AdminProfessionalDocumentAccessResultSchema),
+
+	listEnpCommissionCertificates: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-commission-certificates",
+			summary:
+				"List all ENP commission certificate records, including ENPs who have not submitted one",
+			tags: ["Admin"],
+		})
+		.input(AdminListEnpCommissionCertificatesInputSchema)
+		.output(AdminEnpCommissionCertificatesPageSchema),
+
+	approveEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/approve",
+			summary: "Approve an applicant's commission certificate (skips QLearn, grants ENP)",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveEnpCommissionCertificateSchema)
+		.output(AdminEnpCommissionCertificateSchema),
+
+	rejectEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/reject",
+			summary:
+				"Reject an applicant's commission certificate with a reason. CONFLICT with { currentStatus, currentRevision } when expectedRevision is stale",
+			tags: ["Admin"],
+		})
+		.input(AdminRejectEnpCommissionCertificateSchema)
+		.output(AdminEnpCommissionCertificateSchema),
+
+	revokeEnpCommissionCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/revoke",
+			summary:
+				"Revoke an approved commission certificate with a reason the ENP sees (super_admin). CONFLICT with { currentStatus, currentRevision } when it is no longer the approved revision",
+			tags: ["Admin"],
+		})
+		.input(AdminRevokeEnpCommissionCertificateSchema)
+		.output(AdminEnpCommissionCertificateSchema),
+
+	verifyNpnCommission: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-commission-certificates/verify-npn",
+			summary:
+				"Read-only Supreme Court commission status for an NPN + Roll pair; status and checked time only (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminVerifyNpnCommissionSchema)
+		.output(AdminVerifyNpnCommissionResultSchema),
+
+	listLawyerVerifications: oc
+		.route({
+			method: "GET",
+			path: "/admin/lawyer-verifications",
+			summary: "List lawyer credential verifications submitted by applicants",
+			tags: ["Admin"],
+		})
+		.input(AdminListLawyerVerificationsInputSchema)
+		.output(z.array(AdminLawyerVerificationSchema)),
+
+	approveLawyerVerification: oc
+		.route({
+			method: "POST",
+			path: "/admin/lawyer-verifications/approve",
+			summary: "Approve a lawyer's credential verification",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveLawyerVerificationSchema)
+		.output(AdminLawyerVerificationSchema),
+
+	rejectLawyerVerification: oc
+		.route({
+			method: "POST",
+			path: "/admin/lawyer-verifications/reject",
+			summary: "Reject a lawyer's credential verification with a reason",
+			tags: ["Admin"],
+		})
+		.input(AdminRejectLawyerVerificationSchema)
+		.output(AdminLawyerVerificationSchema),
+
 	identityAudits: oc
 		.route({
 			method: "GET",
@@ -380,6 +482,26 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
+	syncIdentityAudit: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/sync",
+			summary:
+				"Pull HyperVerge's reviewer decision for a needs-review KYC case and apply it (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSyncIdentityAuditSchema)
+		.output(AdminSyncIdentityAuditResultSchema),
+	notifyIdentityAudit: oc
+		.route({
+			method: "POST",
+			path: "/admin/identity-audits/notify",
+			summary:
+				"Email the user about an incomplete identity verification and how to reach support",
+			tags: ["Admin"],
+		})
+		.input(AdminNotifyIdentityAuditSchema)
+		.output(AdminNotifyIdentityAuditResultSchema),
 	scSyncStatus: oc
 		.route({
 			method: "GET",
@@ -497,6 +619,46 @@ export const adminContract = {
 		.input(AdminListTokenTransactionsInputSchema)
 		.output(AdminListTokenTransactionsResultSchema),
 
+	getQreditUsageSummary: oc
+		.route({
+			method: "GET",
+			path: "/admin/qredit-usage/summary",
+			summary: "ENP Qredit usage totals with overall and per-ENP breakdown (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminGetQreditUsageSummaryInputSchema)
+		.output(AdminQreditUsageSummaryResultSchema),
+
+	listQreditUsage: oc
+		.route({
+			method: "GET",
+			path: "/admin/qredit-usage",
+			summary: "Itemized ENP Qredit charges for a period (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListQreditUsageInputSchema)
+		.output(AdminListQreditUsageResultSchema),
+
+	listFreeQredits: oc
+		.route({
+			method: "GET",
+			path: "/admin/free-qredits",
+			summary: "List ENP wallets with free (bonus) Qredit balances (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListFreeQreditsInputSchema)
+		.output(AdminListFreeQreditsResultSchema),
+
+	listFreeQreditUsage: oc
+		.route({
+			method: "GET",
+			path: "/admin/free-qredits/usage",
+			summary: "Free vs purchased Qredit spend for a period (accounting)",
+			tags: ["Admin"],
+		})
+		.input(AdminListFreeQreditUsageInputSchema)
+		.output(AdminListFreeQreditUsageResultSchema),
+
 	markPaymentPaid: oc
 		.route({
 			method: "POST",
@@ -506,6 +668,16 @@ export const adminContract = {
 		})
 		.input(AdminMarkPaymentPaidSchema)
 		.output(PaymentIntentSchema),
+
+	recordExternalQuotePaymentProof: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/external-quote-proof-received",
+			summary: "Record external quote payment proof received outside the platform (superadmin)",
+			tags: ["Admin"],
+		})
+		.input(AdminRecordExternalQuotePaymentProofSchema)
+		.output(BookingQuotePaymentStatusSchema),
 
 	listRefundRequests: oc
 		.route({
@@ -607,7 +779,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/sub-orgs/doconchain/reveal-secret",
-			summary: "Reveal a stored DocOnChain client secret (super admin, audited)",
+			summary: "Super admin credential reveal (audited)",
 			tags: ["Admin"],
 		})
 		.input(AdminDoconchainSubOrgSecretInputSchema)
@@ -763,6 +935,17 @@ export const adminContract = {
 		})
 		.input(AdminCancellationAnalyticsInputSchema)
 		.output(AdminCancellationAnalyticsSchema),
+
+	dailyDocumentAppointmentAnalytics: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/daily-documents-appointments",
+			summary:
+				"Daily counts for available/new/notarized documents and cancelled/declined requests",
+			tags: ["Admin"],
+		})
+		.input(AdminDailyDocumentAppointmentAnalyticsInputSchema)
+		.output(AdminDailyDocumentAppointmentAnalyticsSchema),
 
 	listChatbotKnowledge: oc
 		.route({
@@ -991,4 +1174,14 @@ export const adminContract = {
 		})
 		.input(GetIntegrationEnpInputSchema)
 		.output(IntegrationEnpProfileSchema),
+
+	grantQreditsToEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/grant-qredits",
+			summary: "Super admin balance adjustment (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminGrantQreditsToEnpInputSchema)
+		.output(AdminGrantQreditsToEnpResultSchema),
 }

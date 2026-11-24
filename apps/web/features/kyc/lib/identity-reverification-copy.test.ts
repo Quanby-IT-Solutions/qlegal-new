@@ -9,7 +9,26 @@ import {
 	IDENTITY_RENEWAL_TITLE,
 	identityRenewalCopy,
 	identityReverificationBadgeLabel,
+	isKycAlreadyVerifiedMessage,
+	isKycAwaitingReviewMessage,
+	KYC_ALREADY_VERIFIED_MESSAGE,
+	KYC_AWAITING_REVIEW_MESSAGE,
 } from "./identity-reverification-copy"
+
+describe("isKycAwaitingReviewMessage", () => {
+	it("matches the start-attempt conflict so the card can show in progress", () => {
+		expect(isKycAwaitingReviewMessage(KYC_AWAITING_REVIEW_MESSAGE)).toBe(true)
+		expect(isKycAwaitingReviewMessage("Could not start verification")).toBe(false)
+	})
+})
+
+describe("isKycAlreadyVerifiedMessage", () => {
+	it("matches the start-attempt conflict so the UI can heal stale Not started status", () => {
+		expect(isKycAlreadyVerifiedMessage(KYC_ALREADY_VERIFIED_MESSAGE)).toBe(true)
+		expect(isKycAlreadyVerifiedMessage(KYC_AWAITING_REVIEW_MESSAGE)).toBe(false)
+		expect(isKycAlreadyVerifiedMessage("Could not start verification")).toBe(false)
+	})
+})
 
 describe("identityRenewalCopy", () => {
 	it("uses new-flow copy when identity was reset for the new verification flow", () => {

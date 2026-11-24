@@ -116,6 +116,11 @@ describe("syncKycArtifactsFromHyperverge", () => {
 
 		expect(result.synced).toBe(true)
 		expect(result.frontFileId).toBe("file-front")
+		expect(kycLogs.getKycLogs).toHaveBeenCalledWith("hv-1", {
+			fresh: false,
+			needsImageUrls: true,
+			requireModules: true,
+		})
 		expect(files.uploadKycImageBuffer).toHaveBeenCalledWith(
 			expect.objectContaining({
 				subOrgId: "org-1",
@@ -173,6 +178,71 @@ describe("syncKycArtifactsFromHyperverge", () => {
 					workflowKind: "onboarding",
 					lastReconcileSkip: "transaction_not_found",
 					kycArtifactsUnavailable: "transaction_not_found",
+				}),
+			})
+		)
+	})
+
+	it("reads settled Results once and gives up, since they will never gain artifacts", async () => {
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: null,
+					idImageBackFileId: null,
+					ocrJson: null,
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+			]) as never
+		)
+		files.ensureKycOwnerSubOrgId = jest.fn().mockResolvedValue("org-1")
+		kycLogs.getKycLogs = jest
+			.fn()
+			.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
+
+		const result = await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{ txnId: "txn-1", userId: "u1", hvTransactionId: "hv-1" }
+		)
+
+		expect(result).toEqual({ synced: false })
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
+		const setCall = mockDb.update.mock.results[0]?.value.set as jest.Mock
+		const patch = setCall.mock.calls[0]?.[0] as { rawResponseJson: Record<string, unknown> }
+		expect(patch.rawResponseJson).toMatchObject({
+			kycArtifactsAttempts: 1,
+			kycArtifactsUnavailable: "no_artifacts_in_results",
+		})
+	})
+
+	it("gives up after the third miss so the backfill stops calling HyperVerge", async () => {
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: null,
+					idImageBackFileId: null,
+					ocrJson: null,
+					rawResponseJson: { workflowKind: "onboarding", kycArtifactsAttempts: 2 },
+				},
+			]) as never
+		)
+		files.ensureKycOwnerSubOrgId = jest.fn().mockResolvedValue("org-1")
+		kycLogs.getKycLogs = jest
+			.fn()
+			.mockResolvedValue({ status: "success", result: { applicationStatus: "auto_approved" } })
+
+		await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{ txnId: "txn-1", userId: "u1", hvTransactionId: "hv-1" }
+		)
+
+		const setCall = mockDb.update.mock.results[0]?.value.set as jest.Mock
+		expect(setCall).toHaveBeenCalledWith(
+			expect.objectContaining({
+				rawResponseJson: expect.objectContaining({
+					kycArtifactsAttempts: 3,
+					kycArtifactsUnavailable: "no_artifacts_in_results",
 				}),
 			})
 		)

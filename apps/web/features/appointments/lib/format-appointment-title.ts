@@ -2,6 +2,9 @@
  * Turn upload-style filenames into readable page titles.
  * Keeps normal titles unchanged; softens SCREAMING_SNAKE / dashed names.
  */
+/** Short connector words that stay lowercase mid-title ("Affidavit of Loss"). */
+const MINOR_WORDS = new Set(["a", "an", "and", "as", "at", "by", "for", "in", "of", "on", "or", "the", "to", "with"])
+
 export function formatAppointmentTitleDisplay(raw: string): string {
 	const trimmed = raw.trim()
 	if (!trimmed) return raw
@@ -16,5 +19,11 @@ export function formatAppointmentTitleDisplay(raw: string): string {
 
 	if (!looksEncoded) return spaced === withoutExt ? trimmed : spaced
 
-	return spaced.toLowerCase().replace(/\b([a-z])/g, char => char.toUpperCase())
+	return spaced
+		.toLowerCase()
+		.split(" ")
+		.map((word, index) =>
+			index > 0 && MINOR_WORDS.has(word) ? word : word.charAt(0).toUpperCase() + word.slice(1)
+		)
+		.join(" ")
 }

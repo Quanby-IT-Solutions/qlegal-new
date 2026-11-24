@@ -1,5 +1,8 @@
-import "dotenv/config"
+import "../../../load-backend-env"
+import "../../../instrument"
 import "reflect-metadata"
+
+import * as Sentry from "@sentry/nestjs"
 
 import { env } from "@/config/env.config"
 
@@ -22,7 +25,9 @@ const shutdown = () => worker.requestStop()
 process.once("SIGTERM", shutdown)
 process.once("SIGINT", shutdown)
 
-void worker.run().catch(error => {
+void worker.run().catch(async error => {
 	console.error("file-scan worker terminated", error)
+	Sentry.captureException(error)
+	await Sentry.flush(2000)
 	process.exitCode = 1
 })

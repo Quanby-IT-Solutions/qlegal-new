@@ -1,4 +1,5 @@
 import { db } from "@/common/database/database.client"
+import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
 
 import { SessionLivenessService } from "./session-liveness.service"
 
@@ -57,18 +58,17 @@ jest.mock("@/modules/v1/sessions/lib/is-dev-session-liveness-bypass", () => ({
 	isDevSessionLivenessBypass: jest.fn().mockResolvedValue(false),
 }))
 
-jest.mock("@/modules/v1/sessions/lib/is-ien-quicksign-witness", () => ({
-	isIenQuicksignWitnessOnAppointment: jest.fn().mockResolvedValue(false),
+jest.mock("@/modules/v1/sessions/lib/is-assigned-meeting-signer", () => ({
+	isMeetingSigningParticipant: jest.fn().mockResolvedValue(false),
+}))
+
+jest.mock("@/modules/v1/sessions/lib/has-meeting-invite-for-user", () => ({
+	hasMeetingInviteForUser: jest.fn().mockResolvedValue(false),
 }))
 
 jest.mock("@/services/hyperverge/hyperverge-liveness.service", () => ({
 	HypervergeLivenessService: class HypervergeLivenessService {},
 	isSparseFailDecision: jest.fn(() => false),
-}))
-
-jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
-	HypervergeKycLogsService: class HypervergeKycLogsService {},
-	pickBestFaceImageUrlFromLogs: jest.fn(),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -80,6 +80,8 @@ jest.mock("@/common/database/database.client", () => ({
 const mockDb = db as unknown as {
 	select: jest.Mock
 }
+
+const mockHasMeetingInvite = hasMeetingInviteForUser as jest.Mock
 
 function mockSelectLimitOnce(rows: unknown[]) {
 	const limit = jest.fn().mockResolvedValue(rows)
@@ -101,7 +103,7 @@ function mockSelectOrderByLimitOnce(rows: unknown[]) {
 describe("SessionLivenessService.getSessionLivenessStatus", () => {
 	const appointmentId = "11111111-1111-1111-1111-111111111111"
 	const userId = "user-enp-1"
-	const service = new SessionLivenessService({} as never, {} as never)
+	const service = new SessionLivenessService({} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -208,5 +210,77 @@ describe("SessionLivenessService.getSessionLivenessStatus", () => {
 			transactionId: null,
 			decision: null,
 		})
+	})
+})
+
+describe("SessionLivenessService guest access with a stale invite link", () => {
+	const appointmentId = "22222222-2222-2222-2222-222222222222"
+	const guestUserId = "user-guest-1"
+	const service = new SessionLivenessService({} as never)
+	const hybridApt = {
+		id: appointmentId,
+		clientUserId: "user-client-1",
+		enpUserId: "user-enp-1",
+		kind: "standard",
+		sessionMode: "hybrid",
+	}
+
+	/** Appointment, room, no sessionRoomGuests row yet. */
+	function mockGuestWithoutRosterRow() {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ id: "room-1" }])
+		mockSelectLimitOnce([])
+	}
+
+	beforeEach(() => {
+		mockDb.select.mockReset()
+		mockHasMeetingInvite.mockReset()
+	})
+
+	it("lets an invited remote signer through when the room token was replaced", async () => {
+		mockGuestWithoutRosterRow()
+		mockHasMeetingInvite.mockResolvedValueOnce(true)
+		mockSelectOrderByLimitOnce([])
+
+		const result = await service.getSessionLivenessStatus(guestUserId, appointmentId, "stale-token")
+
+		expect(result.isVerified).toBe(false)
+		expect(mockHasMeetingInvite).toHaveBeenCalledWith("room-1", guestUserId, "hybrid")
+	})
+
+	it("refuses a signed-in user with a stale token and no invite for this room", async () => {
+		mockGuestWithoutRosterRow()
+		mockHasMeetingInvite.mockResolvedValueOnce(false)
+		// Token verify path: room invite token row that does not match the provided token.
+		mockSelectLimitOnce([{ hash: "00", exp: new Date(Date.now() + 60_000) }])
+
+		await expect(
+			service.getSessionLivenessStatus(guestUserId, appointmentId, "stale-token")
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+	})
+
+	it("lets a logged-in invitee through without a guest link (Transactions lobby)", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ id: "room-1" }])
+		mockSelectLimitOnce([])
+		mockHasMeetingInvite.mockResolvedValueOnce(true)
+		mockSelectOrderByLimitOnce([])
+
+		const result = await service.getSessionLivenessStatus(guestUserId, appointmentId)
+
+		expect(result.isVerified).toBe(false)
+		expect(mockHasMeetingInvite).toHaveBeenCalledWith("room-1", guestUserId, "hybrid")
+	})
+
+	it("refuses a signed-in user with no guest link and no invite for this room", async () => {
+		mockSelectLimitOnce([hybridApt])
+		mockSelectLimitOnce([{ id: "room-1" }])
+		mockSelectLimitOnce([])
+		mockHasMeetingInvite.mockResolvedValueOnce(false)
+
+		await expect(
+			service.getSessionLivenessStatus(guestUserId, appointmentId)
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+		expect(mockHasMeetingInvite).toHaveBeenCalledWith("room-1", guestUserId, "hybrid")
 	})
 })

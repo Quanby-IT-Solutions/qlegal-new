@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from "@nestjs/common"
+import * as Sentry from "@sentry/nestjs"
 import { ZodSerializationException } from "nestjs-zod"
 import { ZodError } from "zod"
 
@@ -24,6 +25,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
 		const response = ctx.getResponse()
 		const status = exception.getStatus()
 		const exceptionResponse = exception.getResponse()
+
+		// 5xx only: 4xx are expected client errors and would drown real faults in noise.
+		if (status >= 500) {
+			Sentry.captureException(exception)
+		}
 
 		// Log Zod serialization errors
 		if (exception instanceof ZodSerializationException) {

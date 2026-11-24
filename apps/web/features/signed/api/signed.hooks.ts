@@ -56,7 +56,7 @@ export function useSignedCtcPaymentReturnFromAltPayNet(onSynced?: (requestId: st
 		if (requestId) onSyncedRef.current?.(requestId)
 	}, [queryClient])
 
-	useTlpePaymentReturnRefetch(refetchList, "/signed")
+	useTlpePaymentReturnRefetch(refetchList, "/notarized")
 }
 
 export function useRequestCertifiedTrueCopyMutation() {

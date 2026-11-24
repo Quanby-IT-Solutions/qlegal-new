@@ -1,6 +1,8 @@
-import { doconchainOrgEmailFallback, env } from "@/config/env.config"
-
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
+import {
+	isDoconchainPlotWorkspaceLink,
+	isDoconchainVaultViewLink,
+} from "./doconchain-link-guards"
 import {
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
 	isDoconchainEnvelopeDeclined,
@@ -8,21 +10,7 @@ import {
 	isDoconchainProjectStillDraft,
 } from "./doconchain-project-details"
 
-/**
- * Plot workspace URLs (`user_type=ENTERPRISE_API` + `rm=true`) must never be
- * opened as a principal/witness signing link.
- */
-export function isDoconchainPlotWorkspaceLink(link: string): boolean {
-	try {
-		const url = new URL(link.trim())
-		return (
-			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
-			url.searchParams.get("rm") === "true"
-		)
-	} catch {
-		return false
-	}
-}
+export { isDoconchainPlotWorkspaceLink, isDoconchainVaultViewLink }
 
 /**
  * Guest signing URLs need `api=true` so DocOnChain opens the signer workspace
@@ -46,11 +34,6 @@ export function normalizeDoconchainSignLink(link: string): string {
 	return url.toString()
 }
 
-function isDoconchainUnauthorizedError(message: string): boolean {
-	return message.includes("401") || message.toLowerCase().includes("unauthorized")
-}
-
-/** DocOnChain `/link/generate` while the project is still draft / not yet sent. */
 export function isDoconchainSignLinkNotYetAvailableError(message: string): boolean {
 	return /not yet available for signing/i.test(message)
 }
@@ -66,7 +49,7 @@ async function mintSignLinkWithRetry(
 	dc: DoconchainAdapterService,
 	args: { token: string; projectUuid: string; email: string }
 ): Promise<string> {
-	const maxAttempts = 3
+	const maxAttempts = 1
 	let lastError: unknown
 	for (let attempt = 0; attempt < maxAttempts; attempt++) {
 		try {
@@ -101,7 +84,7 @@ export async function assertDoconchainProjectReadyForSigning(
 		throw new Error("ENP email is required to check DocOnChain signing readiness")
 	}
 
-	const maxAttempts = 6
+	const maxAttempts = 1
 	let lastStatus: string | null = null
 	let sawDetails = false
 
@@ -111,7 +94,7 @@ export async function assertDoconchainProjectReadyForSigning(
 
 	// Reuse one ENP JWT for the whole poll — reminting via /generate/token revokes
 	// the previous token and kills open DocOnChain plot/sign browser sessions.
-	let token = await dc.getAccessToken(ownerEmail, {
+	const token = await dc.getAccessToken(ownerEmail, {
 		allowOrgFallback: false,
 		preferGenerated: true,
 	})
@@ -140,15 +123,7 @@ export async function assertDoconchainProjectReadyForSigning(
 			if (msg.includes("declined this document")) {
 				throw e instanceof Error ? e : new Error(msg)
 			}
-			if (isDoconchainUnauthorizedError(msg) && attempt < maxAttempts - 1) {
-				await dc.clearTokenCacheForEmail(ownerEmail)
-				token = await dc.getAccessToken(ownerEmail, {
-					allowOrgFallback: false,
-					preferGenerated: true,
-				})
-			}
-			if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
-			continue
+			return
 		}
 		if (attempt < maxAttempts - 1) {
 			await sleep(700 * (attempt + 1))
@@ -180,7 +155,9 @@ export async function generateDoconchainSignLink(
 ): Promise<string> {
 	const ownerEmail = args.projectOwnerEmail.trim()
 	const signerEmail = args.signerEmail.trim()
-	const orgEmail = doconchainOrgEmailFallback()?.trim()
+	if (!ownerEmail) {
+		throw new Error("ENP email is required to mint DocOnChain sign links")
+	}
 
 	if (args.assertReady !== false) {
 		try {
@@ -193,79 +170,36 @@ export async function generateDoconchainSignLink(
 			if (/still a draft|click Send|declined this document/i.test(msg)) {
 				throw e instanceof Error ? e : new Error(String(e))
 			}
-			// If details lookup fails, still try minting — getSignLink retries cover races.
 		}
 	}
 
-	const tokenCandidates = [ownerEmail, orgEmail].filter(
-		(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
-	)
-	if (!tokenCandidates.length) {
-		throw new Error("ENP or organization email is required to mint DocOnChain sign links")
-	}
-
-	let lastError: unknown
-	for (const tokenEmail of tokenCandidates) {
-		try {
-			// Prefer the in-process cached JWT for this email. DocOnChain revokes prior
-			// api_tokens when /generate/token is called again for the same user/client.
-			const token = await dc.getAccessToken(tokenEmail, {
-				allowOrgFallback: false,
-				preferGenerated: true,
-			})
-			const link = await mintSignLinkWithRetry(dc, {
-				token,
-				projectUuid: args.projectUuid,
-				email: signerEmail,
-			})
-			if (isDoconchainPlotWorkspaceLink(link)) {
-				throw new Error(
-					"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
-				)
-			}
-			return normalizeDoconchainSignLink(link)
-		} catch (e) {
-			lastError = e
-			const msg = e instanceof Error ? e.message : String(e)
-			if (isDoconchainUnauthorizedError(msg)) {
-				// Only remint after a real 401 — never clear the cache on the happy path.
-				await dc.clearTokenCacheForEmail(tokenEmail)
-				continue
-			}
-			if (isDoconchainSignLinkNotYetAvailableError(msg)) {
-				throw new Error(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
-			}
-			throw e instanceof Error ? e : new Error(String(e))
+	const token = await dc.getAccessToken(ownerEmail, {
+		allowOrgFallback: false,
+		preferGenerated: true,
+	})
+	let link: string
+	try {
+		link = await mintSignLinkWithRetry(dc, {
+			token,
+			projectUuid: args.projectUuid,
+			email: signerEmail,
+		})
+	} catch (e) {
+		const msg = e instanceof Error ? e.message : String(e)
+		if (isDoconchainSignLinkNotYetAvailableError(msg)) {
+			throw new Error(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
 		}
+		throw e instanceof Error ? e : new Error(String(e))
 	}
-
-	const staticToken = env.DOCONCHAIN_API_TOKEN?.trim()
-	const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-	if (staticToken && !forceGenerated) {
-		try {
-			const link = await mintSignLinkWithRetry(dc, {
-				token: staticToken,
-				projectUuid: args.projectUuid,
-				email: signerEmail,
-			})
-			if (isDoconchainPlotWorkspaceLink(link)) {
-				throw new Error(
-					"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
-				)
-			}
-			return normalizeDoconchainSignLink(link)
-		} catch (e) {
-			lastError = e
-			const msg = e instanceof Error ? e.message : String(e)
-			if (isDoconchainSignLinkNotYetAvailableError(msg)) {
-				throw new Error(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
-			}
-		}
+	if (isDoconchainPlotWorkspaceLink(link)) {
+		throw new Error(
+			"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
+		)
 	}
-
-	const finalMsg = lastError instanceof Error ? lastError.message : String(lastError)
-	if (isDoconchainSignLinkNotYetAvailableError(finalMsg)) {
-		throw new Error(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
+	if (isDoconchainVaultViewLink(link)) {
+		throw new Error(
+			"DocOnChain returned a vault/view URL instead of a signing pad. Close the password unlock screen and click Sign as notary again — unlocking the PDF is not the notary seal."
+		)
 	}
-	throw lastError instanceof Error ? lastError : new Error(String(lastError))
+	return normalizeDoconchainSignLink(link)
 }

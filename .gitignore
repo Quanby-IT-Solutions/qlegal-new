@@ -41,6 +41,8 @@ build
 # misc
 .DS_Store
 *.pem
+# Local ops exports (may include PII / restore inventories)
+/tmp/
 
 # debug
 npm-debug.log*
@@ -58,9 +60,18 @@ yarn-error.log*
 !*.tfvars.example
 
 # local env files
+# Match every variant (.env.staging, .env.production, ...), not just bare `.env` —
+# these hold live SMTP/API credentials and were previously committable.
 .env
+.env.*
 .env*.local
+# Keep the checked-in templates, including .env.load-test.example.
+!.env*.example
 .venv/
+
+# Google OAuth client credentials downloaded from the Cloud console
+client_secret*.json
+*.apps.googleusercontent.com*
 *.pyc
 # vercel
 .vercel
@@ -160,3 +171,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # END Ruler Generated Files
 .worktrees/
 apps/web/public/home/demo.mp4
+reports/

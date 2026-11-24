@@ -38,9 +38,7 @@ export function RegisterAccountTypeChooser({
 			className={cn("flex flex-col gap-3", className)}
 			data-testid="register-account-type-chooser"
 		>
-			<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
-				Compare plans, then continue.
-			</p>
+			<p className="text-sm leading-relaxed text-white/75">Compare plans, then continue.</p>
 
 			<div className="grid gap-3">
 				{(
@@ -65,7 +63,7 @@ export function RegisterAccountTypeChooser({
 							<div className="flex flex-wrap items-center gap-2">
 								<p className="text-foreground text-sm font-semibold">{option.title}</p>
 								{option.badge ? (
-									<span className="bg-primary/10 text-primary dark:bg-primary/20 rounded-md px-1.5 py-0.5 text-[10px] font-medium tracking-wide uppercase">
+									<span className="bg-primary/10 text-primary dark:bg-primary/20 rounded-md px-1.5 py-0.5 text-[0.625rem] font-medium tracking-wide uppercase">
 										{option.badge}
 									</span>
 								) : null}
@@ -87,7 +85,7 @@ export function RegisterAccountTypeChooser({
 				))}
 			</div>
 
-			<p className="text-muted-foreground text-center text-xs dark:text-white/45">
+			<p className="text-center text-xs text-white/65">
 				Already joining a firm? Use the invite link from your firm admin instead.
 			</p>
 
@@ -117,7 +115,7 @@ export function RegisterAccountTypeChooser({
 												{detail.title}
 											</DialogTitle>
 											{detail.badge ? (
-												<span className="bg-primary/10 text-primary dark:bg-primary/20 rounded-md px-1.5 py-0.5 text-[10px] font-medium tracking-wide uppercase">
+												<span className="bg-primary/10 text-primary dark:bg-primary/20 rounded-md px-1.5 py-0.5 text-[0.625rem] font-medium tracking-wide uppercase">
 													{detail.badge}
 												</span>
 											) : null}
@@ -138,7 +136,7 @@ export function RegisterAccountTypeChooser({
 							</DialogHeader>
 
 							<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
-								<p className="text-muted-foreground mb-3 text-[10px] font-semibold tracking-wide uppercase dark:text-white/45">
+								<p className="text-muted-foreground mb-3 text-[0.625rem] font-semibold tracking-wide uppercase dark:text-white/45">
 									Key Features & Capabilities
 								</p>
 								<ul className="space-y-2.5">

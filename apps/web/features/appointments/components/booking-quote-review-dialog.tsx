@@ -4,7 +4,12 @@ import * as React from "react"
 import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
-import { TOKEN_PHP_PER_TOKEN, type Appointment, type AppointmentAttachment } from "@repo/contracts"
+import {
+	TOKEN_PHP_PER_TOKEN,
+	notarialFeeReasonDisplay,
+	type Appointment,
+	type AppointmentAttachment,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -16,9 +21,11 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	useAcceptBookingQuoteMutation,
 	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -26,9 +33,17 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { SessionQuotationBreakdown } from "@/features/tokens/components/session-quotation-breakdown"
 import { buildClientQuoteQuotation } from "@/features/tokens/lib/client-quote-quotation"
+import { splitDisplayedNotarialFee } from "@/features/tokens/lib/quotation-edst"
 import { computeQuotationPesoPreview } from "@/features/tokens/lib/session-quotation-math"
 
 import { BookingQuotePaymentContent } from "./booking-quote-payment-content"
+import {
+	ExternalPaidQuoteStatement,
+	QuoteStatementOnlyNotice,
+	WaivedNotarialFeeNotice,
+} from "./external-paid-quote-statement"
+import { BillingArrangementClientNotice, QuoteClientNotice } from "./quote-client-notice"
+import { QuotePaymentCountdown, quotePaymentTimerPaused } from "./quote-payment-countdown"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -80,15 +95,31 @@ export function BookingQuoteReviewDialog({
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
 	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
+	const canAcceptQuote = Boolean(
+		profileQ.data?.id && liveAppointment?.clientId === profileQ.data.id
+	)
+	const paymentStatusQ = useBookingQuotePaymentStatusQuery(
+		open && liveAppointment?.status === "quote_sent" ? liveAppointment.id : undefined,
+		{
+			enabled: open && liveAppointment?.status === "quote_sent",
+			pollWhileUnpaid: false,
+		}
+	)
 
 	const attachments = attachmentsQ.data as AppointmentAttachment[] | undefined
 	const quotedLines =
-		attachments?.filter(
-			(att: AppointmentAttachment) => typeof att.feePhp === "number" && att.feePhp > 0
-		) ?? []
+		attachments?.filter((att: AppointmentAttachment) => typeof att.feePhp === "number") ?? []
 
 	const quoteTotalPhp = resolveQuoteTotalPhp(liveAppointment, quotedLines)
-	const feeRequired = quoteTotalPhp > 0
+	const isBillingArrangement = liveAppointment?.quotePaymentChannel === "billing_arrangement"
+	const isWaivedQuote = liveAppointment?.quotePaymentChannel === "waived"
+	/** Platform collection — billing arrangement / waive never charge the client on-platform. */
+	const feeRequired = quoteTotalPhp > 0 && !isBillingArrangement && !isWaivedQuote
+	const externalPaidFeePhp =
+		typeof liveAppointment?.quoteExternalPaidFeePhp === "number" &&
+		liveAppointment.quoteExternalPaidFeePhp > 0
+			? liveAppointment.quoteExternalPaidFeePhp
+			: null
 	const quotation = liveAppointment
 		? buildClientQuoteQuotation({
 				notarialFeePhp: quoteTotalPhp,
@@ -102,11 +133,18 @@ export function BookingQuoteReviewDialog({
 				enpRecordingRequested: liveAppointment.enpRecordingRequested,
 			})
 		: null
+	const quoteFees = splitDisplayedNotarialFee({
+		inclusiveFeePhp: quotation?.notarialFeePhp ?? quoteTotalPhp,
+		lines: quotedLines,
+		includeEdst: (liveAppointment?.appointmentPurpose ?? "notarization") === "notarization",
+	})
+	const quoteVatApplied = liveAppointment?.quoteVatApplied ?? false
 	const quotedClientTotalPhp = quotation
 		? computeQuotationPesoPreview({
 				notarialFeePhp: quotation.notarialFeePhp,
 				qreditsConsumed: quotation.qreditsConsumed,
 				onlineFacilityFeePhp: 0,
+				vatApplicable: quoteVatApplied,
 			}).totalPhp
 		: quoteTotalPhp
 	const quoteFeeBasePhp = quotation
@@ -121,7 +159,7 @@ export function BookingQuoteReviewDialog({
 			: appointment
 
 	function handleAcceptZeroFee() {
-		if (!appointment || acceptQuote.isPending) return
+		if (!appointment || !canAcceptQuote || acceptQuote.isPending) return
 		acceptQuote.mutate(
 			{ id: appointment.id },
 			{
@@ -143,20 +181,29 @@ export function BookingQuoteReviewDialog({
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
 				<div className="shrink-0 space-y-1.5 border-b px-4 pt-4 pr-12 pb-3">
 					<DialogHeader className="gap-1.5">
 						<DialogTitle>Review notary quote</DialogTitle>
 						<DialogDescription>
-							Your notary reviewed your document and proposed the following fees and meeting time.
+							{HIDE_SCHEDULE_TIMES
+								? "Your notary reviewed your document and proposed the following fees."
+								: "Your notary reviewed your document and proposed the following fees and meeting time."}{" "}
 							To cancel, contact your notary — only they can withdraw this booking.
 						</DialogDescription>
 					</DialogHeader>
+					{liveAppointment?.status === "quote_sent" ? (
+						<QuotePaymentCountdown
+							quoteSentAt={liveAppointment.quoteSentAt}
+							quoteExpiresAt={liveAppointment.quoteExpiresAt}
+							paused={quotePaymentTimerPaused(paymentStatusQ.data)}
+						/>
+					) : null}
 				</div>
 
 				<div className="min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-4 py-4">
-					{appointment?.scheduledAt ? (
+					{!HIDE_SCHEDULE_TIMES && appointment?.scheduledAt ? (
 						<div className="space-y-1">
 							<p className="text-muted-foreground text-xs font-medium">Proposed meeting</p>
 							<p className="text-sm font-medium">
@@ -182,13 +229,19 @@ export function BookingQuoteReviewDialog({
 													: "Notarial act"}
 											</p>
 										</div>
-										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+										{isBillingArrangement ? null : (
+											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+										)}
 									</div>
-									<EdstQuoteAttach
-										count={line.edstCount ?? 0}
-										documentType={line.documentName ?? line.documentType}
-										feeWaived={(line.feePhp ?? 0) <= 0}
-									/>
+									{isBillingArrangement ? null : (
+										<EdstQuoteAttach
+											count={line.edstCount ?? 0}
+											amountPhp={line.edstAmountPhp}
+											atcCode={line.edstAtcCode}
+											documentType={line.documentName ?? line.documentType}
+											feeWaived={(line.feePhp ?? 0) <= 0}
+										/>
+									)}
 								</li>
 							))}
 						</ul>
@@ -201,23 +254,79 @@ export function BookingQuoteReviewDialog({
 						</div>
 					) : null}
 
-					{quotation?.show ? (
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					liveAppointment?.quotePaymentChannel === "waived" ? (
+						<WaivedNotarialFeeNotice
+							remarks={quotedLines
+								.map(line => notarialFeeReasonDisplay(line.feeRemarks))
+								.filter(Boolean)}
+						/>
+					) : null}
+
+					{!feeRequired &&
+					externalPaidFeePhp === null &&
+					!isWaivedQuote &&
+					!isBillingArrangement ? (
+						<QuoteStatementOnlyNotice />
+					) : null}
+
+					{isBillingArrangement ? <BillingArrangementClientNotice /> : null}
+
+					{!feeRequired && !isBillingArrangement && externalPaidFeePhp !== null ? (
+						<ExternalPaidQuoteStatement
+							lines={quotedLines.map(line => ({
+								label: line.documentName ?? line.documentType ?? "Document",
+							}))}
+							externalPaidFeePhp={externalPaidFeePhp}
+							reference={liveAppointment?.id ?? appointment?.id ?? "quote"}
+							clientName={liveAppointment?.clientName}
+							enpName={liveAppointment?.enpName}
+							issuedAt={liveAppointment?.quoteSentAt}
+						/>
+					) : null}
+
+					{quotation?.show && feeRequired ? (
 						<SessionQuotationBreakdown
 							audience="client"
 							qreditLines={quotation.qreditLines}
 							qreditsConsumed={quotation.qreditsConsumed}
-							notarialFeePhp={quotation.notarialFeePhp}
+							notarialFeePhp={quoteFees.serviceFeePhp}
+							inclusiveNotarialFeePhp={quoteFees.inclusiveFeePhp}
+							edstFeePhp={quoteFees.edstFeePhp}
 							isEstimate={false}
 							isConsultation={quotation.isConsultation}
 							signerCountLabel={quotation.signerCountLabel}
 							onlineFacilityFeePhp={0}
 							onlineFacilityHint={null}
+							showVat={quoteVatApplied}
 						/>
-					) : quoteTotalPhp > 0 ? (
-						<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
+					) : isBillingArrangement || attachmentsQ.isLoading ? null : (
+						<p className="text-sm font-semibold">
+							{isWaivedQuote
+								? `Platform due: ${formatPhp(0)}`
+								: `Total: ${formatPhp(quoteTotalPhp)}`}
+						</p>
+					)}
+
+					{feeRequired ? (
+						<QuoteClientNotice
+							secretaryName={liveAppointment?.quoteSecretaryName ?? appointment?.quoteSecretaryName}
+							secretaryPhone={
+								liveAppointment?.quoteSecretaryPhone ?? appointment?.quoteSecretaryPhone
+							}
+							feeRequired={feeRequired}
+							enpName={liveAppointment?.enpName ?? appointment?.enpName}
+							enpPolicy={
+								liveAppointment?.paymentCancellationPolicy ?? appointment?.paymentCancellationPolicy
+							}
+						/>
 					) : null}
 
-					{feeRequired && paymentAppointment && !paymentsDisabled ? (
+					{canAcceptQuote &&
+					feeRequired &&
+					paymentAppointment &&
+					(!paymentsDisabled || paymentAppointment.quotePaymentChannel === "cash") ? (
 						<BookingQuotePaymentContent
 							appointment={paymentAppointment}
 							enabled={open}
@@ -228,7 +337,10 @@ export function BookingQuoteReviewDialog({
 						/>
 					) : null}
 
-					{feeRequired && paymentsDisabled ? (
+					{canAcceptQuote &&
+					feeRequired &&
+					paymentsDisabled &&
+					paymentAppointment?.quotePaymentChannel !== "cash" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.
@@ -236,11 +348,16 @@ export function BookingQuoteReviewDialog({
 					) : null}
 				</div>
 
-				{!feeRequired ? (
+				{!feeRequired && canAcceptQuote ? (
 					<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
 						<Button type="button" onClick={handleAcceptZeroFee} disabled={acceptQuote.isPending}>
 							{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
 						</Button>
+					</DialogFooter>
+				) : null}
+				{profileQ.data?.id && !canAcceptQuote ? (
+					<DialogFooter className="mx-0 mb-0 w-full shrink-0 rounded-none sm:justify-end">
+						<p className="text-muted-foreground text-sm">Only the client can accept this quote.</p>
 					</DialogFooter>
 				) : null}
 			</DialogContent>

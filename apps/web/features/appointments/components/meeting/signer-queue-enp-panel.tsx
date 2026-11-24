@@ -59,6 +59,7 @@ export function SignerQueueEnpPanel({ appointmentId }: { appointmentId: string }
 	const callNext = useCallNextSignerMutation()
 	const noShow = useMarkSignerNoShowMutation()
 	const skip = useSkipSignerMutation()
+	// eslint-disable-next-line react-hooks/purity
 	const idempotencyRef = React.useRef(`call-next-${appointmentId}-${Date.now()}`)
 
 	React.useEffect(() => {
@@ -152,7 +153,7 @@ export function SignerQueueEnpPanel({ appointmentId }: { appointmentId: string }
 											: ""}
 									</p>
 								</div>
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
+								<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 									{statusLabel(entry.status)}
 								</Badge>
 							</div>

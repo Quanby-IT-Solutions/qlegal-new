@@ -72,12 +72,20 @@ services:
       - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
       # RSC talks to Nest on the Docker network. Browser `/api` is split at nginx, not via Next rewrites.
       - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
+      # Build-time, not runtime: this must match the --build-arg the image was built with.
+      # Listed here so the stack's .env is the one place the brand is written down.
+      - NEXT_PUBLIC_BRAND=${NEXT_PUBLIC_BRAND:-qlegal}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+      # Build-time. Quanby Legal landing CTAs open this origin.
+      - NEXT_PUBLIC_NOTARIOPH_APP_URL=${NEXT_PUBLIC_NOTARIOPH_APP_URL:-}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
       - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
       - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
       - NEXT_PUBLIC_GA_MEASUREMENT_ID=${NEXT_PUBLIC_GA_MEASUREMENT_ID:-}
       - NEXT_PUBLIC_ENABLE_LMS_INTEGRATION=${NEXT_PUBLIC_ENABLE_LMS_INTEGRATION:-true}
+      # Build-time, not runtime: Sentry DSN is inlined into the bundle by the image build.
+      - NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN:-}
+      - NEXT_PUBLIC_SENTRY_ENVIRONMENT=${NEXT_PUBLIC_SENTRY_ENVIRONMENT:-staging}
       - ONBOARDING_MANUAL_UNLOCK_PASSWORD=${ONBOARDING_MANUAL_UNLOCK_PASSWORD:-}
     depends_on:
       backend:
@@ -109,6 +117,21 @@ services:
       # Lobby location verification (reverse geocoding)
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
+      # Notarization upload location gate (docs/ops/session-location-vpn-gate.md).
+      # Server enforcement stays OFF until the rollout order there is complete.
+      - SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED=${SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED:-false}
+      - SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN=${SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN:-30}
+      - SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX=${SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX:-10}
+      - SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_WINDOW_MS=${SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_WINDOW_MS:-60000}
+      # gps_first never hard-blocks the pre-GPS VPN check. Set strict to restore the old gate.
+      - SESSION_VPN_GATE_MODE=${SESSION_VPN_GATE_MODE:-gps_first}
+      - SESSION_TRUSTED_PROXY_HOPS=${SESSION_TRUSTED_PROXY_HOPS:-1}
+      - SESSION_TRUSTED_PROXY_CIDRS=${SESSION_TRUSTED_PROXY_CIDRS:-}
+      # Sentry error reporting + tracing (unset DSN disables the SDK)
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-staging}
+      - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      - SENTRY_RELEASE=${IMAGE_TAG:-}
       # QLearn LMS — ENP onboarding certification course handoff
       # MUST be https://core.qlearns.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
       - LMS_INTEGRATION_BASE_URL=${LMS_INTEGRATION_BASE_URL}
@@ -129,9 +152,14 @@ services:
       - DOCONCHAIN_CLIENT_SECRET=${DOCONCHAIN_CLIENT_SECRET}
       - DOCONCHAIN_ORG_EMAIL=${DOCONCHAIN_ORG_EMAIL}
       - DOCONCHAIN_ORGANIZATION_ID=${DOCONCHAIN_ORGANIZATION_ID}
+      - DOCONCHAIN_ORGANIZATION_UUID=${DOCONCHAIN_ORGANIZATION_UUID:-}
+      - DOCONCHAIN_ORG_INVITE_CODE=${DOCONCHAIN_ORG_INVITE_CODE:-}
       - DOCONCHAIN_API_TOKEN=${DOCONCHAIN_API_TOKEN:-}
       - DOCONCHAIN_FORCE_GENERATED_TOKEN=${DOCONCHAIN_FORCE_GENERATED_TOKEN:-false}
       - DOCONCHAIN_VERBOSE_LOGS=${DOCONCHAIN_VERBOSE_LOGS:-false}
+      - DOCONCHAIN_WEBHOOK_SECRET=${DOCONCHAIN_WEBHOOK_SECRET:-}
+      - DOCONCHAIN_WEBHOOK_SIGNING_MODE=${DOCONCHAIN_WEBHOOK_SIGNING_MODE:-auto}
+      - DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER=${DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER:-}
       # AltPayNet TLPE meeting payments (live API; whitelist staging EC2 egress IP with AltPayNet)
       - MEETING_PAYMENT_PROVIDER=${MEETING_PAYMENT_PROVIDER:-tlpe}
       - TLPE_AUTHORIZATION=${TLPE_AUTHORIZATION}
@@ -141,13 +169,13 @@ services:
       - TLPE_PAYMENT_OPTION_CODE=${TLPE_PAYMENT_OPTION_CODE:-}
       - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://stg-qlegal.quanbyai.com/appointments}
       - PUBLIC_APP_URL=${PUBLIC_APP_URL}
+      - NOTARIOPH_APP_URL=${NOTARIOPH_APP_URL:-}
       # HyperVerge identity KYC (Results webhook for dashboard approve/decline)
       - HYPERVERGE_APP_ID=${HYPERVERGE_APP_ID:-}
       - HYPERVERGE_APP_KEY=${HYPERVERGE_APP_KEY:-}
       - HYPERVERGE_API_URL=${HYPERVERGE_API_URL:-}
       - HYPERVERGE_AUTH_BASE_URL=${HYPERVERGE_AUTH_BASE_URL:-}
       - HYPERVERGE_WORKFLOW_ID=${HYPERVERGE_WORKFLOW_ID:-}
-      - HYPERVERGE_LIVENESS_WORKFLOW_ID=${HYPERVERGE_LIVENESS_WORKFLOW_ID:-}
       - HYPERVERGE_FACEAUTH_WORKFLOW_ID=${HYPERVERGE_FACEAUTH_WORKFLOW_ID:-}
       - HYPERVERGE_FACEAUTH_UID_INPUT_KEY=${HYPERVERGE_FACEAUTH_UID_INPUT_KEY:-}
       - HYPERVERGE_FACEAUTH_MAX_DAILY_FAILURES=${HYPERVERGE_FACEAUTH_MAX_DAILY_FAILURES:-3}
@@ -177,6 +205,8 @@ services:
       # both required in production (apps/backend/src/config/env.config.ts). See CFG-7 / #314.
       - COMPLIANCE_EXPORT_SIGNING_KEY=${COMPLIANCE_EXPORT_SIGNING_KEY}
       - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
+      # NPN/Roll pair-hash HMAC key for SC lookup audit rows; required in production, 32+ chars.
+      - SC_NPN_LOOKUP_HASH_SECRET=${SC_NPN_LOOKUP_HASH_SECRET}
     deploy:
       resources:
         limits:
@@ -222,6 +252,8 @@ services:
       # Shares apps/backend's env schema (@/config/env.config), so this is required at boot
       # even though the worker itself never touches envelope-encrypted secrets.
       - DATA_ENCRYPTION_KEY=${DATA_ENCRYPTION_KEY}
+      # NPN/Roll pair-hash HMAC key for SC lookup audit rows; required in production, 32+ chars.
+      - SC_NPN_LOOKUP_HASH_SECRET=${SC_NPN_LOOKUP_HASH_SECRET}
       - S3_ENDPOINT=${S3_ENDPOINT}
       - S3_REGION=${S3_REGION}
       - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
@@ -233,6 +265,11 @@ services:
       - CLAMAV_HOST=clamav
       - CLAMAV_PORT=3310
       - FILE_SCAN_OPERATOR_EMAIL=${FILE_SCAN_OPERATOR_EMAIL:?FILE_SCAN_OPERATOR_EMAIL must be set}
+      # Sentry error reporting (unset DSN disables the SDK)
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT:-staging}
+      - SENTRY_TRACES_SAMPLE_RATE=${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+      - SENTRY_RELEASE=${IMAGE_TAG:-}
       - DATABASE_POOL_MAX=${FILE_SCAN_DATABASE_POOL_MAX:-2}
     depends_on:
       clamav:

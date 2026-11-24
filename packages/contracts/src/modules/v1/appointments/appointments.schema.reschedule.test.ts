@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	RescheduleConsultationSchema,
 	RescheduleIenSignerSlotsSchema,
 	RescheduleRenSignerSlotsSchema,
 } from "./appointments.schema.js"
@@ -79,5 +80,22 @@ describe("RescheduleRenSignerSlotsSchema", () => {
 				],
 			})
 		).toThrow()
+	})
+})
+
+describe("RescheduleConsultationSchema", () => {
+	const future = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
+
+	it("accepts a consultation start time", () => {
+		const parsed = RescheduleConsultationSchema.parse({
+			id: "apt-consult",
+			scheduledAt: future,
+		})
+		expect(parsed.id).toBe("apt-consult")
+		expect(parsed.scheduledAt).toBe(future)
+	})
+
+	it("rejects missing scheduledAt", () => {
+		expect(() => RescheduleConsultationSchema.parse({ id: "apt-consult" })).toThrow()
 	})
 })

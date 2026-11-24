@@ -45,11 +45,11 @@ export function PlotConfirmDialog({
 					<DialogTitle className="text-sm">Confirm signature plotting</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
 						Did you finish plotting signatures for <strong>{label}</strong> and click{" "}
-						<strong>Send</strong> in DocOnChain?
+						<strong>Send</strong> in Blockchain?
 						<br />
 						<br />
-						Choose <strong>No</strong> if you closed the plotter early — signers will not be able
-						to sign until you open Plot Signature Fields again and send the document.
+						Choose <strong>No</strong> if you closed the plotter early — signers will not be able to
+						sign until you open Plot Signature Fields again and send the document.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>

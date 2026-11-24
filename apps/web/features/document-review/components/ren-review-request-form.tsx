@@ -4,7 +4,11 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import {
+	syncParticipantsToClientMode,
+	type HybridParticipant,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -17,6 +21,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -34,7 +39,10 @@ import {
 	hasUploadedDocuments,
 	resolveUploadRequestTitle,
 } from "../lib/group-uploaded-documents-by-type"
+import { prepareHybridParticipantsForSubmit } from "../lib/hybrid-participants-submit"
+import { ClientUploadPhoneGate, hasProfileMobile } from "./client-upload-phone-gate"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { HybridParticipantsEditor } from "./hybrid-participants-editor"
 
 function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
 	const modes = notary.availableModes
@@ -70,6 +78,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	)
 	const [clientAppearanceMode, setClientAppearanceMode] =
 		React.useState<WizardClientAppearanceMode>("in_person")
+	const [hybridParticipants, setHybridParticipants] = React.useState<HybridParticipant[]>([])
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -81,8 +90,15 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	}, [sessionMode, sessionModeOptions])
 
 	React.useEffect(() => {
-		if (sessionMode !== "hybrid") setClientAppearanceMode("in_person")
+		if (sessionMode === "hybrid") return
+		setClientAppearanceMode("in_person")
+		setHybridParticipants(prev => syncParticipantsToClientMode(prev, "in_person"))
 	}, [sessionMode])
+
+	function changeClientAppearanceMode(next: WizardClientAppearanceMode) {
+		setClientAppearanceMode(next)
+		setHybridParticipants(prev => syncParticipantsToClientMode(prev, next))
+	}
 
 	const selectedMode =
 		sessionModeOptions.find(option => option.value === sessionMode) ?? sessionModeOptions[0]
@@ -91,13 +107,36 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const [phoneReady, setPhoneReady] = React.useState(false)
+	const hasPhone = phoneReady || hasProfileMobile(profile?.phone)
 
 	const title = resolveUploadRequestTitle(uploadedDocs)
 	const isValid = hasUploadedDocuments(uploadedDocs)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || !title || createMutation.isPending || docsUploading) return
+		if (
+			!kycVerified ||
+			!hasPhone ||
+			!isValid ||
+			!title ||
+			createMutation.isPending ||
+			docsUploading
+		)
+			return
+
+		let participantsToSend: HybridParticipant[] = []
+		if (sessionMode === "hybrid") {
+			const prepared = prepareHybridParticipantsForSubmit(
+				hybridParticipants,
+				profile?.email ? [profile.email] : []
+			)
+			if (!prepared.ok) {
+				toast.error(prepared.message)
+				return
+			}
+			participantsToSend = prepared.participants
+		}
 
 		try {
 			const created = await createMutation.mutateAsync({
@@ -106,6 +145,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				note: note.trim() || undefined,
 				sessionMode,
 				...(sessionMode === "hybrid" ? { clientAppearanceMode } : {}),
+				hybridParticipants: participantsToSend,
 				appointmentPurpose: "notarization",
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
@@ -172,7 +212,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 							<Label htmlFor="review-client-appearance">Your appearance</Label>
 							<Select
 								value={clientAppearanceMode}
-								onValueChange={v => setClientAppearanceMode(v as WizardClientAppearanceMode)}
+								onValueChange={v => changeClientAppearanceMode(v as WizardClientAppearanceMode)}
 							>
 								<SelectTrigger id="review-client-appearance" className="w-full">
 									<SelectValue />
@@ -192,6 +232,12 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 									)?.description
 								}
 							</p>
+							<HybridParticipantsEditor
+								value={hybridParticipants}
+								onChange={setHybridParticipants}
+								clientMode={clientAppearanceMode}
+								disabled={createMutation.isPending}
+							/>
 						</div>
 					) : null}
 
@@ -208,13 +254,20 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 
 					<div className="space-y-1.5">
 						<Label>Documents</Label>
-						<DocumentsUploadStep
-							notaryId={notary.id}
-							uploaded={uploadedDocs}
-							onChange={setUploadedDocs}
-							onUploadingChange={setDocsUploading}
-						/>
+						<ClientUploadPhoneGate phone={profile?.phone} onSaved={() => setPhoneReady(true)}>
+							<DocumentsUploadStep
+								notaryId={notary.id}
+								uploaded={uploadedDocs}
+								onChange={setUploadedDocs}
+								onUploadingChange={setDocsUploading}
+							/>
+						</ClientUploadPhoneGate>
 					</div>
+
+					<EnpSessionPolicyNotice
+						enpName={`${notary.firstName} ${notary.lastName}`.trim()}
+						enpPolicy={notary.paymentCancellationPolicy}
+					/>
 
 					<div className="flex justify-end gap-2 pt-2">
 						<Button type="button" variant="outline" onClick={onCancel}>
@@ -222,7 +275,9 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 						</Button>
 						<Button
 							type="submit"
-							disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
+							disabled={
+								!kycVerified || !hasPhone || !isValid || createMutation.isPending || docsUploading
+							}
 						>
 							{createMutation.isPending
 								? "Sending…"

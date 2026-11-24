@@ -1,16 +1,21 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type {
+	HypervergeSdkConfigResponse,
 	HypervergeWorkflowKind,
 	StartHypervergeAttemptResponse,
 	UserProfile,
 } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	syncAuthProfileCaches,
+	useAuthProfileMeQuery,
+} from "@/features/dashboard/api/dashboard.hooks"
 import {
 	isIdentityBlockedAsDuplicate,
 	isIdentityRenewalPending,
@@ -19,6 +24,9 @@ import {
 	IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
 	IDENTITY_DUPLICATE_BLOCKED_TITLE,
 	identityRenewalCopy,
+	isKycAlreadyVerifiedMessage,
+	isKycAwaitingReviewMessage,
+	KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
 	PENDING_IDENTITY_DESCRIPTION,
 } from "@/features/kyc/lib/identity-reverification-copy"
 import {
@@ -28,6 +36,7 @@ import {
 import { pollProfileAfterKycSuccess } from "@/features/kyc/lib/profile-government-id-details-pending"
 import {
 	useDismissIdentityExpiryNoticeMutation,
+	useHypervergeSdkConfigQuery,
 	useStartHypervergeAttemptMutation,
 	useSyncHypervergeSdkCallbackMutation,
 } from "@/features/onboarding/api/onboarding.hooks"
@@ -44,6 +53,7 @@ declare global {
 				config: HyperKycConfigInstance,
 				callback: (result: { status: string }) => void
 			) => Promise<void>
+			prefetch?: (appId: string, workflowId: string, callback?: () => void) => void
 		}
 		HyperKycConfig?: new (authToken: string, showLandingPage?: boolean) => HyperKycConfigInstance
 	}
@@ -51,30 +61,92 @@ declare global {
 
 export interface UseHyperVergeSdkOptions {
 	initialProfile?: UserProfile | null
-	/** `onboarding` = full KYC; `liveness` = selfie-only (session lobby). Default onboarding. */
+	/** Only `onboarding` (full KYC); liveness runs on HyperVerge's hosted face-auth page. */
 	workflow?: HypervergeWorkflowKind
 	/** When true, clears post-expiry notice before launching (quanby profile / dialog parity). Default true. */
 	skipExpiryGate?: boolean
 	onComplete?: (rawStatus: string) => void
 }
 
+const DEFAULT_SDK_VERSION = "11.5.0"
+
+/** Shared per src so a launch during an in-flight prefetch waits for the same script load. */
+const scriptLoads = new Map<string, Promise<void>>()
+
 function loadScript(src: string): Promise<void> {
-	return new Promise((resolve, reject) => {
-		if (typeof window === "undefined") {
-			resolve()
-			return
-		}
-		if (document.querySelector(`script[src="${src}"]`)) {
-			resolve()
-			return
-		}
+	if (typeof window === "undefined") return Promise.resolve()
+	const pending = scriptLoads.get(src)
+	if (pending) return pending
+	const load = new Promise<void>((resolve, reject) => {
 		const script = document.createElement("script")
 		script.src = src
 		script.async = true
 		script.onload = () => resolve()
-		script.onerror = () => reject(new Error(`Failed to load script: ${src}`))
+		script.onerror = () => {
+			script.remove()
+			scriptLoads.delete(src)
+			reject(new Error(`Failed to load script: ${src}`))
+		}
 		document.head.appendChild(script)
 	})
+	scriptLoads.set(src, load)
+	return load
+}
+
+function hypervergeSdkUrl(sdkVersion: string | null | undefined): string {
+	const version = sdkVersion?.trim() || DEFAULT_SDK_VERSION
+	return `https://hv-web-sdk-cdn.hyperverge.co/hyperverge-web-sdk@${version}/src/sdk.min.js`
+}
+
+/** Longest a launch waits on an unfinished prefetch before opening the SDK anyway. */
+const PREFETCH_WAIT_BEFORE_LAUNCH_MS = 15_000
+
+/**
+ * `HyperKYCModule.prefetch` resets and re-caches on every call, so run it once per app + workflow per
+ * page load. Each entry settles when the SDK reports prefetch complete (its callback also fires on error).
+ */
+const prefetchedWorkflows = new Map<string, Promise<void>>()
+
+function prefetchKey(appId: string, workflowId: string): string {
+	return `${appId}:${workflowId}`
+}
+
+function prefetchHypervergeWorkflow(config: HypervergeSdkConfigResponse): void {
+	const appId = config.appId
+	if (!appId) return
+	const key = prefetchKey(appId, config.workflowId)
+	if (prefetchedWorkflows.has(key)) return
+	const done = loadScript(hypervergeSdkUrl(config.sdkVersion)).then(
+		() =>
+			new Promise<void>(resolve => {
+				const prefetch = window.HyperKYCModule?.prefetch
+				if (!prefetch) {
+					resolve()
+					return
+				}
+				prefetch(appId, config.workflowId, () => resolve())
+			})
+	)
+	prefetchedWorkflows.set(key, done)
+	done.catch(() => prefetchedWorkflows.delete(key))
+}
+
+/**
+ * HyperVerge: launching while prefetch is still running can leave the workflow stuck loading, so wait
+ * (bounded) for an in-flight prefetch. Never starts one here; prefetch must run well before launch.
+ */
+async function waitForHypervergePrefetch(appId: string | null, workflowId: string): Promise<void> {
+	if (!appId) return
+	const pending = prefetchedWorkflows.get(prefetchKey(appId, workflowId))
+	if (!pending) return
+	let timer: ReturnType<typeof setTimeout> | undefined
+	await Promise.race([
+		pending.catch(() => undefined),
+		new Promise<void>(resolve => {
+			timer = setTimeout(resolve, PREFETCH_WAIT_BEFORE_LAUNCH_MS)
+		}),
+	])
+	clearTimeout(timer)
 }
 
 export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
@@ -85,7 +157,14 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		onCompleteRef.current = options.onComplete
 	}, [options.onComplete])
 
+	const sdkConfigQ = useHypervergeSdkConfigQuery(workflow)
+	const sdkConfig = sdkConfigQ.data
+	useEffect(() => {
+		if (sdkConfig) prefetchHypervergeWorkflow(sdkConfig)
+	}, [sdkConfig])
+
 	const profileQ = useAuthProfileMeQuery(options.initialProfile)
+	const queryClient = useQueryClient()
 	const startMut = useStartHypervergeAttemptMutation()
 	const syncMut = useSyncHypervergeSdkCallbackMutation()
 	const dismissMut = useDismissIdentityExpiryNoticeMutation()
@@ -93,13 +172,17 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 	const [error, setError] = useState<string | null>(null)
 	const busyRef = useRef(false)
 	const profile = profileQ.data as UserProfile | undefined
+	const refetchProfileAndSyncCaches = useCallback(async () => {
+		const result = await profileQ.refetch()
+		if (result.data) syncAuthProfileCaches(queryClient, result.data as UserProfile)
+		return result
+	}, [profileQ, queryClient])
 	// Verified identity means any prior launch error is stale — derive, don't clear in an effect.
 	const displayError = profile?.identityStatus === "verified" ? null : error
 
 	const launch = useCallback(async () => {
 		if (busyRef.current) return
 
-		// Full KYC only — session lobby liveness (`workflow: "liveness"`) stays available.
 		if (KYC_VERIFICATION_TEMPORARILY_DISABLED && workflow === "onboarding") {
 			toast.message("Coming soon", { description: KYC_VERIFICATION_COMING_SOON_MESSAGE })
 			setError(KYC_VERIFICATION_COMING_SOON_MESSAGE)
@@ -130,6 +213,16 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			busyRef.current = false
 			setStatus("done")
 			onCompleteRef.current?.("blocked")
+			return
+		}
+
+		if (workflow === "onboarding" && profile.identityStatus === "verified") {
+			toast.message("Identity already verified", {
+				description: KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
+			})
+			busyRef.current = false
+			setStatus("done")
+			onCompleteRef.current?.("auto_approved")
 			return
 		}
 
@@ -165,6 +258,37 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			attempt = await startMutate({ workflow })
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(e, "Could not start verification")
+			if (isKycAwaitingReviewMessage(msg)) {
+				await refetchProfileAndSyncCaches()
+				setError(null)
+				toast.message("Verification in progress", { description: PENDING_IDENTITY_DESCRIPTION })
+				busyRef.current = false
+				setStatus("done")
+				onCompleteRef.current?.("blocked")
+				return
+			}
+			if (isKycAlreadyVerifiedMessage(msg)) {
+				const refreshed = await refetchProfileAndSyncCaches()
+				const next = refreshed.data as UserProfile | undefined
+				if (next?.identityStatus === "verified") {
+					setError(null)
+					toast.message("Identity already verified", {
+						description: KYC_ALREADY_VERIFIED_TOAST_DESCRIPTION,
+					})
+					busyRef.current = false
+					setStatus("done")
+					onCompleteRef.current?.("auto_approved")
+					return
+				}
+				setError(msg)
+				toast.message("Identity already verified", {
+					description: "Refresh the page if your verification status does not update.",
+				})
+				busyRef.current = false
+				setStatus("done")
+				onCompleteRef.current?.("error")
+				return
+			}
 			setError(msg)
 			toast.error(msg)
 			busyRef.current = false
@@ -184,11 +308,8 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		const sdkVersion = attempt.sdkVersion?.trim() || "10.3.0"
-		const sdkUrl = `https://hv-web-sdk-cdn.hyperverge.co/hyperverge-web-sdk@${sdkVersion}/src/sdk.min.js`
-
 		try {
-			await loadScript(sdkUrl)
+			await loadScript(hypervergeSdkUrl(attempt.sdkVersion))
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : "Failed to load verification SDK"
 			setError(msg)
@@ -212,6 +333,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		}
 
 		setStatus("launching")
+		await waitForHypervergePrefetch(attempt.appId, attempt.workflowId)
 		const config = new HyperKycConfig(attempt.sdkToken, false)
 		if (typeof config.supportDarkMode === "function") {
 			config.supportDarkMode(true)
@@ -244,7 +366,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 						.then(async () => {
 							const s = raw.toLowerCase().replace(/\s+/g, "_")
 							if (workflow === "onboarding" && s !== "user_cancelled" && s !== "user_canceled") {
-								const refreshed = await profileQ.refetch()
+								const refreshed = await refetchProfileAndSyncCaches()
 								if (isIdentityBlockedAsDuplicate(refreshed.data as UserProfile | undefined)) {
 									toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
 										description: IDENTITY_DUPLICATE_BLOCKED_DESCRIPTION,
@@ -264,7 +386,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 											"Confirming your identity with HyperVerge. This can take up to a minute.",
 									})
 									// Identity stays pending until the HyperVerge webhook confirms it and dedupe passes.
-									const next = await pollProfileAfterKycSuccess(() => profileQ.refetch())
+									const next = await pollProfileAfterKycSuccess(() => refetchProfileAndSyncCaches())
 									toast.dismiss(finishing)
 									if (isIdentityBlockedAsDuplicate(next)) {
 										toast.error(IDENTITY_DUPLICATE_BLOCKED_TITLE, {
@@ -294,6 +416,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 											""
 										: ""
 									if (
+										!next?.kycNameReviewRequired &&
 										nextDisplayName &&
 										previousDisplayName &&
 										nextDisplayName.replace(/\s+/g, " ").toLowerCase() !==
@@ -314,7 +437,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 							resolve(s)
 						})
 						.catch(async err => {
-							const next = await pollProfileAfterKycSuccess(() => profileQ.refetch(), {
+							const next = await pollProfileAfterKycSuccess(() => refetchProfileAndSyncCaches(), {
 								maxAttempts: 20,
 								intervalMs: 1500,
 							})
@@ -347,7 +470,16 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			setStatus("done")
 			onCompleteRef.current?.("error")
 		}
-	}, [dismissMut, profile, profileQ, skipExpiryGate, startMut, syncMut, workflow])
+	}, [
+		dismissMut,
+		profile,
+		profileQ,
+		refetchProfileAndSyncCaches,
+		skipExpiryGate,
+		startMut,
+		syncMut,
+		workflow,
+	])
 
 	const isLoading =
 		status === "loading" || status === "launching" || startMut.isPending || dismissMut.isPending

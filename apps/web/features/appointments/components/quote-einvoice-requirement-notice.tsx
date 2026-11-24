@@ -44,13 +44,13 @@ export function QuoteEinvoiceRequirementNotice({
 	const esnapped = /e-snapped/i.test(message)
 
 	return (
-		<Alert variant="destructive">
+		<Alert className="border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200">
 			<AlertTitle>
 				{esnapped
 					? "Connect e-Snapped to send paid quotes"
 					: "Complete your profile to send paid quotes"}
 			</AlertTitle>
-			<AlertDescription className="space-y-1 text-left text-xs leading-relaxed">
+			<AlertDescription className="space-y-1 text-left text-xs leading-relaxed text-blue-700 dark:text-blue-300">
 				<p>{message}</p>
 				<Link
 					href={profilePath(

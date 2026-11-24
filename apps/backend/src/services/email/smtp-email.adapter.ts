@@ -2,32 +2,17 @@ import { Injectable, Logger } from "@nestjs/common"
 import nodemailer from "nodemailer"
 import type Mail from "nodemailer/lib/mailer"
 
+import { currentBrandOrNull } from "@/common/brand/brand-context"
 import { env } from "@/config/env.config"
 
-import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
+import {
+	transactionalSubject,
+	type EmailAdapter,
+	type EmailAttachment,
+	type TransactionalEmailTemplate,
+} from "./email-adapter"
 import { isSmtpEmailConfigured, smtpPassword } from "./smtp-config"
 import { renderTransactionalEmail } from "./transactional-templates"
-
-const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to Quanby Legal",
-	password_reset: "Reset your QLegal password",
-	login_mfa_otp: "Your QLegal Login Code",
-	email_verification_otp: "Verify your email — QLegal Code",
-	exam_pass: "Congratulations — you passed the certification exam",
-	exam_fail: "Certification exam results",
-	certificate_issued: "Your ENP certificate is ready",
-	exam_retake_instructions: "Exam retake payment confirmed",
-	appointment_confirmed: "Your appointment was confirmed",
-	appointment_declined: "Your appointment request was declined",
-	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
-	sub_org_admin_invite: "Create your Quanby Legal sub-organization admin account",
-	secretary_invite: "Create your Quanby Legal secretary account",
-	firm_client_invite: "Join your law firm on Quanby Legal",
-	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
-	enp_token_grant_approved: "Your token request was approved",
-	enp_token_grant_rejected: "Your token request was not approved",
-	ticket_status_updated: "Your support ticket status was updated",
-}
 
 @Injectable()
 export class SmtpEmailAdapter implements EmailAdapter {
@@ -50,8 +35,19 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		return this.transporter
 	}
 
-	private formatFrom(): string {
-		const name = env.EMAIL_FROM_NAME?.trim() || "Quanby Legal"
+	private formatFrom(fromName?: string): string {
+		// **The brand of the message, then the request's, then the env** (`SET-3`).
+		//
+		// Reported from a NotarioPH inbox: the login-code mail read correctly and arrived
+		// from "Quanby Legal". Only the welcome passed a name, so every other send fell
+		// through to a single process-wide env value — the one thing in the message a reader
+		// sees before opening it. Inside a request the brand is already known; a caller that
+		// states one still wins, and the env is what is left outside a request.
+		const name =
+			fromName?.trim() ||
+			currentBrandOrNull()?.emailFromName ||
+			env.EMAIL_FROM_NAME?.trim() ||
+			"Quanby Legal"
 		const isGmail = env.EMAIL_HOST?.toLowerCase().includes("gmail") ?? false
 		// Gmail app passwords require the authenticated mailbox as From.
 		const address = isGmail
@@ -67,6 +63,8 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		opts?: {
 			html?: string
 			attachments?: Array<{ filename: string; content: Buffer; contentType?: string }>
+			fromName?: string
+			replyTo?: string
 		}
 	) {
 		if (!isSmtpEmailConfigured()) {
@@ -75,11 +73,13 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		}
 
 		try {
+			const replyTo = opts?.replyTo?.trim()
 			const info = await this.getTransporter().sendMail({
-				from: this.formatFrom(),
+				from: this.formatFrom(opts?.fromName),
 				to,
 				subject,
 				text,
+				...(replyTo ? { replyTo } : {}),
 				...(opts?.html ? { html: opts.html } : {}),
 				...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
 			})
@@ -94,17 +94,17 @@ export class SmtpEmailAdapter implements EmailAdapter {
 	async sendTransactional(
 		to: string,
 		template: TransactionalEmailTemplate,
-		vars: Record<string, string>
+		vars: Record<string, string>,
+		opts?: { attachments?: EmailAttachment[]; fromName?: string }
 	) {
 		const rendered = renderTransactionalEmail(template, vars, {
-			subjectFallback: TRANSACTIONAL_SUBJECTS[template],
+			subjectFallback: transactionalSubject(template),
 		})
-		await this.deliver(
-			to,
-			rendered.subject,
-			rendered.text,
-			rendered.html ? { html: rendered.html } : {}
-		)
+		await this.deliver(to, rendered.subject, rendered.text, {
+			...(rendered.html ? { html: rendered.html } : {}),
+			...(opts?.attachments?.length ? { attachments: opts.attachments } : {}),
+			...(opts?.fromName ? { fromName: opts.fromName } : {}),
+		})
 	}
 
 	async sendQuicksignSessionInvite(
@@ -126,10 +126,12 @@ export class SmtpEmailAdapter implements EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			replyTo?: string
 		}
 	) {
 		await this.deliver(to, payload.subject, payload.text, {
 			html: payload.html,
+			replyTo: payload.replyTo,
 			attachments: [
 				{
 					filename: payload.filename,

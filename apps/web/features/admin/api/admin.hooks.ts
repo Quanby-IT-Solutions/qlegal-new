@@ -1,6 +1,8 @@
+import { useCallback } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AccountTier,
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
 	AdminAuditEvent,
@@ -24,7 +26,10 @@ import type {
 	AdminDoconchainTransferCreditsResult,
 	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
+	AdminGrantQreditsToEnpInput,
+	AdminGrantQreditsToEnpResult,
 	AdminIdentityAudit,
+	AdminNotifyIdentityAuditResult,
 	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
@@ -38,12 +43,10 @@ import type {
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
-	AdminListTicketsInput,
-	AdminListTicketsResult,
 	AdminListUsersInput,
 	AdminListUsersResult,
-	AdminMarkTicketViewedInput,
 	AdminPartnerOrder,
+	AdminRecordExternalQuotePaymentProofInput,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminResendSubOrgAdminInviteResult,
@@ -54,16 +57,13 @@ import type {
 	AdminSecretary,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSubOrgUpdate,
+	AdminSyncIdentityAuditResult,
 	AdminSyncQlearnEnpProfilesResult,
-	AdminTicket,
-	AdminTicketAnalyticsInput,
-	AdminTicketAnalyticsResult,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdateIntegrationApiKeyInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
-	AdminUpdateTicketStatusInput,
 	AdminUser,
 	ChatbotConversationDetail,
 	ChatbotDocumentUpload,
@@ -128,88 +128,45 @@ export function useAdminIdentityAuditsQuery() {
 	})
 }
 
+export function useSyncIdentityAuditMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: { id: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						syncIdentityAudit: (input: { id: string }) => Promise<AdminSyncIdentityAuditResult>
+					}
+				}
+			).admin.syncIdentityAudit(input),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+		},
+	})
+}
+
+export function useNotifyIdentityAuditMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: (input: { id: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						notifyIdentityAudit: (input: { id: string }) => Promise<AdminNotifyIdentityAuditResult>
+					}
+				}
+			).admin.notifyIdentityAudit(input),
+		onSettled: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+		},
+	})
+}
+
 export function useAdminScSyncQuery() {
 	return useQuery<AdminScSyncStatus[]>({
 		...api.admin.scSyncStatus.queryOptions({
 			staleTime: 30 * 1000,
 		}),
-	})
-}
-
-export function useAdminTicketsQuery(input: AdminListTicketsInput) {
-	return useQuery<AdminListTicketsResult>({
-		...api.admin.listTickets.queryOptions({
-			input,
-			staleTime: 15 * 1000,
-		}),
-	})
-}
-
-export function useAdminTicketAnalyticsQuery(input: AdminTicketAnalyticsInput, enabled = true) {
-	return useQuery<AdminTicketAnalyticsResult>({
-		...api.admin.ticketAnalytics.queryOptions({
-			input,
-			staleTime: 30 * 1000,
-		}),
-		enabled,
-	})
-}
-
-export function useAdminTicketQuery(id: number) {
-	return useQuery<AdminTicket>({
-		...api.admin.getTicket.queryOptions({
-			input: { id },
-			enabled: Number.isInteger(id) && id > 0,
-			staleTime: 15 * 1000,
-		}),
-	})
-}
-
-export function useAdminTicketAuditsQuery(id: number) {
-	return useQuery<AdminAuditEvent[]>({
-		...api.admin.listTicketAudits.queryOptions({
-			input: { id },
-			enabled: Number.isInteger(id) && id > 0,
-			staleTime: 15 * 1000,
-		}),
-	})
-}
-
-export function useUpdateAdminTicketStatusMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: AdminUpdateTicketStatusInput) =>
-			(
-				orpcClient as {
-					admin: {
-						updateTicketStatus: (input: AdminUpdateTicketStatusInput) => Promise<AdminTicket>
-					}
-				}
-			).admin.updateTicketStatus(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
-		},
-	})
-}
-
-export function useMarkAdminTicketViewedMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: AdminMarkTicketViewedInput) =>
-			(
-				orpcClient as {
-					admin: {
-						markTicketViewed: (input: AdminMarkTicketViewedInput) => Promise<AdminTicket>
-					}
-				}
-			).admin.markTicketViewed(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.listTicketAudits.key() })
-		},
 	})
 }
 
@@ -406,18 +363,36 @@ export function useSyncEnpScCommissionFromScMutation() {
 	})
 }
 
+type UpdateUserRoleInput = {
+	userId: string
+	role: UserRole
+	/** The target's `AdminUser.role` as shown; a stale value is a 409 CONFLICT (T-009). */
+	expectedCurrentRole: AdminUser["role"]
+}
+
+/** Refetch the Users & Roles list (role-change dialog "Refresh"). */
+export function useRefreshAdminUsers() {
+	const queryClient = useQueryClient()
+	return useCallback(
+		() => queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+		[queryClient]
+	)
+}
+
 export function useUpdateUserRoleMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { userId: string; role: UserRole }) =>
+		mutationFn: async (input: UpdateUserRoleInput) =>
 			(
 				orpcClient as {
 					admin: {
-						updateUserRole: (input: { userId: string; role: UserRole }) => Promise<unknown>
+						updateUserRole: (input: UpdateUserRoleInput) => Promise<unknown>
 					}
 				}
 			).admin.updateUserRole(input),
-		onSuccess: async () => {
+		// A conflict or refusal is final; refresh the list either way so the row shows the truth.
+		retry: false,
+		onSettled: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
 	})
@@ -451,6 +426,48 @@ export function useSetUserKycBypassMutation() {
 					}
 				}
 			).admin.setUserKycBypass(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
+export function useSetUserAccountTierMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { userId: string; accountTier: AccountTier }) =>
+			(
+				orpcClient as {
+					admin: {
+						setUserAccountTier: (input: {
+							userId: string
+							accountTier: AccountTier
+						}) => Promise<AdminUser>
+					}
+				}
+			).admin.setUserAccountTier(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() }),
+				queryClient.invalidateQueries({ queryKey: api.appointment.searchDirectory.key() }),
+			])
+		},
+	})
+}
+
+export function useGrantQreditsToEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminGrantQreditsToEnpInput) =>
+			(
+				orpcClient as {
+					admin: {
+						grantQreditsToEnp: (
+							input: AdminGrantQreditsToEnpInput
+						) => Promise<AdminGrantQreditsToEnpResult>
+					}
+				}
+			).admin.grantQreditsToEnp(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
@@ -1104,6 +1121,25 @@ export function useMarkPaymentPaidMutation() {
 					admin: { markPaymentPaid: (input: { paymentIntentId: string }) => Promise<unknown> }
 				}
 			).admin.markPaymentPaid({ paymentIntentId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+		},
+	})
+}
+
+export function useRecordExternalQuotePaymentProofMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminRecordExternalQuotePaymentProofInput) =>
+			(
+				orpcClient as {
+					admin: {
+						recordExternalQuotePaymentProof: (
+							input: AdminRecordExternalQuotePaymentProofInput
+						) => Promise<unknown>
+					}
+				}
+			).admin.recordExternalQuotePaymentProof(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
 		},

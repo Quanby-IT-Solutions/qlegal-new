@@ -6,6 +6,7 @@ import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error
 import { authClient } from "@/services/better-auth/auth-client"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
+import { clearUploadLocationVerification } from "@/features/document-review/lib/upload-location-cache"
 
 /**
  * Centralized query keys for session-related queries.
@@ -58,13 +59,28 @@ export function useSignOutMutation() {
 		mutationFn: async () => {
 			const result = await authClient.signOut()
 			if (result.error) {
-				throw new Error(result.error.message || "Failed to sign out")
+				// A 401/403 means the server session is already gone — which is the goal
+				// state of signing out. onSettled clears local state either way.
+				if (isUnauthorizedQueryError(result.error)) {
+					return result
+				}
+				throw Object.assign(new Error(result.error.message || "Failed to sign out"), {
+					status: result.error.status,
+				})
 			}
 			return result
 		},
+		// Sign-out is idempotent; a transient gateway 5xx (seen as 502s in production)
+		// shouldn't surface as a failure when a retry moments later succeeds.
+		retry: (failureCount, error) => {
+			if (isUnauthorizedQueryError(error)) return false
+			return failureCount < 2
+		},
+		retryDelay: attempt => Math.min(500 * (attempt + 1), 2_000),
 		onSettled: () => {
 			clearBetterAuthBrowserState()
 			destroyQlegalSocket()
+			clearUploadLocationVerification()
 			queryClient.clear()
 			window.location.replace("/login")
 		},

@@ -6,18 +6,24 @@ import { useMutation } from "@tanstack/react-query"
 import type {
 	CheckVpnInput,
 	CheckVpnResult,
+	DisputeVpnBlockInput,
+	DisputeVpnBlockResult,
 	VerifyLocationInput,
 	VerifyLocationResult,
+	VerifyUploadLocationInput,
 } from "@repo/contracts"
 
 import { orpcClient } from "@/services/orpc/client"
 import { discoverBrowserPublicIpv4 } from "@/features/sessions/lib/discover-browser-public-ipv4"
+import { env } from "@/env"
 
 interface LocationVerificationClient {
 	session: {
 		locationVerification: {
 			verifyLocation: (p: VerifyLocationInput) => Promise<VerifyLocationResult>
+			verifyUploadLocation: (p: VerifyUploadLocationInput) => Promise<VerifyLocationResult>
 			checkVpn: (p: CheckVpnInput) => Promise<CheckVpnResult>
+			disputeVpnBlock: (p: DisputeVpnBlockInput) => Promise<DisputeVpnBlockResult>
 		}
 	}
 }
@@ -39,15 +45,41 @@ export function useLocationVerification() {
 }
 
 /**
+ * Verifies the signed-in user's location before a notarization upload. There is no appointment,
+ * and a successful result also writes the server-side upload location record.
+ */
+export function useUploadLocationVerification() {
+	return useMutation({
+		mutationFn: async (input: VerifyUploadLocationInput) =>
+			(
+				orpcClient as unknown as LocationVerificationClient
+			).session.locationVerification.verifyUploadLocation(input),
+	})
+}
+
+/**
  * One-shot VPN check before geolocation. Discovers browser egress IP first so
  * VPN detection works even when API traffic is proxied via localhost.
  */
-export function useQuickVpnCheck() {
+export function useQuickVpnCheck(appointmentId?: string) {
 	const [vpnCheckResult, setVpnCheckResult] = useState<CheckVpnResult | null>(null)
 	const [browserPublicIp, setBrowserPublicIp] = useState<string | null>(null)
 	const [isChecking, setIsChecking] = useState(false)
 
 	const performVpnCheck = useCallback(async () => {
+		if (env.NEXT_PUBLIC_SESSION_VPN_DETECTION_ENABLED !== "true") {
+			const disabledResult: CheckVpnResult = {
+				checked: false,
+				isVpn: false,
+				message: "VPN detection is disabled",
+				ipInfo: null,
+			}
+			setBrowserPublicIp(null)
+			setVpnCheckResult(disabledResult)
+			setIsChecking(false)
+			return disabledResult
+		}
+
 		setIsChecking(true)
 		try {
 			const discoveredIp = await discoverBrowserPublicIpv4()
@@ -57,6 +89,7 @@ export function useQuickVpnCheck() {
 				orpcClient as unknown as LocationVerificationClient
 			).session.locationVerification.checkVpn({
 				browserPublicIp: discoveredIp ?? undefined,
+				appointmentId,
 			})
 			setVpnCheckResult(result)
 			return result
@@ -76,7 +109,7 @@ export function useQuickVpnCheck() {
 		} finally {
 			setIsChecking(false)
 		}
-	}, [])
+	}, [appointmentId])
 
 	const resetVpnCheck = useCallback(() => {
 		setVpnCheckResult(null)
@@ -91,4 +124,21 @@ export function useQuickVpnCheck() {
 		performVpnCheck,
 		resetVpnCheck,
 	}
+}
+
+/**
+ * Report a VPN block the user believes is wrong.
+ *
+ * Detection runs on third-party reputation data about shared carrier NAT
+ * addresses, so a false positive is always possible — on PH mobile data a block
+ * can land on someone with nothing to turn off. This turns the dialog's dead-end
+ * "contact support" line into an action that carries the network evidence with it.
+ */
+export function useDisputeVpnBlock() {
+	return useMutation({
+		mutationFn: async (input: DisputeVpnBlockInput) =>
+			(
+				orpcClient as unknown as LocationVerificationClient
+			).session.locationVerification.disputeVpnBlock(input),
+	})
 }

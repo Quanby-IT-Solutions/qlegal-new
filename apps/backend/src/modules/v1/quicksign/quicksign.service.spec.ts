@@ -4,6 +4,7 @@ import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
 	appointments,
+	documentReviewRequestFiles,
 	quicksignProjectDocumentTypes,
 	quicksignProjects,
 	quicksignSigners,
@@ -11,6 +12,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 
+import { assertEnpSessionAccess } from "../auth-profile/lib/assert-enp-session-access"
 import { QuicksignService } from "./quicksign.service"
 
 jest.mock("@orpc/server", () => ({
@@ -37,6 +39,7 @@ jest.mock("@repo/contracts", () => {
 		normalizeSessionSignerRoles: schemas.normalizeSessionSignerRoles,
 		sessionParticipantRolesFromSignerRoles: schemas.sessionParticipantRolesFromSignerRoles,
 		sessionUsesVideoMeeting: sessionMode.sessionUsesVideoMeeting,
+		isStaleAllUnsignedUnderPreSignedMode: schemas.isStaleAllUnsignedUnderPreSignedMode,
 	}
 })
 
@@ -69,6 +72,7 @@ jest.mock("@repo/db/schema", () => {
 			"kind",
 			"notarizationType",
 			"sessionMode",
+			"enbSigningStatus",
 			"confirmedAt",
 			"canStart",
 			"canRejoin",
@@ -86,7 +90,11 @@ jest.mock("@repo/db/schema", () => {
 			"email",
 			"subOrgId",
 		]),
-		meetingSignatureRequests: table("meetingSignatureRequests", []),
+		meetingSignatureRequests: table("meetingSignatureRequests", [
+			"appointmentId",
+			"documentFileObjectId",
+			"status",
+		]),
 		quicksignProjectDocumentTypes: table("quicksignProjectDocumentTypes", [
 			"projectId",
 			"enpDocumentTypeId",
@@ -103,6 +111,7 @@ jest.mock("@repo/db/schema", () => {
 			"signingMode",
 			"doconchainProjectUuid",
 			"plotCompletedAt",
+			"signersConfirmedAt",
 			"principalSigningInviteSentAt",
 			"witnessSigningInvitesSentAt",
 			"enpSigningInviteSentAt",
@@ -123,19 +132,24 @@ jest.mock("@repo/db/schema", () => {
 			"createdAt",
 			"updatedAt",
 		]),
-		registryActs: table("registryActs", []),
+		registryActs: table("registryActs", ["id", "enpUserId", "appointmentId", "description"]),
 		documentReviewRequestFiles: table("documentReviewRequestFiles", [
 			"reviewRequestId",
 			"fileObjectId",
 			"displayName",
 			"sortOrder",
 			"quicksignProjectId",
+			"clientSigningDetails",
 		]),
 		documentReviewRequests: table("documentReviewRequests", [
 			"id",
+			"clientUserId",
 			"enpUserId",
 			"status",
 			"approvedPath",
+			"approvedAppointmentId",
+			"quoteAppointmentId",
+			"sessionMode",
 			"signingMode",
 			"notarizationType",
 			"updatedAt",
@@ -152,6 +166,10 @@ jest.mock("./lib/ensure-review-quicksign-link", () => ({
 
 jest.mock("../appointments/lib/review-request-instrument-title", () => ({
 	loadReviewRequestTitleForAppointment: jest.fn().mockResolvedValue(null),
+}))
+
+jest.mock("./lib/cancel-ien-review-requests", () => ({
+	cancelIenReviewRequestsForProjects: jest.fn().mockResolvedValue(["review-1"]),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -318,6 +336,9 @@ function createService() {
 	const dc = {
 		getAccessToken: jest.fn().mockResolvedValue("token"),
 		addSigner: jest.fn().mockResolvedValue(undefined),
+		ensureGuestParticipantRole: jest.fn().mockResolvedValue(undefined),
+		removeSignersExceptOwner: jest.fn().mockResolvedValue(undefined),
+		getProjectDetails: jest.fn().mockResolvedValue({ signers: [] }),
 	}
 	const doconchainProvision = {
 		createProjectUuidFromPdfFile: jest.fn().mockResolvedValue({
@@ -333,6 +354,7 @@ function createService() {
 	}
 	const appointments = {
 		completeIenQuicksignAppointmentForNotarialBook: jest.fn().mockResolvedValue(false),
+		cancelAppointment: jest.fn().mockResolvedValue({ status: "cancelled" }),
 	}
 	const sessions = {
 		ensureRoomForAppointment: jest.fn().mockResolvedValue(undefined),
@@ -352,6 +374,7 @@ function createService() {
 			entryNumber: "1-001-07-2026",
 		}),
 		attachDoconchainProjectToRegistryAct: jest.fn().mockResolvedValue(undefined),
+		linkDocumentRegistryActToAppointment: jest.fn().mockResolvedValue(true),
 		ensureNotarizedDocumentUrlForDocument: jest.fn().mockResolvedValue(undefined),
 	}
 	const notarizedPdfDelivery = {}
@@ -436,9 +459,11 @@ function createService() {
 	})
 	jest.spyOn(service as any, "resolveSignDocumentUrl").mockResolvedValue("https://app.test/sign")
 	jest.spyOn(service as any, "resolveSessionSignerQuoteForProject").mockResolvedValue(null)
+	jest.spyOn(service as any, "loadReviewBookingAppointment").mockResolvedValue(null)
 
 	return {
 		service,
+		appointmentService: appointments,
 		dc,
 		doconchainProvision,
 		email,
@@ -446,6 +471,8 @@ function createService() {
 		meetingSigners,
 		ienAttestation,
 		enpDocumentTypes,
+		events,
+		messages,
 	}
 }
 
@@ -507,9 +534,90 @@ function mockSelectLimitRows(rows: unknown[]) {
 	return { from, where, limit }
 }
 
+function mockSelectOrderedRows(rows: unknown[]) {
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const innerJoin = jest.fn().mockReturnValue({ where })
+	const from = jest.fn().mockReturnValue({ where, innerJoin })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where, innerJoin, orderBy }
+}
+
+/** Fallback chain for unqueued selects (e.g. buildMeetingSignerAssignments email lookup). */
+function fallbackSelectChain(rows: unknown[] = []) {
+	const resolved = Promise.resolve(rows)
+	const chain = {
+		where: jest.fn(),
+		limit: jest.fn(),
+		orderBy: jest.fn(),
+		innerJoin: jest.fn(),
+		leftJoin: jest.fn(),
+		then: resolved.then.bind(resolved),
+	}
+	chain.where.mockReturnValue(chain)
+	chain.limit.mockReturnValue(chain)
+	chain.orderBy.mockReturnValue(chain)
+	chain.innerJoin.mockReturnValue(chain)
+	chain.leftJoin.mockReturnValue(chain)
+	return { from: jest.fn().mockReturnValue(chain) }
+}
+
 describe("QuicksignService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockDb.select.mockReset()
+		mockDb.update.mockReset()
+		mockDb.insert.mockReset()
+		mockDb.select.mockImplementation(() => fallbackSelectChain([]))
+	})
+
+	describe("list", () => {
+		it("batches signers and document types per project with a single ENP lookup", async () => {
+			const { service } = createService()
+			const olderProject = { ...baseProject, id: "qs-2", title: "Older" }
+			mockSelectOrderedRows([baseProject, olderProject])
+			mockSelectOrderedRows([
+				{
+					id: "signer-1",
+					projectId: "qs-1",
+					firstName: "Priya",
+					lastName: "Client",
+					email: "p@example.com",
+					role: "principal",
+					sequenceOrder: 1,
+					signedAt: null,
+				},
+				{
+					id: "signer-2",
+					projectId: "qs-2",
+					firstName: "Wes",
+					lastName: "Witness",
+					email: "w@example.com",
+					role: "witness",
+					sequenceOrder: 1,
+					signedAt: null,
+				},
+			])
+			mockSelectOrderedRows([
+				{ projectId: "qs-2", id: "dt-1", name: "Affidavit", pricePhpSnapshot: 250 },
+			])
+
+			const result = await service.list(ctx)
+
+			expect(result.map(p => p.id)).toEqual(["qs-1", "qs-2"])
+			expect(result[0]).toMatchObject({
+				ownerName: expect.stringContaining("Erin"),
+				signatories: [expect.objectContaining({ id: "signer-1", email: "p@example.com" })],
+				documentTypes: [],
+			})
+			expect(result[1]).toMatchObject({
+				signatories: [expect.objectContaining({ id: "signer-2", role: "witness" })],
+				documentTypes: [{ id: "dt-1", name: "Affidavit", pricePhpSnapshot: 250 }],
+			})
+			expect((service as any).loadEnpRow).toHaveBeenCalledTimes(1)
+			expect((service as any).loadSigners).not.toHaveBeenCalled()
+			expect(mockDb.select).toHaveBeenCalledTimes(3)
+		})
 	})
 
 	describe("create", () => {
@@ -860,6 +968,131 @@ describe("QuicksignService", () => {
 		})
 	})
 
+	describe("pre-finalize IEN cancellation booking", () => {
+		const booking = {
+			id: "apt-review",
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			sessionMode: "in_person",
+			kind: "standard",
+			status: "confirmed",
+		}
+
+		it("exposes the review booking without advancing a plotting project's appointmentId", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadReviewBookingAppointment").mockResolvedValue(booking)
+			const result = await (service as any).shapeProject(baseProject, [], undefined, {
+				ownerName: "Notary",
+				documentTypes: [],
+			})
+			expect(result.appointmentId).toBeNull()
+			expect(result.cancellationAppointmentId).toBe("apt-review")
+			expect(result.plotCompletedAt).toBeNull()
+		})
+
+		it.each(["cancelled", "declined"])(
+			"rejects resume against a %s review booking",
+			async status => {
+				const { service } = createService()
+				jest
+					.spyOn(service as any, "loadReviewBookingAppointment")
+					.mockResolvedValue({ ...booking, status })
+				jest.spyOn(service as any, "loadEnpRow").mockResolvedValue({})
+				jest.spyOn(service as any, "loadProjectDocumentTypes").mockResolvedValue([])
+				mockSelectLimitRows([{ status }])
+				await expect(service.getOne(ctx, "qs-1")).rejects.toMatchObject({ code: "CONFLICT" })
+			}
+		)
+
+		it("omits a cancelled review booking from the resumable IEN list", async () => {
+			const { service } = createService()
+			jest
+				.spyOn(service as any, "loadReviewBookingAppointment")
+				.mockResolvedValue({ ...booking, status: "cancelled" })
+			const query: any = {}
+			for (const method of ["from", "leftJoin", "where"])
+				query[method] = jest.fn().mockReturnValue(query)
+			query.orderBy = jest.fn().mockResolvedValue([{ row: baseProject }])
+			mockDb.select.mockReturnValueOnce(query)
+			expect(await service.listInPersonSessions(ctx)).toEqual([])
+		})
+		it("does not finalize against an already-cancelled review booking", async () => {
+			const { service } = createService()
+			jest
+				.spyOn(service as any, "loadReviewBookingAppointment")
+				.mockResolvedValue({ ...booking, status: "cancelled" })
+			await expect(
+				service.finalize(ctx, {
+					id: "qs-1",
+					scheduledAt: "2026-06-15T02:00:00.000Z",
+					durationMinutes: 60,
+					notarizationType: "acknowledgment",
+					sessionMode: "in_person",
+				})
+			).rejects.toMatchObject({ code: "CONFLICT" })
+			expect(mockDb.insert).not.toHaveBeenCalled()
+		})
+
+		it("does not finalize a cancelled project into a fresh appointment", async () => {
+			const { service } = createService()
+			jest
+				.spyOn(service as any, "loadProjectForEnp")
+				.mockResolvedValue({ ...baseProject, status: "cancelled" })
+			await expect(
+				service.finalize(ctx, {
+					id: "qs-1",
+					scheduledAt: "2026-06-15T02:00:00.000Z",
+					durationMinutes: 60,
+					notarizationType: "acknowledgment",
+					sessionMode: "in_person",
+				})
+			).rejects.toMatchObject({ code: "CONFLICT" })
+			expect(mockDb.insert).not.toHaveBeenCalled()
+		})
+
+		it.each([true, false])(
+			"verifies the review booking client matches (match=%s)",
+			async matches => {
+				const { service } = createService()
+				;(service as any).loadReviewBookingAppointment.mockRestore()
+				const limit = jest.fn().mockResolvedValue([
+					{
+						approvedAppointmentId: null,
+						quoteAppointmentId: "apt-review",
+						enpUserId: "enp-1",
+						clientUserId: "client-1",
+						sessionMode: "in_person",
+					},
+				])
+				mockDb.select.mockReturnValueOnce({
+					from: () => ({ innerJoin: () => ({ where: () => ({ limit }) }) }),
+				})
+				mockSelectLimitRows([
+					{ ...booking, clientUserId: matches ? "client-1" : "unrelated-client" },
+				])
+				expect(await (service as any).loadReviewBookingAppointment("qs-1", "enp-1")).toEqual(
+					matches ? booking : null
+				)
+			}
+		)
+
+		it("never exposes another ENP's review booking", async () => {
+			const { service } = createService()
+			;(service as any).loadReviewBookingAppointment.mockRestore()
+			const limit = jest.fn().mockResolvedValue([
+				{
+					quoteAppointmentId: "apt-review",
+					enpUserId: "other-enp",
+					sessionMode: "in_person",
+				},
+			])
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({ innerJoin: () => ({ where: () => ({ limit }) }) }),
+			})
+			expect(await (service as any).loadReviewBookingAppointment("qs-1", "enp-1")).toBeNull()
+		})
+	})
+
 	describe("setSigningMode", () => {
 		it("updates signing mode for the authenticated ENP project", async () => {
 			const { service } = createService()
@@ -895,6 +1128,423 @@ describe("QuicksignService", () => {
 			expect(mockDb.update).not.toHaveBeenCalled()
 		})
 	})
+
+	describe("syncQuicksignPlotSigners (pre-signed Viewer)", () => {
+		it("replaces stamp-enrolled Signers with Viewers via ensureGuestParticipantRole", async () => {
+			const { service, dc } = createService()
+			dc.getProjectDetails.mockResolvedValue({
+				signers: [
+					{
+						id: "dc-signer-1",
+						email: "invited@example.com",
+						isViewer: false,
+					},
+				],
+			})
+
+			await (
+				service as unknown as {
+					syncQuicksignPlotSigners: (
+						enpUserId: string,
+						projectUuid: string,
+						signers: Array<{
+							id: string
+							projectId: string
+							email: string
+							firstName: string
+							lastName: string
+							role: "witness"
+							sequenceOrder: number
+							signedAt: Date | null
+							createdAt: Date
+							updatedAt: Date
+						}>,
+						opts?: { preSignedEnpOnly?: boolean }
+					) => Promise<void>
+				}
+			).syncQuicksignPlotSigners(
+				"enp-1",
+				"dc-presigned-plot",
+				[
+					{
+						id: "signer-invited",
+						projectId: "qs-1",
+						email: "invited@example.com",
+						firstName: "Invited",
+						lastName: "Witness",
+						role: "witness",
+						sequenceOrder: 2,
+						signedAt: null,
+						createdAt: new Date("2026-06-15T00:00:00.000Z"),
+						updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+					},
+				],
+				{ preSignedEnpOnly: true }
+			)
+
+			expect(dc.removeSignersExceptOwner).toHaveBeenCalledWith(
+				expect.objectContaining({
+					projectUuid: "dc-presigned-plot",
+					ownerEmail: "enp@example.com",
+				})
+			)
+			expect(dc.ensureGuestParticipantRole).toHaveBeenCalledWith(
+				expect.objectContaining({
+					projectUuid: "dc-presigned-plot",
+					email: "invited@example.com",
+					signerRole: "Viewer",
+					existing: expect.objectContaining({
+						email: "invited@example.com",
+						isViewer: false,
+					}),
+				})
+			)
+			expect(dc.addSigner).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("addSigner (pre-signed Viewer)", () => {
+		it("registers an invited pre-signed party as a DocOnChain Viewer", async () => {
+			const { service, dc } = createService()
+			mockDb.select.mockReset()
+			mockDb.insert.mockReset()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...completedProject,
+				signingMode: "pre_signed",
+				appointmentId: "apt-1",
+				doconchainProjectUuid: "dc-presigned-1",
+			})
+			const maxWhere = jest.fn().mockResolvedValue([{ maxSeq: 1 }])
+			const maxFrom = jest.fn().mockReturnValue({ where: maxWhere })
+			mockDb.select.mockReturnValueOnce({ from: maxFrom })
+			mockInsertReturning(quicksignSigners, [
+				{
+					id: "signer-2",
+					projectId: "qs-1",
+					firstName: "Invited",
+					lastName: "Witness",
+					email: "invited@example.com",
+					role: "witness",
+					sequenceOrder: 2,
+					signedAt: null,
+					createdAt: new Date("2026-06-15T00:00:00.000Z"),
+					updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+				},
+			])
+			jest.spyOn(service as any, "loadSigners").mockResolvedValue([
+				{
+					id: "signer-1",
+					projectId: "qs-1",
+					firstName: "Priya",
+					lastName: "Client",
+					email: "client@example.com",
+					role: "principal",
+					sequenceOrder: 1,
+					signedAt: null,
+					createdAt: new Date("2026-06-15T00:00:00.000Z"),
+					updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+				},
+				{
+					id: "signer-2",
+					projectId: "qs-1",
+					firstName: "Invited",
+					lastName: "Witness",
+					email: "invited@example.com",
+					role: "witness",
+					sequenceOrder: 2,
+					signedAt: null,
+					createdAt: new Date("2026-06-15T00:00:00.000Z"),
+					updatedAt: new Date("2026-06-15T00:00:00.000Z"),
+				},
+			])
+			jest.spyOn(service as any, "shapeProject").mockResolvedValue({
+				id: "qs-1",
+				signingMode: "pre_signed",
+			})
+
+			await service.addSigner(ctx, {
+				id: "qs-1",
+				firstName: "Invited",
+				lastName: "Witness",
+				email: "invited@example.com",
+				role: "witness",
+			})
+
+			expect(dc.ensureGuestParticipantRole).toHaveBeenCalledWith(
+				expect.objectContaining({
+					projectUuid: "dc-presigned-1",
+					email: "invited@example.com",
+					signerRole: "Viewer",
+					signerType: "GUEST",
+				})
+			)
+			expect(dc.addSigner).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("cancelInPersonSession", () => {
+		const activeProject = {
+			...baseProject,
+			status: "pending_signatures" as const,
+			appointmentId: "apt-1",
+			completedAt: null,
+			notarizedFileObjectId: null,
+		}
+
+		it("cancels an active in-person session and unlinks the review file", async () => {
+			const { service } = createService()
+			jest
+				.spyOn(service as any, "loadProjectForEnp")
+				.mockResolvedValue({ ...activeProject, appointmentId: null })
+			mockSelectLimitRows([])
+			const projectUpdate = mockUpdateWhere(quicksignProjects)
+			const reviewUnlink = mockUpdateWhere(documentReviewRequestFiles)
+
+			const result = await service.cancelInPersonSession(ctx, "qs-1", {
+				reason: "Cannot proceed",
+				reasonCode: "other",
+			})
+
+			expect(result).toEqual({ id: "qs-1", status: "cancelled" })
+			expect(projectUpdate.set).toHaveBeenCalledWith(
+				expect.objectContaining({
+					status: "cancelled",
+					cancelReason: "Cannot proceed",
+					cancelReasonCode: "other",
+					updatedAt: expect.any(Date),
+				})
+			)
+			expect(projectUpdate.where).toHaveBeenCalled()
+			expect(reviewUnlink.set).toHaveBeenCalledWith({ quicksignProjectId: null })
+			expect(reviewUnlink.where).toHaveBeenCalled()
+		})
+
+		it("closes the approved IEN review card when a zero-booking project is cancelled (840e… regression)", async () => {
+			const { cancelIenReviewRequestsForProjects } = jest.requireMock(
+				"./lib/cancel-ien-review-requests"
+			) as { cancelIenReviewRequestsForProjects: jest.Mock }
+			cancelIenReviewRequestsForProjects.mockClear()
+			const { service } = createService()
+			jest
+				.spyOn(service as any, "loadProjectForEnp")
+				.mockResolvedValue({ ...activeProject, appointmentId: null })
+			mockSelectLimitRows([])
+			mockUpdateWhere(quicksignProjects)
+			mockUpdateWhere(documentReviewRequestFiles)
+
+			await service.cancelInPersonSession(ctx, "qs-1", {
+				reason: "Client left",
+				reasonCode: "other",
+			})
+
+			expect(cancelIenReviewRequestsForProjects).toHaveBeenCalledWith(["qs-1"], {
+				reason: "Client left",
+				now: expect.any(Date),
+			})
+		})
+
+		it("delegates an already-booked IEN session to the REN cancellation service", async () => {
+			const { service, appointmentService } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue(activeProject)
+			await expect(
+				service.cancelInPersonSession(ctx, "qs-1", {
+					reason: "Cannot proceed",
+					reasonCode: "other",
+				})
+			).resolves.toEqual({ id: "qs-1", status: "cancelled" })
+			expect(appointmentService.cancelAppointment).toHaveBeenCalledWith(ctx, {
+				id: activeProject.appointmentId,
+				reason: "Cannot proceed",
+				reasonCode: "other",
+			})
+			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+
+		it("returns a conflict when the session is already cancelled", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...activeProject,
+				status: "cancelled",
+			})
+
+			await expect(service.cancelInPersonSession(ctx, "qs-1")).rejects.toMatchObject({
+				code: "CONFLICT",
+				message: "This in-person session is already cancelled",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+			expect(mockDb.select).not.toHaveBeenCalled()
+		})
+
+		it("returns a handled error when the session is already completed", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockResolvedValue({
+				...activeProject,
+				status: "completed",
+				appointmentId: null,
+				completedAt: new Date("2026-06-16T00:00:00.000Z"),
+			})
+
+			await expect(service.cancelInPersonSession(ctx, "qs-1")).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: "A finished in-person session cannot be cancelled",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+
+		it("returns not found when the project is missing or owned by another ENP", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "loadProjectForEnp").mockRestore()
+			mockSelectLimitRows([])
+
+			await expect(service.cancelInPersonSession(ctx, "missing")).rejects.toMatchObject({
+				code: "NOT_FOUND",
+				message: "QuickSign project missing not found",
+			})
+
+			mockSelectLimitRows([{ ...activeProject, enpUserId: "other-enp" }])
+
+			await expect(service.cancelInPersonSession(ctx, "qs-1")).rejects.toMatchObject({
+				code: "NOT_FOUND",
+				message: "QuickSign project qs-1 not found",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+		})
+
+		it("returns unauthorized when the caller has no session", async () => {
+			const { service } = createService()
+			jest.spyOn(service as any, "assertEnp").mockRestore()
+			;(assertEnpSessionAccess as jest.Mock).mockImplementationOnce(async (sessionCtx: unknown) => {
+				const userId = (sessionCtx as { userId?: string } | null)?.userId
+				if (!userId) {
+					throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+				}
+				return sessionCtx
+			})
+
+			await expect(service.cancelInPersonSession(null, "qs-1")).rejects.toMatchObject({
+				code: "UNAUTHORIZED",
+				message: "Authentication required",
+			})
+
+			expect(mockDb.update).not.toHaveBeenCalled()
+			expect(mockDb.select).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("sendIenSigningLinkDm", () => {
+		it("notifies the recipient in realtime after sending the signing link DM", async () => {
+			const { service, events, messages } = createService()
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "client-1",
+				signDocumentUrl: " https://app.test/sign ",
+				documentTitle: "Secretary Certificate",
+				role: "principal",
+				documentIndex: 1,
+				documentCount: 2,
+			})
+
+			expect(messages.sendDirectTextMessage).toHaveBeenCalled()
+			expect(events.emitToUser).toHaveBeenCalledWith("client-1", "quicksign:signing-link-sent", {
+				documentTitle: "Secretary Certificate",
+				role: "principal",
+				signDocumentUrl: "https://app.test/sign",
+				documentIndex: 1,
+				documentCount: 2,
+				reviewRequestId: null,
+			})
+		})
+
+		it("links the booking client to their upload details page", async () => {
+			const { service, events } = createService()
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ reviewRequestId: "review-1", clientUserId: "client-1" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValueOnce({ from: jest.fn().mockReturnValue({ innerJoin }) })
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "client-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "Doc",
+				role: "principal",
+				projectId: "qs-1",
+			})
+
+			expect(events.emitToUser).toHaveBeenCalledWith(
+				"client-1",
+				"quicksign:signing-link-sent",
+				expect.objectContaining({ reviewRequestId: "review-1" })
+			)
+		})
+
+		it("does not link other signers to the client's upload details page", async () => {
+			const { service, events } = createService()
+			const limit = jest
+				.fn()
+				.mockResolvedValue([{ reviewRequestId: "review-1", clientUserId: "client-1" }])
+			const where = jest.fn().mockReturnValue({ limit })
+			const innerJoin = jest.fn().mockReturnValue({ where })
+			mockDb.select.mockReturnValueOnce({ from: jest.fn().mockReturnValue({ innerJoin }) })
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "witness-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "Doc",
+				role: "witness",
+				projectId: "qs-1",
+			})
+
+			expect(events.emitToUser).toHaveBeenCalledWith(
+				"witness-1",
+				"quicksign:signing-link-sent",
+				expect.objectContaining({ reviewRequestId: null })
+			)
+		})
+
+		it("still notifies the recipient when the DM fails", async () => {
+			const { service, events, messages } = createService()
+			messages.sendDirectTextMessage.mockRejectedValueOnce(new Error("dm down"))
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "witness-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "",
+				role: "witness",
+			})
+
+			expect(events.emitToUser).toHaveBeenCalledWith("witness-1", "quicksign:signing-link-sent", {
+				documentTitle: "Untitled document",
+				role: "witness",
+				signDocumentUrl: "https://app.test/sign",
+				documentIndex: null,
+				documentCount: null,
+				reviewRequestId: null,
+			})
+		})
+
+		it("does not notify the ENP about their own signing link", async () => {
+			const { service, events } = createService()
+
+			await (service as any).sendIenSigningLinkDm({
+				enpUserId: "enp-1",
+				recipientUserId: "enp-1",
+				signDocumentUrl: "https://app.test/sign",
+				documentTitle: "Doc",
+				role: "enp",
+			})
+
+			expect(events.emitToUser).not.toHaveBeenCalled()
+		})
+	})
 })
 
 describe("QuicksignService resolveSubOrgIds source contract", () => {
@@ -910,5 +1560,17 @@ describe("QuicksignService resolveSubOrgIds source contract", () => {
 		expect(resolveFn).toContain("enpProfiles.subOrgId")
 		expect(resolveFn).toContain("practiceId")
 		expect(resolveFn).toMatch(/if \(practiceId && !fromCtx\.includes\(practiceId\)\)/)
+	})
+
+	it("blocks markPlotComplete when document_password is missing", () => {
+		const method = source.slice(
+			source.indexOf("async markPlotComplete("),
+			source.indexOf("private formatNotarizationLabel(")
+		)
+		expect(method).toMatch(/documentPassword\?\.trim\(\)/)
+		expect(method).toMatch(/Document open-password is missing/)
+		expect(method.indexOf("documentPassword?.trim()")).toBeLessThan(
+			method.indexOf("plotCompletedAt")
+		)
 	})
 })

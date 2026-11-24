@@ -58,7 +58,10 @@ export const PaymentIntentPurposeEnum = z.enum([
 	"ctc_request",
 	"enb_access_request",
 	"cancellation_fee",
+	"reschedule_fee",
 	"token_purchase",
+	"postpaid_statement",
+	"recording_access_extension",
 	"sub_org_token_allocation",
 	"document_upload_limit",
 	"wallet_topup",
@@ -67,6 +70,8 @@ export const PaymentIntentPurposeEnum = z.enum([
 
 export const PaymentIntentSchema = z.object({
 	id: z.string(),
+	/** Linked appointment for meeting-session payment recovery actions. */
+	appointmentId: z.string().nullable().optional(),
 	userId: z.string(),
 	/** Present on admin/accounting list responses when the payer is joined. */
 	userName: z.string().nullable().optional(),

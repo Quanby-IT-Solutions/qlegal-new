@@ -47,7 +47,7 @@ describe("Token wallet workspace isolation wiring", () => {
 
 	it("getBalance and listLedger use active workspace", () => {
 		expect(tokensSource).toMatch(
-			/async getBalance\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*loadBalance\(ctx\.userId,\s*workspaceSubOrgId\)/
+			/async getBalance\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*syncWalletWithBilleroo\(ctx\.userId,\s*workspaceSubOrgId\)[\s\S]*loadBalance\(ctx\.userId,\s*workspaceSubOrgId,\s*sync\)/
 		)
 		expect(tokensSource).toMatch(
 			/async listLedger\([\s\S]*workspaceFromCtx\(ctx\)[\s\S]*clientTokenLedger\.workspaceSubOrgId/
@@ -56,7 +56,7 @@ describe("Token wallet workspace isolation wiring", () => {
 
 	it("document review token estimate uses the ENP's wallet workspace for the actor", () => {
 		expect(tokensSource).toMatch(
-			/async getDocumentReviewTokenEstimate\([\s\S]*resolveEnpWalletWorkspaceForActor\(ctx,\s*enpUserId\)[\s\S]*loadWalletState\(enpUserId,\s*workspaceSubOrgId\)/
+			/async getDocumentReviewTokenEstimate\([\s\S]*resolveEnpWalletWorkspaceForActor\(ctx,\s*enpUserId\)[\s\S]*syncWalletWithBilleroo\(enpUserId,\s*workspaceSubOrgId\)/
 		)
 		expect(tokensSource).toMatch(
 			/async resolveEnpWalletWorkspaceForActor\([\s\S]*ctx\.userId === enpUserId\) return this\.workspaceFromCtx\(ctx\)[\s\S]*firmSubOrgIdForEnpUser\(enpUserId\)/
@@ -74,11 +74,17 @@ describe("Token wallet workspace isolation wiring", () => {
 		)
 	})
 
-	it("firm grants credit the firm workspace wallet", () => {
-		expect(grantSource).toMatch(/transferToEnp[\s\S]*const workspaceSubOrgId = input\.subOrgId/)
+	it("firm inventory grants credit the ENP shared free pool (personal)", () => {
+		expect(grantSource).toMatch(/transferToEnp[\s\S]*personalWorkspaceSubOrgId/)
 		expect(grantSource).toMatch(
-			/atomicCreditTokenWalletAgainstDebt\(tx,\s*\{[\s\S]*workspaceSubOrgId/
+			/atomicCreditTokenWalletAgainstDebt\(tx,\s*\{[\s\S]*workspaceSubOrgId:\s*personalWorkspaceSubOrgId/
 		)
-		expect(grantSource).toMatch(/eq\(clientTokenWallets\.workspaceSubOrgId,\s*subOrgId\)/)
+		expect(grantSource).toMatch(/sharedPool:\s*true/)
+	})
+
+	it("atomic layer exposes shared free Qredit pool helpers", () => {
+		expect(atomicSource).toMatch(/export async function lockSharedBonusPool/)
+		expect(atomicSource).toMatch(/export async function loadSharedBonusTokens/)
+		expect(atomicSource).toMatch(/export async function recomputeAvailableWithSharedBonus/)
 	})
 })

@@ -7,8 +7,10 @@ import { hypervergeAuthTokenBases } from "./hyperverge-idv-base"
 import type { HypervergeWorkflowKind } from "./hyperverge-workflow"
 
 const DEFAULT_ONBOARDING_WORKFLOW = "workflow_onboarding"
-const DEFAULT_LIVENESS_WORKFLOW = "workflow_liveness"
 const DEFAULT_FACEAUTH_WORKFLOW = "workflow_liveness_faceauth"
+
+/** Plain `liveness` only survives on historical transaction rows; nothing starts it anymore. */
+type HypervergeSdkWorkflowKind = Exclude<HypervergeWorkflowKind, "liveness">
 
 export interface HypervergeStartAttemptResult {
 	transactionId: string
@@ -58,10 +60,7 @@ export function resetHypervergeAuthHostPreferenceForTests(): void {
 export class HypervergeClient {
 	private readonly logger = new Logger(HypervergeClient.name)
 
-	resolveWorkflowId(workflowKind: HypervergeWorkflowKind = "onboarding"): string {
-		if (workflowKind === "liveness") {
-			return env.HYPERVERGE_LIVENESS_WORKFLOW_ID?.trim() || DEFAULT_LIVENESS_WORKFLOW
-		}
+	resolveWorkflowId(workflowKind: HypervergeSdkWorkflowKind = "onboarding"): string {
 		if (workflowKind === "faceauth") {
 			return env.HYPERVERGE_FACEAUTH_WORKFLOW_ID?.trim() || DEFAULT_FACEAUTH_WORKFLOW
 		}
@@ -69,12 +68,12 @@ export class HypervergeClient {
 	}
 
 	workflowMetadata(
-		workflowKind: HypervergeWorkflowKind = "onboarding"
+		workflowKind: HypervergeSdkWorkflowKind = "onboarding"
 	): Pick<HypervergeStartAttemptResult, "appId" | "workflowId" | "sdkVersion"> {
 		return {
 			appId: env.HYPERVERGE_APP_ID?.trim() || null,
 			workflowId: this.resolveWorkflowId(workflowKind),
-			sdkVersion: env.HYPERVERGE_WEB_SDK_VERSION?.trim() || "10.3.0",
+			sdkVersion: env.HYPERVERGE_WEB_SDK_VERSION?.trim() || "11.5.0",
 		}
 	}
 
@@ -83,7 +82,7 @@ export class HypervergeClient {
 	 */
 	async getAuthTokenForTransaction(
 		transactionId: string,
-		workflowKind: HypervergeWorkflowKind = "onboarding"
+		workflowKind: HypervergeSdkWorkflowKind = "onboarding"
 	): Promise<string | null> {
 		const appId = env.HYPERVERGE_APP_ID?.trim()
 		const appKey = env.HYPERVERGE_APP_KEY?.trim()
@@ -166,7 +165,7 @@ export class HypervergeClient {
 	 */
 	async startAttempt(
 		userId: string,
-		workflowKind: HypervergeWorkflowKind = "onboarding"
+		workflowKind: HypervergeSdkWorkflowKind = "onboarding"
 	): Promise<HypervergeStartAttemptResult> {
 		void userId
 		const meta = this.workflowMetadata(workflowKind)

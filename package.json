@@ -11,7 +11,7 @@
 		"clean": "git clean -xdf node_modules",
 		"clean:workspaces": "turbo run clean",
 		"auth:generate": "pnpm -F @repo/auth generate",
-		"db:push": "turbo --ui=tui -F @repo/db push",
+		"db:push": "node scripts/db-push.mjs",
 		"db:push:enb-backup": "pnpm -F @repo/db push:enb-backup",
 		"db:studio": "turbo --ui=tui -F @repo/db studio",
 		"db:generate": "pnpm -F @repo/db generate",
@@ -20,6 +20,8 @@
 		"db:assert:disposable": "pnpm -F @repo/db db:assert:disposable",
 		"db:seed:filters": "pnpm -F @repo/db db:seed:filters",
 		"db:promote-enp": "pnpm -F @repo/db db:promote-enp",
+		"operator:provision": "pnpm -F @repo/db operator:provision",
+		"operator:rotate-password": "pnpm -F @repo/db operator:rotate-password",
 		"dev": "turbo run build --filter={./packages/**} && turbo run dev --continue",
 		"dev:web": "turbo run dev -F @repo/web...",
 		"dev:mobile": "turbo run dev -F @repo/mobile...",
@@ -50,5 +52,22 @@
 		"turbo": "catalog:",
 		"typescript": "catalog:"
 	},
-	"prettier": "@repo/prettier-config"
+	"prettier": "@repo/prettier-config",
+	"pnpm": {
+		"overrides": {
+			"@graphql-tools/utils@>=10.10.1 <12.0.2": "12.0.2",
+			"ajv@<6.14.0": "6.14.0",
+			"ajv@>=7.0.0-alpha.0 <8.18.0": "8.18.0",
+			"zod@>=4.0.0 <5.0.0": "4.3.5",
+			"multer@<2.4.0": "^2.4.0",
+			"ws@>=8.0.0 <8.21.3": "^8.21.3",
+			"path-to-regexp@>=8.0.0 <8.4.2": "^8.4.2",
+			"js-yaml@>=4.0.0 <4.3.2": "^4.3.2",
+			"lodash@>=4.0.0 <4.18.1": "^4.18.1",
+			"nanoid@>=5.0.0 <5.1.16": "^5.1.16",
+			"picomatch@>=4.0.0 <4.0.4": "^4.0.4",
+			"file-type@>=20.0.0 <21.3.2": "^21.3.2",
+			"webpack@>=5.49.0 <5.112.0": "^5.112.0"
+		}
+	}
 }

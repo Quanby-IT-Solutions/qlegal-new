@@ -1,13 +1,17 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import { AppointmentSchema } from "../appointments/appointments.schema.js"
+import {
+	AppointmentSchema,
+	GetMyEnpAvailabilityResultSchema,
+} from "../appointments/appointments.schema.js"
 import {
 	CreateSecretaryDocumentReviewInputSchema,
 	CreateSecretaryReassignmentProposalInputSchema,
 	FinalizeSecretaryCancellationInputSchema,
 	SecretaryAssignedEnpSchema,
 	SecretaryDocumentReviewSchema,
+	SecretaryEnpAvailabilityInputSchema,
 	SecretaryFirmClientSchema,
 	SecretaryFirmClientsInputSchema,
 	SecretaryOverviewSchema,
@@ -22,6 +26,7 @@ import {
 	SecretaryReportsSchema,
 	SecretaryScopedFilterInputSchema,
 	SecretaryScopedListInputSchema,
+	SecretaryUpdateEnpAvailabilitySchema,
 } from "./secretary.schema.js"
 
 export const secretaryContract = {
@@ -173,4 +178,26 @@ export const secretaryContract = {
 		})
 		.input(SecretaryScopedFilterInputSchema)
 		.output(SecretaryReportsSchema),
+
+	enpAvailability: oc
+		.route({
+			method: "GET",
+			path: "/secretary/enp-availability",
+			summary:
+				"Read notarization and consultation hours for an ENP in the secretary sub-organization",
+			tags: ["Secretary"],
+		})
+		.input(SecretaryEnpAvailabilityInputSchema)
+		.output(GetMyEnpAvailabilityResultSchema),
+
+	updateEnpAvailability: oc
+		.route({
+			method: "PUT",
+			path: "/secretary/enp-availability",
+			summary:
+				"Save notarization or consultation hours for an ENP in the secretary sub-organization",
+			tags: ["Secretary"],
+		})
+		.input(SecretaryUpdateEnpAvailabilitySchema)
+		.output(GetMyEnpAvailabilityResultSchema),
 }

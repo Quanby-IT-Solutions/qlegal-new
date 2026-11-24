@@ -48,6 +48,7 @@ import {
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import {
+	commissionBlocksSessionStart,
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
@@ -57,10 +58,12 @@ import {
 	buildSampleEndedAppointments,
 	mergeSampleEndedAppointments,
 } from "@/features/notary-directory/lib/sample-ended-sessions"
+import { NotarialCredentialsRequiredDialog } from "@/features/profile/components/notarial-credentials-required-dialog"
 import {
+	isConsultationOnlyAccount,
 	isConsultationOnlyPurpose,
-	isLawyerAccount,
 } from "@/features/profile/lib/account-role-badge"
+import { needsNotarialCredentialsForQuote } from "@/features/profile/lib/notarial-credentials-gate"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
@@ -77,14 +80,15 @@ import {
 	type EnpAppointmentsLayout,
 } from "../lib/enp-appointments-layout"
 import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import { MEETING_ENDED_BY_ENP_COPY } from "../lib/meeting-ended-by-enp-copy"
 import { AppointmentRow } from "./appointment-row"
 import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
-import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellation-fee-banner"
+import { ConsultationRescheduleDialog } from "./consultation-reschedule-dialog"
 import { DeclineDialog } from "./decline-dialog"
-import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
+import { EnpSharedCalendar } from "./enp-shared-calendar"
 import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
@@ -170,7 +174,7 @@ function AppointmentStatusMobileFilter({
 									/>
 									<span className="text-sm font-medium">{status.label}</span>
 								</div>
-								<Badge variant="secondary" className="shrink-0 text-[10px]">
+								<Badge variant="secondary" className="shrink-0 text-[0.625rem]">
 									{counts[status.key]}
 								</Badge>
 							</label>
@@ -194,7 +198,7 @@ export function AppointmentsContent({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClientView = asPrincipal || profile?.role !== "enp"
-	const consultationsOnly = isLawyerAccount(profile)
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !consultationsOnly
 	const isMobile = useIsMobile()
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
@@ -217,6 +221,7 @@ export function AppointmentsContent({
 	const [rescheduleTarget, setRescheduleTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
+	const [credentialsGateOpen, setCredentialsGateOpen] = React.useState(false)
 	const [enpEndedDialogOpen, setEnpEndedDialogOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
@@ -238,6 +243,9 @@ export function AppointmentsContent({
 		status: isClientView ? undefined : listStatus,
 		excludeInPersonQuicksign: !isClientView,
 		asPrincipal: asPrincipal && profile?.role === "enp",
+		// Clients expect recent bookings first; the API's default oldest-first order hid new
+		// sessions behind long histories of cancelled/completed rows.
+		...(isClientView ? { order: "newest" as const } : {}),
 	})
 	const directoryQuery = useNotaryDirectoryQuery({})
 	const listResponse = selectAppointmentList(listQuery.data)
@@ -259,7 +267,6 @@ export function AppointmentsContent({
 		return mergeSampleEndedAppointments(scoped, sampleEndedAppointments)
 	}, [isClientView, consultationsOnly, listResponse?.items, sampleEndedAppointments])
 	const meta = listResponse?.meta
-	const pendingCancellationFee = listResponse?.pendingCancellationFee
 
 	function handleLayoutChange(next: ClientAppointmentsLayout) {
 		setLayout(next)
@@ -367,6 +374,10 @@ export function AppointmentsContent({
 			setKycGateOpen(true)
 			return
 		}
+		if (needsNotarialCredentialsForQuote(profile, appointment.appointmentPurpose)) {
+			setCredentialsGateOpen(true)
+			return
+		}
 		setQuoteTarget(appointment)
 	}
 
@@ -383,7 +394,10 @@ export function AppointmentsContent({
 	}
 
 	function handleJoinLobby(id: string) {
-		if (commissionBlocked) {
+		const appointment = appointments.find(a => a.id === id)
+		if (
+			commissionBlocksSessionStart(commissionBlocked, appointment?.appointmentPurpose)
+		) {
 			openCommissionGate("join")
 			return
 		}
@@ -421,19 +435,17 @@ export function AppointmentsContent({
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
-				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
 				<Dialog open={enpEndedDialogOpen} onOpenChange={setEnpEndedDialogOpen}>
 					<DialogContent className="sm:max-w-md">
 						<DialogHeader>
-							<DialogTitle>The ENP ended the session</DialogTitle>
+							<DialogTitle>{MEETING_ENDED_BY_ENP_COPY.title}</DialogTitle>
 							<DialogDescription>
-								You have been returned to your appointments. The ended session remains available
-								here for follow-up actions and records.
+								{MEETING_ENDED_BY_ENP_COPY.client.description}
 							</DialogDescription>
 						</DialogHeader>
 						<DialogFooter>
 							<Button type="button" onClick={() => setEnpEndedDialogOpen(false)}>
-								OK
+								{MEETING_ENDED_BY_ENP_COPY.confirmLabel}
 							</Button>
 						</DialogFooter>
 					</DialogContent>
@@ -519,24 +531,32 @@ export function AppointmentsContent({
 				className="w-full"
 			>
 				<div className="flex flex-wrap items-center justify-between gap-3">
-					<TabsList className="hidden h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 sm:flex">
-						{TAB_ORDER.map(t => (
-							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
-								{t.label}
-								<Badge variant="secondary" className="ml-1.5 text-[10px]">
-									{counts[t.key]}
-								</Badge>
-							</TabsTrigger>
-						))}
-					</TabsList>
-					<AppointmentStatusMobileFilter
-						activeTab={activeTab}
-						counts={counts}
-						onChange={tab => {
-							setActiveTab(tab)
-							setPage(1)
-						}}
-					/>
+					{enpRenderLayout === "calendar" ? (
+						<p className="text-muted-foreground min-w-0 flex-1 text-sm">
+							Sessions you conduct and documents you uploaded, on one calendar.
+						</p>
+					) : (
+						<>
+							<TabsList className="hidden h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 sm:flex">
+								{TAB_ORDER.map(t => (
+									<TabsTrigger key={t.key} value={t.key} className="shrink-0">
+										{t.label}
+										<Badge variant="secondary" className="ml-1.5 text-[0.625rem]">
+											{counts[t.key]}
+										</Badge>
+									</TabsTrigger>
+								))}
+							</TabsList>
+							<AppointmentStatusMobileFilter
+								activeTab={activeTab}
+								counts={counts}
+								onChange={tab => {
+									setActiveTab(tab)
+									setPage(1)
+								}}
+							/>
+						</>
+					)}
 					{layoutReady ? (
 						<div className="hidden sm:block">
 							<ClientAppointmentsLayoutToggle
@@ -552,27 +572,17 @@ export function AppointmentsContent({
 				</div>
 
 				<TabsContent value={activeTab} className="w-full space-y-2.5 pt-3">
-					{listQuery.isLoading || !layoutReady ? (
+					{!layoutReady ? (
+						<EnpAppointmentsSkeleton />
+					) : enpRenderLayout === "calendar" ? (
+						<EnpSharedCalendar initialSelectedDate={requestedCalendarDate} />
+					) : listQuery.isLoading ? (
 						<EnpAppointmentsSkeleton />
 					) : appointments.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
 							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
 							appointments.
 						</div>
-					) : enpRenderLayout === "calendar" ? (
-						<EnpAppointmentsCalendar
-							appointments={appointments}
-							initialSelectedDate={requestedCalendarDate}
-							layout={enpRenderLayout}
-							onLayoutChange={handleEnpLayoutChange}
-							onConfirm={handleConfirm}
-							onSendQuote={handleSendQuote}
-							onCancel={handleCancelRequest}
-							onJoinLobby={handleJoinLobby}
-							onReschedule={handleReschedule}
-							kycVerified={kycVerified}
-							commissionBlocked={commissionBlocked}
-						/>
 					) : (
 						<>
 							{appointments.map(a => (
@@ -613,6 +623,11 @@ export function AppointmentsContent({
 				})()}
 				onConfirm={handleCancelConfirm}
 				cancelMode
+				onReschedule={() => {
+					const target = appointments.find(a => a.id === cancelTarget)
+					setCancelTarget(null)
+					if (target) setRescheduleTarget(target)
+				}}
 			/>
 
 			<SendBookingQuoteDialog
@@ -625,11 +640,35 @@ export function AppointmentsContent({
 			/>
 
 			<RenRescheduleDialog
-				open={rescheduleTarget !== null}
+				open={
+					rescheduleTarget !== null &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") !== "consultation"
+				}
 				onOpenChange={open => {
 					if (!open) setRescheduleTarget(null)
 				}}
-				appointment={rescheduleTarget}
+				appointment={
+					rescheduleTarget &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") !== "consultation"
+						? rescheduleTarget
+						: null
+				}
+			/>
+
+			<ConsultationRescheduleDialog
+				open={
+					rescheduleTarget !== null &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") === "consultation"
+				}
+				onOpenChange={open => {
+					if (!open) setRescheduleTarget(null)
+				}}
+				appointment={
+					rescheduleTarget &&
+					(rescheduleTarget.appointmentPurpose ?? "notarization") === "consultation"
+						? rescheduleTarget
+						: null
+				}
 			/>
 
 			{profile ? (
@@ -647,6 +686,14 @@ export function AppointmentsContent({
 					onOpenChange={setCommissionGateOpen}
 					profile={profile}
 					context={commissionGateContext}
+				/>
+			) : null}
+
+			{profile ? (
+				<NotarialCredentialsRequiredDialog
+					open={credentialsGateOpen}
+					onOpenChange={setCredentialsGateOpen}
+					profile={profile}
 				/>
 			) : null}
 		</>

@@ -18,20 +18,23 @@ type DocumentReviewClaimShareVariant = "panel" | "compact"
  */
 export function DocumentReviewClaimShare({
 	reviewRequestId,
+	claimToken,
 	variant = "panel",
 	className,
 }: {
 	reviewRequestId: string
+	/** From the shaped request (owner-only); included on the share link. */
+	claimToken?: string | null
 	variant?: DocumentReviewClaimShareVariant
 	className?: string
 }) {
 	const [shareUrl, setShareUrl] = React.useState(() =>
-		buildDocumentReviewClaimAndQuoteUrl(reviewRequestId)
+		buildDocumentReviewClaimAndQuoteUrl(reviewRequestId, null, claimToken)
 	)
 
 	React.useEffect(() => {
-		setShareUrl(buildDocumentReviewClaimAndQuoteUrl(reviewRequestId))
-	}, [reviewRequestId])
+		setShareUrl(buildDocumentReviewClaimAndQuoteUrl(reviewRequestId, null, claimToken))
+	}, [reviewRequestId, claimToken])
 
 	async function copyLink() {
 		try {
@@ -61,7 +64,7 @@ export function DocumentReviewClaimShare({
 							readOnly
 							value={shareUrl}
 							aria-label="Quote link for notary"
-							className="h-8 font-mono text-[11px]"
+							className="h-8 font-mono text-[0.6875rem]"
 						/>
 						<Button type="button" variant="outline" size="sm" onClick={() => void copyLink()}>
 							Copy
@@ -87,7 +90,7 @@ export function DocumentReviewClaimShare({
 					readOnly
 					value={shareUrl}
 					aria-label="Claim link for notary"
-					className="h-8 font-mono text-[11px]"
+					className="h-8 font-mono text-[0.6875rem]"
 				/>
 				<Button type="button" variant="outline" size="sm" onClick={() => void copyLink()}>
 					Copy

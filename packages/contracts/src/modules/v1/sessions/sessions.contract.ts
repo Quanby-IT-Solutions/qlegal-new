@@ -10,13 +10,18 @@ import {
 	SessionSignerQueueSnapshotSchema,
 } from "./session-signer-queue.schema.js"
 import {
-	ChooseMyHybridAppearanceInputSchema,
+	AppointmentIdSchema,
+	ApproveUnfinishedExtensionResultSchema,
+	ClientExtensionRequestResultSchema,
 	CompleteDailyLivenessInputSchema,
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
+	CreateClientExtensionRequestSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
 	GenerateDocoChainSignLinkInputSchema,
+	GrantEnpFaultMeetingExtensionInputSchema,
+	GrantEnpFaultMeetingExtensionResultSchema,
 	HybridSignerSetupInputSchema,
 	HybridSignerSetupSchema,
 	InitiateMeetingSigningInputSchema,
@@ -31,6 +36,7 @@ import {
 	ListMeetingDocumentSignersInputSchema,
 	ListMeetingDocumentSignersResultSchema,
 	ListMeetingSignerParticipantsInputSchema,
+	RestartMeetingDocumentSigningInputSchema,
 	LobbyCheckInputSchema,
 	LobbyCheckResultSchema,
 	MarkMeetingDocumentPlotCompleteInputSchema,
@@ -45,7 +51,6 @@ import {
 	MeetingEnpKycIdSchema,
 	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
-	MyHybridSignerChoiceSchema,
 	NotarialSessionSchema,
 	SaveHybridSignerSetupInputSchema,
 	SendSessionChatInputSchema,
@@ -54,6 +59,7 @@ import {
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
 	SessionMeetingPauseStateSchema,
+	ReorderMeetingDocumentSignersInputSchema,
 	SetMeetingDocumentSignersInputSchema,
 	SignMeetingEnbEntryInputSchema,
 	SignMeetingEnbEntryResultSchema,
@@ -65,6 +71,7 @@ import {
 	SyncMeetingDocumentPlotStatusResultSchema,
 	SyncMeetingTimeBlockInputSchema,
 	SyncMeetingTimeBlockResultSchema,
+	UnfinishedExtensionChoiceSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -113,7 +120,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/liveness/start",
-			summary: "Start HyperVerge hosted workflow_liveness for session lobby",
+			summary: "Start HyperVerge hosted workflow_liveness_faceauth for session lobby",
 			tags: ["Sessions"],
 		})
 		.input(SessionLivenessAppointmentInputSchema)
@@ -143,7 +150,7 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/liveness/daily/start",
-			summary: "Start once-per-day HyperVerge workflow_liveness for ENP/client profile",
+			summary: "Start once-per-day HyperVerge workflow_liveness_faceauth for ENP/client profile",
 			tags: ["Sessions"],
 		})
 		.input(StartDailyLivenessInputSchema)
@@ -229,26 +236,6 @@ export const sessionsContract = {
 		.input(SaveHybridSignerSetupInputSchema)
 		.output(HybridSignerSetupSchema),
 
-	getMyHybridSignerChoice: oc
-		.route({
-			method: "GET",
-			path: "/sessions/hybrid-signer-choice/{appointmentId}",
-			summary: "Invited hybrid signer: current IEN/REN choice and link",
-			tags: ["Sessions"],
-		})
-		.input(HybridSignerSetupInputSchema)
-		.output(MyHybridSignerChoiceSchema),
-
-	chooseMyHybridAppearance: oc
-		.route({
-			method: "POST",
-			path: "/sessions/hybrid-signer-choice",
-			summary: "Invited hybrid signer picks IEN or REN; emails the matching link",
-			tags: ["Sessions"],
-		})
-		.input(ChooseMyHybridAppearanceInputSchema)
-		.output(MyHybridSignerChoiceSchema),
-
 	listSessionChat: oc
 		.route({
 			method: "GET",
@@ -294,7 +281,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/{id}/meeting/pause",
-			summary: "ENP leave: mark meeting paused without stopping server recording",
+			summary:
+				"ENP leave: pause meeting and freeze the Time left countdown (egress keeps running)",
 			tags: ["Sessions"],
 		})
 		.input(SessionIdSchema)
@@ -304,7 +292,8 @@ export const sessionsContract = {
 		.route({
 			method: "POST",
 			path: "/sessions/{id}/meeting/resume",
-			summary: "ENP rejoin: clear meeting paused state (egress keeps running)",
+			summary:
+				"ENP rejoin: resume meeting and add paused time back to the countdown (egress keeps running)",
 			tags: ["Sessions"],
 		})
 		.input(SessionIdSchema)
@@ -315,11 +304,64 @@ export const sessionsContract = {
 			method: "POST",
 			path: "/sessions/meeting-time-block/sync",
 			summary:
-				"Charge ENP 1 token per 30-minute REN meeting block and extend meetingEndsAt when needed",
+				"Read the REN meeting timer, or confirm another 30 minutes (1 Qredit; ₱50 on the client fee unless the quote is ₱0)",
 			tags: ["Sessions"],
 		})
 		.input(SyncMeetingTimeBlockInputSchema)
 		.output(SyncMeetingTimeBlockResultSchema),
+
+	grantEnpFaultMeetingExtension: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/enp-fault",
+			summary:
+				"ENP covers one REN 30-minute block. The client is charged ₱0. One Qredit is debited when the time is added.",
+			tags: ["Sessions"],
+		})
+		.input(GrantEnpFaultMeetingExtensionInputSchema)
+		.output(GrantEnpFaultMeetingExtensionResultSchema),
+
+	readUnfinishedExtensionChoice: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meeting-time-block/unfinished-choice/{appointmentId}",
+			summary:
+				"Whether the ENP must choose Extend or End because the timer is at zero and a document is still unfinished",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(UnfinishedExtensionChoiceSchema),
+
+	approveUnfinishedClientExtension: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/unfinished-choice/extend",
+			summary:
+				"ENP extends an unfinished REN session. A positive quote waits for client payment before time is added.",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(ApproveUnfinishedExtensionResultSchema),
+
+	createClientExtensionRequest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/client-request",
+			summary: "Client asks for one more REN block. No time or charge until the ENP approves.",
+			tags: ["Sessions"],
+		})
+		.input(CreateClientExtensionRequestSchema)
+		.output(ClientExtensionRequestResultSchema),
+
+	rejectClientExtensionRequest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/client-request/reject",
+			summary: "ENP rejects a client extension request. No time or charge is added.",
+			tags: ["Sessions"],
+		})
+		.input(AppointmentIdSchema)
+		.output(ClientExtensionRequestResultSchema),
 
 	listMeetingSignerParticipants: oc
 		.route({
@@ -371,6 +413,28 @@ export const sessionsContract = {
 			tags: ["Sessions"],
 		})
 		.input(SetMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
+
+	reorderMeetingDocumentSigners: oc
+		.route({
+			method: "PATCH",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/signers/order",
+			summary:
+				"Reorder unsigned pending signers mid-session without resetting plot or signatures",
+			tags: ["Sessions"],
+		})
+		.input(ReorderMeetingDocumentSignersInputSchema)
+		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
+
+	restartMeetingDocumentSigning: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/restart-signing",
+			summary:
+				"Recreate the DocOnChain signing project after a recipient decline (keeps appointment + signers)",
+			tags: ["Sessions"],
+		})
+		.input(RestartMeetingDocumentSigningInputSchema)
 		.output(ListMeetingDocumentSignerAssignmentsResultSchema),
 
 	listMeetingDocumentSigners: oc

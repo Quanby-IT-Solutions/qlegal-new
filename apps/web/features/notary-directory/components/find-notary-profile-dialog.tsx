@@ -19,6 +19,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
+import { EnpSessionPolicyNotice } from "@/features/appointments/components/quote-client-notice"
 import { formatFullDateLabel } from "@/features/profile/lib/enp-sample-schedule"
 
 import { formatPhpRate, type FindNotarySample } from "../lib/find-notary-sample"
@@ -82,7 +83,7 @@ export function FindNotaryProfileDialog({
 								<DialogHeader className="gap-1 text-left">
 									<DialogTitle className="text-lg">Book with {notary.displayName}</DialogTitle>
 									<DialogDescription>
-										Choose a time for a remote consultation (REN) ·{" "}
+										Choose a time for a remote video consultation ·{" "}
 										{formatPhpRate(CONSULTATION_RATE_PHP_PER_STEP)} / 30 minutes
 									</DialogDescription>
 								</DialogHeader>
@@ -93,6 +94,10 @@ export function FindNotaryProfileDialog({
 									notaryId={notary.id}
 									interactive
 									onSelectedSlotChange={setSelectedSlot}
+								/>
+								<EnpSessionPolicyNotice
+									enpName={notary.displayName}
+									enpPolicy={notary.paymentCancellationPolicy}
 								/>
 							</div>
 
@@ -169,6 +174,10 @@ export function FindNotaryProfileDialog({
 										</div>
 
 										<p className="text-muted-foreground text-sm leading-relaxed">{notary.bio}</p>
+										<EnpSessionPolicyNotice
+											enpName={notary.displayName}
+											enpPolicy={notary.paymentCancellationPolicy}
+										/>
 
 										<div className="text-muted-foreground space-y-1.5 text-sm">
 											<p className="flex justify-between gap-3">

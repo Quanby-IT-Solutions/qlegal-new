@@ -23,7 +23,7 @@ function BreakdownRow({
 		<div className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3", className)}>
 			<span className="text-muted-foreground min-w-0 leading-snug">
 				{label}
-				{hint ? <span className="mt-0.5 block text-[10px]">{hint}</span> : null}
+				{hint ? <span className="mt-0.5 block text-[0.625rem]">{hint}</span> : null}
 			</span>
 			<span className="shrink-0 text-right tabular-nums">{formatPhp(amountPhp)}</span>
 		</div>
@@ -32,15 +32,24 @@ function BreakdownRow({
 
 export function MeetingFeeBreakdownView({
 	breakdown,
+	isConsultation = false,
 	compact = false,
+	indicateBillingArrangement = false,
+	billingArrangementFeePhp = null,
 	className,
 }: {
 	breakdown: MeetingFeeBreakdown
+	isConsultation?: boolean
 	compact?: boolean
+	/** Label a ₱0 notarial total as a billing arrangement. */
+	indicateBillingArrangement?: boolean
+	/** Fee already paid outside QLegal. */
+	billingArrangementFeePhp?: number | null
 	className?: string
 }) {
+	const enpFeeLabel = isConsultation ? "ENP Consultation Fee" : "ENP notarial act fee"
 	const feeRows: { label: string; amountPhp: number; hint?: string }[] = [
-		{ label: "ENP notarial act fee", amountPhp: breakdown.notarialFeePhp },
+		{ label: enpFeeLabel, amountPhp: breakdown.notarialFeePhp },
 		...(breakdown.qreditsFeePhp > 0
 			? [
 					{
@@ -59,19 +68,24 @@ export function MeetingFeeBreakdownView({
 
 	return (
 		<div
-			className={cn("space-y-2 text-xs", compact ? "text-[11px]" : "text-xs", className)}
+			className={cn("space-y-2 text-xs", compact ? "text-[0.6875rem]" : "text-xs", className)}
 			aria-label="Session fee breakdown"
 		>
-			{feeRows
-				.filter(row => row.amountPhp > 0)
-				.map(row => (
-					<BreakdownRow
-						key={row.label}
-						label={row.label}
-						amountPhp={row.amountPhp}
-						hint={row.hint}
-					/>
-				))}
+			{(feeRows.some(row => row.amountPhp > 0)
+				? feeRows.filter(row => row.amountPhp > 0)
+				: [
+						{
+							label: enpFeeLabel,
+							amountPhp: breakdown.notarialFeePhp,
+							hint: indicateBillingArrangement ? "Billing arrangement" : undefined,
+						},
+					]
+			).map(row => (
+				<BreakdownRow key={row.label} label={row.label} amountPhp={row.amountPhp} hint={row.hint} />
+			))}
+			{typeof billingArrangementFeePhp === "number" && billingArrangementFeePhp > 0 ? (
+				<BreakdownRow label="Billing arrangement" amountPhp={billingArrangementFeePhp} />
+			) : null}
 			<div
 				className={cn(
 					"border-foreground/15 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-t pt-2",

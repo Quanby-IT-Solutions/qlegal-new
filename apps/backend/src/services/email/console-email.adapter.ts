@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 
-import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
+import type { EmailAdapter, EmailAttachment, TransactionalEmailTemplate } from "./email-adapter"
 
 @Injectable()
 export class ConsoleEmailAdapter implements EmailAdapter {
@@ -9,9 +9,13 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 	async sendTransactional(
 		to: string,
 		template: TransactionalEmailTemplate,
-		vars: Record<string, string>
+		vars: Record<string, string>,
+		opts?: { attachments?: EmailAttachment[]; fromName?: string }
 	) {
-		this.log.log(`[email:${template}] to=${to} ${JSON.stringify(vars)}`)
+		const attached = opts?.attachments?.length
+			? ` attachments=${opts.attachments.map(a => a.filename).join(",")}`
+			: ""
+		this.log.log(`[email:${template}] to=${to} ${JSON.stringify(vars)}${attached}`)
 	}
 
 	async sendQuicksignSessionInvite(
@@ -35,10 +39,12 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 			text: string
 			filename: string
 			pdf: Buffer
+			replyTo?: string
 		}
 	) {
+		const replyTo = payload.replyTo?.trim()
 		this.log.log(
-			`[email:notarized_pdf] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)`
+			`[email:notarized_pdf] to=${to} subject=${payload.subject} attachment=${payload.filename} (${payload.pdf.length} bytes)${replyTo ? ` replyTo=${replyTo}` : ""}`
 		)
 	}
 

@@ -9,13 +9,20 @@ const enpDashboardContentSource = readFileSync(
 	path.join(componentDir, "enp-dashboard-content.tsx"),
 	"utf8"
 )
+const enpDashboardHomeSource = readFileSync(
+	path.join(componentDir, "enp-dashboard-home.tsx"),
+	"utf8"
+)
 
 describe("ENP dashboard responsive layout", () => {
 	it("lets visual bento cards grow instead of clipping content in square cells", () => {
-		expect(enpBentoSource.match(/min-h-\[360px\]/g)).toHaveLength(3)
+		// A floor, not an exact count: the guarantee is that tall tiles use a min-height rather
+		// than a fixed aspect ratio, so adding another growing tile must not fail this.
+		expect(enpBentoSource.match(/min-h-\[360px\]/g)?.length ?? 0).toBeGreaterThanOrEqual(3)
 		expect(enpBentoSource).not.toContain("xl:aspect-[4/3]")
-		expect(enpDashboardContentSource).toContain("min-h-[360px]")
+		expect(enpDashboardContentSource).toContain("<EnpDashboardHome")
 		expect(enpDashboardContentSource).not.toContain("min-h-[320px] xl:aspect-[4/3]")
+		expect(enpDashboardHomeSource).not.toContain("xl:aspect-[4/3]")
 	})
 
 	it("keeps top activity stat cards equal height while resizing", () => {
@@ -27,5 +34,21 @@ describe("ENP dashboard responsive layout", () => {
 		expect(enpBentoSource).not.toContain("overflow-hidden")
 		expect(chartsSource).not.toContain("truncate")
 		expect(chartsSource).toContain("break-words")
+	})
+
+	it("uses the flat accent shell on ENP stat and certificate cards", () => {
+		expect(enpDashboardHomeSource).not.toContain("border-t-2")
+		expect(enpDashboardHomeSource).not.toContain("border-l-4")
+		expect(enpDashboardHomeSource).not.toContain("surfaceEdge")
+		expect(enpDashboardHomeSource).not.toContain("surfaceRail")
+		expect(enpDashboardHomeSource).toContain('label="Appointments"')
+		expect(enpDashboardHomeSource).toContain('tone="teal"')
+		expect(enpDashboardHomeSource).toContain('label="Quoted earnings"')
+		expect(enpDashboardHomeSource).toContain('tone="navy"')
+		expect(enpDashboardHomeSource).toContain("Supreme Court commission")
+		expect(enpDashboardHomeSource).toContain('flatAccentButtonClass("primary")')
+		expect(enpDashboardHomeSource).toContain('flatAccentButtonClass("soft")')
+		expect(enpDashboardHomeSource).toContain('flatAccentButtonClass("ghost", "sm:ml-auto")')
+		expect(enpDashboardHomeSource).toContain("FlatAccentStatusPill")
 	})
 })

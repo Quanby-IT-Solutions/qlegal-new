@@ -10,9 +10,11 @@ import {
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
 	Coupon01FreeIcons,
+	File01Icon,
 	FileEditFreeIcons,
 	HelpCircleFreeIcons,
 	Home01Icon,
+	Invoice01Icon,
 	Logout01FreeIcons,
 	Message01FreeIcons,
 	Settings01FreeIcons,
@@ -27,6 +29,11 @@ import { motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import {
+	EnotarizationPhNotice,
+	NavigationNoticeButton,
+	PageNoticeProvider,
+} from "@/core/components/enotarization-ph-notice"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -61,6 +68,7 @@ import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { EnpClientInviteSidebarQr } from "@/features/enp-client-invite/components/enp-client-invite-sidebar-qr"
+import { FirmClientInviteSidebarQr } from "@/features/firm-client-invite/components/firm-client-invite-sidebar-qr"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -75,58 +83,42 @@ import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
-import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
-import { isLawyerAccount } from "@/features/profile/lib/account-role-badge"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
+import {
+	enpNavHelpTextByHref,
+	enpNavItems,
+	enpNavSections,
+	isNavItemActive,
+	lawyerNavSections,
+	type NavItem,
+} from "@/features/navigation/nav-config"
+import { isConsultationOnlyAccount } from "@/features/profile/lib/account-role-badge"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { RedeemVoucherDialog } from "@/features/vouchers/components/redeem-voucher-dialog"
+import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
 	profile?: UserProfile | SessionBootstrap | null
+	phNoticeHidden?: boolean
 	children?: React.ReactNode
 }
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/appointments": Calendar03FreeIcons,
-	"/book-appointments": Upload04Icon,
-	"/signed": SignatureFreeIcons,
+	"/available-documents": File01Icon,
+	"/transactions": Upload04Icon,
+	"/notarized": SignatureFreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": BookOpen01Icon,
 	"/enb-access": AccessIcon,
-	"/legal-templates": FileEditFreeIcons,
-	"/messages": Message01FreeIcons,
+	"/templates": FileEditFreeIcons,
+	"/qchat": Message01FreeIcons,
+	"/billing-accounts": Invoice01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
 }
-
-const enpNavGroups = [
-	{ label: "Overview", hrefs: ["/dashboard"] },
-	{
-		label: "Work",
-		hrefs: [
-			"/appointments",
-			"/book-appointments",
-			"/signed",
-			"/recordings",
-			"/registry",
-			"/enb-access",
-			"/legal-templates",
-		],
-	},
-	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages"] },
-] as const
-
-/** Lawyer portal: consultations only — hide notarial book / ENB tools. */
-const lawyerNavGroups = [
-	{ label: "Overview", hrefs: ["/dashboard"] },
-	{
-		label: "Work",
-		hrefs: ["/appointments", "/book-appointments", "/signed", "/recordings", "/legal-templates"],
-	},
-	{ label: "Tools", hrefs: ["/messages"] },
-] as const
 
 const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))
 
@@ -140,17 +132,35 @@ const enpNavTourAnchorByHref: Record<string, string> = {
 	"/recordings": tourAnchors.enpSidebarRecordings,
 	"/registry": tourAnchors.enpSidebarNotarialBook,
 	"/enb-access": tourAnchors.enpSidebarEnbAccess,
-	"/legal-templates": tourAnchors.enpSidebarLegalTemplates,
-	"/messages": tourAnchors.enpSidebarMessages,
+	"/templates": tourAnchors.enpSidebarLegalTemplates,
+	"/qchat": tourAnchors.enpSidebarMessages,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": tourAnchors.enpSidebarContractCopilot,
 }
 
-function EnpSectionLabel({ children }: { children: React.ReactNode }) {
+function EnpSectionLabel({
+	id,
+	children,
+	caption,
+}: {
+	id: string
+	children: React.ReactNode
+	caption?: string
+}) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
-			{children}
-		</SidebarGroupLabel>
+		<>
+			<SidebarGroupLabel
+				id={id}
+				className="text-muted-foreground/80 px-2 text-[0.625rem] font-semibold tracking-widest uppercase"
+			>
+				{children}
+			</SidebarGroupLabel>
+			{caption ? (
+				<p className="text-muted-foreground/70 -mt-1 mb-1 px-2 text-[0.6875rem] leading-snug group-data-[collapsible=icon]:hidden">
+					{caption}
+				</p>
+			) : null}
+		</>
 	)
 }
 
@@ -167,12 +177,28 @@ function EnpNavLink({
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
 	const tourId = enpNavTourAnchorByHref[item.href]
+	const { isMobile } = useSidebar()
+	const helpText = enpNavHelpTextByHref[item.href]
+	const helpId = helpText ? `enp-nav-help-${item.href.replace(/[^a-z0-9]+/gi, "-")}` : undefined
 
 	return (
 		<SidebarMenuItem id={tourId}>
 			<SidebarMenuButton
 				isActive={isActive}
-				tooltip={item.label}
+				tooltip={{
+					// Shown on hover/focus in the expanded sidebar too; touch devices get the
+					// screen-reader description only.
+					hidden: isMobile,
+					children: helpText ? (
+						<span className="flex flex-col gap-0.5">
+							<span className="font-medium">{item.label}</span>
+							<span className="opacity-80">{helpText}</span>
+						</span>
+					) : (
+						item.label
+					),
+				}}
+				aria-describedby={helpId}
 				render={<Link href={item.href as Route} onClick={onNavigate} />}
 				className={cn(
 					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
@@ -193,8 +219,13 @@ function EnpNavLink({
 				/>
 				<span>{item.label}</span>
 			</SidebarMenuButton>
-			{item.href === "/messages" && unreadMsgCount > 0 ? (
-				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[10px]">
+			{helpText ? (
+				<span id={helpId} className="sr-only">
+					{helpText}
+				</span>
+			) : null}
+			{item.href === "/qchat" && unreadMsgCount > 0 ? (
+				<SidebarMenuBadge className="bg-primary text-primary-foreground text-[0.625rem]">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</SidebarMenuBadge>
 			) : null}
@@ -204,13 +235,9 @@ function EnpNavLink({
 
 function EnpSidebarNav({
 	unreadMsgCount,
-	appointmentsEnabled,
-	notarizeEnabled,
 	consultationsOnly = false,
 }: {
 	unreadMsgCount: number
-	appointmentsEnabled: boolean
-	notarizeEnabled: boolean
 	consultationsOnly?: boolean
 }) {
 	const pathname = usePathname()
@@ -220,7 +247,7 @@ function EnpSidebarNav({
 		if (isMobile) setOpenMobile(false)
 	}, [isMobile, setOpenMobile])
 
-	const navGroups = consultationsOnly ? lawyerNavGroups : enpNavGroups
+	const navGroups = consultationsOnly ? lawyerNavSections : enpNavSections
 
 	return (
 		<>
@@ -228,19 +255,21 @@ function EnpSidebarNav({
 				const items = group.hrefs
 					.map(href => enpNavItemsByHref.get(href as Route))
 					.filter((item): item is NavItem => item !== undefined)
-					.filter(item => {
-						if (item.href === "/appointments") return appointmentsEnabled
-						if (item.href === "/book-appointments") return notarizeEnabled
-						return true
-					})
 
 				if (items.length === 0) return null
 
 				return (
-					<React.Fragment key={group.label}>
+					<React.Fragment key={group.id}>
 						{index > 0 ? <SidebarSeparator className="bg-sidebar-border/60 mx-2 my-2" /> : null}
-						<SidebarGroup className="py-0.5">
-							<EnpSectionLabel>{group.label}</EnpSectionLabel>
+						<SidebarGroup
+							className="py-0.5"
+							role="group"
+							aria-labelledby={`enp-nav-section-${group.id}`}
+							data-testid={`enp-nav-section-${group.id}`}
+						>
+							<EnpSectionLabel id={`enp-nav-section-${group.id}`} caption={group.caption}>
+								{group.label}
+							</EnpSectionLabel>
 							<SidebarGroupContent>
 								<SidebarMenu className="gap-0.5">
 									{items.map(item => (
@@ -285,7 +314,9 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</Avatar>
 					<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
 						<p className="truncate text-sm leading-tight font-medium">{user.name}</p>
-						<p className="text-muted-foreground truncate text-[11px] leading-tight">{user.email}</p>
+						<p className="text-muted-foreground truncate text-[0.6875rem] leading-tight">
+							{user.email}
+						</p>
 					</div>
 					<HugeiconsIcon
 						icon={UnfoldMoreIcon}
@@ -301,7 +332,7 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					<div className="px-2 py-1.5">
 						<p className="text-sm font-medium">{user.name}</p>
 						<p className="text-muted-foreground truncate text-xs">{user.email}</p>
-						<Badge variant="outline" className="text-primary mt-2 text-[10px]">
+						<Badge variant="outline" className="text-primary mt-2 text-[0.625rem]">
 							ENP
 						</Badge>
 					</div>
@@ -329,7 +360,9 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</DropdownMenuItem>
 					<DropdownMenuItem
 						className={accountMenuItemClass}
-						render={<Link href="/submit-ticket" className="gap-2" />}
+						render={
+							<a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="gap-2" />
+						}
 					>
 						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 						Help & Support
@@ -358,13 +391,19 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 	)
 }
 
-export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProps) {
+export function EnpSidebarShell({
+	user,
+	profile,
+	phNoticeHidden = false,
+	children,
+}: EnpSidebarShellProps) {
 	const pathname = usePathname()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
-	const fullBleedContent = isMessagesPath(pathname)
-	const consultationsOnly = isLawyerAccount(profile)
+	const fullBleedContent =
+		isMessagesPath(pathname) || pathname === "/settings" || pathname === "/appointments/create"
+	const consultationsOnly = isConsultationOnlyAccount(profile)
 	const portalLabel = consultationsOnly
 		? LANDING_BRAND.portalLabel.lawyer
 		: LANDING_BRAND.portalLabel.enp
@@ -384,92 +423,100 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 	}
 
 	return (
-		<TooltipProvider delay={0}>
-			<SidebarProvider
-				defaultOpen
-				className={cn(
-					"enp-notarioph bg-background relative",
-					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
-				)}
-				style={firmThemeStyle(profile?.firmBranding)}
-			>
-				<SiteRealtimeClient />
-				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
-					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<SidebarBrandLink
-							href={"/dashboard" as Route}
-							portalLabel={portalLabel}
-							brandName={workspaceBranding?.name}
-							logoUrl={workspaceBranding?.logoUrl}
-						/>
-					</SidebarHeader>
-
-					<SidebarContent className="gap-0 px-1 py-2">
-						<EnpSidebarNav
-							unreadMsgCount={unreadMsgCount}
-							appointmentsEnabled={profile?.appointmentsModuleEnabled === true}
-							notarizeEnabled={profile?.notarizeModuleEnabled === true}
-							consultationsOnly={consultationsOnly}
-						/>
-					</SidebarContent>
-
-					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
-						{profile?.role === "enp" && !workspaceBranding ? (
-							<EnpClientInviteSidebarQr enabled />
-						) : null}
-						{user ? <EnpUserMenu user={user} /> : null}
-					</SidebarFooter>
-					<SidebarRail />
-				</Sidebar>
-
-				<SidebarInset
-					className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
+		<PageNoticeProvider initiallyHidden={phNoticeHidden}>
+			<TooltipProvider delay={0}>
+				<SidebarProvider
+					defaultOpen
+					className={cn(
+						"enp-notarioph bg-background relative",
+						fullBleedContent && "h-svh max-h-dvh overflow-hidden"
+					)}
+					style={firmThemeStyle(profile?.firmBranding)}
 				>
-					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
-						<div className="flex h-14 items-center gap-3 px-4">
-							<SidebarTrigger />
-							<span className="text-sm font-semibold md:hidden">
-								{workspaceBranding?.name ?? LANDING_BRAND.name}
-							</span>
-							<div className="min-w-0 flex-1" />
-							<HeaderExpiryWarningIndicator />
-							<SiteNotificationsMenu />
-							<ThemeSwitcher />
-							{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}
-						</div>
-						<HeaderExpiryWarningStrip />
-					</header>
+					<SiteRealtimeClient />
+					<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
+						<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
+							<SidebarBrandLink
+								href={"/dashboard" as Route}
+								portalLabel={portalLabel}
+								brandName={workspaceBranding?.name}
+								logoUrl={workspaceBranding?.logoUrl}
+							/>
+						</SidebarHeader>
 
-					<main
-						className={cn(
-							"flex min-w-0 flex-1 flex-col overflow-x-hidden",
-							fullBleedContent && "min-h-0 overflow-hidden"
-						)}
+						<SidebarContent className="gap-0 px-1 py-2">
+							<EnpSidebarNav
+								unreadMsgCount={unreadMsgCount}
+								consultationsOnly={consultationsOnly}
+							/>
+						</SidebarContent>
+
+						<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
+							{profile?.role === "enp" && workspaceBranding ? (
+								<FirmClientInviteSidebarQr enabled orgName={workspaceBranding.name} />
+							) : profile?.role === "enp" ? (
+								<EnpClientInviteSidebarQr enabled />
+							) : null}
+							{user ? <EnpUserMenu user={user} /> : null}
+						</SidebarFooter>
+						<SidebarRail />
+					</Sidebar>
+
+					<SidebarInset
+						className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
 					>
-						<div
+						<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
+							<div className="flex h-14 items-center gap-3 px-4">
+								<SidebarTrigger />
+								<div className="min-w-0 flex-1" />
+								<HeaderExpiryWarningIndicator />
+								<WhatsNewMenu />
+								<NavigationNoticeButton initiallyHidden={phNoticeHidden} />
+								<SiteNotificationsMenu />
+								<ThemeSwitcher />
+								{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}
+							</div>
+							<HeaderExpiryWarningStrip />
+						</header>
+
+						<main
 							className={cn(
-								"w-full min-w-0",
-								fullBleedContent
-									? "flex min-h-0 flex-1 flex-col overflow-hidden"
-									: "px-4 py-4 sm:px-5 lg:px-6"
+								"flex min-w-0 flex-1 flex-col",
+								["/transactions/create", "/appointments/create"].includes(pathname)
+									? "overflow-x-clip"
+									: "overflow-x-hidden",
+								fullBleedContent && "min-h-0 overflow-hidden"
 							)}
 						>
-							<motion.div
-								key={pathname}
-								initial={{ opacity: 0, y: 6 }}
-								animate={{ opacity: 1, y: 0 }}
-								transition={{ duration: 0.15, ease: "easeOut" }}
+							<div
 								className={cn(
-									"min-w-0",
-									fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
+									"w-full min-w-0",
+									fullBleedContent
+										? "flex min-h-0 flex-1 flex-col overflow-hidden"
+										: "px-4 py-4 sm:px-5 lg:px-6"
 								)}
 							>
-								{children}
-							</motion.div>
-						</div>
-					</main>
-				</SidebarInset>
-			</SidebarProvider>
-		</TooltipProvider>
+								<EnotarizationPhNotice
+									initiallyHidden={phNoticeHidden}
+									className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
+								/>
+								<motion.div
+									key={pathname}
+									initial={{ opacity: 0, y: 6 }}
+									animate={{ opacity: 1, y: 0 }}
+									transition={{ duration: 0.15, ease: "easeOut" }}
+									className={cn(
+										"min-w-0",
+										fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
+									)}
+								>
+									{children}
+								</motion.div>
+							</div>
+						</main>
+					</SidebarInset>
+				</SidebarProvider>
+			</TooltipProvider>
+		</PageNoticeProvider>
 	)
 }

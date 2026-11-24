@@ -18,14 +18,12 @@ export function MonthlyBookNavigator({
 	entryCount,
 	onSelectBook,
 	onSubmitBook,
-	submitDisabled,
 }: {
 	bookKey: BookYearKey | null
 	activeBookKey: BookYearKey
 	entryCount: number
 	onSelectBook: (key: BookYearKey) => void
 	onSubmitBook?: () => void
-	submitDisabled?: boolean
 }) {
 	if (!bookKey) {
 		const previousKey = shiftBookYearKey(activeBookKey, -1)
@@ -90,7 +88,7 @@ export function MonthlyBookNavigator({
 			</div>
 
 			{onSubmitBook ? (
-				<div className="flex justify-center border-t pt-3">
+				<div className="flex flex-col items-center gap-1.5 border-t pt-3">
 					<Button
 						id={tourAnchors.notarialBookSubmit}
 						type="button"
@@ -98,7 +96,6 @@ export function MonthlyBookNavigator({
 						variant="secondary"
 						className="text-xs"
 						onClick={onSubmitBook}
-						disabled={submitDisabled || entryCount === 0}
 					>
 						Submit book to SCP / ENA
 					</Button>

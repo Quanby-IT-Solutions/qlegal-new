@@ -1,13 +1,17 @@
 import {
 	allocateBillerooCompanyCode,
 	allocateBillerooFirmCompanyCode,
+	billerooCompanyCodeCandidates,
 	billerooContactFromPhoneE164,
+	billerooEnpCodeSeed,
 	billerooEnpDisplayName,
+	billerooFirmCodeSeed,
 	billerooMerchantReferenceFromIntentId,
 	intentUsesBillerooGenerateCredit,
 	isAllocatedEnpBillerooCompanyCode,
 	isAllocatedFirmBillerooCompanyCode,
 	normalizeBillerooPhoneE164,
+	pickBillerooCompanyCode,
 	shouldUseFirmBillerooCompany,
 	splitBillerooDisplayName,
 } from "./billeroo-mapping"
@@ -34,6 +38,40 @@ describe("billeroo-mapping", () => {
 		expect(a).toMatch(/^[0-9A-Z]{3}$/)
 		expect(a).not.toBe(allocateBillerooCompanyCode(firmId))
 		expect(isAllocatedFirmBillerooCompanyCode(a)).toBe(true)
+	})
+
+	describe("pickBillerooCompanyCode", () => {
+		const seed = billerooEnpCodeSeed("user-a")
+		const [first, second] = [...billerooCompanyCodeCandidates(seed)]
+		const takenBy = (codes: string[]) => async (code: string) => codes.includes(code)
+
+		it("keeps a valid stored code that nobody else holds", async () => {
+			await expect(
+				pickBillerooCompanyCode({ seed, current: "Z9Z", isTaken: takenBy([]) })
+			).resolves.toBe("Z9Z")
+		})
+
+		it("uses the preferred candidate when nothing is stored", async () => {
+			await expect(
+				pickBillerooCompanyCode({ seed, current: null, isTaken: takenBy([]) })
+			).resolves.toBe(first)
+		})
+
+		it("moves off a stored code another ENP or firm holds", async () => {
+			await expect(
+				pickBillerooCompanyCode({ seed, current: first, isTaken: takenBy([first!]) })
+			).resolves.toBe(second)
+		})
+
+		it("skips taken candidates and replaces invalid stored codes", async () => {
+			await expect(
+				pickBillerooCompanyCode({ seed, current: "ABC", isTaken: takenBy([first!]) })
+			).resolves.toBe(second)
+		})
+
+		it("uses different seeds for ENPs and firms", () => {
+			expect(billerooEnpCodeSeed("x")).not.toBe(billerooFirmCodeSeed("x"))
+		})
 	})
 
 	it("rejects ABC and long codes as allocated", () => {
@@ -91,9 +129,7 @@ describe("billeroo-mapping", () => {
 
 	it("builds alphanumeric merchant reference from payment intent id", () => {
 		const id = "a140db89-9272-4081-91eb-c13a3f06f46f"
-		expect(billerooMerchantReferenceFromIntentId(id)).toBe(
-			"QLA140DB899272408191EBC13A3F06F46F"
-		)
+		expect(billerooMerchantReferenceFromIntentId(id)).toBe("QLA140DB899272408191EBC13A3F06F46F")
 	})
 
 	it("detects Billeroo generate-credit intents", () => {

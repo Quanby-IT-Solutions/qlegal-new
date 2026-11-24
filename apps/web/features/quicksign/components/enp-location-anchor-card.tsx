@@ -132,10 +132,11 @@ export function EnpLocationAnchorCard({
 						<HugeiconsIcon icon={MapPinFreeIcons} className="size-5" />
 					</div>
 					<div className="min-w-0 space-y-1">
-						<CardTitle className="text-base">Set signing location</CardTitle>
+						<CardTitle className="text-base">Confirm signing location</CardTitle>
 						<CardDescription>
-							Capture your verified location before sending signing links. Clients must be within{" "}
-							{anchorData?.radiusMeters ?? 50}m of this point when they sign.
+							Your signing location is captures in the system. Turn off any VPN. Make sure your IP
+							location or geo location is accessible during this process to proceed for
+							notarization.
 						</CardDescription>
 					</div>
 				</div>
@@ -152,7 +153,7 @@ export function EnpLocationAnchorCard({
 							onVerifiedChange={setLivenessVerified}
 							compact
 							title="Today's liveness"
-							description="Once-per-day Profile check (Asia/Manila) before saving the ENP signing anchor."
+							description="Once per day (Asia/Manila). Start it here on your first session; later sessions reuse the pass."
 							className="bg-background h-full"
 						/>
 						<LobbyLocationBlocker
@@ -164,7 +165,7 @@ export function EnpLocationAnchorCard({
 							title="Confirm anchor location"
 							compactDescription="After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
 							description="After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
-							awaitingLivenessMessage="Complete today's liveness on your Profile first. Location access will be requested after that."
+							awaitingLivenessMessage="Complete today's liveness above first. Location access will be requested after that."
 							permissionPromptMessage="Allow location access so we can save this ENP anchor."
 							geolocationTimeoutMs={60_000}
 							onVerifiedLocationChange={setVerifiedLocation}

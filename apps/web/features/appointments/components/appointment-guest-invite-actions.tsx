@@ -2,15 +2,25 @@
 
 import * as React from "react"
 
-import type { Appointment, SessionSignerSlot } from "@repo/contracts"
+import type {
+	Appointment,
+	MeetingSignerParticipant,
+	SessionSignerRole,
+	SessionSignerSlot,
+	SessionSigningMode,
+} from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
+import { useMeetingSignerParticipantsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	InviteGuestDialog,
 	type GuestInviteRole,
 } from "@/features/appointments/components/meeting/invite-guest-dialog"
 import {
 	formatSignerScheduleLabel,
+	labelNonEnpSignerSlots,
 	roleLabelForSignerSchedule,
 	splitRenSignerMeetings,
 } from "@/features/document-review/lib/ren-signer-meeting-schedules"
@@ -21,14 +31,75 @@ function guestRoleForSignerSlot(role: SessionSignerSlot["role"]): GuestInviteRol
 	return null
 }
 
+type InviteRow = {
+	key: string
+	appointmentId: string
+	label: string
+	role: SessionSignerSlot["role"]
+	scheduledAt: string
+}
+
+/**
+ * The appointment's primary client already has access — do not offer a guest invite
+ * for the first principal slot. Invite additional principals and witnesses only.
+ */
+function withoutBookingClient<T extends { role: SessionSignerSlot["role"] }>(rows: T[]): T[] {
+	let skippedFirstPrincipal = false
+	return rows.filter(row => {
+		const guestRole = guestRoleForSignerSlot(row.role)
+		if (!guestRole) return false
+		if (guestRole === "principal" && !skippedFirstPrincipal) {
+			skippedFirstPrincipal = true
+			return false
+		}
+		return true
+	})
+}
+
+type GuestInviteAppointment = Pick<
+	Appointment,
+	| "id"
+	| "sessionMode"
+	| "sessionSignerSlots"
+	| "sessionSignerRoles"
+	| "expectedSessionSignerCount"
+	| "appointmentPurpose"
+	| "status"
+> & {
+	signingMode?: SessionSigningMode
+}
+
+function rolesHaveExtraGuestSeat(roles: readonly SessionSignerRole[]): boolean {
+	let principalCount = 0
+	let witnessCount = 0
+	for (const role of roles) {
+		if (role === "principal") principalCount += 1
+		else if (role === "witness") witnessCount += 1
+	}
+	return witnessCount > 0 || principalCount > 1
+}
+
+/**
+ * A live count of two is ENP + the booking principal. Extra seats are a witness
+ * or a second principal. Pre-signed count of two is ENP + one witness.
+ */
+function sessionHasExtraGuestSeat(appointment: GuestInviteAppointment): boolean {
+	const slotRoles = (appointment.sessionSignerSlots ?? []).map(slot => slot.role)
+	const declaredRoles = appointment.sessionSignerRoles ?? []
+	if (slotRoles.length > 0 || declaredRoles.length > 0) {
+		return rolesHaveExtraGuestSeat(slotRoles) || rolesHaveExtraGuestSeat(declaredRoles)
+	}
+
+	const count = appointment.expectedSessionSignerCount ?? 2
+	if ((appointment.signingMode ?? "live") === "pre_signed") return count > 1
+	return count > 2
+}
+
 export function AppointmentGuestInviteActions({
 	appointment,
 	childAppointmentIds = [],
 }: {
-	appointment: Pick<
-		Appointment,
-		"id" | "sessionMode" | "sessionSignerSlots" | "appointmentPurpose" | "status"
-	>
+	appointment: GuestInviteAppointment
 	childAppointmentIds?: string[]
 }) {
 	const [inviteTarget, setInviteTarget] = React.useState<{
@@ -39,87 +110,116 @@ export function AppointmentGuestInviteActions({
 	} | null>(null)
 
 	const isConsultation = (appointment.appointmentPurpose ?? "notarization") === "consultation"
-	if (isConsultation) return null
-	if (appointment.status !== "confirmed" && appointment.status !== "in_session") return null
+	const isActive = appointment.status === "confirmed" || appointment.status === "in_session"
+	const isSplit = childAppointmentIds.length > 0
+	const participantsQ = useMeetingSignerParticipantsQuery(
+		!isConsultation && isActive && !isSplit ? appointment.id : undefined
+	)
 
-	const splitMeetings = childAppointmentIds.length
-		? splitRenSignerMeetings({
-				slots: appointment.sessionSignerSlots ?? [],
-				childAppointmentIds,
-			})
-		: []
+	if (isConsultation || !isActive) return null
 
-	/**
-	 * The appointment's primary client already has access — do not offer a guest invite
-	 * for the first principal/client meeting. Invite additional principals and witnesses only.
-	 */
-	let skippedFirstPrincipal = false
-	const inviteableSplitMeetings = splitMeetings.filter(meeting => {
-		const guestRole = guestRoleForSignerSlot(meeting.role)
-		if (!guestRole) return false
-		if (guestRole === "principal" && !skippedFirstPrincipal) {
-			skippedFirstPrincipal = true
-			return false
-		}
-		return true
-	})
+	const slots = appointment.sessionSignerSlots ?? []
+	const rows: InviteRow[] = isSplit
+		? splitRenSignerMeetings({ slots, childAppointmentIds }).map(meeting => ({
+				key: meeting.childAppointmentId,
+				appointmentId: meeting.childAppointmentId,
+				label: meeting.label,
+				role: meeting.role,
+				scheduledAt: meeting.scheduledAt,
+			}))
+		: labelNonEnpSignerSlots(slots).map((slot, index) => ({
+				key: `${slot.label}-${index}`,
+				appointmentId: appointment.id,
+				label: slot.label,
+				role: slot.role,
+				scheduledAt: slot.scheduledAt,
+			}))
+	const inviteableRows = withoutBookingClient(rows)
 
-	if (splitMeetings.length > 0 && inviteableSplitMeetings.length === 0) {
-		return null
-	}
+	if (isSplit && inviteableRows.length === 0) return null
+	if (inviteableRows.length === 0 && !sessionHasExtraGuestSeat(appointment)) return null
+
+	const invitedGuests = ((participantsQ.data ?? []) as MeetingSignerParticipant[]).filter(
+		p => p.role === "guest_signer"
+	)
+	const invitedWitnesses = invitedGuests.filter(guest => guest.intendedSignerRole === "witness")
+	let invitedWitnessCursor = 0
 
 	return (
 		<>
-			{inviteableSplitMeetings.length > 0 ? (
+			{inviteableRows.length > 0 ? (
 				<div className="space-y-2 sm:col-span-2">
 					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						Guest invites
 					</p>
 					<ul className="space-y-2">
-						{inviteableSplitMeetings.map(meeting => {
-							const guestRole = guestRoleForSignerSlot(meeting.role)!
-							const roleLabel = roleLabelForSignerSchedule(meeting.role)
+						{inviteableRows.map(row => {
+							const guestRole = guestRoleForSignerSlot(row.role)!
+							const roleLabel = roleLabelForSignerSchedule(row.role)
+							const invitedWitness =
+								row.role === "witness" ? invitedWitnesses[invitedWitnessCursor++] : undefined
 							return (
-								<li
-									key={meeting.childAppointmentId}
-									className="flex flex-wrap items-center justify-between gap-2"
-								>
+								<li key={row.key} className="flex flex-wrap items-center justify-between gap-2">
 									<span className="text-sm">
-										<span className="font-medium">{meeting.label}</span>
+										<span className="font-medium">{row.label}</span>
 										<span className="text-muted-foreground">
 											{" "}
-											· invite as {roleLabel}
-											{meeting.scheduledAt
-												? ` · ${formatSignerScheduleLabel(meeting.scheduledAt)}`
+											· {invitedWitness ? "invited" : `invite as ${roleLabel}`}
+											{row.scheduledAt && !HIDE_SCHEDULE_TIMES
+												? ` · ${formatSignerScheduleLabel(row.scheduledAt)}`
 												: ""}
 										</span>
 									</span>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										onClick={() =>
-											setInviteTarget({
-												appointmentId: meeting.childAppointmentId,
-												defaultRole: guestRole,
-												lockRole: true,
-												title:
-													guestRole === "principal"
-														? `Invite Client for ${meeting.label}`
-														: `Invite Witness for ${meeting.label}`,
-											})
-										}
-									>
-										Invite {guestRole === "principal" ? "Client" : "Witness"}
-									</Button>
+									{invitedWitness ? (
+										<span className="text-sm font-medium break-all">{invitedWitness.email}</span>
+									) : (
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() =>
+												setInviteTarget({
+													appointmentId: row.appointmentId,
+													defaultRole: guestRole,
+													lockRole: true,
+													title:
+														guestRole === "principal"
+															? `Invite Client for ${row.label}`
+															: `Invite Witness for ${row.label}`,
+												})
+											}
+										>
+											Invite {guestRole === "principal" ? "Client" : "Witness"}
+										</Button>
+									)}
 								</li>
 							)
 						})}
 					</ul>
+					{invitedGuests.length > 0 ? (
+						<div className="space-y-1.5">
+							<p className="text-muted-foreground text-xs">Invited</p>
+							<ul className="space-y-1">
+								{invitedGuests.map(guest => (
+									<li key={guest.userId} className="flex flex-wrap items-center gap-2 text-sm">
+										<span className="font-medium break-all">
+											{guest.pendingJoin ? guest.email : guest.displayName}
+										</span>
+										{guest.intendedSignerRole ? (
+											<Badge variant="secondary">
+												{guest.intendedSignerRole === "principal" ? "Client" : "Witness"}
+											</Badge>
+										) : null}
+										{guest.pendingJoin ? <Badge variant="outline">No account yet</Badge> : null}
+									</li>
+								))}
+							</ul>
+						</div>
+					) : null}
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						Invite witnesses for later signer meetings now — they do not need to wait for that
-						schedule window. The email includes the meeting time; guests join with the link when you
-						start that meeting. The primary client does not need an invite.
+						{isSplit
+							? "Invite witnesses for later signer meetings now — they do not need to wait for that schedule window. The email includes the meeting time; guests join with the link when you start that meeting. The primary client does not need an invite."
+							: "Invite everyone now so you can add them as signers on the document in the first sitting. Each email includes that signer's own time, and they can only join from then. The primary client does not need an invite. Invitees need an account before you can add them as signers."}
 					</p>
 				</div>
 			) : (
@@ -156,7 +256,7 @@ export function AppointmentGuestInviteActions({
 					lockRole={inviteTarget.lockRole}
 					sessionMode={appointment.sessionMode}
 					title={inviteTarget.title}
-					description="Send the invite now even if this signer’s meeting is on a later schedule. Their role is saved with the invite and used when you add them as signers on the document."
+					description="Send the invite now even if this signer’s time is later. Their role is saved with the invite and used when you add them as signers on the document."
 				/>
 			) : null}
 		</>

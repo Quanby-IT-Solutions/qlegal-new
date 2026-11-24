@@ -26,10 +26,12 @@ const ACT_OPTIONS: NotarialAttestationActType[] = [
 	"oath_affirmation",
 	"signature_witnessing",
 	"copy_certification",
+	"inspection_request",
+	"reproduction_request",
 ]
 
 const SESSION_OPTIONS: NotarialAttestationSessionMode[] = ["remote", "in_person", "hybrid"]
-const TEMPLATE_SLOTS_PER_ACT = 6
+const TEMPLATE_SLOTS_PER_ACT = 24
 
 type EditorSeed = Pick<AttestationTemplateKey, "notarizationType" | "sessionMode">
 
@@ -55,7 +57,7 @@ export function AttestationTemplateProfileCard() {
 					<div className="space-y-1">
 						<CardTitle>Attestation Template</CardTitle>
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							Customize Attestation for each document.
+							Choose a session mode, then edit an act’s wording.
 						</p>
 					</div>
 					<Badge variant="outline">{SESSION_MODE_LABELS[sessionMode]}</Badge>
@@ -93,13 +95,12 @@ export function AttestationTemplateProfileCard() {
 						{ACT_OPTIONS.map(act => {
 							const count = customizedCount(act)
 							return (
-								<div key={act} className="border-border bg-card rounded-lg border p-4">
+								<div key={act} className="border-border bg-card rounded-lg border p-3">
 									<div className="flex min-w-0 items-start justify-between gap-3">
 										<div className="min-w-0 space-y-1">
 											<h3 className="text-sm font-semibold">{ATTESTATION_ACT_SETUP_LABELS[act]}</h3>
 											<p className="text-muted-foreground text-xs leading-relaxed">
-												{count} of {TEMPLATE_SLOTS_PER_ACT} statement variants customized for{" "}
-												{SESSION_MODE_LABELS[sessionMode].toLowerCase()}.
+												{count} / {TEMPLATE_SLOTS_PER_ACT} customized
 											</p>
 										</div>
 										<Badge variant={count > 0 ? "secondary" : "outline"}>

@@ -30,6 +30,10 @@ import {
 } from "@/features/appointments/api/meeting.hooks"
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
+import {
+	clientEnbSignedConfirmation,
+	ENB_SIGN_ERROR_TOAST,
+} from "@/features/appointments/lib/enb-signing-ux"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId: string }) {
@@ -81,7 +85,9 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 
 	/** Open the acknowledgment as soon as pending entries are ready (email / Messages lander). */
 	React.useEffect(() => {
-		if (enbSigningStatus !== "active" || !hasPending || dismissedForLater || needsPresenceGate) {
+		const padOpen =
+			enbSigningStatus === "active" || (enbSigningStatus === "completed" && hasPending)
+		if (!padOpen || !hasPending || dismissedForLater || needsPresenceGate) {
 			return
 		}
 		setEnbModalOpen(true)
@@ -93,6 +99,8 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
+		const documentTitle =
+			myEnbPending.find(request => request.id === requestId)?.documentTitle ?? null
 		try {
 			const result = await signEnbEntry.mutateAsync({
 				requestId,
@@ -102,12 +110,24 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 			if (result.status.pendingCount === 0) {
 				setEnbModalOpen(false)
 				setDismissedForLater(false)
-				toast.success("Thank you — your notarial book entries are signed.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
+						remainingPendingCount: 0,
+						documentTitle,
+					})
+				)
 			} else {
-				toast.success("Entry signed. Please confirm the remaining entries.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
+						remainingPendingCount: result.status.pendingCount,
+						documentTitle,
+					})
+				)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+			toast.error(getOrpcMutationErrorMessage(e, ENB_SIGN_ERROR_TOAST))
 		} finally {
 			setSigningEnbRequestId(null)
 		}
@@ -145,15 +165,17 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		)
 	}
 
-	if (enbSigningStatus === "active") {
-		if (ienLiveUsesDoconchainPrincipalSignature) {
+	if (enbSigningStatus === "active" || (enbSigningStatus === "completed" && hasPending)) {
+		// Pure live DocOnChain: nothing left to pad-sign. Mixed meetings can still have
+		// pending pre-signed ENB rows — fall through to the pad when hasPending.
+		if (ienLiveUsesDoconchainPrincipalSignature && !hasPending) {
 			return (
 				<Card className="mx-auto max-w-lg">
 					<CardHeader>
 						<CardTitle className="text-base">No action needed here</CardTitle>
 						<CardDescription>
 							Your notarial acknowledgment was recorded before you signed the document. Your
-							DocOnChain signature is written to the Electronic Notarial Book automatically when the
+							Blockchain signature is written to the Electronic Notarial Book automatically when the
 							notary seals the document. You may close this page.
 						</CardDescription>
 					</CardHeader>

@@ -49,8 +49,6 @@ export type EsnappedQuoteFeeBreakdown = {
 	qreditsFeePhp: number
 	processingFeePhp: number
 	vatPhp: number
-	/** Outstanding client cancellation-fee debts collected with this quote. */
-	outstandingCancellationFeesPhp?: number
 }
 
 function clip(value: string, max: number): string {
@@ -95,7 +93,6 @@ export function buildEsnappedQuoteItems(
 		[`Qredits (${wholePhp(fees.qreditsConsumed)})`, wholePhp(fees.qreditsFeePhp)],
 		["Payment processing fee", wholePhp(fees.processingFeePhp)],
 		["VAT", wholePhp(fees.vatPhp)],
-		["Outstanding cancellation fees", wholePhp(fees.outstandingCancellationFeesPhp ?? 0)],
 	]
 	for (const [productName, unitPrice] of platform) {
 		if (unitPrice > 0) {
@@ -198,6 +195,9 @@ export function buildEsnappedNotes(input: {
 	enpName?: string | null
 	commissionNo?: string | null
 	rollNo?: string | null
+	tin?: string | null
+	/** ENP BIR VAT status; null/undefined omits the line. */
+	vatRegistered?: boolean | null
 	context: string
 	/** Wallet credit already deducted from the line items. */
 	walletCreditPhp?: number
@@ -208,6 +208,12 @@ export function buildEsnappedNotes(input: {
 		input.isFirm && input.enpName ? `Notary: ${input.enpName}` : null,
 		input.commissionNo ? `Commission No.: ${input.commissionNo}` : null,
 		input.rollNo ? `Roll No.: ${input.rollNo}` : null,
+		input.tin ? `TIN: ${input.tin}` : null,
+		typeof input.vatRegistered === "boolean"
+			? input.vatRegistered
+				? "VAT-registered"
+				: "Non-VAT"
+			: null,
 		credit > 0
 			? `QLegal Wallet credit applied: ₱${credit.toLocaleString("en-PH")} (already deducted from the amounts above).`
 			: null,

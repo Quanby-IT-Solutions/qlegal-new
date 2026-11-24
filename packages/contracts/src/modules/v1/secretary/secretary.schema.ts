@@ -5,8 +5,12 @@ import {
 	AppointmentPurposeEnum,
 	AppointmentReassignmentProposalSchema,
 	AppointmentSessionModeEnum,
+	BookingPaymentMethodEnum,
+	GetMyEnpAvailabilityInputSchema,
+	UpdateMyEnpAvailabilitySchema,
 } from "../appointments/appointments.schema.js"
-import { SignerAdmissionModeEnum } from "../appointments/signer-admission-mode.js"
+import { NewBookingSignerAdmissionModeSchema } from "../appointments/signer-admission-mode.js"
+import { CreateDocumentReviewUploadFileBaseSchema } from "../document-review-requests/document-review-requests.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import {
 	ActTypeEnum,
@@ -14,6 +18,7 @@ import {
 	QuicksignStatusEnum,
 	ScStatusEnum,
 } from "../shared/enums.js"
+import { refinePhDocumentTypeSelection } from "../shared/ph-notarial-document-type.js"
 import {
 	CalendarYmdStringSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -43,6 +48,16 @@ export const SecretaryScopedFilterInputSchema = SecretaryScopedListInputSchema.p
 	to: true,
 	includeInPersonQuicksign: true,
 })
+
+export const SecretaryEnpAvailabilityInputSchema = GetMyEnpAvailabilityInputSchema.extend({
+	enpUserId: z.string().trim().min(1).max(255),
+})
+
+export const SecretaryUpdateEnpAvailabilitySchema = UpdateMyEnpAvailabilitySchema.and(
+	z.object({
+		enpUserId: z.string().trim().min(1).max(255),
+	})
+)
 
 export const SecretaryAssignedEnpSchema = z.object({
 	id: z.string(),
@@ -120,7 +135,7 @@ export const SecretaryCancelledAppointmentSchema = SecretaryAppointmentSchema.ex
 	cancelReasonCode: z.string().nullable(),
 	declineReason: z.string().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable(),
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable(),
 	releasedPaymentCreditPhp: z.number().int().nonnegative().nullable(),
 	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable(),
 	replacementAppointmentStatus: AppointmentStatusEnum.nullable(),
@@ -170,24 +185,18 @@ export const CreateSecretaryDocumentReviewInputSchema = z
 		appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 		clientRecordingRequested: z.boolean().default(false).optional(),
 		documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
-		documents: z
-			.array(
-				z.object({
-					fileObjectId: z.string().min(1),
-					displayName: z.string().min(1).max(255).optional(),
-					documentType: z.string().min(1).max(255).optional(),
-				})
-			)
-			.max(100)
-			.default([]),
+		documents: z.array(CreateDocumentReviewUploadFileBaseSchema).max(100).default([]),
 		proposedSlots: z.array(z.string()).max(3).optional().default([]),
 		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 			EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
 		).optional(),
-		/** Firm REN: shared room vs queued 1:1. Ignored / rejected for non-firm ENPs. */
-		signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room").optional(),
+		/** New bookings are a shared room. Queued one-at-a-time is rejected. */
+		signerAdmissionMode: NewBookingSignerAdmissionModeSchema.default("shared_room"),
 	})
 	.superRefine((value, ctx) => {
+		value.documents.forEach((doc, index) => {
+			refinePhDocumentTypeSelection(doc, ctx, ["documents", index])
+		})
 		const purpose = value.appointmentPurpose ?? "notarization"
 		if (purpose === "notarization" && value.documents.length < 1) {
 			ctx.addIssue({
@@ -196,6 +205,30 @@ export const CreateSecretaryDocumentReviewInputSchema = z
 				message: "Attach at least one document for notarization.",
 			})
 		}
+		if (purpose !== "notarization") return
+		value.documents.forEach((doc, index) => {
+			if (!doc.purposeOfNotarization?.trim()) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents", index, "purposeOfNotarization"],
+					message: "Enter the purpose of notarization for each document.",
+				})
+			}
+			if (!doc.notarizationType) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents", index, "notarizationType"],
+					message: "Choose a notarial act or request for each document.",
+				})
+			}
+			if (!doc.signingDetails) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["documents", index, "signingDetails"],
+					message: "Fill in who signs each document before creating the request.",
+				})
+			}
+		})
 	})
 
 export const SecretaryDocumentReviewSchema = z.object({
@@ -216,6 +249,7 @@ export const SecretaryDocumentReviewSchema = z.object({
 	notarizationType: z.string().nullable(),
 	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
 	signingMode: z.enum(["live", "pre_signed"]),
+	quoteAppointmentId: z.string().nullable().default(null),
 	files: z.array(SecretaryRequestFileSchema).default([]),
 	createdAt: z.string(),
 	updatedAt: z.string(),

@@ -1,7 +1,4 @@
 import { Logger } from "@nestjs/common"
-import { eq } from "drizzle-orm"
-
-import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import {
 	deriveGovernmentIdExpiryKind,
@@ -22,8 +19,9 @@ import {
 	extractIdTypeFromLogs,
 	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
-import { db } from "@/common/database/database.client"
 
+import { loadKycProfilePair, persistKycIdentityPatch } from "./displayed-kyc-identity"
+import { logsHaveSettledApplicationStatus } from "./hyperverge-results-snapshot"
 import { isHypervergeTxnPermanentlySkippedByHvId } from "./hyperverge-txn-not-found"
 
 const log = new Logger("SyncGovernmentIdExpiryFromKyc")
@@ -69,7 +67,7 @@ async function resolveGovernmentIdFromLogs(
 		if (delay > 0) await sleep(delay)
 
 		try {
-			const logs = await kycLogs.getKycLogs(hvTransactionId, { fresh: attempt > 0 })
+			const logs = await kycLogs.getKycLogs(hvTransactionId)
 			const ocr = pickOcrFieldsFromLogs(logs)
 			if (ocr) lastHadOcr = true
 
@@ -94,11 +92,13 @@ async function resolveGovernmentIdFromLogs(
 				}
 			}
 
+			// OCR is in, so this ID just has no expiry (e.g. PhilID). A settled status is served from the
+			// stored snapshot, so re-reading cannot add OCR either.
 			if (lastHadOcr) {
-				log.warn(
-					`GOV_ID_EXPIRY_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
-				)
+				log.log(`GOV_ID_EXPIRY_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId}`)
+				break
 			}
+			if (logsHaveSettledApplicationStatus(logs)) break
 		} catch (error) {
 			if (error instanceof HypervergeTransactionNotFoundError) {
 				log.warn(
@@ -174,33 +174,18 @@ export async function syncGovernmentIdExpiryFromKyc(
 			updatedAt: now,
 		}
 
-		const [enp] = await db
-			.select({ userId: enpProfiles.userId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
-
-		if (enp) {
-			await db.update(enpProfiles).set(patch).where(eq(enpProfiles.userId, userId))
-		} else {
-			const [client] = await db
-				.select({ userId: clientProfiles.userId })
-				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
-				.limit(1)
-
-			if (!client) {
-				log.warn(`GOV_ID_EXPIRY_NO_PROFILE userId=${userId}`)
-				return {
-					saved: false,
-					expiryYmd: resolved.expiryYmd,
-					typeLabel: resolved.typeLabel,
-					expiryKind: resolved.expiryKind,
-				}
+		const { target } = await loadKycProfilePair(userId)
+		if (!target) {
+			log.warn(`GOV_ID_EXPIRY_NO_PROFILE userId=${userId}`)
+			return {
+				saved: false,
+				expiryYmd: resolved.expiryYmd,
+				typeLabel: resolved.typeLabel,
+				expiryKind: resolved.expiryKind,
 			}
-
-			await db.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
 		}
+
+		await persistKycIdentityPatch(target.kind, userId, patch)
 
 		log.log(
 			`GOV_ID_SYNCED_FROM_KYC userId=${userId} transactionId=${hvTransactionId} type=${resolved.typeLabel ?? "null"} kind=${resolved.expiryKind} expiry=${resolved.expiryYmd ?? "null"}`

@@ -8,6 +8,7 @@ import type { PendingPrincipalIenQuicksign } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
@@ -27,9 +28,11 @@ function roleLabel(role: PendingPrincipalIenQuicksign["signerRole"]): string {
 export function PrincipalIenSigningCard({
 	item,
 	layout = "list",
+	table = false,
 }: {
 	item: PendingPrincipalIenQuicksign
 	layout?: ClientAppointmentsLayout
+	table?: boolean
 }) {
 	const isGrid = layout === "grid"
 	const isWaitingForEno = !item.signingLinksSent
@@ -88,9 +91,11 @@ export function PrincipalIenSigningCard({
 			<p className="text-muted-foreground text-sm">
 				{item.enpName} · {roleLabel(item.signerRole)}
 			</p>
-			<p className="text-muted-foreground text-sm">
-				{format(parseISO(item.scheduledAt), "MMM d, yyyy · h:mm a")}
-			</p>
+			{HIDE_SCHEDULE_TIMES ? null : (
+				<p className="text-muted-foreground text-sm">
+					{format(parseISO(item.scheduledAt), "MMM d, yyyy · h:mm a")}
+				</p>
+			)}
 			<p
 				className={cn(
 					"text-muted-foreground pt-1 text-sm leading-relaxed",
@@ -101,6 +106,28 @@ export function PrincipalIenSigningCard({
 			</p>
 		</div>
 	)
+
+	if (table)
+		return (
+			<tr className="hover:bg-muted/30 border-b last:border-0">
+				<td className="max-w-xs px-4 py-4">
+					<p className="font-semibold break-words">{item.documentTitle}</p>
+					<p className="text-muted-foreground mt-1 text-xs">{hint}</p>
+				</td>
+				<td className="px-4 py-4">{item.enpName}</td>
+				<td className="px-4 py-4">{roleLabel(item.signerRole)}</td>
+				{!HIDE_SCHEDULE_TIMES && (
+					<td className="px-4 py-4 whitespace-nowrap">
+						{format(parseISO(item.scheduledAt), "MMM d, yyyy")}
+						<p className="text-muted-foreground text-xs">
+							{format(parseISO(item.scheduledAt), "h:mm a")}
+						</p>
+					</td>
+				)}
+				<td className="px-4 py-4">{statusBadge}</td>
+				<td className="px-4 py-4 text-right">{signAction}</td>
+			</tr>
+		)
 
 	return (
 		<article className={cn("px-5 py-5 sm:px-6 sm:py-6", isGrid && "flex h-full flex-col")}>

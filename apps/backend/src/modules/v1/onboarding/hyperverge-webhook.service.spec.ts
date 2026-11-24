@@ -1,5 +1,6 @@
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { applyDedupeOutcomeFromKyc } from "./lib/apply-dedupe-outcome-from-kyc"
+import { beginKycNameReview, settleKycNameCapture } from "./lib/kyc-name-review"
 import { promoteIdentityAfterDedupe } from "./lib/promote-identity-after-dedupe"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
@@ -55,8 +56,20 @@ jest.mock("./lib/apply-stale-identity-from-hyperverge", () => ({
 }))
 
 jest.mock("./lib/promote-identity-after-dedupe", () => ({
-	promoteIdentityAfterDedupe: jest.fn(async () => true),
+	promoteIdentityAfterDedupe: jest.fn(async () => ({
+		promoted: true,
+		firstVerification: false,
+	})),
 }))
+
+jest.mock("./lib/kyc-name-review", () => {
+	const actual = jest.requireActual("./lib/kyc-name-review")
+	return {
+		beginKycNameReview: jest.fn(async () => undefined),
+		settleKycNameCapture: jest.fn(async () => undefined),
+		isFirstIdentityVerification: actual.isFirstIdentityVerification,
+	}
+})
 
 jest.mock("./lib/hyperverge-txn-not-found", () => ({
 	markHypervergeTxnNotFound: jest.fn(async () => undefined),
@@ -107,6 +120,13 @@ describe("HypervergeWebhookService KYC side effects", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+			promoted: true,
+			firstVerification: false,
+		})
+		;(beginKycNameReview as jest.Mock).mockResolvedValue(undefined)
+		;(settleKycNameCapture as jest.Mock).mockResolvedValue(undefined)
+		;(syncPlatformNameFromKyc as jest.Mock).mockResolvedValue({ saved: true })
 		service = new HypervergeWebhookService(
 			{} as never,
 			{} as never,
@@ -131,6 +151,37 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			transactionId: "hv-1",
 		})
 		expect(syncPlatformNameFromKyc).toHaveBeenCalled()
+		expect(beginKycNameReview).not.toHaveBeenCalled()
+		expect(settleKycNameCapture).not.toHaveBeenCalled()
+	})
+
+	it("asks for a name review only on the first verification, even when OCR finds no name", async () => {
+		const order: string[] = []
+		;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+			promoted: true,
+			firstVerification: true,
+		})
+		;(beginKycNameReview as jest.Mock).mockImplementation(async () => {
+			order.push("begin")
+		})
+		;(syncPlatformNameFromKyc as jest.Mock).mockImplementation(async () => {
+			order.push("sync")
+			return { saved: false, displayName: null }
+		})
+		;(settleKycNameCapture as jest.Mock).mockImplementation(async () => {
+			order.push("settle")
+		})
+		;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+			kind: "enrolled",
+			uid: "hv-1",
+			autoVerified: false,
+		})
+
+		await expect(service.handleVerifiedJsonPayload(payload)).resolves.toEqual({})
+		expect(order).toEqual(["begin", "sync", "settle"])
+		expect(beginKycNameReview).toHaveBeenCalledWith("u1")
+		expect(settleKycNameCapture).toHaveBeenCalledWith("u1")
+		expect(events.emitToUser).toHaveBeenCalledTimes(2)
 	})
 
 	it("never promotes a blocked duplicate", async () => {
@@ -196,10 +247,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			autoVerified: false,
 		})
 
-		await service.handleVerifiedJsonPayload({
-			transactionId: "hv-1",
-			applicationStatus: "manually_approved",
-		})
+		await service.handleVerifiedJsonPayload(
+			{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+			{ adminSync: true }
+		)
 		expect(applyDedupeOutcomeFromKyc).toHaveBeenCalledWith(
 			expect.anything(),
 			expect.objectContaining({ mode: "reviewer_approved", txnId: "txn-1" })
@@ -214,7 +265,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 		let txnSets: Record<string, unknown>[]
 		let profileSets: Record<string, unknown>[]
 
-		function mockTxnAwaitingDecision(rawResponseJson: Record<string, unknown>) {
+		function mockTxnAwaitingDecision(
+			rawResponseJson: Record<string, unknown>,
+			profile: Record<string, unknown> = {}
+		) {
 			mockDbFull.select.mockReturnValue({
 				from: () => ({
 					where: () => ({
@@ -260,6 +314,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 											governmentIdExpiryNoticeDismissals: [],
 											governmentIdExpiryNoticeSnoozeUntil: null,
 											retakeCount: 0,
+											...profile,
 										},
 									],
 								}),
@@ -282,7 +337,7 @@ describe("HypervergeWebhookService KYC side effects", () => {
 
 			await service.handleVerifiedJsonPayload(
 				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
-				{ deferSideEffects: true }
+				{ deferSideEffects: true, adminSync: true }
 			)
 
 			expect(profileSets[0]).toMatchObject({
@@ -306,6 +361,80 @@ describe("HypervergeWebhookService KYC side effects", () => {
 			)
 		})
 
+		it("asks for a name review when a reviewer approves the first verification", async () => {
+			mockTxnAwaitingDecision({})
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "enrolled",
+				uid: "hv-1",
+				autoVerified: false,
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(profileSets[0]).toMatchObject({ identityStatus: "verified" })
+			expect(beginKycNameReview).toHaveBeenCalledWith("u1")
+			expect(settleKycNameCapture).toHaveBeenCalledWith("u1")
+			expect((beginKycNameReview as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+				(settleKycNameCapture as jest.Mock).mock.invocationCallOrder[0]!
+			)
+		})
+
+		it("does not ask for a name review when a reviewer approves a lapsed identity", async () => {
+			mockTxnAwaitingDecision(
+				{},
+				{
+					identityStatus: "unverified",
+					identityVerifiedAt: null,
+					identityLastExpiredAt: new Date("2026-09-01T00:00:00.000Z"),
+				}
+			)
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "enrolled",
+				uid: "hv-1",
+				autoVerified: false,
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(beginKycNameReview).not.toHaveBeenCalled()
+			expect(settleKycNameCapture).not.toHaveBeenCalled()
+		})
+
+		it("does not ask for a name review when a reviewer approval is blocked", async () => {
+			mockTxnAwaitingDecision({})
+			;(promoteIdentityAfterDedupe as jest.Mock).mockResolvedValue({
+				promoted: false,
+				firstVerification: false,
+			})
+			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
+				kind: "blocked",
+				matchedUid: "other",
+			})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
+
+			expect(beginKycNameReview).not.toHaveBeenCalled()
+			expect(settleKycNameCapture).not.toHaveBeenCalled()
+			expect(promoteIdentityAfterDedupe).not.toHaveBeenCalled()
+		})
+
 		it("does not let an approval lift a blocklist rejection", async () => {
 			mockTxnAwaitingDecision({
 				dedupeReview: { status: "rejected", blocklisted: true },
@@ -315,10 +444,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				matchedUid: null,
 			})
 
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "manually_approved",
-			})
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_approved" },
+				{ adminSync: true }
+			)
 			expect(profileSets).toHaveLength(0)
 			expect(applyDedupeOutcomeFromKyc).toHaveBeenCalledWith(
 				expect.anything(),
@@ -331,10 +460,10 @@ describe("HypervergeWebhookService KYC side effects", () => {
 				dedupeReview: { status: "pending", matchedUids: ["other-account"] },
 			})
 
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "manually_declined",
-			})
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true }
+			)
 
 			expect(profileSets[0]).toMatchObject({
 				identityStatus: "failed",
@@ -351,15 +480,61 @@ describe("HypervergeWebhookService KYC side effects", () => {
 		it("keeps a plain decline on the normal failed path", async () => {
 			mockTxnAwaitingDecision({})
 
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "manually_declined",
-			})
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true }
+			)
 
 			expect(profileSets[0]).toMatchObject({ identityStatus: "failed", identityReviewReason: null })
 		})
 
-		it("holds a needs_review webhook instead of blocking", async () => {
+		it("clears the stored Results snapshot so the new decision is read once", async () => {
+			mockTxnAwaitingDecision({})
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true }
+			)
+
+			expect(txnSets[0]).toMatchObject({ hvResultsJson: null, hvResultsFetchedAt: null })
+		})
+
+		it("keeps the Results snapshot the admin sync just stored", async () => {
+			mockTxnAwaitingDecision({ hvManualDecision: { status: "manually_declined", at: "x" } })
+
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "manually_declined" },
+				{ adminSync: true, keepResultsSnapshot: true }
+			)
+
+			expect(txnSets[0]).not.toHaveProperty("hvResultsJson")
+			expect(txnSets[0]?.rawResponseJson).not.toHaveProperty("hvManualDecision")
+		})
+
+		it.each(["manually_approved", "manually_declined"])(
+			"only records a %s webhook as ready for superadmin sync",
+			async applicationStatus => {
+				mockTxnAwaitingDecision({})
+
+				await service.handleVerifiedJsonPayload(
+					{ transactionId: "hv-1", applicationStatus },
+					{ deferSideEffects: true }
+				)
+				await flush()
+
+				expect(txnSets).toHaveLength(1)
+				expect(txnSets[0]).not.toHaveProperty("status")
+				expect(txnSets[0]?.rawResponseJson).toMatchObject({
+					workflowKind: "onboarding",
+					hvManualDecision: { status: applicationStatus },
+				})
+				expect(profileSets).toHaveLength(0)
+				expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
+				expect(events.emitToUser).not.toHaveBeenCalled()
+			}
+		)
+
+		it("records a needs_review webhook without reading Logs", async () => {
 			mockTxnAwaitingDecision({})
 			mockDbFull.select.mockReturnValue({
 				from: () => ({
@@ -379,21 +554,15 @@ describe("HypervergeWebhookService KYC side effects", () => {
 					}),
 				}),
 			})
-			;(applyDedupeOutcomeFromKyc as jest.Mock).mockResolvedValue({
-				kind: "held",
-				matchedUid: "other-account",
-			})
-
-			await service.handleVerifiedJsonPayload({
-				transactionId: "hv-1",
-				applicationStatus: "needs_review",
-			})
-
-			expect(profileSets[0]).toMatchObject({ identityStatus: "pending" })
-			expect(applyDedupeOutcomeFromKyc).toHaveBeenCalledWith(
-				expect.anything(),
-				expect.objectContaining({ mode: "hold" })
+			await service.handleVerifiedJsonPayload(
+				{ transactionId: "hv-1", applicationStatus: "needs_review" },
+				{ deferSideEffects: true }
 			)
+			await flush()
+
+			expect(txnSets[0]).toMatchObject({ status: "needs_review" })
+			expect(profileSets[0]).toMatchObject({ identityStatus: "pending" })
+			expect(applyDedupeOutcomeFromKyc).not.toHaveBeenCalled()
 			expect(events.emitToUser).toHaveBeenCalledTimes(1)
 		})
 	})

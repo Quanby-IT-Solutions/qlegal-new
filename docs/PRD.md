@@ -1,53 +1,89 @@
-# QLegal Security Remediation — PRD
+# E-Notarization Platform — Change Set "Checklist Oct 31, 2026" — Lean PRD
 
-Source: *QLegal Monorepo — Pre-Production Security Audit* (2026-08-11, verdict NO-GO, 78 findings).
-Stack: TypeScript monorepo (NestJS backend, Next.js web, Better Auth, Drizzle/Postgres, Redis, Docker Compose + Nginx edge, Python ai-service).
+Source: Google Sheet *checklist oct 31, 2026* → tab **Change Checklist** (52 rows, A1–M2, as of 2026-11-02).
+Stack: **your current platform stack, unchanged.** Table, route and component names in these documents are the shared vocabulary. Map them to the existing names in the codebase; the names themselves are illustrative.
+
+---
 
 ## Problem
-The audit blocks release on a small set of exploitable defects — payment settlement (PAY-01/04), a committed super-admin backdoor (AUTH-01), a bypassed network edge (INFRA-01), defeatable MFA (AUTH-02/03/04), and ungated file serving (FILE-01/02) — plus a 30-day tier of abuse-limit, PII, and supply-chain gaps. The systemic pattern: controls exist in schema/helpers but are not enforced at the point of use.
+ENPs and clients get lost in the notarization flow. Next steps are unclear, normal delays show up as error messages, and ENP work leaks into the client's Transactions area. Reasons for decline, approve, void and cancel are optional or missing.
+
+The notarial book is the ENP's legal record, and it still has gaps:
+- It does not yet match the Supreme Court format.
+- Numbering drifts.
+- Multi-document requests and notarization modes are not recorded per document.
+- Fee, EDST and remark values are inconsistent.
 
 ## Goal
-Ship the 🔴 blocking set fixed and verified (flips the audit verdict to GO), then complete the 🟠 30-day tier. Every fix lands as a vertical slice: code change + regression test that reproduces the vulnerability and proves it closed + audit/verification evidence.
+Close the **37 open checklist rows**, plus a QA follow-up on **J3**, which is marked done but failed live QA. When this is done:
+1. Every notarial act lands in the book correctly, in the Supreme Court (SC) template, with no silently blank fields.
+2. Both the ENP and the client always know what is happening and what to do next.
 
 ## Primary users
-Developers implementing fixes with AI assistance; the release owner verifying the blocking set; the security reviewer re-checking each finding ID.
+- **ENP (Electronic Notary Public):** reviews requests, sends quotes, approves or declines, runs IEN/REN sessions, and owns the notarial book.
+- **Client / principal:** uploads documents, sets parties, accepts or denies quotes, attends sessions, and receives the notarized documents.
+- **Parties (principals, witnesses):** appear on documents and in the book. They are data, not separate users of the system.
 
 ## Non-goals
-- Cloud-side controls (S3 policies, IAM, ALB/TLS/WAF) — residual risk per audit scope.
-- Third-party provider behaviour (TLPE, Hyperverge, DocOnChain, LiveKit server-side).
-- The VPS deploy scripts (unauditable here).
-- 🟡 hardening-backlog items as full tickets (tracked in TICKETS.md Appendix so nothing is lost).
-- New product features. Remediation only.
+- Reworking the 14 rows already completed that passed QA (listed in the TICKETS.md traceability table).
+- Changing the stack, the Doc on Chain provider, payment providers or QChat.
+- Building a single shared ENP/client page. C5 gets an evaluation spike only, and any build would be a future ticket.
+- New notification channels. L1–L3 are toggles on existing channels.
+- Creating issues in Linear. Tickets are delivered as Markdown.
 
 ## Key constraints
-- **Every fix must carry a failing-then-passing test** that encodes the exploit (e.g. a test that settles a mismatched-reference transaction must fail after PMT-1).
-- **Enforce at the shared point, not per caller** — the audit's core lesson. Gates live in shared predicates/guards/middleware, never re-implemented per endpoint.
-- **Fail closed** on ambiguity: guard errors, Redis outages on auth-class limits, missing env in production.
-- **Ordering matters for FILE-01:** scan worker + backfill (FIL-1) ships before serve-path enforcement (FIL-2), or every existing file 404s.
-- One finding-cluster per branch/PR, sized ~1–2 days.
+- **The book is a legal record.** The export matches the SC template field for field. A missing value shows the template's placeholder and is listed in a pre-export check; it is never blank.
+- **One book entry per document per notarial act.** The mode is recorded per document, and per participant for hybrid documents.
+- **Fees in the book:** the book records the **notarial act fee only**, with the platform fee excluded. It always shows **EDST PHP 30.00**, even when the fee is waived. Book and certificate use one formatter.
+- **Numbering:** entry, page and certificate numbers are sequential, assigned once and never reused. Voided entries keep their number.
+- **Reasons are mandatory and immutable.** Every decline, approve, void, cancel and "not notarized" outcome carries a reason, stored with the actor and timestamp, and cannot be edited afterwards.
+- **Quote and approval:** the client may deny **only a sent quote**. ENP approval is final; the client's "Accept Notary" step is gone (A1, already done).
+- **Two workspaces:** **Appointments** is the ENP's notarization workspace. **Transactions** is the client's upload and request area. Items never appear in the wrong one.
+- **Delays are never shown as failures.**
 
 ## Non-functional requirements
-- No production behaviour change for legitimate users except: email verification now required at signup (AUTH-07 decision) and new rate limits at documented thresholds.
-- All environment gating keys off validated `NODE_ENV`, never ad-hoc flags.
-- CI gains `pnpm audit --prod` and `pip-audit` (closing the audit's open gap).
+- **Time and currency:** timezone **Asia/Manila** for meeting windows, schedules, book dates and the series-year rollover. Currency **PHP**, two decimals.
+- **Access:** an ENP sees only requests assigned to them; a client sees only their own requests. Both checks are enforced server-side, and denied actions are recorded.
+- **Realtime:** an ENP status change reaches the client view in about 3 seconds or less. After a disconnect, the client refetches state.
+- **Integrations:** Doc on Chain readiness is handled idempotently, using its signal plus a reconciler fallback. QChat remains the channel for session links.
+- **Export:** a re-export always re-renders from current data (J6 behaviour preserved) and never renumbers.
 
 ## Definition of Ready
-Ticket cites its finding ID(s) and file:line targets; acceptance criteria in Given/When/Then; dependencies identified; any Flow (A/B/C) it touches is referenced.
+A ticket is ready when:
+- It has Given/When/Then acceptance criteria.
+- Its dependencies are identified.
+- Any risky flow it touches is referenced.
+- For **NB-*** tickets, the client's SC template file is attached.
+- For follow-up tickets, the original Linear issue (QUA-xxx) is linked.
 
 ## Definition of Done
-Code + tests merged · acceptance criteria pass · the original exploit path demonstrably closed by a test · audit/permission checks verified · PR reviewed · finding ID(s) marked remediated in the tracking sheet · docs updated.
+- Code and tests merged.
+- Acceptance criteria pass.
+- Audit and permission checks verified (role, ownership and action history).
+- PR reviewed and docs updated.
+- Deployed to staging, passed live QA, and the checklist row updated.
+
+---
 
 ## Decisions made
-**Business-fact (asked, resolved by user "use your defaults"):**
-1. **Scope = blocking + 30-day as full tickets; 🟡 backlog as titles-and-IDs appendix** — keeps the near-term board focused on unblocking release.
-2. **AUTH-07: enable real email verification** (`requireEmailVerification: true`, remove forced `emailVerified`) — the audit's preferred branch.
-3. **FILE-01: build a real ClamAV scan worker** (self-hosted container in compose) rather than enforce-with-skipped + risk acceptance — defensible for a platform serving files into a notary review queue.
-4. **PII-02: configurable per-data-class retention; 30 days for non-notarial user data; notarial records excluded from automated purge pending legal review** (stated explicitly in PRV-4).
 
-**Notable auto-resolved best-practice calls:**
-- Ticket keys (PMT/ATH/EDG/THR/FIL/CFG/PRV/VAL) are distinct from audit finding IDs so "AUTH-03" always means the finding and "ATH-3" the ticket.
-- Findings sharing one root cause or one file are merged into one ticket (e.g. PAY-01+PAY-04+HOOK-04; FILE-04+FILE-05; PII-03+PII-04), mirroring the audit's own roadmap groupings.
-- Build order = the audit's 🔴 roadmap order 1–12, then 30-day by dependency.
-- FIL-1 before FIL-2 (worker + backfill before enforcement) to avoid bricking existing files; existing rows backfilled `skipped`.
-- SEC-04, CFG quick wins kept in Wave 2 per the audit's own tiering even though they are <1-day changes — the blocking wave stays exactly the audit's blocking set.
-- Actor phrasing uses the platform's real enforcement vocabulary (`admin` / `super_admin` platform roles and named guards), since this codebase enforces roles via guards, not permission keys.
+### Business-fact calls (from you)
+| Decision | Call | Rationale |
+|---|---|---|
+| Scope | 37 open rows (remaining work only) plus a follow-up for J3. G4 is open and gets follow-ups for QUA-236 and QUA-239. | J3 and G4 both failed live QA on Nov 1, so they are not done. |
+| Delivery | Three Markdown files only. | Your call. |
+| Stack | Your current stack. Tickets name entities and route shapes, not frameworks. | Keeps tickets valid regardless of framework. |
+| Roles | ENP and client are **fixed roles**, so stories read "As an ENP…" or "As a client…". Acceptance criteria enforce role plus ownership through named guards (DOMAIN-MODEL §6). | No admin-configurable RBAC in this change set. |
+| SC book format | Your SC template is the acceptance reference for NB-1 and NB-2, and must be attached to NB-1 before it starts. | J1 is only testable against the exact template. |
+
+### Best-practice calls (decided, not asked)
+- **F1–F5 become one shared reason capability.** It is built inside its first consumer, Decline (RR-1), then reused for not-notarized (RR-2), approve (RR-3), void (RR-4) and cancel (RR-5). F5 becomes server-side enforcement plus legacy handling (RR-6).
+- **One builder owns the book.** The `notarial-book` epic owns book-entry assembly. Other epics write source fields only.
+- **J1 is split** into the template layout (NB-1) and full column population (NB-2). Numbering (J5) is its own ticket (NB-5).
+- **C2 is split** into ENP guidance (SE-3) and client guidance (SE-4), sharing one next-step component.
+- **D2 and D3 merge** into one processing-state ticket (DP-2). The "we'll notify you" part is DP-3.
+- **C5 and M2 become time-boxed spikes** (1 day or less) that each end in a written decision.
+- **Existing Linear issues are referenced, not duplicated.** QUA-245 (J3), QUA-236 and QUA-239 (G4) are picked up as they are.
+- **Assumed request lifecycle:** submitted → quoted → accepted → approved → session → notarized or not notarized (DOMAIN-MODEL §4.1). Verify it against the current flow before QF-1 and RR-3.
+- **Assumed meaning of "Unsigned" (G5):** the party is listed on the document, but no signature is captured in this act, and the book shows "Unsigned". Confirm with product in UP-4 (Definition of Ready).
+- **Assumed fees per document:** in multi-document requests, each document's book entry carries its own notarial act fee and EDST. NB-7 adds per-document fee lines if quotes are request-level today.

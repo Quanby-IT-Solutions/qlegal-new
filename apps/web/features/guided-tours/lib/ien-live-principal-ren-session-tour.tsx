@@ -59,7 +59,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			icon: tourIcon.signature,
 			title: "Sign Document",
 			content:
-				"When it is your turn, open the document in DocOnChain and place your signature on the plotted fields.",
+				"When it is your turn, open the document in Blockchain and place your signature on the plotted fields.",
 			selector: `#${tourAnchors.renPrincipalSignBtn}`,
 			side: "top",
 		},
@@ -68,7 +68,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			icon: tourIcon.note,
 			title: "Yes, I signed",
 			content:
-				"After you finish signing in DocOnChain, confirm here so the notary can continue and complete the notarization.",
+				"After you finish signing in Blockchain, confirm here so the notary can continue and complete the notarization.",
 			selector: `#${tourAnchors.renPrincipalSignConfirmYes}`,
 			side: "top",
 		},

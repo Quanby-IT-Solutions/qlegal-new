@@ -1,8 +1,9 @@
 import {
 	CONSULTATION_DEFAULT_DURATION_MINUTES,
+	consultationQreditsPerBlock,
 	defaultSessionSignerRoles,
 	estimateSessionTokenCharge,
-	pickSessionSignerRolesForEstimate,
+	preferredQuotedSessionSignerRoles,
 	sessionUsesVideoMeeting,
 	type SessionSignerRole,
 } from "@repo/contracts"
@@ -17,6 +18,8 @@ export type ClientQuoteQuotationInput = {
 	sessionSignerRoles?: SessionSignerRole[] | null
 	documentCount?: number
 	durationMinutes?: number | null
+	/** Consultation: false applies the overseas 5 Qredits / 30 min rate. */
+	isInPhilippines?: boolean | null
 	clientRecordingRequested?: boolean | null
 	enpRecordingRequested?: boolean | null
 	/** Client upload cap (+1 Qredit for 50 MB). */
@@ -49,23 +52,23 @@ export function buildClientQuoteQuotation(
 	const quotedFiles = (input.files ?? []).filter(
 		f => typeof f.feePhp === "number" && (f.feePhp ?? 0) > 0
 	)
-	const fileCounts = quotedFiles
-		.map(f => f.expectedSessionSignerCount)
-		.filter((n): n is number => typeof n === "number" && n > 0)
-	const declaredCount =
-		fileCounts.length > 0
-			? Math.max(...fileCounts)
-			: Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))
 	const declaredRoles =
 		quotedFiles.length > 0
-			? pickSessionSignerRolesForEstimate(
-					quotedFiles.map(f => ({
+			? preferredQuotedSessionSignerRoles({
+					lines: quotedFiles.map(f => ({
 						expectedSessionSignerCount: f.expectedSessionSignerCount ?? undefined,
 						sessionSignerRoles: f.sessionSignerRoles ?? undefined,
 						signingMode: f.signingMode ?? undefined,
-					}))
-				)
-			: (input.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount))
+					})),
+					requestExpectedSessionSignerCount: input.expectedSessionSignerCount,
+					requestSessionSignerRoles: input.sessionSignerRoles,
+				})
+			: (input.sessionSignerRoles ??
+				defaultSessionSignerRoles(Math.max(2, Math.floor(input.expectedSessionSignerCount ?? 2))))
+	const declaredCount =
+		quotedFiles.length > 0
+			? declaredRoles.length
+			: Math.max(2, Math.floor(input.expectedSessionSignerCount ?? declaredRoles.length))
 
 	const durationMinutes = input.durationMinutes ?? CONSULTATION_DEFAULT_DURATION_MINUTES
 	const estimate = estimateSessionTokenCharge({
@@ -75,14 +78,16 @@ export function buildClientQuoteQuotation(
 		sessionMode: input.sessionMode,
 		appointmentPurpose,
 		durationMinutes,
+		isInPhilippines: input.isInPhilippines,
 		clientRecordingRequested: Boolean(input.clientRecordingRequested),
 		enpRecordingRequested: Boolean(input.enpRecordingRequested),
 		uploadLimitMb: input.uploadLimitMb,
 		enpUserId: "client-preview",
 	})
 
+	const perBlock = consultationQreditsPerBlock(input.isInPhilippines)
 	const signerCountLabel = isConsultation
-		? `Estimated from a ${durationMinutes} min session (1 Qredit / 30 min).`
+		? `Estimated from a ${durationMinutes} min session (${perBlock} Qredit${perBlock === 1 ? "" : "s"} / 30 min).`
 		: `${estimate.expectedSessionSignerCount} signer${estimate.expectedSessionSignerCount === 1 ? "" : "s"} for this session (includes notary).`
 
 	return {

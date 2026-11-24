@@ -1,22 +1,25 @@
-import { and, eq } from "drizzle-orm"
+import { and, asc, eq, inArray } from "drizzle-orm"
 
+import { CONSULTATION_DEFAULT_DURATION_MINUTES } from "@repo/contracts"
 import {
-	areSignerSchedulesShared,
-	CONSULTATION_DEFAULT_DURATION_MINUTES,
-	nonEnpSessionSignerSlots,
-} from "@repo/contracts"
-import { appointments, documentReviewRequests } from "@repo/db/schema"
+	appointmentDocuments,
+	appointments,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	fileObjects,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { computeCanStart } from "@/modules/v1/appointments/lib/compute-can-start"
 
-import {
-	createRenChildMeetingsForSplitSchedules,
-	type RenChildMeetingNotarizationType,
-} from "./create-ren-child-meetings-for-split-schedules"
+import { activeReviewFileSql } from "./active-review-file"
+import { pairReviewFilesWithAppointmentDocuments } from "./pair-review-files-with-appointment-documents"
 import { resolveQuoteAppointmentPlaceholderSlot } from "./quote-proposed-slots"
-import { resolveReviewSessionSignerSlots } from "./session-signer-slots"
+import {
+	resolveReviewSessionSignerSlots,
+	rolesFromSessionSignerSlots,
+} from "./session-signer-slots"
 
 export type DocumentReviewQuoteFinalizeEmitter = (
 	clientUserId: string,
@@ -26,20 +29,19 @@ export type DocumentReviewQuoteFinalizeEmitter = (
 
 export type DocumentReviewQuoteFinalizeHooks = {
 	/**
-	 * Optional QuickSign bootstrap after children (or parent) meetings are ready.
+	 * Optional QuickSign bootstrap after the meeting is ready.
 	 * Callers that can reach DocumentReviewRequestsService should wire this.
 	 */
 	bootstrapQuicksignMeetings?: (args: {
 		reviewId: string
 		parentAppointmentId: string
-		childAppointmentIds: string[]
-		shouldSplit: boolean
 	}) => Promise<void>
 }
 
 /**
  * REN and hybrid: after staging quote appointment confirms, mark the review approved.
- * When signer schedules differ, creates one child meeting per non-ENP signer.
+ * Signers with different schedules share this one meeting and document; each signer
+ * may only join during their own slot window.
  */
 export async function tryFinalizeDocumentReviewAfterQuotePayment(
 	appointmentId: string,
@@ -83,20 +85,14 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 		sessionSignerRoles: review.sessionSignerRoles,
 		fallbackScheduledAt: scheduledAt.toISOString(),
 	})
-	const shouldSplit =
-		(review.signerAdmissionMode ?? "shared_room") !== "queued_1to1" &&
-		!areSignerSchedulesShared(slots) &&
-		nonEnpSessionSignerSlots(slots).length > 0
 
-	const canStart = shouldSplit
-		? false
-		: computeCanStart({
-				status: "confirmed",
-				scheduledAt,
-				durationMinutes,
-				now,
-				leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
-			})
+	const canStart = computeCanStart({
+		status: "confirmed",
+		scheduledAt,
+		durationMinutes,
+		now,
+		leadMinutes: env.APPOINTMENT_SESSION_LEAD_MINUTES,
+	})
 
 	await db
 		.update(appointments)
@@ -110,6 +106,12 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 		})
 		.where(eq(appointments.id, appointmentId))
 
+	const isHybrid = review.sessionMode === "hybrid"
+	if (isHybrid) {
+		// Participants may have changed after the shell copied its documents; re-seat them.
+		await reseatQuoteShellDocuments(review.id, appointmentId, scheduledAt.toISOString())
+	}
+
 	await db
 		.update(documentReviewRequests)
 		.set({
@@ -118,29 +120,16 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 			approvedAppointmentId: appointmentId,
 			quoteScheduledAt: scheduledAt,
 			respondedAt: now,
+			// Paid: the hybrid signing setup can no longer be edited.
+			...(isHybrid ? { hybridSetupLockedAt: now } : {}),
 			updatedAt: now,
 		})
 		.where(eq(documentReviewRequests.id, review.id))
-
-	let childAppointmentIds: string[] = []
-	if (shouldSplit) {
-		const primaryNotarizationType = (review.notarizationType ??
-			"acknowledgment") as RenChildMeetingNotarizationType
-		childAppointmentIds = await createRenChildMeetingsForSplitSchedules({
-			parentAppointmentId: appointmentId,
-			row: review,
-			slots,
-			primaryNotarizationType,
-			now,
-		})
-	}
 
 	if (hooks?.bootstrapQuicksignMeetings) {
 		await hooks.bootstrapQuicksignMeetings({
 			reviewId: review.id,
 			parentAppointmentId: appointmentId,
-			childAppointmentIds,
-			shouldSplit,
 		})
 	}
 
@@ -150,4 +139,73 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 		appointmentId,
 	})
 	return true
+}
+
+/**
+ * Rewrite each shell document's signer seats from its review file. Pair by sha256
+ * (meeting copies share the review digest), then displayName — not list position,
+ * which swaps seats when createdAt ties or sortOrder diverges from insert order.
+ */
+async function reseatQuoteShellDocuments(
+	reviewId: string,
+	appointmentId: string,
+	fallbackScheduledAt: string
+): Promise<void> {
+	const files = await db
+		.select({
+			fileObjectId: documentReviewRequestFiles.fileObjectId,
+			displayName: documentReviewRequestFiles.displayName,
+			sessionSignerSlots: documentReviewRequestFiles.sessionSignerSlots,
+			sessionSignerRoles: documentReviewRequestFiles.sessionSignerRoles,
+			expectedSessionSignerCount: documentReviewRequestFiles.expectedSessionSignerCount,
+		})
+		.from(documentReviewRequestFiles)
+		.where(and(eq(documentReviewRequestFiles.reviewRequestId, reviewId), activeReviewFileSql()))
+		.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
+	const docs = await db
+		.select({
+			fileObjectId: appointmentDocuments.fileObjectId,
+			displayName: appointmentDocuments.displayName,
+		})
+		.from(appointmentDocuments)
+		.where(eq(appointmentDocuments.appointmentId, appointmentId))
+		.orderBy(asc(appointmentDocuments.createdAt))
+	if (files.length === 0 || files.length !== docs.length) return
+
+	const shaIds = [...new Set([...files.map(f => f.fileObjectId), ...docs.map(d => d.fileObjectId)])]
+	const shaRows =
+		shaIds.length > 0
+			? await db
+					.select({ id: fileObjects.id, sha256: fileObjects.sha256 })
+					.from(fileObjects)
+					.where(inArray(fileObjects.id, shaIds))
+			: []
+	const shaByFileId = new Map(shaRows.map(row => [row.id, row.sha256]))
+	const paired = pairReviewFilesWithAppointmentDocuments({
+		reviewFiles: files,
+		appointmentDocs: docs,
+		shaByFileId,
+	})
+	if (paired.some(row => !row.appointmentDoc)) return
+
+	for (const { review: file, appointmentDoc } of paired) {
+		const slots = resolveReviewSessionSignerSlots({
+			sessionSignerSlots: file.sessionSignerSlots,
+			sessionSignerRoles: file.sessionSignerRoles,
+			fallbackScheduledAt,
+		})
+		await db
+			.update(appointmentDocuments)
+			.set({
+				sessionSignerSlots: slots,
+				sessionSignerRoles: rolesFromSessionSignerSlots(slots),
+				expectedSessionSignerCount: slots.length,
+			})
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(appointmentDocuments.fileObjectId, appointmentDoc!.fileObjectId)
+				)
+			)
+	}
 }

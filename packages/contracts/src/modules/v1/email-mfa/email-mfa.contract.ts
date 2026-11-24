@@ -3,6 +3,7 @@ import { oc } from "@orpc/contract"
 import {
 	EmailMfaPreferenceSchema,
 	EmailMfaStatusSchema,
+	RequestEmailMfaOtpInputSchema,
 	RequestEmailMfaOtpResultSchema,
 	SetEmailMfaPreferenceSchema,
 	VerifyEmailMfaOtpInputSchema,
@@ -26,6 +27,7 @@ export const emailMfaContract = {
 			summary: "Request email MFA OTP for this session",
 			tags: ["Email MFA"],
 		})
+		.input(RequestEmailMfaOtpInputSchema)
 		.output(RequestEmailMfaOtpResultSchema),
 
 	verifyOtp: oc
@@ -56,4 +58,25 @@ export const emailMfaContract = {
 		})
 		.input(SetEmailMfaPreferenceSchema)
 		.output(EmailMfaPreferenceSchema),
+
+	/** T-008 §4A: a code to confirm a two-step verification change on a signed-in session. */
+	requestStepUpOtp: oc
+		.route({
+			method: "POST",
+			path: "/email/mfa/step-up/request",
+			summary: "Email a code to confirm a two-step verification change",
+			tags: ["Email MFA"],
+		})
+		.input(RequestEmailMfaOtpInputSchema)
+		.output(RequestEmailMfaOtpResultSchema),
+
+	verifyStepUpOtp: oc
+		.route({
+			method: "POST",
+			path: "/email/mfa/step-up/verify",
+			summary: "Verify the confirmation code for a two-step verification change",
+			tags: ["Email MFA"],
+		})
+		.input(VerifyEmailMfaOtpInputSchema)
+		.output(VerifyEmailMfaOtpResultSchema),
 }

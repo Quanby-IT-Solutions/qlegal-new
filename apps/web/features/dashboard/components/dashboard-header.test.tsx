@@ -1,6 +1,6 @@
 /// <reference types="@testing-library/jest-dom" />
 
-import { render, screen, within } from "@testing-library/react"
+import { render } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
@@ -19,6 +19,10 @@ vi.mock("nextstepjs", () => ({
 	useNextStep: () => ({
 		startNextStep: vi.fn(),
 	}),
+}))
+
+vi.mock("@/features/guided-tours/lib/guided-tours-enabled", () => ({
+	GUIDED_TOURS_ENABLED: true,
 }))
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
@@ -78,6 +82,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		mcleNumber: null,
 		mclePeriod: null,
 		name: "Maya Cruz",
+		firstName: "Maya",
+		lastName: "Cruz",
 		namePrefix: null,
 		officeAddress: null,
 		onboardingStep: "complete",
@@ -103,38 +109,59 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 }
 
 describe("DashboardHeader", () => {
-	it("shows only the tour action in the desktop client action group", () => {
-		render(<DashboardHeader initialProfile={profile()} />)
+	it("leaves the page header to the client dashboard body", () => {
+		const { container } = render(<DashboardHeader initialProfile={profile()} />)
 
-		expect(screen.getByRole("heading", { name: "Welcome back, Maya" })).toBeInTheDocument()
-
-		const actions = screen.getByLabelText("Dashboard quick actions")
-
-		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
-		expect(within(actions).queryByText("Apply as ENP")).not.toBeInTheDocument()
+		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("keeps the ENP application action in the mobile client action group", () => {
-		render(<DashboardHeader initialProfile={profile()} />)
+	it("leaves the page header empty for a surname-first client name", () => {
+		const { container } = render(
+			<DashboardHeader
+				initialProfile={profile({
+					name: "VEGA, CLARENCE BALLERAS",
+					firstName: "CLARENCE",
+					middleName: "BALLERAS",
+					lastName: "VEGA",
+				})}
+			/>
+		)
 
-		const actions = screen.getByLabelText("Dashboard mobile quick actions")
-
-		expect(within(actions).getByRole("button", { name: "Apply as ENP" })).toBeInTheDocument()
-		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
+		expect(container).toBeEmptyDOMElement()
 	})
 
-	it("greets ENPs as Atty with their last name", () => {
-		render(
+	it("leaves the page header empty for ENPs", () => {
+		const { container } = render(
 			<DashboardHeader
 				initialProfile={profile({
 					role: "enp",
 					accountRoleBadge: "lawyer",
 					hasEnpProfile: true,
 					name: "Clarence Vega",
+					firstName: "Clarence",
+					lastName: "Vega",
 				})}
 			/>
 		)
 
-		expect(screen.getByRole("heading", { name: "Welcome back, Atty Vega" })).toBeInTheDocument()
+		expect(container).toBeEmptyDOMElement()
+	})
+
+	it("leaves the page header empty for a surname-first ENP name", () => {
+		const { container } = render(
+			<DashboardHeader
+				initialProfile={profile({
+					role: "enp",
+					accountRoleBadge: "enp",
+					hasEnpProfile: true,
+					name: "VEGA, CLARENCE BALLERAS",
+					firstName: "CLARENCE",
+					middleName: "BALLERAS",
+					lastName: "VEGA",
+				})}
+			/>
+		)
+
+		expect(container).toBeEmptyDOMElement()
 	})
 })

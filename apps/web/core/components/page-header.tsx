@@ -1,25 +1,40 @@
+import { PageNoticeButton } from "@/core/components/enotarization-ph-notice"
 import { cn } from "@/core/lib/utils"
 
 interface PageHeaderProps extends React.ComponentProps<"div"> {
 	title: string
-	description?: string
+	/** Overrides the heading size, for pages that lead with a larger title. */
+	titleClassName?: string
+	description?: React.ReactNode
 	actions?: React.ReactNode
 }
 
-export function PageHeader({ title, description, actions, className, ...props }: PageHeaderProps) {
+export function PageHeader({
+	title,
+	titleClassName,
+	description,
+	actions,
+	className,
+	...props
+}: PageHeaderProps) {
 	return (
-		<div
-			className={cn(
-				"flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between",
-				className
-			)}
-			{...props}
-		>
-			<div className="space-y-1">
-				<h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-				{description && <p className="text-muted-foreground text-sm">{description}</p>}
+		<div className={cn("flex flex-wrap items-start justify-between gap-3", className)} {...props}>
+			<div className="min-w-0 flex-1 space-y-1">
+				<h1 className={cn("text-2xl font-semibold tracking-tight", titleClassName)}>{title}</h1>
+				{description && (
+					<div className="text-muted-foreground text-sm">
+						{typeof description === "string" ? <p>{description}</p> : description}
+					</div>
+				)}
 			</div>
-			{actions && <div className="flex items-center gap-2">{actions}</div>}
+			<div className="order-2 flex shrink-0 items-start gap-2 sm:order-last">
+				<PageNoticeButton />
+			</div>
+			{actions && (
+				<div className="order-3 flex w-full flex-wrap items-center gap-2 sm:order-none sm:w-auto">
+					{actions}
+				</div>
+			)}
 		</div>
 	)
 }

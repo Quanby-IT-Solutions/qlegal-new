@@ -26,6 +26,8 @@ import type {
 	AppointmentReassignmentProposal,
 	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
+	GetMyEnpAvailabilityInput,
+	GetMyEnpAvailabilityResult,
 	SecretaryAppointment,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
@@ -43,6 +45,7 @@ import type {
 	SecretaryRequestFile,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
+	UpdateMyEnpAvailability,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -62,6 +65,10 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import {
+	readEnpAvailabilityRecord,
+	writeEnpAvailabilityRecord,
+} from "@/modules/v1/appointments/lib/enp-availability-record"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { enpInSecretaryOrg, enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
@@ -171,6 +178,41 @@ export class SecretaryService {
 			}))
 	}
 
+	async getEnpAvailability(
+		secretaryUserId: string,
+		input: GetMyEnpAvailabilityInput & { enpUserId: string }
+	): Promise<GetMyEnpAvailabilityResult> {
+		await this.assertEnpInSubOrg(secretaryUserId, input.enpUserId)
+		if (input.toDate < input.fromDate) {
+			throw new BadRequestException("toDate must be on or after fromDate")
+		}
+		const result = await readEnpAvailabilityRecord({
+			enpUserId: input.enpUserId,
+			fromDate: input.fromDate,
+			toDate: input.toDate,
+		})
+		if (!result) throw new NotFoundException("ENP not found")
+		return result
+	}
+
+	async updateEnpAvailability(
+		secretaryUserId: string,
+		input: UpdateMyEnpAvailability & { enpUserId: string }
+	): Promise<GetMyEnpAvailabilityResult> {
+		await this.assertEnpInSubOrg(secretaryUserId, input.enpUserId)
+		const { enpUserId, ...patch } = input
+		const result = await writeEnpAvailabilityRecord({ enpUserId, patch })
+		if (!result) throw new NotFoundException("ENP not found")
+		return result
+	}
+
+	private async assertEnpInSubOrg(secretaryUserId: string, enpUserId: string): Promise<void> {
+		const assigned = await this.listAssignedEnps(secretaryUserId, enpUserId)
+		if (assigned.length === 0) {
+			throw new ForbiddenException("That ENP is not in your sub-organization.")
+		}
+	}
+
 	async listFirmClients(
 		secretaryUserId: string,
 		input: SecretaryFirmClientsInput
@@ -225,6 +267,7 @@ export class SecretaryService {
 	): Promise<SecretaryDocumentReview> {
 		const created = await this.documentReviews.createOnBehalfOfClient(ctx, {
 			...input,
+			hybridParticipants: [],
 			enpId: input.enpId,
 			clientUserId: input.clientUserId,
 		})
@@ -241,6 +284,7 @@ export class SecretaryService {
 			notarizationType: created.notarizationType,
 			sessionMode: created.sessionMode,
 			signingMode: created.signingMode,
+			quoteAppointmentId: created.quoteAppointmentId ?? null,
 			files: filesByReview.get(created.id) ?? [],
 			createdAt: created.createdAt,
 			updatedAt: created.updatedAt,
@@ -842,6 +886,7 @@ export class SecretaryService {
 					notarizationType: documentReviewRequests.notarizationType,
 					sessionMode: documentReviewRequests.sessionMode,
 					signingMode: documentReviewRequests.signingMode,
+					quoteAppointmentId: documentReviewRequests.quoteAppointmentId,
 					createdAt: documentReviewRequests.createdAt,
 					updatedAt: documentReviewRequests.updatedAt,
 				})
@@ -856,6 +901,7 @@ export class SecretaryService {
 		return {
 			items: rows.map(row => ({
 				...row,
+				quoteAppointmentId: row.quoteAppointmentId ?? null,
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : "ENP",
 				createdAt: requiredIso(row.createdAt),
 				updatedAt: requiredIso(row.updatedAt),
@@ -1408,7 +1454,12 @@ export class SecretaryService {
 				displayName: documentReviewRequestFiles.displayName,
 			})
 			.from(documentReviewRequestFiles)
-			.where(inArray(documentReviewRequestFiles.reviewRequestId, reviewIds))
+			.where(
+				and(
+					inArray(documentReviewRequestFiles.reviewRequestId, reviewIds),
+					isNull(documentReviewRequestFiles.removedAt)
+				)
+			)
 		for (const row of rows) {
 			const files = filesById.get(row.reviewRequestId) ?? []
 			files.push({

@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { betterAuthError } from "@/features/auth/lib/better-auth-error"
 import { completeProvisionedSubOrgAdminSignup } from "@/features/auth/lib/complete-provisioned-sub-org-admin-signup"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 import { partnerSignUpFetchOptions } from "@/features/partner-connect/lib/partner-referral"
@@ -44,7 +45,7 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 					signUpError: result.error,
 				})
 				if (!completed) {
-					throw new Error(result.error.message || "Failed to sign up")
+					throw betterAuthError(result.error, "Failed to sign up")
 				}
 			}
 

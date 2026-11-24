@@ -11,6 +11,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/
 import { cn } from "@/core/lib/utils"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { useResetPasswordMutation } from "@/features/auth/login/api/reset-password.hooks"
 import { ResetPasswordSchema } from "@/features/auth/login/api/reset-password.schema"
 
@@ -42,7 +43,7 @@ export function ResetPasswordForm() {
 		return (
 			<AuthBrandShell>
 				<div className="space-y-1.5 text-left">
-					<p className="border-border/80 bg-muted/50 text-muted-foreground inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
+					<p className="border-border/80 bg-muted/50 text-muted-foreground inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[0.6875rem] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
 						Link expired
 					</p>
 					<h1 className="text-foreground text-2xl font-semibold tracking-tight dark:text-white">
@@ -67,7 +68,7 @@ export function ResetPasswordForm() {
 		return (
 			<AuthBrandShell>
 				<div className="space-y-1.5 text-left">
-					<p className="border-border/80 bg-muted/50 text-muted-foreground inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
+					<p className="border-border/80 bg-muted/50 text-muted-foreground inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[0.6875rem] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
 						Password updated
 					</p>
 					<h1 className="text-foreground text-2xl font-semibold tracking-tight dark:text-white">
@@ -88,7 +89,7 @@ export function ResetPasswordForm() {
 	return (
 		<AuthBrandShell>
 			<div className="space-y-1.5 text-left">
-				<p className="border-border/80 bg-muted/50 text-muted-foreground inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
+				<p className="border-border/80 bg-muted/50 text-muted-foreground inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[0.6875rem] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
 					Set a new password
 				</p>
 				<h1 className="text-foreground text-2xl font-semibold tracking-tight dark:text-white">
@@ -134,13 +135,18 @@ export function ResetPasswordForm() {
 										onBlur={field.handleBlur}
 										onChange={e => field.handleChange(e.target.value)}
 										aria-invalid={isInvalid}
+										aria-describedby="reset-password-requirements"
 										autoComplete="new-password"
-										placeholder="Min. 8 characters"
+										placeholder="Create a strong password"
 										required
 										disabled={mutation.isPending}
 										className={inputClassName}
 									/>
-									{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+									<PasswordRequirements
+										id="reset-password-requirements"
+										password={field.state.value}
+										invalid={isInvalid}
+									/>
 								</Field>
 							)
 						}}

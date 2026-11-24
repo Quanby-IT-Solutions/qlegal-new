@@ -10,6 +10,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { PasswordRequirements } from "@/features/auth/components/password-requirements"
 import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
@@ -110,6 +111,40 @@ export function AuthEmailCredentialsForm({
 		>
 			<AuthFormError error={error} isError={isError} />
 			<FieldGroup className="gap-2.5">
+				{isRegister ? (
+					<>
+						<SignupLegalConsent
+							idPrefix="auth-register"
+							consented={hasConsented}
+							onConsentChange={setHasConsented}
+							disabled={busy}
+							actionLabel="Create account"
+							variant="inline"
+						/>
+						{onGoogleSignIn ? (
+							<Button
+								type="button"
+								variant="outline"
+								data-testid="continue-with-google"
+								className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
+								disabled={busy}
+								onClick={onGoogleSignIn}
+							>
+								<span className="size-4.5 shrink-0">
+									<GoogleIcon />
+								</span>
+								{googlePending ? "Redirecting…" : "Continue with Google"}
+							</Button>
+						) : null}
+						<div className="flex items-center gap-3">
+							<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
+							<span className="text-muted-foreground text-[0.625rem] tracking-wide uppercase dark:text-white/45">
+								or
+							</span>
+							<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
+						</div>
+					</>
+				) : null}
 				{isRegister ? (
 					<>
 						<div className="grid gap-2.5 sm:grid-cols-2">
@@ -310,44 +345,26 @@ export function AuthEmailCredentialsForm({
 									onBlur={field.handleBlur}
 									onChange={e => field.handleChange(e.target.value)}
 									aria-invalid={isInvalid}
+									aria-describedby={isRegister ? "auth-password-requirements" : undefined}
 									autoComplete={isRegister ? "new-password" : "current-password"}
-									placeholder={isRegister ? "Min. 8 characters" : "••••••••"}
+									placeholder={isRegister ? "Create a strong password" : "••••••••"}
 									required
 									disabled={busy}
 									className={inputClassName}
 								/>
-								{isInvalid && <FieldError errors={field.state.meta.errors} />}
+								{isRegister ? (
+									<PasswordRequirements
+										id="auth-password-requirements"
+										password={field.state.value}
+										invalid={isInvalid}
+									/>
+								) : (
+									isInvalid && <FieldError errors={field.state.meta.errors} />
+								)}
 							</Field>
 						)
 					}}
 				/>
-
-				{isRegister ? (
-					<SignupLegalConsent
-						idPrefix="auth-register"
-						consented={hasConsented}
-						onConsentChange={setHasConsented}
-						disabled={busy}
-						actionLabel="Create account"
-						variant="inline"
-					/>
-				) : null}
-
-				{isRegister && onGoogleSignIn ? (
-					<Button
-						type="button"
-						variant="outline"
-						data-testid="continue-with-google"
-						className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
-						disabled={busy || !hasConsented}
-						onClick={onGoogleSignIn}
-					>
-						<span className="size-4.5 shrink-0">
-							<GoogleIcon />
-						</span>
-						{googlePending ? "Redirecting…" : "Continue with Google"}
-					</Button>
-				) : null}
 
 				<Button
 					type="submit"

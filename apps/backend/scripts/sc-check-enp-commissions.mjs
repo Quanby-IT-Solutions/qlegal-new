@@ -73,7 +73,7 @@ async function main() {
 		const rn = withPrefix(row.rn, "RN-")
 		const res = await fetch(`${baseUrl}/public-use/cs`, {
 			method: "POST",
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+			headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
 			body: JSON.stringify({ npn, rn }),
 		})
 		const body = await res.text()

@@ -11,6 +11,7 @@ import {
 	prepareTourStep,
 	scrollTourTargetIntoView,
 } from "@/features/guided-tours/lib/advance-tour-step"
+import { GUIDED_TOURS_ENABLED } from "@/features/guided-tours/lib/guided-tours-enabled"
 import {
 	resetEnpApplyDemo,
 	resetEnpDemo,
@@ -115,7 +116,7 @@ export function GuidedToursProvider({ children }: { children: React.ReactNode })
 
 	return (
 		<NextStepProvider>
-			{mounted ? (
+			{mounted && GUIDED_TOURS_ENABLED ? (
 				<NextStep
 					steps={guidedTours}
 					cardComponent={TourCard}

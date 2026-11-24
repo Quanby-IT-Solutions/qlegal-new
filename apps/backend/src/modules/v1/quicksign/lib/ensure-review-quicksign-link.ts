@@ -26,6 +26,8 @@ export async function resolveEffectiveQuicksignSigningMode(
 
 	const [review] = await db
 		.select({
+			fileSigningMode: documentReviewRequestFiles.signingMode,
+			fileNotarizationType: documentReviewRequestFiles.notarizationType,
 			reviewSigningMode: documentReviewRequests.signingMode,
 			notarizationType: documentReviewRequests.notarizationType,
 		})
@@ -40,9 +42,55 @@ export async function resolveEffectiveQuicksignSigningMode(
 	if (!review) return project.signingMode
 
 	return resolveQuicksignSigningModeFromReview(
-		review.reviewSigningMode,
-		review.notarizationType ?? "acknowledgment"
+		review.fileSigningMode ?? review.reviewSigningMode,
+		review.fileNotarizationType ?? review.notarizationType ?? "acknowledgment"
 	)
+}
+
+/**
+ * Copy the ENP's per-document Signed/Live choice onto the QuickSign project.
+ * Skips projects that have already been plotted, so an in-progress envelope is not relabeled.
+ */
+export async function syncProjectSigningModeFromReviewFile(projectId: string): Promise<{
+	signingMode: SigningMode
+	corrected: boolean
+} | null> {
+	await ensureReviewFileQuicksignLink(projectId)
+
+	const [file] = await db
+		.select({
+			signingMode: documentReviewRequestFiles.signingMode,
+			notarizationType: documentReviewRequestFiles.notarizationType,
+		})
+		.from(documentReviewRequestFiles)
+		.where(eq(documentReviewRequestFiles.quicksignProjectId, projectId))
+		.limit(1)
+	if (!file?.signingMode) return null
+
+	const [project] = await db
+		.select({
+			signingMode: quicksignProjects.signingMode,
+			plotCompletedAt: quicksignProjects.plotCompletedAt,
+		})
+		.from(quicksignProjects)
+		.where(eq(quicksignProjects.id, projectId))
+		.limit(1)
+	if (!project) return null
+
+	const signingMode = resolveQuicksignSigningModeFromReview(
+		file.signingMode,
+		file.notarizationType ?? "acknowledgment"
+	)
+	if (signingMode === project.signingMode || project.plotCompletedAt) {
+		return { signingMode: project.signingMode, corrected: false }
+	}
+
+	await db
+		.update(quicksignProjects)
+		.set({ signingMode, updatedAt: new Date() })
+		.where(eq(quicksignProjects.id, projectId))
+
+	return { signingMode, corrected: true }
 }
 
 /** Backfill `document_review_request_files.quicksign_project_id` when bootstrap missed it. */
@@ -124,7 +172,13 @@ export async function ensureReviewFileQuicksignLink(projectId: string): Promise<
 			documentReviewRequests,
 			eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
 		)
-		.where(and(reviewBase, isNull(documentReviewRequestFiles.quicksignProjectId)))
+		.where(
+			and(
+				reviewBase,
+				isNull(documentReviewRequestFiles.quicksignProjectId),
+				isNull(documentReviewRequestFiles.removedAt)
+			)
+		)
 		.orderBy(asc(documentReviewRequestFiles.sortOrder))
 
 	for (const file of unlinked) {

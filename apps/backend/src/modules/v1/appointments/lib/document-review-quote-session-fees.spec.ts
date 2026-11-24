@@ -61,6 +61,12 @@ describe("resolveDocumentReviewQuoteNotarialFeePhp", () => {
 		await expect(resolveDocumentReviewQuoteNotarialFeePhp("apt-1")).resolves.toBe(125)
 	})
 
+	it("does not add a stored consultation quote on top of priced files", async () => {
+		mockDbChain([{ id: "consultation-1", quoteFeePhp: 100 }], { limit: true })
+		mockDbChain([{ feePhp: 0 }, { feePhp: 100 }])
+		await expect(resolveDocumentReviewQuoteNotarialFeePhp("apt-1")).resolves.toBe(100)
+	})
+
 	it("falls back to quoteFeePhp when there are no file fees", async () => {
 		mockDbChain([{ id: "review-1", quoteFeePhp: 750 }], { limit: true })
 		mockDbChain([])

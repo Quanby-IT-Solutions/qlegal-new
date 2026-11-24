@@ -4,31 +4,71 @@ const GENERIC_ORPC_MESSAGES = new Set([
 	"something went wrong. please try again.",
 	"cannot parse response body, please check the response body and content-type.",
 	"cannot parse response body, please check the response body and content-type",
+	"invalid input",
+	"input validation failed",
+	"validation failed",
+	"bad request",
 ])
 
 function isGenericMessage(message: string): boolean {
 	return GENERIC_ORPC_MESSAGES.has(message.trim().toLowerCase())
 }
 
+function formatIssuePath(path: unknown): string | undefined {
+	if (!Array.isArray(path) || path.length === 0) return undefined
+	const labels: Record<string, string> = {
+		billingCompanyId: "Billing company",
+		clientTimeDecision: "Client time decision",
+		consultationScheduledAt: "Meeting time",
+		durationMinutes: "Consultation duration",
+		externalPayment: "Payment details",
+		feeRemarks: "Fee remarks",
+		lineItems: "Document fees",
+		paymentChannel: "Payment method",
+		professionalAcknowledgmentAccepted: "Professional Acknowledgment",
+		quoteFeeRemarks: "Consultation fee remarks",
+		reviewerProposedSlot: "Proposed meeting time",
+	}
+	const last = path[path.length - 1]
+	if (typeof last !== "string") return undefined
+	if (last === "feeRemarks" && typeof path[path.length - 2] === "number") {
+		return `Document ${Number(path[path.length - 2]) + 1} fee remarks`
+	}
+	return labels[last] ?? last.replace(/([A-Z])/g, " $1").replace(/^./, char => char.toUpperCase())
+}
+
+function formatIssue(issue: Record<string, unknown>): string | undefined {
+	const message = typeof issue.message === "string" ? issue.message.trim() : ""
+	if (!message) return undefined
+	const field = formatIssuePath(issue.path)
+	return field ? `${field}: ${message}` : message
+}
+
 function readNestedMessage(value: unknown): string | undefined {
 	if (!value || typeof value !== "object") return undefined
 	const o = value as Record<string, unknown>
-	if (typeof o.message === "string" && o.message.trim()) return o.message.trim()
-	const nestedError = o.error
-	if (nestedError && typeof nestedError === "object") {
-		const msg = (nestedError as Record<string, unknown>).message
-		if (typeof msg === "string" && msg.trim()) return msg.trim()
-	}
 	const issues = o.issues
 	if (Array.isArray(issues) && issues.length > 0) {
-		const first = issues[0] as { message?: unknown }
-		if (typeof first?.message === "string" && first.message.trim()) return first.message.trim()
+		for (const issue of issues) {
+			if (!issue || typeof issue !== "object") continue
+			const message = formatIssue(issue as Record<string, unknown>)
+			if (message) return message
+		}
 	}
 	const dataIssues = (o.data as Record<string, unknown> | undefined)?.issues
 	if (Array.isArray(dataIssues) && dataIssues.length > 0) {
-		const first = dataIssues[0] as { message?: unknown }
-		if (typeof first?.message === "string" && first.message.trim()) return first.message.trim()
+		for (const issue of dataIssues) {
+			if (!issue || typeof issue !== "object") continue
+			const message = formatIssue(issue as Record<string, unknown>)
+			if (message) return message
+		}
 	}
+	const nestedError = o.error
+	if (nestedError && typeof nestedError === "object") {
+		const nestedMessage = readNestedMessage(nestedError)
+		if (nestedMessage) return nestedMessage
+	}
+	if (typeof o.message === "string" && o.message.trim()) return o.message.trim()
 	return undefined
 }
 

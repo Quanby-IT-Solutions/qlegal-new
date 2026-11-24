@@ -1,30 +1,13 @@
-import type { SessionBootstrap, UserProfile } from "@repo/contracts"
+import { cookies } from "next/headers"
 
+import type { SessionBootstrap } from "@repo/contracts"
+
+import { isPhNoticeHidden, PH_NOTICE_COOKIE } from "@/core/lib/ph-notice-preference"
 import { getSession } from "@/services/better-auth/auth-server"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { SiteNav } from "@/features/navigation/components/site-nav"
+import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
 import type { SiteRole } from "@/features/navigation/nav-config"
-
-/**
- * ENP/client roles live on session bootstrap (`/profile/bootstrap`), not on the Better Auth session user row
- * (`session.user.role` is unset). Without this mapping, nav always defaulted to the ENP link set.
- */
-function siteRoleFromUserProfile(role: UserProfile["role"] | SessionBootstrap["role"]): SiteRole {
-	switch (role) {
-		case "client":
-			return "client"
-		case "enp":
-			return "enp"
-		case "admin":
-			return "admin"
-		case "super_admin":
-			return "super_admin"
-		case "sub_org_admin":
-			return "admin"
-		default:
-			return "client"
-	}
-}
 
 export async function SiteNavServer({ children }: { children?: React.ReactNode }) {
 	const session = await getSession()
@@ -41,8 +24,10 @@ export async function SiteNavServer({ children }: { children?: React.ReactNode }
 		}
 	}
 
+	const phNoticeHidden = isPhNoticeHidden((await cookies()).get(PH_NOTICE_COOKIE)?.value)
+
 	return (
-		<SiteNav user={user} role={role} profile={profile}>
+		<SiteNav user={user} role={role} profile={profile} phNoticeHidden={phNoticeHidden}>
 			{children}
 		</SiteNav>
 	)

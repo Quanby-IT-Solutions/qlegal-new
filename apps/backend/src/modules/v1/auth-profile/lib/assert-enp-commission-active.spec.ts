@@ -56,20 +56,57 @@ jest.mock("./enp-commission-validation", () => {
 })
 
 type CommissionRow = {
+	commissionCertificateStatus: "none" | "pending" | "approved" | "rejected"
 	certificateStatus: "none" | "certified" | "revoked"
 	commissionValidUntil: Date | null
 	commissionExpiryNoticeDismissals: string[]
 	commissionExpiryNoticeSnoozeUntil: Date | null
 	scCommissionStatus: string | null
+	/** The credentials the notarial certificate prints; all must be filled to notarize. */
+	rollNo: string | null
+	rollDate: Date | null
+	npnCommissionNo: string | null
+	ptrNo: string | null
+	ptrLocation: string | null
+	ptrDate: Date | null
+	ibpNo: string | null
+	ibpDate: string | null
+	ibpChapter: string | null
+	mcleStatus: "newly_admitted" | "practicing" | null
+	mclePeriod: string | null
+	mcleNo: string | null
+	mcleDate: Date | null
+	notaryAddress: string | null
+	cityProvince: string | null
+	ulasCompliance: string | null
 }
 
 function createCommissionRow(overrides?: Partial<CommissionRow>): CommissionRow {
 	return {
+		commissionCertificateStatus: "approved",
 		certificateStatus: "certified",
 		commissionValidUntil: new Date("2030-01-01T12:00:00.000Z"),
 		commissionExpiryNoticeDismissals: [],
 		commissionExpiryNoticeSnoozeUntil: null,
 		scCommissionStatus: "active",
+		// A complete certificate set: these tests are about the commission, and an incomplete
+		// profile is now its own refusal.
+		rollNo: "29395",
+		rollDate: new Date("2026-10-10T00:00:00.000Z"),
+		npnCommissionNo: "NPN-2026-00013",
+		ptrNo: "6034312",
+		ptrLocation: "Mandaluyong City",
+		ptrDate: new Date("2026-09-30T00:00:00.000Z"),
+		ibpNo: "583375",
+		ibpDate: "Dec 18, 2024 (for 2025)",
+		ibpChapter: "Albay Chapter",
+		mcleStatus: "practicing",
+		mclePeriod: "Valid until 12/30/2026",
+		mcleNo: "VIII-0012345",
+		mcleDate: new Date("2025-04-14T00:00:00.000Z"),
+		notaryAddress: "Notarial Office, Makati City",
+		cityProvince: "Makati City, Metro Manila",
+		ulasCompliance: "N/A",
 		...overrides,
 	}
 }
@@ -115,6 +152,36 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 		await expect(assertEnpCommissionAllowsNotarialActs("missing")).resolves.toEqual({
 			ok: false,
 			detail: "ENP profile is required.",
+		})
+	})
+
+	it("blocks an ENP whose commission certificate is not approved", async () => {
+		mockSelectSequence([
+			[createCommissionRow({ commissionCertificateStatus: "none", certificateStatus: "none" })],
+		])
+
+		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({
+			ok: false,
+			detail:
+				"Upload your ENP Commission Certificate and wait for Superadmin approval before notarizing.",
+		})
+	})
+
+	it("blocks course-certified lawyers without an approved commission certificate", async () => {
+		mockSelectSequence([
+			[
+				createCommissionRow({
+					commissionCertificateStatus: "none",
+					certificateStatus: "certified",
+				}),
+			],
+			[{ id: "commission-1" }],
+		])
+
+		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({
+			ok: false,
+			detail:
+				"Upload your ENP Commission Certificate and wait for Superadmin approval before notarizing.",
 		})
 	})
 
@@ -229,5 +296,43 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 			ok: false,
 			detail: "Your notarial commission is not active.",
 		})
+	})
+
+	/**
+	 * The profile has always said what is missing; nothing stopped the act. An ENP with no
+	 * ULAS compliance and no IBP chapter could notarize, and the gap appeared on the finished
+	 * certificate — where it cannot be fixed.
+	 */
+	it("refuses a notarial act while a certificate field is blank, naming it", async () => {
+		mockSelectSequence([
+			[createCommissionRow({ ulasCompliance: null, ibpChapter: null })],
+			[{ id: "commission-1" }],
+		])
+
+		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
+
+		expect(result.ok).toBe(false)
+		expect(result.ok === false && result.detail).toContain("Member of IBP chapter")
+		expect(result.ok === false && result.detail).toContain("ULAS compliance")
+	})
+
+	it("treats N/A as a ULAS answer, because it is one", async () => {
+		// "No compliance yet" is a thing the certificate prints, not a blank.
+		mockSelectSequence([[createCommissionRow({ ulasCompliance: "N/A" })], [{ id: "commission-1" }]])
+
+		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({ ok: true })
+	})
+
+	it("names the commission problem first when there is one", async () => {
+		// A revoked commission is the more useful answer than a list of blank fields.
+		mockSelectSequence([
+			[createCommissionRow({ certificateStatus: "revoked", ulasCompliance: null })],
+			[{ id: "commission-1" }],
+		])
+
+		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
+
+		expect(result.ok).toBe(false)
+		expect(result.ok === false && result.detail).not.toContain("Complete your notarial")
 	})
 })

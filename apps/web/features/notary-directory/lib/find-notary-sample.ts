@@ -2,6 +2,8 @@
 
 import { CONSULTATION_RATE_PHP_PER_STEP, type NotaryDirectoryEntry } from "@repo/contracts"
 
+import { formatDirectoryLocation, getDirectoryLocation } from "@/core/lib/directory-location"
+
 export interface FindNotarySample {
 	id: string
 	displayName: string
@@ -25,6 +27,7 @@ export interface FindNotarySample {
 	initials: string
 	bio: string
 	availableModes: NotaryDirectoryEntry["availableModes"]
+	paymentCancellationPolicy?: string | null
 }
 
 function initialsFor(firstName: string, lastName: string): string {
@@ -41,8 +44,8 @@ function availabilityLabelFor(entry: NotaryDirectoryEntry): string {
 
 /** Map a certified lawyer from `/appointments/directory` into the Find a Lawyer card model. */
 export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): FindNotarySample {
-	const commissionArea = entry.province || entry.city || "Philippines"
-	const city = entry.city || entry.province || "Philippines"
+	const commissionArea = formatDirectoryLocation(entry)
+	const location = getDirectoryLocation(entry)
 	const avatar = entry.avatarUrl?.trim() ?? ""
 
 	return {
@@ -50,8 +53,8 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		displayName: `Atty. ${entry.firstName} ${entry.lastName}`.trim(),
 		title: "Lawyer",
 		commissionArea,
-		city,
-		province: entry.province || entry.city || "Philippines",
+		city: entry.city,
+		province: entry.province,
 		rating: entry.rating,
 		reviewCount: entry.reviewCount,
 		notarizationRate: entry.baseFee,
@@ -62,7 +65,8 @@ export function mapDirectoryEntryToFindNotary(entry: NotaryDirectoryEntry): Find
 		avatarUrl: avatar,
 		initials: initialsFor(entry.firstName, entry.lastName),
 		availableModes: entry.availableModes,
-		bio: `Lawyer serving ${city}. Available for consultation${
+		paymentCancellationPolicy: entry.paymentCancellationPolicy,
+		bio: `${location ? `Lawyer based in ${location.label}. ` : ""}Available for consultation${
 			entry.availableModes.length > 0
 				? ` via ${entry.availableModes
 						.map(mode =>

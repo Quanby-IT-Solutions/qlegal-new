@@ -2,18 +2,23 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
 describe("MeetingSignersService listMeetingDocumentSigners", () => {
-	it("does not fire-and-forget DocOnChain sync on GET", () => {
+	it("does not call DocOnChain while listing signers", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async listMeetingDocumentSigners(")
-		const end = source.indexOf("private async resolveNotarizedDocumentUrlForMeeting(")
+		const end = source.indexOf("private async syncMeetingSignaturesFromDoconchain(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
 		const listMethod = source.slice(start, end)
 
+		// Signer status comes from the webhook. This GET is a database read, including when
+		// the client still sends awaitDoconchainSync.
 		expect(listMethod).not.toMatch(/void runSync\(\)/)
-		expect(listMethod).toMatch(/opts\?\.awaitDoconchainSync/)
+		expect(listMethod).not.toMatch(/opts\?\.awaitDoconchainSync/)
+		expect(listMethod).not.toMatch(/syncMeetingSignaturesFromDoconchain\(/)
 		expect(listMethod).not.toMatch(/ensureReviewFileQuicksignLink/)
 		expect(listMethod).not.toMatch(/probeQuicksignNotarizedPdfReady/)
+		// When every signer is already recorded, kick ENB + sealed-PDF archive in the background.
+		expect(listMethod).toMatch(/scheduleMeetingDocumentCompletionJobs/)
 	})
 
 	it("marks plotting complete when DocOnChain says the project was already sent", () => {
@@ -29,16 +34,124 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(method).toMatch(/Signature fields were already sent/)
 	})
 
+	it("refuses plot complete when document_password is missing so sealed PDFs stay encryptable", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("private async persistPlotCompleteAndNotify(")
+		const end = source.indexOf("private async prepareMeetingDocumentForLiveSigning(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/documentPassword\?\.trim\(\)/)
+		expect(method).toMatch(/Document open-password is missing/)
+		expect(method.indexOf("documentPassword?.trim()")).toBeLessThan(
+			method.indexOf("plotCompletedAt: now")
+		)
+	})
+
+	it("skips DocOnChain signer mutation on plot confirm when the envelope already left draft", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async markMeetingDocumentPlotComplete(")
+		const end = source.indexOf("async syncMeetingDocumentPlotStatus(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/isDoconchainProjectStillDraft/)
+		expect(method).toMatch(/sent-check failed/)
+		// Already-sent path must persist before syncDoconchainPlotSigners runs.
+		const sentGate = method.indexOf("!isDoconchainProjectStillDraft(details.projectStatus)")
+		const syncCall = method.indexOf("await this.syncDoconchainPlotSigners(")
+		expect(sentGate).toBeGreaterThan(-1)
+		expect(syncCall).toBeGreaterThan(sentGate)
+	})
+
 	it("does not require LiveKit meeting participants for in-person IEN signer assignment", () => {
 		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
 		const start = source.indexOf("async setMeetingDocumentSigners(")
-		const end = source.indexOf("async listMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
 		expect(start).toBeGreaterThan(-1)
 		expect(end).toBeGreaterThan(start)
 		const method = source.slice(start, end)
 
 		expect(method).toMatch(/signerUsesVideoMeeting\(apt\.sessionMode/)
 		expect(method).toMatch(/needsLiveJoin && !participantIds\.has/)
+	})
+
+	it("reorders pending signers in place without deleting MSR or clearing plot", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async reorderMeetingDocumentSigners(")
+		const end = source.indexOf("async listMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/computePendingSignerReorder/)
+		expect(method).toMatch(/isQueuedSignerAdmission/)
+		expect(method).toMatch(/signingOrder: update\.signingOrder/)
+		expect(method).not.toMatch(/\.delete\(/)
+		expect(method).not.toMatch(/plotCompletedAt:\s*null/)
+		expect(method).toMatch(/emitMeetingSigningUpdated/)
+	})
+
+	it("restarts signing after DocOnChain decline by reusing the assigned roster", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async restartMeetingDocumentSigning(")
+		const end = source.indexOf("async setMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/dcDeclinedDocs/)
+		expect(method).toMatch(/allowAssignedWithoutLiveJoin:\s*true/)
+		expect(method).toMatch(/setMeetingDocumentSigners\(/)
+		expect(method).toMatch(/Restart signing to continue|recipient declined/i)
+	})
+
+	it("rebuilds the DocOnChain draft after live signer assign so multi-affiant jurats list every principal", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		// Must not gate recreate on hadPlotted — stamp is wrong from upload when a 2nd affiant is added pre-plot.
+		expect(method).not.toMatch(
+			/if \(hadPlotted\) \{\s*try \{\s*await this\.recreateDraftDoconchainProjectForMeetingDocument/
+		)
+		expect(method).toMatch(/quicksignProject\.doconchainProjectUuid\?\.trim\(\)/)
+		expect(method).toMatch(/recreateDraftDoconchainProjectForMeetingDocument/)
+		expect(method).toMatch(/every principal\/witness appears on the notarial cert/)
+	})
+
+	it("rebuilds the DocOnChain draft after pre-signed assign so the certificate stamp lists parties", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async setMeetingDocumentSigners(")
+		const end = source.indexOf("async reorderMeetingDocumentSigners(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(
+			/Certificate signers are baked into Create Project\. Rebuilding the draft after every/
+		)
+		expect(method).toMatch(/isPreSigned && presignedHasDoconchainProject\(quicksignProject\)/)
+		expect(method).toMatch(/recreateDraftDoconchainProjectForMeetingDocument/)
+		expect(method).toMatch(/Could not refresh the notarial certificate for the assigned signers/)
+		expect(method).toMatch(/Skipping pre-signed DC stamp rebuild for completed project/)
+	})
+
+	it("rebuilds the draft before first plot when more than one party signer is assigned", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("private async runGenerateMeetingDocumentPlotLink(")
+		const end = source.indexOf("async markMeetingDocumentPlotComplete(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(/assignedPartySignerCount > 1/)
+		expect(method).toMatch(/role === "principal" \|\| s\.role === "witness"/)
 	})
 
 	it("allows assigned secretaries to manage meeting signing", () => {
@@ -48,5 +161,46 @@ describe("MeetingSignersService listMeetingDocumentSigners", () => {
 		expect(source).toMatch(
 			/Only the ENP or an assigned secretary may manage signing for this meeting/
 		)
+	})
+
+	it("starts the notarized PDF archive when DocOnChain reports the project completed", () => {
+		const source = readFileSync(join(__dirname, "meeting-signers.service.ts"), "utf8")
+		const start = source.indexOf("async handleDoconchainProjectWebhook(")
+		const end = source.indexOf("private scheduleRegistryActSync(")
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = source.slice(start, end)
+
+		expect(method).toMatch(
+			/if \(opts\.completed\)[\s\S]*scheduleArchiveToS3\(qs\.id, \{\s*force: true/
+		)
+	})
+})
+
+describe("DocOnChain notarized PDF fetching", () => {
+	const read = (path: string) => readFileSync(join(__dirname, path), "utf8")
+
+	it("routes completed webhooks to the meeting signers follow-up", () => {
+		const source = read("../doconchain-webhooks/doconchain-webhook.service.ts")
+		expect(source).toMatch(/"project\.completed"/)
+		expect(source).toMatch(/handleDoconchainProjectWebhook\(project\.id, \{ completed \}\)/)
+	})
+
+	it("only fetches from the DocOnChain vault inside the archive job for completed projects", () => {
+		const source = read("../../../services/notarized-pdf/notarized-pdf-archive.service.ts")
+		expect(source.match(/fetchNotarizedPdfBytes\(/g)).toHaveLength(1)
+		const start = source.indexOf("async archiveQuicksignProjectPdf(")
+		const fetchAt = source.indexOf("this.fetchFromDoconchainVault(", start)
+		expect(start).toBeGreaterThan(-1)
+		expect(fetchAt).toBeGreaterThan(start)
+		expect(source.slice(start, fetchAt)).toMatch(
+			/if \(row\.status !== "completed"\) \{[\s\S]*?return null\s*\}/
+		)
+	})
+
+	it("serves the delivery email from the stored copy only", () => {
+		const source = read("../../../services/email/notarized-pdf-delivery.service.ts")
+		expect(source).toMatch(/readStoredNotarizedPdf\(projectId\)/)
+		expect(source).not.toMatch(/fetchNotarizedPdf|resolveVaultNotarizedPdf|tryVault/)
 	})
 })

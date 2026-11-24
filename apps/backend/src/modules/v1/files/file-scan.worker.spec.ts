@@ -27,7 +27,9 @@ describe("FileScanWorker", () => {
 	const storage = {
 		openReadStream: jest.fn().mockResolvedValue({ stream: Readable.from([Buffer.from("bytes")]) }),
 		putObjectFromFile: jest.fn(),
+		copyObject: jest.fn(),
 		getSignedGetUrl: jest.fn(),
+		deleteObject: jest.fn(),
 	}
 
 	beforeEach(() => {

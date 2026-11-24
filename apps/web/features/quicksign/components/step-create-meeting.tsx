@@ -24,6 +24,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -35,6 +36,7 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
@@ -582,7 +584,7 @@ export function StepCreateMeeting({
 									/>
 									<div className="min-w-0 space-y-0.5">
 										<p className="text-xs font-medium">Notary signing</p>
-										<p className="text-muted-foreground text-[11px] leading-snug">
+										<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 											{enpHasSigned
 												? "Notary signature recorded — waiting to seal…"
 												: "Complete your notary signature using the button below."}
@@ -609,11 +611,11 @@ export function StepCreateMeeting({
 											? "IEN notarization complete"
 											: "Document fully signed"}
 									</p>
-									<p className="text-muted-foreground text-[11px] leading-snug">
+									<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 										{isIenSession && !isPreSigned
 											? "You sealed this document as ENP. Notarization is finished — download the sealed PDF below."
 											: isIenSession
-												? "All signatures complete. Pre-sign acknowledgments and DocOnChain signatures are recorded on the notarial book automatically."
+												? "All signatures complete. Pre-sign acknowledgments and Blockchain signatures are recorded on the notarial book automatically."
 												: registrySynced
 													? "All signatures complete. Added to your notarial registry."
 													: "All signatures complete. Registry entry pending finalization."}
@@ -646,7 +648,7 @@ export function StepCreateMeeting({
 							/>
 							<div className="min-w-0 space-y-0.5">
 								<p className="text-xs font-medium">Notary signing</p>
-								<p className="text-muted-foreground text-[11px] leading-snug">
+								<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 									{enpHasSigned
 										? "Notary signature recorded — waiting to seal…"
 										: "Complete your notary signature using the button below."}
@@ -704,12 +706,12 @@ export function StepCreateMeeting({
 					) : null}
 
 					{signingComplete && reviewQueue?.hasMore && reviewQueue.totalDocuments <= 1 ? (
-						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
+						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[0.6875rem] leading-snug">
 							Continue to the next document. After every document is sealed, the notarial book is
 							updated automatically from the pre-sign acknowledgments.
 						</p>
 					) : signingComplete && reviewQueue && reviewQueue.totalDocuments > 1 ? (
-						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
+						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[0.6875rem] leading-snug">
 							Other documents from this review may still need signatures. Use Appointments → IEN
 							Session to resume any in-progress document.
 						</p>
@@ -815,12 +817,12 @@ export function StepCreateMeeting({
 						{reviewQueue ? "Exit review queue" : "Start another QuickSign"}
 					</Button>
 
-					{!isIenSession && meeting.date && meeting.time ? (
-						<Badge variant="secondary" className="w-fit self-center text-[10px] font-normal">
+					{!HIDE_SCHEDULE_TIMES && !isIenSession && meeting.date && meeting.time ? (
+						<Badge variant="secondary" className="w-fit self-center text-[0.625rem] font-normal">
 							Scheduled: {meeting.date} at {meeting.time}
 						</Badge>
 					) : !isIenSession ? (
-						<Badge variant="secondary" className="w-fit self-center text-[10px] font-normal">
+						<Badge variant="secondary" className="w-fit self-center text-[0.625rem] font-normal">
 							Available now — hybrid session
 						</Badge>
 					) : null}
@@ -831,6 +833,7 @@ export function StepCreateMeeting({
 					documentName={documentTitle}
 					isConfirming={enpSignCompletion.isConfirmingSign}
 					onConfirm={() => void enpSignCompletion.handleConfirmSignDone()}
+					onCancel={() => void enpSignCompletion.handleCancelSign()}
 				/>
 			</Card>
 		)
@@ -871,30 +874,17 @@ export function StepCreateMeeting({
 					)}
 				>
 					<div className="space-y-3">
-						<div className="grid grid-cols-2 gap-3">
-							<div className="space-y-1">
-								<Label htmlFor="qs-meeting-date" className="text-xs">
-									Date (optional)
-								</Label>
-								<Input
-									id="qs-meeting-date"
-									type="date"
-									value={meeting.date}
-									onChange={e => onUpdate({ date: e.target.value })}
-								/>
-							</div>
-							<div className="space-y-1">
-								<Label htmlFor="qs-meeting-time" className="text-xs">
-									Time (optional)
-								</Label>
-								<Input
-									id="qs-meeting-time"
-									type="time"
-									value={meeting.time}
-									onChange={e => onUpdate({ time: e.target.value })}
-								/>
-							</div>
-						</div>
+						{HIDE_SCHEDULE_TIMES ? null : (
+							<DateTimePicker
+								id="qs-meeting"
+								date={meeting.date}
+								time={meeting.time}
+								onChange={next => onUpdate(next)}
+								dateLabel="Date (optional)"
+								timeLabel="Time (optional)"
+								size="sm"
+							/>
+						)}
 
 						{!ienFromReview ? (
 							<div className="space-y-1">
@@ -955,13 +945,13 @@ export function StepCreateMeeting({
 						</div>
 
 						{!isPreSigned ? (
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								{ienFromReview
 									? "Signing order: principal → witnesses → ENP. Principal must have a client account with the review email."
 									: "Principal signs first, then witnesses (if any), then notary. Each party receives their link when it is their turn."}
 							</p>
 						) : (
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								Principal signed during review. After you create the session, only you (ENP) sign to
 								apply the notarial seal and certificate.
 							</p>

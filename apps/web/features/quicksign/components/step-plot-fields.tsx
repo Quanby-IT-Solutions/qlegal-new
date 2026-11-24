@@ -18,11 +18,15 @@ import {
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc } from "@/services/orpc/client"
+import { usePublishIenToNotarialBookMutation } from "@/features/appointments/api/appointments.hooks"
 import { PlotConfirmDialog } from "@/features/appointments/components/meeting/dialogs/plot-confirm-dialog"
 import {
 	useDocumentReviewRequestQuery,
 	usePrepareReviewQuicksignSigningMutation,
 } from "@/features/document-review/api/document-review.hooks"
+import { useEdstDocumentsQuery } from "@/features/edst/api/edst.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import { sessionStartBlockedByIncompleteEdst } from "@/features/edst/lib/edst-session-start-gate"
 
 import {
 	useInitiateQuicksignSigningMutation,
@@ -31,6 +35,10 @@ import {
 } from "../api/quicksign.hooks"
 import { useQuicksignPlotting } from "../api/use-quicksign-plotting"
 import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
+import {
+	ienSessionHeadlineTitle,
+	type IenSessionHeadlinePhase,
+} from "../lib/ien-document-party-signing-status"
 import { IenReviewDocumentsPanel } from "./ien-review-documents-panel"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -100,6 +108,18 @@ export function StepPlotFields({
 		return sessionStorage.getItem(reviewInitiatedStorageKey(reviewQueue.reviewRequestId)) === "1"
 	})
 	const [allLinksSent, setAllLinksSent] = React.useState(false)
+	const [headlinePhase, setHeadlinePhase] = React.useState<IenSessionHeadlinePhase>("plotting")
+	const [reviewAppointmentIds, setReviewAppointmentIds] = React.useState<string[]>([])
+	const autoInitiateAttemptedRef = React.useRef(false)
+	const [autoInitiateFailed, setAutoInitiateFailed] = React.useState(false)
+	const publishToNotarialBook = usePublishIenToNotarialBookMutation()
+	const reviewRequestId = reviewQueue?.reviewRequestId ?? ""
+	const showSessionEdst = Boolean(ienFromReview && reviewRequestId)
+	const sessionEdstQ = useEdstDocumentsQuery("documentReviewRequest", reviewRequestId, {
+		enabled: showSessionEdst,
+	})
+	const sessionEdstIncomplete = sessionStartBlockedByIncompleteEdst(sessionEdstQ.data?.documents)
+	const sessionEdstHasDocuments = (sessionEdstQ.data?.documents?.length ?? 0) > 0
 
 	const plotting = useQuicksignPlotting(projectId)
 	const initiateSigning = useInitiateQuicksignSigningMutation()
@@ -177,25 +197,30 @@ export function StepPlotFields({
 	const plotLoading = plotting.isPlottingPending
 
 	const plotDone = Boolean(plotCompletedAt)
+	const autoPrepareReviewDocs = ienFromReview && Boolean(reviewQueue?.reviewRequestId)
+	const sessionPhase: IenSessionHeadlinePhase = showReviewDocumentsPanel
+		? headlinePhase
+		: "plotting"
+	const sessionComplete = sessionPhase === "complete"
 
-	async function invalidateProject() {
+	const invalidateProject = React.useCallback(async () => {
 		await queryClient.invalidateQueries({
 			queryKey: api.quicksign.get.key({ input: { id: projectId } }),
 		})
 		await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
-	}
+	}, [projectId, queryClient])
 
-	function toastInitiateSigningFailure(message: string) {
+	const toastInitiateSigningFailure = React.useCallback((message: string) => {
 		// Profile commission/roll gaps are setup guidance, not hard failures.
 		if (/roll number and NPN commission number/i.test(message)) {
 			toast.info(message)
 			return
 		}
 		toast.error(message)
-	}
+	}, [])
 
-	async function handleInitiateSigning() {
+	const handleInitiateSigning = React.useCallback(async () => {
 		if (reviewQueue?.reviewRequestId) {
 			try {
 				const result = await prepareSigning.mutateAsync({
@@ -244,6 +269,62 @@ export function StepPlotFields({
 			)
 			return false
 		}
+	}, [
+		initiateSigning,
+		invalidateProject,
+		isPreSignedReview,
+		multiDocReview,
+		prepareSigning,
+		projectId,
+		reviewQueue,
+		setAllReviewInitiated,
+		toastInitiateSigningFailure,
+	])
+
+	React.useEffect(() => {
+		if (
+			!autoPrepareReviewDocs ||
+			!needsInitiate ||
+			!projectLoaded ||
+			sessionEdstIncomplete ||
+			autoInitiateAttemptedRef.current
+		) {
+			return
+		}
+		autoInitiateAttemptedRef.current = true
+		void handleInitiateSigning().then(ok => {
+			if (!ok) setAutoInitiateFailed(true)
+		})
+	}, [
+		autoPrepareReviewDocs,
+		handleInitiateSigning,
+		needsInitiate,
+		projectLoaded,
+		sessionEdstIncomplete,
+	])
+
+	async function handleDone() {
+		if (reviewAppointmentIds.length === 0) {
+			toast.success("All signing links are ready.")
+			return
+		}
+		try {
+			const results = await Promise.all(
+				reviewAppointmentIds.map(id => publishToNotarialBook.mutateAsync({ id }))
+			)
+			const pending = results.filter(r => !r.ended)
+			if (pending.length === 0) {
+				toast.success("Notarization complete — the entries are now in your notarial book.")
+				return
+			}
+			const reasons = [...new Set(pending.map(r => r.reason).filter(Boolean))]
+			toast.info(
+				`Not in the notarial book yet. ${reasons.join(" ") || "Signing is still in progress."}`,
+				{ duration: 10000 }
+			)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not publish to the notarial book."))
+		}
 	}
 
 	async function handleContinueToSendLinks() {
@@ -257,6 +338,9 @@ export function StepPlotFields({
 
 	return (
 		<>
+			{showSessionEdst && sessionEdstHasDocuments && sessionEdstIncomplete ? (
+				<EdstDetailsCard source="documentReviewRequest" id={reviewRequestId} />
+			) : null}
 			<Card
 				className={
 					showReviewDocumentsPanel
@@ -269,7 +353,7 @@ export function StepPlotFields({
 				}
 			>
 				<CardHeader>
-					<CardTitle>Plot signatures</CardTitle>
+					<CardTitle>{ienSessionHeadlineTitle(sessionPhase)}</CardTitle>
 					{reviewQueue ? (
 						showReviewDocumentsPanel || isPreSignedReview ? (
 							<MultiDocBadge totalDocuments={reviewQueue.totalDocuments} />
@@ -278,14 +362,19 @@ export function StepPlotFields({
 						)
 					) : null}
 					<CardDescription>
-						{showReviewDocumentsPanel ? (
+						{sessionComplete ? (
+							<>
+								Your document is notarized. An email copy is sent to{" "}
+								<strong>{signerEmail || "the principal"}</strong>.
+							</>
+						) : showReviewDocumentsPanel ? (
 							<>
 								{isPreSignedReview ? (
 									<>Add any witnesses, plot notary fields, and sign as ENP.</>
 								) : (
 									<>
-										Add any witnesses, then plot fields and send signing links to{" "}
-										<strong>{signerEmail || "the principal"}</strong>.
+										Add any witnesses, then plot the fields. Once notarization is done, an email
+										copy will be sent to <strong>{signerEmail || "the principal"}</strong>.
 									</>
 								)}
 							</>
@@ -316,17 +405,51 @@ export function StepPlotFields({
 				<CardContent className="space-y-4">
 					{multiDocReview && !showReviewDocumentsPanel ? (
 						<p className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-xs leading-relaxed">
-							{`This review has ${reviewQueue!.totalDocuments} documents. Use Initiate Signing Process once to prepare every document, then plot and send links for each file.`}
+							{`This review has ${reviewQueue!.totalDocuments} documents. Signing projects are prepared automatically. After that, plot and send links for each file.`}
 						</p>
 					) : null}
 
-					{needsInitiate ? (
-						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
-							<p className="text-xs leading-relaxed">
-								{multiDocReview
-									? "Continue will create and initiate every document in this review before you plot and send links for each file."
-									: "Continue will create the signing project before you plot signature fields."}
-							</p>
+					{needsInitiate && !(autoPrepareReviewDocs && sessionEdstIncomplete) ? (
+						<div className="flex flex-col gap-3 rounded-md border border-dashed p-3">
+							{!autoPrepareReviewDocs ? (
+								<p className="text-xs leading-relaxed">
+									{multiDocReview
+										? "Continue will create and initiate every document in this review before you plot and send links for each file."
+										: "Continue will create the signing project before you plot signature fields."}
+								</p>
+							) : autoInitiateFailed ? (
+								<>
+									<p className="text-destructive text-xs leading-relaxed">
+										{multiDocReview
+											? "Could not prepare the signing projects. Try again to create every document, then plot and send links for each file."
+											: "Could not prepare the signing project. Try again to continue to signature plotting."}
+									</p>
+									<Button
+										type="button"
+										size="sm"
+										disabled={initiateLoading || isLoading}
+										onClick={() => {
+											setAutoInitiateFailed(false)
+											void handleInitiateSigning().then(ok => {
+												if (!ok) setAutoInitiateFailed(true)
+											})
+										}}
+									>
+										{initiateLoading && <Spinner className="mr-2" />}
+										Retry preparation
+									</Button>
+								</>
+							) : (
+								<div
+									className="text-muted-foreground flex items-center gap-2 text-xs"
+									role="status"
+								>
+									<Spinner className="size-4" />
+									{multiDocReview
+										? `Preparing all ${reviewQueue?.totalDocuments ?? ""} signing projects…`
+										: `Preparing the signing project…`}
+								</div>
+							)}
 						</div>
 					) : signingProjectReady && isReviewQueueFlow && !showReviewDocumentsPanel ? (
 						<div className="space-y-2">
@@ -363,6 +486,8 @@ export function StepPlotFields({
 							meeting={meeting}
 							isPreSignedReview={isPreSignedReview}
 							onAllLinksSentChange={setAllLinksSent}
+							onAppointmentIdsChange={setReviewAppointmentIds}
+							onHeadlinePhaseChange={setHeadlinePhase}
 						/>
 					) : needsInitiate ? null : (
 						<>
@@ -428,14 +553,15 @@ export function StepPlotFields({
 						{showReviewDocumentsPanel ? (
 							<Button
 								type="button"
-								disabled={!allLinksSent || isLoading || initiateLoading}
-								onClick={() => {
-									toast.success("All signing links are ready.")
-								}}
+								disabled={
+									!allLinksSent || isLoading || initiateLoading || publishToNotarialBook.isPending
+								}
+								onClick={() => void handleDone()}
 							>
+								{publishToNotarialBook.isPending && <Spinner className="mr-2" />}
 								Done
 							</Button>
-						) : (
+						) : autoPrepareReviewDocs && needsInitiate && !sessionEdstIncomplete ? null : (
 							<Button
 								type="button"
 								disabled={
@@ -457,6 +583,14 @@ export function StepPlotFields({
 					</div>
 				</CardContent>
 			</Card>
+
+			{showSessionEdst && sessionEdstHasDocuments && !sessionEdstIncomplete ? (
+				<EdstDetailsCard
+					source="documentReviewRequest"
+					id={reviewRequestId}
+					collapseWhenSaved
+				/>
+			) : null}
 
 			{!showReviewDocumentsPanel ? (
 				<PlotConfirmDialog

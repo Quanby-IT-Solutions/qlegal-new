@@ -7,9 +7,13 @@ import type {
 	CommissionHearingChatMessage,
 	MeetingEnbSigningWsEvent,
 	MeetingSigningWsEvent,
+	PostpaidReloadRequest,
+	PostpaidStatement,
+	PostpaidWaiveRequest,
 	SessionChatMessage,
 	SessionMeetingTimeBlockWsEvent,
 	SessionRecordingNotice,
+	TokenPostpaidState,
 } from "@repo/contracts"
 
 import { env } from "@/env"
@@ -29,7 +33,16 @@ export type QlegalServerToClientEvents = {
 	/** ENP inbox: new pending appointment (payload from backend `EventsService`) */
 	"appointments:pending": (payload: { appointmentId: string; clientId: string }) => void
 	/** Client: confirm / decline / other updates */
-	"appointments:updated": (payload: { appointmentId: string; status: string }) => void
+	"appointments:updated": (payload: {
+		appointmentId: string
+		status: string
+		/** Present when an ENP moved the meeting or consultation schedule. */
+		reason?: "rescheduled" | string
+		/** SE-5: unique per emit; dedupe key for at-most-once application. */
+		eventId?: string
+		/** SE-5: per-resource version; older values are stale. */
+		emittedAtMs?: number
+	}) => void
 	/** Client: secretary requested that an ENP-cancelled appointment move to another ENP */
 	"appointment-reassignment:requested": (payload: {
 		appointmentId: string
@@ -52,10 +65,45 @@ export type QlegalServerToClientEvents = {
 		appointmentId: string
 		fileObjectId: string
 	}) => void
+	/** Live Docs: ENP or client linked a meeting document (consultation + notarization) */
+	"appointments:meeting-document-added": (payload: {
+		appointmentId: string
+		fileObjectId: string
+		uploadedByUserId?: string
+	}) => void
+	/** Live Docs: ENP removed a meeting document */
+	"appointments:meeting-document-removed": (payload: {
+		appointmentId: string
+		fileObjectId: string
+	}) => void
 	"tokens:balance-updated": (payload: {
 		availableTokens: number
 		tokenDebt?: number
 		paymentIntentId?: string
+		postpaid?: TokenPostpaidState
+	}) => void
+	/** ENP: monthly postpaid statement lifecycle */
+	"postpaid:statement-issued": (payload: { statement: PostpaidStatement }) => void
+	"postpaid:statement-reminder": (payload: { statement: PostpaidStatement }) => void
+	"postpaid:suspended": (payload: { statement: PostpaidStatement }) => void
+	"postpaid:statement-settled": (payload: { statement: PostpaidStatement }) => void
+	/** ENP: owed postpaid Qredits crossed 80% of the credit limit (sent once per crossing) */
+	"postpaid:limit-warning": (payload: {
+		creditLimitTokens: number
+		outstandingTokens: number
+		remainingTokens: number
+	}) => void
+	/** ENP: a super admin approved or rejected their postpaid reload request */
+	"postpaid:reload-decided": (payload: { request: PostpaidReloadRequest }) => void
+	/** ENP: a super admin approved or rejected their postpaid usage waive request */
+	"postpaid:waive-decided": (payload: { request: PostpaidWaiveRequest }) => void
+	/** ENP: invoice pushed from billing.notario.ph */
+	"notario-billing:invoice-updated": (payload: {
+		invoiceNumber: string
+		event: string
+		totalPhp: number
+		dueAt: string | null
+		payUrl: string | null
 	}) => void
 	/** Identity verification status changed (HyperVerge webhook, refresh, or dedupe result) */
 	"identity:updated": (payload: { transactionId: string }) => void
@@ -81,24 +129,51 @@ export type QlegalServerToClientEvents = {
 		reviewRequestId: string
 		status: string
 		appointmentId?: string
+		clientEnpDecision?: "accepted" | "denied"
+		/** ENP approval is final; the client is not asked to accept or deny. */
+		enpApprovalFinal?: boolean
+		/** A competing ENP claimed this open marketplace upload. */
+		approvedByOtherEnp?: boolean
+		/** SE-5: unique per emit; dedupe key for at-most-once application. */
+		eventId?: string
+		/** SE-5: per-resource version; older values are stale. */
+		emittedAtMs?: number
+	}) => void
+	/** Registered user was invited as a guest principal/witness on a notarization */
+	"sessions:guest-invited": (payload: {
+		appointmentId: string
+		intendedRole: "principal" | "witness" | null
+		appearanceMode: "in_person" | "remote" | null
+		eventId?: string
+		emittedAtMs?: number
 	}) => void
 	/** LiveKit session room: persisted chat mirrored over WebSocket */
 	"session:chat": (payload: SessionChatMessage) => void
 	/** LiveKit session room: ENP started or stopped local session recording */
 	"session:recording-notice": (payload: SessionRecordingNotice) => void
-	/** Live session: ENP left — meeting paused (egress keeps running) */
+	/** Live session: ENP left — meeting paused; Time left freezes (egress keeps running) */
 	"session:meeting-paused": (payload: {
 		sessionRoomId: string
 		paused: boolean
 		pausedAt?: string | null
 		pausedByUserId?: string | null
+		meetingEndsAt?: string | null
 	}) => void
-	/** Live session: ENP rejoined — meeting resumed */
+	/** Live session: ENP rejoined — meeting resumed; paused time added back to meetingEndsAt */
 	"session:meeting-resumed": (payload: {
 		sessionRoomId: string
 		paused: boolean
 		pausedAt?: string | null
 		pausedByUserId?: string | null
+		meetingEndsAt?: string | null
+	}) => void
+	/** Live session: ENP ended (or system closed) the meeting — all participants should leave */
+	"session:ended": (payload: {
+		sessionRoomId: string
+		appointmentId: string
+		status: "ended" | string
+		/** `rescheduled` = live room closed for a new schedule; appointment stays confirmed. */
+		reason?: "completed" | "rescheduled"
 	}) => void
 	/** LiveKit session room: ENB principal e-sign phase updated */
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
@@ -132,6 +207,16 @@ export type QlegalServerToClientEvents = {
 		appointmentId: string
 		signerUserId: string
 	}) => void
+	/** IEN QuickSign: ENP sent this user a document signing link (email + Messages) */
+	"quicksign:signing-link-sent": (payload: {
+		documentTitle: string
+		role: "principal" | "witness" | "enp"
+		signDocumentUrl: string
+		documentIndex: number | null
+		documentCount: number | null
+		/** Set only for the booking client — links to their upload details page. */
+		reviewRequestId?: string | null
+	}) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing: ENA scheduled the virtual summary hearing */
@@ -160,6 +245,7 @@ export type QlegalServerToClientEvents = {
 		lastMessagePreview: string
 		lastMessageAt: string
 	}) => void
+	"dm:conversation-deleted": (payload: { conversationId: string }) => void
 	"dm:read": (payload: { conversationId: string; readerUserId: string; readAt: string }) => void
 	"dm:typing": (payload: {
 		conversationId: string
@@ -246,11 +332,11 @@ export function getQlegalSocket(): Socket {
 	}
 	const startPresencePing = () => {
 		stopPresencePing()
-		/** Keep ENP lastSeenAt fresh while the app tab is open (server throttles DB writes). */
+		/** Ask the server to re-read the active workspace. The connection itself stays online via the server keepalive. */
 		presencePingTimer = setInterval(() => {
-			if (instance.connected) instance.emit("ping")
+			if (instance.connected) instance.emit("presence")
 		}, 45_000)
-		if (instance.connected) instance.emit("ping")
+		if (instance.connected) instance.emit("presence")
 	}
 
 	instance.on("connect", () => {
@@ -305,22 +391,35 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("appointments:payment-updated")
 	forward("appointments:meeting-recording-added")
 	forward("appointments:meeting-recording-removed")
+	forward("appointments:meeting-document-added")
+	forward("appointments:meeting-document-removed")
 	forward("tokens:balance-updated")
+	forward("postpaid:statement-issued")
+	forward("postpaid:statement-reminder")
+	forward("postpaid:suspended")
+	forward("postpaid:statement-settled")
+	forward("postpaid:limit-warning")
+	forward("postpaid:reload-decided")
+	forward("postpaid:waive-decided")
+	forward("notario-billing:invoice-updated")
 	forward("identity:updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
 	forward("document-review:pending")
 	forward("document-review:open")
 	forward("document-review:updated")
+	forward("sessions:guest-invited")
 	forward("session:chat")
 	forward("session:recording-notice")
 	forward("session:meeting-paused")
 	forward("session:meeting-resumed")
+	forward("session:ended")
 	forward("session:enb-signing")
 	forward("session:meeting-signing-updated")
 	forward("session:meeting-time-block")
 	forward("session:signer-queue-updated")
 	forward("session:signer-notarization-ready")
+	forward("quicksign:signing-link-sent")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:scheduled")
 	forward("commission-hearing:ended")
@@ -331,6 +430,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("commission-hearing:opposition-updated")
 	forward("dm:message")
 	forward("dm:conversation-updated")
+	forward("dm:conversation-deleted")
 	forward("dm:read")
 	forward("dm:typing")
 }
@@ -381,6 +481,13 @@ function whenSocketConnected(): Promise<void> {
 
 const joinedSessionRooms = new Set<string>()
 
+/** `ws:error` codes the server sends in reply to `join-session`. */
+const JOIN_SESSION_ERROR_CODES = new Set([
+	"session_forbidden",
+	"unauthenticated",
+	"invalid_payload",
+])
+
 /** Join a LiveKit session room for real-time events (chat, recording notices). */
 export async function joinSessionRoom(roomId: string): Promise<void> {
 	ensureQlegalSocketConnected()
@@ -408,8 +515,9 @@ export async function joinSessionRoom(roomId: string): Promise<void> {
 			resolve()
 		}
 
+		// Any refusal of this join ends the wait at once; otherwise it only times out 10s later.
 		const onError = (payload: { code: string; message: string }) => {
-			if (payload.code !== "session_forbidden") {
+			if (!JOIN_SESSION_ERROR_CODES.has(payload.code)) {
 				return
 			}
 			window.clearTimeout(timeout)

@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 
+import { brand } from "@/core/brand/brand"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -25,7 +26,8 @@ export function ClientOnboarding() {
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p className="text-muted-foreground text-sm">
-							Your profile is complete. You can now access the dashboard to start using QLegal
+							Your profile is complete. You can now access the dashboard to start using{" "}
+							{brand.shortName}
 							services.
 						</p>
 						<Link href="/dashboard" className={buttonVariants()}>

@@ -2,43 +2,18 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import Link from "next/link"
-import {
-	ArrowRight01FreeIcons,
-	Calendar03FreeIcons,
-	CalendarUserFreeIcons,
-	CheckmarkCircleFreeIcons,
-	CourtHouseFreeIcons,
-	Download04FreeIcons,
-	IdentityCardFreeIcons,
-	JusticeScaleFreeIcons,
-	LicenseFreeIcons,
-	MedalFreeIcons,
-	Message01FreeIcons,
-	Refresh01FreeIcons,
-	SecurityCheckFreeIcons,
-	Shield01FreeIcons,
-	SignatureFreeIcons,
-	StampFreeIcons,
-	TaskDoneFreeIcons,
-	UserCircleFreeIcons,
-	UserShieldFreeIcons,
-	ViewFreeIcons,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 import { toast } from "sonner"
 
-import type {
-	EnpCommissionApplication,
-	LmsTrainingCertificate,
-	MaintenanceWindow,
-	UserProfile,
+import {
+	type EnpCommissionApplication,
+	type LmsTrainingCertificate,
+	type MaintenanceWindow,
+	type UserProfile,
 } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { brand } from "@/core/brand/brand"
 import {
 	Card,
 	CardContent,
@@ -52,16 +27,13 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { useMaintenanceNoticesQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
-import {
-	EnpAccountStatusBento,
-	EnpActivityBento,
-	VizBentoTile,
-} from "@/features/dashboard/components/enp-dashboard-bento"
+import { EnpDashboardHome } from "@/features/dashboard/components/enp-dashboard-home"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
-// import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
-import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
+import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
+import { EnpCommissionRevokedNotice } from "@/features/enp-commission-certificate/components/enp-commission-revoked-notice"
+import { EnpCommissionUploadedForYouNotice } from "@/features/enp-commission-certificate/components/enp-commission-uploaded-for-you-notice"
 import {
 	downloadLmsCertificate,
 	inferQlearnCertificatePdfUrl,
@@ -72,21 +44,12 @@ import {
 	normalizeQlearnCertificateNumber,
 	resolveQlearnStudentCertificateViewUrl,
 } from "@/features/integration/lib/lms-certificate-download"
-import { IdentityDuplicateBlockedNotice } from "@/features/kyc/components/identity-duplicate-blocked-notice"
-import { isIdentityBlockedAsDuplicate } from "@/features/kyc/lib/identity-renewal-pending"
-import { identityReverificationBadgeLabel } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	invalidateAuthProfileQuery,
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
-import {
-	accountRoleBadgeLabel,
-	resolveProfileAccountRoleBadge,
-} from "@/features/profile/lib/account-role-badge"
-import { profilePath } from "@/features/profile/lib/profile-routes"
-import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
 
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
 	const starts = format(new Date(window.startsAt), "PPp")
@@ -121,39 +84,6 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 	)
 }
 
-type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
-
-function roleDisplayLabel(
-	profile: Pick<UserProfile, "role" | "accountRoleBadge" | "hasEnpProfile">
-): string {
-	if (
-		profile.role === "admin" ||
-		profile.role === "super_admin" ||
-		profile.role === "sub_org_admin"
-	) {
-		switch (profile.role) {
-			case "admin":
-				return "Administrator"
-			case "sub_org_admin":
-				return "Organization admin"
-			default:
-				return "User"
-		}
-	}
-	return accountRoleBadgeLabel(resolveProfileAccountRoleBadge(profile))
-}
-
-function roleIcon(role: UserProfile["role"]): HugeIcon {
-	switch (role) {
-		case "enp":
-		case "admin":
-		case "sub_org_admin":
-			return UserShieldFreeIcons
-		default:
-			return UserCircleFreeIcons
-	}
-}
-
 function onboardingCopy(step: UserProfile["onboardingStep"]): { title: string; subtitle: string } {
 	if (step === "complete") {
 		return { title: "Complete", subtitle: "All steps complete" }
@@ -165,58 +95,6 @@ function onboardingCopy(step: UserProfile["onboardingStep"]): { title: string; s
 		return { title: "Get started", subtitle: "Account setup" }
 	}
 	return { title: "In progress", subtitle: "Finish remaining onboarding steps" }
-}
-
-function kycCopy(status: UserProfile["identityStatus"]): { title: string; subtitle: string } {
-	switch (status) {
-		case "verified":
-			return { title: "Verified", subtitle: "KYC complete" }
-		case "pending":
-			return { title: "In progress", subtitle: "Verification under review" }
-		default:
-			return { title: "Not done", subtitle: "Complete KYC verification" }
-	}
-}
-
-function identityStatusLabel(status: UserProfile["identityStatus"]): string {
-	switch (status) {
-		case "verified":
-			return "Verified"
-		case "pending":
-			return "Under review"
-		case "rejected":
-			return "Declined"
-		case "expired":
-			return "Expired"
-		default:
-			return "Not verified"
-	}
-}
-
-function identityStatusTone(
-	status: UserProfile["identityStatus"]
-): "default" | "secondary" | "destructive" | "outline" {
-	switch (status) {
-		case "verified":
-			return "default"
-		case "pending":
-			return "secondary"
-		case "rejected":
-		case "expired":
-			return "destructive"
-		default:
-			return "outline"
-	}
-}
-
-function identitySteps(profile: UserProfile) {
-	const verified = profile.identityStatus === "verified"
-	const pending = profile.identityStatus === "pending"
-	return [
-		{ label: "Liveness check", done: verified || pending },
-		{ label: "Government ID upload", done: verified || pending },
-		{ label: "Identity verification", done: verified },
-	]
 }
 
 function certificationCopy(status: UserProfile["certificateStatus"]): {
@@ -231,11 +109,6 @@ function certificationCopy(status: UserProfile["certificateStatus"]): {
 		default:
 			return { title: "Not certified", subtitle: "Complete certification" }
 	}
-}
-
-function certRefForTile(profile: UserProfile): string {
-	if (profile.commissionNumber) return profile.commissionNumber
-	return profile.id.replace(/-/g, "").toUpperCase().slice(-8)
 }
 
 function displayCertificateId(profile: UserProfile): string {
@@ -280,57 +153,6 @@ function scCommissionBadge(profile: UserProfile): { label: string; hint: string 
 		return { label: "Pending", hint: "Awaiting SC activation" }
 	}
 	return { label: "Active", hint: "Commission on file with the Supreme Court" }
-}
-
-type StatTone = "neutral" | "success" | "warning"
-
-function CardTitleWithIcon({ icon, children }: { icon: HugeIcon; children: React.ReactNode }) {
-	return (
-		<div className="flex items-center gap-2.5">
-			<span className="bg-muted text-muted-foreground inline-flex size-8 items-center justify-center rounded-md">
-				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
-			</span>
-			<CardTitle className="text-base">{children}</CardTitle>
-		</div>
-	)
-}
-
-function NotarizationServiceRow({
-	href,
-	external = false,
-	icon,
-	title,
-	description,
-}: {
-	href: Route
-	external?: boolean
-	icon: HugeIcon
-	title: string
-	description: string
-}) {
-	return (
-		<Link
-			href={href}
-			target={external ? "_blank" : undefined}
-			rel={external ? "noopener noreferrer" : undefined}
-			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-3 rounded-lg border p-3 transition-colors"
-		>
-			<span className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
-				<HugeiconsIcon icon={icon} className="size-[18px]" strokeWidth={2} />
-			</span>
-			<span className="min-w-0 flex-1">
-				<span className="block text-sm leading-snug font-semibold break-words">{title}</span>
-				<span className="text-muted-foreground text-xs leading-relaxed break-words">
-					{description}
-				</span>
-			</span>
-			<HugeiconsIcon
-				icon={ArrowRight01FreeIcons}
-				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
-				strokeWidth={2}
-			/>
-		</Link>
-	)
 }
 
 function commissionApplicationAction(application: EnpCommissionApplication | null): {
@@ -393,18 +215,12 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const apptQ = useAppointmentsQuery({ page: 1, limit: 100 })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const appointmentList = selectAppointmentList(apptQ.data)
-	const documentTypeOverview = appointmentList?.documentTypeOverview
 	const statusCounts = appointmentList?.statusCounts
 	const appointments = appointmentList?.items ?? []
 	const pendingCount = statusCounts?.pending ?? 0
 	const activeAppointments = (statusCounts?.confirmed ?? 0) + (statusCounts?.in_session ?? 0)
-	const pendingLabel =
-		pendingCount === 0
-			? "No pending requests"
-			: `${pendingCount} pending request${pendingCount === 1 ? "" : "s"}`
 
 	const ob = onboardingCopy(profile.onboardingStep)
-	const kyc = kycCopy(profile.identityStatus)
 	const cert = certificationCopy(profile.certificateStatus)
 	const lmsEnabled = isLmsOnboardingEnabled(profile)
 	const certified = profile.certificateStatus === "active"
@@ -446,7 +262,6 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 						? "QLearn metadata unavailable — try View or Refresh"
 						: "Not issued by QLearn yet"))
 		: displayCertificateId(profile)
-	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
 	/**
 	 * Match admin users table: always offer View via the session PDF proxy when LMS is on.
@@ -481,329 +296,102 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 			)
 	}
 
-	const certSubtitle =
-		profile.certificateStatus === "active" ? (
-			<span className="text-foreground font-medium">ID: {certRef}</span>
-		) : (
-			cert.subtitle
+	const upcomingCount =
+		(statusCounts?.pending ?? 0) +
+		(statusCounts?.quote_sent ?? 0) +
+		(statusCounts?.confirmed ?? 0) +
+		(statusCounts?.in_session ?? 0)
+	const completedCount = statusCounts?.ended ?? 0
+	const appointmentTotal = statusCounts?.all ?? appointments.length
+	const quotedTotal = appointments
+		.filter(
+			appointment =>
+				typeof appointment.quoteTotalPhp === "number" &&
+				appointment.quoteTotalPhp > 0 &&
+				appointment.status !== "cancelled" &&
+				appointment.status !== "declined"
 		)
-
-	const onboardingTone: StatTone = profile.onboardingStep === "complete" ? "success" : "warning"
-	const certTone: StatTone =
-		profile.certificateStatus === "active"
-			? "success"
-			: profile.certificateStatus === "passed"
-				? "warning"
-				: "neutral"
-	const kycTone: StatTone =
-		profile.identityStatus === "verified"
-			? "success"
-			: profile.identityStatus === "pending"
-				? "warning"
-				: "neutral"
-	const scTone: StatTone =
-		scTop.label === "Active" ? "success" : scTop.label === "Pending" ? "warning" : "neutral"
+		.reduce((sum, appointment) => sum + (appointment.quoteTotalPhp ?? 0), 0)
+	const certificateHint = qlearnCert
+		? `Issued ${new Date(qlearnCert.issuedAt).toLocaleDateString()} · ${qlearnCert.certificateNumber}`
+		: lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching
+			? certified || qlearnCertQ.isError
+				? "Click View to load the PDF from QLearn, or Refresh to sync."
+				: "Finish the Final Quiz on QLearn, then click Refresh."
+			: lmsEnabled
+				? `Issued by QLearn after you pass the Final Quiz on Mastering ${brand.shortName}.`
+				: certified && !canViewCertificate
+					? "This is a reference ID only. A local QL-ENP certificate has no PDF to view."
+					: "Your certificate details appear here once they are issued."
 
 	return (
 		<div className="space-y-8">
+			<EnpCommissionRevokedNotice profile={profile} placement="dashboard" />
+			<EnpCommissionUploadedForYouNotice profile={profile} />
+
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 
-			<ClientTokenBalanceBanner role={profile.role} />
+			{!profile.enpCommissionCertificate?.fileObjectId &&
+			profile.accountRoleBadge !== "enp" &&
+			profile.role !== "enp" &&
+			profile.enpCommissionCertificate?.status !== "approved" ? (
+				<EnpCommissionCertificateCard profile={profile} />
+			) : null}
 
 			{profile.commissionApplicationsModuleEnabled && latestCommissionHearing?.scheduledAt ? (
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
 
-			{/* Activity statistics + account status */}
-			<div className="space-y-8">
-				{profile.role === "enp" ? (
-					<EnpActivityBento
-						appointmentsLoading={apptQ.isPending}
-						documentTypeOverviewLoading={apptQ.isPending}
-						appointmentStatusCounts={statusCounts}
-						appointments={appointments}
-						documentTypeOverview={documentTypeOverview}
-						activeAppointments={activeAppointments}
-						icons={{
-							notarialActs: StampFreeIcons,
-							thisMonth: Calendar03FreeIcons,
-							pendingScSync: Refresh01FreeIcons,
-							completedSessions: CheckmarkCircleFreeIcons,
-							pendingRequests: CalendarUserFreeIcons,
-							activeAppointments: Message01FreeIcons,
-						}}
-					/>
-				) : null}
+			<EnpDashboardHome
+				profile={profile}
+				appointments={appointments}
+				appointmentsLoading={apptQ.isPending}
+				pendingCount={pendingCount}
+				activeCount={activeAppointments}
+				upcomingCount={upcomingCount}
+				completedCount={completedCount}
+				appointmentTotal={appointmentTotal}
+				quotedTotal={quotedTotal}
+				certificationLabel={cert.title}
+				onboardingLabel={ob.title}
+				scLabel={scTop.label}
+				scHint={scTop.hint}
+				certId={certId}
+				certified={certified}
+				certificateHint={certificateHint}
+				canViewCertificate={canViewCertificate}
+				certificateViewDisabled={certificateViewDisabled}
+				onViewCertificate={() => {
+					if (certificateViewDisabled) {
+						toast.message("Certificate PDF not ready", {
+							description: "This certificate ID has no PDF attached.",
+						})
+						return
+					}
+					setCertificateModalOpen(true)
+				}}
+				onDownloadCertificate={onDownloadCertificate}
+				onRefreshCertificate={onRefreshQlearnCertificate}
+				refreshing={syncFromQlearn.isPending}
+				courseHref={qlearnViewUrl}
+				verifyHref={qlearnCert?.publicVerifyUrl ?? null}
+				commissionHref={commissionAction.href}
+				commissionLabel={commissionAction.label}
+				showCommission={certified && profile.commissionApplicationsModuleEnabled}
+			/>
 
-				{/* {profile.role === "enp" ? <EnpSessionUsageCard /> : null} */}
+			<EnpCertificateViewModal
+				open={certificateModalOpen}
+				onOpenChange={setCertificateModalOpen}
+				certificateId={certId}
+				pdfDownloadUrl={certificatePdfUrl}
+				proxyDownloadHref={lmsCertificateDownloadHref(true)}
+				viewOnQlearnUrl={qlearnViewUrl}
+			/>
 
-				<EnpAccountStatusBento
-					onboarding={ob}
-					certification={cert}
-					kyc={kyc}
-					scCommission={scTop}
-					certSubtitle={certSubtitle}
-					onboardingTone={onboardingTone}
-					certTone={certTone}
-					kycTone={kycTone}
-					scTone={scTone}
-					roleLabel={roleDisplayLabel(profile)}
-					organizationName={profile.subOrgName}
-					icons={{
-						onboarding: TaskDoneFreeIcons,
-						role: roleIcon(profile.role),
-						certification: MedalFreeIcons,
-						kyc: IdentityCardFreeIcons,
-						scCommission: JusticeScaleFreeIcons,
-					}}
-				/>
-			</div>
-
-			{/* ENP profile completeness reminder for Supreme Court sync */}
 			<EnpProfileReminder profile={profile} />
-
-			{certified && profile.commissionApplicationsModuleEnabled ? (
-				<Card className="border-border shadow-sm">
-					<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-						<div className="space-y-1">
-							<CardTitleWithIcon icon={CourtHouseFreeIcons}>
-								Electronic Notarial Commission
-							</CardTitleWithIcon>
-							<CardDescription className="text-muted-foreground pl-[42px] text-sm leading-relaxed">
-								Submit your personal qualifications, supporting documents, and undertakings to the
-								Electronic Notary Administrator (ENA) for commission processing.
-							</CardDescription>
-						</div>
-						<Link
-							href={commissionAction.href}
-							className={buttonVariants({
-								variant: commissionAction.variant,
-								className: "shrink-0",
-							})}
-						>
-							{commissionAction.label}
-						</Link>
-					</CardHeader>
-				</Card>
-			) : null}
-
-			<section className="space-y-3">
-				<div className="grid gap-4 xl:grid-cols-3">
-					<VizBentoTile
-						fillHeight
-						label={lmsEnabled ? "Your QLegal ENP Certificate" : "Your Certificate"}
-						icon={LicenseFreeIcons}
-						className="min-h-[360px]"
-					>
-						<div className="flex h-full min-h-0 flex-col gap-4">
-							<div className="bg-muted/40 border-border/60 rounded-md border px-3 py-2.5 font-mono text-sm break-all">
-								{certId}
-							</div>
-							{qlearnCert ? (
-								<p className="text-muted-foreground text-sm leading-relaxed">
-									Issued {new Date(qlearnCert.issuedAt).toLocaleDateString()} ·{" "}
-									{qlearnCert.certificateNumber}
-								</p>
-							) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
-								<p className="text-muted-foreground text-sm leading-relaxed">
-									{certified || qlearnCertQ.isError
-										? "Click View to load the PDF from QLearn (same as admin), or Refresh to sync metadata."
-										: "Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh — or try View if admin can already fetch your PDF."}
-								</p>
-							) : lmsEnabled ? (
-								<p className="text-muted-foreground text-sm leading-relaxed">
-									Issued by QLearn after you pass the Final Quiz on{" "}
-									<strong>Mastering Quanby Legal</strong>.
-								</p>
-							) : certified && !canViewCertificate ? (
-								<p className="text-muted-foreground text-sm leading-relaxed">
-									This is a reference ID only — there is no PDF to view for local{" "}
-									<code className="text-xs">QL-ENP</code> certificates. Use QLearn for a
-									downloadable certificate when LMS is enabled.
-								</p>
-							) : null}
-							<div className="mt-auto grid gap-2">
-								{canViewCertificate || lmsEnabled ? (
-									<>
-										<Button
-											type="button"
-											size="sm"
-											disabled={certificateViewDisabled}
-											onClick={() => {
-												if (certificateViewDisabled) {
-													toast.message("Certificate PDF not ready", {
-														description: "This certificate ID has no PDF attached.",
-													})
-													return
-												}
-												setCertificateModalOpen(true)
-											}}
-											className="w-full"
-										>
-											<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
-											View
-										</Button>
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											disabled={certificateViewDisabled}
-											onClick={onDownloadCertificate}
-											className="w-full"
-										>
-											<HugeiconsIcon
-												icon={Download04FreeIcons}
-												className="mr-2 size-4"
-												strokeWidth={2}
-											/>
-											Download
-										</Button>
-									</>
-								) : (
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										View / Download are unavailable until a QLearn certificate (<code>QLRN-…</code>)
-										is issued.
-									</p>
-								)}
-								{lmsEnabled || qlearnCert?.publicVerifyUrl ? (
-									<div className="flex flex-wrap gap-2">
-										{lmsEnabled ? (
-											<Link
-												href={resolveQlearnStudentCertificateViewUrl(qlearnCert?.verifyUrl)}
-												target="_blank"
-												rel="noopener noreferrer"
-												className={buttonVariants({ variant: "outline", size: "sm" })}
-											>
-												QLegal ENP Course
-											</Link>
-										) : null}
-										{lmsEnabled ? (
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												disabled={syncFromQlearn.isPending}
-												onClick={onRefreshQlearnCertificate}
-											>
-												<HugeiconsIcon
-													icon={Refresh01FreeIcons}
-													className="mr-2 size-4"
-													strokeWidth={2}
-												/>
-												{syncFromQlearn.isPending ? "Refreshing" : "Refresh"}
-											</Button>
-										) : null}
-										{qlearnCert?.publicVerifyUrl ? (
-											<Link
-												href={qlearnCert.publicVerifyUrl}
-												target="_blank"
-												rel="noopener noreferrer"
-												className={buttonVariants({ variant: "outline", size: "sm" })}
-											>
-												Verify
-											</Link>
-										) : null}
-									</div>
-								) : null}
-							</div>
-							<EnpCertificateViewModal
-								open={certificateModalOpen}
-								onOpenChange={setCertificateModalOpen}
-								certificateId={certId}
-								pdfDownloadUrl={certificatePdfUrl}
-								proxyDownloadHref={lmsCertificateDownloadHref(true)}
-								viewOnQlearnUrl={qlearnViewUrl}
-							/>
-						</div>
-					</VizBentoTile>
-
-					<VizBentoTile
-						fillHeight
-						label="Identity verification"
-						icon={Shield01FreeIcons}
-						href={profilePath(profile.role, { focus: "kyc" })}
-						className="min-h-[360px]"
-					>
-						<div className="flex h-full min-h-0 flex-col gap-4">
-							<div className="flex flex-wrap items-center gap-2">
-								{isIdentityBlockedAsDuplicate(profile) ? (
-									<Badge variant="destructive">Blocked</Badge>
-								) : (
-									<Badge variant={identityStatusTone(profile.identityStatus)}>
-										{identityStatusLabel(profile.identityStatus)}
-									</Badge>
-								)}
-								{profile.identityStatus === "verified" &&
-								identityReverificationBadgeLabel(profile) ? (
-									<Badge variant="outline">{identityReverificationBadgeLabel(profile)}</Badge>
-								) : null}
-							</div>
-							{isIdentityBlockedAsDuplicate(profile) ? (
-								<IdentityDuplicateBlockedNotice
-									reference={profile.identityBlockedReference}
-									showSupportLink={false}
-								/>
-							) : (
-								<p className="text-muted-foreground text-sm leading-relaxed">
-									{profile.identityStatus === "verified"
-										? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on QLegal."
-										: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
-								</p>
-							)}
-							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">
-								{identitySteps(profile).map(step => (
-									<li
-										key={step.label}
-										className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm"
-									>
-										<span className="text-muted-foreground min-w-0 break-words">{step.label}</span>
-										<span
-											className={
-												step.done
-													? "shrink-0 font-medium text-emerald-600 dark:text-emerald-400"
-													: "shrink-0 font-medium text-amber-600 dark:text-amber-400"
-											}
-										>
-											{step.done ? "Complete" : "Pending"}
-										</span>
-									</li>
-								))}
-							</ul>
-						</div>
-					</VizBentoTile>
-
-					<VizBentoTile
-						fillHeight
-						label="Notarization services"
-						icon={StampFreeIcons}
-						className="min-h-[360px]"
-					>
-						<div className="flex h-full min-h-0 flex-col gap-3">
-							<NotarizationServiceRow
-								href="/appointments"
-								icon={CalendarUserFreeIcons}
-								title="Manage appointments"
-								description={pendingLabel}
-							/>
-							<NotarizationServiceRow
-								href="/ien-session"
-								icon={SignatureFreeIcons}
-								title="IEN Session"
-								description="Resume in-person electronic notarization sessions."
-							/>
-							<NotarizationServiceRow
-								href={verifyDocumentPageHref({}) as Route}
-								external
-								icon={SecurityCheckFreeIcons}
-								title="Document verifier"
-								description="Confirm a notarized PDF is authentic."
-							/>
-						</div>
-					</VizBentoTile>
-				</div>
-			</section>
 		</div>
 	)
 }

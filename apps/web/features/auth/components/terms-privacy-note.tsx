@@ -46,7 +46,7 @@ export function TermsPrivacyNote({
 
 	const termsLink = (
 		<ExternalPolicyLink href={termsUrl || env.NEXT_PUBLIC_TERMS_URL || "/terms-of-use"}>
-			General Terms
+			Terms of Use
 		</ExternalPolicyLink>
 	)
 
@@ -68,7 +68,7 @@ export function TermsPrivacyNote({
 		<FieldDescription
 			className={cn(
 				"px-0 text-left",
-				compact ? "text-[11px] leading-snug" : "text-xs leading-relaxed"
+				compact ? "text-[0.6875rem] leading-snug" : "text-xs leading-relaxed"
 			)}
 		>
 			{showConsent ? (
@@ -82,7 +82,7 @@ export function TermsPrivacyNote({
 							onConsentChange?.(next)
 							if (next && typeof onConsented === "function") onConsented()
 						}}
-						aria-label="Agree to General Terms and Privacy Policy"
+						aria-label="Agree to Terms of Use and Privacy Policy"
 					/>
 					<label htmlFor={id} className="text-muted-foreground cursor-pointer select-none">
 						{consentCopy}

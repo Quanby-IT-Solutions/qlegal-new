@@ -40,7 +40,6 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 		id: entry.id,
 		firstName: entry.firstName,
 		lastName: entry.lastName,
-		email: entry.email,
 		phone: "Hidden until booking",
 		avatarUrl: entry.avatarUrl,
 		npn: "Registered ENP",
@@ -54,6 +53,7 @@ function mapDirectoryEntryToNotary(entry: NotaryDirectoryEntry): NotaryProfile {
 		baseFee: entry.baseFee,
 		availableModes: entry.availableModes.map(mode => (mode === "in_person" ? "in-person" : mode)),
 		bio: "Registered ENP listed in the verified notary directory.",
+		paymentCancellationPolicy: entry.paymentCancellationPolicy,
 		yearsExperience: 0,
 		isAvailable: entry.isOnline,
 	}
@@ -192,7 +192,11 @@ export function NotaryDirectoryContent() {
 				onRequestAppointment={startBooking}
 			/>
 
-			<Dialog open={bookingNotary !== null} onOpenChange={open => !open && setBookingNotary(null)}>
+			<Dialog
+				open={bookingNotary !== null}
+				onOpenChange={open => !open && setBookingNotary(null)}
+				disablePointerDismissal
+			>
 				<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
 					<DialogHeader>
 						<DialogTitle>Send document for review</DialogTitle>

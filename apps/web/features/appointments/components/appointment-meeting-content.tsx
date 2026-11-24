@@ -10,7 +10,7 @@ import {
 	ArrowLeft01Icon,
 	Calendar03FreeIcons,
 	CheckmarkCircle02Icon,
-	MoreHorizontalCircle01Icon,
+	MoreHorizontalIcon,
 	RefreshIcon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
@@ -20,7 +20,6 @@ import { toast } from "sonner"
 
 import {
 	canAccessRenSessionRecording,
-	CLIENT_CANCELLATION_FEE_PHP,
 	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	requireMeetingScreenShareForParticipant,
@@ -65,8 +64,15 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { useCanShareScreen } from "@/core/hooks/use-can-share-screen"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
@@ -76,30 +82,53 @@ import {
 	useApplyEnpNoShowMutation,
 	useAppointmentQuery,
 	useAppointmentStatusMutation,
+	useCancelAppointmentMutation,
+	useClientCancelPreviewQuery,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
 import {
 	useAppointmentAttachmentsQuery,
+	useApproveUnfinishedClientExtensionMutation,
+	useCreateClientExtensionRequestMutation,
 	useDeleteMeetingRecordingMutation,
+	useGrantEnpFaultMeetingExtensionMutation,
 	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
 	usePauseMeetingMutation,
+	useRejectClientExtensionRequestMutation,
 	useResumeMeetingMutation,
 	useSessionChatQuery,
 	useSignMeetingEnbEntryMutation,
 	useStartMeetingEnbSigningMutation,
 	useStartSessionRecordingMutation,
 	useSyncMeetingTimeBlockMutation,
+	useUnfinishedExtensionChoiceQuery,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
+import { canEnpRescheduleRenAppointment } from "@/features/appointments/lib/can-enp-reschedule-ren"
+import { enpCancelPaidBookingNotice } from "@/features/appointments/lib/client-appointment-lifecycle-toast"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import {
+	clientEnbSignedConfirmation,
+	clientPendingEnbBannerCopy,
+	ENB_SIGN_ERROR_TOAST,
+	enpWaitingForClientEnbMessage,
+	shouldPromptClientForPendingEnb,
+	shouldPromptClientLeaveForPendingEnb,
+	shouldShowEnpWaitingForClientEnb,
+} from "@/features/appointments/lib/enb-signing-ux"
+import { EXTENSION_CASH_REJECTED_NOTICE } from "@/features/appointments/lib/extension-cash-rejection"
+import { guestJoinFailureOutcome } from "@/features/appointments/lib/guest-join-failure"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
+import { QUEUED_ENP_ADMISSION_BANNER } from "@/features/appointments/lib/queued-admission-copy"
+import { canCancelRenInSessionAppointment } from "@/features/appointments/lib/ren-in-session-cancel"
+import { useRenMeetingTabCoordinator } from "@/features/appointments/lib/ren-meeting-tab-coordinator"
 import {
 	hasRenLobbyAttestationAck,
 	renLobbyAttestationStorageKey,
@@ -108,26 +137,56 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
+import { useClientNotarizationCompleteToast } from "@/features/appointments/lib/use-client-notarization-complete-toast"
+import { useMeetingNotarizedPdfEndSessionGate } from "@/features/appointments/lib/use-meeting-notarized-pdf-end-session-gate"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { useConfirmSignerConnectedMutation } from "@/features/sessions/api/session-signer-queue.hooks"
 import { env } from "@/env"
 
+import { useRecordingStart } from "../hooks/use-recording-start"
 import {
 	isConsultationEndSessionBlocked,
 	sessionEndedPanelContent,
 } from "../lib/consultation-meeting-access"
-import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
+import { consultationMeetingEndsAt } from "../lib/consultation-meeting-ends-at"
 import {
+	joinPayloadAfterEnpResume,
+	resolveMeetingPausedAtForDisplay,
+} from "../lib/meeting-pause-display"
+import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
+import { liveKitTokenRefreshDelayMs } from "../lib/livekit-token-expiry"
+import {
+	buildIenSignHref,
 	canAccessMeetingLobby,
+	ienInPersonReturnPath,
 	isClientNoShowCancellation,
 	isEnpNoShowCancellation,
-	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	isInPersonQuicksignAppointment,
+	isSessionEndedForReschedule,
+	shouldExitLiveMeetingAfterSessionEnded,
 	shouldRedirectUnavailablePrincipalSessionRoute,
 	viewerIsHybridIenBookingClient,
 } from "../lib/meeting-access"
+import {
+	clientNoShowAppliesToSession,
+	clientNoShowUiEligible,
+	endSessionConfirmVariant,
+	HYBRID_END_SESSION_CONFIRM_COPY,
+	notarizationCompleteBlocksCancel,
+} from "../lib/meeting-client-no-show"
+import {
+	clientPaysExtensionActionLabel,
+	enpCoversExtensionActionLabel,
+	renExtensionControls,
+	resolveExtensionDisplayUnit,
+	shouldHideUnfinishedTimerChoice,
+} from "../lib/meeting-extension-copy"
+import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
+import { LeavePendingEnbDialog } from "./meeting/dialogs/leave-pending-enb-dialog"
+import { MeetingEndedByEnpDialog } from "./meeting/dialogs/meeting-ended-by-enp-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { EnpJoinPresenceWatcher } from "./meeting/enp-join-presence-watcher"
 import {
@@ -138,20 +197,35 @@ import {
 	DynamicSessionDocumentsPanel,
 	DynamicSessionRecordingsPanel,
 } from "./meeting/meeting-dynamic-panels"
+import {
+	meetingLiveShellClassName,
+	meetingLiveStageCardClassName,
+	meetingSidebarColumnClassName,
+	meetingVideoColumnClassName,
+	meetingVideoSidebarGridClassName,
+} from "./meeting/meeting-live-shell-layout"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
+import {
+	clientPaysRenExtension,
+	enpReviewsDirectExtensionPayment,
+} from "./meeting/meeting-payment-tab"
 import {
 	MeetingPausedOverlay,
 	MeetingRecordingStatusBanner,
 } from "./meeting/meeting-recording-status-banner"
-import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
+import {
+	MeetingRenCountdown,
+	MeetingTimeWarningBanner,
+	useRenExtendOfferOpen,
+} from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
-import { SignerQueueEnpPanel } from "./meeting/signer-queue-enp-panel"
 import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
 } from "./meeting/signing-screen-share-gate"
+import { RenRescheduleDialog } from "./ren-reschedule-dialog"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -161,9 +235,14 @@ const LiveKitRoomBoundary = dynamic(
 	{ ssr: false }
 )
 
+/** The no-show prompts are narrow and the cancel label is long, so stack the buttons full width. */
+const NO_SHOW_PROMPT_FOOTER_CLASS = "sm:flex-col-reverse"
+const NO_SHOW_CANCEL_ACTION_CLASS =
+	"bg-destructive hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90 h-auto min-h-8 whitespace-normal text-white"
+
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentsHomeHref,
-	error,
+	error: _error,
 	onRetry,
 }: {
 	appointmentsHomeHref: Route
@@ -225,7 +304,7 @@ export function AppointmentMeetingConnectionIssueDialog({
 					</div>
 				</div>
 
-				<DialogFooter className="mx-0 mb-0 flex-row items-center justify-between gap-3 border-t px-6 pt-4 pb-6">
+				<DialogFooter className="mx-0 mb-0 w-full flex-row flex-wrap items-center justify-between gap-3 border-t px-6 pt-4 pb-6">
 					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
 						Back to appointments
 					</Link>
@@ -248,13 +327,16 @@ export function AppointmentMeetingContent({
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const canShareScreen = useCanShareScreen()
-	const isGuestInvite = Boolean(guestInviteToken)
+	const hasGuestToken = Boolean(guestInviteToken?.trim())
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const [payload, setPayload] = React.useState<JoinTokenPayload | null>(() =>
 		readJoinPayload(appointmentId)
 	)
-	const isGuestParticipant = isGuestInvite || payload?.participantRole === "guest_signer"
 	const aptQ = useAppointmentQuery(appointmentId)
+	const apt = aptQ.data as Appointment | undefined
+	const isLoggedInInvitee = !hasGuestToken && apt?.viewerIsGuestInvitee === true
+	const isGuestInvite = hasGuestToken || isLoggedInInvitee
+	const isGuestParticipant = isGuestInvite || payload?.participantRole === "guest_signer"
 	const issueJoin = useIssueJoinTokenMutation()
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
@@ -266,6 +348,8 @@ export function AppointmentMeetingContent({
 	const pauseMeeting = usePauseMeetingMutation()
 	const resumeMeeting = useResumeMeetingMutation()
 	const [serverRecordingActive, setServerRecordingActive] = React.useState(false)
+	/** The room's current meeting run, from the start-recording result (null until known). */
+	const [liveSessionRun, setLiveSessionRun] = React.useState<number | null>(null)
 	const [recordingStartedAt, setRecordingStartedAt] = React.useState<string | null>(null)
 	const [recordingStartFailed, setRecordingStartFailed] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
@@ -276,13 +360,17 @@ export function AppointmentMeetingContent({
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
 	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
+	const [enpEndedAckOpen, setEnpEndedAckOpen] = React.useState(false)
+	const [tabTakeoverRequested, setTabTakeoverRequested] = React.useState(false)
 	const [endWithoutClientOpen, setEndWithoutClientOpen] = React.useState(false)
+	const [endHybridSessionOpen, setEndHybridSessionOpen] = React.useState(false)
 	const [clientHasJoinedRoom, setClientHasJoinedRoom] = React.useState(false)
 	const [enpHasJoinedRoom, setEnpHasJoinedRoom] = React.useState(false)
 	const [clientNoShowPromptOpen, setClientNoShowPromptOpen] = React.useState(false)
 	const [clientNoShowConfirmOpen, setClientNoShowConfirmOpen] = React.useState(false)
 	const [enpNoShowPromptOpen, setEnpNoShowPromptOpen] = React.useState(false)
 	const [enpNoShowConfirmOpen, setEnpNoShowConfirmOpen] = React.useState(false)
+	const [renInSessionCancelOpen, setRenInSessionCancelOpen] = React.useState(false)
 	const [keepWaitingAfterNoShow, setKeepWaitingAfterNoShow] = React.useState(() =>
 		readNoShowKeepWaiting(appointmentId)
 	)
@@ -290,37 +378,93 @@ export function AppointmentMeetingContent({
 		readEnpNoShowKeepWaiting(appointmentId)
 	)
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
-	const recordingStartRequestedRef = React.useRef(false)
+	/** Avoid re-forcing Payment after the client leaves that tab during one extension request. */
+	const extensionPaymentTabPromptedRef = React.useRef(false)
+	const recordingStart = useRecordingStart(appointmentId, roomId =>
+		startSessionRecording.mutateAsync(roomId)
+	)
 	const noShowPromptShownRef = React.useRef(false)
 	const noShowCancelStartedRef = React.useRef(false)
 	const enpNoShowPromptShownRef = React.useRef(false)
 	const enpNoShowCancelStartedRef = React.useRef(false)
 
-	const apt = aptQ.data as Appointment | undefined
 	const isConsultation = (apt?.appointmentPurpose ?? "notarization") === "consultation"
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
+	const isRenSessionMode = apt?.sessionMode === "remote" || apt?.sessionMode === "hybrid"
+	const notarizedPdfEndSessionGate = useMeetingNotarizedPdfEndSessionGate(appointmentId, {
+		enabled: Boolean(isEnp && !isConsultation && isRenSessionMode && payload?.sessionRoomId),
+	})
+	useClientNotarizationCompleteToast(appointmentId, {
+		enabled: Boolean(isClient && !isConsultation),
+	})
 	const isQueuedAdmission = apt?.signerAdmissionMode === "queued_1to1"
 	const confirmSignerConnected = useConfirmSignerConnectedMutation()
 	const currentUserId = session?.user?.id
+	const meetingTabRole = "participant"
+	const handleTabTakeover = React.useCallback(() => {
+		const roomId = payload?.sessionRoomId
+		if (isEnp && roomId) void pauseMeeting.mutateAsync(roomId).catch(() => undefined)
+		setTabTakeoverRequested(true)
+		clearJoinPayload(appointmentId)
+		setPayload(null)
+		preparedRef.current = false
+		guestPreparedRef.current = false
+	}, [appointmentId, isEnp, pauseMeeting, payload?.sessionRoomId])
+	const meetingTab = useRenMeetingTabCoordinator({
+		appointmentId,
+		role: meetingTabRole,
+		userId: currentUserId,
+		enabled: !sessionPending,
+		onTakeoverRequested: handleTabTakeover,
+	})
 
-	React.useEffect(() => {
-		if (isEnp && isQueuedAdmission) {
-			setMeetingSidebarTab(prev => (prev === "docs" ? "queue" : prev))
-		}
-	}, [isEnp, isQueuedAdmission])
 	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
+	const grantEnpFaultExtension = useGrantEnpFaultMeetingExtensionMutation()
 	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
 		() => payload?.meetingEndsAt ?? null
 	)
+	const [liveMeetingPausedAt, setLiveMeetingPausedAt] = React.useState<string | null>(
+		() => payload?.meetingPausedAt ?? null
+	)
+	const consultationEndsAtFallback = isConsultation
+		? consultationMeetingEndsAt(payload?.sessionStartedAt, apt?.durationMinutes)
+		: null
+	const extendOfferOpen = useRenExtendOfferOpen(
+		liveMeetingEndsAt ?? payload?.meetingEndsAt ?? consultationEndsAtFallback
+	)
 	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
+	const [extendPromptOpen, setExtendPromptOpen] = React.useState(false)
+	const [enpFaultOpen, setEnpFaultOpen] = React.useState(false)
+	const [enpFaultReason, setEnpFaultReason] = React.useState("")
+	const enpFaultKeyRef = React.useRef<string | null>(null)
 	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
+	const promptedEndsAtRef = React.useRef<string | null>(null)
 	const timeBlockSyncInFlightRef = React.useRef(false)
+	const zeroQuoteRenExtensionRef = React.useRef(false)
 
-	const isRenMeetingTimeBilling =
-		apt !== undefined &&
-		apt.sessionMode !== "in_person" &&
-		(apt.appointmentPurpose ?? "notarization") !== "consultation"
+	const isMeetingTimeBilling = apt !== undefined && apt.sessionMode !== "in_person"
+	const unfinishedChoiceQ = useUnfinishedExtensionChoiceQuery(
+		appointmentId,
+		(isEnp || isClient) && !isConsultation && isMeetingTimeBilling
+	)
+	const createClientExtension = useCreateClientExtensionRequestMutation()
+	const rejectClientExtension = useRejectClientExtensionRequestMutation()
+	const clientRequestKeyRef = React.useRef<string | null>(null)
+	const approveUnfinishedExtension = useApproveUnfinishedClientExtensionMutation()
+	const unfinishedChoiceRequired = unfinishedChoiceQ.data?.choiceRequired === true
+	const unfinishedRequestStatus = unfinishedChoiceQ.data?.requestStatus
+	const [hideUnfinishedChoice, setHideUnfinishedChoice] = React.useState(false)
+	React.useEffect(() => {
+		setHideUnfinishedChoice(false)
+	}, [appointmentId])
+	React.useEffect(() => {
+		if (unfinishedChoiceRequired) setHideUnfinishedChoice(false)
+	}, [unfinishedChoiceRequired])
+	React.useEffect(() => {
+		const status = unfinishedChoiceQ.data?.requestStatus
+		if (status && status !== "none") clientRequestKeyRef.current = null
+	}, [unfinishedChoiceQ.data?.requestStatus])
 
 	const requireMeetingScreenShare =
 		apt !== undefined &&
@@ -336,8 +480,28 @@ export function AppointmentMeetingContent({
 
 	React.useEffect(() => {
 		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
+		setLiveMeetingPausedAt(payload?.meetingPausedAt ?? null)
 		timeBlockNoticeKeyRef.current = null
-	}, [payload?.meetingEndsAt, appointmentId])
+	}, [payload?.meetingEndsAt, payload?.meetingPausedAt, appointmentId])
+
+	React.useEffect(() => {
+		const roomId = payload?.sessionRoomId
+		if (!roomId) return
+		const offPaused = subscribeQlegalEvent("session:meeting-paused", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(event.pausedAt ?? new Date().toISOString())
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		const offResumed = subscribeQlegalEvent("session:meeting-resumed", event => {
+			if (event.sessionRoomId !== roomId) return
+			setLiveMeetingPausedAt(null)
+			if (event.meetingEndsAt) setLiveMeetingEndsAt(event.meetingEndsAt)
+		})
+		return () => {
+			offPaused()
+			offResumed()
+		}
+	}, [payload?.sessionRoomId])
 
 	const showTimeBlockNotice = React.useCallback(
 		(input: {
@@ -355,39 +519,120 @@ export function AppointmentMeetingContent({
 		[isEnp]
 	)
 
-	const runMeetingTimeBlockSync = React.useCallback(async () => {
-		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+	const syncMeetingTimeBlockAsync = syncMeetingTimeBlock.mutateAsync
+	const confirmMeetingTimeExtension = React.useCallback(async () => {
+		if (!isEnp || !isMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
 		timeBlockSyncInFlightRef.current = true
 		try {
-			const result = await syncMeetingTimeBlock.mutateAsync(appointmentId)
+			const result = await syncMeetingTimeBlockAsync({
+				appointmentId,
+				confirmExtension: true,
+			})
 			if (result.meetingEndsAt) {
 				setLiveMeetingEndsAt(result.meetingEndsAt)
 			}
-			showTimeBlockNotice({
-				message: result.message,
-				tokensCharged: result.tokensCharged,
-				meetingEndsAt: result.meetingEndsAt,
-				blocksKey: result.blocksChargedTotal,
-			})
+			setExtendPromptOpen(false)
+			if (result.charged) {
+				toast.success(result.message ?? "Meeting time extended.")
+			} else if (result.message) {
+				toast.message(result.message)
+			}
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
 		} finally {
 			timeBlockSyncInFlightRef.current = false
 		}
-	}, [
-		appointmentId,
-		isEnp,
-		isRenMeetingTimeBilling,
-		showTimeBlockNotice,
-		syncMeetingTimeBlock.mutateAsync,
-	])
-
-	React.useEffect(() => {
-		if (!isEnp || !isRenMeetingTimeBilling || !payload?.sessionRoomId) return
-		void runMeetingTimeBlockSync()
-		// Intentionally once per room join — not on every callback identity change.
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- initial ENP sync after join
-	}, [isEnp, isRenMeetingTimeBilling, payload?.sessionRoomId, appointmentId])
+	}, [appointmentId, isEnp, isMeetingTimeBilling, syncMeetingTimeBlockAsync])
+	const onExtendThirtyMinutes = React.useCallback(() => {
+		setExtendPromptOpen(true)
+	}, [])
+	const grantEnpFaultAsync = grantEnpFaultExtension.mutateAsync
+	const confirmEnpFaultExtension = React.useCallback(async () => {
+		if (!isEnp || !isMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+		const reason = enpFaultReason.trim()
+		if (!reason) {
+			toast.error("A reason is required when the ENP covers the extension.")
+			return
+		}
+		const idempotencyKey = enpFaultKeyRef.current ?? crypto.randomUUID()
+		enpFaultKeyRef.current = idempotencyKey
+		timeBlockSyncInFlightRef.current = true
+		try {
+			const result = await grantEnpFaultAsync({
+				appointmentId,
+				reason,
+				idempotencyKey,
+			})
+			if (result.meetingEndsAt) {
+				setLiveMeetingEndsAt(result.meetingEndsAt)
+			}
+			setEnpFaultOpen(false)
+			setEnpFaultReason("")
+			enpFaultKeyRef.current = null
+			if (result.charged && result.message) {
+				toast.success(result.message)
+			}
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
+		} finally {
+			timeBlockSyncInFlightRef.current = false
+		}
+	}, [appointmentId, enpFaultReason, grantEnpFaultAsync, isEnp, isMeetingTimeBilling])
+	const onEnpFaultExtension = React.useCallback(() => {
+		enpFaultKeyRef.current ??= crypto.randomUUID()
+		setEnpFaultOpen(true)
+	}, [])
+	const approveUnfinishedAsync = approveUnfinishedExtension.mutateAsync
+	const chooseUnfinishedExtend = React.useCallback(async () => {
+		if (!isEnp || timeBlockSyncInFlightRef.current) return
+		timeBlockSyncInFlightRef.current = true
+		try {
+			const result = await approveUnfinishedAsync(appointmentId)
+			setHideUnfinishedChoice(true)
+			if (result.meetingEndsAt) setLiveMeetingEndsAt(result.meetingEndsAt)
+			if (result.waitingForPayment && result.message) toast.message(result.message)
+			else if (result.charged && result.message) toast.success(result.message)
+			void unfinishedChoiceQ.refetch()
+		} catch (e) {
+			const message = getOrpcMutationErrorMessage(e, "Could not extend meeting time.")
+			if (/already made/i.test(message)) {
+				setHideUnfinishedChoice(true)
+				void unfinishedChoiceQ.refetch()
+				toast.message("Extension was already chosen. Waiting for client payment if a fee applies.")
+			} else {
+				toast.error(message)
+			}
+		} finally {
+			timeBlockSyncInFlightRef.current = false
+		}
+	}, [appointmentId, approveUnfinishedAsync, isEnp, unfinishedChoiceQ])
+	const createClientExtensionAsync = createClientExtension.mutateAsync
+	const requestClientExtension = React.useCallback(async () => {
+		if (!isClient) return
+		const idempotencyKey = clientRequestKeyRef.current ?? crypto.randomUUID()
+		clientRequestKeyRef.current = idempotencyKey
+		try {
+			const result = await createClientExtensionAsync({ appointmentId, idempotencyKey })
+			if (result.status === "pending") {
+				toast.message("Extension requested. Waiting for the notary.")
+			}
+			void unfinishedChoiceQ.refetch()
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not request more time."))
+		}
+	}, [appointmentId, createClientExtensionAsync, isClient, unfinishedChoiceQ])
+	const rejectClientExtensionAsync = rejectClientExtension.mutateAsync
+	const rejectClientRequest = React.useCallback(async () => {
+		if (!isEnp) return
+		try {
+			await rejectClientExtensionAsync(appointmentId)
+			setHideUnfinishedChoice(true)
+			toast.message("Extension request rejected. No time was added.")
+			void unfinishedChoiceQ.refetch()
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not reject the extension request."))
+		}
+	}, [appointmentId, isEnp, rejectClientExtensionAsync, unfinishedChoiceQ])
 
 	React.useEffect(() => {
 		const roomId = payload?.sessionRoomId
@@ -403,9 +648,23 @@ export function AppointmentMeetingContent({
 				meetingEndsAt: event.meetingEndsAt,
 				blocksKey: event.timeBlocksCharged,
 			})
+			if (!isEnp && (event.blocksJustCharged ?? 0) > 0) {
+				const minutes = event.addedMinutes ?? 30
+				if (event.message) {
+					toast.message(event.message)
+				} else if (event.payer === "enp") {
+					toast.message(`Added ${minutes} minutes. The ENP covers this block.`)
+				} else if (event.payer === "client" && event.clientFeePhp && event.clientFeePhp > 0) {
+					toast.message(`Added ${minutes} minutes. The client pays ₱${event.clientFeePhp}.`)
+				} else if (event.payer === "client") {
+					toast.message(`Added ${minutes} minutes. The client covers this block.`)
+				} else {
+					toast.message(`Added ${minutes} minutes.`)
+				}
+			}
 		})
 		return off
-	}, [appointmentId, payload?.sessionRoomId, showTimeBlockNotice])
+	}, [appointmentId, isEnp, payload?.sessionRoomId, showTimeBlockNotice])
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
@@ -428,39 +687,19 @@ export function AppointmentMeetingContent({
 	}, [payload?.sessionStartedAt])
 	const clientNoShowGraceMinutes = payload?.clientNoShowGraceMinutes ?? 10
 	const enpNoShowGraceMinutes = payload?.enpNoShowGraceMinutes ?? 10
-	const showNoShowCancelButton =
-		isEnp && !clientHasJoinedRoom && keepWaitingAfterNoShow && apt?.status === "in_session"
-	const showEnpNoShowCancelButton =
-		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
-
-	React.useEffect(() => {
-		if (!isEnp || clientHasJoinedRoom || keepWaitingAfterNoShow || !sessionStartedAtMs) {
-			return undefined
-		}
-		if (apt?.status !== "in_session") return undefined
-
-		const graceMs = clientNoShowGraceMinutes * 60_000
-		const openWhenDue = () => {
-			if (noShowPromptShownRef.current || readNoShowKeepWaiting(appointmentId)) return
-			if (Date.now() < sessionStartedAtMs + graceMs) return
-			noShowPromptShownRef.current = true
-			setClientNoShowPromptOpen(true)
-		}
-
-		openWhenDue()
-		const remaining = sessionStartedAtMs + graceMs - Date.now()
-		if (remaining <= 0) return undefined
-		const timer = window.setTimeout(openWhenDue, remaining + 50)
-		return () => window.clearTimeout(timer)
-	}, [
+	/** Only hybrid turns this off; REN / IEN (and not-yet-loaded) keep the client no-show flow. */
+	const clientNoShowEnabled = clientNoShowAppliesToSession(apt?.sessionMode)
+	const cancelAppointment = useCancelAppointmentMutation()
+	const renInSessionCancelPreviewQ = useClientCancelPreviewQuery(
 		appointmentId,
-		apt?.status,
-		clientHasJoinedRoom,
-		clientNoShowGraceMinutes,
-		isEnp,
-		keepWaitingAfterNoShow,
-		sessionStartedAtMs,
-	])
+		Boolean(
+			!isGuestParticipant &&
+			(isEnp || isClient) &&
+			canCancelRenInSessionAppointment(apt) &&
+			isClient &&
+			renInSessionCancelOpen
+		)
+	)
 
 	React.useEffect(() => {
 		if (!isClient || enpHasJoinedRoom || keepWaitingAfterEnpNoShow || !sessionStartedAtMs) {
@@ -516,17 +755,64 @@ export function AppointmentMeetingContent({
 	) as Route
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
+	const zeroQuoteRenExtension = paymentStatus?.breakdown?.notarialFeePhp === 0
+	zeroQuoteRenExtensionRef.current = zeroQuoteRenExtension
+	const extensionUnit = resolveExtensionDisplayUnit({
+		extensionBlockMinutes: paymentStatus?.extensionBlockMinutes,
+		extensionFeePerBlockPhp: paymentStatus?.extensionFeePerBlockPhp,
+		extensionFeeOwedPhp: paymentStatus?.extensionFeeOwedPhp,
+		durationMinutes: apt?.durationMinutes,
+		isConsultation,
+	})
 	const sessionFeesSatisfied =
 		Boolean(apt?.bookingPaymentMethod) || Boolean(paymentStatus?.paid) || !paymentStatus?.required
 	const paymentBlocked = Boolean(paymentStatus?.required && !sessionFeesSatisfied)
+	const extensionTopUpDue =
+		Boolean(apt?.bookingPaymentMethod) &&
+		apt?.bookingPaymentMethod !== "cash" &&
+		apt?.bookingPaymentMethod !== "billed" &&
+		Boolean(paymentStatus && !paymentStatus.paid && (paymentStatus.amountDuePhp ?? 0) > 0)
 	const showClientPaymentTab =
-		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
+		isClient &&
+		Boolean(paymentStatus?.required) &&
+		(extensionTopUpDue ||
+			clientPaysRenExtension(true, paymentStatus) ||
+			(!apt?.bookingPaymentMethod && !sessionFeesSatisfied))
+	const showPaymentTab =
+		showClientPaymentTab || enpReviewsDirectExtensionPayment(isEnp, paymentStatus)
+	const extensionPayDue =
+		Boolean(paymentStatus?.extensionPaymentPending) || (paymentStatus?.extensionFeeOwedPhp ?? 0) > 0
+
+	React.useEffect(() => {
+		if (!extensionPayDue) {
+			extensionPaymentTabPromptedRef.current = false
+			return
+		}
+		if (!isClient || !showPaymentTab || extensionPaymentTabPromptedRef.current) return
+		extensionPaymentTabPromptedRef.current = true
+		setMeetingSidebarTab("payment")
+		toast.message(
+			`Settle ${extensionUnit.feeLabel} in the Payment tab to start the extra ${extensionUnit.durationPhrase}.`
+		)
+	}, [
+		extensionPayDue,
+		extensionUnit.durationPhrase,
+		extensionUnit.feeLabel,
+		isClient,
+		showPaymentTab,
+	])
+
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
+	const [leavePendingEnbOpen, setLeavePendingEnbOpen] = React.useState(false)
+	const [enbPromptDismissed, setEnbPromptDismissed] = React.useState(false)
+	const enbReadyNotifiedRef = React.useRef<string | null>(null)
+	const autoCompleteNotarizationRef = React.useRef(false)
+	const [rescheduleOpen, setRescheduleOpen] = React.useState(false)
 	const [enbHandoffOpen, setEnbHandoffOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
@@ -552,18 +838,94 @@ export function AppointmentMeetingContent({
 	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
 	const recordSignAttestation = useRecordAppointmentIenAttestationMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
+	// Live DocOnChain already records party signatures on the document — ENB pad / modal is only
+	// for pre-signed docs (and mixed batches that still have pre-signed pad rows).
+	const hasPreSignedMeetingDocuments = (
+		(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+	).some(a => a.signingMode === "pre_signed")
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
-	const enbSigningComplete = enbSigningStatus === "completed"
-	const canEndSession = enbSigningData?.canEndSession ?? false
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const pendingEnbDocumentTitle = myEnbPending[0]?.documentTitle ?? null
+	const enbPendingCount = enbSigningData?.pendingCount ?? 0
+	const clientNoShowEligible = clientNoShowUiEligible({
+		sessionMode: apt?.sessionMode,
+		status: apt?.status,
+		clientHasJoinedRoom,
+		appointmentPurpose: apt?.appointmentPurpose,
+		enbSigningStatus,
+	})
+	const showNoShowCancelButton = isEnp && clientNoShowEligible && keepWaitingAfterNoShow
+	const showEnpNoShowCancelButton =
+		isClient && !enpHasJoinedRoom && keepWaitingAfterEnpNoShow && apt?.status === "in_session"
+	const showRenInSessionCancelButton =
+		!isGuestParticipant &&
+		(isEnp || isClient) &&
+		Boolean(apt) &&
+		canCancelRenInSessionAppointment({
+			status: apt!.status,
+			sessionMode: apt!.sessionMode,
+			appointmentPurpose: apt!.appointmentPurpose,
+			enbSigningStatus,
+		})
+	const notarizationBlocksCancel = notarizationCompleteBlocksCancel({
+		appointmentPurpose: apt?.appointmentPurpose,
+		enbSigningStatus,
+	})
+
+	React.useEffect(() => {
+		if (!isEnp || !clientNoShowEligible || keepWaitingAfterNoShow || !sessionStartedAtMs) {
+			return undefined
+		}
+
+		const graceMs = clientNoShowGraceMinutes * 60_000
+		const openWhenDue = () => {
+			if (noShowPromptShownRef.current || readNoShowKeepWaiting(appointmentId)) return
+			if (Date.now() < sessionStartedAtMs + graceMs) return
+			noShowPromptShownRef.current = true
+			setClientNoShowPromptOpen(true)
+		}
+
+		openWhenDue()
+		const remaining = sessionStartedAtMs + graceMs - Date.now()
+		if (remaining <= 0) return undefined
+		const timer = window.setTimeout(openWhenDue, remaining + 50)
+		return () => window.clearTimeout(timer)
+	}, [
+		appointmentId,
+		clientNoShowEligible,
+		clientNoShowGraceMinutes,
+		isEnp,
+		keepWaitingAfterNoShow,
+		sessionStartedAtMs,
+	])
+
+	React.useEffect(() => {
+		if (!notarizationBlocksCancel) return
+		setClientNoShowPromptOpen(false)
+		setClientNoShowConfirmOpen(false)
+		setRenInSessionCancelOpen(false)
+		clearNoShowKeepWaiting(appointmentId)
+		setKeepWaitingAfterNoShow(false)
+	}, [appointmentId, notarizationBlocksCancel])
+
+	/** False "completed" with pad-needed rows still blocks ENB — treat as incomplete. */
+	const enbSigningComplete =
+		enbSigningStatus === "completed" && myEnbPending.length === 0 && enbPendingCount === 0
+	const canEndSession = enbSigningData?.canEndSession ?? false
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
-	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
-	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
-	const enbSigningGateBlocked = isEnp
-		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
-		: !enbSigningComplete
+	/**
+	 * Live DocOnChain rows auto-record on ENP seal. Pre-signed rows (including in a mixed
+	 * batch) still need the in-app pad — keep myPending so the client can sign those.
+	 */
+	const enbModalPending = myEnbPending
+	/**
+	 * canEndSession is only true once every sealed notarized PDF is stored (View works), so the
+	 * ENP cannot end the session while a document still says it has not been published yet.
+	 */
+	const enbSigningGateBlocked = isEnp ? !canEndSession : !enbSigningComplete
+	const waitingForSealedPdfPublish = isEnp && enbSigningComplete && !canEndSession
 	const enbSigningBlocked = isConsultationEndSessionBlocked({
 		isConsultation,
 		enbSigningBlocked: enbSigningGateBlocked,
@@ -607,7 +969,11 @@ export function AppointmentMeetingContent({
 		void joinSessionRoom(roomId).catch(error => {
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
-				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
+				console.error(
+					`[qlegal-ws] Failed to join session room ${roomId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
 			}
 			toast.warning("Live updates may be delayed. Reconnecting…")
 		})
@@ -635,11 +1001,67 @@ export function AppointmentMeetingContent({
 			void enbSigningQ.refetch()
 			void aptQ.refetch()
 			if (event.status === "completed" && isEnp) {
-				toast.success("All signers finished notarial book signing. You may end the session.")
+				toast.success(
+					"All signers finished ENB signing. You can end the session once the notarized PDF is ready to view."
+				)
+			}
+			if (
+				!isEnp &&
+				hasPreSignedMeetingDocuments &&
+				event.status === "active" &&
+				(event.pendingCount ?? 0) > 0 &&
+				enbReadyNotifiedRef.current !==
+					`${event.appointmentId}:${event.status}:${event.pendingCount}`
+			) {
+				const copy = clientPendingEnbBannerCopy({
+					notarizationType: apt?.notarizationType ?? "acknowledgment",
+					documentTitle: pendingEnbDocumentTitle,
+				})
+				enbReadyNotifiedRef.current = `${event.appointmentId}:${event.status}:${event.pendingCount}`
+				setEnbPromptDismissed(false)
+				setEnbModalOpen(true)
+				toast.message(copy.requestToast)
 			}
 		})
 		return () => off()
-	}, [appointmentId, aptQ, enbSigningQ, isEnp, payload?.sessionRoomId])
+	}, [
+		appointmentId,
+		apt?.notarizationType,
+		aptQ,
+		enbSigningQ,
+		hasPreSignedMeetingDocuments,
+		isEnp,
+		pendingEnbDocumentTitle,
+		payload?.sessionRoomId,
+	])
+
+	React.useEffect(() => {
+		setEnbPromptDismissed(false)
+	}, [myEnbPending[0]?.id])
+
+	React.useEffect(() => {
+		if (isEnp || isConsultation) return
+		if (
+			!shouldPromptClientForPendingEnb({
+				isConsultation,
+				pendingForMe: myEnbPending.length,
+				enbSigningStatus,
+				hasPreSignedDocuments: hasPreSignedMeetingDocuments,
+			})
+		) {
+			return
+		}
+		if (enbPromptDismissed) return
+		setEnbModalOpen(true)
+	}, [
+		enbPromptDismissed,
+		enbSigningStatus,
+		hasPreSignedMeetingDocuments,
+		isConsultation,
+		isEnp,
+		myEnbPending.length,
+		myEnbPending[0]?.id,
+	])
 
 	React.useEffect(() => {
 		if (!payload?.sessionRoomId) return undefined
@@ -671,7 +1093,13 @@ export function AppointmentMeetingContent({
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const showCompleteNotarization =
-		isEnp && !isConsultation && !enbSigningComplete && !ienLiveUsesDoconchainPrincipalSignature
+		isEnp &&
+		!isConsultation &&
+		!enbSigningComplete &&
+		// Pure live DocOnChain auto-opens ENB; keep the CTA for pre-signed-only and mixed batches.
+		(!ienLiveUsesDoconchainPrincipalSignature ||
+			enbSigningStatus === "not_started" ||
+			myEnbPending.length > 0)
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
@@ -823,62 +1251,159 @@ export function AppointmentMeetingContent({
 		return true
 	}
 
+	const exitMeetingAfterEnpEnded = React.useCallback(() => {
+		if (endedLocallyRef.current) {
+			endedLocallyRef.current = false
+			return
+		}
+		if (sessionEndedRef.current) return
+		sessionEndedRef.current = true
+		const roomId = payload?.sessionRoomId
+		if (roomId) leaveSessionRoom(roomId)
+		clearJoinPayload(appointmentId)
+		// Acknowledge in-meeting before redirect (avoids a second dialog on appointments).
+		setEnpEndedAckOpen(true)
+	}, [appointmentId, payload?.sessionRoomId])
+
+	const confirmEnpEndedAck = React.useCallback(() => {
+		setEnpEndedAckOpen(false)
+		router.replace(appointmentsHomeHref)
+	}, [appointmentsHomeHref, router])
+
+	const exitMeetingAfterReschedule = React.useCallback(() => {
+		if (sessionEndedRef.current) return
+		sessionEndedRef.current = true
+		endedLocallyRef.current = false
+		const roomId = payload?.sessionRoomId
+		if (roomId) leaveSessionRoom(roomId)
+		clearJoinPayload(appointmentId)
+		toast.message(
+			"Live meeting closed for the new schedule. Start meeting again at the updated signer time."
+		)
+		const detailHref = (
+			isGuestParticipant ? appointmentsHomeHref : (`/appointments/${appointmentId}` as const)
+		) as Route
+		router.replace(detailHref)
+	}, [appointmentId, appointmentsHomeHref, isGuestParticipant, payload?.sessionRoomId, router])
+
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
 			if (p.appointmentId !== appointmentId) return
+			void aptQ.refetch()
+			if (p.status !== "ended" && p.status !== "cancelled") {
+				void enbSigningQ.refetch()
+				void attachmentsQ.refetch()
+				void queryClient.invalidateQueries({ queryKey: api.session.key() })
+			}
 			if (p.status === "cancelled") {
 				clearJoinPayload(appointmentId)
-				void aptQ.refetch()
 				return
 			}
 			if (p.status !== "ended") return
-			if (endedLocallyRef.current) {
-				endedLocallyRef.current = false
+			if (isEnp) {
+				if (endedLocallyRef.current) {
+					endedLocallyRef.current = false
+					return
+				}
+				setSessionEndedByEnp(true)
 				return
 			}
-			sessionEndedRef.current = true
-			try {
-				sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
-			} catch {
-				/* ignore quota / private mode */
-			}
-			clearJoinPayload(appointmentId)
-			router.replace(appointmentsHomeHref)
+			exitMeetingAfterEnpEnded()
 		})
 		return () => off()
-	}, [appointmentId, appointmentsHomeHref, aptQ, router])
+	}, [appointmentId, aptQ, attachmentsQ, enbSigningQ, exitMeetingAfterEnpEnded, isEnp, queryClient])
+
+	React.useEffect(() => {
+		if (!payload?.sessionRoomId) return undefined
+		const roomId = payload.sessionRoomId
+		const off = subscribeQlegalEvent("session:ended", p => {
+			if (p.sessionRoomId !== roomId && p.appointmentId !== appointmentId) return
+			if (isSessionEndedForReschedule(p.reason)) {
+				exitMeetingAfterReschedule()
+				return
+			}
+			if (isEnp) {
+				if (endedLocallyRef.current) {
+					endedLocallyRef.current = false
+					return
+				}
+				setSessionEndedByEnp(true)
+				return
+			}
+			exitMeetingAfterEnpEnded()
+		})
+		return () => off()
+	}, [
+		appointmentId,
+		exitMeetingAfterEnpEnded,
+		exitMeetingAfterReschedule,
+		isEnp,
+		payload?.sessionRoomId,
+	])
+
+	React.useEffect(() => {
+		if (!apt) return
+		if (
+			!shouldExitLiveMeetingAfterSessionEnded({
+				appointmentStatus: apt.status,
+				isEnp: Boolean(isEnp),
+			})
+		) {
+			return
+		}
+		exitMeetingAfterEnpEnded()
+	}, [apt, exitMeetingAfterEnpEnded, isEnp])
 
 	React.useEffect(() => {
 		if (isGuestParticipant || !apt) return
 		if (!shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)) return
-		try {
-			sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
-		} catch {
-			/* ignore quota / private mode */
-		}
-		clearJoinPayload(appointmentId)
-		router.replace(appointmentsHomeHref)
-	}, [appointmentId, appointmentsHomeHref, apt, currentUserId, isGuestParticipant, router])
+		exitMeetingAfterEnpEnded()
+	}, [apt, currentUserId, exitMeetingAfterEnpEnded, isGuestParticipant])
+
+	React.useEffect(() => {
+		if (isGuestParticipant || !apt || !currentUserId) return
+		if (apt.status === "cancelled") return
+		if (!isInPersonQuicksignAppointment(apt)) return
+		router.replace(
+			ienInPersonReturnPath({
+				isEnp: currentUserId === apt.enpId,
+				appointmentId: apt.id,
+			}) as Route
+		)
+	}, [apt, currentUserId, isGuestParticipant, router])
 
 	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
 			if (p.appointmentId !== appointmentId) return
 			void paymentQ.refetch()
+			void unfinishedChoiceQ.refetch()
 			if (p.status === "succeeded" && payload?.participantRole === "enp") {
 				toast.success("Client payment received. You can end the session when ready.")
 			}
 			if (p.status === "succeeded" && isGuestParticipant) {
 				toast.success("Session payment received. Notarized documents are now available.")
 			}
+			if (p.status === "extension_cash_rejected" && isClient) {
+				toast.message(EXTENSION_CASH_REJECTED_NOTICE)
+			}
 		})
 		return () => offPayment()
-	}, [appointmentId, paymentQ, payload?.participantRole, isGuestParticipant])
+	}, [
+		appointmentId,
+		paymentQ,
+		unfinishedChoiceQ,
+		payload?.participantRole,
+		isGuestParticipant,
+		isClient,
+	])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || sessionPending || session?.user?.id) return
 		if (authRedirectedRef.current) return
 		authRedirectedRef.current = true
-		const returnPath = buildGuestMeetingPath(appointmentId, guestInviteToken!)
+		const returnPath = guestInviteToken?.trim()
+			? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
+			: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
 	}, [appointmentId, guestInviteToken, isGuestInvite, router, session?.user?.id, sessionPending])
@@ -887,16 +1412,16 @@ export function AppointmentMeetingContent({
 	React.useEffect(() => {
 		preparedRef.current = false
 		guestPreparedRef.current = false
-		recordingStartRequestedRef.current = false
 		setMeetingSidebarTab("docs")
 	}, [appointmentId])
 
 	async function prepareGuestJoin() {
-		if (!guestInviteToken) return
+		if (!isGuestInvite) return
+		if (!meetingTab.claim()) return
 		setError(null)
 		const join = (await issueGuestJoin.mutateAsync({
 			appointmentId,
-			guestInviteToken,
+			...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 		})) as JoinTokenPayload
 		storeJoinPayload(appointmentId, join)
 		setPayload(join)
@@ -920,6 +1445,7 @@ export function AppointmentMeetingContent({
 		preparedRef.current = false
 		void (async () => {
 			try {
+				if (!meetingTab.claim()) return
 				if (!apt || !canAccessMeetingLobby(apt)) {
 					setError("Open the session lobby first, then try entering the meeting again.")
 					return
@@ -946,6 +1472,7 @@ export function AppointmentMeetingContent({
 
 		const cached = readJoinPayload(appointmentId)
 		if (cached) {
+			if (!meetingTab.claim()) return undefined
 			setPayload(cached)
 			return undefined
 		}
@@ -957,11 +1484,18 @@ export function AppointmentMeetingContent({
 			guestPreparedRef.current = true
 			;(async () => {
 				try {
+					if (!meetingTab.claim()) {
+						guestPreparedRef.current = false
+						return
+					}
 					await prepareGuestJoin()
 				} catch (e) {
-					guestPreparedRef.current = false
+					const outcome = guestJoinFailureOutcome(e)
+					// A refused join stays refused: keep the guard so only a manual retry asks again.
+					guestPreparedRef.current = outcome.keepAttemptGuard
 					if (cancelled) return
-					setGuestPrejoinReady(false)
+					setGuestGeoOk(outcome.geoOk)
+					setGuestPrejoinReady(outcome.prejoinReady)
 					setError(
 						getOrpcMutationErrorMessage(
 							e,
@@ -982,6 +1516,10 @@ export function AppointmentMeetingContent({
 		;(async () => {
 			try {
 				setError(null)
+				if (!meetingTab.claim()) {
+					preparedRef.current = false
+					return
+				}
 				if (apt.status === "confirmed") {
 					await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
 				}
@@ -1014,6 +1552,7 @@ export function AppointmentMeetingContent({
 		apt?.status,
 		guestInviteToken,
 		guestPrejoinReady,
+		meetingTab.status,
 		isGuestInvite,
 		session?.user?.id,
 		sessionPending,
@@ -1025,6 +1564,46 @@ export function AppointmentMeetingContent({
 		guestPreparedRef.current = false
 	}, [appointmentId, guestPrejoinReady, isGuestInvite, session?.user?.id])
 
+	/**
+	 * Keep the app-held LiveKit JWT fresh for remounts / retry. LiveKitRoomBoundary
+	 * pins the first connect token so this refresh does not call `room.connect()` again.
+	 */
+	React.useEffect(() => {
+		if (!payload?.token || tabTakeoverRequested) return
+		const delayMs = liveKitTokenRefreshDelayMs(payload.token)
+		if (delayMs === null) return
+
+		let cancelled = false
+		const timer = window.setTimeout(() => {
+			void (async () => {
+				try {
+					const join = (
+						isGuestInvite || payload?.participantRole === "guest_signer"
+							? await issueGuestJoin.mutateAsync({
+									appointmentId,
+									...(guestInviteToken?.trim()
+										? { guestInviteToken: guestInviteToken.trim() }
+										: {}),
+								})
+							: await issueJoin.mutateAsync(appointmentId)
+					) as JoinTokenPayload
+					if (cancelled || sessionEndedRef.current) return
+					storeJoinPayload(appointmentId, join)
+					setPayload(join)
+				} catch {
+					/* Keep the live room; a later remount remints via the join endpoints. */
+				}
+			})()
+		}, delayMs)
+
+		return () => {
+			cancelled = true
+			window.clearTimeout(timer)
+		}
+		// Mutation objects are unstable; key off the token and invite identity only.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [appointmentId, guestInviteToken, isGuestInvite, payload?.token, tabTakeoverRequested])
+
 	function onLeave() {
 		if (!isGuestParticipant && paymentBlocked && isClient) {
 			toast.error("Complete QRPH payment in the Payment tab before leaving the meeting.")
@@ -1032,6 +1611,21 @@ export function AppointmentMeetingContent({
 		}
 		if (!isGuestParticipant && paymentBlocked && isEnp) {
 			toast.error("The client must complete QRPH payment before you can leave the meeting.")
+			return
+		}
+		const hasPreSignedDocuments = (
+			(attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+		).some(a => a.signingMode === "pre_signed")
+		if (
+			!isEnp &&
+			shouldPromptClientLeaveForPendingEnb({
+				isConsultation,
+				pendingForMe: myEnbPending.length,
+				enbSigningStatus,
+				hasPreSignedDocuments,
+			})
+		) {
+			setLeavePendingEnbOpen(true)
 			return
 		}
 		const roomId = payload?.sessionRoomId
@@ -1049,15 +1643,34 @@ export function AppointmentMeetingContent({
 		leave()
 	}
 
+	async function onConfirmRenInSessionCancel(payloadReason: {
+		reason: string
+		reasonCode: string
+	}) {
+		try {
+			await cancelAppointment.mutateAsync({
+				id: appointmentId,
+				reason: payloadReason.reason,
+				reasonCode: payloadReason.reasonCode,
+			})
+			toast.success("Session cancelled")
+			setRenInSessionCancelOpen(false)
+			const roomId = payload?.sessionRoomId
+			if (roomId) leaveSessionRoom(roomId)
+			clearJoinPayload(appointmentId)
+			router.replace(appointmentsHomeHref)
+		} catch (error) {
+			toast.error(getOrpcMutationErrorMessage(error, "Could not cancel session"))
+		}
+	}
+
 	function onDisconnected() {
-		if (sessionEndedRef.current) return
+		if (sessionEndedRef.current || tabTakeoverRequested) return
 		onLeave()
 	}
 
 	function startRecordingAfterConnect() {
-		if (!payload?.sessionRoomId || recordingStartRequestedRef.current) return
-		if (!apt) return
-		recordingStartRequestedRef.current = true
+		if (!payload?.sessionRoomId || !apt) return
 		const roomId = payload.sessionRoomId
 		if (isQueuedAdmission && !isEnp) {
 			void confirmSignerConnected.mutateAsync({ appointmentId }).catch(() => undefined)
@@ -1069,46 +1682,100 @@ export function AppointmentMeetingContent({
 			clientRecordingRequested: apt.clientRecordingRequested,
 			enpRecordingRequested: apt.enpRecordingRequested,
 		})
-		void joinSessionRoom(roomId)
-			.catch(() => undefined)
-			.then(async () => {
+		void (async () => {
+			// Resume before joining the WS room so the gateway does not replay meeting-paused.
+			// Do not gate this on recording start — an aborted/null recording result must not
+			// leave the ENP stuck on a frozen countdown after rejoin.
+			if (isEnp) {
+				const resumed = await resumeMeeting.mutateAsync(roomId).catch(() => null)
+				setLiveMeetingPausedAt(null)
+				if (resumed?.meetingEndsAt) setLiveMeetingEndsAt(resumed.meetingEndsAt)
+				setPayload(prev => {
+					if (!prev) return prev
+					const next = joinPayloadAfterEnpResume(prev, resumed)
+					storeJoinPayload(appointmentId, next)
+					return next
+				})
+			}
+
+			if (recordingStart.requestedRef.current) return
+			if (!recordingStart.claim()) return
+			try {
+				await joinSessionRoom(roomId).catch(() => undefined)
 				if (!shouldRecord) {
 					setServerRecordingActive(false)
 					setRecordingStartFailed(false)
 					setRecordingStartedAt(null)
+					return
+				}
+				// "finalizing" = the previous recording part is still wrapping up: not a failure.
+				// start() waits and asks again (about every 3s, up to 5 tries) before failing, and
+				// gives the start slot back on any non-active end so a reconnect can try again.
+				const result = await recordingStart.start(roomId)
+				if (result === null) return
+				setLiveSessionRun(result.sessionRun ?? null)
+				if (result.recordingActive) {
+					setServerRecordingActive(true)
+					setRecordingStartFailed(false)
+					setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
 				} else {
-					const result = await startSessionRecording.mutateAsync(roomId)
-					if (result.recordingActive) {
-						setServerRecordingActive(true)
-						setRecordingStartFailed(false)
-						setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
-					} else {
-						setServerRecordingActive(false)
-						setRecordingStartFailed(true)
-						const detail = result.message?.trim()
-						toast.error(
-							detail
-								? `Session recording did not start: ${detail}`
-								: "Session recording did not start."
-						)
-					}
+					setServerRecordingActive(false)
+					setRecordingStartFailed(true)
+					const detail = result.message?.trim()
+					toast.error(
+						detail
+							? `Session recording did not start: ${detail}`
+							: "Session recording did not start."
+					)
 				}
-				if (isEnp) {
-					await resumeMeeting.mutateAsync(roomId).catch(() => undefined)
-				}
-			})
-			.catch(e => {
-				recordingStartRequestedRef.current = false
+			} catch (e) {
+				recordingStart.release()
 				setRecordingStartFailed(true)
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
-			})
+			}
+		})()
 	}
 
 	React.useEffect(() => {
-		if (!apt || !payload?.sessionRoomId || recordingStartRequestedRef.current) return
+		if (!apt || !payload?.sessionRoomId) return
 		startRecordingAfterConnect()
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- only retry once appointment flags are available after connect
 	}, [apt?.id, apt?.clientRecordingRequested, apt?.enpRecordingRequested, payload?.sessionRoomId])
+
+	const wasInLiveSessionRef = React.useRef(false)
+	const redirectedToRecordingsRef = React.useRef(false)
+	React.useEffect(() => {
+		if (apt?.status === "in_session") wasInLiveSessionRef.current = true
+	}, [apt?.status])
+	React.useEffect(() => {
+		if (
+			redirectedToRecordingsRef.current ||
+			!wasInLiveSessionRef.current ||
+			!apt ||
+			apt.status !== "ended" ||
+			isEnp
+		) {
+			return
+		}
+		const recordingSaved = shouldAutoStartRenRoomRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		const canOpenLibrary = canAccessRenSessionRecording({
+			sessionMode: apt.sessionMode,
+			appointmentPurpose: apt.appointmentPurpose,
+			kind: apt.kind,
+			viewerRole: "client",
+			clientRecordingRequested: apt.clientRecordingRequested,
+			enpRecordingRequested: apt.enpRecordingRequested,
+		})
+		if (!recordingSaved || !canOpenLibrary) return
+		redirectedToRecordingsRef.current = true
+		router.push("/recordings" as Route)
+	}, [apt, isEnp, router])
 
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
@@ -1119,12 +1786,16 @@ export function AppointmentMeetingContent({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? "Notarial book is ready. Party DocOnChain signatures record automatically when you seal as ENP."
+					? "Notarial book is ready. Party Blockchain signatures record automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who have not signed yet."
+			)
+		} else if (usesDoconchainSignature && (result.myPending?.length ?? 0) > 0) {
+			toast.success(
+				"Notarization opened. Live DocOnChain entries record automatically; principals still need to sign the notarial book for pre-signed documents."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization opened. Seal as ENP to finish — party DocOnChain signatures are recorded on the notarial book automatically."
+				"Notarization opened. Seal as ENP to finish — party Blockchain signatures are recorded on the notarial book automatically."
 			)
 		} else {
 			toast.success(
@@ -1169,6 +1840,28 @@ export function AppointmentMeetingContent({
 			)
 		}
 	}
+
+	React.useEffect(() => {
+		if (!isEnp || isConsultation) return
+		if (enbSigningStatus !== "not_started") {
+			autoCompleteNotarizationRef.current = false
+			return
+		}
+		if (!canStartEnbSigning) return
+		if (!notarizedPdfEndSessionGate.allDocumentsSigned) return
+		if (completeNotarizationDisabled || startEnbSigning.isPending) return
+		if (autoCompleteNotarizationRef.current) return
+		autoCompleteNotarizationRef.current = true
+		void onCompleteNotarization()
+	}, [
+		canStartEnbSigning,
+		completeNotarizationDisabled,
+		enbSigningStatus,
+		isConsultation,
+		isEnp,
+		notarizedPdfEndSessionGate.allDocumentsSigned,
+		startEnbSigning.isPending,
+	])
 
 	async function onConfirmEnpAttestation() {
 		if (!enpAttestationAcknowledged) return
@@ -1224,6 +1917,10 @@ export function AppointmentMeetingContent({
 		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
+		const documentTitle =
+			enbModalPending.find(request => request.id === requestId)?.documentTitle ??
+			myEnbPending.find(request => request.id === requestId)?.documentTitle ??
+			null
 		try {
 			const result = await signEnbEntry.mutateAsync({
 				requestId,
@@ -1232,12 +1929,25 @@ export function AppointmentMeetingContent({
 			})
 			if (result.status.pendingCount === 0) {
 				setEnbModalOpen(false)
-				toast.success("Thank you — your ENB entries are signed.")
+				setEnbPromptDismissed(false)
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
+						remainingPendingCount: 0,
+						documentTitle,
+					})
+				)
 			} else {
-				toast.success("Entry signed. Please sign the remaining entries.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
+						remainingPendingCount: result.status.pendingCount,
+						documentTitle,
+					})
+				)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+			toast.error(getOrpcMutationErrorMessage(e, ENB_SIGN_ERROR_TOAST))
 		} finally {
 			setSigningEnbRequestId(null)
 		}
@@ -1267,18 +1977,41 @@ export function AppointmentMeetingContent({
 		if (
 			isConsultationEndSessionBlocked({ isConsultation, enbSigningBlocked: enbSigningGateBlocked })
 		) {
-			toast.error(
-				ienLiveUsesDoconchainPrincipalSignature
-					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
-					: canEndSession
-						? "Complete notarization before ending the session."
-						: enbSigningStatus === "active"
-							? "All signers must finish document and notarial book signing before you can end the session."
+			if (waitingForSealedPdfPublish) {
+				toast.message(
+					"Please wait, your document is still processing. Open it with View, then end the session once it is ready."
+				)
+			} else if (enbSigningStatus === "active" && enbPendingCount > 0) {
+				toast.error(
+					enpWaitingForClientEnbMessage({
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
+					})
+				)
+			} else {
+				const padStillPending = enbPendingCount > 0 || myEnbPending.length > 0
+				toast.error(
+					enbSigningStatus === "active" || padStillPending
+						? "All signers must finish document and notarial book signing before you can end the session."
+						: ienLiveUsesDoconchainPrincipalSignature
+							? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
 							: "Use Complete notarization to open notarial book signing before ending the session."
-			)
+				)
+			}
 			return
 		}
-		if (!clientHasJoinedRoom) {
+		if (notarizedPdfEndSessionGate.blocked) {
+			toast.message(notarizedPdfEndSessionGate.message)
+			return
+		}
+		const confirmVariant = endSessionConfirmVariant({
+			sessionMode: apt?.sessionMode,
+			clientHasJoinedRoom,
+		})
+		if (confirmVariant === "hybrid") {
+			setEndHybridSessionOpen(true)
+			return
+		}
+		if (confirmVariant === "without_client") {
 			setEndWithoutClientOpen(true)
 			return
 		}
@@ -1287,16 +2020,31 @@ export function AppointmentMeetingContent({
 
 	async function confirmEndSessionForEnp() {
 		setEndWithoutClientOpen(false)
+		setEndHybridSessionOpen(false)
 		endedLocallyRef.current = true
 		sessionEndedRef.current = true
 		try {
 			await startSession.mutateAsync({ id: appointmentId, status: "ended" })
+			clearJoinPayload(appointmentId)
+			const recordingSaved =
+				Boolean(apt) &&
+				shouldAutoStartRenRoomRecording({
+					sessionMode: apt!.sessionMode,
+					appointmentPurpose: apt!.appointmentPurpose,
+					kind: apt!.kind,
+					clientRecordingRequested: apt!.clientRecordingRequested,
+					enpRecordingRequested: apt!.enpRecordingRequested,
+				})
+			if (recordingSaved) {
+				toast.success("Meeting ended. The session recordings are in Session Recordings.")
+				router.push("/recordings" as Route)
+				return
+			}
 			toast.success(
 				isConsultation
 					? "Consultation meeting ended."
-					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
+					: "Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from Blockchain when available."
 			)
-			clearJoinPayload(appointmentId)
 			setSessionEndedByEnp(true)
 		} catch (e) {
 			endedLocallyRef.current = false
@@ -1358,8 +2106,70 @@ export function AppointmentMeetingContent({
 	if (isGuestInvite && !session?.user?.id) {
 		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
 	}
+	if (tabTakeoverRequested) {
+		return (
+			<div className="flex min-h-dvh items-center justify-center px-4 py-10 text-center">
+				<div className="space-y-2">
+					<h2 className="text-lg font-semibold">Meeting moved to another tab</h2>
+					<p className="text-muted-foreground max-w-md text-sm">
+						This meeting is now active in the newer tab. You can safely close this tab.
+					</p>
+				</div>
+			</div>
+		)
+	}
+	if (meetingTab.status === "conflict" || meetingTab.status === "taking-over") {
+		return (
+			<div className="flex min-h-dvh items-center justify-center px-4 py-10">
+				<Dialog open>
+					<DialogContent showCloseButton={false}>
+						<DialogHeader>
+							<DialogTitle>You are already in another session</DialogTitle>
+							<DialogDescription>
+								You are already in another active session. Switching here will leave that session.
+							</DialogDescription>
+						</DialogHeader>
+						<DialogFooter>
+							<Button
+								variant="outline"
+								disabled={meetingTab.status === "taking-over"}
+								onClick={() => router.push(appointmentsHomeHref)}
+							>
+								Cancel
+							</Button>
+							<Button
+								disabled={meetingTab.status === "taking-over"}
+								onClick={() => {
+									clearJoinPayload(appointmentId)
+									setPayload(null)
+									preparedRef.current = false
+									guestPreparedRef.current = false
+									meetingTab.takeOver()
+								}}
+							>
+								{meetingTab.status === "taking-over" ? "Switching…" : "Switch to this tab"}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			</div>
+		)
+	}
 
-	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
+	if (enpEndedAckOpen) {
+		return (
+			<main className="bg-muted/20 flex min-h-dvh items-center justify-center px-4 py-10">
+				<p className="text-muted-foreground text-sm">Session ended…</p>
+				<MeetingEndedByEnpDialog
+					open
+					isGuestParticipant={isGuestParticipant}
+					onConfirm={confirmEnpEndedAck}
+				/>
+			</main>
+		)
+	}
+
+	if (isGuestInvite && !guestPrejoinReady) {
 		return (
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
@@ -1432,7 +2242,7 @@ export function AppointmentMeetingContent({
 					You chose to appear in person (IEN), so you do not join the video meeting.
 				</p>
 				<Link
-					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: apt.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link
@@ -1440,18 +2250,21 @@ export function AppointmentMeetingContent({
 			</div>
 		)
 	}
+	if (
+		!isGuestParticipant &&
+		apt &&
+		isInPersonQuicksignAppointment(apt) &&
+		apt.status !== "cancelled"
+	) {
+		return <p className="text-muted-foreground px-4 py-8 text-sm">Redirecting…</p>
+	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (
-			<div className="space-y-4">
-				<p className="text-muted-foreground text-sm">
-					{apt.status === "cancelled"
-						? "This appointment was cancelled, so the meeting is no longer available."
-						: "This meeting link is not active for the current time window."}
-				</p>
-				<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "outline" })}>
-					Back
-				</Link>
-			</div>
+			<MeetingLobbyUnavailablePanel
+				reason={apt.status === "cancelled" ? "cancelled" : "inactive"}
+				sessionTitle={apt.title}
+				appointmentsHref={appointmentsHomeHref}
+			/>
 		)
 	}
 	if (
@@ -1502,9 +2315,15 @@ export function AppointmentMeetingContent({
 				: "Principal"
 
 	// NOTE: `meetingEndsAt` is a newer backend field; keep the UI tolerant during package rebuilds.
+	// Consultations prefer the server end time; fall back to session start + booked duration.
 	const meetingEndsAt =
 		liveMeetingEndsAt ??
-		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
+		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt ??
+		consultationEndsAtFallback
+	// Live pause only — never fall back to join payload (stale meetingPausedAt after resume
+	// would keep the badge on "Paused" until a full refresh remints the token).
+	const meetingPausedAt = resolveMeetingPausedAtForDisplay(liveMeetingPausedAt)
+	const meetingTimerVariant = isConsultation ? "consultation" : "ren"
 	const meetingWillRecord =
 		Boolean(apt) &&
 		shouldAutoStartRenRoomRecording({
@@ -1526,29 +2345,125 @@ export function AppointmentMeetingContent({
 			enpRecordingRequested: apt!.enpRecordingRequested,
 		})
 	const showRecordingStatusBanner = Boolean(payload.sessionRoomId) && meetingWillRecord
-	const showEnbSignAction =
-		!isConsultation &&
-		myEnbPending.length > 0 &&
-		enbSigningStatus === "active" &&
-		!ienLiveUsesDoconchainPrincipalSignature
+	// Mixed live+pre-signed: myPending can remain after a false "completed" — still show the pad.
+	const showEnbSignAction = shouldPromptClientForPendingEnb({
+		isConsultation,
+		pendingForMe: myEnbPending.length,
+		enbSigningStatus,
+		hasPreSignedDocuments: hasPreSignedMeetingDocuments,
+	})
+	const clientEnbBanner = showEnbSignAction
+		? clientPendingEnbBannerCopy({
+				notarizationType: apt?.notarizationType ?? "acknowledgment",
+				documentTitle: pendingEnbDocumentTitle,
+			})
+		: null
+	const showEnpWaitingForClientEnbBanner = shouldShowEnpWaitingForClientEnb({
+		isEnp,
+		isConsultation,
+		endSessionBlockedByEnb: enbSigningBlocked,
+		waitingForSealedPdfPublish,
+		enbSigningStatus,
+		pendingCount: enbPendingCount,
+		hasPreSignedDocuments: hasPreSignedMeetingDocuments,
+	})
 	const showEnbHandoffAction =
 		isEnp &&
 		!isConsultation &&
+		hasPreSignedMeetingDocuments &&
 		enbSigningStatus === "active" &&
 		!enbSigningComplete &&
-		!ienLiveUsesDoconchainPrincipalSignature
+		(enbSigningData?.pendingCount ?? 0) > 0
+	const showExtendSessionAction =
+		isEnp && isMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
+	const showEnpFaultExtension = showExtendSessionAction && !isConsultation
+	const extensionControls = renExtensionControls({
+		isClient,
+		isEnp,
+		canRequest: unfinishedChoiceQ.data?.canRequest === true,
+		canDecide: unfinishedChoiceQ.data?.canDecide === true,
+		choiceRequired: unfinishedChoiceRequired,
+	})
+	const hideUnfinishedTimerChoice = shouldHideUnfinishedTimerChoice({
+		choiceRequired: unfinishedChoiceRequired,
+		requestStatus: unfinishedRequestStatus,
+		forceHidden: hideUnfinishedChoice,
+	})
+	const clientPaysExtensionLabel = clientPaysExtensionActionLabel({
+		shortLabel: extensionUnit.shortLabel,
+		clientFeePhp: extensionUnit.feePhp,
+	})
+	const enpCoversExtensionLabel = enpCoversExtensionActionLabel(extensionUnit.shortLabel)
+	const showRescheduleAction =
+		!HIDE_SCHEDULE_TIMES &&
+		isEnp &&
+		!isConsultation &&
+		Boolean(apt) &&
+		canEnpRescheduleRenAppointment(apt!, {
+			allDocumentsSigned: notarizedPdfEndSessionGate.allDocumentsSigned,
+		})
 	const showEndSessionAction = isEnp
-	const hasMobileMeetingActions =
-		showEnbSignAction ||
-		showCompleteNotarization ||
-		showEnbHandoffAction ||
+	const endSessionDisabled =
+		startSession.isPending ||
+		paymentBlocked ||
+		enbSigningBlocked ||
+		notarizedPdfEndSessionGate.blocked
+	const showNotarizedPdfEndSessionBanner =
+		showEndSessionAction &&
+		!isConsultation &&
+		isRenSessionMode &&
+		!paymentBlocked &&
+		!enbSigningBlocked &&
+		notarizedPdfEndSessionGate.blocked
+	const endSessionTitle = paymentBlocked
+		? "Client must complete QRPH payment before ending the session"
+		: enbSigningBlocked
+			? waitingForSealedPdfPublish
+				? "Please wait until the notarized document finishes processing, then open View before ending the session"
+				: showEnpWaitingForClientEnbBanner
+					? enpWaitingForClientEnbMessage({
+							notarizationType: apt?.notarizationType ?? "acknowledgment",
+						})
+					: "All signers — including you — must finish document and notarial book signing"
+			: notarizedPdfEndSessionGate.blocked
+				? notarizedPdfEndSessionGate.message
+				: "End the meeting for everyone and register completed acts"
+	const hasSigningActions = showEnbSignAction || showCompleteNotarization || showEnbHandoffAction
+	const hasExtensionOrRescheduleActions =
+		showExtendSessionAction ||
+		showEnpFaultExtension ||
+		extensionControls.showRequest ||
+		extensionControls.showApprove ||
+		showRescheduleAction
+	const hasDestructiveActions =
 		showEndSessionAction ||
-		showNoShowCancelButton
+		showNoShowCancelButton ||
+		showEnpNoShowCancelButton ||
+		showRenInSessionCancelButton
+	const leaveBlockedByPendingEnb =
+		!isEnp &&
+		shouldPromptClientLeaveForPendingEnb({
+			isConsultation,
+			pendingForMe: myEnbPending.length,
+			enbSigningStatus,
+			hasPreSignedDocuments: hasPreSignedMeetingDocuments,
+		})
+	const leaveMeetingTitle =
+		!isGuestParticipant && paymentBlocked && (isClient || isEnp)
+			? "Complete QRPH payment before leaving"
+			: leaveBlockedByPendingEnb
+				? "Sign the notarial book before leaving"
+				: "Leave and clear join credentials"
+	const showExtensionPendingStatus = isClient && unfinishedChoiceQ.data?.requestStatus === "pending"
+	const showExtensionRejectedStatus =
+		isClient &&
+		unfinishedChoiceQ.data?.requestStatus === "rejected" &&
+		unfinishedChoiceQ.data.canRequest
 
 	return (
-		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
-			<div className="flex flex-col gap-4 sm:gap-5">
-				<div className="flex flex-col gap-3 border-b pt-0.5 pb-4 md:flex-row md:items-center md:justify-between">
+		<div className={meetingLiveShellClassName}>
+			<div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-4">
+				<div className="flex shrink-0 flex-col gap-2 border-b pt-0.5 pb-2 sm:gap-3 sm:pb-4 md:flex-row md:items-center md:justify-between">
 					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
 						<Link
 							href={appointmentsHomeHref}
@@ -1580,195 +2495,184 @@ export function AppointmentMeetingContent({
 							{payload.displayName}
 						</span>
 					</div>
-					<div className="flex w-full min-w-0 items-center gap-2 md:hidden">
-						{hasMobileMeetingActions ? (
-							<DropdownMenu>
-								<DropdownMenuTrigger
-									className={cn(
-										buttonVariants({ variant: "secondary", size: "sm" }),
-										"min-w-0 flex-1 justify-center"
-									)}
-									aria-label="Open meeting actions"
-								>
-									<HugeiconsIcon
-										icon={MoreHorizontalCircle01Icon}
-										strokeWidth={2}
-										className="size-4"
-									/>
-									Actions
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
-									{showEnbSignAction ? (
-										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
-											{enbSignLabel}
-											{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-										</DropdownMenuItem>
-									) : null}
-									{showCompleteNotarization ? (
-										<DropdownMenuItem
-											disabled={completeNotarizationDisabled}
-											onClick={() => void onCompleteNotarization()}
-										>
-											{startEnbSigning.isPending
-												? "Starting..."
-												: enbSigningStatus === "active"
-													? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-													: documentSignedPrincipalCount > 0
-														? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
-														: "Complete notarization"}
-										</DropdownMenuItem>
-									) : null}
-									{showEnbHandoffAction ? (
-										<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
-											QR / signing link
-										</DropdownMenuItem>
-									) : null}
-									{(showEndSessionAction || showNoShowCancelButton) &&
-									(showEnbSignAction || showCompleteNotarization || showEnbHandoffAction) ? (
-										<DropdownMenuSeparator />
-									) : null}
-									{showEndSessionAction ? (
-										<DropdownMenuItem
-											variant="destructive"
-											disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
-											onClick={() => void onEndSessionForEnp()}
-										>
-											End session
-										</DropdownMenuItem>
-									) : null}
-									{showNoShowCancelButton ? (
-										<DropdownMenuItem
-											variant="destructive"
-											disabled={applyClientNoShow.isPending}
-											onClick={() => setClientNoShowConfirmOpen(true)}
-										>
-											Cancel appointment
-										</DropdownMenuItem>
-									) : null}
-								</DropdownMenuContent>
-							</DropdownMenu>
+					<div className="flex shrink-0 items-center justify-end gap-2">
+						{showExtensionPendingStatus ? (
+							<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
+								Waiting for the notary. No time has been added.
+							</span>
 						) : null}
-						{showEnpNoShowCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								className="min-w-0 flex-1"
-								disabled={applyEnpNoShow.isPending}
-								onClick={() => setEnpNoShowConfirmOpen(true)}
-							>
-								Cancel appointment
-							</Button>
+						{extensionControls.showApprove ? (
+							<span className="max-w-[12rem] truncate text-xs font-medium text-amber-800 sm:max-w-none dark:text-amber-200">
+								Client requested more time.
+							</span>
 						) : null}
-						<Button
-							variant="outline"
-							size="sm"
-							className="min-w-0 flex-1"
-							onClick={onLeave}
-							title={
-								!isGuestParticipant && paymentBlocked && (isClient || isEnp)
-									? "Complete QRPH payment before leaving"
-									: "Leave and clear join credentials"
-							}
-						>
-							Leave meeting
-						</Button>
-					</div>
-					<div className="hidden shrink-0 flex-wrap items-center justify-end gap-2 md:flex">
+						{showExtensionRejectedStatus ? (
+							<span className="text-muted-foreground max-w-[12rem] truncate text-xs sm:max-w-none">
+								The notary rejected the extension. No time was added.
+							</span>
+						) : null}
 						{showEnbSignAction ? (
 							<Button
-								variant="default"
+								type="button"
 								size="sm"
-								onClick={() => setEnbModalOpen(true)}
-								title={`Open the ${enbSignLabel.toLowerCase()} pad`}
+								className="shrink-0"
+								onClick={() => {
+									setEnbPromptDismissed(false)
+									setEnbModalOpen(true)
+								}}
 							>
-								{enbSignLabel}
+								{clientEnbBanner?.actionLabel ?? enbSignLabel}
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 							</Button>
 						) : null}
-						{showCompleteNotarization ? (
-							<Button
-								variant="default"
-								size="sm"
-								disabled={completeNotarizationDisabled}
-								onClick={() => void onCompleteNotarization()}
-								title={
-									enbSigningStatus === "active"
-										? "Open notarial book signing for principals who finished the document, or re-send prompts"
-										: canStartEnbSigning
-											? "Open notarial book signing for principals who have finished the document"
-											: "Waiting for at least one principal to finish signing the document"
-								}
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={<Button variant="outline" size="icon" aria-label="Meeting actions" />}
 							>
-								{startEnbSigning.isPending
-									? "Starting…"
-									: enbSigningStatus === "active"
-										? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-										: documentSignedPrincipalCount > 0
-											? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
-											: "Complete notarization"}
-							</Button>
-						) : null}
-						{showEnbHandoffAction ? (
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => setEnbHandoffOpen(true)}
-								title="Show QR code and signing link for in-person principals"
-							>
-								QR / signing link
-							</Button>
-						) : null}
-						{showEndSessionAction ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
-								onClick={() => void onEndSessionForEnp()}
-								title={
-									paymentBlocked
-										? "Client must complete QRPH payment before ending the session"
-										: enbSigningBlocked
-											? "All signers — including you — must finish document and notarial book signing"
-											: "End the meeting for everyone and register completed acts"
-								}
-							>
-								End session
-							</Button>
-						) : null}
-						{showNoShowCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={applyClientNoShow.isPending}
-								onClick={() => setClientNoShowConfirmOpen(true)}
-								title="Cancel this appointment as a client no-show"
-							>
-								Cancel appointment
-							</Button>
-						) : null}
-						{showEnpNoShowCancelButton ? (
-							<Button
-								variant="destructive"
-								size="sm"
-								disabled={applyEnpNoShow.isPending}
-								onClick={() => setEnpNoShowConfirmOpen(true)}
-								title="Cancel this appointment as a notary no-show"
-							>
-								Cancel appointment
-							</Button>
-						) : null}
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={onLeave}
-							title={
-								!isGuestParticipant && paymentBlocked && (isClient || isEnp)
-									? "Complete QRPH payment before leaving"
-									: "Leave and clear join credentials"
-							}
-						>
-							Leave meeting
-						</Button>
+								<HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
+								{showEnbSignAction ? (
+									<DropdownMenuItem
+										onClick={() => {
+											setEnbPromptDismissed(false)
+											setEnbModalOpen(true)
+										}}
+									>
+										{enbSignLabel}
+										{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+									</DropdownMenuItem>
+								) : null}
+								{showCompleteNotarization ? (
+									<DropdownMenuItem
+										disabled={completeNotarizationDisabled}
+										onClick={() => void onCompleteNotarization()}
+									>
+										{startEnbSigning.isPending
+											? "Starting…"
+											: enbSigningStatus === "active"
+												? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
+												: documentSignedPrincipalCount > 0
+													? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
+													: "Complete notarization"}
+									</DropdownMenuItem>
+								) : null}
+								{showEnbHandoffAction ? (
+									<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
+										QR / signing link
+									</DropdownMenuItem>
+								) : null}
+								{hasSigningActions && (hasExtensionOrRescheduleActions || hasDestructiveActions) ? (
+									<DropdownMenuSeparator />
+								) : null}
+								{showExtendSessionAction ? (
+									<DropdownMenuItem
+										disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+										onClick={onExtendThirtyMinutes}
+									>
+										{syncMeetingTimeBlock.isPending ? "Extending…" : clientPaysExtensionLabel}
+									</DropdownMenuItem>
+								) : null}
+								{showEnpFaultExtension ? (
+									<DropdownMenuItem
+										disabled={syncMeetingTimeBlock.isPending || grantEnpFaultExtension.isPending}
+										onClick={onEnpFaultExtension}
+									>
+										{grantEnpFaultExtension.isPending ? "Extending…" : enpCoversExtensionLabel}
+									</DropdownMenuItem>
+								) : null}
+								{extensionControls.showRequest ? (
+									<DropdownMenuItem
+										disabled={createClientExtension.isPending}
+										onClick={() => void requestClientExtension()}
+									>
+										{createClientExtension.isPending
+											? "Requesting…"
+											: `Request ${extensionUnit.shortLabel} (${
+													(unfinishedChoiceQ.data?.clientFeePhp ?? 0) > 0
+														? extensionUnit.feeLabel
+														: "no client fee"
+												})`}
+									</DropdownMenuItem>
+								) : null}
+								{extensionControls.showApprove ? (
+									<>
+										<DropdownMenuItem
+											disabled={approveUnfinishedExtension.isPending}
+											onClick={() => void chooseUnfinishedExtend()}
+										>
+											Approve extension
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											disabled={rejectClientExtension.isPending}
+											onClick={() => void rejectClientRequest()}
+										>
+											Reject extension
+										</DropdownMenuItem>
+									</>
+								) : null}
+								{showRescheduleAction ? (
+									<DropdownMenuItem onClick={() => setRescheduleOpen(true)}>
+										Reschedule
+									</DropdownMenuItem>
+								) : null}
+								{hasExtensionOrRescheduleActions && hasDestructiveActions ? (
+									<DropdownMenuSeparator />
+								) : null}
+								{showEndSessionAction ? (
+									<TooltipProvider delay={200}>
+										<Tooltip>
+											<TooltipTrigger render={<span className="block" />}>
+												<DropdownMenuItem
+													variant="destructive"
+													disabled={endSessionDisabled}
+													title={endSessionTitle}
+													onClick={() => void onEndSessionForEnp()}
+												>
+													End session
+												</DropdownMenuItem>
+											</TooltipTrigger>
+											<TooltipContent side="left" className="max-w-72">
+												{endSessionDisabled ? endSessionTitle : "End the meeting for everyone"}
+											</TooltipContent>
+										</Tooltip>
+									</TooltipProvider>
+								) : null}
+								{showNoShowCancelButton ? (
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={applyClientNoShow.isPending}
+										onClick={() => setClientNoShowConfirmOpen(true)}
+									>
+										Cancel appointment
+									</DropdownMenuItem>
+								) : null}
+								{showEnpNoShowCancelButton ? (
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={applyEnpNoShow.isPending}
+										onClick={() => setEnpNoShowConfirmOpen(true)}
+									>
+										Cancel appointment
+									</DropdownMenuItem>
+								) : null}
+								{showRenInSessionCancelButton ? (
+									<DropdownMenuItem
+										variant="destructive"
+										disabled={cancelAppointment.isPending}
+										onClick={() => setRenInSessionCancelOpen(true)}
+									>
+										Cancel session
+									</DropdownMenuItem>
+								) : null}
+								{hasSigningActions || hasExtensionOrRescheduleActions || hasDestructiveActions ? (
+									<DropdownMenuSeparator />
+								) : null}
+								<DropdownMenuItem title={leaveMeetingTitle} onClick={onLeave}>
+									Leave meeting
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
 					</div>
 				</div>
 
@@ -1788,25 +2692,107 @@ export function AppointmentMeetingContent({
 				</p> */}
 
 				{isEnp && paymentStatus?.required && paymentStatus.totalFeePhp > 0 ? (
-					<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
-				) : null}
-
-				{isEnp && isQueuedAdmission ? (
-					<div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-950 dark:text-emerald-100">
-						<span className="font-medium">Queued signer admission is on.</span> Use the{" "}
-						<span className="font-medium">Queue</span> tab to call the next signer. Waiting signers
-						cannot join LiveKit until you call them.
+					<div className="shrink-0">
+						<MeetingPaymentStatusStrip paymentStatus={paymentStatus} role="enp" />
 					</div>
 				) : null}
 
-				{isEnp && !clientHasJoinedRoom && !isQueuedAdmission ? (
-					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+				{extensionControls.showApprove ? (
+					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-amber-100">
+						<div className="min-w-0">
+							<p className="font-medium">Client requested more time</p>
+							<p className="mt-0.5 opacity-90">
+								They asked for {extensionUnit.shortLabel}. No time has been added yet
+								{(unfinishedChoiceQ.data?.clientFeePhp ?? extensionUnit.feePhp) > 0
+									? ` — client pays ${extensionUnit.feeLabel} if approved`
+									: ""}
+								.
+							</p>
+						</div>
+						<div className="flex shrink-0 items-center gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								className="h-8"
+								disabled={rejectClientExtension.isPending || approveUnfinishedExtension.isPending}
+								onClick={() => void rejectClientRequest()}
+							>
+								{rejectClientExtension.isPending ? "Rejecting…" : "Reject"}
+							</Button>
+							<Button
+								type="button"
+								size="sm"
+								className="h-8"
+								disabled={approveUnfinishedExtension.isPending || rejectClientExtension.isPending}
+								onClick={() => void chooseUnfinishedExtend()}
+							>
+								{approveUnfinishedExtension.isPending ? "Approving…" : "Approve"}
+							</Button>
+						</div>
+					</div>
+				) : null}
+
+				{showNotarizedPdfEndSessionBanner ? (
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
+						<span className="font-medium">End session can&apos;t be clicked yet.</span> Wait until
+						each notarized document has finished fetching and View is available in Documents
+						{notarizedPdfEndSessionGate.awaitingCount > 1
+							? ` (${notarizedPdfEndSessionGate.awaitingCount} still preparing)`
+							: ""}
+						.
+					</div>
+				) : null}
+
+				{showEnpWaitingForClientEnbBanner ? (
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
+						<span className="font-medium">
+							{enpWaitingForClientEnbMessage({
+								notarizationType: apt?.notarizationType ?? "acknowledgment",
+							})}
+						</span>{" "}
+						Ask the client to use{" "}
+						<span className="font-medium">
+							{enbSignActionLabel(apt?.notarizationType ?? "acknowledgment")}
+						</span>{" "}
+						in their meeting header. End session stays unavailable until that signature is done.
+					</div>
+				) : null}
+
+				{clientEnbBanner ? (
+					<div className="flex shrink-0 flex-col gap-2 rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs leading-snug text-sky-950 sm:flex-row sm:items-center sm:justify-between sm:py-2.5 sm:leading-relaxed dark:text-sky-100">
+						<div className="min-w-0">
+							<p className="font-medium">{clientEnbBanner.title}</p>
+							<p className="mt-0.5 opacity-90">{clientEnbBanner.body}</p>
+						</div>
+						<Button
+							type="button"
+							size="sm"
+							className="h-8 shrink-0"
+							onClick={() => {
+								setEnbPromptDismissed(false)
+								setEnbModalOpen(true)
+							}}
+						>
+							{clientEnbBanner.actionLabel}
+						</Button>
+					</div>
+				) : null}
+
+				{isEnp && isQueuedAdmission ? (
+					<div className="shrink-0 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs leading-snug text-emerald-950 sm:py-2 sm:leading-relaxed dark:text-emerald-100">
+						<span className="font-medium">Queued signer admission is on.</span>{" "}
+						{QUEUED_ENP_ADMISSION_BANNER}
+					</div>
+				) : null}
+
+				{isEnp && clientNoShowEligible && !isQueuedAdmission ? (
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
 							<>
 								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
-								quote; credited to your earnings when they pay).
+								cancel as a no-show. Any held online payment stays with you.
 							</>
 						) : (
 							<>
@@ -1819,12 +2805,12 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{isClient && !enpHasJoinedRoom ? (
-					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
+					<div className="shrink-0 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs leading-snug text-amber-950 sm:py-2 sm:leading-relaxed dark:text-amber-100">
 						<span className="font-medium">Waiting for the notary.</span>{" "}
 						{keepWaitingAfterEnpNoShow ? (
 							<>
 								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a notary no-show. Any held payment is refunded to your wallet.
+								cancel as a notary no-show. Any held online payment is not returned.
 							</>
 						) : (
 							<>
@@ -1836,17 +2822,18 @@ export function AppointmentMeetingContent({
 					</div>
 				) : null}
 
-				<div className="border-border/60 bg-muted/40 text-muted-foreground rounded-md border px-3 py-2 text-xs leading-relaxed">
+				<div className="border-border/60 bg-muted/40 text-muted-foreground shrink-0 rounded-md border px-2.5 py-1.5 text-xs leading-snug sm:px-3 sm:py-2 sm:leading-relaxed">
 					<span className="text-foreground font-medium">Note:</span> A stable internet speed of at
 					least <span className="text-foreground font-medium">2 Mbps</span> and{" "}
 					<span className="text-foreground font-medium">HD (1280×720) video</span> is recommended
 					for a smooth session and video recording.
 				</div>
 
-				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
+				<div className={meetingLiveStageCardClassName}>
 					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
+						connect={!tabTakeoverRequested}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => {
@@ -1873,21 +2860,30 @@ export function AppointmentMeetingContent({
 								onEnpJoined={() => setEnpHasJoinedRoom(true)}
 							/>
 						) : null}
-						<div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 overflow-x-hidden lg:flex-row">
-							<div
-								data-lk-theme="default"
-								className="[&_.lk-control-bar]:bg-background/95 [&_.lk-track-toggle]:border-border [&_.lk-track-toggle]:bg-background relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden bg-black lg:min-h-0 [&_.lk-chat-toggle]:rounded-md [&_.lk-chat-toggle]:text-xs [&_.lk-control-bar]:shrink-0 [&_.lk-control-bar]:gap-1 [&_.lk-control-bar]:border-t [&_.lk-control-bar]:border-white/10 [&_.lk-control-bar]:px-2 [&_.lk-control-bar]:py-2 [&_.lk-grid-layout]:h-full [&_.lk-grid-layout]:min-h-0 [&_.lk-grid-layout]:flex-1 [&_.lk-participant-tile]:h-full [&_.lk-participant-tile]:min-h-0 [&_.lk-participant-tile_video]:h-full [&_.lk-participant-tile_video]:w-full [&_.lk-participant-tile_video]:object-cover [&_.lk-track-toggle]:rounded-md [&_.lk-video-conference]:h-full [&_.lk-video-conference-inner]:h-full"
-							>
-								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[10px] text-white/70">
+						<div className={meetingVideoSidebarGridClassName}>
+							<div data-lk-theme="default" className={meetingVideoColumnClassName}>
+								<div className="pointer-events-none absolute inset-x-3 top-2 z-[1] flex gap-2 text-[0.625rem] text-white/70">
 									<span title="Camera and screen share in a single grid">Conference view</span>
+								</div>
+								<div className="pointer-events-none absolute inset-x-0 top-10 z-[2] flex justify-center px-3">
+									<MeetingTimeWarningBanner
+										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
+										variant={meetingTimerVariant}
+									/>
 								</div>
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown
 										meetingEndsAt={meetingEndsAt}
+										meetingPausedAt={meetingPausedAt}
+										variant={meetingTimerVariant}
 										onBlockExpired={
-											isEnp && isRenMeetingTimeBilling
+											isEnp && isMeetingTimeBilling
 												? () => {
-														void runMeetingTimeBlockSync()
+														const endsAt = liveMeetingEndsAt ?? payload.meetingEndsAt
+														if (!endsAt || promptedEndsAtRef.current === endsAt) return
+														promptedEndsAtRef.current = endsAt
+														setExtendPromptOpen(true)
 													}
 												: undefined
 										}
@@ -1912,7 +2908,7 @@ export function AppointmentMeetingContent({
 									requireScreenShare={requireMeetingScreenShare}
 								/>
 							</div>
-							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
+							<div className={meetingSidebarColumnClassName}>
 								<Tabs
 									value={meetingSidebarTab}
 									onValueChange={setMeetingSidebarTab}
@@ -1921,35 +2917,26 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isEnp && isQueuedAdmission
+											isGuestParticipant
 												? showRecordingsTab
-													? "grid-cols-6"
-													: "grid-cols-5"
-												: isGuestParticipant
+													? "grid-cols-4"
+													: "grid-cols-3"
+												: isClient
 													? showRecordingsTab
-														? "grid-cols-4"
-														: "grid-cols-3"
-													: isClient
+														? "grid-cols-5"
+														: "grid-cols-4"
+													: isEnp
 														? showRecordingsTab
 															? "grid-cols-5"
 															: "grid-cols-4"
-														: isEnp
-															? showRecordingsTab
-																? "grid-cols-5"
-																: "grid-cols-4"
-															: showRecordingsTab
-																? "grid-cols-4"
-																: "grid-cols-3"
+														: showRecordingsTab
+															? "grid-cols-4"
+															: "grid-cols-3"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">
 											Participants
 										</TabsTrigger>
-										{isEnp && isQueuedAdmission ? (
-											<TabsTrigger value="queue" className="text-xs">
-												Queue
-											</TabsTrigger>
-										) : null}
 										<TabsTrigger value="chat" className="text-xs">
 											Chat
 										</TabsTrigger>
@@ -1966,7 +2953,11 @@ export function AppointmentMeetingContent({
 															sessionFeesSatisfied
 																? apt?.bookingPaymentMethod === "cash"
 																	? "Client will pay cash in person"
-																	: "Client payment received"
+																	: apt?.bookingPaymentMethod === "billed"
+																		? "Billing arrangement — settled outside the platform"
+																		: apt?.bookingPaymentMethod === "waived"
+																			? "Pro bono / waived — quote fees locked"
+																			: "Client payment received"
 																: "Awaiting client payment"
 														}
 														aria-hidden
@@ -1974,7 +2965,7 @@ export function AppointmentMeetingContent({
 												) : null}
 											</span>
 										</TabsTrigger>
-										{showClientPaymentTab ? (
+										{showPaymentTab ? (
 											<TabsTrigger value="payment" className="text-xs">
 												Payment
 											</TabsTrigger>
@@ -1993,14 +2984,6 @@ export function AppointmentMeetingContent({
 											<SessionParticipantsPanel selfDisplayName={payload.displayName} />
 										</div>
 									</TabsContent>
-									{isEnp && isQueuedAdmission ? (
-										<TabsContent
-											value="queue"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-										>
-											<SignerQueueEnpPanel appointmentId={appointmentId} />
-										</TabsContent>
-									) : null}
 									<TabsContent
 										value="chat"
 										keepMounted
@@ -2015,7 +2998,7 @@ export function AppointmentMeetingContent({
 									</TabsContent>
 									<TabsContent
 										value="docs"
-										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pt-0.5 pb-2"
+										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pt-0.5 pb-2 sm:px-3"
 									>
 										<DynamicSessionDocumentsPanel
 											appointmentId={appointmentId}
@@ -2025,15 +3008,19 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
+											onOpenPaymentTab={
+												showPaymentTab ? () => setMeetingSidebarTab("payment") : undefined
+											}
 										/>
 									</TabsContent>
-									{showClientPaymentTab ? (
+									{showPaymentTab ? (
 										<TabsContent
 											value="payment"
 											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 										>
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicMeetingPaymentPanel
+													isConsultation={isConsultation}
 													appointmentId={appointmentId}
 													isClient={isClient}
 													isEnp={isEnp}
@@ -2049,6 +3036,7 @@ export function AppointmentMeetingContent({
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
 												<DynamicSessionRecordingsPanel
 													recordings={recordings}
+													live={serverRecordingActive ? { run: liveSessionRun } : null}
 													getRecordingHref={fileObjectId =>
 														`${env.NEXT_PUBLIC_API_BASE_URL.replace(
 															/\/$/,
@@ -2100,7 +3088,7 @@ export function AppointmentMeetingContent({
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party Blockchain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
@@ -2125,13 +3113,13 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void onConfirmSignAttestation()}
 			/>
 
-			{!ienLiveUsesDoconchainPrincipalSignature ? (
+			{hasPreSignedMeetingDocuments ? (
 				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
-					<DialogContent className="max-w-sm">
-						<DialogHeader>
+					<DialogContent className="sm:max-w-xl">
+						<DialogHeader className="pr-8">
 							<DialogTitle>Principal acknowledgement signing</DialogTitle>
 							<DialogDescription>
-								Share this with principals who are in the room — no need to open email.
+								Share this with principals for pre-signed documents — no need to open email.
 							</DialogDescription>
 						</DialogHeader>
 						<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
@@ -2139,9 +3127,32 @@ export function AppointmentMeetingContent({
 				</Dialog>
 			) : null}
 
+			{apt ? (
+				<RenRescheduleDialog
+					open={rescheduleOpen}
+					onOpenChange={setRescheduleOpen}
+					appointment={apt}
+				/>
+			) : null}
+
+			{!isEnp ? (
+				<LeavePendingEnbDialog
+					open={leavePendingEnbOpen}
+					onOpenChange={setLeavePendingEnbOpen}
+					onSignEnb={() => {
+						setLeavePendingEnbOpen(false)
+						setEnbPromptDismissed(false)
+						setEnbModalOpen(true)
+					}}
+				/>
+			) : null}
+
 			<DynamicEnbSigningModal
 				open={enbModalOpen && enbModalPending.length > 0}
-				onOpenChange={setEnbModalOpen}
+				onOpenChange={open => {
+					setEnbModalOpen(open)
+					if (!open && enbModalPending.length > 0) setEnbPromptDismissed(true)
+				}}
 				pending={enbModalPending}
 				signingRequestId={signingEnbRequestId}
 				attestationRequired={attestationRequired}
@@ -2152,6 +3163,147 @@ export function AppointmentMeetingContent({
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}
 			/>
+
+			{extensionControls.showTimerChoice && !hideUnfinishedTimerChoice ? (
+				<AlertDialog
+					open
+					onOpenChange={open => {
+						if (!open) setHideUnfinishedChoice(true)
+					}}
+				>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Time is up</AlertDialogTitle>
+							<AlertDialogDescription>
+								{unfinishedChoiceQ.data?.clientFeePhp
+									? `A document is still not notarized. Extend waits for the client to pay ₱${unfinishedChoiceQ.data.clientFeePhp} before the extra time starts. End session uses the same end action as usual.`
+									: "A document is still not notarized. Extend adds the time now and does not charge the client. End session uses the same end action as usual."}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={approveUnfinishedExtension.isPending || rejectClientExtension.isPending}
+								onClick={() => void rejectClientRequest()}
+							>
+								Reject
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={approveUnfinishedExtension.isPending}
+								onClick={() => void onEndSessionForEnp()}
+							>
+								End session
+							</Button>
+							<AlertDialogAction
+								disabled={approveUnfinishedExtension.isPending}
+								onClick={event => {
+									event.preventDefault()
+									void chooseUnfinishedExtend()
+								}}
+							>
+								{approveUnfinishedExtension.isPending ? "Extending…" : "Extend"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{showEnpFaultExtension || enpFaultOpen ? (
+				<AlertDialog
+					open={enpFaultOpen}
+					onOpenChange={open => {
+						setEnpFaultOpen(open)
+						if (!open && !grantEnpFaultExtension.isPending) {
+							setEnpFaultReason("")
+							enpFaultKeyRef.current = null
+						}
+					}}
+				>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>
+								Extend {extensionUnit.durationPhrase} (ENP covers fee)?
+							</AlertDialogTitle>
+							<AlertDialogDescription>
+								The client is not charged. One Qredit is used when the time is added. A reason is
+								required.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<label className="grid gap-1.5 text-sm">
+							<span className="font-medium">Reason</span>
+							<textarea
+								value={enpFaultReason}
+								onChange={event => setEnpFaultReason(event.target.value)}
+								maxLength={500}
+								rows={3}
+								className="border-input bg-background w-full rounded-md border px-3 py-2 text-sm"
+								placeholder="Why the ENP is covering this block"
+							/>
+						</label>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={grantEnpFaultExtension.isPending}>
+								Not now
+							</AlertDialogCancel>
+							<AlertDialogAction
+								disabled={grantEnpFaultExtension.isPending || enpFaultReason.trim().length === 0}
+								onClick={event => {
+									event.preventDefault()
+									void confirmEnpFaultExtension()
+								}}
+							>
+								{grantEnpFaultExtension.isPending ? "Extending…" : "Add time"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{isEnp && isMeetingTimeBilling ? (
+				<AlertDialog open={extendPromptOpen} onOpenChange={setExtendPromptOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Add another {extensionUnit.durationPhrase}?</AlertDialogTitle>
+							<AlertDialogDescription>
+								{zeroQuoteRenExtension
+									? `Another ${extensionUnit.durationPhrase} will be added now, and Qredits are charged for that block.`
+									: `Request another ${extensionUnit.durationPhrase}. The clock starts only after the ${extensionUnit.feeLabel} is confirmed on the Payment tab.`}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							{zeroQuoteRenExtension ? (
+								<div>This quote is ₱0, so the extra time stays on your Qredit balance.</div>
+							) : (
+								<div>
+									Ask the client to settle {extensionUnit.feeLabel} (cash or direct transfer) in the
+									Payment tab. The extra {extensionUnit.durationPhrase} and Qredit charge apply when
+									that payment is confirmed.
+								</div>
+							)}
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={syncMeetingTimeBlock.isPending}>
+								Not now
+							</AlertDialogCancel>
+							<AlertDialogAction
+								disabled={syncMeetingTimeBlock.isPending}
+								onClick={event => {
+									event.preventDefault()
+									void confirmMeetingTimeExtension()
+								}}
+							>
+								{syncMeetingTimeBlock.isPending
+									? "Requesting…"
+									: zeroQuoteRenExtension
+										? `Add ${extensionUnit.shortLabel}`
+										: `Request ${extensionUnit.shortLabel}`}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
 
 			{isEnp ? (
 				<AlertDialog
@@ -2165,7 +3317,7 @@ export function AppointmentMeetingContent({
 							<AlertDialogTitle>Meeting time token</AlertDialogTitle>
 							<AlertDialogDescription>
 								{timeBlockNotice ??
-									"The next 30 minutes will charge 1 token. Your meeting time has been extended."}
+									`The next ${extensionUnit.durationPhrase} will charge Qredits. Your meeting time has been extended.`}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>
@@ -2198,8 +3350,7 @@ export function AppointmentMeetingContent({
 								client no-show fee.
 							</div>
 							<div>
-								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
-								quote), wait for the grace prompt or use{" "}
+								To cancel as a no-show, wait for the grace prompt or use{" "}
 								<span className="text-foreground font-medium">Cancel appointment</span> after
 								choosing Keep waiting.
 							</div>
@@ -2218,7 +3369,35 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 
-			{isEnp ? (
+			{isEnp && !clientNoShowEnabled ? (
+				<AlertDialog open={endHybridSessionOpen} onOpenChange={setEndHybridSessionOpen}>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>{HYBRID_END_SESSION_CONFIRM_COPY.title}</AlertDialogTitle>
+							<AlertDialogDescription>
+								{HYBRID_END_SESSION_CONFIRM_COPY.description}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<div className="text-muted-foreground text-sm">
+							{HYBRID_END_SESSION_CONFIRM_COPY.body}
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={startSession.isPending}>
+								{HYBRID_END_SESSION_CONFIRM_COPY.cancelLabel}
+							</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={startSession.isPending}
+								onClick={() => void confirmEndSessionForEnp()}
+							>
+								{startSession.isPending ? "Ending…" : HYBRID_END_SESSION_CONFIRM_COPY.confirmLabel}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
+
+			{isEnp && clientNoShowEnabled ? (
 				<AlertDialog
 					open={clientNoShowPromptOpen}
 					onOpenChange={open => {
@@ -2231,8 +3410,7 @@ export function AppointmentMeetingContent({
 							!noShowCancelStartedRef.current &&
 							!applyClientNoShow.isPending &&
 							!keepWaitingAfterNoShow &&
-							!clientHasJoinedRoom &&
-							apt?.status === "in_session"
+							clientNoShowEligible
 						) {
 							onKeepWaitingForClient()
 						}
@@ -2262,18 +3440,17 @@ export function AppointmentMeetingContent({
 								you can cancel as a no-show later.
 							</div>
 							<div>
-								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A ₱
-								{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
-								(credited to your earnings when they pay). Any held online payment is credited in
-								full to their wallet.
+								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. No
+								client cancellation fee is charged. Any held online payment stays with you.
 							</div>
 						</div>
-						<AlertDialogFooter>
+						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
 								Keep waiting
 							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
+								className={NO_SHOW_CANCEL_ACTION_CLASS}
 								disabled={applyClientNoShow.isPending}
 								onClick={event => {
 									event.preventDefault()
@@ -2287,7 +3464,7 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 
-			{isEnp ? (
+			{isEnp && clientNoShowEnabled ? (
 				<AlertDialog open={clientNoShowConfirmOpen} onOpenChange={setClientNoShowConfirmOpen}>
 					<AlertDialogContent>
 						<AlertDialogHeader>
@@ -2297,9 +3474,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and credited
-							to your earnings when they pay. Any held online payment is returned in full to their
-							wallet.
+							No client cancellation fee is charged. Any held online payment stays with you.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
@@ -2318,6 +3493,38 @@ export function AppointmentMeetingContent({
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
+			) : null}
+
+			{showRenInSessionCancelButton ? (
+				<CancelAppointmentDialog
+					open={renInSessionCancelOpen}
+					onOpenChange={setRenInSessionCancelOpen}
+					appointmentTitle={apt?.title}
+					actor={isEnp ? "enp" : "client"}
+					inSessionRen
+					isPending={
+						cancelAppointment.isPending || (isClient && renInSessionCancelPreviewQ.isLoading)
+					}
+					creditToTokenPhp={renInSessionCancelPreviewQ.data?.creditToTokenPhp ?? 0}
+					creditToTokenTokens={renInSessionCancelPreviewQ.data?.creditToTokenTokens ?? 0}
+					enpPaidBookingNotice={
+						isEnp && typeof apt?.quoteTotalPhp === "number" && apt.quoteTotalPhp > 0
+							? enpCancelPaidBookingNotice({
+									amountPhp: apt.quoteTotalPhp,
+									isConsultation: (apt.appointmentPurpose ?? "notarization") === "consultation",
+								})
+							: null
+					}
+					onReschedule={
+						showRescheduleAction
+							? () => {
+									setRenInSessionCancelOpen(false)
+									setRescheduleOpen(true)
+								}
+							: undefined
+					}
+					onConfirm={onConfirmRenInSessionCancel}
+				/>
 			) : null}
 
 			{isClient ? (
@@ -2363,17 +3570,21 @@ export function AppointmentMeetingContent({
 								you can cancel as a notary no-show later.
 							</div>
 							<div>
-								<strong>Cancel appointment immediately</strong> ends the booking now. Any held
-								online payment is refunded in full to your wallet. You may reschedule with this or
-								another notary at no cancellation fee.
+								<strong>Cancel appointment immediately</strong> ends the booking now. The platform
+								fee and Electronic Documentary Stamp Tax (EDST) are non-refundable. Any refund of
+								the notarial act fee is between you and the ENP or lawyer. The platform does not
+								decide or issue that refund. You may reschedule with this or another notary. After
+								payment, a client reschedule costs 1 Qredit (PHP 50). Your ENP or lawyer is not
+								charged.
 							</div>
 						</div>
-						<AlertDialogFooter>
+						<AlertDialogFooter className={NO_SHOW_PROMPT_FOOTER_CLASS}>
 							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
 								Keep waiting
 							</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
+								className={NO_SHOW_CANCEL_ACTION_CLASS}
 								disabled={applyEnpNoShow.isPending}
 								onClick={event => {
 									event.preventDefault()
@@ -2397,8 +3608,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							Any held online payment is returned in full to your wallet. No client cancellation fee
-							applies.
+							Any held online payment is not returned. No client cancellation fee applies.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyEnpNoShow.isPending}>
@@ -2419,6 +3629,91 @@ export function AppointmentMeetingContent({
 				</AlertDialog>
 			) : null}
 		</div>
+	)
+}
+
+function MeetingLobbyUnavailablePanel({
+	reason,
+	sessionTitle,
+	appointmentsHref,
+}: {
+	reason: "cancelled" | "inactive"
+	sessionTitle?: string | null
+	appointmentsHref: Route
+}) {
+	const cancelled = reason === "cancelled"
+	const title = cancelled ? "Meeting unavailable" : "Meeting link not active"
+	const description = cancelled
+		? "This appointment was cancelled, so the video meeting is no longer available."
+		: "This meeting link is not active for the current time window. Open it again from your appointments when the session is ready."
+
+	return (
+		<main className="bg-muted/20 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-12 sm:px-6">
+			<section className="bg-card ring-border/70 w-full max-w-lg overflow-hidden rounded-3xl shadow-xl ring-1">
+				<div className="px-6 py-10 text-center sm:px-10 sm:py-12">
+					<div className="bg-muted/40 mx-auto mb-5 grid size-14 place-items-center rounded-2xl border">
+						<HugeiconsIcon
+							icon={cancelled ? AlertCircleFreeIcons : Calendar03FreeIcons}
+							className="text-muted-foreground size-7"
+						/>
+					</div>
+					<Badge
+						variant="outline"
+						className={
+							cancelled
+								? "border-destructive/30 bg-destructive/10 text-destructive"
+								: "border-amber-500/30 bg-amber-500/10 text-amber-800"
+						}
+					>
+						{cancelled ? "Cancelled" : "Outside time window"}
+					</Badge>
+					<h1 className="text-foreground mt-4 text-2xl font-semibold tracking-tight">{title}</h1>
+					<p className="text-muted-foreground mx-auto mt-3 max-w-md text-sm leading-6">
+						{sessionTitle ? (
+							<>
+								<span className="text-foreground font-medium">{sessionTitle}</span>
+								{" — "}
+							</>
+						) : null}
+						{description}
+					</p>
+				</div>
+
+				<div className="space-y-5 border-t px-6 py-7 sm:px-10 sm:py-8">
+					<div className="bg-muted/50 rounded-2xl border p-5 text-left">
+						<h2 className="text-foreground text-sm font-semibold">What you can do</h2>
+						<ul className="text-muted-foreground mt-3 space-y-3 text-sm leading-5">
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>
+									{cancelled
+										? "Return to appointments to review the booking or schedule a new session."
+										: "Check the scheduled start time, then rejoin from Appointments when the session window opens."}
+								</span>
+							</li>
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>
+									{cancelled
+										? "If this looks wrong, contact your notary or support with the appointment title."
+										: "If the notary already started the session, refresh this page or open Join from the appointment details."}
+								</span>
+							</li>
+						</ul>
+					</div>
+
+					<div className="flex justify-center">
+						<Link
+							href={appointmentsHref}
+							className={buttonVariants({ variant: "outline", size: "lg" })}
+						>
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
+							Back to appointments
+						</Link>
+					</div>
+				</div>
+			</section>
+		</main>
 	)
 }
 
@@ -2457,15 +3752,8 @@ function ClientNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									A ₱{CLIENT_CANCELLATION_FEE_PHP} no-show fee is added to the client’s next booking
-									quote. The notary is credited when that quote is paid. Any held online payment
-									from this booking goes in full to the client wallet.
-								</span>
-							</li>
-							<li className="flex gap-3">
-								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
-								<span>
-									Unpaid or cash bookings still record the same deferred fee on the next quote.
+									No client no-show fee is charged. Any held online payment from this booking stays
+									with the notary.
 								</span>
 							</li>
 							{isEnp ? (
@@ -2530,8 +3818,8 @@ function EnpNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									Any held online payment is refunded in full to the client wallet. No client
-									cancellation fee applies.
+									The platform fee and EDST are non-refundable. Any refund of the notarial act fee
+									is between the client and the ENP. No client cancellation fee applies.
 								</span>
 							</li>
 							<li className="flex gap-3">

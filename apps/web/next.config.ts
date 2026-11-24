@@ -2,11 +2,38 @@ import "dotenv/config"
 
 import type { NextConfig } from "next"
 import path from "node:path"
+import { withSentryConfig } from "@sentry/nextjs/config"
 
 import "./env"
+import { portalRedirectRules } from "./features/navigation/lib/portal-route-redirects"
 
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
 const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
+
+/**
+ * Customer sign-in/sign-up entry pages sent to `AUTH_REDIRECT_ORIGIN` when it is set, so one
+ * deployment (e.g. quanbylegal.com) hands authentication to the other (notario.ph).
+ * Mid-flow routes (`/mfa`, `/oauth/*`, `/verify-email`) and staff sign-ins stay local: they
+ * depend on cookies set on this origin.
+ */
+const AUTH_REDIRECT_SOURCES = [
+	"/login",
+	"/register",
+	"/register/:path*",
+	"/forgot-password",
+	"/reset-password",
+] as const
+
+function authRedirects() {
+	const origin = process.env.AUTH_REDIRECT_ORIGIN?.trim().replace(/\/$/, "")
+	if (!origin) return []
+	// Temporary (307) so browsers do not cache it; the query string is carried over by Next.
+	return AUTH_REDIRECT_SOURCES.map(source => ({
+		source,
+		destination: `${origin}${source}`,
+		permanent: false,
+	}))
+}
 
 const contentSecurityPolicyReportOnly = [
 	"default-src 'self'",
@@ -14,7 +41,7 @@ const contentSecurityPolicyReportOnly = [
 	"form-action 'self'",
 	"frame-ancestors 'none'",
 	"object-src 'none'",
-	"script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.googletagmanager.com https://www.google-analytics.com",
+	"script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.googletagmanager.com https://www.google-analytics.com https://*.hyperverge.co https://browser.sentry-cdn.com",
 	"style-src 'self' 'unsafe-inline'",
 	"img-src 'self' data: blob: https:",
 	"font-src 'self' data:",
@@ -73,14 +100,18 @@ const config: NextConfig = {
 
 	async redirects() {
 		return [
+			// Sidebar labels now match these paths. Old URLs 308, and Next forwards the query.
+			...portalRedirectRules(),
 			{ source: "/sessions", destination: "/appointments", permanent: false },
 			{ source: "/sessions/:path*", destination: "/appointments", permanent: false },
+			...authRedirects(),
 		]
 	},
 
 	/** Enables hot reloading for local packages without a build step.
 	 *  Do not add unused workspace packages — each one expands Turbopack's graph. */
 	transpilePackages: [
+		"@cla404/full-calendar-availability",
 		"@repo/auth",
 		"@repo/contracts",
 		"@t3-oss/env-core",
@@ -114,7 +145,20 @@ const config: NextConfig = {
 		 * @see https://github.com/vercel/next.js/issues/81161
 		 */
 		turbopackFileSystemCacheForDev: false,
+		/**
+		 * Low-memory production build (the 16 GB staging host has no swap; `next build --webpack`
+		 * was OOM-killed at ~12.8 GB RSS). `webpackMemoryOptimizations` trades slightly slower
+		 * compiles for a smaller webpack heap/cache. `cpus: 1` stops Next from spawning one
+		 * static-generation/compile worker per core, each with its own copy of the module graph.
+		 */
+		webpackMemoryOptimizations: true,
+		cpus: 1,
+		/** Server source maps are not used in production here and inflate build memory. */
+		serverSourceMaps: false,
 	},
+
+	/** Browser source maps are large to generate; keep off (explicit, matches Next's default). */
+	productionBrowserSourceMaps: false,
 
 	images: {
 		localPatterns: [{ pathname: "/**" }],
@@ -131,4 +175,30 @@ const config: NextConfig = {
 	devIndicators: { position: "bottom-left" },
 }
 
-export default config
+/**
+ * Sentry build-time wrapping: source-map generation + upload happens only when
+ * `SENTRY_AUTH_TOKEN` is present (deploy builds), so CI and local builds are
+ * untouched. Maps are deleted after upload — they never ship.
+ *
+ * OOM fallback: source-map generation adds webpack memory pressure on top of the
+ * low-memory settings above. If `next build` is OOM-killed on the staging host
+ * again, set `sourcemaps.disable: true` (or unset SENTRY_AUTH_TOKEN for the
+ * build) and redeploy — errors still report, just with minified client stacks.
+ */
+export default withSentryConfig(config, {
+	// Org/project/token come from SENTRY_ORG / SENTRY_PROJECT / SENTRY_AUTH_TOKEN env vars.
+	telemetry: false,
+	// Keep OFF: widening upload scope grows build memory on the 16 GB swapless host.
+	widenClientFileUpload: false,
+	sourcemaps: {
+		disable: !process.env.SENTRY_AUTH_TOKEN,
+		deleteSourcemapsAfterUpload: true,
+	},
+	/**
+	 * Browser events POST to `/monitoring` same-origin instead of directly to Sentry,
+	 * so ad blockers can't drop them. `proxy.ts` short-circuits this path; nginx must
+	 * route it to the web upstream (it is not under `/api`, so the default web
+	 * location already applies).
+	 */
+	tunnelRoute: "/monitoring",
+})

@@ -162,6 +162,17 @@ export class AuthProfileController {
 		})
 	}
 
+	@Implement(v1.authProfile.dismissEnpCommissionCertificateNotice)
+	async dismissEnpCommissionCertificateNotice(@Session() session: UserSession) {
+		return implement(v1.authProfile.dismissEnpCommissionCertificateNotice).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return runOrpcHandler(() => this.service.dismissEnpCommissionCertificateNotice(userId))
+		})
+	}
+
 	@Implement(v1.authProfile.dismissCommissionExpiryWarning)
 	async dismissCommissionExpiryWarning(@Session() session: UserSession) {
 		return implement(v1.authProfile.dismissCommissionExpiryWarning).handler(async ({ input }) => {

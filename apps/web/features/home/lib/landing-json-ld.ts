@@ -1,4 +1,17 @@
+import { brand } from "@/core/brand/brand"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
 type JsonLdGraphNode = Record<string, unknown>
+
+/**
+ * Other names this organization answers to, for entity resolution.
+ *
+ * Public names only. "Quanby Legal" is not a public alias on this site.
+ */
+function brandAlternateNames(): string[] {
+	const names = [brand.shortName, brand.accreditedFacility]
+	return [...new Set(names)].filter(name => name !== LANDING_BRAND.name && name !== brand.operator)
+}
 
 function normalizeBaseUrl(baseUrl: string) {
 	return baseUrl.replace(/\/$/, "")
@@ -6,20 +19,25 @@ function normalizeBaseUrl(baseUrl: string) {
 
 export function buildLandingJsonLd(baseUrl: string) {
 	const base = normalizeBaseUrl(baseUrl)
+	const description =
+		"Supreme Court-aligned electronic notarization for individuals, businesses, and Electronic Notaries Public in the Philippines."
 
 	const organization: JsonLdGraphNode = {
 		"@type": "Organization",
 		"@id": `${base}/#organization`,
-		"name": "Quanby Legal",
-		"alternateName": ["QLegal", "Quanby Solutions Inc."],
+		"name": LANDING_BRAND.name,
+		"alternateName": brandAlternateNames(),
 		"url": `${base}/`,
-		"logo": `${base}/LOGO.png`,
-		"email": "inquiries@quanbyit.com",
+		"logo": {
+			"@type": "ImageObject",
+			"url": `${base}${LANDING_BRAND.markSrc}`,
+		},
+		"email": "inquiries@notario.ph",
 		"contactPoint": [
 			{
 				"@type": "ContactPoint",
 				"contactType": "sales",
-				"email": "inquiries@quanbyit.com",
+				"email": "inquiries@notario.ph",
 				"areaServed": "PH",
 				"availableLanguage": ["en", "fil"],
 			},
@@ -46,11 +64,24 @@ export function buildLandingJsonLd(baseUrl: string) {
 				"@type": "WebSite",
 				"@id": `${base}/#website`,
 				"url": `${base}/`,
-				"name": "Quanby Legal",
-				"description":
-					"Supreme Court-aligned electronic notarization for individuals, businesses, and Electronic Notaries Public in the Philippines.",
+				"name": LANDING_BRAND.name,
+				description,
 				"inLanguage": "en-PH",
 				"publisher": { "@id": `${base}/#organization` },
+			},
+			{
+				"@type": "WebPage",
+				"@id": `${base}/#webpage`,
+				"url": `${base}/`,
+				"name": `Online Electronic Notarization in the Philippines | ${brand.name}`,
+				description,
+				"isPartOf": { "@id": `${base}/#website` },
+				"about": { "@id": `${base}/#electronic-notarization-service` },
+				"primaryImageOfPage": {
+					"@type": "ImageObject",
+					"url": `${base}${LANDING_BRAND.markSrc}`,
+				},
+				"inLanguage": "en-PH",
 			},
 			organization,
 			{
@@ -61,7 +92,10 @@ export function buildLandingJsonLd(baseUrl: string) {
 					"Online notarization workflows with identity verification, document signing, secured records, and notarial register support.",
 				"serviceType": "Electronic notarization",
 				"provider": { "@id": `${base}/#organization` },
-				"areaServed": "PH",
+				"areaServed": {
+					"@type": "Country",
+					"name": "Philippines",
+				},
 				"audience": [
 					{ "@type": "Audience", "audienceType": "Individuals" },
 					{ "@type": "Audience", "audienceType": "Businesses" },
@@ -69,7 +103,7 @@ export function buildLandingJsonLd(baseUrl: string) {
 				],
 				"hasOfferCatalog": {
 					"@type": "OfferCatalog",
-					"name": "QLegal electronic notarization workflows",
+					"name": `${brand.shortName} electronic notarization workflows`,
 					"itemListElement": [
 						{
 							"@type": "Offer",

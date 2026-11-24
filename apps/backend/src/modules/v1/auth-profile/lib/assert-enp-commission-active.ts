@@ -1,5 +1,6 @@
 import { and, desc, eq, gte } from "drizzle-orm"
 
+import { missingNotarialCertificateFields } from "@repo/contracts"
 import { enpCommissionApplications, enpCommissions, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -70,16 +71,38 @@ export async function resolveEnpCommissionValidation(
 	return applyAccreditationCommissionBlock(base, category)
 }
 
+/** A timestamp column reads as "filled in" only when it holds a date. */
+function isoOrNull(value: Date | null | undefined): string | null {
+	return value ? value.toISOString() : null
+}
+
 export async function assertEnpCommissionAllowsNotarialActs(
 	userId: string
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	const [enp] = await db
 		.select({
+			commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
 			certificateStatus: enpProfiles.certificateStatus,
 			commissionValidUntil: enpProfiles.commissionValidUntil,
 			commissionExpiryNoticeDismissals: enpProfiles.commissionExpiryNoticeDismissals,
 			commissionExpiryNoticeSnoozeUntil: enpProfiles.commissionExpiryNoticeSnoozeUntil,
 			scCommissionStatus: enpProfiles.scCommissionStatus,
+			rollNo: enpProfiles.rollNo,
+			rollDate: enpProfiles.rollDate,
+			npnCommissionNo: enpProfiles.npnCommissionNo,
+			ptrNo: enpProfiles.ptrNo,
+			ptrLocation: enpProfiles.ptrLocation,
+			ptrDate: enpProfiles.ptrDate,
+			ibpNo: enpProfiles.ibpNo,
+			ibpDate: enpProfiles.ibpDate,
+			ibpChapter: enpProfiles.ibpChapter,
+			mcleStatus: enpProfiles.mcleStatus,
+			mclePeriod: enpProfiles.mclePeriod,
+			mcleNo: enpProfiles.mcleNo,
+			mcleDate: enpProfiles.mcleDate,
+			notaryAddress: enpProfiles.notaryAddress,
+			cityProvince: enpProfiles.cityProvince,
+			ulasCompliance: enpProfiles.ulasCompliance,
 		})
 		.from(enpProfiles)
 		.where(eq(enpProfiles.userId, userId))
@@ -87,6 +110,15 @@ export async function assertEnpCommissionAllowsNotarialActs(
 
 	if (!enp) {
 		return { ok: false, detail: "ENP profile is required." }
+	}
+
+	const hasCommissionCertificate = enp.commissionCertificateStatus === "approved"
+	if (!hasCommissionCertificate) {
+		return {
+			ok: false,
+			detail:
+				"Upload your ENP Commission Certificate and wait for Superadmin approval before notarizing.",
+		}
 	}
 
 	const validation = await resolveEnpCommissionValidation(
@@ -97,6 +129,44 @@ export async function assertEnpCommissionAllowsNotarialActs(
 		return {
 			ok: false,
 			detail: validation.blockReason ?? "Your notarial commission is not active.",
+		}
+	}
+
+	/**
+	 * Every field the certificate prints, before anything is printed.
+	 *
+	 * The profile has always listed what is missing; nothing stopped the act itself, so an
+	 * ENP with no ULAS compliance and no IBP chapter could notarize and the gap appeared on
+	 * the finished document. `N/A` is a filled-in ULAS answer — it prints, and it says the
+	 * compliance does not exist yet.
+	 *
+	 * Consultation-only lawyers never reach here: the consultation paths do not call this.
+	 */
+	const missing = missingNotarialCertificateFields({
+		rollNumber: enp.rollNo,
+		rollDate: isoOrNull(enp.rollDate),
+		commissionNumber: enp.npnCommissionNo,
+		commissionExpiry: isoOrNull(enp.commissionValidUntil),
+		ptrNumber: enp.ptrNo,
+		ptrLocation: enp.ptrLocation,
+		ptrDate: isoOrNull(enp.ptrDate),
+		ibpNumber: enp.ibpNo,
+		ibpDate: enp.ibpDate,
+		ibpChapter: enp.ibpChapter,
+		mcleStatus: enp.mcleStatus,
+		mclePeriod: enp.mclePeriod,
+		mcleNumber: enp.mcleNo,
+		mcleDate: isoOrNull(enp.mcleDate),
+		officeAddress: enp.notaryAddress,
+		commissionArea: enp.cityProvince,
+		ulasCompliance: enp.ulasCompliance,
+	})
+	if (missing.length > 0) {
+		return {
+			ok: false,
+			detail: `Complete your notarial credentials before notarizing. Missing: ${missing
+				.map(field => field.label)
+				.join(", ")}.`,
 		}
 	}
 

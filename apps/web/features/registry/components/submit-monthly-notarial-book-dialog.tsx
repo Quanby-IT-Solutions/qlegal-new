@@ -59,7 +59,15 @@ export function SubmitMonthlyNotarialBookDialog({
 		setSubmitting(true)
 		try {
 			const result = await onSubmit({ bookYearKey, destination })
-			toast.info(result.message, { duration: 8000 })
+			if (result.status === "failed") {
+				toast.error(result.message, { duration: 10000 })
+				return
+			}
+			if (result.status === "submitted") {
+				toast.success(result.message, { duration: 8000 })
+			} else {
+				toast.info(result.message, { duration: 8000 })
+			}
 			onOpenChange(false)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not submit monthly notarial book."))
@@ -80,11 +88,17 @@ export function SubmitMonthlyNotarialBookDialog({
 				</DialogHeader>
 
 				<div className="space-y-4 py-1">
+					{entryCount === 0 ? (
+						<p className="bg-muted/60 text-muted-foreground rounded-md border px-3 py-2 text-sm">
+							No notarial acts were recorded this month. An empty book will still be submitted so no
+							monthly book is skipped.
+						</p>
+					) : null}
 					{pendingSyncCount > 0 ? (
 						<p className="bg-muted/60 text-muted-foreground rounded-md border px-3 py-2 text-sm">
 							{pendingSyncCount} {pendingSyncCount === 1 ? "entry has" : "entries have"} not been
-							synced to SCP individually yet. Monthly submission may require all acts to be synced
-							first once integration is live.
+							synced to the Supreme Court yet. Sync every entry before submitting to SCP — the
+							Supreme Court accepts each monthly book only once.
 						</p>
 					) : null}
 
@@ -100,7 +114,8 @@ export function SubmitMonthlyNotarialBookDialog({
 									Supreme Court Portal (SCP)
 								</Label>
 								<p className="text-muted-foreground text-xs">
-									Official monthly notarial book filing with the Supreme Court.
+									Uploads the monthly Electronic Notarial Book PDF to the Supreme Court. This can
+									only be done once per month.
 								</p>
 							</div>
 						</div>
@@ -117,10 +132,11 @@ export function SubmitMonthlyNotarialBookDialog({
 						</div>
 					</RadioGroup>
 
-					<p className="text-muted-foreground text-xs">
-						This action is a placeholder — the API acknowledges your request but does not transmit
-						data to SCP or ENA yet.
-					</p>
+					{destination === "ena" ? (
+						<p className="text-muted-foreground text-xs">
+							ENA archive submission is not connected yet — the request is acknowledged only.
+						</p>
+					) : null}
 				</div>
 
 				<DialogFooter className="gap-2 sm:gap-0">
@@ -135,7 +151,7 @@ export function SubmitMonthlyNotarialBookDialog({
 					<Button
 						type="button"
 						onClick={() => void handleSubmit()}
-						disabled={submitting || entryCount === 0}
+						disabled={submitting || (destination === "scp" && pendingSyncCount > 0)}
 					>
 						{submitting ? (
 							<>

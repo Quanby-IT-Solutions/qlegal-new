@@ -46,6 +46,35 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
+	it("serves ENP busy holds only to the signed-in ENP", () => {
+		expect(source).toContain("@Implement(v1.appointment.listMyEnpBusyHolds)")
+		expect(source).toContain(
+			"async listMyEnpBusyHolds(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"this.service.listMyEnpBusyHolds(resolveQlegalContext(context, session, req), input)"
+		)
+		expect(serviceSource).toContain("async listMyEnpBusyHolds(")
+		expect(serviceSource).toContain("loadBookedHoldsForOpenSlots(")
+		expect(serviceSource).toContain("Only ENPs can view their busy holds")
+	})
+
+	it("serves busy holds for QR invite or signed-in directory booking", () => {
+		expect(source).toContain("@Implement(v1.appointment.listEnpBusyHolds)")
+		expect(source).toContain(
+			"async listEnpBusyHolds(@Req() req: Request, @Session() session: UserSession)"
+		)
+		expect(source).toContain(
+			"this.service.listEnpBusyHolds(resolveQlegalContext(context, session, req), input)"
+		)
+		expect(serviceSource).toContain("async listEnpBusyHolds(")
+		expect(serviceSource).toContain("This ENP invite link is no longer valid")
+		expect(serviceSource).toContain("clientJoinToken")
+		expect(serviceSource).toContain("personalClientJoinToken")
+		expect(serviceSource).toContain("assertSameFirmOrIndependent(ctx.userId, enpId")
+		expect(serviceSource).toContain("buildBusyHoldsForDay(")
+	})
+
 	it("resolves firm booking invites with the same optional session fallback", () => {
 		expect(source).toContain(
 			"this.service.resolveBookingInvite(input.token, readOptionalQlegal(context, req))"
@@ -88,6 +117,30 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
+	it("lets firm/platform usage viewers read appointments linked from Qredit usage", () => {
+		const method = serviceSource.slice(
+			serviceSource.indexOf("private async assertAppointmentParticipantAccess("),
+			serviceSource.indexOf(
+				"private assertAppointmentAccess(",
+				serviceSource.indexOf("private async assertAppointmentParticipantAccess(")
+			)
+		)
+		expect(method).toContain("canViewAppointmentAsUsageOperator(ctx, row)")
+		expect(serviceSource).toContain(
+			'import { canViewAppointmentAsUsageOperator } from "./lib/appointment-operator-read-access"'
+		)
+		// Mutations stay participant-only — do not broaden assertAppointmentAccess.
+		const mutationGate = serviceSource.slice(
+			serviceSource.indexOf("private assertAppointmentAccess("),
+			serviceSource.indexOf(
+				"private async assertValidBookingInvite(",
+				serviceSource.indexOf("private assertAppointmentAccess(")
+			)
+		)
+		expect(mutationGate).not.toContain("canViewAppointmentAsUsageOperator")
+		expect(mutationGate).toContain("ctx.userId === row.enpUserId || ctx.userId === row.clientUserId")
+	})
+
 	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {
 		const helpers = serviceSource.slice(
 			serviceSource.indexOf("private firmSubOrgIdSubquery("),
@@ -104,6 +157,7 @@ describe("AppointmentsController source contract", () => {
 		expect(scopeFn).toContain('ctx.activeContext === "firm"')
 		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)")
 		expect(scopeFn).toContain("this.personalAppointmentWorkspaceScope()")
+		expect(scopeFn).toContain("guestInviteeAppointmentExists")
 		// Firm branch uses exact match; personal uses non-firm scope helper
 		expect(scopeFn).toMatch(
 			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
@@ -116,6 +170,29 @@ describe("AppointmentsController source contract", () => {
 			serviceSource.indexOf("async listPendingPrincipalIenQuicksign(") + 2500
 		)
 		expect(method).toContain("this.appointmentWorkspaceScope(ctx)")
+	})
+
+	it("stores an externally paid fee on a ₱0 booking quote and still confirms without checkout", () => {
+		const sendQuote = serviceSource.slice(
+			serviceSource.indexOf("async sendBookingQuote("),
+			serviceSource.indexOf("async acceptBookingQuote(")
+		)
+		expect(sendQuote).toContain("resolveQuoteExternalPaidFeePhp")
+		expect(sendQuote).toContain("quoteExternalPaidFeePhp")
+		expect(sendQuote).toContain('"waived"')
+		expect(sendQuote).toContain("await this.issueQuoteEinvoice(appointmentId)")
+		const acceptQuote = serviceSource.slice(
+			serviceSource.indexOf("async acceptBookingQuote("),
+			serviceSource.indexOf("private async emailSignerScheduleChange(")
+		)
+		expect(acceptQuote).toContain('quotePaymentChannel === "waived"')
+		expect(acceptQuote).toContain('quotePaymentChannel === "billing_arrangement"')
+		expect(acceptQuote).toContain("recordRetainerUsage")
+		expect(acceptQuote).toContain("billingCompanyId")
+		expect(acceptQuote).toContain("if (notarialFeePhp <= 0)")
+		expect(acceptQuote).toContain('return this.finalizeBookingQuoteAcceptance(row, "waived")')
+		expect(acceptQuote).toContain("findSucceededMeetingPaymentIntent")
+		expect(acceptQuote).not.toContain("quoteCoveredByWalletCredit")
 	})
 
 	it("stamps reassignment replacement appointments with source workspace", () => {

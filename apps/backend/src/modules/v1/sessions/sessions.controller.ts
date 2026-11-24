@@ -232,24 +232,6 @@ export class SessionsController {
 		})
 	}
 
-	@Implement(v1.session.getMyHybridSignerChoice)
-	async getMyHybridSignerChoice(@Session() session: UserSession) {
-		return implement(v1.session.getMyHybridSignerChoice).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.hybridSignerSetup.getMyChoice(qlegal, input.appointmentId)
-		})
-	}
-
-	@Implement(v1.session.chooseMyHybridAppearance)
-	async chooseMyHybridAppearance(@Session() session: UserSession) {
-		return implement(v1.session.chooseMyHybridAppearance).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.hybridSignerSetup.chooseMine(qlegal, input)
-		})
-	}
-
 	@Implement(v1.session.listSessionChat)
 	async listSessionChat(@Session() session: UserSession) {
 		return implement(v1.session.listSessionChat).handler(async ({ input, context }) => {
@@ -304,12 +286,78 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.createClientExtensionRequest)
+	async createClientExtensionRequest(@Session() session: UserSession) {
+		return implement(v1.session.createClientExtensionRequest).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.createClientExtensionRequest(
+					qlegal,
+					input.appointmentId,
+					input.idempotencyKey
+				)
+			}
+		)
+	}
+
+	@Implement(v1.session.rejectClientExtensionRequest)
+	async rejectClientExtensionRequest(@Session() session: UserSession) {
+		return implement(v1.session.rejectClientExtensionRequest).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rejectClientExtensionRequest(qlegal, input.appointmentId)
+			}
+		)
+	}
+
+	@Implement(v1.session.readUnfinishedExtensionChoice)
+	async readUnfinishedExtensionChoice(@Session() session: UserSession) {
+		return implement(v1.session.readUnfinishedExtensionChoice).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.readUnfinishedExtensionChoice(qlegal, input.appointmentId)
+			}
+		)
+	}
+
+	@Implement(v1.session.approveUnfinishedClientExtension)
+	async approveUnfinishedClientExtension(@Session() session: UserSession) {
+		return implement(v1.session.approveUnfinishedClientExtension).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.approveUnfinishedClientExtension(qlegal, input.appointmentId)
+			}
+		)
+	}
+
+	@Implement(v1.session.grantEnpFaultMeetingExtension)
+	async grantEnpFaultMeetingExtension(@Session() session: UserSession) {
+		return implement(v1.session.grantEnpFaultMeetingExtension).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.grantEnpFaultMeetingExtension(qlegal, input.appointmentId, {
+					reason: input.reason,
+					idempotencyKey: input.idempotencyKey,
+				})
+			}
+		)
+	}
+
 	@Implement(v1.session.syncMeetingTimeBlock)
 	async syncMeetingTimeBlock(@Session() session: UserSession) {
 		return implement(v1.session.syncMeetingTimeBlock).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.syncMeetingTimeBlock(qlegal, input.appointmentId)
+			return this.service.syncMeetingTimeBlock(qlegal, input.appointmentId, {
+				confirmExtension: input.confirmExtension === true,
+				confirmCashReceived: input.confirmCashReceived === true,
+				externalPayment: input.externalPayment,
+			})
 		})
 	}
 
@@ -319,7 +367,11 @@ export class SessionsController {
 			async ({ input, context }) => {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session)
-				return this.meetingSigners.listMeetingSignerParticipants(qlegal, input.meetingId)
+				return this.meetingSigners.listMeetingSignerParticipants(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
 			}
 		)
 	}
@@ -371,6 +423,37 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.reorderMeetingDocumentSigners)
+	async reorderMeetingDocumentSigners(@Session() session: UserSession) {
+		return implement(v1.session.reorderMeetingDocumentSigners).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.reorderMeetingDocumentSigners(
+					qlegal,
+					input.meetingId,
+					input.documentId,
+					input.pendingSignerUserIds
+				)
+			}
+		)
+	}
+
+	@Implement(v1.session.restartMeetingDocumentSigning)
+	async restartMeetingDocumentSigning(@Session() session: UserSession) {
+		return implement(v1.session.restartMeetingDocumentSigning).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.restartMeetingDocumentSigning(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
 	@Implement(v1.session.listMeetingDocumentSigners)
 	async listMeetingDocumentSigners(@Session() session: UserSession) {
 		return implement(v1.session.listMeetingDocumentSigners).handler(async ({ input, context }) => {
@@ -379,8 +462,7 @@ export class SessionsController {
 			return this.meetingSigners.listMeetingDocumentSigners(
 				qlegal,
 				input.meetingId,
-				input.documentId,
-				{ awaitDoconchainSync: input.awaitDoconchainSync === true }
+				input.documentId
 			)
 		})
 	}

@@ -1,5 +1,3 @@
-import { doconchainOrgEmailFallback, env } from "@/config/env.config"
-
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
 import { generateDoconchainSignLink } from "./generate-sign-link"
 
@@ -49,7 +47,8 @@ function plotLinkHasPathSession(url: URL): boolean {
 	return /^[A-Za-z0-9_-]{6,}$/.test(slug)
 }
 
-const PLOT_LINK_MAX_ATTEMPTS = 3
+/** Attempt 1 uses the cached ENP bearer; attempt 2 remints after 401 / server `null.token` NPE. */
+const PLOT_LINK_MAX_ATTEMPTS = 2
 
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
@@ -60,6 +59,36 @@ export function isDoconchainShortPlotLink(link: string): boolean {
 	} catch {
 		return false
 	}
+}
+
+/** Path slug from a long DocOnChain plot URL (`/fzCLHrGVlfkTcCE`). Short links have none. */
+export function doconchainPlotLinkPathSlug(link: string): string | null {
+	try {
+		const url = new URL(link.trim())
+		if (isDoconchainShortPlotLink(link)) return null
+		if (!plotLinkHasPathSession(url)) return null
+		const segments = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean)
+		return segments[0] ?? null
+	} catch {
+		return null
+	}
+}
+
+/**
+ * FIX-120523: true when the opened long plot URL is the minted project, or the
+ * URL has no path slug we can judge (token-query sessions, DocuSign).
+ * Unexpanded short links never match.
+ */
+export function doconchainPlotLinkMatchesProjectUuid(
+	link: string,
+	projectUuid: string | null | undefined
+): boolean {
+	const expected = projectUuid?.trim()
+	if (!expected) return true
+	if (isDoconchainShortPlotLink(link)) return false
+	const slug = doconchainPlotLinkPathSlug(link)
+	if (!slug) return true
+	return slug === expected
 }
 
 /**
@@ -90,7 +119,8 @@ export function isDoconchainPlotWorkspaceUrlReady(
 	link: string,
 	projectOwnerEmail: string
 ): boolean {
-	if (isDoconchainShortPlotLink(link)) return true
+	// FIX-120523: short links are not workspace-ready until expanded + normalized.
+	if (isDoconchainShortPlotLink(link)) return false
 
 	try {
 		const url = new URL(link.trim())
@@ -123,6 +153,9 @@ export function isDoconchainPlotLinkRecreateWorthyError(message: string): boolea
 		msg.includes("missing api=true") ||
 		msg.includes("api workspace parameters") ||
 		msg.includes("different user") ||
+		msg.includes("different project") ||
+		msg.includes("short plot link did not expand") ||
+		msg.includes("short redirect and was not expanded") ||
 		msg.includes("not api-integrated") ||
 		msg.includes("enterprise_api workspace") ||
 		msg.includes("signer-shell") ||
@@ -185,32 +218,51 @@ export const DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR =
 
 /**
  * Client-ready plot URL with every API workspace param set before opening a browser tab.
- * Short links stay opaque (browser expands); long URLs are normalized like notario.
+ * FIX-120523: short `link.doconchain.com` URLs must already be expanded — never pass them through.
  */
 export function finalizeDoconchainPlotLinkForClient(
 	link: string,
-	projectOwnerEmail: string
+	projectOwnerEmail: string,
+	expectedProjectUuid?: string
 ): string {
-	const normalized = isDoconchainShortPlotLink(link)
-		? link.trim()
-		: normalizeDoconchainPlotLink(link)
+	if (isDoconchainShortPlotLink(link)) {
+		throw new Error(
+			"DocOnChain plot link is a short redirect and was not expanded. Recreate the signing project."
+		)
+	}
+	const normalized = normalizeDoconchainPlotLink(link)
 	assertDoconchainEditDraftPlotLink(normalized, projectOwnerEmail)
 	if (!isDoconchainPlotWorkspaceUrlReady(normalized, projectOwnerEmail)) {
 		throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
+	}
+	if (!doconchainPlotLinkMatchesProjectUuid(normalized, expectedProjectUuid)) {
+		throw new Error(
+			"DocOnChain plot link resolved to a different project. Recreate the signing project."
+		)
 	}
 	return normalized
 }
 
 /**
- * POST edit-draft returns a one-time `link.doconchain.com/…` URL. Prefer returning it
- * immediately (notario / quanby-legal-v2). Long URLs are normalized for workspace params.
+ * POST edit-draft often returns a one-time `link.doconchain.com/…` URL.
+ * FIX-120523: expand it with GET + `redirect: manual` (Location only; do not follow
+ * the body) and normalize workspace params (`api=true`, `user_type=ENTERPRISE_API`,
+ * `rm=true`).
+ *
+ * Trade-off: adapter comments call the short link one-time and previously said not
+ * to expand server-side. DocOnChain has no documented "return a long URL" flag on
+ * POST /link. Expanding with `redirect: manual` reads Location without loading the
+ * workspace HTML. We cannot prove whether that GET consumes the short-link token;
+ * the Location is the destination the browser would have opened, and we add the
+ * missing API params to it. Returning the short link un-normalized opened the
+ * stale full-shell UI.
  */
 export async function materializeDoconchainPlotLinkForClient(
 	dc: DoconchainAdapterService,
 	link: string,
-	projectOwnerEmail: string
+	projectOwnerEmail: string,
+	expectedProjectUuid?: string
 ): Promise<string> {
-	void dc
 	const raw = link.trim()
 	if (!raw) {
 		throw new Error("DocOnChain plot link is empty")
@@ -219,9 +271,15 @@ export async function materializeDoconchainPlotLinkForClient(
 		throw new Error(`DocOnChain plot link is not a URL: ${raw.slice(0, 120)}`)
 	}
 	if (isDoconchainShortPlotLink(raw)) {
-		return raw
+		const expanded = String((await dc.expandDoconchainShortPlotLinkOnce(raw)) ?? "").trim()
+		if (!expanded || isDoconchainShortPlotLink(expanded)) {
+			throw new Error(
+				"DocOnChain short plot link did not expand to a workspace URL. Recreate the signing project."
+			)
+		}
+		return finalizeDoconchainPlotLinkForClient(expanded, projectOwnerEmail, expectedProjectUuid)
 	}
-	return finalizeDoconchainPlotLinkForClient(raw, projectOwnerEmail)
+	return finalizeDoconchainPlotLinkForClient(raw, projectOwnerEmail, expectedProjectUuid)
 }
 
 /**
@@ -229,7 +287,11 @@ export async function materializeDoconchainPlotLinkForClient(
  * path-session ENTERPRISE_API URLs.
  */
 export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmail: string): void {
-	if (isDoconchainShortPlotLink(link)) return
+	if (isDoconchainShortPlotLink(link)) {
+		throw new Error(
+			"DocOnChain plot link is a short redirect and was not expanded. Recreate the signing project."
+		)
+	}
 
 	const url = new URL(link.trim())
 	const owner = projectOwnerEmail.trim().toLowerCase()
@@ -304,15 +366,10 @@ export async function generateDoconchainPlotLink(
 			token,
 			projectUuid: args.projectUuid,
 		})
-		if (isDoconchainShortPlotLink(raw)) {
-			return raw.trim()
-		}
-		if (rawDoconchainPlotLinkIndicatesNonApiProject(raw)) {
+		if (!isDoconchainShortPlotLink(raw) && rawDoconchainPlotLinkIndicatesNonApiProject(raw)) {
 			throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
 		}
-		const link = normalizeDoconchainPlotLink(raw)
-		assertDoconchainEditDraftPlotLink(link, ownerEmail)
-		return link
+		return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail, args.projectUuid)
 	}
 
 	let lastError: unknown
@@ -321,7 +378,7 @@ export async function generateDoconchainPlotLink(
 		try {
 			const link = await mintPlotLink(refreshToken)
 			if (isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
-				return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
+				return link
 			}
 			if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
 				await dc.clearTokenCacheForEmail(ownerEmail)
@@ -368,53 +425,37 @@ export async function mintPresignedDoconchainAccessLink(
 		})
 
 	const mintEditDraftLink = async (): Promise<string> => {
-		const orgEmail = doconchainOrgEmailFallback()?.trim()
-		const tokenCandidates = [ownerEmail, orgEmail].filter(
-			(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
-		)
-
 		let lastError: unknown
-		for (const tokenEmail of tokenCandidates) {
-			for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
-				try {
-					if (attempt > 0) {
-						await dc.clearTokenCacheForEmail(tokenEmail)
-					}
-					const token = await dc.getAccessToken(tokenEmail, {
-						allowOrgFallback: false,
-						preferGenerated: true,
-					})
-					const raw = await dc.getEditDraftProjectLink({
-						token,
-						projectUuid: args.projectUuid,
-					})
-					return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
-				} catch (e) {
-					lastError = e
-					const msg = e instanceof Error ? e.message : String(e)
-					if (isDoconchainProjectAlreadySentError(msg)) {
-						throw e instanceof Error ? e : new Error(String(e))
-					}
-					if (shouldRefreshTokenAndRetryPlot(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-						continue
-					}
-					if (shouldRefreshTokenAndRetryPlot(msg)) {
-						await dc.clearTokenCacheForEmail(tokenEmail)
-						break
-					}
+		for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
+			try {
+				if (attempt > 0) {
+					await dc.clearTokenCacheForEmail(ownerEmail)
+				}
+				const token = await dc.getAccessToken(ownerEmail, {
+					allowOrgFallback: false,
+					preferGenerated: true,
+				})
+				const raw = await dc.getEditDraftProjectLink({
+					token,
+					projectUuid: args.projectUuid,
+				})
+				return materializeDoconchainPlotLinkForClient(
+					dc,
+					raw,
+					ownerEmail,
+					args.projectUuid
+				)
+			} catch (e) {
+				lastError = e
+				const msg = e instanceof Error ? e.message : String(e)
+				if (isDoconchainProjectAlreadySentError(msg)) {
 					throw e instanceof Error ? e : new Error(String(e))
 				}
+				if (shouldRefreshTokenAndRetryPlot(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+					continue
+				}
+				throw e instanceof Error ? e : new Error(String(e))
 			}
-		}
-
-		const staticToken = env.DOCONCHAIN_API_TOKEN?.trim()
-		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-		if (staticToken && !forceGenerated) {
-			const raw = await dc.getEditDraftProjectLink({
-				token: staticToken,
-				projectUuid: args.projectUuid,
-			})
-			return materializeDoconchainPlotLinkForClient(dc, raw, ownerEmail)
 		}
 
 		throw lastError instanceof Error ? lastError : new Error(String(lastError))
@@ -428,7 +469,7 @@ export async function mintPresignedDoconchainAccessLink(
 		return await mintEditDraftLink()
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e)
-		if (isDoconchainProjectAlreadySentError(msg) || isDoconchainUnauthorizedError(msg)) {
+		if (isDoconchainProjectAlreadySentError(msg)) {
 			return mintSignLink()
 		}
 		throw e instanceof Error ? e : new Error(String(e))

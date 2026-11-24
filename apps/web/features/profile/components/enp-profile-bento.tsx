@@ -6,7 +6,6 @@ import {
 	CheckmarkCircle02Icon,
 	File01Icon,
 	UserIcon,
-	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -43,7 +42,7 @@ function BentoCell({ className, children }: { className?: string; children: Reac
 
 /**
  * ENP profile layout — bento sections with a clear job each:
- * readiness → account details / feedback → availability → notary toolkit.
+ * readiness → account details / feedback → availability → notarial act.
  */
 export function EnpProfileBento({
 	profile,
@@ -52,7 +51,13 @@ export function EnpProfileBento({
 	scheduleCard,
 	personalInformationCard,
 	credentialsCard,
+	taxCard,
+	qreditsPaymentCard,
+	servicesCard,
 	specializationsCard,
+	bionoteCard,
+	publicPageCard,
+	paymentPolicyCard,
 	reviewsCard,
 	attestationCard,
 	documentTypesCard,
@@ -66,7 +71,15 @@ export function EnpProfileBento({
 	scheduleCard: ReactNode
 	personalInformationCard: ReactNode
 	credentialsCard: ReactNode
+	taxCard?: ReactNode
+	qreditsPaymentCard?: ReactNode
+	/** What this ENP offers: notarization, consultation, or both. */
+	servicesCard?: ReactNode
 	specializationsCard?: ReactNode
+	bionoteCard?: ReactNode
+	/** Link to the public page `/u/{id}`; shown to ENPs and lawyers, not clients. */
+	publicPageCard?: ReactNode
+	paymentPolicyCard?: ReactNode
 	reviewsCard: ReactNode
 	attestationCard: ReactNode
 	documentTypesCard: ReactNode
@@ -90,7 +103,7 @@ export function EnpProfileBento({
 				/>
 				<div className="relative space-y-4">
 					<div className="space-y-1">
-						<p className="text-primary text-[11px] font-semibold tracking-[0.14em] uppercase">
+						<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.14em] uppercase">
 							ENP portal · Profile
 						</p>
 						<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
@@ -122,58 +135,43 @@ export function EnpProfileBento({
 			</section>
 
 			<section className="space-y-3" aria-labelledby="enp-profile-details">
-				<SectionLabel icon={UserIcon} hint="Personal details and credentials on your seal">
+				<SectionLabel icon={UserIcon} hint="Your profile and professional information">
 					<span id="enp-profile-details">Your details</span>
 				</SectionLabel>
-				<div className="grid items-start gap-4 lg:grid-cols-12">
-					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
-						<BentoCell>{personalInformationCard}</BentoCell>
-						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
-						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
-					</div>
-					<aside className="min-w-0 lg:col-span-5">
-						<div className="mb-3 flex items-center gap-2 lg:hidden">
-							<HugeiconsIcon
-								icon={UserMultiple02Icon}
-								className="text-muted-foreground size-3.5"
-								strokeWidth={2}
-							/>
-							<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-								Client feedback
-							</p>
-						</div>
-						<BentoCell className="lg:sticky lg:top-24">{reviewsCard}</BentoCell>
-					</aside>
+				<div className="columns-1 gap-4 lg:columns-2 [&>div]:mb-4 [&>div]:break-inside-avoid-column">
+					<BentoCell>{personalInformationCard}</BentoCell>
+					{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
+					{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
+					{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+					{taxCard ? <BentoCell>{taxCard}</BentoCell> : null}
+					{qreditsPaymentCard ? <BentoCell>{qreditsPaymentCard}</BentoCell> : null}
+					{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
+					{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
+					{paymentPolicyCard ? <BentoCell>{paymentPolicyCard}</BentoCell> : null}
+					<BentoCell>{reviewsCard}</BentoCell>
 				</div>
 			</section>
 
 			<section className="space-y-3" aria-labelledby="enp-profile-schedule">
 				<SectionLabel
 					icon={Calendar03Icon}
-					hint="Open and block times — clients see these when booking"
+					hint="Switch between notarization and consultation hours"
 				>
-					<span id="enp-profile-schedule">Notarization availability</span>
+					<span id="enp-profile-schedule">Availability</span>
 				</SectionLabel>
 				<BentoCell>{scheduleCard}</BentoCell>
 			</section>
 
 			<section className="space-y-3" aria-labelledby="enp-profile-toolkit">
-				<SectionLabel
-					icon={File01Icon}
-					hint="Attestation wording, document and notarial act prices, and firm client invite"
-				>
-					<span id="enp-profile-toolkit">Notary toolkit</span>
+				<SectionLabel icon={File01Icon} hint="Templates and pricing">
+					<span id="enp-profile-toolkit">Notarial Act</span>
 				</SectionLabel>
-				<div className="grid items-start gap-4 lg:grid-cols-2">
+				<div className="columns-1 gap-4 lg:columns-2 [&>div]:mb-4 [&>div]:break-inside-avoid-column">
 					<BentoCell>{attestationCard}</BentoCell>
-					<div className="flex min-w-0 flex-col gap-4">
-						{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
-						<BentoCell>{documentTypesCard}</BentoCell>
-					</div>
-					{firmInviteCard ? (
-						<BentoCell className="lg:col-span-2">{firmInviteCard}</BentoCell>
-					) : null}
+					{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
+					<BentoCell>{documentTypesCard}</BentoCell>
 				</div>
+				{firmInviteCard ? <BentoCell>{firmInviteCard}</BentoCell> : null}
 			</section>
 		</div>
 	)

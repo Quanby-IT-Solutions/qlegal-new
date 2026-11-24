@@ -12,7 +12,7 @@ import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
-import { isAdminRole } from "@/features/auth/lib/admin-role"
+import { homeHrefForRole, isAdminRole } from "@/features/auth/lib/admin-role"
 import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
@@ -61,7 +61,7 @@ function MaintenanceNoticesBanner({ notices }: { notices: MaintenanceWindow[] })
 }
 
 function ClientDashboard({ profile }: { profile: UserProfile }) {
-	const apptQ = useAppointmentsQuery({ page: 1, limit: 100 })
+	const apptQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
 	const maintenanceQ = useMaintenanceNoticesQuery()
 	const appointmentList = selectAppointmentList(apptQ.data)
 	const appointments = appointmentList?.items ?? []
@@ -166,7 +166,7 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 	const profile = q.data as UserProfile
 
 	if (isAdminRole(profile.role)) {
-		if (typeof window !== "undefined") window.location.replace("/admin")
+		if (typeof window !== "undefined") window.location.replace(homeHrefForRole(profile.role))
 		return null
 	}
 
@@ -185,9 +185,13 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 		return null
 	}
 
-	if (profile.role === "enp") {
-		return <EnpDashboard profile={profile} />
-	}
-
-	return <ClientDashboard profile={profile} />
+	return (
+		<>
+			{profile.role === "enp" ? (
+				<EnpDashboard profile={profile} />
+			) : (
+				<ClientDashboard profile={profile} />
+			)}
+		</>
+	)
 }

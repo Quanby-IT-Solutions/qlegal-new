@@ -18,4 +18,12 @@ export class HomeController {
 			return this.homeService.getDemoVideo()
 		})
 	}
+
+	@Implement(v1.home.getLiveAnalytics)
+	@AllowAnonymous()
+	async getLiveAnalytics() {
+		return implement(v1.home.getLiveAnalytics).handler(async () => {
+			return this.homeService.getLiveAnalytics()
+		})
+	}
 }

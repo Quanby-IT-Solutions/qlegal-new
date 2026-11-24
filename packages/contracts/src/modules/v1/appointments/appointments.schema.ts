@@ -5,7 +5,18 @@ import {
 	PaymentRefundRequestStatusEnum,
 	PaymentSettlementFieldsSchema,
 } from "../payments/payments.schema.js"
-import { AppointmentStatusEnum } from "../shared/enums.js"
+import { AppointmentStatusEnum, PaymentIntentStatusEnum } from "../shared/enums.js"
+import {
+	refineBillingArrangementPlatformFee,
+	refineExternalPaidFeeForQuote,
+	refineWaivedNotarialFee,
+} from "../shared/external-paid-fee.js"
+import {
+	ExternalPaymentDetailsSchema,
+	ExternalQuotePaymentSummarySchema,
+	QuotePaymentChannelEnum,
+	refineQuotePaymentChannel,
+} from "../shared/external-payment.schema.js"
 import {
 	BoundedJsonRecordSchema,
 	EXPECTED_SESSION_SIGNER_COUNT_DEFAULT,
@@ -22,7 +33,12 @@ import {
 	validateSessionSignerSlots,
 	validateSessionSignerSlotsForReschedule,
 } from "../shared/schemas.js"
-import { EdstCountSchema } from "./edst.schema.js"
+import {
+	EDST_ATC_CODE_MAX_LENGTH,
+	EDST_REQUIRED_FOR_ACT_MESSAGE,
+	EdstCountSchema,
+	notarialActRequiresEdst,
+} from "./edst.schema.js"
 import { SignerAdmissionModeEnum } from "./signer-admission-mode.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
@@ -31,6 +47,8 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 	"oath_affirmation",
 	"copy_certification",
 	"signature_witnessing",
+	"inspection_request",
+	"reproduction_request",
 ])
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
@@ -40,8 +58,68 @@ export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
 export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
 export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
+/** How long a newly sent quote stays payable. An ENP can replace it with another deadline. */
+export const QUOTE_PAYMENT_WINDOW_MINUTES = 24 * 60
+
+export const QUOTE_PAYMENT_WINDOW_MS = QUOTE_PAYMENT_WINDOW_MINUTES * 60_000
+
+export function quotePaymentExpiresAt(from: Date): Date {
+	return new Date(from.getTime() + QUOTE_PAYMENT_WINDOW_MS)
+}
+
+export const QUOTE_PAYMENT_DEADLINE_MIN_MINUTES = 15
+export const QUOTE_PAYMENT_DEADLINE_MAX_MINUTES = 7 * 24 * 60
+/** Shorter and longer choices around the 24-hour window. Custom lengths stay 15 minutes to 7 days. */
+export const QUOTE_PAYMENT_DEADLINE_PRESETS_MINUTES = [60, QUOTE_PAYMENT_WINDOW_MINUTES] as const
+
+export function formatQuotePaymentWindow(durationMinutes: number): string {
+	if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) return "the time you choose"
+	if (durationMinutes % (24 * 60) === 0) {
+		const days = durationMinutes / (24 * 60)
+		return days === 1 ? "1 day" : `${days} days`
+	}
+	if (durationMinutes % 60 === 0) {
+		const hours = durationMinutes / 60
+		return hours === 1 ? "1 hour" : `${hours} hours`
+	}
+	return durationMinutes === 1 ? "1 minute" : `${durationMinutes} minutes`
+}
+
+/** hh:mm:ss. Hours stay in the hours field, so 24 hours reads 24:00:00 rather than 1440:00. */
+export function formatQuotePaymentCountdown(totalSeconds: number): string {
+	const seconds = Math.max(0, Math.floor(totalSeconds))
+	const hours = Math.floor(seconds / 3600)
+	const minutes = Math.floor((seconds % 3600) / 60)
+	const remainder = seconds % 60
+	return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+}
+
+/** True when the client still has to pay on this quote. Waived and retainer quotes do not. */
+export function quoteRequiresClientPayment(input: {
+	quotePaymentChannel?: string | null
+	quoteExternalPaidFeePhp?: number | null
+	quoteTotalPhp?: number | null
+}): boolean {
+	if (input.quotePaymentChannel === "waived") return false
+	if (input.quotePaymentChannel === "billing_arrangement") return false
+	if (typeof input.quoteExternalPaidFeePhp === "number" && input.quoteExternalPaidFeePhp > 0) {
+		return false
+	}
+	if (
+		(input.quotePaymentChannel === "altpaynet" || input.quotePaymentChannel === "paymongo") &&
+		input.quoteTotalPhp === 0
+	) {
+		return false
+	}
+	return true
+}
+
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
+
+/** How a sent quote was settled. `billed` is a billing arrangement: nothing is due on the platform. */
+/** How the client settled the accepted booking quote. `waived` = accepted ₱0 / pro bono. */
+export const BookingPaymentMethodEnum = z.enum(["cash", "online", "billed", "waived"])
 
 /** Online payment released when an ENP cancels — reusable on a future quote. */
 export const AppointmentReleasedPaymentCreditSchema = z.object({
@@ -92,8 +170,12 @@ export const AppointmentSchema = z.object({
 	id: z.string(),
 	clientId: z.string(),
 	clientName: z.string(),
+	/** Mobile from the document upload, or the client profile when the upload did not store one. */
+	clientPhone: z.string().nullable().optional(),
 	enpId: z.string(),
 	enpName: z.string(),
+	/** ENP-authored payment and cancellation policy. Null when they have not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	title: z.string(),
 	description: z.string().nullable(),
 	status: AppointmentStatusEnum,
@@ -125,13 +207,35 @@ export const AppointmentSchema = z.object({
 	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
+	/** Absolute payment deadline. Null until the ENP starts one. */
+	quoteExpiresAt: z.string().nullable().optional(),
+	/** True when the ENP was VAT-registered at quote send; client total includes 12% VAT. */
+	quoteVatApplied: z.boolean().optional(),
 	quoteNotes: z.string().nullable().optional(),
+	/** Secretary the client contacts after uploading proof of payment. */
+	quoteSecretaryName: z.string().nullable().optional(),
+	quoteSecretaryPhone: z.string().nullable().optional(),
+	/**
+	 * Fee the client already paid outside QLegal when the platform quote is ₱0.
+	 * The client is not charged this amount on the platform.
+	 */
+	quoteExternalPaidFeePhp: z.number().int().positive().nullable().optional(),
+	/** Company billing account for a billing-arrangement quote. */
+	quoteBillingCompanyId: z.string().nullable().optional(),
+	/** How a sent quote is collected. Null until a quote is sent. */
+	quotePaymentChannel: QuotePaymentChannelEnum.nullable().optional(),
 	/** Sum of quoted document fees (PHP), when a quote was sent. */
 	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
-	/** Set when the client accepts the booking quote (cash or online). */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when the client accepts the booking quote (cash, online, or billing arrangement). */
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable().optional(),
 	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
 	confirmedAt: z.string().nullable().optional(),
+	/** Last time the ENP moved the signer schedule of this booking; null if never. */
+	rescheduledAt: z.string().nullable().optional(),
+	/** Assigned ENP saved View Details (eDST receipts); gates starting a session with an IEN leg. */
+	detailsReviewedAt: z.string().nullable().optional(),
+	/** Hybrid: the booking client's IEN signing link was delivered (email + QChat). */
+	hybridClientLinkSentAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
@@ -147,6 +251,11 @@ export const AppointmentSchema = z.object({
 	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
 	/** Pending or recently decided ENP replacement request tied to this cancelled appointment. */
 	activeReassignmentProposal: AppointmentReassignmentProposalSchema.nullable().optional(),
+	/**
+	 * Latest live meeting end across the appointment's session rooms, moved forward by REN
+	 * extensions. Null when no room has recorded one; clients fall back to the booked end.
+	 */
+	meetingEndsAt: z.string().datetime().nullable().optional(),
 	/** Total signers expected in session (ENP + principal + co-signers). */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.default(
 		EXPECTED_SESSION_SIGNER_COUNT_DEFAULT
@@ -155,14 +264,28 @@ export const AppointmentSchema = z.object({
 	/** Per-signer role + schedule; empty when not yet quoted with schedules. */
 	sessionSignerSlots: SessionSignerSlotsSchema.optional().default([]),
 	/**
-	 * How non-ENP signers join LiveKit. `queued_1to1` is enterprise/firm-only.
-	 * Default keeps today's shared multi-participant room.
+	 * Parallel to sessionSignerSlots: true when that signer has already signed
+	 * (schedule is locked for reschedule). Empty when no signature rows exist.
+	 */
+	sessionSignerSlotSigned: z.array(z.boolean()).optional().default([]),
+	/**
+	 * How non-ENP signers join LiveKit. `queued_1to1` admits them one at a time
+	 * on remote and hybrid video sessions. Default keeps a shared room.
 	 */
 	signerAdmissionMode: SignerAdmissionModeEnum.default("shared_room"),
 	/** When set, this REN meeting is a child of a split multi-signer booking. */
 	parentAppointmentId: z.string().nullable().optional(),
 	/** Child REN meetings when this appointment is the split-schedule parent shell. */
 	childAppointmentIds: z.array(z.string()).optional().default([]),
+	/**
+	 * True when the authenticated viewer is on this appointment only as an invited
+	 * guest principal/witness (not the booking client or assigned ENP).
+	 */
+	viewerIsGuestInvitee: z.boolean().optional().default(false),
+	/** Invite role when viewerIsGuestInvitee; null when unknown or not an invitee. */
+	viewerInviteRole: z.enum(["principal", "witness"]).nullable().optional().default(null),
+	/** Hybrid invite appearance when viewerIsGuestInvitee. */
+	viewerAppearanceMode: z.enum(["in_person", "remote"]).nullable().optional().default(null),
 	...TimestampFields,
 })
 
@@ -228,8 +351,15 @@ export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
 	 * IEN appointments are resumed from the dedicated In-Person Session tab.
 	 */
 	excludeInPersonQuicksign: BooleanQueryParamSchema.optional(),
+	/** Client quote countdowns need to see unpaid document-review appointment shells. */
+	includeDocumentReviewQuoteStaging: BooleanQueryParamSchema.optional(),
 	/** List appointments where the caller is the principal, even when the caller is an ENP. */
 	asPrincipal: BooleanQueryParamSchema.optional(),
+	/**
+	 * `newest` lists the latest schedule first (the mobile Sessions tab). Omitted, the list
+	 * keeps its earliest-schedule-first order, so existing callers are unchanged.
+	 */
+	order: z.enum(["oldest", "newest"]).optional(),
 })
 
 /** Per-status totals for inbox tabs (independent of the current page filter). */
@@ -323,16 +453,49 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByUserId: z.string().optional(),
 	/** True when the upload originated from the principal/client during a session. */
 	uploadedByPrincipal: z.boolean().optional(),
-	/** Notarial fee in PHP when set by the ENP (0 = waived on the quote). */
+	/** Notarial fee in PHP when set by the ENP. 0 is a waiver or an outside arrangement. */
 	feePhp: z.number().int().nonnegative().optional(),
+	/** Notarial-book note. Required when this document's fee is ₱0. */
+	feeRemarks: z.string().nullable().optional(),
 	/** How many BIR eDST stamps the ENP attached for this instrument. */
 	edstCount: EdstCountSchema.optional(),
+	/** Whole pesos the ENP entered for the attached stamps. */
+	edstAmountPhp: z.number().nonnegative().optional(),
+	/** BIR ATC code the ENP entered for the attached stamps. */
+	edstAtcCode: z.string().nullable().optional(),
 	/** Signers for this instrument (includes notary), set when the ENP sent the quote. */
 	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
 	sessionSignerRoles: SessionSignerRolesSchema.optional(),
+	/** Per-signer schedule for this instrument. Queued admission signs in this order. */
+	sessionSignerSlots: SessionSignerSlotsSchema.optional(),
 	/** Live vs pre-signed when a QuickSign project or review link applies. */
 	signingMode: SigningModeEnum.optional(),
 })
+
+/** Default free access window from when the recording was linked. */
+export const RECORDING_DEFAULT_ACCESS_DAYS = 90
+/** Paid extension grants this many additional days from confirm (or remaining access). */
+export const RECORDING_EXTENSION_ACCESS_DAYS = 365
+/**
+ * Bank-transfer price (PHP) to extend an appointment's recordings by a year. One payment covers
+ * every recording of the appointment (all segments and reschedule runs).
+ */
+export const RECORDING_EXTENSION_PRICE_PHP = 50
+/** UI hint: treat recordings with this many days left as expiring soon. */
+export const RECORDING_EXPIRING_WITHIN_DAYS = 14
+
+export const RecordingAccessExtensionProofStatusEnum = z.enum([
+	"awaiting_proof",
+	"submitted",
+	"rejected",
+	"confirmed",
+])
+
+/** Admin view adds "refunded": a flagged request an admin has refunded by hand (terminal). */
+export const AdminRecordingAccessExtensionProofStatusEnum = z.enum([
+	...RecordingAccessExtensionProofStatusEnum.options,
+	"refunded",
+])
 
 export const MeetingRecordingSchema = z.object({
 	id: z.string(),
@@ -343,6 +506,123 @@ export const MeetingRecordingSchema = z.object({
 	linkedAt: z.string(),
 	fileName: z.string(),
 	sizeBytes: z.number().int().nonnegative().optional(),
+	/** ISO timestamp when access ends (server-computed: access_until or linkedAt + 90 days). */
+	accessUntil: z.string(),
+	/** Open extension request status for this recording, if any. */
+	extensionProofStatus: RecordingAccessExtensionProofStatusEnum.nullable().optional(),
+	/**
+	 * Which run of the appointment's meeting this was recorded in (1 = first meeting). A reschedule
+	 * starts the next run, so its recordings are never mixed into the earlier run's segments.
+	 */
+	sessionRun: z.number().int().positive().optional(),
+})
+
+export const RecordingAccessExtensionSummarySchema = z.object({
+	proofStatus: RecordingAccessExtensionProofStatusEnum,
+	referenceNo: z.string().nullable(),
+	proofSubmittedAt: z.string().nullable(),
+	rejectionReason: z.string().nullable(),
+	hasProof: z.boolean(),
+})
+
+export const CreateRecordingAccessExtensionInputSchema = z.object({
+	appointmentId: z.string().min(1),
+	/**
+	 * Optional: the recording the request was started from. The extension and its price are per
+	 * appointment and cover all of its recordings, whichever one is named here.
+	 */
+	fileObjectId: z.string().min(1).optional(),
+})
+
+export const RecordingAccessExtensionSchema = z.object({
+	paymentIntentId: z.string(),
+	appointmentId: z.string(),
+	fileObjectId: z.string(),
+	appointmentTitle: z.string(),
+	fileName: z.string(),
+	amountPhp: z.number().int().positive(),
+	status: PaymentIntentStatusEnum,
+	externalPayment: RecordingAccessExtensionSummarySchema,
+	accessUntil: z.string().nullable(),
+	createdAt: z.string(),
+	confirmedAt: z.string().nullable(),
+})
+
+export const CreateRecordingAccessExtensionResultSchema = RecordingAccessExtensionSchema
+
+export const RecordingAccessExtensionIntentIdSchema = z.object({
+	paymentIntentId: z.string().min(1),
+})
+
+export const SubmitRecordingAccessExtensionProofInputSchema =
+	RecordingAccessExtensionIntentIdSchema.extend({
+		proofFileObjectId: z.string().min(1),
+		referenceNo: z.string().trim().min(1).max(100),
+	})
+
+export const RejectRecordingAccessExtensionInputSchema =
+	RecordingAccessExtensionIntentIdSchema.extend({
+		reason: z.string().trim().min(1).max(500),
+	})
+
+export const RecordingAccessExtensionProofUrlSchema = z.object({
+	url: z.string(),
+	mimeType: z.string().nullable(),
+})
+
+export const AdminRecordingAccessExtensionFilterEnum = z.enum([
+	"submitted",
+	"awaiting_proof",
+	"rejected",
+	"confirmed",
+	/** Paid requests that cannot be honoured (every recording already covered): refund by hand. */
+	"needs_refund",
+	/** Flagged requests an admin has already refunded ("Mark refunded"). */
+	"refunded",
+	"all",
+])
+
+export const AdminListRecordingAccessExtensionsInputSchema = z.object({
+	status: AdminRecordingAccessExtensionFilterEnum.optional().default("submitted"),
+	page: z.coerce.number().int().min(1).optional().default(1),
+	pageSize: z.coerce.number().int().min(1).max(100).optional().default(20),
+})
+
+export const AdminRecordingAccessExtensionSchema = z.object({
+	paymentIntentId: z.string(),
+	userId: z.string(),
+	userName: z.string().nullable(),
+	userEmail: z.string().nullable(),
+	appointmentId: z.string(),
+	fileObjectId: z.string(),
+	appointmentTitle: z.string(),
+	fileName: z.string(),
+	amountPhp: z.number().int().nonnegative(),
+	status: PaymentIntentStatusEnum,
+	proofStatus: AdminRecordingAccessExtensionProofStatusEnum,
+	referenceNo: z.string().nullable(),
+	proofSubmittedAt: z.string().nullable(),
+	rejectionReason: z.string().nullable(),
+	hasProof: z.boolean(),
+	/** The client paid but nothing could be extended: flagged for a manual refund. */
+	needsRefund: z.boolean(),
+	needsRefundReason: z.string().nullable(),
+	needsRefundFlaggedAt: z.string().nullable(),
+	/** When an admin marked the flagged request as refunded (status becomes "refunded"). */
+	refundResolvedAt: z.string().nullable(),
+	createdAt: z.string(),
+	confirmedAt: z.string().nullable(),
+})
+
+export const AdminListRecordingAccessExtensionsResultSchema = z.object({
+	items: z.array(AdminRecordingAccessExtensionSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(1),
+	pageSize: z.number().int().min(1),
+})
+
+export const ListMyRecordingAccessExtensionsResultSchema = z.object({
+	items: z.array(RecordingAccessExtensionSchema),
 })
 
 export const LinkMeetingDocumentInputSchema = z
@@ -353,8 +633,10 @@ export const LinkMeetingDocumentInputSchema = z
 		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 		documentType: z.string().min(1).max(255),
 		enpDocumentTypeId: z.string().min(1).optional(),
-		/** Notarization requires > 0; consultation may use 0. */
+		/** Notarization may be 0 when remarks explain the waiver. Consultation may use 0. */
 		feePhp: z.number().int().nonnegative(),
+		/** Required for a notarization whose fee is ₱0. Consultation uploads omit this. */
+		feeRemarks: z.string().trim().max(500).optional(),
 	})
 	.strict()
 
@@ -362,7 +644,10 @@ export const CreateMeetingDocumentProjectInputSchema = z
 	.object({
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
-		feePhp: z.number().int().positive().optional(),
+		/** 0 = waived. Omit to use the fee stored on the document. */
+		feePhp: z.number().int().nonnegative().optional(),
+		/** Required when `feePhp` is 0 and the document has no saved remarks. */
+		feeRemarks: z.string().trim().max(500).optional(),
 		/** Password for the completed signed PDF (DocOnChain `document_password`). */
 		documentPassword: z.string().min(1).max(128).optional(),
 	})
@@ -391,8 +676,14 @@ export const DeleteMeetingRecordingInputSchema = z
 	.strict()
 
 export const UpdateMeetingDocumentFeeInputSchema = MeetingDocumentFileInputSchema.extend({
-	feePhp: z.number().int().positive(),
-}).strict()
+	feePhp: z.number().int().nonnegative(),
+	/** Required rate or reason shown on the notarial book. */
+	feeRemarks: z.string().trim().max(500).optional(),
+})
+	.strict()
+	.superRefine((data, ctx) => {
+		addNotarialFeeRemarksIssue(data.feeRemarks, ctx)
+	})
 
 export const DeleteMeetingDocumentResultSchema = z.object({
 	ok: z.literal(true),
@@ -430,6 +721,8 @@ export const EsnappedInvoiceSummarySchema = z.object({
 	/** True while the invoice has not been emailed yet (created/sending or retrying). */
 	issuing: z.boolean(),
 	lastError: z.string().nullable(),
+	/** e-Snapped hosted pay page for this invoice; null once paid/closed or when unknown. */
+	paymentUrl: z.string().nullable(),
 })
 
 export const MeetingPaymentStatusSchema = z.object({
@@ -447,9 +740,13 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
 	/** Active or historical payment provider for meeting session fees. */
-	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src", "esnapped"]).optional(),
+	paymentProvider: z
+		.enum(["hitpay", "tlpe", "visa_src", "esnapped", "paymongo", "external", "cash"])
+		.optional(),
 	/** Present when the quote is billed through an e-Snapped e-invoice. */
 	einvoice: EsnappedInvoiceSummarySchema.nullable().optional(),
+	/** Present when the ENP asked to be paid directly (GCash, Maya, bank transfer). */
+	externalPayment: ExternalQuotePaymentSummarySchema.nullable().optional(),
 	/** True when quotes are paid through e-Snapped e-invoices (wallet quote payment disabled). */
 	einvoiceEnabled: z.boolean().optional(),
 	/** Unused leftover from HitPay sandbox; always omitted for new checkouts. */
@@ -501,12 +798,48 @@ export const MeetingPaymentStatusSchema = z.object({
 	outstandingCancellationFeePhp: z.number().int().nonnegative().optional(),
 	/** Number of pending cancellation-fee debts included in outstandingCancellationFeePhp. */
 	outstandingCancellationFeeCount: z.number().int().nonnegative().optional(),
-	/** Set when fees were committed as cash at quote acceptance. */
-	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when fees were committed as cash, online, or a billing arrangement at quote acceptance. */
+	bookingPaymentMethod: BookingPaymentMethodEnum.nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
 	remoteSyncPending: z.boolean().optional(),
 	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
 	devSimulateEnabled: z.boolean().optional(),
+	/** The notary asked for another time block and the extension fee is not paid yet. */
+	extensionPaymentPending: z.boolean().optional(),
+	/**
+	 * Extension fee already charged (per-block fee × granted blocks).
+	 * REN: ₱50 × blocks. Consultation: quote fee × blocks.
+	 */
+	extensionFeePhp: z.number().int().nonnegative().optional(),
+	/**
+	 * Extra meeting-time fee still unpaid (after grant and/or while a request is open).
+	 * Independent of `paid`, which stays true for the base quote.
+	 */
+	extensionFeeOwedPhp: z.number().int().nonnegative().optional(),
+	/** Minutes added by one extension (REN 30; consultation = quoted duration). */
+	extensionBlockMinutes: z.number().int().positive().optional(),
+	/** Client PHP charged for one extension block (REN ₱50 or consultation quote fee). */
+	extensionFeePerBlockPhp: z.number().int().nonnegative().optional(),
+	/**
+	 * ENP rejected the client's cash choice for extra time. The client should
+	 * pick Pay cash or Pay externally again. Cleared once a new method is open.
+	 */
+	extensionCashRejected: z.boolean().optional(),
+	/** Every succeeded session payment, including a later extension checkout. */
+	sessionPayments: z
+		.array(
+			z.object({
+				intentId: z.string(),
+				amountPhp: z.number().int().nonnegative(),
+				paidAt: z.string().datetime().nullable(),
+				paymentOption: z.string().nullable(),
+				referenceNo: z.string().nullable(),
+				provider: z.string(),
+				hasProof: z.boolean(),
+				renMeetingExtension: z.boolean(),
+			})
+		)
+		.optional(),
 })
 
 export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
@@ -585,93 +918,355 @@ export const RescheduleRenSignerSlotsSchema = AppointmentIdSchema.extend({
 	}
 })
 
-export const BookingQuoteLineItemSchema = z
-	.object({
-		fileObjectId: z.string().min(1),
-		notarizationType: AppointmentNotarizationTypeEnum,
-		feePhp: z.number().int().nonnegative(),
-		enpDocumentTypeId: z.string().min(1).optional(),
-		/** ENP sets per document: live = unsigned, pre_signed = signed. */
-		signingMode: SigningModeEnum.optional(),
-		/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
-		expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
-		/** ENP sets the role for each expected session signer. */
-		sessionSignerRoles: SessionSignerRolesSchema.optional(),
-		/** Preferred: role + schedule per signer (Send Quote). */
-		sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
-		/** Free-text instrument name when ENP classifies without a catalog entry. */
-		documentType: z.string().min(1).max(255).optional(),
-		/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
-		edstCount: EdstCountSchema.optional().default(0),
+/** ENP moves a consultation meeting to a new start time (single shared schedule). */
+export const RescheduleConsultationSchema = AppointmentIdSchema.extend({
+	scheduledAt: z.string().datetime({ offset: true }),
+})
+
+/** Client picks a new schedule. After payment, checkout of PHP 50 confirms it. */
+export const ClientRescheduleSchema = AppointmentIdSchema.extend({
+	scheduledAt: z.string().datetime({ offset: true }),
+})
+
+export const ClientRescheduleResultSchema = z.object({
+	applied: z.boolean(),
+	paymentRequired: z.boolean(),
+	amountPhp: z.number().int(),
+	paymentIntentId: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	message: z.string(),
+})
+
+export const FEE_REASON_REQUIRED_MESSAGE = "Choose a rate or reason."
+
+export const FEE_OTHER_REMARKS_REQUIRED_MESSAGE = "Please add remarks for Other."
+
+/** Missing rate or reason on a notarial quote line. */
+export const FEE_REMARKS_REQUIRED_MESSAGE = FEE_REASON_REQUIRED_MESSAGE
+
+export const FEE_REMARKS_MAX_LENGTH = 500
+
+/** Fixed notarial-book remark when a positive-fee quote uses billing arrangement. */
+export const NOTARIAL_FEE_RETAINER_REMARK =
+	"Included in a retainer with no separate notarial charge"
+
+/**
+ * Stored value for the renamed Re-notarization option.
+ * Keep this string unchanged so existing notarial-book rows still match.
+ */
+export const NOTARIAL_FEE_RENOTARIZATION_REASON = "Re-notarization after the notary’s own error"
+
+/** UI-only option. Custom remarks are stored instead of this label. */
+export const NOTARIAL_FEE_REASON_OTHER = "Other"
+
+export const NOTARIAL_FEE_REASON_PRESETS = [
+	"Standard Rate",
+	"Discounted Rate",
+	"Pro bono or legal aid",
+	"Professional or family courtesy",
+	NOTARIAL_FEE_RENOTARIZATION_REASON,
+] as const
+
+export type NotarialFeeReasonPreset = (typeof NOTARIAL_FEE_REASON_PRESETS)[number]
+
+/** Rate or reason options shown on the ENP quote form. */
+export const NOTARIAL_FEE_REASON_OPTIONS = [
+	{ value: "Standard Rate", label: "Standard Rate" },
+	{ value: "Discounted Rate", label: "Discounted Rate" },
+	{ value: "Pro bono or legal aid", label: "Pro bono or legal aid" },
+	{ value: "Professional or family courtesy", label: "Professional or family courtesy" },
+	{ value: NOTARIAL_FEE_RENOTARIZATION_REASON, label: "Re-notarization" },
+	{ value: NOTARIAL_FEE_REASON_OTHER, label: "Other" },
+] as const
+
+/** Historical ₱0 waiver presets. Stored values are unchanged. */
+export const NOTARIAL_FEE_WAIVER_REASONS = [
+	"Pro bono or legal aid",
+	"Professional or family courtesy",
+	NOTARIAL_FEE_RENOTARIZATION_REASON,
+] as const
+
+function canonicalizeFeeReasonKey(value: string): string {
+	return value.trim().replace(/[\u2018\u2019\u201B]/g, "'")
+}
+
+const PRESET_BY_CANONICAL = new Map(
+	NOTARIAL_FEE_REASON_PRESETS.map(preset => [canonicalizeFeeReasonKey(preset), preset])
+)
+
+export function matchNotarialFeeReasonPreset(
+	value: string | null | undefined
+): NotarialFeeReasonPreset | null {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed) return null
+	return PRESET_BY_CANONICAL.get(canonicalizeFeeReasonKey(trimmed)) ?? null
+}
+
+export function isBareOtherFeeRemarks(value: string | null | undefined): boolean {
+	return canonicalizeFeeReasonKey(value ?? "") === NOTARIAL_FEE_REASON_OTHER
+}
+
+/** Display label for a stored fee remark, including the renamed Re-notarization key. */
+export function notarialFeeReasonDisplay(value: string | null | undefined): string {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed || isBareOtherFeeRemarks(trimmed)) return ""
+	const preset = matchNotarialFeeReasonPreset(trimmed)
+	if (preset === NOTARIAL_FEE_RENOTARIZATION_REASON) return "Re-notarization"
+	return preset ?? trimmed
+}
+
+export function parseStoredNotarialFeeRemarks(value: string | null | undefined): {
+	reason: NotarialFeeReasonPreset | typeof NOTARIAL_FEE_REASON_OTHER | ""
+	remarks: string
+} {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed) return { reason: "", remarks: "" }
+	if (isBareOtherFeeRemarks(trimmed)) return { reason: NOTARIAL_FEE_REASON_OTHER, remarks: "" }
+	const preset = matchNotarialFeeReasonPreset(trimmed)
+	if (preset) return { reason: preset, remarks: "" }
+	return { reason: NOTARIAL_FEE_REASON_OTHER, remarks: trimmed }
+}
+
+/** Blank remarks are stored as null. */
+export function normalizeFeeRemarks(value: string | null | undefined): string | null {
+	const trimmed = value?.trim() ?? ""
+	return trimmed.length > 0 ? trimmed : null
+}
+
+/**
+ * Remarks stored on a new notarization quote line.
+ * Both ₱0 and charged lines keep a trimmed remark when the ENP provided one.
+ * The bare "Other" token is not persisted; consultation quotes still normalize only.
+ */
+export function persistedNotarialQuoteFeeRemarks(input: {
+	feePhp: number
+	feeRemarks?: string | null
+	isConsultation: boolean
+}): string | null {
+	void input.feePhp
+	void input.isConsultation
+	const trimmed = normalizeFeeRemarks(input.feeRemarks)
+	if (!trimmed || isBareOtherFeeRemarks(trimmed)) return null
+	return matchNotarialFeeReasonPreset(trimmed) ?? trimmed
+}
+
+/** Validation message for a required notarial rate or reason. Consultations skip this. */
+export function validateNotarialFeeRemarks(input: {
+	feeRemarks?: string | null
+	isConsultation?: boolean
+}): string | null {
+	if (input.isConsultation) return null
+	const trimmed = input.feeRemarks?.trim() ?? ""
+	if (!trimmed) return FEE_REASON_REQUIRED_MESSAGE
+	if (isBareOtherFeeRemarks(trimmed)) return FEE_OTHER_REMARKS_REQUIRED_MESSAGE
+	return null
+}
+
+function addNotarialFeeRemarksIssue(
+	feeRemarks: string | null | undefined,
+	ctx: z.RefinementCtx
+) {
+	const message = validateNotarialFeeRemarks({ feeRemarks })
+	if (!message) return
+	ctx.addIssue({
+		code: "custom",
+		message,
+		path: ["feeRemarks"],
 	})
-	.superRefine((data, ctx) => {
-		const signingMode = data.signingMode ?? "live"
-		const slots = data.sessionSignerSlots
-		if (slots && slots.length > 0) {
-			const slotError = validateSessionSignerSlots(slots, signingMode)
-			if (slotError) {
-				ctx.addIssue({
-					code: "custom",
-					message: slotError,
-					path: ["sessionSignerSlots"],
-				})
-			}
-			if (
-				data.expectedSessionSignerCount !== undefined &&
-				data.expectedSessionSignerCount !== slots.length
-			) {
-				ctx.addIssue({
-					code: "custom",
-					message: "expectedSessionSignerCount must match sessionSignerSlots length",
-					path: ["expectedSessionSignerCount"],
-				})
-			}
-			if (data.sessionSignerRoles) {
-				const derived = rolesFromSessionSignerSlots(slots)
-				if (
-					data.sessionSignerRoles.length !== derived.length ||
-					data.sessionSignerRoles.some((role, index) => role !== derived[index])
-				) {
-					ctx.addIssue({
-						code: "custom",
-						message: "sessionSignerRoles must match sessionSignerSlots roles",
-						path: ["sessionSignerRoles"],
-					})
-				}
-			}
-			return
-		}
+}
 
-		const roles = data.sessionSignerRoles
-		if (!roles) return
+const BookingQuoteLineItemBaseSchema = z.object({
+	fileObjectId: z.string().min(1),
+	notarizationType: AppointmentNotarizationTypeEnum,
+	feePhp: z.number().int().nonnegative(),
+	/** Rate or reason shown on every notarial book row. Required for notarization quotes. */
+	feeRemarks: z.string().trim().max(FEE_REMARKS_MAX_LENGTH).optional(),
+	enpDocumentTypeId: z.string().min(1).optional(),
+	/** ENP sets per document: live = unsigned, pre_signed = signed. */
+	signingMode: SigningModeEnum.optional(),
+	/** ENP sets per document: total signers for this instrument (includes ENP + principal + co-signers). */
+	expectedSessionSignerCount: ExpectedSessionSignerCountSchema.optional(),
+	/** ENP sets the role for each expected session signer. */
+	sessionSignerRoles: SessionSignerRolesSchema.optional(),
+	/** Preferred: role + schedule per signer (Send Quote). */
+	sessionSignerSlots: RequiredSessionSignerSlotsSchema.optional(),
+	/** Free-text instrument name when ENP classifies without a catalog entry. */
+	documentType: z.string().min(1).max(255).optional(),
+	/** ENP/secretary must explicitly confirm the selected document type before quoting. */
+	documentTypeConfirmed: z.boolean().optional(),
+	/** ENP/secretary must explicitly confirm the selected signing status before quoting. */
+	signingStatusConfirmed: z.boolean().optional(),
+	/**
+	 * ENP overrides of each client signing party's status (by party index).
+	 * Used on multi-party pre-signed documents so the ENP can flip Pre-signed ↔ Unsigned
+	 * before sending the quote. Omitted when unchanged or not applicable.
+	 */
+	partySigningStatuses: z
+		.array(
+			z.object({
+				signingStatus: z.enum(["pre_signed", "to_sign"]),
+				/** Kept when marking Pre-signed again after a To-sign flip in the same quote. */
+				signedAt: z.string().trim().nullable().optional(),
+				signedLocation: z.string().trim().nullable().optional(),
+			})
+		)
+		.optional(),
+	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
+	edstCount: EdstCountSchema.optional().default(0),
+	/** Whole pesos paid for the stamps. Required when at least one stamp is attached. */
+	edstAmountPhp: z.number().int().positive().max(999_999_999).optional(),
+	/** BIR ATC code. Required when at least one stamp is attached. */
+	edstAtcCode: z
+		.string()
+		.trim()
+		.toUpperCase()
+		.min(1)
+		.max(EDST_ATC_CODE_MAX_LENGTH)
+		.regex(/^[A-Z0-9]+$/, "ATC code must be letters and numbers")
+		.optional(),
+})
 
-		const roleError = validateSessionSignerRolesForSigningMode(roles, signingMode)
-		if (roleError) {
+function refineBookingQuoteLineItem(
+	data: z.infer<typeof BookingQuoteLineItemBaseSchema>,
+	ctx: z.RefinementCtx,
+	requireEdst: boolean
+) {
+	const edstCount = data.edstCount ?? 0
+	if (requireEdst && notarialActRequiresEdst(data.notarizationType) && edstCount < 1) {
+		ctx.addIssue({
+			code: "custom",
+			message: EDST_REQUIRED_FOR_ACT_MESSAGE,
+			path: ["edstCount"],
+		})
+	}
+	if (edstCount > 0) {
+		if (data.edstAmountPhp === undefined) {
 			ctx.addIssue({
 				code: "custom",
-				message: roleError,
-				path: ["sessionSignerRoles"],
+				message: "Enter the eDST amount paid.",
+				path: ["edstAmountPhp"],
 			})
 		}
-
+		if (!data.edstAtcCode) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Enter the eDST ATC code.",
+				path: ["edstAtcCode"],
+			})
+		}
+	}
+	const signingMode = data.signingMode ?? "live"
+	const slots = data.sessionSignerSlots
+	if (slots && slots.length > 0) {
+		const slotError = validateSessionSignerSlots(slots, signingMode)
+		if (slotError) {
+			ctx.addIssue({
+				code: "custom",
+				message: slotError,
+				path: ["sessionSignerSlots"],
+			})
+		}
 		if (
 			data.expectedSessionSignerCount !== undefined &&
-			data.expectedSessionSignerCount !== roles.length
+			data.expectedSessionSignerCount !== slots.length
 		) {
 			ctx.addIssue({
 				code: "custom",
-				message: "expectedSessionSignerCount must match sessionSignerRoles length",
+				message: "expectedSessionSignerCount must match sessionSignerSlots length",
 				path: ["expectedSessionSignerCount"],
 			})
 		}
-	})
+		if (data.sessionSignerRoles) {
+			const derived = rolesFromSessionSignerSlots(slots)
+			if (
+				data.sessionSignerRoles.length !== derived.length ||
+				data.sessionSignerRoles.some((role, index) => role !== derived[index])
+			) {
+				ctx.addIssue({
+					code: "custom",
+					message: "sessionSignerRoles must match sessionSignerSlots roles",
+					path: ["sessionSignerRoles"],
+				})
+			}
+		}
+		return
+	}
+
+	const roles = data.sessionSignerRoles
+	if (!roles) return
+
+	const roleError = validateSessionSignerRolesForSigningMode(roles, signingMode)
+	if (roleError) {
+		ctx.addIssue({
+			code: "custom",
+			message: roleError,
+			path: ["sessionSignerRoles"],
+		})
+	}
+
+	if (
+		data.expectedSessionSignerCount !== undefined &&
+		data.expectedSessionSignerCount !== roles.length
+	) {
+		ctx.addIssue({
+			code: "custom",
+			message: "expectedSessionSignerCount must match sessionSignerRoles length",
+			path: ["expectedSessionSignerCount"],
+		})
+	}
+}
+
+const refineQuoteFeeRemarks = (
+	data: z.infer<typeof BookingQuoteLineItemBaseSchema>,
+	ctx: z.RefinementCtx
+) => {
+	addNotarialFeeRemarksIssue(data.feeRemarks, ctx)
+}
+
+/** Notarization booking/review lines — a rate or reason is always required. */
+export const BookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine((data, ctx) =>
+	refineBookingQuoteLineItem(data, ctx, true)
+).superRefine(refineQuoteFeeRemarks)
+
+/**
+ * Booking send path: purpose is known only from the appointment row.
+ * A rate or reason for notarization is enforced in AppointmentsService.sendBookingQuote;
+ * consultation quotes never require notarization remarks.
+ */
+export const SendBookingQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine(
+	(data, ctx) => refineBookingQuoteLineItem(data, ctx, true)
+)
+
+/** Consultation documents are not notarized instruments and never require eDST stamps or ₱0 fee remarks. */
+export const ConsultationQuoteLineItemSchema = BookingQuoteLineItemBaseSchema.superRefine(
+	(data, ctx) => refineBookingQuoteLineItem(data, ctx, false)
+)
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
 	notes: z.string().max(2000).optional(),
-	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
+	secretaryName: z.string().trim().max(120).default(""),
+	/** Optional. Shown in the client notice when the quoted fee is above ₱0. */
+	secretaryPhone: z.string().trim().max(40).default(""),
+	lineItems: z.array(SendBookingQuoteLineItemSchema).min(1),
 	/** ENP opt-in for REN room recording (requires their tab/screen share). */
 	enpRecordingRequested: z.boolean().default(false).optional(),
+	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/** Required when `paymentChannel` is `external`. */
+	externalPayment: ExternalPaymentDetailsSchema.optional(),
+	/**
+	 * Required when every line fee is ₱0. The amount the client already paid
+	 * outside QLegal. It is not added to the platform total.
+	 * Not allowed with `billing_arrangement` (company monthly retainer only).
+	 */
+	externalPaidFeePhp: z.number().int().positive().optional(),
+	/** Required when `paymentChannel` is `billing_arrangement`. */
+	billingCompanyId: z.string().trim().min(1).optional(),
 })
+	.superRefine(refineQuotePaymentChannel)
+	.superRefine(refineExternalPaidFeeForQuote)
+	.superRefine(refineBillingArrangementPlatformFee)
+	.superRefine(refineWaivedNotarialFee)
 
 export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 	declineReason: z.string().min(1).max(2000),
@@ -712,8 +1307,6 @@ export const SigningScreenShareStatusSchema = z.object({
 	signerRole: SigningScreenShareSignerRoleSchema,
 })
 
-export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
-
 export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
 	paymentMethod: BookingPaymentMethodEnum.optional(),
 })
@@ -724,6 +1317,38 @@ export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.exten
 	syncFromRemote: z.coerce.boolean().optional(),
 	/** TLPE gateway transaction id from hosted checkout return URL. */
 	tlpeTransactionId: z.string().min(1).max(255).optional(),
+})
+
+export const SubmitExternalQuotePaymentSchema = AppointmentIdSchema.extend({
+	proofFileObjectId: z.string().min(1),
+	referenceNo: z.string().trim().min(1).max(100),
+})
+
+export const ConfirmExternalQuotePaymentSchema = AppointmentIdSchema
+
+export const RejectExternalQuotePaymentSchema = AppointmentIdSchema.extend({
+	reason: z.string().trim().min(1).max(500),
+})
+
+export const SetQuotePaymentDeadlineSchema = AppointmentIdSchema.extend({
+	durationMinutes: z
+		.number()
+		.int()
+		.min(QUOTE_PAYMENT_DEADLINE_MIN_MINUTES)
+		.max(QUOTE_PAYMENT_DEADLINE_MAX_MINUTES),
+})
+
+export const SetQuotePaymentDeadlineResultSchema = z.object({
+	quoteExpiresAt: z.string(),
+})
+
+export const GetExternalQuotePaymentProofUrlSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1).optional(),
+})
+
+export const ExternalQuotePaymentProofUrlSchema = z.object({
+	url: z.string(),
+	mimeType: z.string().nullable(),
 })
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
@@ -840,20 +1465,30 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
-	/** `lawyers` = Find a Lawyer (not yet commissioned). Default lists every certified ENP. */
+	/** `lawyers` = Find a Lawyer (course-completed, not yet commissioned). */
 	listing: z.enum(["notaries", "lawyers"]).optional(),
+	/** `consultation` lists course-completed lawyers and certified professionals who offer consultations. */
+	purpose: z.enum(["consultation", "notarization"]).optional(),
 })
 
+/**
+ * One row of the public ENP / lawyer directory. `searchDirectory` is open to anonymous callers, so
+ * this is an explicit allow-list of what may be shown publicly. It has NO contact details: the
+ * ENP's email is never part of it (and zod strips any unlisted key from the response).
+ */
 export const NotaryDirectoryEntrySchema = z.object({
 	id: z.string(),
 	firstName: z.string(),
 	lastName: z.string(),
-	email: z.string(),
 	city: z.string(),
 	province: z.string(),
 	specializations: z.array(AppointmentNotarizationTypeEnum),
 	/** Areas of law the ENP practices (e.g. Corporate Law). */
 	legalSpecializations: z.array(z.string()).optional(),
+	/** Short biography from the lawyer or ENP profile. */
+	bionote: z.string().nullable().optional(),
+	/** ENP payment and cancellation policy. Null when the ENP has not written one. */
+	paymentCancellationPolicy: z.string().nullable().optional(),
 	baseFee: z.number().int().nonnegative(),
 	availableModes: z.array(AppointmentSessionModeEnum),
 	rating: z.number(),
@@ -862,7 +1497,15 @@ export const NotaryDirectoryEntrySchema = z.object({
 	isOnline: z.boolean(),
 	/** Profile photo from the user account when set. */
 	avatarUrl: z.string().nullable(),
+	/**
+	 * `enp` = Superadmin-approved commission certificate and an open commission (can notarize);
+	 * `lawyer` = course done, cannot notarize yet. Optional for older cached payloads.
+	 */
+	kind: z.enum(["enp", "lawyer"]).optional(),
 })
+
+/** Which weekly schedule a booking should read. */
+export const AvailabilityPurposeSchema = z.enum(["notarization", "consultation"])
 
 /** Firm client: list bookable open slots for an offline firm ENP. */
 export const ListEnpOpenSlotsInputSchema = z.object({
@@ -871,6 +1514,17 @@ export const ListEnpOpenSlotsInputSchema = z.object({
 	from: z.string().datetime({ offset: true }).optional(),
 	/** Exclusive window end (ISO). Capped to 14 days from `from`. */
 	to: z.string().datetime({ offset: true }).optional(),
+	/**
+	 * Notarization reads the notarization week. Consultation reads its own week once saved,
+	 * and the notarization week until then.
+	 */
+	purpose: AvailabilityPurposeSchema.optional(),
+	/**
+	 * Notarization only: which schedule lane to hide holds for.
+	 * `in_person` ignores REN/hybrid holds; `remote`/`hybrid` ignore IEN holds.
+	 * Defaults to remote when purpose is notarization.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
 })
 
 export const ListEnpOpenSlotsResultSchema = z.object({
@@ -885,6 +1539,55 @@ export const EnpAvailabilityDateKeySchema = z
 	.string()
 	.regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
 
+/**
+ * Signed-in ENP: opaque busy/hold windows for one Manila calendar day.
+ * Times only — no client names or document titles.
+ */
+export const ListMyEnpBusyHoldsInputSchema = z.object({
+	/** Manila calendar day (`YYYY-MM-DD`). */
+	date: EnpAvailabilityDateKeySchema,
+	/**
+	 * Notarization lane filter. When set, same-lane holds (+ consultation) are returned.
+	 * Omit to include every QLegal hold on the day.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
+	/** Exclude proposed slots from this review (the quote being edited). */
+	excludeReviewId: z.string().min(1).optional(),
+})
+
+export const EnpBusyHoldIntervalSchema = z.object({
+	start: z.string().datetime({ offset: true }),
+	end: z.string().datetime({ offset: true }),
+})
+
+export const ListMyEnpBusyHoldsResultSchema = z.object({
+	date: EnpAvailabilityDateKeySchema,
+	timeZone: z.string(),
+	holds: z.array(EnpBusyHoldIntervalSchema),
+})
+
+/**
+ * Signed-in client: opaque busy/hold windows for one Manila day.
+ * Times only — no client names or document titles.
+ * With `inviteToken`: QR/personal invite path. Without: same-firm/bookable ENP gate
+ * (directory / Book Notarization upload).
+ */
+export const ListEnpBusyHoldsInputSchema = z.object({
+	enpId: z.string().min(1),
+	/** Manila calendar day (`YYYY-MM-DD`). */
+	date: EnpAvailabilityDateKeySchema,
+	/** ENP client-join or personal-client-join invite token from the QR link. */
+	inviteToken: z.string().min(1).optional(),
+	/**
+	 * Notarization lane filter. When set, same-lane holds (+ consultation) are returned.
+	 * Omit to include every QLegal hold on the day.
+	 */
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]).optional(),
+})
+
+/** Same opaque result shape as the ENP-self busy-holds route. */
+export const ListEnpBusyHoldsResultSchema = ListMyEnpBusyHoldsResultSchema
+
 /** 24h clock `HH:mm` on a 30-minute grid. */
 export const EnpAvailabilityTimeSchema = z
 	.string()
@@ -892,6 +1595,19 @@ export const EnpAvailabilityTimeSchema = z
 
 export const EnpAvailabilityDaysSchema = z
 	.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema).max(48))
+	.refine(days => Object.keys(days).length <= 60, {
+		message: "Update at most 60 days at a time",
+	})
+
+/**
+ * Patch map for updating availability.
+ * `null` removes that date override (blank again). `[]` = Off. Non-empty = Open.
+ */
+export const EnpAvailabilityDaysPatchSchema = z
+	.record(
+		EnpAvailabilityDateKeySchema,
+		z.array(EnpAvailabilityTimeSchema).max(48).nullable()
+	)
 	.refine(days => Object.keys(days).length <= 60, {
 		message: "Update at most 60 days at a time",
 	})
@@ -913,35 +1629,77 @@ export const GetMyEnpAvailabilityInputSchema = z.object({
 })
 
 export const GetMyEnpAvailabilityResultSchema = z.object({
-	/** True when the ENP has never saved a schedule (clients still see default hours). */
+	/** True when the ENP has saved any schedule (date map and/or weekly template). */
 	configured: z.boolean(),
 	timeZone: z.string(),
 	slotDurationMinutes: z.number().int().positive(),
 	/**
-	 * Available times for each date in the requested window.
-	 * Explicitly saved days override defaults (empty array = unavailable).
-	 * Unsaved dates use Mon–Fri 09:00–17:00.
+	 * Explicit notarization date overrides in the requested window.
+	 * Empty array = day closed. Missing key = blank (not bookable for clients).
 	 */
 	days: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
 	/**
-	 * Recurring weekly schedule. When the ENP has not saved one yet this is the
-	 * default template (Mon–Fri 09:00–17:00, weekends closed).
+	 * Explicit consultation date overrides in the requested window.
+	 * Empty array = day closed. Missing key = blank (not bookable for clients).
+	 */
+	consultationDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Resolved notarization hours clients see for each date in the window.
+	 * Only explicit saved dates are open; unset dates are empty (closed).
+	 */
+	effectiveDays: z.record(EnpAvailabilityDateKeySchema, z.array(EnpAvailabilityTimeSchema)),
+	/**
+	 * Resolved consultation hours clients see for each date in the window.
+	 * Uses consultation date overrides when that map was saved; otherwise
+	 * notarization date overrides. Unset dates are empty (closed).
+	 */
+	effectiveConsultationDays: z.record(
+		EnpAvailabilityDateKeySchema,
+		z.array(EnpAvailabilityTimeSchema)
+	),
+	/**
+	 * Recurring weekly template for the editor (does not auto-fill unset dates for booking).
+	 * When unset, this is the Mon–Fri 09:00–17:00 starter template.
 	 */
 	weekly: EnpWeeklyAvailabilitySchema,
-	/** True once the ENP saved a weekly schedule (it then drives every date). */
+	/** True once the ENP saved a weekly schedule template. */
 	weeklyConfigured: z.boolean(),
+	/**
+	 * Consultation week. When `consultationWeeklyConfigured` is false this mirrors the
+	 * notarization week so the editor can start from those hours.
+	 */
+	consultationWeekly: EnpWeeklyAvailabilitySchema,
+	/** True once a consultation week has been saved separately from notarization. */
+	consultationWeeklyConfigured: z.boolean(),
 })
 
 export const UpdateMyEnpAvailabilitySchema = z
 	.object({
-		/** Merge these date → available-times maps into the saved schedule. */
-		days: EnpAvailabilityDaysSchema.optional(),
-		/** Replace the recurring weekly schedule (applies to every week). */
+		/**
+		 * Merge into the notarization schedule.
+		 * Use `null` for a date to clear the override (blank cell again).
+		 */
+		days: EnpAvailabilityDaysPatchSchema.optional(),
+		/**
+		 * Merge into the consultation schedule.
+		 * Use `null` for a date to clear the override (blank cell again).
+		 */
+		consultationDays: EnpAvailabilityDaysPatchSchema.optional(),
+		/** Replace the recurring notarization week template. */
 		weekly: EnpWeeklyAvailabilitySchema.optional(),
+		/** Replace the recurring consultation week template. */
+		consultationWeekly: EnpWeeklyAvailabilitySchema.optional(),
 	})
-	.refine(input => input.days !== undefined || input.weekly !== undefined, {
-		message: "Provide days or weekly",
-	})
+	.refine(
+		input =>
+			input.days !== undefined ||
+			input.consultationDays !== undefined ||
+			input.weekly !== undefined ||
+			input.consultationWeekly !== undefined,
+		{
+			message: "Provide days, consultationDays, weekly, or consultationWeekly",
+		}
+	)
 
 export const UpdateMyEnpAvailabilityResultSchema = GetMyEnpAvailabilityResultSchema
 
@@ -953,7 +1711,6 @@ export const ResolvedBookingInviteSchema = z.object({
 	enpId: z.string(),
 	firstName: z.string(),
 	lastName: z.string(),
-	email: z.string(),
 	city: z.string(),
 	province: z.string(),
 })
@@ -987,6 +1744,39 @@ export const ListPendingPrincipalIenQuicksignResponseSchema = z.object({
 export type AppointmentBookedDocumentType = z.infer<typeof AppointmentBookedDocumentTypeSchema>
 export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
 export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
+export type RecordingAccessExtensionProofStatus = z.infer<
+	typeof RecordingAccessExtensionProofStatusEnum
+>
+export type AdminRecordingAccessExtensionProofStatus = z.infer<
+	typeof AdminRecordingAccessExtensionProofStatusEnum
+>
+export type RecordingAccessExtensionSummary = z.infer<typeof RecordingAccessExtensionSummarySchema>
+export type RecordingAccessExtension = z.infer<typeof RecordingAccessExtensionSchema>
+export type CreateRecordingAccessExtensionInput = z.infer<
+	typeof CreateRecordingAccessExtensionInputSchema
+>
+export type SubmitRecordingAccessExtensionProofInput = z.infer<
+	typeof SubmitRecordingAccessExtensionProofInputSchema
+>
+export type RejectRecordingAccessExtensionInput = z.infer<
+	typeof RejectRecordingAccessExtensionInputSchema
+>
+export type RecordingAccessExtensionProofUrl = z.infer<
+	typeof RecordingAccessExtensionProofUrlSchema
+>
+export type AdminRecordingAccessExtensionFilter = z.infer<
+	typeof AdminRecordingAccessExtensionFilterEnum
+>
+export type AdminListRecordingAccessExtensionsInput = z.infer<
+	typeof AdminListRecordingAccessExtensionsInputSchema
+>
+export type AdminRecordingAccessExtension = z.infer<typeof AdminRecordingAccessExtensionSchema>
+export type AdminListRecordingAccessExtensionsResult = z.infer<
+	typeof AdminListRecordingAccessExtensionsResultSchema
+>
+export type ListMyRecordingAccessExtensionsResult = z.infer<
+	typeof ListMyRecordingAccessExtensionsResultSchema
+>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
 export type AppointmentReassignmentProposal = z.infer<typeof AppointmentReassignmentProposalSchema>
@@ -1001,11 +1791,20 @@ export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
 export type UpdateAppointmentStatus = z.infer<typeof UpdateAppointmentStatusSchema>
 export type RescheduleIenSignerSlots = z.infer<typeof RescheduleIenSignerSlotsSchema>
 export type RescheduleRenSignerSlots = z.infer<typeof RescheduleRenSignerSlotsSchema>
+export type RescheduleConsultation = z.infer<typeof RescheduleConsultationSchema>
+export type ClientReschedule = z.infer<typeof ClientRescheduleSchema>
+export type ClientRescheduleResult = z.infer<typeof ClientRescheduleResultSchema>
 export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
 export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
+export type SubmitExternalQuotePayment = z.infer<typeof SubmitExternalQuotePaymentSchema>
+export type ConfirmExternalQuotePayment = z.infer<typeof ConfirmExternalQuotePaymentSchema>
+export type RejectExternalQuotePayment = z.infer<typeof RejectExternalQuotePaymentSchema>
+export type SetQuotePaymentDeadline = z.infer<typeof SetQuotePaymentDeadlineSchema>
+export type SetQuotePaymentDeadlineResult = z.infer<typeof SetQuotePaymentDeadlineResultSchema>
+export type ExternalQuotePaymentProofUrl = z.infer<typeof ExternalQuotePaymentProofUrlSchema>
 export type SigningScreenShareStatus = z.infer<typeof SigningScreenShareStatusSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
 export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>
@@ -1014,6 +1813,11 @@ export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ListEnpOpenSlotsInput = z.infer<typeof ListEnpOpenSlotsInputSchema>
 export type ListEnpOpenSlotsResult = z.infer<typeof ListEnpOpenSlotsResultSchema>
+export type ListMyEnpBusyHoldsInput = z.infer<typeof ListMyEnpBusyHoldsInputSchema>
+export type ListMyEnpBusyHoldsResult = z.infer<typeof ListMyEnpBusyHoldsResultSchema>
+export type ListEnpBusyHoldsInput = z.infer<typeof ListEnpBusyHoldsInputSchema>
+export type ListEnpBusyHoldsResult = z.infer<typeof ListEnpBusyHoldsResultSchema>
+export type EnpBusyHoldInterval = z.infer<typeof EnpBusyHoldIntervalSchema>
 export type GetMyEnpAvailabilityInput = z.infer<typeof GetMyEnpAvailabilityInputSchema>
 export type GetMyEnpAvailabilityResult = z.infer<typeof GetMyEnpAvailabilityResultSchema>
 export type EnpWeeklyAvailability = z.infer<typeof EnpWeeklyAvailabilitySchema>

@@ -26,6 +26,7 @@ import {
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
+	ACCOUNTING_SUPPORT_DISPLAY_NAME,
 	ACCOUNTING_SUPPORT_TAG,
 	ENA_SUPPORT_TAG,
 	isAccountingSupportTag,
@@ -33,8 +34,11 @@ import {
 	isSalesSupportTag,
 	isTechSupportTag,
 	isWarehouseSupportTag,
+	QUANBY_TECH_SUPPORT_DISPLAY_NAME,
 	QUANBY_TECH_SUPPORT_TAG,
+	SALES_SUPPORT_DISPLAY_NAME,
 	SALES_SUPPORT_TAG,
+	WAREHOUSE_SUPPORT_DISPLAY_NAME,
 	WAREHOUSE_SUPPORT_TAG,
 } from "@/features/messages/lib/support-peer-display"
 
@@ -62,7 +66,7 @@ function PeerRow({
 					<p className="truncate text-sm font-medium">{peer.name}</p>
 					<SupportPeerTag tag={peer.supportTag} />
 					{peer.isVerified ? (
-						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+						<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 							Verified
 						</Badge>
 					) : null}
@@ -90,9 +94,9 @@ function PeerRow({
 				)}
 			</div>
 			{peer.existingConversationId ? (
-				<span className="text-muted-foreground text-[10px]">Open</span>
+				<span className="text-muted-foreground text-[0.625rem]">Open</span>
 			) : (
-				<span className="text-muted-foreground text-[10px]">Start</span>
+				<span className="text-muted-foreground text-[0.625rem]">Start</span>
 			)}
 		</button>
 	)
@@ -115,7 +119,7 @@ function SupportPeerSection({
 	return (
 		<div className="space-y-1.5">
 			<div className="px-1">
-				<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+				<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 					{title}
 				</p>
 				<p className="text-muted-foreground text-xs">{description}</p>
@@ -135,8 +139,13 @@ export function MessagesNewChatDialog() {
 	const { startConversationWithPeer, isOpeningConversation } = useMessagesContext()
 	const [open, setOpen] = React.useState(false)
 	const [query, setQuery] = React.useState("")
+	const [debouncedQuery, setDebouncedQuery] = React.useState("")
 	const trimmed = query.trim()
-	const peerSearch = useSearchDmPeersQuery(trimmed)
+	React.useEffect(() => {
+		const timer = window.setTimeout(() => setDebouncedQuery(trimmed), 200)
+		return () => window.clearTimeout(timer)
+	}, [trimmed])
+	const peerSearch = useSearchDmPeersQuery(debouncedQuery)
 	const supportPeers = useSupportPeersQuery(open)
 	const peers = (peerSearch.data as DmPeer[] | undefined) ?? []
 	const supportList = (supportPeers.data as DmPeer[] | undefined) ?? []
@@ -166,12 +175,12 @@ export function MessagesNewChatDialog() {
 				render={
 					<Button
 						type="button"
-						variant="ghost"
-						size="icon"
-						className="size-7"
-						aria-label="New conversation"
+						size="lg"
+						className="h-10 shrink-0 rounded-xl"
+						aria-label="New message"
 					>
-						<HugeiconsIcon icon={Add01Icon} className="size-4" />
+						<HugeiconsIcon icon={Add01Icon} className="size-4 sm:mr-1.5" />
+						<span className="hidden sm:inline">New message</span>
 					</Button>
 				}
 			/>
@@ -179,7 +188,7 @@ export function MessagesNewChatDialog() {
 				<DialogHeader>
 					<DialogTitle>Start a new conversation</DialogTitle>
 					<DialogDescription>
-						Pick a support contact by issue type, or search for someone by name or email.
+						Pick a support contact, or search members by name or email.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="relative">
@@ -189,27 +198,31 @@ export function MessagesNewChatDialog() {
 					/>
 					<Input
 						autoFocus
-						placeholder="Type a name or email…"
+						placeholder="Search name or email…"
 						className="pl-8"
 						value={query}
 						onChange={event => setQuery(event.target.value)}
 					/>
 				</div>
 				<div className="max-h-72 overflow-y-auto">
-					{trimmed.length < 2 ? (
+					{trimmed.length > 0 && trimmed.length < 2 ? (
+						<p className="text-muted-foreground px-1 py-2 text-xs">
+							Type at least 2 characters to see suggestions.
+						</p>
+					) : !trimmed ? (
 						supportList.length === 0 ? (
 							supportPeers.isLoading ? (
 								<p className="text-muted-foreground px-1 py-2 text-xs">Loading contacts…</p>
 							) : (
 								<p className="text-muted-foreground px-1 py-2 text-xs">
-									No support contacts available. Search by name or email (at least 2 characters).
+									No support contacts available. Search a member by name or email.
 								</p>
 							)
 						) : (
 							<div className="space-y-4">
 								<SupportPeerSection
 									title="Tech issues"
-									description="Quanby Legal Tech Team — platform and account help"
+									description={`${QUANBY_TECH_SUPPORT_DISPLAY_NAME} — platform and account help`}
 									peers={techPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
@@ -223,36 +236,38 @@ export function MessagesNewChatDialog() {
 								/>
 								<SupportPeerSection
 									title="Sales & enterprise"
-									description="QLegal Sales — plans, demos, and enterprise questions"
+									description={`${SALES_SUPPORT_DISPLAY_NAME} — plans, demos, and enterprise questions`}
 									peers={salesPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Billing & payments"
-									description="QLegal Accounting — payments, refunds, and token purchases"
+									description={`${ACCOUNTING_SUPPORT_DISPLAY_NAME} — payments, refunds, and token purchases`}
 									peers={accountingPeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<SupportPeerSection
 									title="Token supply"
-									description="QLegal Token Warehouse — token stock and supply requests"
+									description={`${WAREHOUSE_SUPPORT_DISPLAY_NAME} — token stock and supply requests`}
 									peers={warehousePeers}
 									disabled={isOpeningConversation}
 									onPick={peer => void handlePick(peer)}
 								/>
 								<p className="text-muted-foreground px-1 pt-1 text-xs">
-									Or search by name or email above.
+									Or search above for any registered member.
 								</p>
 							</div>
 						)
-					) : peerSearch.isLoading ? (
+					) : trimmed !== debouncedQuery || peerSearch.isLoading ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">Searching…</p>
 					) : peerSearch.isError ? (
-						<p className="text-destructive px-1 py-2 text-xs">Search failed. Please try again.</p>
+						<p className="text-red-700 dark:text-red-300 px-1 py-2 text-xs">
+							Search failed. Please try again.
+						</p>
 					) : peers.length === 0 ? (
-						<p className="text-muted-foreground px-1 py-2 text-xs">No people found.</p>
+						<p className="text-muted-foreground px-1 py-2 text-xs">No members found.</p>
 					) : (
 						<ul className="space-y-1">
 							{peers.map(peer => (

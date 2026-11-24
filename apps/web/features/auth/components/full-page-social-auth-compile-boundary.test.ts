@@ -8,12 +8,9 @@ const componentSource = readFileSync(
 )
 
 describe("full page social auth compile boundary", () => {
-	it("lazy loads the development-only auth access UI", () => {
-		expect(componentSource).toContain("dynamic(")
-		expect(componentSource).toContain("auth-dev-access-collapsible")
-		expect(componentSource).not.toContain(
-			'import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"'
-		)
-		expect(componentSource).toContain('env.NODE_ENV === "development"')
+	it("does not expose development-only operator sign-in UI", () => {
+		expect(componentSource).not.toContain("auth-dev-access-collapsible")
+		expect(componentSource).not.toContain("AuthDevAccessCollapsible")
+		expect(componentSource).not.toContain('env.NODE_ENV === "development"')
 	})
 })

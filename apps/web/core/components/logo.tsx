@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 
+import { brandAssets } from "@/core/brand/brand-assets"
 import { AuthenticatedFileImage } from "@/core/components/authenticated-file-image"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
@@ -29,7 +30,8 @@ function isAuthenticatedLogoSrc(src: string | null | undefined): src is string {
 	if (
 		value.startsWith("/LOGO") ||
 		value.startsWith("/partners/") ||
-		value.startsWith("/notarioph")
+		value.startsWith("/notarioph") ||
+		value.startsWith("/qlegal")
 	) {
 		return false
 	}
@@ -39,7 +41,7 @@ function isAuthenticatedLogoSrc(src: string | null | undefined): src is string {
 export const LogoIcon = React.memo(
 	({ size = "default", className, src, alt = LANDING_BRAND.name, ...props }: LogoIconProps) => {
 		const width = sizeMap[size]
-		const imageSrc = src?.trim() || "/LOGO.png"
+		const imageSrc = src?.trim() || brandAssets.icon
 		return (
 			<div className={cn("flex items-center justify-center", className)} {...props}>
 				{isAuthenticatedLogoSrc(src) ? (

@@ -141,7 +141,7 @@ describe("assertCommissionExpiryOnOrAfterRollDate", () => {
 		expect(() => assertCommissionExpiryOnOrAfterRollDate("2020-01-01", "2030-01-01")).not.toThrow()
 	})
 
-	it("throws when commission expiry is before the roll date", () => {
+	it("throws when commission expiry is before the commission start date", () => {
 		expect(() => assertCommissionExpiryOnOrAfterRollDate("2025-06-01", "2024-12-31")).toThrow(
 			ORPCError
 		)
@@ -150,7 +150,7 @@ describe("assertCommissionExpiryOnOrAfterRollDate", () => {
 		} catch (error) {
 			expect(error).toMatchObject({
 				code: "BAD_REQUEST",
-				message: "Commission valid until must be on or after the roll date.",
+				message: "Commission valid until must be on or after the commission start date.",
 			})
 		}
 	})

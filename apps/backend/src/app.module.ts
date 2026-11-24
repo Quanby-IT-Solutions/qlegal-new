@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common"
 import { ConfigModule } from "@nestjs/config"
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core"
 import { ScheduleModule } from "@nestjs/schedule"
+import { SentryGlobalFilter, SentryModule } from "@sentry/nestjs/setup"
 import { AuthModule } from "@thallesp/nestjs-better-auth"
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
 
@@ -27,12 +28,15 @@ import { LmsModule } from "./services/lms/lms.module"
 import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
 import { EmailVerifiedGuard } from "./shared/guards/email-verified.guard"
 import { MaintenanceGuard } from "./shared/guards/maintenance.guard"
+import { PlatformEntryGuard } from "./shared/guards/platform-entry.guard"
 import { RoleGuard } from "./shared/guards/role.guard"
 import { TenancyGuard } from "./shared/guards/tenancy.guard"
 import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 
 @Module({
 	imports: [
+		// Sentry first so its interceptor wraps everything else (init itself runs in src/instrument.ts).
+		SentryModule.forRoot(),
 		ScheduleModule.forRoot(),
 		RedisModule,
 		DistributedLockModule,
@@ -71,6 +75,12 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 			useClass: EmailVerifiedGuard,
 		},
 		{
+			// Runs after EmailVerifiedGuard: T&C / DPA acceptance is the last
+			// platform-entry prerequisite before any protected route.
+			provide: APP_GUARD,
+			useClass: PlatformEntryGuard,
+		},
+		{
 			provide: APP_PIPE,
 			useClass: ZodValidationPipe,
 		},
@@ -85,6 +95,15 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		{
 			provide: APP_INTERCEPTOR,
 			useClass: HttpMetricsInterceptor,
+		},
+		{
+			// Ordering is load-bearing: Nest matches filters last-registered-first, so Sentry's
+			// catch-all must be FIRST here. It only handles exceptions no later filter claims
+			// (non-HttpException throws — previously Nest's anonymous 500s), captures them, and
+			// delegates the response to Nest's base handler. HttpExceptionFilter below keeps
+			// owning the HTTP error response shape.
+			provide: APP_FILTER,
+			useClass: SentryGlobalFilter,
 		},
 		{
 			provide: APP_FILTER,

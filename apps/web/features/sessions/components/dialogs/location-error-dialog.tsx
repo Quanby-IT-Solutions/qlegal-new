@@ -98,7 +98,7 @@ function getErrorConfig(errorReason: LocationReason, userRole: LobbyUserRole): E
 			iconBgColor: "bg-yellow-100 dark:bg-yellow-900/20",
 			title: "GPS Accuracy Too Low",
 			description:
-				"Your GPS signal is not accurate enough yet. Move outdoors, wait for a stronger signal, then try again.",
+				"Your device has not produced an accurate enough location yet. Move outdoors or near a window, keep this page open for a few seconds, then try again.",
 			showRetry: true,
 		},
 		google_maps_api_error: {

@@ -1,12 +1,13 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller, Get, Param, Req, Res } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
-import type { Request } from "express"
+import type { Request, Response } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { resolveRmsHandoffUploadBypass } from "@/modules/v1/partner/lib/rms-handoff"
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
@@ -56,6 +57,14 @@ function resolveQlegalContext(
 export class DocumentReviewRequestsController {
 	constructor(private readonly service: DocumentReviewRequestsService) {}
 
+	@Implement(v1.documentReviewRequest.getByDmsBatch)
+	async getByDmsBatch(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.getByDmsBatch).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			return this.service.getByDmsBatch(resolveQlegalContext(context, session, req), input.batchId)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.list)
 	async list(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.list).handler(async ({ context }) => {
@@ -63,6 +72,17 @@ export class DocumentReviewRequestsController {
 			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.list(qlegal)
 		})
+	}
+
+	@Implement(v1.documentReviewRequest.listAvailableDocuments)
+	async listAvailableDocuments(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listAvailableDocuments).handler(
+			async ({ context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listAvailableDocuments(qlegal)
+			}
+		)
 	}
 
 	@Implement(v1.documentReviewRequest.get)
@@ -74,13 +94,84 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.listEdstDocuments)
+	async listEdstDocuments(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listEdstDocuments).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listEdstDocuments(qlegal, input.id)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.updateDocumentEdst)
+	async updateDocumentEdst(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.updateDocumentEdst).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.updateDocumentEdst(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.create)
 	async create(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.create).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session, req)
-			return this.service.create(qlegal, input)
+			const key = req.headers["idempotency-key"]
+			// Only a DMS batch ties the key to dmsBatchId. The mobile app sends an
+			// Idempotency-Key on every create without a DMS batch; refusing those
+			// meant no request could be created from the phone.
+			if (key && input.dmsBatchId && key !== input.dmsBatchId)
+				throw new ORPCError("BAD_REQUEST", { message: "Idempotency-Key must match dmsBatchId" })
+			// Partner-delegated calls (the DMS partner server has no browser, so no GPS) are the only
+			// exemption from upload location enforcement. `req.partnerDelegation` is assigned solely by
+			// the delegation middleware after it validates the API key and linked-user token; it is
+			// never derived from a header, a body field or the user's role.
+			//
+			// The RMS handoff is also ungated (decided). It is the one other server-set bypass: it is
+			// true only when the input carries an `rmsHandoffToken` that the server itself validates
+			// (a real, unexpired, unused token claimed by THIS authenticated user, whose staged file
+			// is the input's only document). Any failure resolves to null: gated as normal.
+			const rmsBypass = req.partnerDelegation
+				? null
+				: await resolveRmsHandoffUploadBypass({
+						userId: qlegal.userId,
+						token: input.rmsHandoffToken,
+						fileObjectIds: input.documents.map(doc => doc.fileObjectId),
+					})
+			// `rmsHandoffId` tells `create` which handoff to claim atomically in its transaction, so two
+			// concurrent creates with one token cannot both succeed.
+			return this.service.create(qlegal, input, {
+				skipUploadLocationCheck: Boolean(req.partnerDelegation) || rmsBypass !== null,
+				rmsHandoffId: rmsBypass?.handoffId,
+			})
 		})
+	}
+
+	@Implement(v1.documentReviewRequest.listEnpClients)
+	async listEnpClients(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.listEnpClients).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.listEnpClients(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.createByEnpWithQuote)
+	async createByEnpWithQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.createByEnpWithQuote).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.createByEnpWithQuote(qlegal, input)
+			}
+		)
 	}
 
 	@Implement(v1.documentReviewRequest.approve)
@@ -135,6 +226,17 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.saveHybridParticipants)
+	async saveHybridParticipants(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.saveHybridParticipants).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.saveHybridParticipants(qlegal, input)
+			}
+		)
+	}
+
 	@Implement(v1.documentReviewRequest.selectOffer)
 	async selectOffer(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.selectOffer).handler(async ({ input, context }) => {
@@ -182,6 +284,35 @@ export class DocumentReviewRequestsController {
 		})
 	}
 
+	@Implement(v1.documentReviewRequest.replaceFile)
+	async replaceFile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.replaceFile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.replaceFile(qlegal, input)
+		})
+	}
+
+	@Implement(v1.documentReviewRequest.uploadFileVersion)
+	async uploadFileVersion(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.uploadFileVersion).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.uploadFileVersion(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.removeFile)
+	async removeFile(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.removeFile).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
+			return this.service.removeFile(qlegal, input)
+		})
+	}
+
 	@Implement(v1.documentReviewRequest.claim)
 	async claim(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.documentReviewRequest.claim).handler(async ({ input, context }) => {
@@ -189,6 +320,28 @@ export class DocumentReviewRequestsController {
 			const qlegal = resolveQlegalContext(context, session, req)
 			return this.service.claim(qlegal, input.id)
 		})
+	}
+
+	@Implement(v1.documentReviewRequest.acceptAssignedEnp)
+	async acceptAssignedEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.acceptAssignedEnp).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.acceptAssignedEnp(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.documentReviewRequest.denyAssignedEnp)
+	async denyAssignedEnp(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.documentReviewRequest.denyAssignedEnp).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.service.denyAssignedEnp(qlegal, input)
+			}
+		)
 	}
 
 	@Implement(v1.documentReviewRequest.getClientKycId)
@@ -200,5 +353,28 @@ export class DocumentReviewRequestsController {
 				return this.service.getClientKycId(qlegal, input.id)
 			}
 		)
+	}
+}
+
+@Controller({ path: "document-review-requests", version: "1" })
+export class DmsNotarizedResultsController {
+	constructor(private readonly service: DocumentReviewRequestsService) {}
+	@Get(":id/dms-results/:fileId/content")
+	async download(
+		@Req() req: Request,
+		@Session() session: UserSession,
+		@Param("id") id: string,
+		@Param("fileId") fileId: string,
+		@Res() res: Response
+	) {
+		requireAuthSession(session)
+		const ctx = resolveQlegalContext({}, session, req)
+		const bytes = await this.service.downloadDmsResult(ctx, id, fileId)
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader("Content-Length", String(bytes.length))
+		res.setHeader("Content-Disposition", 'attachment; filename="notarized.pdf"')
+		res.setHeader("Cache-Control", "private, no-store")
+		res.setHeader("X-Content-Type-Options", "nosniff")
+		res.send(bytes)
 	}
 }

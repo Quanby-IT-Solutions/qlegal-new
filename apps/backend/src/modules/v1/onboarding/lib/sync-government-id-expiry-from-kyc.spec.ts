@@ -8,12 +8,14 @@ const mockSelectLimit = jest.fn()
 const mockIsSkipped = jest.fn(async () => false)
 
 jest.mock("./hyperverge-txn-not-found", () => ({
-	isHypervergeTxnPermanentlySkippedByHvId: (...args: unknown[]) => mockIsSkipped(...args),
+	isHypervergeTxnPermanentlySkippedByHvId: () => mockIsSkipped(),
 }))
 
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: { userId: "userId" },
 	clientProfiles: { userId: "userId" },
+	users: { id: "id", platformRole: "platformRole" },
+	hypervergeTransactions: { id: "id" },
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -63,7 +65,9 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockIsSkipped.mockResolvedValue(false)
-		mockSelectLimit.mockResolvedValueOnce([{ userId: "u1" }]) // enp
+		mockSelectLimit.mockReset()
+		mockSelectLimit.mockResolvedValue([])
+		mockSelectLimit.mockResolvedValueOnce([{ userId: "u1" }])
 		mockUpdateWhere.mockResolvedValue(undefined)
 	})
 
@@ -119,6 +123,8 @@ describe("syncGovernmentIdExpiryFromKyc", () => {
 		}
 
 		const result = await syncGovernmentIdExpiryFromKyc(kycLogs as never, "u1", "txn-2")
+		// OCR without an expiry is final: no retry waits
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
 		expect(result).toEqual({
 			saved: true,
 			expiryYmd: null,

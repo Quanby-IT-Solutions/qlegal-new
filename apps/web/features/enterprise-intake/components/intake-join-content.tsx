@@ -6,6 +6,7 @@ import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -22,6 +23,9 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { LocationVerificationModal } from "@/features/document-review/components/location-verification-modal"
+import { useUploadLocationGate } from "@/features/document-review/hooks/use-upload-location-gate"
+import { isUploadLocationVerificationRequiredError } from "@/features/document-review/lib/upload-location-error"
 import {
 	useEnterpriseIntakeResolveQuery,
 	useEnterpriseIntakeSubmitMutation,
@@ -140,7 +144,7 @@ function WizardProgress({ step }: { step: WizardStep }) {
 					<li key={item} className="flex items-center gap-2">
 						<span
 							className={cn(
-								"inline-flex size-6 items-center justify-center rounded-full text-[11px] font-semibold",
+								"inline-flex size-6 items-center justify-center rounded-full text-[0.6875rem] font-semibold",
 								done || active
 									? "bg-primary text-primary-foreground"
 									: "bg-muted text-muted-foreground"
@@ -257,6 +261,10 @@ export function IntakeJoinContent({ token }: { token: string }) {
 	const [formValues, setFormValues] = React.useState<Record<string, string>>({})
 	const [submitResult, setSubmitResult] = React.useState<EnterpriseIntakeSubmitResult | null>(null)
 	const draftLoaded = React.useRef(false)
+	// The intake is a notarization request, so it needs the same Philippines location check as the
+	// upload dialog. Form values stay in place while the check runs.
+	const gate = useUploadLocationGate({ userId: session?.user?.id })
+	const submitAfterGateRef = React.useRef(false)
 
 	const intake = resolveQ.data
 	const sessionEmail = session?.user?.email?.trim() || ""
@@ -311,8 +319,7 @@ export function IntakeJoinContent({ token }: { token: string }) {
 		return true
 	}
 
-	async function handleSubmit() {
-		if (!validateForm()) return
+	async function submitIntake() {
 		try {
 			const result = await submitM.mutateAsync({
 				token,
@@ -323,9 +330,39 @@ export function IntakeJoinContent({ token }: { token: string }) {
 			setStep("confirmation")
 			toast.success("Intake submitted")
 		} catch (err) {
+			if (isUploadLocationVerificationRequiredError(err)) {
+				// Stale or missing location record: verify again, keep the form, no generic toast and no
+				// automatic resubmit.
+				submitAfterGateRef.current = false
+				gate.reverify()
+				return
+			}
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to submit intake"))
 		}
 	}
+
+	function handleSubmit() {
+		if (!validateForm()) return
+		if (gate.start()) {
+			void submitIntake()
+			return
+		}
+		submitAfterGateRef.current = true
+	}
+
+	function handleGateClose() {
+		submitAfterGateRef.current = false
+		gate.cancel()
+	}
+
+	const gateVerifiedEpoch = gate.verifiedEpoch
+	React.useEffect(() => {
+		if (gateVerifiedEpoch === 0 || !submitAfterGateRef.current) return
+		submitAfterGateRef.current = false
+		void submitIntake()
+		// `submitIntake` reads the latest form values; only a passed gate should trigger it.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [gateVerifiedEpoch])
 
 	const currentStep = stepIndex(step) + 1
 	const totalSteps = STEPS.length - 1
@@ -425,8 +462,8 @@ export function IntakeJoinContent({ token }: { token: string }) {
 							{step === "auth" ? (
 								<div className="space-y-4">
 									<p className="text-muted-foreground text-sm leading-relaxed">
-										Sign in or create a Quanby Legal account to submit your intake. We will use your
-										account to prepare the document and assign a notary.
+										Sign in or create a {brand.shortName} account to submit your intake. We will use
+										your account to prepare the document and assign a notary.
 									</p>
 									<div className="flex flex-col gap-2.5">
 										<Link
@@ -535,7 +572,10 @@ export function IntakeJoinContent({ token }: { token: string }) {
 													<div className="min-w-36 shrink-0">
 														<span className="text-muted-foreground text-sm">{field.label}</span>
 														{hint ? (
-															<Badge variant="secondary" className="mt-1 block w-fit text-[10px]">
+															<Badge
+																variant="secondary"
+																className="mt-1 block w-fit text-[0.625rem]"
+															>
 																{hint}
 															</Badge>
 														) : null}
@@ -559,7 +599,7 @@ export function IntakeJoinContent({ token }: { token: string }) {
 											type="button"
 											className="flex-1"
 											disabled={submitM.isPending}
-											onClick={() => void handleSubmit()}
+											onClick={handleSubmit}
 										>
 											{submitM.isPending ? "Submitting…" : "Submit intake"}
 										</Button>
@@ -591,6 +631,14 @@ export function IntakeJoinContent({ token }: { token: string }) {
 					</div>
 				</motion.div>
 			</main>
+			<LocationVerificationModal
+				open={gate.modalOpen}
+				view={gate.view}
+				onRetry={gate.retry}
+				onClose={handleGateClose}
+				onEnableLocation={gate.acceptBrowserLocation}
+				onEnableLocationDenied={gate.markRecoveryFailed}
+			/>
 		</div>
 	)
 }

@@ -22,9 +22,10 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	useEnbAccessRequestsQuery,
+	useLedgerSignatureQuery,
 	useRegistryActsQuery,
 	useRegistryBulkScSyncMutation,
-	useSubmitMonthlyNotarialBookMutation,
+	useRegistryExportContextQuery,
 } from "../api/registry.hooks"
 import { generateCsvContent, type RegistryActType } from "../lib/fixtures"
 import { mapApiRegistryActToRow } from "../lib/map-api-registry-act"
@@ -54,7 +55,7 @@ import { RegistryKpiTiles } from "./registry-kpi-tiles"
 import { RegistryTable } from "./registry-table"
 import { RegistryTablePagination } from "./registry-table-pagination"
 import { RoleGate } from "./role-gate"
-import { SubmitMonthlyNotarialBookDialog } from "./submit-monthly-notarial-book-dialog"
+import { SubmitMonthlyBookEmailSheet } from "./submit-monthly-book-email-sheet"
 
 const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 
@@ -78,11 +79,12 @@ export function RegistryContent({
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
 	// ENPs without waiting on the client profile request.
 	const listQ = useRegistryActsQuery(isEnp)
+	const ledgerSignatureQ = useLedgerSignatureQuery(isEnp)
+	const exportContextQ = useRegistryExportContextQuery(isEnp)
 	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const bulkMutation = useRegistryBulkScSyncMutation()
-	const submitMonthlyMutation = useSubmitMonthlyNotarialBookMutation()
 	const [submitMonthlyOpen, setSubmitMonthlyOpen] = React.useState(false)
 
 	const acts = React.useMemo(() => {
@@ -209,8 +211,8 @@ export function RegistryContent({
 		return acts.filter(a => bookYearKey(a) === resolvedBookKey)
 	}, [acts, resolvedBookKey])
 
-	const monthlyBookPendingSync = React.useMemo(
-		() => monthlyBookActs.filter(a => a.scSync === "pending" || a.scSync === "not_started").length,
+	const monthlyBookForSubmit = React.useMemo(
+		() => [...monthlyBookActs].sort(compareActsByBookOrder),
 		[monthlyBookActs]
 	)
 
@@ -232,19 +234,33 @@ export function RegistryContent({
 		URL.revokeObjectURL(url)
 	}, [filtered])
 
+	// eslint-disable-next-line react-hooks/preserve-manual-memoization
 	const handleExportPdf = React.useCallback(() => {
-		if (!profile || filtered.length === 0) return
+		// Empty monthly books are still exportable (header + certification; no entry rows).
+		if (!profile) return
 		try {
 			const html = buildNotarialRegisterHtml(filtered, {
 				profile,
 				assetOrigin: window.location.origin,
+				enpSignatureImageData: ledgerSignatureQ.data?.imageData ?? null,
+				enfAccreditationNo: exportContextQ.data?.enfAccreditationNo ?? undefined,
+				bookYearKey: resolvedBookKey,
 			})
 			openNotarialRegisterPrintWindow(html)
+			if (!ledgerSignatureQ.data?.imageData) {
+				toast.info("No ENP signature on file — add one with the “ENP signature” button.")
+			}
 		} catch (e) {
 			const message = e instanceof Error ? e.message : "Could not open PDF export"
 			toast.error(message)
 		}
-	}, [filtered, profile])
+	}, [
+		filtered,
+		profile,
+		ledgerSignatureQ.data?.imageData,
+		exportContextQ.data?.enfAccreditationNo,
+		resolvedBookKey,
+	])
 
 	if (profileQ.isPending && !profile) {
 		return <p className="text-muted-foreground text-sm">Loading…</p>
@@ -260,7 +276,7 @@ export function RegistryContent({
 
 	const tableEmptyMessage =
 		acts.length === 0
-			? "No registry entries yet. Acts are added when you end a meeting, after DocOnChain marks each document as completed."
+			? "No registry entries yet. Acts are added when you end a meeting, after Blockchain marks each document as completed."
 			: "No registry acts match your search or filters."
 
 	return (
@@ -345,7 +361,6 @@ export function RegistryContent({
 				entryCount={resolvedBookKey ? monthlyBookActs.length : acts.length}
 				onSelectBook={key => setBookFilter(key)}
 				onSubmitBook={resolvedBookKey ? () => setSubmitMonthlyOpen(true) : undefined}
-				submitDisabled={submitMonthlyMutation.isPending}
 			/>
 
 			<RegistryFiltersToolbar
@@ -364,7 +379,6 @@ export function RegistryContent({
 				onBulkSync={() => setBulkOpen(true)}
 				onExportCsv={handleExportCsv}
 				onExportPdf={handleExportPdf}
-				exportPdfDisabled={filtered.length === 0}
 			/>
 
 			<RegistryTable
@@ -396,13 +410,14 @@ export function RegistryContent({
 			/>
 
 			{resolvedBookKey ? (
-				<SubmitMonthlyNotarialBookDialog
+				<SubmitMonthlyBookEmailSheet
 					open={submitMonthlyOpen}
 					onOpenChange={setSubmitMonthlyOpen}
 					bookYearKey={resolvedBookKey}
-					entryCount={monthlyBookActs.length}
-					pendingSyncCount={monthlyBookPendingSync}
-					onSubmit={input => submitMonthlyMutation.mutateAsync(input)}
+					acts={monthlyBookForSubmit}
+					profile={profile}
+					enpSignatureImageData={ledgerSignatureQ.data?.imageData ?? null}
+					enfAccreditationNo={exportContextQ.data?.enfAccreditationNo ?? null}
 				/>
 			) : null}
 
@@ -425,6 +440,7 @@ function RegistryContentSkeleton() {
 		"Document",
 		"Notarial act",
 		"Fee",
+		"Remarks",
 		"SC Sync",
 		"NRID",
 		"Project UUID",

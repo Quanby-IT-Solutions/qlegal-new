@@ -583,10 +583,26 @@ export class CommissionHearingsService {
 					)
 				)
 
+			const [application] = await tx
+				.select({ subOrgId: enpCommissionApplications.subOrgId })
+				.from(enpCommissionApplications)
+				.where(eq(enpCommissionApplications.id, row.applicationId))
+				.limit(1)
+			if (!application?.subOrgId) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Commission application workspace is missing.",
+				})
+			}
+			const workspaceSubOrgId = application.subOrgId
 			const [wallet] = await tx
 				.select()
 				.from(clientTokenWallets)
-				.where(eq(clientTokenWallets.userId, row.applicantUserId))
+				.where(
+					and(
+						eq(clientTokenWallets.userId, row.applicantUserId),
+						eq(clientTokenWallets.workspaceSubOrgId, workspaceSubOrgId)
+					)
+				)
 				.limit(1)
 			const available = wallet?.availableTokens ?? 0
 			if (available < tokensRequired) {
@@ -595,21 +611,31 @@ export class CommissionHearingsService {
 				})
 			}
 
-			const availableTokens = available - tokensRequired
-			if (wallet) {
-				await tx
-					.update(clientTokenWallets)
-					.set({ availableTokens, updatedAt: now })
-					.where(eq(clientTokenWallets.userId, row.applicantUserId))
-			} else {
+			const { atomicDebitTokenWallet } = await import(
+				"@/modules/v1/payments/lib/atomic-balance"
+			)
+			if (!wallet) {
 				await tx.insert(clientTokenWallets).values({
 					userId: row.applicantUserId,
-					availableTokens,
+					workspaceSubOrgId,
+					availableTokens: 0,
 					tokenDebt: 0,
 					createdAt: now,
 					updatedAt: now,
 				})
 			}
+			const debited = await atomicDebitTokenWallet(tx, {
+				userId: row.applicantUserId,
+				workspaceSubOrgId,
+				tokens: tokensRequired,
+				now,
+			})
+			if (!debited) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Insufficient tokens. Need ${tokensRequired}, have ${available}.`,
+				})
+			}
+			const fromBonus = debited.fromBonus
 
 			const capture = buildPaymentCaptureUpdate({ provider: "stub" })
 			const [intent] = await tx
@@ -639,8 +665,9 @@ export class CommissionHearingsService {
 
 			await tx.insert(clientTokenLedger).values({
 				userId: row.applicantUserId,
+				workspaceSubOrgId,
 				amountTokens: -tokensRequired,
-				balanceAfterTokens: availableTokens,
+				balanceAfterTokens: debited.availableTokens,
 				entryType: "hearing_apply" satisfies ClientTokenLedgerEntryType,
 				paymentIntentId: intent.id,
 				creditValuePhp: HEARING_FEE_PHP,
@@ -648,6 +675,7 @@ export class CommissionHearingsService {
 					hearingRoomId: row.id,
 					appliedPhp: HEARING_FEE_PHP,
 					appliedTokens: tokensRequired,
+					bonusTokensUsed: fromBonus,
 				},
 				createdAt: now,
 			})

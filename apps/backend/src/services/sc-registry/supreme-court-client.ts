@@ -85,6 +85,14 @@ export function supremeCourtIsConfigured(): boolean {
 	)
 }
 
+/** Classifies the configured `SUPREME_COURT_API_URL` (production vs staging/UAT vs legacy test API). */
+export function supremeCourtEnvironment(): "production" | "staging" | "legacy" {
+	const base = env.SUPREME_COURT_API_URL?.trim().toLowerCase() ?? ""
+	if (base.includes("/staging")) return "staging"
+	if (base.includes("judiciary.gov.ph")) return "production"
+	return "legacy"
+}
+
 export function scNormalizeId(value: string | null | undefined, prefix: string): string {
 	const v = value?.trim() ?? ""
 	if (!v) return v
@@ -166,7 +174,7 @@ export function scAddressFromProfile(row: {
  * Cognito USER_PASSWORD_AUTH → ID Token (ENF(P) Guide).
  * Falls back to AccessToken if IdToken is absent.
  */
-export async function getSupremeCourtAccessToken(): Promise<string> {
+export async function getSupremeCourtAccessToken(opts?: { signal?: AbortSignal }): Promise<string> {
 	const authUrl = env.SUPREME_COURT_AUTH_URL?.trim()
 	const clientId = env.SUPREME_COURT_CLIENT_ID?.trim()
 	const username = env.SUPREME_COURT_USERNAME?.trim()
@@ -191,7 +199,10 @@ export async function getSupremeCourtAccessToken(): Promise<string> {
 			ClientId: clientId,
 			AuthParameters: { USERNAME: username, PASSWORD: password },
 		}),
-		signal: scFetchTimeoutSignal(),
+		// A caller with its own deadline (the admin NPN lookup) can stop the auth call too.
+		signal: opts?.signal
+			? AbortSignal.any([scFetchTimeoutSignal(), opts.signal])
+			: scFetchTimeoutSignal(),
 	})
 
 	const raw = await res.text()
@@ -348,7 +359,7 @@ export async function submitConsolidatedNotarialAct(
 			throw new Error(
 				`${msg} SC rejects consolidated create when the notary or facility is not active. ` +
 					`NPN=${payload.notaryPublicNumber} RN=${payload.rollNumber} NFN=${payload.notaryFacilityNumber}. ` +
-					`Confirm SUPREME_COURT_NFN is the facility number issued for enotary.judiciary.gov.ph/prod (not the old NFN-2025-… value).`
+					`Confirm SUPREME_COURT_NFN is the facility number issued for the configured SC ${supremeCourtEnvironment()} environment.`
 			)
 		}
 		throw e
@@ -459,4 +470,73 @@ export async function uploadNotarialPdfToSupremeCourt(args: {
 	)
 
 	return { fileKeys: [s3Key] }
+}
+
+export type ScEnbUploadResult =
+	| { status: "uploaded"; documentId: string; s3Key: string }
+	| { status: "already_exists"; detail: string }
+
+/**
+ * ENF(P) Guide v1.1 §6: POST /enb/upload → PUT the monthly ENB PDF to the presigned URL.
+ * There is no confirm step, and SC returns 409 when the book for that NFN/NPN/year/month exists.
+ */
+export async function uploadEnbToSupremeCourt(args: {
+	token: string
+	notaryFacilityNumber: string
+	notaryPublicNumber: string
+	notarialBookNumber: number
+	year: number
+	month: number
+	pdfBytes: Buffer
+}): Promise<ScEnbUploadResult> {
+	if (!Number.isInteger(args.notarialBookNumber) || args.notarialBookNumber <= 0) {
+		throw new Error(
+			`ENB notarialBookNumber must be a positive integer (got ${args.notarialBookNumber})`
+		)
+	}
+
+	let resp: Record<string, unknown>
+	try {
+		resp = await supremeCourtRequest(
+			"POST",
+			"/enb/upload",
+			{
+				notaryFacilityNumber: args.notaryFacilityNumber,
+				notaryPublicNumber: args.notaryPublicNumber,
+				notarialBookNumber: args.notarialBookNumber,
+				year: args.year,
+				month: args.month,
+			},
+			args.token
+		)
+	} catch (e) {
+		const msg = e instanceof Error ? e.message : String(e)
+		if (msg.includes("SC API 409")) {
+			return {
+				status: "already_exists",
+				detail: msg.replace(/^SC API 409 on \/enb\/upload:\s*/, ""),
+			}
+		}
+		throw e
+	}
+
+	const uploadUrl = typeof resp.uploadUrl === "string" ? resp.uploadUrl : ""
+	const s3Key = typeof resp.s3Key === "string" ? resp.s3Key : ""
+	const documentId = typeof resp.documentId === "string" ? resp.documentId : ""
+	if (!uploadUrl) {
+		throw new Error(
+			`SC /enb/upload response missing uploadUrl: ${JSON.stringify(resp).slice(0, 200)}`
+		)
+	}
+
+	const putRes = await scFetchWithBackoff(uploadUrl, () => ({
+		method: "PUT",
+		headers: { "Content-Type": "application/pdf" },
+		body: new Uint8Array(args.pdfBytes),
+	}))
+	if (!putRes.ok) {
+		throw new Error(`SC S3 ENB upload failed (${putRes.status})`)
+	}
+
+	return { status: "uploaded", documentId, s3Key }
 }

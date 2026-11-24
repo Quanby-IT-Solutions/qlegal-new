@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import type { OnboardingPartner, OnboardingPartnerVolumeRow } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -141,7 +142,7 @@ export function AdminOnboardingPartnersContent() {
 								id="partner-name"
 								value={displayName}
 								onChange={e => setDisplayName(e.target.value)}
-								placeholder="NotarioPH"
+								placeholder={brand.name}
 								required
 							/>
 						</div>
@@ -239,8 +240,8 @@ export function AdminOnboardingPartnersContent() {
 						</CardHeader>
 						<CardContent className="space-y-4">
 							<p className="text-muted-foreground text-sm">
-								Print this QR on partner materials. Scanners land on Quanby Legal with this group
-								already assigned and locked for Apply as ENP.
+								Print this QR on partner materials. Scanners land on {brand.shortName} with this
+								group already assigned and locked for Apply as ENP.
 							</p>
 							<div className="flex flex-col items-center gap-4">
 								<MeetingPaymentQrCanvas

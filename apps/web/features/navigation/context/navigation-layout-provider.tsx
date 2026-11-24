@@ -1,55 +1,19 @@
 "use client"
 
-import * as React from "react"
-import { useSyncExternalStore } from "react"
-
 import {
-	defaultNavigationLayout,
-	loadNavigationLayout,
-	saveNavigationLayout,
-	subscribeNavigationLayout,
+	NAVIGATION_LAYOUT,
 	type NavigationLayout,
 } from "@/features/navigation/lib/navigation-layout-preference"
 
-interface NavigationLayoutContextValue {
-	layout: NavigationLayout
-	setLayout: (layout: NavigationLayout) => void
-}
-
-const NavigationLayoutContext = React.createContext<NavigationLayoutContextValue | null>(null)
-
-function useNavigationLayoutSnapshot(): NavigationLayout {
-	return useSyncExternalStore(
-		subscribeNavigationLayout,
-		loadNavigationLayout,
-		() => defaultNavigationLayout
-	)
-}
-
-export function NavigationLayoutProvider({ children }: { children: React.ReactNode }) {
-	const layout = useNavigationLayoutSnapshot()
-
-	const setLayout = React.useCallback((next: NavigationLayout) => {
-		saveNavigationLayout(next)
-	}, [])
-
-	const value = React.useMemo(() => ({ layout, setLayout }), [layout, setLayout])
-
-	return (
-		<NavigationLayoutContext.Provider value={value}>{children}</NavigationLayoutContext.Provider>
-	)
-}
-
-export function useNavigationLayout(): NavigationLayoutContextValue {
-	const context = React.useContext(NavigationLayoutContext)
-	const layout = useNavigationLayoutSnapshot()
-
-	if (!context) {
-		return {
-			layout,
-			setLayout: saveNavigationLayout,
-		}
-	}
-
-	return context
+/**
+ * Reports the navigation layout, which is fixed to the sidebar.
+ *
+ * This was a user preference backed by localStorage and a Settings → Appearance
+ * toggle; both are gone. The hook remains because it is the single switch point
+ * in `SiteNav` between the client/ENP/secretary sidebar shells and the top-bar
+ * fallback that remaining operator roles still hit on `(site)` routes. There is
+ * no provider and no setter — the value cannot change at runtime.
+ */
+export function useNavigationLayout(): { layout: NavigationLayout } {
+	return { layout: NAVIGATION_LAYOUT }
 }

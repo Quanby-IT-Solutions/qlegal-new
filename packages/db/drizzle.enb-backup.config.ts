@@ -1,4 +1,5 @@
 import "dotenv/config"
+
 import { defineConfig } from "drizzle-kit"
 
 const url = process.env.ENB_BACKUP_DATABASE_URL?.trim()

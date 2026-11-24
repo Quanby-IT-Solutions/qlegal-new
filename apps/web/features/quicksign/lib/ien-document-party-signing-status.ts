@@ -21,12 +21,18 @@ export function resolveIenDocumentPartySigningStatus(args: {
 } {
 	const meetingPrincipals = args.meetingSigners?.filter(s => s.role === "principal") ?? []
 	const projectPrincipals = args.projectSignatories?.filter(s => s.role === "principal") ?? []
+	const unsignedProjectPrincipals = projectPrincipals.filter(s => !s.signedAt)
+	const meetingSignerFinished = (s: IenDocumentSignerStatusRow) =>
+		s.status === "signed" || Boolean(s.signedAt)
 	const principalSigned =
-		meetingPrincipals.length > 0
-			? meetingPrincipals.every(s => s.status === "signed" || Boolean(s.signedAt))
-			: projectPrincipals.length > 0
-				? projectPrincipals.every(s => Boolean(s.signedAt))
-				: false
+		unsignedProjectPrincipals.length > 0
+			? meetingPrincipals.length >= projectPrincipals.length &&
+				meetingPrincipals.every(meetingSignerFinished)
+			: meetingPrincipals.length > 0
+				? meetingPrincipals.every(meetingSignerFinished)
+				: projectPrincipals.length > 0
+					? projectPrincipals.every(s => Boolean(s.signedAt))
+					: false
 
 	const meetingWitnesses = args.meetingSigners?.filter(s => s.role === "witness") ?? []
 	const projectWitnesses = args.projectSignatories?.filter(s => s.role === "witness") ?? []
@@ -36,15 +42,19 @@ export function resolveIenDocumentPartySigningStatus(args: {
 		projectWitnesses.length > 0 ||
 		finalizedWitnesses.length > 0 ||
 		args.quoteWitnessCount > 0
+	const unsignedProjectWitnesses = projectWitnesses.filter(s => !s.signedAt)
 	const witnessesSigned = !hasWitnesses
 		? true
-		: meetingWitnesses.length > 0
-			? meetingWitnesses.every(s => s.status === "signed" || Boolean(s.signedAt))
-			: projectWitnesses.length > 0
-				? projectWitnesses.every(s => Boolean(s.signedAt))
-				: finalizedWitnesses.length > 0
-					? finalizedWitnesses.every(w => w.hasSigned)
-					: false
+		: unsignedProjectWitnesses.length > 0
+			? meetingWitnesses.length >= projectWitnesses.length &&
+				meetingWitnesses.every(meetingSignerFinished)
+			: meetingWitnesses.length > 0
+				? meetingWitnesses.every(meetingSignerFinished)
+				: projectWitnesses.length > 0
+					? projectWitnesses.every(s => Boolean(s.signedAt))
+					: finalizedWitnesses.length > 0
+						? finalizedWitnesses.every(w => w.hasSigned)
+						: false
 
 	return {
 		principalSigned,
@@ -59,10 +69,66 @@ export function resolveEffectiveIenDocumentLinksSent(args: {
 	inviteLinksSent: boolean
 	meetingSigners?: IenDocumentSignerStatusRow[] | null
 }): boolean {
-	if (args.isPreSigned) return args.appointmentPrepared
+	// Pre-signed / mixed IEN: the appointment is often linked before attestation or
+	// signing invites go out. Only principalSigningInviteSentAt (inviteLinksSent) means
+	// email + Messages were actually dispatched.
+	if (args.isPreSigned) return args.inviteLinksSent
 	if (args.inviteLinksSent) return true
 	if (!args.appointmentPrepared) return false
 	return Boolean(args.meetingSigners?.some(s => s.status === "signed" || Boolean(s.signedAt)))
+}
+
+export type IenSessionHeadlinePhase = "plotting" | "client_signing" | "enp_signing" | "complete"
+
+const HEADLINE_PHASE_RANK: Record<IenSessionHeadlinePhase, number> = {
+	plotting: 0,
+	client_signing: 1,
+	enp_signing: 2,
+	complete: 3,
+}
+
+/** Earliest unfinished stage on one document. Session completion is decided separately. */
+export function resolveIenDocumentHeadlinePhase(args: {
+	plotDone: boolean
+	clientDone: boolean
+	enpSigned: boolean
+}): IenSessionHeadlinePhase {
+	if (!args.plotDone) return "plotting"
+	if (!args.clientDone) return "client_signing"
+	if (!args.enpSigned) return "enp_signing"
+	return "complete"
+}
+
+/**
+ * Session title follows the earliest document still in progress.
+ * Congratulations waits for the session-level "IEN notarization complete" state,
+ * including pre-signed ENB signing after every document is sealed.
+ */
+export function aggregateIenSessionHeadlinePhase(
+	phases: readonly IenSessionHeadlinePhase[],
+	notarizationComplete: boolean
+): IenSessionHeadlinePhase {
+	if (notarizationComplete) return "complete"
+	if (phases.length === 0) return "plotting"
+
+	let earliest: IenSessionHeadlinePhase = "complete"
+	for (const phase of phases) {
+		if (HEADLINE_PHASE_RANK[phase] < HEADLINE_PHASE_RANK[earliest]) earliest = phase
+	}
+	return earliest === "complete" ? "enp_signing" : earliest
+}
+
+export function ienSessionHeadlineTitle(phase: IenSessionHeadlinePhase): string {
+	switch (phase) {
+		case "plotting":
+			return "Plot signature"
+		case "client_signing":
+			return "Client Signing"
+		case "enp_signing":
+			return "Sign as ENP"
+		case "complete":
+			return "Congratulations!"
+	}
 }
 
 export function shouldShowIenLiveSigningPanel(args: {

@@ -1,4 +1,4 @@
-import { Controller, Req } from "@nestjs/common"
+import { Controller, Req, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
@@ -9,9 +9,13 @@ import {
 	type QlegalSessionContext,
 } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
+import { Roles } from "@/shared/decorators/roles.decorator"
+import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
+import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { AppointmentsService } from "./appointments.service"
+import { RecordingAccessExtensionService } from "./recording-access-extension.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
@@ -59,7 +63,8 @@ function resolveQlegalContext(
 export class AppointmentsController {
 	constructor(
 		private readonly service: AppointmentsService,
-		private readonly ienAttestation: IenAttestationService
+		private readonly ienAttestation: IenAttestationService,
+		private readonly recordingAccessExtensions: RecordingAccessExtensionService
 	) {}
 
 	@AllowAnonymous()
@@ -75,6 +80,22 @@ export class AppointmentsController {
 	async listEnpOpenSlots(@Req() req: Request) {
 		return implement(v1.appointment.listEnpOpenSlots).handler(async ({ input, context }) => {
 			return this.service.listEnpOpenSlots(readOptionalQlegal(context, req), input)
+		})
+	}
+
+	@Implement(v1.appointment.listMyEnpBusyHolds)
+	async listMyEnpBusyHolds(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.listMyEnpBusyHolds).handler(async ({ input, context }) => {
+			return this.service.listMyEnpBusyHolds(resolveQlegalContext(context, session, req), input)
+		})
+	}
+
+	@Implement(v1.appointment.listEnpBusyHolds)
+	async listEnpBusyHolds(@Req() req: Request, @Session() session: UserSession) {
+		requireAuthSession(session)
+		return implement(v1.appointment.listEnpBusyHolds).handler(async ({ input, context }) => {
+			return this.service.listEnpBusyHolds(resolveQlegalContext(context, session, req), input)
 		})
 	}
 
@@ -199,6 +220,7 @@ export class AppointmentsController {
 				documentType: input.documentType,
 				enpDocumentTypeId: input.enpDocumentTypeId,
 				feePhp: input.feePhp,
+				feeRemarks: input.feeRemarks,
 			})
 		})
 	}
@@ -212,6 +234,7 @@ export class AppointmentsController {
 				return this.service.createMeetingDocumentProject(qlegal, input.id, {
 					fileObjectId: input.fileObjectId,
 					feePhp: input.feePhp,
+					feeRemarks: input.feeRemarks,
 					documentPassword: input.documentPassword,
 				})
 			}
@@ -228,7 +251,8 @@ export class AppointmentsController {
 					qlegal,
 					input.id,
 					input.fileObjectId,
-					input.feePhp
+					input.feePhp,
+					input.feeRemarks
 				)
 			}
 		)
@@ -372,6 +396,42 @@ export class AppointmentsController {
 		)
 	}
 
+	@Implement(v1.appointment.clientReschedule)
+	async clientReschedule(@Session() session: UserSession) {
+		return implement(v1.appointment.clientReschedule).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.beginClientReschedule(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.rescheduleConsultation)
+	async rescheduleConsultation(@Session() session: UserSession) {
+		return implement(v1.appointment.rescheduleConsultation).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.rescheduleConsultation(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.listEdstDocuments)
+	async listEdstDocuments(@Session() session: UserSession) {
+		return implement(v1.appointment.listEdstDocuments).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.listEdstDocuments(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.appointment.updateDocumentEdst)
+	async updateDocumentEdst(@Session() session: UserSession) {
+		return implement(v1.appointment.updateDocumentEdst).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.updateDocumentEdst(qlegal, input)
+		})
+	}
+
 	@Implement(v1.appointment.sendBookingQuote)
 	async sendBookingQuote(@Session() session: UserSession) {
 		return implement(v1.appointment.sendBookingQuote).handler(async ({ input, context }) => {
@@ -403,6 +463,136 @@ export class AppointmentsController {
 					input.syncFromRemote,
 					input.tlpeTransactionId
 				)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.submitExternalQuotePayment)
+	async submitExternalQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.submitExternalQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.submitExternalQuotePayment(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.createRenExtensionCashPayment)
+	async createRenExtensionCashPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.createRenExtensionCashPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.createRenExtensionCashPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.confirmRenExtensionCashPayment)
+	async confirmRenExtensionCashPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.confirmRenExtensionCashPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.confirmRenExtensionCashPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.rejectRenExtensionCashPayment)
+	async rejectRenExtensionCashPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.rejectRenExtensionCashPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rejectRenExtensionCashPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.createRenExtensionExternalPayment)
+	async createRenExtensionExternalPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.createRenExtensionExternalPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.createRenExtensionExternalPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.submitRenExtensionExternalProof)
+	async submitRenExtensionExternalProof(@Session() session: UserSession) {
+		return implement(v1.appointment.submitRenExtensionExternalProof).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.submitRenExtensionExternalProof(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.confirmRenExtensionExternalPayment)
+	async confirmRenExtensionExternalPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.confirmRenExtensionExternalPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.confirmRenExtensionExternalPayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.rejectRenExtensionExternalPayment)
+	async rejectRenExtensionExternalPayment(@Session() session: UserSession) {
+		return implement(v1.appointment.rejectRenExtensionExternalPayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rejectRenExtensionExternalPayment(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.confirmExternalQuotePayment)
+	async confirmExternalQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.confirmExternalQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.confirmExternalQuotePayment(qlegal, String(input.id))
+			}
+		)
+	}
+
+	@Implement(v1.appointment.rejectExternalQuotePayment)
+	async rejectExternalQuotePayment(@Session() session: UserSession) {
+		return implement(v1.appointment.rejectExternalQuotePayment).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.rejectExternalQuotePayment(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.setQuotePaymentDeadline)
+	async setQuotePaymentDeadline(@Session() session: UserSession) {
+		return implement(v1.appointment.setQuotePaymentDeadline).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.setQuotePaymentDeadline(qlegal, input)
+		})
+	}
+
+	@Implement(v1.appointment.getExternalQuotePaymentProofUrl)
+	async getExternalQuotePaymentProofUrl(@Session() session: UserSession) {
+		return implement(v1.appointment.getExternalQuotePaymentProofUrl).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.getExternalQuotePaymentProofUrl(qlegal, String(input.id))
 			}
 		)
 	}
@@ -543,6 +733,17 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.publishIenToNotarialBook)
+	async publishIenToNotarialBook(@Session() session: UserSession) {
+		return implement(v1.appointment.publishIenToNotarialBook).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.publishIenToNotarialBookForEnp(qlegal, input.id)
+			}
+		)
+	}
+
 	@Implement(v1.appointment.applyClientNoShow)
 	async applyClientNoShow(@Session() session: UserSession) {
 		return implement(v1.appointment.applyClientNoShow).handler(async ({ input, context }) => {
@@ -597,7 +798,10 @@ export class AppointmentsController {
 				qlegal,
 				input.id,
 				input.documentFileId,
-				input.role
+				input.role,
+				input.signerCount,
+				input.principalCapacity,
+				input.acknowledgmentText
 			)
 		})
 	}
@@ -611,6 +815,23 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.previewIenAttestation)
+	async previewIenAttestation(@Session() session: UserSession) {
+		return implement(v1.appointment.previewIenAttestation).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.ienAttestation.previewAppointmentAttestation(
+				qlegal,
+				input.id,
+				input.documentFileId,
+				input.role,
+				input.signingMode,
+				input.signerCount,
+				input.principalCapacity
+			)
+		})
+	}
+
 	@Implement(v1.appointment.resolveIenSignUrl)
 	async resolveIenSignUrl(@Session() session: UserSession) {
 		return implement(v1.appointment.resolveIenSignUrl).handler(async ({ input, context }) => {
@@ -618,5 +839,119 @@ export class AppointmentsController {
 			const qlegal = resolveQlegalContext(context, session)
 			return this.ienAttestation.resolveSignUrl(qlegal, input.id, input.documentFileId, input.role)
 		})
+	}
+
+	@Implement(v1.appointment.createRecordingAccessExtension)
+	async createRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.createRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.create(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.submitRecordingAccessExtensionProof)
+	async submitRecordingAccessExtensionProof(@Session() session: UserSession) {
+		return implement(v1.appointment.submitRecordingAccessExtensionProof).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.submitProof(qlegal, input)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.cancelRecordingAccessExtension)
+	async cancelRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.cancelRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.cancel(qlegal, input.paymentIntentId)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.listMyRecordingAccessExtensions)
+	async listMyRecordingAccessExtensions(@Session() session: UserSession) {
+		return implement(v1.appointment.listMyRecordingAccessExtensions).handler(
+			async ({ context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.listMine(qlegal)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.getRecordingAccessExtensionProofUrl)
+	async getRecordingAccessExtensionProofUrl(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.appointment.getRecordingAccessExtensionProofUrl).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				// Pass `req` so OpenAPI handlers that see `context.qlegal: null` still get
+				// admin/super_admin from Nest middleware (otherwise View proof 404s as "none").
+				const qlegal = resolveQlegalContext(context, session, req)
+				return this.recordingAccessExtensions.getProofUrl(qlegal, input.paymentIntentId)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminListRecordingAccessExtensions)
+	async adminListRecordingAccessExtensions() {
+		return implement(v1.appointment.adminListRecordingAccessExtensions).handler(
+			async ({ input }) => {
+				return this.recordingAccessExtensions.adminList(input)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminConfirmRecordingAccessExtension)
+	async adminConfirmRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.adminConfirmRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.adminConfirm(
+					input.paymentIntentId,
+					qlegal.userId
+				)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminRejectRecordingAccessExtension)
+	async adminRejectRecordingAccessExtension(@Session() session: UserSession) {
+		return implement(v1.appointment.adminRejectRecordingAccessExtension).handler(
+			async ({ input, context }) => {
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.adminReject(
+					input.paymentIntentId,
+					input.reason,
+					qlegal.userId
+				)
+			}
+		)
+	}
+
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("admin", "super_admin")
+	@Implement(v1.appointment.adminMarkRecordingAccessExtensionRefunded)
+	async adminMarkRecordingAccessExtensionRefunded(@Session() session: UserSession) {
+		return implement(v1.appointment.adminMarkRecordingAccessExtensionRefunded).handler(
+			async ({ input, context }) => {
+				const qlegal = resolveQlegalContext(context, session)
+				return this.recordingAccessExtensions.adminMarkRefunded(
+					input.paymentIntentId,
+					qlegal.userId
+				)
+			}
+		)
 	}
 }

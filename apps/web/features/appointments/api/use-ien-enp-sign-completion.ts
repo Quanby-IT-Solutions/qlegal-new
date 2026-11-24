@@ -13,6 +13,14 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+const SIGN_VERIFY_ATTEMPTS = 3
+const SIGN_VERIFY_RETRY_MS = 1500
+const SIGN_NOT_FINISHED_MSG =
+	"Signing not finished — Blockchain still shows AWAITING SIGNATURE for you. Finish the notary seal in the signing pad (Password unlock alone is not signing), then click Sign as notary again."
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
 
 function isDoconchainDeclinedMessage(message: string): boolean {
 	return /declined this document/i.test(message)
@@ -131,7 +139,7 @@ export function useIenEnpSignCompletion(
 				setLocalEnpSigned(false)
 				await refetchDocumentSigners()
 				toast.error(
-					"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated."
+					"A recipient declined this document in Blockchain. It is not signed, and the notarized PDF cannot be generated."
 				)
 				return
 			}
@@ -146,39 +154,36 @@ export function useIenEnpSignCompletion(
 				return
 			}
 
-			try {
-				await (orpcClient as any).session.markSignedForCurrentUser({
-					meetingId,
-					documentId,
-				})
-				clearEnpSignPending(meetingId, documentId)
-				setLocalEnpSigned(true)
-				await refetchDocumentSigners()
-				toast.success("Notary signature recorded — preparing the sealed document.")
-				return
-			} catch (e) {
-				const msg = getOrpcMutationErrorMessage(e, "")
-				if (isDoconchainDeclinedMessage(msg)) {
+			for (let attempt = 0; attempt < SIGN_VERIFY_ATTEMPTS; attempt++) {
+				if (attempt > 0) await sleep(SIGN_VERIFY_RETRY_MS)
+				try {
+					await (orpcClient as any).session.markSignedForCurrentUser({
+						meetingId,
+						documentId,
+					})
 					clearEnpSignPending(meetingId, documentId)
-					setLocalEnpSigned(false)
+					setLocalEnpSigned(true)
 					await refetchDocumentSigners()
-					toast.error(msg)
+					toast.success("Notary signature recorded — preparing the sealed document.")
 					return
+				} catch (e) {
+					const msg = getOrpcMutationErrorMessage(e, "")
+					if (isDoconchainDeclinedMessage(msg)) {
+						clearEnpSignPending(meetingId, documentId)
+						setLocalEnpSigned(false)
+						await refetchDocumentSigners()
+						toast.error(msg)
+						return
+					}
 				}
 			}
 		} catch {
-			// Fall through to manual confirm if sync fetch fails.
+			// Fall through to sign-not-finished if sync fetch fails.
 		}
 
-		setSignConfirmOpen(true)
-	}, [
-		clearSignWatchers,
-		documentId,
-		meetingId,
-		queryClient,
-		refetchDocumentSigners,
-		setSignConfirmOpen,
-	])
+		toast.info(SIGN_NOT_FINISHED_MSG)
+		signMarkTriggeredRef.current = false
+	}, [clearSignWatchers, documentId, meetingId, queryClient, refetchDocumentSigners])
 
 	const openEnpSigningTab = React.useCallback(
 		(signUrl: string) => {
@@ -202,7 +207,7 @@ export function useIenEnpSignCompletion(
 			if (!isIenSignPageUrl(signUrl)) {
 				toast.message("Signing opened in a new tab", {
 					description:
-						"If DocOnChain asks you to log in, close that tab and click Sign again — or open the link on your phone.",
+						"If Blockchain asks you to log in, close that tab and click Sign again — or open the link on your phone.",
 					duration: 10_000,
 				})
 			}
@@ -247,6 +252,9 @@ export function useIenEnpSignCompletion(
 				setLocalEnpSigned(false)
 				await refetchDocumentSigners()
 				toast.error(msg)
+			} else if (/does not show your signature yet|not finished/i.test(msg)) {
+				clearEnpSignPending(meetingId, documentId)
+				toast.info(SIGN_NOT_FINISHED_MSG)
 			} else if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
 				toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
 			}
@@ -284,6 +292,15 @@ export function useIenEnpSignCompletion(
 		}
 	}, [documentId, localEnpSigned, meetingId, signConfirmOpen, tryOpenSignConfirmDialog])
 
+	const handleCancelSign = React.useCallback(() => {
+		if (meetingId && documentId) {
+			clearEnpSignPending(meetingId, documentId)
+		}
+		signMarkTriggeredRef.current = false
+		setSignConfirmOpen(false)
+		toast.info(SIGN_NOT_FINISHED_MSG)
+	}, [documentId, meetingId, setSignConfirmOpen])
+
 	const promptSignConfirm = React.useCallback(() => {
 		signMarkTriggeredRef.current = true
 		setSignConfirmOpen(true)
@@ -296,6 +313,7 @@ export function useIenEnpSignCompletion(
 		setSignConfirmOpen,
 		isConfirmingSign,
 		handleConfirmSignDone,
+		handleCancelSign,
 		localEnpSigned,
 	}
 }

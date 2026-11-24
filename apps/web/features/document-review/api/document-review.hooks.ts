@@ -5,12 +5,18 @@ import {
 	type AcceptDocumentReviewQuote,
 	type ApproveDocumentReviewRequest,
 	type CreateDocumentReviewRequest,
+	type CreateEnpInitiatedDocumentReview,
 	type DeclineDocumentReviewQuote,
 	type DocumentReviewClientKycId,
 	type DocumentReviewRequest,
+	type EnpClient,
 	type RejectDocumentReviewRequest,
+	type RemoveDocumentReviewFile,
+	type ReplaceDocumentReviewFile,
+	type SaveHybridParticipants,
 	type SelectDocumentReviewOffer,
 	type SendDocumentReviewQuote,
+	type UploadDocumentReviewFileVersion,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -147,6 +153,46 @@ export function useCancelDocumentReviewRequestMutation() {
 	})
 }
 
+export function useRemoveDocumentReviewFileMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RemoveDocumentReviewFile) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.removeFile(input) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useReplaceDocumentReviewFileMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: ReplaceDocumentReviewFile) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.replaceFile(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+export function useUploadDocumentReviewFileVersionMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: UploadDocumentReviewFileVersion) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.uploadFileVersion(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
 export function useSendDocumentReviewQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -158,11 +204,50 @@ export function useSendDocumentReviewQuoteMutation() {
 	})
 }
 
+export function useEnpClientsQuery(q: string, enabled: boolean) {
+	return useQuery<EnpClient[]>({
+		...api.documentReviewRequest.listEnpClients.queryOptions({
+			input: { q: q.trim() || undefined, limit: 50 },
+		}),
+		enabled,
+		/** Fresh while the upload modal is open — new sign-ups appear without a page reload. */
+		staleTime: 0,
+		refetchInterval: enabled ? 8_000 : false,
+	})
+}
+
+export function useCreateEnpDocumentReviewWithQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateEnpInitiatedDocumentReview) =>
+			(orpcClient as any).documentReviewRequest.createByEnpWithQuote(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
 export function useAcceptDocumentReviewQuoteMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: AcceptDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.acceptQuote(input),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
+		},
+	})
+}
+
+/** Hybrid: save the participant list (ENP or client); the client may confirm in the same save. */
+export function useSaveHybridParticipantsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SaveHybridParticipants) =>
+			(orpcClient as any).documentReviewRequest.saveHybridParticipants(
+				input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
@@ -185,7 +270,12 @@ export function useSelectDocumentReviewOfferMutation() {
 export function useEnsureDocumentReviewQuoteAppointmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; selectedSlot?: string }) =>
+		mutationFn: async (input: {
+			id: string
+			selectedSlot?: string
+			/** Hybrid: client confirms the signing setup while preparing payment. */
+			confirmHybridSetup?: boolean
+		}) =>
 			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment(input) as Promise<{
 				appointmentId: string
 				reviewRequest: DocumentReviewRequest
@@ -212,8 +302,10 @@ export function useDeclineDocumentReviewQuoteMutation() {
 export function useClaimDocumentReviewRequestMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (id: string) =>
-			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
+		mutationFn: async (input: string | { id: string; claimToken?: string }) =>
+			(orpcClient as any).documentReviewRequest.claim(
+				typeof input === "string" ? { id: input } : input
+			) as Promise<DocumentReviewRequest>,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},

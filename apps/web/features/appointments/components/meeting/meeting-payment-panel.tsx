@@ -4,6 +4,7 @@ import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { AppointmentAttachment, MeetingPaymentStatus, TlpePaymentBrand } from "@repo/contracts"
 
@@ -16,6 +17,14 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -30,14 +39,25 @@ import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
+import {
+	clientShouldSeeExtensionCashRejectedNotice,
+	EXTENSION_CASH_REJECTED_NOTICE,
+} from "@/features/appointments/lib/extension-cash-rejection"
+import { resolveExtensionDisplayUnit } from "@/features/appointments/lib/meeting-extension-copy"
 
 import {
 	useAppointmentAttachmentsQuery,
+	useConfirmRenExtensionCashPaymentMutation,
 	useCreateMeetingPaymentMutation,
+	useCreateRenExtensionCashPaymentMutation,
+	useCreateRenExtensionExternalPaymentMutation,
+	useRejectRenExtensionCashPaymentMutation,
 	useMeetingPaymentBrandsQuery,
 	useMeetingPaymentStatusQuery,
 	useSimulateMeetingPaymentMutation,
+	useSyncMeetingTimeBlockMutation,
 } from "../../api/meeting.hooks"
+import { MeetingExtensionDirectPayment } from "./meeting-extension-direct-payment"
 import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import {
 	isCardPaymentBrand,
@@ -181,7 +201,7 @@ export function MeetingPaymentBrandPicker({
 			className="border-foreground/15 overflow-hidden rounded-md border"
 		>
 			<CollapsibleTrigger
-				className="group hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors"
+				className="hover:bg-muted/40 group flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors"
 				aria-label="Toggle payment methods"
 			>
 				<div className="min-w-0 flex-1">
@@ -237,6 +257,7 @@ export function MeetingPaymentBrandPicker({
 }
 
 export function MeetingPaymentPanel({
+	isConsultation = false,
 	appointmentId,
 	isClient,
 	isEnp,
@@ -244,11 +265,18 @@ export function MeetingPaymentPanel({
 	appointmentId: string
 	isClient: boolean
 	isEnp: boolean
+	isConsultation?: boolean
 }) {
 	const queryClient = useQueryClient()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const createPayment = useCreateMeetingPaymentMutation(appointmentId)
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
+	const createExtensionCash = useCreateRenExtensionCashPaymentMutation(appointmentId)
+	const createExtensionExternal = useCreateRenExtensionExternalPaymentMutation(appointmentId)
+	const confirmExtensionCash = useConfirmRenExtensionCashPaymentMutation(appointmentId)
+	const rejectExtensionCash = useRejectRenExtensionCashPaymentMutation(appointmentId)
+	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
+	const [rejectCashOpen, setRejectCashOpen] = React.useState(false)
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
@@ -259,9 +287,35 @@ export function MeetingPaymentPanel({
 	const paid = status?.paid ?? !required
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
+	const amountDuePhp = status?.amountDuePhp ?? totalFeePhp
+	const chargePhp =
+		!paid && amountDuePhp > 0 && amountDuePhp < totalFeePhp ? amountDuePhp : totalFeePhp
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
-	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled
+	const extensionOwedPhp = status?.extensionFeeOwedPhp ?? 0
+	const extensionPending = status?.extensionPaymentPending === true || extensionOwedPhp > 0
+	const extensionUnit = resolveExtensionDisplayUnit({
+		extensionBlockMinutes: status?.extensionBlockMinutes,
+		extensionFeePerBlockPhp: status?.extensionFeePerBlockPhp,
+		extensionFeeOwedPhp: extensionOwedPhp,
+		isConsultation,
+	})
+	const extensionDueLabel = formatFeePhp(
+		extensionOwedPhp > 0 ? extensionOwedPhp : extensionUnit.feePhp
+	)
+	const settlesOutside =
+		status?.bookingPaymentMethod === "cash" || status?.bookingPaymentMethod === "billed"
+	const extensionChannelOpen =
+		extensionPending && (paymentProvider === "cash" || paymentProvider === "external")
+	const openExternalExtension =
+		extensionPending &&
+		!settlesOutside &&
+		paymentProvider === "external" &&
+		Boolean(status?.externalPayment)
+	const openCashExtension = extensionPending && !settlesOutside && paymentProvider === "cash"
+	const timeAlreadyGranted = (status?.extensionFeePhp ?? 0) > 0
+	const showTlpeBrands =
+		isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled && !extensionPending
 
 	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
@@ -335,7 +389,8 @@ export function MeetingPaymentPanel({
 		appointmentId,
 		undefined,
 		attachments,
-		status
+		status,
+		{ isConsultation }
 	)
 	const displayPaymentUrl = showTlpeBrands ? paymentUrl : legacyPaymentUrl
 	const showPaymentLink = showTlpeBrands
@@ -345,13 +400,17 @@ export function MeetingPaymentPanel({
 	return (
 		<Card className="border-primary/25 shadow-sm" id="meeting-payment-panel">
 			<CardHeader className="px-3 pb-2">
-				<CardTitle className="text-sm">Pay session fees</CardTitle>
+				<CardTitle className="text-sm">{isEnp ? "Session payment" : "Pay session fees"}</CardTitle>
 				<CardDescription className="text-xs leading-relaxed">
-					{paid
-						? "Payment received. The notary can end the session."
-						: isEnp
-							? "Waiting for the client to pay the total notarization fees before anyone can leave or end the meeting."
-							: "Choose a payment method and pay the total below before leaving or before the notary ends the session."}
+					{extensionPending
+						? timeAlreadyGranted
+							? `Session fees are paid. Settle the ${extensionDueLabel} extra meeting time before notarized documents unlock.`
+							: `Extra ${extensionUnit.durationPhrase} ${extensionUnit.durationPhrase.endsWith("s") ? "were" : "was"} requested. Confirm the ${extensionDueLabel} on this tab to start the clock.`
+						: paid
+							? "Payment received. The notary can end the session."
+							: isEnp
+								? "Waiting for the client to pay the total notarization fees before anyone can leave or end the meeting."
+								: "Choose a payment method and pay the total below before leaving or before the notary ends the session."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex w-full flex-col items-stretch gap-3 px-3 pt-0 pb-4">
@@ -367,35 +426,268 @@ export function MeetingPaymentPanel({
 								/>
 							) : null}
 						</div>
-						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
-						{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
+						<MeetingFeeBreakdownView
+							breakdown={status.breakdown}
+							isConsultation={isConsultation}
+							className="w-full"
+						/>
+						{chargePhp < totalFeePhp ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								+ {formatFeePhp(status.outstandingCancellationFeePhp!)} prior cancellation
-								{(status.outstandingCancellationFeeCount ?? 0) > 1
-									? ` fees (${status.outstandingCancellationFeeCount})`
-									: " fee"}{" "}
-								— billed with this payment (no MDR/VAT on this line).
+								{formatFeePhp(totalFeePhp - chargePhp)} is already covered. Pay the remaining{" "}
+								{formatFeePhp(chargePhp)} before notarized documents are released.
 							</p>
 						) : null}
 					</div>
 				) : (
 					<p className="text-center text-xl font-semibold tabular-nums">
-						{formatFeePhp(totalFeePhp)}
+						{formatFeePhp(chargePhp)}
 					</p>
 				)}
 
 				{paid ? (
 					<div className="space-y-2">
 						<p className="text-center text-xs font-medium text-emerald-600">
-							Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}
+							{extensionPending
+								? `Base fee paid${activeBrandLabel && !extensionChannelOpen ? ` · ${activeBrandLabel}` : ""}`
+								: `Payment complete${activeBrandLabel ? ` · ${activeBrandLabel}` : ""}`}
 						</p>
-						<PaymentSettlementHint
-							settlementStatus={status?.settlementStatus}
-							settlementDueAt={status?.settlementDueAt}
-							settledAt={status?.settledAt}
-						/>
+						{!extensionPending ? (
+							<PaymentSettlementHint
+								settlementStatus={status?.settlementStatus}
+								settlementDueAt={status?.settlementDueAt}
+								settledAt={status?.settledAt}
+							/>
+						) : null}
 					</div>
-				) : (
+				) : null}
+
+				{extensionPending ? (
+					<div className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+						<p className="text-xs font-medium">
+							Extra meeting time · {extensionDueLabel} due
+						</p>
+						{!settlesOutside && !extensionChannelOpen && isClient ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								The base session fee does not cover this. Choose how to pay the new{" "}
+								{extensionDueLabel}, then upload proof if you pay by transfer.
+							</p>
+						) : null}
+						{isClient &&
+						clientShouldSeeExtensionCashRejectedNotice(status ?? {}) &&
+						!extensionChannelOpen ? (
+							<p className="text-xs leading-relaxed text-amber-800 dark:text-amber-200" role="status">
+								{EXTENSION_CASH_REJECTED_NOTICE}
+							</p>
+						) : null}
+						{settlesOutside ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{isEnp
+										? `Confirm when you have received the ${extensionDueLabel}. That starts the next ${extensionUnit.durationPhrase} and charges Qredits.`
+										: `Pay ${extensionDueLabel} to your notary in person. The extra ${extensionUnit.durationPhrase} start when they record it.`}
+								</p>
+								{isEnp ? (
+									<Button
+										type="button"
+										size="sm"
+										className="w-full"
+										disabled={syncMeetingTimeBlock.isPending}
+										onClick={() =>
+											syncMeetingTimeBlock.mutate(
+												{ appointmentId, confirmCashReceived: true },
+												{
+													onSuccess: result => {
+														void refetchStatus()
+														toast.success(
+															result.message ??
+																`${extensionDueLabel} recorded. The next ${extensionUnit.durationPhrase} have started.`
+														)
+													},
+													onError: err =>
+														toast.error(
+															getOrpcMutationErrorMessage(
+																err,
+																`Could not record the ${extensionDueLabel}`
+															)
+														),
+												}
+											)
+										}
+									>
+										{syncMeetingTimeBlock.isPending
+											? "Recording…"
+											: `Record ${extensionDueLabel} received`}
+									</Button>
+								) : null}
+							</div>
+						) : openExternalExtension && status?.externalPayment ? (
+							<MeetingExtensionDirectPayment
+								appointmentId={appointmentId}
+								summary={status.externalPayment}
+								amountDuePhp={extensionOwedPhp > 0 ? extensionOwedPhp : extensionUnit.feePhp}
+								blockMinutes={extensionUnit.blockMinutes}
+								isClient={isClient}
+								isEnp={isEnp}
+								intentId={status.paymentIntentId}
+								timeAlreadyGranted={timeAlreadyGranted}
+							/>
+						) : openCashExtension ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{isClient
+										? `Hand ${extensionDueLabel} cash to your notary. They will confirm once received — that starts the next ${extensionUnit.durationPhrase}.`
+										: `The client chose to pay the extra ${extensionDueLabel} in cash. Confirming starts the next ${extensionUnit.durationPhrase}.`}
+								</p>
+								{isEnp ? (
+									<div className="flex flex-col gap-2 sm:flex-row">
+										<Button
+											type="button"
+											size="sm"
+											className="w-full sm:flex-1"
+											disabled={confirmExtensionCash.isPending || rejectExtensionCash.isPending}
+											onClick={() =>
+												confirmExtensionCash.mutate(undefined as never, {
+													onSuccess: () =>
+														toast.success(
+															`Cash received. The next ${extensionUnit.durationPhrase} have started.`
+														),
+													onError: err =>
+														toast.error(
+															getOrpcMutationErrorMessage(
+																err,
+																"Could not confirm the cash payment"
+															)
+														),
+												})
+											}
+										>
+											{confirmExtensionCash.isPending
+												? "Confirming…"
+												: `Confirm ${extensionDueLabel} cash received`}
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="text-destructive w-full sm:flex-1"
+											disabled={confirmExtensionCash.isPending || rejectExtensionCash.isPending}
+											onClick={() => setRejectCashOpen(true)}
+										>
+											Reject
+										</Button>
+									</div>
+								) : null}
+								<Dialog open={rejectCashOpen} onOpenChange={setRejectCashOpen}>
+									<DialogContent>
+										<DialogHeader>
+											<DialogTitle>Reject cash payment?</DialogTitle>
+											<DialogDescription>
+												The client will be asked to choose Pay cash or Pay externally again.
+											</DialogDescription>
+										</DialogHeader>
+										<DialogFooter className="flex-col gap-2 sm:flex-row">
+											<Button
+												type="button"
+												variant="outline"
+												onClick={() => setRejectCashOpen(false)}
+												disabled={rejectExtensionCash.isPending}
+											>
+												Cancel
+											</Button>
+											<Button
+												type="button"
+												variant="destructive"
+												disabled={rejectExtensionCash.isPending}
+												onClick={() =>
+													rejectExtensionCash.mutate(undefined as never, {
+														onSuccess: () => {
+															setRejectCashOpen(false)
+															void refetchStatus()
+															toast.success(
+																"Cash rejected. The client can choose another payment method."
+															)
+														},
+														onError: err =>
+															toast.error(
+																getOrpcMutationErrorMessage(
+																	err,
+																	"Could not reject the cash payment"
+																)
+															),
+													})
+												}
+											>
+												{rejectExtensionCash.isPending ? "Rejecting…" : "Reject cash"}
+											</Button>
+										</DialogFooter>
+									</DialogContent>
+								</Dialog>
+							</div>
+						) : isClient ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Pay the notary directly. The extra {extensionUnit.durationPhrase} start after
+									they confirm.
+								</p>
+								<div className="flex flex-col gap-2 sm:flex-row">
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="flex-1"
+										disabled={createExtensionCash.isPending || createExtensionExternal.isPending}
+										onClick={() =>
+											createExtensionCash.mutate(undefined as never, {
+												onSuccess: () =>
+													toast.success(
+														`Tell your notary you will pay ${extensionDueLabel} in cash.`
+													),
+												onError: err =>
+													toast.error(
+														getOrpcMutationErrorMessage(err, "Could not start cash payment")
+													),
+											})
+										}
+									>
+										{createExtensionCash.isPending ? "Starting…" : "Pay cash"}
+									</Button>
+									<Button
+										type="button"
+										size="sm"
+										className="flex-1"
+										disabled={createExtensionCash.isPending || createExtensionExternal.isPending}
+										onClick={() =>
+											createExtensionExternal.mutate(undefined as never, {
+												onSuccess: () => toast.success("Pay the notary, then upload your proof."),
+												onError: err =>
+													toast.error(
+														getOrpcMutationErrorMessage(err, "Could not start direct payment")
+													),
+											})
+										}
+									>
+										{createExtensionExternal.isPending ? "Starting…" : "Pay externally"}
+									</Button>
+								</div>
+								{createExtensionCash.isError || createExtensionExternal.isError ? (
+									<p className="text-destructive text-xs" role="alert">
+										{getOrpcMutationErrorMessage(
+											createExtensionCash.error ?? createExtensionExternal.error,
+											"Could not start the extension payment."
+										)}
+									</p>
+								) : null}
+							</div>
+						) : (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								Waiting for the client to choose cash or a direct transfer for the{" "}
+								{extensionDueLabel}.
+							</p>
+						)}
+					</div>
+				) : null}
+
+				{!paid && !extensionPending ? (
 					<>
 						{qrStale ? (
 							<p className="text-muted-foreground rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs leading-relaxed">
@@ -470,12 +762,12 @@ export function MeetingPaymentPanel({
 						{!isClient && !paid && legacyPaymentUrl ? (
 							<p className="text-muted-foreground text-center text-xs leading-relaxed">
 								Payment QR is shown only to the client. Ask them to open the Payment tab to pay{" "}
-								{formatFeePhp(totalFeePhp)}
+								{formatFeePhp(chargePhp)}
 								{activeBrandLabel ? ` via ${activeBrandLabel}` : ""}.
 							</p>
 						) : null}
 					</>
-				)}
+				) : null}
 			</CardContent>
 		</Card>
 	)

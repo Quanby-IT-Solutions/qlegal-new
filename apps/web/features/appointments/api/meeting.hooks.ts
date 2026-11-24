@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/rea
 import type {
 	AppointmentAttachment,
 	CreateMeetingPaymentResult,
+	ExternalPaymentDetails,
 	MeetingClientKycId,
 	MeetingEnbSignatureRequest,
 	MeetingEnbSigningStatus,
@@ -33,6 +34,24 @@ export function useAppointmentAttachmentsQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean; refetchIntervalMs?: number | false }
 ) {
+	const queryClient = useQueryClient()
+
+	useEffect(() => {
+		if (!appointmentId) return
+		const invalidate = (payload: { appointmentId: string }) => {
+			if (payload.appointmentId !== appointmentId) return
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
+			})
+		}
+		const offAdded = subscribeQlegalEvent("appointments:meeting-document-added", invalidate)
+		const offRemoved = subscribeQlegalEvent("appointments:meeting-document-removed", invalidate)
+		return () => {
+			offAdded()
+			offRemoved()
+		}
+	}, [appointmentId, queryClient])
+
 	return useQuery({
 		...api.appointment.listAttachments.queryOptions({
 			input: { id: appointmentId ?? "__skip__" },
@@ -95,9 +114,12 @@ export function useStartSessionRecordingMutation() {
 					| "ended"
 					| "finalized"
 					| "failed"
+					| "finalizing"
 					| "skipped"
 				message?: string | null
 				recordingStartedAt?: string | null
+				/** The room's current meeting run (1 = first); higher after a reschedule. */
+				sessionRun?: number | null
 			}>,
 	})
 }
@@ -111,6 +133,7 @@ export function usePauseMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
 			}>,
 	})
 }
@@ -124,16 +147,109 @@ export function useResumeMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+				meetingEndsAt?: string | null
+			}>,
+	})
+}
+
+export function useUnfinishedExtensionChoiceQuery(appointmentId: string, enabled: boolean) {
+	return useQuery({
+		queryKey: ["session", "unfinished-extension-choice", appointmentId],
+		enabled,
+		refetchInterval: enabled ? 5_000 : false,
+		queryFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.readUnfinishedExtensionChoice({
+				appointmentId,
+			}) as Promise<{
+				choiceRequired: boolean
+				canRequest: boolean
+				canDecide: boolean
+				holdsAutomaticEnd: boolean
+				requestStatus: "none" | "pending" | "approved" | "rejected" | "granted" | "session_ended"
+				clientFeePhp: number | null
+				blockMinutes: number | null
+			}>,
+	})
+}
+
+export function useCreateClientExtensionRequestMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.createClientExtensionRequest(input) as Promise<{
+				replayed: boolean
+				status: "pending" | "approved" | "rejected" | "granted"
+			}>,
+	})
+}
+
+export function useRejectClientExtensionRequestMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.rejectClientExtensionRequest({ appointmentId }) as Promise<{
+				replayed: boolean
+				status: "rejected"
+			}>,
+	})
+}
+
+export function useApproveUnfinishedClientExtensionMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.approveUnfinishedClientExtension({
+				appointmentId,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				waitingForPayment: boolean
+				clientFeePhp: number
+				meetingEndsAt: string | null
+				message: string | null
+			}>,
+	})
+}
+
+export function useGrantEnpFaultMeetingExtensionMutation() {
+	return useMutation({
+		mutationFn: async (input: { appointmentId: string; reason: string; idempotencyKey: string }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.grantEnpFaultMeetingExtension({
+				appointmentId: input.appointmentId,
+				reason: input.reason,
+				idempotencyKey: input.idempotencyKey,
+			}) as Promise<{
+				replayed: boolean
+				charged: boolean
+				blocksChargedTotal: number
+				blocksJustCharged: number
+				tokensCharged: number
+				meetingEndsAt: string | null
+				nextBlockWillChargeTokens: number
+				message: string | null
+				availableTokens: number
+				tokenDebt: number
+				sessionRoomId: string | null
 			}>,
 	})
 }
 
 export function useSyncMeetingTimeBlockMutation() {
 	return useMutation({
-		mutationFn: async (appointmentId: string) =>
+		mutationFn: async (input: {
+			appointmentId: string
+			confirmExtension?: boolean
+			confirmCashReceived?: boolean
+			externalPayment?: ExternalPaymentDetails
+		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.syncMeetingTimeBlock({
-				appointmentId,
+				appointmentId: input.appointmentId,
+				confirmExtension: input.confirmExtension,
+				confirmCashReceived: input.confirmCashReceived,
+				externalPayment: input.externalPayment,
 			}) as Promise<{
 				charged: boolean
 				blocksChargedTotal: number
@@ -147,6 +263,74 @@ export function useSyncMeetingTimeBlockMutation() {
 				sessionRoomId: string | null
 			}>,
 	})
+}
+
+function useRenExtensionPaymentMutation<TInput>(
+	appointmentId: string,
+	mutate: (input: TInput) => Promise<MeetingPaymentStatus>
+) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: mutate,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getMeetingPaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+		},
+	})
+}
+
+export function useCreateRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.createRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
+export function useConfirmRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.confirmRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
+export function useRejectRenExtensionCashPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.rejectRenExtensionCashPayment({ id: appointmentId })
+	)
+}
+
+export function useCreateRenExtensionExternalPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.createRenExtensionExternalPayment({ id: appointmentId })
+	)
+}
+
+export function useSubmitRenExtensionExternalProofMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(
+		appointmentId,
+		(input: { proofFileObjectId: string; referenceNo: string }) =>
+			(orpcClient as any).appointment.submitRenExtensionExternalProof({
+				id: appointmentId,
+				proofFileObjectId: input.proofFileObjectId,
+				referenceNo: input.referenceNo,
+			})
+	)
+}
+
+export function useConfirmRenExtensionExternalPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, () =>
+		(orpcClient as any).appointment.confirmRenExtensionExternalPayment({ id: appointmentId })
+	)
+}
+
+export function useRejectRenExtensionExternalPaymentMutation(appointmentId: string) {
+	return useRenExtensionPaymentMutation(appointmentId, (input: { reason: string }) =>
+		(orpcClient as any).appointment.rejectRenExtensionExternalPayment({
+			id: appointmentId,
+			reason: input.reason,
+		})
+	)
 }
 
 export function useMeetingPaymentStatusQuery(
@@ -258,6 +442,7 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 			documentType: string
 			enpDocumentTypeId?: string
 			feePhp: number
+			feeRemarks?: string
 		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.linkMeetingDocument({
@@ -276,12 +461,13 @@ export function useLinkMeetingDocumentMutation(appointmentId: string) {
 export function useUpdateMeetingDocumentFeeMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { fileObjectId: string; feePhp: number }) =>
+		mutationFn: async (input: { fileObjectId: string; feePhp: number; feeRemarks?: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.updateMeetingDocumentFee({
 				id: appointmentId,
 				fileObjectId: input.fileObjectId,
 				feePhp: input.feePhp,
+				...(input.feeRemarks ? { feeRemarks: input.feeRemarks } : {}),
 			}) as Promise<AppointmentAttachment>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
@@ -391,27 +577,39 @@ export function useDeleteMeetingDocumentMutation(appointmentId: string) {
 export function useCreateMeetingDocumentProjectMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { fileObjectId: string; feePhp?: number }) =>
+		mutationFn: async (input: { fileObjectId: string; feePhp?: number; feeRemarks?: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.createMeetingDocumentProject({
 				id: appointmentId,
 				fileObjectId: input.fileObjectId,
 				...(input.feePhp !== undefined ? { feePhp: input.feePhp } : {}),
+				...(input.feeRemarks ? { feeRemarks: input.feeRemarks } : {}),
 			}) as Promise<AppointmentAttachment>,
-		onSuccess: async (_data, variables) => {
-			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSigners.key({
-					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+		onSuccess: (data, variables) => {
+			queryClient.setQueryData(
+				api.appointment.listAttachments.queryKey({ input: { id: appointmentId } }),
+				(prev: AppointmentAttachment[] | undefined) =>
+					prev?.map(a =>
+						a.fileObjectId === data.fileObjectId || a.fileObjectId === variables.fileObjectId
+							? data
+							: a
+					)
+			)
+			void Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: api.appointment.listAttachments.key({ input: { id: appointmentId } }),
 				}),
-			})
-			await queryClient.invalidateQueries({
-				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
-					input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSigners.key({
+						input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+					}),
 				}),
-			})
+				queryClient.invalidateQueries({
+					queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+						input: { meetingId: appointmentId, documentId: variables.fileObjectId },
+					}),
+				}),
+			])
 		},
 	})
 }
@@ -445,10 +643,16 @@ export function usePrincipalMeetingDocumentUploadMutation(appointmentId: string)
 	})
 }
 
-export function useMeetingSignerParticipantsQuery(meetingId: string | undefined) {
+export function useMeetingSignerParticipantsQuery(
+	meetingId: string | undefined,
+	documentId?: string
+) {
 	return useQuery({
 		...api.session.listMeetingSignerParticipants.queryOptions({
-			input: { meetingId: meetingId ?? "__skip__" },
+			input: {
+				meetingId: meetingId ?? "__skip__",
+				documentId,
+			},
 		}),
 		enabled: Boolean(meetingId),
 		staleTime: 5 * 1000,
@@ -476,47 +680,41 @@ export function useListMeetingDocumentSignersQuery(
 	documentId: string | undefined,
 	options?: { pollWhileSigning?: boolean }
 ) {
-	const socketConnected = useQlegalSocketConnected()
-	const pollWhileSigning = Boolean(options?.pollWhileSigning)
-	// While parties are signing, sync DocOnChain on each fetch — WS alone does not observe
-	// external DocOnChain completions until something polls with awaitDoconchainSync.
-	const awaitDoconchainSync = pollWhileSigning
+	// DocOnChain status arrives on the completed webhook, which fetches the sealed file and
+	// pushes session:meeting-signing-updated. The short refresh below only rereads our database
+	// while that file is still being saved. awaitDoconchainSync was a GET /my/projects every 15 seconds.
+	void options?.pollWhileSigning
 
-	return useQuery({
+	const syncedQ = useQuery({
 		...api.session.listMeetingDocumentSigners.queryOptions({
 			input: {
 				meetingId: meetingId ?? "__skip__",
 				documentId: documentId ?? "__skip__",
-				...(awaitDoconchainSync ? { awaitDoconchainSync: true } : {}),
 			},
 		}),
 		enabled: Boolean(meetingId && documentId),
 		staleTime: 5 * 1000,
 		refetchOnMount: "always",
 		refetchInterval: query => {
-			if (!pollWhileSigning) return false
-			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
 			const data = query.state.data as
 				| {
 						completed?: boolean
-						plotCompletedAt?: string | null
 						doconchainProjectUuid?: string | null
-						totalCount?: number
+						notarizedStoredInDb?: boolean
 						notarizedPdfReady?: boolean
-						signedCount?: number
+						signingMode?: string
 				  }
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
-			if (data.totalCount === 0) return 10_000
 			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
-			// Keep polling until parties finish (and notarized PDF is ready when applicable).
-			// When the socket is up, still poll slowly — DocOnChain does not push to us.
-			if (!data.completed) return socketConnected ? 8_000 : 5_000
-			if (!data.notarizedPdfReady) return socketConnected ? 15_000 : 10_000
+			// Database read only — keep polling until vault storage is reported (live and
+			// pre_signed). View stays clickable with the 10s Pending cooldown before that.
+			if (data.completed && !data.notarizedStoredInDb) return 4_000
 			return false
 		},
-		refetchIntervalInBackground: false,
 	})
+
+	return syncedQ
 }
 
 /** ENP government ID images for in-meeting document preview (participants only). */
@@ -572,17 +770,6 @@ export function useMeetingSigningUpdatedSync(
 						input: { meetingId, documentId },
 					}),
 				})
-				// Also refetch the syncing variant used while parties are still signing.
-				void queryClient.invalidateQueries({
-					queryKey: api.session.listMeetingDocumentSigners.key({
-						input: { meetingId, documentId, awaitDoconchainSync: true },
-					}),
-				})
-				void queryClient.refetchQueries({
-					queryKey: api.session.listMeetingDocumentSigners.key({
-						input: { meetingId, documentId, awaitDoconchainSync: true },
-					}),
-				})
 				void queryClient.invalidateQueries({
 					queryKey: api.session.listMeetingDocumentSignerAssignments.key({
 						input: { meetingId, documentId },
@@ -633,6 +820,61 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 	})
 }
 
+export function useReorderMeetingDocumentSignersMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { pendingSignerUserIds: string[] }) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.reorderMeetingDocumentSigners({
+				meetingId,
+				documentId,
+				pendingSignerUserIds: input.pendingSignerUserIds,
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
+export function useRestartMeetingDocumentSigningMutation(meetingId: string, documentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async () =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.restartMeetingDocumentSigning({
+				meetingId,
+				documentId,
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSignerAssignments.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingDocumentSigners.key({
+					input: { meetingId, documentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+			})
+		},
+	})
+}
+
 export function useMeetingEnbSigningStatusQuery(
 	meetingId: string | undefined,
 	options?: {
@@ -652,8 +894,12 @@ export function useMeetingEnbSigningStatusQuery(
 			options?.refetchInterval !== undefined
 				? options.refetchInterval
 				: query => {
-						if (socketConnected) return false
 						const data = query.state.data as MeetingEnbSigningStatus | undefined
+						// Sealed-PDF publish window: signing is done but ending stays blocked until the
+						// notarized PDF is stored. Poll so End session enables even if the webhook-driven
+						// ws event is missed.
+						if (data?.canEndSession === false && data.status !== "not_started") return 5_000
+						if (socketConnected) return false
 						if (data?.status === "active" && data.pendingCount > 0) return 5_000
 						return false
 					},

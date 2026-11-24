@@ -20,8 +20,14 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { enbSignActionLabel } from "@/features/appointments/lib/labels"
+import { prepareUploadedLedgerSignature } from "@/features/appointments/lib/normalize-enb-signature-image"
 
 import { EnbSignaturePad, type EnbSignaturePadHandle } from "../enb-signature-pad"
+
+type SignatureMethod = "draw" | "attach"
+
+/** Same accepted types as the register signature upload (`prepareUploadedLedgerSignature`). */
+const SIGNATURE_UPLOAD_ACCEPT = "image/png,image/jpeg,image/webp"
 
 /** Book-entry confirmation — not the pre-sign act acknowledgment. */
 const ENB_ACK_TEXT =
@@ -41,7 +47,7 @@ function EnbBookAckPrompt({
 	return (
 		<div className="bg-card border-border space-y-2.5 rounded-xl border p-3 shadow-xs">
 			<div className="space-y-0.5">
-				<p className="text-sm font-medium">Notarial book entry ({roleLabel})</p>
+				<p className="text-sm font-medium">ENB entry ({roleLabel})</p>
 				<p className="text-muted-foreground text-xs">
 					Document: <span className="text-foreground font-medium">{documentTitle}</span>
 				</p>
@@ -85,7 +91,11 @@ export function EnbSigningModal({
 }) {
 	const active = pending[0]
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
+	const fileRef = React.useRef<HTMLInputElement | null>(null)
 	const [signatureError, setSignatureError] = React.useState<string | null>(null)
+	const [method, setMethod] = React.useState<SignatureMethod>("draw")
+	const [attached, setAttached] = React.useState<string | null>(null)
+	const [readingUpload, setReadingUpload] = React.useState(false)
 
 	const recordFromDoconchain = useDoconchainPrincipalSignature
 	const acknowledgmentText = ENB_ACK_TEXT
@@ -94,8 +104,24 @@ export function EnbSigningModal({
 	React.useEffect(() => {
 		if (!open) return
 		setSignatureError(null)
+		setMethod("draw")
+		setAttached(null)
 		padRef.current?.clear()
 	}, [open, active?.id])
+
+	const handleAttach = async (file: File | undefined) => {
+		if (!file) return
+		setSignatureError(null)
+		setReadingUpload(true)
+		try {
+			setAttached(await prepareUploadedLedgerSignature(file))
+		} catch (e) {
+			setSignatureError(e instanceof Error ? e.message : "Could not read that signature image.")
+		} finally {
+			setReadingUpload(false)
+			if (fileRef.current) fileRef.current.value = ""
+		}
+	}
 
 	if (!active) return null
 
@@ -123,11 +149,11 @@ export function EnbSigningModal({
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
 							? coversAllDocs
-								? `Confirm once — this records your DocOnChain signature on all ${remainingEntries} notarial book entries for documents you signed.`
-								: `Confirm the notarial book entry below — we will record the signature you already used on the document.`
+								? `Confirm once — this records your Blockchain signature on all ${remainingEntries} ENB entries for documents you signed.`
+								: `Confirm the ENB entry below — we will record the signature you already used on the document.`
 							: coversAllDocs
-								? `Sign once — your signature applies to all ${remainingEntries} notarial book entries.`
-								: `Review the notarial book entry, then draw your signature.`}
+								? `Sign once — your signature applies to all ${remainingEntries} ENB entries.`
+								: `Review your Electronic Notarial Book (ENB) entry, then draw or upload your signature to sign it.`}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -156,7 +182,7 @@ export function EnbSigningModal({
 					<div className="space-y-4">
 						{enbPrompt}
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Your document signature from DocOnChain will be saved on this notarial book entry and
+							Your document signature from Blockchain will be saved on this ENB entry and
 							shown in the registry.
 						</p>
 					</div>
@@ -165,12 +191,92 @@ export function EnbSigningModal({
 						<div className="space-y-4">{enbPrompt}</div>
 
 						<div className="space-y-2 lg:sticky lg:top-0">
-							<EnbSignaturePad
-								ref={padRef}
-								layoutKey={open ? active.id : null}
-								padHeight={180}
-								disabled={Boolean(signingRequestId)}
-							/>
+							<div
+								role="radiogroup"
+								aria-label="Signature method"
+								className="bg-muted/50 grid grid-cols-2 gap-1 rounded-md border p-1"
+							>
+								{(
+									[
+										["draw", "Draw signature"],
+										["attach", "Upload signature"],
+									] as const
+								).map(([value, label]) => (
+									<Button
+										key={value}
+										type="button"
+										role="radio"
+										aria-checked={method === value}
+										size="sm"
+										variant={method === value ? "default" : "ghost"}
+										disabled={Boolean(signingRequestId) || readingUpload}
+										onClick={() => {
+											setSignatureError(null)
+											setMethod(value)
+										}}
+									>
+										{label}
+									</Button>
+								))}
+							</div>
+							{method === "draw" ? (
+								<EnbSignaturePad
+									ref={padRef}
+									layoutKey={open ? active.id : null}
+									padHeight={180}
+									disabled={Boolean(signingRequestId)}
+								/>
+							) : (
+								<div className="space-y-2">
+									<p className="text-muted-foreground text-sm">
+										Upload an image of your signature (PNG, JPEG, or WebP)
+									</p>
+									{attached ? (
+										<div className="flex h-[180px] items-center justify-center rounded-md border bg-white p-3">
+											{/* eslint-disable-next-line @next/next/no-img-element -- data URL */}
+											<img
+												src={attached}
+												alt="Uploaded signature preview"
+												className="max-h-full max-w-full object-contain"
+											/>
+										</div>
+									) : (
+										<div className="text-muted-foreground flex h-[180px] items-center justify-center rounded-md border border-dashed text-sm">
+											No signature image uploaded
+										</div>
+									)}
+									<div className="flex justify-end gap-2">
+										{attached ? (
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												disabled={Boolean(signingRequestId) || readingUpload}
+												onClick={() => setAttached(null)}
+											>
+												Remove
+											</Button>
+										) : null}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={Boolean(signingRequestId) || readingUpload}
+											onClick={() => fileRef.current?.click()}
+										>
+											{readingUpload ? "Reading…" : attached ? "Replace image" : "Choose image"}
+										</Button>
+										<input
+											ref={fileRef}
+											type="file"
+											accept={SIGNATURE_UPLOAD_ACCEPT}
+											className="hidden"
+											data-testid="enb-signature-file-input"
+											onChange={event => void handleAttach(event.target.files?.[0])}
+										/>
+									</div>
+								</div>
+							)}
 							{signatureError ? (
 								<p className="text-destructive text-sm" role="alert">
 									{signatureError}
@@ -197,16 +303,22 @@ export function EnbSigningModal({
 					</Button>
 					<Button
 						type="button"
-						disabled={Boolean(signingRequestId)}
+						disabled={Boolean(signingRequestId) || readingUpload}
 						onClick={() => {
+							if (signing) return
 							setSignatureError(null)
 							if (recordFromDoconchain) {
 								onSign(active.id, acknowledgmentText, undefined)
 								return
 							}
-							const signatureImageData = padRef.current?.getSignatureDataUrl()
+							const signatureImageData =
+								method === "attach" ? attached : padRef.current?.getSignatureDataUrl()
 							if (!signatureImageData) {
-								setSignatureError("Please draw your signature in the pad.")
+								setSignatureError(
+									method === "attach"
+										? "Please upload an image of your signature."
+										: "Please draw your signature in the pad."
+								)
 								return
 							}
 							onSign(active.id, acknowledgmentText, signatureImageData)

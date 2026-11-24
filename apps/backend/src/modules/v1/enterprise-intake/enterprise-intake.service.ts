@@ -52,6 +52,7 @@ import { safeOriginalFileName } from "@/modules/v1/files/document-storage-key"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { isDocxFile } from "@/modules/v1/legal-templates/docx-template-utils"
 import { LegalTemplatesService } from "@/modules/v1/legal-templates/legal-templates.service"
+import { assertUploadLocationVerified } from "@/modules/v1/sessions/lib/upload-location-guard"
 import { loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { newEnterpriseIntakeToken } from "./lib/intake-token"
@@ -821,6 +822,17 @@ export class EnterpriseIntakeService {
 			}
 		}
 
+		// Pre-flight upload location enforcement (flag-controlled, notarization only) before any
+		// write, token-use increment, template render or file upload, so a rejection leaves no
+		// `failed` submission row and no wasted work. The reuse early return above is exempt:
+		// it creates nothing. No bypass is passed, so intake is checked as the end-client
+		// (`ctx.userId`); `create` runs the same guard again.
+		await assertUploadLocationVerified({
+			userId: ctx.userId,
+			appointmentPurpose: "notarization",
+			caller: "enterprise_intake",
+		})
+
 		const assignedEnpUserId = await resolveDesignatedEnp({
 			subOrgId: tokenRow.subOrgId,
 			strategy: workflow.enpAssignmentStrategy,
@@ -905,7 +917,11 @@ export class EnterpriseIntakeService {
 			if (workflow.legalTemplateFormId) {
 				const rendered = await this.renderIntakeDocument({
 					formId: workflow.legalTemplateFormId,
-					values: formValues,
+					values: Object.fromEntries(
+						Object.entries(formValues).flatMap(([key, value]) =>
+							value === undefined || value === null ? [] : [[key, String(value)]]
+						)
+					),
 					enpUserId: assignedEnpUserId,
 				})
 				renderedFileObjectId = await this.uploadRenderedDocument({
@@ -930,6 +946,7 @@ export class EnterpriseIntakeService {
 				note: `Enterprise intake via ${tokenRow.employeeLabel}`,
 				notarizationType: workflow.notarizationType as EnterpriseIntakeWorkflow["notarizationType"],
 				sessionMode: "remote",
+				hybridParticipants: [],
 				appointmentPurpose: "notarization",
 				documentTypeIds: parseDocumentTypeIds(workflow.enpDocumentTypeIdsJson),
 				documents: [
@@ -940,7 +957,7 @@ export class EnterpriseIntakeService {
 					},
 				],
 				proposedSlots: [],
-				signerAdmissionMode: workflow.signerAdmissionMode ?? DEFAULT_SIGNER_ADMISSION_MODE,
+				signerAdmissionMode: "shared_room",
 			})
 
 			await db

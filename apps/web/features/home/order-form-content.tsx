@@ -15,6 +15,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 import { z } from "zod"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -268,7 +269,7 @@ function StepProgress({ currentStep }: { currentStep: number }) {
 						<div className="flex items-center gap-2">
 							<span
 								className={cn(
-									"flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold",
+									"flex size-5 shrink-0 items-center justify-center rounded-full text-[0.625rem] font-semibold",
 									(active || done) && "bg-primary text-primary-foreground",
 									!active && !done && "bg-muted text-muted-foreground dark:bg-white/10"
 								)}
@@ -281,7 +282,7 @@ function StepProgress({ currentStep }: { currentStep: number }) {
 							</span>
 							<span
 								className={cn(
-									"truncate text-[11px] font-medium sm:text-xs",
+									"truncate text-[0.6875rem] font-medium sm:text-xs",
 									active
 										? "text-foreground dark:text-white"
 										: "text-muted-foreground dark:text-white/45"
@@ -426,7 +427,7 @@ export function OrderFormContent() {
 					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 					<Logo
 						href={"/" as Route}
-						text="NotarioPH"
+						text={brand.name}
 						size="sm"
 						className="truncate dark:text-white"
 					/>
@@ -451,15 +452,15 @@ export function OrderFormContent() {
 				<div className="w-full max-w-2xl">
 					<div className="border-border/70 bg-background/90 rounded-2xl border p-5 shadow-[0_20px_60px_-30px_rgba(74,1,115,0.35)] backdrop-blur-sm sm:p-8 dark:border-white/10 dark:bg-[#17131f]/90 dark:shadow-[0_20px_60px_-28px_rgba(0,0,0,0.7)]">
 						<div className="mb-6 text-center sm:mb-7">
-							<p className="text-primary text-[11px] font-semibold tracking-[0.18em] uppercase">
+							<p className="text-primary text-[0.6875rem] font-semibold tracking-[0.18em] uppercase">
 								Business partners
 							</p>
 							<h1 className="text-foreground mt-2 text-2xl font-semibold tracking-tight sm:text-3xl dark:text-white">
-								Quanby Legal Order Form
+								{brand.shortName} Order Form
 							</h1>
 							<p className="text-muted-foreground mx-auto mt-2 max-w-lg text-sm leading-relaxed dark:text-white/55">
-								Complete partner details, term, and customization for white-label portal and API
-								integration.
+								Complete your partner details, term, and customization for a white-label portal and
+								API integration.
 							</p>
 						</div>
 
@@ -469,8 +470,8 @@ export function OrderFormContent() {
 									Order received
 								</p>
 								<p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm leading-relaxed dark:text-white/55">
-									Thanks for submitting your Quanby Legal order form. Our partnerships team will
-									review your details and follow up soon.
+									Thanks for submitting your {brand.shortName} order form. Our partnerships team
+									will review your details and follow up soon.
 								</p>
 								<Button
 									type="button"
@@ -500,7 +501,7 @@ export function OrderFormContent() {
 									}}
 								>
 									<div className="mb-4 border-b border-black/6 pb-3 dark:border-white/8">
-										<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase dark:text-white/40">
+										<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase dark:text-white/40">
 											Step {stepIndex + 1} of {STEPS.length}
 										</p>
 										<h2 className="text-foreground mt-0.5 text-lg font-semibold dark:text-white">
@@ -912,7 +913,7 @@ export function OrderFormContent() {
 																{includeWhiteLabel =>
 																	includeWhiteLabel ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-																			<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase dark:text-white/45">
+																			<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wide uppercase dark:text-white/45">
 																				New Domain
 																			</p>
 																			<form.Field
@@ -1129,7 +1130,7 @@ export function OrderFormContent() {
 																					)
 																				}}
 																			/>
-																			<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase dark:text-white/45">
+																			<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wide uppercase dark:text-white/45">
 																				Existing Domain
 																			</p>
 																			<form.Field
@@ -1268,7 +1269,7 @@ export function OrderFormContent() {
 																			/>
 																			<label
 																				htmlFor={field.name}
-																				className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-[11px] leading-relaxed select-none dark:text-white/45"
+																				className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-[0.6875rem] leading-relaxed select-none dark:text-white/45"
 																			>
 																				By submitting this Order Form, I agree to the{" "}
 																				<Link

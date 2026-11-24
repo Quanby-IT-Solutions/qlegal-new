@@ -7,6 +7,7 @@ import { EXPECTED_SESSION_SIGNER_COUNT_DEFAULT, type UserProfile } from "@repo/c
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { DateTimePicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -17,6 +18,12 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import {
+	isPastDateTimeLocal,
+	manilaDateTimeLocalToIso,
+	manilaNowDateTimeLocal,
+	PAST_APPOINTMENT_ERROR,
+} from "@/core/lib/manila-date-bounds"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
 import { ExpectedSessionSignerCountField } from "@/features/appointments/components/expected-session-signer-count-field"
 import {
@@ -54,7 +61,8 @@ function toApiSessionMode(mode: SessionMode): "remote" | "in_person" | "hybrid" 
 function resolveScheduledAt(date: string, time: string): string {
 	// Date/time are optional in booking; default to the next full hour when omitted.
 	if (date && time) {
-		return new Date(`${date}T${time}:00`).toISOString()
+		const iso = manilaDateTimeLocalToIso(`${date}T${time}`)
+		if (iso) return iso
 	}
 	const fallback = new Date()
 	fallback.setMinutes(0, 0, 0)
@@ -105,9 +113,17 @@ export function AppointmentRequestForm({
 	const isValid =
 		form.title.trim() !== "" && form.mode !== "" && typeIds.length > 0 && uploadedDocs.length > 0
 
+	const nowLocal = manilaNowDateTimeLocal()
+	const pastSelection =
+		Boolean(form.date && form.time) && isPastDateTimeLocal(`${form.date}T${form.time}`)
+
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!kycVerified || !isValid || createAppointment.isPending || docsUploading) return
+		if (pastSelection) {
+			toast.error(PAST_APPOINTMENT_ERROR)
+			return
+		}
 
 		const mode = form.mode as SessionMode
 		const title = form.title.trim()
@@ -255,26 +271,21 @@ export function AppointmentRequestForm({
 						/>
 					) : null}
 
-					<div className="grid gap-4 sm:grid-cols-2">
-						<div className="space-y-1.5">
-							<Label htmlFor="req-date">Preferred Date</Label>
-							<Input
-								id="req-date"
-								type="date"
-								value={form.date}
-								onChange={e => patch({ date: e.target.value })}
-							/>
-						</div>
-						<div className="space-y-1.5">
-							<Label htmlFor="req-time">Preferred Time</Label>
-							<Input
-								id="req-time"
-								type="time"
-								value={form.time}
-								onChange={e => patch({ time: e.target.value })}
-							/>
-						</div>
-					</div>
+					<DateTimePicker
+						id="req"
+						date={form.date}
+						time={form.time}
+						onChange={next => patch(next)}
+						minDate={nowLocal.slice(0, 10)}
+						minTime={nowLocal.slice(11, 16)}
+						dateLabel="Preferred Date"
+						timeLabel="Preferred Time (PHT)"
+					/>
+					{pastSelection ? (
+						<p className="text-destructive text-xs" role="alert">
+							{PAST_APPOINTMENT_ERROR}
+						</p>
+					) : null}
 
 					<div className="space-y-1.5">
 						<Label htmlFor="req-purpose">Purpose / Notes</Label>

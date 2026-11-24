@@ -19,12 +19,14 @@ export function SignConfirmDialog({
 	documentName,
 	isConfirming,
 	onConfirm,
+	onCancel,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	documentName: string | null
 	isConfirming: boolean
 	onConfirm: () => void
+	onCancel?: () => void
 }) {
 	const label = documentName?.trim() || "this document"
 
@@ -40,11 +42,11 @@ export function SignConfirmDialog({
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm document signing</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
-						Did you finish signing <strong>{label}</strong> in DocOnChain?
+						Did you finish signing <strong>{label}</strong> in Blockchain?
 						<br />
 						<br />
-						DocOnChain signing links are single-use after the signer closes. To keep this session
-						moving, either answer records signing as complete.
+						If you did not complete signing, choose &quot;No&quot; and click Sign as notary again
+						when you are ready.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter>
@@ -54,9 +56,15 @@ export function SignConfirmDialog({
 						size="sm"
 						className="text-xs"
 						disabled={isConfirming}
-						onClick={onConfirm}
+						onClick={() => {
+							if (onCancel) {
+								onCancel()
+								return
+							}
+							onOpenChange(false)
+						}}
 					>
-						No
+						No, I didn&apos;t sign
 					</Button>
 					<Button
 						type="button"
@@ -72,7 +80,7 @@ export function SignConfirmDialog({
 									className="mr-1.5 size-4 animate-spin"
 									strokeWidth={2}
 								/>
-								Marking…
+								Verifying…
 							</>
 						) : (
 							"Yes, I signed"

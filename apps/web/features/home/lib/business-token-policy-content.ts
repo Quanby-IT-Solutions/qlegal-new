@@ -1,3 +1,5 @@
+import { brand } from "@/core/brand/brand"
+
 import type { FaqBlock } from "./faq-content"
 
 export const BUSINESS_TOKEN_POLICY_TITLE =
@@ -10,7 +12,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: 'Quanby Tokens are proprietary, non-monetary Platform consumption units issued, administered, and controlled by Quanby Solutions, Inc. ("QLegal") solely for the purpose of measuring and consuming designated services, features, resources, and transaction functions made available through the Quanby Solutions Inc. - QLegal Electronic Notarization Facility.',
+		text: `Quanby Tokens are proprietary, non-monetary Platform consumption units issued, administered, and controlled by Quanby Solutions, Inc. ("${brand.shortName}") solely for the purpose of measuring and consuming designated services, features, resources, and transaction functions made available through the Quanby Solutions, Inc. - ${brand.shortName} Electronic Notarization Facility.`,
 	},
 	{
 		type: "p",
@@ -27,9 +29,9 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			"have no independent monetary or cash value;",
 			"are not intended to be used as a medium of exchange;",
 			"are not redeemable or exchangeable for cash;",
-			"are not transferable between unrelated accounts except where expressly authorized by QLegal;",
-			"do not represent ownership, equity, or any interest in QLegal;",
-			"may only be used for designated QLegal Platform Services; and",
+			`are not transferable between unrelated accounts except where expressly authorized by ${brand.shortName};`,
+			`do not represent ownership, equity, or any interest in ${brand.shortName};`,
+			`may only be used for designated ${brand.shortName} Platform Services; and`,
 			"may be consumed, suspended, expired, or otherwise rendered unavailable in accordance with this Agreement and the applicable Commercial Schedule.",
 		],
 	},
@@ -43,11 +45,11 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: 'The Partner acknowledges and agrees that Quanby Solutions, Inc., doing business as QLegal ("QLegal"), operates a prepaid Platform consumption model. Before designated Platform Services may be used, the ENP or Partner shall purchase or procure the applicable Quanby Token allocation in accordance with the applicable Commercial Schedule, quotation, invoice, Purchase Order ("PO"), or other written commercial arrangement.',
+		text: `The Partner acknowledges and agrees that Quanby Solutions, Inc., doing business as ${brand.shortName} ("${brand.shortName}"), operates a prepaid Platform consumption model. Before designated Platform Services may be used, the ENP or Partner shall purchase or procure the applicable Quanby Token allocation in accordance with the applicable Commercial Schedule, quotation, invoice, Purchase Order ("PO"), or other written commercial arrangement.`,
 	},
 	{
 		type: "p",
-		text: "Upon QLegal's acceptance of the applicable purchase and completion of the required payment or credit arrangement, the corresponding Quanby Tokens shall be credited to the designated ENP or Partner account and shall constitute the Partner's prepaid allocation for consumption of QLegal Platform Services.",
+		text: `Upon ${brand.shortName}'s acceptance of the applicable purchase and completion of the required payment or credit arrangement, the corresponding Quanby Tokens shall be credited to the designated ENP or Partner account and shall constitute the Partner's prepaid allocation for consumption of ${brand.shortName} Platform Services.`,
 	},
 	{
 		type: "h",
@@ -55,11 +57,11 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Quanby Tokens shall be deducted upon successful completion of a notarization session (or other designated Platform charge) as recorded by the QLegal Platform. For notarization sessions, consumption is one (1) Quanby Token per registered signer in the session, including the ENP.",
+		text: `Quanby Tokens shall be deducted upon successful completion of a notarization session (or other designated Platform charge) as recorded by the ${brand.shortName} Platform. For notarization sessions, consumption is one (1) Quanby Token per registered signer in the session, including the ENP.`,
 	},
 	{
 		type: "p",
-		text: 'For purposes of this Agreement, a "Successful Transaction" means a Platform transaction or designated Platform function that has been successfully completed, processed, or made available by QLegal in accordance with the applicable transaction workflow and is recorded in the Platform\'s system records as successfully completed.',
+		text: `For purposes of this Agreement, a "Successful Transaction" means a Platform transaction or designated Platform function that has been successfully completed, processed, or made available by ${brand.shortName} in accordance with the applicable transaction workflow and is recorded in the Platform\'s system records as successfully completed.`,
 	},
 	{
 		type: "p",
@@ -71,7 +73,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			"notarization session fees at one (1) Quanby Token per registered signer (including the ENP);",
 			"ENP identity verification (KYC) onboarding;",
 			"registry / secure document storage upgrades;",
-			"and other designated QLegal Platform charges expressly identified in the applicable Commercial Schedule.",
+			`and other designated ${brand.shortName} Platform charges expressly identified in the applicable Commercial Schedule.`,
 		],
 	},
 	{
@@ -84,11 +86,11 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Where a Platform function fails before successful completion due solely to a verified technical error attributable to QLegal, QLegal shall review the applicable system records and, where appropriate, restore or credit the Tokens incorrectly deducted.",
+		text: `Where a Platform function fails before successful completion due solely to a verified technical error attributable to ${brand.shortName}, ${brand.shortName} shall review the applicable system records and, where appropriate, restore or credit the Tokens incorrectly deducted.`,
 	},
 	{
 		type: "p",
-		text: "For clarity, the following shall not automatically constitute a QLegal technical error:",
+		text: `For clarity, the following shall not automatically constitute a ${brand.shortName} technical error:`,
 	},
 	{
 		type: "ul",
@@ -102,9 +104,9 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			"expiration or invalidity of an identification document;",
 			"an ENP declining or determining not to proceed with notarization;",
 			"failure to satisfy a legal or notarial requirement;",
-			"internet, telecommunications, device, browser, or connectivity problems outside QLegal's control;",
-			"failure of a third-party service provider not caused by QLegal's breach of its applicable obligations; or",
-			"any other circumstance in which the Platform successfully performs the applicable service but the overall notarization does not proceed for reasons unrelated to a QLegal technical failure.",
+			`internet, telecommunications, device, browser, or connectivity problems outside ${brand.shortName}'s control;`,
+			`failure of a third-party service provider not caused by ${brand.shortName}'s breach of its applicable obligations; or`,
+			`any other circumstance in which the Platform successfully performs the applicable service but the overall notarization does not proceed for reasons unrelated to a ${brand.shortName} technical failure.`,
 		],
 	},
 	{
@@ -113,11 +115,11 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The QLegal Platform's transaction records, system logs, audit trails, and Token ledger shall serve as the primary operational record of Platform consumption, subject to the Partner's right to raise a good-faith dispute concerning an alleged erroneous deduction.",
+		text: `The ${brand.shortName} Platform's transaction records, system logs, audit trails, and Token ledger shall serve as the primary operational record of Platform consumption, subject to the Partner's right to raise a good-faith dispute concerning an alleged erroneous deduction.`,
 	},
 	{
 		type: "p",
-		text: "Upon reasonable request, QLegal may provide the Partner with applicable transaction information sufficient to identify:",
+		text: `Upon reasonable request, ${brand.shortName} may provide the Partner with applicable transaction information sufficient to identify:`,
 	},
 	{
 		type: "ul",
@@ -136,7 +138,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "If the Partner reasonably believes that Tokens were deducted without a corresponding Successful Transaction, the Partner shall notify QLegal promptly and provide the relevant transaction reference or supporting information. QLegal shall review its applicable system records and determine whether the deduction resulted from:",
+		text: `If the Partner reasonably believes that Tokens were deducted without a corresponding Successful Transaction, the Partner shall notify ${brand.shortName} promptly and provide the relevant transaction reference or supporting information. ${brand.shortName} shall review its applicable system records and determine whether the deduction resulted from:`,
 	},
 	{
 		type: "ul",
@@ -145,12 +147,12 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			"a user-initiated or user-caused event;",
 			"a third-party service issue;",
 			"an authorized Platform consumption event; or",
-			"a verified technical error attributable solely to QLegal.",
+			`a verified technical error attributable solely to ${brand.shortName}.`,
 		],
 	},
 	{
 		type: "p",
-		text: "If QLegal confirms that a Token deduction resulted solely from a verified QLegal technical error and that the applicable Platform Service was not successfully delivered or completed, QLegal shall restore the improperly deducted Quanby Tokens to the applicable account, without converting the Tokens into cash or creating a monetary refund obligation.",
+		text: `If ${brand.shortName} confirms that a Token deduction resulted solely from a verified ${brand.shortName} technical error and that the applicable Platform Service was not successfully delivered or completed, ${brand.shortName} shall restore the improperly deducted Quanby Tokens to the applicable account, without converting the Tokens into cash or creating a monetary refund obligation.`,
 	},
 	{
 		type: "h",
@@ -192,7 +194,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The Parties expressly acknowledge that Quanby Tokens are consumed for successful QLegal Platform Services and not as a professional or notarial fee. QLegal's Token consumption is separate from any professional fee independently determined and charged by the ENP. QLegal does not determine, control, collect, or receive the ENP's professional notarial fee unless expressly agreed under a separate written arrangement.",
+		text: `The Parties expressly acknowledge that Quanby Tokens are consumed for successful ${brand.shortName} Platform Services and not as a professional or notarial fee. ${brand.shortName}'s Token consumption is separate from any professional fee independently determined and charged by the ENP. ${brand.shortName} does not determine, control, collect, or receive the ENP's professional notarial fee unless expressly agreed under a separate written arrangement.`,
 	},
 	{
 		type: "h",
@@ -200,17 +202,17 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Once a Purchase Order or PO for Quanby Tokens or a prepaid Platform consumption allocation has been submitted, transmitted, accepted, confirmed, or otherwise issued by the Partner to QLegal, the Purchase Order shall constitute a firm, binding, and non-cancellable commercial commitment of the Partner. Unless otherwise expressly agreed in writing by QLegal:",
+		text: `Once a Purchase Order or PO for Quanby Tokens or a prepaid Platform consumption allocation has been submitted, transmitted, accepted, confirmed, or otherwise issued by the Partner to ${brand.shortName}, the Purchase Order shall constitute a firm, binding, and non-cancellable commercial commitment of the Partner. Unless otherwise expressly agreed in writing by ${brand.shortName}:`,
 	},
 	{
 		type: "ul",
 		items: [
-			"the Partner may not cancel, withdraw, revoke, reduce, suspend, or modify the PO after submission to QLegal;",
+			`the Partner may not cancel, withdraw, revoke, reduce, suspend, or modify the PO after submission to ${brand.shortName};`,
 			"the Partner remains obligated to pay the full amount stated in the applicable PO, quotation, or commercial confirmation;",
 			"failure by the Partner to utilize all purchased Quanby Tokens shall not constitute grounds for cancellation, refund, credit, reimbursement, or reduction of the purchase price;",
 			"the Partner's failure to use the Platform, reduced transaction volume, business closure, change in business requirements, loss of anticipated customers, change in ENP availability, or other internal business circumstances shall not relieve the Partner of its payment obligation;",
-			"QLegal's acceptance, processing, allocation, or activation of the requested Token allocation may be relied upon by QLegal as a commercial commitment to reserve and make available the corresponding Platform consumption capacity; and",
-			"any cancellation, modification, reduction, or reversal of a PO shall require the prior written approval of QLegal, which may be granted or denied in QLegal's sole discretion, subject to applicable law.",
+			`${brand.shortName}'s acceptance, processing, allocation, or activation of the requested Token allocation may be relied upon by ${brand.shortName} as a commercial commitment to reserve and make available the corresponding Platform consumption capacity; and`,
+			`any cancellation, modification, reduction, or reversal of a PO shall require the prior written approval of ${brand.shortName}, which may be granted or denied in ${brand.shortName}'s sole discretion, subject to applicable law.`,
 		],
 	},
 	{
@@ -240,7 +242,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Except where a refund is expressly required by applicable law, ordered by a competent authority, or expressly approved in writing by QLegal, all purchased Quanby Token allocations and prepaid Platform consumption commitments are non-refundable. No refund, reimbursement, reversal, or cash equivalent shall be due solely because:",
+		text: `Except where a refund is expressly required by applicable law, ordered by a competent authority, or expressly approved in writing by ${brand.shortName}, all purchased Quanby Token allocations and prepaid Platform consumption commitments are non-refundable. No refund, reimbursement, reversal, or cash equivalent shall be due solely because:`,
 	},
 	{
 		type: "ul",
@@ -263,7 +265,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Once the applicable Quanby Tokens have been credited or allocated to the Partner's account, the Partner shall have no unilateral right to cancel the purchase or require QLegal to reverse the allocation. Where QLegal agrees to a cancellation or adjustment as an exceptional commercial accommodation, QLegal may impose reasonable administrative, payment-processing, transaction, or other costs associated with the requested adjustment, subject to applicable law. Any such accommodation shall not establish a precedent or continuing right of cancellation.",
+		text: `Once the applicable Quanby Tokens have been credited or allocated to the Partner's account, the Partner shall have no unilateral right to cancel the purchase or require ${brand.shortName} to reverse the allocation. Where ${brand.shortName} agrees to a cancellation or adjustment as an exceptional commercial accommodation, ${brand.shortName} may impose reasonable administrative, payment-processing, transaction, or other costs associated with the requested adjustment, subject to applicable law. Any such accommodation shall not establish a precedent or continuing right of cancellation.`,
 	},
 	{
 		type: "h",
@@ -289,7 +291,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "whether such consumption occurs directly or through an authorized integration, API, workflow, or Platform function. The Partner shall maintain appropriate internal controls over its Token balance and user access. The Partner shall promptly notify QLegal of any suspected unauthorized use. The Partner shall not be responsible for Token consumption that is solely and demonstrably caused by a proven technical error attributable to QLegal, provided that the Partner promptly notifies QLegal and reasonably cooperates in investigating the incident.",
+		text: `whether such consumption occurs directly or through an authorized integration, API, workflow, or Platform function. The Partner shall maintain appropriate internal controls over its Token balance and user access. The Partner shall promptly notify ${brand.shortName} of any suspected unauthorized use. The Partner shall not be responsible for Token consumption that is solely and demonstrably caused by a proven technical error attributable to ${brand.shortName}, provided that the Partner promptly notifies ${brand.shortName} and reasonably cooperates in investigating the incident.`,
 	},
 	{
 		type: "h",
@@ -306,12 +308,12 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			"the Tokens shall have no cash or redemption value;",
 			"the expired Tokens shall not be transferable;",
 			"no refund shall be due solely because of expiration; and",
-			"the Partner shall have no right to require QLegal to repurchase or convert the expired Tokens into cash.",
+			`the Partner shall have no right to require ${brand.shortName} to repurchase or convert the expired Tokens into cash.`,
 		],
 	},
 	{
 		type: "p",
-		text: "QLegal may, in its discretion, extend the validity of unused Tokens as a commercial accommodation. Any extension must be expressly confirmed in writing by QLegal.",
+		text: `${brand.shortName} may, in its discretion, extend the validity of unused Tokens as a commercial accommodation. Any extension must be expressly confirmed in writing by ${brand.shortName}.`,
 	},
 	{
 		type: "h",
@@ -330,7 +332,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Where an ENP is no longer authorized to perform electronic notarial acts, QLegal may immediately restrict or suspend the ENP's access to electronic notarization functions to prevent unauthorized use. Remaining Partner-level Tokens may, subject to applicable requirements, continue to be used by other duly authorized ENPs or users of the Partner. Nothing in this section authorizes an ENP whose commission has expired, been suspended, revoked, or terminated to perform an electronic notarial act.",
+		text: `Where an ENP is no longer authorized to perform electronic notarial acts, ${brand.shortName} may immediately restrict or suspend the ENP's access to electronic notarization functions to prevent unauthorized use. Remaining Partner-level Tokens may, subject to applicable requirements, continue to be used by other duly authorized ENPs or users of the Partner. Nothing in this section authorizes an ENP whose commission has expired, been suspended, revoked, or terminated to perform an electronic notarial act.`,
 	},
 	{
 		type: "h",
@@ -338,7 +340,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "QLegal may suspend or restrict access to the Platform or specific Platform functions where reasonably necessary because of:",
+		text: `${brand.shortName} may suspend or restrict access to the Platform or specific Platform functions where reasonably necessary because of:`,
 	},
 	{
 		type: "ul",
@@ -372,14 +374,14 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 		type: "ul",
 		items: [
 			"unused Tokens do not become refundable upon termination;",
-			"QLegal is not required to convert Tokens into cash;",
+			`${brand.shortName} is not required to convert Tokens into cash;`,
 			"unused Tokens associated exclusively with a terminated account may expire upon termination; and",
 			"termination does not invalidate or cancel previously accepted POs.",
 		],
 	},
 	{
 		type: "p",
-		text: "QLegal may, at its discretion, provide a reasonable transition period or migration arrangement where appropriate.",
+		text: `${brand.shortName} may, at its discretion, provide a reasonable transition period or migration arrangement where appropriate.`,
 	},
 	{
 		type: "h",
@@ -411,7 +413,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Quanby Tokens are associated with the purchasing Partner or ENP account and are generally non-transferable between unrelated accounts. Quanby Solutions Inc. - QLegal may, however, permit allocation or reassignment of Tokens:",
+		text: `Quanby Tokens are associated with the purchasing Partner or ENP account and are generally non-transferable between unrelated accounts. Quanby Solutions, Inc. - ${brand.shortName} may, however, permit allocation or reassignment of Tokens:`,
 	},
 	{
 		type: "ul",
@@ -419,7 +421,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			"between authorized users within the same Partner organization;",
 			"among ENPs within an approved Partner Network;",
 			"as part of an approved corporate account structure; or",
-			"in other circumstances expressly approved by QLegal in writing.",
+			`in other circumstances expressly approved by ${brand.shortName} in writing.`,
 		],
 	},
 	{
@@ -432,7 +434,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Unless otherwise stated in the applicable quotation or Commercial Schedule, all prices for Quanby Solutions Inc. - QLegal Platform Services and prepaid Platform consumption allocations are exclusive of applicable taxes, government charges, payment-processing fees, bank charges, and other applicable transaction costs. Where required by law, Quanby Solutions Inc. shall issue the appropriate invoice, receipt, or other legally required tax documentation. Any applicable VAT or other lawful tax shall be separately identified or incorporated into the invoice in accordance with applicable Philippine tax requirements.",
+		text: `Unless otherwise stated in the applicable quotation or Commercial Schedule, all prices for Quanby Solutions, Inc. - ${brand.shortName} Platform Services and prepaid Platform consumption allocations are exclusive of applicable taxes, government charges, payment-processing fees, bank charges, and other applicable transaction costs. Where required by law, Quanby Solutions, Inc. shall issue the appropriate invoice, receipt, or other legally required tax documentation. Any applicable VAT or other lawful tax shall be separately identified or incorporated into the invoice in accordance with applicable Philippine tax requirements.`,
 	},
 	{
 		type: "h",
@@ -440,7 +442,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "QLegal may, where commercially practicable, provide electronic notification concerning upcoming Token expiration.",
+		text: `${brand.shortName} may, where commercially practicable, provide electronic notification concerning upcoming Token expiration.`,
 	},
 	{
 		type: "p",
@@ -476,14 +478,14 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			["Payment Model", "Prepaid Platform consumption allocation"],
 			[
 				"PO Status",
-				"Firm and binding upon submission/issuance to QLegal, subject to QLegal's acceptance and applicable law",
+				`Firm and binding upon submission/issuance to ${brand.shortName}, subject to ${brand.shortName}'s acceptance and applicable law`,
 			],
 			["PO Cancellation", "Not permitted unilaterally after submission/issuance"],
-			["PO Modification/Reduction", "Requires prior written approval of QLegal"],
+			["PO Modification/Reduction", `Requires prior written approval of ${brand.shortName}`],
 			["Payment Obligation", "Partner remains responsible for the accepted PO amount"],
 			[
 				"Token Consumption Responsibility",
-				"Partner is responsible for consumption generated through its account, except solely for proven technical error attributable to QLegal",
+				`Partner is responsible for consumption generated through its account, except solely for proven technical error attributable to ${brand.shortName}`,
 			],
 			[
 				"Standard Token Validity",
@@ -502,10 +504,10 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			["Cash Redemption", "Not permitted"],
 			[
 				"Refund",
-				"Not permitted except where required by law or expressly approved in writing by QLegal",
+				`Not permitted except where required by law or expressly approved in writing by ${brand.shortName}`,
 			],
 			["Transferability", "Generally non-transferable between unrelated accounts"],
-			["Extension", "May be granted by QLegal in writing"],
+			["Extension", `May be granted by ${brand.shortName} in writing`],
 			[
 				"Taxes",
 				"Applicable taxes and lawful charges apply in addition to stated prices unless expressly included",
@@ -529,10 +531,10 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 		items: [
 			"the Purchase Order constitutes a firm and binding commercial commitment;",
 			"the Partner has reviewed and accepted the applicable pricing, Token consumption rates, validity period, taxes, and payment terms;",
-			"the Purchase Order may not be unilaterally cancelled, withdrawn, reduced, or revoked after submission to QLegal;",
+			`the Purchase Order may not be unilaterally cancelled, withdrawn, reduced, or revoked after submission to ${brand.shortName};`,
 			"purchased Quanby Tokens are proprietary, non-monetary Platform consumption units and are not money, electronic money, stored value, or a financial instrument;",
 			"unused Tokens do not have any cash or redemption value;",
-			"the Partner is responsible for Token consumption generated through its account, subject to the express exception for proven technical errors solely attributable to QLegal; and",
+			`the Partner is responsible for Token consumption generated through its account, subject to the express exception for proven technical errors solely attributable to ${brand.shortName}; and`,
 			"the Partner's failure to consume all purchased Tokens does not create a right to a refund, cancellation, reimbursement, or cash conversion, except where such right is mandatorily provided by applicable law.",
 		],
 	},
@@ -546,7 +548,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "PO No.: QL-2026-0001 | PO Date: August 16, 2026 | Quotation No.: QL-QTN-2026-0001 | Agreement Reference: Quanby Legal Master Business, Electronic Notarization Facility and Data Processing Agreement | Effective Agreement Date: August 6, 2026",
+		text: `PO No.: QL-2026-0001 | PO Date: August 16, 2026 | Quotation No.: QL-QTN-2026-0001 | Agreement Reference: ${brand.operator} Master Business, Electronic Notarization Facility and Data Processing Agreement | Effective Agreement Date: August 6, 2026`,
 	},
 	{
 		type: "h",
@@ -580,7 +582,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "note",
-		text: "*Applicable tax treatment shall be determined and reflected by QLegal in accordance with applicable Philippine tax laws and regulations.",
+		text: `*Applicable tax treatment shall be determined and reflected by ${brand.shortName} in accordance with applicable Philippine tax laws and regulations.`,
 	},
 	{
 		type: "p",
@@ -592,7 +594,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "For purposes of this Purchase Order, the Partner shall receive 1,000 Quanby Tokens at the applicable commercial rate of ₱50.00 per Quanby Token. The foregoing amount represents the prepaid price for the applicable QLegal Platform consumption allocation. The Quanby Tokens themselves are proprietary, non-monetary Platform consumption units and do not constitute money, electronic money, stored value, a deposit, a security, or a financial instrument.",
+		text: `For purposes of this Purchase Order, the Partner shall receive 1,000 Quanby Tokens at the applicable commercial rate of ₱50.00 per Quanby Token. The foregoing amount represents the prepaid price for the applicable ${brand.shortName} Platform consumption allocation. The Quanby Tokens themselves are proprietary, non-monetary Platform consumption units and do not constitute money, electronic money, stored value, a deposit, a security, or a financial instrument.`,
 	},
 	{
 		type: "h",
@@ -600,7 +602,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The Quanby Tokens may be consumed for designated QLegal Platform charges, including, where applicable:",
+		text: `The Quanby Tokens may be consumed for designated ${brand.shortName} Platform charges, including, where applicable:`,
 	},
 	{
 		type: "ul",
@@ -608,12 +610,12 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			"notarization sessions at one (1) Quanby Token per registered signer (including the ENP);",
 			"ENP identity verification (KYC);",
 			"registry / secure document storage upgrades; and",
-			"other Platform charges designated by QLegal.",
+			`other Platform charges designated by ${brand.shortName}.`,
 		],
 	},
 	{
 		type: "p",
-		text: "Actual Token consumption shall be determined by the applicable QLegal Token Consumption Schedule in effect for the Partner's account.",
+		text: `Actual Token consumption shall be determined by the applicable ${brand.shortName} Token Consumption Schedule in effect for the Partner's account.`,
 	},
 	{
 		type: "h",
@@ -621,11 +623,11 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Payment Model: Prepaid. The Partner shall pay the full amount stated in this Purchase Order prior to or upon activation of the corresponding Platform consumption allocation, unless QLegal has expressly approved alternative payment terms in writing.",
+		text: `Payment Model: Prepaid. The Partner shall pay the full amount stated in this Purchase Order prior to or upon activation of the corresponding Platform consumption allocation, unless ${brand.shortName} has expressly approved alternative payment terms in writing.`,
 	},
 	{
 		type: "p",
-		text: "Payment may be made through payment channels made available or approved by QLegal, including bank transfer, online payment, approved payment gateway, corporate payment arrangements, or other payment methods expressly approved by QLegal.",
+		text: `Payment may be made through payment channels made available or approved by ${brand.shortName}, including bank transfer, online payment, approved payment gateway, corporate payment arrangements, or other payment methods expressly approved by ${brand.shortName}.`,
 	},
 	{
 		type: "h",
@@ -633,7 +635,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "By issuing or submitting this Purchase Order, the Partner confirms a firm and binding commitment to purchase the stated prepaid QLegal Platform consumption allocation. Upon submission or issuance to QLegal, the Purchase Order may not be unilaterally cancelled, withdrawn, reduced, or revoked, and the corresponding payment obligation shall remain due, subject to QLegal's acceptance and applicable law. Quanby Tokens are proprietary, non-monetary Platform consumption units only and have no cash, stored-value, redemption, or monetary value. Unused Quanby Tokens are non-refundable and expire in accordance with the Quanby Token Expiration Policy.",
+		text: `By issuing or submitting this Purchase Order, the Partner confirms a firm and binding commitment to purchase the stated prepaid ${brand.shortName} Platform consumption allocation. Upon submission or issuance to ${brand.shortName}, the Purchase Order may not be unilaterally cancelled, withdrawn, reduced, or revoked, and the corresponding payment obligation shall remain due, subject to ${brand.shortName}'s acceptance and applicable law. Quanby Tokens are proprietary, non-monetary Platform consumption units only and have no cash, stored-value, redemption, or monetary value. Unused Quanby Tokens are non-refundable and expire in accordance with the Quanby Token Expiration Policy.`,
 	},
 	{
 		type: "h",
@@ -641,7 +643,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The Partner acknowledges that submission of this Purchase Order constitutes confirmation that the Partner has reviewed and accepted the quantity of Quanby Tokens ordered, applicable Token consumption rates, Platform pricing, taxes and charges, prepaid payment structure, Token expiration policy, non-cancellation policy, non-refund policy, Partner responsibility for Token consumption, and the applicable terms of the Quanby Legal Master Business, Electronic Notarization Facility and Data Processing Agreement.",
+		text: `The Partner acknowledges that submission of this Purchase Order constitutes confirmation that the Partner has reviewed and accepted the quantity of Quanby Tokens ordered, applicable Token consumption rates, Platform pricing, taxes and charges, prepaid payment structure, Token expiration policy, non-cancellation policy, non-refund policy, Partner responsibility for Token consumption, and the applicable terms of the ${brand.operator} Master Business, Electronic Notarization Facility and Data Processing Agreement.`,
 	},
 	{
 		type: "h",
@@ -649,7 +651,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The Partner is responsible for all Quanby Token consumption generated through its account, including consumption resulting from transactions initiated by the Partner, authorized Partner personnel, ENPs, Principals, Witnesses, administrators, representatives, and other authorized users. The Partner shall maintain appropriate internal controls and promptly notify QLegal of suspected unauthorized use.",
+		text: `The Partner is responsible for all Quanby Token consumption generated through its account, including consumption resulting from transactions initiated by the Partner, authorized Partner personnel, ENPs, Principals, Witnesses, administrators, representatives, and other authorized users. The Partner shall maintain appropriate internal controls and promptly notify ${brand.shortName} of suspected unauthorized use.`,
 	},
 	{
 		type: "h",
@@ -657,7 +659,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "Unless otherwise stated in the applicable Commercial Schedule, Quanby Tokens are valid for twelve (12) months from the date of purchase. Unused Tokens automatically expire at the end of the applicable validity period. Expired Tokens cannot be consumed, transferred, exchanged for cash, redeemed for Philippine Pesos, treated as stored value, or refunded. QLegal may, at its discretion, grant an extension in writing.",
+		text: `Unless otherwise stated in the applicable Commercial Schedule, Quanby Tokens are valid for twelve (12) months from the date of purchase. Unused Tokens automatically expire at the end of the applicable validity period. Expired Tokens cannot be consumed, transferred, exchanged for cash, redeemed for Philippine Pesos, treated as stored value, or refunded. ${brand.shortName} may, at its discretion, grant an extension in writing.`,
 	},
 	{
 		type: "h",
@@ -665,7 +667,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The Partner expressly acknowledges that Quanby Tokens have no independent monetary value. The Philippine Peso amount appearing in this Purchase Order represents the contract price for the prepaid QLegal Platform consumption allocation and related Platform Services. It does not represent a deposit, stored-value balance, electronic-money balance, cash equivalent, or redemption value of the Quanby Tokens.",
+		text: `The Partner expressly acknowledges that Quanby Tokens have no independent monetary value. The Philippine Peso amount appearing in this Purchase Order represents the contract price for the prepaid ${brand.shortName} Platform consumption allocation and related Platform Services. It does not represent a deposit, stored-value balance, electronic-money balance, cash equivalent, or redemption value of the Quanby Tokens.`,
 	},
 	{
 		type: "h",
@@ -673,7 +675,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "The prices stated in this Purchase Order are subject to applicable Philippine taxes. Where applicable, QLegal shall issue the appropriate invoice, receipt, or other legally required tax documentation.",
+		text: `The prices stated in this Purchase Order are subject to applicable Philippine taxes. Where applicable, ${brand.shortName} shall issue the appropriate invoice, receipt, or other legally required tax documentation.`,
 	},
 	{
 		type: "h",
@@ -681,7 +683,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "This Purchase Order relates solely to QLegal Platform consumption and Facility charges. It does not include or determine the professional notarial fees of an Electronic Notary Public. The ENP independently determines the professional fee payable for the ENP's professional and notarial services. QLegal does not determine, interfere with, collect, or receive the ENP's professional fee unless the Parties separately agree in writing to a different arrangement.",
+		text: `This Purchase Order relates solely to ${brand.shortName} Platform consumption and Facility charges. It does not include or determine the professional notarial fees of an Electronic Notary Public. The ENP independently determines the professional fee payable for the ENP's professional and notarial services. ${brand.shortName} does not determine, interfere with, collect, or receive the ENP's professional fee unless the Parties separately agree in writing to a different arrangement.`,
 	},
 	{
 		type: "h",
@@ -689,7 +691,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "QLegal does not separately charge Principals or Witnesses a Platform fee for participating in an electronic notarization transaction. The applicable Platform consumption generated by the transaction is charged against the ENP's or Partner's Quanby Token balance in accordance with the applicable Token Consumption Schedule.",
+		text: `${brand.shortName} does not separately charge Principals or Witnesses a Platform fee for participating in an electronic notarization transaction. The applicable Platform consumption generated by the transaction is charged against the ENP's or Partner's Quanby Token balance in accordance with the applicable Token Consumption Schedule.`,
 	},
 	{
 		type: "h",
@@ -701,11 +703,11 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "h",
-		text: "16. Order Acceptance by Quanby Solutions Inc - QLegal",
+		text: `16. Order Acceptance by Quanby Solutions, Inc. - ${brand.shortName}`,
 	},
 	{
 		type: "p",
-		text: "This Purchase Order shall become effective upon acceptance by QLegal. QLegal may accept this Purchase Order by written confirmation, electronic confirmation, issuance of an invoice, allocation or activation of the ordered Quanby Tokens, commencement of fulfillment, or other written or electronic confirmation evidencing acceptance.",
+		text: `This Purchase Order shall become effective upon acceptance by ${brand.shortName}. ${brand.shortName} may accept this Purchase Order by written confirmation, electronic confirmation, issuance of an invoice, allocation or activation of the ordered Quanby Tokens, commencement of fulfillment, or other written or electronic confirmation evidencing acceptance.`,
 	},
 	{
 		type: "h",
@@ -721,7 +723,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "By signing, issuing, electronically approving, or submitting this Purchase Order, the Partner expressly acknowledges that the Purchase Order is firm and binding, non-cancellable after submission/issuance, prepaid, and that Quanby Tokens are non-monetary Platform consumption units with no cash, stored-value, or redemption value; unused Tokens are non-refundable and subject to the applicable 12-month expiration period unless otherwise agreed in writing; the Partner is responsible for Token consumption generated through its account; professional ENP fees are separate from QLegal Platform charges; and customization, white-labeling, and integrations are subject to separate quotation unless expressly included.",
+		text: `By signing, issuing, electronically approving, or submitting this Purchase Order, the Partner expressly acknowledges that the Purchase Order is firm and binding, non-cancellable after submission/issuance, prepaid, and that Quanby Tokens are non-monetary Platform consumption units with no cash, stored-value, or redemption value; unused Tokens are non-refundable and subject to the applicable 12-month expiration period unless otherwise agreed in writing; the Partner is responsible for Token consumption generated through its account; professional ENP fees are separate from ${brand.shortName} Platform charges; and customization, white-labeling, and integrations are subject to separate quotation unless expressly included.`,
 	},
 	{
 		type: "h",
@@ -732,9 +734,9 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 		headers: ["Commercial Item", "Terms"],
 		rows: [
 			["PO No.", "QL-2026-0001"],
-			["Partner", "NotarioPH / Partner"],
-			["Platform", "Quanby Legal"],
-			["Purchase", "Prepaid QLegal Platform Consumption"],
+			["Partner", `${brand.name} / Partner`],
+			["Platform", brand.operator],
+			["Purchase", `Prepaid ${brand.shortName} Platform Consumption`],
 			["Quanby Tokens", "1,000"],
 			["Reference Price", "₱50.00 per Token"],
 			["Platform Allocation Price", "₱50,000.00"],
@@ -743,7 +745,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			["Payment", "Prepaid"],
 			[
 				"Cancellation",
-				"Not permitted after submission/issuance, subject to QLegal acceptance and applicable law",
+				`Not permitted after submission/issuance, subject to ${brand.shortName} acceptance and applicable law`,
 			],
 			["Refund", "No refund except where required by law or expressly approved"],
 			["Token Monetary Value", "None"],
@@ -751,19 +753,19 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 			["Token Validity", "12 months unless otherwise agreed"],
 			["Token Transfer", "Generally prohibited between unrelated accounts"],
 			["Professional ENP Fee", "Separate; independently determined by ENP"],
-			["Principal Platform Fee", "None separately charged by QLegal"],
-			["Witness Platform Fee", "None separately charged by QLegal"],
+			["Principal Platform Fee", `None separately charged by ${brand.shortName}`],
+			["Witness Platform Fee", `None separately charged by ${brand.shortName}`],
 			["Customization / White Label", "Separate quotation"],
 			["API / Integration", "Separate quotation unless expressly included"],
 			[
 				"Governing Agreement",
-				"QLegal Master Business, Electronic Notarization Facility and Data Processing Agreement",
+				`${brand.shortName} Master Business, Electronic Notarization Facility and Data Processing Agreement`,
 			],
 		],
 	},
 	{
 		type: "note",
-		text: '*Tax treatment should be confirmed by QLegal\'s Philippine tax/accounting adviser before putting a specific "12% digital tax" label on the PO. The invoice should use the legally applicable tax classification rather than calling VAT itself a "digital tax" unless that is specifically the applicable statutory treatment.',
+		text: `*Tax treatment should be confirmed by ${brand.shortName}\'s Philippine tax/accounting adviser before putting a specific "12% digital tax" label on the PO. The invoice should use the legally applicable tax classification rather than calling VAT itself a "digital tax" unless that is specifically the applicable statutory treatment.`,
 	},
 	{
 		type: "h",
@@ -775,7 +777,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "QLegal shall provide the Partner with at least thirty (30) days' prior written notice of any material increase in the applicable Token purchase rate or Token consumption rates, unless a shorter period is required by law, regulation, government action, third-party pricing changes, or circumstances beyond QLegal's reasonable control.",
+		text: `${brand.shortName} shall provide the Partner with at least thirty (30) days' prior written notice of any material increase in the applicable Token purchase rate or Token consumption rates, unless a shorter period is required by law, regulation, government action, third-party pricing changes, or circumstances beyond ${brand.shortName}'s reasonable control.`,
 	},
 	{
 		type: "h",
@@ -826,7 +828,7 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "QLegal may offer discounted pricing for qualifying bulk Quanby Token purchases. Any bulk discount may be subject to minimum purchase quantities, validity periods, promotional periods, Partner eligibility, advance payment, minimum commitments, or other commercial conditions. Unless otherwise expressly stated, a bulk discount does not create a permanent entitlement to discounted pricing.",
+		text: `${brand.shortName} may offer discounted pricing for qualifying bulk Quanby Token purchases. Any bulk discount may be subject to minimum purchase quantities, validity periods, promotional periods, Partner eligibility, advance payment, minimum commitments, or other commercial conditions. Unless otherwise expressly stated, a bulk discount does not create a permanent entitlement to discounted pricing.`,
 	},
 	{
 		type: "h",
@@ -842,6 +844,6 @@ export const businessTokenPolicyBlocks: FaqBlock[] = [
 	},
 	{
 		type: "p",
-		text: "For purposes of inclusion as a concise contractual provision: \"Quanby Tokens are proprietary, non-monetary Platform consumption units used solely for the consumption of QLegal Platform Services. Unless otherwise stated in the applicable Commercial Schedule, unused Quanby Tokens shall remain valid for twelve (12) months from the date of purchase and shall automatically expire thereafter. The expiration, suspension, revocation, resignation, or non-renewal of an individual ENP's Electronic Notarial Commission shall not automatically cause Tokens held in a Partner or organizational account to expire, unless such Tokens are specifically allocated to that ENP and the applicable Commercial Schedule expressly provides otherwise. QLegal may suspend the affected ENP's access to electronic notarization functions upon the expiration, suspension, revocation, resignation, or termination of the ENP's commission. Expired Quanby Tokens are non-transferable, non-refundable, and cannot be redeemed for cash, except where otherwise required by applicable law or expressly agreed in writing. QLegal may prospectively adjust Token purchase rates and consumption rates upon the notice required under this Agreement. Such adjustments shall not retroactively alter the purchase price of validly purchased Tokens.\"",
+		text: `For purposes of inclusion as a concise contractual provision: "Quanby Tokens are proprietary, non-monetary Platform consumption units used solely for the consumption of ${brand.shortName} Platform Services. Unless otherwise stated in the applicable Commercial Schedule, unused Quanby Tokens shall remain valid for twelve (12) months from the date of purchase and shall automatically expire thereafter. The expiration, suspension, revocation, resignation, or non-renewal of an individual ENP's Electronic Notarial Commission shall not automatically cause Tokens held in a Partner or organizational account to expire, unless such Tokens are specifically allocated to that ENP and the applicable Commercial Schedule expressly provides otherwise. ${brand.shortName} may suspend the affected ENP's access to electronic notarization functions upon the expiration, suspension, revocation, resignation, or termination of the ENP's commission. Expired Quanby Tokens are non-transferable, non-refundable, and cannot be redeemed for cash, except where otherwise required by applicable law or expressly agreed in writing. ${brand.shortName} may prospectively adjust Token purchase rates and consumption rates upon the notice required under this Agreement. Such adjustments shall not retroactively alter the purchase price of validly purchased Tokens."`,
 	},
 ]

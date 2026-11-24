@@ -19,6 +19,7 @@ import type {
 	ListIntegrationEnpsResult,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -80,6 +81,7 @@ function KeyStatusBadge({ apiKey }: { apiKey: AdminIntegrationApiKey }) {
 	if (apiKey.revokedAt) {
 		return <Badge variant="destructive">Revoked</Badge>
 	}
+	// eslint-disable-next-line react-hooks/purity
 	if (apiKey.expiresAt && new Date(apiKey.expiresAt).getTime() <= Date.now()) {
 		return <Badge variant="secondary">Expired</Badge>
 	}
@@ -93,7 +95,12 @@ const SCOPE_OPTIONS: { value: IntegrationScope; label: string; description: stri
 	{
 		value: "notarization",
 		label: "notarization",
-		description: "Link QLegal users (/connect) and notarize on their behalf",
+		description: `Link ${brand.shortName} users (/connect) and notarize on their behalf`,
+	},
+	{
+		value: "billing:read",
+		label: "billing:read",
+		description: "Read ENP Qredit usage (IEN, REN, consultation) for billing",
 	},
 ]
 
@@ -208,8 +215,8 @@ function PartnerSettingsFields({
 									className="font-mono text-xs"
 								/>
 								<p className="text-muted-foreground text-xs">
-									QLegal POSTs the notarized PDF here (multipart, field <code>file</code>) for
-									documents sent via <code>POST /partner/documents</code>.{" "}
+									{brand.shortName} POSTs the notarized PDF here (multipart, field <code>file</code>
+									) for documents sent via <code>POST /partner/documents</code>.{" "}
 									<code>{"{dmsDocumentId}"}</code> is replaced with the partner&apos;s document ID.
 								</p>
 							</div>
@@ -795,7 +802,7 @@ export function AdminIntegrationApiKeysContent() {
 									<TableCell>
 										<code className="text-xs">{key.keyPrefix}…</code>
 										{!key.hasRevealableKey && !key.revokedAt ? (
-											<p className="text-muted-foreground mt-1 text-[11px]">
+											<p className="text-muted-foreground mt-1 text-[0.6875rem]">
 												Not recoverable — create a new key
 											</p>
 										) : null}
@@ -803,7 +810,7 @@ export function AdminIntegrationApiKeysContent() {
 									<TableCell className="text-muted-foreground text-xs">
 										{key.scopes.join(", ")}
 										{key.scopes.includes("notarization") ? (
-											<p className="mt-1 text-[11px]">
+											<p className="mt-1 text-[0.6875rem]">
 												{key.redirectUris.length} redirect URI
 												{key.redirectUris.length === 1 ? "" : "s"} ·{" "}
 												{key.webhookUrl ? "webhook on" : "no webhook"}

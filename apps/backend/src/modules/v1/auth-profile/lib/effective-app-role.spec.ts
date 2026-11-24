@@ -56,6 +56,7 @@ function createEnp(overrides?: Partial<EnpRow>): EnpRow {
 		certificateStatus: "certified",
 		certificateId: null,
 		certificateFileObjectId: null,
+		commissionCertificateStatus: "approved",
 		courseCompletedAt: new Date("2026-01-15T00:00:00.000Z"),
 		createdAt: new Date("2026-01-01T00:00:00.000Z"),
 		updatedAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -95,6 +96,7 @@ function incompleteEnp(overrides?: Partial<EnpRow>): EnpRow {
 	return createEnp({
 		courseCompletedAt: null,
 		certificateStatus: "none",
+		commissionCertificateStatus: "none",
 		...overrides,
 	})
 }
@@ -126,13 +128,48 @@ describe("effectiveAppRole", () => {
 		expect(effectiveAppRole(platformRole, createEnp(), createClient())).toBe(expected)
 	})
 
-	it("returns enp when certification onboarding is complete", () => {
+	it("returns enp when the commission certificate is approved", () => {
 		expect(effectiveAppRole("none", createEnp(), createClient())).toBe("enp")
 		expect(effectiveAppRole("none", createEnp(), undefined)).toBe("enp")
 	})
 
+	it("returns enp for course-completed lawyers before commission approval", () => {
+		expect(
+			effectiveAppRole(
+				"none",
+				createEnp({ certificateStatus: "none", commissionCertificateStatus: "none" }),
+				createClient()
+			)
+		).toBe("enp")
+	})
+
+	it("returns enp for course-certified profiles without an approved commission certificate", () => {
+		expect(
+			effectiveAppRole(
+				"none",
+				createEnp({ certificateStatus: "certified", commissionCertificateStatus: "none" }),
+				createClient()
+			)
+		).toBe("enp")
+	})
+
 	it("keeps client when enp profile exists but onboarding is incomplete", () => {
 		expect(effectiveAppRole("none", incompleteEnp(), createClient())).toBe("client")
+	})
+
+	it("returns enp when the commission certificate is approved, even if practice details are unfinished", () => {
+		expect(
+			effectiveAppRole(
+				"none",
+				incompleteEnp({
+					firstName: "",
+					lastName: "",
+					phoneE164: null,
+					commissionCertificateStatus: "approved",
+				}),
+				createClient()
+			)
+		).toBe("enp")
 	})
 
 	it("returns client when only a client profile exists", () => {
@@ -144,12 +181,16 @@ describe("effectiveAppRole", () => {
 		expect(effectiveAppRole("none", incompleteEnp(), undefined)).toBe("client")
 	})
 
-	it("treats LMS certification path as complete without certificate upload", () => {
+	it("grants ENP role from LMS course completion without commission certificate approval", () => {
 		process.env.LMS_INTEGRATION_BASE_URL = "https://lms.example"
 		expect(
 			effectiveAppRole(
 				"none",
-				createEnp({ certificateStatus: "none", courseCompletedAt: new Date() }),
+				createEnp({
+					certificateStatus: "none",
+					commissionCertificateStatus: "none",
+					courseCompletedAt: new Date(),
+				}),
 				undefined
 			)
 		).toBe("enp")
@@ -185,6 +226,16 @@ describe("qlegalRoleFromProfiles", () => {
 
 	it("maps completed ENP onboarding to enp", () => {
 		expect(qlegalRoleFromProfiles("none", createEnp(), createClient())).toBe("enp")
+	})
+
+	it("maps course-completed lawyers to enp before commission approval", () => {
+		expect(
+			qlegalRoleFromProfiles(
+				"none",
+				createEnp({ commissionCertificateStatus: "none" }),
+				createClient()
+			)
+		).toBe("enp")
 	})
 
 	it("maps client profile to client when ENP onboarding is incomplete", () => {

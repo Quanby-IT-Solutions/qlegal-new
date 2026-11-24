@@ -119,7 +119,7 @@ function DemoPresenceGate() {
 				<div id={tourAnchors.ienLivenessCheck} className="space-y-2 rounded-lg border p-4">
 					<div className="flex items-center justify-between gap-2">
 						<p className="text-sm font-medium">Identity liveness</p>
-						<Badge variant="outline" className="text-[10px]">
+						<Badge variant="outline" className="text-[0.625rem]">
 							Liveness
 						</Badge>
 					</div>
@@ -177,7 +177,7 @@ function DemoEnbSection() {
 						qrLabel={`QR code for ${session.principalName} to sign the notarial book`}
 						compact
 					/>
-					<p className="text-muted-foreground text-[11px]">
+					<p className="text-muted-foreground text-[0.6875rem]">
 						Principal signs the notarial book first.
 					</p>
 				</div>
@@ -226,18 +226,18 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 						<span className="text-muted-foreground font-normal"> · </span>
 						{fileName}
 					</p>
-					<p className="text-muted-foreground text-[11px] leading-snug">
+					<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 						Principal: {principalLabel} ({session.principalEmail})
 					</p>
 				</div>
 				<div className="flex flex-wrap gap-1.5">
 					{plotDone ? (
-						<Badge variant="secondary" className="text-[10px] font-normal">
+						<Badge variant="secondary" className="text-[0.625rem] font-normal">
 							Plotted
 						</Badge>
 					) : null}
 					{linksSent ? (
-						<Badge className="gap-1 text-[10px] font-normal">
+						<Badge className="gap-1 text-[0.625rem] font-normal">
 							<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 							Links sent
 						</Badge>
@@ -251,27 +251,27 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 			>
 				<p className="text-xs font-medium">Signers for this document</p>
 				<div className="space-y-2">
-					<p className="text-muted-foreground text-[11px] leading-snug">
+					<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 						4 signers from your quote — 1 ENP, 2 clients, 1 witness.
 					</p>
 					<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
-						<p className="text-[11px] font-medium">ENP (you)</p>
-						<p className="text-muted-foreground text-[10px]">
+						<p className="text-[0.6875rem] font-medium">ENP (you)</p>
+						<p className="text-muted-foreground text-[0.625rem]">
 							From your session — not editable here.
 						</p>
 					</div>
 					<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
-						<p className="text-[11px] font-medium">Client 1 (review principal)</p>
-						<p className="text-muted-foreground text-[10px]">
+						<p className="text-[0.6875rem] font-medium">Client 1 (review principal)</p>
+						<p className="text-muted-foreground text-[0.625rem]">
 							From the review request — not editable here.
 						</p>
 					</div>
 					{showWitnessSlot ? (
 						<div className="bg-muted/30 space-y-2 rounded-md border p-2.5">
-							<p className="text-[11px] font-medium">Additional client 1</p>
+							<p className="text-[0.6875rem] font-medium">Additional client 1</p>
 							<div className="grid gap-2 sm:grid-cols-2">
 								<div className="space-y-1">
-									<Label className="text-[11px]">Email</Label>
+									<Label className="text-[0.6875rem]">Email</Label>
 									<Input
 										readOnly
 										tabIndex={-1}
@@ -280,7 +280,7 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 									/>
 								</div>
 								<div className="space-y-1">
-									<Label className="text-[11px]">First name</Label>
+									<Label className="text-[0.6875rem]">First name</Label>
 									<Input readOnly tabIndex={-1} value="Juan" className="h-8 text-xs" />
 								</div>
 							</div>
@@ -288,10 +288,10 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 					) : null}
 					{showWitnessSlot ? (
 						<div className="bg-muted/30 space-y-2 rounded-md border p-2.5">
-							<p className="text-[11px] font-medium">Witness 1</p>
+							<p className="text-[0.6875rem] font-medium">Witness 1</p>
 							<div className="grid gap-2 sm:grid-cols-2">
 								<div className="space-y-1">
-									<Label className="text-[11px]">Email</Label>
+									<Label className="text-[0.6875rem]">Email</Label>
 									<Input
 										readOnly
 										tabIndex={-1}
@@ -300,7 +300,7 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 									/>
 								</div>
 								<div className="space-y-1">
-									<Label className="text-[11px]">First name</Label>
+									<Label className="text-[0.6875rem]">First name</Label>
 									<Input readOnly tabIndex={-1} value="Maria" className="h-8 text-xs" />
 								</div>
 							</div>
@@ -312,33 +312,39 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 				</div>
 			</div>
 
-			<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-				<Button
-					type="button"
-					id={isPrimary ? tourAnchors.ienPlotSignature : undefined}
-					size="sm"
-					variant={plotDone ? "outline" : "default"}
-					className="sm:flex-1"
-					tabIndex={-1}
-				>
-					{plotDone ? "Re-open plotter" : "Plot signature"}
-				</Button>
-				<Button
-					type="button"
-					id={isPrimary ? tourAnchors.ienSendSignLinks : undefined}
-					size="sm"
-					variant="default"
-					className="sm:flex-1"
-					disabled={isPrimary ? !plotDone || linksSent : true}
-					tabIndex={-1}
-				>
-					{linksSent ? "Links sent" : "Send sign links"}
-				</Button>
-			</div>
+			{!plotDone || !linksSent ? (
+				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+					{!plotDone ? (
+						<Button
+							type="button"
+							id={isPrimary ? tourAnchors.ienPlotSignature : undefined}
+							size="sm"
+							variant="default"
+							className="sm:flex-1"
+							tabIndex={-1}
+						>
+							Plot signature
+						</Button>
+					) : null}
+					{!linksSent ? (
+						<Button
+							type="button"
+							id={isPrimary ? tourAnchors.ienSendSignLinks : undefined}
+							size="sm"
+							variant="default"
+							className="sm:flex-1"
+							disabled={isPrimary ? !plotDone : true}
+							tabIndex={-1}
+						>
+							Send sign links
+						</Button>
+					) : null}
+				</div>
+			) : null}
 
 			{linksSent ? (
 				<div className="space-y-2.5 border-t pt-3">
-					<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.625rem] font-medium tracking-wide uppercase">
 						Signing links for this document
 					</p>
 					<div className="space-y-1.5">
@@ -369,13 +375,13 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 									Copy link
 								</Button>
 							</div>
-							<p className="text-muted-foreground text-[11px] leading-snug">
+							<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 								Principal and witnesses have finished. You can now sign as ENP to apply the seal and
 								certificate.
 							</p>
 						</div>
 					) : (
-						<p className="text-muted-foreground text-[11px] leading-snug">
+						<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 							Principal signs first, then witnesses (if any), then you as ENP. Each signer also
 							receives their link by email.
 						</p>
@@ -418,6 +424,14 @@ export function IenSessionQuicksignDemo() {
 
 	const showInitiate = phase === "initiate"
 	const showDocumentsPanel = phaseAtLeast(phase, "plot_panel")
+	const sessionComplete = phaseAtLeast(phase, "notarized")
+	const sessionTitle = sessionComplete
+		? "Congratulations!"
+		: phaseAtLeast(phase, "enp_sign")
+			? "Sign as ENP"
+			: phaseAtLeast(phase, "send_links")
+				? "Client Signing"
+				: "Plot signature"
 	const showEnb = phaseAtLeast(phase, "enb")
 	const showPresence = phaseAtLeast(phase, "presence") && !showEnb
 	const hidePlotPanel = showEnb
@@ -460,14 +474,19 @@ export function IenSessionQuicksignDemo() {
 					className={cn("mx-auto w-full", showDocumentsPanel ? "max-w-2xl" : "max-w-lg")}
 				>
 					<CardHeader>
-						<CardTitle>Plot signatures</CardTitle>
+						<CardTitle>{sessionTitle}</CardTitle>
 						{showDocumentsPanel && session.documentCount > 1 ? (
 							<Badge variant="outline" className="mt-2 w-fit text-xs font-normal">
 								{session.documentCount} documents
 							</Badge>
 						) : null}
 						<CardDescription className="text-xs leading-relaxed">
-							{showDocumentsPanel ? (
+							{sessionComplete ? (
+								<>
+									Your document is notarized. An email copy is sent to{" "}
+									<strong>{session.principalEmail}</strong>.
+								</>
+							) : showDocumentsPanel ? (
 								<>
 									Signers match your quote — ENP and client are locked. Complete any witness slots,
 									then plot fields and send signing links. Principal:{" "}

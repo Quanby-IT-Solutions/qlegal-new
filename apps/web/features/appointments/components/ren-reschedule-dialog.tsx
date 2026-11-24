@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import type { Appointment } from "@repo/contracts"
+import { ENP_RESCHEDULE_POLICY, type Appointment } from "@repo/contracts"
 
 import {
 	Dialog,
@@ -37,14 +37,15 @@ export function RenRescheduleDialog({
 	const isLive = editableAppointment?.status === "in_session"
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			{/* flex + sm:max-w-lg override DialogContent’s default grid / sm:max-w-sm so children can’t spill. */}
 			<DialogContent className="flex w-full max-w-[calc(100%-2rem)] flex-col overflow-x-hidden sm:max-w-lg">
 				<DialogHeader className="min-w-0 pr-8">
 					<DialogTitle>Reschedule meeting</DialogTitle>
 					<DialogDescription className="[overflow-wrap:anywhere] break-words">
 						Update signer meeting times
-						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.
+						{editableAppointment?.title ? ` for ${editableAppointment.title}` : ""}.{" "}
+						{ENP_RESCHEDULE_POLICY}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -64,8 +65,9 @@ export function RenRescheduleDialog({
 								data-testid="ren-reschedule-live-fee-notice"
 							>
 								This meeting is in session. Saving a new schedule ends the live room, returns the
-								appointment to confirmed, charges <strong>1 Qredit</strong>, and Start meeting is
-								available again only at the new signer schedule.
+								appointment to confirmed, charges <strong>1 Qredit</strong>, transfers remaining
+								meeting time to the next Start meeting, and Start meeting is available again only at
+								the new signer schedule.
 							</div>
 						) : null}
 						<RenSignerScheduleEditor

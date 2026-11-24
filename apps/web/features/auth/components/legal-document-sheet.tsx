@@ -4,6 +4,7 @@ import * as React from "react"
 import { BookOpen01Icon, LegalDocument01Icon, LinkSquare01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Separator } from "@/core/components/ui/separator"
@@ -29,8 +30,7 @@ const RA_10173_SECTIONS = [
 	},
 	{
 		section: "Personal Information Controller",
-		content:
-			"QLegal / Quanby Solutions, Inc. acts as a Personal Information Controller (PIC) and is responsible for the personal data you provide or that is collected through your use of this platform. We are registered with the National Privacy Commission (NPC).",
+		content: `${brand.shortName} / Quanby Solutions, Inc. acts as a Personal Information Controller (PIC) and is responsible for the personal data you provide or that is collected through your use of this platform. We are registered with the National Privacy Commission (NPC).`,
 	},
 	{
 		section: "Data Collected",
@@ -104,8 +104,7 @@ const ENB_SECTIONS = [
 	},
 	{
 		section: "Your Consent",
-		content:
-			"By using QLegal, you explicitly consent to the transmission of the data elements described above to the Supreme Court's NENR. This transmission is a mandatory requirement for the valid performance of electronic notarization and cannot be waived by the parties.",
+		content: `By using ${brand.shortName}, you explicitly consent to the transmission of the data elements described above to the Supreme Court's NENR. This transmission is a mandatory requirement for the valid performance of electronic notarization and cannot be waived by the parties.`,
 	},
 ]
 
@@ -184,7 +183,7 @@ export function LegalDocumentSheet({ document, externalUrl, className }: LegalDo
 							<div className="mb-1 flex items-center gap-2">
 								<Badge
 									variant="outline"
-									className="border-[var(--primary)]/30 bg-[var(--primary)]/5 text-[9px] text-[var(--primary)]"
+									className="border-[var(--primary)]/30 bg-[var(--primary)]/5 text-[0.5625rem] text-[var(--primary)]"
 								>
 									{meta.badge}
 								</Badge>
@@ -211,7 +210,7 @@ export function LegalDocumentSheet({ document, externalUrl, className }: LegalDo
 				<Separator />
 
 				<SheetFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-					<p className="font-montserrat text-[10px] leading-snug text-[var(--muted-foreground)]">
+					<p className="font-montserrat text-[0.625rem] leading-snug text-[var(--muted-foreground)]">
 						This is a summary. View the official document for complete provisions.
 					</p>
 					<a href={officialHref} target="_blank" rel="noreferrer noopener" className="shrink-0">

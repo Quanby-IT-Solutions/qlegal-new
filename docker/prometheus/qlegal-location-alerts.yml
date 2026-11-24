@@ -1,0 +1,103 @@
+# Prometheus alert rules for the lobby location / VPN gate.
+#
+# Load alongside your existing rule files:
+#   rule_files:
+#     - /etc/prometheus/qlegal-location-alerts.yml
+#
+# The gate decides from third-party IP reputation data about shared carrier NAT
+# addresses. That data changes without notice, so the failure mode is a provider
+# reclassifying address space and silently locking real users out. These rules
+# exist to make that visible in hours instead of weeks of support tickets.
+groups:
+  - name: qlegal-session-location
+    rules:
+      # Primary signal. A healthy PH-only gate blocks a small minority; a sustained
+      # double-digit block rate means the providers, not the users, changed.
+      - alert: QlegalVpnBlockRateHigh
+        expr: |
+          sum(rate(qlegal_session_location_verdicts_total{reason="vpn_detected"}[15m]))
+            /
+          clamp_min(sum(rate(qlegal_session_location_verdicts_total[15m])), 0.001)
+            > 0.10
+        for: 20m
+        labels:
+          severity: warning
+          area: session-lobby
+        annotations:
+          summary: "Over 10% of lobby location checks are blocking for VPN/proxy"
+          description: >-
+            Check whether a reputation provider reclassified carrier address space
+            before assuming users turned on VPNs. Runbook:
+            docs/ops/session-location-vpn-gate.md
+
+      # Users telling us the gate is wrong. Any sustained rate is worth a look;
+      # this is the signal that a block is hitting people with nothing to turn off.
+      - alert: QlegalVpnBlockDisputed
+        expr: sum(increase(qlegal_session_location_verdicts_total{reason="vpn_disputed"}[1h])) >= 3
+        for: 5m
+        labels:
+          severity: warning
+          area: session-lobby
+        annotations:
+          summary: "Users are disputing VPN blocks ({{ $value }} in the last hour)"
+          description: >-
+            Each dispute opens a high-priority technical ticket carrying the provider
+            evidence. Read those before changing any thresholds.
+
+      # The tolerance that fixed the PH mobile false positives is load-bearing. If
+      # this climbs sharply, a provider widened its hosting/proxy classifications and
+      # the next gate change could re-break cellular users.
+      - alert: QlegalLocationAdvisorySignalsSurging
+        expr: |
+          sum(rate(qlegal_session_location_advisory_signals_total[30m]))
+            >
+          3 * sum(rate(qlegal_session_location_advisory_signals_total[6h] offset 6h))
+        for: 30m
+        labels:
+          severity: info
+          area: session-lobby
+        annotations:
+          summary: "Weak IP-reputation signals tripled — provider data may have shifted"
+          description: >-
+            These signals are observed and deliberately not blocked. A surge is not a
+            user-facing incident, but it is the early warning that carrier address
+            space is being reclassified.
+
+      # Catches the opposite failure: the gate silently stops gating. Both providers
+      # fail open, so a dead ip-api plus an unset proxycheck key means no VPN
+      # detection at all while every check still reports success.
+      - alert: QlegalVpnDetectionEffectivelyOff
+        expr: |
+          sum(rate(qlegal_provider_calls_total{provider=~"ip-api|proxycheck",result="failure"}[30m]))
+            /
+          clamp_min(sum(rate(qlegal_provider_calls_total{provider=~"ip-api|proxycheck"}[30m])), 0.001)
+            > 0.5
+        for: 30m
+        labels:
+          severity: warning
+          area: session-lobby
+        annotations:
+          summary: "IP reputation providers are mostly failing — VPN detection is weak"
+          description: >-
+            Both lanes fail open by design, so this does not block users; it means
+            real VPNs are getting through. Check quotas and PROXYCHECK_API_KEY.
+
+  # Upload location gate (notarization uploads). Separate counter from the lobby verdicts.
+  - name: qlegal-upload-location
+    rules:
+      # Only meaningful once SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED=true. A rejection means a
+      # caller reached `create` / enterprise intake without a recent allowed record: the mobile app,
+      # guest resume, or a client whose record aged out between the gate and Submit.
+      - alert: QlegalUploadLocationEnforcementRejections
+        expr: sum(increase(qlegal_upload_location_events_total{event="enforcement_rejected"}[1h])) > 20
+        for: 15m
+        labels:
+          severity: warning
+          area: upload-location
+        annotations:
+          summary: "Upload location enforcement is rejecting many requests"
+          description: >-
+            Check the reason label (create vs enterprise_intake) and whether a caller that has no
+            gate (mobile app, guest resume) went live with the flag on. Runbook:
+            docs/ops/session-location-vpn-gate.md
+

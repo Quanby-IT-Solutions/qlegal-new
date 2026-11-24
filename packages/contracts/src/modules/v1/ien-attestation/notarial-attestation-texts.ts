@@ -1,5 +1,9 @@
 import type { SignerAppearanceMode } from "../appointments/session-mode.js"
-import type { IenAttestationRole } from "./ien-attestation.schema.js"
+import type {
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
+	IenAttestationRole,
+} from "./ien-attestation.schema.js"
 
 export type NotarialAttestationSigningMode = "live" | "pre_signed"
 
@@ -9,6 +13,8 @@ export type NotarialAttestationActType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+	| "inspection_request"
+	| "reproduction_request"
 
 export type NotarialAttestationSessionMode = "remote" | "in_person" | "hybrid"
 
@@ -47,13 +53,58 @@ export const NOTARIAL_ACT_ATTESTATION_LABELS: Record<NotarialAttestationActType,
 	acknowledgment: "Acknowledgment",
 	jurat: "Jurat",
 	oath_affirmation: "Oath / affirmation",
-	copy_certification: "Copy certification",
+	copy_certification: "Certified true copy",
 	signature_witnessing: "Signature witnessing",
+	inspection_request: "Inspection request",
+	reproduction_request: "Reproduction request",
 }
 
 /** Book-entry confirmation, distinct from act-specific pre-sign attestations. */
 export const ENB_SIGNATURE_ACK_TEXT =
 	"I acknowledge that the foregoing entry in the Electronic Notarial Book is true and correct, and I electronically sign this entry through the Electronic Notarization Facility (ENF)."
+
+/**
+ * Keeps attestation copy readable when it comes from a saved ENP template or
+ * from a system default. Legal compounds such as "hereunto" must remain one
+ * word, while paragraph breaks are intentionally preserved.
+ */
+export function normalizeNotarialAttestationText(text: string): string {
+	return text
+		.normalize("NFC")
+		.replaceAll("\u00a0", " ")
+		.replace(/\r\n?/g, "\n")
+		.replace(/\bhere\s+unto\b/gi, match =>
+			match[0] === "H" ? "HEREUNTO" : match[0] === "h" ? "hereunto" : "Hereunto"
+		)
+		.replace(/\bthere\s+of\b/gi, match =>
+			match[0] === "T" ? "THEREOF" : match[0] === "t" ? "thereof" : "Thereof"
+		)
+		.replace(/\bthere\s+in\b/gi, match =>
+			match[0] === "T" ? "THEREIN" : match[0] === "t" ? "therein" : "Therein"
+		)
+		.replace(/\bwhere\s+of\b/gi, match =>
+			match[0] === "W" ? "WHEREOF" : match[0] === "w" ? "whereof" : "Whereof"
+		)
+		.replace(/\bwhere\s+by\b/gi, match =>
+			match[0] === "W" ? "WHEREBY" : match[0] === "w" ? "whereby" : "Whereby"
+		)
+		.replace(/\bhere\s+in\b/gi, match =>
+			match[0] === "H" ? "HEREIN" : match[0] === "h" ? "herein" : "Herein"
+		)
+		.replace(/\bhere\s+by\b/gi, match =>
+			match[0] === "H" ? "HEREBY" : match[0] === "h" ? "hereby" : "Hereby"
+		)
+		.split("\n")
+		.map(line =>
+			line
+				.replace(/[ \t]+/g, " ")
+				.replace(/\s+([,.;:!?])/g, "$1")
+				.trim()
+		)
+		.join("\n")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim()
+}
 
 export function enbSignatureAckTextFor(args: {
 	notarizationType: NotarialAttestationActType
@@ -197,8 +248,53 @@ function resolveActType(
 	if (notarizationType === "jurat") return "jurat"
 	if (notarizationType === "oath_affirmation") return "oath_affirmation"
 	if (notarizationType === "signature_witnessing") return "signature_witnessing"
-	// copy_certification uses acknowledgment-style party statements until SC supplies distinct copy text
+	// Notarial requests use acknowledgment-style party statements until SC supplies distinct text.
 	return "acknowledgment"
+}
+
+function acknowledgmentCertificateTextFor(args: {
+	channel: "ien" | "ren"
+	signingMode: NotarialAttestationSigningMode
+	signerCount: "individual" | "multiple"
+	principalCapacity: "individual" | "representative"
+}): string {
+	const individualOpening =
+		"BEFORE ME, a duly commissioned Electronic Notary Public, this {{NOTARIZATION_DATE}}, personally appeared {{PRINCIPAL_NAME}}, who was identified by me through {{ID_USED_FOR_VERIFICATION}}."
+	const multipleOpening =
+		"BEFORE ME, a duly commissioned Electronic Notary Public, this {{NOTARIZATION_DATE}}, personally appeared: Name; Competent Evidence of Identity; Date and Place of Issuance."
+	const appearance =
+		args.channel === "ien"
+			? args.signingMode === "live"
+				? "The Principal appeared in person, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that the electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+				: "The Principal appeared in person, confirmed that the electronic signature appearing on the foregoing electronic instrument/document is the Principal’s own and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+			: args.signingMode === "live"
+				? "The Principal appeared virtually before me by videoconference through the electronic notarization facility using the principal’s ENF account, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that the electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+				: "The Principal appeared virtually before me by videoconference through the electronic notarization facility using the principal’s ENF account, confirmed that the electronic signature appearing on the foregoing electronic instrument/document is the Principal’s own and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is the Principal’s free and voluntary act and deed."
+	const multipleAppearance =
+		args.channel === "ien"
+			? args.signingMode === "live"
+				? "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared in person, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that their respective electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+				: "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared in person, confirmed that the electronic signature appearing on the foregoing electronic instrument/document in their respective name is theirs and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+			: args.signingMode === "live"
+				? "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared virtually before me by videoconference through the electronic notarization facility using their respective ENF accounts, electronically signed the foregoing electronic instrument/document using the Electronic Notarization Facility in my full view, confirmed that their respective electronic signature was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+				: "Each Principal was identified by me through the competent evidence of identity stated above. Each Principal appeared virtually before me by videoconference through the electronic notarization facility using their respective ENF accounts, confirmed that the electronic signature appearing on the foregoing electronic instrument/document in their respective name is theirs and was voluntarily affixed for the purposes stated therein, and acknowledged that the same is their respective free and voluntary act and deed."
+	const representative =
+		args.principalCapacity === "representative"
+			? args.signerCount === "multiple"
+				? "Each such Principal further represented that they have authority to sign in the capacity stated above for and on behalf of the person or entity identified above."
+				: "The Principal further represented that the Principal has authority to sign in the capacity of {{CAPACITY}} for and on behalf of {{PERSON_OR_ENTITY_REPRESENTED}}."
+			: ""
+
+	return [
+		args.signerCount === "multiple" ? multipleOpening : individualOpening,
+		"",
+		args.signerCount === "multiple" ? multipleAppearance : appearance,
+		representative,
+		"",
+		"IN WITNESS WHEREOF, I have hereunto set my electronic signature and affixed my official electronic notarial seal this {{ENP_SIGNING_DATE}}.",
+	]
+		.filter(Boolean)
+		.join("\n\n")
 }
 
 export function notarialAttestationTextFor(args: {
@@ -207,10 +303,26 @@ export function notarialAttestationTextFor(args: {
 	role: IenAttestationRole
 	signingMode?: NotarialAttestationSigningMode
 	appearanceMode?: SignerAppearanceMode | null
+	signerCount?: AttestationSignerCount
+	principalCapacity?: AttestationPrincipalCapacity
 }): string | null {
 	const channel = notarialAttestationChannel(args.sessionMode, args.appearanceMode)
 	const signingMode = args.signingMode ?? "live"
 	const act = resolveActType(args.notarizationType)
+	const signerCount = args.signerCount ?? "individual"
+	const principalCapacity =
+		channel === "ien" ? (args.principalCapacity ?? "individual") : "individual"
+
+	if (act === "acknowledgment" && args.role === "enp") {
+		return normalizeNotarialAttestationText(
+			acknowledgmentCertificateTextFor({
+				channel,
+				signingMode,
+				signerCount,
+				principalCapacity,
+			})
+		)
+	}
 
 	if (signingMode === "pre_signed") {
 		if (
@@ -225,18 +337,22 @@ export function notarialAttestationTextFor(args: {
 		} else if (act === "oath_affirmation") {
 			preSigned = OATH_AFFIRMATION_PRE_SIGNED[channel][args.role]
 		}
-		if (preSigned) return preSigned
+		if (preSigned) return normalizeNotarialAttestationText(preSigned)
 		// Role may lack a pre-signed-specific statement — fall through to live below.
 	}
 
 	if (act === "acknowledgment") {
-		return ACKNOWLEDGMENT_LIVE[channel][args.role] ?? null
+		const text = ACKNOWLEDGMENT_LIVE[channel][args.role]
+		return text ? normalizeNotarialAttestationText(text) : null
 	}
 	if (act === "jurat") {
-		return JURAT_LIVE[channel][args.role] ?? null
+		const text = JURAT_LIVE[channel][args.role]
+		return text ? normalizeNotarialAttestationText(text) : null
 	}
 	if (act === "signature_witnessing") {
-		return SIGNATURE_WITNESSING_LIVE[channel][args.role] ?? null
+		const text = SIGNATURE_WITNESSING_LIVE[channel][args.role]
+		return text ? normalizeNotarialAttestationText(text) : null
 	}
-	return OATH_AFFIRMATION_LIVE[channel][args.role] ?? null
+	const text = OATH_AFFIRMATION_LIVE[channel][args.role]
+	return text ? normalizeNotarialAttestationText(text) : null
 }

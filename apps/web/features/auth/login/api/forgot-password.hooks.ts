@@ -3,6 +3,7 @@
 import { useMutation } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
+import { betterAuthError } from "@/features/auth/lib/better-auth-error"
 
 import type { ForgotPassword } from "./forgot-password.schema"
 
@@ -16,7 +17,7 @@ export function useForgotPasswordMutation() {
 				redirectTo: PASSWORD_RESET_REDIRECT_PATH,
 			})
 			if (result.error) {
-				throw new Error(result.error.message || "Could not send a reset email. Please try again.")
+				throw betterAuthError(result.error, "Could not send a reset email. Please try again.")
 			}
 			return result
 		},

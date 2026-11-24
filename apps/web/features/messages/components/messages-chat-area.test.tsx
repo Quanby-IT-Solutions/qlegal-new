@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import { MessagesChatArea } from "./messages-chat-area"
 
-const usePathname = vi.hoisted(() => vi.fn(() => "/messages"))
+const usePathname = vi.hoisted(() => vi.fn(() => "/qchat"))
+const threadExtra = vi.hoisted(() => ({ messages: [] as Record<string, unknown>[] }))
 
 Object.defineProperty(HTMLElement.prototype, "scrollTo", {
 	value: vi.fn(),
@@ -38,9 +39,12 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 				ticketId: 42,
 				ticketCode: "TECH-42-TICKET",
 				isRead: false,
+				isDeletedForEveryone: false,
+				replyTo: null,
 				createdAt: "2026-09-03T02:00:00.000Z",
 				updatedAt: "2026-09-03T02:00:00.000Z",
 			},
+			...threadExtra.messages,
 		],
 		loadingMessages: false,
 		loadingOlderMessages: false,
@@ -61,6 +65,8 @@ vi.mock("@/features/messages/context/messages-context", () => ({
 		pendingSharedFiles: [],
 		composeSourceLabel: null,
 		clearPendingSharedFile: vi.fn(),
+		replyingTo: null,
+		setReplyingTo: vi.fn(),
 	}),
 }))
 
@@ -72,24 +78,78 @@ vi.mock("@/features/messages/api/messages.hooks", async importOriginal => {
 	}
 })
 
-describe("MessagesChatArea ticket links", () => {
-	it("renders the server-provided linked ticket code to the client ticket detail", () => {
-		usePathname.mockReturnValue("/messages")
+describe("MessagesChatArea screenshot paste", () => {
+	/**
+	 * The composer is the only place this can be proven: the helper decides what a paste
+	 * carries, but what matters to the person pasting is that the attachment appears in the
+	 * thread they are typing in, without a file picker and without a file left on their disk.
+	 */
+	it("attaches a pasted screenshot to the message being typed", async () => {
+		usePathname.mockReturnValue("/qchat")
 		render(<MessagesChatArea />)
 
-		expect(screen.getByRole("link", { name: "TECH-42-TICKET" })).toHaveAttribute(
-			"href",
-			"/submit-ticket?ticketId=42"
-		)
+		const composer = screen.getByPlaceholderText("Type a message…")
+		const screenshot = new File([new Uint8Array([1, 2, 3])], "image.png", { type: "image/png" })
+
+		fireEvent.paste(composer, {
+			clipboardData: {
+				files: [screenshot],
+				getData: () => "",
+			},
+		})
+
+		expect(await screen.findByRole("button", { name: "Remove attachment" })).toBeInTheDocument()
+		expect(screen.getByText(/^screenshot-\d{4}-\d{2}-\d{2}-\d{6}\.png$/)).toBeInTheDocument()
 	})
 
-	it("renders the same server-provided code to the admin ticket detail in admin messages", () => {
-		usePathname.mockReturnValue("/admin/messages")
+	it("leaves a text paste to the textarea", () => {
+		usePathname.mockReturnValue("/qchat")
 		render(<MessagesChatArea />)
 
-		expect(screen.getByRole("link", { name: "TECH-42-TICKET" })).toHaveAttribute(
-			"href",
-			"/admin/tickets/42"
-		)
+		const composer = screen.getByPlaceholderText("Type a message…")
+		fireEvent.paste(composer, {
+			clipboardData: {
+				files: [new File([new Uint8Array([1])], "image.png", { type: "image/png" })],
+				getData: (type: string) => (type === "text/plain" ? "pasted words" : ""),
+			},
+		})
+
+		expect(screen.queryByRole("button", { name: "Remove attachment" })).not.toBeInTheDocument()
+	})
+})
+
+describe("MessagesChatArea team thread, staff view (T-008 §10)", () => {
+	it("names the teammate who replied and shows the client-facing file name", () => {
+		threadExtra.messages = [
+			{
+				id: "message-2",
+				conversationId: "conversation-1",
+				senderId: "staff-2",
+				senderName: "Sentinel Teammate",
+				type: "file",
+				content: "Sentinel notes.pdf",
+				fileUrl: "https://api.example.test/v1/files/f1",
+				ticketId: null,
+				ticketCode: null,
+				isRead: false,
+				isDeletedForEveryone: false,
+				replyTo: null,
+				staffSender: {
+					name: "Sentinel Teammate",
+					email: "t@x.test",
+					roleLabel: "Operations Admin",
+				},
+				customerFileName: "QLegal-document-2026-09-03.pdf",
+				createdAt: "2026-09-03T04:00:00.000Z",
+				updatedAt: "2026-09-03T04:00:00.000Z",
+			},
+		]
+		try {
+			render(<MessagesChatArea />)
+			expect(screen.getByText("Sentinel Teammate · Operations Admin")).toBeInTheDocument()
+			expect(screen.getByText("Client sees: QLegal-document-2026-09-03.pdf")).toBeInTheDocument()
+		} finally {
+			threadExtra.messages = []
+		}
 	})
 })

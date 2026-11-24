@@ -74,6 +74,17 @@ export function MessagesContent() {
 		const off2 = subscribeQlegalEvent("dm:conversation-updated", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
+		const offDeleted = subscribeQlegalEvent("dm:conversation-deleted", payload => {
+			queryClient.setQueryData(
+				api.message.listConversations.key(),
+				(old: Conversation[] | undefined) =>
+					old?.filter(conversation => conversation.id !== payload.conversationId) ?? []
+			)
+			if (selectedId === payload.conversationId) setSelectedId("")
+			void queryClient.removeQueries({
+				queryKey: [...api.message.getMessages.key(), { id: payload.conversationId }],
+			})
+		})
 		const off3 = subscribeQlegalEvent("dm:read", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
@@ -81,6 +92,7 @@ export function MessagesContent() {
 		return () => {
 			off1()
 			off2()
+			offDeleted()
 			off3()
 		}
 	}, [queryClient])
@@ -228,7 +240,9 @@ function ConversationRow({
 			)}
 		>
 			<Avatar size="sm">
-				<AvatarFallback className={cn(isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}>
+				<AvatarFallback
+					className={cn(isQuanbyLegal && "bg-primary font-semibold text-primary-foreground")}
+				>
 					{isQuanbyLegal ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(peer)}
 				</AvatarFallback>
 			</Avatar>
@@ -257,7 +271,7 @@ function ConversationRow({
 						{conversation.lastMessagePreview}
 					</p>
 					{conversation.unreadCount > 0 && (
-						<Badge variant="default" className="ml-2 shrink-0 text-[10px]">
+						<Badge variant="default" className="ml-2 shrink-0 text-[0.625rem]">
 							{conversation.unreadCount}
 						</Badge>
 					)}
@@ -286,7 +300,7 @@ function MessageBubble({ message, currentUserId }: { message: Message; currentUs
 				/>
 				<div
 					className={cn(
-						"mt-1 flex items-center gap-1 text-[10px]",
+						"mt-1 flex items-center gap-1 text-[0.625rem]",
 						isMe ? "text-primary-foreground/70 justify-end" : "text-muted-foreground"
 					)}
 				>

@@ -7,13 +7,11 @@ import {
 import { billerooRequest } from "./billeroo.client"
 
 /**
- * PUT /voucher/company — upsert Billeroo merchant company records for ENPs.
+ * Create or update Billeroo merchant company records for ENPs.
+ * AltPayNet uses one endpoint for both: PUT /voucher/company.
  */
 export async function billerooUpsertCompanies(items: BillerooCompanyUpsertItem[]): Promise<void> {
-	const body = BillerooCompanyUpsertRequestSchema.parse({ data: items })
-	const raw = await billerooRequest<unknown>("/voucher/company", {
-		method: "PUT",
-		body: JSON.stringify(body),
-	})
+	const body = JSON.stringify(BillerooCompanyUpsertRequestSchema.parse({ data: items }))
+	const raw = await billerooRequest<unknown>("/voucher/company", { method: "PUT", body })
 	BillerooCompanyUpsertResponseSchema.parse(raw)
 }

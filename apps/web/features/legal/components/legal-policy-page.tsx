@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import {
@@ -24,6 +25,9 @@ interface LegalPolicyPageProps {
 	document: LegalPolicyDocument
 	relatedHref: Route
 	relatedLabel: string
+	supportEmail?: string
+	dpoEmail?: string
+	compactHeading?: boolean
 }
 
 function sectionId(title: string) {
@@ -31,6 +35,24 @@ function sectionId(title: string) {
 		.toLowerCase()
 		.replace(/[^a-z0-9]+/g, "-")
 		.replace(/(^-|-$)/g, "")
+}
+
+function PolicyText({ text }: { text: string }) {
+	const parts = text.split("Privacy Policy")
+	if (parts.length === 1) return text
+	return parts.map((part, index) => (
+		<span key={`${index}-${part.slice(0, 12)}`}>
+			{part}
+			{index < parts.length - 1 ? (
+				<Link
+					href={"/privacy-policy" as Route}
+					className="text-primary underline underline-offset-2"
+				>
+					Privacy Policy
+				</Link>
+			) : null}
+		</span>
+	))
 }
 
 function PolicyBullets({ items }: { items: string[] }) {
@@ -51,19 +73,21 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 					key={paragraph.slice(0, 64)}
 					className="text-muted-foreground text-justify text-sm leading-snug"
 				>
-					{paragraph}
+					<PolicyText text={paragraph} />
 				</p>
 			))}
 			{section.bullets ? <PolicyBullets items={section.bullets} /> : null}
-			{section.subsections?.map(subsection => (
-				<div key={subsection.title} className="space-y-2 pt-1">
-					<h3 className="text-foreground text-sm font-semibold">{subsection.title}</h3>
+			{section.subsections?.map((subsection, index) => (
+				<div key={subsection.title ?? `section-block-${index}`} className="space-y-2 pt-1">
+					{subsection.title ? (
+						<h3 className="text-foreground text-sm font-semibold">{subsection.title}</h3>
+					) : null}
 					{subsection.paragraphs?.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}
 							className="text-muted-foreground text-justify text-sm leading-snug"
 						>
-							{paragraph}
+							<PolicyText text={paragraph} />
 						</p>
 					))}
 					{subsection.bullets ? <PolicyBullets items={subsection.bullets} /> : null}
@@ -73,7 +97,14 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 	)
 }
 
-export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPolicyPageProps) {
+export function LegalPolicyPage({
+	document,
+	relatedHref,
+	relatedLabel,
+	supportEmail = "support@quanbyit.com",
+	dpoEmail = "dpo@quanbyit.com",
+	compactHeading = false,
+}: LegalPolicyPageProps) {
 	const introPreview = document.intro.slice(0, 2)
 	const introRest = document.intro.slice(2)
 
@@ -92,7 +123,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Home</span>
 						</Link>
-						<Logo href={"/" as Route} text="NotarioPH" size="sm" />
+						<Logo href={"/" as Route} text={brand.name} size="sm" />
 					</div>
 					<div className="flex items-center gap-2">
 						<Link
@@ -108,7 +139,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 
 			<div className="mx-auto grid max-w-6xl gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 lg:px-8">
 				<aside className="lg:sticky lg:top-16 lg:self-start">
-					<p className="text-muted-foreground mb-2 text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground mb-2 text-[0.6875rem] font-medium tracking-wide uppercase">
 						On this page
 					</p>
 					<nav className="border-border/70 max-h-[70vh] space-y-0.5 overflow-y-auto rounded-xl border p-2 text-sm">
@@ -126,10 +157,20 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 
 				<article className="min-w-0">
 					<header className="border-border/60 space-y-2 border-b pb-5">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						<p
+							className={cn(
+								"text-muted-foreground font-medium tracking-wide uppercase",
+								compactHeading ? "text-[0.6875rem]" : "text-xs"
+							)}
+						>
 							Effective {document.effectiveDate}
 						</p>
-						<h1 className="text-foreground text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+						<h1
+							className={cn(
+								"text-foreground font-semibold tracking-tight text-balance",
+								compactHeading ? "text-base sm:text-lg" : "text-2xl sm:text-3xl"
+							)}
+						>
 							{document.title}
 						</h1>
 						<p className="text-muted-foreground text-xs leading-snug sm:text-sm">
@@ -141,7 +182,10 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 						{introPreview.map(paragraph => (
 							<p
 								key={paragraph.slice(0, 48)}
-								className="text-muted-foreground text-justify text-sm leading-snug"
+								className={cn(
+									"text-muted-foreground text-justify leading-snug",
+									compactHeading ? "text-[0.6875rem]" : "text-sm"
+								)}
 							>
 								{paragraph}
 							</p>
@@ -156,7 +200,10 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 										{introRest.map(paragraph => (
 											<p
 												key={paragraph.slice(0, 48)}
-												className="text-muted-foreground text-justify text-sm leading-snug"
+												className={cn(
+													"text-muted-foreground text-justify leading-snug",
+													compactHeading ? "text-[0.6875rem]" : "text-sm"
+												)}
 											>
 												{paragraph}
 											</p>
@@ -194,17 +241,14 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 						<p>
 							Questions? Contact{" "}
 							<a
-								href="mailto:support@quanbyit.com"
+								href={`mailto:${supportEmail}`}
 								className="text-primary underline underline-offset-2"
 							>
-								support@quanbyit.com
+								{supportEmail}
 							</a>{" "}
 							or our Data Protection Officer at{" "}
-							<a
-								href="mailto:dpo@quanbyit.com"
-								className="text-primary underline underline-offset-2"
-							>
-								dpo@quanbyit.com
+							<a href={`mailto:${dpoEmail}`} className="text-primary underline underline-offset-2">
+								{dpoEmail}
 							</a>
 							.
 						</p>

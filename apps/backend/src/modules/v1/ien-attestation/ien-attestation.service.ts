@@ -10,6 +10,8 @@ import {
 	requiresNotarialAttestation,
 	signerUsesIenSigningPath,
 	witnessAttestationApplies,
+	type AttestationPrincipalCapacity,
+	type AttestationSignerCount,
 	type AttestationTemplate,
 	type AttestationTemplateKey,
 	type IenAttestationRole,
@@ -40,6 +42,13 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
+import { reviewFileSigningDetailsForAppointmentFile } from "@/modules/v1/quicksign/lib/review-file-signing-mode"
+import {
+	confirmedToSignForAttestation,
+	partyRequiresIenAttestation,
+	partyRequiresLiveSignatureOnPreSignedDocument,
+	reviewSigningStatusForEmail,
+} from "./lib/pre-signed-party-attestation-filter"
 import {
 	findSignerSlotScheduledAt,
 	formatSignerScheduleNotOpenMessage,
@@ -52,6 +61,11 @@ import {
 	isPresenceGateOpenForUser,
 } from "@/modules/v1/sessions/session-presence.service"
 
+import {
+	formatAttestationDate,
+	resolveAttestationPlaceholders,
+} from "./lib/resolve-attestation-placeholders"
+
 type AppointmentRow = typeof appointments.$inferSelect
 type TemplateRow = typeof enpNotarialAttestationTemplates.$inferSelect
 
@@ -61,6 +75,8 @@ const NOTARIAL_ATTESTATION_ACT_TYPES: NotarialAttestationActType[] = [
 	"oath_affirmation",
 	"copy_certification",
 	"signature_witnessing",
+	"inspection_request",
+	"reproduction_request",
 ]
 const NOTARIAL_ATTESTATION_SESSION_MODES: NotarialAttestationSessionMode[] = [
 	"remote",
@@ -69,6 +85,11 @@ const NOTARIAL_ATTESTATION_SESSION_MODES: NotarialAttestationSessionMode[] = [
 ]
 const SIGNING_MODES: SigningMode[] = ["live", "pre_signed"]
 const IEN_ATTESTATION_ROLES: IenAttestationRole[] = ["enp", "principal", "witness"]
+const ATTESTATION_SIGNER_COUNTS: AttestationSignerCount[] = ["individual", "multiple"]
+const ATTESTATION_PRINCIPAL_CAPACITIES: AttestationPrincipalCapacity[] = [
+	"individual",
+	"representative",
+]
 
 /** Breaks circular import with meeting-signers.service.ts at module load time. */
 const lazyMeetingSignersService = () =>
@@ -87,7 +108,9 @@ export class IenAttestationService {
 	buildIenSignPageUrl(
 		appointmentId: string,
 		documentFileId: string,
-		role: IenAttestationRole
+		role: IenAttestationRole,
+		signerCount: AttestationSignerCount = "individual",
+		principalCapacity: AttestationPrincipalCapacity = "individual"
 	): string {
 		const base = publicAppUrl().replace(/\/$/, "")
 		const params = new URLSearchParams({
@@ -106,9 +129,20 @@ export class IenAttestationService {
 		for (const notarizationType of NOTARIAL_ATTESTATION_ACT_TYPES) {
 			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
 				for (const signingMode of SIGNING_MODES) {
-					for (const role of IEN_ATTESTATION_ROLES) {
-						const key = { notarizationType, sessionMode, signingMode, role }
-						if (this.systemDefaultText(key)) keys.set(this.templateKey(key), key)
+					for (const signerCount of ATTESTATION_SIGNER_COUNTS) {
+						for (const principalCapacity of ATTESTATION_PRINCIPAL_CAPACITIES) {
+							for (const role of IEN_ATTESTATION_ROLES) {
+								const key = {
+									notarizationType,
+									sessionMode,
+									signingMode,
+									role,
+									signerCount,
+									principalCapacity,
+								}
+								if (this.systemDefaultText(key)) keys.set(this.templateKey(key), key)
+							}
+						}
 					}
 				}
 			}
@@ -145,6 +179,8 @@ export class IenAttestationService {
 				sessionMode: input.sessionMode,
 				signingMode: input.signingMode,
 				role: input.role,
+				signerCount: input.signerCount,
+				principalCapacity: input.principalCapacity,
 				content,
 				createdAt: now,
 				updatedAt: now,
@@ -156,6 +192,8 @@ export class IenAttestationService {
 					enpNotarialAttestationTemplates.sessionMode,
 					enpNotarialAttestationTemplates.signingMode,
 					enpNotarialAttestationTemplates.role,
+					enpNotarialAttestationTemplates.signerCount,
+					enpNotarialAttestationTemplates.principalCapacity,
 				],
 				set: {
 					content,
@@ -190,7 +228,9 @@ export class IenAttestationService {
 					eq(enpNotarialAttestationTemplates.notarizationType, input.notarizationType),
 					eq(enpNotarialAttestationTemplates.sessionMode, input.sessionMode),
 					eq(enpNotarialAttestationTemplates.signingMode, input.signingMode),
-					eq(enpNotarialAttestationTemplates.role, input.role)
+					eq(enpNotarialAttestationTemplates.role, input.role),
+					eq(enpNotarialAttestationTemplates.signerCount, input.signerCount),
+					eq(enpNotarialAttestationTemplates.principalCapacity, input.principalCapacity)
 				)
 			)
 
@@ -249,7 +289,14 @@ export class IenAttestationService {
 			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
 				for (const signingMode of SIGNING_MODES) {
 					for (const role of IEN_ATTESTATION_ROLES) {
-						selected.push({ notarizationType, sessionMode, signingMode, role })
+						selected.push({
+							notarizationType,
+							sessionMode,
+							signingMode,
+							role,
+							signerCount: "individual",
+							principalCapacity: "individual",
+						})
 					}
 				}
 			}
@@ -301,6 +348,9 @@ export class IenAttestationService {
 			sessionMode: "in_person",
 			role: "enp",
 			signingMode: project.signingMode,
+			appointmentId: project.appointmentId,
+			documentFileId: project.documentFileObjectId,
+			signerUserId: ctx.userId,
 		})
 		const now = new Date()
 		await db
@@ -360,7 +410,10 @@ export class IenAttestationService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
 		documentFileId: string,
-		role: IenAttestationRole
+		role: IenAttestationRole,
+		signerCount: AttestationSignerCount = "individual",
+		principalCapacity: AttestationPrincipalCapacity = "individual",
+		acknowledgmentText?: string
 	): Promise<ListIenAttestationsResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -382,6 +435,11 @@ export class IenAttestationService {
 		}
 
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
+		if (acknowledgmentText?.trim() && role !== "enp") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only the assigned ENP may edit the notarial acknowledgment text",
+			})
+		}
 
 		if (
 			project.signingMode === "pre_signed" &&
@@ -397,13 +455,20 @@ export class IenAttestationService {
 		}
 
 		const signerName = await this.resolveSignerDisplayName(ctx.userId, role)
-		const acknowledgmentText = await this.resolveAttestationText({
+		const resolvedAcknowledgmentText = await this.resolveAttestationText({
 			enpUserId: apt.enpUserId,
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role,
 			signingMode: project.signingMode,
+			appointmentId: apt.id,
+			documentFileId,
+			signerUserId: ctx.userId,
+			principalUserId: apt.clientUserId,
+			principalCapacity,
+			signerCount,
 		})
+		const finalAcknowledgmentText = acknowledgmentText?.trim() || resolvedAcknowledgmentText
 		const now = new Date()
 		await db
 			.insert(ienNotarialAttestations)
@@ -415,7 +480,7 @@ export class IenAttestationService {
 				userId: ctx.userId,
 				signerEmail: user.email.trim(),
 				signerName,
-				acknowledgmentText,
+				acknowledgmentText: finalAcknowledgmentText,
 				confirmedAt: now,
 				createdAt: now,
 			})
@@ -430,11 +495,56 @@ export class IenAttestationService {
 					appointmentId: apt.id,
 					signerEmail: user.email.trim(),
 					signerName,
-					acknowledgmentText,
+					acknowledgmentText: finalAcknowledgmentText,
 				},
 			})
 
 		return this.buildListResponse(project, await this.loadAttestationRows(project.id), apt)
+	}
+
+	async previewAppointmentAttestation(
+		ctx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		role: IenAttestationRole,
+		signingMode: SigningMode = "live",
+		signerCount: AttestationSignerCount = "individual",
+		principalCapacity: AttestationPrincipalCapacity = "individual"
+	): Promise<{ content: string }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Notarial attestations do not apply to this session",
+			})
+		}
+
+		await this.assertCanViewAppointmentAttestations(ctx, apt, documentFileId)
+		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
+		let resolvedSigningMode = signingMode
+		try {
+			resolvedSigningMode = (await this.loadProjectForAppointmentDocument(apt, documentFileId))
+				.signingMode
+		} catch (error) {
+			if (!(error instanceof ORPCError) || error.code !== "NOT_FOUND") throw error
+		}
+
+		return {
+			content: await this.resolveAttestationText({
+				enpUserId: apt.enpUserId,
+				notarizationType: apt.notarizationType,
+				sessionMode: apt.sessionMode,
+				role,
+				signingMode: resolvedSigningMode,
+				appointmentId: apt.id,
+				documentFileId,
+				signerUserId: ctx.userId,
+				principalUserId: apt.clientUserId,
+				principalCapacity,
+				signerCount,
+			}),
+		}
 	}
 
 	/** Records a notarial attestation when required; no-op if already recorded or not applicable. */
@@ -497,6 +607,10 @@ export class IenAttestationService {
 			sessionMode: apt.sessionMode,
 			role: "principal",
 			signingMode: project.signingMode,
+			appointmentId: apt.id,
+			documentFileId,
+			signerUserId: principalUserId,
+			principalUserId,
 		})
 		const now = new Date()
 		await db
@@ -584,18 +698,34 @@ export class IenAttestationService {
 			}
 		}
 
-		// Pre-signed parties only attest here; they draw on the ENB pad after the ENP seals.
+		// Pure pre-signed viewers only attest (they still must attest). Mixed to-sign
+		// parties still open DocOnChain after attestation, same as REN live signers.
 		if (project.signingMode === "pre_signed" && role !== "enp") {
-			return {
-				signDocumentUrl: null,
-				attestationRequired: false,
-				attestationComplete: hasAttestation,
+			const needsLiveSignature = await this.partyNeedsLiveSignatureOnPreSignedDocument(
+				apt,
+				documentFileId,
+				ctx.userId
+			)
+			if (!needsLiveSignature) {
+				return {
+					signDocumentUrl: null,
+					attestationRequired: false,
+					attestationComplete: hasAttestation,
+				}
 			}
 		}
 
 		if (role === "enp") {
 			if (project.signingMode === "pre_signed") {
 				await this.assertPreSignedPartyAttestationsComplete(apt, documentFileId, attestationRows)
+				const toSignParties = await this.listPreSignedPartyAttestations(
+					apt,
+					documentFileId,
+					attestationRows
+				)
+				if (toSignParties.length) {
+					await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
+				}
 			} else {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId, apt.enpUserId)
 			}
@@ -676,6 +806,18 @@ export class IenAttestationService {
 		const rows = await this.loadAttestationRows(project.id)
 		if (role === "enp" && project.signingMode === "pre_signed") {
 			await this.assertPreSignedPartyAttestationsComplete(args.apt, args.documentFileId, rows)
+			const toSignParties = await this.listPreSignedPartyAttestations(
+				args.apt,
+				args.documentFileId,
+				rows
+			)
+			if (toSignParties.length) {
+				await this.assertNonNotarySignersComplete(
+					args.apt.id,
+					args.documentFileId,
+					args.apt.enpUserId
+				)
+			}
 		}
 		if (rows.some(r => r.userId === args.signerUserId && r.role === role)) return
 
@@ -685,8 +827,10 @@ export class IenAttestationService {
 	}
 
 	/**
-	 * Pre-signed IEN: every principal and witness assigned to the document attests before the ENP
-	 * signs. Witnesses only count when witness attestation applies to the notarial act.
+	 * Pre-signed / mixed IEN: principals and witnesses kept on the document attest before
+	 * the ENP signs, including uploaded pre_signed viewers (DocOnChain Viewer; ENB +
+	 * attestation only). Witnesses only count when witness attestation applies to the
+	 * notarial act.
 	 */
 	async listPreSignedPartyAttestations(
 		apt: AppointmentRow,
@@ -697,6 +841,8 @@ export class IenAttestationService {
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+				signingOrder: meetingSignatureRequests.signingOrder,
 			})
 			.from(meetingSignatureRequests)
 			.where(
@@ -710,7 +856,12 @@ export class IenAttestationService {
 
 		const includeWitnesses = witnessAttestationApplies(apt.notarizationType)
 		const seen = new Set<string>()
-		const parties: { userId: string; role: "principal" | "witness" }[] = []
+		const parties: {
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder: number | null
+		}[] = []
 		for (const row of assigned) {
 			const userId = row.signerUserId?.trim()
 			if (!userId || userId === apt.enpUserId) continue
@@ -719,7 +870,12 @@ export class IenAttestationService {
 			const key = `${role}:${userId}`
 			if (seen.has(key)) continue
 			seen.add(key)
-			parties.push({ userId, role })
+			parties.push({
+				userId,
+				role,
+				status: row.status ?? null,
+				signingOrder: row.signingOrder ?? null,
+			})
 		}
 		const clientUserId = apt.clientUserId?.trim()
 		if (
@@ -727,16 +883,162 @@ export class IenAttestationService {
 			clientUserId !== apt.enpUserId &&
 			!parties.some(p => p.role === "principal")
 		) {
-			parties.unshift({ userId: clientUserId, role: "principal" })
+			parties.unshift({ userId: clientUserId, role: "principal", status: "pending", signingOrder: null })
 		}
 
+		const required = await this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "attest")
+
 		return Promise.all(
-			parties.map(async party => ({
-				...party,
+			required.map(async party => ({
+				userId: party.userId,
+				role: party.role,
 				name: await this.resolveSignerDisplayName(party.userId, party.role),
 				attested: rows.some(r => r.userId === party.userId && r.role === party.role),
 			}))
 		)
+	}
+
+	private async filterPreSignedPartiesThatMustLiveSign(
+		apt: AppointmentRow,
+		documentFileId: string,
+		parties: {
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder?: number | null
+		}[]
+	): Promise<{ userId: string; role: "principal" | "witness"; status: string | null; signingOrder?: number | null }[]> {
+		return this.filterPreSignedPartiesByRoleNeed(apt, documentFileId, parties, "live-sign")
+	}
+
+	private async filterPreSignedPartiesByRoleNeed(
+		apt: AppointmentRow,
+		documentFileId: string,
+		parties: {
+			userId: string
+			role: "principal" | "witness"
+			status: string | null
+			signingOrder?: number | null
+		}[],
+		need: "attest" | "live-sign"
+	): Promise<{
+		userId: string
+		role: "principal" | "witness"
+		status: string | null
+		signingOrder?: number | null
+	}[]> {
+		if (!parties.length) return []
+		const [details, qsSigners, emailRows, enpOrder, project] = await Promise.all([
+			reviewFileSigningDetailsForAppointmentFile(apt.id, documentFileId),
+			db
+				.select({
+					email: quicksignSigners.email,
+					signedAt: quicksignSigners.signedAt,
+				})
+				.from(quicksignSigners)
+				.innerJoin(quicksignProjects, eq(quicksignProjects.id, quicksignSigners.projectId))
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, apt.id),
+						eq(quicksignProjects.documentFileObjectId, documentFileId)
+					)
+				),
+			db
+				.select({ id: users.id, email: users.email })
+				.from(users)
+				.where(
+					inArray(
+						users.id,
+						parties.map(party => party.userId)
+					)
+				),
+			db
+				.select({ signingOrder: meetingSignatureRequests.signingOrder })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+						eq(meetingSignatureRequests.signerUserId, apt.enpUserId)
+					)
+				)
+				.limit(1)
+				.then(rows => rows[0] ?? null),
+			db
+				.select({ signersConfirmedAt: quicksignProjects.signersConfirmedAt })
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, apt.id),
+						eq(quicksignProjects.documentFileObjectId, documentFileId)
+					)
+				)
+				.limit(1)
+				.then(rows => rows[0] ?? null),
+		])
+		const reviewParties =
+			(details as { parties?: Array<{ email?: string | null; partyIndex?: number | null; signingStatus?: string | null }> } | null)
+				?.parties ?? []
+		const emailByUserId = new Map(emailRows.map(row => [row.id, row.email?.trim() ?? ""]))
+		const qsByEmail = new Map(
+			qsSigners.map(signer => [signer.email.trim().toLowerCase(), signer] as const)
+		)
+		const signersConfirmed = Boolean(project?.signersConfirmedAt)
+		const enpSigningOrder = enpOrder?.signingOrder ?? null
+		return parties.filter(party => {
+			const email = emailByUserId.get(party.userId) ?? null
+			const qs = email ? qsByEmail.get(email.toLowerCase()) : undefined
+			const reviewStatus = reviewSigningStatusForEmail({
+				email,
+				isBookingClient: party.userId === apt.clientUserId,
+				reviewParties,
+			})
+			const facts = {
+				reviewStatus,
+				hasQsRow: Boolean(qs),
+				qsSignedAt: qs?.signedAt,
+				msrStatus: party.status,
+				confirmedToSign: confirmedToSignForAttestation({
+					signersConfirmed,
+					signingOrder: party.signingOrder,
+					enpSigningOrder,
+					qsSignedAt: qs?.signedAt,
+				}),
+			}
+			return need === "live-sign"
+				? partyRequiresLiveSignatureOnPreSignedDocument(facts)
+				: partyRequiresIenAttestation(facts)
+		})
+	}
+
+	private async partyNeedsLiveSignatureOnPreSignedDocument(
+		apt: AppointmentRow,
+		documentFileId: string,
+		userId: string
+	): Promise<boolean> {
+		const [assigned] = await db
+			.select({
+				signerRole: meetingSignatureRequests.signerRole,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		const role = assigned?.signerRole === "witness" ? "witness" : "principal"
+		const live = await this.filterPreSignedPartiesThatMustLiveSign(apt, documentFileId, [
+			{
+				userId,
+				role,
+				status: assigned?.status ?? "pending",
+			},
+		])
+		return live.length > 0
 	}
 
 	private async assertPreSignedPartyAttestationsComplete(
@@ -902,6 +1204,12 @@ export class IenAttestationService {
 		sessionMode: AppointmentRow["sessionMode"]
 		role: IenAttestationRole
 		signingMode: SigningMode
+		appointmentId?: string | null
+		documentFileId: string
+		signerUserId: string
+		principalUserId?: string
+		principalCapacity?: AttestationPrincipalCapacity
+		signerCount?: AttestationSignerCount
 	}): Promise<string> {
 		const [custom] = await db
 			.select({ content: enpNotarialAttestationTemplates.content })
@@ -912,19 +1220,90 @@ export class IenAttestationService {
 					eq(enpNotarialAttestationTemplates.notarizationType, args.notarizationType),
 					eq(enpNotarialAttestationTemplates.sessionMode, args.sessionMode),
 					eq(enpNotarialAttestationTemplates.signingMode, args.signingMode),
-					eq(enpNotarialAttestationTemplates.role, args.role)
+					eq(enpNotarialAttestationTemplates.role, args.role),
+					eq(enpNotarialAttestationTemplates.signerCount, args.signerCount ?? "individual"),
+					eq(
+						enpNotarialAttestationTemplates.principalCapacity,
+						args.principalCapacity ?? "individual"
+					)
 				)
 			)
 			.limit(1)
 		const customText = custom?.content?.trim()
-		if (customText) return customText
+		if (customText) return this.resolveAttestationTextPlaceholders(customText, args)
 
-		const text = this.systemDefaultText(args)
-		if (text) return text
+		const text = this.systemDefaultText({
+			notarizationType: args.notarizationType,
+			sessionMode: args.sessionMode,
+			signingMode: args.signingMode,
+			role: args.role,
+			signerCount: args.signerCount ?? "individual",
+			principalCapacity: args.principalCapacity ?? "individual",
+		})
+		if (text) return this.resolveAttestationTextPlaceholders(text, args)
 
 		throw new ORPCError("BAD_REQUEST", {
 			message: `No attestation template is configured for role ${args.role}`,
 		})
+	}
+
+	private async resolveAttestationTextPlaceholders(
+		content: string,
+		args: {
+			enpUserId: string
+			appointmentId?: string | null
+			documentFileId: string
+			signerUserId: string
+			principalUserId?: string
+			principalCapacity?: AttestationPrincipalCapacity
+			signerCount?: AttestationSignerCount
+		}
+	): Promise<string> {
+		const principalUserId =
+			args.principalUserId ??
+			(await this.resolvePrincipalUserId(args.appointmentId, args.documentFileId)) ??
+			args.signerUserId
+		const [principal] = await db
+			.select({ governmentIdType: clientProfiles.governmentIdType })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, principalUserId))
+			.limit(1)
+		const now = new Date()
+		return resolveAttestationPlaceholders(content, {
+			notarizationDate: formatAttestationDate(now),
+			principalName: await this.resolveSignerDisplayName(principalUserId, "principal"),
+			enpName: await this.resolveSignerDisplayName(args.enpUserId, "enp"),
+			idUsedForVerification:
+				principal?.governmentIdType?.trim() || "competent evidence of identity",
+			enpSigningDate: formatAttestationDate(now),
+		})
+	}
+
+	private async resolvePrincipalUserId(
+		appointmentId: string | null | undefined,
+		documentFileId: string
+	): Promise<string | null> {
+		if (!appointmentId) return null
+		const [signer] = await db
+			.select({ signerUserId: meetingSignatureRequests.signerUserId })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerRole, "principal")
+				)
+			)
+			.orderBy(asc(meetingSignatureRequests.signingOrder))
+			.limit(1)
+		if (signer?.signerUserId) return signer.signerUserId
+
+		const [appointment] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return appointment?.clientUserId ?? null
 	}
 
 	private requireUserId(ctx: QlegalSessionContext | null): string {
@@ -941,12 +1320,21 @@ export class IenAttestationService {
 				asc(enpNotarialAttestationTemplates.notarizationType),
 				asc(enpNotarialAttestationTemplates.sessionMode),
 				asc(enpNotarialAttestationTemplates.signingMode),
-				asc(enpNotarialAttestationTemplates.role)
+				asc(enpNotarialAttestationTemplates.role),
+				asc(enpNotarialAttestationTemplates.signerCount),
+				asc(enpNotarialAttestationTemplates.principalCapacity)
 			)
 	}
 
 	private templateKey(key: AttestationTemplateKey): string {
-		return [key.notarizationType, key.sessionMode, key.signingMode, key.role].join(":")
+		return [
+			key.notarizationType,
+			key.sessionMode,
+			key.signingMode,
+			key.role,
+			key.signerCount,
+			key.principalCapacity,
+		].join(":")
 	}
 
 	private templateKeyFromRow(row: TemplateRow): AttestationTemplateKey {
@@ -955,6 +1343,8 @@ export class IenAttestationService {
 			sessionMode: row.sessionMode,
 			signingMode: row.signingMode,
 			role: row.role,
+			signerCount: row.signerCount,
+			principalCapacity: row.principalCapacity,
 		}
 	}
 
@@ -969,6 +1359,8 @@ export class IenAttestationService {
 				sessionMode: key.sessionMode,
 				role: key.role,
 				signingMode: key.signingMode,
+				signerCount: key.signerCount,
+				principalCapacity: key.principalCapacity,
 			})?.trim() || null
 		)
 	}
@@ -1041,6 +1433,8 @@ export class IenAttestationService {
 					sessionMode: apt.sessionMode,
 					signingMode: project.signingMode,
 					role,
+					signerCount: (signers.length > 1 ? "multiple" : "individual") as AttestationSignerCount,
+					principalCapacity: "individual" as const,
 				}
 				keys.set(this.templateKey(key), key)
 			}

@@ -9,9 +9,10 @@ import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { orpc } from "@/services/orpc/client"
+import { orpc, orpcClient } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	patchBookingQuotePaymentStatusCache,
@@ -19,7 +20,10 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
 import { EinvoicePaymentStatus } from "@/features/appointments/components/einvoice-payment-status"
+import { ExternalPaymentPanel } from "@/features/appointments/components/external-payment-panel"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+
+import { PaymongoCardMethodLabel } from "./paymongo-card-brands"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -29,6 +33,7 @@ function formatPhp(amount: number): string {
 }
 
 interface BookingQuotePaymentPanelProps {
+	isConsultation?: boolean
 	appointmentId: string
 	enabled?: boolean
 	onPaid?: () => void
@@ -40,10 +45,12 @@ interface BookingQuotePaymentPanelProps {
 }
 
 /**
- * Quote settlement through the e-Snapped e-invoice. Wallet credit (from cancellations) is
+ * Quote settlement through the e-Snapped e-invoice, or directly to the ENP (GCash, Maya,
+ * bank transfer) with a client-uploaded proof the ENP confirms. Wallet credit (from cancellations) is
  * applied automatically by the server and shown here read-only.
  */
 export function BookingQuotePaymentPanel({
+	isConsultation = false,
 	appointmentId,
 	enabled = true,
 	onPaid,
@@ -56,26 +63,39 @@ export function BookingQuotePaymentPanel({
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
 	const paid = status?.paid ?? false
-	const einvoiceMode = Boolean(status?.einvoiceEnabled || status?.einvoice)
+	const externalPayment = status?.externalPayment ?? null
+	const checkoutUrl = status?.checkoutUrl?.trim() || ""
+	const paymongoMode =
+		!externalPayment &&
+		(status?.paymentProvider === "paymongo" || Boolean(checkoutUrl)) &&
+		!status?.einvoice?.paymentUrl
+	const einvoiceMode =
+		!externalPayment &&
+		!paymongoMode &&
+		Boolean(status?.einvoiceEnabled || status?.einvoice?.paymentUrl)
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
 		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
-	const walletCreditPhp = Math.max(0, Math.floor(status?.tokenCreditAppliedPhp ?? 0))
-	const outstandingCancellationFeePhp = Math.max(
-		0,
-		Math.floor(status?.outstandingCancellationFeePhp ?? 0)
-	)
-	const outstandingCancellationFeeCount = status?.outstandingCancellationFeeCount ?? 0
-
 	const refetchStatus = React.useCallback(async () => {
-		await statusQ.refetch()
-		void queryClient.invalidateQueries({ queryKey: ["wallet"] })
+		/** Force remote sync (PayMongo retrieve) — poll alone only re-reads DB if webhook missed. */
+		const data = (await queryClient.fetchQuery({
+			...api.appointment.getBookingQuotePaymentStatus.queryOptions({
+				input: { id: appointmentId, syncFromRemote: true },
+			}),
+			queryFn: async () =>
+				(orpcClient as any).appointment.getBookingQuotePaymentStatus({
+					id: appointmentId,
+					syncFromRemote: true,
+				}) as Promise<BookingQuotePaymentStatus>,
+			staleTime: 0,
+		})) as BookingQuotePaymentStatus
+		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
-	}, [appointmentId, queryClient, statusQ])
+	}, [appointmentId, queryClient])
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
@@ -107,8 +127,6 @@ export function BookingQuotePaymentPanel({
 			patchBookingQuotePaymentStatusCache(queryClient, appointmentId, {
 				...status,
 				paid: true,
-				outstandingCancellationFeePhp: undefined,
-				outstandingCancellationFeeCount: undefined,
 				amountDuePhp: 0,
 			})
 		}
@@ -122,11 +140,10 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.documentReviewRequest.list.key(),
 		})
-		void queryClient.invalidateQueries({ queryKey: ["wallet"] })
 	}, [appointmentId, onPaid, paid, queryClient, status])
 
-	if (statusQ.isLoading && !status) {
-		return <p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
+	if (!status && !statusQ.isError) {
+		return <p className="text-muted-foreground text-sm">Preparing payment…</p>
 	}
 	if (statusQ.isError) {
 		return (
@@ -136,31 +153,9 @@ export function BookingQuotePaymentPanel({
 		)
 	}
 
-	const quoteExtras = (
-		<>
-			{outstandingCancellationFeePhp > 0 ? (
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					+ {formatPhp(outstandingCancellationFeePhp)} prior cancellation
-					{outstandingCancellationFeeCount > 1
-						? ` fees (${outstandingCancellationFeeCount})`
-						: " fee"}{" "}
-					— added to this quote.
-				</p>
-			) : null}
-			{walletCreditPhp > 0 ? (
-				<div className="flex items-center justify-between text-sm">
-					<span className="text-muted-foreground">Wallet credit applied</span>
-					<span className="font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
-						-{formatPhp(walletCreditPhp)}
-					</span>
-				</div>
-			) : null}
-		</>
-	)
-
 	if (paid) {
-		const paidWithSavedCredit = walletCreditPhp > 0 && walletCreditPhp >= totalFeePhp
 		const paidInvoiceRef = status?.einvoice?.referenceNo
+		const paidExternalRef = externalPayment?.referenceNo
 
 		return (
 			<div className="space-y-3">
@@ -171,21 +166,18 @@ export function BookingQuotePaymentPanel({
 						className="text-emerald-600 dark:text-emerald-400"
 					/>
 					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
-						{paidWithSavedCredit ? <>Paid with wallet credit</> : <>Payment complete</>}
+						Payment complete
 					</AlertTitle>
 					<AlertDescription>
-						{paidWithSavedCredit ? (
-							<p className="text-muted-foreground text-left text-xs leading-relaxed">
-								Your cancellation credit of {formatPhp(walletCreditPhp)} covered this quote.
-							</p>
-						) : walletCreditPhp > 0 ? (
-							<p className="text-muted-foreground text-left text-xs leading-relaxed">
-								Wallet credit of {formatPhp(walletCreditPhp)} was applied to this quote.
-							</p>
-						) : null}
 						{paidInvoiceRef ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Paid through e-invoice {paidInvoiceRef}.
+							</p>
+						) : null}
+						{externalPayment ? (
+							<p className="text-muted-foreground text-left text-xs leading-relaxed">
+								Your notary confirmed your direct payment
+								{paidExternalRef ? ` (reference ${paidExternalRef})` : ""}.
 							</p>
 						) : null}
 						<PaymentSettlementHint
@@ -195,9 +187,7 @@ export function BookingQuotePaymentPanel({
 							settledAt={status?.settledAt}
 							className="text-muted-foreground text-left text-xs leading-relaxed"
 						/>
-						{!paidWithSavedCredit &&
-						status?.settlementStatus !== "pending" &&
-						status?.settlementStatus !== "settled" ? (
+						{status?.settlementStatus !== "pending" && status?.settlementStatus !== "settled" ? (
 							<p className="text-muted-foreground text-left text-xs leading-relaxed">
 								Your appointment is confirmed.
 							</p>
@@ -213,17 +203,59 @@ export function BookingQuotePaymentPanel({
 			{!hideFeeBreakdown && status?.breakdown ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
-					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+					<MeetingFeeBreakdownView
+						breakdown={status.breakdown}
+						isConsultation={isConsultation}
+						className="w-full"
+					/>
 				</div>
 			) : null}
 
-			{quoteExtras}
-
-			{totalFeePhp > 0 && (!hideFeeBreakdown || walletCreditPhp > 0) ? (
+			{totalFeePhp > 0 && !hideFeeBreakdown ? (
 				<p className="text-foreground text-sm font-medium">Total due: {formatPhp(amountDuePhp)}</p>
 			) : null}
 
-			{einvoiceMode ? (
+			{externalPayment ? (
+				<ExternalPaymentPanel
+					appointmentId={appointmentId}
+					summary={externalPayment}
+					amountDuePhp={amountDuePhp}
+				/>
+			) : paymongoMode ? (
+				<div className="space-y-3 rounded-lg border p-3">
+					<p className="text-sm font-medium">Payment method</p>
+					<div className="border-foreground/15 space-y-2 rounded-md border px-3 py-2.5">
+						<PaymongoCardMethodLabel
+							title="Credit / Debit Card"
+							subtitle={`Visa · Mastercard · JCB via PayMongo. Amount due: ${formatPhp(amountDuePhp)}.`}
+						/>
+					</div>
+					{checkoutUrl ? (
+						<a
+							href={checkoutUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							className={cn(buttonVariants(), "w-full sm:w-auto")}
+						>
+							Pay with card
+						</a>
+					) : (
+						<p className="text-muted-foreground text-xs">Preparing card checkout…</p>
+					)}
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						This page updates automatically when payment clears.
+					</p>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						disabled={statusQ.isFetching}
+						onClick={() => void refetchStatus()}
+					>
+						{statusQ.isFetching ? "Checking…" : "Check payment status"}
+					</Button>
+				</div>
+			) : einvoiceMode ? (
 				<EinvoicePaymentStatus
 					einvoice={status?.einvoice}
 					amountDuePhp={amountDuePhp}
@@ -232,7 +264,7 @@ export function BookingQuotePaymentPanel({
 				/>
 			) : (
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					Your notary&apos;s e-invoice will be emailed to you. Pay it to confirm this booking.
+					Online payment is not available for this quote.
 				</p>
 			)}
 

@@ -15,6 +15,7 @@ import {
 	ResolveDmPeerByEmailSchema,
 	SearchDmPeersSchema,
 	SendMessageSchema,
+	SetConversationArchiveSchema,
 } from "./messages.schema.js"
 
 export const messagesContract = {
@@ -81,7 +82,7 @@ export const messagesContract = {
 		.route({
 			method: "POST",
 			path: "/messages/peers/search",
-			summary: "Search DM peers by name or email",
+			summary: "Suggest DM peers by name or email",
 			tags: ["Messages"],
 		})
 		.input(SearchDmPeersSchema)
@@ -115,4 +116,14 @@ export const messagesContract = {
 		})
 		.input(ConversationIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
+
+	setConversationArchive: oc
+		.route({
+			method: "POST",
+			path: "/messages/conversations/{id}/archive",
+			summary: "Archive or restore a QChat conversation (Superadmin only)",
+			tags: ["Messages"],
+		})
+		.input(SetConversationArchiveSchema)
+		.output(z.object({ ok: z.literal(true), archived: z.boolean() })),
 }

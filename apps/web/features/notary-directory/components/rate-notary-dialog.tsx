@@ -18,7 +18,7 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 
-import { saveClientNotaryRating } from "../lib/client-notary-ratings"
+import { CUSTOMER_SERVICE_REVIEW_URL } from "@repo/contracts"
 
 interface RateNotaryDialogProps {
 	open: boolean
@@ -40,14 +40,12 @@ export function RateNotaryDialog({
 	const [rating, setRating] = React.useState(0)
 	const [hoverRating, setHoverRating] = React.useState(0)
 	const [comment, setComment] = React.useState("")
-	const [submitting, setSubmitting] = React.useState(false)
 
 	React.useEffect(() => {
 		if (!open) return
 		setRating(0)
 		setHoverRating(0)
 		setComment("")
-		setSubmitting(false)
 	}, [open, appointmentId])
 
 	function handleSubmit() {
@@ -56,18 +54,17 @@ export function RateNotaryDialog({
 			return
 		}
 
-		setSubmitting(true)
-		saveClientNotaryRating({
-			appointmentId,
-			enpId,
-			enpName,
-			rating,
-			comment,
+		const reviewUrl = new URL(CUSTOMER_SERVICE_REVIEW_URL)
+		reviewUrl.searchParams.set("source", "notario")
+		reviewUrl.searchParams.set("appointmentId", appointmentId)
+		reviewUrl.searchParams.set("enpId", enpId)
+		reviewUrl.searchParams.set("rating", String(rating))
+		if (comment.trim()) reviewUrl.searchParams.set("comment", comment.trim().slice(0, 500))
+
+		window.open(reviewUrl.toString(), "_blank", "noopener,noreferrer")
+		toast.success(`Continue your review of ${enpName}`, {
+			description: "It opens in the customer service review dashboard.",
 		})
-		toast.success(`Thanks for rating ${enpName}`, {
-			description: "Saved on this device for now — ratings are not synced to the server yet.",
-		})
-		setSubmitting(false)
 		onRated?.()
 		onOpenChange(false)
 	}
@@ -75,12 +72,13 @@ export function RateNotaryDialog({
 	const shown = hoverRating || rating
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Rate your notary</DialogTitle>
 					<DialogDescription>
-						How was your session with {enpName}? Your feedback helps other clients.
+						How was your session with {enpName}? Your review is sent to the customer service
+						dashboard.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -134,8 +132,8 @@ export function RateNotaryDialog({
 					<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 						Cancel
 					</Button>
-					<Button type="button" disabled={submitting || rating < 1} onClick={handleSubmit}>
-						Submit rating
+					<Button type="button" disabled={rating < 1} onClick={handleSubmit}>
+						Continue to review
 					</Button>
 				</DialogFooter>
 			</DialogContent>

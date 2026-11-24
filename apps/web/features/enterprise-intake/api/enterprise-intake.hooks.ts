@@ -99,6 +99,8 @@ export type NotarizationType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+	| "inspection_request"
+	| "reproduction_request"
 
 export interface EnterpriseIntakeEnpTemplateOption {
 	id: string
@@ -166,7 +168,7 @@ export interface UpsertEnterpriseIntakeWorkflowInput {
 	defaultEnpUserId: string | null
 	legalTemplateFormId: string
 	notarizationType: NotarizationType
-	signerAdmissionMode?: "shared_room" | "queued_1to1"
+	signerAdmissionMode?: "shared_room"
 }
 
 export interface CreateEnterpriseIntakeTokenInput {

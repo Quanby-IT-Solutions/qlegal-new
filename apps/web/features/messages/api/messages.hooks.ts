@@ -17,6 +17,7 @@ import {
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { unreadCountForPeer } from "@/features/messages/lib/unread-for-peer"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -36,6 +37,16 @@ export function useConversationsQuery() {
 			staleTime: 30 * 1000,
 		})
 	)
+}
+
+/**
+ * Unread count for the DM thread with one peer. Reads the shared conversations cache, which
+ * the site shell keeps live (`dm:conversation-updated` / `dm:read` invalidate it) and the
+ * chat sheet refreshes after marking the thread read.
+ */
+export function useUnreadForPeer(peerUserId: string | null | undefined): number {
+	const conversationsQuery = useConversationsQuery()
+	return unreadCountForPeer(conversationsQuery.data as Conversation[] | undefined, peerUserId)
 }
 
 export function useConversationMessagesQuery(conversationId: string | null) {
@@ -63,14 +74,18 @@ export function useSendMessageMutation() {
 			type?: "text" | "file"
 			fileUrl?: string
 			ticketId?: number
+			replyToMessageId?: string
 		}) =>
 			(orpcClient as any).message.send({
 				...input,
 				type: input.fileUrl ? "file" : (input.type ?? "text"),
 			}),
-		onSuccess: async () => {
+		onSuccess: async (_result, input) => {
 			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+			await queryClient.refetchQueries({
+				queryKey: [...api.message.getMessages.key(), { id: input.conversationId }],
+			})
 		},
 	})
 }
@@ -86,11 +101,25 @@ export function useMarkConversationReadMutation() {
 	})
 }
 
+export function useSetConversationArchiveMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; archived: boolean }) =>
+			(orpcClient as any).message.setConversationArchive(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+		},
+	})
+}
+
+
 export function useOpenDmConversationMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (peerUserId: string) =>
-			(orpcClient as any).message.openConversation({ peerUserId }) as Promise<Conversation>,
+		mutationFn: async (input: string | { peerUserId: string; source?: "profile_qr" }) => {
+			const payload = typeof input === "string" ? { peerUserId: input } : input
+			return (orpcClient as any).message.openConversation(payload) as Promise<Conversation>
+		},
 		onSuccess: async conversation => {
 			queryClient.setQueryData(
 				api.message.listConversations.key(),
@@ -114,12 +143,23 @@ export function useResolveDmPeerByEmailMutation() {
 	})
 }
 
-export function useSearchDmPeersQuery(query: string) {
+export function useSearchDmPeersQuery(
+	query: string,
+	options?: {
+		enabled?: boolean
+		staleTime?: number
+		refetchInterval?: number | false
+	}
+) {
 	const normalized = query.trim()
+	const enabled = (options?.enabled ?? true) && normalized.length >= 2
 	return useQuery({
-		...api.message.searchPeers.queryOptions({ input: { query: normalized } }),
-		enabled: normalized.length >= 2,
-		staleTime: 20 * 1000,
+		...api.message.searchPeers.queryOptions({
+			input: { query: normalized.length >= 2 ? normalized : "aa" },
+		}),
+		enabled,
+		staleTime: options?.staleTime ?? 20 * 1000,
+		refetchInterval: options?.refetchInterval,
 	})
 }
 
@@ -143,6 +183,12 @@ export function getPeerName(conversation: Conversation, currentUserId: string): 
 	const idx = conversation.participantIds.findIndex(id => id !== currentUserId)
 	const i = idx >= 0 ? idx : 0
 	return conversation.participantNames[i] ?? "Conversation"
+}
+
+export function getPeerKind(conversation: Conversation, currentUserId: string) {
+	const idx = conversation.participantIds.findIndex(id => id !== currentUserId)
+	const i = idx >= 0 ? idx : 0
+	return conversation.participantKinds?.[i] ?? null
 }
 
 export function getPeerVerified(conversation: Conversation, currentUserId: string): boolean {

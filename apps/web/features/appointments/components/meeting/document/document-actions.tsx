@@ -3,13 +3,23 @@
 import * as React from "react"
 import type { Route } from "next"
 import { useRouter } from "next/navigation"
-import { Edit02Icon, Loading03Icon, MapsIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
+import {
+	ArrowUp01Icon,
+	Edit02Icon,
+	Loading03Icon,
+	MapsIcon,
+	RefreshIcon,
+	UserMultiple02Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import type {
 	IenAttestationRole,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
+	SessionSignerSlot,
+	SignerAdmissionMode,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
@@ -19,10 +29,20 @@ import { cn } from "@/core/lib/utils"
 import {
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useMeetingSignerParticipantsQuery,
+	useReorderMeetingDocumentSignersMutation,
+	useRestartMeetingDocumentSigningMutation,
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
+import {
+	shouldShowAddSigners,
+	shouldShowChangeSigningOrder,
+	shouldShowPlotSignatureFields,
+} from "./add-signers-visibility"
 import { AssignedSignerList } from "./assigned-signer-list"
 import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
+import { buildMeetingDocumentSignerEntries, effectiveAddSignerCap } from "./presigned-party"
+import { ReorderSigningOrderDialog } from "./reorder-signing-order-dialog"
 import { SignerManagementModal } from "./signer-management-modal"
 
 function assignmentAppearancesFromApi(
@@ -79,6 +99,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	clientAppearanceMode,
 	expectedSessionSignerCount,
 	documentExpectedSessionSignerCount,
+	signerAdmissionMode,
+	sessionSignerSlots,
 }: {
 	meetingId: string
 	documentId: string
@@ -112,10 +134,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 	expectedSessionSignerCount?: number
 	/** Per-document signer cap from the quote. */
 	documentExpectedSessionSignerCount?: number
+	signerAdmissionMode?: SignerAdmissionMode
+	sessionSignerSlots?: SessionSignerSlot[]
 }) {
 	const canManageSigning = canManageSigningProp ?? isEnp
 	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
+	const [isReorderOpen, setIsReorderOpen] = React.useState(false)
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
@@ -123,6 +148,15 @@ export const DocumentActions = React.memo(function DocumentActions({
 		pollWhileSigning: false,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
+	const reorderSigners = useReorderMeetingDocumentSignersMutation(meetingId, documentId)
+	const restartSigning = useRestartMeetingDocumentSigningMutation(meetingId, documentId)
+	const annotatedParticipantsQ = useMeetingSignerParticipantsQuery(
+		presignedEnpDoconchain ? meetingId : undefined,
+		presignedEnpDoconchain ? documentId : undefined
+	)
+	const participantsForAssignment = Array.isArray(annotatedParticipantsQ.data)
+		? annotatedParticipantsQ.data
+		: participants
 
 	const assignments = assignmentsQ.data as ListMeetingDocumentSignerAssignmentsResult | undefined
 	const signersResult = signersQ.data as ListMeetingDocumentSignersResult | undefined
@@ -164,11 +198,20 @@ export const DocumentActions = React.memo(function DocumentActions({
 			(signersResult?.completed ?? false) ||
 			(presignedEnpDoconchain && allRosterSigned))
 	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
+	const signersConfirmed = Boolean(signersResult?.signersConfirmedAt)
+
+	/** Prefer roster sequence (reconciled + Current badge) over assignments cache for turn order. */
+	const turnOrderUserIds = React.useMemo(() => {
+		if (rosterSigners.length > 0) {
+			return [...rosterSigners].sort((a, b) => a.sequence - b.sequence).map(s => s.userId)
+		}
+		return signerUserIds
+	}, [rosterSigners, signerUserIds])
 
 	const currentUserIndex = React.useMemo(() => {
 		if (!currentUserId) return -1
-		return signerUserIds.indexOf(currentUserId)
-	}, [currentUserId, signerUserIds])
+		return turnOrderUserIds.indexOf(currentUserId)
+	}, [currentUserId, turnOrderUserIds])
 
 	const isCurrentUserSigner = currentUserIndex >= 0
 
@@ -182,12 +225,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const internalPreviousSignersHaveSigned = React.useMemo(() => {
 		if (currentUserIndex <= 0) return true
-		const priorIds = signerUserIds.slice(0, currentUserIndex)
+		const priorIds = turnOrderUserIds.slice(0, currentUserIndex)
 		return priorIds.every(id => {
 			const row = rosterSigners.find(s => s.userId === id)
 			return row?.status === "signed"
 		})
-	}, [currentUserIndex, rosterSigners, signerUserIds])
+	}, [currentUserIndex, rosterSigners, turnOrderUserIds])
 
 	const isUsersTurnToSign =
 		isCurrentUserSigner &&
@@ -198,24 +241,44 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
+	// Mixed pre_signed: live to_sign parties (and ENP last) must get Sign Document on their turn.
+	// Pure pre_signed still works — only the ENP is pending, so only the ENP's turn unlocks Sign.
 	const showSignDocument =
 		!declined &&
-		(presignedEnpDoconchain
-			? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
-			: !isPreSigned &&
-				hasDoconchainProject &&
-				signerUserIds.length > 0 &&
-				plotCompleted &&
-				isUsersTurnToSign &&
-				!allSignersDone)
-
-	const showPlotFields =
-		canManageSigning &&
 		hasDoconchainProject &&
-		(presignedEnpDoconchain || signerUserIds.length > 0) &&
-		!plotCompleted &&
+		plotCompleted &&
+		isUsersTurnToSign &&
 		!allSignersDone &&
-		Boolean(onPlotClick)
+		(presignedEnpDoconchain || (!isPreSigned && signerUserIds.length > 0))
+
+	const liveToSignCount = signersResult?.liveToSignCount ?? 0
+	const pendingLiveSigners = rosterSigners.filter(s => s.role !== "notary" && s.status !== "signed")
+	const mixedNeedsLiveSigners = presignedEnpDoconchain && liveToSignCount > 0
+
+	const showPlotFields = shouldShowPlotSignatureFields({
+		declined,
+		canManageSigning,
+		hasDoconchainProject,
+		presignedEnpDoconchain,
+		signerUserIdsLength: signerUserIds.length,
+		plotCompleted,
+		allSignersDone,
+		hasPlotHandler: Boolean(onPlotClick),
+		mixedNeedsLiveSigners,
+		pendingLiveSignersLength: pendingLiveSigners.length,
+		signersConfirmed,
+	})
+
+	const showRestartSigning = declined && canManageSigning && hasDoconchainProject
+
+	const handleRestartSigning = React.useCallback(async () => {
+		try {
+			await restartSigning.mutateAsync()
+			toast.success("Signing project restarted. Plot signature fields again to send new links.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not restart signing."))
+		}
+	}, [restartSigning])
 
 	const handleSignersChange = React.useCallback(
 		async (
@@ -227,15 +290,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 				? [...userIds.filter(id => id !== enpUserId), enpUserId]
 				: userIds
 			const uniqueOrdered = [...new Set(orderedIds)]
-			const signers = uniqueOrdered.map(userId => {
-				if (userId === enpUserId) {
-					return { userId, role: "notary" as const }
-				}
-				return {
-					userId,
-					role: (roles[userId] === "witness" ? "witness" : "principal") as "principal" | "witness",
-					...(appearances[userId] ? { appearanceMode: appearances[userId] } : {}),
-				}
+			const signers = buildMeetingDocumentSignerEntries({
+				userIds: uniqueOrdered,
+				roles,
+				appearances,
+				enpUserId,
+				participants: participantsForAssignment,
 			})
 			try {
 				await setSigners.mutateAsync({ signers })
@@ -243,14 +303,43 @@ export const DocumentActions = React.memo(function DocumentActions({
 				throw new Error(getOrpcMutationErrorMessage(e, "Could not save signers."))
 			}
 		},
-		[enpUserId, setSigners]
+		[enpUserId, participantsForAssignment, setSigners]
 	)
 
-	const showAddSigners =
-		canManageSigning &&
-		hasDoconchainProject &&
-		!presignedEnpDoconchain &&
-		signerUserIds.length === 0
+	const showAddSigners = shouldShowAddSigners({
+		canManageSigning,
+		hasDoconchainProject,
+		plotCompleted,
+		presignedEnpDoconchain,
+		signerUserIdsLength: signerUserIds.length,
+		signersConfirmed,
+	})
+
+	const pendingNonNotaryCount = React.useMemo(
+		() =>
+			rosterSigners.filter(
+				s => s.status !== "signed" && s.role !== "notary" && !s.isViewer
+			).length,
+		[rosterSigners]
+	)
+
+	const showChangeSigningOrder = shouldShowChangeSigningOrder({
+		canManageSigning,
+		hasDoconchainProject,
+		signerUserIdsLength: signerUserIds.length,
+		pendingNonNotaryCount,
+		allSignersDone,
+		declined,
+		signerAdmissionMode,
+	})
+
+	const handleReorderSave = React.useCallback(
+		async (pendingSignerUserIds: string[]) => {
+			await reorderSigners.mutateAsync({ pendingSignerUserIds })
+			toast.success("Signing order updated")
+		},
+		[reorderSigners]
+	)
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
@@ -259,17 +348,37 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const statusMessage = React.useMemo(() => {
 		if (declined) {
-			return "A recipient declined this document in DocOnChain. It is not signed. Recreate the signing project to continue."
+			return "A recipient declined this document in Blockchain. It is not signed. Restart signing to create a new project, then plot fields again — new signing links are sent after plotting."
 		}
 		if (allSignersDone || signersStatusLoading) return null
 		if (presignedEnpDoconchain && !canManageSigning && !allSignersDone) {
 			if (!plotCompleted) {
-				return "Waiting for signature fields to be plotted."
+				return mixedNeedsLiveSigners
+					? "Waiting for live signers and signature fields to be plotted."
+					: "Waiting for signature fields to be plotted."
 			}
-			return "Waiting for the ENP to sign the notarial seal in DocOnChain."
+			if (currentUserSigned) {
+				return "You signed — waiting for the ENP to finish in Blockchain."
+			}
+			// Live Unsigned party on a mixed file — do not bury their turn behind ENP-only copy.
+			if (isUsersTurnToSign) return "Your turn to sign."
+			if (isCurrentUserSigner && !currentUserSigned) {
+				return "Wait for earlier signers to finish."
+			}
+			return mixedNeedsLiveSigners
+				? "Waiting for live signers, then the ENP, to finish in Blockchain."
+				: "Waiting for the ENP to sign the notarial seal in Blockchain."
 		}
 		if (presignedEnpDoconchain && canManageSigning && !plotCompleted) {
-			return "Plot notary signature fields on this pre-signed document."
+			if (!signersConfirmed) {
+				return "Add or confirm signers first, then plot signature fields."
+			}
+			if (mixedNeedsLiveSigners && pendingLiveSigners.length === 0) {
+				return "Add the Unsigned principals/witnesses as signers first (Pre-signed parties stay viewers)."
+			}
+			return mixedNeedsLiveSigners
+				? "Plot signature fields for live signers and the notary. Pre-signed parties are viewers only."
+				: "Plot notary signature fields on this pre-signed document."
 		}
 		if (presignedEnpDoconchain && isEnp && allRosterSigned && !signingComplete) {
 			return "All signatures recorded — preparing the notarized document."
@@ -307,10 +416,14 @@ export const DocumentActions = React.memo(function DocumentActions({
 		hasDoconchainProject,
 		hasNoSignersSelected,
 		internalPreviousSignersHaveSigned,
+		isCurrentUserSigner,
 		isEnp,
 		isUsersTurnToSign,
 		plotCompleted,
+		signersConfirmed,
 		presignedEnpDoconchain,
+		mixedNeedsLiveSigners,
+		pendingLiveSigners.length,
 		signingComplete,
 		signerUserIds.length,
 		signersStatusLoading,
@@ -339,7 +452,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 			{showAddSigners ? (
 				<div className="space-y-1.5">
 					{canManageSigning ? (
-						<p className="text-muted-foreground text-[11px] leading-snug">
+						<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 							Select who must sign from participants already in this session. Signer count was set
 							when the quote was sent.
 						</p>
@@ -361,8 +474,43 @@ export const DocumentActions = React.memo(function DocumentActions({
 				<AssignedSignerList signers={rosterSigners} compact={allSignersDone} />
 			) : null}
 
+			{showChangeSigningOrder ? (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="h-9 w-full text-xs"
+					onClick={() => setIsReorderOpen(true)}
+				>
+					<HugeiconsIcon icon={ArrowUp01Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					Change signing order
+				</Button>
+			) : null}
+
 			{statusMessage ? (
-				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
+				<p className={cn("text-xs font-medium leading-relaxed", statusTone)}>{statusMessage}</p>
+			) : null}
+
+			{showRestartSigning ? (
+				<Button
+					type="button"
+					variant="default"
+					size="sm"
+					className="h-9 w-full text-xs"
+					disabled={restartSigning.isPending}
+					onClick={() => void handleRestartSigning()}
+				>
+					{restartSigning.isPending ? (
+						<HugeiconsIcon
+							icon={Loading03Icon}
+							className={cn("mr-1.5 size-3.5 animate-spin")}
+							strokeWidth={2}
+						/>
+					) : (
+						<HugeiconsIcon icon={RefreshIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					)}
+					{restartSigning.isPending ? "Restarting…" : "Restart signing"}
+				</Button>
 			) : null}
 
 			{showPlotFields ? (
@@ -429,19 +577,39 @@ export const DocumentActions = React.memo(function DocumentActions({
 			{showAddSigners ? (
 				<SignerManagementModal
 					appointmentId={meetingId}
-					participants={participants}
+					participants={participantsForAssignment}
 					signerUserIds={signerUserIds}
 					signerRoles={signerRoles}
 					signerAppearances={signerAppearances}
 					sessionMode={sessionMode}
 					clientUserId={clientUserId}
 					clientAppearanceMode={clientAppearanceMode}
-					maxSignerCount={documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99}
+					maxSignerCount={effectiveAddSignerCap({
+						storedCap: documentExpectedSessionSignerCount ?? expectedSessionSignerCount ?? 99,
+						presignedDocument: presignedEnpDoconchain,
+						participants: participantsForAssignment,
+						enpUserId,
+					})}
 					sessionSignerCap={expectedSessionSignerCount ?? 99}
+					signerAdmissionMode={signerAdmissionMode}
+					sessionSignerSlots={sessionSignerSlots}
 					isOpen={isSignerModalOpen}
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={canManageSigning}
 					onSignersChange={handleSignersChange}
+				/>
+			) : null}
+
+			{showChangeSigningOrder ? (
+				<ReorderSigningOrderDialog
+					open={isReorderOpen}
+					onOpenChange={setIsReorderOpen}
+					signers={rosterSigners}
+					enpUserId={enpUserId}
+					sessionMode={sessionMode}
+					clientUserId={clientUserId}
+					isSaving={reorderSigners.isPending}
+					onSave={handleReorderSave}
 				/>
 			) : null}
 		</div>

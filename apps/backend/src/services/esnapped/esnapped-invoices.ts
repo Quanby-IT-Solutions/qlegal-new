@@ -55,6 +55,14 @@ export type EsnappedInvoice = {
 	dueDate: string
 	createdAt?: string
 	updatedAt?: string
+	items?: Array<{
+		productName?: string
+		referenceId?: string | null
+		quantity?: number
+		unitPrice?: number
+	}>
+	/** Hosted pay page; only returned by POST /invoices/{id}/send. */
+	paymentUrl?: string | null
 }
 
 export type EsnappedInvoiceStatusResponse = {
@@ -64,7 +72,43 @@ export type EsnappedInvoiceStatusResponse = {
 	statusDescription?: string
 	dueDate?: string
 	paymentDate?: string | null
+	/** Not in the published status schema. Present only if the API adds it. */
+	paymentMethod?: string | null
 	updatedAt?: string
+}
+
+export type EsnappedInvoiceAction = {
+	id: string
+	referenceNo: string
+	merchantReference?: string | null
+	status: EsnappedInvoiceStatus
+}
+
+export const ESNAPPED_CANCEL_REASONS = [
+	"DUPLICATE_INVOICE",
+	"INCORRECT_CUSTOMER_INFO",
+	"INCORRECT_CHARGES",
+	"ORDER_CANCELED",
+	"SERVICE_NOT_REQUIRED",
+	"OTHER",
+] as const
+
+export type EsnappedCancelReason = (typeof ESNAPPED_CANCEL_REASONS)[number]
+
+const ESNAPPED_PAYMENT_HOST = "e-snapped.com"
+
+/** Accepts only https links on e-snapped.com (or a subdomain); anything else becomes null. */
+export function safeEsnappedPaymentUrl(value: unknown): string | null {
+	if (typeof value !== "string" || !value.trim()) return null
+	let url: URL
+	try {
+		url = new URL(value.trim())
+	} catch {
+		return null
+	}
+	const host = url.hostname.toLowerCase()
+	const allowedHost = host === ESNAPPED_PAYMENT_HOST || host.endsWith(`.${ESNAPPED_PAYMENT_HOST}`)
+	return url.protocol === "https:" && allowedHost ? url.toString() : null
 }
 
 /** POST /api/v1/invoices — idempotent per key for 24h on e-Snapped. */
@@ -80,8 +124,8 @@ export function createEsnappedInvoice(
 }
 
 /**
- * POST /api/v1/invoices/{id}/send — emails the invoice (status becomes EMAIL_SENT). In the
- * OpenAPI spec but not yet on the developer portal; 409 when already sent or not sendable.
+ * POST /api/v1/invoices/{id}/send — emails the invoice (status becomes EMAIL_SENT).
+ * GENERATED and EMAIL_SENT are sendable (a second call resends). Any other status is 409.
  */
 export function sendEsnappedInvoice(
 	creds: EsnappedCredentials,
@@ -120,6 +164,52 @@ export async function findEsnappedInvoiceByMerchantReference(
 		if (!res.hasNext) break
 	}
 	return null
+}
+
+/** GET /api/v1/invoices/{id}. Another merchant's id is 404. */
+export function getEsnappedInvoice(
+	creds: EsnappedCredentials,
+	invoiceId: string
+): Promise<EsnappedInvoice> {
+	return esnappedRequest<EsnappedInvoice>(
+		creds,
+		"GET",
+		`/api/v1/invoices/${encodeURIComponent(invoiceId)}`
+	)
+}
+
+/**
+ * PATCH /api/v1/invoices/{id}/cancel. `otherReason` is required when reason is OTHER.
+ * Invalid state transitions return 422.
+ */
+export function cancelEsnappedInvoice(
+	creds: EsnappedCredentials,
+	invoiceId: string,
+	body: { reason: EsnappedCancelReason; otherReason?: string }
+): Promise<EsnappedInvoiceAction> {
+	return esnappedRequest<EsnappedInvoiceAction>(
+		creds,
+		"PATCH",
+		`/api/v1/invoices/${encodeURIComponent(invoiceId)}/cancel`,
+		{ body }
+	)
+}
+
+/**
+ * PATCH /api/v1/invoices/{id}/paid. Records a manual payment.
+ * `paymentMethod` is sent here; the status endpoint documents `paymentDate` only.
+ */
+export function markEsnappedInvoicePaid(
+	creds: EsnappedCredentials,
+	invoiceId: string,
+	body: { paymentMethod: string; paymentDate: string }
+): Promise<EsnappedInvoiceAction> {
+	return esnappedRequest<EsnappedInvoiceAction>(
+		creds,
+		"PATCH",
+		`/api/v1/invoices/${encodeURIComponent(invoiceId)}/paid`,
+		{ body }
+	)
 }
 
 export function getEsnappedInvoiceStatus(

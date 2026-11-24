@@ -8,8 +8,11 @@ import {
 	type SessionSignerSlot,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+import { DateTimeLocalPicker } from "@/core/components/ui/date-time-picker"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import {
 	clampScheduleToNotPast,
 	fromDatetimeLocalValue,
@@ -156,36 +159,37 @@ function SignerScheduleField({
 	signed?: boolean
 	onChange?: (nextIso: string) => void
 }) {
+	if (HIDE_SCHEDULE_TIMES) {
+		return signed ? (
+			<p className="text-[0.625rem] font-medium text-emerald-700 dark:text-emerald-400">Signed</p>
+		) : null
+	}
 	const scheduleMin = minDatetimeLocalValue()
 	const value = scheduledAt?.trim() ? toDatetimeLocalValue(scheduledAt) : ""
 	return (
 		<div className="space-y-1">
 			<div className="flex items-center justify-between gap-2">
-				<Label htmlFor={id} className="text-muted-foreground text-[11px]">
+				<Label htmlFor={id} className="text-muted-foreground text-[0.6875rem]">
 					Schedule
 				</Label>
 				{signed ? (
-					<span className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400">
+					<span className="text-[0.625rem] font-medium text-emerald-700 dark:text-emerald-400">
 						Signed — locked
 					</span>
 				) : null}
 			</div>
-			<Input
+			<DateTimeLocalPicker
 				id={id}
-				type="datetime-local"
-				className="h-8 text-xs"
+				dateLabel={null}
+				timeLabel={null}
+				ariaLabel="Schedule"
+				size="sm"
 				disabled={disabled || !onChange}
 				min={scheduleMin}
 				value={value}
-				readOnly={!onChange || disabled}
-				onChange={
-					onChange
-						? event => {
-								const nextValue = event.target.value
-								onChange(nextValue ? clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)) : "")
-							}
-						: undefined
-				}
+				onChange={nextValue => {
+					onChange?.(clampScheduleToNotPast(fromDatetimeLocalValue(nextValue)))
+				}}
 			/>
 		</div>
 	)
@@ -214,14 +218,16 @@ function LockedSignerBlock({
 	const name = [signer.firstName, signer.lastName].filter(Boolean).join(" ").trim()
 	return (
 		<div className="bg-muted/20 space-y-2 rounded-md border border-dashed p-2.5">
-			<p className="text-[11px] font-medium">{label}</p>
-			<p className="text-muted-foreground text-[11px] leading-snug">
+			<p className="text-[0.6875rem] font-medium">{label}</p>
+			<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 				{name || signer.email || "—"}
 				{signer.email ? ` (${signer.email})` : null}
 			</p>
-			<p className="text-muted-foreground text-[10px]">From your session — not editable here.</p>
-			{scheduleFollowsOthers ? (
-				<p className="text-muted-foreground text-[10px] leading-snug">
+			<p className="text-muted-foreground text-[0.625rem]">
+				From your session — not editable here.
+			</p>
+			{HIDE_SCHEDULE_TIMES && scheduleFollowsOthers ? null : scheduleFollowsOthers ? (
+				<p className="text-muted-foreground text-[0.625rem] leading-snug">
 					Signs last — schedule follows the other signers.
 				</p>
 			) : scheduledAt !== undefined ? (
@@ -277,11 +283,11 @@ function EditableSignerFields({
 			<p className="text-xs font-medium">{title}</p>
 			{signers.map((signer, index) => (
 				<div key={`${fieldKey}-${index}`} className="bg-muted/30 space-y-2 rounded-md border p-2.5">
-					<p className="text-[11px] font-medium">
+					<p className="text-[0.6875rem] font-medium">
 						{singularSignerSectionTitle(title)} {index + 1}
 					</p>
 					<div className="space-y-1">
-						<Label htmlFor={`${idPrefix}-${fieldKey}-email-${index}`} className="text-[11px]">
+						<Label htmlFor={`${idPrefix}-${fieldKey}-email-${index}`} className="text-[0.6875rem]">
 							Email
 						</Label>
 						<Input
@@ -296,7 +302,10 @@ function EditableSignerFields({
 					</div>
 					<div className="grid grid-cols-2 gap-2">
 						<div className="space-y-1">
-							<Label htmlFor={`${idPrefix}-${fieldKey}-first-${index}`} className="text-[11px]">
+							<Label
+								htmlFor={`${idPrefix}-${fieldKey}-first-${index}`}
+								className="text-[0.6875rem]"
+							>
 								First name
 							</Label>
 							<Input
@@ -308,7 +317,7 @@ function EditableSignerFields({
 							/>
 						</div>
 						<div className="space-y-1">
-							<Label htmlFor={`${idPrefix}-${fieldKey}-last-${index}`} className="text-[11px]">
+							<Label htmlFor={`${idPrefix}-${fieldKey}-last-${index}`} className="text-[0.6875rem]">
 								Last name
 							</Label>
 							<Input
@@ -395,7 +404,7 @@ export function IenQuoteSignerFields({
 	}
 
 	function scheduleEditableAt(slotIndex: number | undefined): boolean {
-		if (slotIndex == null) return false
+		if (slotIndex === null || slotIndex === undefined) return false
 		// Identity fields may lock after links/principal sign; schedules stay editable until that signer signs.
 		if (!schedulesEditable) return false
 		if (slotSignedByIndex?.[slotIndex]) return false
@@ -404,21 +413,21 @@ export function IenQuoteSignerFields({
 	}
 
 	function scheduleSignedAt(slotIndex: number | undefined): boolean {
-		if (slotIndex == null) return false
+		if (slotIndex === null || slotIndex === undefined) return false
 		return Boolean(slotSignedByIndex?.[slotIndex])
 	}
 
 	return (
 		<div className="space-y-3">
 			{hideRoleSummary ? null : (
-				<p className="text-muted-foreground text-[11px] leading-snug">{roleSummary}</p>
+				<p className="text-muted-foreground text-[0.6875rem] leading-snug">{roleSummary}</p>
 			)}
-			<p className="text-muted-foreground text-[11px] leading-snug">
-				Enter invite emails for each quote slot below. Signers can create a QLegal account (client
-				or ENP) with that address when they sign.
+			<p className="text-muted-foreground text-[0.6875rem] leading-snug">
+				Enter invite emails for each quote slot below. Signers can create a {brand.shortName}{" "}
+				account (client or ENP) with that address when they sign.
 			</p>
-			{hideEnpSchedule ? (
-				<p className="text-muted-foreground text-[11px] leading-snug">
+			{hideEnpSchedule && !HIDE_SCHEDULE_TIMES ? (
+				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 					You always sign last — set schedules for clients and witnesses only.
 				</p>
 			) : null}
@@ -430,7 +439,7 @@ export function IenQuoteSignerFields({
 				scheduledAt={
 					hideEnpSchedule
 						? undefined
-						: indexes.enp[0] != null
+						: indexes.enp[0] !== null && indexes.enp[0] !== undefined
 							? scheduleSlots[indexes.enp[0]!]?.scheduledAt
 							: undefined
 				}
@@ -438,7 +447,9 @@ export function IenQuoteSignerFields({
 				scheduleEditable={scheduleEditableAt(indexes.enp[0])}
 				signed={scheduleSignedAt(indexes.enp[0])}
 				onScheduleChange={
-					indexes.enp[0] != null ? next => updateSlotSchedule(indexes.enp[0]!, next) : undefined
+					indexes.enp[0] !== null && indexes.enp[0] !== undefined
+						? next => updateSlotSchedule(indexes.enp[0]!, next)
+						: undefined
 				}
 			/>
 			{slots.principalCount > 0 ? (
@@ -447,22 +458,22 @@ export function IenQuoteSignerFields({
 					signer={primaryPrincipal}
 					idPrefix={`${idPrefix}-principal`}
 					scheduledAt={
-						indexes.principal[0] != null
+						indexes.principal[0] !== null && indexes.principal[0] !== undefined
 							? scheduleSlots[indexes.principal[0]!]?.scheduledAt
 							: undefined
 					}
 					scheduleEditable={scheduleEditableAt(indexes.principal[0])}
 					signed={scheduleSignedAt(indexes.principal[0])}
 					onScheduleChange={
-						indexes.principal[0] != null
+						indexes.principal[0] !== null && indexes.principal[0] !== undefined
 							? next => updateSlotSchedule(indexes.principal[0]!, next)
 							: undefined
 					}
 				/>
 			) : (
 				<div className="bg-muted/20 space-y-1 rounded-md border border-dashed p-2.5">
-					<p className="text-[11px] font-medium">Client (already signed)</p>
-					<p className="text-muted-foreground text-[11px] leading-snug">
+					<p className="text-[0.6875rem] font-medium">Client (already signed)</p>
+					<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 						{[primaryPrincipal.firstName, primaryPrincipal.lastName]
 							.filter(Boolean)
 							.join(" ")
@@ -471,7 +482,7 @@ export function IenQuoteSignerFields({
 							"Review principal"}
 						{primaryPrincipal.email ? ` (${primaryPrincipal.email})` : null}
 					</p>
-					<p className="text-muted-foreground text-[10px]">
+					<p className="text-muted-foreground text-[0.625rem]">
 						Signature was affixed before this session — not a session signer.
 					</p>
 				</div>
@@ -501,7 +512,8 @@ export function IenQuoteSignerFields({
 							? undefined
 							: (signerIndex, next) => {
 									const slotIndex = indexes.enp[signerIndex + 1]
-									if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+									if (slotIndex !== null && slotIndex !== undefined)
+										updateSlotSchedule(slotIndex, next)
 								}
 					}
 				/>
@@ -520,7 +532,7 @@ export function IenQuoteSignerFields({
 					scheduleSignedFlags={indexes.principal.slice(1).map(i => scheduleSignedAt(i))}
 					onScheduleChange={(signerIndex, next) => {
 						const slotIndex = indexes.principal[signerIndex + 1]
-						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+						if (slotIndex !== null && slotIndex !== undefined) updateSlotSchedule(slotIndex, next)
 					}}
 				/>
 			) : null}
@@ -538,13 +550,13 @@ export function IenQuoteSignerFields({
 					scheduleSignedFlags={indexes.witness.map(i => scheduleSignedAt(i))}
 					onScheduleChange={(signerIndex, next) => {
 						const slotIndex = indexes.witness[signerIndex]
-						if (slotIndex != null) updateSlotSchedule(slotIndex, next)
+						if (slotIndex !== null && slotIndex !== undefined) updateSlotSchedule(slotIndex, next)
 					}}
 				/>
 			) : null}
 
 			{editableCount === 0 ? (
-				<p className="text-muted-foreground text-[11px] leading-snug">
+				<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 					No extra signer details are required for this quote.
 				</p>
 			) : null}

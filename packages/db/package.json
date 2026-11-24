@@ -17,6 +17,10 @@
 			"types": "./src/client.ts",
 			"default": "./dist/client.js"
 		},
+		"./operator-provisioning": {
+			"types": "./src/operator-provisioning.ts",
+			"default": "./dist/operator-provisioning.js"
+		},
 		"./enb-backup/schema": {
 			"types": "./src/enb-backup/schema.ts",
 			"default": "./dist/enb-backup/schema.js"
@@ -33,6 +37,9 @@
 			],
 			"client": [
 				"./src/client.ts"
+			],
+			"operator-provisioning": [
+				"./src/operator-provisioning.ts"
 			],
 			"enb-backup/schema": [
 				"./src/enb-backup/schema.ts"
@@ -59,11 +66,15 @@
 		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
 		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
 		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts",
+		"db:report-firm-billing-adopt": "tsx scripts/report-firm-enp-billing-adopt.ts",
+		"test:firm-billing-adopt": "node --import tsx --test scripts/lib/adopt-firm-enp-billing.test.ts",
 		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts",
 		"db:force-kyc-reverify": "tsx scripts/force-kyc-reverify-flow-upgrade.ts",
 		"db:export-kyc-ids": "tsx scripts/export-kyc-id-images.ts",
 		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
 		"db:repair-mobile-tables": "node scripts/apply-mobile-table-repair.mjs",
+		"operator:provision": "tsx scripts/operator-provision.ts",
+		"operator:rotate-password": "tsx scripts/operator-rotate-password.ts",
 		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts",
 		"test:repair-coverage": "node --import tsx --test scripts/repair-covers-migrations.test.ts"
 	},
@@ -80,7 +91,7 @@
 		"@types/node": "catalog:",
 		"@types/pg": "catalog:",
 		"dotenv": "catalog:",
-		"drizzle-kit": "1.0.0-beta.9-e89174b",
+		"drizzle-kit": "1.0.0-beta.20",
 		"eslint": "catalog:",
 		"prettier": "catalog:",
 		"tsx": "catalog:",

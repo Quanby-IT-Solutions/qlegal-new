@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server"
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull } from "drizzle-orm"
 
 import {
 	appointments,
@@ -41,30 +41,65 @@ function isEnaPlatformRole(
 	return platformRole === "admin" || platformRole === "sub_org_admin"
 }
 
-export async function resolveDmParticipantKind(userId: string): Promise<DmParticipantKind> {
-	const [user] = await db
-		.select({
-			platformRole: users.platformRole,
-			hasClientProfile: clientProfiles.userId,
-			hasEnpProfile: enpProfiles.userId,
-		})
-		.from(users)
-		.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
-		.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
-		.where(and(eq(users.id, userId), isNull(users.deletedAt)))
-		.limit(1)
-
-	if (!user) return "other"
+export function classifyDmParticipant(user: {
+	platformRole: (typeof users.$inferSelect)["platformRole"] | null
+	hasClientProfile: string | null
+	hasEnpProfile: string | null
+	courseCompletedAt: Date | null
+	commissionCertificateStatus: string | null
+}): DmParticipantKind {
 	if (user.platformRole === "super_admin") return "tech"
 	if (user.platformRole === "sales") return "sales"
 	if (user.platformRole === "accounting") return "accounting"
 	if (user.platformRole === "warehouse") return "warehouse"
 	if (user.platformRole === "secretary") return "secretary"
 	if (isEnaPlatformRole(user.platformRole)) return "ena"
-	// Any ENP profile (including mid-certification) may message ENA; pure clients may not.
-	if (user.hasEnpProfile) return "enp"
+	// Only effective ENP users are labeled ENP. An incomplete ENP application may still have
+	// an enp_profiles row, but the account remains a client until coursework or commission
+	// approval qualifies it for the ENP portal.
+	if (
+		user.hasEnpProfile &&
+		(user.courseCompletedAt != null || user.commissionCertificateStatus === "approved")
+	)
+		return "enp"
 	if (user.hasClientProfile) return "client"
 	return "other"
+}
+
+/** Batched variant of resolveDmParticipantKind — one query for the whole id set. */
+export async function resolveDmParticipantKinds(
+	userIds: readonly string[]
+): Promise<Map<string, DmParticipantKind>> {
+	const kinds = new Map<string, DmParticipantKind>()
+	const uniqueIds = [...new Set(userIds)]
+	if (uniqueIds.length === 0) return kinds
+
+	const rows = await db
+		.select({
+			id: users.id,
+			platformRole: users.platformRole,
+			hasClientProfile: clientProfiles.userId,
+			hasEnpProfile: enpProfiles.userId,
+			courseCompletedAt: enpProfiles.courseCompletedAt,
+			commissionCertificateStatus: enpProfiles.commissionCertificateStatus,
+		})
+		.from(users)
+		.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+		.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+		.where(and(inArray(users.id, uniqueIds), isNull(users.deletedAt)))
+
+	for (const row of rows) {
+		if (!kinds.has(row.id)) kinds.set(row.id, classifyDmParticipant(row))
+	}
+	for (const id of uniqueIds) {
+		if (!kinds.has(id)) kinds.set(id, "other")
+	}
+	return kinds
+}
+
+export async function resolveDmParticipantKind(userId: string): Promise<DmParticipantKind> {
+	const kinds = await resolveDmParticipantKinds([userId])
+	return kinds.get(userId) ?? "other"
 }
 
 async function hasAssignedAppointmentClient(
@@ -166,10 +201,22 @@ async function hasActiveSecretaryClientConnection(
 
 /** Throws when a client and ENA would message each other. */
 export async function assertClientEnaDmAllowed(userIdA: string, userIdB: string): Promise<void> {
-	const [kindA, kindB] = await Promise.all([
-		resolveDmParticipantKind(userIdA),
-		resolveDmParticipantKind(userIdB),
-	])
+	const kinds = await resolveDmParticipantKinds([userIdA, userIdB])
+	return assertClientEnaDmAllowedForKinds(
+		kinds.get(userIdA) ?? "other",
+		kinds.get(userIdB) ?? "other",
+		userIdA,
+		userIdB
+	)
+}
+
+/** Same check with participant kinds already resolved (lets list endpoints batch the lookups). */
+export async function assertClientEnaDmAllowedForKinds(
+	kindA: DmParticipantKind,
+	kindB: DmParticipantKind,
+	userIdA: string,
+	userIdB: string
+): Promise<void> {
 	// Sales, accounting and warehouse may message clients, ENPs, and operators without the secretary/ENA restrictions.
 	if (UNRESTRICTED_DM_KINDS.has(kindA) || UNRESTRICTED_DM_KINDS.has(kindB)) {
 		return

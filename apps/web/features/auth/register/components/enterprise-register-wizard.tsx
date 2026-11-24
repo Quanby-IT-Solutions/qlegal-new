@@ -18,6 +18,7 @@ import {
 	type EnterpriseDeploymentMethod,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
@@ -84,7 +85,7 @@ function EnterpriseFlatStepper({
 									onClick={() => isClickable && onStepClick?.(i)}
 									aria-current={isCurrent ? "step" : undefined}
 									className={cn(
-										"flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+										"flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-semibold tabular-nums",
 										isComplete && "bg-primary text-primary-foreground",
 										isCurrent && "bg-primary text-primary-foreground",
 										!isComplete && !isCurrent && "bg-muted text-muted-foreground",
@@ -123,7 +124,7 @@ function EnterpriseFlatStepper({
 							</div>
 							<span
 								className={cn(
-									"max-w-full truncate px-0.5 text-center text-[11px] font-medium",
+									"max-w-full truncate px-0.5 text-center text-[0.6875rem] font-medium",
 									isCurrent ? "text-foreground" : "text-muted-foreground"
 								)}
 							>
@@ -140,7 +141,7 @@ function EnterpriseFlatStepper({
 const DEPLOYMENT_OPTIONS: { value: EnterpriseDeploymentMethod; label: string }[] = [
 	{
 		value: "web_platform_only",
-		label: "NotarioPH Web Platform Access Only (browser dashboard login for teams)",
+		label: `${brand.shortName} Web Platform Access Only (browser dashboard login for teams)`,
 	},
 	{
 		value: "api_sandbox_integration",
@@ -159,7 +160,7 @@ const IN_HOUSE_OPTIONS = [
 	},
 	{
 		value: "no_ondemand_network" as const,
-		label: "No — route to the NotarioPH On-Demand ENP Network",
+		label: `No — route to the ${brand.shortName} On-Demand ENP Network`,
 	},
 	{
 		value: "hybrid_fallback_ondemand" as const,
@@ -620,7 +621,7 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 												placeholder="@yourcompany.com (only if whitelisting is needed)"
 												aria-invalid={showError || undefined}
 											/>
-											<p className="text-muted-foreground text-[11px] leading-snug">
+											<p className="text-muted-foreground text-[0.6875rem] leading-snug">
 												Leave blank for public email addresses like @gmail.com or @yahoo.com. If
 												provided, use corporate domains only.
 											</p>
@@ -907,8 +908,8 @@ export function EnterpriseRegisterWizard({ onBack, className }: EnterpriseRegist
 								Part IV — Complimentary onboarding & team training
 							</p>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								NotarioPH by QLegal provides a complimentary 2-hour platform walkthrough for your
-								30-day trial evaluation.
+								{brand.name} provides a complimentary 2-hour platform walkthrough for your 30-day
+								trial evaluation.
 							</p>
 							<form.Field name="trainingScheduleOption">
 								{field => (

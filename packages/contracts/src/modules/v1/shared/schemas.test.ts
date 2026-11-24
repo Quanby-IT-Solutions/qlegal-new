@@ -6,15 +6,26 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
+	documentSigningInputFromUnknown,
+	expectedSessionSignerCountForDocumentSigning,
 	ExpectedSessionSignerCountSchema,
 	HexColorSchema,
+	hybridSessionSignerMinimumMessage,
 	isCalendarYmd,
 	migrateSessionSignerRolesToSigningMode,
 	nonEnpSessionSignerSlots,
 	normalizePhilippineMobile,
 	OptionalPhoneSchema,
+	orderQueuedSignersBySchedule,
 	PhilippinePhoneSchema,
+	preferredQuotedSessionSignerRoles,
+	queuedSigningOrderIndexes,
+	quotedSessionSignerCountForDocumentSigning,
+	quotedSessionSignerRolesFromDocumentSigning,
 	RequiredSessionSignerSlotsSchema,
+	resolveSplitBookingClientChildId,
+	sessionSignerDisplayNames,
+	sessionSignerRolesFromDocumentSigning,
 	shouldSplitRenIntoChildMeetings,
 	syncEnpScheduledAtFromNonEnpSigners,
 	validatePreSignedSessionSignerRoles,
@@ -25,6 +36,211 @@ import {
 describe("session signer slots", () => {
 	const shared = new Date(Date.now() + 24 * 60 * 60_000).toISOString()
 	const later = new Date(Date.now() + 48 * 60 * 60_000).toISOString()
+
+	it("derives principal and witness seats from client parties", () => {
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "live",
+				parties: [{}, {}],
+			})
+		).toBe(3)
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "pre_signed",
+				parties: [{}, {}],
+			})
+		).toBe(2)
+	})
+
+	it("keeps explicit pure pre-signed seats (ENP + later witnesses only)", () => {
+		const parties = [
+			{ partyIndex: 0, role: "client", signingStatus: "pre_signed" },
+			{ partyIndex: 1, role: "witness", signingStatus: "pre_signed" },
+		]
+		expect(sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties })).toEqual([
+			"enp",
+			"witness",
+		])
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties })).toBe(2)
+	})
+
+	it("counts ENP plus every to_sign party on a mixed pre-signed file and excludes pre_signed parties", () => {
+		const parties = [
+			{
+				partyIndex: 0,
+				email: "maria@example.com",
+				role: "client",
+				signingStatus: "to_sign",
+			},
+			{
+				partyIndex: 1,
+				email: "ben@example.com",
+				role: "client",
+				signingStatus: "to_sign",
+			},
+			{
+				partyIndex: 2,
+				email: "ana@example.com",
+				role: "client",
+				signingStatus: "pre_signed",
+			},
+			{
+				partyIndex: 3,
+				email: "liza@example.com",
+				role: "witness",
+				signingStatus: "pre_signed",
+			},
+		]
+		expect(sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties })).toEqual([
+			"enp",
+			"principal",
+			"principal",
+		])
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties })).toBe(3)
+		// Pricing / stored quotes keep the historical under-count.
+		expect(quotedSessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties })).toEqual([
+			"enp",
+			"witness",
+		])
+		expect(quotedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties })).toBe(2)
+	})
+
+	it("maps a later to_sign witness as witness and ignores a stale all-unsigned pre_signed flip", () => {
+		const mixedWitness = [
+			{ partyIndex: 0, role: "client", signingStatus: "pre_signed" },
+			{ partyIndex: 1, role: "witness", signingStatus: "to_sign" },
+		]
+		expect(
+			sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties: mixedWitness })
+		).toEqual(["enp", "witness"])
+		expect(
+			expectedSessionSignerCountForDocumentSigning({ mode: "pre_signed", parties: mixedWitness })
+		).toBe(2)
+
+		const staleAllUnsigned = [
+			{ partyIndex: 0, role: "client", signingStatus: "to_sign" },
+			{ partyIndex: 1, role: "witness", signingStatus: "to_sign" },
+		]
+		expect(
+			sessionSignerRolesFromDocumentSigning({ mode: "pre_signed", parties: staleAllUnsigned })
+		).toEqual(["enp", "witness"])
+		expect(
+			expectedSessionSignerCountForDocumentSigning({
+				mode: "pre_signed",
+				parties: staleAllUnsigned,
+			})
+		).toBe(2)
+	})
+
+	it("parses stored signing details for assignment-time cap recomputation", () => {
+		expect(documentSigningInputFromUnknown(null)).toBeNull()
+		expect(
+			documentSigningInputFromUnknown({
+				mode: "pre_signed",
+				parties: [{ signingStatus: "to_sign" }],
+			})
+		).toEqual({
+			mode: "pre_signed",
+			parties: [{ signingStatus: "to_sign" }],
+		})
+	})
+
+	it("maps ENP and party names onto quote signer slots", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "witness" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz", "Ana Reyes"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Maria Cruz",
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "witness" }],
+				signingMode: "pre_signed",
+				enpName: "Atty. Rivera",
+				parties: [{ name: "Maria Cruz" }, { name: "Ana Reyes" }],
+			})
+		).toEqual(["Atty. Rivera", "Ana Reyes"])
+	})
+
+	it("names the principal from the parties list, not the ENP user or a legacy enp role", () => {
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }],
+				signingMode: "pre_signed",
+				enpName: "New Testing",
+				clientName: "New Testing",
+				parties: [{ name: "clients Testing", role: "enp" }],
+			})
+		).toEqual(["New Testing", "clients Testing"])
+
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "witness" }],
+				signingMode: "pre_signed",
+				enpName: "New Testing",
+				clientName: "New Testing",
+				parties: [
+					{ name: "clients Testing", role: "enp" },
+					{ name: "Ana Reyes", role: "witness" },
+				],
+			})
+		).toEqual(["New Testing", "clients Testing", "Ana Reyes"])
+	})
+
+	it("maps added client and witness roles onto session seats", () => {
+		const parties = [
+			{ name: "Maria Cruz" },
+			{ name: "Ana Reyes", role: "client" },
+			{ name: "Ben Cruz", role: "witness" },
+			{ name: "Atty. Lee", role: "enp" },
+		]
+		expect(sessionSignerRolesFromDocumentSigning({ mode: "live", parties })).toEqual([
+			"enp",
+			"principal",
+			"principal",
+			"witness",
+			"witness",
+		])
+		expect(expectedSessionSignerCountForDocumentSigning({ mode: "live", parties })).toBe(5)
+		expect(
+			sessionSignerDisplayNames({
+				slots: [{ role: "enp" }, { role: "principal" }, { role: "principal" }, { role: "witness" }],
+				signingMode: "live",
+				enpName: "Atty. Rivera",
+				clientName: "Booking Client",
+				parties,
+			})
+		).toEqual(["Atty. Rivera", "Maria Cruz", "Ana Reyes", "Ben Cruz"])
+
+		expect(
+			orderQueuedSignersBySchedule(
+				[
+					{ userId: "client-party", role: "client" },
+					{ userId: "named-enp", role: "enp" },
+					{ userId: "witness", role: "witness" },
+				],
+				[
+					{ role: "enp", scheduledAt: shared },
+					{ role: "principal", scheduledAt: later },
+					{ role: "witness", scheduledAt: shared },
+				],
+				"quoting-enp"
+			).map(signer => signer.userId)
+		).toEqual(["witness", "client-party"])
+	})
 
 	it("treats same-minute schedules as shared", () => {
 		expect(
@@ -88,6 +304,49 @@ describe("session signer slots", () => {
 		])
 	})
 
+	it("orders queued signing by schedule and keeps the ENP last on a tie", () => {
+		const early = new Date(Date.now() + 2 * 60 * 60_000).toISOString()
+		const mid = new Date(Date.now() + 3 * 60 * 60_000).toISOString()
+		const slots = [
+			{ role: "enp" as const, scheduledAt: later },
+			{ role: "principal" as const, scheduledAt: later },
+			{ role: "witness" as const, scheduledAt: early },
+			{ role: "principal" as const, scheduledAt: mid },
+		]
+		expect(queuedSigningOrderIndexes(slots)).toEqual([2, 3, 1, 0])
+		expect(
+			orderQueuedSignersBySchedule(
+				[
+					{ userId: "principal-late", role: "principal" },
+					{ userId: "witness", role: "witness" },
+					{ userId: "principal-mid", role: "principal" },
+				],
+				slots,
+				"enp"
+			).map(signer => signer.userId)
+		).toEqual(["witness", "principal-mid", "principal-late"])
+	})
+
+	it("keeps the earlier seat when two queued times match, and still places the ENP last", () => {
+		const slots = [
+			{ role: "enp" as const, scheduledAt: later },
+			{ role: "principal" as const, scheduledAt: later },
+			{ role: "witness" as const, scheduledAt: later },
+		]
+		expect(queuedSigningOrderIndexes(slots)).toEqual([1, 2, 0])
+		expect(
+			orderQueuedSignersBySchedule(
+				[
+					{ userId: "principal", role: "principal" },
+					{ userId: "witness", role: "witness" },
+					{ userId: "enp", role: "notary" },
+				],
+				slots,
+				"enp"
+			).map(signer => signer.userId)
+		).toEqual(["principal", "witness"])
+	})
+
 	it("leaves ENP-only slots unchanged when syncing", () => {
 		expect(syncEnpScheduledAtFromNonEnpSigners([{ role: "enp", scheduledAt: shared }])).toEqual([
 			{ role: "enp", scheduledAt: shared },
@@ -106,13 +365,24 @@ describe("session signer slots", () => {
 		)
 	})
 
-	it("rejects schedules in the past", () => {
+	it("rejects schedules in the past with guidance to pick a future slot", () => {
 		expect(
 			validateSessionSignerSlots(
 				[{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" }],
 				"pre_signed"
 			)
-		).toMatch(/cannot be in the past/)
+		).toMatch(/already passed[\s\S]*original appointment time has passed/i)
+
+		expect(
+			validateSessionSignerSlots(
+				[
+					{ role: "enp", scheduledAt: "2020-01-01T00:00:00.000Z" },
+					{ role: "principal", scheduledAt: "2020-01-01T00:00:00.000Z" },
+				],
+				"live",
+				{ sharedSchedule: true }
+			)
+		).toMatch(/This schedule is in the past[\s\S]*original appointment time has passed/i)
 	})
 })
 
@@ -276,15 +546,93 @@ describe("HexColorSchema", () => {
 })
 
 describe("ExpectedSessionSignerCountSchema", () => {
-	it("accepts signer counts between 1 and 10", () => {
+	it("accepts signer counts of 1 or more with no upper cap", () => {
 		expect(ExpectedSessionSignerCountSchema.safeParse(1).success).toBe(true)
 		expect(ExpectedSessionSignerCountSchema.safeParse(2).success).toBe(true)
 		expect(ExpectedSessionSignerCountSchema.safeParse(10).success).toBe(true)
+		expect(ExpectedSessionSignerCountSchema.safeParse(101).success).toBe(true)
 	})
 
-	it("rejects counts below 1 or above 10", () => {
+	it("rejects counts below 1 or non-integers", () => {
 		expect(ExpectedSessionSignerCountSchema.safeParse(0).success).toBe(false)
-		expect(ExpectedSessionSignerCountSchema.safeParse(11).success).toBe(false)
 		expect(ExpectedSessionSignerCountSchema.safeParse(2.5).success).toBe(false)
+	})
+})
+
+describe("resolveSplitBookingClientChildId", () => {
+	const enp = { role: "enp" as const, scheduledAt: "2026-10-14T10:00:00.000Z" }
+	const client1 = { role: "principal" as const, scheduledAt: "2026-10-14T08:00:00.000Z" }
+	const client2 = { role: "principal" as const, scheduledAt: "2026-10-14T09:00:00.000Z" }
+	const parentSlots = [enp, client1, client2]
+
+	it("picks the child for the first principal slot (booking client)", () => {
+		expect(
+			resolveSplitBookingClientChildId(parentSlots, [
+				{ id: "child_b", sessionSignerSlots: [enp, client2] },
+				{ id: "child_a", sessionSignerSlots: [enp, client1] },
+			])
+		).toBe("child_a")
+	})
+
+	it("returns null when the booking client's child is not in the list", () => {
+		expect(
+			resolveSplitBookingClientChildId(parentSlots, [
+				{ id: "child_b", sessionSignerSlots: [enp, client2] },
+			])
+		).toBeNull()
+	})
+
+	it("returns null for witness-only bookings", () => {
+		const witness = { role: "witness" as const, scheduledAt: "2026-10-14T08:00:00.000Z" }
+		expect(
+			resolveSplitBookingClientChildId(
+				[enp, witness],
+				[{ id: "child_w", sessionSignerSlots: [enp, witness] }]
+			)
+		).toBeNull()
+	})
+})
+
+describe("preferredQuotedSessionSignerRoles", () => {
+	it("uses the longer document and does not let a 2-signer line add a witness", () => {
+		expect(
+			preferredQuotedSessionSignerRoles({
+				lines: [
+					{
+						signingMode: "live",
+						sessionSignerRoles: ["enp", "principal", "principal"],
+						expectedSessionSignerCount: 3,
+					},
+					{
+						signingMode: "live",
+						sessionSignerRoles: ["enp", "principal"],
+						expectedSessionSignerCount: 2,
+					},
+				],
+				requestExpectedSessionSignerCount: 3,
+				requestSessionSignerRoles: ["enp", "principal", "principal"],
+			})
+		).toEqual(["enp", "principal", "principal"])
+	})
+
+	it("keeps a longer stored session witness when every document is shorter", () => {
+		expect(
+			preferredQuotedSessionSignerRoles({
+				lines: [
+					{
+						signingMode: "live",
+						sessionSignerRoles: ["enp", "principal"],
+						expectedSessionSignerCount: 2,
+					},
+				],
+				requestExpectedSessionSignerCount: 3,
+				requestSessionSignerRoles: ["enp", "principal", "witness"],
+			})
+		).toEqual(["enp", "principal", "witness"])
+	})
+
+	it("states the hybrid minimum only for a session under 3", () => {
+		expect(hybridSessionSignerMinimumMessage(2)).toMatch(/at least 3 signers/)
+		expect(hybridSessionSignerMinimumMessage(3)).toBeNull()
 	})
 })

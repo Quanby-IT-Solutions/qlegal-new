@@ -10,7 +10,12 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 
-import { lookupCertificate, type CertificateData } from "../lib/fixtures"
+import {
+	lookupCertificate,
+	SAMPLE_EXPIRED_CERTIFICATE_ID,
+	SAMPLE_VALID_CERTIFICATE_ID,
+	type CertificateData,
+} from "../lib/fixtures"
 
 interface VerifyCertificateContentProps {
 	initialId: string
@@ -58,7 +63,7 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 							</Label>
 							<Input
 								id="cert-id"
-								placeholder="e.g. CERT-2024-001"
+								placeholder={`e.g. ${SAMPLE_VALID_CERTIFICATE_ID}`}
 								value={searchId}
 								onChange={e => setSearchId(e.target.value)}
 							/>
@@ -68,13 +73,13 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 						</Button>
 					</form>
 					<p className="text-muted-foreground mt-2 text-xs">
-						Try:{" "}
-						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">
-							CERT-2024-001
+						Sample IDs:{" "}
+						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[0.6875rem]">
+							{SAMPLE_VALID_CERTIFICATE_ID}
 						</code>{" "}
 						(valid) or{" "}
-						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[11px]">
-							CERT-2024-002
+						<code className="bg-muted rounded px-1 py-0.5 font-mono text-[0.6875rem]">
+							{SAMPLE_EXPIRED_CERTIFICATE_ID}
 						</code>{" "}
 						(expired)
 					</p>

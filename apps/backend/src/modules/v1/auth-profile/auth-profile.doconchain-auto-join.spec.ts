@@ -1,5 +1,9 @@
 import { AuthProfileService } from "@/modules/v1/auth-profile/auth-profile.service"
 
+jest.mock("@repo/auth", () => ({
+	claimPendingSubOrgAdminInvite: jest.fn().mockResolvedValue(false),
+}))
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DOCONCHAIN_ORGANIZATION_ID: "156",
@@ -28,8 +32,7 @@ describe("AuthProfileService DocOnChain parent auto-join", () => {
 		const dc = {
 			isConfigured: jest.fn().mockReturnValue(true),
 			isEmailMemberOfConfiguredParentOrganization: jest.fn().mockResolvedValue(false),
-			getAccessToken: jest.fn().mockResolvedValue("parent-token"),
-			autoJoinMemberInOrganization: jest.fn(
+			autoJoinMemberToOrganization: jest.fn(
 				() =>
 					new Promise(resolve => {
 						releaseJoin = () => resolve({ alreadyMember: false, memberId: "978" })
@@ -51,6 +54,26 @@ describe("AuthProfileService DocOnChain parent auto-join", () => {
 			expect.objectContaining({ status: "joined" }),
 			expect.objectContaining({ status: "joined" }),
 		])
-		expect(dc.autoJoinMemberInOrganization).toHaveBeenCalledTimes(1)
+		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalledTimes(1)
+	})
+
+	it("passes structured identity to DocOnChain instead of parsing users.name", async () => {
+		const dc = {
+			isConfigured: jest.fn().mockReturnValue(true),
+			isEmailMemberOfConfiguredParentOrganization: jest.fn().mockResolvedValue(false),
+			autoJoinMemberToOrganization: jest
+				.fn()
+				.mockResolvedValue({ alreadyMember: false, memberId: "979" }),
+		}
+		const service = serviceWith(dc)
+
+		await service.syncDoconchainParentOrgMembershipForUser(
+			{ email: "maria@example.com", name: "OCR Reversed" },
+			{ nameParts: { firstName: "Maria", lastName: "De La Cruz" } }
+		)
+
+		expect(dc.autoJoinMemberToOrganization).toHaveBeenCalledWith(
+			expect.objectContaining({ firstName: "Maria", lastName: "De La Cruz" })
+		)
 	})
 })

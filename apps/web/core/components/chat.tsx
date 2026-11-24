@@ -122,7 +122,7 @@ function ChatBubbleAvatar({ src, fallback, showAvatar = true, className }: ChatB
 	return (
 		<Avatar className={cn("size-7 shrink-0", className)}>
 			<AvatarImage src={src} />
-			<AvatarFallback className="bg-primary text-primary-foreground text-[10px]">
+			<AvatarFallback className="bg-primary text-primary-foreground text-[0.625rem]">
 				{fallback ?? "?"}
 			</AvatarFallback>
 		</Avatar>
@@ -179,7 +179,7 @@ function ChatBubbleTimestamp({ children, className }: ChatBubbleTimestampProps) 
 	return (
 		<p
 			className={cn(
-				"text-muted-foreground text-[10px]",
+				"text-muted-foreground text-[0.625rem]",
 				variant === "sent" && "text-right",
 				className
 			)}
@@ -197,7 +197,7 @@ type ChatTimeSeparatorProps = {
 function ChatTimeSeparator({ children, className }: ChatTimeSeparatorProps) {
 	return (
 		<div className={cn("flex items-center justify-center py-3", className)}>
-			<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px]">
+			<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[0.625rem]">
 				{children}
 			</span>
 		</div>

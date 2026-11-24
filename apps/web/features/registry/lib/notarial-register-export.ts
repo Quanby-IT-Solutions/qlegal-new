@@ -1,17 +1,30 @@
-import type { UserProfile } from "@repo/contracts"
+import {
+	enbFacilityNameForBrand,
+	enpRemarksForNotarialBook,
+	notarialFeeReasonDisplay,
+	manilaBookYearKey,
+	NOTARIAL_BOOK_ADDRESS_MISSING,
+	NOTARIAL_BOOK_ID_TYPE_MISSING,
+	notarialBookDocumentStatusLines,
+	resolvePartyGovernmentIdType,
+	type EnbAccessRequest,
+	type UserProfile,
+} from "@repo/contracts"
 
-import { displayEntryNumber, formatNotCompletedReasons, type RegistryAct } from "./fixtures"
-import { formatScEntryNo } from "./sc-entry-number"
+import { brand } from "@/core/brand/brand"
+
+import { displayEntryNumber, type RegistryAct } from "./fixtures"
+import { formatRegistryBookFee } from "./format-registry-fees-charged"
 import { scNotarialActLabel, scNotarizationMode } from "./sc-notarial-act-labels"
 
 export { formatScEntryNo } from "./sc-entry-number"
 
-const ENF_NAME = "Quanby Legal"
+const ENF_NAME = brand.name
 const ENF_ACCREDITATION_PLACEHOLDER = "—"
-const FACILITY_NAME = "Quanby Legal — Electronic Notary Services"
+const FACILITY_NAME = enbFacilityNameForBrand(brand.id)
 
-/** SC Electronic Notarial Book columns: entry no. (0) + cols 1–11 per Rule on Electronic Notarization. */
-export const NOTARIAL_REGISTER_COLUMN_COUNT = 12
+/** Columns of the SC Electronic Notary Services notarial register template. */
+export const NOTARIAL_REGISTER_COLUMN_COUNT = 16
 
 export type NotarialRegisterExportContext = {
 	profile: UserProfile
@@ -19,16 +32,26 @@ export type NotarialRegisterExportContext = {
 	assetOrigin: string
 	/** Optional ENF accreditation number when configured for the deployment. */
 	enfAccreditationNo?: string
+	/** Saved ENP ledger signature (PNG data URL) for the certification box. */
+	enpSignatureImageData?: string | null
+	/** When false, the opened book stays on screen instead of jumping to print. */
+	autoPrint?: boolean
+	/**
+	 * Selected monthly book (`YYYY-MM`). Drives PAGE/BOOK/MONTH/YEAR header boxes —
+	 * required when the book has no rows yet so the header does not fall back to today.
+	 */
+	bookYearKey?: string | null
 }
 
 const REGISTER_ASSET_PATHS = {
 	scSeal: "/registry/supreme-court-seal.png",
 	ensSeal: "/registry/ens-seal.png",
-	enfLogo: "/LOGO.png",
+	enfLogo: "/registry/notarioph-ledger-logo.png",
+	quanbyLogo: "/registry/quanby-legal-logo.png",
 } as const
 
 /** Bump when seal/logo assets change so blob/print HTML does not keep stale images. */
-const REGISTER_ASSET_VERSION = "3"
+const REGISTER_ASSET_VERSION = "6"
 
 function registerAssetUrl(origin: string, path: string): string {
 	const base = origin.replace(/\/$/, "")
@@ -56,114 +79,10 @@ function formatCommissionDate(iso: string | null | undefined): string {
 	return d.toLocaleDateString("en-PH", { day: "2-digit", month: "long", year: "numeric" })
 }
 
-function formatScDateTime(iso: string): string {
+function formatShortDateTime(iso: string): string {
 	const d = new Date(iso)
 	if (Number.isNaN(d.getTime())) return iso
 	return d.toLocaleString("en-PH", {
-		day: "2-digit",
-		month: "long",
-		year: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-		hour12: false,
-	})
-}
-
-function formatPrincipalNameAddress(
-	principals: { name: string; role: string }[],
-	fallbackAddress: string | null
-): string {
-	if (principals.length === 0) return "—"
-	const address = fallbackAddress?.trim() || "Address on file"
-	return principals.map(p => `${p.name.trim()}, ${address}`).join("; ")
-}
-
-function formatWitnessNameAddress(witnesses: string[], fallbackAddress: string | null): string {
-	if (witnesses.length === 0) return "—"
-	const address = fallbackAddress?.trim() || "Address on file"
-	return witnesses.map(w => `${w.trim()}, ${address}`).join("; ")
-}
-
-function formatCompetentEvidenceOfIdentity(act: RegistryAct): string {
-	const evidence = act.partyIdentityEvidence ?? []
-	if (evidence.length > 0) {
-		return evidence.map(row => `${row.name}: ${row.governmentIdType}`).join("; ")
-	}
-
-	const parts: string[] = []
-	for (const p of act.principals) {
-		parts.push(`${p.name.trim()}: —`)
-	}
-	for (const w of act.witnesses) {
-		const name = w.trim()
-		if (name) parts.push(`${name}: —`)
-	}
-	return parts.length > 0 ? parts.join("; ") : "—"
-}
-
-function resolveFeeColumn(act: RegistryAct): string {
-	return act.fee > 0 ? `PHP ${act.fee.toLocaleString("en-PH")}` : "PHP 0"
-}
-
-/** Col. 8 — parties within the Philippines (Yes) or limited extraterritorial venue (No). */
-function resolvePartiesWithinPhilippines(act: RegistryAct): "Yes" | "No" {
-	const geolocation = act.notarizationLocation?.trim() || act.location?.trim()
-	if (geolocation && /embassy|consular|honorary consul|extraterritorial/i.test(geolocation)) {
-		return "No"
-	}
-	return "Yes"
-}
-
-/** Col. 9 — IEN or REN only. */
-function resolveNotarizationModeColumn(act: RegistryAct): string {
-	return scNotarizationMode(act.sessionMode)
-}
-
-/** Col. 10 — reasons and circumstances for not completing the electronic notarial act. */
-function resolveIncompleteColumn(act: RegistryAct): string {
-	return formatNotCompletedReasons(act)
-}
-
-/** Col. 11 — inspect/copy (and CTC) requests; separate ENB transactions when fees apply. */
-function resolveInspectCopyColumn(act: RegistryAct): string {
-	const requests = act.enbAccessRequests ?? []
-	if (requests.length === 0) return "—"
-
-	return requests
-		.map(req => {
-			const kind = req.certifiedTrueCopy
-				? "Certified true copy (CTC)"
-				: req.requestType === "copy"
-					? "Copy"
-					: "Inspect"
-			const outcome =
-				req.outcome === "granted"
-					? "Granted"
-					: req.outcome === "refused"
-						? `Refused — ${req.refusalReason?.trim() || "reason on file"}`
-						: "Pending ENP decision"
-			const decided = req.decidedAt ? formatScDateTime(req.decidedAt) : ""
-			const identity = req.identityEvidenceFileObjectId
-				? "Competent evidence of identity on file"
-				: "Identity evidence per ENF records"
-			const signature =
-				req.requesterSignatureImageData || req.requesterSignatureFileObjectId
-					? "Electronic signature on file"
-					: "Signature per ENF records"
-			return [
-				`${kind} request`,
-				`Requester: ${req.requesterName}, ${req.requesterAddress}`,
-				signature,
-				identity,
-				`Lawful purpose: ${req.lawfulPurpose}`,
-				`Outcome: ${outcome}${decided ? ` (${decided})` : ""}`,
-			].join("; ")
-		})
-		.join(" | ")
-}
-
-function formatEnbSignatureWhen(signedAt: string): string {
-	return new Date(signedAt).toLocaleString("en-PH", {
 		day: "2-digit",
 		month: "short",
 		year: "numeric",
@@ -172,37 +91,368 @@ function formatEnbSignatureWhen(signedAt: string): string {
 	})
 }
 
-function registerRowCells(act: RegistryAct, profile: UserProfile): string[] {
-	const addressFallback =
-		profile.officeAddress?.trim() ||
-		profile.residentialAddress?.trim() ||
-		profile.regionProvinceCity?.trim() ||
-		null
-	const auto = (text: string) => `<span class="auto">${escapeHtml(text)}</span>`
-	const manual = (text: string) => `<span class="manual">${escapeHtml(text)}</span>`
+type Cell = { html: string; tone: "auto" | "manual" }
+
+const auto = (html: string): Cell => ({ html, tone: "auto" })
+const manual = (html: string): Cell => ({ html, tone: "manual" })
+
+function text(value: string): string {
+	return escapeHtml(value)
+}
+
+function bulletList(items: string[]): string {
+	if (items.length === 0) return ""
+	return `<ul>${items.map(i => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`
+}
+
+function lines(items: string[]): string {
+	return items.map(escapeHtml).join("<br />")
+}
+
+const EMPTY = text("—")
+
+/** Name, that party's own address, and competent evidence of identity. */
+function partyBlocks(
+	act: RegistryAct,
+	names: string[],
+	role: "principal" | "witness",
+	addresses: Array<string | null>
+): string {
+	const parties = names
+		.map((raw, index) => ({
+			name: raw.trim(),
+			address:
+				addresses[index]?.trim() || (role === "principal" ? NOTARIAL_BOOK_ADDRESS_MISSING : "—"),
+		}))
+		.filter(party => party.name)
+	if (parties.length === 0) return EMPTY
+	return parties
+		.map(party => {
+			const evidence =
+				resolvePartyGovernmentIdType(
+					act.partyIdentityEvidence,
+					party.name,
+					role,
+					parties.map(p => p.name)
+				) ?? NOTARIAL_BOOK_ID_TYPE_MISSING
+			return `<div class="party">${lines([party.name, party.address])}<div class="evidence">${text(evidence)}</div></div>`
+		})
+		.join("")
+}
+
+function signatureImageSrc(data: string | null | undefined): string | null {
+	const value = data?.trim()
+	if (!value) return null
+	if (value.startsWith("data:image/")) return value
+	return `data:image/png;base64,${value}`
+}
+
+function signatureCell(
+	act: RegistryAct,
+	role: "principal" | "witness",
+	partyCount: number
+): string {
+	const signatures = (act.principalEnbSignatures ?? []).filter(
+		s => (s.signerRole ?? "principal") === role
+	)
+	if (signatures.length === 0) {
+		if (partyCount === 0) return EMPTY
+		return act.completionStatus === "completed"
+			? text("[digital signature on the notarized electronic document]")
+			: text("[pending signature]")
+	}
+	return signatures
+		.map(sig => {
+			const src = signatureImageSrc(sig.signatureImageData)
+			const image = src ? `<img class="sig-img" src="${escapeHtml(src)}" alt="" />` : ""
+			return `<div class="sig">${image}<div>${text(sig.signerName)}</div><div class="muted">${text(
+				formatShortDateTime(sig.signedAt)
+			)}</div></div>`
+		})
+		.join("")
+}
+
+function accessRequestKind(req: EnbAccessRequest): string {
+	if (req.certifiedTrueCopy) return "Reproduction (certified true copy)"
+	return req.requestType === "copy" ? "Reproduction" : "Inspection"
+}
+
+function notarialActCell(act: RegistryAct): string {
+	const parts = [`<em>Notarial Act</em>${bulletList([scNotarialActLabel(act.actType)])}`]
+	const requests = act.enbAccessRequests ?? []
+	if (requests.length > 0) {
+		const kinds = Array.from(new Set(requests.map(accessRequestKind)))
+		parts.push(`<em>Notarial Request</em>${bulletList(kinds)}`)
+	}
+	return parts.join("")
+}
+
+function dateTimeCell(iso: string): string {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) return text(iso)
+	const date = d.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" })
+	const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })
+	return `${text(date)}<br /><br />${text(time)}`
+}
+
+/** Signing line under the document title. Live and unknown modes both read "For Signature". */
+export function documentSigningStatusLabel(act: Pick<RegistryAct, "signingMode">): string {
+	return notarialBookDocumentStatusLines({ signingMode: act.signingMode })[0]!
+}
+
+/** Title, then status; pre-signed entries add the signing date and place captured at upload (BUG-024). */
+function documentDescriptionCell(act: RegistryAct): string {
+	const title = act.documentTitle.trim()
+	const [status, ...details] = notarialBookDocumentStatusLines(act)
+	const statusHtml =
+		details.length === 0
+			? text(status!)
+			: `${text(status!)}<div class="muted">${lines(details)}</div>`
+	if (!title) return statusHtml
+	return `${text(title)}<br />${statusHtml}`
+}
+
+/** Mid-session placeholder. A cancelled session keeps the reason recorded on the appointment. */
+const MID_SESSION_INCOMPLETE_REASON = "Awaiting end of notarization session"
+
+/** Status column paired with ENP remarks: notarized, void, cancelled, or not completed. */
+function notarialBookStatusLabel(act: RegistryAct): string {
+	if (act.completionStatus === "void") return "void"
+	if (act.completionStatus === "completed") return "notarized"
+	if (act.appointmentStatus === "cancelled") return "cancelled"
+	if (act.completionStatus === "incomplete") return "not completed"
+	return "notarized"
+}
+
+function recordedBookReason(...parts: Array<string | null | undefined>): string {
+	for (const part of parts) {
+		const value = part?.trim() ?? ""
+		if (!value || value === MID_SESSION_INCOMPLETE_REASON) continue
+		return value
+	}
+	return ""
+}
+
+/** Status reason for ENP's Remarks. A notarized act has none; a blank cell then shows Completed. */
+function notarialBookRemarks(act: RegistryAct): string {
+	const status = notarialBookStatusLabel(act)
+	if (status === "notarized") return ""
+	if (status === "void") return recordedBookReason(act.voidReason, act.voidRequestReason)
+	if (status === "cancelled") {
+		return recordedBookReason(
+			act.appointmentCancelReason,
+			act.incompleteReason,
+			act.incompleteCircumstances
+		)
+	}
+	const reason = recordedBookReason(act.incompleteReason)
+	const circumstances = recordedBookReason(act.incompleteCircumstances)
+	if (reason && circumstances) return `${reason}. ${circumstances}`
+	return reason || circumstances
+}
+
+function resolveFeeColumn(act: RegistryAct): string {
+	return formatRegistryBookFee(act)
+}
+
+function partySigningPlace(act: RegistryAct): string {
+	const places: string[] = []
+	const seen = new Set<string>()
+	for (const raw of act.partySigningLocations ?? []) {
+		const place = raw.trim()
+		if (!place || seen.has(place)) continue
+		seen.add(place)
+		places.push(place)
+	}
+	return places.join("; ")
+}
+
+/** Book/page text and the empty dash are not a place of signing. */
+function listedLocation(act: RegistryAct): string {
+	const listed = act.location?.trim() ?? ""
+	if (!listed || listed === "—") return ""
+	if (listed.startsWith("Book ")) return ""
+	return listed
+}
+
+function locationCell(act: RegistryAct): string {
+	const geolocation =
+		act.notarizationLocation?.trim() || listedLocation(act) || partySigningPlace(act) || ""
+	const abroad = /embassy|consular|honorary consul|extraterritorial/i.test(geolocation)
+	const items = abroad
+		? [`Party is abroad (${geolocation})`]
+		: ["All parties are within the Philippines", ...(geolocation ? [geolocation] : [])]
+	return bulletList(items)
+}
+
+function remarksCell(act: RegistryAct): string {
+	const note = notarialBookRemarks(act)
+	const zeroFeeRemark = act.fee === 0 ? notarialFeeReasonDisplay(act.feeRemarks) : ""
+	const parts = [note, zeroFeeRemark].filter(Boolean)
+	const status = notarialBookStatusLabel(act)
+	const explicit = notarialFeeReasonDisplay(act.feeRemarks)
+	// A notarized row with no status reason still keeps an explicit ENP note.
+	const remark = parts.length > 0 ? parts.join("\n") : status === "notarized" ? explicit : ""
+	const resolved = enpRemarksForNotarialBook({
+		status,
+		remark,
+		empty: "—",
+	})
+	if (resolved === "—") return EMPTY
+	if (parts.length > 1) return parts.map(part => lines(part.split("\n"))).join("<br />")
+	return lines(resolved.split("\n"))
+}
+
+/** SC notarial registry ID from consolidated create; stub and missing IDs are not real SC records. */
+function resolveNrid(act: RegistryAct): string | null {
+	const nrid = act.nrid?.trim() ?? ""
+	if (!nrid || nrid === "—" || nrid.startsWith("NRID-STUB-")) return null
+	return nrid
+}
+
+/** SC template: ENF No.-ENP No., then the entry number and the SC-issued NRID. */
+function documentReferenceCell(act: RegistryAct, profile: UserProfile, nfn: string | null): string {
+	const npn = profile.commissionNumber?.trim() || "—"
+	const reference = [nfn, npn].filter(Boolean).join("-")
+	const nrid = resolveNrid(act)
+	return `<div>${text(reference)}</div><div class="nrid"><strong>Entry No.:</strong> ${text(
+		displayEntryNumber(act)
+	)}</div><div class="nrid"><strong>NRID:</strong> ${text(nrid ?? "Not yet synced")}</div>`
+}
+
+function purposeCell(act: RegistryAct): string {
+	const chunks: string[] = []
+	const upload = act.purposeOfNotarization?.trim()
+	if (upload) chunks.push(`<div class="req">${text(upload)}</div>`)
+	for (const req of act.enbAccessRequests ?? []) {
+		chunks.push(
+			`<div class="req">${text(req.enbComplianceForm?.purposeOfRequest?.trim() || req.lawfulPurpose)}</div>`
+		)
+	}
+	return chunks.length === 0 ? EMPTY : chunks.join("")
+}
+
+/** "19 Jan 2020" in the notarial book (Philippine date). */
+function documentInfoDate(iso: string): string {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) return iso
+	return new Intl.DateTimeFormat("en-GB", {
+		timeZone: "Asia/Manila",
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+	})
+		.format(d)
+		.replace(/,/g, "")
+}
+
+function electronicDocumentType(title: string): string {
+	const cleaned = title
+		.trim()
+		.replace(/\.pdf$/i, "")
+		.trim()
+	return cleaned || "—"
+}
+
+function splitPartyNames(value: string | null | undefined): string[] {
+	return (value ?? "")
+		.split(/[;\n]/)
+		.map(name => name.trim())
+		.filter(Boolean)
+}
+
+/** Date, document type, then principal and witness names, as on the SC register. */
+function documentInfoBlock(
+	date: string,
+	documentType: string,
+	principals: string[],
+	witnesses: string[]
+): string {
+	const rows = [date, documentType, ""]
+	const principalNames = principals.map(name => name.trim()).filter(Boolean)
+	const witnessNames = witnesses.map(name => name.trim()).filter(Boolean)
+	if (principalNames.length > 0) rows.push(`Principal: ${principalNames.join(", ")}`)
+	if (witnessNames.length > 0) rows.push(`Witness: ${witnessNames.join(", ")}`)
+	return `<div class="req">${lines(rows)}</div>`
+}
+
+function requestedDocumentInfoCell(act: RegistryAct): string {
+	const blocks = [
+		documentInfoBlock(
+			documentInfoDate(act.executedAt),
+			electronicDocumentType(act.documentTitle),
+			act.principals.map(principal => principal.name),
+			act.witnesses
+		),
+	]
+	for (const req of act.enbAccessRequests ?? []) {
+		const form = req.enbComplianceForm ?? req.ctcComplianceForm
+		if (!form) {
+			const title = req.registryActTitle?.trim()
+			if (title) blocks.push(documentInfoBlock("—", electronicDocumentType(title), [], []))
+			continue
+		}
+		blocks.push(
+			documentInfoBlock(
+				form.notarialActDate.trim() || "—",
+				form.documentType.trim() || "—",
+				splitPartyNames(form.principalNames),
+				splitPartyNames(form.witnessNames)
+			)
+		)
+	}
+	return blocks.join("")
+}
+
+function statusCell(act: RegistryAct): string {
+	const actStatus = notarialBookStatusLabel(act)
+	const items = [actStatus]
+	for (const req of act.enbAccessRequests ?? []) {
+		if (req.outcome === "granted") items.push("Request granted")
+		else if (req.outcome === "refused")
+			items.push(`Request denied (${req.refusalReason?.trim() || "reason on file"})`)
+		else items.push("Request pending ENP decision")
+	}
+	return bulletList(items)
+}
+
+function registerRowCells(act: RegistryAct, profile: UserProfile, nfn: string | null): Cell[] {
+	const principalNames = act.principals.map(p => p.name)
+	const principalAddresses = act.principals.map(p => p.address?.trim() || null)
+	const witnessAddresses = act.witnesses.map(
+		name => act.witnessAddressByName?.[name.trim().toLowerCase()]?.trim() || null
+	)
 
 	return [
-		auto(displayEntryNumber(act)),
-		manual(scNotarialActLabel(act.actType)),
-		manual(formatScDateTime(act.executedAt)),
-		manual(act.documentTitle.trim() || "—"),
-		auto(formatPrincipalNameAddress(act.principals, addressFallback)),
-		auto(formatWitnessNameAddress(act.witnesses, addressFallback)),
-		auto(formatCompetentEvidenceOfIdentity(act)),
-		auto(resolveFeeColumn(act)),
-		manual(resolvePartiesWithinPhilippines(act)),
-		auto(resolveNotarizationModeColumn(act)),
-		auto(resolveIncompleteColumn(act)),
-		auto(resolveInspectCopyColumn(act)),
+		auto(text(displayEntryNumber(act))),
+		manual(notarialActCell(act)),
+		manual(dateTimeCell(act.executedAt)),
+		manual(documentDescriptionCell(act)),
+		auto(partyBlocks(act, principalNames, "principal", principalAddresses)),
+		auto(signatureCell(act, "principal", principalNames.length)),
+		auto(partyBlocks(act, act.witnesses, "witness", witnessAddresses)),
+		auto(signatureCell(act, "witness", act.witnesses.length)),
+		auto(text(resolveFeeColumn(act))),
+		auto(locationCell(act)),
+		auto(text(scNotarizationMode(act.sessionMode))),
+		manual(remarksCell(act)),
+		auto(documentReferenceCell(act, profile, nfn)),
+		auto(purposeCell(act)),
+		auto(requestedDocumentInfoCell(act)),
+		manual(statusCell(act)),
 	]
 }
 
-function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile): string {
+function buildRegisterBodyRows(
+	acts: RegistryAct[],
+	profile: UserProfile,
+	nfn: string | null
+): string {
 	const minRows = 3
 	const rows = acts.map(act => {
-		const cells = registerRowCells(act, profile)
+		const cells = registerRowCells(act, profile, nfn)
 		const voidClass = act.completionStatus === "void" ? ' class="void-entry"' : ""
-		return `<tr${voidClass}>${cells.map(c => `<td>${c}</td>`).join("")}</tr>`
+		return `<tr${voidClass}>${cells.map(c => `<td class="${c.tone}">${c.html}</td>`).join("")}</tr>`
 	})
 	for (let i = rows.length; i < minRows; i++) {
 		rows.push(
@@ -212,21 +462,49 @@ function buildRegisterBodyRows(acts: RegistryAct[], profile: UserProfile): strin
 	return rows.join("")
 }
 
-function footerPageMeta(acts: RegistryAct[]): { pageNo: string; monthNo: string; yearNo: string } {
+function parseBookYearKey(
+	bookYearKey: string | null | undefined
+): { year: number; month: number } | null {
+	const raw = bookYearKey?.trim()
+	if (!raw) return null
+	const [yearStr, monthStr] = raw.split("-")
+	const year = Number.parseInt(yearStr ?? "", 10)
+	const month = Number.parseInt(monthStr ?? "", 10)
+	if (!Number.isInteger(year) || year < 1000) return null
+	if (!Number.isInteger(month) || month < 1 || month > 12) return null
+	return { year, month }
+}
+
+function footerPageMeta(
+	acts: RegistryAct[],
+	bookYearKey?: string | null
+): {
+	pageNo: string
+	bookMonthNo: string
+	yearNo: string
+} {
 	const ref = acts[0]
-	if (!ref) {
-		const now = new Date()
-		return {
-			pageNo: "001",
-			monthNo: String(now.getMonth() + 1).padStart(2, "0"),
-			yearNo: String(now.getFullYear()),
-		}
-	}
-	const d = new Date(ref.executedAt || ref.date)
+	const fromKey = parseBookYearKey(bookYearKey)
+	const fromAct = (() => {
+		if (!ref) return null
+		const iso = ref.executedAt || ref.date
+		const d = new Date(iso)
+		if (Number.isNaN(d.getTime())) return null
+		return parseBookYearKey(manilaBookYearKey(d))
+	})()
+	const fromToday = parseBookYearKey(manilaBookYearKey(new Date()))
+	const resolved = fromKey ?? fromAct ?? fromToday ?? { year: new Date().getFullYear(), month: 1 }
+	const monthNo = String(resolved.month).padStart(2, "0")
+	// SC monthly book number = calendar month (1=Jan … 12=Dec). Prefer stored bookNo, else month.
+	const storedBook = ref?.bookNo?.trim()
+	const bookNo =
+		storedBook && /^\d{1,2}$/.test(storedBook)
+			? String(Number.parseInt(storedBook, 10))
+			: String(resolved.month)
 	return {
-		pageNo: (ref.pageNo?.trim() || "001").replace(/\D/g, "").padStart(3, "0").slice(-3) || "001",
-		monthNo: String(d.getMonth() + 1).padStart(2, "0"),
-		yearNo: String(d.getFullYear()),
+		pageNo: (ref?.pageNo?.trim() || "001").replace(/\D/g, "").padStart(3, "0").slice(-3) || "001",
+		bookMonthNo: `${bookNo}/${monthNo}`,
+		yearNo: String(resolved.year),
 	}
 }
 
@@ -238,13 +516,27 @@ export function buildNotarialRegisterHtml(
 	const enpName = formatEnpDisplayName(profile)
 	const roll = profile.rollNumber?.trim() || "—"
 	const commission = profile.commissionNumber?.trim() || "—"
+	const commissionStart = formatCommissionDate(profile.rollDate)
 	const commissionEnd = formatCommissionDate(profile.commissionExpiry)
 	const enfAccreditation = ctx.enfAccreditationNo?.trim() || ENF_ACCREDITATION_PLACEHOLDER
-	const { pageNo, monthNo, yearNo } = footerPageMeta(acts)
-	const bodyRows = buildRegisterBodyRows(acts, profile)
+	const { pageNo, bookMonthNo, yearNo } = footerPageMeta(acts, ctx.bookYearKey)
+	const bodyRows = buildRegisterBodyRows(acts, profile, ctx.enfAccreditationNo?.trim() || null)
 	const scSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.scSeal)
 	const ensSealUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.ensSeal)
 	const enfLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.enfLogo)
+	const quanbyLogoUrl = registerAssetUrl(ctx.assetOrigin, REGISTER_ASSET_PATHS.quanbyLogo)
+	const signatureSrc = signatureImageSrc(ctx.enpSignatureImageData)
+	const printScript =
+		ctx.autoPrint === false
+			? ""
+			: `<script>
+  window.addEventListener("load", function () {
+    window.setTimeout(function () { window.print(); }, 300);
+  });
+</script>`
+	const enpSignatureBox = signatureSrc
+		? `<div class="sig-box signed"><img class="enp-sig-img" src="${escapeHtml(signatureSrc)}" alt="ENP signature" /><div>ENP Digital Signature — ${escapeHtml(enpName)}</div></div>`
+		: `<div class="sig-box"><strong>ENP Digital Signature</strong></div>`
 
 	return `<!DOCTYPE html>
 <html lang="en">
@@ -267,82 +559,68 @@ export function buildNotarialRegisterHtml(
     grid-template-columns: 1fr 2.2fr 1fr;
     gap: 6px;
     align-items: start;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .box {
     border: 1px solid #000;
     padding: 4px 6px;
-    min-height: 52px;
     font-size: 7pt;
     line-height: 1.35;
   }
-  .box.dashed { border-style: dashed; }
-  .title-block {
-    text-align: center;
-    padding: 2px 4px;
-  }
+  .box.dashed { border-style: dashed; color: #666; }
+  .enp-box { min-height: 58px; }
+  .enp-box .indent { padding-left: 10px; font-style: italic; }
   .title-seals {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
+    text-align: center;
   }
   .title-seals .seal-img {
     width: 56px;
     height: 56px;
-    min-width: 56px;
-    min-height: 56px;
-    max-width: 56px;
-    max-height: 56px;
     object-fit: contain;
-    object-position: center;
     flex-shrink: 0;
     display: block;
-    background: transparent;
   }
-  .title-seals .title-text { flex: 1; min-width: 0; }
+  .title-text .court {
+    font-family: "Old English Text MT", "UnifrakturMaguntia", "Times New Roman", serif;
+    font-size: 13pt;
+    margin: 0;
+  }
+  .title-text .ens { font-size: 8.5pt; font-weight: 700; margin: 2px 0 0; letter-spacing: 0.03em; }
+  .title-text .register { font-size: 8.5pt; font-weight: 700; margin: 2px 0 0; letter-spacing: 0.08em; }
   .enf-logo-wrap {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 44px;
-    padding: 4px;
+    min-height: 40px;
   }
-  .enf-logo-wrap img {
-    max-width: 100%;
-    max-height: 40px;
-    object-fit: contain;
-  }
-  .title-block h1 {
-    font-size: 11pt;
-    margin: 2px 0 0;
-    letter-spacing: 0.02em;
-  }
-  .title-block h2 {
-    font-size: 13pt;
-    margin: 4px 0 2px;
-    font-weight: 700;
-  }
-  .title-block p { margin: 0; font-size: 7.5pt; }
-  .cert {
-    border: 1px solid #000;
-    padding: 5px 8px;
-    margin-bottom: 6px;
-    font-size: 7pt;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px;
-    align-items: end;
-  }
-  .cert p { margin: 0 0 4px; }
+  .enf-logo-wrap img { max-width: 100%; max-height: 52px; object-fit: contain; }
+  .cert { font-size: 8pt; margin-bottom: 6px; }
+  .cert p { margin: 0; }
+  .cert .fil { font-style: italic; color: #555; font-size: 6.5pt; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 16px; }
+  .cert-facility { display: flex; align-items: flex-end; gap: 12px; }
+  .facility-line { border-bottom: 1px solid #000; min-width: 220px; padding: 0 4px; font-weight: 700; color: #000; font-style: normal; white-space: nowrap; display: inline-block; }
   .sig-box {
     border: 1px solid #000;
-    min-width: 120px;
-    min-height: 36px;
-    text-align: center;
+    min-width: 170px;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: 6.5pt;
-    padding: 4px;
+    margin-left: 12px;
   }
+  .sig-box.signed {
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 52px;
+    padding: 2px 6px;
+    font-size: 6pt;
+  }
+  .sig-box .enp-sig-img { max-height: 38px; max-width: 160px; object-fit: contain; }
   table.register {
     width: 100%;
     border-collapse: collapse;
@@ -352,45 +630,66 @@ export function buildNotarialRegisterHtml(
   table.register th,
   table.register td {
     border: 1px solid #000;
-    padding: 2px 3px;
+    padding: 3px;
     vertical-align: top;
     word-wrap: break-word;
     overflow-wrap: anywhere;
   }
   table.register th {
     font-weight: 700;
-    text-align: center;
-    font-size: 5.5pt;
+    text-align: left;
+    font-size: 5.4pt;
     line-height: 1.15;
-    background: #f5f5f5;
   }
-  table.register tr.void-entry td {
-    background: #fff5f5;
-  }
-  .auto { color: #0d6b0d; }
-  .manual { color: #0a0a8a; }
+  table.register th .sub { font-weight: 400; font-style: italic; }
+  table.register td ul { margin: 0; padding-left: 9px; }
+  table.register td em { display: block; }
+  table.register td .party + .party,
+  table.register td .sig + .sig,
+  table.register td .req + .req { margin-top: 4px; padding-top: 4px; border-top: 1px dotted #999; }
+  table.register td .evidence { margin-top: 2px; }
+  table.register td .muted { color: #555; font-style: italic; }
+  table.register td .nrid { margin-top: 3px; }
+  table.register td .sig-img { display: block; max-width: 100%; max-height: 28px; object-fit: contain; }
+  table.register tr.void-entry td { background: #fff5f5; }
+  td.auto { color: #0d6b0d; }
+  td.manual { color: #0a0a8a; }
   .footer {
     display: flex;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: flex-end;
+    margin-top: 8px;
     gap: 16px;
-    margin-top: 6px;
-    font-size: 6.5pt;
   }
-  .legend { text-align: right; line-height: 1.4; }
-  .legend .auto { font-weight: 600; }
-  .legend .manual { font-weight: 600; }
+  .quanby-logo {
+    display: block;
+    height: auto;
+    max-height: 44px;
+    width: auto;
+    max-width: 280px;
+    object-fit: contain;
+  }
+  .legend {
+    border: 1px dashed #000;
+    padding: 3px 8px;
+    font-size: 6.5pt;
+    line-height: 1.4;
+  }
+  .legend .g { color: #0d6b0d; font-weight: 700; }
+  .legend .b { color: #0a0a8a; font-weight: 700; }
   .page-boxes {
     display: flex;
-    gap: 6px;
+    margin-top: 10px;
+    justify-content: flex-end;
   }
   .page-box {
     border: 1px solid #000;
-    padding: 2px 8px;
-    text-align: center;
-    min-width: 48px;
+    padding: 2px 10px;
+    min-width: 72px;
+    font-size: 6.5pt;
   }
-  .page-box strong { display: block; font-size: 5.5pt; }
+  .page-box + .page-box { border-left: none; }
+  .page-box strong { display: block; font-size: 6pt; }
   .watermark {
     position: fixed;
     inset: 0;
@@ -416,77 +715,92 @@ export function buildNotarialRegisterHtml(
 <div class="watermark">DRAFT</div>
 <div class="content sheet">
   <div class="header-grid">
-    <div class="box">
+    <div class="box enp-box">
       <div><strong>ENP Name:</strong> ${escapeHtml(enpName)}</div>
       <div><strong>Roll Number:</strong> ${escapeHtml(roll)}</div>
-      <div><strong>ENP NPN:</strong> ${escapeHtml(commission)}</div>
-      <div><strong>Commissioning Validity:</strong> Start: — &nbsp; End: ${escapeHtml(commissionEnd)}</div>
+      <div>ENP Commission No.: ${escapeHtml(commission)}</div>
+      <div>Commissioning Validity:</div>
+      <div class="indent">Start: ${escapeHtml(commissionStart)} &nbsp;&nbsp; End: ${escapeHtml(commissionEnd)}</div>
     </div>
-    <div class="title-block">
-      <div class="title-seals">
-        <img class="seal-img" src="${escapeHtml(scSealUrl)}" alt="Supreme Court of the Philippines" />
-        <div class="title-text">
-          <p>Supreme Court of the Philippines</p>
-          <p>Electronic Notary Services</p>
-          <h2>NOTARIAL REGISTER</h2>
-        </div>
-        <img class="seal-img" src="${escapeHtml(ensSealUrl)}" alt="Electronic Notary Services" />
+    <div class="title-seals">
+      <img class="seal-img" src="${escapeHtml(scSealUrl)}" alt="Supreme Court of the Philippines" />
+      <div class="title-text">
+        <p class="court">Supreme Court of the Philippines</p>
+        <p class="ens">Electronic Notary Services</p>
+        <p class="register">NOTARIAL REGISTER</p>
       </div>
+      <img class="seal-img" src="${escapeHtml(ensSealUrl)}" alt="Electronic Notary Services" />
     </div>
     <div>
       <div class="box dashed" style="margin-bottom:4px;">
         <div class="enf-logo-wrap">
-          <img src="${escapeHtml(enfLogoUrl)}" alt="${escapeHtml(ENF_NAME)}" />
+          <img src="${escapeHtml(quanbyLogoUrl)}" alt="${escapeHtml(brand.operator)}" />
         </div>
       </div>
-      <div class="box" style="text-align:center;"><strong>ENF Accreditation No.</strong><br />${escapeHtml(enfAccreditation)}</div>
+      <div class="box">ENF Accreditation No. ${escapeHtml(enfAccreditation)}</div>
     </div>
   </div>
 
   <div class="cert">
-    <div>
-      <p>I certify that the instruments listed below were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization. I further certify to the accuracy and chronology of the entries in this Electronic Notarial Book, using the facility <strong>${escapeHtml(FACILITY_NAME)}</strong>.</p>
+    <p>I certify that the instruments listed below were sworn to or acknowledged before me pursuant to the Rules on Electronic Notarization. I further certify to the accuracy and chronology of the entries</p>
+    <div class="fil">
+      <span>Pinapatunayan ko na ang mga kasulatang nakatala sa ibaba ay pinanumpaan o kinilala sa harap ko alinsunod sa Mga Panuntunan sa Elektronikong Notaryo.</span>
+      <span>Pinatutunayan ko rin ang kawastuhan at sunod-sunod na pagkakatala</span>
     </div>
-    <div class="sig-box"><strong>ENP Digital Signature</strong></div>
+    <div class="cert-facility">
+      <div>
+        <p>in this Electronic Notarial Book, using the facility <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span></p>
+        <div class="fil"><span>Sa aklat na ito, na isinagawa gamit ang pasilidad <span class="facility-line">${escapeHtml(FACILITY_NAME)}</span></span></div>
+      </div>
+      ${enpSignatureBox}
+    </div>
   </div>
 
   <table class="register">
+    <colgroup>
+      <col style="width:6%" /><col style="width:6.5%" /><col style="width:5%" /><col style="width:7.5%" />
+      <col style="width:8.5%" /><col style="width:6.5%" /><col style="width:8%" /><col style="width:6%" />
+      <col style="width:3.5%" /><col style="width:7%" /><col style="width:4%" /><col style="width:6.5%" />
+      <col style="width:6.5%" /><col style="width:5%" /><col style="width:7%" /><col style="width:6.5%" />
+    </colgroup>
     <thead>
       <tr>
-        <th>ENTRY NO.<br /><span style="font-weight:400;font-size:5pt;">Document No.-Page No.-Month No.-Year</span></th>
-        <th>ELECTRONIC NOTARIAL ACT EXECUTED</th>
-        <th>DATE AND TIME OF ELECTRONIC NOTARIAL ACT</th>
-        <th>TITLE OR DESCRIPTION OF NOTARIZED ELECTRONIC DOCUMENT</th>
-        <th>NAME AND ADDRESS OF EACH PRINCIPAL</th>
-        <th>NAME AND ADDRESS OF EACH WITNESS (IF ANY)</th>
-        <th>COMPETENT EVIDENCE OF IDENTITY (PRINCIPALS AND WITNESSES)</th>
-        <th>FEE CHARGED</th>
-        <th>STATEMENT: PARTIES WITHIN THE PHILIPPINES OR LIMITED EXTRATERRITORIAL VENUE</th>
-        <th>MODE OF NOTARIZATION (IEN/REN) AND OTHER SIGNIFICANT CIRCUMSTANCES</th>
-        <th>REASONS AND CIRCUMSTANCES FOR NOT COMPLETING THE ACT</th>
-        <th>INSPECT / COPY / CTC REQUESTS (REQUESTER, IDENTITY, PURPOSE, OUTCOME)</th>
+        <th>ENTRY NO.</th>
+        <th>NOTARIAL ACT <span class="sub">[or NOTARIAL REQUEST]</span></th>
+        <th>DATE &amp; TIME OF NOTARIZATION</th>
+        <th>DOCUMENT TITLE OR DESCRIPTION</th>
+        <th>NAME &amp; ADDRESS OF THE PRINCIPAL(S) <span class="sub">[or Requesting Party(ies)]</span> AND COMPETENT EVIDENCE OF IDENTITY</th>
+        <th>SIGNATURE OF PRINCIPAL(S) <span class="sub">[or Requesting Party(ies)]</span></th>
+        <th>NAME &amp; ADDRESS OF WITNESS(ES) AND COMPETENT EVIDENCE OF IDENTITY</th>
+        <th>SIGNATURE OF WITNESS(ES)</th>
+        <th>FEES CHARGED</th>
+        <th>LOCATION OF THE PARTIES AT THE TIME OF NOTARIZATION</th>
+        <th>MODE OF NOTARIZATION <span class="sub">[IEN or REN]</span></th>
+        <th>ENP'S REMARKS <span class="sub">[including reasons for not completing an electronic notarial act]</span></th>
+        <th>DOCUMENT REFERENCE NO. <span class="sub">(ENF No.-ENP No.-Entry No. and SC Notarial Registry ID / NRID)</span></th>
+        <th>PURPOSE OF REQUEST</th>
+        <th>DOCUMENT INFORMATION SPECIFIED BY THE REQUESTING PARTY <span class="sub">[Month, Year, Type of Electronic Document, Name of Principals and Witnesses]</span></th>
+        <th>STATUS OF NOTARIAL ACT OR NOTARIAL REQUEST</th>
       </tr>
     </thead>
     <tbody>${bodyRows}</tbody>
   </table>
 
   <div class="footer">
+    <img class="quanby-logo" src="${escapeHtml(enfLogoUrl)}" alt="${escapeHtml(ENF_NAME)}" />
     <div class="legend">
-      <div><span class="auto">Green</span> — auto-filled data</div>
-      <div><span class="manual">Blue</span> — for input</div>
-    </div>
-    <div class="page-boxes">
-      <div class="page-box"><strong>PAGE NO.</strong>${escapeHtml(pageNo)}</div>
-      <div class="page-box"><strong>MONTH NO.</strong>${escapeHtml(monthNo)}</div>
-      <div class="page-box"><strong>YEAR NO.</strong>${escapeHtml(yearNo)}</div>
+      <div><strong>Legend of columns:</strong></div>
+      <div><span class="g">Green</span> – auto-filled data</div>
+      <div><span class="b">Blue</span> – for input</div>
     </div>
   </div>
+  <div class="page-boxes">
+    <div class="page-box"><strong>PAGE NO.</strong>${escapeHtml(pageNo)}</div>
+    <div class="page-box"><strong>BOOK/MONTH NO.</strong>${escapeHtml(bookMonthNo)}</div>
+    <div class="page-box"><strong>YEAR NO.</strong>${escapeHtml(yearNo)}</div>
+  </div>
 </div>
-<script>
-  window.addEventListener("load", function () {
-    window.setTimeout(function () { window.print(); }, 300);
-  });
-</script>
+${printScript}
 </body>
 </html>`
 }

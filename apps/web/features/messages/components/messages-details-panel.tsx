@@ -69,7 +69,10 @@ export function MessagesDetailsPanel() {
 				<Avatar className="size-20">
 					<AvatarImage src={profile?.image ?? undefined} />
 					<AvatarFallback
-						className={cn("text-base", isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}
+						className={cn(
+							"text-base",
+							isQuanbyLegal && "bg-primary font-semibold text-primary-foreground"
+						)}
 					>
 						{isQuanbyLegal ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(profile?.name ?? "")}
 					</AvatarFallback>
@@ -79,19 +82,19 @@ export function MessagesDetailsPanel() {
 				</p>
 				<div className="mt-1 flex flex-wrap items-center justify-center gap-1">
 					{isQuanbyLegal ? (
-						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+						<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 							System
 						</Badge>
 					) : (
 						<SupportPeerTag tag={profile?.supportTag} />
 					)}
 					{!isQuanbyLegal && !profile?.supportTag ? (
-						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+						<Badge variant="secondary" className="px-1.5 py-0 text-[0.625rem]">
 							{profile?.role ?? "User"}
 						</Badge>
 					) : null}
 					{!isQuanbyLegal && profile?.isVerified ? (
-						<Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+						<Badge variant="outline" className="px-1.5 py-0 text-[0.625rem]">
 							Verified
 						</Badge>
 					) : null}
@@ -157,7 +160,7 @@ export function MessagesDetailsPanel() {
 function DetailField({ label, value }: { label: string; value: string }) {
 	return (
 		<div className="bg-muted/30 rounded-md border p-3">
-			<p className="text-muted-foreground text-[10px] tracking-wide uppercase">{label}</p>
+			<p className="text-muted-foreground text-[0.625rem] tracking-wide uppercase">{label}</p>
 			<p className="text-foreground mt-0.5 text-xs wrap-break-word">{value}</p>
 		</div>
 	)

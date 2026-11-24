@@ -34,7 +34,10 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 	}
 	type Internals = {
 		createOrAdoptInvoice(creds: unknown, req: unknown, key: string): Promise<unknown>
-		sendOrConfirmSent(creds: unknown, id: string): Promise<string>
+		sendOrConfirmSent(
+			creds: unknown,
+			id: string
+		): Promise<{ status: string; paymentUrl: string | null }>
 	}
 	let service: Internals
 
@@ -90,10 +93,28 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
 	})
 
-	it("returns the status e-Snapped reports after sending", async () => {
-		esnapped.sendInvoice.mockResolvedValue({ id: "inv-1", status: "EMAIL_SENT" })
+	it("returns the status and pay link e-Snapped reports after sending", async () => {
+		const paymentUrl =
+			"https://test-app.e-snapped.com/nosession/pay-invoice?requestToken=t&invoiceUuid=inv-1"
+		esnapped.sendInvoice.mockResolvedValue({ id: "inv-1", status: "EMAIL_SENT", paymentUrl })
 
-		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toBe("EMAIL_SENT")
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "EMAIL_SENT",
+			paymentUrl,
+		})
+	})
+
+	it("drops a pay link that is not an https e-snapped.com URL", async () => {
+		esnapped.sendInvoice.mockResolvedValue({
+			id: "inv-1",
+			status: "EMAIL_SENT",
+			paymentUrl: "https://e-snapped.com.evil.example/pay",
+		})
+
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "EMAIL_SENT",
+			paymentUrl: null,
+		})
 	})
 
 	it("rethrows the 409 when no invoice carries our merchantReference", async () => {
@@ -115,16 +136,25 @@ describe("QuoteEinvoiceService duplicate / already-sent recovery", () => {
 		expect(esnapped.findInvoiceByMerchantReference).not.toHaveBeenCalled()
 	})
 
-	it("treats a 409 on send as success when the invoice is already out", async () => {
+	it("treats a 409 on send as success when the invoice is paid or cancelled", async () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
-		esnapped.getInvoiceStatus.mockResolvedValue({ status: "EMAIL_SENT" })
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "PAID" })
 
-		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toBe("EMAIL_SENT")
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "PAID",
+			paymentUrl: null,
+		})
+
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "CANCELLED" })
+		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).resolves.toEqual({
+			status: "CANCELLED",
+			paymentUrl: null,
+		})
 	})
 
-	it("rethrows a 409 on send when the invoice was cancelled", async () => {
+	it("rethrows a 409 on send when the invoice is still sendable", async () => {
 		esnapped.sendInvoice.mockRejectedValue(conflict)
-		esnapped.getInvoiceStatus.mockResolvedValue({ status: "CANCELLED" })
+		esnapped.getInvoiceStatus.mockResolvedValue({ status: "EMAIL_SENT" })
 
 		await expect(service.sendOrConfirmSent(CREDS, "inv-1")).rejects.toBe(conflict)
 	})
@@ -302,13 +332,8 @@ describe("QuoteEinvoiceService.assertCanInvoiceQuote", () => {
 	})
 })
 
-describe("QuoteEinvoiceService.issueForAppointment wallet credit", () => {
+describe("QuoteEinvoiceService.issueForAppointment", () => {
 	const esnapped = { isEnabled: jest.fn(() => true) }
-	const walletCredit = {
-		reserveForQuote: jest.fn(),
-		releaseQuoteCredit: jest.fn(),
-		confirmQuoteCoveredByCredit: jest.fn(),
-	}
 	const mockDb = db as unknown as { select: jest.Mock; insert: jest.Mock }
 	let insertedValues: Record<string, unknown> | null
 	let service: QuoteEinvoiceService
@@ -339,7 +364,6 @@ describe("QuoteEinvoiceService.issueForAppointment wallet credit", () => {
 			},
 		}))
 		service = new QuoteEinvoiceService(esnapped as never, {} as never, {} as never)
-		service.registerWalletCredit(walletCredit)
 		supersedeOpen = jest.spyOn(service, "supersedeOpen").mockResolvedValue(0)
 		jest.spyOn(service as never, "findReusableOpenIntent").mockResolvedValue(null as never)
 		attemptIssue = jest
@@ -356,76 +380,38 @@ describe("QuoteEinvoiceService.issueForAppointment wallet credit", () => {
 		title: "Affidavit",
 	}
 
-	it("invoices only the amount left after auto-applied credit", async () => {
+	it("invoices the full quote total", async () => {
 		givenAppointment(quoteSent)
 		givenPricing(1500)
-		walletCredit.reserveForQuote.mockResolvedValue(400)
 
 		await service.issueForAppointment("apt-1")
 
-		expect(walletCredit.reserveForQuote).toHaveBeenCalledWith({
-			appointmentId: "apt-1",
-			clientUserId: "client-1",
-			workspaceSubOrgId: "ws-1",
-			quoteTotalPhp: 1500,
-		})
 		expect(insertedValues).toMatchObject({
-			amount: 1100,
-			metadata: expect.objectContaining({ walletAppliedPhp: 400 }),
+			amount: 1500,
+			metadata: expect.objectContaining({ feeBreakdown: { totalPhp: 1500 } }),
 		})
-		expect(supersedeOpen).toHaveBeenCalledWith(
-			{ appointmentId: "apt-1" },
-			"Quote was revised",
-			null,
-			{
-				keepWalletCredit: true,
-			}
-		)
+		expect(supersedeOpen).toHaveBeenCalledWith({ appointmentId: "apt-1" }, "Quote was revised")
 		expect(attemptIssue).toHaveBeenCalledWith("intent-new")
 	})
 
-	it("confirms the quote without an invoice when credit covers the full total", async () => {
-		givenAppointment(quoteSent)
-		givenPricing(1500)
-		walletCredit.reserveForQuote.mockResolvedValue(1500)
-
-		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
-
-		expect(mockDb.insert).not.toHaveBeenCalled()
-		expect(supersedeOpen).toHaveBeenCalledWith(
-			{ appointmentId: "apt-1" },
-			"Quote is fully covered by wallet credit",
-			null,
-			{ keepWalletCredit: true }
-		)
-		expect(walletCredit.confirmQuoteCoveredByCredit).toHaveBeenCalledWith("apt-1")
-	})
-
-	it("does not reserve credit for cash bookings", async () => {
+	it("does not create an invoice for cash bookings", async () => {
 		givenAppointment({ ...quoteSent, bookingPaymentMethod: "cash" })
 		givenPricing(1500)
 
 		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
-		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
 		expect(mockDb.insert).not.toHaveBeenCalled()
 	})
 
-	it("releases held credit (no keep flag) when the quote drops to ₱0", async () => {
+	it("supersedes open invoices when the quote drops to ₱0", async () => {
 		givenAppointment(quoteSent)
 		givenPricing(0)
 
 		await expect(service.issueForAppointment("apt-1")).resolves.toBeNull()
-		expect(walletCredit.reserveForQuote).not.toHaveBeenCalled()
 		expect(supersedeOpen).toHaveBeenCalledWith({ appointmentId: "apt-1" }, "Quote total is now ₱0")
 	})
 })
 
-describe("QuoteEinvoiceService.supersedeOpen wallet credit", () => {
-	const walletCredit = {
-		reserveForQuote: jest.fn(),
-		releaseQuoteCredit: jest.fn(),
-		confirmQuoteCoveredByCredit: jest.fn(),
-	}
+describe("QuoteEinvoiceService.supersedeOpen", () => {
 	const mockDb = db as unknown as { select: jest.Mock }
 	let service: QuoteEinvoiceService
 
@@ -433,22 +419,17 @@ describe("QuoteEinvoiceService.supersedeOpen wallet credit", () => {
 		jest.clearAllMocks()
 		mockDb.select = jest.fn(() => ({ from: () => ({ where: async () => [] }) }))
 		service = new QuoteEinvoiceService({} as never, {} as never, {} as never)
-		service.registerWalletCredit(walletCredit)
 	})
 
-	it("returns appointment credit unless the caller keeps it for a replacement invoice", async () => {
-		await service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was cancelled")
-		expect(walletCredit.releaseQuoteCredit).toHaveBeenCalledWith("apt-1")
-
-		walletCredit.releaseQuoteCredit.mockClear()
-		await service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was revised", null, {
-			keepWalletCredit: true,
-		})
-		expect(walletCredit.releaseQuoteCredit).not.toHaveBeenCalled()
+	it("cancels open appointment invoices without wallet credit release", async () => {
+		await expect(
+			service.supersedeOpen({ appointmentId: "apt-1" }, "Quote was cancelled")
+		).resolves.toBe(0)
 	})
 
-	it("never touches wallet credit for CTC invoices", async () => {
-		await service.supersedeOpen({ enbAccessRequestId: "ctc-1" }, "CTC quote revised")
-		expect(walletCredit.releaseQuoteCredit).not.toHaveBeenCalled()
+	it("cancels open CTC invoices", async () => {
+		await expect(
+			service.supersedeOpen({ enbAccessRequestId: "ctc-1" }, "CTC quote revised")
+		).resolves.toBe(0)
 	})
 })

@@ -3,11 +3,13 @@ import { describe, expect, it, vi } from "vitest"
 
 import { AttestationTemplateEditorDialog } from "./attestation-template-editor-dialog"
 
+// One object for every render, as React Query returns: a fresh object each call looks like
+// new data to the editor's effects, which then re-render forever and exhaust the heap.
+const templatesResult = vi.hoisted(() => ({ data: { templates: [] } }))
+
 vi.mock("@/features/appointments/api/ien-attestation.hooks", () => ({
 	asAttestationTemplateList: (data: unknown) => data ?? { templates: [] },
-	useIenAttestationTemplatesQuery: () => ({
-		data: { templates: [] },
-	}),
+	useIenAttestationTemplatesQuery: () => templatesResult,
 	useResetIenAttestationTemplateMutation: () => ({
 		isPending: false,
 		mutateAsync: vi.fn(),
@@ -26,7 +28,7 @@ vi.mock("sonner", () => ({
 }))
 
 describe("AttestationTemplateEditorDialog", () => {
-	it("shows the selected act/session header, card radios, and a static preview", () => {
+	it("shows the selected act/session header and editable field controls", () => {
 		render(
 			<AttestationTemplateEditorDialog
 				open
@@ -44,9 +46,9 @@ describe("AttestationTemplateEditorDialog", () => {
 		expect(screen.getAllByText("Pre-signed document").length).toBeGreaterThan(1)
 		expect(screen.getByText("Who sees this statement")).toBeInTheDocument()
 		expect(screen.getByText("Signing mode")).toBeInTheDocument()
-		expect(screen.getByText("Preview only")).toBeInTheDocument()
-		expect(
-			screen.getByText("This is a static preview. The live checkbox appears during signing.")
-		).toBeInTheDocument()
+		expect(screen.getByText("Prefilled fields")).toBeInTheDocument()
+		expect(screen.getByText("Editable placeholders")).toBeInTheDocument()
+		expect(screen.getByText("Name of ENP")).toBeInTheDocument()
+		expect(screen.queryByText("Preview only")).not.toBeInTheDocument()
 	})
 })

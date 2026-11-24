@@ -93,7 +93,7 @@ describe("notarial IBP date and MCLE note", () => {
 		)
 	})
 
-	it("flags commission expiry before roll date", () => {
+	it("flags commission expiry before commission start date", () => {
 		expect(
 			collectNotarialCredentialIssues({
 				rollDate: "2024-06-01",
@@ -101,7 +101,7 @@ describe("notarial IBP date and MCLE note", () => {
 			})
 		).toContainEqual({
 			field: "commissionExpiry",
-			message: "Commission valid until must be on or after the roll date.",
+			message: "Commission valid until must be on or after the commission start date.",
 		})
 	})
 
@@ -117,13 +117,38 @@ describe("notarial IBP date and MCLE note", () => {
 				ptrDate: "2026-01-10",
 				ibpNumber: "583375",
 				ibpDate: "Dec 18, 2024 (for 2025)",
+				ibpChapter: "Albay Chapter",
+				mcleStatus: "practicing",
 				mclePeriod: "Valid until 12/30/2026",
-				mcleNumber: "1234567",
+				mcleNumber: "VIII-0012345",
 				mcleDate: "2026-01-05",
 				officeAddress: "123 Example Street, Makati",
 				commissionArea: "Legazpi Albay",
+				ulasCompliance: "N/A",
 			})
 		).toEqual([])
+	})
+
+	it("requires a Roman-numeral compliance period on the MCLE number", () => {
+		const fieldsFor = (mcleNumber: string) =>
+			collectNotarialCredentialIssues({ mcleNumber }).map(issue => issue.field)
+		expect(fieldsFor("VIII-0012345")).toEqual([])
+		expect(fieldsFor("VII-1234567")).toEqual([])
+		expect(fieldsFor("VIII-CED0012345")).toEqual([])
+		expect(fieldsFor("viii-ced0012345")).toEqual([])
+		expect(fieldsFor("1234567")).toEqual(["mcleNumber"])
+		expect(fieldsFor("IIII-1234567")).toEqual(["mcleNumber"])
+		expect(fieldsFor("VIII-")).toEqual(["mcleNumber"])
+		// The mistake the profile now warns about before it is made: the period written as a
+		// number. `8-0012345` is the same compliance period and the certificate must not
+		// print it that way.
+		expect(fieldsFor("8-0012345")).toEqual(["mcleNumber"])
+	})
+
+	it("rejects unknown MCLE status", () => {
+		expect(
+			collectNotarialCredentialIssues({ mcleStatus: "retired" }).map(issue => issue.field)
+		).toEqual(["mcleStatus"])
 	})
 
 	it("ignores empty optional fields", () => {

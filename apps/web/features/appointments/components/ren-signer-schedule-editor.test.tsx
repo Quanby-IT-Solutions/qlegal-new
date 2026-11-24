@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Appointment } from "@repo/contracts"
 
 import { RenSignerScheduleEditor } from "./ren-signer-schedule-editor"
-import { toDatetimeLocalValue } from "./session-signer-roles-field"
 
 const mutateAsync = vi.fn()
 
@@ -71,6 +70,7 @@ function splitAppointment(overrides?: Partial<Appointment>): Appointment {
 			{ role: "principal", scheduledAt: clientAt },
 			{ role: "witness", scheduledAt: witnessAt },
 		],
+		sessionSignerSlotSigned: [],
 		parentAppointmentId: null,
 		childAppointmentIds: ["apt_child_1", "apt_child_2"],
 		createdAt: new Date("2026-09-09T06:00:00.000Z"),
@@ -86,16 +86,16 @@ describe("RenSignerScheduleEditor", () => {
 	})
 
 	it("shows editable schedules for ENP and saves via mutation", async () => {
-		const later = new Date(Date.now() + 72 * 60 * 60_000).toISOString()
 		render(<RenSignerScheduleEditor appointment={splitAppointment()} canEdit />)
 
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Update schedules" })).toBeDisabled()
 
-		const inputs = screen.getAllByLabelText("Schedule")
-		expect(inputs).toHaveLength(2)
-		fireEvent.change(inputs[1]!, {
-			target: { value: toDatetimeLocalValue(later) },
+		expect(screen.getAllByLabelText("Schedule")).toHaveLength(2)
+		const timeInputs = screen.getAllByLabelText("Schedule time")
+		expect(timeInputs).toHaveLength(2)
+		fireEvent.change(timeInputs[1]!, {
+			target: { value: "10:30" },
 		})
 
 		const save = screen.getByRole("button", { name: "Update schedules" })
@@ -135,5 +135,44 @@ describe("RenSignerScheduleEditor", () => {
 
 		expect(screen.getByTestId("ren-schedule-live-fee-notice")).toBeVisible()
 		expect(screen.getByText(/charges 1 Qredit/i)).toBeVisible()
+		expect(screen.getByText(/transfers remaining meeting time/i)).toBeVisible()
+	})
+
+	it("locks the schedule for a signer who already signed and still saves other rows", async () => {
+		const client2At = "2026-09-11T10:00:00.000Z"
+		const appointment = splitAppointment({
+			childAppointmentIds: [],
+			expectedSessionSignerCount: 3,
+			sessionSignerRoles: ["enp", "principal", "principal"],
+			sessionSignerSlots: [
+				{ role: "enp", scheduledAt: clientAt },
+				{ role: "principal", scheduledAt: clientAt },
+				{ role: "principal", scheduledAt: client2At },
+			],
+			sessionSignerSlotSigned: [false, true, false],
+		})
+		mutateAsync.mockResolvedValue(appointment)
+		render(<RenSignerScheduleEditor appointment={appointment} canEdit />)
+
+		expect(screen.getByText("Signed — schedule locked")).toBeVisible()
+		expect(screen.getByLabelText("Client 1 schedule date")).toBeDisabled()
+		expect(screen.getByLabelText("Client 2 schedule date")).not.toBeDisabled()
+		expect(screen.getByLabelText("Client 1 schedule time")).toBeDisabled()
+		const client2Time = screen.getByLabelText("Client 2 schedule time")
+		expect(client2Time).not.toBeDisabled()
+		fireEvent.change(client2Time, { target: { value: "11:30" } })
+
+		const save = screen.getByRole("button", { name: "Update schedules" })
+		expect(save).toBeEnabled()
+		await userEvent.click(save)
+
+		await waitFor(() => {
+			expect(mutateAsync).toHaveBeenCalledTimes(1)
+		})
+		const payload = mutateAsync.mock.calls[0]?.[0] as {
+			sessionSignerSlots: Array<{ role: string; scheduledAt: string }>
+		}
+		expect(payload.sessionSignerSlots[1]?.scheduledAt).toBe(clientAt)
+		expect(payload.sessionSignerSlots[2]?.scheduledAt).not.toBe(client2At)
 	})
 })

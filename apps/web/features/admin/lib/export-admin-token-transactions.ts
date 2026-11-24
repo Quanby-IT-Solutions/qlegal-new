@@ -2,6 +2,8 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { AdminTokenTransaction } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 const EXPORT_EMPTY = "—"
 
 export type AdminTokenTransactionsExportMeta = {
@@ -16,6 +18,8 @@ type ExportRow = {
 	type: string
 	amount: string
 	balanceAfter: string
+	workspace: string
+	reason: string
 	reference: string
 }
 
@@ -50,7 +54,13 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "sub_org_grant") return "Sub-org grant"
 	if (row.entryType === "storage_upgrade") return "Storage upgrade"
 	if (row.entryType === "ren_reschedule") return "REN reschedule"
+	if (row.entryType === "enp_full_cancellation") return "ENP full cancellation"
+	if (row.entryType === "enp_reschedule") return "ENP reschedule"
 	if (row.entryType === "voucher_redeem") return "Voucher redeemed"
+	if (row.entryType === "billeroo_sync") return "Billeroo sync"
+	if (row.entryType === "postpaid_settlement") return "Postpaid statement settled"
+	if (row.entryType === "signup_bonus_forfeit") return "Signup bonus removed (postpaid)"
+	if (row.entryType === "admin_grant") return "Free Qredits"
 	return row.entryType
 }
 
@@ -69,6 +79,8 @@ function toExportRows(items: AdminTokenTransaction[]): ExportRow[] {
 		type: typeLabel(row),
 		amount: row.amountTokens.toLocaleString("en-PH"),
 		balanceAfter: row.balanceAfterTokens.toLocaleString("en-PH"),
+		workspace: row.workspace?.trim() || EXPORT_EMPTY,
+		reason: row.reason?.trim() || EXPORT_EMPTY,
 		reference: referenceLabel(row),
 	}))
 }
@@ -81,7 +93,17 @@ function escapeCsvField(value: string): string {
 }
 
 function toCsvRow(row: ExportRow): string {
-	return [row.when, row.user, row.email, row.type, row.amount, row.balanceAfter, row.reference]
+	return [
+		row.when,
+		row.user,
+		row.email,
+		row.type,
+		row.amount,
+		row.balanceAfter,
+		row.workspace,
+		row.reason,
+		row.reference,
+	]
 		.map(escapeCsvField)
 		.join(",")
 }
@@ -111,10 +133,20 @@ export function downloadAdminTokenTransactionsCsv(
 	meta: AdminTokenTransactionsExportMeta
 ): void {
 	const rows = toExportRows(items)
-	const headers = ["When", "User", "Email", "Type", "Amount", "Balance after", "Reference"]
+	const headers = [
+		"When",
+		"User",
+		"Email",
+		"Type",
+		"Amount",
+		"Balance after",
+		"Workspace",
+		"Reason",
+		"Reference",
+	]
 
 	const lines = [
-		`# Quanby Legal — Token transactions export`,
+		`# ${brand.shortName} — Token transactions export`,
 		`# Generated: ${new Date().toISOString()}`,
 		`# Filters: ${filterSummary(meta)}`,
 		`# Rows: ${rows.length}`,
@@ -155,13 +187,15 @@ export async function downloadAdminTokenTransactionsPdf(
 	const headerHeight = 18
 
 	const columns: { key: keyof ExportRow; label: string; width: number }[] = [
-		{ key: "when", label: "When", width: 90 },
-		{ key: "user", label: "User", width: 110 },
-		{ key: "email", label: "Email", width: 130 },
-		{ key: "type", label: "Type", width: 120 },
-		{ key: "amount", label: "Amount", width: 52 },
-		{ key: "balanceAfter", label: "Balance", width: 58 },
-		{ key: "reference", label: "Reference", width: 126 },
+		{ key: "when", label: "When", width: 78 },
+		{ key: "user", label: "User", width: 90 },
+		{ key: "email", label: "Email", width: 110 },
+		{ key: "type", label: "Type", width: 90 },
+		{ key: "amount", label: "Amount", width: 48 },
+		{ key: "balanceAfter", label: "Balance", width: 52 },
+		{ key: "workspace", label: "Workspace", width: 58 },
+		{ key: "reason", label: "Reason", width: 110 },
+		{ key: "reference", label: "Reference", width: 90 },
 	]
 
 	const ink = rgb(0.12, 0.12, 0.14)
@@ -174,7 +208,7 @@ export async function downloadAdminTokenTransactionsPdf(
 	let pageIndex = 1
 
 	const drawPageChrome = () => {
-		page.drawText("Quanby Legal — Token transactions export", {
+		page.drawText(`${brand.shortName} — Token transactions export`, {
 			x: marginX,
 			y,
 			size: titleSize,

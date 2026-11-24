@@ -1,11 +1,19 @@
 "use client"
 
+import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { AppointmentAttachment, MeetingPaymentStatus } from "@repo/contracts"
+import {
+	EXTERNAL_PAYMENT_METHOD_LABELS,
+	type AppointmentAttachment,
+	type ExternalQuotePaymentSummary,
+	type MeetingPaymentStatus,
+} from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import { Button } from "@/core/components/ui/button"
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -24,6 +32,7 @@ import {
 	useAppointmentAttachmentsQuery,
 	useMeetingPaymentStatusQuery,
 } from "@/features/appointments/api/meeting.hooks"
+import { ExternalPaymentProofDialog } from "@/features/appointments/components/external-payment-proof-dialog"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import { SessionChargesExportButtons } from "@/features/appointments/components/meeting/session-charges-export-buttons"
 import {
@@ -37,36 +46,48 @@ function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
+function receiptMethodNote(cashPayment: boolean, billingArrangement: boolean): string {
+	if (billingArrangement) return " (billing arrangement)"
+	if (cashPayment) return " (cash)"
+	return ""
+}
+
 function ReceiptTrigger({
 	compact,
 	totalPhp,
 	cashPayment,
+	billingArrangement,
 	className,
 	chevronClassName,
 }: {
 	compact: boolean
 	totalPhp: number
 	cashPayment: boolean
+	billingArrangement: boolean
 	className?: string
 	chevronClassName?: string
 }) {
+	const methodNote = receiptMethodNote(cashPayment, billingArrangement)
 	return (
 		<>
 			<div className="min-w-0 flex-1">
 				<p className={cn("font-medium", compact ? "text-xs" : "text-xs")}>Payment receipt</p>
 				{!compact ? (
-					<p className="text-muted-foreground mt-0.5 text-[11px]">
+					<p className="text-muted-foreground mt-0.5 text-[0.6875rem]">
 						View breakdown and download PDF or CSV
-						{cashPayment ? " (cash)" : ""}
+						{methodNote}
 					</p>
 				) : (
-					<p className="text-muted-foreground mt-0.5 text-[11px]">
-						View breakdown{cashPayment ? " (cash)" : ""}
+					<p className="text-muted-foreground mt-0.5 text-[0.6875rem]">
+						View breakdown{methodNote}
 					</p>
 				)}
 			</div>
 			<span
-				className={cn("shrink-0 font-semibold tabular-nums", compact ? "text-[11px]" : "text-xs")}
+				className={cn(
+					"shrink-0 font-semibold tabular-nums",
+					compact ? "text-[0.6875rem]" : "text-xs"
+				)}
 			>
 				{formatFeePhp(totalPhp)}
 			</span>
@@ -82,14 +103,51 @@ function ReceiptTrigger({
 	)
 }
 
+function ExternalPaymentReceiptSection({
+	appointmentId,
+	summary,
+}: {
+	appointmentId: string
+	summary: ExternalQuotePaymentSummary
+}) {
+	const [proofOpen, setProofOpen] = React.useState(false)
+	return (
+		<div className="space-y-2 rounded-md border px-3 py-2.5 text-xs">
+			<p className="font-medium">
+				Paid directly to notary via {EXTERNAL_PAYMENT_METHOD_LABELS[summary.details.method]}
+			</p>
+			{summary.referenceNo ? (
+				<p className="text-muted-foreground">
+					Reference no. <span className="text-foreground tabular-nums">{summary.referenceNo}</span>
+				</p>
+			) : null}
+			{summary.hasProof ? (
+				<>
+					<Button type="button" variant="outline" size="sm" onClick={() => setProofOpen(true)}>
+						View proof of payment
+					</Button>
+					<ExternalPaymentProofDialog
+						appointmentId={appointmentId}
+						open={proofOpen}
+						onOpenChange={setProofOpen}
+						referenceNo={summary.referenceNo}
+					/>
+				</>
+			) : null}
+		</div>
+	)
+}
+
 function ReceiptDetails({
 	paymentStatus,
 	exportInput,
+	billingArrangementFeePhp,
 	compact,
 	horizontal = false,
 }: {
 	paymentStatus: MeetingPaymentStatus
 	exportInput: NonNullable<ReturnType<typeof buildSessionChargesExportInput>>
+	billingArrangementFeePhp: number | null
 	compact: boolean
 	horizontal?: boolean
 }) {
@@ -103,8 +161,32 @@ function ReceiptDetails({
 					: "space-y-3"
 			)}
 		>
-			<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact className="w-full" />
+			<MeetingFeeBreakdownView
+				breakdown={paymentStatus.breakdown}
+				isConsultation={exportInput.isConsultation}
+				compact
+				indicateBillingArrangement={(paymentStatus.totalFeePhp ?? 0) === 0}
+				billingArrangementFeePhp={billingArrangementFeePhp}
+				className="w-full"
+			/>
 			<div className={cn("space-y-3", horizontal && "md:pt-0.5")}>
+				{(paymentStatus.totalFeePhp ?? 0) === 0 ? (
+					<div className="space-y-1 rounded-md border px-3 py-2.5 text-xs">
+						<p className="font-medium">Billing arrangement</p>
+						{billingArrangementFeePhp !== null ? (
+							<p className="text-sm font-semibold tabular-nums">
+								{formatFeePhp(billingArrangementFeePhp)}
+							</p>
+						) : null}
+						<p className="text-muted-foreground">Nothing due on {brand.shortName}.</p>
+					</div>
+				) : null}
+				{paymentStatus.externalPayment ? (
+					<ExternalPaymentReceiptSection
+						appointmentId={paymentStatus.appointmentId}
+						summary={paymentStatus.externalPayment}
+					/>
+				) : null}
 				<PaymentSettlementHint
 					settlementStatus={paymentStatus.settlementStatus}
 					settlementDueAt={paymentStatus.settlementDueAt}
@@ -115,6 +197,7 @@ function ReceiptDetails({
 						exportInput={exportInput}
 						paymentStatus={paymentStatus}
 						size="sm"
+						allowZeroTotal
 					/>
 				</div>
 			</div>
@@ -123,43 +206,76 @@ function ReceiptDetails({
 }
 
 export function AppointmentPaymentReceiptDisclosure({
+	isConsultation = false,
 	appointmentId,
 	appointmentTitle,
 	status,
 	variant = "default",
 	presentation = "dialog",
 	className,
+	billingArrangementFeePhp = null,
+	open,
+	onOpenChange,
+	onAvailableChange,
 }: {
 	appointmentId: string
 	appointmentTitle: string
+	isConsultation?: boolean
 	status: AppointmentStatus
 	variant?: "default" | "compact"
 	presentation?: "inline" | "dialog"
 	className?: string
+	/** Fee already paid outside QLegal for a ₱0 platform quote. */
+	billingArrangementFeePhp?: number | null
+	/** Controlled dialog open state — hides the bordered trigger when provided with onOpenChange. */
+	open?: boolean
+	onOpenChange?: (open: boolean) => void
+	/** Lets a parent (e.g. Actions menu) show a Payment receipt item only when data is ready. */
+	onAvailableChange?: (available: boolean) => void
 }) {
 	const enabled = status === "ended"
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId, { enabled })
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, { enabled })
-
-	if (!enabled) return null
+	const controlled = open !== undefined && onOpenChange !== undefined
 
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
-	if (paymentQ.isLoading || attachmentsQ.isLoading) return null
-	if (!canDownloadSessionChargesReceipt(paymentStatus)) return null
-
+	const loading = enabled && (paymentQ.isLoading || attachmentsQ.isLoading)
+	const receiptOptions = {
+		allowZeroTotal: true,
+		isConsultation,
+		billingArrangementFeePhp,
+	}
 	const attachments = (attachmentsQ.data ?? []) as AppointmentAttachment[]
-	const exportInput = buildSessionChargesExportInput(
-		appointmentId,
-		appointmentTitle,
-		attachments,
-		paymentStatus
-	)
-	if (!exportInput || !paymentStatus?.breakdown) return null
+	const exportInput =
+		enabled && !loading && canDownloadSessionChargesReceipt(paymentStatus, receiptOptions)
+			? buildSessionChargesExportInput(
+					appointmentId,
+					appointmentTitle,
+					attachments,
+					paymentStatus,
+					receiptOptions
+				)
+			: null
+	const available = Boolean(exportInput && paymentStatus?.breakdown)
+
+	React.useEffect(() => {
+		onAvailableChange?.(available)
+	}, [available, onAvailableChange])
+
+	if (!enabled || loading || !available || !exportInput || !paymentStatus?.breakdown) {
+		return null
+	}
 
 	const compact = variant === "compact"
-	const cashPayment = paymentStatus.bookingPaymentMethod === "cash"
+	const arrangedFeePhp =
+		typeof billingArrangementFeePhp === "number" && billingArrangementFeePhp > 0
+			? billingArrangementFeePhp
+			: null
+	const billingArrangement = (paymentStatus.totalFeePhp ?? 0) === 0
+	const cashPayment = !billingArrangement && paymentStatus.bookingPaymentMethod === "cash"
+	const receiptTotalPhp = arrangedFeePhp ?? paymentStatus.breakdown.totalPhp
 	const triggerClassName = cn(
-		"group hover:bg-muted/40 flex w-full items-center gap-2 text-left transition-colors",
+		"hover:bg-muted/40 group flex w-full items-center gap-2 text-left transition-colors",
 		compact ? "px-3 py-2.5" : "px-4 py-3"
 	)
 	const shellClassName = cn(
@@ -169,16 +285,19 @@ export function AppointmentPaymentReceiptDisclosure({
 
 	if (presentation === "dialog") {
 		return (
-			<Dialog>
-				<div className={cn(shellClassName, className)}>
-					<DialogTrigger className={triggerClassName} aria-label="Open payment receipt">
-						<ReceiptTrigger
-							compact={compact}
-							totalPhp={paymentStatus.breakdown.totalPhp}
-							cashPayment={cashPayment}
-						/>
-					</DialogTrigger>
-				</div>
+			<Dialog open={controlled ? open : undefined} onOpenChange={controlled ? onOpenChange : undefined}>
+				{controlled ? null : (
+					<div className={cn(shellClassName, className)}>
+						<DialogTrigger className={triggerClassName} aria-label="Open payment receipt">
+							<ReceiptTrigger
+								compact={compact}
+								totalPhp={receiptTotalPhp}
+								cashPayment={cashPayment}
+								billingArrangement={billingArrangement}
+							/>
+						</DialogTrigger>
+					</div>
+				)}
 				<DialogContent className="gap-5 sm:max-w-md">
 					<DialogHeader>
 						<DialogTitle>Payment receipt</DialogTitle>
@@ -187,6 +306,7 @@ export function AppointmentPaymentReceiptDisclosure({
 					<ReceiptDetails
 						paymentStatus={paymentStatus}
 						exportInput={exportInput}
+						billingArrangementFeePhp={arrangedFeePhp}
 						compact={compact}
 					/>
 				</DialogContent>
@@ -199,8 +319,9 @@ export function AppointmentPaymentReceiptDisclosure({
 			<CollapsibleTrigger className={triggerClassName} aria-label="Toggle payment receipt">
 				<ReceiptTrigger
 					compact={compact}
-					totalPhp={paymentStatus.breakdown.totalPhp}
+					totalPhp={receiptTotalPhp}
 					cashPayment={cashPayment}
+					billingArrangement={billingArrangement}
 					chevronClassName="group-data-panel-open:rotate-180"
 				/>
 			</CollapsibleTrigger>
@@ -209,6 +330,7 @@ export function AppointmentPaymentReceiptDisclosure({
 					<ReceiptDetails
 						paymentStatus={paymentStatus}
 						exportInput={exportInput}
+						billingArrangementFeePhp={arrangedFeePhp}
 						compact={compact}
 						horizontal
 					/>

@@ -4,14 +4,21 @@ import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
-import { DEFAULT_CONSULTATION_DURATION_MINUTES, type UserProfile } from "@repo/contracts"
+import {
+	DEFAULT_CONSULTATION_DURATION_MINUTES,
+	DEFAULT_REN_SESSION_DURATION_MINUTES,
+	type HybridParticipant,
+	type UserProfile,
+} from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { uploadOpenDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useCreateDocumentReviewRequestMutation } from "@/features/document-review/api/document-review.hooks"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
+import { formatConsultationSchedule, isFutureSlot } from "../lib/consultation-schedule"
 import { resolveUploadRequestTitle } from "../lib/group-uploaded-documents-by-type"
 import {
 	clearLandingPendingUploadDraft,
@@ -19,6 +26,10 @@ import {
 	loadLandingPendingUploadDraftFiles,
 	readLandingPendingUploadDraftMeta,
 } from "../lib/landing-pending-upload-draft"
+import { resolveResumeHybridParticipants } from "../lib/resolve-resume-hybrid-participants"
+import { isUploadLocationVerificationRequiredError } from "../lib/upload-location-error"
+import { UPLOAD_LOCATION_LANDING_RESUME_MESSAGE } from "../lib/upload-location-gate-copy"
+import { ClientUploadPhoneDialog, hasProfileMobile } from "./client-upload-phone-gate"
 
 function mutationErrorMessage(error: unknown): string {
 	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
@@ -30,6 +41,12 @@ function mutationErrorMessage(error: unknown): string {
 	return "Could not submit your upload. Try again."
 }
 
+function resumeErrorMessage(error: unknown): string {
+	return isUploadLocationVerificationRequiredError(error)
+		? UPLOAD_LOCATION_LANDING_RESUME_MESSAGE
+		: mutationErrorMessage(error)
+}
+
 export function LandingUploadResumeHandler() {
 	const router = useRouter()
 	const pathname = usePathname()
@@ -37,12 +54,15 @@ export function LandingUploadResumeHandler() {
 	const profileQ = useAuthProfileMeQuery()
 	const createMutation = useCreateDocumentReviewRequestMutation()
 	const [kycDialogOpen, setKycDialogOpen] = React.useState(false)
+	const [phoneDialogOpen, setPhoneDialogOpen] = React.useState(false)
 	const resumeAttemptedRef = React.useRef(false)
+	const phoneReadyRef = React.useRef(false)
 
 	const shouldResume =
 		searchParams.get("resumeLandingUpload") === "1" || hasLandingPendingUploadDraft()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const profileEmail = profile?.email
 
 	const clearResumeQuery = React.useCallback(() => {
 		const params = new URLSearchParams(searchParams.toString())
@@ -58,8 +78,36 @@ export function LandingUploadResumeHandler() {
 			return
 		}
 
-		const files = await loadLandingPendingUploadDraftFiles(meta)
 		const isConsultation = meta.appointmentPurpose === "consultation"
+		if (isConsultation && !isFutureSlot(meta.scheduledAtIso)) {
+			await clearLandingPendingUploadDraft()
+			clearResumeQuery()
+			toast.error(
+				"Your requested consultation time has passed. Please request the consultation again and choose a new date and time."
+			)
+			return
+		}
+
+		let hybridParticipants: HybridParticipant[] = []
+		if (meta.sessionMode === "hybrid" && meta.hybridParticipants?.length) {
+			// Re-check now that the client's own email is known (guest form could not).
+			const resolved = resolveResumeHybridParticipants(meta.hybridParticipants, profileEmail)
+			if (!resolved.ok) {
+				// Never leave the user stuck on an un-resumable draft.
+				await clearLandingPendingUploadDraft()
+				clearResumeQuery()
+				toast.error(`${resolved.message} Please submit your upload again.`)
+				return
+			}
+			if (resolved.removedOwnEmail) {
+				toast.message(
+					"We removed your own email from the participants because it is the email of the account you signed in with."
+				)
+			}
+			hybridParticipants = resolved.participants
+		}
+
+		const files = await loadLandingPendingUploadDraftFiles(meta)
 		if (files.length === 0 && !isConsultation) {
 			await clearLandingPendingUploadDraft()
 			clearResumeQuery()
@@ -96,6 +144,7 @@ export function LandingUploadResumeHandler() {
 						clientAppearanceMode: meta.clientAppearanceMode === "remote" ? "remote" : "in_person",
 					}
 				: {}),
+			hybridParticipants,
 			clientRecordingRequested:
 				meta.sessionMode === "remote" || meta.sessionMode === "hybrid"
 					? Boolean(meta.clientRecordingRequested)
@@ -105,27 +154,38 @@ export function LandingUploadResumeHandler() {
 				fileObjectId: doc.fileObjectId,
 				displayName: doc.displayName,
 			})),
-			proposedSlots: [],
+			proposedSlots: isConsultation && meta.scheduledAtIso ? [meta.scheduledAtIso] : [],
 			...(meta.appointmentPurpose === "consultation"
 				? {
 						durationMinutes:
 							typeof meta.durationMinutes === "number"
 								? meta.durationMinutes
 								: DEFAULT_CONSULTATION_DURATION_MINUTES,
+						legalSpecializations: meta.legalSpecializations ?? [],
+						// Accepted before the draft was saved; replayed, not re-asked.
+						disclaimerAccepted: meta.disclaimerAccepted === true,
 					}
-				: {}),
+				: {
+						durationMinutes:
+							typeof meta.durationMinutes === "number"
+								? meta.durationMinutes
+								: DEFAULT_REN_SESSION_DURATION_MINUTES,
+					}),
 		})
 
 		await clearLandingPendingUploadDraft()
 		clearResumeQuery()
 		toast.success(
-			meta.appointmentPurpose === "consultation"
-				? uploadedDocs.length > 0
-					? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
-					: "Consultation request submitted. A certified lawyer will contact you through Quanby Legal."
-				: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+			isConsultation && meta.scheduledAtIso
+				? `${
+						uploadedDocs.length > 0 ? "Document uploaded." : "Consultation request submitted."
+					} Requested time: ${formatConsultationSchedule(
+						meta.scheduledAtIso,
+						meta.durationMinutes
+					)}. A certified lawyer will confirm it with their quote.`
+				: `Document uploaded. A certified notary will review it and contact you through ${brand.shortName}.`
 		)
-	}, [clearResumeQuery, createMutation])
+	}, [clearResumeQuery, createMutation, profileEmail])
 
 	React.useEffect(() => {
 		if (!shouldResume || resumeAttemptedRef.current) return
@@ -151,9 +211,14 @@ export function LandingUploadResumeHandler() {
 			return
 		}
 
+		if (!phoneReadyRef.current && !hasProfileMobile(profile.phone)) {
+			setPhoneDialogOpen(true)
+			return
+		}
+
 		void submitPendingDraft().catch(error => {
 			resumeAttemptedRef.current = false
-			toast.error(mutationErrorMessage(error))
+			toast.error(resumeErrorMessage(error))
 		})
 	}, [
 		clearResumeQuery,
@@ -165,17 +230,36 @@ export function LandingUploadResumeHandler() {
 		submitPendingDraft,
 	])
 
+	function submitAfterPhone() {
+		if (!phoneReadyRef.current && !hasProfileMobile(profile?.phone)) {
+			setPhoneDialogOpen(true)
+			return
+		}
+		void submitPendingDraft().catch(error => {
+			toast.error(resumeErrorMessage(error))
+		})
+	}
+
 	return profile ? (
-		<ProfileKycRequiredDialog
-			open={kycDialogOpen}
-			onOpenChange={setKycDialogOpen}
-			profile={profile}
-			context="booking"
-			onVerified={() => {
-				void submitPendingDraft().catch(error => {
-					toast.error(mutationErrorMessage(error))
-				})
-			}}
-		/>
+		<>
+			<ProfileKycRequiredDialog
+				open={kycDialogOpen}
+				onOpenChange={setKycDialogOpen}
+				profile={profile}
+				context="booking"
+				onVerified={submitAfterPhone}
+			/>
+			<ClientUploadPhoneDialog
+				open={phoneDialogOpen}
+				onOpenChange={setPhoneDialogOpen}
+				onSaved={() => {
+					phoneReadyRef.current = true
+					setPhoneDialogOpen(false)
+					void submitPendingDraft().catch(error => {
+						toast.error(resumeErrorMessage(error))
+					})
+				}}
+			/>
+		</>
 	) : null
 }

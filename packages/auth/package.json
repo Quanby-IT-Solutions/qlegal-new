@@ -21,6 +21,10 @@
 			"types": "./dist/mfa-requirement.d.ts",
 			"default": "./dist/mfa-requirement.js"
 		},
+		"./password-policy": {
+			"types": "./dist/password-policy.d.ts",
+			"default": "./dist/password-policy.js"
+		},
 		"./auth-secret": {
 			"types": "./dist/auth-secret.d.ts",
 			"default": "./dist/auth-secret.js"
@@ -51,7 +55,7 @@
 		"eslint": "catalog:",
 		"prettier": "catalog:",
 		"typescript": "catalog:",
-		"vitest": "^4.1.2"
+		"vitest": "^4.1.12"
 	},
 	"prettier": "@repo/prettier-config"
 }

@@ -3,10 +3,13 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 export const INTEGRATION_API_KEY_PREFIX = "qleg_live_"
 export const INTEGRATION_ENPS_READ_SCOPE = "enps:read" as const
 export const INTEGRATION_NOTARIZATION_SCOPE = "notarization" as const
+/** Read ENP Qredit usage for external billing/accounting systems. */
+export const INTEGRATION_BILLING_READ_SCOPE = "billing:read" as const
 
 export type IntegrationApiKeyScope =
 	| typeof INTEGRATION_ENPS_READ_SCOPE
 	| typeof INTEGRATION_NOTARIZATION_SCOPE
+	| typeof INTEGRATION_BILLING_READ_SCOPE
 
 export const PARTNER_USER_TOKEN_PREFIX = "qlu_"
 export const PARTNER_AUTH_CODE_PREFIX = "qlc_"

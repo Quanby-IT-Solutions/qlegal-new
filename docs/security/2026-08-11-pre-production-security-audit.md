@@ -33,7 +33,7 @@ Two findings are individually sufficient to block release:
 
 - **PAY-01** is a directly exploitable financial vulnerability. `tokens.getPurchaseStatus` accepts a client-supplied `tlpeTransactionId` and `resolveTlpeSyncTransactionIds` gives that hint precedence over the intent's own stored gateway id (`tlpe-sync-transaction-ids.ts:69-75`). Nothing downstream checks that the remote transaction belongs to this intent. One genuine ₱30 payment settles an unlimited number of ₱49,980 token purchases. The proof that this is a defect rather than a design choice is in the same codebase: the HitPay sync path performs exactly the missing reference and amount checks (`appointments.service.ts:3511-3522`).
 
-- **AUTH-01** is an unconditional production backdoor. `DevAdminBootstrapService.onModuleInit` (`dev-admin-bootstrap.service.ts:48-93`) has no environment guard of any kind. On every boot, in every environment, it creates `superadmin@qlegal.local` with the committed password `superadmin12345` and re-asserts `platformRole: "super_admin"`. Revoking the role in the database is undone at the next deploy.
+- **AUTH-01** is an unconditional production backdoor. `DevAdminBootstrapService.onModuleInit` (`dev-admin-bootstrap.service.ts:48-93`) has no environment guard of any kind. On every boot, in every environment, it creates `superadmin@qlegal.local` with a committed default password and re-asserts `platformRole: "super_admin"`. Revoking the role in the database is undone at the next deploy.
 
 Beyond these, the audit found a systemic pattern: several security controls exist in the schema or in helper code but are never actually enforced at the point of use. `virusScanStatus` is written on every upload and read by nothing (**FILE-01**). A correct redirect validator sits three lines above two unvalidated redirects (**AUTH-09**). A rigorous ownership predicate sits beside four sibling methods that skip it (**FILE-02**). These are the findings most likely to be missed in review, because the control appears present.
 
@@ -214,7 +214,7 @@ CREATE UNIQUE INDEX payment_intents_external_id_uidx
 
 ### AUTH-01 — Committed operator credentials auto-provisioned in every environment · Critical
 
-`DevAdminBootstrapService.onModuleInit` (`dev-admin-bootstrap.service.ts:48-93`) contains no `NODE_ENV` check. On every boot, in every environment, it creates/updates `superadmin@qlegal.local` / `superadmin12345` and force-promotes `platformRole: "super_admin"`. Credentials are literals in `dev-admin.constants.ts:2-9`. `BootstrapModule` is imported unconditionally (`app.module.ts:48`).
+`DevAdminBootstrapService.onModuleInit` (`dev-admin-bootstrap.service.ts:48-93`) contains no `NODE_ENV` check. On every boot, in every environment, it creates/updates `superadmin@qlegal.local` with a committed default password and force-promotes `platformRole: "super_admin"`. Credentials are literals in `dev-admin.constants.ts:2-9`. `BootstrapModule` is imported unconditionally (`app.module.ts:48`).
 
 **Attack scenario.** Anyone with repository read access (or who guesses the pattern from the public `/admin/signin` and `/superadmin/signin` routes) authenticates against production as `superadmin@qlegal.local`. Because the role is re-asserted on every boot, revoking it in the database is undone at the next deploy. The attacker gains full super_admin: user list with emails, identity-audit records, KYC review decisions, payment and refund approval, token ledgers, and DocOnChain credential retrieval.
 

@@ -105,6 +105,7 @@ describe("IenPresenceGate", () => {
 			/>
 		)
 		expect(screen.getByText("Today's liveness")).toBeTruthy()
+		expect(screen.getByRole("button", { name: "Start liveness" })).toBeTruthy()
 		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location locked")
 	})
 
@@ -118,6 +119,7 @@ describe("IenPresenceGate", () => {
 				onGateOpen={vi.fn()}
 			/>
 		)
+		expect(screen.queryByRole("button", { name: "Start liveness" })).toBeNull()
 		expect(screen.getByTestId("location-gate")).toHaveTextContent("Location unlocked")
 		expect(screen.getByTestId("location-gate")).toHaveAttribute(
 			"data-geolocation-timeout-ms",

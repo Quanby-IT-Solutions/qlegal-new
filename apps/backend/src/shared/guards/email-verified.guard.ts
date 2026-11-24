@@ -36,9 +36,8 @@ function isAllowedPath(pathname: string): boolean {
 
 	// Allow profile/me so the frontend can decide redirects.
 	if (/^\/api\/v\d+\/profile\/me\b/.test(pathname)) return true
-
-	// Dev utilities (controller enforces NODE_ENV !== production).
-	if (/^\/api\/v\d+\/dev\b/.test(pathname)) return true
+	// Deactivated accounts can read bootstrap so the web app can show the support screen.
+	if (/^\/api\/v\d+\/profile\/bootstrap\b/.test(pathname)) return true
 
 	return false
 }
@@ -52,6 +51,11 @@ export class EmailVerifiedGuard implements CanActivate {
 	async canActivate(context: ExecutionContext): Promise<boolean> {
 		const req = context.switchToHttp().getRequest<Request>()
 		const pathname = (req.originalUrl ?? req.url ?? "").split("?", 1)[0] ?? ""
+		const isBootstrapPath = /^\/api\/v\d+\/profile\/bootstrap\b/.test(pathname)
+
+		if (req.qlegalSessionContext?.accountStatus === "deactivated" && !isBootstrapPath) {
+			throw new ForbiddenException("Account deactivated")
+		}
 
 		if (isAllowedPath(pathname)) return true
 		if (this.isPublicRoute(context)) return true

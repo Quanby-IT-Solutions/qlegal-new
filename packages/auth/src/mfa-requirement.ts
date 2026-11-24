@@ -8,11 +8,24 @@ const CACHE_TTL_MS = 15_000
 const cache = new Map<string, { enabled: boolean; at: number }>()
 
 /** Platform roles that never go through the email OTP step, regardless of their stored preference. */
-const MFA_EXEMPT_PLATFORM_ROLES = new Set<string>(["secretary", "super_admin", "admin"])
+const MFA_EXEMPT_PLATFORM_ROLES = new Set<string>([
+	"secretary",
+	"super_admin",
+	"admin",
+	"sub_org_admin",
+])
+
+/**
+ * Platform roles whose stored MFA preference is ignored. Operations Admin (`maxwell`) is
+ * deliberately NOT exempt (T-008 §4A): its preference is enforced, default on.
+ */
+export function isMfaExemptPlatformRole(role: string | null | undefined): boolean {
+	return role ? MFA_EXEMPT_PLATFORM_ROLES.has(role) : false
+}
 
 /**
  * Whether this user has email OTP MFA enabled in Settings → Security.
- * Secretaries, super admins, and admins are always exempt.
+ * Secretaries, enterprise admins, super admins, and admins are always exempt.
  * New users default to MFA on (column default + auth create hooks). Missing rows and DB read
  * failures still treat as off so an outage cannot lock everyone out of sign-in.
  * Cached briefly so session hooks / guards do not hit the DB every call.
@@ -29,7 +42,7 @@ export async function isEmailMfaRequiredForUser(userId: string): Promise<boolean
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
-		const exempt = row?.platformRole ? MFA_EXEMPT_PLATFORM_ROLES.has(row.platformRole) : false
+		const exempt = isMfaExemptPlatformRole(row?.platformRole)
 		const enabled = !exempt && (row?.enabled ?? false)
 		cache.set(userId, { enabled, at: now })
 		return enabled

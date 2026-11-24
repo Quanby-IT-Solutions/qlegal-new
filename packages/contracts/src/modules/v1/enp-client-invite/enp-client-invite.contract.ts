@@ -1,6 +1,8 @@
 import { oc } from "@orpc/contract"
 
 import {
+	EnpClientInviteAcceptResultSchema,
+	EnpClientInviteAcceptSchema,
 	EnpClientInviteResolveSchema,
 	EnpClientInviteTokenParamSchema,
 	EnpClientJoinLinkSchema,
@@ -26,4 +28,15 @@ export const enpClientInviteContract = {
 		})
 		.input(EnpClientInviteTokenParamSchema)
 		.output(EnpClientInviteResolveSchema),
+
+	accept: oc
+		.route({
+			method: "POST",
+			path: "/enp-client-invite/accept",
+			summary:
+				"Signed-in client joins an independent ENP directory via invite token (idempotent)",
+			tags: ["ENP Client Invite"],
+		})
+		.input(EnpClientInviteAcceptSchema)
+		.output(EnpClientInviteAcceptResultSchema),
 }

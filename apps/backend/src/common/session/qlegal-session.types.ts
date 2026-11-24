@@ -4,6 +4,7 @@ export type QlegalRole =
 	| "none"
 	| "admin"
 	| "super_admin"
+	| "maxwell"
 	| "sub_org_admin"
 	| "secretary"
 	| "warehouse"
@@ -15,6 +16,8 @@ export type ActiveWorkspace = "personal" | "firm"
 export interface QlegalSessionContext {
 	userId: string
 	sessionId: string
+	/** Deactivated accounts may read bootstrap once so the web app can show support guidance. */
+	accountStatus?: "active" | "deactivated"
 	role: QlegalRole
 	subOrgIds: string[]
 	complianceAuditAccess: boolean
@@ -38,6 +41,7 @@ export function qlegalSessionFallback(
 	return {
 		userId: partial.userId,
 		sessionId: partial.sessionId ?? "unknown",
+		accountStatus: partial.accountStatus ?? "active",
 		role: partial.role ?? "none",
 		subOrgIds: partial.subOrgIds ?? [],
 		complianceAuditAccess: partial.complianceAuditAccess ?? false,

@@ -4,15 +4,15 @@ import Image from "next/image"
 import { ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const SC_ENOTARY_RULES_URL = "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"
 
 const featuredCompliance = {
 	eyebrow: "Accreditation",
-	title: "Supreme Court accredited ENF",
-	description:
-		"QLegal is built for Philippine electronic notarial workflows under Supreme Court eNotary rules — identity assurance, live sessions, sealed documents, and registry-ready records.",
+	title: "Supreme Court-accredited ENF",
+	description: `${brand.shortName} is built for Philippine electronic notarial workflows under Supreme Court eNotary rules: identity assurance, live sessions, sealed documents, and registry-ready records.`,
 	link: SC_ENOTARY_RULES_URL,
 	linkLabel: "Verify on sc.judiciary.gov.ph",
 	seals: [
@@ -38,8 +38,8 @@ function VerifyLink({ href, label }: { href: string; label: string }) {
 export function Compliance() {
 	return (
 		<section id="compliance" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(233,30,140)]/5 to-[rgb(91,26,128)]/5" />
-			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(186,19,24)]/5 to-[rgb(2,26,74)]/5" />
+			<div className="relative z-10 mx-auto max-w-7xl px-6 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
 				<MotionEffect
 					inView
 					fade
@@ -54,7 +54,7 @@ export function Compliance() {
 						Notarizations that hold up to scrutiny
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						Identity, live sessions, sealed documents, and registry-ready records — in one Supreme
+						Identity, live sessions, sealed documents, and registry-ready records in one Supreme
 						Court–aligned electronic notarization workflow.
 					</p>
 				</MotionEffect>

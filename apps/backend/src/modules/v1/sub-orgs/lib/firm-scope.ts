@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
 import {
 	clientProfiles,
@@ -22,6 +22,8 @@ export type FirmBrandingDto = {
 	primaryColor: string | null
 	accentColor: string | null
 	logoUrl: string | null
+	dashboardHeadline: string | null
+	dashboardTagline: string | null
 }
 
 export function evaluateFirmPairing(
@@ -36,7 +38,8 @@ export function evaluateFirmPairing(
 export function firmLogoUrl(fileObjectId: string | null | undefined): string | null {
 	const id = fileObjectId?.trim()
 	if (!id) return null
-	return `/v1/files/${id}`
+	/** Public path — join pages and guests can load firm logos without a session. */
+	return `/v1/org-logos/${id}`
 }
 
 export async function firmSubOrgIdForEnpUser(enpUserId: string): Promise<string | null> {
@@ -67,6 +70,17 @@ export async function firmSubOrgIdForEnpUser(enpUserId: string): Promise<string 
 	return null
 }
 
+/** Firm membership: `firmSubOrgId` (current) or legacy firm id in `subOrgId`. */
+export function enpInFirm(firmId: string) {
+	return or(eq(enpProfiles.firmSubOrgId, firmId), eq(enpProfiles.subOrgId, firmId))!
+}
+
+/** Same as {@link enpInFirm} for a list of firm ids. */
+export function enpInAnyFirm(firmIds: string[]) {
+	if (firmIds.length === 0) return sql`false`
+	return or(inArray(enpProfiles.firmSubOrgId, firmIds), inArray(enpProfiles.subOrgId, firmIds))!
+}
+
 export async function firmSubOrgIdForClientUser(clientUserId: string): Promise<string | null> {
 	const id = clientUserId.trim()
 	if (!id) return null
@@ -91,6 +105,7 @@ export async function firmSubOrgIdForOwner(userId: string): Promise<string | nul
 		.select({ id: subOrgs.id })
 		.from(subOrgs)
 		.where(and(eq(subOrgs.ownerId, id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+		.orderBy(sql`char_length(coalesce(${subOrgs.path}, '/' || ${subOrgs.id}))`)
 		.limit(1)
 	return row?.id ?? null
 }
@@ -227,6 +242,8 @@ export async function loadFirmBranding(
 			accentColor: subOrgs.accentColor,
 			logoFileObjectId: subOrgs.logoFileObjectId,
 			logoDeletedAt: fileObjects.deletedAt,
+			dashboardHeadline: subOrgs.dashboardHeadline,
+			dashboardTagline: subOrgs.dashboardTagline,
 		})
 		.from(subOrgs)
 		.leftJoin(fileObjects, eq(fileObjects.id, subOrgs.logoFileObjectId))
@@ -239,5 +256,7 @@ export async function loadFirmBranding(
 		primaryColor: row.primaryColor,
 		accentColor: row.accentColor,
 		logoUrl: row.logoDeletedAt ? null : firmLogoUrl(row.logoFileObjectId),
+		dashboardHeadline: row.dashboardHeadline?.trim() || null,
+		dashboardTagline: row.dashboardTagline?.trim() || null,
 	}
 }

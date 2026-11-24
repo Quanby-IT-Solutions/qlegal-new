@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { ScrollablePdfPreview } from "@/core/components/scrollable-pdf-preview"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
@@ -86,7 +87,7 @@ export function VerifyDocumentContent() {
 					return
 				}
 				if (file.size > MAX_PDF_MB * 1024 * 1024) {
-					setError(`PDF must be ${MAX_PDF_MB}MB or smaller.`)
+					setError(`PDF must be ${MAX_PDF_MB} MB or smaller.`)
 					return
 				}
 				const data = await verifyDocumentByUpload({ file })
@@ -108,15 +109,12 @@ export function VerifyDocumentContent() {
 				</p>
 				<h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Verify Notarized Document</h1>
 				<p className="text-muted-foreground text-base">
-					Check whether a notarized PDF from Quanby Legal is authentic and unchanged.
+					Check whether a notarized PDF from {brand.name} is authentic and unchanged.
 				</p>
 				<p className="text-muted-foreground mx-auto max-w-xl text-sm">
 					Use the <strong>document code</strong> from the sealed PDF or QR. If you do not have the
-					code, you can upload the notarized PDF instead. You can also find the code in your{" "}
-					<a href="/registry" className="underline underline-offset-2">
-						Notarial Book
-					</a>{" "}
-					entry (expand a row).
+					code, you can upload the notarized PDF instead. If you are the ENP, the code is also in
+					your Notarial Book entry.
 				</p>
 				<p className="text-muted-foreground text-sm">
 					<a href="/verify" className="underline underline-offset-2">
@@ -130,7 +128,7 @@ export function VerifyDocumentContent() {
 				<CardHeader>
 					<CardTitle className="text-lg">Document verification</CardTitle>
 					<CardDescription className="text-sm">
-						Upload the notarized PDF (max {MAX_PDF_MB}MB), or switch to document code if you have
+						Upload the notarized PDF (max {MAX_PDF_MB} MB), or switch to document code if you have
 						the code from the sealed PDF or QR.
 					</CardDescription>
 				</CardHeader>
@@ -158,7 +156,7 @@ export function VerifyDocumentContent() {
 										onChange={e => setFile(e.target.files?.[0] ?? null)}
 									/>
 									<p className="text-muted-foreground mt-2 text-xs">
-										PDF only, up to {MAX_PDF_MB}MB.
+										PDF only, up to {MAX_PDF_MB} MB.
 									</p>
 								</div>
 							</div>
@@ -215,8 +213,7 @@ export function VerifyDocumentContent() {
 								strokeWidth={2}
 								aria-hidden
 							/>
-							Verification lookups are rate-limited per IP. If the code fails, retry using PDF
-							upload.
+							If the code fails, retry using PDF upload.
 						</p>
 					</div>
 				</CardContent>
@@ -291,7 +288,7 @@ export function VerifyDocumentContent() {
 							{result.doconchainDetails ? (
 								<div className="space-y-3 border-t pt-3">
 									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										DocOnChain verification details
+										blockchain verification details
 									</p>
 									{result.doconchainDetails.documentName ? (
 										<div className="flex justify-between gap-4 text-sm">
@@ -315,7 +312,7 @@ export function VerifyDocumentContent() {
 									) : null}
 									{result.doconchainDetails.verificationDate ? (
 										<div className="flex justify-between gap-4 text-sm">
-											<span className="text-muted-foreground shrink-0">DocOnChain verified</span>
+											<span className="text-muted-foreground shrink-0">blockchain verified</span>
 											<span className="text-right">
 												{new Date(result.doconchainDetails.verificationDate).toLocaleString()}
 											</span>
@@ -381,7 +378,7 @@ export function VerifyDocumentContent() {
 			) : null}
 
 			<p className="text-muted-foreground text-center text-xs">
-				Verification is performed by DocOnChain DOC Verify. Lookups are rate-limited per IP.
+				Verification is performed on the blockchain. Lookups are rate-limited per IP.
 			</p>
 
 			{result?.isValid && result.certificateAccessKey && result.hasCertificateOfCompletion ? (
@@ -390,7 +387,7 @@ export function VerifyDocumentContent() {
 						<DialogHeader className="border-b px-4 py-3">
 							<DialogTitle className="text-sm">Certificate of Completion</DialogTitle>
 							<DialogDescription className="text-xs">
-								DocOnChain Certificate of Completion is the transaction audit trail for this
+								The blockchain certificate of completion is the transaction audit trail for this
 								notarization, including signature timestamps, authentication key, and recipient
 								activity.
 							</DialogDescription>

@@ -1,10 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server"
 
 /**
- * Keep this file's Safari short-circuit free of `@/env` and other heavy imports.
- * Unhandled throws in `proxy` become empty 500s in Next.js 16.
+ * Keep this file's unsupported-browser short-circuit free of `@/env` and other heavy
+ * imports. Unhandled throws in `proxy` become empty 500s in Next.js 16.
+ * `browser-support` is dependency-free by design, so it is safe to pull in here.
  */
-import { UNSUPPORTED_BROWSER_HTML } from "@/core/lib/unsupported-browser-html"
+import { detectUnsupportedBrowser, type UnsupportedBrowser } from "@/core/lib/browser-support"
+import { renderUnsupportedBrowserHtml } from "@/core/lib/unsupported-browser-html"
+
+import { forwardAdminPathname } from "./proxy-admin-path"
 
 const NEXT_ROUTER_VARY_HEADERS = [
 	"RSC",
@@ -15,41 +19,8 @@ const NEXT_ROUTER_VARY_HEADERS = [
 	"Accept",
 ] as const
 
-function parseSafariVersion(userAgent: string): { major: number; minor: number } | null {
-	const ua = userAgent.trim()
-	if (!ua) return null
-
-	const isIOS = /iPhone|iPad|iPod/i.test(ua)
-	const isDesktopSafari =
-		/Safari\//i.test(ua) &&
-		!/Chrome\//i.test(ua) &&
-		!/Chromium\//i.test(ua) &&
-		!/CriOS\//i.test(ua) &&
-		!/FxiOS\//i.test(ua) &&
-		!/EdgiOS\//i.test(ua)
-
-	if (!isDesktopSafari && !isIOS) return null
-
-	const match = ua.match(/Version\/(\d+)(?:\.(\d+))?/i)
-	if (!match) return null
-
-	return {
-		major: Number(match[1]),
-		minor: Number(match[2] ?? "0"),
-	}
-}
-
-function shouldBlockLegacySafari(userAgent: string | null): boolean {
-	if (!userAgent) return false
-	const version = parseSafariVersion(userAgent)
-	if (!version) return false
-	if (version.major < 15) return true
-	if (version.major === 15 && version.minor < 1) return true
-	return false
-}
-
-function unsupportedBrowserResponse(): NextResponse {
-	return new NextResponse(UNSUPPORTED_BROWSER_HTML, {
+function unsupportedBrowserResponse(info: UnsupportedBrowser | null = null): NextResponse {
+	return new NextResponse(renderUnsupportedBrowserHtml(info), {
 		status: 200,
 		headers: {
 			"content-type": "text/html; charset=utf-8",
@@ -109,34 +80,48 @@ export async function proxy(req: NextRequest) {
 	const ua = req.headers.get("user-agent")
 
 	try {
+		// Sentry browser-event tunnel (see next.config.ts `tunnelRoute`) — must reach
+		// the rewrite untouched by maintenance/MFA gates or Sentry loses the event.
+		if (pathname.startsWith("/monitoring")) {
+			return NextResponse.next()
+		}
+
 		// Dedicated page / static file — never run maintenance or MFA gates.
 		if (pathname === "/unsupported-browser" || pathname === "/unsupported-browser.html") {
 			return unsupportedBrowserResponse()
 		}
 
-		if (
-			!pathname.startsWith("/_next/") &&
-			!pathname.startsWith("/api/") &&
-			shouldBlockLegacySafari(ua)
-		) {
-			return unsupportedBrowserResponse()
+		if (!pathname.startsWith("/_next/") && !pathname.startsWith("/api/")) {
+			const unsupported = detectUnsupportedBrowser(ua)
+			if (unsupported) return unsupportedBrowserResponse(unsupported)
 		}
 
 		// Lazy-load env-dependent gates so a validation/import failure cannot
-		// block the Safari short-circuit above.
+		// block the unsupported-browser short-circuit above.
 		const { runAppProxyGates } = await import("./proxy-app-gates")
-		return hardenNextRouteResponse(req, await runAppProxyGates(req))
+		return hardenNextRouteResponse(req, forwardAdminPathname(req, await runAppProxyGates(req)))
 	} catch (error) {
 		console.error("[proxy] unhandled error", error)
-		if (shouldBlockLegacySafari(ua)) {
-			return unsupportedBrowserResponse()
+		// Caught errors never reach instrumentation's onRequestError, so report here.
+		// Lazy import keeps this file's "no heavy top-level imports" rule intact.
+		try {
+			const Sentry = await import("@sentry/nextjs")
+			Sentry.captureException(error)
+		} catch {
+			// Reporting must never break the fallback response.
 		}
-		return hardenNextRouteResponse(req, NextResponse.next())
+		const unsupported = detectUnsupportedBrowser(ua)
+		if (unsupported) return unsupportedBrowserResponse(unsupported)
+		return hardenNextRouteResponse(req, forwardAdminPathname(req, NextResponse.next()))
 	}
 }
 
 export const config = {
 	matcher: [
 		"/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|map|txt|woff|woff2|ttf)$).*)",
+		// T-008 review LOW 2: every /admin path, even one ending in a static extension, so the
+		// admin-path header is always set or stripped here and never passed through from a client.
+		"/admin",
+		"/admin/:path*",
 	],
 }

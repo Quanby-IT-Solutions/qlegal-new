@@ -1,4 +1,5 @@
 import {
+	doconchainGuestRoleAction,
 	isDoconchainProjectCompleted,
 	isDoconchainProjectDeclined,
 	isDoconchainSignerFinished,
@@ -78,6 +79,42 @@ describe("DocOnChain declined envelope", () => {
 	})
 })
 
+describe("doconchainGuestRoleAction", () => {
+	it("adds a pre-signed party who is not on the project yet", () => {
+		expect(doconchainGuestRoleAction(null, "Viewer")).toBe("add")
+	})
+
+	it("keeps a party who is already a Viewer", () => {
+		expect(doconchainGuestRoleAction({ isViewer: true }, "Viewer")).toBe("keep")
+	})
+
+	it("replaces a Signer when the pre-signed party must be a Viewer", () => {
+		expect(doconchainGuestRoleAction({ isViewer: false }, "Viewer")).toBe("replace")
+		expect(doconchainGuestRoleAction({}, "Viewer")).toBe("replace")
+	})
+})
+
+describe("parseDoconchainProjectDetailsBody signer id", () => {
+	it("keeps the signer id needed to change Signer to Viewer", () => {
+		const parsed = parseDoconchainProjectDetailsBody({
+			data: {
+				signers: [
+					{
+						id: 42,
+						email: "principal@example.com",
+						role: "Signer",
+					},
+				],
+			},
+		})
+		expect(parsed?.signers[0]).toMatchObject({
+			id: "42",
+			email: "principal@example.com",
+			isViewer: false,
+		})
+	})
+})
+
 describe("isDoconchainSignerFinished", () => {
 	it("treats SIGNED status as finished", () => {
 		expect(isDoconchainSignerFinished({ signedAt: new Date(), status: "SIGNED" })).toBe(true)
@@ -97,6 +134,15 @@ describe("isDoconchainSignerFinished", () => {
 			isDoconchainSignerFinished({
 				signedAt: new Date("2026-08-18T10:00:00.000Z"),
 				status: "PENDING",
+			})
+		).toBe(false)
+	})
+
+	it("does not treat signed_at as finished while status is AWAITING SIGNATURE", () => {
+		expect(
+			isDoconchainSignerFinished({
+				signedAt: new Date("2026-10-14T05:39:42.000Z"),
+				status: "AWAITING SIGNATURE",
 			})
 		).toBe(false)
 	})

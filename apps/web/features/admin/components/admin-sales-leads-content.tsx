@@ -121,7 +121,7 @@ type SalesInquiryTableRow =
 	| { kind: "prepared_form"; createdAt: string; form: AdminPreparedEnterpriseFormSummary }
 
 export function AdminSalesLeadsContent({
-	leadsBasePath = "/admin/sales-leads",
+	leadsBasePath = "/sales/leads",
 }: {
 	leadsBasePath?: string
 }) {

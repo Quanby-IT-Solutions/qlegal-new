@@ -16,16 +16,10 @@ describe("root layout compile surface", () => {
 		expect(layout).toContain("RootClientProviders")
 		expect(layout).not.toContain("@/services/better-auth/context/auth-provider")
 		expect(layout).not.toContain("@/services/tanstack-query/provider")
-		expect(layout).not.toContain("@/features/navigation/context/navigation-layout-provider")
 		expect(layout).not.toContain("@/core/context/theme-provider")
 		expect(layout).not.toContain("@/core/components/ui/sonner")
 
-		const providerOrder = [
-			"AuthProvider",
-			"QueryProvider",
-			"NavigationLayoutProvider",
-			"ThemeProvider",
-		]
+		const providerOrder = ["AuthProvider", "QueryProvider", "ThemeProvider"]
 		const providerIndexes = providerOrder.map(provider =>
 			rootClientProviders.indexOf(`<${provider}`)
 		)

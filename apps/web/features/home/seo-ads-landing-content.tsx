@@ -8,6 +8,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -40,14 +41,13 @@ const landingContent = {
 	individual: {
 		eyebrow: "Online notarization Philippines",
 		title: "Online Notarization in the Philippines",
-		subtitle:
-			"Start a secure electronic notarization workflow with identity verification, document signing, and sealed records through QLegal.",
+		subtitle: `Start a secure electronic notarization workflow with identity verification, document signing, and sealed records through ${brand.name}.`,
 		primary: "Start notarization",
-		secondary: "Talk to sales",
+		secondary: "Talk to Sales",
 		secondaryHref: "/talk-to-sales" as Route,
 		secondaryAction: "business_sales_click" as const,
 		proof: [
-			"Supreme Court-accredited Electronic Notarial Facility",
+			`Supreme Court-accredited ${brand.accreditedFacility} ENF`,
 			"Identity verification for each notarization session",
 			"IEN and REN workflows supported",
 			"Encrypted, tamper-evident notarial records",
@@ -55,12 +55,11 @@ const landingContent = {
 		steps: [
 			["Upload your document", "Begin with the file that needs notarization."],
 			["Verify your identity", "Complete secure identity and session checks."],
-			["Meet the notarial workflow", "Proceed through IEN or REN steps as applicable."],
+			["Join the notarization session", "Proceed through IEN or REN steps as applicable."],
 			["Receive secured records", "Keep notarized documents and records in one platform."],
 		],
-		useCasesHeading: "Documents and workflows QLegal can support",
-		useCasesIntro:
-			"Use this page for people who already know they need a document notarized and want to confirm that the online process fits their situation.",
+		useCasesHeading: `Documents and workflows ${brand.name} can support`,
+		useCasesIntro: "Ready to notarize? Check that your document and situation fit the online process.",
 		useCases: [
 			"Affidavits and declarations",
 			"Business authorizations",
@@ -69,7 +68,7 @@ const landingContent = {
 		],
 		requirementsHeading: "What to prepare before starting",
 		requirementsIntro:
-			"Clear requirements reduce abandoned ad clicks and help visitors understand what happens after they choose to start.",
+			"Gather these before you start so you know what happens after you choose to begin.",
 		requirements: [
 			"A readable copy of the document for review",
 			"A valid identity document for verification",
@@ -82,12 +81,12 @@ const landingContent = {
 				"Online notarization lets qualified users complete supported notarial workflows through a secure digital process with identity verification, signing, and electronic records.",
 			],
 			[
-				"Is QLegal for the Philippines?",
-				"Yes. QLegal is positioned for electronic notarization workflows in the Philippines and highlights Supreme Court-accredited ENF infrastructure.",
+				`Is ${brand.name} for the Philippines?`,
+				`Yes. ${brand.shortName} provides electronic notarization workflows in the Philippines using Supreme Court-accredited ENF infrastructure.`,
 			],
 			[
 				"Can businesses use this too?",
-				"Yes. Businesses can use QLegal for repeat notarization workflows, team access, records, and integration planning.",
+				`Yes. Businesses can use ${brand.name} for repeat notarization workflows, team access, records, and integration planning.`,
 			],
 			[
 				"How do I start?",
@@ -100,7 +99,7 @@ const landingContent = {
 		title: "Electronic Notarization for Philippine Businesses",
 		subtitle:
 			"Give legal, finance, HR, real estate, and operations teams a secure way to manage notarization workflows, identity checks, signing, records, and compliance.",
-		primary: "Talk to sales",
+		primary: "Talk to Sales",
 		secondary: "View client notarization",
 		secondaryHref: "/online-notarization-philippines" as Route,
 		proof: [
@@ -116,8 +115,7 @@ const landingContent = {
 			["Scale with support", "Plan volume, integrations, reporting, and compliance operations."],
 		],
 		useCasesHeading: "Built for repeat business notarization needs",
-		useCasesIntro:
-			"QLegal helps teams that need a consistent way to move documents from intake to verified session, signing, records, and compliance review.",
+		useCasesIntro: `${brand.name} helps teams that need a consistent way to move documents from intake to verified session, signing, records, and compliance review.`,
 		useCases: [
 			"Enterprise legal document execution",
 			"Real estate and lending document workflows",
@@ -126,7 +124,7 @@ const landingContent = {
 		],
 		requirementsHeading: "What sales can help scope",
 		requirementsIntro:
-			"A focused sales conversation should clarify workflow volume, responsible teams, required controls, and integration needs before rollout.",
+			"Have workflow volume, responsible teams, required controls, and integration needs ready so sales can scope the rollout with you.",
 		requirements: [
 			"Expected monthly notarization volume",
 			"Document types and approval paths",
@@ -135,16 +133,16 @@ const landingContent = {
 		],
 		faqs: [
 			[
-				"Who is this business page for?",
-				"It is for organizations that need repeat electronic notarization workflows, operational controls, and a sales conversation before rollout.",
+				"Who is this for?",
+				"Organizations that notarize documents regularly and want team workflows, controls, and integrations. Our team will scope your rollout with you.",
 			],
 			[
-				"Can QLegal support integrations?",
-				"QLegal is positioned for enterprise integration planning alongside notarization workflows, records, and compliance operations.",
+				`Can ${brand.name} support integrations?`,
+				`${brand.shortName} offers API and integration support alongside notarization workflows, records, and compliance operations. Sales helps scope what your organization needs.`,
 			],
 			[
 				"What happens after we contact sales?",
-				"The QLegal team can review your workflow, confirm business requirements, discuss rollout options, and guide the next step for your organization.",
+				`The ${brand.name} team can review your workflow, confirm business requirements, discuss rollout options, and guide the next step for your organization.`,
 			],
 		],
 	},
@@ -154,7 +152,7 @@ function Header() {
 	return (
 		<header className="border-border/70 bg-background/90 sticky top-0 z-30 border-b backdrop-blur-md">
 			<div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-				<Logo href={"/" as Route} text="QLegal" size="sm" />
+				<Logo href={"/" as Route} text={brand.name} size="sm" />
 				<div className="flex items-center gap-2">
 					<Link
 						href={"/enp-commission-application" as Route}
@@ -180,15 +178,15 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 		<div className="bg-background min-h-screen">
 			<Header />
 			<main>
-				<section className="relative isolate overflow-hidden px-4 py-14 sm:px-6 sm:py-18 lg:px-8">
-					<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
-					<div className="from-primary/8 via-background absolute inset-0 bg-linear-to-br to-[rgb(233,30,140)]/8" />
+				<section className="sm:py-18 relative isolate overflow-hidden px-4 py-14 sm:px-6 lg:px-8">
+					<div className="bg-size-[24px_24px] absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)]" />
+					<div className="from-primary/8 via-background bg-linear-to-br to-[rgb(215,25,32)]/8 absolute inset-0" />
 					<div className="relative mx-auto grid max-w-7xl gap-10 lg:grid-cols-[minmax(0,1.05fr)_minmax(22rem,0.95fr)] lg:items-center">
 						<div className="max-w-3xl">
-							<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide uppercase">
+							<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wide">
 								{content.eyebrow}
 							</p>
-							<h1 className="mt-5 text-4xl font-bold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+							<h1 className="mt-5 text-balance text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
 								{content.title}
 							</h1>
 							<p className="text-muted-foreground mt-5 max-w-2xl text-base leading-relaxed sm:text-lg">
@@ -271,7 +269,7 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 
 						<div className="mt-12 grid gap-8 lg:grid-cols-[0.85fr_1.15fr]">
 							<div>
-								<p className="text-primary text-sm font-semibold tracking-wide uppercase">
+								<p className="text-primary text-sm font-semibold uppercase tracking-wide">
 									Common use cases
 								</p>
 								<h2 className="mt-3 text-3xl font-semibold tracking-tight">
@@ -303,7 +301,7 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 				<section className="px-4 pb-14 sm:px-6 lg:px-8">
 					<div className="border-border/70 bg-background mx-auto grid max-w-7xl gap-8 rounded-2xl border p-6 sm:p-8 lg:grid-cols-[0.85fr_1.15fr]">
 						<div>
-							<p className="text-primary text-sm font-semibold tracking-wide uppercase">
+							<p className="text-primary text-sm font-semibold uppercase tracking-wide">
 								Before you continue
 							</p>
 							<h2 className="mt-3 text-3xl font-semibold tracking-tight">
@@ -331,11 +329,13 @@ export function SeoAdsLandingContent({ variant }: { variant: AdsLandingVariant }
 				<section className="bg-muted/35 px-4 py-14 sm:px-6 lg:px-8">
 					<div className="mx-auto grid max-w-7xl gap-6 lg:grid-cols-[0.8fr_1.2fr]">
 						<div>
-							<p className="text-primary text-sm font-semibold tracking-wide uppercase">
+							<p className="text-primary text-sm font-semibold uppercase tracking-wide">
 								Questions before you start
 							</p>
 							<h2 className="mt-3 text-3xl font-semibold tracking-tight">
-								Fast answers for buyers.
+								{isBusiness
+									? "Quick answers for organizations."
+									: "Quick answers before you start."}
 							</h2>
 						</div>
 						<div className="space-y-3">

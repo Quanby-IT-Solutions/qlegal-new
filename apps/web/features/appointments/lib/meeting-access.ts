@@ -68,6 +68,84 @@ export function resolveIenSignPathFromLobby(args: {
 	return `/appointments/${args.appointmentId}/ien-sign?${params.toString()}`
 }
 
+/**
+ * `/appointments/{id}/ien-sign` link. `documentFileId` is optional: without it the sign page
+ * resolves a default document itself (see `resolveDefaultIenSignDocumentFileId`).
+ */
+export function buildIenSignHref(args: {
+	appointmentId: string
+	role: "enp" | "principal" | "witness"
+	documentFileId?: string | null
+}): string {
+	const params = new URLSearchParams()
+	const documentFileId = args.documentFileId?.trim()
+	if (documentFileId) params.set("documentFileId", documentFileId)
+	params.set("role", args.role)
+	return `/appointments/${args.appointmentId}/ien-sign?${params.toString()}`
+}
+
+/**
+ * Where an in-person QuickSign (IEN) participant should land instead of the LiveKit
+ * meeting URL, which has no lobby and would otherwise show "Outside time window".
+ * The ENP returns to the IEN session workspace; others to the appointment page.
+ */
+export function ienInPersonReturnPath(args: { isEnp: boolean; appointmentId: string }): string {
+	return args.isEnp ? "/ien-session" : `/appointments/${args.appointmentId}`
+}
+
+/**
+ * Post-sign / "back" target from IEN sign. Pure in-person QuickSign never uses `/meeting`.
+ * Hybrid and remote sessions still return to the video meeting route.
+ */
+export function appointmentSessionReturnPath(args: {
+	appointmentId: string
+	appointment?: Pick<Appointment, "kind" | "sessionMode"> | null
+	isEnp: boolean
+}): string {
+	if (args.appointment && isInPersonQuicksignAppointment(args.appointment)) {
+		return ienInPersonReturnPath({ isEnp: args.isEnp, appointmentId: args.appointmentId })
+	}
+	return `/appointments/${args.appointmentId}/meeting`
+}
+
+/**
+ * Pick the document an IEN signer should sign when the sign link has no `documentFileId`
+ * (e.g. the hybrid booking client's "Open signing link" button).
+ *
+ * - A document assigned to the viewer wins (only when exactly one, unless the viewer is the
+ *   hybrid IEN booking client, who takes the first assigned one).
+ * - The hybrid IEN booking client otherwise falls back to the oldest appointment document,
+ *   mirroring the backend invite link (`sendHybridClientIenSigningLink`).
+ * - Anyone else gets `null` (keep the "Waiting for document assignment" card).
+ */
+export function resolveDefaultIenSignDocumentFileId(args: {
+	isHybridIenBookingClient: boolean
+	/** Documents with a pending signature request for this viewer + role on this appointment. */
+	assignedDocumentFileIds: readonly string[]
+	/** Appointment documents (any order). */
+	attachments: readonly { fileObjectId?: string | null; linkedAt?: string | null }[]
+}): string | null {
+	const assigned = [...new Set(args.assignedDocumentFileIds.map(id => id.trim()).filter(Boolean))]
+	if (assigned.length === 1) return assigned[0]!
+	if (!args.isHybridIenBookingClient) return null
+	if (assigned.length > 0) return assigned[0]!
+
+	const docs = args.attachments
+		.map((a, index) => ({
+			id: a.fileObjectId?.trim() ?? "",
+			time: a.linkedAt ? new Date(a.linkedAt).getTime() : Number.NaN,
+			index,
+		}))
+		.filter(d => d.id)
+	if (!docs.length) return null
+	docs.sort((a, b) => {
+		const at = Number.isNaN(a.time) ? Number.POSITIVE_INFINITY : a.time
+		const bt = Number.isNaN(b.time) ? Number.POSITIVE_INFINITY : b.time
+		return at === bt ? a.index - b.index : at - bt
+	})
+	return docs[0]!.id
+}
+
 /** True when a principal hits a lobby URL after the ENP has ended the session. */
 export function shouldRedirectEndedPrincipalLobby(
 	apt: Appointment,
@@ -82,6 +160,27 @@ export function shouldRedirectUnavailablePrincipalSessionRoute(
 	currentUserId: string | undefined
 ): boolean {
 	return shouldRedirectEndedPrincipalLobby(apt, currentUserId)
+}
+
+/**
+ * True when a live-meeting participant (booking client or invited guest principal/witness)
+ * should leave the room after the ENP ends the session. ENP stays for the post-end panel.
+ */
+export function shouldExitLiveMeetingAfterSessionEnded(input: {
+	appointmentStatus: Appointment["status"] | null | undefined
+	isEnp: boolean
+}): boolean {
+	return input.appointmentStatus === "ended" && !input.isEnp
+}
+
+/**
+ * Live room closed because the ENP rescheduled mid-session. Appointment stays confirmed —
+ * do not show the notarization "Session complete" panel.
+ */
+export function isSessionEndedForReschedule(
+	reason: "completed" | "rescheduled" | string | null | undefined
+): boolean {
+	return reason === "rescheduled"
 }
 
 /** True when the appointment was cancelled because the client never joined after session start. */
@@ -116,7 +215,7 @@ export function isMeetingDocumentUploadLocked(
 
 /**
  * True when clients/witnesses must not view or download notarized PDFs until session payment succeeds.
- * ENP is never locked.
+ * ENP is never locked. Cash and billing-arrangement (`billed`) quotes settle outside the platform.
  */
 export function isMeetingNotarizedPdfLocked(
 	paymentStatus: MeetingPaymentStatus | null | undefined,
@@ -124,5 +223,12 @@ export function isMeetingNotarizedPdfLocked(
 ): boolean {
 	if (isEnp) return false
 	if (!paymentStatus?.required) return false
+	if (
+		paymentStatus.bookingPaymentMethod === "billed" ||
+		paymentStatus.bookingPaymentMethod === "cash" ||
+		paymentStatus.bookingPaymentMethod === "waived"
+	) {
+		return false
+	}
 	return !paymentStatus.paid
 }

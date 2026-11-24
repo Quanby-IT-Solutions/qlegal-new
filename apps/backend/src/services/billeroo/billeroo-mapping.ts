@@ -13,15 +13,17 @@ export const BILLEROO_COMPANY_CODE_LEN = 3 as const
 /** Old Postman/test stub — never assign as a real ENP/firm code. */
 const RESERVED_BILLEROO_COMPANY_CODES = new Set(["ABC"])
 
+const MAX_BILLEROO_CODE_SALTS = 2048
+
 /**
- * Stable 3-char Billeroo company code from a seed (ENP user id or firm sub-org id).
- * Billeroo validates: "Company code must be 3 characters long".
+ * Deterministic sequence of 3-char Billeroo company codes for a seed (ENP user id or firm
+ * sub-org id). Billeroo validates: "Company code must be 3 characters long".
  */
-function allocateBillerooCodeFromSeed(seed: string): string {
+export function* billerooCompanyCodeCandidates(seed: string): Generator<string> {
 	const base = seed.trim()
 	if (!base) throw new Error("Billeroo company code seed is required")
 
-	for (let salt = 0; salt < 2048; salt++) {
+	for (let salt = 0; salt < MAX_BILLEROO_CODE_SALTS; salt++) {
 		const hash = createHash("sha256").update(`${base}:${salt}`).digest()
 		let n = hash.readUInt32BE(0)
 		let code = ""
@@ -29,19 +31,52 @@ function allocateBillerooCodeFromSeed(seed: string): string {
 			code = BILLEROO_CODE_ALPHABET[n % 36]! + code
 			n = Math.floor(n / 36)
 		}
-		if (!RESERVED_BILLEROO_COMPANY_CODES.has(code)) return code
+		if (!RESERVED_BILLEROO_COMPANY_CODES.has(code)) yield code
 	}
+}
+
+export function billerooEnpCodeSeed(userId: string): string {
+	return `enp:${userId}`
+}
+
+export function billerooFirmCodeSeed(firmSubOrgId: string): string {
+	return `firm:${firmSubOrgId}`
+}
+
+function firstBillerooCodeCandidate(seed: string): string {
+	for (const code of billerooCompanyCodeCandidates(seed)) return code
 	throw new Error("Could not allocate a Billeroo company code")
 }
 
-/** Stable Billeroo company code for an ENP (personal/solo path). */
+/** Preferred Billeroo company code for an ENP (personal/solo path); may be taken. */
 export function allocateBillerooCompanyCode(userId: string): string {
-	return allocateBillerooCodeFromSeed(`enp:${userId}`)
+	return firstBillerooCodeCandidate(billerooEnpCodeSeed(userId))
 }
 
-/** Stable Billeroo company code for a firm (firm-workspace path). */
+/** Preferred Billeroo company code for a firm (firm-workspace path); may be taken. */
 export function allocateBillerooFirmCompanyCode(firmSubOrgId: string): string {
-	return allocateBillerooCodeFromSeed(`firm:${firmSubOrgId}`)
+	return firstBillerooCodeCandidate(billerooFirmCodeSeed(firmSubOrgId))
+}
+
+/**
+ * Keep `current` when it is valid and free; otherwise the first free candidate for `seed`.
+ * `isTaken` must check every owner (ENPs and firms) except the one being assigned, because
+ * ENP and firm codes share one Billeroo company namespace.
+ */
+export async function pickBillerooCompanyCode(input: {
+	seed: string
+	current: string | null | undefined
+	isTaken: (code: string) => Promise<boolean>
+}): Promise<string> {
+	const current = input.current?.trim().toUpperCase() || null
+	if (current && isAllocatedEnpBillerooCompanyCode(current) && !(await input.isTaken(current))) {
+		return current
+	}
+	for (const code of billerooCompanyCodeCandidates(input.seed)) {
+		if (code === current) continue
+		if (!(await input.isTaken(code))) return code
+	}
+	throw new Error("Could not allocate a free Billeroo company code")
 }
 
 /** True when code is a Billeroo-valid 3-char code and not the reserved test stub. */

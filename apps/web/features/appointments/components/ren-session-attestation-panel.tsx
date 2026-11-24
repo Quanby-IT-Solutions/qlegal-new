@@ -42,6 +42,9 @@ interface RenSessionAttestationPanelProps {
 	/** Backend-resolved template text. When omitted, falls back to the shared system default. */
 	attestationText?: string
 	recordedAcknowledgmentText?: string
+	editable?: boolean
+	editableText?: string
+	onEditableTextChange?: (value: string) => void
 }
 
 /** Loads checkbox state from sessionStorage so HyperVerge redirects keep the ack. */
@@ -57,10 +60,9 @@ export function useRenLobbyAttestationState(
 	const [acknowledged, setAcknowledged] = React.useState(false)
 
 	React.useLayoutEffect(() => {
-		if (!enabled) {
-			setAcknowledged(false)
-			return
-		}
+		// Do not clear on enabled=false — lobby query flicker on iPhone refresh was wiping the
+		// checked state (and sessionStorage restore) mid-tap / after HyperVerge return.
+		if (!enabled) return
 		setAcknowledged(hasRenLobbyAttestationAck(appointmentId, role))
 	}, [appointmentId, enabled, role])
 
@@ -89,6 +91,9 @@ export function RenSessionAttestationPanel({
 	disabled = false,
 	attestationText,
 	recordedAcknowledgmentText,
+	editable = false,
+	editableText,
+	onEditableTextChange,
 }: RenSessionAttestationPanelProps) {
 	if (!roleNeedsRenAttestation({ role, notarizationType })) return null
 
@@ -113,7 +118,7 @@ export function RenSessionAttestationPanel({
 					<CardTitle className="text-base">Notarial acknowledgment</CardTitle>
 					<CardDescription>
 						Confirm the statement for this {sessionLabel} session before entering the meeting. The
-						same acknowledgment is used when the notarial book records DocOnChain signatures.
+						same acknowledgment is used when the notarial book records Blockchain signatures.
 					</CardDescription>
 				</CardHeader>
 			) : null}
@@ -122,6 +127,9 @@ export function RenSessionAttestationPanel({
 					role={role}
 					notarizationType={notarizationType}
 					attestationText={resolvedText}
+					editable={editable}
+					editableText={editableText}
+					onEditableTextChange={onEditableTextChange}
 					recordedAcknowledgmentText={recordedAcknowledgmentText}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={onAcknowledgedChange}

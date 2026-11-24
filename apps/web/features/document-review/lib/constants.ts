@@ -1,9 +1,13 @@
+import { HYBRID_MODE_LABEL } from "@repo/contracts"
+
 export const NOTARIZATION_TYPE_OPTIONS = [
 	{ value: "acknowledgment", label: "Acknowledgment" },
 	{ value: "jurat", label: "Jurat" },
 	{ value: "oath_affirmation", label: "Oath / Affirmation" },
-	{ value: "copy_certification", label: "Copy Certification" },
 	{ value: "signature_witnessing", label: "Signature Witnessing" },
+	{ value: "copy_certification", label: "Certified True Copy" },
+	{ value: "inspection_request", label: "Inspection Request" },
+	{ value: "reproduction_request", label: "Reproduction Request" },
 ] as const
 
 export const SESSION_MODE_OPTIONS = [
@@ -28,20 +32,18 @@ export const REVIEW_SESSION_MODES = [
 	{
 		value: "remote" as const,
 		label: "Remote (REN)",
-		description:
-			"A notary validates your document, sends a quote, and schedules a video session. After you accept, you join the lobby for remote notarization (live signing or pre-signed confirmation).",
+		description: "You and the notary are in different locations.",
 	},
 	{
 		value: "in_person" as const,
 		label: "In-person (IEN)",
-		description:
-			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in the IEN session at the notary's office.",
+		description: "You and the notary are in the same location.",
 	},
 	{
 		value: "hybrid" as const,
 		label: "Hybrid",
 		description:
-			"One session mixing IEN and REN. Choose whether you appear in person (signing link) or on video (meeting). Additional signers are each assigned IEN or REN later.",
+			"You, the notary and the other signers may each be in the same location or in different locations.",
 	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
@@ -63,13 +65,16 @@ export const HYBRID_CLIENT_APPEARANCE_OPTIONS = [
 
 export type WizardClientAppearanceMode = (typeof HYBRID_CLIENT_APPEARANCE_OPTIONS)[number]["value"]
 
-/** Principal-facing session delivery for consultation uploads — remote (REN) only. */
+/**
+ * Principal-facing session delivery for consultation uploads — remote video only.
+ * No REN/IEN here: those abbreviate remote / in-person *notarization*, not consultations.
+ */
 export const REVIEW_CONSULTATION_SESSION_MODES = [
 	{
 		value: "remote" as const,
-		label: "Remote (REN)",
+		label: "Remote video",
 		description:
-			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person (IEN) is not available.",
+			"Schedule a video consultation. You and the lawyer review documents together in a live session. Consultations are remote only — in-person is not available.",
 	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 
@@ -92,8 +97,14 @@ export function notarizationLabel(value: string | null | undefined): string {
 	return NOTARIZATION_TYPE_OPTIONS.find(o => o.value === value)?.label ?? value
 }
 
-export function sessionModeLabel(value: string): string {
-	return SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
+/** Hybrid shows how the client chose to take part, e.g. "Hybrid - IEN" or "Hybrid - REN". */
+export function sessionModeLabel(
+	value: string,
+	clientAppearanceMode?: "in_person" | "remote" | null
+): string {
+	const base = SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
+	if (value !== "hybrid" || !clientAppearanceMode) return base
+	return HYBRID_MODE_LABEL[clientAppearanceMode]
 }
 
 export function appointmentPurposeLabel(value: string | null | undefined): string {
@@ -124,11 +135,14 @@ export type ReviewApprovedPath = "meeting" | "quicksign" | null
 export function reviewStatusLabel(
 	status: ReviewRequestStatus,
 	approvedPath?: ReviewApprovedPath,
-	notarizationComplete?: boolean
+	notarizationComplete?: boolean,
+	/** Consultations wait on a lawyer; only a notarization waits on a notary. */
+	appointmentPurpose?: string | null
 ): string {
+	const isConsultation = (appointmentPurpose ?? "notarization") === "consultation"
 	switch (status) {
 		case "open":
-			return "Awaiting notary"
+			return isConsultation ? "Awaiting lawyer" : "Awaiting notary"
 		case "pending":
 			return "Awaiting review"
 		case "quote_sent":
@@ -136,13 +150,32 @@ export function reviewStatusLabel(
 		case "approved":
 			if (notarizationComplete) return "Completed"
 			return approvedPath === "meeting" ? "Scheduled" : "Approved"
+		// ENP declined a direct upload, or the client declined a closed-in-place quote.
 		case "rejected":
-			return "Rejected"
 		case "declined":
-			return "Quote declined"
+			return "Declined"
 		case "cancelled":
 			return "Cancelled"
 	}
+}
+
+/**
+ * Colour overrides on top of `REVIEW_STATUS_VARIANT`: "Awaiting notary" soft blue,
+ * "Awaiting review" orange, "Approved" green.
+ */
+export function reviewStatusBadgeClass(
+	status: ReviewRequestStatus,
+	approvedPath?: ReviewApprovedPath,
+	notarizationComplete?: boolean
+): string | undefined {
+	if (status === "open") {
+		return "border-transparent bg-blue-500/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300"
+	}
+	if (status === "pending") return "border-transparent bg-orange-500 text-white"
+	if (status === "approved" && !notarizationComplete && approvedPath !== "meeting") {
+		return "border-transparent bg-green-600 text-white"
+	}
+	return undefined
 }
 
 export const REVIEW_STATUS_VARIANT: Record<
@@ -153,7 +186,7 @@ export const REVIEW_STATUS_VARIANT: Record<
 	pending: "outline",
 	quote_sent: "secondary",
 	approved: "default",
-	rejected: "destructive",
-	declined: "destructive",
+	rejected: "outline",
+	declined: "outline",
 	cancelled: "outline",
 }

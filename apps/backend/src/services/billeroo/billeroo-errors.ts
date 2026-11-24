@@ -16,7 +16,7 @@ export function summarizeBillerooErrorBody(errorText: string): string {
 			for (const [key, value] of Object.entries(json.messages as Record<string, unknown>)) {
 				if (Array.isArray(value)) {
 					parts.push(`${key}: ${value.map(String).join("; ")}`)
-				} else if (value != null) {
+				} else if (value !== null && value !== undefined) {
 					parts.push(`${key}: ${String(value)}`)
 				}
 			}

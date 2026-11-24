@@ -14,17 +14,16 @@
  * With no email args it targets the built-in allowlist below.
  * Loads env from apps/backend/.env when present.
  */
-import { config } from "dotenv"
 import { resolve } from "node:path"
-
-config({ path: resolve(process.cwd(), "apps/backend/.env") })
-config({ path: resolve(process.cwd(), ".env") })
-config()
-
+import { config } from "dotenv"
 import { eq } from "drizzle-orm"
 
 import { createDBClient } from "../src/client.js"
 import { clientProfiles, enpProfiles, users } from "../src/schema.js"
+
+config({ path: resolve(process.cwd(), "apps/backend/.env") })
+config({ path: resolve(process.cwd(), ".env") })
+config()
 
 /** Default accounts to unblock when no emails are passed on the CLI. */
 const DEFAULT_EMAILS = [
@@ -88,7 +87,9 @@ async function main(): Promise<void> {
 
 		if (enp) {
 			await db.update(enpProfiles).set(profileUpdate).where(eq(enpProfiles.userId, user.id))
-			console.log(`- ENP    ${email}: identity verified, both expiries pushed to ${validUntil.toISOString().slice(0, 10)}`)
+			console.log(
+				`- ENP    ${email}: identity verified, both expiries pushed to ${validUntil.toISOString().slice(0, 10)}`
+			)
 		}
 
 		const [client] = await db
@@ -99,7 +100,9 @@ async function main(): Promise<void> {
 
 		if (client) {
 			await db.update(clientProfiles).set(profileUpdate).where(eq(clientProfiles.userId, user.id))
-			console.log(`- Client ${email}: identity verified, both expiries pushed to ${validUntil.toISOString().slice(0, 10)}`)
+			console.log(
+				`- Client ${email}: identity verified, both expiries pushed to ${validUntil.toISOString().slice(0, 10)}`
+			)
 		}
 
 		if (!enp && !client) {

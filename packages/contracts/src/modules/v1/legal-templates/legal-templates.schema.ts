@@ -12,12 +12,15 @@ export const TemplateIdSchema = z.enum([
 	"affidavit-of-undertaking-psa-birth-marriage-certificate",
 	"omnibus-sworn-statement",
 	"copy-certification",
+	"copy-request-verification",
 	"verification-and-certification-against-forum-shopping",
 	"petition-for-voluntary-confinement-treatment",
 	"gsis-board-of-trustees-petition",
 	"sworn-statement-assets-liabilities-net-worth",
 	"affidavit-of-desistance",
 	"deed-of-absolute-sale",
+	"deed-of-absolute-sale-land",
+	"deed-of-absolute-sale-motor-vehicle",
 	"special-power-of-attorney",
 	"deed-of-donation",
 	"contract-of-lease",
@@ -30,25 +33,23 @@ export const BuiltInTemplateIdSchema = TemplateIdSchema
 export type TemplateId = z.infer<typeof TemplateIdSchema>
 export type BuiltInTemplateId = z.infer<typeof BuiltInTemplateIdSchema>
 
-/** Built-in defaults for basic / non-firm clients and ENPs. */
+/** Built-in templates shown to basic / non-firm clients and ENPs. */
 export const BASIC_DEFAULT_TEMPLATE_IDS = [
 	"affidavit-of-loss",
-	"affidavit-of-discrepancy",
-	"special-power-of-attorney",
+	"deed-of-absolute-sale-land",
+	"deed-of-absolute-sale-motor-vehicle",
+	"copy-request-verification",
 ] as const satisfies readonly TemplateId[]
 
-/** Built-in defaults for firm / sub-org clients and ENPs. */
+/**
+ * Built-in templates shown to firm / sub-org clients and ENPs. The other built-in editors are
+ * kept in the codebase but hidden for now; add an id here to show one again.
+ */
 export const FIRM_DEFAULT_TEMPLATE_IDS = [
 	"affidavit-of-loss",
-	"affidavit-of-discrepancy",
-	"sworn-affidavit-name-discrepancy",
-	"judicial-affidavit",
-	"affidavit-of-desistance",
-	"special-power-of-attorney",
-	"deed-of-absolute-sale",
-	"deed-of-donation",
-	"contract-of-lease",
-	"copy-certification",
+	"deed-of-absolute-sale-land",
+	"deed-of-absolute-sale-motor-vehicle",
+	"copy-request-verification",
 ] as const satisfies readonly TemplateId[]
 
 export const BASIC_DEFAULT_TEMPLATE_LIMIT = BASIC_DEFAULT_TEMPLATE_IDS.length
@@ -337,3 +338,46 @@ export const UpsertDraftInputSchema = z.object({
 	templateId: TemplateIdSchema,
 	data: BoundedJsonRecordSchema,
 })
+
+export const LEGAL_TEMPLATE_SAVED_DOCUMENT_TITLE_MAX = 160
+
+/** How many filled-in templates one user can keep in My Saved Documents. */
+export const LEGAL_TEMPLATE_SAVED_DOCUMENT_LIMIT = 5
+
+const SavedDocumentTitleSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(LEGAL_TEMPLATE_SAVED_DOCUMENT_TITLE_MAX)
+
+/** A filled-in built-in template saved under the user's own title. */
+export const LegalTemplateSavedDocumentSchema = z.object({
+	id: z.string(),
+	templateId: TemplateIdSchema,
+	title: z.string(),
+	data: BoundedJsonRecordSchema,
+	createdAt: z.string().datetime(),
+	updatedAt: z.string().datetime(),
+})
+
+export type LegalTemplateSavedDocument = z.infer<typeof LegalTemplateSavedDocumentSchema>
+
+export const CreateLegalTemplateSavedDocumentInputSchema = z.object({
+	templateId: TemplateIdSchema,
+	title: SavedDocumentTitleSchema,
+	data: BoundedJsonRecordSchema,
+})
+
+export const UpdateLegalTemplateSavedDocumentInputSchema = z
+	.object({
+		id: z.string().min(1),
+		title: SavedDocumentTitleSchema.optional(),
+		data: BoundedJsonRecordSchema.optional(),
+	})
+	.refine(input => input.title !== undefined || input.data !== undefined, {
+		message: "Nothing to update",
+	})
+
+export const LegalTemplateSavedDocumentIdInputSchema = z.object({ id: z.string().min(1) })
+
+export const DeleteLegalTemplateSavedDocumentResultSchema = z.object({ id: z.string() })

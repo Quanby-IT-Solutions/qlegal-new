@@ -28,12 +28,16 @@ export function MeetingPaymentStatusStrip({
 			? paymentStatus.amountDuePhp
 			: paymentStatus.totalFeePhp
 	const creditAppliedPhp = Math.max(0, Math.floor(paymentStatus.tokenCreditAppliedPhp ?? 0))
+	const cashDue = !paid && paymentStatus.bookingPaymentMethod === "cash"
+	const billedSettlement = paymentStatus.bookingPaymentMethod === "billed"
+	const waivedSettlement = paymentStatus.bookingPaymentMethod === "waived"
+	const settledLook = paid || billedSettlement || waivedSettlement
 
 	return (
 		<div
 			className={cn(
-				"rounded-md border px-3 py-2 text-xs leading-relaxed",
-				paid
+				"rounded-md border px-3 py-1.5 text-xs leading-snug sm:py-2 sm:leading-relaxed",
+				settledLook
 					? "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
 					: "border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100",
 				className
@@ -41,7 +45,21 @@ export function MeetingPaymentStatusStrip({
 			role="status"
 			aria-live="polite"
 		>
-			{paid ? (
+			{billedSettlement ? (
+				<p>
+					<span className="font-medium">Billing arrangement</span>
+					{" — "}
+					settled outside the platform.
+					{role === "enp" ? " You can end the session when ready." : null}
+				</p>
+			) : waivedSettlement ? (
+				<p>
+					<span className="font-medium">Pro bono / waived</span>
+					{" — "}
+					quote fees are locked for this session.
+					{role === "enp" ? " You can end the session when ready." : null}
+				</p>
+			) : paid ? (
 				<p className="font-medium">
 					{role === "enp" ? (
 						creditPaid ? (
@@ -57,6 +75,17 @@ export function MeetingPaymentStatusStrip({
 					) : (
 						<>Payment complete.</>
 					)}
+				</p>
+			) : cashDue && role === "enp" ? (
+				<p>
+					<span className="font-medium">Cash payment</span>
+					{" — "}
+					{formatPhp(amountDuePhp)}. The client pays you in cash. No online payment.
+				</p>
+			) : cashDue ? (
+				<p>
+					<span className="font-medium">Pay {formatPhp(amountDuePhp)} in cash</span> to your notary.
+					No online payment.
 				</p>
 			) : role === "enp" ? (
 				<p>

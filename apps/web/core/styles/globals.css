@@ -8,7 +8,7 @@
 	--color-foreground: var(--foreground);
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-geist-mono);
-	/* Brand typeface: Inter. Aliases keep existing font-* utilities working. */
+	/* Brand typeface: Montserrat. Aliases keep existing font-* utilities working. */
 	--font-poppins: var(--font-sans);
 	--font-montserrat: var(--font-sans);
 	--font-mono-accent: var(--font-mono-accent);
@@ -82,76 +82,76 @@
 	}
 }
 
-/* Quanby Legal global theme — also used by portaled dialogs/sheets outside shell scopes */
+/* NotarioPH global theme — also used by portaled dialogs/sheets outside shell scopes */
 :root,
 .dark {
-	--background: #0b0414;
-	--foreground: #f5f2fa;
-	--primary: #8b30ec;
-	--primary-foreground: #ffffff;
-	--secondary: #e22c9a;
+	--background: #061530;
+	--foreground: #ffffff;
+	--primary: #eef1f6;
+	--primary-foreground: #0b2a68;
+	--secondary: #0e2550;
 	--secondary-foreground: #ffffff;
-	--accent: #c300b0;
+	--accent: color-mix(in srgb, #d71920 18%, #0a1c3d);
 	--accent-foreground: #ffffff;
-	--muted: #1d1429;
-	--muted-foreground: #9b8ea9;
-	--card: #140b22;
-	--card-foreground: #f5f2fa;
-	--popover: #140b22;
-	--popover-foreground: #f5f2fa;
-	--destructive: #f87171;
-	--border: #2e1c44;
-	--input: #2e1c44;
-	--ring: #ff5e7e;
-	--chart-1: #8b30ec;
-	--chart-2: #c300b0;
-	--chart-3: #e22c9a;
-	--chart-4: #ff5e7e;
-	--chart-5: #a78bfa;
+	--muted: #0a1c3d;
+	--muted-foreground: #c8d0dc;
+	--card: #0a1c3d;
+	--card-foreground: #ffffff;
+	--popover: #0e2550;
+	--popover-foreground: #ffffff;
+	--destructive: #d71920;
+	--border: color-mix(in srgb, #eef1f6 18%, #0a1c3d);
+	--input: color-mix(in srgb, #eef1f6 18%, #0a1c3d);
+	--ring: #eef1f6;
+	--chart-1: #eef1f6;
+	--chart-2: #d71920;
+	--chart-3: #ffffff;
+	--chart-4: #f5f7fb;
+	--chart-5: color-mix(in srgb, #d71920 70%, #ffffff);
 	--radius: 0.625rem;
-	--sidebar: #140b22;
-	--sidebar-foreground: #f5f2fa;
-	--sidebar-primary: #8b30ec;
-	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #1d1429;
+	--sidebar: #0a1c3d;
+	--sidebar-foreground: #ffffff;
+	--sidebar-primary: #eef1f6;
+	--sidebar-primary-foreground: #0b2a68;
+	--sidebar-accent: color-mix(in srgb, #eef1f6 14%, #0a1c3d);
 	--sidebar-accent-foreground: #ffffff;
-	--sidebar-border: #2e1c44;
-	--sidebar-ring: #ff5e7e;
+	--sidebar-border: color-mix(in srgb, #eef1f6 16%, #0a1c3d);
+	--sidebar-ring: #eef1f6;
 }
 
 .light {
-	--background: #faf9fc;
-	--foreground: #140c20;
-	--primary: #4a0173;
+	--background: #ffffff;
+	--foreground: #0b2a68;
+	--primary: color-mix(in srgb, var(--foreground) 2%, #2556d0);
 	--primary-foreground: #ffffff;
-	--secondary: #e22c9a;
-	--secondary-foreground: #ffffff;
-	--accent: #c300b0;
-	--accent-foreground: #ffffff;
-	--muted: #f1edf5;
-	--muted-foreground: #5c526b;
+	--secondary: #eef1f6;
+	--secondary-foreground: #0b2a68;
+	--accent: #eef1f6;
+	--accent-foreground: #0b2a68;
+	--muted: #eef1f6;
+	--muted-foreground: #3a3f4b;
 	--card: #ffffff;
-	--card-foreground: #140c20;
+	--card-foreground: #0b2a68;
 	--popover: #ffffff;
-	--popover-foreground: #140c20;
-	--destructive: #ef4444;
-	--border: #e5dff0;
-	--input: #e5dff0;
-	--ring: #c300b0;
-	--chart-1: #4a0173;
-	--chart-2: #c300b0;
-	--chart-3: #e22c9a;
-	--chart-4: #ff5e7e;
-	--chart-5: #7c3aed;
+	--popover-foreground: #0b2a68;
+	--destructive: #d71920;
+	--border: color-mix(in srgb, #0b2a68 12%, #ffffff);
+	--input: color-mix(in srgb, #0b2a68 12%, #ffffff);
+	--ring: #2f6bff;
+	--chart-1: #2f6bff;
+	--chart-2: #d71920;
+	--chart-3: #0b2a68;
+	--chart-4: #eef1f6;
+	--chart-5: color-mix(in srgb, #d71920 75%, #7a0c10);
 	--radius: 0.625rem;
 	--sidebar: #ffffff;
-	--sidebar-foreground: #140c20;
-	--sidebar-primary: #4a0173;
+	--sidebar-foreground: #0b2a68;
+	--sidebar-primary: var(--primary);
 	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #f1edf5;
-	--sidebar-accent-foreground: #4a0173;
-	--sidebar-border: #e5dff0;
-	--sidebar-ring: #c300b0;
+	--sidebar-accent: #eef1f6;
+	--sidebar-accent-foreground: #0b2a68;
+	--sidebar-border: color-mix(in srgb, #0b2a68 12%, #ffffff);
+	--sidebar-ring: #2f6bff;
 }
 
 @layer base {
@@ -168,6 +168,13 @@
 	}
 	html.light {
 		color-scheme: light;
+	}
+	/* Settings → Appearance → Text size (core/lib/font-size-preference.ts). */
+	html[data-font-size="small"] {
+		font-size: 87.5%;
+	}
+	html[data-font-size="large"] {
+		font-size: 112.5%;
 	}
 	body {
 		@apply bg-background text-foreground;
@@ -335,4 +342,67 @@ html[data-tour-scroll-lock="true"] body {
 #legal-template-print-area * {
 	overflow-wrap: anywhere;
 	word-break: break-word;
+}
+
+/* Guided upload (NEXT_PUBLIC_GUIDED_UPLOAD): decoration the guide puts on `data-guide-field` anchors. */
+[data-guide-state] {
+	position: relative;
+	transition:
+		opacity 350ms ease,
+		outline-color 350ms ease,
+		background-color 350ms ease;
+}
+
+[data-guide-state="upcoming"] {
+	opacity: 0.5;
+}
+
+[data-guide-state="current"] {
+	padding: 2px;
+	outline: 1px solid color-mix(in oklab, var(--color-primary) 35%, transparent);
+	outline-offset: 4px;
+	border-radius: var(--radius-md);
+	background-color: color-mix(in oklab, var(--color-primary) 3%, transparent);
+	box-shadow: none;
+	/* Keep the field clear of the scroller clip when the guide scrolls it into view. */
+	scroll-margin-top: 1.5rem;
+}
+
+[data-guide-state="done"]::after {
+	content: "✓";
+	position: absolute;
+	top: 0;
+	right: 0;
+	width: 18px;
+	height: 18px;
+	border-radius: 9999px;
+	background: color-mix(in oklab, var(--color-primary) 14%, white);
+	color: var(--color-primary);
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 18px;
+	text-align: center;
+	pointer-events: none;
+}
+
+button[data-guide-state="current"] {
+	animation: none;
+	background-color: var(--color-primary);
+	color: var(--color-primary-foreground);
+}
+
+@keyframes guide-pulse {
+	50% {
+		box-shadow: 0 0 0 14px color-mix(in oklab, var(--color-primary) 18%, transparent);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-guide-state] {
+		transition: none;
+	}
+
+	button[data-guide-state="current"] {
+		animation: none;
+	}
 }

@@ -7,7 +7,11 @@ import { toast } from "sonner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
-import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
+import {
+	ensureDoconchainPlotLinkForOpen,
+	extractMintedDoconchainProjectUuid,
+	openedDoconchainPlotLinkMatchesProject,
+} from "@/features/appointments/lib/ensure-doconchain-plot-link"
 import {
 	extractDoconchainLink,
 	extractPlotLink,
@@ -102,11 +106,15 @@ export function useQuicksignPlotting(projectId: string | null) {
 
 		setIsConfirmingPlot(true)
 		try {
-			await (orpcClient as any).quicksign.markPlotComplete({ id: projectId })
-			await queryClient.invalidateQueries({
-				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			const result = (await (orpcClient as any).quicksign.markPlotComplete({ id: projectId })) as {
+				plotCompletedAt: string
+			}
+			queryClient.setQueryData(
+				api.quicksign.get.queryKey({ input: { id: projectId } }),
+				(prev: { plotCompletedAt?: string | null } | undefined) =>
+					prev ? { ...prev, plotCompletedAt: prev.plotCompletedAt ?? result.plotCompletedAt } : prev
+			)
+			void queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
 			setPlotConfirmOpen(false)
 			toast.success("Signature fields saved. You can now send signing links.")
 			return true
@@ -204,7 +212,19 @@ export function useQuicksignPlotting(projectId: string | null) {
 					return
 				}
 
-				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
+				const readyLink = ensureDoconchainPlotLinkForOpen(link)
+				const mintedUuid = extractMintedDoconchainProjectUuid(data)
+				// FIX-120523: do not arm plot-complete confirm for a tab that opened a
+				// different DocOnChain project than the one just minted.
+				if (!openedDoconchainPlotLinkMatchesProject(readyLink, mintedUuid)) {
+					closeDoconchainTab(pendingTab)
+					toast.error(
+						"The plotter opened a different signing project. Refresh the page and try Plot Signature Fields again."
+					)
+					return
+				}
+
+				navigateDoconchainTab(pendingTab, readyLink)
 
 				plotPopupWindowRef.current = pendingTab
 				plotPopupOpenedAtRef.current = Date.now()

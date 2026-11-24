@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { brand } from "@/core/brand/brand"
 import { cn } from "@/core/lib/utils"
 
 const FEATURES = [
@@ -134,7 +135,7 @@ export function AuthWhatYouGetHover({
 		<div ref={rootRef} className={cn("group/what-you-get relative flex justify-center", className)}>
 			<button
 				type="button"
-				aria-label="What you get with QLegal"
+				aria-label={`What you get with ${brand.shortName}`}
 				aria-expanded={pinned}
 				aria-controls={panelId}
 				onClick={() => setPinned(current => !current)}
@@ -155,7 +156,7 @@ export function AuthWhatYouGetHover({
 				)}
 			>
 				<div className="border-b border-[var(--border)] px-4 py-2.5">
-					<p className="text-center font-mono text-[10px] tracking-widest text-[var(--muted-foreground)] uppercase">
+					<p className="text-center font-mono text-[0.625rem] tracking-widest text-[var(--muted-foreground)] uppercase">
 						What you get
 					</p>
 				</div>

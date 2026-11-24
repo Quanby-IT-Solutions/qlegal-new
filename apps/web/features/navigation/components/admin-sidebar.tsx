@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation"
 import { Logout01FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
@@ -40,7 +41,7 @@ export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarP
 				)}
 			>
 				<div className="flex h-12 items-center border-b px-4">
-					<Logo href="/admin" size="sm" text="QLegal Admin" />
+					<Logo href="/admin" size="sm" text={`${brand.shortName} Admin`} />
 				</div>
 				<nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
 					{navItems.map(item => (

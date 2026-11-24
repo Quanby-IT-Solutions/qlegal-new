@@ -14,6 +14,7 @@ import {
 	type PublicPreparedEnterpriseFormSubmitResult,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -236,7 +237,7 @@ function fileToBase64(file: File): Promise<string> {
 function publicResolveMessage(): { title: string; body: string } {
 	return {
 		title: "This link is invalid or unavailable",
-		body: "Please check that you opened the latest link from QLegal sales.",
+		body: `Please check that you opened the latest link from ${brand.shortName} sales.`,
 	}
 }
 
@@ -368,7 +369,7 @@ function CustomerApplicationStepper({
 									aria-current={isCurrent ? "step" : undefined}
 									onClick={() => onStepClick(index)}
 									className={cn(
-										"flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+										"flex size-7 shrink-0 items-center justify-center rounded-full text-[0.6875rem] font-semibold tabular-nums",
 										isComplete || isCurrent
 											? "bg-primary text-primary-foreground"
 											: "bg-muted text-muted-foreground"
@@ -406,7 +407,7 @@ function CustomerApplicationStepper({
 							</div>
 							<span
 								className={cn(
-									"max-w-full truncate px-0.5 text-center text-[11px] font-medium",
+									"max-w-full truncate px-0.5 text-center text-[0.6875rem] font-medium",
 									isCurrent ? "text-foreground" : "text-muted-foreground"
 								)}
 							>
@@ -614,8 +615,8 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 					</CardHeader>
 					<CardContent className="space-y-3 text-sm">
 						<p className="text-muted-foreground leading-relaxed">
-							QLegal received your enterprise application. Sales will follow up through your
-							existing communication channel.
+							{brand.shortName} received your enterprise application. Sales will follow up through
+							your existing communication channel.
 						</p>
 					</CardContent>
 				</Card>
@@ -638,8 +639,8 @@ export function CustomerEnterpriseForm({ token }: CustomerEnterpriseFormProps) {
 				<CardHeader className="space-y-2">
 					<CardTitle>Enterprise application</CardTitle>
 					<p className="text-muted-foreground text-sm leading-relaxed">
-						Review QLegal sales&apos; prepared values, complete the editable fields, upload any
-						missing PDFs, sign, and submit once.
+						Review {brand.shortName} sales&apos; prepared values, complete the editable fields,
+						upload any missing PDFs, sign, and submit once.
 					</p>
 				</CardHeader>
 				<CardContent className="space-y-6">

@@ -1,7 +1,7 @@
 /// <reference types="node" />
+import { strict as assert } from "node:assert"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { strict as assert } from "node:assert"
 import { test } from "node:test"
 
 /**

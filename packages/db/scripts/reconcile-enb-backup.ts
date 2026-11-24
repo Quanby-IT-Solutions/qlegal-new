@@ -4,9 +4,9 @@
  */
 import "dotenv/config"
 
+import { createDBClient } from "../src/client.js"
 import { getEnbBackupDb } from "../src/enb-backup/client.js"
 import { enbBackupRegistryActs } from "../src/enb-backup/schema.js"
-import { createDBClient } from "../src/client.js"
 import { registryActs } from "../src/schema.js"
 
 async function main() {
@@ -41,6 +41,7 @@ async function main() {
 				bookNo: row.bookNo,
 				pageNo: row.pageNo,
 				feePhp: row.feePhp,
+				feeRemarks: row.feeRemarks,
 				description: row.description,
 				scStatus: row.scStatus,
 				scSubmittedAt: row.scSubmittedAt,

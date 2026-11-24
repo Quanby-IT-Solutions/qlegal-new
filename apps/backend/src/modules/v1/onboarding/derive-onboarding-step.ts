@@ -13,17 +13,25 @@ function isEnpPracticeProfileComplete(enp: EnpRow): boolean {
 	return Boolean(displayName) && Boolean(enp.phoneE164?.trim())
 }
 
-/** ENP certification path finished — user may use ENP dashboard and API role. KYC is optional via Profile. */
+/**
+ * Superadmin approval of the uploaded commission certificate finishes ENP setup immediately.
+ * `certificate_status = certified` only means the QLearn course is done (Lawyer), so it
+ * no longer grants ENP on its own.
+ */
+function hasApprovedCommissionCertificate(enp: EnpRow): boolean {
+	return enp.commissionCertificateStatus === "approved"
+}
+
+/** ENP certification path finished — approved upload or legacy certified status grants ENP. */
 export function isEnpOnboardingComplete(enp: EnpRow | undefined): boolean {
 	if (!enp) return false
-	if (!isEnpPracticeProfileComplete(enp)) return false
-	if (!enp.courseCompletedAt) return false
-	if (isLmsCertificationPath()) return true
-	if (enp.certificateStatus === "none") return false
-	return true
+	return hasApprovedCommissionCertificate(enp)
 }
 
 function deriveEnpOnboardingStep(enp: EnpRow): OnboardingStep {
+	if (hasApprovedCommissionCertificate(enp)) return "complete"
+	// Commissioned applicants skip practice/QLearn/Commission steps while their certificate is reviewed.
+	if (enp.commissionCertificateStatus === "pending") return "review"
 	if (!isEnpPracticeProfileComplete(enp)) return "professional_profile"
 	if (!enp.courseCompletedAt) return "certification_course"
 	if (isLmsCertificationPath()) {

@@ -66,9 +66,11 @@ function mockCredentialQuery(rows: unknown[]) {
 describe("resolveDoconchainApiCredentialsForEmail", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
-		env.DOCONCHAIN_CLIENT_KEY = "parent-key"
-		env.DOCONCHAIN_CLIENT_SECRET = "parent-secret"
-		env.DATA_ENCRYPTION_KEY = DATA_KEY
+		Object.assign(env, {
+			DOCONCHAIN_CLIENT_KEY: "parent-key",
+			DOCONCHAIN_CLIENT_SECRET: "parent-secret",
+			DATA_ENCRYPTION_KEY: DATA_KEY,
+		})
 		firmScopeMock.mockResolvedValue(null)
 	})
 
@@ -102,23 +104,13 @@ describe("resolveDoconchainApiCredentialsForEmail", () => {
 			clientKey: "parent-key",
 			clientSecret: "parent-secret",
 		})
-		expect(firmScopeMock).toHaveBeenCalledWith("enp@firm.test", "personal")
+		expect(firmScopeMock).not.toHaveBeenCalled()
 		expect(db.select).not.toHaveBeenCalled()
 	})
 
-	it("returns parent env credentials when the ENP is not in a DocOnChain sub-org", async () => {
+	it("uses the parent token even when the ENP is in an enterprise workspace", async () => {
 		firmScopeMock.mockResolvedValue("firm-1")
-		mockCredentialQuery([])
-		await expect(resolveDoconchainApiCredentialsForEmail("solo@notary.test")).resolves.toEqual({
-			source: "parent",
-			clientKey: "parent-key",
-			clientSecret: "parent-secret",
-		})
-	})
-
-	it("returns stored sub-org credentials for an ENP in an active firm workspace", async () => {
-		firmScopeMock.mockResolvedValue("firm-1")
-		mockCredentialQuery([
+		const query = mockCredentialQuery([
 			{
 				clientKey: "sub-org-key",
 				clientSecretEncrypted: encryptEnvelopeString("sub-org-secret", DATA_KEY),
@@ -129,53 +121,19 @@ describe("resolveDoconchainApiCredentialsForEmail", () => {
 		await expect(
 			resolveDoconchainApiCredentialsForEmail("enp@firm.test", { activeContext: "firm" })
 		).resolves.toEqual({
-			source: "sub-org",
-			clientKey: "sub-org-key",
-			clientSecret: "sub-org-secret",
-			subOrganizationUuid: "dc-sub-uuid",
-		})
-	})
-
-	it("accepts legacy plaintext sub-org secrets", async () => {
-		firmScopeMock.mockResolvedValue("firm-1")
-		mockCredentialQuery([
-			{
-				clientKey: "sub-org-key",
-				clientSecretEncrypted: "legacy-secret",
-				subOrganizationUuid: "dc-sub-uuid",
-			},
-		])
-
-		await expect(resolveDoconchainApiCredentialsForEmail("enp@firm.test")).resolves.toEqual({
-			source: "sub-org",
-			clientKey: "sub-org-key",
-			clientSecret: "legacy-secret",
-			subOrganizationUuid: "dc-sub-uuid",
-		})
-	})
-
-	it("falls back to parent credentials when the stored secret cannot be decrypted", async () => {
-		firmScopeMock.mockResolvedValue("firm-1")
-		mockCredentialQuery([
-			{
-				clientKey: "sub-org-key",
-				clientSecretEncrypted: "qlegal:v1:aes-256-gcm:not-valid",
-				subOrganizationUuid: "dc-sub-uuid",
-			},
-		])
-
-		await expect(resolveDoconchainApiCredentialsForEmail("enp@firm.test")).resolves.toEqual({
 			source: "parent",
 			clientKey: "parent-key",
 			clientSecret: "parent-secret",
 		})
+		expect(firmScopeMock).not.toHaveBeenCalled()
+		expect(query.limit).not.toHaveBeenCalled()
 	})
 })
 
 describe("resolveDoconchainApiCredentialsForSubOrganization", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
-		env.DATA_ENCRYPTION_KEY = DATA_KEY
+		Object.assign(env, { DATA_ENCRYPTION_KEY: DATA_KEY })
 	})
 
 	it("returns stored credentials for a target sub-organization", async () => {
@@ -211,8 +169,10 @@ describe("decryptStoredDoconchainClientSecret", () => {
 
 describe("parentDoconchainApiCredentialsFromEnv", () => {
 	it("returns null when parent env credentials are missing", () => {
-		env.DOCONCHAIN_CLIENT_KEY = ""
-		env.DOCONCHAIN_CLIENT_SECRET = "parent-secret"
+		Object.assign(env, {
+			DOCONCHAIN_CLIENT_KEY: "",
+			DOCONCHAIN_CLIENT_SECRET: "parent-secret",
+		})
 		expect(parentDoconchainApiCredentialsFromEnv()).toBeNull()
 	})
 })

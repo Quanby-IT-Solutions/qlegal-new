@@ -25,7 +25,10 @@ export function IenDemoPreviewBadge() {
 
 	return (
 		<div className="mb-3 flex flex-wrap items-center gap-2">
-			<Badge variant="outline" className="border-primary/40 text-[10px] tracking-wide uppercase">
+			<Badge
+				variant="outline"
+				className="border-primary/40 text-[0.625rem] tracking-wide uppercase"
+			>
 				Guide preview
 			</Badge>
 			<p className="text-muted-foreground text-xs">

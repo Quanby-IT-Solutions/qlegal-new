@@ -5,7 +5,7 @@ const mockEnv: {
 	DMS_API_KEY?: string
 	DMS_INTEGRATION_KEY_ID?: string
 } = {}
-/** One entry per `db.select()` call, in order: source lookups, then the existing-row check. */
+/** One entry per `db.select()` call, in order: the existing-row check. */
 const selectQueue: unknown[][] = []
 const upserts: Array<Record<string, unknown>> = []
 
@@ -29,7 +29,6 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
-const activeKey = { scopes: ["notarization"], revokedAt: null, expiresAt: null }
 const handoffToken = `qlh_${"a".repeat(43)}`
 
 const payload = {
@@ -45,6 +44,7 @@ function response(status: number, body: unknown, headers: Record<string, string>
 describe("DmsUserProvisioningService", () => {
 	const fetchMock = jest.fn()
 	const service = new DmsUserProvisioningService()
+	const originalFetch = global.fetch
 
 	beforeEach(() => {
 		mockEnv.DMS_API_BASE_URL = "https://dms.example.com/api/v1/"
@@ -56,8 +56,12 @@ describe("DmsUserProvisioningService", () => {
 		global.fetch = fetchMock as unknown as typeof fetch
 	})
 
+	afterEach(() => {
+		global.fetch = originalFetch
+	})
+
 	it("creates the DMS account and stores the DMS user id", async () => {
-		selectQueue.push([activeKey], [])
+		selectQueue.push([])
 		fetchMock.mockResolvedValueOnce(response(201, { id: "dms-1", role: "User" }))
 
 		await service.provisionOnSignUp(payload)
@@ -79,7 +83,7 @@ describe("DmsUserProvisioningService", () => {
 	})
 
 	it("provisions sign-ups that came from a live DMS handoff link", async () => {
-		selectQueue.push([{ apiKeyId: "dms-key-1" }], [activeKey], [])
+		selectQueue.push([])
 		fetchMock.mockResolvedValueOnce(response(201, { id: "dms-3" }))
 
 		await service.provisionOnSignUp({ ...payload, signupSource: `handoff:${handoffToken}` })
@@ -88,36 +92,77 @@ describe("DmsUserProvisioningService", () => {
 		expect(upserts[0]).toMatchObject({ status: "succeeded", dmsUserId: "dms-3" })
 	})
 
-	it("skips regular sign-ups and unverified sources", async () => {
-		await service.provisionOnSignUp({ ...payload, signupSource: null })
-		await service.provisionOnSignUp({ ...payload, signupSource: "partner:bad id!" })
+	it.each([null, "partner:bad id!", "partner:other-partner"])(
+		"provisions registrations regardless of referral metadata (%s)",
+		async signupSource => {
+			mockEnv.DMS_INTEGRATION_KEY_ID = "dms-key-1"
+			fetchMock.mockResolvedValueOnce(response(201, { id: "dms-regular" }))
+			await service.provisionOnSignUp({ ...payload, signupSource })
+			expect(fetchMock).toHaveBeenCalledTimes(1)
+			expect(upserts[0]).toMatchObject({ status: "succeeded", dmsUserId: "dms-regular" })
+		}
+	)
 
-		selectQueue.push([])
-		await service.provisionOnSignUp({ ...payload, signupSource: `handoff:${handoffToken}` })
-
-		selectQueue.push([{ ...activeKey, revokedAt: new Date() }])
-		await service.provisionOnSignUp(payload)
-
-		selectQueue.push([{ ...activeKey, scopes: ["enps:read"] }])
-		await service.provisionOnSignUp(payload)
-
-		expect(fetchMock).not.toHaveBeenCalled()
-		expect(upserts).toHaveLength(0)
+	it("provisions a Google account without a password and saves the DMS id", async () => {
+		fetchMock.mockResolvedValueOnce(response(201, { id: "dms-google" }))
+		await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-google-id-token" })
+		expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+			qlegalUserId: payload.user.id,
+			email: payload.user.email,
+			name: payload.user.name,
+			authProvider: "google",
+			googleIdToken: "fresh-google-id-token",
+		})
+		expect(upserts[0]).toMatchObject({ status: "succeeded", dmsUserId: "dms-google" })
+		expect(JSON.stringify(upserts)).not.toContain("fresh-google-id-token")
 	})
 
-	it("only accepts the configured DMS partner key when set", async () => {
-		mockEnv.DMS_INTEGRATION_KEY_ID = "dms-key-1"
-		await service.provisionOnSignUp({ ...payload, signupSource: "partner:other-partner" })
+	it("records missing Google tokens without calling DMS", async () => {
+		await service.provisionOnSignUp({ user: payload.user, googleIdToken: "" })
 		expect(fetchMock).not.toHaveBeenCalled()
+		expect(upserts[0]).toMatchObject({ status: "failed", lastError: "Google ID token is missing" })
+	})
 
-		selectQueue.push([activeKey], [])
-		fetchMock.mockResolvedValueOnce(response(201, { id: "dms-4" }))
-		await service.provisionOnSignUp(payload)
+	it("does not persist a Google token echoed by a rejected DMS response", async () => {
+		fetchMock.mockResolvedValueOnce(response(400, { message: "fresh-google-id-token" }))
+		await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-google-id-token" })
+		expect(upserts[0]).toMatchObject({ status: "failed", lastStatusCode: 400 })
+		expect(JSON.stringify(upserts)).not.toContain("fresh-google-id-token")
+	})
+
+	it("recovers failed Google provisioning using a fresh login token", async () => {
+		selectQueue.push([{ userId: payload.user.id, status: "failed" }])
+		fetchMock.mockResolvedValueOnce(response(201, { id: "dms-recovered" }))
+		await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-recovery-token" })
+		expect(fetchMock).toHaveBeenCalledTimes(1)
+		expect(upserts[0]).toMatchObject({ status: "succeeded", dmsUserId: "dms-recovered" })
+	})
+
+	it.each(["succeeded", "conflict"])(
+		"does not create again for Google provisioning status %s",
+		async status => {
+			selectQueue.push([{ userId: payload.user.id, status }])
+			await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-recovery-token" })
+			expect(fetchMock).not.toHaveBeenCalled()
+		}
+	)
+
+	it("records an actionable error for a password-only DMS deployment", async () => {
+		fetchMock.mockResolvedValueOnce(
+			response(400, { message: 'Unrecognized keys: "authProvider", "googleIdToken"' })
+		)
+		await service.provisionOnSignUp({ user: payload.user, googleIdToken: "fresh-recovery-token" })
+		expect(upserts[0]).toMatchObject({
+			status: "failed",
+			lastStatusCode: 400,
+			lastError:
+				"DMS deployment does not support Google provisioning; deploy the updated DMS integrations API",
+		})
 		expect(fetchMock).toHaveBeenCalledTimes(1)
 	})
 
 	it("records a conflict on 409 without retrying", async () => {
-		selectQueue.push([activeKey], [])
+		selectQueue.push([])
 		fetchMock.mockResolvedValueOnce(response(409, { message: "Email already exists" }))
 
 		await service.provisionOnSignUp(payload)
@@ -127,10 +172,13 @@ describe("DmsUserProvisioningService", () => {
 	})
 
 	it("retries on 503 and succeeds", async () => {
-		selectQueue.push([activeKey], [])
-		fetchMock
-			.mockResolvedValueOnce(response(503, "down", { "retry-after": "0" }))
-			.mockResolvedValueOnce(response(201, { id: "dms-2" }))
+		selectQueue.push([])
+		let calls = 0
+		fetchMock.mockImplementation(async () => {
+			calls += 1
+			if (calls === 1) return response(503, "down", { "retry-after": "0" })
+			return response(201, { id: "dms-2" })
+		})
 
 		await service.provisionOnSignUp(payload)
 
@@ -143,7 +191,7 @@ describe("DmsUserProvisioningService", () => {
 		await service.provisionOnSignUp(payload)
 
 		mockEnv.DMS_API_KEY = "rmis_live_test"
-		selectQueue.push([activeKey], [{ userId: "user123abc" }])
+		selectQueue.push([{ userId: "user123abc" }])
 		await service.provisionOnSignUp(payload)
 
 		expect(fetchMock).not.toHaveBeenCalled()
@@ -151,12 +199,15 @@ describe("DmsUserProvisioningService", () => {
 	})
 
 	it("never stores the password in the recorded error", async () => {
-		selectQueue.push([activeKey], [])
-		fetchMock.mockResolvedValueOnce(response(400, { message: "bad request" }))
+		selectQueue.push([])
+		fetchMock.mockResolvedValueOnce(
+			response(400, { message: payload.password, key: mockEnv.DMS_API_KEY })
+		)
 
 		await service.provisionOnSignUp(payload)
 
 		expect(upserts[0]).toMatchObject({ status: "failed", lastStatusCode: 400 })
 		expect(JSON.stringify(upserts)).not.toContain(payload.password)
+		expect(JSON.stringify(upserts)).not.toContain(mockEnv.DMS_API_KEY)
 	})
 })

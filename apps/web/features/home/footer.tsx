@@ -3,10 +3,16 @@
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { FacebookIcon, LinkedinIcon, Location01Icon, YoutubeIcon } from "@hugeicons/core-free-icons"
+import {
+	FacebookIcon,
+	LinkedinIcon,
+	Location01Icon,
+	Mail01Icon,
+	YoutubeIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Logo } from "@/core/components/logo"
+import { brand } from "@/core/brand/brand"
 import {
 	Dialog,
 	DialogContent,
@@ -16,6 +22,12 @@ import {
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
+import { BrandWave } from "@/features/home/brand-wave"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { landingNavItemsForSubpage } from "@/features/home/lib/landing-nav-items"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { QuanbyLegalAttribution } from "@/features/home/quanby-legal-attribution"
+import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { env } from "@/env"
 
 const NPC_SEAL_SRC = "/compliance/npc-dpo-dps-seal.png?v=2"
@@ -23,7 +35,16 @@ const NPC_SEAL_ALT =
 	"National Privacy Commission DPO/DPS Registration Seal, valid until January 14, 2027"
 const COPYRIGHT_YEAR = 2026
 
-/** Prefer in-app policy pages; allow env overrides for external hosting. */
+const OFFICE_ADDRESS = {
+	line1: "15/F Strata 2000",
+	line2: "F. Ortigas Jr. Road, Ortigas Center",
+	line3: "1605 Pasig City, Philippines",
+} as const
+
+const CONTACT_EMAIL = "inquiries@notario.ph"
+
+const navLinks = landingNavItemsForSubpage()
+
 const legalLinks = [
 	{
 		title: "Privacy Policy",
@@ -37,106 +58,9 @@ const legalLinks = [
 	},
 ]
 
-const footerGroups = [
-	{
-		label: "Platform",
-		items: [
-			{ title: "How it works", href: "/#how-it-works" },
-			{ title: "Features", href: "/#solutions" },
-			{ title: "Book appointment", href: "/book-appointments" },
-			{ title: "Verify document", href: "/verify/document" },
-		],
-	},
-	{
-		label: "Get started",
-		items: [
-			{ title: "Pricing", href: "/#get-started" },
-			{ title: "Create account", href: "/register" },
-			{ title: "Log in", href: "/login" },
-			{ title: "Talk to Sales", href: "/talk-to-sales" },
-			{ title: "Order form", href: "/order-form" },
-		],
-	},
-	{
-		label: "Compliance",
-		items: [
-			{
-				title: "Supreme Court eNotary Rules",
-				href: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
-			},
-			{ title: "FAQs", href: "/#faqs" },
-			{ title: "Privacy Policy", href: "/privacy-policy" },
-			{ title: "Terms of Use", href: "/terms-of-use" },
-		],
-	},
-]
-
-const offices = [
-	{
-		id: "metro-manila",
-		name: "Metro Manila",
-		address:
-			"7F The Camden Place 2692 Dominga Street, Malate, Manila, 1004 Metro Manila, Philippines",
-		phone: "+63 917 178 1290",
-		href: "tel:+639171781290",
-		coordinates: { latitude: 14.5617413, longitude: 120.9970145 },
-	},
-	{
-		id: "quezon-city",
-		name: "Quezon City",
-		address:
-			"Karlmed Bldg GF 46 Sct. Madrinan St, Diliman, Quezon City, 1103 Metro Manila, Philippines",
-		phone: "+63 917 178 1391",
-		href: "tel:+639171781391",
-		coordinates: { latitude: 14.6356607, longitude: 121.0371239 },
-		mapPreviewClassName: "sm:right-0 sm:left-auto lg:right-auto lg:left-1/2 lg:-translate-x-1/2",
-	},
-	{
-		id: "legazpi-albay",
-		name: "Legazpi City",
-		address: "4F DOSC Bldg. Landco Kapantawan, Legazpi City, 4500 Albay, Philippines",
-		phone: "+63 52 201 1127",
-		href: "tel:+63522011127",
-		coordinates: { latitude: 13.1461681, longitude: 123.7493772 },
-		mapPreviewClassName: "lg:left-1/2 lg:-translate-x-1/2",
-	},
-	{
-		id: "legazpi-cabangan",
-		name: "Legazpi City",
-		address: "3rd Floor Jonil's Bldg., Cabangan East, Legazpi City",
-		phone: "+63 981 101 3843",
-		href: "tel:+639811013843",
-		coordinates: { latitude: 13.1414819, longitude: 123.7490229 },
-		mapPreviewClassName: "lg:right-0 lg:left-auto",
-	},
-]
-
-function googleMapsHref(coordinates: { latitude: number; longitude: number }) {
-	return `https://www.google.com/maps/search/?api=1&query=${coordinates.latitude},${coordinates.longitude}`
-}
-
-function googleMapsEmbedHref(coordinates: { latitude: number; longitude: number }) {
-	return `https://maps.google.com/maps?q=${coordinates.latitude},${coordinates.longitude}&z=17&output=embed`
-}
-
-const contactLinks = [
-	{ label: "inquiries@quanbyit.com", href: "mailto:inquiries@quanbyit.com" },
-	{ label: "https://quanbyit.com", href: "https://quanbyit.com" },
-]
-
 const socialLinks = [
 	{
-		label: "YouTube",
-		href: "https://www.youtube.com/@QuanbySolutions",
-		icon: YoutubeIcon,
-	},
-	{
-		label: "Facebook - Quanby Solutions Inc.",
-		href: "https://www.facebook.com/quanbysolutionsinc",
-		icon: FacebookIcon,
-	},
-	{
-		label: "Facebook - Quanby Legal",
+		label: `Facebook - ${brand.name}`,
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 		icon: FacebookIcon,
 	},
@@ -145,33 +69,60 @@ const socialLinks = [
 		href: "https://www.linkedin.com/company/qbsolinc/",
 		icon: LinkedinIcon,
 	},
+	{
+		label: "YouTube",
+		href: "https://www.youtube.com/@QuanbySolutions",
+		icon: YoutubeIcon,
+	},
 ]
 
-const legalLinkClassName = cn(
-	"border-primary/20 bg-primary/10 inline-flex items-center rounded-md border px-2.5 py-1",
-	"text-primary text-xs font-medium transition-colors",
-	"hover:border-primary/35 hover:bg-primary/15"
-)
+const organizationJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "Organization",
+	"name": LANDING_BRAND.name,
+	"alternateName": [
+		...new Set(["Quanby Solutions, Inc.", brand.shortName, brand.accreditedFacility]),
+	].filter(name => name !== brand.operator),
+	"email": CONTACT_EMAIL,
+	"url": env.NEXT_PUBLIC_APP_URL.replace(/\/$/, ""),
+	"logo": `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}${LANDING_BRAND.markSrc}`,
+	"address": {
+		"@type": "PostalAddress",
+		"streetAddress": "15/F Strata 2000, F. Ortigas Jr. Road, Ortigas Center",
+		"addressLocality": "Pasig City",
+		"postalCode": "1605",
+		"addressCountry": "PH",
+	},
+	"sameAs": socialLinks.map(link => link.href),
+}
 
-function NpcRegistrationSeal({ className }: { className?: string }) {
+function NpcRegistrationSeal({
+	className,
+	size = "sm",
+}: {
+	className?: string
+	size?: "sm" | "md"
+}) {
+	const imageClassName = size === "md" ? "h-[4.75rem] w-auto sm:h-[5.25rem]" : "h-14 w-auto"
+
 	return (
 		<Dialog>
 			<DialogTrigger
 				type="button"
 				className={cn(
-					"group focus-visible:ring-ring inline-flex shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
+					"group focus-visible:ring-ring inline-flex shrink-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
 					className
 				)}
 				aria-label="View National Privacy Commission DPO/DPS registration seal"
 			>
-				<span className="inline-flex rounded-lg border border-black/10 bg-white p-2 shadow-sm transition-[transform,box-shadow] group-hover:scale-[1.02] group-hover:shadow-md">
+				<span className="inline-flex rounded-xl border border-[var(--brand-navy)]/8 bg-white p-2 shadow-[0_8px_24px_-14px_rgba(15,40,80,0.35)] transition-[transform,box-shadow] duration-200 group-hover:scale-[1.02] group-hover:shadow-[0_12px_28px_-12px_rgba(15,40,80,0.4)] dark:border-white/10 dark:bg-white">
 					<Image
 						src={NPC_SEAL_SRC}
 						alt={NPC_SEAL_ALT}
 						width={435}
 						height={573}
-						sizes="80px"
-						className="h-20 w-auto sm:h-[5.5rem]"
+						sizes={size === "md" ? "84px" : "56px"}
+						className={imageClassName}
 					/>
 				</span>
 			</DialogTrigger>
@@ -179,7 +130,7 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 				<DialogHeader className="sm:text-left">
 					<DialogTitle>NPC DPO/DPS Registration</DialogTitle>
 					<DialogDescription>
-						National Privacy Commission registration seal — valid through January 14, 2027.
+						National Privacy Commission registration seal, valid through January 14, 2027.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="mx-auto flex w-full max-w-sm justify-center rounded-lg border border-black/10 bg-white p-4">
@@ -198,178 +149,201 @@ function NpcRegistrationSeal({ className }: { className?: string }) {
 	)
 }
 
+function NpcRegistrationCard({ className }: { className?: string }) {
+	return (
+		<div
+			className={cn(
+				"flex w-full max-w-xl items-center gap-4 rounded-2xl border border-[var(--brand-navy)]/8 bg-[color-mix(in_srgb,var(--brand-royal)_6%,#ffffff)] px-4 py-3.5 sm:gap-5 sm:px-5 sm:py-4",
+				"dark:border-white/10 dark:bg-[color-mix(in_srgb,var(--brand-royal)_14%,var(--brand-midnight-elevated))]",
+				className
+			)}
+		>
+			<NpcRegistrationSeal size="md" />
+			<div className="min-w-0 flex-1">
+				<p className="text-sm leading-snug font-bold tracking-tight text-[var(--brand-navy)] sm:text-[0.95rem] dark:text-white">
+					Registered with the National Privacy Commission
+				</p>
+				<p className="mt-1.5 text-xs leading-relaxed text-[var(--brand-navy)]/65 sm:text-[0.8rem] dark:text-white/65">
+					DPO/DPS registration under the Data Privacy Act of 2012 (RA 10173). Valid through January
+					14, 2027.
+				</p>
+			</div>
+		</div>
+	)
+}
+
 export function Footer() {
 	return (
-		<footer id="contact" className="bg-muted/30 border-t py-16">
-			<div className="mx-auto max-w-7xl space-y-10 px-4 min-[1920px]:max-w-[96rem] sm:px-6 lg:px-8">
-				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
-					<div className="space-y-4">
-						<Logo href={"/" as Route} text="QLegal" size="default" />
-						<p className="text-muted-foreground max-w-sm text-justify text-sm leading-relaxed">
-							Electronic Notarization Facility for the Philippines, with verified identity, secured
-							documents, and Supreme Court–aligned workflows.
-						</p>
-					</div>
+		<footer
+			id="contact"
+			className="relative overflow-x-clip border-t border-[var(--brand-navy)]/10 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_5%,#ffffff)_0%,#ffffff_55%)] dark:border-white/10 dark:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--brand-royal)_16%,var(--brand-midnight))_0%,var(--brand-midnight)_55%)]"
+		>
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+			/>
 
-					<div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-						{footerGroups.map(group => (
-							<div key={group.label}>
-								<h3 className="mb-4 text-sm font-semibold">{group.label}</h3>
-								<ul className="space-y-3">
-									{group.items.map(item => {
-										const external = item.href.startsWith("http")
-										const className =
-											"text-muted-foreground hover:text-foreground text-sm transition-colors"
-										return (
-											<li key={`${group.label}-${item.href}`}>
-												{external ? (
-													<a
-														href={item.href}
-														target="_blank"
-														rel="noopener noreferrer"
-														className={className}
-													>
-														{item.title}
-													</a>
-												) : (
-													<Link href={item.href as Route} className={className}>
-														{item.title}
-													</Link>
-												)}
-											</li>
-										)
-									})}
-								</ul>
-							</div>
-						))}
-
-						<div>
-							<h3 className="mb-4 text-sm font-semibold">Contact</h3>
-							<div className="space-y-3">
-								{contactLinks.map(link => (
-									<a
-										key={link.href}
-										href={link.href}
-										className="text-primary hover:text-primary/80 block text-sm font-semibold transition-colors"
-									>
-										{link.label}
-									</a>
-								))}
-								<div className="flex items-center gap-2 pt-1">
-									{socialLinks.map(link => (
-										<a
-											key={link.href}
-											href={link.href}
-											target="_blank"
-											rel="noopener noreferrer"
-											aria-label={link.label}
-											className="border-primary/20 text-primary hover:border-primary/40 hover:bg-primary/10 flex size-9 items-center justify-center rounded-full border transition-colors"
-										>
-											<HugeiconsIcon
-												icon={link.icon}
-												strokeWidth={2}
-												className="size-4.5"
-												aria-hidden
-											/>
-										</a>
-									))}
-								</div>
-							</div>
+			<div className="relative z-10 mx-auto max-w-7xl px-6 pt-14 min-[1920px]:max-w-[112rem] min-[1920px]:px-28 min-[2560px]:max-w-[min(160rem,92vw)] min-[2560px]:px-32 sm:px-10 lg:px-14 lg:pt-16 xl:max-w-[88rem] xl:px-20 2xl:max-w-[100rem] 2xl:px-24">
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 24 }}
+					transition={{ duration: 0.5, ease: "easeOut" }}
+					className="grid gap-10 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,0.75fr)] lg:gap-12"
+				>
+					{/* Brand + address */}
+					<div className="space-y-5">
+						<div className="flex items-center gap-2 sm:gap-3">
+							<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
+							<QuanbyLegalAttribution className="w-24 sm:w-28" />
 						</div>
-					</div>
-				</div>
-
-				<div className="border-border/70 border-t pt-8">
-					<h3 className="mb-5 text-sm font-semibold">Offices</h3>
-					<div className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
-						{offices.map(office => (
-							<div
-								key={office.id}
-								className="group/office hover:bg-background/70 focus-within:bg-background/70 relative -m-2 min-w-0 rounded-md p-2 transition-colors"
-							>
-								<h4 className="text-sm font-semibold">{office.name}</h4>
-								<a
-									href={office.href}
-									className="text-primary hover:text-primary/80 mt-1 block text-sm font-semibold transition-colors"
-								>
-									{office.phone}
-								</a>
-								<a
-									href={googleMapsHref(office.coordinates)}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1 flex rounded-sm text-justify text-xs leading-relaxed transition-colors focus-visible:ring-2 focus-visible:outline-none"
-								>
+						<p className="max-w-sm text-sm leading-relaxed text-[var(--brand-navy)]/75 dark:text-white/70">
+							Digital. Secure. Trusted. Electronic notarization for the Philippines.
+						</p>
+						<div className="space-y-3 text-sm">
+							<p className="flex gap-2.5">
+								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
 									<HugeiconsIcon
 										icon={Location01Icon}
 										strokeWidth={2}
-										className="mt-0.5 mr-1.5 size-3.5 shrink-0"
+										className="size-4"
 										aria-hidden
 									/>
-									{office.address}
-								</a>
-								<div
-									className={cn(
-										"pointer-events-none absolute bottom-full left-0 z-30 mb-3 w-[min(19rem,calc(100vw-2rem))] translate-y-1 opacity-0 transition-all duration-200 group-focus-within/office:pointer-events-auto group-focus-within/office:translate-y-0 group-focus-within/office:opacity-100 group-hover/office:pointer-events-auto group-hover/office:translate-y-0 group-hover/office:opacity-100",
-										office.mapPreviewClassName
-									)}
-									aria-hidden="true"
+								</span>
+								<span className="text-muted-foreground leading-relaxed">
+									<span className="sr-only">Office address: </span>
+									<span className="text-foreground font-medium">{OFFICE_ADDRESS.line1}</span>
+									<br />
+									{OFFICE_ADDRESS.line2}
+									<br />
+									{OFFICE_ADDRESS.line3}
+								</span>
+							</p>
+							<p className="flex gap-2.5">
+								<span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
+									<HugeiconsIcon
+										icon={Location01Icon}
+										strokeWidth={2}
+										className="size-4"
+										aria-hidden
+									/>
+								</span>
+								<span className="text-muted-foreground leading-relaxed">
+									<span className="sr-only">Office address: </span>
+									<span className="text-foreground font-medium">4F DOSC Bldg</span>
+									<br />
+									Landco Business Park Kapantawan
+									<br />
+									Legazpi City, Albay 4500
+								</span>
+							</p>
+							<a
+								href={`mailto:${CONTACT_EMAIL}`}
+								className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2.5 transition-colors"
+							>
+								<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--brand-royal)]/10 text-[var(--brand-royal)]">
+									<HugeiconsIcon icon={Mail01Icon} strokeWidth={2} className="size-4" aria-hidden />
+								</span>
+								{CONTACT_EMAIL}
+							</a>
+						</div>
+					</div>
+
+					{/* Explore */}
+					<div>
+						<p className="text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase">
+							Explore
+						</p>
+						<nav
+							aria-label="Explore"
+							className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2.5 sm:grid-cols-1"
+						>
+							{navLinks.map(link => (
+								<Link
+									key={link.href}
+									href={link.href as Route}
+									className="text-muted-foreground text-sm font-medium transition-colors hover:text-[var(--brand-navy)] dark:hover:text-white"
 								>
-									<div className="bg-background overflow-hidden rounded-md border shadow-xl">
-										<iframe
-											title={`${office.name} office map`}
-											src={googleMapsEmbedHref(office.coordinates)}
-											loading="lazy"
-											referrerPolicy="no-referrer-when-downgrade"
-											tabIndex={-1}
-											className="h-44 w-full border-0"
-										/>
-									</div>
-								</div>
-							</div>
-						))}
-					</div>
-				</div>
-
-				<div className="border-border/70 flex flex-col gap-5 border-t pt-8 sm:flex-row sm:items-center sm:justify-between">
-					<div className="flex items-center gap-4">
-						<NpcRegistrationSeal />
-						<div className="space-y-1">
-							<p className="text-foreground text-sm font-medium">
-								Registered with the National Privacy Commission
-							</p>
-							<p className="text-muted-foreground text-justify text-xs leading-relaxed">
-								DPO/DPS registration under the Data Privacy Act of 2012 (RA 10173). Valid through
-								January 14, 2027.
-							</p>
-						</div>
+									{link.label}
+								</Link>
+							))}
+						</nav>
 					</div>
 
-					<div className="flex flex-col gap-3 sm:items-end">
-						<div className="flex flex-wrap gap-2">
-							{legalLinks.map(link =>
-								link.external ? (
-									<a
-										key={link.title}
-										href={link.href}
-										target="_blank"
-										rel="noopener noreferrer"
-										className={legalLinkClassName}
-									>
-										{link.title}
-									</a>
-								) : (
-									<Link key={link.title} href={link.href as Route} className={legalLinkClassName}>
-										{link.title}
-									</Link>
-								)
-							)}
+					{/* Connect */}
+					<div>
+						<p className="text-[0.7rem] font-semibold tracking-[0.16em] text-[var(--brand-royal)] uppercase">
+							Connect
+						</p>
+						<p className="text-muted-foreground mt-4 max-w-xs text-sm leading-relaxed">
+							Follow {brand.name} for updates on electronic notarization across the Philippines.
+						</p>
+						<div className="mt-5 flex items-center gap-2.5">
+							{socialLinks.map(link => (
+								<a
+									key={link.href}
+									href={link.href}
+									target="_blank"
+									rel="noopener noreferrer"
+									aria-label={link.label}
+									className="border-border/70 text-muted-foreground flex size-10 items-center justify-center rounded-full border bg-white/70 transition-[transform,colors,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-[var(--brand-royal)]/35 hover:text-[var(--brand-royal)] hover:shadow-sm dark:bg-white/5"
+								>
+									<HugeiconsIcon icon={link.icon} strokeWidth={2} className="size-4" aria-hidden />
+								</a>
+							))}
 						</div>
-						<p className="text-muted-foreground text-xs">
-							&copy; {COPYRIGHT_YEAR} Quanby Legal. All rights reserved.
+						<p className="text-muted-foreground mt-6 text-[0.65rem] font-semibold tracking-[0.16em] uppercase">
+							People · Documents · Opportunities
 						</p>
 					</div>
-				</div>
+				</MotionEffect>
+
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 18 }}
+					delay={0.06}
+					transition={{ duration: 0.45, ease: "easeOut" }}
+				>
+					<div className="mt-12 flex flex-col gap-5 border-t border-[var(--brand-navy)]/10 pt-8 pb-10 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:pb-12 dark:border-white/10">
+						<NpcRegistrationCard className="max-w-xl sm:max-w-lg lg:max-w-xl" />
+
+						<div className="flex flex-col gap-3 sm:items-end sm:text-right">
+							<p className="text-muted-foreground text-xs leading-relaxed sm:text-[0.8rem]">
+								&copy; {COPYRIGHT_YEAR} {LANDING_BRAND.name}. All rights reserved.
+							</p>
+							<div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:justify-end">
+								{legalLinks.map(link =>
+									link.external ? (
+										<a
+											key={link.title}
+											href={link.href}
+											target="_blank"
+											rel="noopener noreferrer"
+											className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+										>
+											{link.title}
+										</a>
+									) : (
+										<Link
+											key={link.title}
+											href={link.href as Route}
+											className="text-muted-foreground hover:text-foreground text-xs font-medium transition-colors"
+										>
+											{link.title}
+										</Link>
+									)
+								)}
+							</div>
+						</div>
+					</div>
+				</MotionEffect>
+			</div>
+
+			{/* Brand wave + pixel scatter anchored below footer content */}
+			<div className="relative h-[min(22vh,180px)] w-full overflow-hidden sm:h-[min(24vh,200px)]">
+				<BrandWave tone="light" idPrefix="footer-wave-light" className="h-full dark:hidden" />
+				<BrandWave tone="onDark" idPrefix="footer-wave-dark" className="hidden h-full dark:block" />
 			</div>
 		</footer>
 	)

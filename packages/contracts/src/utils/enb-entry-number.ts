@@ -1,3 +1,5 @@
+import { manilaYearMonth } from "./manila-time.js"
+
 /** SC entry number: Document No.-Page No.-Month No.-Year (e.g. `1-001-04-2026`). */
 
 const SC_ENTRY_NO_PATTERN = /^\d+-\d{3}-\d{2}-\d{4}$/
@@ -54,7 +56,7 @@ export function resolveNotarialBookFooterFields(input: {
 		docNo,
 		pageNo,
 		bookNo: book,
-		seriesYear: String(d.getFullYear()),
+		seriesYear: String(manilaYearMonth(d).year),
 	}
 }
 
@@ -69,8 +71,8 @@ export function formatEnbEntryNumber(input: {
 	const d = input.executedAt instanceof Date ? input.executedAt : new Date(input.executedAt)
 	if (Number.isNaN(d.getTime())) return trimmed || "—"
 
-	const month = String(d.getMonth() + 1).padStart(2, "0")
-	const year = d.getFullYear()
+	const { year, month: monthNum } = manilaYearMonth(d)
+	const month = String(monthNum).padStart(2, "0")
 	const pageDigits = (input.pageNo?.trim() || "").replace(/\D/g, "")
 	const pageNum = Number.parseInt(pageDigits, 10)
 	const page =

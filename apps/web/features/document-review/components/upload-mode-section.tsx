@@ -1,11 +1,11 @@
 "use client"
 
-import type { Ref } from "react"
 import { Building02Icon, UserMultiple02Icon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
+import type { HybridParticipant } from "@repo/contracts"
+
 import { cn } from "@/core/lib/utils"
-import { RenRecordingPreferenceCheckbox } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
@@ -16,6 +16,8 @@ import {
 	type WizardClientAppearanceMode,
 	type WizardSessionMode,
 } from "../lib/constants"
+import { HybridParticipantsEditor } from "./hybrid-participants-editor"
+import { SharedSessionAdmissionNotice } from "./shared-session-admission-notice"
 
 function ChoiceCard({
 	selected,
@@ -84,12 +86,14 @@ export function UploadModeSection({
 	onSessionModeChange,
 	clientAppearanceMode = "in_person",
 	onClientAppearanceModeChange,
-	clientRecordingRequested,
-	onClientRecordingRequestedChange,
-	recordingHighlighted = false,
-	recordingCheckboxRef,
 	/** Find a Lawyer consultation booking — purpose/mode are fixed. */
 	lockedToConsultationRen = false,
+	lockedToNotarizationRen = false,
+	lockedPurpose,
+	hybridParticipants,
+	onHybridParticipantsChange,
+	hybridParticipantsDisabled = false,
+	purposeOnly = false,
 }: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode | null
@@ -97,62 +101,100 @@ export function UploadModeSection({
 	onSessionModeChange: (mode: WizardSessionMode) => void
 	clientAppearanceMode?: WizardClientAppearanceMode
 	onClientAppearanceModeChange?: (mode: WizardClientAppearanceMode) => void
-	clientRecordingRequested?: boolean
-	onClientRecordingRequestedChange?: (value: boolean) => void
-	recordingHighlighted?: boolean
-	recordingCheckboxRef?: Ref<HTMLDivElement>
 	lockedToConsultationRen?: boolean
+	lockedToNotarizationRen?: boolean
+	/**
+	 * The service is settled, the session mode is not.
+	 *
+	 * Set when the upload was started from the Notarizations or Consultations tab, which
+	 * has already said which of the two this is. Unlike the `*Ren` locks it leaves the
+	 * session-mode choice alone, so a notarization started from its own tab can still be
+	 * remote, in-person or hybrid.
+	 */
+	lockedPurpose?: WizardAppointmentPurpose
+	/** Hybrid only: extra principals/witnesses and their IEN/REN mode. */
+	hybridParticipants?: HybridParticipant[]
+	onHybridParticipantsChange?: (next: HybridParticipant[]) => void
+	hybridParticipantsDisabled?: boolean
+	/**
+	 * FEAT-033 notarization Step 2: each document picks its own mode, so only the
+	 * Notarization / Consultation choice is shown here (nothing when it is fixed).
+	 */
+	purposeOnly?: boolean
 }) {
-	const sessionModeOptions = reviewSessionModesForPurpose(appointmentPurpose)
-	const showRecordingCheckbox =
-		(sessionMode === "remote" || sessionMode === "hybrid") &&
-		typeof onClientRecordingRequestedChange === "function"
+	const effectivePurpose = lockedPurpose ?? appointmentPurpose
+	const sessionModeOptions = reviewSessionModesForPurpose(effectivePurpose)
 	const showHybridAppearance =
 		sessionMode === "hybrid" && typeof onClientAppearanceModeChange === "function"
+	// "Mode" alone did not say mode of what. The purpose is pickable right below when it
+	// is not locked, so the heading follows the choice instead of always saying notarization.
+	const selectModeLabel =
+		effectivePurpose === "consultation"
+			? "Select Mode of Consultation"
+			: "Select Mode of Notarization"
 
-	if (lockedToConsultationRen) {
+	if (purposeOnly) {
+		if (lockedToConsultationRen || lockedToNotarizationRen || lockedPurpose) return null
 		return (
-			<section id={tourAnchors.notarizationMode} className="space-y-3">
-				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
-				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
-					<p className="text-sm font-semibold tracking-tight">Consultation · Remote (REN)</p>
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						Find a Lawyer bookings are consultation-only video sessions. In-person (IEN) is not
-						available for consultations.
-					</p>
-				</div>
-				{showRecordingCheckbox ? (
-					<RenRecordingPreferenceCheckbox
-						id="upload-client-recording"
-						checked={Boolean(clientRecordingRequested)}
-						onCheckedChange={onClientRecordingRequestedChange}
-						highlighted={recordingHighlighted}
-						containerRef={recordingCheckboxRef}
-					/>
-				) : null}
-			</section>
-		)
-	}
-
-	return (
-		<section id={tourAnchors.notarizationMode} className="space-y-4">
-			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Mode</p>
-			<div className="space-y-3">
+			<section className="space-y-3">
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Service</p>
 				<div className="grid gap-2 sm:grid-cols-2">
 					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
 						<ChoiceCard
 							key={option.value}
 							selected={appointmentPurpose === option.value}
 							title={option.label}
-							description={
-								option.value === "notarization"
-									? "Electronic notarization with an available notary."
-									: "Document review and legal consultation (remote / REN only)."
-							}
 							onClick={() => onAppointmentPurposeChange(option.value)}
 						/>
 					))}
 				</div>
+			</section>
+		)
+	}
+
+	if (lockedToConsultationRen || lockedToNotarizationRen) {
+		return (
+			<section id={tourAnchors.notarizationMode} className="space-y-3">
+				{/* Fixed here, so the heading names the mode without inviting a choice. */}
+				<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+					Mode of {lockedToNotarizationRen ? "Notarization" : "Consultation"}
+				</p>
+				<div className="border-primary/25 bg-primary/5 space-y-2 rounded-xl border px-4 py-3">
+					{/* REN names remote notarization; a consultation is just a remote video session. */}
+					<p className="text-sm font-semibold tracking-tight">
+						{lockedToNotarizationRen
+							? "Notarization · Remote (REN)"
+							: "Consultation · Remote video"}
+					</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						{lockedToNotarizationRen
+							? "Upload your document for remote notarization with your selected ENP."
+							: "Consultations are remote video sessions. In-person meetings are not available for consultations."}
+					</p>
+				</div>
+				<SharedSessionAdmissionNotice />
+			</section>
+		)
+	}
+
+	return (
+		<section id={tourAnchors.notarizationMode} className="space-y-4">
+			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				{selectModeLabel}
+			</p>
+			<div className="space-y-3">
+				{lockedPurpose ? null : (
+					<div className="grid gap-2 sm:grid-cols-2">
+						{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
+							<ChoiceCard
+								key={option.value}
+								selected={appointmentPurpose === option.value}
+								title={option.label}
+								onClick={() => onAppointmentPurposeChange(option.value)}
+							/>
+						))}
+					</div>
+				)}
 				<div className="grid gap-2">
 					{sessionModeOptions.map(option => (
 						<ChoiceCard
@@ -165,6 +207,9 @@ export function UploadModeSection({
 						/>
 					))}
 				</div>
+				{sessionMode === "remote" || sessionMode === "hybrid" ? (
+					<SharedSessionAdmissionNotice />
+				) : null}
 				{showHybridAppearance ? (
 					<div className="space-y-2">
 						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -184,13 +229,12 @@ export function UploadModeSection({
 						</div>
 					</div>
 				) : null}
-				{showRecordingCheckbox ? (
-					<RenRecordingPreferenceCheckbox
-						id="upload-client-recording"
-						checked={Boolean(clientRecordingRequested)}
-						onCheckedChange={onClientRecordingRequestedChange}
-						highlighted={recordingHighlighted}
-						containerRef={recordingCheckboxRef}
+				{showHybridAppearance && hybridParticipants && onHybridParticipantsChange ? (
+					<HybridParticipantsEditor
+						value={hybridParticipants}
+						onChange={onHybridParticipantsChange}
+						clientMode={clientAppearanceMode}
+						disabled={hybridParticipantsDisabled}
 					/>
 				) : null}
 			</div>

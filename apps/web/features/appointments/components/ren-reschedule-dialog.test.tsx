@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
@@ -68,18 +68,43 @@ function appointment(overrides: Partial<Appointment> = {}): Appointment {
 }
 
 describe("RenRescheduleDialog", () => {
-	it("shows the 1 Qredit live-meeting notice when in session", () => {
+	it("explains ending the live room and transferring leftover time for shared meetings", () => {
 		render(
 			<RenRescheduleDialog
 				open
 				onOpenChange={() => {}}
-				appointment={appointment({ status: "in_session" })}
+				appointment={appointment({ status: "in_session", childAppointmentIds: [] })}
 			/>
 		)
 
-		expect(screen.getByTestId("ren-reschedule-live-fee-notice")).toBeVisible()
-		expect(screen.getByText(/charges/i)).toBeVisible()
-		expect(screen.getByText(/1 Qredit/i)).toBeVisible()
+		const notice = screen.getByTestId("ren-reschedule-live-fee-notice")
+		expect(notice).toBeVisible()
+		expect(within(notice).getByText(/ends the live room/i)).toBeVisible()
+		expect(within(notice).getByText(/transfers remaining meeting time/i)).toBeVisible()
+		expect(within(notice).getByText(/1 Qredit/i)).toBeVisible()
+		expect(screen.queryByTestId("ren-reschedule-live-keep-room-notice")).not.toBeInTheDocument()
+		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
+	})
+
+	it("shows the same live-meeting leftover notice for split child meetings", () => {
+		render(
+			<RenRescheduleDialog
+				open
+				onOpenChange={() => {}}
+				appointment={
+					appointment({
+						status: "in_session",
+						childAppointmentIds: ["child_1", "child_2"],
+					})
+				}
+			/>
+		)
+
+		const notice = screen.getByTestId("ren-reschedule-live-fee-notice")
+		expect(notice).toBeVisible()
+		expect(within(notice).getByText(/charges/i)).toBeVisible()
+		expect(within(notice).getByText(/1 Qredit/i)).toBeVisible()
+		expect(within(notice).getByText(/transfers remaining meeting time/i)).toBeVisible()
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 	})
 
@@ -93,6 +118,7 @@ describe("RenRescheduleDialog", () => {
 		)
 
 		expect(screen.queryByTestId("ren-reschedule-live-fee-notice")).not.toBeInTheDocument()
+		expect(screen.queryByTestId("ren-reschedule-live-keep-room-notice")).not.toBeInTheDocument()
 		expect(screen.getByTestId("ren-signer-schedule-editor")).toBeVisible()
 	})
 })

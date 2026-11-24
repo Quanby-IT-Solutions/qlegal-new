@@ -7,8 +7,17 @@ import type { Appointment } from "@repo/contracts"
 import { toRowAppointment } from "../lib/appointment-row-model"
 import { AppointmentRow } from "./appointment-row"
 
+vi.mock("@/features/edst/api/edst.hooks", () => ({
+	useSessionStartBlockedByEdst: () => false,
+	useSessionStartBlockedByUnreviewedDetails: () => false,
+}))
+
 vi.mock("./appointment-payment-receipt-disclosure", () => ({
 	AppointmentPaymentReceiptDisclosure: () => null,
+}))
+
+vi.mock("@/features/appointments/api/appointments.hooks", () => ({
+	useSetQuotePaymentDeadlineMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 
 function appointment(overrides: Partial<Appointment> = {}): Appointment {
@@ -86,14 +95,14 @@ describe("AppointmentRow", () => {
 		expect(onReschedule.mock.calls[0]?.[0]?.id).toBe("apt_123")
 	})
 
-	it("hides Reschedule for consultation, ended, and in-person", () => {
+	it("shows Reschedule for consultation and hides for ended and in-person", () => {
 		const onReschedule = vi.fn()
 
 		const { rerender } = render(
 			<AppointmentRow
 				appointment={toRowAppointment(
 					appointment({
-						status: "in_session",
+						status: "confirmed",
 						sessionMode: "remote",
 						appointmentPurpose: "consultation",
 					})
@@ -107,7 +116,7 @@ describe("AppointmentRow", () => {
 				commissionBlocked={false}
 			/>
 		)
-		expect(screen.queryByRole("button", { name: "Reschedule" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Reschedule" })).toBeVisible()
 
 		rerender(
 			<AppointmentRow
@@ -177,5 +186,53 @@ describe("AppointmentRow", () => {
 		)
 
 		expect(screen.getByRole("button", { name: "Start REN" })).toBeVisible()
+	})
+
+	it("lets the ENP set a payment deadline while the client still owes the quote", () => {
+		render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "quote_sent",
+						quotePaymentChannel: "external",
+						quoteTotalPhp: 1500,
+						quoteSentAt: "2026-08-10T09:00:00.000Z",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+
+		expect(screen.getByText("Awaiting client payment")).toBeVisible()
+		expect(screen.getByRole("button", { name: "Send payment notice" })).toBeVisible()
+	})
+})
+
+describe("appointment row cancellation reason", () => {
+	it("shows the saved cancellation reason on cancelled rows", () => {
+		render(
+			<AppointmentRow
+				appointment={toRowAppointment(
+					appointment({
+						status: "cancelled",
+						declineReason: "Expensive",
+						cancelledBy: "client",
+						cancelReasonCode: "expensive",
+					})
+				)}
+				onConfirm={noop}
+				onSendQuote={noop}
+				onCancel={noop}
+				onJoinLobby={noop}
+				kycVerified
+				commissionBlocked={false}
+			/>
+		)
+		expect(screen.getByText(/Reason: Expensive/)).toBeVisible()
 	})
 })

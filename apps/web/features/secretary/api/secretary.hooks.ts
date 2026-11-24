@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	CreateSecretaryDocumentReviewInput,
 	CreateSecretaryReassignmentProposalInput,
+	GetMyEnpAvailabilityResult,
 	SecretaryAssignedEnp,
 	SecretaryCancelledAppointment,
 	SecretaryFirmClient,
@@ -12,6 +13,7 @@ import type {
 	SecretaryReassignmentCandidate,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
+	UpdateMyEnpAvailability,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -188,5 +190,36 @@ export function useSecretaryReportsQuery(input: SecretaryScopedFilterInput) {
 			input,
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useSecretaryEnpAvailabilityQuery(input: {
+	enpUserId: string
+	fromDate: string
+	toDate: string
+}) {
+	return useQuery<GetMyEnpAvailabilityResult>({
+		...api.secretary.enpAvailability.queryOptions({
+			input,
+			staleTime: 30 * 1000,
+		}),
+		enabled: Boolean(input.enpUserId && input.fromDate && input.toDate),
+	})
+}
+
+export function useUpdateSecretaryEnpAvailabilityMutation(enpUserId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: UpdateMyEnpAvailability) =>
+			(orpcClient as any).secretary.updateEnpAvailability({
+				...input,
+				enpUserId,
+			}) as Promise<GetMyEnpAvailabilityResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.secretary.enpAvailability.key() })
+			await queryClient.invalidateQueries({
+				queryKey: ["appointments", "enp-open-slots", enpUserId],
+			})
+		},
 	})
 }

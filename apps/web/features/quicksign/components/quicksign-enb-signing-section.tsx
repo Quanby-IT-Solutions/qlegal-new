@@ -8,12 +8,15 @@ import { toast } from "sonner"
 import {
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	type AttestationPrincipalCapacity,
 	type ListIenAttestationsResponse,
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
+import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
@@ -36,6 +39,10 @@ import { NotarialAttestationDialog } from "@/features/appointments/components/me
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import {
+	clientEnbSignedConfirmation,
+	ENB_SIGN_ERROR_TOAST,
+} from "@/features/appointments/lib/enb-signing-ux"
 import { PRESIGNED_ENB_SIGN_BUTTON_LABEL } from "@/features/appointments/lib/labels"
 
 import type { NotarizationType } from "../lib/fixtures"
@@ -96,6 +103,8 @@ export function QuicksignEnbSigningSection({
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
 	const [enpAttestationAcknowledged, setEnpAttestationAcknowledged] = React.useState(false)
 	const [isSubmittingEnpAttestation, setIsSubmittingEnpAttestation] = React.useState(false)
+	const [principalCapacity, setPrincipalCapacity] =
+		React.useState<AttestationPrincipalCapacity>("individual")
 
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: documentSigningComplete,
@@ -109,15 +118,6 @@ export function QuicksignEnbSigningSection({
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: documentSigningComplete,
 	})
-	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
-		{
-			appointmentId,
-			documentFileId,
-		},
-		{ enabled: documentSigningComplete }
-	)
-	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
-	const enpTemplateMissing = templateReadiness?.ready === false
 	const templatesQ = useIenAttestationTemplatesQuery({ enabled: documentSigningComplete })
 	const templates = asAttestationTemplateList(templatesQ.data).templates
 
@@ -129,14 +129,11 @@ export function QuicksignEnbSigningSection({
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	const assignedPrincipalCount = enbSigningData?.assignedPrincipalCount ?? 0
+	const signerCount = assignedPrincipalCount > 1 ? ("multiple" as const) : ("individual" as const)
 	const enbSignedPrincipalCount = enbSigningData?.enbSignedPrincipalCount ?? 0
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
-	const completeNotarizationDisabled =
-		startEnbSigning.isPending ||
-		(enbSigningStatus === "not_started" && !canStartEnbSigning) ||
-		(enbSigningStatus === "not_started" && enpTemplateMissing)
 	const enbSignUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const participants = React.useMemo(() => groupEnbParticipants(enbRequests), [enbRequests])
 	const hasWitnesses = participants.some(p => p.role === "witness")
@@ -157,6 +154,29 @@ export function QuicksignEnbSigningSection({
 		sessionMode: "in_person",
 	})
 	const attestations = attestationsQ.data as ListIenAttestationsResponse | undefined
+	const templateReadinessKeys = React.useMemo(() => {
+		const roles = hasWitnesses
+			? (["enp", "principal", "witness"] as const)
+			: (["enp", "principal"] as const)
+		return roles.map(role => ({
+			notarizationType,
+			sessionMode: "in_person" as const,
+			signingMode: attestations?.signingMode ?? ("live" as const),
+			role,
+			signerCount,
+			principalCapacity,
+		}))
+	}, [attestations?.signingMode, hasWitnesses, notarizationType, principalCapacity, signerCount])
+	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
+		{ selected: templateReadinessKeys },
+		{ enabled: documentSigningComplete }
+	)
+	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
+	const enpTemplateMissing = templateReadiness?.ready === false
+	const completeNotarizationDisabled =
+		startEnbSigning.isPending ||
+		(enbSigningStatus === "not_started" && !canStartEnbSigning) ||
+		(enbSigningStatus === "not_started" && enpTemplateMissing)
 	const enpAlreadyAttested = React.useMemo(() => {
 		const rows = attestations?.attestations ?? []
 		return rows.some(a => a.role === "enp")
@@ -173,6 +193,8 @@ export function QuicksignEnbSigningSection({
 			role: "enp",
 			sessionMode: "in_person",
 			signingMode: attestations?.signingMode ?? "live",
+			signerCount,
+			principalCapacity,
 		})?.content
 		if (fromTemplate?.trim()) return fromTemplate
 		const text = notarialAttestationTextFor({
@@ -180,9 +202,19 @@ export function QuicksignEnbSigningSection({
 			sessionMode: "in_person",
 			role: "enp",
 			signingMode: attestations?.signingMode ?? "live",
+			signerCount,
+			principalCapacity,
 		})
 		return text ?? "Please confirm the notarial certification before completing notarization."
-	}, [attestations?.signingMode, notarizationType, recordedEnpText, templates])
+	}, [
+		assignedPrincipalCount,
+		attestations?.signingMode,
+		notarizationType,
+		principalCapacity,
+		recordedEnpText,
+		signerCount,
+		templates,
+	])
 
 	React.useEffect(() => {
 		if (!documentSigningComplete) return undefined
@@ -210,12 +242,12 @@ export function QuicksignEnbSigningSection({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? "Notarial book is ready. Party DocOnChain signatures are recorded automatically when you seal as ENP."
+					? "Notarial book is ready. Party Blockchain signatures are recorded automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who finished their documents."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization opened. Seal as ENP to finish — principal and witness DocOnChain signatures are recorded on the notarial book automatically."
+				"Notarization opened. Seal as ENP to finish — principal and witness Blockchain signatures are recorded on the notarial book automatically."
 			)
 		} else {
 			toast.success(
@@ -255,6 +287,8 @@ export function QuicksignEnbSigningSection({
 				documentFileId,
 				role: "enp",
 				acknowledged: true,
+				signerCount,
+				principalCapacity,
 			})
 			setEnpAttestationOpen(false)
 			setEnpAttestationAcknowledged(false)
@@ -281,12 +315,24 @@ export function QuicksignEnbSigningSection({
 			void enbRequestsQ.refetch()
 			if (result.status.pendingCount === 0) {
 				setEnbModalOpen(false)
-				toast.success("All notarial book entries are signed.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType,
+						remainingPendingCount: 0,
+						documentTitle,
+					})
+				)
 			} else {
-				toast.success("Entry signed.")
+				toast.success(
+					clientEnbSignedConfirmation({
+						notarizationType,
+						remainingPendingCount: result.status.pendingCount,
+						documentTitle,
+					})
+				)
 			}
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
+			toast.error(getOrpcMutationErrorMessage(e, ENB_SIGN_ERROR_TOAST))
 		} finally {
 			setSigningEnbRequestId(null)
 		}
@@ -317,7 +363,7 @@ export function QuicksignEnbSigningSection({
 										{enbSignedPrincipalCount}/{enbProgressTotal} principals on the book.
 										{participants.length > 0 && participants.every(p => p.signed)
 											? " Completing the notarial book…"
-											: " The pre-sign acknowledgment is already recorded. DocOnChain signatures are written to the notarial book automatically when you seal as ENP."}
+											: " The pre-sign acknowledgment is already recorded. Blockchain signatures are written to the notarial book automatically when you seal as ENP."}
 									</>
 								) : enbSigningStatus === "active" ? (
 									<>
@@ -349,6 +395,28 @@ export function QuicksignEnbSigningSection({
 						{/* Start ENB — only before signing is open */}
 						{!enbSigningComplete && enbSigningStatus === "not_started" ? (
 							<div className="space-y-2">
+								<div>
+									<p className="text-sm font-medium">Principal capacity</p>
+									<p className="text-muted-foreground text-xs">
+										Choose whether the principal signs personally or as a representative.
+									</p>
+								</div>
+								<RadioGroup
+									value={principalCapacity}
+									onValueChange={value =>
+										setPrincipalCapacity(value as AttestationPrincipalCapacity)
+									}
+									className="grid gap-2 sm:grid-cols-2"
+								>
+									<Label className="border-border bg-card flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-xs">
+										<RadioGroupItem value="individual" />
+										Individual capacity
+									</Label>
+									<Label className="border-border bg-card flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-xs">
+										<RadioGroupItem value="representative" />
+										Representative capacity
+									</Label>
+								</RadioGroup>
 								{enpTemplateMissing ? (
 									<AttestationTemplateReadinessCard
 										compact
@@ -357,6 +425,8 @@ export function QuicksignEnbSigningSection({
 										initialRole="enp"
 										initialSessionMode="in_person"
 										initialSigningMode="live"
+										initialSignerCount={signerCount}
+										initialPrincipalCapacity={principalCapacity}
 									/>
 								) : null}
 								<Button
@@ -388,7 +458,7 @@ export function QuicksignEnbSigningSection({
 										</span>
 										{p.signed
 											? " — recorded on notarial book"
-											: " — waiting for ENP seal to record DocOnChain signature on the book"}
+											: " — waiting for ENP seal to record Blockchain signature on the book"}
 									</p>
 								))}
 								<p className="text-muted-foreground text-xs leading-relaxed">
@@ -492,7 +562,7 @@ export function QuicksignEnbSigningSection({
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party Blockchain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 

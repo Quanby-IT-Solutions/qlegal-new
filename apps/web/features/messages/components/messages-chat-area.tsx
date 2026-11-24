@@ -1,14 +1,14 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
-import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
 	ArrowLeft01Icon,
 	Attachment01Icon,
 	Cancel01Icon,
 	Link04Icon,
+	MessageMultiple01Icon,
+	Reply,
 	Sent02Icon,
 	Tick01Icon,
 	TickDouble01Icon,
@@ -17,6 +17,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameDay } from "date-fns"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -45,9 +46,18 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import {
+	DM_REPLY_ACTION_CLASS,
+	dmDeletedBubbleTextClass,
+	DmReplyComposerBar,
+	DmReplyQuote,
+} from "@/features/messages/components/dm-reply-quote"
+import { GuestInviteLinkCard } from "@/features/messages/components/guest-invite-link-card"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import { parseGuestInviteLinkMessage } from "@/features/messages/lib/guest-invite-link"
+import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import {
 	isQuanbyLegalConversation,
 	parseCommissionHearingNotice,
@@ -58,6 +68,14 @@ import {
 } from "@/features/messages/lib/quanby-legal-messages"
 import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
+
+const QCHAT_SUGGESTED_QUESTIONS = [
+	"What happens if an ENP's commission expires, is suspended, or revoked?",
+	"What factors can cause delays in the processing time of a notarization?",
+	"Are Qredits refundable if a session is cancelled?",
+	"What should a user do if they encounter identity verification or liveness check issues?",
+	"Can a notarization session still proceed if a participant or witness is located outside the Philippines?",
+] as const
 
 function formatAbsoluteTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -80,6 +98,7 @@ function formatShortTime(iso: string | Date | null): string {
 }
 
 const GROUP_GAP_MS = 10 * 60 * 1000
+const SUGGESTIONS_IDLE_DELAY_MS = 5 * 1000
 
 function formatGroupSeparator(previous: Message | undefined, current: Message): string {
 	try {
@@ -132,11 +151,14 @@ export function MessagesChatArea() {
 		pendingSharedFiles,
 		composeSourceLabel,
 		clearPendingSharedFile,
+		replyingTo,
+		setReplyingTo,
 	} = useMessagesContext()
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
+	const [showSuggestedQuestions, setShowSuggestedQuestions] = React.useState(true)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
 
 	const peerId = React.useMemo(() => {
@@ -179,6 +201,24 @@ export function MessagesChatArea() {
 		}
 	}, [draft, selectedConversation, setTyping])
 
+	React.useEffect(() => {
+		setShowSuggestedQuestions(true)
+	}, [selectedId])
+
+	React.useEffect(() => {
+		if (draft.trim()) {
+			setShowSuggestedQuestions(false)
+			return
+		}
+
+		if (showSuggestedQuestions) return
+		const timeout = window.setTimeout(
+			() => setShowSuggestedQuestions(true),
+			SUGGESTIONS_IDLE_DELAY_MS
+		)
+		return () => window.clearTimeout(timeout)
+	}, [draft, showSuggestedQuestions])
+
 	function handleLoadOlderMessages() {
 		const container = scrollRef.current
 		if (container) {
@@ -188,11 +228,17 @@ export function MessagesChatArea() {
 	}
 
 	function handleSubmit() {
+		setShowSuggestedQuestions(false)
 		setTyping(false)
 		const file = pendingFile
 		sendMessage({ file })
 		setPendingFile(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
+	}
+
+	function handleSuggestedQuestion(question: string) {
+		setShowSuggestedQuestions(false)
+		sendMessage({ content: question })
 	}
 
 	function handlePickFile(event: React.ChangeEvent<HTMLInputElement>) {
@@ -207,6 +253,25 @@ export function MessagesChatArea() {
 		setPendingFile(file)
 	}
 
+	/**
+	 * Paste a screenshot straight into the thread, the way every chat app works.
+	 *
+	 * Attaching one otherwise means saving it to disk first, finding it in a file picker,
+	 * and leaving behind a file nobody wanted.
+	 */
+	function handlePasteAttachment(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+		const file = pastedImageFile(event.clipboardData, new Date())
+		if (!file) return
+
+		event.preventDefault()
+		const error = validateDmAttachmentFile(file)
+		if (error) {
+			toast.error(error)
+			return
+		}
+		setPendingFile(file)
+	}
+
 	function clearPendingFile() {
 		setPendingFile(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
@@ -214,18 +279,21 @@ export function MessagesChatArea() {
 
 	if (!selectedId || !userId) {
 		return (
-			<Chat.EmptyState
-				title={!userId ? "Sign in to view messages" : "Select a conversation"}
-				description={
-					!userId
-						? "Your direct messages are available after signing in."
-						: "Choose a conversation from the sidebar to open the chat thread."
-				}
-			>
-				{userId ? (
-					<p className="text-muted-foreground text-xs">Messages will appear here in real time.</p>
-				) : null}
-			</Chat.EmptyState>
+			<div className="flex h-full min-h-0 flex-col">
+				<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+					<div className="bg-primary/10 text-primary flex size-20 items-center justify-center rounded-3xl">
+						<HugeiconsIcon icon={MessageMultiple01Icon} className="size-10" />
+					</div>
+					<h2 className="text-foreground text-lg font-semibold">
+						{!userId ? "Sign in to view messages" : "Select a conversation"}
+					</h2>
+					<p className="text-muted-foreground max-w-xs text-sm">
+						{!userId
+							? "Your direct messages are available after signing in."
+							: "Pick one from the list, or use New Message to start one."}
+					</p>
+				</div>
+			</div>
 		)
 	}
 
@@ -243,56 +311,62 @@ export function MessagesChatArea() {
 	const isQuanbyLegalChat = selectedConversation
 		? isQuanbyLegalConversation(selectedConversation, userId)
 		: false
+	const isQChatAssistant = peerSupportTag === "Tech issues"
 	const canPrepareEnterpriseForm =
 		Boolean(selectedConversation) &&
 		!isQuanbyLegalChat &&
 		(pathname.startsWith("/sales/messages") || pathname.startsWith("/admin/messages"))
 
 	return (
-		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
-			<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 flex shrink-0 items-center gap-3 border-b px-4 py-3 backdrop-blur">
+		<div className="bg-background flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+			<div className="bg-background/95 supports-[backdrop-filter]:bg-background/80 flex min-w-0 shrink-0 items-center gap-3 border-b px-4 py-3 backdrop-blur">
 				<Button
 					type="button"
 					variant="ghost"
 					size="icon"
-					className="size-8 md:hidden"
+					className="size-8 shrink-0 md:hidden"
 					onClick={clearSelectedConversation}
 					aria-label="Back to conversations"
 				>
 					<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
 				</Button>
-				<Avatar size="sm">
+				<Avatar size="sm" className="shrink-0">
 					<AvatarImage src={peerImage ?? undefined} />
 					<AvatarFallback
-						className={cn(isQuanbyLegalChat && "bg-[#0346b4] font-semibold text-white")}
+						className={cn(isQuanbyLegalChat && "bg-primary font-semibold text-primary-foreground")}
 					>
 						{isQuanbyLegalChat ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(peerName)}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1">
-					<div className="flex items-center gap-1">
-						<p className="truncate text-sm font-medium">{peerName}</p>
+					<div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+						<p className="min-w-0 truncate text-sm font-medium">{peerName}</p>
 						{isQuanbyLegalChat ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							<Badge
+								variant="secondary"
+								className="max-w-full shrink-0 px-1.5 py-0 text-[0.625rem]"
+							>
 								System
 							</Badge>
 						) : (
 							<SupportPeerTag tag={peerSupportTag} />
 						)}
 						{!isQuanbyLegalChat && !peerSupportTag && peerVerified ? (
-							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							<Badge variant="secondary" className="shrink-0 px-1.5 py-0 text-[0.625rem]">
 								Verified
 							</Badge>
 						) : null}
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
-						{isQuanbyLegalChat
-							? "Automated notices from Quanby Legal"
-							: peerSupportTag
-								? peerSupportTag
-								: isPeerTyping
-									? `${typingParticipantName ?? peerName} is typing…`
-									: "Direct message"}
+						{isQChatAssistant
+							? `Automated answers from ${brand.shortName}`
+							: isQuanbyLegalChat
+								? `Automated notices from ${brand.shortName}`
+								: peerSupportTag
+									? peerSupportTag
+									: isPeerTyping
+										? `${typingParticipantName ?? peerName} is typing…`
+										: "Direct message"}
 					</p>
 				</div>
 				{canPrepareEnterpriseForm && selectedConversation ? (
@@ -334,7 +408,7 @@ export function MessagesChatArea() {
 									type="button"
 									variant="ghost"
 									size="sm"
-									className="text-muted-foreground bg-background/80 h-7 rounded-full border px-3 text-xs shadow-xs"
+									className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
 									onClick={handleLoadOlderMessages}
 									disabled={loadingOlderMessages}
 								>
@@ -374,10 +448,32 @@ export function MessagesChatArea() {
 										isFirst={isFirst}
 										isLast={isLast}
 										peerImage={peerImage}
+										onReply={setReplyingTo}
 									/>
 								</React.Fragment>
 							)
 						})}
+						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
+							<React.Fragment>
+								<p className="text-muted-foreground mb-1 mt-3 text-center text-[0.6875rem] font-semibold">
+									Suggested questions
+								</p>
+								{QCHAT_SUGGESTED_QUESTIONS.map(question => (
+									<Chat.Bubble key={question} variant="sent" isFirst isLast className="mt-2">
+										<Chat.BubbleMessage className="border-border border bg-white p-0 text-slate-900">
+											<button
+												type="button"
+												disabled={isSending}
+												onClick={() => handleSuggestedQuestion(question)}
+												className="hover:bg-primary/5 block w-full cursor-pointer px-3.5 py-2 text-left text-sm leading-relaxed transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+											>
+												{question}
+											</button>
+										</Chat.BubbleMessage>
+									</Chat.Bubble>
+								))}
+							</React.Fragment>
+						) : null}
 						{isPeerTyping ? (
 							<Chat.Bubble variant="received" isFirst isLast className="mt-2">
 								<Chat.BubbleAvatar
@@ -398,23 +494,26 @@ export function MessagesChatArea() {
 			</div>
 
 			<Separator className="shrink-0" />
-			{isQuanbyLegalChat ? (
+			{isQuanbyLegalChat && !isQChatAssistant ? (
 				<div className="bg-muted/20 text-muted-foreground shrink-0 border-t px-4 py-3 text-center text-xs">
 					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords and
 					commission hearing invites are delivered here automatically.
 				</div>
 			) : (
 				<form
-					className="bg-background shrink-0 p-3"
+					className="bg-background min-w-0 shrink-0 p-3"
 					onSubmit={event => {
 						event.preventDefault()
 						handleSubmit()
 					}}
 				>
+					{replyingTo ? (
+						<DmReplyComposerBar replyTo={replyingTo} onCancel={() => setReplyingTo(null)} />
+					) : null}
 					{pendingSharedFiles.length > 0 ? (
 						<div className="mb-2 space-y-2">
 							{composeSourceLabel ? (
-								<p className="text-muted-foreground px-1 text-[11px]">
+								<p className="text-muted-foreground px-1 text-[0.6875rem]">
 									Sharing from {composeSourceLabel}
 								</p>
 							) : null}
@@ -431,7 +530,7 @@ export function MessagesChatArea() {
 					{pendingFile ? (
 						<div className="mb-2 flex items-center gap-2 rounded-xl border px-3 py-2">
 							<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
-							<p className="text-muted-foreground shrink-0 text-[10px]">
+							<p className="text-muted-foreground shrink-0 text-[0.625rem]">
 								{(pendingFile.size / 1024).toFixed(0)} KB
 							</p>
 							<Button
@@ -448,7 +547,7 @@ export function MessagesChatArea() {
 					) : null}
 					<div
 						className={cn(
-							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 focus-within:ring-3 flex min-w-0 items-end gap-2 rounded-2xl border p-2 transition-colors",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
@@ -471,6 +570,7 @@ export function MessagesChatArea() {
 							<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
 						</Button>
 						<Textarea
+							onPaste={handlePasteAttachment}
 							placeholder="Type a message…"
 							value={draft}
 							maxLength={DM_MESSAGE_MAX_LENGTH}
@@ -481,7 +581,7 @@ export function MessagesChatArea() {
 									handleSubmit()
 								}
 							}}
-							className="max-h-32 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
+							className="max-h-32 min-h-9 w-0 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
 							aria-invalid={draftHasBlock}
 						/>
 						<Button
@@ -506,7 +606,7 @@ export function MessagesChatArea() {
 					<div className="mt-1 flex items-center justify-between gap-3 px-2">
 						<div>
 							{draftHasBlock ? (
-								<p className="text-destructive text-xs" role="alert">
+								<p className="text-red-700 dark:text-red-300 text-xs" role="alert">
 									This message can&apos;t be sent.
 								</p>
 							) : draftMasked && draftMaskedText !== draft ? (
@@ -514,7 +614,9 @@ export function MessagesChatArea() {
 									Some words will be hidden before sending.
 								</p>
 							) : (
-								<p className="text-muted-foreground text-xs">
+								// Keyboard advice: three wrapped lines under the composer on a phone,
+								// about a key the phone keyboard does not surface the same way.
+								<p className="text-muted-foreground hidden text-xs sm:block">
 									Press Enter to send, Shift + Enter for a new line. Attach images, PDF, or DOCX
 									(max 10MB).
 								</p>
@@ -536,27 +638,24 @@ function MessageBubble({
 	isFirst,
 	isLast,
 	peerImage,
+	onReply,
 }: {
 	message: Message
 	currentUserId: string
 	isFirst: boolean
 	isLast: boolean
 	peerImage: string | null
+	onReply: (message: Message) => void
 }) {
-	const pathname = usePathname()
-	const ticketHref =
-		message.ticketId && message.ticketCode
-			? ((pathname.startsWith("/admin")
-					? `/admin/tickets/${message.ticketId}`
-					: `/submit-ticket?ticketId=${message.ticketId}`) as Route)
-			: null
-	const ticketLink = ticketHref ? (
-		<Link
-			href={ticketHref}
-			className="bg-background/15 hover:bg-background/25 inline-flex max-w-full rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide underline-offset-2 hover:underline"
+	const messageActions = !message.isDeletedForEveryone ? (
+		<button
+			type="button"
+			aria-label="Reply to message"
+			onClick={() => onReply(message)}
+			className={DM_REPLY_ACTION_CLASS}
 		>
-			{message.ticketCode}
-		</Link>
+			<HugeiconsIcon icon={Reply} className="size-3.5" />
+		</button>
 	) : null
 
 	if (message.type === "system" || message.type === "notification") {
@@ -564,28 +663,35 @@ function MessageBubble({
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
-					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
+				<div className="bg-muted/60 border-border/60 shadow-xs group relative rounded-xl border px-3 py-2.5">
+					{messageActions}
+					{message.replyTo ? (
+						<DmReplyQuote replyTo={message.replyTo} variant="received" className="mb-2 text-left" />
+					) : null}
+					<p className="text-center text-xs font-semibold text-primary">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
-					{ticketLink ? <div className="mt-2 text-center">{ticketLink}</div> : null}
-					{passwordNotice ? (
+					{message.isDeletedForEveryone ? (
+						<p className="text-muted-foreground mt-2 text-center text-xs italic">
+							Message deleted for everyone
+						</p>
+					) : passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">
 							{passwordNotice.documentName ? (
-								<p className="text-foreground/90 text-xs font-medium wrap-break-word">
+								<p className="text-foreground/90 wrap-break-word text-xs font-medium">
 									{passwordNotice.documentName}
 								</p>
 							) : null}
 							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
+								<p className="text-muted-foreground text-[0.625rem] font-medium uppercase tracking-wide">
 									Document password
 								</p>
-								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
+								<p className="text-foreground mt-0.5 select-all break-all font-mono text-sm font-semibold tracking-tight">
 									{passwordNotice.password}
 								</p>
 							</div>
 							{passwordNotice.metaLines.length > 0 ? (
-								<div className="text-muted-foreground space-y-0.5 text-[11px]">
+								<div className="text-muted-foreground space-y-0.5 text-[0.6875rem]">
 									{passwordNotice.metaLines.map((line, index) => (
 										<p key={index} className="wrap-break-word">
 											{line}
@@ -596,11 +702,11 @@ function MessageBubble({
 						</div>
 					) : hearingNotice ? (
 						<div className="mt-2 space-y-2 text-left">
-							<p className="text-foreground/90 text-xs font-semibold wrap-break-word">
+							<p className="text-foreground/90 wrap-break-word text-xs font-semibold">
 								{hearingNotice.title}
 							</p>
 							{hearingNotice.bodyLines.length > 0 ? (
-								<div className="text-muted-foreground space-y-0.5 text-[11px]">
+								<div className="text-muted-foreground space-y-0.5 text-[0.6875rem]">
 									{hearingNotice.bodyLines.map((line, index) => (
 										<p key={index} className="wrap-break-word">
 											{line}
@@ -623,12 +729,12 @@ function MessageBubble({
 					) : (
 						<LinkifiedText
 							text={message.content}
-							className="text-foreground/90 mt-1 text-center text-xs wrap-break-word whitespace-pre-wrap"
+							className="text-foreground/90 wrap-break-word mt-1 whitespace-pre-wrap text-center text-xs"
 							linkClassName="text-primary"
 						/>
 					)}
 					{isLast ? (
-						<p className="text-muted-foreground mt-2 text-center text-[10px]">
+						<p className="text-muted-foreground mt-2 text-center text-[0.625rem]">
 							{formatShortTime(message.createdAt)}
 						</p>
 					) : null}
@@ -646,12 +752,17 @@ function MessageBubble({
 			: getInitials(displaySenderName)
 	const content = message.content?.trim() ?? ""
 	const documentShare = parseSecretaryDocumentShare(content)
+	const guestInvite = parseGuestInviteLinkMessage(content)
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
+	const captionText = guestInvite ? guestInvite.body : content
 	const showCaption =
-		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
+		!message.isDeletedForEveryone &&
+		Boolean(captionText) &&
+		content !== "Shared a file" &&
+		!looksLikeFilenameOnly &&
+		!documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
-
 	return (
 		<Chat.Bubble
 			variant={variant}
@@ -665,16 +776,41 @@ function MessageBubble({
 				src={!isMe ? (peerImage ?? undefined) : undefined}
 				fallback={avatarFallback}
 			/>
-			<div className="space-y-0.5">
-				{ticketLink}
+			<div className="group relative space-y-0.5">
+				{messageActions}
+				{/* T-008 §10: staff see which teammate replied in a team thread. */}
+				{!isMe && isFirst && message.staffSender ? (
+					<p className="text-muted-foreground px-1 text-xs">
+						{message.staffSender.name} · {message.staffSender.roleLabel}
+					</p>
+				) : null}
+				{message.replyTo ? (
+					<DmReplyQuote
+						replyTo={message.replyTo}
+						variant={isMe ? "sent" : "received"}
+						className="mb-0.5 max-w-[min(100%,20rem)]"
+					/>
+				) : null}
+				{message.isDeletedForEveryone ? (
+					<Chat.BubbleMessage>
+						<span className={dmDeletedBubbleTextClass(variant)}>Message deleted for everyone</span>
+					</Chat.BubbleMessage>
+				) : null}
 				{showCaption ? (
 					<Chat.BubbleMessage>
 						<LinkifiedText
-							text={content}
+							text={captionText}
 							className="wrap-break-word whitespace-pre-wrap"
 							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
 						/>
 					</Chat.BubbleMessage>
+				) : null}
+				{!message.isDeletedForEveryone && guestInvite ? (
+					<GuestInviteLinkCard
+						joinUrl={guestInvite.joinUrl}
+						kind={guestInvite.kind}
+						variant={variant}
+					/>
 				) : null}
 				{documentShare ? (
 					<SecretaryDocumentShareCard
@@ -691,7 +827,16 @@ function MessageBubble({
 						/>
 					</Chat.BubbleMessage>
 				) : null}
-				{!message.fileUrl && !showCaption && !documentShare ? (
+				{message.fileUrl && message.customerFileName ? (
+					<p className="text-muted-foreground px-1 text-xs">
+						Client sees: {message.customerFileName}
+					</p>
+				) : null}
+				{!message.fileUrl &&
+				!showCaption &&
+				!documentShare &&
+				!guestInvite &&
+				!message.isDeletedForEveryone ? (
 					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">Empty message</span>
 					</Chat.BubbleMessage>

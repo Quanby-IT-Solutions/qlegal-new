@@ -1,4 +1,6 @@
 import type {
+	AttestationPrincipalCapacity,
+	AttestationSignerCount,
 	IenAttestationRole,
 	NotarialAttestationActType,
 	NotarialAttestationSessionMode,
@@ -10,7 +12,9 @@ export const ATTESTATION_ACT_SETUP_LABELS: Record<NotarialAttestationActType, st
 	jurat: "Jurat",
 	oath_affirmation: "Oath / affirmation",
 	signature_witnessing: "Signature witnessing",
-	copy_certification: "Copy certification",
+	copy_certification: "Certified true copy",
+	inspection_request: "Inspection request",
+	reproduction_request: "Reproduction request",
 }
 
 export const ATTESTATION_ROLE_SETUP_LABELS: Record<IenAttestationRole, string> = {
@@ -24,6 +28,8 @@ export type AttestationTemplateKey = {
 	role: IenAttestationRole
 	sessionMode: NotarialAttestationSessionMode
 	signingMode: NotarialAttestationSigningMode
+	signerCount: AttestationSignerCount
+	principalCapacity: AttestationPrincipalCapacity
 }
 
 export type AttestationTemplateRow = AttestationTemplateKey & {
@@ -66,7 +72,9 @@ export function attestationTemplateMatches(
 		row.notarizationType === key.notarizationType &&
 		row.role === key.role &&
 		row.sessionMode === key.sessionMode &&
-		row.signingMode === key.signingMode
+		row.signingMode === key.signingMode &&
+		row.signerCount === key.signerCount &&
+		row.principalCapacity === key.principalCapacity
 	)
 }
 

@@ -325,7 +325,7 @@ export function useSubOrgRestockPurchaseReturnFromAltPayNet(handlers?: {
 	useTlpePaymentReturnRefetch(syncFromReturn, "/admin/tokens")
 }
 
-/** Amount is locked into the hook (same pattern as personal Buy Qredits). */
+/** Amount is locked into the hook (same pattern as personal Increase Qredits). */
 export function useCreateSubOrgRestockPurchaseMutation(amountPhp: number | null) {
 	const queryClient = useQueryClient()
 	return useMutation({

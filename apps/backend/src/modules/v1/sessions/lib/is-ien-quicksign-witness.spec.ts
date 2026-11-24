@@ -32,6 +32,17 @@ jest.mock("@repo/db/schema", () => ({
 		role: "quicksignSigners.role",
 		email: "quicksignSigners.email",
 	},
+	sessionRoomGuestInvites: {
+		id: "sessionRoomGuestInvites.id",
+		sessionRoomId: "sessionRoomGuestInvites.sessionRoomId",
+		appearanceMode: "sessionRoomGuestInvites.appearanceMode",
+		inviteeUserId: "sessionRoomGuestInvites.inviteeUserId",
+		inviteeEmail: "sessionRoomGuestInvites.inviteeEmail",
+	},
+	sessionRooms: {
+		id: "sessionRooms.id",
+		appointmentId: "sessionRooms.appointmentId",
+	},
 	users: {
 		id: "users.id",
 		email: "users.email",
@@ -113,6 +124,32 @@ describe("isIenQuicksignWitnessOnAppointment", () => {
 				"witness-1"
 			)
 		).resolves.toBe(true)
+	})
+
+	it("grants an in-person hybrid invitee access before any signer row exists", async () => {
+		mockSelectChain([]) // no in-person MSR yet
+		mockSelectChain([{ email: "witness@example.com" }]) // loadUserEmail
+		mockSelectChain([{ id: "invite-1" }]) // in-person hybrid invite
+
+		await expect(
+			isIenQuicksignWitnessOnAppointment(
+				{ id: "apt-1", kind: "standard", sessionMode: "hybrid" },
+				"witness-1"
+			)
+		).resolves.toBe(true)
+	})
+
+	it("does not grant hybrid access to a guest without an in-person invite", async () => {
+		mockSelectChain([]) // no in-person MSR
+		mockSelectChain([{ email: "remote@example.com" }]) // loadUserEmail
+		mockSelectChain([]) // no in-person invite (remote guests use the meeting link)
+
+		await expect(
+			isIenQuicksignWitnessOnAppointment(
+				{ id: "apt-1", kind: "standard", sessionMode: "hybrid" },
+				"remote-1"
+			)
+		).resolves.toBe(false)
 	})
 
 	it("returns true when the loaded appointment has an assigned witness row", async () => {

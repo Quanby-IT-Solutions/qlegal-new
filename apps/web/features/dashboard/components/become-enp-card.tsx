@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -95,7 +96,7 @@ export function BecomeEnpPromo({
 						{ENP_APPLY_TEMPORARILY_DISABLED
 							? ENP_APPLY_COMING_SOON_MESSAGE
 							: inProgress
-								? "Finish certification to offer electronic notarization on QLegal."
+								? `Finish certification to offer electronic notarization on ${brand.shortName}.`
 								: "Offer notarization, manage appointments, and registry listing after certification."}
 					</p>
 				</div>
@@ -151,7 +152,7 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 						{ENP_APPLY_TEMPORARILY_DISABLED
 							? ENP_APPLY_COMING_SOON_MESSAGE
 							: inProgress
-								? "Finish practice details, certification course, and exam to perform electronic notarization on QLegal. Identity verification is available anytime from Profile."
+								? `Finish practice details, certification course, and exam to perform electronic notarization on ${brand.shortName}. Identity verification is available anytime from Profile.`
 								: "Offer electronic notarization, manage appointments, IEN sessions, and registry listing after certification."}
 					</CardDescription>
 				</CardHeader>

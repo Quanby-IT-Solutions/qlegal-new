@@ -19,6 +19,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { Spinner } from "@/core/components/ui/spinner"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
@@ -70,7 +71,9 @@ import {
 	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
 } from "../lib/quicksign-session"
+import { isIenProjectCancelled } from "../lib/refresh-after-ien-cancel"
 import { uploadQuicksignOriginalFile } from "../lib/upload-quicksign-file"
+import { IenSessionCancelActions } from "./ien-session-cancel-actions"
 import { StepAssignSigner } from "./step-assign-signer"
 import { StepCreateMeeting } from "./step-create-meeting"
 import { StepPlotFields } from "./step-plot-fields"
@@ -115,8 +118,17 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 		// sessionStorage, and review queue metadata merges when the list arrives.
 		if (sessionReady || projectsQ.isPending) return
 
-		const reviewBootstrap = loadReviewQuicksignBootstrap()
-		const persisted = loadPersistedQuicksignSession()
+		let reviewBootstrap = loadReviewQuicksignBootstrap()
+		let persisted = loadPersistedQuicksignSession()
+		// Saved state for a project cancelled in this tab would GET 409; start from the server list.
+		if (reviewBootstrap && isIenProjectCancelled(reviewBootstrap.quicksignProjectId)) {
+			clearReviewQuicksignBootstrap()
+			reviewBootstrap = null
+		}
+		if (persisted?.projectId && isIenProjectCancelled(persisted.projectId)) {
+			clearPersistedQuicksignSession()
+			persisted = null
+		}
 		const projects = (projectsQ.data as QuicksignProject[] | undefined) ?? []
 		const resumable = pickResumableProject(projects, persisted)
 		const reviews = reviewListQ.data ?? []
@@ -735,7 +747,20 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 
 	return (
 		<div className="space-y-4">
-			<PageHeader title={pageMode.title} description={pageMode.description} />
+			<PageHeader
+				title={pageMode.title}
+				description={pageMode.description}
+				actions={
+					showAsIenSession ? (
+						<IenSessionCancelActions
+							project={activeProjectQ.data as QuicksignProject | undefined}
+							appointmentId={state.appointmentId}
+							userId={profile?.id}
+							onCancelled={handleExitIenSession}
+						/>
+					) : null
+				}
+			/>
 
 			{showStandaloneWizard && (
 				<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
@@ -851,25 +876,48 @@ export function QuickSignContent({ mode = "standalone" }: { mode?: QuickSignPage
 					</nav>
 				)}
 
-				{sessionReady && state.step === "plot_fields" && state.projectId && (
-					<StepPlotFields
-						projectId={state.projectId}
-						projectRef={state.projectRef ?? ""}
-						documentTitle={state.upload.fileName.trim()}
-						signerEmail={state.signer.email.trim()}
-						ienFromReview={state.ienFromReview}
-						reviewQueue={state.reviewQueue}
-						plotCompletedAt={plotCompletedAt}
-						notarizationType={state.upload.notarizationType}
-						meeting={state.meeting}
-						principal={state.signer}
-						signingMode={state.signingMode}
-						isLoading={state.isLoading}
-						error={state.error}
-						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
-						onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
-					/>
-				)}
+				{sessionReady &&
+					state.step === "plot_fields" &&
+					state.projectId &&
+					(state.ienFromReview && activeProjectQ.isPending ? (
+						<Card className="w-full">
+							<CardContent className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm">
+								<Spinner />
+								Loading IEN session details…
+							</CardContent>
+						</Card>
+					) : state.ienFromReview && activeProjectQ.isError ? (
+						<Card className="w-full">
+							<CardContent className="flex flex-col items-center gap-3 py-8 text-center text-sm">
+								<p className="text-destructive">Could not load the IEN session details.</p>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => void activeProjectQ.refetch()}
+								>
+									Try again
+								</Button>
+							</CardContent>
+						</Card>
+					) : (
+						<StepPlotFields
+							projectId={state.projectId}
+							projectRef={state.projectRef ?? ""}
+							documentTitle={state.upload.fileName.trim()}
+							signerEmail={state.signer.email.trim()}
+							ienFromReview={state.ienFromReview}
+							reviewQueue={state.reviewQueue}
+							plotCompletedAt={plotCompletedAt}
+							notarizationType={state.upload.notarizationType}
+							meeting={state.meeting}
+							principal={state.signer}
+							signingMode={state.signingMode}
+							isLoading={state.isLoading}
+							error={state.error}
+							onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
+							onStartAnother={showAsIenSession ? handleExitIenSession : handleStartAnother}
+						/>
+					))}
 
 				{sessionReady && showStandaloneWizard && state.step === "assign_signer" && (
 					<StepAssignSigner

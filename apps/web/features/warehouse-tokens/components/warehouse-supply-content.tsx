@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -68,7 +69,7 @@ export function WarehouseSupplyContent() {
 				<Card>
 					<CardHeader>
 						<CardTitle>Warehouse inventory</CardTitle>
-						<CardDescription>Tokens available to supply to NotarioPH.</CardDescription>
+						<CardDescription>Tokens available to supply to {brand.name}.</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
 						<p className="text-3xl font-semibold tabular-nums">
@@ -115,7 +116,7 @@ export function WarehouseSupplyContent() {
 
 				<Card>
 					<CardHeader>
-						<CardTitle>NotarioPH inventory</CardTitle>
+						<CardTitle>{brand.name} inventory</CardTitle>
 						<CardDescription>Tokens already supplied to the superadmin pool.</CardDescription>
 					</CardHeader>
 					<CardContent className="space-y-4">
@@ -124,7 +125,7 @@ export function WarehouseSupplyContent() {
 						</p>
 						<div className="flex items-end gap-2">
 							<div className="space-y-1.5">
-								<Label htmlFor="warehouse-supply">Supply to NotarioPH</Label>
+								<Label htmlFor="warehouse-supply">Supply to {brand.name}</Label>
 								<Input
 									id="warehouse-supply"
 									className="h-9 w-36"
@@ -148,7 +149,7 @@ export function WarehouseSupplyContent() {
 										{
 											onSuccess: () => {
 												setSupplyAmount("")
-												toast.success(`Supplied ${formatTokens(tokens)} tokens to NotarioPH`)
+												toast.success(`Supplied ${formatTokens(tokens)} tokens to ${brand.name}`)
 											},
 											onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 										}
@@ -164,9 +165,9 @@ export function WarehouseSupplyContent() {
 
 			<Card>
 				<CardHeader>
-					<CardTitle>NotarioPH requests</CardTitle>
+					<CardTitle>{brand.name} requests</CardTitle>
 					<CardDescription>
-						Approve a request to transfer tokens from the warehouse to NotarioPH.
+						Approve a request to transfer tokens from the warehouse to {brand.name}.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -209,7 +210,8 @@ export function WarehouseSupplyContent() {
 															approveM.mutate(
 																{ requestId: row.id },
 																{
-																	onSuccess: () => toast.success("Tokens supplied to NotarioPH"),
+																	onSuccess: () =>
+																		toast.success(`Tokens supplied to ${brand.name}`),
 																	onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 																}
 															)

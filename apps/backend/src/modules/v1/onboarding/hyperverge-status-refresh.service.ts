@@ -1,14 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, isNull } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import { hypervergeTransactions } from "@repo/db/schema"
 
-import {
-	HypervergeKycLogsService,
-	HypervergeRateLimitError,
-	HypervergeTransactionNotFoundError,
-} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	isLivenessWorkflowKind,
 	workflowKindFromTxnRaw,
@@ -19,21 +14,19 @@ import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-windo
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { HypervergeWebhookService } from "./hyperverge-webhook.service"
 import { dedupeReviewDecisionFromTxnRaw } from "./lib/apply-dedupe-outcome-from-kyc"
+import { loadKycProfilePair } from "./lib/displayed-kyc-identity"
 import { extractHypervergeApplicationStatus } from "./lib/extract-hyperverge-application-status"
 import {
-	HYPERVERGE_REFRESH_GLOBAL_KEY,
-	HYPERVERGE_REFRESH_GLOBAL_WINDOW_MS,
 	HYPERVERGE_REFRESH_KICK_WINDOW_MS,
 	hypervergeRefreshKickKey,
-	hypervergeRefreshMaxRpm,
-	hypervergeRefreshTxnIntervalMs,
-	hypervergeRefreshTxnKey,
 } from "./lib/hyperverge-refresh-limits"
+import {
+	isSettledHypervergeApplicationStatus,
+	parseHypervergeResultsSnapshot,
+} from "./lib/hyperverge-results-snapshot"
 import { isHypervergeTxnPermanentlySkipped } from "./lib/hyperverge-txn-not-found"
 
 export type HypervergeRefreshResult = "updated" | "unchanged" | "throttled" | "none"
-
-type ThrottleReason = "txn" | "global" | "kick"
 
 const THROTTLED_MESSAGE = "HyperVerge status refresh throttled"
 
@@ -42,14 +35,13 @@ export class HypervergeStatusRefreshService {
 	private readonly log = new Logger(HypervergeStatusRefreshService.name)
 
 	constructor(
-		private readonly kycLogs: HypervergeKycLogsService,
 		private readonly webhook: HypervergeWebhookService,
 		private readonly rateLimit: SlidingWindowRateLimitService
 	) {}
 
 	/**
-	 * Backup for a late or missed webhook while the user watches an "In progress" identity. Every
-	 * call is throttled per transaction and globally so it never starves webhook-driven Logs work.
+	 * Backup for a late or missed webhook while the user watches an "In progress" identity. Never
+	 * calls HyperVerge: it applies a decision already stored from the SDK-close Output call.
 	 */
 	async refreshPendingHypervergeStatus(
 		userId: string,
@@ -78,95 +70,43 @@ export class HypervergeStatusRefreshService {
 		}
 
 		const isKick = txn.status === "success"
-		if (
-			isKick &&
-			txn.webhookReceivedAt &&
-			now.getTime() - txn.webhookReceivedAt.getTime() < HYPERVERGE_REFRESH_KICK_WINDOW_MS
-		) {
-			return this.throttled(transactionId, "kick")
-		}
-
-		if (
-			!(await this.allow(
-				hypervergeRefreshTxnKey(txn.id),
-				1,
-				hypervergeRefreshTxnIntervalMs(txn, now)
-			))
-		) {
-			return this.throttled(transactionId, "txn")
-		}
-		if (
-			isKick &&
-			!(await this.allow(hypervergeRefreshKickKey(txn.id), 1, HYPERVERGE_REFRESH_KICK_WINDOW_MS))
-		) {
-			return this.throttled(transactionId, "kick")
-		}
-		if (
-			!(await this.allow(
-				HYPERVERGE_REFRESH_GLOBAL_KEY,
-				hypervergeRefreshMaxRpm(),
-				HYPERVERGE_REFRESH_GLOBAL_WINDOW_MS
-			))
-		) {
-			return this.throttled(transactionId, "global")
-		}
-
-		try {
-			const hyperStatus = isKick
-				? extractHypervergeApplicationStatus(txn.rawResponseJson)
-				: extractHypervergeApplicationStatus(
-						await this.kycLogs.getKycLogs(transactionId, { fresh: true })
-					)
-			if (!hyperStatus || mapHypervergeStatusToDbStatus(hyperStatus) === "needs_review") {
-				await this.recordAttempt(txn.id, now)
-				this.log.log(`HV_REFRESH_UNCHANGED transactionId=${transactionId} reason=still_review`)
-				return { result: "unchanged" }
-			}
-			await this.webhook.handleVerifiedJsonPayload(
-				{ transactionId, applicationStatus: hyperStatus, status: hyperStatus },
-				{ deferSideEffects: true, logsReady: true }
-			)
-			this.log.log(
-				`HV_REFRESH_APPLIED transactionId=${transactionId} status=${hyperStatus} kick=${isKick}`
-			)
-			return { result: "updated" }
-		} catch (error) {
+		if (isKick) {
 			if (
-				error instanceof HypervergeRateLimitError ||
-				error instanceof HypervergeTransactionNotFoundError
+				(txn.webhookReceivedAt &&
+					now.getTime() - txn.webhookReceivedAt.getTime() < HYPERVERGE_REFRESH_KICK_WINDOW_MS) ||
+				!(await this.allow(hypervergeRefreshKickKey(txn.id), 1, HYPERVERGE_REFRESH_KICK_WINDOW_MS))
 			) {
-				this.log.warn(
-					`HV_REFRESH_UNCHANGED transactionId=${transactionId} reason=${error instanceof HypervergeRateLimitError ? "rate_limited" : "not_found"}`
-				)
-				return { result: "unchanged" }
+				this.log.log(`HV_REFRESH_THROTTLED transactionId=${transactionId} reason=kick`)
+				return { result: "throttled" }
 			}
-			throw error
 		}
+
+		const stored = parseHypervergeResultsSnapshot(txn.hvResultsJson)?.default?.logs
+		const hyperStatus = isKick
+			? extractHypervergeApplicationStatus(txn.rawResponseJson)
+			: extractHypervergeApplicationStatus(stored)
+		if (
+			!hyperStatus ||
+			!isSettledHypervergeApplicationStatus(hyperStatus) ||
+			mapHypervergeStatusToDbStatus(hyperStatus) === "needs_review"
+		) {
+			return { result: "unchanged" }
+		}
+
+		await this.webhook.handleVerifiedJsonPayload(
+			{ transactionId, applicationStatus: hyperStatus, status: hyperStatus },
+			{ deferSideEffects: true, logsReady: true }
+		)
+		this.log.log(
+			`HV_REFRESH_APPLIED transactionId=${transactionId} status=${hyperStatus} kick=${isKick}`
+		)
+		return { result: "updated" }
 	}
 
 	private async pendingTxnIdForUser(userId: string): Promise<string | null> {
-		const [enp] = await db
-			.select({
-				identityStatus: enpProfiles.identityStatus,
-				latestHypervergeTxnId: enpProfiles.latestHypervergeTxnId,
-			})
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
-		const profile =
-			enp ??
-			(
-				await db
-					.select({
-						identityStatus: clientProfiles.identityStatus,
-						latestHypervergeTxnId: clientProfiles.latestHypervergeTxnId,
-					})
-					.from(clientProfiles)
-					.where(eq(clientProfiles.userId, userId))
-					.limit(1)
-			)[0]
-		if (profile?.identityStatus !== "pending") return null
-		return profile.latestHypervergeTxnId ?? null
+		const { target } = await loadKycProfilePair(userId)
+		if (target?.row.identityStatus !== "pending") return null
+		return target.row.latestHypervergeTxnId ?? null
 	}
 
 	private async allow(key: string, limit: number, windowMs: number): Promise<boolean> {
@@ -177,23 +117,5 @@ export class HypervergeStatusRefreshService {
 			if (error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS") return false
 			throw error
 		}
-	}
-
-	private throttled(
-		transactionId: string,
-		reason: ThrottleReason
-	): { result: HypervergeRefreshResult } {
-		this.log.log(`HV_REFRESH_THROTTLED transactionId=${transactionId} reason=${reason}`)
-		return { result: "throttled" }
-	}
-
-	/** Also pushes back the reconcile cron's next poll, since this row was just checked. */
-	private async recordAttempt(txnId: string, now: Date): Promise<void> {
-		await db
-			.update(hypervergeTransactions)
-			.set({
-				rawResponseJson: sql`coalesce(${hypervergeTransactions.rawResponseJson}, '{}'::jsonb) || jsonb_build_object('lastReconcileAttemptAt', ${now.toISOString()}::text)`,
-			})
-			.where(eq(hypervergeTransactions.id, txnId))
 	}
 }

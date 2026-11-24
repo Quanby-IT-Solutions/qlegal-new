@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { RealOnboardingFlow } from "@/features/onboarding/components/real-onboarding-flow"
 
 const replace = vi.fn()
@@ -139,6 +140,10 @@ async function renderFlow(profileData: UserProfile) {
 	)
 }
 
+async function chooseNotCommissioned() {
+	await userEvent.setup().click(screen.getByRole("button", { name: /not commissioned yet/i }))
+}
+
 describe("RealOnboardingFlow", () => {
 	beforeEach(() => {
 		replace.mockReset()
@@ -147,14 +152,17 @@ describe("RealOnboardingFlow", () => {
 
 	it("places cancel beside save and continue on the practice details step", async () => {
 		await renderFlow(profile())
+		await chooseNotCommissioned()
 
-		const cancel = screen.getByRole("button", { name: /cancel enp setup/i })
+		const cancels = screen.getAllByRole("button", { name: /cancel enp setup/i })
 		const save = screen.getByRole("button", { name: /save and continue/i })
 		const footer = save.closest("div")
 
 		expect(screen.queryByText("Clicked by mistake?")).not.toBeInTheDocument()
-		expect(footer).toContainElement(cancel)
+		expect(cancels).toHaveLength(2)
+		expect(footer).toContainElement(cancels[0]!)
 		expect(footer).toContainElement(save)
+		expect(footer).not.toContainElement(cancels[1]!)
 	})
 
 	it("requires Profile KYC before showing ENP setup steps", async () => {
@@ -170,6 +178,7 @@ describe("RealOnboardingFlow", () => {
 
 	it("shows the partner group card only on the first ENP step", async () => {
 		const { unmount } = await renderFlow(profile())
+		await chooseNotCommissioned()
 
 		expect(screen.getAllByText("Partner group")).not.toHaveLength(0)
 
@@ -183,6 +192,7 @@ describe("RealOnboardingFlow", () => {
 	it("blocks practice profile save when phone does not have nine local digits", async () => {
 		const user = userEvent.setup()
 		await renderFlow(profile())
+		await chooseNotCommissioned()
 
 		const phone = screen.getByLabelText("Phone")
 		await user.clear(phone)
@@ -197,6 +207,7 @@ describe("RealOnboardingFlow", () => {
 		updateProfileMutateAsync.mockResolvedValue(undefined)
 		const user = userEvent.setup()
 		await renderFlow(profile({ phone: null }))
+		await chooseNotCommissioned()
 
 		expect(screen.getByText("+639")).toBeInTheDocument()
 
@@ -207,5 +218,73 @@ describe("RealOnboardingFlow", () => {
 		expect(updateProfileMutateAsync).toHaveBeenCalledWith(
 			expect.objectContaining({ phone: "+639171234567" })
 		)
+	})
+
+	it("asks how to apply before showing the stepper", async () => {
+		await renderFlow(profile())
+
+		expect(
+			screen.getByRole("heading", { name: "How would you like to apply?" })
+		).toBeInTheDocument()
+		expect(
+			screen.getByRole("button", { name: /already a supreme court commissioned enp/i })
+		).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()
+	})
+
+	it("shows only the certificate upload on the commissioned path and returns on Back", async () => {
+		const user = userEvent.setup()
+		await renderFlow(profile())
+
+		await user.click(
+			screen.getByRole("button", { name: /already a supreme court commissioned enp/i })
+		)
+
+		expect(screen.getByText("Attach Supreme Court ENP Commission Certificate")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /submit for review/i })).toBeDisabled()
+		expect(screen.queryByText("Partner group")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()
+
+		await user.click(screen.getByRole("button", { name: /back/i }))
+		expect(
+			screen.getByRole("heading", { name: "How would you like to apply?" })
+		).toBeInTheDocument()
+	})
+
+	it("hides the certificate card on the not-commissioned stepper", async () => {
+		await renderFlow(profile())
+		await chooseNotCommissioned()
+
+		expect(screen.queryByText(/commission certificate/i)).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /save and continue/i })).toBeInTheDocument()
+	})
+
+	it("skips the choice once the stepper is past step 1", async () => {
+		await renderFlow(profile({ onboardingStep: "certification_course" }))
+
+		expect(screen.queryByText("How would you like to apply?")).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /back/i })).not.toBeInTheDocument()
+	})
+
+	it("shows the pending certificate without redirecting while it awaits review", async () => {
+		await renderFlow(
+			profile({
+				onboardingStep: "review",
+				enpCommissionCertificate: {
+					status: "pending",
+					fileObjectId: null,
+					submittedAt: null,
+					reviewedAt: null,
+					rejectionReason: null,
+				} as unknown as UserProfile["enpCommissionCertificate"],
+			})
+		)
+
+		// T-008 §6: role-neutral copy; the reviewer is the brand team, not "Superadmin".
+		expect(
+			screen.getByText(`. It is pending review by the ${brand.shortName} team.`, { exact: false })
+		).toBeInTheDocument()
+		expect(screen.queryByText("How would you like to apply?")).not.toBeInTheDocument()
+		expect(replace).not.toHaveBeenCalled()
 	})
 })

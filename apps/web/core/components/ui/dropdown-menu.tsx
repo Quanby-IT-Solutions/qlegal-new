@@ -7,8 +7,15 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
 
-function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-	return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+/**
+ * Non-modal by default.
+ *
+ * A modal menu locks page scroll, which hides the scrollbar and slides the whole page
+ * sideways by its width every time a menu opens. A dropdown still closes on an outside
+ * click or Escape without it; pass `modal` where a menu really must trap the page.
+ */
+function DropdownMenu({ modal = false, ...props }: MenuPrimitive.Root.Props) {
+	return <MenuPrimitive.Root data-slot="dropdown-menu" modal={modal} {...props} />
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
@@ -89,7 +96,7 @@ function DropdownMenuItem({
 			data-inset={inset}
 			data-variant={variant}
 			className={cn(
-				"group/dropdown-menu-item not-data-[variant=destructive]:hover:!bg-primary not-data-[variant=destructive]:hover:!text-primary-foreground not-data-[variant=destructive]:hover:**:!text-primary-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				"group/dropdown-menu-item not-data-[variant=destructive]:hover:!bg-primary not-data-[variant=destructive]:hover:!text-primary-foreground not-data-[variant=destructive]:hover:**:!text-primary-foreground data-[variant=destructive]:text-red-700 dark:data-[variant=destructive]:text-red-300 data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-red-700 dark:data-[variant=destructive]:focus:text-red-300 data-[variant=destructive]:data-highlighted:bg-destructive/10 data-[variant=destructive]:data-highlighted:text-red-700 dark:data-[variant=destructive]:data-highlighted:text-red-300 dark:data-[variant=destructive]:focus:bg-destructive/20 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-red-700 dark:data-[variant=destructive]:*:[svg]:text-red-300 relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-inset:pl-7 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				className
 			)}
 			{...props}

@@ -3,7 +3,6 @@ import {
 	isLivenessWebhookDeferredStatus,
 } from "./apply-liveness-from-hyperverge-output"
 import { escalateRepeatedFaceAuthFailures } from "./escalate-face-auth-failures"
-import { resetLivenessOutputCooldownForTests } from "./liveness-output-cooldown"
 
 jest.mock("./escalate-face-auth-failures", () => ({
 	escalateRepeatedFaceAuthFailures: jest.fn(async () => ({ reset: false, failures: 1 })),
@@ -22,7 +21,6 @@ jest.mock("@/config/env.config", () => ({
 		HYPERVERGE_APP_ID: "app",
 		HYPERVERGE_APP_KEY: "key",
 		HYPERVERGE_BASE_URL: "https://example.hyperverge.co",
-		HYPERVERGE_LIVENESS_WORKFLOW_ID: "wf_liveness",
 	},
 }))
 
@@ -86,13 +84,18 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
-		resetLivenessOutputCooldownForTests()
 		mockDb.update.mockReturnValue({
-			set: () => ({
-				where: async () => undefined,
-			}),
+			set: (patch: unknown) => {
+				updateSets.push(patch)
+				return { where: async () => undefined }
+			},
 		})
+		updateSets.length = 0
 	})
+
+	const updateSets: unknown[] = []
+	const approvedResult = { status: "auto_approved" }
+	const declinedResult = { status: "auto_declined" }
 
 	function selectChain(rows: unknown[]) {
 		return {
@@ -134,32 +137,102 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 				},
 			])
 		)
-		getWorkflowOutput.mockResolvedValue({ decision: richDecision, raw: {} })
+		getWorkflowOutput.mockResolvedValue({ decision: richDecision, result: approvedResult })
 
 		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_1")
 
 		expect(result).toEqual({ applied: true, scope: "daily" })
 		expect(getWorkflowOutput).toHaveBeenCalledWith("LIVENESS_1")
-		expect(mockDb.update).toHaveBeenCalled()
+		expect(updateSets[0]).toMatchObject({ status: "pass", decisionJson: richDecision })
 	})
 
-	it("skips Output when per-txn cooldown has not elapsed", async () => {
+	it("never calls Output again once it has been stored, even for a sparse fail", async () => {
+		mockDb.select.mockReturnValueOnce(
+			selectChain([
+				{
+					id: "daily-1",
+					status: "fail",
+					decisionJson: {
+						...richDecision,
+						isApproved: false,
+						liveFaceValue: "unknown",
+						message: "No live face detected",
+					},
+					rawResultJson: { result: declinedResult },
+					transactionId: "LIVENESS_STORED",
+				},
+			])
+		)
+
+		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_STORED")
+
+		expect(result).toEqual({ applied: false, scope: "daily" })
+		expect(getWorkflowOutput).not.toHaveBeenCalled()
+	})
+
+	it("shares one Output call between concurrent callers", async () => {
 		const pendingRow = {
 			id: "daily-1",
 			status: "pending",
 			decisionJson: null,
-			transactionId: "LIVENESS_COOL",
+			transactionId: "LIVENESS_CONCURRENT",
 		}
-		mockDb.select
-			.mockReturnValueOnce(selectChain([pendingRow]))
-			.mockReturnValueOnce(selectChain([pendingRow]))
-		getWorkflowOutput.mockResolvedValue({ decision: richDecision, raw: {} })
+		mockDb.select.mockReturnValue(selectChain([pendingRow]))
+		getWorkflowOutput.mockResolvedValue({ decision: richDecision, result: approvedResult })
 
-		await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_COOL")
-		const second = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_COOL")
+		await Promise.all([
+			applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_CONCURRENT"),
+			applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_CONCURRENT"),
+		])
 
 		expect(getWorkflowOutput).toHaveBeenCalledTimes(1)
-		expect(second).toEqual({ applied: false, scope: "daily" })
+		mockDb.select.mockReset()
+	})
+
+	it("stores an in-flight Output without deciding pass or fail", async () => {
+		mockDb.select.mockReturnValueOnce(
+			selectChain([
+				{ id: "daily-1", status: "pending", decisionJson: null, transactionId: "LIVENESS_WIP" },
+			])
+		)
+		getWorkflowOutput.mockResolvedValue({
+			decision: { ...richDecision, isApproved: false },
+			result: { status: "kyc_in_progress" },
+		})
+
+		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_WIP")
+
+		expect(result).toEqual({ applied: false, scope: "daily" })
+		expect(updateSets).toHaveLength(1)
+		expect(updateSets[0]).not.toHaveProperty("status")
+		expect(updateSets[0]).toHaveProperty("rawResultJson")
+	})
+
+	it("re-fetches after a webhook only when the stored Output was still in flight", async () => {
+		const wipRow = {
+			id: "daily-1",
+			status: "pending",
+			decisionJson: null,
+			rawResultJson: { result: { status: "kyc_in_progress" } },
+			transactionId: "LIVENESS_HOOK",
+		}
+		mockDb.select.mockReturnValueOnce(selectChain([wipRow]))
+		await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_HOOK")
+		expect(getWorkflowOutput).not.toHaveBeenCalled()
+
+		mockDb.select.mockReturnValueOnce(selectChain([wipRow]))
+		getWorkflowOutput.mockResolvedValue({ decision: richDecision, result: approvedResult })
+		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_HOOK", {
+			afterWebhook: true,
+		})
+		expect(result).toEqual({ applied: true, scope: "daily" })
+		expect(getWorkflowOutput).toHaveBeenCalledTimes(1)
+
+		mockDb.select.mockReturnValueOnce(
+			selectChain([{ ...wipRow, rawResultJson: { result: declinedResult } }])
+		)
+		await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_HOOK", { afterWebhook: true })
+		expect(getWorkflowOutput).toHaveBeenCalledTimes(1)
 	})
 
 	it("persists session liveness when no daily row exists", async () => {
@@ -180,7 +253,7 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 				message: "No live face",
 				summaryAction: "fail",
 			},
-			raw: {},
+			result: declinedResult,
 		})
 
 		const result = await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_2")
@@ -210,7 +283,7 @@ describe("applyLivenessDecisionFromHypervergeOutput", () => {
 				faceAuthMatch: "no",
 				summaryAction: "fail",
 			},
-			raw: {},
+			result: declinedResult,
 		})
 
 		await applyLivenessDecisionFromHypervergeOutput(deps, "LIVENESS_FA")

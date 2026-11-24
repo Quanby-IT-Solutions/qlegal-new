@@ -52,10 +52,7 @@ describe("SessionLivenessService complete* (webhook-first + Output fallback)", (
 
 	beforeEach(() => {
 		jest.clearAllMocks()
-		service = new SessionLivenessService(
-			{ getWorkflowOutput, livenessWorkflowId: () => "wf_liveness" } as never,
-			{ getKycLogs: jest.fn(), fetchImageUrlAsDataUrl: jest.fn() } as never
-		)
+		service = new SessionLivenessService({ getWorkflowOutput } as never)
 	})
 
 	function selectLimit(rows: unknown[]) {

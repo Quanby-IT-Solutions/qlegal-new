@@ -14,7 +14,9 @@ export class EsnappedApiError extends Error {
 		message: string,
 		readonly status: number,
 		readonly code: string | null,
-		readonly traceId: string | null
+		readonly traceId: string | null,
+		readonly contentType: string | null = null,
+		readonly problem: EsnappedProblem | null = null
 	) {
 		super(message)
 		this.name = "EsnappedApiError"

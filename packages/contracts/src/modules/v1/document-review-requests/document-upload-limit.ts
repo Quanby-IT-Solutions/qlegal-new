@@ -5,6 +5,12 @@ export const DOCUMENT_UPLOAD_LIMIT_BASE_MB = 25 as const
 /** Larger cap the client may choose; adds 1 Qredit to the ENP's quote. */
 export const DOCUMENT_UPLOAD_LIMIT_MAX_MB = 50 as const
 
+/**
+ * Historical soft reference only — document/file counts are uncapped.
+ * Kept for export compatibility; schemas no longer enforce this as a hard max.
+ */
+export const MAX_DOCUMENT_REVIEW_DOCUMENTS = 100 as const
+
 /** Legacy free tier stored on older requests; treated as the base cap. */
 const LEGACY_UPLOAD_LIMIT_MB = 15
 

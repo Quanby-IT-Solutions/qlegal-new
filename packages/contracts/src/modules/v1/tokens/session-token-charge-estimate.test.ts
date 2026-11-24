@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
+	consultationTimeBlockQredits,
 	estimateSessionTokenCharge,
+	normalizeQreditAmount,
+	renMeetingExtraTimeQredits,
 	sessionParticipantRoles,
 } from "./session-token-charge-estimate.js"
 
@@ -211,7 +215,66 @@ describe("estimateSessionTokenCharge", () => {
 		expect(estimate.meetingTimeNote).toBeNull()
 	})
 
-	it("charges 1 Qredit for default 30 min consultation (1 per 30 min)", () => {
+	it("does not charge REN extra time Qredits for the default 30 minutes", () => {
+		expect(renMeetingExtraTimeQredits(30)).toBe(0)
+		expect(renMeetingExtraTimeQredits(null)).toBe(0)
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "notarization",
+			durationMinutes: 30,
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.breakdown.some(row => row.label.startsWith("Extra meeting time"))).toBe(false)
+	})
+
+	it("charges 1 REN extra time Qredit per 30 minutes beyond the first", () => {
+		expect(renMeetingExtraTimeQredits(60)).toBe(1)
+		expect(renMeetingExtraTimeQredits(90)).toBe(2)
+		const sixty = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "notarization",
+			durationMinutes: 60,
+			enpUserId: "enp-1",
+		})
+		const ninety = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "notarization",
+			durationMinutes: 90,
+			enpUserId: "enp-1",
+		})
+		expect(sixty.totalTokens).toBe(3)
+		expect(sixty.breakdown).toContainEqual({
+			label: "Extra meeting time (1 × 30 min) × 1 Qredit",
+			tokens: 1,
+		})
+		expect(ninety.totalTokens).toBe(4)
+		expect(ninety.breakdown).toContainEqual({
+			label: "Extra meeting time (2 × 30 min) × 1 Qredit",
+			tokens: 2,
+		})
+	})
+
+	it("does not charge REN extra time Qredits for in-person notarization", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "in_person",
+			appointmentPurpose: "notarization",
+			durationMinutes: 90,
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(2)
+		expect(estimate.breakdown.some(row => row.label.startsWith("Extra meeting time"))).toBe(false)
+	})
+
+	it("charges 1 Qredit for default 30 min consultation (1 per 30 min in PH)", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 2,
 			documentCount: 1,
@@ -247,6 +310,55 @@ describe("estimateSessionTokenCharge", () => {
 		expect(sixty.breakdown).toEqual([{ label: "2 × 30 min × 1 Qredit", tokens: 2 }])
 		expect(ninety.totalTokens).toBe(3)
 		expect(ninety.breakdown).toEqual([{ label: "3 × 30 min × 1 Qredit", tokens: 3 }])
+	})
+
+	it("charges 5 Qredits per 30 min when the client is outside the Philippines", () => {
+		const thirty = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			isInPhilippines: false,
+			enpUserId: "enp-1",
+		})
+		const ninety = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 1,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 90,
+			isInPhilippines: false,
+			enpUserId: "enp-1",
+		})
+
+		expect(thirty.totalTokens).toBe(5)
+		expect(thirty.breakdown).toEqual([{ label: "1 × 30 min × 5 Qredits", tokens: 5 }])
+		expect(ninety.totalTokens).toBe(15)
+		expect(ninety.breakdown).toEqual([{ label: "3 × 30 min × 5 Qredits", tokens: 15 }])
+	})
+
+	it("applies staff OFW 50% time multiplier on overseas consultation (2.5 for 30 min)", () => {
+		expect(
+			consultationTimeBlockQredits(30, {
+				isInPhilippines: false,
+				timeMultiplier: STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
+			})
+		).toBe(2.5)
+		expect(normalizeQreditAmount(2.5)).toBe(2.5)
+
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 0,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			isInPhilippines: false,
+			timeMultiplier: STAFF_OFW_CONSULTATION_QREDIT_TIME_MULTIPLIER,
+			enpUserId: "enp-1",
+		})
+		expect(estimate.totalTokens).toBe(2.5)
+		expect(estimate.breakdown[0]?.tokens).toBe(2.5)
 	})
 
 	it("adds recording opt-ins to consultation totals", () => {

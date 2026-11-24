@@ -182,6 +182,8 @@ export class SubOrgsService {
 			logoUrl: firmLogoUrl(row.logoFileObjectId),
 			primaryColor: row.primaryColor,
 			accentColor: row.accentColor,
+			dashboardHeadline: row.dashboardHeadline?.trim() || null,
+			dashboardTagline: row.dashboardTagline?.trim() || null,
 			kind: row.kind,
 			ownerName,
 			memberCount: count,

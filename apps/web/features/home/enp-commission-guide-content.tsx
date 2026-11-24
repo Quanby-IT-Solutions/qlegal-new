@@ -4,6 +4,7 @@ import Link from "next/link"
 import { ArrowLeft01Icon, ArrowRight01Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -14,9 +15,24 @@ import {
 	type EnpGuideCta,
 	type EnpGuideRichPart,
 } from "@/features/home/lib/enp-commission-guide-content"
+import { env } from "@/env"
+
+const appBase = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")
+
+function isAppOriginHref(href: string) {
+	return href === appBase || href.startsWith(`${appBase}/`)
+}
 
 function isExternalHref(href: string) {
-	return href.startsWith("http://") || href.startsWith("https://")
+	if (!(href.startsWith("http://") || href.startsWith("https://"))) return false
+	return !isAppOriginHref(href)
+}
+
+function toInternalPath(href: string): string {
+	if (isAppOriginHref(href)) {
+		return href.slice(appBase.length) || "/"
+	}
+	return href
 }
 
 function ExternalHref({ href, children }: { href: string; children: ReactNode }) {
@@ -34,16 +50,17 @@ function ExternalHref({ href, children }: { href: string; children: ReactNode })
 }
 
 function InternalHref({ href, children }: { href: string; children: ReactNode }) {
-	if (href.startsWith("#")) {
+	const path = toInternalPath(href)
+	if (path.startsWith("#")) {
 		return (
-			<a href={href} className="text-primary font-medium underline-offset-2 hover:underline">
+			<a href={path} className="text-primary font-medium underline-offset-2 hover:underline">
 				{children}
 			</a>
 		)
 	}
 	return (
 		<Link
-			href={href as Route}
+			href={path as Route}
 			className="text-primary font-medium underline-offset-2 hover:underline"
 		>
 			{children}
@@ -118,7 +135,7 @@ function GuideCtaButton({ action }: { action: EnpGuideCta }) {
 					<HugeiconsIcon icon={ExternalLink} className="size-4" strokeWidth={2} />
 				</a>
 			) : (
-				<Link href={action.href as Route} className={className}>
+				<Link href={toInternalPath(action.href) as Route} className={className}>
 					{action.label}
 				</Link>
 			)}
@@ -154,7 +171,7 @@ function JourneyLink({
 		)
 	}
 	return (
-		<Link href={href as Route} className={className}>
+		<Link href={toInternalPath(href) as Route} className={className}>
 			{label}
 		</Link>
 	)
@@ -178,7 +195,7 @@ export function EnpCommissionGuideContent() {
 							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={1.75} />
 							<span className="sr-only sm:not-sr-only">Home</span>
 						</Link>
-						<Logo href={"/" as Route} text="Quanby Legal" size="sm" />
+						<Logo href={"/" as Route} text={brand.name} size="sm" />
 					</div>
 					<div className="flex items-center gap-2">
 						<Link
@@ -196,7 +213,7 @@ export function EnpCommissionGuideContent() {
 
 			<div className="relative mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 sm:py-10 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10 lg:px-8">
 				<aside className="lg:sticky lg:top-20 lg:self-start">
-					<p className="text-foreground/70 mb-2 text-[11px] font-semibold tracking-wide uppercase">
+					<p className="text-foreground/70 mb-2 text-[0.6875rem] font-semibold tracking-wide uppercase">
 						On this page
 					</p>
 					<nav className="border-border/70 max-h-[70vh] space-y-0.5 overflow-y-auto rounded-xl border p-2 text-sm">

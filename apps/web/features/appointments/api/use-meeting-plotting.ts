@@ -7,7 +7,11 @@ import { toast } from "sonner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { isDocusignEmbeddedReturnPath } from "@/features/appointments/lib/docusign-return-path"
-import { ensureDoconchainPlotLinkForOpen } from "@/features/appointments/lib/ensure-doconchain-plot-link"
+import {
+	ensureDoconchainPlotLinkForOpen,
+	extractMintedDoconchainProjectUuid,
+	openedDoconchainPlotLinkMatchesProject,
+} from "@/features/appointments/lib/ensure-doconchain-plot-link"
 import {
 	extractDoconchainLink,
 	extractPlotLink,
@@ -34,7 +38,7 @@ const POPUP_FOCUS_RETURN_MIN_MS = 5_000
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
 const ALREADY_SENT_MARKED_READY_RE = /already sent in DocOnChain.*marked ready for signing/i
-const ALREADY_SENT_TOAST = "This document was already sent in DocOnChain. Signers can now sign."
+const ALREADY_SENT_TOAST = "This document was already sent in Blockchain. Signers can now sign."
 
 function popupReturnedFromDocusign(win: Window): boolean {
 	try {
@@ -265,7 +269,19 @@ export function useMeetingPlotting(meetingId: string) {
 					return
 				}
 
-				navigateDoconchainTab(pendingTab, ensureDoconchainPlotLinkForOpen(link))
+				const readyLink = ensureDoconchainPlotLinkForOpen(link)
+				const mintedUuid = extractMintedDoconchainProjectUuid(data)
+				// FIX-120523: do not arm plot-complete confirm for a tab that opened a
+				// different DocOnChain project than the one just minted.
+				if (!openedDoconchainPlotLinkMatchesProject(readyLink, mintedUuid)) {
+					closeDoconchainTab(pendingTab)
+					toast.error(
+						"The plotter opened a different signing project. Refresh the page and try Plot Signature Fields again."
+					)
+					return
+				}
+
+				navigateDoconchainTab(pendingTab, readyLink)
 
 				plotPopupWindowRef.current = pendingTab
 				plotPopupDocumentIdRef.current = documentId
@@ -352,7 +368,9 @@ export function useMeetingPlotting(meetingId: string) {
 		} catch {
 			// Status check is best-effort; the ENP can still re-open Plot Signature Fields.
 		}
-		toast.info("Plotting not confirmed. Open Plot Signature Fields again when you're ready to send.")
+		toast.info(
+			"Plotting not confirmed. Open Plot Signature Fields again when you're ready to send."
+		)
 	}, [applyPlotCompleted, meetingId, plotConfirmDocumentId])
 
 	const isPlottingPending = Boolean(plottingDocumentId)

@@ -18,6 +18,12 @@ export class BillerooHttpError extends Error {
 	}
 }
 
+/** Network failures, our timeout, and Billeroo 5xx are worth retrying; 4xx are not. */
+export function isTransientBillerooError(e: unknown): boolean {
+	if (e instanceof BillerooHttpError) return e.status >= 500
+	return e instanceof Error
+}
+
 /** Outbound Billeroo calls need API URL + Authorization. */
 export function billerooConfigured(): boolean {
 	return Boolean(env.BILLEROO_VOUCHER_API_URL?.trim() && env.BILLEROO_VOUCHER_AUTHORIZATION?.trim())

@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { scNormalizeId } from "@/services/sc-registry/supreme-court-client"
 import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -54,6 +55,29 @@ async function resolveRegistryEnpUserId(
 		throw new ORPCError("FORBIDDEN", { message: "Notary (ENP) access required" })
 	}
 	return userId
+}
+
+function assertSuperAdmin(req: Request, session: UserSession, context: unknown): void {
+	if (!session.user?.id) {
+		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	}
+	const qlegal =
+		(context as { qlegal: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext ?? null
+	if (qlegal?.role !== "super_admin") {
+		throw new ORPCError("FORBIDDEN", { message: "Super admin access required" })
+	}
+}
+
+/** Read-only ENP books: super_admin and accounting may inspect ledgers for reconciliation. */
+function assertEnpBookReader(req: Request, session: UserSession, context: unknown): void {
+	if (!session.user?.id) {
+		throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	}
+	const qlegal =
+		(context as { qlegal: QlegalSessionContext | null }).qlegal ?? req.qlegalSessionContext ?? null
+	if (qlegal?.role !== "super_admin" && qlegal?.role !== "accounting") {
+		throw new ORPCError("FORBIDDEN", { message: "Accounting or super admin access required" })
+	}
 }
 
 @Controller()
@@ -142,6 +166,84 @@ export class RegistryController {
 			}
 			applyCommonScenario(scenario, "Registry Stats")
 			return this.service.getStatsForEnp(enpUserId)
+		})
+	}
+
+	@Implement(v1.registry.getLedgerSignature)
+	async getLedgerSignature(@Session() session: UserSession) {
+		return implement(v1.registry.getLedgerSignature).handler(async ({ context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			return this.service.getLedgerSignature(enpUserId)
+		})
+	}
+
+	@Implement(v1.registry.exportContext)
+	async exportContext(@Session() session: UserSession) {
+		return implement(v1.registry.exportContext).handler(async ({ context }) => {
+			await resolveRegistryEnpUserId(session, context, this.service)
+			return { enfAccreditationNo: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || null }
+		})
+	}
+
+	@Implement(v1.registry.listAdminEnpBooks)
+	async listAdminEnpBooks(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.listAdminEnpBooks).handler(async ({ context }) => {
+			assertEnpBookReader(req, session, context)
+			return this.service.listAdminEnpNotarialBooks()
+		})
+	}
+
+	@Implement(v1.registry.getScpEnbSubmitSchedule)
+	async getScpEnbSubmitSchedule(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.getScpEnbSubmitSchedule).handler(async ({ context }) => {
+			assertSuperAdmin(req, session, context)
+			return this.service.getScpEnbSubmitSchedule()
+		})
+	}
+
+	@Implement(v1.registry.setScpEnbSubmitSchedule)
+	async setScpEnbSubmitSchedule(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.setScpEnbSubmitSchedule).handler(async ({ input, context }) => {
+			assertSuperAdmin(req, session, context)
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setScpEnbSubmitSchedule(input.enabledOn, actorId)
+		})
+	}
+
+	@Implement(v1.registry.listAdminMonthlyBookSubmissions)
+	async listAdminMonthlyBookSubmissions(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.listAdminMonthlyBookSubmissions).handler(
+			async ({ input, context }) => {
+				assertEnpBookReader(req, session, context)
+				return this.service.listAdminMonthlyBookSubmissions(input.bookYearKey)
+			}
+		)
+	}
+
+	@Implement(v1.registry.getAdminEnpBook)
+	async getAdminEnpBook(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.getAdminEnpBook).handler(async ({ input, context }) => {
+			assertEnpBookReader(req, session, context)
+			const book = await this.service.getAdminEnpNotarialBook(input.enpUserId)
+			if (!book) throw new ORPCError("NOT_FOUND", { message: "ENP not found" })
+			return {
+				...book,
+				enfAccreditationNo: scNormalizeId(env.SUPREME_COURT_NFN, "NFN-") || null,
+			}
+		})
+	}
+
+	@Implement(v1.registry.saveLedgerSignature)
+	async saveLedgerSignature(@Session() session: UserSession) {
+		return implement(v1.registry.saveLedgerSignature).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			if (enpUserId !== session.user.id) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the ENP can set their own ledger signature.",
+				})
+			}
+			return this.service.saveLedgerSignature(enpUserId, input.imageData)
 		})
 	}
 
@@ -328,6 +430,19 @@ export class RegistryController {
 			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 			applyCommonScenario(getMockScenario(req), "Protest Proceedings")
 			return this.service.upsertProtestProceedings(enpUserId, input)
+		})
+	}
+
+	@Implement(v1.registry.emailMonthlyNotarialBook)
+	@AuditEvent({
+		eventType: "registry.monthly_book_emailed",
+		targetTable: "registry_acts",
+	})
+	async emailMonthlyNotarialBook(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.registry.emailMonthlyNotarialBook).handler(async ({ input, context }) => {
+			const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
+			applyCommonScenario(getMockScenario(req), "Monthly Notarial Book Email")
+			return this.service.emailMonthlyNotarialBook(enpUserId, input)
 		})
 	}
 

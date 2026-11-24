@@ -14,6 +14,7 @@ jest.mock("@orpc/server", () => ({
 jest.mock("drizzle-orm", () => ({
 	and: jest.fn((...conditions: unknown[]) => ({ op: "and", conditions })),
 	eq: jest.fn((left: unknown, right: unknown) => ({ op: "eq", left, right })),
+	inArray: jest.fn((column: unknown, values: unknown[]) => ({ op: "inArray", column, values })),
 	isNull: jest.fn((value: unknown) => ({ op: "isNull", value })),
 	or: jest.fn((...conditions: unknown[]) => ({ op: "or", conditions })),
 }))
@@ -52,6 +53,34 @@ const { enpProfiles, secretarySubOrgMemberships } = require("@repo/db/schema") a
 }
 const { assertClientEnaDmAllowed } =
 	require("./assert-client-ena-dm-allowed") as typeof import("./assert-client-ena-dm-allowed")
+const { classifyDmParticipant } =
+	require("./assert-client-ena-dm-allowed") as typeof import("./assert-client-ena-dm-allowed")
+
+describe("classifyDmParticipant", () => {
+	it("keeps an incomplete dual-profile applicant classified as a client", () => {
+		expect(
+			classifyDmParticipant({
+				platformRole: null,
+				hasClientProfile: "client-profile",
+				hasEnpProfile: "enp-profile",
+				courseCompletedAt: null,
+				commissionCertificateStatus: "none",
+			})
+		).toBe("client")
+	})
+
+	it("classifies a completed ENP profile as an ENP", () => {
+		expect(
+			classifyDmParticipant({
+				platformRole: null,
+				hasClientProfile: "client-profile",
+				hasEnpProfile: "enp-profile",
+				courseCompletedAt: new Date(),
+				commissionCertificateStatus: "none",
+			})
+		).toBe("enp")
+	})
+})
 
 /** Firm ENPs sit on a personal org with `firmSubOrgId`; legacy ones on the firm org itself. */
 const SECRETARY_ENP_JOIN = {
@@ -68,19 +97,23 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 	})
 
 	it("allows a secretary to message a client connected through an appointment with an ENP in the secretary sub-org", async () => {
-		mockResolveKind("secretary")
-		mockResolveKind("client")
+		mockResolveKinds([
+			["secretary-1", "secretary"],
+			["client-1", "client"],
+		])
 		const connectionQuery = mockQueryRows([{ id: "appointment-1" }])
 
 		await expect(assertClientEnaDmAllowed("secretary-1", "client-1")).resolves.toBeUndefined()
-		expect(mockDb.select).toHaveBeenCalledTimes(3)
+		expect(mockDb.select).toHaveBeenCalledTimes(2)
 		expect(connectionQuery.from.mock.calls[0]?.[0]).toBe(secretarySubOrgMemberships)
 		expect(connectionQuery.innerJoin.mock.calls[0]?.[0]).toBe(enpProfiles)
 	})
 
 	it("denies a secretary messaging an unrelated client", async () => {
-		mockResolveKind("secretary")
-		mockResolveKind("client")
+		mockResolveKinds([
+			["secretary-1", "secretary"],
+			["client-2", "client"],
+		])
 		mockQueryRows([])
 		mockQueryRows([])
 		mockQueryRows([])
@@ -89,12 +122,14 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 		await expect(assertClientEnaDmAllowed("secretary-1", "client-2")).rejects.toMatchObject({
 			code: "FORBIDDEN",
 		})
-		expect(mockDb.select).toHaveBeenCalledTimes(6)
+		expect(mockDb.select).toHaveBeenCalledTimes(5)
 	})
 
 	it("denies a secretary when the connected ENP belongs to another sub-org", async () => {
-		mockResolveKind("client")
-		mockResolveKind("secretary")
+		mockResolveKinds([
+			["client-1", "client"],
+			["secretary-1", "secretary"],
+		])
 		const appointmentQuery = mockCrossSubOrgAppointmentQuery()
 		mockQueryRows([])
 		mockQueryRows([])
@@ -109,60 +144,83 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 	})
 
 	it("denies secretary conversations with non-client peers", async () => {
-		mockResolveKind("secretary")
-		mockResolveKind("enp")
+		mockResolveKinds([
+			["secretary-1", "secretary"],
+			["enp-1", "enp"],
+		])
 
 		await expect(assertClientEnaDmAllowed("secretary-1", "enp-1")).rejects.toMatchObject({
 			code: "FORBIDDEN",
 		})
-		expect(mockDb.select).toHaveBeenCalledTimes(2)
+		expect(mockDb.select).toHaveBeenCalledTimes(1)
 	})
 
 	it("keeps existing ENP and client messaging behavior unchanged", async () => {
-		mockResolveKind("enp")
-		mockResolveKind("client")
+		mockResolveKinds([
+			["enp-1", "enp"],
+			["client-1", "client"],
+		])
 
 		await expect(assertClientEnaDmAllowed("enp-1", "client-1")).resolves.toBeUndefined()
-		expect(mockDb.select).toHaveBeenCalledTimes(2)
+		expect(mockDb.select).toHaveBeenCalledTimes(1)
 	})
 
 	it("allows sales to message clients without secretary scoping", async () => {
-		mockResolveKind("sales")
-		mockResolveKind("client")
+		mockResolveKinds([
+			["sales-1", "sales"],
+			["client-1", "client"],
+		])
 
 		await expect(assertClientEnaDmAllowed("sales-1", "client-1")).resolves.toBeUndefined()
-		expect(mockDb.select).toHaveBeenCalledTimes(2)
+		expect(mockDb.select).toHaveBeenCalledTimes(1)
 	})
 
 	it.each(["client", "enp"] as const)("allows a %s to message accounting", async kind => {
-		mockResolveKind(kind)
-		mockResolveKind("accounting")
+		mockResolveKinds([
+			[`${kind}-1`, kind],
+			["accounting-1", "accounting"],
+		])
 
 		await expect(assertClientEnaDmAllowed(`${kind}-1`, "accounting-1")).resolves.toBeUndefined()
-		expect(mockDb.select).toHaveBeenCalledTimes(2)
+		expect(mockDb.select).toHaveBeenCalledTimes(1)
 	})
 })
 
-function mockResolveKind(
-	kind: "client" | "enp" | "secretary" | "ena" | "tech" | "sales" | "accounting" | "other"
-) {
-	const row =
-		kind === "client"
-			? { platformRole: null, hasClientProfile: "client-profile", hasEnpProfile: null }
-			: kind === "enp"
-				? { platformRole: null, hasClientProfile: null, hasEnpProfile: "enp-profile" }
-				: kind === "secretary"
-					? { platformRole: "secretary", hasClientProfile: null, hasEnpProfile: null }
-					: kind === "ena"
-						? { platformRole: "admin", hasClientProfile: null, hasEnpProfile: null }
-						: kind === "tech"
-							? { platformRole: "super_admin", hasClientProfile: null, hasEnpProfile: null }
-							: kind === "sales"
-								? { platformRole: "sales", hasClientProfile: null, hasEnpProfile: null }
-								: kind === "accounting"
-									? { platformRole: "accounting", hasClientProfile: null, hasEnpProfile: null }
-									: null
-	mockQueryRows(row ? [row] : [])
+type ParticipantKind =
+	| "client"
+	| "enp"
+	| "secretary"
+	| "ena"
+	| "tech"
+	| "sales"
+	| "accounting"
+	| "other"
+
+function profileFieldsFor(kind: ParticipantKind) {
+	return kind === "client"
+		? { platformRole: null, hasClientProfile: "client-profile", hasEnpProfile: null }
+		: kind === "enp"
+			? { platformRole: null, hasClientProfile: null, hasEnpProfile: "enp-profile" }
+			: kind === "secretary"
+				? { platformRole: "secretary", hasClientProfile: null, hasEnpProfile: null }
+				: kind === "ena"
+					? { platformRole: "admin", hasClientProfile: null, hasEnpProfile: null }
+					: kind === "tech"
+						? { platformRole: "super_admin", hasClientProfile: null, hasEnpProfile: null }
+						: kind === "sales"
+							? { platformRole: "sales", hasClientProfile: null, hasEnpProfile: null }
+							: kind === "accounting"
+								? { platformRole: "accounting", hasClientProfile: null, hasEnpProfile: null }
+								: null
+}
+
+/** Both participants resolve in one batched query keyed by user id. */
+function mockResolveKinds(entries: Array<[string, ParticipantKind]>) {
+	const rows = entries.flatMap(([id, kind]) => {
+		const fields = profileFieldsFor(kind)
+		return fields ? [{ id, ...fields }] : []
+	})
+	return mockQueryRows(rows)
 }
 
 function mockQueryRows(rows: unknown[]) {
@@ -172,12 +230,15 @@ function mockQueryRows(rows: unknown[]) {
 		innerJoin: jest.Mock
 		where: jest.Mock
 		limit: jest.Mock
+		then: (onFulfilled: (value: unknown[]) => unknown) => Promise<unknown>
 	} = {
 		from: jest.fn(),
 		leftJoin: jest.fn(),
 		innerJoin: jest.fn(),
 		where: jest.fn(),
 		limit: jest.fn(async () => rows),
+		// The batched kinds query awaits the builder right after `.where(...)`.
+		then: onFulfilled => Promise.resolve(rows).then(onFulfilled),
 	}
 	query.from.mockReturnValue(query)
 	query.leftJoin.mockReturnValue(query)

@@ -11,6 +11,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { AnimatePresence, motion } from "motion/react"
 
+import { brand } from "@/core/brand/brand"
+import { brandAssets } from "@/core/brand/brand-assets"
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
@@ -163,7 +165,7 @@ export function ChatbotWidget() {
 							onClick={openChat}
 							className="flex-1 text-left text-sm leading-snug"
 						>
-							Hello! How can QLegal assist you today?
+							Hello! How can {brand.name} assist you today?
 						</button>
 						<button
 							type="button"
@@ -195,13 +197,19 @@ export function ChatbotWidget() {
 						<div className="from-primary to-primary/85 text-primary-foreground relative shrink-0 bg-gradient-to-br px-5 pt-5 pb-6">
 							<div className="flex items-start gap-3 pr-8">
 								<div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-white p-1.5 shadow-md ring-2 ring-white/25">
-									<Image src="/LOGO.png" alt="" fill sizes="48px" className="object-contain" />
+									<Image
+										src={brandAssets.icon}
+										alt=""
+										fill
+										sizes="48px"
+										className="object-contain"
+									/>
 								</div>
 								<div className="min-w-0 flex-1 pt-1">
-									<p className="text-primary-foreground/70 text-[11px] font-bold tracking-[0.18em] uppercase">
-										QLegal Assistant
+									<p className="text-primary-foreground/70 text-[0.6875rem] font-bold tracking-[0.18em] uppercase">
+										{brand.name} Assistant
 									</p>
-									<h2 className="mt-0.5 text-xl leading-tight font-bold">Ask about QLegal</h2>
+									<h2 className="mt-0.5 text-xl leading-tight font-bold">Ask about {brand.name}</h2>
 								</div>
 							</div>
 
@@ -221,8 +229,8 @@ export function ChatbotWidget() {
 							{messages.length === 0 ? (
 								<div className="bg-primary/5 border-primary/10 relative mt-2 ml-1 rounded-2xl border px-4 py-3 text-base leading-relaxed">
 									{/* <span className="bg-primary/5 border-primary/10 absolute -top-1.5 left-6 size-3 rotate-45 border-t border-l" /> */}
-									Hi there! 👋 Ask me anything about QLegal&apos;s notarization workflow, features,
-									document verification, compliance, or how to get in touch.
+									Greetings! Ask me anything about {brand.name}, ENP setup, notarization workflow,
+									documents, compliance, or support.
 								</div>
 							) : null}
 
@@ -337,8 +345,8 @@ export function ChatbotWidget() {
 						className="ring-primary/15 relative size-14 shrink-0 overflow-hidden rounded-full bg-white p-2 shadow-lg ring-4"
 					>
 						<Image
-							src="/LOGO.png"
-							alt="Chat with QLegal Assistant"
+							src={brandAssets.icon}
+							alt={`Chat with ${brand.name} Assistant`}
 							fill
 							sizes="56px"
 							className="object-contain"

@@ -3,6 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AuthRoutesShell } from "./auth-routes-shell"
 
+/**
+ * The shell settles after an async session check. Testing Library's default 1s wait is
+ * enough alone but not while the full suite loads the machine (the pre-push hook), where
+ * this file failed intermittently and blocked pushes.
+ */
+const SETTLE_TIMEOUT_MS = 5_000
+
 const mocks = vi.hoisted(() => ({
 	clearBetterAuthBrowserState: vi.fn(),
 	ensureGuestAuthOrNavigate: vi.fn(),
@@ -42,6 +49,13 @@ vi.mock("@/features/auth/lib/clear-better-auth-cookies", () => ({
 	clearBetterAuthBrowserState: mocks.clearBetterAuthBrowserState,
 }))
 
+vi.mock("@/services/better-auth/auth-client", () => ({
+	authClient: {
+		signOut: () => Promise.resolve(undefined),
+		$store: { notify: () => undefined },
+	},
+}))
+
 describe("AuthRoutesShell", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
@@ -56,11 +70,14 @@ describe("AuthRoutesShell", () => {
 
 		render(<AuthRoutesShell />)
 
-		await waitFor(() => {
-			expect(mocks.ensureGuestAuthOrNavigate).toHaveBeenCalledWith(expect.anything(), null, {
-				documentReload: true,
-			})
-		})
+		await waitFor(
+			() => {
+				expect(mocks.ensureGuestAuthOrNavigate).toHaveBeenCalledWith(expect.anything(), null, {
+					documentReload: true,
+				})
+			},
+			{ timeout: SETTLE_TIMEOUT_MS }
+		)
 	})
 
 	it("shows the sign-in form when the client session is stale", async () => {
@@ -72,7 +89,9 @@ describe("AuthRoutesShell", () => {
 
 		const { findByTestId } = render(<AuthRoutesShell />)
 
-		expect(await findByTestId("social-auth")).toBeInTheDocument()
+		expect(
+			await findByTestId("social-auth", {}, { timeout: SETTLE_TIMEOUT_MS })
+		).toBeInTheDocument()
 		expect(mocks.clearBetterAuthBrowserState).toHaveBeenCalled()
 	})
 })

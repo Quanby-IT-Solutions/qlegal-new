@@ -1,8 +1,8 @@
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
-import { createAuthMiddleware } from "better-auth/api"
-import { openAPI } from "better-auth/plugins"
+import { APIError, createAuthMiddleware } from "better-auth/api"
+import { emailOTP, openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
 
@@ -12,7 +12,21 @@ import { accounts, sessions, users, verifications } from "@repo/db/schema"
 import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { claimPendingSecretaryInvite } from "./claim-pending-secretary-invite.js"
 import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin.js"
-import { getEmailMfaDefaultEnabled, isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+import {
+	GoogleSignUpTracker,
+	isGoogleSignUpRequest,
+	type AuthGoogleSignUpPayload,
+} from "./google-signup.js"
+import {
+	getEmailMfaDefaultEnabled,
+	invalidateEmailMfaPreferenceCache,
+	isEmailMfaRequiredForUser,
+} from "./mfa-requirement.js"
+import {
+	getPasswordPolicyError,
+	PASSWORD_MAX_LENGTH,
+	PASSWORD_MIN_LENGTH,
+} from "./password-policy.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -100,6 +114,16 @@ export type AuthPasswordResetEmailPayload = {
 	url: string
 }
 
+/**
+ * A one-time code for the passwordless sign-in flow used by the mobile app (BEN-6).
+ * `type` is Better Auth's own discriminator.
+ */
+export type AuthSignInOtpEmailPayload = {
+	email: string
+	otp: string
+	type: "sign-in" | "email-verification" | "forget-password" | "change-email"
+}
+
 export type AuthLifecycleHandlers = {
 	/**
 	 * @deprecated Prefer {@link AuthLifecycleHandlers.onAuthenticatedAccess}.
@@ -118,10 +142,39 @@ export type AuthLifecycleHandlers = {
 	 */
 	onPasswordResetEmail?: (payload: AuthPasswordResetEmailPayload) => void | Promise<void>
 	/**
+	 * Deliver the passwordless one-time code (BEN-6). Registered by the backend, which
+	 * owns the templates and the sending adapter.
+	 */
+	onSignInOtpEmail?: (payload: AuthSignInOtpEmailPayload) => void | Promise<void>
+	/**
 	 * Fired after a successful email/password sign-up with the password the user typed
 	 * (in memory only — never persist or log it). Not fired for Google sign-ups.
 	 */
 	onEmailSignUp?: (payload: AuthEmailSignUpPayload) => void | Promise<void>
+	/**
+	 * Fired when a new session needs an MFA code before it can be used.
+	 *
+	 * **The code has to be sent by whoever creates the challenge.** Marking the session
+	 * `mfaRequiredAt` is not a delivery: the OAuth callback asks for a code itself, and the
+	 * password sign-in had nobody to ask for it — reported from a sign-in where no email
+	 * arrived until "Resend code" was pressed, a minute into a cooldown that had nothing to
+	 * count down from. Sent from here so every entry point behaves the same, including
+	 * native clients, which have no callback screen to put the request in.
+	 *
+	 * Idempotent on the server: an implicit request reuses a live code rather than sending
+	 * a second one.
+	 */
+	onMfaChallengeRequired?: (payload: { userId: string; sessionId: string }) => void | Promise<void>
+	/** Google authentication, using the current OAuth request's ID token. Backend skips completed provisioning. */
+	onGoogleSignUp?: (payload: AuthGoogleSignUpPayload) => void | Promise<void>
+	/**
+	 * Fired after a successful `/change-password` (T-008 §4A.3: `account_password_changed` audit).
+	 * Awaited so the audit row exists when the response returns; the handler must not throw.
+	 */
+	onPasswordChanged?: (payload: {
+		userId: string
+		revokedOtherSessions: boolean
+	}) => void | Promise<void>
 }
 
 /** Request header the web client sets when a sign-up started from a partner link. */
@@ -164,6 +217,23 @@ async function loadAuthUserPayload(userId: string): Promise<AuthUserCreatedPaylo
 }
 
 /**
+ * Notify that a session is waiting on an MFA code, so one can be sent.
+ *
+ * Never awaited by the hook and never allowed to throw: a code that fails to send leaves
+ * the user on a screen with a working "Resend", while a sign-in that fails because of it
+ * leaves them with nothing.
+ */
+export async function notifyMfaChallengeRequired(userId: string, sessionId: string): Promise<void> {
+	const handler = authLifecycleHandlers.onMfaChallengeRequired
+	if (!handler) return
+	try {
+		await handler({ userId, sessionId })
+	} catch {
+		// Handlers must never break auth.
+	}
+}
+
+/**
  * Notify when the user has completed auth (MFA verified or MFA not required).
  * Safe to call on every login — handlers should be idempotent (e.g. one-shot welcome).
  */
@@ -190,6 +260,24 @@ export async function notifyPasswordResetEmail(
 	if (!handler) {
 		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
 		console.error("[better-auth] Password reset email handler is not registered")
+		return
+	}
+	try {
+		await handler(payload)
+	} catch {
+		// Handlers must never break auth; backend logs its own failures.
+	}
+}
+
+/**
+ * Deliver the passwordless sign-in code via the backend handler.
+ * Safe no-op when bootstrap has not registered a handler yet.
+ */
+export async function notifySignInOtpEmail(payload: AuthSignInOtpEmailPayload): Promise<void> {
+	const handler = authLifecycleHandlers.onSignInOtpEmail
+	if (!handler) {
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		console.error("[better-auth] Sign-in OTP email handler is not registered")
 		return
 	}
 	try {
@@ -569,6 +657,67 @@ function authCookieCleanupPlugin() {
 	}
 }
 
+const PASSWORD_POLICY_FIELD_BY_PATH: Record<string, "password" | "newPassword"> = {
+	"/sign-up/email": "password",
+	"/reset-password": "newPassword",
+	"/change-password": "newPassword",
+}
+
+function passwordPolicyPlugin() {
+	return {
+		id: "password-policy",
+		hooks: {
+			before: [
+				{
+					matcher(context: { path?: string }) {
+						return Boolean(context.path && context.path in PASSWORD_POLICY_FIELD_BY_PATH)
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const field = PASSWORD_POLICY_FIELD_BY_PATH[ctx.path]
+						if (!field) return
+						const password = (ctx.body as Record<string, unknown> | undefined)?.[field]
+						if (typeof password !== "string") return
+						const message = getPasswordPolicyError(password)
+						if (message) throw new APIError("BAD_REQUEST", { message })
+					}),
+				},
+			],
+		},
+	}
+}
+
+function passwordChangedAuditPlugin() {
+	return {
+		id: "password-changed-audit",
+		hooks: {
+			after: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/change-password"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const handler = authLifecycleHandlers.onPasswordChanged
+						if (!handler) return
+						if (ctx.context.returned instanceof APIError) return
+						const userId = ctx.context.session?.user.id ?? ctx.context.newSession?.user.id
+						if (!userId) return
+						const body = ctx.body as { revokeOtherSessions?: unknown } | undefined
+						try {
+							await handler({ userId, revokedOtherSessions: body?.revokeOtherSessions === true })
+						} catch (error) {
+							// The password already changed; an audit failure must not turn it into an error.
+							// Logged without the message or payload (no secrets), T-008 review.
+							console.error(
+								`[auth] password-change audit handler failed for user ${userId} (${error instanceof Error ? error.name : "unknown"})`
+							)
+						}
+					}),
+				},
+			],
+		},
+	}
+}
+
 function emailSignUpHandoffPlugin() {
 	return {
 		id: "email-sign-up-handoff",
@@ -630,6 +779,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
+	const googleSignUps = new GoogleSignUpTracker()
 	assertProductionOAuthConfig({
 		nodeEnv: process.env.NODE_ENV,
 		betterAuthUrl: authEnv.BETTER_AUTH_URL,
@@ -684,6 +834,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								email: user.email,
 								name: user.name,
 							})
+							if (claimedAdmin) invalidateEmailMfaPreferenceCache(user.id)
 							if (!claimedAdmin) {
 								await claimPendingSecretaryInvite(db, {
 									userId: user.id,
@@ -710,6 +861,26 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 					},
 				},
 			},
+			account: {
+				update: {
+					before: async (account, context) => {
+						if (
+							context &&
+							isGoogleSignUpRequest(context.path, context.params?.id) &&
+							account.idToken
+						) {
+							googleSignUps.markFreshToken(context.context, account.idToken)
+						}
+						return { data: account }
+					},
+				},
+				create: {
+					after: async (account, context) => {
+						if (context && isGoogleSignUpRequest(context.path, context.params?.id))
+							googleSignUps.markAccount(context.context, account)
+					},
+				},
+			},
 			session: {
 				create: {
 					after: async (session, context) => {
@@ -730,6 +901,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 									email: row.email,
 									name: row.name,
 								})
+								if (claimedAdmin) invalidateEmailMfaPreferenceCache(session.userId)
 								if (!claimedAdmin) {
 									await claimPendingSecretaryInvite(db, {
 										userId: session.userId,
@@ -748,6 +920,9 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.update(sessions)
 								.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
 								.where(eq(sessions.id, session.id))
+							// The code itself, for whichever door this sign-in came through. Marking
+							// the session is not delivery, and only the OAuth callback asked.
+							void notifyMfaChallengeRequired(session.userId, session.id)
 							// Welcome waits until MFA OTP succeeds (see EmailMfaService.verifyOtp).
 							return
 						}
@@ -761,6 +936,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
+			minPasswordLength: PASSWORD_MIN_LENGTH,
+			maxPasswordLength: PASSWORD_MAX_LENGTH,
 			resetPasswordTokenExpiresIn: 60 * 60,
 			revokeSessionsOnPasswordReset: true,
 			sendResetPassword: async ({ user, url }) => {
@@ -829,12 +1006,54 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			passwordPolicyPlugin(),
+			passwordChangedAuditPlugin(),
 			emailSignUpHandoffPlugin(),
+			{
+				id: "google-sign-up-provisioning",
+				hooks: {
+					after: [
+						{
+							matcher: (ctx: { path?: string; params?: { id?: string } }) =>
+								isGoogleSignUpRequest(ctx.path, ctx.params?.id),
+							handler: createAuthMiddleware(async ctx => {
+								const payload = googleSignUps.take(
+									ctx.context,
+									ctx.context.newSession?.user.id,
+									ctx.context.newSession?.user
+								)
+								const handler = authLifecycleHandlers.onGoogleSignUp
+								if (payload && handler) {
+									void Promise.resolve()
+										.then(() => handler(payload))
+										.catch(() => undefined)
+								}
+							}),
+						},
+					],
+				},
+			},
+			/**
+			 * BEN-6: passwordless sign-in and onboarding for the mobile app. Adds
+			 * `POST /email-otp/send-verification-otp` and `POST /sign-in/email-otp`; password
+			 * sign-in and `sign-up/email` are untouched. `storeOTP: "hashed"` because the
+			 * plugin default is plain text.
+			 */
+			emailOTP({
+				otpLength: 6,
+				expiresIn: 300,
+				allowedAttempts: 3,
+				storeOTP: "hashed",
+				disableSignUp: false,
+				sendVerificationOTP: async ({ email, otp, type }) => {
+					await notifySignInOtpEmail({ email, otp, type })
+				},
+			}),
 			openAPI({
 				path: "/reference",
 			}),
 		],
-	})
+	}) as unknown as ReturnType<typeof betterAuth>
 }
 
 /**

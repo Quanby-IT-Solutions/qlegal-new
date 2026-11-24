@@ -20,8 +20,31 @@ export const env = createEnv({
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),
 
+		/** Sentry DSN for error reporting + tracing. Unset (or blank, via Compose) disables the SDK entirely. */
+		SENTRY_DSN: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** Sentry environment tag. Falls back to NODE_ENV when unset. */
+		SENTRY_ENVIRONMENT: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.enum(["development", "staging", "production"]).optional()
+		),
+		/** Fraction of requests traced to Sentry Performance (0 disables tracing; errors still report). */
+		SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
+
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
+		/**
+		 * Origin used for the reusable ENP client invite link (`/join/enp/{token}`).
+		 * When unset, empty, or `null`, copied links use `PUBLIC_APP_URL` instead.
+		 */
+		NOTARIOPH_APP_URL: z.preprocess(value => {
+			if (typeof value !== "string") return undefined
+			const trimmed = value.trim()
+			if (!trimmed || trimmed.toLowerCase() === "null") return undefined
+			return trimmed
+		}, z.string().url().optional()),
 		/**
 		 * Public HTTPS origin encoded in DocOnChain `quanby_url` (ENP Commission QR on the seal).
 		 * Required when `PUBLIC_APP_URL` is localhost — DocOnChain cannot embed loopback URLs in QRs.
@@ -129,8 +152,6 @@ export const env = createEnv({
 		HYPERVERGE_API_URL: z.string().url().optional(),
 		HYPERVERGE_AUTH_BASE_URL: z.string().url().optional(),
 		HYPERVERGE_WORKFLOW_ID: z.string().optional(),
-		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
-		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		/** Liveness + Face Authentication against the dedupe-enrolled onboarding record (e.g. workflow_liveness_faceauth). */
 		HYPERVERGE_FACEAUTH_WORKFLOW_ID: z.string().optional(),
 		/** Workflow input key carrying the enrolled UID for face authentication. */
@@ -147,17 +168,45 @@ export const env = createEnv({
 		 * Default 80 leaves headroom under HV’s ~100 RPM.
 		 */
 		HYPERVERGE_RESULTS_MAX_RPM: z.coerce.number().int().positive().default(80),
-		/** Min ms between Output/Logs enrich attempts for the same liveness transactionId. */
-		HYPERVERGE_LIVENESS_OUTPUT_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(5_000),
 
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
+
+		/**
+		 * Shared secret with billing.notario.ph for invoice webhooks
+		 * (`POST /api/v1/webhooks/notario-billing`, header `x-notario-billing-signature`).
+		 */
+		NOTARIO_BILLING_WEBHOOK_SECRET: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
+		/** Billing API base for payment reports, e.g. https://billing.notario.ph/api/v1 */
+		NOTARIO_BILLING_API_BASE_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		/** API key / bearer for `POST {NOTARIO_BILLING_API_BASE_URL}/payments`. */
+		NOTARIO_BILLING_API_KEY: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
 
 		/** HitPay (QRPH meeting payments). Sandbox: https://api.sandbox.hit-pay.com */
 		HITPAY_API_KEY: z.string().optional(),
 		HITPAY_API_URL: z.string().url().optional(),
 		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
 		HITPAY_WEBHOOK_SALT: z.string().optional(),
+
+		/**
+		 * PayMongo (platform merchant account for quote/consultation checkout).
+		 * Dashboard: https://dashboard.paymongo.com — use sk_test_… locally.
+		 * Webhook URL: https://<api-host>/api/v1/payments/paymongo/webhook
+		 * Events: link.payment.paid
+		 * ENP connected wallets / payouts are not wired yet — funds settle to the platform account.
+		 */
+		PAYMONGO_SECRET_KEY: z.string().optional(),
+		PAYMONGO_WEBHOOK_SECRET: z.string().optional(),
+		PAYMONGO_API_URL: z.string().url().optional(),
 
 		/** @deprecated Unused — meeting convenience fee is no longer charged (kept for env compatibility). */
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(0),
@@ -219,6 +268,15 @@ export const env = createEnv({
 		 * When set, requests must send matching `Authorization` header.
 		 */
 		BILLEROO_VOUCHER_WEBHOOK_AUTHORIZATION: z.string().optional(),
+		/** Days after a postpaid statement is issued before it goes overdue and suspends postpaid. */
+		POSTPAID_GRACE_DAYS: z.coerce.number().int().nonnegative().default(7),
+		/** Days before `dueAt` the "statement due soon" reminder is sent. */
+		POSTPAID_REMINDER_DAYS_BEFORE_DUE: z.coerce.number().int().nonnegative().default(3),
+		/**
+		 * When true, email ENPs on monthly Qredit statement issue / reminder / overdue / settled.
+		 * Default false — billing still runs; only the transactional emails are skipped.
+		 */
+		POSTPAID_STATEMENT_EMAILS_ENABLED: z.enum(["true", "false"]).default("false"),
 		/**
 		 * e-Snapped Public Integration API (test: https://test-api.e-snapped.com).
 		 * Quanby is the single integrator merchant. When ESNAPPED_ENABLED=true and credentials
@@ -276,7 +334,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/**
 		 * Minutes after a meeting starts (`session_rooms.started_at`) before the client
@@ -287,7 +345,7 @@ export const env = createEnv({
 			.int()
 			.min(1)
 			.max(24 * 60)
-			.default(10),
+			.default(15),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
@@ -372,6 +430,18 @@ export const env = createEnv({
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */
 		DOCONCHAIN_API_TOKEN: z.string().optional(),
+		/**
+		 * Shared secret for verifying inbound DocOnChain webhooks (`X-Doconchain-Signature`).
+		 * Required for `POST /api/v1/doconchain/webhook`; unset rejects every delivery.
+		 */
+		DOCONCHAIN_WEBHOOK_SECRET: z.string().optional(),
+		/** How `X-Doconchain-Signature` is computed: `body` | `timestamp_dot_body` | `auto` (try both). */
+		DOCONCHAIN_WEBHOOK_SIGNING_MODE: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.enum(["body", "timestamp_dot_body", "auto"]).optional()
+		),
+		/** Override signature header name (default `x-doconchain-signature`). */
+		DOCONCHAIN_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
 		/** Optional password for completed signed PDFs on `POST /api/v2/projects` (`document_password`). */
 		DOCONCHAIN_DOCUMENT_PASSWORD: z.string().optional(),
 		/**
@@ -481,6 +551,54 @@ export const env = createEnv({
 
 		/** G1: POST /verify/document — max requests per client IP per minute. */
 		VERIFY_DOCUMENT_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(20),
+		/**
+		 * Shared per-minute budget for the superadmin "Verify NPN with Supreme Court" lookup across
+		 * all admins (T-007). Set it to the SC operator's confirmed allowance; the default is
+		 * deliberately low until that is known.
+		 */
+		SC_NPN_LOOKUP_UPSTREAM_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(30),
+		/**
+		 * HMAC key for the NPN/Roll `pairHash` in "Verify NPN with Supreme Court" audit rows.
+		 * Required in production (32+ characters) so boot fails fast without it; optional in
+		 * development and test, where unset means the audit row carries no pair hash.
+		 */
+		SC_NPN_LOOKUP_HASH_SECRET: z
+			.preprocess(
+				value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+				z.string().optional()
+			)
+			.superRefine((value, ctx) => {
+				if (process.env.NODE_ENV === "production") {
+					if (!value || value.length < 32) {
+						ctx.addIssue({
+							code: "custom",
+							message:
+								"SC_NPN_LOOKUP_HASH_SECRET is required in production and must be at least 32 characters",
+						})
+					}
+					return
+				}
+				if (value !== undefined && value.length < 16) {
+					ctx.addIssue({
+						code: "custom",
+						message: "SC_NPN_LOOKUP_HASH_SECRET must be at least 16 characters when set",
+					})
+				}
+			}),
+
+		/**
+		 * `GET /public-profile/{id}` (the `/u/{userId}` page and its share card): max requests per client
+		 * IP per minute. Higher than verify's 20 because the page, its metadata and the share image each
+		 * read the profile once per view, and the web server forwards the visitor's address.
+		 */
+		PUBLIC_PROFILE_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(1000).default(60),
+
+		/**
+		 * `GET /public-profile/{id}/online` (the "Online now" badge poll): max requests per client IP per
+		 * minute, in its own bucket so polling can not exhaust `PUBLIC_PROFILE_RATE_LIMIT_PER_IP`. Each
+		 * open tab asks about once a minute, so this allows many tabs or shared addresses.
+		 */
+		PUBLIC_PROFILE_ONLINE_RATE_LIMIT_PER_IP: z.coerce.number().int().min(1).max(5000).default(240),
 
 		/** G1: Registry bulk SC sync — max requests per ENP per window. */
 		REGISTRY_SC_SYNC_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
@@ -573,8 +691,46 @@ export const env = createEnv({
 		 * `Enter encrypted meeting` button to unlock.
 		 */
 		GOOGLE_MAPS_API_KEY: z.string().optional(),
-		/** Optional. Without it, VPN detection falls back to ip-api advisory signals only (warned in prod). */
+		/**
+		 * Strongly recommended. Without it only ip-api's `proxy` flag can block, which
+		 * misses most commercial VPN exits; `hosting` deliberately does not block (it
+		 * labels carrier NAT pools too). Warned in prod.
+		 */
 		PROXYCHECK_API_KEY: z.string().optional(),
+		/** Set `"false"` to temporarily bypass VPN/proxy/IP reputation checks in the lobby. */
+		SESSION_VPN_DETECTION_ENABLED: z.enum(["true", "false"]).default("true"),
+		/**
+		 * How the lobby treats IP reputation.
+		 * `gps_first` (default) never hard-blocks on the pre-GPS check. A usable GPS
+		 * fix inside the required country is allowed even when the IP is a confirmed
+		 * VPN/TOR, an ip-api proxy, or a foreign exit (WARP, iCloud Private Relay);
+		 * those are audit warnings. Hard-block only when proxycheck confirms a
+		 * VPN/TOR exit AND GPS is outside the required country or GPS is unavailable.
+		 * An IP country that differs from the GPS country is not a mismatch.
+		 * `strict` is the previous behaviour, kept so operators can roll back.
+		 */
+		SESSION_VPN_GATE_MODE: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.enum(["gps_first", "strict"]).default("gps_first")
+		),
+		/**
+		 * How many rightmost X-Forwarded-For entries our own proxies appended.
+		 * Checked-in nginx uses `$proxy_add_x_forwarded_for`, which appends `$remote_addr`,
+		 * so `1` means the rightmost hop is the client the edge actually saw.
+		 */
+		SESSION_TRUSTED_PROXY_HOPS: z.preprocess(
+			value => (value === "" || value === undefined || value === null ? undefined : value),
+			z.coerce.number().int().min(1).max(8).default(1)
+		),
+		/**
+		 * Comma-separated CIDRs whose immediate TCP peer may supply forwarded client IPs.
+		 * Unset uses loopback and RFC1918, which covers local Next.js and the Docker edge.
+		 * A public peer never gets to override the socket address via headers.
+		 */
+		SESSION_TRUSTED_PROXY_CIDRS: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().optional()
+		),
 		/** When `true`, location dialogs surface technical detail bodies (`requestId`, status codes, etc). */
 		LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
 		/**
@@ -584,11 +740,41 @@ export const env = createEnv({
 		SESSION_DEV_RELAX_LOCATION: z.enum(["true", "false"]).optional(),
 		/** Max age (minutes) of a successful `session_location_verify` audit row to satisfy the token gate. */
 		SESSION_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(120).default(5),
+		/**
+		 * Server enforcement of the client upload location gate. Only the exact string `"true"` turns it
+		 * on; unset (the default) is off and `documentReviewRequest.create` behaves as before. When on, a
+		 * notarization `create` needs a recent allowed `upload_location_verify` audit row for the caller.
+		 * DMS partner-delegated calls are exempt. Keep off in production until the rollout in
+		 * docs/ops/session-location-vpn-gate.md is complete.
+		 */
+		SESSION_UPLOAD_LOCATION_ENFORCEMENT_ENABLED: z.enum(["true", "false"]).optional(),
+		/**
+		 * Max age (minutes) of an allowed upload location record for it to satisfy `create`. Must stay
+		 * above the web client's 10-minute success cache plus realistic form-fill time.
+		 */
+		SESSION_UPLOAD_LOCATION_TOKEN_TTL_MIN: z.coerce.number().int().min(1).max(240).default(30),
+		/**
+		 * Per-user rate limit on `/upload-location/verify` (each call can hit the geocoder and the
+		 * VPN reputation providers). Sliding window; defaults to 10 attempts per minute, which is
+		 * well above a real user's retries.
+		 */
+		SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_MAX: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(10_000)
+			.default(10),
+		SESSION_UPLOAD_LOCATION_VERIFY_RATE_LIMIT_WINDOW_MS: z.coerce
+			.number()
+			.int()
+			.min(1_000)
+			.max(24 * 60 * 60_000)
+			.default(60_000),
 		/** ISO-2 country code the lobby requires (defaults to PH). */
 		SESSION_REQUIRE_COUNTRY: z.string().length(2).default("PH"),
 		/** Legacy embassy radius (km); unused while lobby verification is PH-only. */
 		SESSION_EMBASSY_RADIUS_KM: z.coerce.number().positive().default(1),
-		/** Max GPS accuracy (metres) accepted before the lobby returns `gps_accuracy_low`. */
+		/** GPS accuracy (metres) threshold used for advisory logging; country verification does not reject low-accuracy fixes. */
 		SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
 		/** Max distance (metres) between a signer and the ENP anchor for in-person IEN signing. */
 		SESSION_PROXIMITY_MAX_M: z.coerce.number().positive().default(50),
@@ -636,20 +822,19 @@ export const env = createEnv({
 		 * DMS account provisioning at QLegal email sign-up (`POST {base}/integrations/users`).
 		 * Both unset disables provisioning. Key is the raw `rmis_live_…` secret (scope `users:manage`).
 		 */
+		DMS_NOTARIO_WEB_URL: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		DMS_NOTARIO_RETURN_URL: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().url().optional()
+		),
 		DMS_API_BASE_URL: z.preprocess(
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
 		DMS_API_KEY: z.preprocess(
-			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
-			z.string().optional()
-		),
-		/**
-		 * QLegal integration key id (partner `clientId`) issued to the DMS. Only sign-ups that
-		 * started from this partner's handoff/referral links get a DMS account. Unset = any
-		 * active partner key with the notarization scope.
-		 */
-		DMS_INTEGRATION_KEY_ID: z.preprocess(
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().optional()
 		),
@@ -689,6 +874,13 @@ export function publicAppUrl(): string {
 	const auth = process.env.BETTER_AUTH_URL?.trim()
 	if (auth) return auth.replace(/\/$/, "")
 	return "http://localhost:3001"
+}
+
+/** Host for copied ENP client invite links. Falls back to `publicAppUrl()` when unset. */
+export function notarioPhAppUrl(): string {
+	const explicit = env.NOTARIOPH_APP_URL?.trim()
+	if (explicit) return explicit.replace(/\/$/, "")
+	return publicAppUrl()
 }
 
 export function enterprisePreparedFormLinkTtlMs(): number {
@@ -747,14 +939,20 @@ export function tlpePaymentReturnBaseUrl(): string {
 	return "http://localhost:3001"
 }
 
-/** Terms of Service URL for email footers; falls back to `{PUBLIC_APP_URL}/terms`. */
+/**
+ * Terms of Use URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/terms-of-use`.
+ */
 export function termsUrl(): string {
-	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms`
+	return env.NEXT_PUBLIC_TERMS_URL?.trim() || `${publicAppUrl()}/terms-of-use`
 }
 
-/** Privacy Policy URL for email footers; falls back to `{PUBLIC_APP_URL}/privacy`. */
+/**
+ * Privacy Policy URL for email footers; falls back to the app's own page.
+ * Path must match the real route at `apps/web/app/(public)/privacy-policy`.
+ */
 export function privacyPolicyUrl(): string {
-	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy`
+	return env.NEXT_PUBLIC_PRIVACY_URL?.trim() || `${publicAppUrl()}/privacy-policy`
 }
 
 export function doconchainOrgEmailFallback(): string | undefined {

@@ -8,7 +8,6 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-
 import pg from "pg"
 
 const here = path.dirname(fileURLToPath(import.meta.url))

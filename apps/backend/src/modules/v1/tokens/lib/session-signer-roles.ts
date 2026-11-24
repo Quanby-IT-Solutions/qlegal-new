@@ -4,25 +4,18 @@ export type SessionSignerRole = "enp" | "principal" | "witness"
 
 const EXPECTED_SESSION_SIGNER_COUNT_MIN = 2 as const
 const EXPECTED_SESSION_SIGNER_COUNT_DEFAULT = 2 as const
-const EXPECTED_SESSION_SIGNER_COUNT_MAX = 10 as const
 const PRE_SIGNED_SESSION_SIGNER_COUNT_MIN = 1 as const
 
 type SessionSigningMode = "live" | "pre_signed"
 
 function clampExpectedSessionSignerCount(count: number | undefined): number {
 	const parsed = Math.floor(Number(count) || EXPECTED_SESSION_SIGNER_COUNT_DEFAULT)
-	return Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
-	)
+	return Math.max(EXPECTED_SESSION_SIGNER_COUNT_MIN, parsed)
 }
 
 function clampPreSignedSessionSignerCount(count: number | undefined): number {
 	const parsed = Math.floor(Number(count) || PRE_SIGNED_SESSION_SIGNER_COUNT_MIN)
-	return Math.min(
-		EXPECTED_SESSION_SIGNER_COUNT_MAX,
-		Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
-	)
+	return Math.max(PRE_SIGNED_SESSION_SIGNER_COUNT_MIN, parsed)
 }
 
 function clampSessionSignerCountForMode(

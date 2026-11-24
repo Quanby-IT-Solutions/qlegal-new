@@ -30,13 +30,20 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentQuery,
+	usePendingPrincipalIenQuicksignQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import {
 	useListAppointmentIenAttestationsQuery,
+	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import {
+	useAppointmentAttachmentsQuery,
+	useListMeetingDocumentSignersQuery,
+} from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import {
 	clearEnpSignPending,
@@ -50,7 +57,24 @@ import {
 	IEN_ATTESTATION_TEXTS,
 } from "@/features/appointments/lib/ien-attestation-texts"
 import { principalsHaveCompletedSigning } from "@/features/appointments/lib/ien-witness-principal-gate"
+import { isAppointmentTerminalForIenResume } from "../lib/ien-session-cancel-guards"
+import {
+	appointmentSessionReturnPath,
+	buildIenSignHref,
+	resolveDefaultIenSignDocumentFileId,
+	viewerIsHybridIenBookingClient,
+} from "@/features/appointments/lib/meeting-access"
+import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+
+const SIGN_VERIFY_ATTEMPTS = 3
+const SIGN_VERIFY_RETRY_MS = 1500
+const SIGN_TAB_POLL_MS = 800
+const SIGN_TAB_MIN_OPEN_MS = 1500
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
 
 function parseRole(value: string | null): IenAttestationRole {
 	if (value === "enp" || value === "witness" || value === "principal") return value
@@ -120,10 +144,72 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
 	})
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		documentFileId,
+		role,
+		{ enabled: Boolean(userId && documentFileId) }
+	)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
 	const aptLoading = aptQ.isPending || aptQ.isLoading
 	const aptUnavailable = !aptLoading && (aptQ.isError || !apt)
+	const sessionReturnPath = appointmentSessionReturnPath({
+		appointmentId,
+		appointment: apt,
+		isEnp: role === "enp",
+	}) as Route
+
+	// Links without `documentFileId` (e.g. the hybrid client's "Open signing link" button):
+	// pick the viewer's document, then reopen this page with it in the query string.
+	// Hybrid only: pure IEN QuickSign keeps its original behavior (waiting card until a link
+	// with `documentFileId` is used).
+	const needsDefaultDocument = Boolean(
+		!documentFileId &&
+		userId &&
+		apt &&
+		apt.sessionMode === "hybrid" &&
+		role !== "enp" &&
+		appointmentSupportsIenSigning(apt)
+	)
+	const isHybridIenBookingClient = Boolean(
+		apt && role === "principal" && viewerIsHybridIenBookingClient(apt, userId)
+	)
+	const pendingIenQ = usePendingPrincipalIenQuicksignQuery({ enabled: needsDefaultDocument })
+	const defaultDocAttachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
+		enabled: needsDefaultDocument && isHybridIenBookingClient,
+	})
+	const defaultDocumentLoading =
+		needsDefaultDocument &&
+		(pendingIenQ.isLoading || (isHybridIenBookingClient && defaultDocAttachmentsQ.isLoading))
+	const defaultDocumentFileId = React.useMemo(() => {
+		if (!needsDefaultDocument) return null
+		const assigned = (pendingIenQ.data?.items ?? [])
+			.filter(item => item.appointmentId === appointmentId && item.signerRole === role)
+			.map(item => item.documentFileId)
+		return resolveDefaultIenSignDocumentFileId({
+			isHybridIenBookingClient,
+			assignedDocumentFileIds: assigned,
+			attachments:
+				(defaultDocAttachmentsQ.data as
+					| { fileObjectId?: string | null; linkedAt?: string | null }[]
+					| undefined) ?? [],
+		})
+	}, [
+		appointmentId,
+		defaultDocAttachmentsQ.data,
+		isHybridIenBookingClient,
+		needsDefaultDocument,
+		pendingIenQ.data,
+		role,
+	])
+	React.useEffect(() => {
+		if (documentFileId || !defaultDocumentFileId) return
+		router.replace(
+			buildIenSignHref({ appointmentId, role, documentFileId: defaultDocumentFileId }) as Route
+		)
+	}, [appointmentId, defaultDocumentFileId, documentFileId, role, router])
+
 	const signerAvailableAt = React.useMemo(() => {
 		const slots = apt?.sessionSignerSlots ?? []
 		const slotRole = role === "enp" ? "enp" : role
@@ -137,14 +223,27 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return Date.now() >= opens
 	}, [signerAvailableAt])
 	const attestationResponse = attestationsQ.data as ListIenAttestationsResponse | undefined
-	// Pre-signed IEN: principals/witnesses only attest here; the ENP signs after everyone has attested.
-	const isPreSignedParty = role !== "enp" && attestationResponse?.signingMode === "pre_signed"
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId,
 		documentFileId || undefined,
 		{ pollWhileSigning: role !== "principal" }
 	)
-	const attestationText = React.useMemo(() => {
+	const assignedMeetingSigner = userId
+		? (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers?.find(
+				s => s.userId === userId
+			)
+		: undefined
+	// Pure pre-signed viewers only attest here. Mixed to-sign parties continue to DocOnChain.
+	const preSignedViewerStatusPending =
+		role !== "enp" &&
+		attestationResponse?.signingMode === "pre_signed" &&
+		(meetingSignersQ.isLoading || meetingSignersQ.isPending) &&
+		!assignedMeetingSigner
+	const isPreSignedParty =
+		role !== "enp" &&
+		attestationResponse?.signingMode === "pre_signed" &&
+		assignedMeetingSigner?.isViewer === true
+	const fallbackAttestationText = React.useMemo(() => {
 		if (!apt) return ""
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
 		const assignedAppearance = userId
@@ -180,6 +279,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			IEN_ATTESTATION_TEXTS[role]
 		)
 	}, [apt, attestationResponse?.signingMode, meetingSignersQ.data, role, userId])
+	const attestationText =
+		(attestationPreviewQ.data as { content?: string } | undefined)?.content?.trim() ||
+		fallbackAttestationText
+	const [attestationDraft, setAttestationDraft] = React.useState(attestationText)
+	React.useEffect(() => {
+		setAttestationDraft(attestationText)
+	}, [attestationText])
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const resolveSignUrl = useResolveIenSignUrlMutation()
 
@@ -194,9 +300,17 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const [waitingForPrincipal, setWaitingForPrincipal] = React.useState(false)
 	const [showEnpSignConfirm, setShowEnpSignConfirm] = React.useState(false)
 	const [confirmingEnpSign, setConfirmingEnpSign] = React.useState(false)
+	const [readySignUrl, setReadySignUrl] = React.useState<string | null>(null)
+	const [signingInOtherTab, setSigningInOtherTab] = React.useState(false)
 	const redirectAttemptedRef = React.useRef(false)
 	const presenceGateCompletedRef = React.useRef(false)
 	const recordThenRedirectInFlightRef = React.useRef(false)
+	const signRecordStartedRef = React.useRef(false)
+	const signWatchCleanupRef = React.useRef<(() => void) | null>(null)
+
+	React.useEffect(() => {
+		return () => signWatchCleanupRef.current?.()
+	}, [])
 
 	React.useEffect(() => {
 		setHasHydrated(true)
@@ -208,36 +322,17 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		sessionStorage.removeItem(ienSignRedirectLockKey(appointmentId, documentFileId, role))
 	}, [appointmentId, documentFileId, role])
 
-	const notaryHasSigned = React.useMemo(() => {
-		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
-		const notary = signers?.find(s => s.role === "notary")
-		return notary?.status === "signed"
-	}, [meetingSignersQ.data])
-
+	/**
+	 * Parent "Sign as notary" clones sessionStorage into this tab. That pending flag is for the
+	 * opener to auto-verify when this tab closes (REN-style). Do not trap the ENP in a confirm
+	 * dialog here — closing DocOnChain without finishing must still allow reopening signing.
+	 * Signer status itself is driven by DocOnChain webhooks + live markSigned checks.
+	 */
 	React.useEffect(() => {
 		if (role !== "enp" || !documentFileId) return
-		const pendingKey = ienEnpSignPendingStorageKey(appointmentId, documentFileId)
-		const pending = sessionStorage.getItem(pendingKey)
-		if (!pending) return
-		if (notaryHasSigned) {
-			clearEnpSignPending(appointmentId, documentFileId)
-			return
-		}
-		const declined =
-			(meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.doconchainDeclined ===
-			true
-		if (declined) {
-			clearEnpSignPending(appointmentId, documentFileId)
-			return
-		}
-		const redirectLockKey = ienSignRedirectLockKey(appointmentId, documentFileId, role)
-		if (hasActiveIenSignRedirectLock(redirectLockKey)) return
-
-		redirectAttemptedRef.current = true
-		presenceGateCompletedRef.current = true
-		setRedirecting(false)
-		setShowEnpSignConfirm(true)
-	}, [appointmentId, documentFileId, meetingSignersQ.data, notaryHasSigned, role])
+		clearEnpSignPending(appointmentId, documentFileId)
+		setShowEnpSignConfirm(false)
+	}, [appointmentId, documentFileId, role])
 
 	const principalHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
@@ -325,6 +420,84 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		[ackStorageKey]
 	)
 
+	const recordSignatureSameAsRemote = React.useCallback(async () => {
+		if (!documentFileId || signRecordStartedRef.current) return
+		signRecordStartedRef.current = true
+		signWatchCleanupRef.current?.()
+		signWatchCleanupRef.current = null
+		try {
+			for (let attempt = 0; attempt < SIGN_VERIFY_ATTEMPTS; attempt++) {
+				if (attempt > 0) await sleep(SIGN_VERIFY_RETRY_MS)
+				try {
+					await (orpcClient as any).session.markSignedForCurrentUser({
+						meetingId: appointmentId,
+						documentId: documentFileId,
+					})
+					toast.success("Your signature was recorded. The next signer can proceed.")
+					router.push(sessionReturnPath)
+					return
+				} catch (e) {
+					const msg = getOrpcMutationErrorMessage(e, "")
+					if (/declined this document/i.test(msg)) {
+						toast.error(msg)
+						setSigningInOtherTab(false)
+						return
+					}
+				}
+			}
+			signRecordStartedRef.current = false
+			setSigningInOtherTab(false)
+			toast.info(
+				"Signing not finished — your signature was not recorded. Open signing again when you're ready."
+			)
+		} catch (e) {
+			signRecordStartedRef.current = false
+			setSigningInOtherTab(false)
+			setError(getOrpcMutationErrorMessage(e))
+		}
+	}, [appointmentId, documentFileId, router, sessionReturnPath])
+
+	const watchSignTab = React.useCallback(
+		(tab: Window) => {
+			signWatchCleanupRef.current?.()
+			const openedAt = Date.now()
+			const tick = () => {
+				if (signRecordStartedRef.current) return
+				if (Date.now() - openedAt < SIGN_TAB_MIN_OPEN_MS) return
+				if (!tab.closed) return
+				void recordSignatureSameAsRemote()
+			}
+			const interval = setInterval(tick, SIGN_TAB_POLL_MS)
+			const onFocus = () => tick()
+			window.addEventListener("focus", onFocus)
+			signWatchCleanupRef.current = () => {
+				clearInterval(interval)
+				window.removeEventListener("focus", onFocus)
+			}
+		},
+		[recordSignatureSameAsRemote]
+	)
+
+	const openSignTab = React.useCallback(
+		(url: string) => {
+			const tab = openDoconchainTab(url)
+			if (!tab) {
+				setReadySignUrl(url)
+				setSigningInOtherTab(false)
+				setRedirecting(false)
+				redirectAttemptedRef.current = true
+				setError("Allow pop-ups for this site, then open signing.")
+				return
+			}
+			setReadySignUrl(null)
+			setError(null)
+			setRedirecting(false)
+			setSigningInOtherTab(true)
+			watchSignTab(tab)
+		},
+		[watchSignTab]
+	)
+
 	const redirectToSign = React.useCallback(async () => {
 		if (!documentFileId || redirectAttemptedRef.current) return
 
@@ -344,13 +517,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 			})) as ResolveIenSignUrlResponse
 			if (result.signDocumentUrl) {
-				if (role === "enp") {
-					sessionStorage.setItem(
-						ienEnpSignPendingStorageKey(appointmentId, documentFileId),
-						String(Date.now())
-					)
-				}
-				window.location.replace(result.signDocumentUrl)
+				openSignTab(result.signDocumentUrl)
 				return
 			}
 			if (result.attestationRequired) {
@@ -375,7 +542,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			}
 			setRedirecting(false)
 		}
-	}, [appointmentId, documentFileId, resolveSignUrl, role])
+	}, [appointmentId, documentFileId, openSignTab, resolveSignUrl, role])
 
 	const handlePresenceGateOpen = React.useCallback(() => {
 		if (redirectAttemptedRef.current || presenceGateCompletedRef.current) return
@@ -392,6 +559,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				documentFileId,
 				role,
 				acknowledged: true,
+				acknowledgmentText: role === "enp" ? attestationDraft.trim() || undefined : undefined,
 			})
 			writeIenAttestAck(ackStorageKey, false)
 			await attestationsQ.refetch()
@@ -408,6 +576,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		enpMustConfirmOnSignPage,
 		recordAttestation,
 		role,
+		attestationDraft,
 		userAttested,
 	])
 
@@ -448,7 +617,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId || !documentFileId || !apt) return
 		if (error) return
 		if (attestationsQ.isPending) return
-		if (isPreSignedParty) return
+		if (preSignedViewerStatusPending || isPreSignedParty) return
 		if (!isInPersonQuickSign) {
 			if (!attestationSatisfied) return
 			// Must persist attestation before resolveSignUrl; otherwise the backend
@@ -483,6 +652,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		enpPresenceSatisfied,
 		isInPersonQuickSign,
 		isPreSignedParty,
+		preSignedViewerStatusPending,
 		meetingSignersQ.isError,
 		meetingSignersQ.isLoading,
 		principalHasSigned,
@@ -492,6 +662,20 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	])
 
 	if (!documentFileId) {
+		const resolvingDefaultDocument =
+			Boolean(defaultDocumentFileId) ||
+			defaultDocumentLoading ||
+			!hasHydrated ||
+			sessionPending ||
+			(Boolean(userId) && aptLoading)
+		if (resolvingDefaultDocument) {
+			return (
+				<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+					<Spinner />
+					Loading…
+				</div>
+			)
+		}
 		return (
 			<Card className="mx-auto max-w-lg">
 				<CardHeader>
@@ -547,7 +731,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<Button
 						variant="outline"
 						className="w-full"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to meeting
 					</Button>
@@ -556,7 +740,78 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
+	if (apt && isAppointmentTerminalForIenResume(apt.status)) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Session cancelled</CardTitle>
+					<CardDescription>
+						This appointment was cancelled, so the IEN signing session is no longer available.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button
+						variant="outline"
+						className="w-full"
+						onClick={() => router.push("/appointments" as Route)}
+					>
+						Back to appointments
+					</Button>
+				</CardContent>
+			</Card>
+		)
+	}
+
+	if (signingInOtherTab || readySignUrl) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">
+						{signingInOtherTab ? "Finish signing in the other tab" : "Open signing"}
+					</CardTitle>
+					<CardDescription>
+						{signingInOtherTab
+							? "When you finish in Blockchain, this page records your signature the same way a remote session does."
+							: "Allow pop-ups, then open signing. This page stays here and records your signature when you finish."}
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					{error ? (
+						<p className="text-destructive text-sm" role="alert">
+							{error}
+						</p>
+					) : null}
+					{readySignUrl ? (
+						<Button
+							className="w-full"
+							onClick={() => {
+								redirectAttemptedRef.current = true
+								openSignTab(readySignUrl)
+							}}
+						>
+							Open signing
+						</Button>
+					) : (
+						<div className="text-muted-foreground flex items-center gap-2 text-sm">
+							<Spinner />
+							Waiting for Blockchain…
+						</div>
+					)}
+				</CardContent>
+			</Card>
+		)
+	}
+
 	if (role !== "enp" && attestationsQ.isPending) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (preSignedViewerStatusPending) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
@@ -584,7 +839,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						<Button
 							variant="outline"
 							className="w-full"
-							onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+							onClick={() => router.push(sessionReturnPath)}
 						>
 							Back to meeting
 						</Button>
@@ -615,7 +870,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							return ensureAttestationRecorded()
 						}}
 						onGateOpen={() => {}}
-						onBack={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onBack={() => router.push(sessionReturnPath)}
 					/>
 					{error ? (
 						<p className="text-destructive mx-auto mt-2 max-w-lg text-center text-sm" role="alert">
@@ -677,12 +932,31 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			})
 			clearEnpSignPending(appointmentId, documentFileId)
 			setShowEnpSignConfirm(false)
-			router.push(`/appointments/${appointmentId}/meeting` as Route)
+			router.push(sessionReturnPath)
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
+			const msg = getOrpcMutationErrorMessage(e, "Could not update your signature status.")
+			clearEnpSignPending(appointmentId, documentFileId)
+			setShowEnpSignConfirm(false)
+			redirectAttemptedRef.current = false
+			if (/does not show your signature yet|not finished/i.test(msg)) {
+				toast.info(
+					"Signing not finished — your notary seal was not recorded. Open signing again when you're ready."
+				)
+			} else {
+				toast.error(msg)
+			}
 		} finally {
 			setConfirmingEnpSign(false)
 		}
+	}
+
+	function handleCancelEnpSignConfirm() {
+		clearEnpSignPending(appointmentId, documentFileId)
+		setShowEnpSignConfirm(false)
+		redirectAttemptedRef.current = false
+		toast.info(
+			"Signing not finished — your notary seal was not recorded. Open signing again when you're ready."
+		)
 	}
 
 	if (role === "enp" && showEnpSignConfirm) {
@@ -692,7 +966,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<CardHeader>
 						<CardTitle className="text-base">Confirm notary signing</CardTitle>
 						<CardDescription>
-							If you finished signing in DocOnChain, confirm below to record your notary signature
+							If you finished signing in Blockchain, confirm below to record your notary signature
 							and return to the session.
 						</CardDescription>
 					</CardHeader>
@@ -700,7 +974,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						<Button
 							variant="outline"
 							className="w-full"
-							onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+							onClick={() => router.push(sessionReturnPath)}
 						>
 							Back to session
 						</Button>
@@ -718,6 +992,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					documentName={null}
 					isConfirming={confirmingEnpSign}
 					onConfirm={() => void handleConfirmEnpSignDone()}
+					onCancel={handleCancelEnpSignConfirm}
 				/>
 			</>
 		)
@@ -749,7 +1024,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 					<Button
 						variant="outline"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to session
 					</Button>
@@ -782,7 +1057,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 					<Button
 						variant="outline"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to meeting
 					</Button>
@@ -834,7 +1109,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					<Button
 						variant="ghost"
 						className="mt-2 w-full"
-						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onClick={() => router.push(sessionReturnPath)}
 					>
 						Back to meeting
 					</Button>
@@ -878,13 +1153,16 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							acknowledged: enpMustConfirmOnSignPage ? acknowledged : userAttested || acknowledged,
 							onAcknowledgedChange,
 							alreadyRecorded: enpMustConfirmOnSignPage ? false : userAttested,
+							editable: role === "enp",
+							editableText: role === "enp" ? attestationDraft : undefined,
+							onEditableTextChange: role === "enp" ? setAttestationDraft : undefined,
 							disabled: recordAttestation.isPending || resolveSignUrl.isPending,
 						}}
 						onBeforeGateOpen={ensureAttestationRecorded}
 						onGateOpen={() => {
 							void handlePresenceGateOpen()
 						}}
-						onBack={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+						onBack={() => router.push(sessionReturnPath)}
 					/>
 					{error ? (
 						<p className="text-destructive mx-auto mt-2 max-w-lg text-center text-sm" role="alert">
@@ -925,7 +1203,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					type="button"
 					variant="ghost"
 					size="sm"
-					onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					onClick={() => router.push(sessionReturnPath)}
 				>
 					Back to meeting
 				</Button>
@@ -952,6 +1230,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					role={role}
 					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					attestationText={attestationText}
+					editable={role === "enp"}
+					editableText={role === "enp" ? attestationDraft : undefined}
+					onEditableTextChange={role === "enp" ? setAttestationDraft : undefined}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={onAcknowledgedChange}
 					disabled={busy}
@@ -989,7 +1270,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					variant="outline"
 					className="w-full"
 					disabled={busy}
-					onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					onClick={() => router.push(sessionReturnPath)}
 				>
 					Back to meeting
 				</Button>

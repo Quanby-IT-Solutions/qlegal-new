@@ -381,7 +381,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 				<SectionTitle>Part II — Contacts</SectionTitle>
 				<div className="grid gap-4 sm:grid-cols-2">
 					<div className="space-y-3">
-						<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+						<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 							Authorized signatory
 						</p>
 						<Detail label="Full name" value={application.signatoryFullName} />
@@ -398,7 +398,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 						/>
 					</div>
 					<div className="space-y-3">
-						<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+						<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 							System administrator
 						</p>
 						<Detail label="Full name" value={application.adminFullName} />
@@ -431,7 +431,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 						className="sm:col-span-2"
 					/>
 					<div className="sm:col-span-2">
-						<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+						<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 							Primary objective
 						</p>
 						<p className="mt-1 whitespace-pre-wrap">{application.primaryObjective}</p>
@@ -454,7 +454,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 					/>
 					<Detail label="Approximate attendees" value={application.approximateAttendees} />
 					<div className="sm:col-span-2">
-						<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+						<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 							Selected slots / dates
 						</p>
 						{slots.length > 0 ? (
@@ -482,7 +482,7 @@ function EnterpriseApplicationFields({ application }: { application: EnterpriseA
 					<Detail label="Signed date" value={application.signedAtDate} />
 					<Detail label="Terms accepted at" value={formatDateTime(application.acceptedTermsAt)} />
 					<div className="sm:col-span-2">
-						<p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wider uppercase">
+						<p className="text-muted-foreground mb-2 text-[0.6875rem] font-semibold tracking-wider uppercase">
 							Signature
 						</p>
 						{application.signatureDataUrl ? (
@@ -525,7 +525,7 @@ function Detail({
 }) {
 	return (
 		<div className={className}>
-			<p className="text-muted-foreground text-[11px] font-semibold tracking-wider uppercase">
+			<p className="text-muted-foreground text-[0.6875rem] font-semibold tracking-wider uppercase">
 				{label}
 			</p>
 			{href ? (

@@ -2,6 +2,8 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { PaymentIntent } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+
 const EXPORT_EMPTY = "—"
 
 export type AdminPaymentsExportMeta = {
@@ -111,7 +113,7 @@ export function downloadAdminPaymentsCsv(
 	]
 
 	const lines = [
-		`# Quanby Legal — Payments export`,
+		`# ${brand.shortName} — Payments export`,
 		`# Generated: ${new Date().toISOString()}`,
 		`# Scope: ${meta.scopeLabel}`,
 		`# Rows: ${rows.length}`,
@@ -173,7 +175,7 @@ export async function downloadAdminPaymentsPdf(
 	let pageIndex = 1
 
 	const drawPageChrome = () => {
-		page.drawText("Quanby Legal — Payments export", {
+		page.drawText(`${brand.shortName} — Payments export`, {
 			x: marginX,
 			y,
 			size: titleSize,

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	aggregateIenSessionHeadlinePhase,
+	ienSessionHeadlineTitle,
 	resolveEffectiveIenDocumentLinksSent,
 	resolveIenDocumentEnpSigned,
+	resolveIenDocumentHeadlinePhase,
 	resolveIenDocumentPartySigningStatus,
 	shouldShowIenLiveSigningPanel,
 } from "../lib/ien-document-party-signing-status"
@@ -42,6 +45,24 @@ describe("resolveIenDocumentPartySigningStatus", () => {
 		})
 	})
 
+	it("keeps Sign & seal blocked when selected to-sign principals are missing from meeting rows", () => {
+		const status = resolveIenDocumentPartySigningStatus({
+			projectSignatories: [
+				{ role: "principal", signedAt: null },
+				{ role: "principal", signedAt: null },
+				{ role: "principal", signedAt: "2026-11-01T00:00:00Z" },
+			],
+			meetingSigners: [{ role: "principal", status: "signed", signedAt: "2026-11-01T00:00:00Z" }],
+			quoteWitnessCount: 0,
+		})
+
+		expect(status).toEqual({
+			principalSigned: false,
+			witnessesSigned: true,
+			partiesDocumentComplete: false,
+		})
+	})
+
 	it("falls back to project signatories before meeting signer rows exist", () => {
 		const status = resolveIenDocumentPartySigningStatus({
 			projectSignatories: [
@@ -69,6 +90,30 @@ describe("resolveIenDocumentPartySigningStatus", () => {
 					{ role: "principal", status: "signed", signedAt: "2026-09-02T01:00:00Z" },
 					{ role: "notary", status: "current", signedAt: null },
 				],
+			})
+		).toBe(true)
+	})
+
+	it("does not treat a prepared pre-signed IEN appointment as links sent until invites go out", () => {
+		expect(
+			resolveEffectiveIenDocumentLinksSent({
+				isPreSigned: true,
+				appointmentPrepared: true,
+				inviteLinksSent: false,
+				meetingSigners: [
+					{ role: "principal", status: "signed", signedAt: "2026-11-04T01:00:00Z" },
+				],
+			})
+		).toBe(false)
+	})
+
+	it("treats pre-signed IEN links as sent only after the invite flag is set", () => {
+		expect(
+			resolveEffectiveIenDocumentLinksSent({
+				isPreSigned: true,
+				appointmentPrepared: true,
+				inviteLinksSent: true,
+				meetingSigners: [],
 			})
 		).toBe(true)
 	})
@@ -111,6 +156,37 @@ describe("shouldShowIenLiveSigningPanel", () => {
 				enpSigned: false,
 			})
 		).toBe(false)
+	})
+})
+
+describe("ien session headline", () => {
+	it("moves from plotting to client signing, then ENP, then congratulations", () => {
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: false, clientDone: false, enpSigned: false })
+		).toBe("plotting")
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: true, clientDone: false, enpSigned: false })
+		).toBe("client_signing")
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: true, clientDone: true, enpSigned: false })
+		).toBe("enp_signing")
+		expect(
+			resolveIenDocumentHeadlinePhase({ plotDone: true, clientDone: true, enpSigned: true })
+		).toBe("complete")
+	})
+
+	it("keeps the earliest document stage until notarization is complete", () => {
+		expect(aggregateIenSessionHeadlinePhase(["client_signing", "plotting"], false)).toBe("plotting")
+		expect(aggregateIenSessionHeadlinePhase(["complete", "enp_signing"], false)).toBe("enp_signing")
+		expect(aggregateIenSessionHeadlinePhase(["complete"], false)).toBe("enp_signing")
+		expect(aggregateIenSessionHeadlinePhase(["complete"], true)).toBe("complete")
+	})
+
+	it("labels each stage for the session card", () => {
+		expect(ienSessionHeadlineTitle("plotting")).toBe("Plot signature")
+		expect(ienSessionHeadlineTitle("client_signing")).toBe("Client Signing")
+		expect(ienSessionHeadlineTitle("enp_signing")).toBe("Sign as ENP")
+		expect(ienSessionHeadlineTitle("complete")).toBe("Congratulations!")
 	})
 })
 

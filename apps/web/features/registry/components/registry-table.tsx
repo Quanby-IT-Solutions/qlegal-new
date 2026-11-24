@@ -16,10 +16,13 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	displayDocNo,
 	displayEntryNumber,
+	formatLedgerEnpRemarks,
+	isCancelledRegistryAct,
 	SC_SYNC_LABELS,
 	type RegistryAct,
 	type SCSyncStatus,
 } from "../lib/fixtures"
+import { formatRegistryScreenFee } from "../lib/format-registry-fees-charged"
 import { bookNoFromAct } from "../lib/notarial-book-filters"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
 import { RegistryActDetailDialog } from "./registry-act-detail-dialog"
@@ -124,11 +127,11 @@ export function RegistryTable({
 	return (
 		<>
 			<div className="min-w-0 overflow-hidden rounded-lg border">
-				<div className="relative max-w-full min-w-0 overflow-x-auto">
+				<div className="relative min-w-0 max-w-full overflow-x-auto">
 					<table
 						data-slot="table"
 						className={cn(
-							"w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
+							"w-full min-w-[90rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
 						)}
 					>
 						<TableHeader>
@@ -141,7 +144,8 @@ export function RegistryTable({
 								<TableHead className="w-[6.5rem]">Date</TableHead>
 								<TableHead className="w-[11rem]">Document</TableHead>
 								<TableHead className="w-[7.5rem]">Notarial act</TableHead>
-								<TableHead className="w-[4.5rem] text-right">Fee</TableHead>
+								<TableHead className="w-[13rem] text-right">Fee</TableHead>
+								<TableHead className="w-[10rem]">Remarks</TableHead>
 								<TableHead className="w-[6.5rem]">SC Sync</TableHead>
 								<TableHead className="w-[9rem]">NRID</TableHead>
 								<TableHead className="w-[10rem]">Project UUID</TableHead>
@@ -158,12 +162,14 @@ export function RegistryTable({
 									r => r.certifiedTrueCopy && r.outcome === "pending"
 								)
 								const pendingVoidRequest = Boolean(
-									act.completionStatus !== "void" &&
+									act.completionStatus === "completed" &&
 									act.voidRequestReason?.trim() &&
 									act.voidRequestedAt
 								)
 								const isSelected = selectedId === act.id
 								const storageExpired = act.storageStatus === "expired"
+								const isCancelled = isCancelledRegistryAct(act)
+								const enpRemarks = formatLedgerEnpRemarks(act)
 
 								return (
 									<TableRow
@@ -222,15 +228,27 @@ export function RegistryTable({
 											<span className="block truncate" title={displayEntryNumber(act)}>
 												{displayEntryNumber(act)}
 											</span>
-											{act.completionStatus === "incomplete" ? (
-												<Badge variant="outline" className="mt-1 text-[9px]">
+											{isCancelled ? (
+												<Badge
+													variant="outline"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
+													title={
+														act.appointmentCancelReason?.trim() ||
+														act.incompleteReason?.trim() ||
+														undefined
+													}
+												>
+													Cancelled
+												</Badge>
+											) : act.completionStatus === "incomplete" ? (
+												<Badge variant="outline" className="mt-1 text-[0.5625rem]">
 													Incomplete
 												</Badge>
 											) : null}
 											{act.completionStatus === "void" ? (
 												<Badge
 													variant="outline"
-													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
 												>
 													Void
 												</Badge>
@@ -238,27 +256,27 @@ export function RegistryTable({
 											{pendingVoidRequest ? (
 												<Badge
 													variant="outline"
-													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
 													title={act.voidRequestReason ?? undefined}
 												>
 													Void request
 												</Badge>
 											) : null}
 											{act.signingMode === "pre_signed" ? (
-												<Badge variant="secondary" className="mt-1 text-[9px]">
+												<Badge variant="secondary" className="mt-1 text-[0.5625rem]">
 													Pre-signed
 												</Badge>
 											) : null}
 											{storageExpired ? (
 												<Badge
 													variant="outline"
-													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+													className="border-destructive/40 text-destructive mt-1 text-[0.5625rem]"
 												>
 													Storage expired
 												</Badge>
 											) : null}
 											{pendingCtc ? (
-												<Badge variant="secondary" className="mt-1 text-[9px]">
+												<Badge variant="secondary" className="mt-1 text-[0.5625rem]">
 													CTC pending
 												</Badge>
 											) : null}
@@ -285,14 +303,17 @@ export function RegistryTable({
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowFee : undefined}
-											className="text-right text-xs tabular-nums"
+											className="text-right text-xs whitespace-nowrap tabular-nums"
 										>
-											₱{act.fee.toLocaleString()}
+											{formatRegistryScreenFee(act)}
+										</TableCell>
+										<TableCell className="truncate text-xs" title={enpRemarks}>
+											{enpRemarks}
 										</TableCell>
 										<TableCell id={isTourRow ? tourAnchors.notarialBookRowScSync : undefined}>
 											<Badge
 												variant={SC_VARIANT[act.scSync]}
-												className={cn("text-[10px]", storageExpired && "opacity-70")}
+												className={cn("text-[0.625rem]", storageExpired && "opacity-70")}
 											>
 												{SC_SYNC_LABELS[act.scSync]}
 											</Badge>
@@ -313,17 +334,17 @@ export function RegistryTable({
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowPassword : undefined}
-											className="align-top whitespace-normal"
+											className="whitespace-normal align-top"
 										>
 											<RegistryPasswordCell
-												password={act.documentPassword}
+												password={isCancelled ? null : act.documentPassword}
 												disabled={storageExpired}
 											/>
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowNotarizedPdf : undefined}
 											onClick={e => e.stopPropagation()}
-											className="text-foreground align-top whitespace-normal"
+											className="text-foreground whitespace-normal align-top"
 										>
 											<RegistryNotarizedPdfCell act={act} />
 										</TableCell>

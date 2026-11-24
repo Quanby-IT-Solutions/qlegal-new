@@ -6,6 +6,7 @@ import Link from "next/link"
 
 import type { AdminEnpPartnerApplication } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -45,7 +46,7 @@ const INTEREST_LABELS: Record<string, string> = {
 	expand: "Expand my notarial practice",
 	remote: "Serve clients remotely",
 	reach: "Increase client reach",
-	technology: "Access digital notarization technology",
+	technology: "Access electronic notarization technology",
 	records: "Streamline notarial recordkeeping",
 	opportunities: "Generate additional professional opportunities",
 	other: "Other",
@@ -336,7 +337,7 @@ export function AdminEnpPartnerApplicationDetailContent({
 
 			<Card>
 				<CardHeader>
-					<CardTitle className="text-base">V. QLegal Partner Preferences</CardTitle>
+					<CardTitle className="text-base">V. {brand.shortName} Partner Preferences</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-4">
 					<ListDetailItem

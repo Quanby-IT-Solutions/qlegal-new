@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray, isNull } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import type {
 	DenyEnpCommissionApplication,
@@ -407,10 +407,39 @@ export class EnpCommissionApplicationsService {
 				updatedAt: now,
 			})
 
+			// A revoked certificate (active revocation marker, through a pending or rejected
+			// replacement) is restored only by a superadmin's certificate re-approval (T-007). The
+			// grant still records the commission, but leaves the certificate review alone.
+			const [certificate] = await tx
+				.select({ revokedAt: enpProfiles.commissionCertificateRevokedAt })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.userId, row.applicantUserId))
+				.limit(1)
+				.for("update")
+			const revokedLineage = certificate?.revokedAt != null
+
 			await tx
 				.update(enpProfiles)
 				.set({
 					commissionValidUntil: termEndDate,
+					// Granting an electronic commission means the ENP already has a certificate;
+					// do not force the separate upload+approve prompt afterward.
+					certificateStatus: "certified",
+					...(revokedLineage
+						? {}
+						: {
+								commissionCertificateStatus: "approved" as const,
+								commissionCertificateRevision: sql`${enpProfiles.commissionCertificateRevision} + 1`,
+							}),
+					courseCompletedAt: sql`coalesce(${enpProfiles.courseCompletedAt}, ${now})`,
+					...(input.certificateFileObjectId && !revokedLineage
+						? {
+								commissionCertificateFileObjectId: input.certificateFileObjectId,
+								commissionCertificateSubmittedAt: now,
+								commissionCertificateReviewedAt: now,
+								commissionCertificateReviewedByUserId: ctx.userId,
+							}
+						: {}),
 					updatedAt: now,
 				})
 				.where(eq(enpProfiles.userId, row.applicantUserId))

@@ -140,7 +140,7 @@ export function useDocumentSigning(meetingId: string) {
 					clearLocalSigned(documentId)
 					await refetchDocumentSigners(documentId)
 					toast.error(
-						"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated."
+						"A recipient declined this document in Blockchain. It is not signed, and the notarized PDF cannot be generated."
 					)
 					signPopupDocumentIdRef.current = null
 					return "declined"
@@ -323,7 +323,7 @@ export function useDocumentSigning(meetingId: string) {
 
 				toast.message("Signing opened in a new tab", {
 					description:
-						"If DocOnChain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
+						"If Blockchain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
 					duration: 10_000,
 				})
 

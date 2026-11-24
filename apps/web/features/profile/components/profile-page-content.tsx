@@ -5,30 +5,41 @@ import { useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { NotarialActRates, UserProfile } from "@repo/contracts"
+import {
+	ULAS_NOT_APPLICABLE,
+	type McleStatus,
+	type NotarialActRates,
+	type UserProfile,
+} from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Textarea } from "@/core/components/ui/textarea"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
-import { ClientWalletBanner } from "@/features/appointments/components/client-wallet-banner"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionCertificateCard } from "@/features/enp-commission-certificate/components/enp-commission-certificate-card"
+import { EnpClientInviteQrCard } from "@/features/enp-client-invite/components/enp-client-invite-qr-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { EnpBionoteCard } from "@/features/profile/components/enp-bionote-card"
+import { EnpPaymentPolicyCard } from "@/features/profile/components/enp-payment-policy-card"
 import {
 	accountRoleBadgeLabel,
-	isLawyerAccount,
+	isConsultationOnlyAccount,
 	resolveProfileAccountRoleBadge,
 } from "@/features/profile/lib/account-role-badge"
+import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
@@ -45,13 +56,18 @@ import { EnpLegalSpecializationsCard } from "./enp-legal-specializations-card"
 import { EnpNotarialActRatesCard } from "./enp-notarial-act-rates-card"
 import { EnpProfileBento } from "./enp-profile-bento"
 import { EnpProfileCompleteCta } from "./enp-profile-complete-cta"
+import { EnpQreditsBankTransferCard } from "./enp-qredits-bank-transfer-card"
 import { EnpReviewsCard } from "./enp-reviews-card"
-import { EsnappedAccountCard } from "./esnapped-account-card"
+import { EnpServicesProvidedCard } from "./enp-services-provided-card"
+import { EnpTaxInformationCard } from "./enp-tax-information-card"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { LawyerProfileBento } from "./lawyer-profile-bento"
 import { LawyerUnlockEnpCta } from "./lawyer-unlock-enp-cta"
 import { NotarialCredentialField } from "./notarial-credential-field"
+import { NotarialFieldLabel } from "./notarial-field-label"
+import { PrincipalProfileBento } from "./principal-profile-bento"
 import { ProfileDatePicker } from "./profile-date-picker"
+import { PUBLIC_PAGE_BIONOTE_ANCHOR, PublicPageCard } from "./public-page-card"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -83,9 +99,23 @@ function roleDisplayLabel(
 	return accountRoleBadgeLabel(resolveProfileAccountRoleBadge(profile))
 }
 
-function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
+function sanitizeProfileName(value: string) {
+	return value.replace(/[^\p{L}\s'.-]/gu, "")
+}
+
+function ReadOnlyField({
+	label,
+	value,
+	id,
+	className,
+}: {
+	label: string
+	value: string
+	id?: string
+	className?: string
+}) {
 	return (
-		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
+		<div id={id} className={cn("min-w-0 scroll-mt-24 space-y-1", className)}>
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
 			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
 		</div>
@@ -93,7 +123,10 @@ function ReadOnlyField({ label, value, id }: { label: string; value: string; id?
 }
 
 type ProfileFormState = {
-	name: string
+	firstName: string
+	middleName: string
+	lastName: string
+	suffix: string
 	email: string
 	phone: string
 	rollNumber: string
@@ -105,20 +138,28 @@ type ProfileFormState = {
 	ptrDate: string
 	ibpNumber: string
 	ibpDate: string
+	ibpChapter: string
+	mcleStatus: "" | McleStatus
 	mclePeriod: string
 	mcleNumber: string
 	mcleDate: string
 	officeAddress: string
+	commissionArea: string
 	residentialAddress: string
 	residentialBarangay: string
 	residentialCityProvince: string
-	commissionArea: string
+	ulasCompliance: string
+	ulasNote: string
+	ulasDate: string
 }
 
 type ProfileSkeletonVariant = "principal" | "enp"
 
 const PERSONAL_FIELDS: Array<keyof ProfileFormState> = [
-	"name",
+	"firstName",
+	"middleName",
+	"lastName",
+	"suffix",
 	"email",
 	"phone",
 	"residentialAddress",
@@ -136,16 +177,24 @@ const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
 	"ptrDate",
 	"ibpNumber",
 	"ibpDate",
+	"ibpChapter",
+	"mcleStatus",
 	"mclePeriod",
 	"mcleNumber",
 	"mcleDate",
 	"officeAddress",
 	"commissionArea",
+	"ulasCompliance",
+	"ulasNote",
+	"ulasDate",
 ]
 
 function emptyProfileForm(): ProfileFormState {
 	return {
-		name: "",
+		firstName: "",
+		middleName: "",
+		lastName: "",
+		suffix: "",
 		email: "",
 		phone: "",
 		rollNumber: "",
@@ -157,20 +206,28 @@ function emptyProfileForm(): ProfileFormState {
 		ptrDate: "",
 		ibpNumber: "",
 		ibpDate: "",
+		ibpChapter: "",
+		mcleStatus: "",
 		mclePeriod: "",
 		mcleNumber: "",
 		mcleDate: "",
 		officeAddress: "",
+		commissionArea: "",
 		residentialAddress: "",
 		residentialBarangay: "",
 		residentialCityProvince: "",
-		commissionArea: "",
+		ulasCompliance: "",
+		ulasNote: "",
+		ulasDate: "",
 	}
 }
 
 function profileToForm(profile: UserProfile): ProfileFormState {
 	return {
-		name: profile.name.trim(),
+		firstName: profile.firstName?.trim() ?? "",
+		middleName: profile.middleName?.trim() ?? "",
+		lastName: profile.lastName?.trim() ?? "",
+		suffix: profile.nameSuffix?.trim() ?? "",
 		email: profile.email,
 		phone: profile.phone ?? "",
 		rollNumber: profile.rollNumber ?? "",
@@ -182,14 +239,19 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		ptrDate: profile.ptrDate ?? "",
 		ibpNumber: profile.ibpNumber ?? "",
 		ibpDate: profile.ibpDate ?? "",
+		ibpChapter: profile.ibpChapter ?? "",
+		mcleStatus: profile.mcleStatus ?? "",
 		mclePeriod: profile.mclePeriod ?? "",
 		mcleNumber: profile.mcleNumber ?? "",
 		mcleDate: profile.mcleDate ?? "",
 		officeAddress: profile.officeAddress ?? "",
+		commissionArea: profile.commissionArea ?? "",
 		residentialAddress: profile.residentialAddress ?? "",
 		residentialBarangay: profile.residentialBarangay ?? "",
 		residentialCityProvince: profile.residentialCityProvince ?? "",
-		commissionArea: profile.commissionArea ?? profile.regionProvinceCity ?? "",
+		ulasCompliance: profile.ulasCompliance ?? "",
+		ulasNote: profile.ulasNote ?? "",
+		ulasDate: profile.ulasDate ?? "",
 	}
 }
 
@@ -261,9 +323,30 @@ export function ProfilePageSkeleton({ variant }: { variant: ProfileSkeletonVaria
 				</>
 			) : (
 				<>
-					<ProfileCardSkeleton titleWidth="w-28" rows={1} />
-					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
-					<ProfileCardSkeleton titleWidth="w-40" rows={5} />
+					<div className="border-border/60 space-y-6 rounded-2xl border px-5 py-6 sm:px-7 sm:py-7">
+						<div className="flex flex-col items-center gap-5 sm:flex-row">
+							<Skeleton className="size-28 shrink-0 rounded-full md:size-32" />
+							<div className="w-full min-w-0 flex-1 space-y-3">
+								<Skeleton className="mx-auto h-3 w-24 sm:mx-0" />
+								<Skeleton className="mx-auto h-8 w-64 max-w-full sm:mx-0" />
+								<Skeleton className="mx-auto h-7 w-20 rounded-full sm:mx-0" />
+							</div>
+						</div>
+						<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+							{Array.from({ length: 4 }).map((_, index) => (
+								<Skeleton key={index} className="h-16 rounded-xl" />
+							))}
+						</div>
+					</div>
+					<div className="grid items-start gap-4 lg:grid-cols-12">
+						<div className="lg:col-span-7 xl:col-span-8">
+							<ProfileCardSkeleton titleWidth="w-44" rows={6} />
+						</div>
+						<div className="space-y-4 lg:col-span-5 xl:col-span-4">
+							<ProfileCardSkeleton titleWidth="w-40" rows={3} />
+							<ProfileCardSkeleton titleWidth="w-28" rows={1} />
+						</div>
+					</div>
 				</>
 			)}
 		</div>
@@ -285,7 +368,16 @@ export function ProfilePageContent({
 	const [savedFormSnapshot, setSavedFormSnapshot] =
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
-	const notarialFieldErrors = React.useMemo(() => getNotarialFormFieldErrors(form), [form])
+	const requireUlas = profile ? !isConsultationOnlyAccount(profile) : false
+	const certificateMcleLine = mcleCertificateLine({
+		status: form.mcleStatus,
+		number: form.mcleNumber,
+		date: form.mcleDate,
+	})
+	const notarialFieldErrors = React.useMemo(
+		() => getNotarialFormFieldErrors(form, { requireUlas }),
+		[form, requireUlas]
+	)
 	const notarialFormHasErrors = Object.keys(notarialFieldErrors).length > 0
 	const personalPhoneError = React.useMemo(() => {
 		if (isValidPhoneInput(form.phone)) return null
@@ -315,7 +407,8 @@ export function ProfilePageContent({
 			focus !== "tokens" &&
 			focus !== "attestation" &&
 			focus !== "wallet" &&
-			focus !== "esnapped"
+			focus !== "esnapped" &&
+			focus !== "commission-certificate"
 		) {
 			return
 		}
@@ -332,7 +425,9 @@ export function ProfilePageContent({
 								? "profile-attestation-text"
 								: focus === "wallet"
 									? "profile-wallet"
-									: "profile-tokens"
+									: focus === "commission-certificate"
+										? "profile-commission-certificate"
+										: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -342,7 +437,7 @@ export function ProfilePageContent({
 		void refetch()
 	}
 
-	function update(field: keyof ProfileFormState, value: string) {
+	function update<K extends keyof ProfileFormState>(field: K, value: ProfileFormState[K]) {
 		setForm(prev => ({ ...prev, [field]: value }))
 	}
 
@@ -350,7 +445,7 @@ export function ProfilePageContent({
 		setForm(previous => {
 			const next = { ...previous }
 			for (const field of fields) {
-				next[field] = savedFormSnapshot[field]
+				Object.assign(next, { [field]: savedFormSnapshot[field] })
 			}
 			return next
 		})
@@ -364,10 +459,12 @@ export function ProfilePageContent({
 	}, [profile])
 
 	const savePersonal = async (): Promise<boolean> => {
-		const name = form.name.trim()
-		const nameLocked = profile?.identityStatus === "verified"
-		if (!nameLocked && !name) {
-			toast.error("Full name is required.")
+		const firstName = form.firstName.trim()
+		const middleName = form.middleName.trim()
+		const lastName = form.lastName.trim()
+		const suffix = form.suffix.trim()
+		if (!firstName || !lastName) {
+			toast.error("First name and last name are required.")
 			return false
 		}
 		if (!isValidPhoneInput(form.phone)) {
@@ -378,7 +475,10 @@ export function ProfilePageContent({
 		const showPrincipalAddressParts = profile?.role === "client"
 		try {
 			await updateProfile.mutateAsync({
-				...(nameLocked ? {} : { name }),
+				firstName,
+				middleName,
+				lastName,
+				suffix,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress.trim() } : {}),
 				...(showPrincipalAddressParts
@@ -390,7 +490,10 @@ export function ProfilePageContent({
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
-				...(nameLocked ? {} : { name }),
+				firstName,
+				middleName,
+				lastName,
+				suffix,
 				email: form.email,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),
@@ -410,7 +513,7 @@ export function ProfilePageContent({
 	}
 
 	const saveNotarial = async (): Promise<boolean> => {
-		const fieldErrors = getNotarialFormFieldErrors(form)
+		const fieldErrors = getNotarialFormFieldErrors(form, { requireUlas })
 		if (Object.keys(fieldErrors).length > 0) {
 			const firstField = Object.keys(fieldErrors)[0] as keyof typeof NOTARIAL_FIELD_DOM_IDS
 			document.getElementById(NOTARIAL_FIELD_DOM_IDS[firstField])?.focus()
@@ -427,11 +530,16 @@ export function ProfilePageContent({
 				ptrDate: form.ptrDate.trim() || undefined,
 				ibpNumber: form.ibpNumber.trim() || undefined,
 				ibpDate: form.ibpDate.trim() || undefined,
+				ibpChapter: form.ibpChapter.trim() || undefined,
+				mcleStatus: form.mcleStatus || undefined,
 				mclePeriod: form.mclePeriod.trim() || undefined,
-				mcleNumber: form.mcleNumber.trim() || undefined,
+				mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber.trim() || undefined,
 				mcleDate: form.mcleDate.trim() || undefined,
 				officeAddress: form.officeAddress.trim() || undefined,
 				commissionArea: form.commissionArea.trim() || undefined,
+				ulasCompliance: form.ulasCompliance.trim() || undefined,
+				ulasNote: form.ulasNote.trim() || undefined,
+				ulasDate: form.ulasDate.trim() || undefined,
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
@@ -444,11 +552,16 @@ export function ProfilePageContent({
 				ptrDate: form.ptrDate.trim(),
 				ibpNumber: form.ibpNumber.trim(),
 				ibpDate: form.ibpDate.trim(),
+				ibpChapter: form.ibpChapter.trim(),
+				mcleStatus: form.mcleStatus,
 				mclePeriod: form.mclePeriod.trim(),
-				mcleNumber: form.mcleNumber.trim(),
+				mcleNumber: form.mcleStatus === "newly_admitted" ? "" : form.mcleNumber.trim(),
 				mcleDate: form.mcleDate.trim(),
 				officeAddress: form.officeAddress.trim(),
 				commissionArea: form.commissionArea.trim(),
+				ulasCompliance: form.ulasCompliance.trim(),
+				ulasNote: form.ulasNote.trim(),
+				ulasDate: form.ulasDate.trim(),
 			}))
 			toast.success("Notarial credentials saved")
 			return true
@@ -466,7 +579,7 @@ export function ProfilePageContent({
 	}
 
 	const isEnp = profile.role === "enp"
-	const isLawyer = isLawyerAccount(profile)
+	const isLawyer = isConsultationOnlyAccount(profile)
 	const isClient = profile.role === "client"
 	const isEnpLike =
 		profile.role === "enp" ||
@@ -527,7 +640,7 @@ export function ProfilePageContent({
 												profile.firmBranding?.name ?? profile.subOrgName ?? "this firm"
 											if (
 												!window.confirm(
-													`Leave ${orgName}? You will return to the general QLegal client experience. Your past documents and appointments stay on your account.`
+													`Leave ${orgName}? You will return to the general ${brand.shortName} client experience. Your past documents and appointments stay on your account.`
 												)
 											) {
 												return
@@ -567,37 +680,55 @@ export function ProfilePageContent({
 				onSave={savePersonal}
 				onCancel={() => resetFields(PERSONAL_FIELDS)}
 			>
-				{editing => {
-					const nameLocked = profile.identityStatus === "verified"
-					return editing ? (
+				{editing =>
+					editing ? (
 						<div className="grid gap-4 sm:grid-cols-3">
-							{nameLocked ? (
-								<div className="text-muted-foreground text-xs sm:col-span-3">
-									Name is locked to your verified government ID and cannot be edited.
-								</div>
-							) : null}
-							<div className="space-y-1.5 sm:col-span-3">
-								<Label htmlFor="p-fullname">Full Name</Label>
+							<div className="space-y-1.5">
+								<Label htmlFor="p-first-name">First name</Label>
 								<Input
-									id="p-fullname"
-									value={form.name}
-									disabled={nameLocked}
-									readOnly={nameLocked}
-									autoComplete="name"
-									onChange={e =>
-										nameLocked
-											? undefined
-											: update("name", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
-									}
+									id="p-first-name"
+									value={form.firstName}
+									autoComplete="given-name"
+									onChange={e => update("firstName", sanitizeProfileName(e.target.value))}
 								/>
 							</div>
 							<div className="space-y-1.5">
-								<Label htmlFor="p-email">Email</Label>
+								<Label htmlFor="p-middle-name">Middle name</Label>
+								<Input
+									id="p-middle-name"
+									value={form.middleName}
+									autoComplete="additional-name"
+									onChange={e => update("middleName", sanitizeProfileName(e.target.value))}
+								/>
+							</div>
+							<div className="space-y-1.5">
+								<Label htmlFor="p-last-name">Last name</Label>
+								<Input
+									id="p-last-name"
+									value={form.lastName}
+									autoComplete="family-name"
+									onChange={e => update("lastName", sanitizeProfileName(e.target.value))}
+								/>
+							</div>
+							<div className="space-y-1.5">
+								<Label htmlFor="p-suffix">Suffix (optional)</Label>
+								<Input
+									id="p-suffix"
+									value={form.suffix}
+									autoComplete="honorific-suffix"
+									placeholder="Jr., Sr., III"
+									onChange={e => update("suffix", sanitizeProfileName(e.target.value))}
+								/>
+							</div>
+							<div className="space-y-1.5">
+								<Label htmlFor="p-email">Email (cannot be changed)</Label>
 								<Input
 									id="p-email"
 									type="email"
 									value={form.email}
-									onChange={e => update("email", e.target.value)}
+									readOnly
+									aria-readonly="true"
+									className="bg-muted/50"
 								/>
 							</div>
 							<div className="space-y-1.5">
@@ -673,20 +804,33 @@ export function ProfilePageContent({
 							) : null}
 						</div>
 					) : (
-						<div className="grid gap-4 sm:grid-cols-3">
-							<div className="sm:col-span-3">
-								<ReadOnlyField label="Full Name" value={form.name} />
-							</div>
+						<div className="grid gap-4 sm:grid-cols-3 lg:gap-x-4 lg:gap-y-3">
+							<ReadOnlyField label="First name" value={form.firstName} />
+							<ReadOnlyField label="Middle name" value={form.middleName} />
+							<ReadOnlyField label="Last name" value={form.lastName} />
+							<ReadOnlyField label="Suffix (optional)" value={form.suffix} />
 							<ReadOnlyField label="Email" value={form.email} />
 							<ReadOnlyField label="Phone" value={form.phone} />
 							{showPersonalAddress && isClient ? (
 								<>
 									<div className="sm:col-span-3">
-										<ReadOnlyField label="House no. / Street" value={form.residentialAddress} />
+										<ReadOnlyField
+											label="House no. / Street"
+											value={form.residentialAddress}
+											className={form.residentialAddress ? undefined : "space-y-0.5"}
+										/>
 									</div>
-									<ReadOnlyField label="Barangay" value={form.residentialBarangay} />
+									<ReadOnlyField
+										label="Barangay"
+										value={form.residentialBarangay}
+										className={form.residentialBarangay ? undefined : "space-y-0.5"}
+									/>
 									<div className="sm:col-span-2">
-										<ReadOnlyField label="City / Province" value={form.residentialCityProvince} />
+										<ReadOnlyField
+											label="City / Province"
+											value={form.residentialCityProvince}
+											className={form.residentialCityProvince ? undefined : "space-y-0.5"}
+										/>
 									</div>
 								</>
 							) : showPersonalAddress ? (
@@ -696,291 +840,437 @@ export function ProfilePageContent({
 							) : null}
 						</div>
 					)
-				}}
+				}
 			</EditableCard>
 		</div>
 	)
 
-	const notarialCredentialsCard = isEnp ? (
-		<div id="profile-notarial-credentials" className="scroll-mt-24">
-			<TooltipProvider delay={200}>
-				<EditableCard
-					title="Notarial Credentials"
-					onSave={saveNotarial}
-					onCancel={() => resetFields(NOTARIAL_FIELDS)}
-					saveDisabled={notarialFormHasErrors}
-					editing={notarialEditing}
-					onEditingChange={setNotarialEditing}
-				>
-					{editing =>
-						editing ? (
-							<div className="space-y-4">
-								<p className="text-muted-foreground text-sm leading-relaxed">
-									These details are sent to DocOnChain when you create a signing project and appear
-									on your electronic notarial seal. Hover the <span className="font-medium">?</span>{" "}
-									beside each field for an example.
-								</p>
-								<div className="grid gap-4 sm:grid-cols-2">
-									<NotarialCredentialField
-										htmlFor="nc-roll"
-										label="Roll of Attorneys no."
-										sample={NOTARIAL_FIELD_HINTS.rollNumber}
-										error={notarialFieldErrors.rollNumber}
-									>
-										<Input
-											id="nc-roll"
-											inputMode="numeric"
-											autoComplete="off"
-											value={form.rollNumber}
-											onChange={e => update("rollNumber", e.target.value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-roll-date"
-										label="Roll date"
-										sample={NOTARIAL_FIELD_HINTS.rollDate}
-										error={notarialFieldErrors.rollDate}
-									>
-										<ProfileDatePicker
-											id="nc-roll-date"
-											value={form.rollDate}
-											onChange={value => update("rollDate", value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-npn"
-										label="NPN"
-										sample={NOTARIAL_FIELD_HINTS.commissionNumber}
-										error={notarialFieldErrors.npn}
-									>
-										<Input
-											id="nc-npn"
-											value={form.npn}
-											onChange={e => update("npn", e.target.value)}
-											placeholder="NPN-2026-00013"
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-expiry"
-										label="Commission valid until"
-										sample={NOTARIAL_FIELD_HINTS.commissionExpiry}
-										error={notarialFieldErrors.commissionExpiry}
-									>
-										<ProfileDatePicker
-											id="nc-expiry"
-											value={form.commissionExpiry}
-											onChange={value => update("commissionExpiry", value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-ptr"
-										label="PTR no."
-										sample={NOTARIAL_FIELD_HINTS.ptrNumber}
-										error={notarialFieldErrors.ptrNumber}
-									>
-										<Input
-											id="nc-ptr"
-											inputMode="numeric"
-											autoComplete="off"
-											value={form.ptrNumber}
-											onChange={e => update("ptrNumber", e.target.value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-ptr-loc"
-										label="PTR place of issuance"
-										sample={NOTARIAL_FIELD_HINTS.ptrLocation}
-										error={notarialFieldErrors.ptrLocation}
-									>
-										<Input
-											id="nc-ptr-loc"
-											value={form.ptrLocation}
-											onChange={e => update("ptrLocation", e.target.value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-ptr-date"
-										label="PTR date of issuance"
-										sample={NOTARIAL_FIELD_HINTS.ptrDate}
-										error={notarialFieldErrors.ptrDate}
-									>
-										<ProfileDatePicker
-											id="nc-ptr-date"
-											value={form.ptrDate}
-											onChange={value => update("ptrDate", value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-ibp"
-										label="IBP membership no."
-										sample={NOTARIAL_FIELD_HINTS.ibpNumber}
-										error={notarialFieldErrors.ibpNumber}
-									>
-										<Input
-											id="nc-ibp"
-											inputMode="numeric"
-											autoComplete="off"
-											value={form.ibpNumber}
-											onChange={e => update("ibpNumber", e.target.value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-ibp-date"
-										label="IBP date"
-										sample={NOTARIAL_FIELD_HINTS.ibpDate}
-										error={notarialFieldErrors.ibpDate}
-									>
-										<Input
-											id="nc-ibp-date"
-											value={form.ibpDate}
-											onChange={e => update("ibpDate", e.target.value)}
-											placeholder="Dec 18, 2024 (for 2025)"
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-mcle-period"
-										label="MCLE compliance note"
-										sample={NOTARIAL_FIELD_HINTS.mclePeriod}
-										error={notarialFieldErrors.mclePeriod}
-										className="sm:col-span-2"
-									>
-										<Textarea
-											id="nc-mcle-period"
-											rows={2}
-											value={form.mclePeriod}
-											onChange={e => update("mclePeriod", e.target.value)}
-											placeholder="e.g. Valid until 12/30/2026"
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-mcle"
-										label="MCLE compliance no."
-										sample={NOTARIAL_FIELD_HINTS.mcleNumber}
-										error={notarialFieldErrors.mcleNumber}
-									>
-										<Input
-											id="nc-mcle"
-											inputMode="numeric"
-											autoComplete="off"
-											value={form.mcleNumber}
-											onChange={e => update("mcleNumber", e.target.value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-mcle-date"
-										label="MCLE date"
-										sample={NOTARIAL_FIELD_HINTS.mcleDate}
-										error={notarialFieldErrors.mcleDate}
-									>
-										<ProfileDatePicker
-											id="nc-mcle-date"
-											value={form.mcleDate}
-											onChange={value => update("mcleDate", value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-office"
-										label="Business / notary address"
-										sample={NOTARIAL_FIELD_HINTS.officeAddress}
-										error={notarialFieldErrors.officeAddress}
-										className="sm:col-span-2"
-									>
-										<Textarea
-											id="nc-office"
-											rows={2}
-											value={form.officeAddress}
-											onChange={e => update("officeAddress", e.target.value)}
-										/>
-									</NotarialCredentialField>
-									<NotarialCredentialField
-										htmlFor="nc-commission"
-										label="Commission area"
-										sample={NOTARIAL_FIELD_HINTS.commissionArea}
-										error={notarialFieldErrors.commissionArea}
-									>
-										<Input
-											id="nc-commission"
-											value={form.commissionArea}
-											onChange={e => update("commissionArea", e.target.value)}
-										/>
-									</NotarialCredentialField>
+	const notarialCredentialsCard =
+		isEnp || isLawyer ? (
+			<div id="profile-notarial-credentials" className="scroll-mt-24">
+				<TooltipProvider delay={200}>
+					<EditableCard
+						title="Notarial Credentials"
+						onSave={saveNotarial}
+						onCancel={() => resetFields(NOTARIAL_FIELDS)}
+						saveDisabled={notarialFormHasErrors}
+						editing={notarialEditing}
+						onEditingChange={setNotarialEditing}
+					>
+						{editing =>
+							editing ? (
+								<div className="space-y-4">
+									<p className="text-muted-foreground text-sm leading-relaxed">
+										These details are sent to Blockchain when you create a signing project and
+										appear on your electronic notarial seal. Hover the{" "}
+										<span className="font-medium">?</span> beside each field for an example.
+									</p>
+									<div className="grid gap-4 sm:grid-cols-2">
+										<NotarialCredentialField
+											htmlFor="nc-roll"
+											label="Roll of Attorneys no."
+											sample={NOTARIAL_FIELD_HINTS.rollNumber}
+											error={notarialFieldErrors.rollNumber}
+										>
+											<Input
+												id="nc-roll"
+												inputMode="numeric"
+												autoComplete="off"
+												value={form.rollNumber}
+												onChange={e => update("rollNumber", e.target.value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-roll-date"
+											label="Commission start date"
+											sample={NOTARIAL_FIELD_HINTS.rollDate}
+											error={notarialFieldErrors.rollDate}
+										>
+											<ProfileDatePicker
+												id="nc-roll-date"
+												value={form.rollDate}
+												onChange={value => update("rollDate", value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-npn"
+											label="NPN"
+											sample={NOTARIAL_FIELD_HINTS.commissionNumber}
+											error={notarialFieldErrors.npn}
+										>
+											<Input
+												id="nc-npn"
+												value={form.npn}
+												onChange={e => update("npn", e.target.value)}
+												placeholder="NPN-2026-00013"
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-expiry"
+											label="Commission valid until"
+											sample={NOTARIAL_FIELD_HINTS.commissionExpiry}
+											error={notarialFieldErrors.commissionExpiry}
+										>
+											<ProfileDatePicker
+												id="nc-expiry"
+												value={form.commissionExpiry}
+												onChange={value => update("commissionExpiry", value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ptr"
+											label="PTR no."
+											sample={NOTARIAL_FIELD_HINTS.ptrNumber}
+											error={notarialFieldErrors.ptrNumber}
+										>
+											<Input
+												id="nc-ptr"
+												inputMode="numeric"
+												autoComplete="off"
+												value={form.ptrNumber}
+												onChange={e => update("ptrNumber", e.target.value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ptr-loc"
+											label="PTR place of issuance"
+											sample={NOTARIAL_FIELD_HINTS.ptrLocation}
+											error={notarialFieldErrors.ptrLocation}
+										>
+											<Input
+												id="nc-ptr-loc"
+												value={form.ptrLocation}
+												onChange={e => update("ptrLocation", e.target.value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ptr-date"
+											label="PTR date of issuance"
+											sample={NOTARIAL_FIELD_HINTS.ptrDate}
+											error={notarialFieldErrors.ptrDate}
+										>
+											<ProfileDatePicker
+												id="nc-ptr-date"
+												value={form.ptrDate}
+												onChange={value => update("ptrDate", value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ibp"
+											label="IBP membership no."
+											sample={NOTARIAL_FIELD_HINTS.ibpNumber}
+											error={notarialFieldErrors.ibpNumber}
+										>
+											<Input
+												id="nc-ibp"
+												inputMode="numeric"
+												autoComplete="off"
+												value={form.ibpNumber}
+												onChange={e => update("ibpNumber", e.target.value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ibp-date"
+											label="IBP date"
+											sample={NOTARIAL_FIELD_HINTS.ibpDate}
+											error={notarialFieldErrors.ibpDate}
+										>
+											<Input
+												id="nc-ibp-date"
+												value={form.ibpDate}
+												onChange={e => update("ibpDate", e.target.value)}
+												placeholder="Dec 18, 2024 (for 2025)"
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ibp-chapter"
+											label="Member of IBP chapter"
+											sample={NOTARIAL_FIELD_HINTS.ibpChapter}
+											error={notarialFieldErrors.ibpChapter}
+											required
+										>
+											<Input
+												id="nc-ibp-chapter"
+												value={form.ibpChapter}
+												onChange={e => update("ibpChapter", e.target.value)}
+												placeholder="e.g. Albay Chapter"
+											/>
+										</NotarialCredentialField>
+										<div className="space-y-2 sm:col-span-2">
+											<NotarialFieldLabel
+												htmlFor="nc-mcle-status"
+												label="MCLE compliance"
+												sample={NOTARIAL_FIELD_HINTS.mcleStatus}
+											/>
+											<RadioGroup
+												id="nc-mcle-status"
+												value={form.mcleStatus}
+												onValueChange={value => update("mcleStatus", value as McleStatus)}
+												className="flex flex-wrap gap-x-6 gap-y-2"
+											>
+												<label className="flex items-center gap-2 text-sm">
+													<RadioGroupItem value="newly_admitted" />
+													Newly Admitted Lawyer
+												</label>
+												<label className="flex items-center gap-2 text-sm">
+													<RadioGroupItem value="practicing" />
+													Practicing Lawyer
+												</label>
+											</RadioGroup>
+											{/*
+											 * The ENP's own values, not a description of them. Choosing between the
+											 * two options is choosing what the certificate will say, so it says it —
+											 * and a typo in the compliance number is visible here rather than on a
+											 * notarized document.
+											 */}
+											<p className="text-muted-foreground text-xs">
+												{certificateMcleLine ? (
+													<>
+														Certificate shows:{" "}
+														<span className="text-foreground font-medium">
+															{certificateMcleLine}
+														</span>
+													</>
+												) : (
+													"Choose one — this decides the MCLE line on your notarial certificate."
+												)}
+											</p>
+											{notarialFieldErrors.mcleStatus ? (
+												<p className="text-destructive text-xs">{notarialFieldErrors.mcleStatus}</p>
+											) : null}
+										</div>
+										<NotarialCredentialField
+											htmlFor="nc-mcle-period"
+											label="MCLE compliance note"
+											sample={NOTARIAL_FIELD_HINTS.mclePeriod}
+											error={notarialFieldErrors.mclePeriod}
+											className="sm:col-span-2"
+										>
+											<Textarea
+												id="nc-mcle-period"
+												rows={2}
+												value={form.mclePeriod}
+												onChange={e => update("mclePeriod", e.target.value)}
+												placeholder="e.g. Valid until 12/30/2026"
+											/>
+										</NotarialCredentialField>
+										{form.mcleStatus === "newly_admitted" ? null : (
+											<NotarialCredentialField
+												htmlFor="nc-mcle"
+												label="MCLE compliance no."
+												sample={NOTARIAL_FIELD_HINTS.mcleNumber}
+												error={notarialFieldErrors.mcleNumber}
+												required
+											>
+												<div className="space-y-1.5">
+													<Input
+														id="nc-mcle"
+														autoComplete="off"
+														aria-invalid={notarialFieldErrors.mcleNumber ? true : undefined}
+														aria-describedby="nc-mcle-format"
+														value={form.mcleNumber}
+														onChange={e => update("mcleNumber", e.target.value.toUpperCase())}
+														placeholder="e.g. VIII-0012345"
+													/>
+													{/* The rule the regex enforces, said before it is broken rather than after. */}
+													<p id="nc-mcle-format" className="text-muted-foreground text-xs">
+														Compliance period in Roman numerals, then letters and numbers —
+														VIII-0012345 or VIII-CED0012345, not 8-0012345.
+													</p>
+												</div>
+											</NotarialCredentialField>
+										)}
+										<NotarialCredentialField
+											htmlFor="nc-mcle-date"
+											label={
+												form.mcleStatus === "newly_admitted"
+													? "Date of admission"
+													: "Date of MCLE Compliance"
+											}
+											sample={
+												form.mcleStatus === "newly_admitted"
+													? NOTARIAL_FIELD_HINTS.admissionDate
+													: NOTARIAL_FIELD_HINTS.mcleDate
+											}
+											error={notarialFieldErrors.mcleDate}
+										>
+											<ProfileDatePicker
+												id="nc-mcle-date"
+												value={form.mcleDate}
+												onChange={value => update("mcleDate", value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-office"
+											label="Business / notary address"
+											sample={NOTARIAL_FIELD_HINTS.officeAddress}
+											error={notarialFieldErrors.officeAddress}
+											className="sm:col-span-2"
+										>
+											<Textarea
+												id="nc-office"
+												rows={2}
+												value={form.officeAddress}
+												onChange={e => update("officeAddress", e.target.value)}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-commission-area"
+											label="Commission area"
+											sample={NOTARIAL_FIELD_HINTS.commissionArea}
+											error={notarialFieldErrors.commissionArea}
+										>
+											<Input
+												id="nc-commission-area"
+												value={form.commissionArea}
+												onChange={e => update("commissionArea", e.target.value)}
+												placeholder="Makati City, Metro Manila"
+											/>
+										</NotarialCredentialField>
+										{/* Same shape as the MCLE block above: the note, then the number and its date. */}
+										<NotarialCredentialField
+											htmlFor="nc-ulas-note"
+											label="ULAS compliance note"
+											sample={NOTARIAL_FIELD_HINTS.ulasNote}
+											error={notarialFieldErrors.ulasNote}
+											className="sm:col-span-2"
+										>
+											<Textarea
+												id="nc-ulas-note"
+												rows={2}
+												value={form.ulasNote}
+												onChange={e => update("ulasNote", e.target.value)}
+												placeholder="e.g. Exempt — admitted to the Bar on 24 January 2026"
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ulas"
+											label="ULAS compliance no."
+											sample={NOTARIAL_FIELD_HINTS.ulasCompliance}
+											error={notarialFieldErrors.ulasCompliance}
+											required={requireUlas}
+										>
+											<Input
+												id="nc-ulas"
+												value={form.ulasCompliance}
+												onChange={e => update("ulasCompliance", e.target.value)}
+												placeholder={ULAS_NOT_APPLICABLE}
+											/>
+										</NotarialCredentialField>
+										<NotarialCredentialField
+											htmlFor="nc-ulas-date"
+											label="Date of ULAS Compliance"
+											sample={NOTARIAL_FIELD_HINTS.ulasDate}
+											error={notarialFieldErrors.ulasDate}
+										>
+											<ProfileDatePicker
+												id="nc-ulas-date"
+												value={form.ulasDate}
+												onChange={value => update("ulasDate", value)}
+											/>
+										</NotarialCredentialField>
+										<p className="text-muted-foreground self-end text-xs leading-relaxed">
+											{requireUlas
+												? `Required to notarize, whether newly admitted or practicing. Enter ${ULAS_NOT_APPLICABLE} if you have no ULAS compliance yet.`
+												: "Not required for consultation-only lawyers."}
+										</p>
+									</div>
 								</div>
-							</div>
-						) : (
-							<div className="grid gap-4 sm:grid-cols-2">
-								<ReadOnlyField
-									id={tourAnchors.profileNcRoll}
-									label="Roll of Attorneys no."
-									value={form.rollNumber}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcRollDate}
-									label="Roll date"
-									value={form.rollDate}
-								/>
-								<ReadOnlyField id={tourAnchors.profileNcNpn} label="NPN" value={form.npn} />
-								<ReadOnlyField
-									id={tourAnchors.profileNcExpiry}
-									label="Commission valid until"
-									value={form.commissionExpiry}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcPtr}
-									label="PTR no."
-									value={form.ptrNumber}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcPtrPlace}
-									label="PTR place"
-									value={form.ptrLocation}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcPtrDate}
-									label="PTR date"
-									value={form.ptrDate}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcIbp}
-									label="IBP membership no."
-									value={form.ibpNumber}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcIbpDate}
-									label="IBP date"
-									value={form.ibpDate}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcMclePeriod}
-									label="MCLE compliance note"
-									value={form.mclePeriod}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcMcle}
-									label="MCLE compliance no."
-									value={form.mcleNumber}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcMcleDate}
-									label="MCLE date"
-									value={form.mcleDate}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcOffice}
-									label="Business / notary address"
-									value={form.officeAddress}
-								/>
-								<ReadOnlyField
-									id={tourAnchors.profileNcCommission}
-									label="Commission area"
-									value={form.commissionArea}
-								/>
-							</div>
-						)
-					}
-				</EditableCard>
-			</TooltipProvider>
-		</div>
-	) : null
+							) : (
+								<div className="grid gap-4 sm:grid-cols-2">
+									<ReadOnlyField
+										id={tourAnchors.profileNcRoll}
+										label="Roll of Attorneys no."
+										value={form.rollNumber}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcRollDate}
+										label="Commission start date"
+										value={form.rollDate}
+									/>
+									<ReadOnlyField id={tourAnchors.profileNcNpn} label="NPN" value={form.npn} />
+									<ReadOnlyField
+										id={tourAnchors.profileNcExpiry}
+										label="Commission valid until"
+										value={form.commissionExpiry}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcPtr}
+										label="PTR no."
+										value={form.ptrNumber}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcPtrPlace}
+										label="PTR place"
+										value={form.ptrLocation}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcPtrDate}
+										label="PTR date"
+										value={form.ptrDate}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcIbp}
+										label="IBP membership no."
+										value={form.ibpNumber}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcIbpDate}
+										label="IBP date"
+										value={form.ibpDate}
+									/>
+									<ReadOnlyField label="Member of IBP chapter" value={form.ibpChapter} />
+									<ReadOnlyField
+										label="MCLE compliance"
+										value={
+											form.mcleStatus === "newly_admitted"
+												? "Newly Admitted Lawyer"
+												: form.mcleStatus === "practicing"
+													? "Practicing Lawyer"
+													: ""
+										}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcMclePeriod}
+										label="MCLE compliance note"
+										value={form.mclePeriod}
+									/>
+									{form.mcleStatus === "newly_admitted" ? null : (
+										<ReadOnlyField
+											id={tourAnchors.profileNcMcle}
+											label="MCLE compliance no."
+											value={form.mcleNumber}
+										/>
+									)}
+									<ReadOnlyField
+										id={tourAnchors.profileNcMcleDate}
+										label={
+											form.mcleStatus === "newly_admitted"
+												? "Date of admission"
+												: "Date of MCLE Compliance"
+										}
+										value={form.mcleDate}
+									/>
+									<ReadOnlyField
+										id={tourAnchors.profileNcOffice}
+										label="Business / notary address"
+										value={form.officeAddress}
+									/>
+									<ReadOnlyField label="Commission area" value={form.commissionArea} />
+									<ReadOnlyField label="ULAS compliance note" value={form.ulasNote} />
+									<ReadOnlyField
+										id={tourAnchors.profileNcCommission}
+										label="ULAS compliance no."
+										value={form.ulasCompliance}
+									/>
+									<ReadOnlyField label="Date of ULAS Compliance" value={form.ulasDate} />
+								</div>
+							)
+						}
+					</EditableCard>
+				</TooltipProvider>
+			</div>
+		) : null
 
 	if (isLawyer) {
 		return (
@@ -992,19 +1282,29 @@ export function ProfilePageContent({
 				identityCard={
 					<div className="flex flex-col gap-4">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
-						{profile.dailyLivenessRequired ? (
-							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
-						) : null}
+						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
 					</div>
 				}
+				commissionCertificateCard={<EnpCommissionCertificateCard profile={profile} />}
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
 						title="Consultation schedule"
-						description="Open times appear on Find a Lawyer and repeat every week."
+						description="Click a day to set consultation open hours. Clients see these when booking a consultation."
+						purposes={["consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
+				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
+				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
+				specializationsCard={
+					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
+				}
 				reviewsCard={<EnpReviewsCard />}
 			/>
 		)
@@ -1022,23 +1322,37 @@ export function ProfilePageContent({
 				identityCard={
 					<div className="flex flex-col gap-4">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
-						{profile.dailyLivenessRequired ? (
-							<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
-						) : null}
-						<EsnappedAccountCard />
+						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
+						<EnpCommissionCertificateCard profile={profile} />
 					</div>
 				}
 				scheduleCard={
 					<EnpAvailabilityCalendarCard
-						title="Notarization availability"
-						description="Open times appear when clients book you and repeat every week."
+						title="Schedule & availability"
+						description="One calendar for both services. Click a day to set Notarization and Consultation hours separately."
+						purposes={["notarization", "consultation"]}
 					/>
 				}
 				personalInformationCard={personalInformationCard}
 				credentialsCard={notarialCredentialsCard}
+				taxCard={
+					<EnpTaxInformationCard
+						savedVatRegistrationType={profile.vatRegistrationType ?? "non_vat"}
+						savedTin={profile.tin ?? null}
+					/>
+				}
+				qreditsPaymentCard={<EnpQreditsBankTransferCard />}
+				servicesCard={<EnpServicesProvidedCard saved={profile.servicesProvided ?? EMPTY_LIST} />}
 				specializationsCard={
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
+				bionoteCard={
+					<div id={PUBLIC_PAGE_BIONOTE_ANCHOR} className="scroll-mt-24">
+						<EnpBionoteCard saved={profile.bionote ?? ""} />
+					</div>
+				}
+				publicPageCard={<PublicPageCard userId={profile.id} />}
+				paymentPolicyCard={<EnpPaymentPolicyCard saved={profile.paymentCancellationPolicy ?? ""} />}
 				reviewsCard={<EnpReviewsCard />}
 				attestationCard={
 					<div id={tourAnchors.profileAttestationText} className="scroll-mt-24">
@@ -1062,29 +1376,42 @@ export function ProfilePageContent({
 							orgName={profile.firmBranding.name}
 							className="flex h-full flex-col"
 						/>
-					) : null
+					) : (
+						<EnpClientInviteQrCard className="flex h-full flex-col" />
+					)
 				}
 			/>
 		)
 	}
 
 	return (
-		<div className="space-y-6">
-			{accountTypeCard}
-			{profile.role === "client" ? (
-				<div id="profile-wallet" className="scroll-mt-24">
-					<ClientWalletBanner />
-				</div>
-			) : null}
-			{profile.role === "client" || isEnpLike ? (
-				<>
-					<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
-					{profile.dailyLivenessRequired ? (
-						<DailyLivenessCard profile={profile} onRefetch={refetchProfile} />
-					) : null}
-				</>
-			) : null}
-			{personalInformationCard}
-		</div>
+		<PrincipalProfileBento
+			profile={profile}
+			roleLabel={roleDisplayLabel(profile)}
+			organizationName={
+				isClient ? (profile.firmBranding?.name ?? profile.subOrgName ?? null) : null
+			}
+			personalInformationCard={personalInformationCard}
+			accountTypeCard={accountTypeCard}
+			identityCard={
+				isClient || isEnpLike ? (
+					<div className="flex flex-col gap-4 lg:gap-3">
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}
+						{profile.hasEnpProfile && profile.accountRoleBadge !== "enp" ? (
+							<EnpCommissionCertificateCard profile={profile} />
+						) : null}
+					</div>
+				) : undefined
+			}
+			walletCard={
+				isClient ? (
+					<div
+						id="profile-wallet"
+						className="bg-card border-border/80 scroll-mt-24 rounded-xl border p-5 shadow-sm empty:hidden"
+					></div>
+				) : undefined
+			}
+		/>
 	)
 }

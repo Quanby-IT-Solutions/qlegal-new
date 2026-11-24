@@ -66,6 +66,16 @@ describe("formatEnbEntryNumber", () => {
 			})
 		).toBe("561-066-06-2026")
 	})
+
+	it("uses the Philippine-time month for acts just after midnight Manila on the 1st", () => {
+		expect(
+			formatEnbEntryNumber({
+				actNumber: "ACT-2026-040",
+				pageNo: "1",
+				executedAt: "2026-09-30T17:00:00.000Z",
+			})
+		).toBe("40-001-10-2026")
+	})
 })
 
 describe("resolveNotarialBookFooterFields", () => {

@@ -100,6 +100,7 @@ export const UserRoleEnum = z.enum([
 	"client",
 	"admin",
 	"super_admin",
+	"maxwell",
 	"sub_org_admin",
 	"secretary",
 	"warehouse",
@@ -108,6 +109,11 @@ export const UserRoleEnum = z.enum([
 ])
 
 export type UserRole = z.infer<typeof UserRoleEnum>
+
+/** Admin-assigned label. It does not control who can offer or take consultations. */
+export const AccountTierEnum = z.enum(["normal", "enterprise"])
+
+export type AccountTier = z.infer<typeof AccountTierEnum>
 
 /**
  * Public account badge (Client / Lawyer / ENP). Separate from API `role`.

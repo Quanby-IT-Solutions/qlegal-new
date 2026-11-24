@@ -38,10 +38,8 @@ describe("renRescheduleTopologyError", () => {
 		expect(renRescheduleTopologyError({ nextSlots: split, childCount: 2 })).toBeNull()
 	})
 
-	it("rejects splitting a shared session that has no children", () => {
-		expect(renRescheduleTopologyError({ nextSlots: split, childCount: 0 })).toMatch(
-			/separate signer meetings/i
-		)
+	it("allows different signer times on a single meeting", () => {
+		expect(renRescheduleTopologyError({ nextSlots: split, childCount: 0 })).toBeNull()
 	})
 
 	it("allows time-only edits on a shared one-room session", () => {

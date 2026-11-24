@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 
 import { Separator } from "@/core/components/ui/separator"
 import {
@@ -16,6 +18,24 @@ import type {
 	LegalPolicyDocument,
 	LegalPolicySection,
 } from "@/features/legal/lib/terms-of-use-content"
+
+function PolicyText({ text }: { text: string }) {
+	const parts = text.split("Privacy Policy")
+	if (parts.length === 1) return text
+	return parts.map((part, index) => (
+		<span key={`${index}-${part.slice(0, 12)}`}>
+			{part}
+			{index < parts.length - 1 ? (
+				<Link
+					href={"/privacy-policy" as Route}
+					className="text-primary underline underline-offset-2"
+				>
+					Privacy Policy
+				</Link>
+			) : null}
+		</span>
+	))
+}
 
 function PolicyBullets({ items }: { items: string[] }) {
 	return (
@@ -35,19 +55,21 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 					key={paragraph.slice(0, 64)}
 					className="text-muted-foreground text-justify text-sm leading-snug"
 				>
-					{paragraph}
+					<PolicyText text={paragraph} />
 				</p>
 			))}
 			{section.bullets ? <PolicyBullets items={section.bullets} /> : null}
-			{section.subsections?.map(subsection => (
-				<div key={subsection.title} className="space-y-2 pt-1">
-					<h3 className="text-foreground text-sm font-semibold">{subsection.title}</h3>
+			{section.subsections?.map((subsection, index) => (
+				<div key={subsection.title ?? `section-block-${index}`} className="space-y-2 pt-1">
+					{subsection.title ? (
+						<h3 className="text-foreground text-sm font-semibold">{subsection.title}</h3>
+					) : null}
 					{subsection.paragraphs?.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}
 							className="text-muted-foreground text-justify text-sm leading-snug"
 						>
-							{paragraph}
+							<PolicyText text={paragraph} />
 						</p>
 					))}
 					{subsection.bullets ? <PolicyBullets items={subsection.bullets} /> : null}
@@ -95,7 +117,7 @@ export function LegalPolicyDocumentSheet({
 				className="z-[60] w-full gap-0 overflow-hidden p-0 sm:max-w-lg"
 			>
 				<SheetHeader className="border-border/60 shrink-0 border-b pb-3">
-					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 						Effective {document.effectiveDate}
 					</p>
 					<SheetTitle className="text-base leading-snug text-balance">{document.title}</SheetTitle>
@@ -108,9 +130,9 @@ export function LegalPolicyDocumentSheet({
 					{document.intro.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}
-							className="text-muted-foreground text-justify text-sm leading-snug"
+							className="text-muted-foreground text-justify text-[0.6875rem] leading-snug"
 						>
-							{paragraph}
+							<PolicyText text={paragraph} />
 						</p>
 					))}
 

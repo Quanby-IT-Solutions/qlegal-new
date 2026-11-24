@@ -7,7 +7,7 @@ import { StarIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, parseISO } from "date-fns"
 
-import type { Appointment } from "@repo/contracts"
+import { quoteRequiresClientPayment, type Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -17,13 +17,25 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { RateNotaryDialog } from "@/features/notary-directory/components/rate-notary-dialog"
 import { getClientNotaryRating } from "@/features/notary-directory/lib/client-notary-ratings"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
-import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
-import { canAccessMeetingLobby, viewerIsHybridIenBookingClient } from "../lib/meeting-access"
+import {
+	appointmentStatusDisplayLabel,
+	isAppointmentRescheduledWaiting,
+	RESCHEDULED_STATUS_BADGE_CLASSNAME,
+	sessionModeDisplayLabel,
+	type AppointmentStatus,
+} from "../lib/labels"
+import {
+	buildIenSignHref,
+	canAccessMeetingLobby,
+	viewerIsHybridIenBookingClient,
+} from "../lib/meeting-access"
+import { formatQuoteDeadline } from "../lib/quote-payment-deadline"
 import { AppointmentAppliedSavedPaymentNotice } from "./appointment-applied-saved-payment-notice"
 import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelled-payment-notice"
 import { AppointmentEnpChangeRequestPanel } from "./appointment-enp-change-request-panel"
@@ -49,6 +61,13 @@ const STATUS_VARIANT: Record<
 const STATUS_BADGE_UI =
 	"h-7 min-h-7 rounded-[min(var(--radius-md),12px)] px-2.5 py-0 text-[0.8rem] font-medium"
 
+function clientDisplayedSchedule(appointment: Appointment): string {
+	return (
+		appointment.sessionSignerSlots?.find(slot => slot.role === "enp")?.scheduledAt ??
+		appointment.scheduledAt
+	)
+}
+
 export function ClientAppointmentCard({
 	appointment: a,
 	kycVerified,
@@ -72,11 +91,9 @@ export function ClientAppointmentCard({
 	const showClientWaitingForWindow =
 		showJoinSlot && meetingConfirmed && !startWindowOpen && !meetingStarted
 	const showKycHint = (canOpenMeetingLobby || clientUsesIenSigning) && !kycVerified
-	const modeLabel =
-		a.sessionMode === "in_person"
-			? SESSION_MODE_LABELS.in_person
-			: SESSION_MODE_LABELS[a.sessionMode]
+	const modeLabel = sessionModeDisplayLabel(a, "client")
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const displayedScheduledAt = clientDisplayedSchedule(a)
 	const startMeetingLabel = isConsultation
 		? "Start consultation"
 		: a.sessionMode === "remote"
@@ -104,6 +121,16 @@ export function ClientAppointmentCard({
 	if (a.status === "pending") {
 		statusHint =
 			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
+	} else if (
+		a.status === "quote_sent" &&
+		a.quoteExpiresAt &&
+		quoteRequiresClientPayment({
+			quotePaymentChannel: a.quotePaymentChannel,
+			quoteExternalPaidFeePhp: a.quoteExternalPaidFeePhp,
+			quoteTotalPhp: a.quoteTotalPhp ?? 0,
+		})
+	) {
+		statusHint = `Pay by ${formatQuoteDeadline(a.quoteExpiresAt)}. The quote can be cancelled if it is still unpaid.`
 	}
 
 	const hasFooterNotices = Boolean(a.appliedSavedPaymentCredit) || a.status === "cancelled"
@@ -118,10 +145,13 @@ export function ClientAppointmentCard({
 				</Badge>
 			) : null}
 			<Badge
-				variant={STATUS_VARIANT[a.status]}
-				className={isCalendar ? "text-xs" : STATUS_BADGE_UI}
+				variant={isAppointmentRescheduledWaiting(a) ? "outline" : STATUS_VARIANT[a.status]}
+				className={cn(
+					isCalendar ? "text-xs" : STATUS_BADGE_UI,
+					isAppointmentRescheduledWaiting(a) && RESCHEDULED_STATUS_BADGE_CLASSNAME
+				)}
 			>
-				{STATUS_LABELS[a.status]}
+				{appointmentStatusDisplayLabel(a)}
 			</Badge>
 			{a.status === "confirmed" ? (
 				<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />
@@ -169,7 +199,7 @@ export function ClientAppointmentCard({
 			) : null}
 			{showIenSigning ? (
 				<Link
-					href={`/appointments/${a.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: a.id, role: "principal" }) as Route}
 					className={cn(
 						buttonVariants({ size: joinButtonSize, variant: "default" }),
 						"inline-flex"
@@ -246,12 +276,14 @@ export function ClientAppointmentCard({
 
 	const receiptDisclosure = showReceipt ? (
 		<AppointmentPaymentReceiptDisclosure
+			isConsultation={a.appointmentPurpose === "consultation"}
 			appointmentId={a.id}
 			appointmentTitle={a.title}
 			status={a.status}
 			variant="compact"
 			presentation="dialog"
 			className="w-full"
+			billingArrangementFeePhp={a.quoteExternalPaidFeePhp}
 		/>
 	) : null
 
@@ -302,10 +334,14 @@ export function ClientAppointmentCard({
 							</div>
 							<p className="text-foreground text-sm font-medium sm:text-base">{a.title}</p>
 							<p className="text-muted-foreground text-sm">
-								{format(parseISO(a.scheduledAt), "h:mm a")}
-								<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
-									·
-								</span>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<>
+										{format(parseISO(displayedScheduledAt), "h:mm a")}
+										<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+											·
+										</span>
+									</>
+								)}
 								{modeLabel}
 								{isConsultation ? null : (
 									<>
@@ -351,9 +387,11 @@ export function ClientAppointmentCard({
 							<div className="min-w-0 flex-1 space-y-2">
 								<p className="line-clamp-2 text-sm font-semibold">{a.enpName}</p>
 								<p className="text-muted-foreground line-clamp-2 text-sm">{titleModeLine}</p>
-								<p className="text-muted-foreground text-sm">
-									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-								</p>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<p className="text-muted-foreground text-sm">
+										{format(parseISO(displayedScheduledAt), "MMM d, yyyy · h:mm a")}
+									</p>
+								)}
 								{statusHint ? (
 									<p className="text-muted-foreground line-clamp-3 pt-1 text-sm leading-relaxed">
 										{statusHint}
@@ -375,9 +413,11 @@ export function ClientAppointmentCard({
 								</div>
 								<p className="text-sm font-semibold">{a.enpName}</p>
 								<p className="text-muted-foreground text-sm">{titleModeLine}</p>
-								<p className="text-muted-foreground text-sm">
-									{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
-								</p>
+								{HIDE_SCHEDULE_TIMES ? null : (
+									<p className="text-muted-foreground text-sm">
+										{format(parseISO(displayedScheduledAt), "MMM d, yyyy · h:mm a")}
+									</p>
+								)}
 								{statusHint ? (
 									<p className="text-muted-foreground max-w-3xl pt-1 text-sm leading-relaxed">
 										{statusHint}

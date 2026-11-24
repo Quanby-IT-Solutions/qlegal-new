@@ -8,13 +8,17 @@ export type NotarizationType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+	| "inspection_request"
+	| "reproduction_request"
 
 export const NOTARIZATION_TYPE_OPTIONS: { value: NotarizationType; label: string }[] = [
 	{ value: "acknowledgment", label: "Acknowledgment" },
 	{ value: "jurat", label: "Jurat" },
 	{ value: "oath_affirmation", label: "Oath / Affirmation" },
-	{ value: "copy_certification", label: "Copy Certification" },
 	{ value: "signature_witnessing", label: "Signature Witnessing" },
+	{ value: "copy_certification", label: "Certified True Copy" },
+	{ value: "inspection_request", label: "Inspection Request" },
+	{ value: "reproduction_request", label: "Reproduction Request" },
 ]
 
 export function supportsPreSignedNotarization(type: NotarizationType): boolean {

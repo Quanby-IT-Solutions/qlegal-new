@@ -16,13 +16,6 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { saveReviewQuicksignBootstrap } from "@/features/document-review/lib/review-quicksign-bootstrap"
 import { clearPersistedQuicksignSession } from "@/features/quicksign/lib/quicksign-session"
@@ -31,7 +24,8 @@ import {
 	useApproveDocumentReviewRequestMutation,
 	type DocumentReviewRequest,
 } from "../api/document-review.hooks"
-import { NOTARIZATION_TYPE_OPTIONS, type WizardNotarizationType } from "../lib/constants"
+import type { WizardNotarizationType } from "../lib/constants"
+import { NotarialCategoryField } from "./notarial-category-field"
 
 interface ApproveReviewDialogProps {
 	request: DocumentReviewRequest | null
@@ -84,7 +78,7 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 	const fileCount = request?.files.length ?? 0
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Approve for in-person (IEN)</DialogTitle>
@@ -102,24 +96,11 @@ export function ApproveReviewDialog({ request, open, onOpenChange }: ApproveRevi
 								: "The reviewed document will open in the IEN session for in-person signing."}
 						</p>
 
-						<div className="space-y-1.5">
-							<Label htmlFor="ap-type">Notarization Type</Label>
-							<Select
-								value={notarizationType}
-								onValueChange={v => setNotarizationType(v as WizardNotarizationType)}
-							>
-								<SelectTrigger id="ap-type" className="w-full">
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{NOTARIZATION_TYPE_OPTIONS.map(t => (
-										<SelectItem key={t.value} value={t.value}>
-											{t.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
+						<NotarialCategoryField
+							idPrefix="ap-notarial"
+							value={notarizationType}
+							onChange={setNotarizationType}
+						/>
 
 						<div className="space-y-1.5">
 							<Label htmlFor="ap-notes">Notes for the client (optional)</Label>

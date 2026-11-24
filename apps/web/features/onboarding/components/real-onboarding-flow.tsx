@@ -16,13 +16,27 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
+import {
+	peekPostLoginRedirect,
+	sanitizePostLoginRedirect,
+} from "@/features/auth/lib/post-login-redirect"
+import {
+	canViewOnboarding,
+	isCommissionCertificatePendingReview,
+	shouldRedirectToOnboarding,
+} from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpOnboardingPartnerCard } from "@/features/enp-onboarding/components/enp-onboarding-partner-card"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 import { CertificationCourseStep } from "@/features/onboarding/components/certification-course-step"
+import {
+	EnpApplyPathBackButton,
+	EnpApplyPathChoice,
+	EnpCommissionedPath,
+	type EnpApplyPath,
+} from "@/features/onboarding/components/enp-apply-path-choice"
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
 import { EnpProfessionalProfileStep } from "@/features/onboarding/components/enp-professional-profile-step"
 import { HorizontalStepper } from "@/features/onboarding/components/horizontal-stepper"
@@ -36,10 +50,12 @@ import {
 function OnboardingFrame({
 	profile,
 	lmsOnboarding,
+	onBack,
 	children,
 }: {
 	profile: UserProfile
 	lmsOnboarding: boolean
+	onBack?: () => void
 	children: React.ReactNode
 }) {
 	if (profile.onboardingStep === "complete") {
@@ -59,16 +75,17 @@ function OnboardingFrame({
 
 	return (
 		<div className="mx-auto w-full max-w-2xl space-y-10 md:max-w-3xl">
+			{onBack ? <EnpApplyPathBackButton onBack={onBack} /> : null}
 			<div className="space-y-6">
 				<div className="space-y-3 text-center">
-					<p className="text-muted-foreground text-[11px] font-semibold tracking-[0.14em] uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-semibold uppercase tracking-[0.14em]">
 						{stepCountLabel}
 					</p>
 					<h2 className="text-foreground text-2xl font-semibold tracking-tight md:text-3xl">
 						{headline}
 					</h2>
 					{supporting ? (
-						<p className="text-muted-foreground mx-auto max-w-lg text-sm leading-relaxed text-pretty">
+						<p className="text-muted-foreground mx-auto max-w-lg text-pretty text-sm leading-relaxed">
 							{supporting}
 						</p>
 					) : null}
@@ -171,11 +188,14 @@ export function RealOnboardingFlow() {
 	const profileQ = useAuthProfileMeQuery()
 
 	const profile = profileQ.data as UserProfile | undefined
+	// In-page choice (no URL/history entry), so browser Back never loops between paths.
+	const [chosenPath, setChosenPath] = React.useState<EnpApplyPath | null>(null)
 
 	React.useEffect(() => {
 		if (!profile) return
-		if (!shouldRedirectToOnboarding(profile)) {
-			router.replace("/dashboard")
+		if (!canViewOnboarding(profile)) {
+			const returnPath = sanitizePostLoginRedirect(peekPostLoginRedirect())
+			router.replace((returnPath ?? "/dashboard") as Route)
 		}
 	}, [profile, router])
 
@@ -201,7 +221,7 @@ export function RealOnboardingFlow() {
 		)
 	}
 
-	if (!profile.hasEnpProfile && !shouldRedirectToOnboarding(profile)) {
+	if (!profile.hasEnpProfile && !canViewOnboarding(profile)) {
 		return (
 			<Card className="border-border/80 mx-auto w-full max-w-2xl md:max-w-3xl">
 				<CardContent className="py-10">
@@ -249,15 +269,46 @@ export function RealOnboardingFlow() {
 		)
 	}
 
+	// Certificate pending review: QLearn and Commission steps are skipped entirely.
+	if (isCommissionCertificatePendingReview(profile)) {
+		return <EnpCommissionedPath profile={profile} />
+	}
+
 	const step = profile.onboardingStep
 	const lmsOnboarding = isLmsOnboardingEnabled(profile)
+	// Past step 1 of the stepper, the not-commissioned path is locked in.
+	const lockedPath: EnpApplyPath | null =
+		step === "professional_profile" && shouldRedirectToOnboarding(profile)
+			? null
+			: "not_commissioned"
+	const activePath = lockedPath ?? chosenPath
+	// Unmounting the abandoned path drops its unsaved file or fields.
+	const backToChoice = lockedPath ? undefined : () => setChosenPath(null)
+
+	if (!activePath) {
+		return <EnpApplyPathChoice onChoose={setChosenPath} />
+	}
+
+	if (activePath === "commissioned") {
+		return <EnpCommissionedPath profile={profile} onBack={backToChoice} />
+	}
 
 	return (
-		<OnboardingFrame profile={profile} lmsOnboarding={lmsOnboarding}>
+		<OnboardingFrame profile={profile} lmsOnboarding={lmsOnboarding} onBack={backToChoice}>
 			{step === "professional_profile" && <EnpProfessionalProfileStep profile={profile} />}
 
 			{step === "certification_course" && (
 				<CertificationCourseStep lmsIntegrationEnabled={lmsOnboarding} />
+			)}
+
+			{(step === "professional_profile" || step === "certification_course") && (
+				<>
+					{step === "professional_profile" ? (
+						<div className="flex justify-center pt-2">
+							<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />
+						</div>
+					) : null}
+				</>
 			)}
 
 			{step === "certificate_upload" &&

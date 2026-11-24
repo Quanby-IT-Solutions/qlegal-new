@@ -9,6 +9,7 @@ import { toast } from "sonner"
 
 import type { PartnerDocumentSessionMode, UserProfile } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import {
 	Card,
@@ -26,7 +27,7 @@ import {
 	useSubmitPartnerHandoffMutation,
 } from "@/features/partner-connect/api/partner-connect.hooks"
 
-const AFTER_SUBMIT_ROUTE = "/book-appointments" as Route
+const AFTER_SUBMIT_ROUTE = "/transactions" as Route
 
 const SESSION_OPTIONS: { value: PartnerDocumentSessionMode; label: string; hint: string }[] = [
 	{ value: "remote", label: "Remote", hint: "Video session with a notary online" },
@@ -85,8 +86,8 @@ export function PartnerHandoff({ token }: { token: string }) {
 			<HandoffShell title="Already submitted" description={data.title}>
 				<CardContent>
 					<p className="text-muted-foreground text-sm">
-						This document is already in your QLegal account. A notary will review it and contact
-						you.
+						This document is already in your {brand.shortName} account. A notary will review it and
+						contact you.
 					</p>
 				</CardContent>
 				<CardFooter className="justify-end">

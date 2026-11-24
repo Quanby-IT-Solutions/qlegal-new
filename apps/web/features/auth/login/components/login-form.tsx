@@ -3,6 +3,7 @@
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { useForm } from "@tanstack/react-form"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -20,12 +21,18 @@ import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { SocialLoginButtons } from "@/features/auth/components/social-login-buttons"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import { readPostLoginRedirectFromQuery } from "@/features/auth/lib/post-login-redirect"
 
 import { useLoginMutation } from "../api/login.hooks"
 import { LoginSchema } from "../api/login.schema"
 
 export function LoginForm({ className, ...props }: React.ComponentProps<"div">) {
 	const { mutateAsync: login, isPending, isError, error } = useLoginMutation()
+	const searchParams = useSearchParams()
+	const redirectTo = readPostLoginRedirectFromQuery(searchParams)
+	const registerHref = (
+		redirectTo ? `/register?redirect=${encodeURIComponent(redirectTo)}` : "/register"
+	) as Route
 
 	const form = useForm({
 		defaultValues: {
@@ -143,7 +150,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
 										buttonVariants({ variant: "link" }),
 										"text-muted-foreground h-auto px-0"
 									)}
-									href="/register"
+									href={registerHref}
 								>
 									Sign up
 								</Link>

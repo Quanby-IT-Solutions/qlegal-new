@@ -1,124 +1,222 @@
 /**
- * Quanby Legal portal shell theme tokens.
+ * NotarioPH white-label theme tokens.
  * Loaded as a dedicated CSS entry from `app/layout.tsx` (not via `@import` in
  * `globals.css`) so Turbopack always emits a stylesheet link.
  *
- * Brand: Deep Purple #4A0173 · Violet #8B30EC · Magenta #E22C9A · Accent #C300B0
+ * Brand kit: Navy #0B2A68 · Red #D71920 · Light Blue #2F6BFF ·
+ * Light Gray #EEF1F6 · Dark Gray #3A3F4B · White #FFFFFF
  */
 
 .landing-brand,
 .enp-notarioph,
 .client-notarioph {
-	--brand-navy: #4a0173;
-	--brand-royal: #8b30ec;
-	--brand-royal-soft: #b57cff;
-	--brand-red: #e22c9a;
-	--brand-gold: #d7ad4b;
-	--brand-gold-soft: #f7f4fb;
+	--brand-navy: #0b2a68;
+	--brand-royal: #2f6bff;
+	--brand-royal-soft: #6b93ff;
+	--brand-red: #d71920;
+	--brand-gold: #eef1f6;
+	--brand-gold-soft: #f5f7fb;
 	--brand-white: #ffffff;
-	--brand-dark-gray: #5c526b;
-	--brand-midnight: #0b0414;
-	--brand-midnight-elevated: #140b22;
-	--brand-midnight-muted: #1d1429;
+	--brand-dark-gray: #3a3f4b;
+	--brand-midnight: #061530;
+	--brand-midnight-elevated: #0a1c3d;
+	--brand-midnight-muted: #0e2550;
 
+	/* Dark: midnight canvas, light-gray primary, red accents, white type */
 	--background: var(--brand-midnight);
-	--foreground: #f5f2fa;
-	--primary: #8b30ec;
-	--primary-foreground: var(--brand-white);
-	--color-primary: #8b30ec;
-	--color-primary-foreground: var(--brand-white);
-	--secondary: #e22c9a;
+	--foreground: var(--brand-white);
+	--primary: var(--brand-gold);
+	--primary-foreground: var(--brand-navy);
+	--color-primary: var(--brand-gold);
+	--color-primary-foreground: var(--brand-navy);
+	--secondary: var(--brand-midnight-muted);
 	--secondary-foreground: var(--brand-white);
-	--color-secondary: #e22c9a;
+	--color-secondary: var(--brand-midnight-muted);
 	--color-secondary-foreground: var(--brand-white);
-	--accent: #c300b0;
+	--accent: color-mix(in srgb, var(--brand-red) 18%, var(--brand-midnight-elevated));
 	--accent-foreground: var(--brand-white);
-	--color-accent: #c300b0;
+	--color-accent: color-mix(in srgb, var(--brand-red) 18%, var(--brand-midnight-elevated));
 	--color-accent-foreground: var(--brand-white);
-	--muted: var(--brand-midnight-muted);
-	--muted-foreground: #9b8ea9;
-	--color-muted: var(--brand-midnight-muted);
-	--color-muted-foreground: #9b8ea9;
+	--muted: var(--brand-midnight-elevated);
+	--muted-foreground: #c8d0dc;
+	--color-muted: var(--brand-midnight-elevated);
+	--color-muted-foreground: #c8d0dc;
 	--card: var(--brand-midnight-elevated);
-	--card-foreground: #f5f2fa;
+	--card-foreground: var(--brand-white);
 	--color-card: var(--brand-midnight-elevated);
-	--color-card-foreground: #f5f2fa;
+	--color-card-foreground: var(--brand-white);
 	--popover: var(--brand-midnight-elevated);
-	--popover-foreground: #f5f2fa;
-	--destructive: #f87171;
-	--border: #2e1c44;
-	--input: #2e1c44;
-	--ring: #ff5e7e;
-	--color-border: #2e1c44;
-	--color-ring: #ff5e7e;
-	--chart-1: #8b30ec;
-	--chart-2: #c300b0;
-	--chart-3: #e22c9a;
-	--chart-4: #ff5e7e;
-	--chart-5: #a78bfa;
+	--popover-foreground: var(--brand-white);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-gold) 18%, var(--brand-midnight-elevated));
+	--input: color-mix(in srgb, var(--brand-gold) 18%, var(--brand-midnight-elevated));
+	--ring: var(--brand-gold);
+	--color-border: color-mix(in srgb, var(--brand-gold) 18%, var(--brand-midnight-elevated));
+	--color-ring: var(--brand-gold);
+	--chart-1: var(--brand-gold);
+	--chart-2: var(--brand-red);
+	--chart-3: var(--brand-white);
+	--chart-4: var(--brand-gold-soft);
+	--chart-5: color-mix(in srgb, var(--brand-red) 70%, var(--brand-white));
 	--sidebar: var(--brand-midnight-elevated);
-	--sidebar-foreground: #f5f2fa;
-	--sidebar-primary: #8b30ec;
-	--sidebar-primary-foreground: var(--brand-white);
-	--sidebar-accent: var(--brand-midnight-muted);
-	--sidebar-accent-foreground: #f5f2fa;
-	--sidebar-border: #2e1c44;
-	--sidebar-ring: #ff5e7e;
+	--sidebar-foreground: var(--brand-white);
+	--sidebar-primary: var(--brand-gold);
+	--sidebar-primary-foreground: var(--brand-navy);
+	--sidebar-accent: color-mix(in srgb, var(--brand-gold) 14%, var(--brand-midnight-elevated));
+	--sidebar-accent-foreground: var(--brand-white);
+	--sidebar-border: color-mix(in srgb, var(--brand-gold) 16%, var(--brand-midnight-elevated));
+	--sidebar-ring: var(--brand-gold);
 	color-scheme: dark;
+}
+
+/* Portal shells — slightly elevated midnight surfaces */
+.enp-notarioph,
+.client-notarioph {
+	--background: #0a1c3d;
+	--card: #0e2550;
+	--color-card: #0e2550;
+	--popover: #0e2550;
+	--secondary: #0e2550;
+	--color-secondary: #0e2550;
+	--muted: #0e2550;
+	--color-muted: #0e2550;
+	--sidebar-accent: color-mix(in srgb, var(--brand-gold) 14%, #0e2550);
+}
+
+/*
+ * Light defaults so a flat card still resolves outside a portal shell.
+ * Shells below replace these for dark mode and for Quanby Legal.
+ */
+:root {
+	--flat-surface: #ffffff;
+	--flat-raised: #ffffff;
+	--flat-border: #e6eaf2;
+	--flat-border-soft: #eef1f6;
+	--flat-title: #0b2a68;
+	--flat-text: #0f1b33;
+	--flat-muted: #5d6577;
+	--flat-navy: #0b2a68;
+	--flat-red: #d71920;
+	--flat-blue: #2f6bff;
+	--flat-navy-ink: #0b2a68;
+	--flat-red-ink: color-mix(in srgb, #d71920 98%, black);
+	--flat-blue-ink: color-mix(in srgb, #2f6bff 92%, black);
+	--flat-btn: #2f6bff;
+	--flat-shadow: 0 1px 2px rgba(15, 27, 51, 0.04);
+	--flat-tint: 11%;
+	--flat-ring: 28%;
+}
+
+/*
+ * Flat-card tokens only (QUA-511). These do not replace --background or --card,
+ * so the rest of the client portal keeps the shell colours above.
+ * Card fill #0A1C3D, raised controls #0E2550, on the client shell.
+ */
+.client-notarioph {
+	--flat-surface: #0a1c3d;
+	--flat-raised: #0e2550;
+}
+
+.enp-notarioph {
+	--flat-surface: #0e2550;
+	--flat-raised: #0e2550;
+}
+
+.client-notarioph,
+.enp-notarioph {
+	--flat-border: #1c3463;
+	--flat-border-soft: #17305c;
+	--flat-title: #f1f5fc;
+	--flat-text: #e6ecf7;
+	--flat-muted: #a7b4cc;
+	--flat-navy: #8fb0ff;
+	--flat-red: #ff7a7f;
+	--flat-blue: #7aa2ff;
+	--flat-navy-ink: #8fb0ff;
+	--flat-red-ink: #ff7a7f;
+	--flat-blue-ink: #7aa2ff;
+	--flat-btn: #2f63e8;
+	--flat-shadow: none;
+	--flat-tint: 16%;
+	--flat-ring: 45%;
 }
 
 html.light .landing-brand,
 html.light .enp-notarioph,
 html.light .client-notarioph {
-	--background: #faf9fc;
-	--foreground: #140c20;
-	--primary: #4a0173;
+	/* Light: white canvas, navy type, royal blue accents; light-gray/red sparingly */
+	--background: var(--brand-white);
+	--foreground: var(--brand-navy);
+	--primary: var(--brand-royal);
 	--primary-foreground: var(--brand-white);
-	--color-primary: #4a0173;
+	--color-primary: var(--brand-royal);
 	--color-primary-foreground: var(--brand-white);
-	--secondary: #e22c9a;
-	--secondary-foreground: var(--brand-white);
-	--color-secondary: #e22c9a;
-	--color-secondary-foreground: var(--brand-white);
-	--accent: #c300b0;
-	--accent-foreground: var(--brand-white);
-	--color-accent: #c300b0;
-	--color-accent-foreground: var(--brand-white);
-	--muted: #f1edf5;
-	--muted-foreground: #5c526b;
-	--color-muted: #f1edf5;
-	--color-muted-foreground: #5c526b;
+	--secondary: #eef1f6;
+	--secondary-foreground: var(--brand-navy);
+	--color-secondary: #eef1f6;
+	--color-secondary-foreground: var(--brand-navy);
+	--accent: #eef1f6;
+	--accent-foreground: var(--brand-navy);
+	--color-accent: #eef1f6;
+	--color-accent-foreground: var(--brand-navy);
+	--muted: #eef1f6;
+	--muted-foreground: var(--brand-dark-gray);
+	--color-muted: #eef1f6;
+	--color-muted-foreground: var(--brand-dark-gray);
 	--card: var(--brand-white);
-	--card-foreground: #140c20;
+	--card-foreground: var(--brand-navy);
 	--color-card: var(--brand-white);
-	--color-card-foreground: #140c20;
+	--color-card-foreground: var(--brand-navy);
 	--popover: var(--brand-white);
-	--popover-foreground: #140c20;
-	--destructive: #ef4444;
-	--border: #e5dff0;
-	--input: #e5dff0;
-	--ring: #c300b0;
-	--color-border: #e5dff0;
-	--color-ring: #c300b0;
-	--chart-1: #4a0173;
-	--chart-2: #c300b0;
-	--chart-3: #e22c9a;
-	--chart-4: #ff5e7e;
-	--chart-5: #7c3aed;
+	--popover-foreground: var(--brand-navy);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--input: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--ring: var(--brand-royal);
+	--color-border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--color-ring: var(--brand-royal);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-red);
+	--chart-3: var(--brand-navy);
+	--chart-4: var(--brand-gold);
+	--chart-5: color-mix(in srgb, var(--brand-red) 75%, #7a0c10);
 	--sidebar: var(--brand-white);
-	--sidebar-foreground: #140c20;
-	--sidebar-primary: #4a0173;
+	--sidebar-foreground: var(--brand-navy);
+	--sidebar-primary: var(--brand-royal);
 	--sidebar-primary-foreground: var(--brand-white);
-	--sidebar-accent: #f1edf5;
-	--sidebar-accent-foreground: #4a0173;
-	--sidebar-border: #e5dff0;
-	--sidebar-ring: #c300b0;
+	--sidebar-accent: #eef1f6;
+	--sidebar-accent-foreground: var(--brand-navy);
+	--sidebar-border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--sidebar-ring: var(--brand-royal);
 	color-scheme: light;
 }
 
+html.light .client-notarioph,
+html.light .enp-notarioph {
+	--flat-surface: #ffffff;
+	--flat-raised: #ffffff;
+	--flat-border: #e6eaf2;
+	--flat-border-soft: #eef1f6;
+	--flat-title: var(--brand-navy, #0b2a68);
+	--flat-text: #0f1b33;
+	--flat-muted: #5d6577;
+	--flat-navy: var(--brand-navy, #0b2a68);
+	--flat-red: var(--brand-red, #d71920);
+	--flat-blue: var(--brand-royal, #2f6bff);
+	/* Glyphs on an 11% wash. Buttons stay --brand-royal (#2F6BFF). */
+	--flat-navy-ink: var(--brand-navy, #0b2a68);
+	--flat-red-ink: color-mix(in srgb, var(--brand-red, #d71920) 98%, black);
+	--flat-blue-ink: color-mix(in srgb, var(--brand-royal, #2f6bff) 92%, black);
+	--flat-btn: var(--brand-royal, #2f6bff);
+	--flat-shadow: 0 1px 2px rgba(15, 27, 51, 0.04);
+	--flat-tint: 11%;
+	--flat-ring: 28%;
+}
+
 /*
- * FirmThemeApplier sets tokens on `html`. Portal shells redefine --primary on
- * themselves, which would hide firm colors. Inherit from html while firm theme is active.
+ * FirmThemeApplier sets tokens on `html`. NotarioPH shells redefine --primary /
+ * --color-primary / --brand-royal on themselves, which would hide firm colors.
+ * Inherit from html while a saved firm theme is active.
  */
 html.firm-themed .enp-notarioph,
 html.firm-themed .client-notarioph,
@@ -141,4 +239,24 @@ html.firm-themed.light .client-notarioph {
 	--accent-foreground: inherit;
 	--color-accent: inherit;
 	--color-accent-foreground: inherit;
+	--flat-btn: color-mix(in srgb, var(--brand-royal) 86%, black);
+	--flat-blue: color-mix(in srgb, var(--brand-royal) 72%, white);
+	--flat-blue-ink: var(--flat-blue);
+	--flat-navy: color-mix(in srgb, var(--brand-navy) 45%, white);
+	--flat-navy-ink: var(--flat-navy);
+	--flat-red: color-mix(in srgb, var(--brand-red) 70%, white);
+	--flat-red-ink: var(--flat-red);
+}
+
+html.firm-themed.light .client-notarioph,
+html.firm-themed.light .enp-notarioph,
+html.light.firm-themed .client-notarioph,
+html.light.firm-themed .enp-notarioph {
+	--flat-btn: var(--brand-royal);
+	--flat-blue: var(--brand-royal);
+	--flat-blue-ink: color-mix(in srgb, var(--brand-royal) 92%, black);
+	--flat-navy: var(--brand-navy);
+	--flat-navy-ink: var(--brand-navy);
+	--flat-red: var(--brand-red);
+	--flat-red-ink: color-mix(in srgb, var(--brand-red) 98%, black);
 }

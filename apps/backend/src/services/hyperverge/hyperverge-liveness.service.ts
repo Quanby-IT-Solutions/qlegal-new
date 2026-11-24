@@ -299,10 +299,6 @@ let lastSuccessfulHostedStartBase: string | null = null
 export class HypervergeLivenessService {
 	private readonly logger = new Logger(HypervergeLivenessService.name)
 
-	livenessWorkflowId(): string {
-		return env.HYPERVERGE_LIVENESS_WORKFLOW_ID?.trim() || "workflow_liveness"
-	}
-
 	faceAuthWorkflowId(): string {
 		return env.HYPERVERGE_FACEAUTH_WORKFLOW_ID?.trim() || "workflow_liveness_faceauth"
 	}
@@ -413,6 +409,7 @@ export class HypervergeLivenessService {
 	async getLinkKycResults(transactionId: string): Promise<unknown> {
 		await acquireHypervergeResultsBudget()
 		validateCredentials()
+		this.logger.log(`HV_RESULTS_CALL endpoint=link_kyc via=liveness transactionId=${transactionId}`)
 		const appId = env.HYPERVERGE_APP_ID!.trim()
 		const appKey = env.HYPERVERGE_APP_KEY!.trim()
 
@@ -458,6 +455,7 @@ export class HypervergeLivenessService {
 	async getWorkflowOutput(transactionId: string): Promise<OutputAPIResponse> {
 		await acquireHypervergeResultsBudget()
 		validateCredentials()
+		this.logger.log(`HV_RESULTS_CALL endpoint=output via=liveness transactionId=${transactionId}`)
 		const appId = env.HYPERVERGE_APP_ID!.trim()
 		const appKey = env.HYPERVERGE_APP_KEY!.trim()
 

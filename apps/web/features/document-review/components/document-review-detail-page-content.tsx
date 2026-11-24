@@ -4,19 +4,21 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeft01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, Note01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
 	nonEnpSessionSignerSlots,
+	quoteRequiresClientPayment,
 	sessionUsesVideoMeeting,
-	type Appointment,
+	type BookingQuotePaymentStatus,
 	type DocumentReviewRequest,
 	type UserProfile,
 } from "@repo/contracts"
 
 import { EmptyState, ErrorState } from "@/core/components/shared-states"
+import { Alert, AlertDescription } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -26,35 +28,92 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { Progress } from "@/core/components/ui/progress"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { HIDE_SCHEDULE_TIMES } from "@/core/lib/schedule-visibility"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	useAppointmentQuery,
+	useBookingQuotePaymentStatusQuery,
+} from "@/features/appointments/api/appointments.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
-import { AppointmentStatusSummary } from "@/features/appointments/components/appointment-status-summary"
+import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
 import { EnpCancelAppointmentButton } from "@/features/appointments/components/enp-cancel-appointment-button"
+import { ExternalPaidQuoteStatement } from "@/features/appointments/components/external-paid-quote-statement"
+import { ExternalPaymentReviewCard } from "@/features/appointments/components/external-payment-review-card"
 import { HybridSignerSetupCard } from "@/features/appointments/components/hybrid-signer-setup-card"
-import { getAppointmentNextAction } from "@/features/appointments/lib/appointment-lifecycle"
-import { viewerIsHybridIenBookingClient } from "@/features/appointments/lib/meeting-access"
+import { DocumentPreviewWithKycPanel } from "@/features/appointments/components/meeting/document-preview-with-kyc-dialog"
+import {
+	QuotePaymentCountdown,
+	quotePaymentTimerPaused,
+} from "@/features/appointments/components/quote-payment-countdown"
+import { QuotePaymentDeadlineControl } from "@/features/appointments/components/quote-payment-deadline-control"
+import {
+	announceExternalPaymentRejected,
+	forgetExternalPaymentRejection,
+} from "@/features/appointments/lib/external-payment-rejection-toast"
+import {
+	buildIenSignHref,
+	viewerIsHybridIenBookingClient,
+} from "@/features/appointments/lib/meeting-access"
+import {
+	availableDocumentsHref,
+	enpShouldLeaveOpenPoolDetail,
+} from "@/features/available-documents/lib/available-documents-route"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	ClientIenSignActions,
+	documentMatchesActiveSigning,
+	resolveActiveIenSigningForLiveSign,
+} from "@/features/document-review/components/client-ien-sign-actions"
+import {
+	useSessionStartBlockedByEdst,
+	useSessionStartBlockedByUnreviewedDetails,
+} from "@/features/edst/api/edst.hooks"
+import { EdstDetailsCard } from "@/features/edst/components/edst-details-card"
+import {
+	EDST_SESSION_START_BLOCKED_TITLE,
+	VIEW_DETAILS_REVIEW_REQUIRED_TITLE,
+} from "@/features/edst/lib/edst-session-start-gate"
+import { DmPeerChatSheet } from "@/features/messages/components/dm-peer-chat-sheet"
+import { DmPeerUnreadBadge } from "@/features/messages/components/dm-peer-unread-badge"
+import { NotarialCredentialsRequiredDialog } from "@/features/profile/components/notarial-credentials-required-dialog"
+import { needsNotarialCredentialsForQuote } from "@/features/profile/lib/notarial-credentials-gate"
+import { useRefetchOnSocketReconnect } from "@/features/realtime/hooks/use-refetch-on-socket-reconnect"
+import { shouldApplyRealtimeEvent } from "@/features/realtime/lib/realtime-event-guard"
+import { NextStepBanner } from "@/features/session-flow/components/next-step-banner"
+import {
+	clientReviewNextStep,
+	CONFIRM_NOTARIAL_BOOK_ACTION,
+	enpReviewNextStep,
+	OPEN_QCHAT_ACTION,
+} from "@/features/session-flow/lib/next-step-guidance"
 
 import {
 	useCancelDocumentReviewRequestMutation,
 	useClaimDocumentReviewRequestMutation,
+	useDocumentReviewClientKycIdQuery,
 	useDocumentReviewRequestQuery,
 } from "../api/document-review.hooks"
+import { assignedEnpRoleLabel } from "../lib/client-enp-decision"
 import {
 	formatBytes,
 	formatSlotIso,
 	REVIEW_STATUS_VARIANT,
 	reviewStatusLabel,
-	sessionModeLabel,
 } from "../lib/constants"
 import { formatConsultationDurationLabel } from "../lib/consultation-duration"
 import {
 	DOCUMENT_REVIEW_CLAIM_AND_QUOTE_PARAM,
 	documentReviewClaimAndQuoteRequested,
+	documentReviewClaimTokenFrom,
 } from "../lib/document-review-claim-link"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import {
@@ -63,20 +122,77 @@ import {
 	resolveReviewSessionSignerSlots,
 	roleLabelForSignerSchedule,
 } from "../lib/ren-signer-meeting-schedules"
+import { shouldShowSessionRecord } from "../lib/session-record"
+import { ConsultationScheduleSummary } from "./consultation-schedule-summary"
+import { ContactDetailsCard } from "./contact-details-card"
 import { DocumentReviewClaimShare } from "./document-review-claim-share"
 import { DocumentReviewDetailSkeleton } from "./document-review-detail-skeleton"
+import { SessionRecord } from "./session-record"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
+import { HybridSetupPanel } from "./hybrid-setup-panel"
+import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
+import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
+import { RejectReviewDialog } from "./reject-review-dialog"
+import {
+	DOCUMENT_REVIEW_REPLACE_ADVISORY,
+	ReplaceReviewFileVersionButton,
+} from "./replace-review-file-version-button"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+import { SigningPartyStatusList } from "./signing-party-status-list"
 import { SplitRenChildMeetingActions } from "./split-ren-child-meeting-actions"
-
-function formatTimestamp(iso: string | Date): string {
-	const date = typeof iso === "string" ? new Date(iso) : iso
-	if (Number.isNaN(date.getTime())) return ""
-	return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
-}
+import {
+	canUploadReviewFileVersion,
+	UploadReviewFileVersionButton,
+} from "./upload-review-file-version-button"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+type DocumentPreviewRow = {
+	fileObjectId: string
+	documentKey: string
+	displayName: string | null
+	latest: boolean
+	sizeLabel: string | null
+	feePhp: number | null
+	removedReason: string | null
+}
+
+/** Newest version of each document first. `fileObjectId` on the request file is that version. */
+function documentPreviewRows(files: DocumentReviewRequest["files"]): DocumentPreviewRow[] {
+	return files.flatMap((file): DocumentPreviewRow[] => {
+		const versions = file.versions ?? []
+		const documentKey = file.documentKey ?? file.fileObjectId
+		const removedReason = file.removedReason?.trim() || null
+		const feePhp =
+			removedReason || typeof file.feePhp !== "number" || file.feePhp <= 0 ? null : file.feePhp
+		if (versions.length === 0 || removedReason) {
+			return [
+				{
+					fileObjectId: file.fileObjectId,
+					documentKey,
+					displayName: file.displayName,
+					latest: !removedReason,
+					sizeLabel: formatBytes(file.sizeBytes),
+					feePhp,
+					removedReason,
+				},
+			]
+		}
+		return versions.map(version => {
+			const latest = version.fileObjectId === file.fileObjectId
+			return {
+				fileObjectId: version.fileObjectId,
+				documentKey,
+				displayName: version.displayName,
+				latest,
+				sizeLabel: latest ? formatBytes(file.sizeBytes) : null,
+				feePhp: latest ? feePhp : null,
+				removedReason: null,
+			}
+		})
+	})
 }
 
 function renRecordingSummary(request: DocumentReviewRequest): string | null {
@@ -91,7 +207,32 @@ function renRecordingSummary(request: DocumentReviewRequest): string | null {
 	return "No"
 }
 
+function SigningPartiesOnRequest({ request }: { request: DocumentReviewRequest }) {
+	const files = request.files.filter(file => {
+		if (file.removedReason?.trim()) return false
+		return (file.clientSigningDetails?.parties.length ?? 0) > 0
+	})
+	if (files.length === 0) return null
+	return (
+		<div className="space-y-3">
+			{files.map(file => (
+				<SigningPartyStatusList
+					key={file.fileObjectId}
+					heading={files.length > 1 ? (file.displayName ?? "Document") : "Signing parties"}
+					parties={file.clientSigningDetails?.parties ?? []}
+					notarizationMode={file.clientSigningDetails?.notarizationMode}
+					signingMode={file.clientSigningMode ?? file.signingMode ?? request.signingMode ?? "live"}
+				/>
+			))}
+		</div>
+	)
+}
+
 function requestTotalPhp(request: DocumentReviewRequest): number | null {
+	// A consultation carries its duration-based estimate (₱50 / 30 min) on the request from
+	// upload time, before the ENP has quoted anything. Money shows only once a quote was
+	// actually sent — the same rule the client transactions list applies to its Amount column.
+	if (!request.quoteSentAt) return null
 	if (typeof request.quoteTotalPhp === "number" && request.quoteTotalPhp > 0) {
 		return request.quoteTotalPhp
 	}
@@ -102,181 +243,159 @@ function requestTotalPhp(request: DocumentReviewRequest): number | null {
 	return total > 0 ? total : null
 }
 
-type TimelineItemState = "complete" | "current" | "pending"
-
-interface ReviewProgressStep {
-	key: "uploaded" | "quoted" | "paid" | "session"
-	title: string
-	description: string
-	timestamp: string | Date | null
-	state: TimelineItemState
+/**
+ * The meeting behind this upload was cancelled — by either party, or as a no-show.
+ *
+ * The upload itself stays approved (it was paid), so its own status cannot say so; the
+ * header badge reads the meeting instead.
+ */
+function isMeetingStopped(meeting: { status?: string | null } | undefined): boolean {
+	return meeting?.status === "cancelled" || meeting?.status === "declined"
 }
 
-function isPaymentReceived(request: DocumentReviewRequest): boolean {
-	return request.status === "approved" || Boolean(request.respondedAt)
-}
-
-function isSessionStarted(
-	appointment: { status?: string | null; canRejoin?: boolean | null } | undefined
-): boolean {
-	return appointment?.status === "in_session" || appointment?.status === "ended"
-}
-
-function statusDescription(request: DocumentReviewRequest, isEnp: boolean): string {
-	if (request.status === "quote_sent") {
-		return isEnp
-			? "Waiting for the client to review and pay."
-			: "Review the quote and continue to payment."
-	}
-	if (request.status === "approved") return "The quote has been accepted."
-	if (request.status === "pending") return "The ENP is reviewing this upload."
-	if (request.status === "open") {
-		return isEnp
-			? "Approve this upload to review it exclusively, then send a quote."
-			: "Waiting for a certified notary to approve this upload."
-	}
-	return request.declineReason ?? request.rejectionReason ?? "No further action is needed."
-}
-
-function reviewNextAction({
-	request,
-	isEnp,
-	isAssignedEnp,
-	approvedMeeting,
+function DetailReviewCallout({
+	children,
+	className,
 }: {
-	request: DocumentReviewRequest
-	isEnp: boolean
-	isAssignedEnp: boolean
-	approvedMeeting: Pick<Appointment, "status"> | undefined
-}): string {
-	if (request.status === "open") {
-		return isEnp
-			? "Approve the upload, then send a quote."
-			: "Wait for a notary to approve this upload."
-	}
-	if (request.status === "pending") {
-		return isEnp && isAssignedEnp
-			? "Send the quote to the principal."
-			: "Wait for the ENP to send a quote."
-	}
-	if (request.status === "quote_sent") {
-		return isEnp ? "Wait for the principal to pay." : "Review and pay the quote."
-	}
-	if (request.status === "approved" && request.approvedPath === "meeting") {
-		if (approvedMeeting) {
-			return getAppointmentNextAction({
-				appointment: approvedMeeting,
-				viewer: isEnp ? "enp" : "client",
-				isAssignedEnp,
-			})
-		}
-		return "Wait for the appointment to become available."
-	}
-	if (request.status === "approved" && request.approvedPath === "quicksign") {
-		return isEnp ? "Open the IEN session." : "Wait for the ENP to complete notarization."
-	}
-	if (request.notarizationComplete) return "No further action is needed."
-	return "No further action is needed."
-}
-
-function reviewProgressSteps({
-	request,
-	approvedMeeting,
-}: {
-	request: DocumentReviewRequest
-	approvedMeeting:
-		| {
-				status?: string | null
-				confirmedAt?: string | null
-				scheduledAt?: string | null
-				updatedAt?: string | Date | null
-		  }
-		| undefined
-}): ReviewProgressStep[] {
-	const paymentReceived = isPaymentReceived(request)
-	const sessionStarted = isSessionStarted(approvedMeeting)
-	const paymentTimestamp = request.respondedAt ?? approvedMeeting?.confirmedAt ?? null
-	const sessionTimestamp = sessionStarted
-		? (approvedMeeting?.updatedAt ??
-			approvedMeeting?.scheduledAt ??
-			approvedMeeting?.confirmedAt ??
-			null)
-		: null
-
-	return [
-		{
-			key: "uploaded",
-			title: "Upload received",
-			description: `${request.clientName} submitted ${request.files.length} document${
-				request.files.length === 1 ? "" : "s"
-			}.`,
-			timestamp: request.createdAt,
-			state: "complete",
-		},
-		{
-			key: "quoted",
-			title: "Quotation sent",
-			description: request.quoteSentAt
-				? `${request.enpName ?? "The ENP"} issued a quote for this upload.`
-				: "Waiting for the ENP to issue a quote.",
-			timestamp: request.quoteSentAt,
-			state: request.quoteSentAt
-				? "complete"
-				: request.status === "pending"
-					? "current"
-					: "pending",
-		},
-		{
-			key: "paid",
-			title: "Payment received",
-			description: paymentReceived
-				? `Quote accepted${request.respondedAt ? "" : " and payment confirmed"}.`
-				: "Waiting for the principal to accept and pay the quote.",
-			timestamp: paymentTimestamp,
-			state: paymentReceived ? "complete" : request.status === "quote_sent" ? "current" : "pending",
-		},
-		{
-			key: "session",
-			title: "Session started",
-			description: sessionStarted
-				? "Remote online notarization room opened."
-				: "Waiting for the ENP to open the room.",
-			timestamp: sessionTimestamp,
-			state: sessionStarted ? "complete" : paymentReceived ? "current" : "pending",
-		},
-	]
+	children: React.ReactNode
+	className?: string
+}) {
+	return (
+		<div
+			className={cn(
+				"border-foreground/15 rounded-lg border px-3 py-2.5 text-sm leading-relaxed",
+				className
+			)}
+		>
+			{children}
+		</div>
+	)
 }
 
 export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewRequestId: string }) {
 	const router = useRouter()
 	const searchParams = useSearchParams()
+	// Opened from a transaction: the back link returns to Transactions, not the notary's queue.
+	const cameFromTransactions = searchParams.get("from") === "transactions"
 	const requestQ = useDocumentReviewRequestQuery(reviewRequestId)
 	const profileQ = useAuthProfileMeQuery()
+	const requestPreview = requestQ.data
 	const profile = profileQ.data as UserProfile | undefined
-	const isEnp = profile?.role === "enp" && !(profile.id && requestQ.data?.clientId === profile.id)
+	const edstGateViewerIsAssignedEnp = Boolean(
+		profile?.id &&
+		requestPreview?.clientId !== profile.id &&
+		(profile.role === "enp" || requestPreview?.enpId === profile.id)
+	)
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		requestPreview?.approvedPath === "meeting" ? requestPreview.approvedAppointmentId : null,
+		Boolean(
+			edstGateViewerIsAssignedEnp &&
+			requestPreview &&
+			requestPreview.status === "approved" &&
+			requestPreview.approvedPath === "meeting" &&
+			requestPreview.sessionMode === "remote" &&
+			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+		)
+	)
+	const edstBlocksOpenIen = useSessionStartBlockedByUnreviewedDetails(
+		"documentReviewRequest",
+		requestPreview?.id,
+		Boolean(
+			edstGateViewerIsAssignedEnp &&
+			requestPreview &&
+			requestPreview.status === "approved" &&
+			requestPreview.approvedPath === "quicksign" &&
+			(requestPreview.appointmentPurpose ?? "notarization") !== "consultation"
+		),
+		requestPreview?.detailsReviewedAt
+	)
+	const isRequestClient = Boolean(profile?.id && requestQ.data?.clientId === profile.id)
+	const isAssignedProvider = Boolean(profile?.id && requestQ.data?.enpId === profile.id)
+	// Provider UI: ENP role, or assigned lawyer/ENP even if bootstrap still says client.
+	const isEnp = !isRequestClient && (profile?.role === "enp" || isAssignedProvider)
+	const kycQ = useDocumentReviewClientKycIdQuery(reviewRequestId, { enabled: isEnp })
 	const cancelMutation = useCancelDocumentReviewRequestMutation()
 	const claimMutation = useClaimDocumentReviewRequestMutation()
 	const [reviewQuoteOpen, setReviewQuoteOpen] = React.useState(false)
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
+	const [credentialsGateOpen, setCredentialsGateOpen] = React.useState(false)
+	const [declineOpen, setDeclineOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
+	const [chatOpen, setChatOpen] = React.useState(false)
+	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
 	const claimAndQuoteHandledRef = React.useRef(false)
 	const refetchReviewRequest = requestQ.refetch
 	const claimAndQuoteRequested = documentReviewClaimAndQuoteRequested(searchParams)
+	const claimTokenFromLink = documentReviewClaimTokenFrom(searchParams)
 
 	React.useEffect(() => {
 		return subscribeQlegalEvent("document-review:updated", payload => {
 			if (payload.reviewRequestId !== reviewRequestId) return
+			// SE-5: duplicate and out-of-order deliveries are dropped by eventId/version.
+			if (!shouldApplyRealtimeEvent(`document-review:${reviewRequestId}`, payload)) return
+			if (payload.approvedByOtherEnp) {
+				toast.info("This document was approved by another ENP", {
+					id: `document-review-claimed-${reviewRequestId}`,
+					description: "This review has been refreshed with the latest status.",
+				})
+			}
 			void refetchReviewRequest()
 		})
 	}, [refetchReviewRequest, reviewRequestId])
 
+	React.useEffect(() => {
+		return subscribeQlegalEvent("quicksign:signing-link-sent", () => {
+			void refetchReviewRequest()
+		})
+	}, [refetchReviewRequest])
+
+	// SE-5: events emitted while the socket was down are gone; converge on reconnect.
+	useRefetchOnSocketReconnect(() => void refetchReviewRequest())
+
 	const request = requestQ.data
+	const quotePaymentStatusQ = useBookingQuotePaymentStatusQuery(
+		request?.quoteAppointmentId ?? undefined,
+		{
+			enabled: request?.status === "quote_sent" && Boolean(request?.quoteAppointmentId),
+			pollWhileUnpaid: false,
+		}
+	)
+	const quotePaymentStatus = quotePaymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const externalPaymentProofStatus = quotePaymentStatus?.externalPayment?.proofStatus
+	const externalPaymentPending = externalPaymentProofStatus === "submitted"
+	const externalPaymentRejected = externalPaymentProofStatus === "rejected"
+	const previousProofStatusRef = React.useRef<string | undefined>(undefined)
+	React.useEffect(() => {
+		const appointmentId = request?.quoteAppointmentId
+		if (!appointmentId) return
+		if (
+			externalPaymentProofStatus === "rejected" &&
+			previousProofStatusRef.current === "submitted"
+		) {
+			announceExternalPaymentRejected(
+				appointmentId,
+				quotePaymentStatus?.externalPayment?.rejectionReason
+			)
+		}
+		if (externalPaymentProofStatus === "submitted") forgetExternalPaymentRejection(appointmentId)
+		if (externalPaymentProofStatus) previousProofStatusRef.current = externalPaymentProofStatus
+	}, [
+		externalPaymentProofStatus,
+		quotePaymentStatus?.externalPayment?.rejectionReason,
+		request?.quoteAppointmentId,
+	])
+	const externalPaymentSubmitted = quotePaymentStatus?.externalPayment?.proofStatus === "submitted"
+	/**
+	 * REN/hybrid: approvedPath=meeting. Paid IEN: approvedPath=quicksign but still stamps
+	 * approvedAppointmentId on the quote payment shell — load it so Cancel works before
+	 * Open IEN session. Video lobby CTAs stay gated on approvedPath=meeting below.
+	 */
 	const approvedMeetingAppointmentId =
-		request?.status === "approved" &&
-		request.approvedPath === "meeting" &&
-		request.approvedAppointmentId
+		request?.status === "approved" && request.approvedAppointmentId
 			? request.approvedAppointmentId
 			: undefined
+	const approvedPathIsMeeting = request?.approvedPath === "meeting"
 	const approvedMeetingQ = useAppointmentQuery(approvedMeetingAppointmentId)
 	const approvedMeeting = approvedMeetingQ.data
 	const refetchApprovedMeeting = approvedMeetingQ.refetch
@@ -285,6 +404,9 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		if (!approvedMeetingAppointmentId) return
 		return subscribeQlegalEvent("appointments:updated", payload => {
 			if (payload.appointmentId !== approvedMeetingAppointmentId) return
+			if (!shouldApplyRealtimeEvent(`appointment:${approvedMeetingAppointmentId}`, payload)) {
+				return
+			}
 			void refetchApprovedMeeting()
 		})
 	}, [approvedMeetingAppointmentId, refetchApprovedMeeting])
@@ -302,66 +424,24 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	React.useEffect(() => {
 		if (!claimAndQuoteRequested || claimAndQuoteHandledRef.current) return
-		if (profileQ.isPending || requestQ.isPending) return
-
-		if (requestQ.isError || !request) {
-			claimAndQuoteHandledRef.current = true
-			toast.error("Could not open this upload.")
-			clearClaimAndQuoteParam()
-			return
-		}
-
-		if (!isEnp) {
-			claimAndQuoteHandledRef.current = true
-			toast.error("Sign in as a certified Electronic Notary to approve this upload.")
-			clearClaimAndQuoteParam()
-			return
-		}
-
-		const assignedToMe = Boolean(profile?.id && request.enpId === profile.id)
-
-		if (request.status === "open") {
-			claimAndQuoteHandledRef.current = true
-			void claimMutation
-				.mutateAsync(request.id)
-				.then(() => {
-					toast.success("Upload approved — send your quote")
-					setSendQuoteOpen(true)
-					void requestQ.refetch()
-				})
-				.catch(error => {
-					toast.error(error instanceof Error ? error.message : "Could not approve upload")
-				})
-				.finally(() => {
-					clearClaimAndQuoteParam()
-				})
-			return
-		}
+		if (profileQ.isPending) return
 
 		claimAndQuoteHandledRef.current = true
-
-		if (request.status === "pending" && assignedToMe) {
-			setSendQuoteOpen(true)
-		} else if (assignedToMe) {
-			toast.message("This upload is already past the quote step.")
-		} else {
-			toast.error("This upload is no longer available for approval.")
+		if (isEnp) {
+			router.replace(availableDocumentsHref(reviewRequestId) as Route)
+			return
 		}
+
+		toast.error("Sign in as a certified Electronic Notary to approve this upload.")
 		clearClaimAndQuoteParam()
-		// Intentionally omit router — run once per claimAndQuote open.
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link handler
-	}, [
-		claimAndQuoteRequested,
-		claimMutation,
-		isEnp,
-		profile?.id,
-		profileQ.isPending,
-		request,
-		requestQ,
-		requestQ.isError,
-		requestQ.isPending,
-		reviewRequestId,
-	])
+		// Old claim links redirect ENPs to Available Documents instead of claiming here.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep-link redirect
+	}, [claimAndQuoteRequested, isEnp, profileQ.isPending, reviewRequestId, router])
+
+	React.useEffect(() => {
+		if (!isEnp || !request || !enpShouldLeaveOpenPoolDetail(request)) return
+		router.replace(availableDocumentsHref(request.id) as Route)
+	}, [isEnp, request, router])
 
 	if (requestQ.isPending) {
 		return <DocumentReviewDetailSkeleton />
@@ -383,6 +463,50 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	}
 
 	const totalPhp = requestTotalPhp(request)
+	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
+	const clientStep = isEnp ? null : clientReviewNextStep(request)
+	const chatPeerName = isEnp ? request.clientName : (request.enpName ?? "ENP")
+	const showChatButton = Boolean(chatPeerId) && request.status !== "open"
+	const uploadViewer: "client" | "assigned-enp" | "other" = isEnp
+		? request.enpId === profile?.id
+			? "assigned-enp"
+			: "other"
+		: "client"
+	const canUploadVersions = canUploadReviewFileVersion(request, uploadViewer)
+	// Once the latest document is with the signing provider, or the session is over, it is final.
+	const uploadClosedReason = (() => {
+		if (approvedMeeting?.status === "cancelled") return "The session was cancelled"
+		if (approvedMeeting?.status === "ended" || request.notarizationComplete) {
+			return "The session has finished"
+		}
+		if (request.files.some(file => file.signingLocked)) {
+			return "The document was already sent for signing"
+		}
+		return null
+	})()
+	const previewRows = documentPreviewRows(request.files)
+	const selectedPreview =
+		previewRows.find(row => row.fileObjectId === selectedFileId) ??
+		previewRows.find(row => row.fileObjectId === request.files[0]?.fileObjectId) ??
+		previewRows[0] ??
+		null
+	const kycRecord = kycQ.data
+	const previewKyc = isEnp
+		? {
+				name: kycRecord?.clientName?.trim() || request.clientName,
+				governmentIdType: kycRecord?.governmentIdType?.trim() || null,
+				front: kycRecord?.front
+					? { url: kycRecord.front.url, contentType: kycRecord.front.contentType }
+					: null,
+				back: kycRecord?.back
+					? { url: kycRecord.back.url, contentType: kycRecord.back.contentType }
+					: null,
+				loading: kycQ.isLoading,
+				error: kycQ.isError,
+				emptyMessage: "No KYC ID image is on file for this client yet.",
+				errorMessage: "Could not load the client’s KYC ID for this review.",
+			}
+		: null
 	const recordingLabel = renRecordingSummary(request)
 	const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 	const startMeetingLabel = isConsultation
@@ -401,14 +525,37 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		request.quoteDurationMinutes > 0
 			? formatConsultationDurationLabel(request.quoteDurationMinutes)
 			: null
-	const approvedMeetingHref = approvedMeetingAppointmentId
-		? (`/appointments/${approvedMeetingAppointmentId}` as Route)
-		: null
+	const approvedMeetingHref =
+		approvedPathIsMeeting && approvedMeetingAppointmentId
+			? (`/appointments/${approvedMeetingAppointmentId}` as Route)
+			: null
 	const isAssignedEnp = Boolean(isEnp && profile?.id && request.enpId === profile.id)
 	const isClientForApprovedMeeting = Boolean(
 		!isEnp && profile?.id && approvedMeeting?.clientId === profile.id
 	)
 	const showClientClaimShare = !isEnp && request.status === "open"
+	const isSecretary = profile?.role === "secretary"
+	const canReviewExternalPayment = isEnp || isSecretary
+	const hybridPanelViewer = isEnp || isSecretary ? "enp" : "client"
+	const showHybridSetupPanel =
+		request.sessionMode === "hybrid" &&
+		!isConsultation &&
+		(isEnp ? isAssignedEnp : true) &&
+		((request.hybridParticipants?.length ?? 0) > 0 ||
+			(isEnp && ["pending", "quote_sent"].includes(request.status) && !request.hybridSetupLockedAt))
+	const showEdstDetails =
+		(isAssignedEnp || isSecretary) &&
+		request.status === "approved" &&
+		(request.appointmentPurpose ?? "notarization") !== "consultation"
+	/**
+	 * Paid IEN quotes set `approvedAppointmentId` to a payment shell with no stamped
+	 * documents. The BIR receipt lives on the upload files, same as an unpaid IEN quote.
+	 * REN meetings copy those stamps onto the appointment, so that page is the source.
+	 */
+	const edstDetailsTarget =
+		request.approvedPath === "quicksign" || !request.approvedAppointmentId
+			? { source: "documentReviewRequest" as const, id: request.id }
+			: { source: "appointment" as const, id: request.approvedAppointmentId }
 	const approvedMeetingStarted =
 		approvedMeetingQ.data?.status === "in_session" && approvedMeetingQ.data.canRejoin
 	const childAppointmentIds = request.childAppointmentIds ?? []
@@ -417,6 +564,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		approvedMeeting && viewerIsHybridIenBookingClient(approvedMeeting, profile?.id)
 	)
 	const meetingEligibleForStart =
+		approvedPathIsMeeting &&
 		Boolean(approvedMeetingHref) &&
 		(isAssignedEnp || isClientForApprovedMeeting) &&
 		!clientUsesIenSigning &&
@@ -426,9 +574,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const showStartMeeting = meetingEligibleForStart && startWindowOpen
 	const showPrepareLobby = meetingEligibleForStart && isAssignedEnp && !startWindowOpen
 	const showJoinMeeting = Boolean(
-		approvedMeetingHref && approvedMeetingStarted && !hasSplitRenChildren && !clientUsesIenSigning
+		approvedPathIsMeeting &&
+		approvedMeetingHref &&
+		approvedMeetingStarted &&
+		!hasSplitRenChildren &&
+		!clientUsesIenSigning
 	)
 	const showWaitingForSchedule = Boolean(
+		approvedPathIsMeeting &&
 		approvedMeetingHref &&
 		approvedMeeting?.status === "confirmed" &&
 		isClientForApprovedMeeting &&
@@ -452,15 +605,49 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		(isAssignedEnp || isClientForApprovedMeeting) &&
 		(approvedMeeting.status === "confirmed" || approvedMeeting.status === "in_session")
 	)
-	const progressSteps = reviewProgressSteps({ request, approvedMeeting })
-	const completedProgressSteps = progressSteps.filter(step => step.state === "complete").length
-	const progressValue = (completedProgressSteps / progressSteps.length) * 100
-	const nextAction = reviewNextAction({
-		request,
-		isEnp,
-		isAssignedEnp,
-		approvedMeeting,
+	const canDeclineReview =
+		isEnp &&
+		(request.status === "open" || request.status === "pending" || request.status === "quote_sent")
+	const viewerIsAssignedEnp = Boolean(profile?.id && profile.id === request.enpId)
+	const showClientStartIen =
+		!isEnp &&
+		request.status === "approved" &&
+		request.approvedPath === "quicksign" &&
+		!request.notarizationComplete
+	// Pre-signed docs only need attestation (QChat / ien-sign), not a live principal signature.
+	// Including them in Sign IEN locks later UNSIGNED docs behind a turn the client cannot finish.
+	const ienSignDocuments = [...request.files]
+		.filter(file => {
+			if (file.removedAt) return false
+			const mode = file.clientSigningMode ?? file.signingMode ?? request.signingMode ?? "live"
+			return mode !== "pre_signed"
+		})
+		.sort((a, b) => a.sortOrder - b.sortOrder)
+		.map(file => ({
+			fileObjectId: file.fileObjectId,
+			displayName: file.displayName,
+			documentType: file.documentType,
+			sortOrder: file.sortOrder,
+			versionFileIds: (file.versions ?? []).map(version => version.fileObjectId),
+		}))
+	// Keep request.activeIenSigning for NEXT STEP / QChat (may point at pre-signed attestation).
+	// Sign IEN uses the live-doc resolver so rewritten project file ids still unlock.
+	const activeIenSigningForLiveSign = resolveActiveIenSigningForLiveSign({
+		activeIenSigning: request.activeIenSigning ?? null,
+		liveDocuments: ienSignDocuments,
+		reviewFiles: request.files,
+		requestSigningMode: request.signingMode,
 	})
+	const ienSignCurrentIndex = (() => {
+		const activeId = activeIenSigningForLiveSign?.documentFileId
+		if (!activeId) return 1
+		const matched = ienSignDocuments.findIndex(doc =>
+			documentMatchesActiveSigning(doc, activeId)
+		)
+		return matched >= 0 ? matched + 1 : 1
+	})()
+	const showClientIenSignActions = showClientStartIen && ienSignDocuments.length > 0
+	const multipleIenDocuments = showClientIenSignActions && ienSignDocuments.length > 1
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -500,6 +687,14 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 		}
 	}
 
+	function openSendQuote() {
+		if (needsNotarialCredentialsForQuote(profile, request.appointmentPurpose)) {
+			setCredentialsGateOpen(true)
+			return
+		}
+		setSendQuoteOpen(true)
+	}
+
 	async function approveUpload() {
 		if (
 			claimMutation.isPending ||
@@ -509,20 +704,26 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			return
 		}
 		try {
-			await claimMutation.mutateAsync(request.id)
+			await claimMutation.mutateAsync({
+				id: request.id,
+				claimToken: claimTokenFromLink,
+			})
 			toast.success("Upload approved — send your quote next")
 			await requestQ.refetch()
-			setSendQuoteOpen(true)
+			openSendQuote()
 		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not approve upload")
+			toast.error(getOrpcMutationErrorMessage(error, "Could not approve upload"))
 		}
 	}
 
 	async function openIenSession() {
-		if (!canOpenIen || quicksignBusy) return
+		if (!canOpenIen || quicksignBusy || edstBlocksOpenIen) return
 		setQuicksignBusy(true)
 		try {
-			await prepareReviewQuicksignSession(request)
+			await Promise.all([
+				prepareReviewQuicksignSession(request),
+				new Promise(resolve => window.setTimeout(resolve, 1200)),
+			])
 			router.push("/ien-session")
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Could not open IEN session")
@@ -533,11 +734,19 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 
 	return (
 		<div className="space-y-5">
+			<IenSessionLaunchDialog open={quicksignBusy} />
 			<DocumentReviewQuoteDialog
 				request={request}
 				open={reviewQuoteOpen}
 				onOpenChange={setReviewQuoteOpen}
 				onResponded={() => void requestQ.refetch()}
+			/>
+			<DmPeerChatSheet
+				open={chatOpen}
+				onOpenChange={setChatOpen}
+				peerUserId={chatPeerId}
+				peerName={chatPeerName}
+				contextLabel={request.title}
 			/>
 			<SendReviewQuoteDialog
 				request={request}
@@ -545,26 +754,58 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				onOpenChange={setSendQuoteOpen}
 				onSent={() => void requestQ.refetch()}
 			/>
+			{profile ? (
+				<NotarialCredentialsRequiredDialog
+					open={credentialsGateOpen}
+					onOpenChange={setCredentialsGateOpen}
+					profile={profile}
+				/>
+			) : null}
+			<RejectReviewDialog
+				request={request}
+				open={declineOpen}
+				onOpenChange={setDeclineOpen}
+				onSuccess={() => router.push("/appointments?tab=reviews" as Route)}
+			/>
 
-			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-				<div className="space-y-2">
-					<Link
-						href={"/upload-document" as Route}
-						className={buttonVariants({ variant: "ghost", size: "sm" })}
-					>
-						<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
-						Back to upload list
-					</Link>
-					<div className="space-y-2">
+			<header className="min-w-0 space-y-4">
+				<Link
+					href={
+						(cameFromTransactions
+							? "/transactions"
+							: isEnp
+								? "/appointments"
+								: "/upload-document") as Route
+					}
+					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ml-2 w-fit")}
+				>
+					<HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
+					{cameFromTransactions
+						? "Back to transactions"
+						: isEnp
+							? "Back to appointments"
+							: "Back to upload list"}
+				</Link>
+
+				<div className="min-w-0 space-y-3">
+					<div className="min-w-0 space-y-2">
 						<div className="flex flex-wrap items-center gap-2">
-							<h1 className="text-2xl leading-tight font-semibold">{request.title}</h1>
-							<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
-								{reviewStatusLabel(
-									request.status,
-									request.approvedPath,
-									request.notarizationComplete
-								)}
-							</Badge>
+							<h1 className="text-2xl leading-tight font-semibold text-pretty">
+								{request.title}
+							</h1>
+							{isMeetingStopped(approvedMeeting) ? (
+								<Badge variant="outline" className="border-destructive/40 text-destructive">
+									Cancelled
+								</Badge>
+							) : (
+								<Badge variant={REVIEW_STATUS_VARIANT[request.status]}>
+									{reviewStatusLabel(
+										request.status,
+										request.approvedPath,
+										request.notarizationComplete
+									)}
+								</Badge>
+							)}
 						</div>
 						<p className="text-muted-foreground text-sm">
 							{request.enpName
@@ -573,335 +814,636 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									? "Shared pool — waiting for a notary to approve"
 									: "Waiting for ENP assignment"}
 						</p>
+						{isEnp && request.companyRetainerName?.trim() ? (
+							<p className="text-sm" role="status">
+								<span className="font-medium">Client noted company retainer: </span>
+								{request.companyRetainerName.trim()}
+							</p>
+						) : null}
+						{request.note?.trim() ? (
+							<div
+								className="flex max-w-2xl items-start gap-2 rounded-md bg-blue-500/10 px-3 py-2 text-sm text-blue-800 dark:bg-blue-400/10 dark:text-blue-200"
+								role="status"
+								aria-label={isEnp ? "Client note" : "Your note"}
+							>
+								<HugeiconsIcon
+									icon={Note01Icon}
+									className="mt-0.5 size-4 shrink-0"
+									strokeWidth={1.8}
+								/>
+								<p className="min-w-0 leading-relaxed">
+									<span className="font-medium">{isEnp ? "Client note: " : "Your note: "}</span>
+									<span className="whitespace-pre-wrap">{request.note.trim()}</span>
+								</p>
+							</div>
+						) : null}
+						{shouldShowSessionRecord({
+							notarizationComplete: request.notarizationComplete,
+							appointmentPurpose: request.appointmentPurpose,
+							entries: request.participantsTimeline,
+						}) ? (
+							<SessionRecord
+								entries={request.participantsTimeline ?? []}
+								className="max-w-2xl"
+							/>
+						) : null}
 					</div>
-				</div>
 
-				<div className="flex flex-wrap items-center gap-2">
-					{!isEnp && request.status === "quote_sent" ? (
-						<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
-							Review quote
-						</Button>
+					{!isMeetingStopped(approvedMeeting) ? (
+						isEnp ? (
+							<NextStepBanner
+								className="w-full min-w-0"
+								step={enpReviewNextStep(request, {
+									detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
+								})}
+							/>
+						) : profile?.id === request.clientId ? (
+							<NextStepBanner
+								className="w-full min-w-0"
+								step={clientStep}
+								onAction={
+									clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION &&
+									request.pendingEnbSignAppointmentId
+										? () =>
+												router.push(
+													`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route
+												)
+										: clientStep?.action === OPEN_QCHAT_ACTION && chatPeerId
+											? () => setChatOpen(true)
+											: undefined
+								}
+							/>
+						) : null
 					) : null}
-					{isEnp && request.status === "open" ? (
-						<Button
-							type="button"
-							onClick={() => void approveUpload()}
-							disabled={
-								claimMutation.isPending ||
-								Boolean(request.alreadyApprovedByViewer) ||
-								Boolean(request.viewerBusyWithExclusiveUpload)
-							}
-							title={
-								request.alreadyApprovedByViewer
-									? "You already approved this upload once"
-									: request.viewerBusyWithExclusiveUpload
-										? "You already have 3 active approvals. Finish or release one before approving another"
-										: undefined
-							}
-						>
-							{claimMutation.isPending ? "Approving…" : "Approve"}
-						</Button>
-					) : null}
-					{isEnp && request.status === "pending" ? (
-						<Button type="button" onClick={() => setSendQuoteOpen(true)}>
-							Send quote
-						</Button>
-					) : null}
-					{!isEnp && approvedMeeting ? (
-						<ClientCancelAppointmentButton appointment={approvedMeeting} />
-					) : null}
-					{isAssignedEnp && approvedMeeting ? (
-						<EnpCancelAppointmentButton
-							appointment={approvedMeeting}
-							onCancelled={() => {
-								void approvedMeetingQ.refetch()
-								void requestQ.refetch()
-							}}
-						/>
-					) : null}
-					{showIenSigningLink && approvedMeetingHref ? (
-						<Link
-							href={`${approvedMeetingHref}/ien-sign?role=principal` as Route}
-							className={buttonVariants()}
-						>
-							Open signing link
-						</Link>
-					) : null}
-					{showStartMeeting && approvedMeetingHref ? (
-						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							{startMeetingLabel}
-						</Link>
-					) : null}
-					{showPrepareLobby && approvedMeetingHref ? (
-						<>
-							<Button
-								type="button"
-								disabled
-								title="Start opens shortly before the scheduled signing time."
-							>
-								{startMeetingLabel}
-							</Button>
-							<Link
-								href={`${approvedMeetingHref}/lobby` as Route}
-								className={buttonVariants({ variant: "outline" })}
-							>
-								Prepare lobby
-							</Link>
-						</>
-					) : null}
-					{showJoinMeeting && approvedMeetingHref ? (
-						<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
-							{joinMeetingLabel}
-						</Link>
-					) : null}
-					{hasSplitRenChildren && (isAssignedEnp || isClientForApprovedMeeting) ? (
-						<SplitRenChildMeetingActions
-							childAppointmentIds={childAppointmentIds}
-							slots={signerSlots}
-						/>
-					) : null}
-					{showWaitingForSchedule ? (
-						<span className="text-muted-foreground text-xs">
-							Start opens at the scheduled meeting time
-						</span>
-					) : null}
-					{canOpenIen ? (
-						<Button type="button" onClick={() => void openIenSession()} disabled={quicksignBusy}>
-							{quicksignBusy ? "Opening..." : "Open IEN session"}
-						</Button>
-					) : null}
-					{!isEnp && ["open", "pending", "quote_sent"].includes(request.status) ? (
-						<Button
-							type="button"
-							variant="outline"
-							className="hover:border-destructive hover:text-destructive"
-							onClick={() => void cancelRequest()}
-							disabled={cancelMutation.isPending}
-						>
-							Cancel
-						</Button>
-					) : null}
-				</div>
-			</div>
 
-			<div className="grid gap-4 lg:grid-cols-[1.35fr_0.65fr]">
-				<div className="space-y-4">
-					<Card>
-						<CardHeader>
-							<CardTitle>Upload details</CardTitle>
-							<CardDescription>
-								{formatTimestamp(request.createdAt)} · {sessionModeLabel(request.sessionMode)}
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="grid gap-4 sm:grid-cols-2">
-							<div className="space-y-1">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Client
-								</p>
-								<p className="text-sm font-medium">{request.clientName}</p>
-							</div>
-							<div className="space-y-1">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									ENP
-								</p>
-								<p className="text-sm font-medium">{request.enpName ?? "Not assigned"}</p>
-							</div>
-							<div className="space-y-1">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Quote
-								</p>
-								<p className="text-sm font-medium">
-									{totalPhp ? formatPhp(totalPhp) : "Not quoted yet"}
-								</p>
-							</div>
-							<div className="space-y-1">
-								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-									Documents
-								</p>
-								<p className="text-sm font-medium">
-									{request.files.length} document{request.files.length === 1 ? "" : "s"}
-								</p>
-							</div>
-							{consultationDurationLabel ? (
-								<div className="space-y-1">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Duration
-									</p>
-									<p className="text-sm font-medium">{consultationDurationLabel}</p>
-								</div>
+					<div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+						<div className="flex min-w-0 flex-wrap items-center gap-2">
+							{!isEnp && request.pendingEnbSignAppointmentId ? (
+								<Link
+									href={`/appointments/${request.pendingEnbSignAppointmentId}/enb-sign` as Route}
+									className={buttonVariants()}
+								>
+									{CONFIRM_NOTARIAL_BOOK_ACTION}
+								</Link>
 							) : null}
-							{isApprovedMeeting && meetingScheduleIso && !showSplitSignerSchedules ? (
-								<div className="space-y-1 sm:col-span-2">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Schedule
-									</p>
-									<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
-								</div>
+							{showChatButton ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="relative"
+									onClick={() => setChatOpen(true)}
+								>
+									QChat
+									<DmPeerUnreadBadge peerUserId={chatPeerId} />
+								</Button>
 							) : null}
-							{showSplitSignerSchedules ? (
-								<div className="space-y-2 sm:col-span-2">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Signer schedules
-									</p>
-									<ul className="space-y-1.5">
-										{nonEnpSignerSlots.map((slot, index) => (
-											<li key={`${slot.role}-${slot.scheduledAt}-${index}`} className="text-sm">
-												<span className="font-medium">{roleLabelForSignerSchedule(slot.role)}</span>
-												<span className="text-muted-foreground">
-													{" "}
-													· {formatSignerScheduleLabel(slot.scheduledAt)}
-												</span>
-											</li>
-										))}
-									</ul>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										You sign last in each signer meeting.
-									</p>
-								</div>
+							{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
+								<span className="text-muted-foreground text-sm font-medium">
+									Waiting for the ENP&apos;s approval
+								</span>
 							) : null}
-							{recordingLabel ? (
-								<div className="space-y-1 sm:col-span-2">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Recording
-									</p>
-									<p className="text-sm font-medium">{recordingLabel}</p>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Only parties who opted in can access the session recording after the meeting.
-									</p>
-								</div>
+							{isRequestClient && request.status === "quote_sent" && !externalPaymentPending ? (
+								<Button type="button" onClick={() => setReviewQuoteOpen(true)}>
+									Review quote
+								</Button>
 							) : null}
-							{showHybridSignerSetup && approvedMeeting ? (
-								<HybridSignerSetupCard
-									appointmentId={approvedMeeting.id}
-									fallbackClientAppearance={approvedMeeting.clientAppearanceMode ?? null}
+							{isEnp && request.status === "open" && request.enpId ? (
+								<Button
+									type="button"
+									onClick={() => void approveUpload()}
+									disabled={
+										claimMutation.isPending ||
+										Boolean(request.alreadyApprovedByViewer) ||
+										Boolean(request.viewerBusyWithExclusiveUpload)
+									}
+									title={
+										request.alreadyApprovedByViewer
+											? "You already approved this upload once"
+											: request.viewerBusyWithExclusiveUpload
+												? "You already have 3 active approvals. Finish or release one before approving another"
+												: undefined
+									}
+								>
+									{claimMutation.isPending ? "Approving…" : "Approve"}
+								</Button>
+							) : null}
+							{!isEnp && request.status === "pending" && request.enpId ? (
+								<span className="text-muted-foreground text-sm">
+									{`${request.enpName ?? `Your ${assignedEnpRoleLabel(request)}`} approved this upload and will send a quote next.`}
+								</span>
+							) : null}
+							{isEnp && request.status === "pending" ? (
+								<Button type="button" onClick={openSendQuote}>
+									Send quote
+								</Button>
+							) : null}
+							{canDeclineReview ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="hover:border-destructive hover:text-destructive"
+									onClick={() => setDeclineOpen(true)}
+								>
+									{request.status === "quote_sent" ? "Cancel quote" : "Decline"}
+								</Button>
+							) : null}
+							{!isEnp && approvedMeeting ? (
+								<ClientCancelAppointmentButton appointment={approvedMeeting} />
+							) : null}
+							{isAssignedEnp && approvedMeeting ? (
+								<EnpCancelAppointmentButton
+									appointment={approvedMeeting}
+									onCancelled={() => {
+										void approvedMeetingQ.refetch()
+										void requestQ.refetch()
+									}}
 								/>
 							) : null}
-						</CardContent>
-					</Card>
-
-					<Card>
-						<CardHeader className="gap-2">
-							<div className="flex items-center justify-between gap-3">
-								<div>
-									<CardTitle>Timeline history</CardTitle>
-									<CardDescription>Every step of this notarization, in order.</CardDescription>
-								</div>
-								<span className="text-muted-foreground shrink-0 rounded-full border px-2 py-1 text-xs">
-									Updated {formatTimestamp(request.updatedAt)}
-								</span>
-							</div>
-						</CardHeader>
-						<CardContent>
-							<ol className="space-y-0">
-								{progressSteps.map((step, index) => (
-									<li key={step.key} className="grid grid-cols-[2rem_1fr] gap-3">
-										<div className="relative flex justify-center">
-											{index < progressSteps.length - 1 ? (
-												<span
-													className={cn(
-														"bg-border absolute top-8 bottom-0 w-px",
-														step.state === "complete" && "bg-primary/50"
-													)}
-													aria-hidden="true"
-												/>
-											) : null}
-											<span
-												className={cn(
-													"bg-background ring-border relative z-10 flex size-8 items-center justify-center rounded-full text-xs font-semibold ring-1",
-													step.state === "complete" && "bg-primary/10 text-primary ring-primary/40",
-													step.state === "current" && "bg-primary/5 text-primary ring-primary/70"
-												)}
-												aria-hidden="true"
-											>
-												{step.state === "complete" ? (
-													<HugeiconsIcon icon={Tick02Icon} strokeWidth={2} className="size-4" />
-												) : (
-													index + 1
-												)}
-											</span>
-										</div>
-										<div className="pb-7">
-											<div className="flex flex-wrap items-center gap-2">
-												<p className="font-medium">{step.title}</p>
-												{step.state === "current" ? (
-													<Badge variant="secondary">In progress</Badge>
-												) : null}
-												{step.state === "pending" ? <Badge variant="outline">Pending</Badge> : null}
-											</div>
-											<p className="text-muted-foreground mt-1 text-sm">{step.description}</p>
-											<p className="text-muted-foreground mt-1 text-xs">
-												{step.timestamp ? formatTimestamp(step.timestamp) : "Not yet"}
-											</p>
-										</div>
-									</li>
-								))}
-							</ol>
-						</CardContent>
-					</Card>
-				</div>
-
-				<div className="space-y-4">
-					<Card>
-						<CardHeader>
-							{approvedMeeting ? (
-								<AppointmentStatusSummary appointment={approvedMeeting} />
-							) : (
+							{showIenSigningLink && approvedMeetingHref ? (
+								<Link
+									href={
+										buildIenSignHref({
+											appointmentId: approvedMeetingAppointmentId ?? "",
+											role: "principal",
+										}) as Route
+									}
+									className={buttonVariants()}
+								>
+									Open signing link
+								</Link>
+							) : null}
+							{showClientIenSignActions && !multipleIenDocuments ? (
+								<ClientIenSignActions
+									documents={ienSignDocuments}
+									activeIenSigning={activeIenSigningForLiveSign}
+									currentIndex={ienSignCurrentIndex}
+									layout="single"
+								/>
+							) : null}
+							{showStartMeeting &&
+							approvedMeetingHref &&
+							startMeetingLabel === "Start REN" &&
+							isAssignedEnp &&
+							edstBlocksStartRen ? (
+								<TooltipProvider delay={150}>
+									<Tooltip>
+										<TooltipTrigger
+											render={
+												<span tabIndex={0}>
+													<Button type="button" disabled>
+														{startMeetingLabel}
+													</Button>
+												</span>
+											}
+										/>
+										<TooltipContent>{EDST_SESSION_START_BLOCKED_TITLE}</TooltipContent>
+									</Tooltip>
+								</TooltipProvider>
+							) : null}
+							{showStartMeeting &&
+							approvedMeetingHref &&
+							!(startMeetingLabel === "Start REN" && isAssignedEnp && edstBlocksStartRen) ? (
+								<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+									{startMeetingLabel}
+								</Link>
+							) : null}
+							{showPrepareLobby && approvedMeetingHref ? (
 								<>
-									<CardTitle>Status</CardTitle>
-									<CardDescription>{statusDescription(request, isEnp)}</CardDescription>
-								</>
-							)}
-						</CardHeader>
-						<CardContent className="space-y-4">
-							{isClientForApprovedMeeting &&
-							approvedMeeting?.status === "cancelled" &&
-							approvedMeeting.activeReassignmentProposal ? (
-								<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
-							) : null}
-							<div className="space-y-2">
-								<div className="flex items-center justify-between gap-3 text-xs">
-									<span className="font-medium">Progress</span>
-									<span className="text-muted-foreground">
-										{completedProgressSteps} of {progressSteps.length} steps
-									</span>
-								</div>
-								<Progress value={progressValue} />
-								<p className="text-muted-foreground text-sm">Next: {nextAction}</p>
-							</div>
-							{showClientClaimShare ? (
-								<DocumentReviewClaimShare reviewRequestId={request.id} variant="panel" />
-							) : null}
-						</CardContent>
-					</Card>
-
-					<Card>
-						<CardHeader>
-							<CardTitle>Documents</CardTitle>
-							<CardDescription>Files attached to this upload.</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<ul className="grid gap-2">
-								{request.files.map(file => (
-									<li
-										key={file.fileObjectId}
-										className="bg-muted/30 flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
+									<Button
+										type="button"
+										disabled
+										title="Start opens shortly before the scheduled signing time."
 									>
-										<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
-											PDF
-										</div>
-										<div className="min-w-0 flex-1">
-											<p className="truncate font-medium">{file.displayName ?? "Document"}</p>
-											<p className="text-muted-foreground text-xs">{formatBytes(file.sizeBytes)}</p>
-										</div>
-										{typeof file.feePhp === "number" && file.feePhp > 0 ? (
-											<p className="shrink-0 font-medium">{formatPhp(file.feePhp)}</p>
+										{startMeetingLabel}
+									</Button>
+									<Link
+										href={`${approvedMeetingHref}/lobby` as Route}
+										className={buttonVariants({ variant: "outline" })}
+									>
+										Prepare lobby
+									</Link>
+								</>
+							) : null}
+							{showJoinMeeting && approvedMeetingHref ? (
+								<Link href={`${approvedMeetingHref}/lobby` as Route} className={buttonVariants()}>
+									{joinMeetingLabel}
+								</Link>
+							) : null}
+							{hasSplitRenChildren && (isAssignedEnp || isClientForApprovedMeeting) ? (
+								<SplitRenChildMeetingActions
+									childAppointmentIds={childAppointmentIds}
+									slots={signerSlots}
+									viewerIsEnp={isAssignedEnp}
+								/>
+							) : null}
+							{showWaitingForSchedule ? (
+								<span className="text-muted-foreground text-xs">
+									Start opens at the scheduled meeting time
+								</span>
+							) : null}
+							{canOpenIen ? (
+								<Button
+									type="button"
+									onClick={() => void openIenSession()}
+									disabled={quicksignBusy || edstBlocksOpenIen}
+									title={edstBlocksOpenIen ? VIEW_DETAILS_REVIEW_REQUIRED_TITLE : undefined}
+								>
+									{quicksignBusy ? "Opening..." : "Open IEN session"}
+								</Button>
+							) : null}
+							{canOpenIen && edstBlocksOpenIen ? (
+								<span className="text-muted-foreground text-xs">
+									{VIEW_DETAILS_REVIEW_REQUIRED_TITLE} Save the eDST details below to enable the
+									session.
+								</span>
+							) : null}
+							{!isEnp && ["open", "pending", "quote_sent"].includes(request.status) ? (
+								<Button
+									type="button"
+									variant="outline"
+									className="hover:border-destructive hover:text-destructive"
+									onClick={() => void cancelRequest()}
+									disabled={cancelMutation.isPending}
+								>
+									Cancel
+								</Button>
+							) : null}
+						</div>
+						{(request.status === "pending" || request.status === "open") &&
+						request.offersOpenUntil ? (
+							<MarketplaceOfferCountdown
+								className="w-full min-w-0 shrink-0 lg:max-w-sm"
+								offersOpenUntil={request.offersOpenUntil}
+								isEnp={isEnp}
+								mode={request.status === "pending" ? "send-quote" : "offer"}
+							/>
+						) : null}
+					</div>
+				</div>
+			</header>
+
+			{request.status === "quote_sent" ? (
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+					<QuotePaymentCountdown
+						className="min-w-0 flex-1"
+						quoteSentAt={request.quoteSentAt}
+						quoteExpiresAt={request.quoteExpiresAt}
+						paused={quotePaymentTimerPaused(quotePaymentStatus)}
+					/>
+					{isAssignedEnp &&
+					request.quoteAppointmentId &&
+					quoteRequiresClientPayment({
+						quotePaymentChannel: request.quotePaymentChannel,
+						quoteExternalPaidFeePhp: request.quoteExternalPaidFeePhp,
+						quoteTotalPhp: request.quoteTotalPhp ?? 0,
+					}) ? (
+						<QuotePaymentDeadlineControl
+							appointmentId={request.quoteAppointmentId}
+							quoteExpiresAt={request.quoteExpiresAt}
+							align="end"
+						/>
+					) : null}
+				</div>
+			) : null}
+
+			{showClientIenSignActions && multipleIenDocuments ? (
+				<ClientIenSignActions
+					documents={ienSignDocuments}
+					activeIenSigning={activeIenSigningForLiveSign}
+					currentIndex={ienSignCurrentIndex}
+					layout="list"
+				/>
+			) : null}
+
+			{showHybridSetupPanel ? (
+				<HybridSetupPanel
+					viewer={hybridPanelViewer}
+					request={request}
+					// The client confirms inside the Review quote dialog; secretaries only view.
+					readOnly={isSecretary || (!isEnp && request.status === "quote_sent")}
+				/>
+			) : null}
+
+			{showEdstDetails ? (
+				<EdstDetailsCard source={edstDetailsTarget.source} id={edstDetailsTarget.id} />
+			) : null}
+
+			{showHybridSignerSetup && approvedMeeting ? (
+				<HybridSignerSetupCard
+					appointmentId={approvedMeeting.id}
+					fallbackClientAppearance={approvedMeeting.clientAppearanceMode ?? null}
+				/>
+			) : null}
+
+			{previewRows.length > 0 ? (
+				<Card className="min-w-0">
+					<CardHeader className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between">
+						<div className="min-w-0 space-y-1.5">
+							<CardTitle>Documents</CardTitle>
+							<CardDescription>
+								{isEnp
+									? "Review the document beside the client’s government ID."
+									: canUploadVersions
+										? "The ENP and the client can upload new versions. Only the highlighted latest version is signed."
+										: "The ENP and the client can upload new versions after the client has paid the quote."}
+							</CardDescription>
+						</div>
+						{uploadViewer !== "other" ? (
+							<UploadReviewFileVersionButton
+								request={request}
+								documents={request.files.map(file => ({
+									documentKey: file.documentKey ?? file.fileObjectId,
+									displayName: file.displayName,
+								}))}
+								viewer={uploadViewer}
+								disabledReason={
+									canUploadVersions
+										? (uploadClosedReason ?? undefined)
+										: "Available after the client has paid the quote"
+								}
+								className="shrink-0"
+							/>
+						) : null}
+					</CardHeader>
+					<CardContent className="space-y-4">
+						{uploadViewer !== "other" ? (
+							<Alert>
+								<AlertDescription>{DOCUMENT_REVIEW_REPLACE_ADVISORY}</AlertDescription>
+							</Alert>
+						) : null}
+						<ul className="grid min-w-0 gap-2">
+							{previewRows.map(row => {
+								const selected = selectedPreview?.fileObjectId === row.fileObjectId
+								const showReplace = uploadViewer !== "other" && row.latest && !row.removedReason
+								return (
+									<li
+										key={row.fileObjectId}
+										className={cn(
+											"flex min-w-0 flex-col gap-2 rounded-lg border px-3 py-2 text-sm sm:flex-row sm:items-center",
+											row.removedReason
+												? "bg-muted/40 text-muted-foreground opacity-70"
+												: row.latest
+													? "border-primary bg-primary/10 ring-primary/40 ring-1"
+													: "bg-muted/30 opacity-70",
+											selected && !row.removedReason && "ring-primary ring-2"
+										)}
+									>
+										<button
+											type="button"
+											aria-pressed={selected}
+											onClick={() => setSelectedFileId(row.fileObjectId)}
+											className="flex w-full min-w-0 flex-1 items-center gap-3 text-left"
+										>
+											<div className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg text-xs font-semibold">
+												PDF
+											</div>
+											<div className="min-w-0 flex-1">
+												<div className="flex min-w-0 flex-wrap items-center gap-2">
+													<p
+														className={cn(
+															"max-w-full min-w-0 truncate font-medium",
+															row.removedReason && "line-through"
+														)}
+														title={row.displayName ?? undefined}
+													>
+														{row.displayName ?? "Document"}
+													</p>
+													{row.latest && !row.removedReason ? (
+														<Badge>Used for signing</Badge>
+													) : null}
+												</div>
+												{row.removedReason ? (
+													<p className="text-muted-foreground text-xs">
+														Removed — {row.removedReason}
+													</p>
+												) : null}
+												{row.sizeLabel && !row.removedReason ? (
+													<p className="text-muted-foreground text-xs">
+														{row.sizeLabel}
+														{row.latest ? " · Latest version" : ""}
+													</p>
+												) : null}
+											</div>
+										</button>
+										{showReplace ? (
+											<div className="flex w-full shrink-0 justify-end sm:w-auto">
+												<ReplaceReviewFileVersionButton
+													request={request}
+													documentKey={row.documentKey}
+													displayName={row.displayName}
+													viewer={uploadViewer}
+													disabled={!canUploadVersions}
+													disabledReason={
+														canUploadVersions
+															? (uploadClosedReason ?? undefined)
+															: "Available after the client has paid the quote"
+													}
+												/>
+											</div>
 										) : null}
+									</li>
+								)
+							})}
+						</ul>
+						<SigningPartiesOnRequest request={request} />
+						{selectedPreview ? (
+							<div className="overflow-hidden rounded-lg border">
+								<DocumentPreviewWithKycPanel
+									fileObjectId={selectedPreview.fileObjectId}
+									displayName={selectedPreview.displayName ?? "Document"}
+									kyc={previewKyc}
+									className="min-h-[32rem]"
+								/>
+							</div>
+						) : null}
+						{isClientForApprovedMeeting &&
+						approvedMeeting?.status === "cancelled" &&
+						approvedMeeting.activeReassignmentProposal ? (
+							<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
+						) : null}
+						{!approvedMeeting ? (
+							<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
+						) : null}
+						{showClientClaimShare ? (
+							<DocumentReviewClaimShare
+								reviewRequestId={request.id}
+								claimToken={request.claimToken}
+								variant="panel"
+							/>
+						) : null}
+					</CardContent>
+				</Card>
+			) : (
+				<div className="space-y-4">
+					{isClientForApprovedMeeting &&
+					approvedMeeting?.status === "cancelled" &&
+					approvedMeeting.activeReassignmentProposal ? (
+						<AppointmentEnpChangeRequestPanel appointment={approvedMeeting} />
+					) : null}
+					{!approvedMeeting ? (
+						<ConsultationScheduleSummary request={request} viewer={isEnp ? "enp" : "client"} />
+					) : null}
+					{showClientClaimShare ? (
+						<DocumentReviewClaimShare
+							reviewRequestId={request.id}
+							claimToken={request.claimToken}
+							variant="panel"
+						/>
+					) : null}
+				</div>
+			)}
+
+			<div className="space-y-4">
+				<ContactDetailsCard
+					request={request}
+					enpPhone={viewerIsAssignedEnp ? profile?.phone : null}
+					enpEmail={viewerIsAssignedEnp ? profile?.email : null}
+				>
+					{request.quoteSentAt ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Quote
+							</p>
+							<p className="text-sm font-medium">
+								{totalPhp
+									? formatPhp(totalPhp)
+									: typeof request.quoteExternalPaidFeePhp === "number" &&
+										  request.quoteExternalPaidFeePhp > 0
+										? `Billing arrangement · ${formatPhp(request.quoteExternalPaidFeePhp)}`
+										: "No notarial fee"}
+							</p>
+						</div>
+					) : null}
+					<div className="space-y-1">
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							Documents
+						</p>
+						<p className="text-sm font-medium">
+							{request.files.length} document{request.files.length === 1 ? "" : "s"}
+						</p>
+					</div>
+					{request.quoteMeetingAddress ? (
+						<div className="space-y-1 sm:col-span-2">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Meeting address
+							</p>
+							<p className="text-sm font-medium whitespace-pre-wrap">
+								{request.quoteMeetingAddress}
+							</p>
+						</div>
+					) : null}
+					{consultationDurationLabel ? (
+						<div className="space-y-1">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Duration
+							</p>
+							<p className="text-sm font-medium">{consultationDurationLabel}</p>
+						</div>
+					) : null}
+					{!HIDE_SCHEDULE_TIMES &&
+					isApprovedMeeting &&
+					meetingScheduleIso &&
+					!showSplitSignerSchedules ? (
+						<div className="space-y-1 sm:col-span-2">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Schedule
+							</p>
+							<p className="text-sm font-medium">{formatSlotIso(meetingScheduleIso)}</p>
+						</div>
+					) : null}
+					{!HIDE_SCHEDULE_TIMES && showSplitSignerSchedules ? (
+						<div className="space-y-2 sm:col-span-2">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Signer schedules
+							</p>
+							<ul className="space-y-1.5">
+								{nonEnpSignerSlots.map((slot, index) => (
+									<li key={`${slot.role}-${slot.scheduledAt}-${index}`} className="text-sm">
+										<span className="font-medium">{roleLabelForSignerSchedule(slot.role)}</span>
+										<span className="text-muted-foreground">
+											{" "}
+											· {formatSignerScheduleLabel(slot.scheduledAt)}
+										</span>
 									</li>
 								))}
 							</ul>
-						</CardContent>
-					</Card>
-				</div>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								You sign last in each signer meeting.
+							</p>
+						</div>
+					) : null}
+					{recordingLabel ? (
+						<div className="space-y-1 sm:col-span-2">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Recording
+							</p>
+							<p className="text-sm font-medium">{recordingLabel}</p>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								Only parties who opted in can access the session recordings after the meeting.
+							</p>
+						</div>
+					) : null}
+				</ContactDetailsCard>
+				{typeof request.quoteExternalPaidFeePhp === "number" &&
+				request.quoteExternalPaidFeePhp > 0 ? (
+					<ExternalPaidQuoteStatement
+						lines={
+							request.files.length > 0
+								? request.files.map(file => ({
+										label: file.displayName ?? file.documentType ?? "Document",
+									}))
+								: [{ label: "Consultation" }]
+						}
+						externalPaidFeePhp={request.quoteExternalPaidFeePhp}
+						reference={request.id}
+						clientName={request.clientName}
+						enpName={request.enpName}
+						issuedAt={request.quoteSentAt}
+						canDownload={approvedMeeting?.status === "ended"}
+					/>
+				) : null}
+				{approvedMeeting?.status === "ended" ? (
+					<AppointmentPaymentReceiptDisclosure
+						isConsultation={approvedMeeting.appointmentPurpose === "consultation"}
+						appointmentId={approvedMeeting.id}
+						appointmentTitle={approvedMeeting.title}
+						status={approvedMeeting.status}
+						variant="compact"
+						presentation="dialog"
+						className="w-full"
+						billingArrangementFeePhp={request.quoteExternalPaidFeePhp}
+					/>
+				) : null}
+				{canReviewExternalPayment &&
+				request.status === "quote_sent" &&
+				request.quoteAppointmentId ? (
+					<>
+						<MarketplaceOfferCountdown
+							offersOpenUntil={request.offersOpenUntil}
+							isEnp
+							paused={externalPaymentSubmitted}
+						/>
+						<ExternalPaymentReviewCard appointmentId={request.quoteAppointmentId} />
+					</>
+				) : null}
+				{isRequestClient && request.status === "quote_sent" && externalPaymentPending ? (
+					<DetailReviewCallout className="border-primary/30 bg-primary/5">
+						<p className="font-medium">Waiting for the ENP&apos;s approval</p>
+						<p className="text-muted-foreground mt-0.5">
+							Your proof of payment was submitted. The Review quote button will return if the ENP
+							rejects the payment.
+						</p>
+					</DetailReviewCallout>
+				) : null}
+				{isRequestClient && request.status === "quote_sent" && externalPaymentRejected ? (
+					<DetailReviewCallout className="border-destructive/30 bg-destructive/5">
+						<p className="font-medium">Payment rejected by the ENP</p>
+						<p className="text-muted-foreground mt-0.5">
+							{quotePaymentStatus?.externalPayment?.rejectionReason ??
+								"Please review the payment details and submit a new proof."}
+						</p>
+					</DetailReviewCallout>
+				) : null}
 			</div>
 		</div>
 	)

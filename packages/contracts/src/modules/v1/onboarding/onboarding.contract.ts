@@ -4,6 +4,8 @@ import {
 	EnpOnboardingGateResponseSchema,
 	HypervergeSdkCallbackInputSchema,
 	HypervergeSdkCallbackResponseSchema,
+	HypervergeSdkConfigInputSchema,
+	HypervergeSdkConfigResponseSchema,
 	OnboardingProgressSchema,
 	OnboardingStepResultSchema,
 	RefreshHypervergeStatusResponseSchema,
@@ -42,6 +44,16 @@ export const onboardingContract = {
 		})
 		.input(StartHypervergeAttemptInputSchema)
 		.output(StartHypervergeAttemptResponseSchema),
+
+	hypervergeSdkConfig: oc
+		.route({
+			method: "GET",
+			path: "/onboarding/hyperverge/sdk-config",
+			summary: "Web SDK appId/workflowId/version for prefetch (no transaction or token)",
+			tags: ["Onboarding"],
+		})
+		.input(HypervergeSdkConfigInputSchema)
+		.output(HypervergeSdkConfigResponseSchema),
 
 	syncHypervergeSdkCallback: oc
 		.route({

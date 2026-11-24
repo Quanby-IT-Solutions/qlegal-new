@@ -92,22 +92,25 @@ export function SessionQreditEstimateCard({
 				{preview.isEstimate ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{isConsultation
-							? "Consultation sessions charge 1 Qredit for every 30 minutes. Final total uses the actual meeting length when the session ends."
+							? "Consultation sessions charge by length: 1 Qredit / 30 min in the Philippines, 5 Qredits / 30 min overseas. Final total uses the actual meeting length when the session ends."
 							: "1 Qredit per signer (including you). Final total uses the signer count on the quote."}
 					</p>
 				) : (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						{isConsultation
-							? "Based on session length (1 Qredit / 30 min). Final charge uses actual meeting length when the session ends."
+							? "Based on session length and client location. Final charge uses actual meeting length when the session ends."
 							: "Based on signer counts you set when sending the quote. Additional participants cannot be added during the session."}
 					</p>
 				)}
-				<p className="text-muted-foreground text-xs">
-					Your balance: {formatQreditsLabel(preview.availableTokens)}
-					{preview.tokenDebt > 0 ? ` · ${formatQreditsLabel(preview.tokenDebt)} debt` : null}
-				</p>
-				{shortfall > 0 ? (
+				{shortfall > 0 && preview.postpaidActive ? (
+					<p className="text-muted-foreground text-xs font-medium">
+						{formatQreditsLabel(shortfall)} billed on your next statement.
+					</p>
+				) : shortfall > 0 ? (
 					<p className="text-destructive text-xs font-medium">
+						{preview.postpaidSuspended
+							? "Postpaid billing is paused until your overdue statement is paid. "
+							: null}
 						{preview.isEstimate
 							? `You need ${formatQreditsLabel(shortfall)} more before you can approve or send a quote.`
 							: `You may need ${formatQreditsLabel(shortfall)} more before this session ends.`}

@@ -1,3 +1,5 @@
+import type { HybridParticipant } from "@repo/contracts"
+
 import type {
 	WizardAppointmentPurpose,
 	WizardClientAppearanceMode,
@@ -5,7 +7,7 @@ import type {
 } from "@/features/document-review/lib/constants"
 
 export const LANDING_PENDING_UPLOAD_DRAFT_KEY = "qlegal-landing-pending-upload-draft:v1"
-export const LANDING_PENDING_UPLOAD_RESUME_PATH = "/book-appointments?resumeLandingUpload=1"
+export const LANDING_PENDING_UPLOAD_RESUME_PATH = "/transactions?resumeLandingUpload=1"
 
 const DB_NAME = "qlegal-landing-upload"
 const DB_VERSION = 1
@@ -17,9 +19,17 @@ export interface LandingPendingUploadDraftMeta {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientAppearanceMode?: WizardClientAppearanceMode
+	/** Hybrid only: extra principals/witnesses with their IEN/REN mode. */
+	hybridParticipants?: HybridParticipant[]
 	clientRecordingRequested?: boolean
-	/** Consultation length in minutes (30-minute steps). */
+	/** Consultation (30-min steps) or notarization REN session length (30 / 60 / 120). */
 	durationMinutes?: number
+	/** Consultation only — client-requested meeting time (ISO). */
+	scheduledAtIso?: string
+	/** Consultation only — fields of law the concern falls under. */
+	legalSpecializations?: string[]
+	/** Consultation only — the client accepted the Online Consultation Disclaimer. */
+	disclaimerAccepted?: boolean
 	note?: string
 	files: Array<{
 		id: string
@@ -103,8 +113,12 @@ export async function saveLandingPendingUploadDraft(args: {
 	appointmentPurpose: WizardAppointmentPurpose
 	sessionMode: WizardSessionMode
 	clientAppearanceMode?: WizardClientAppearanceMode
+	hybridParticipants?: HybridParticipant[]
 	clientRecordingRequested?: boolean
 	durationMinutes?: number
+	scheduledAtIso?: string
+	legalSpecializations?: string[]
+	disclaimerAccepted?: boolean
 	note?: string
 	files: Array<{ id: string; file: File; displayName: string; sizeBytes: number; mimeType: string }>
 }): Promise<void> {
@@ -123,6 +137,10 @@ export async function saveLandingPendingUploadDraft(args: {
 					? "remote"
 					: "in_person"
 				: undefined,
+		hybridParticipants:
+			args.sessionMode === "hybrid" && args.hybridParticipants?.length
+				? args.hybridParticipants
+				: undefined,
 		clientRecordingRequested:
 			args.sessionMode === "remote" || args.sessionMode === "hybrid"
 				? Boolean(args.clientRecordingRequested)
@@ -130,6 +148,14 @@ export async function saveLandingPendingUploadDraft(args: {
 		durationMinutes:
 			args.appointmentPurpose === "consultation" && typeof args.durationMinutes === "number"
 				? args.durationMinutes
+				: undefined,
+		legalSpecializations:
+			args.appointmentPurpose === "consultation" ? args.legalSpecializations : undefined,
+		disclaimerAccepted:
+			args.appointmentPurpose === "consultation" ? args.disclaimerAccepted : undefined,
+		scheduledAtIso:
+			args.appointmentPurpose === "consultation" && args.scheduledAtIso?.trim()
+				? args.scheduledAtIso.trim()
 				: undefined,
 		note: args.note?.trim() || undefined,
 		files: args.files.map(file => ({

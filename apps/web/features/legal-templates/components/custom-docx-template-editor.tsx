@@ -23,6 +23,7 @@ import {
 	useLegalTemplateFormDraftQuery,
 	useLegalTemplateFormPreviewQuery,
 	useUpsertLegalTemplateFormDraftMutation,
+	useValidateLegalTemplateUploadMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
 import { ExportTemplateDialog } from "@/features/legal-templates/components/export-template-dialog"
 import { LegalTemplateReplaceButton } from "@/features/legal-templates/components/legal-template-replace-button"
@@ -177,16 +178,39 @@ export function CustomDocxTemplateEditor({
 	formId,
 	formName,
 	builtInTemplateId,
+	uploadId,
+	validationStatus,
 	onBack,
 }: {
 	formId: string
 	formName: string
 	builtInTemplateId?: TemplateId
+	uploadId?: string
+	validationStatus?: "pending" | "valid" | "invalid"
 	onBack?: () => void
 }) {
-	const fieldsQuery = useLegalTemplateFieldsQuery(formId)
-	const draftQuery = useLegalTemplateFormDraftQuery(formId)
-	const previewQuery = useLegalTemplateFormPreviewQuery(formId)
+	const validateUpload = useValidateLegalTemplateUploadMutation() as unknown as {
+		mutateAsync: (input: { uploadId: string }) => Promise<unknown>
+	}
+	const [validatedUploadId, setValidatedUploadId] = React.useState<string | null>(null)
+	const needsValidation =
+		validationStatus === "pending" && Boolean(uploadId) && validatedUploadId !== uploadId
+	const fieldsQuery = useLegalTemplateFieldsQuery(needsValidation ? null : formId)
+	const draftQuery = useLegalTemplateFormDraftQuery(needsValidation ? null : formId)
+	const previewQuery = useLegalTemplateFormPreviewQuery(needsValidation ? null : formId)
+
+	const validationStartedForRef = React.useRef<string | null>(null)
+	const validateUploadAsync = validateUpload.mutateAsync
+
+	React.useEffect(() => {
+		if (!needsValidation || !uploadId || validationStartedForRef.current === uploadId) return
+		validationStartedForRef.current = uploadId
+		void validateUploadAsync({ uploadId })
+			.catch(error => {
+				toast.error(error instanceof Error ? error.message : "Unable to read uploaded template.")
+			})
+			.finally(() => setValidatedUploadId(uploadId))
+	}, [needsValidation, uploadId, validateUploadAsync])
 	const saveDraftMutation = useUpsertLegalTemplateFormDraftMutation() as unknown as {
 		isPending: boolean
 		mutateAsync: (input: { formId: string; draftData: FormValues }) => Promise<unknown>
@@ -285,11 +309,14 @@ export function CustomDocxTemplateEditor({
 
 			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
 				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
-					{!isFormReady ? (
+					{needsValidation ? (
+						<p className="text-muted-foreground text-sm">Reading uploaded template...</p>
+					) : !isFormReady ? (
 						<p className="text-muted-foreground text-sm">Loading form...</p>
 					) : fields.length === 0 ? (
 						<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-							No fields have been configured for this template.
+							No fillable fields were found in this DOCX. Re-upload it from the Template Manager and
+							mark the blanks with {"{{placeholders}}"} so they can be filled in here.
 						</p>
 					) : (
 						<div>
@@ -413,7 +440,7 @@ export function CustomDocxTemplateEditor({
 								fields={isFormReady ? fields : []}
 								values={values}
 								templateText={preview?.templateText}
-								isPreviewLoading={previewQuery.isLoading}
+								isPreviewLoading={needsValidation || previewQuery.isLoading}
 							/>
 						</div>
 					</div>

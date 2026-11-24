@@ -1,3 +1,4 @@
+import { brand } from "@/core/brand/brand"
 import { Logo } from "@/core/components/logo"
 import { getSession } from "@/services/better-auth/auth-server"
 import { SiteChrome } from "@/features/navigation/components/site-chrome"
@@ -49,7 +50,9 @@ export default async function AuthLayout({
 				</header>
 				<main className="flex flex-1 flex-col items-center justify-center py-10">{children}</main>
 				<footer className="text-muted-foreground pt-6 text-xs">
-					<span>© {year} Quanby Legal. All rights reserved.</span>
+					<span>
+						© {year} {brand.name}. All rights reserved.
+					</span>
 				</footer>
 			</div>
 		</div>

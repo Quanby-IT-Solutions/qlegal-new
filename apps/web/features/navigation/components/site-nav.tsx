@@ -5,10 +5,16 @@ import type { Route } from "next"
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { LockIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { AnimatePresence, motion } from "motion/react"
 
 import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
+import {
+	EnotarizationPhNotice,
+	PhNoticeHeaderButton,
+} from "@/core/components/enotarization-ph-notice"
 import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -30,25 +36,34 @@ import {
 import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
+import { ClientAppointmentLifecycleNotifier } from "@/features/appointments/components/client-appointment-lifecycle-notifier"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	useAuthProfileMeQuery,
+	useSessionBootstrapQuery,
+} from "@/features/dashboard/api/dashboard.hooks"
+import { EnpCommissionCertificateNoticeDialog } from "@/features/enp-commission-certificate/components/enp-commission-certificate-notice-dialog"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientEnpReassignmentNotifier } from "@/features/navigation/components/client-enp-reassignment-notifier"
+import { ClientPendingQuoteCountdown } from "@/features/navigation/components/client-pending-quote-countdown"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpDocumentUploadNotifier } from "@/features/navigation/components/enp-document-upload-notifier"
 import { EnpQuotePaidNotifier } from "@/features/navigation/components/enp-quote-paid-notifier"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
 import { PrincipalDocumentApprovedNotifier } from "@/features/navigation/components/principal-document-approved-notifier"
+import { SigningLinkSentNotifier } from "@/features/navigation/components/signing-link-sent-notifier"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
+import { siteRoleFromUserProfile } from "@/features/navigation/lib/site-role-from-profile"
+import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
 import {
 	getNavItemsByRole,
 	isNavItemActive,
@@ -64,6 +79,8 @@ import {
 } from "@/features/profile/lib/account-role-badge"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { SecretarySidebarShell } from "@/features/secretary/components/secretary-sidebar-shell"
+import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
 const GuidedTourLaunchers = dynamic(
 	() =>
@@ -244,6 +261,7 @@ interface SiteNavProps {
 	role: SiteRole | null
 	profile?: UserProfile | SessionBootstrap | null
 	complianceAuditAccess?: boolean
+	phNoticeHidden?: boolean
 }
 
 interface QuickAction {
@@ -275,13 +293,13 @@ function DesktopNavLink({
 		<Link
 			href={item.href as Route}
 			className={cn(
-				"font-poppins relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+				"font-poppins relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[0.8125rem]",
 				isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 			)}
 		>
 			{navItemDisplayLabel(item, true)}
-			{item.href === "/messages" && unreadMsgCount > 0 && (
-				<span className="bg-accent shadow-accent/50 absolute -top-0.5 -right-1 flex size-4 items-center justify-center rounded-full text-[9px] font-bold text-white shadow-sm">
+			{item.href === "/qchat" && unreadMsgCount > 0 && (
+				<span className="bg-accent shadow-accent/50 absolute -top-0.5 -right-1 flex size-4 items-center justify-center rounded-full text-[0.5625rem] font-bold text-white shadow-sm">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
 				</span>
 			)}
@@ -301,6 +319,7 @@ export function SiteNav({
 	role,
 	profile: initialProfile,
 	complianceAuditAccess: _complianceAuditAccess = false,
+	phNoticeHidden = false,
 	children,
 }: SiteNavProps & { children?: React.ReactNode }) {
 	const pathname = usePathname()
@@ -312,6 +331,7 @@ export function SiteNav({
 	const signOut = useSignOutMutation()
 	const conversationsQuery = useConversationsQuery()
 	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
+	const fullProfileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data ?? initialProfile ?? null
 
 	React.useEffect(() => {
@@ -327,17 +347,31 @@ export function SiteNav({
 		return () => mq.removeEventListener("change", closeMobileMenu)
 	}, [])
 
-	const activeRole: SiteRole = role || "client"
+	// Prefer live bootstrap over the SSR prop. Never treat a failed/pending bootstrap as
+	// "client" — that flips real ENPs into Client Portal. Keep bootstrap timeout short
+	// (PERF-5); resolve role via client refetch instead of blocking navigation for 10s+.
+	const roleFromBootstrap = siteRoleFromUserProfile(profile?.role)
+	const resolvedRole = roleFromBootstrap ?? role
+	const activeRole: SiteRole = resolvedRole ?? "client"
+	const roleUnresolved =
+		!resolvedRole && (profileQ.isPending || profileQ.isFetching || !profileQ.isFetched)
+	const bootstrapFailed = !resolvedRole && profileQ.isFetched && !profileQ.isFetching
 	const { layout: navigationLayout } = useNavigationLayout()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
-	const isClientRole = activeRole === "client"
+	const isClientRole = Boolean(resolvedRole) && activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
+	const accountDeactivated =
+		profile !== null && "accountStatus" in profile && profile.accountStatus === "deactivated"
 
 	function wrapGuidedTours(node: React.ReactNode) {
 		if (!isClientRole && !isEnpRole) return node
 
 		return (
 			<GuidedToursProvider>
+				{fullProfileQ.data ? (
+					<EnpCommissionCertificateNoticeDialog profile={fullProfileQ.data} />
+				) : null}
+				<SigningLinkSentNotifier />
 				{isEnpRole ? (
 					<>
 						<EnpDocumentUploadNotifier />
@@ -347,7 +381,9 @@ export function SiteNav({
 				{isClientRole ? (
 					<>
 						<ClientEnpReassignmentNotifier />
+						<ClientAppointmentLifecycleNotifier />
 						<PrincipalDocumentApprovedNotifier />
+						<ClientPendingQuoteCountdown />
 					</>
 				) : null}
 				{node}
@@ -360,10 +396,38 @@ export function SiteNav({
 		return wrapGuidedTours(node)
 	}
 
+	if (accountDeactivated) {
+		return (
+			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+				<main className="flex flex-1 flex-col items-center justify-center px-6 py-12 text-center">
+					<div className="border-border bg-muted/50 text-muted-foreground mb-6 flex size-16 items-center justify-center rounded-2xl border">
+						<HugeiconsIcon icon={LockIcon} className="size-8" strokeWidth={1.7} aria-hidden />
+					</div>
+					<h1 className="text-foreground text-xl font-semibold tracking-tight sm:text-2xl">
+						Your account is currently deactivated
+					</h1>
+					<p className="text-muted-foreground mt-3 max-w-md text-sm leading-6">
+						You cannot access your Notario account while it is deactivated. Contact support if you
+						believe this was unexpected or need help restoring access.
+					</p>
+					<a
+						href={SUPPORT_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="bg-primary text-primary-foreground hover:bg-primary/90 mt-6 inline-flex h-10 items-center justify-center rounded-md px-5 text-sm font-medium transition-colors"
+					>
+						Contact support
+					</a>
+				</main>
+			</div>
+		)
+	}
+
 	if (isMeetingSessionPath(pathname)) {
 		return (
 			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
 				<SiteRealtimeClient />
+				{isClientRole || isEnpRole ? <SigningLinkSentNotifier /> : null}
 				{isEnpRole ? (
 					<>
 						<EnpDocumentUploadNotifier />
@@ -373,7 +437,9 @@ export function SiteNav({
 				{isClientRole ? (
 					<>
 						<ClientEnpReassignmentNotifier />
+						<ClientAppointmentLifecycleNotifier />
 						<PrincipalDocumentApprovedNotifier />
+						<ClientPendingQuoteCountdown />
 					</>
 				) : null}
 				<main className="flex flex-1 flex-col">{children}</main>
@@ -381,9 +447,45 @@ export function SiteNav({
 		)
 	}
 
+	if (roleUnresolved || bootstrapFailed) {
+		return (
+			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+				<SiteRealtimeClient />
+				<main className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+					{bootstrapFailed ? (
+						<>
+							<p className="text-foreground text-sm font-medium">
+								We could not load your account role
+							</p>
+							<p className="text-muted-foreground max-w-sm text-sm">
+								The profile service timed out or was unreachable. Refreshing usually fixes this — we
+								will not assume you are a client.
+							</p>
+							<button
+								type="button"
+								className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
+								onClick={() => void profileQ.refetch()}
+							>
+								Try again
+							</button>
+						</>
+					) : (
+						<>
+							<div
+								className="border-muted-foreground/30 border-t-primary size-8 animate-spin rounded-full border-2"
+								aria-hidden
+							/>
+							<p className="text-muted-foreground text-sm">Loading your workspace…</p>
+						</>
+					)}
+				</main>
+			</div>
+		)
+	}
+
 	if (isEnpRole && navigationLayout === "sidebar") {
 		return wrapGuidedTours(
-			<EnpSidebarShell user={user} profile={profile}>
+			<EnpSidebarShell user={user} profile={profile} phNoticeHidden={phNoticeHidden}>
 				{children}
 			</EnpSidebarShell>
 		)
@@ -391,18 +493,22 @@ export function SiteNav({
 
 	if (isClientRole && navigationLayout === "sidebar") {
 		return wrapClientGuidedTours(
-			<ClientSidebarShell user={user} profile={profile}>
+			<ClientSidebarShell user={user} profile={profile} phNoticeHidden={phNoticeHidden}>
 				{children}
 			</ClientSidebarShell>
 		)
 	}
 
+	if (activeRole === "secretary" && navigationLayout === "sidebar" && user) {
+		return (
+			<SecretarySidebarShell user={user} profile={profile}>
+				{children}
+			</SecretarySidebarShell>
+		)
+	}
+
 	const baseNavItems = getNavItemsByRole(activeRole)
-	const visibleNavItems = baseNavItems.filter(item => {
-		if (item.href === "/book-appointments") return profile?.notarizeModuleEnabled === true
-		if (item.href === "/appointments") return profile?.appointmentsModuleEnabled === true
-		return true
-	})
+	const visibleNavItems = baseNavItems
 	const { primary: primaryNavItems, overflow: overflowNavItems } =
 		partitionNavItems(visibleNavItems)
 	const overflowActive = overflowNavItems.some(item =>
@@ -461,11 +567,6 @@ export function SiteNav({
 			icon: <ShieldIcon />,
 			label: "Compliance & Privacy",
 		},
-		{
-			href: "/submit-ticket" as Route,
-			icon: <HelpIcon />,
-			label: "Help & Support",
-		},
 	]
 
 	return wrapClientGuidedTours(
@@ -509,7 +610,7 @@ export function SiteNav({
 								<DropdownMenu>
 									<DropdownMenuTrigger
 										className={cn(
-											"font-poppins relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+											"font-poppins relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[0.8125rem]",
 											overflowActive
 												? "text-foreground"
 												: "text-muted-foreground hover:text-foreground"
@@ -589,7 +690,7 @@ export function SiteNav({
 											transition={{ duration: 0.15 }}
 											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-purple-950/20"
 										>
-											<div className="text-muted-foreground px-2.5 pb-2 text-[10px] font-bold tracking-wider uppercase">
+											<div className="text-muted-foreground px-2.5 pb-2 text-[0.625rem] font-bold tracking-wider uppercase">
 												Quick Actions
 											</div>
 											<div className="space-y-1">
@@ -622,6 +723,10 @@ export function SiteNav({
 
 						{/* Notifications Bell */}
 						<HeaderExpiryWarningIndicator />
+						<WhatsNewMenu triggerClassName="rounded-full border border-border" />
+						{(isClientRole || isEnpRole) && pathname !== "/transactions/create" ? (
+							<PhNoticeHeaderButton initiallyHidden={phNoticeHidden} />
+						) : null}
 						<SiteNotificationsMenu triggerClassName="rounded-full border border-border" />
 
 						{/* Custom Pill-Switch Dark Mode Toggle */}
@@ -664,9 +769,9 @@ export function SiteNav({
 								>
 									Lawyer
 								</Badge>
-							) : (
+							) : isClientRole ? (
 								<ApplyAsEnpButton profile={profile} />
-							)
+							) : null
 						) : null}
 
 						{/* User Avatar & Account Dialog */}
@@ -714,7 +819,7 @@ export function SiteNav({
 													<div className="mt-2 flex flex-wrap gap-1.5">
 														<Badge
 															className={cn(
-																"bg-gradient-to-tr text-[10px] font-semibold tracking-wide text-white uppercase shadow-sm",
+																"bg-gradient-to-tr text-[0.625rem] font-semibold tracking-wide text-white uppercase shadow-sm",
 																getRoleGradientPill(activeRole, accountBadge)
 															)}
 														>
@@ -723,7 +828,7 @@ export function SiteNav({
 														<Badge
 															variant={isKycVerified ? "secondary" : "outline"}
 															className={cn(
-																"text-[10px] font-semibold",
+																"text-[0.625rem] font-semibold",
 																isKycVerified
 																	? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
 																	: "text-muted-foreground"
@@ -746,6 +851,15 @@ export function SiteNav({
 														{item.label}
 													</Link>
 												))}
+												<a
+													href={SUPPORT_URL}
+													target="_blank"
+													rel="noopener noreferrer"
+													className="text-muted-foreground hover:text-foreground hover:bg-muted flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors"
+												>
+													<HelpIcon />
+													Help & Support
+												</a>
 											</div>
 
 											<Separator className="my-3" />
@@ -758,7 +872,7 @@ export function SiteNav({
 												disabled={signOut.isPending}
 											>
 												<LogoutIcon />
-												{signOut.isPending ? "Signing out..." : "Sign Out"}
+												{signOut.isPending ? "Signing out..." : "Sign out"}
 											</Button>
 										</div>
 									</DialogContent>
@@ -834,7 +948,7 @@ export function SiteNav({
 							))}
 							{overflowNavItems.length > 0 ? (
 								<>
-									<p className="text-muted-foreground mt-4 px-2 text-[11px] font-semibold tracking-wider uppercase">
+									<p className="text-muted-foreground mt-4 px-2 text-[0.6875rem] font-semibold tracking-wider uppercase">
 										More
 									</p>
 									{overflowNavItems.map(item => (
@@ -879,7 +993,7 @@ export function SiteNav({
 									}}
 									className="text-destructive flex-1 rounded-xl bg-red-500/10 py-3 text-center text-sm font-semibold transition-all hover:bg-red-500/20"
 								>
-									Sign Out
+									Sign out
 								</button>
 							</div>
 						</div>
@@ -932,6 +1046,12 @@ export function SiteNav({
 							: "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
 					)}
 				>
+					{isClientRole || isEnpRole ? (
+						<EnotarizationPhNotice
+							initiallyHidden={phNoticeHidden}
+							className={cn("shrink-0", fullBleedContent ? "mx-4 mt-4" : "mb-4")}
+						/>
+					) : null}
 					<motion.div
 						key={pathname}
 						initial={{ opacity: 0, y: 6 }}

@@ -49,7 +49,11 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 		},
 	})
 
-	const loginBase = pathname.startsWith("/admin") ? "/admin/signin" : "/login"
+	const loginBase = (() => {
+		if (pathname.startsWith("/warehouse")) return "/warehouse/signin"
+		if (pathname.startsWith("/sales")) return "/sales/signin"
+		return "/login"
+	})()
 	const sessionReady = Boolean(sessionQ.data?.user)
 	const showChildren = mounted && sessionReady
 

@@ -2,8 +2,10 @@
  * DocOnChain `document_stamp` payload for SC electronic notarial seal.
  *
  * Two layouts:
- * - `live` — REN/IEN live QuickSign and meeting sessions (latest DocOnChain seal + certificate).
- * - `presigned` — pre-signed IEN flow (legacy compact footer; roll/IBP dates omitted).
+ * - `live` — REN/IEN live QuickSign and meeting sessions (Affidavit with Jurat certificate:
+ *   `seal`, `electronic_notary`, `notary_info` with eDST, `signers`).
+ * - `presigned` — pre-signed IEN flow. Certificate ENP detail lines match `live`
+ *   (commission validity, PTR/IBP/MCLE composites); adds entry-number + email/address aliases.
  */
 
 /** `live` = REN/IEN plotting/signing; `presigned` = pre-signed seal application. */
@@ -18,7 +20,34 @@ export type DoconchainNotarialBookStampFields = {
 	quanbyUrl?: string | null
 }
 
+/** Affiant row on the notarial certificate (jurat: competent evidence of identity). */
+export type DoconchainStampSigner = {
+	name: string
+	email: string
+	validIdType?: string | null
+	validIdNumber?: string | null
+	idDateOfIssuance?: Date | null
+	idPlaceOfIssuance?: string | null
+}
+
+/** "Electronically notarized" block: when and where the ENP performed the act. */
+export type DoconchainElectronicNotaryFields = {
+	signedAt: Date
+	ipLocation?: string | null
+}
+
+/** BIR eDST stamp printed on the certificate when stamps are attached to the instrument. */
+export type DoconchainEdstStampFields = {
+	header: string
+	amountPhp: number
+	atcCode: string
+	documentType: string
+	transactionNo?: string | null
+	paidAt?: Date | null
+}
+
 const DEFAULT_PUBLIC_APP_URL = "https://quanbyit.com"
+const MANILA_TIME_ZONE = "Asia/Manila"
 
 /** Normalize NPN / roll numbers for public commission-status lookup URLs. */
 export function normalizeDoconchainCommissionLookupId(value: string, prefix: "NPN" | "RN"): string {
@@ -65,11 +94,141 @@ export function describeDoconchainStampQuanbyUrl(documentStampJson: string): str
 	}
 }
 
+const CREATE_PROJECT_NOTARY_KEYS = [
+	"type",
+	"atty_name",
+	"roll_no",
+	"roll_no_date",
+	"commission_no",
+	"commission_no_valid_until",
+	"PTR_no",
+	"PTR_no_location",
+	"PTR_no_date",
+	"IBP_no",
+	"IBP_no_date",
+	"email_address",
+	"business_address",
+	"MCLE_no_period",
+	"MCLE_no",
+	"MCLE_no_date_valid",
+	"MCLE_no_date_until",
+	"ULAS_compliance",
+	"mode_of_notarization",
+	"doc_no",
+	"page_no",
+	"book_no",
+	"series_of",
+	"quanby_url",
+	"edst_header",
+	"edst_amount_paid",
+	"edst_transaction_no",
+	"edst_payment_datetime",
+	"edst_atc_code",
+	"edst_document_type",
+] as const
+
+const CREATE_PROJECT_SIGNER_KEYS = [
+	"signer_name",
+	"valid_id_type",
+	"valid_id_number",
+	"id_date_of_issuance",
+	"id_place_of_issuance",
+	"email",
+] as const
+
+function stampString(value: unknown): string {
+	return typeof value === "string" ? value : ""
+}
+
+function pickStampStrings(
+	source: Record<string, unknown>,
+	keys: readonly string[]
+): Record<string, string> {
+	const picked: Record<string, string> = {}
+	for (const key of keys) {
+		picked[key] = stampString(source[key])
+	}
+	return picked
+}
+
+/**
+ * Create Project `document_stamp` using only the keys in DocOnChain's notarial template samples.
+ * Extra keys (`seal.quanby_url`, root `quanby_url`, `IBP_chapter`, presigned aliases) stay off the wire.
+ */
+export function toDoconchainCreateProjectStamp(stampJson: string): string {
+	try {
+		const parsed = JSON.parse(stampJson) as Record<string, unknown>
+		const sealIn =
+			parsed.seal && typeof parsed.seal === "object" ? (parsed.seal as Record<string, unknown>) : {}
+		const notaryIn =
+			parsed.notary_info && typeof parsed.notary_info === "object"
+				? (parsed.notary_info as Record<string, unknown>)
+				: {}
+		const notary = pickStampStrings(notaryIn, CREATE_PROJECT_NOTARY_KEYS)
+		notary.type = "notary"
+		if (!notary.email_address) notary.email_address = stampString(notaryIn.email)
+		if (!notary.business_address) notary.business_address = stampString(notaryIn.address)
+		if (!notary.quanby_url) {
+			notary.quanby_url = stampString(sealIn.quanby_url) || stampString(parsed.quanby_url)
+		}
+		if (notary.mode_of_notarization === "REN") {
+			notary.mode_of_notarization = "REN (Remote Electronic Notarization)"
+		} else if (notary.mode_of_notarization === "IEN") {
+			notary.mode_of_notarization = "IEN (In-Person Electronic Notarization)"
+		}
+
+		const stamp: Record<string, unknown> = {
+			seal: {
+				type: "seal",
+				enp_name: stampString(sealIn.enp_name),
+				enp_role_number: stampString(sealIn.enp_role_number),
+			},
+			notary_info: notary,
+		}
+
+		if (parsed.electronic_notary && typeof parsed.electronic_notary === "object") {
+			stamp.electronic_notary = pickStampStrings(
+				parsed.electronic_notary as Record<string, unknown>,
+				["signed_at", "ip_location", "date_signed"]
+			)
+		}
+
+		if (Array.isArray(parsed.signers)) {
+			stamp.signers = parsed.signers
+				.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object")
+				.map(row => ({
+					type: "signer",
+					...pickStampStrings(row, CREATE_PROJECT_SIGNER_KEYS),
+				}))
+		}
+
+		if (parsed.description && typeof parsed.description === "object") {
+			const mainText = stampString((parsed.description as { main_text?: unknown }).main_text)
+			if (mainText) stamp.description = { main_text: mainText }
+		}
+
+		if (Array.isArray(parsed.additional_texts)) {
+			const texts = parsed.additional_texts.filter(
+				(text): text is string => typeof text === "string" && text.trim().length > 0
+			)
+			if (texts.length > 0) stamp.additional_texts = texts
+		}
+
+		const title = stampString(parsed.title)
+		if (title) stamp.title = title
+
+		return JSON.stringify(stamp)
+	} catch {
+		return stampJson
+	}
+}
+
 export type DoconchainEnpStampRow = {
 	prefix: string | null
 	firstName: string
 	lastName: string
 	suffix: string | null
+	sealDisplayName?: string | null
 	email: string
 	rollNo: string | null
 	rollDate: Date | null
@@ -80,9 +239,12 @@ export type DoconchainEnpStampRow = {
 	ptrDate: Date | null
 	ibpNo: string | null
 	ibpDate: string | null
+	ibpChapter?: string | null
+	mcleStatus?: "newly_admitted" | "practicing" | null
 	mcleNo: string | null
 	mclePeriod: string | null
 	mcleDate: Date | null
+	ulasCompliance?: string | null
 	notaryAddress: string | null
 }
 
@@ -130,6 +292,11 @@ export function formatDcRollDate(d: Date | null | undefined): string {
 	return `${t.getUTCDate()} ${months[t.getUTCMonth()]} ${t.getUTCFullYear()}`
 }
 
+/** Certificate MCLE line date: `06 February 2026` (zero-padded day). */
+export function formatDcMcleCertificateDate(d: Date | null | undefined): string {
+	return formatDcRollDate(d).replace(/^(\d)\s/, "0$1 ")
+}
+
 /** Seal footer commission validity: `2025-03-13` (`YYYY-MM-DD`). */
 export function formatDcCommissionValidUntil(d: Date | null | undefined): string {
 	const t = toUtcDate(d)
@@ -148,6 +315,149 @@ export function formatDcPtrOrMcleDate(d: Date | null | undefined): string {
 	const day = String(t.getUTCDate()).padStart(2, "0")
 	const year = t.getUTCFullYear()
 	return `${month}/${day}/${year}`
+}
+
+/** Jurat certificate commission line: `Valid until 31 December 2027`. */
+export function formatDcCommissionValidUntilLong(d: Date | null | undefined): string {
+	const long = formatDcRollDate(d)
+	return long ? `Valid until ${long}` : ""
+}
+
+/** Composite certificate line, e.g. `854565 | 15 January 2023 | Cebu City`. */
+export function joinDcCertificateParts(...parts: (string | null | undefined)[]): string {
+	return parts
+		.map(part => str(part))
+		.filter(Boolean)
+		.join(" | ")
+}
+
+type ManilaDateParts = {
+	year: number
+	month: number
+	day: number
+	time: string
+}
+
+function manilaDateParts(d: Date): ManilaDateParts {
+	const parts = new Intl.DateTimeFormat("en-US", {
+		timeZone: MANILA_TIME_ZONE,
+		year: "numeric",
+		month: "numeric",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+		hourCycle: "h23",
+	}).formatToParts(d)
+	const get = (type: Intl.DateTimeFormatPartTypes) =>
+		parts.find(part => part.type === type)?.value ?? ""
+	return {
+		year: Number(get("year")),
+		month: Number(get("month")),
+		day: Number(get("day")),
+		time: `${get("hour")}:${get("minute")}:${get("second")}`,
+	}
+}
+
+const LONG_MONTHS = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December",
+] as const
+
+const SHORT_MONTHS = [
+	"Jan",
+	"Feb",
+	"Mar",
+	"Apr",
+	"May",
+	"Jun",
+	"Jul",
+	"Aug",
+	"Sep",
+	"Oct",
+	"Nov",
+	"Dec",
+] as const
+
+function ordinalDay(day: number): string {
+	const mod100 = day % 100
+	if (mod100 >= 11 && mod100 <= 13) return `${day}th`
+	switch (day % 10) {
+		case 1:
+			return `${day}st`
+		case 2:
+			return `${day}nd`
+		case 3:
+			return `${day}rd`
+		default:
+			return `${day}th`
+	}
+}
+
+/** `18 August 2026 / 10:24:15 (UTC+8:00)` (Philippine time); the DocOnChain template prints the label. */
+export function formatDcDigitallySignedAt(d: Date): string {
+	const p = manilaDateParts(d)
+	return `${p.day} ${LONG_MONTHS[p.month - 1]} ${p.year} / ${p.time} (UTC+8:00)`
+}
+
+export type DoconchainNotarialDateParts = {
+	/** `18th` */
+	ordinalDay: string
+	/** `August` */
+	month: string
+	/** `2026` */
+	year: string
+	/** `26` */
+	yearShort: string
+	/** `18th day of August, 2026` */
+	juratDate: string
+}
+
+/** Philippine-time pieces used by the three DocOnChain notarial certificate templates. */
+export function formatDcNotarialDateParts(d: Date): DoconchainNotarialDateParts {
+	const p = manilaDateParts(d)
+	const day = ordinalDay(p.day)
+	const month = LONG_MONTHS[p.month - 1] ?? ""
+	const year = String(p.year)
+	return {
+		ordinalDay: day,
+		month,
+		year,
+		yearShort: year.slice(-2),
+		juratDate: `${day} day of ${month}, ${year}`,
+	}
+}
+
+/** Jurat clause date: `18th day of August, 2026` (Philippine time). */
+export function formatDcJuratDateSigned(d: Date): string {
+	return formatDcNotarialDateParts(d).juratDate
+}
+
+/** eDST payment timestamp: `18.Aug.2026 10.31` (Philippine time). */
+export function formatDcEdstPaidAt(d: Date | null | undefined): string {
+	const t = toUtcDate(d)
+	if (!t) return ""
+	const p = manilaDateParts(t)
+	const [hh, mm] = p.time.split(":")
+	return `${String(p.day).padStart(2, "0")}.${SHORT_MONTHS[p.month - 1]}.${p.year} ${hh}.${mm}`
+}
+
+/** Full mode label printed on the jurat certificate. */
+export function formatDcModeOfNotarizationLabel(mode: string): string {
+	const normalized = str(mode).toUpperCase()
+	if (normalized === "REN") return "REN (Remote Electronic Notarization)"
+	if (normalized === "IEN") return "IEN (In-Person Electronic Notarization)"
+	return str(mode)
 }
 
 /** Pass-through or normalize MCLE compliance note (e.g. `Valid until 12/30/2026`). */
@@ -242,9 +552,29 @@ export function truncateSealField(value: string, maxLength: number): string {
  * Compliant: number + valid date + until date + optional period/note.
  */
 export function resolveDoconchainMcleStampFields(
-	enp: Pick<DoconchainEnpStampRow, "mcleNo" | "mclePeriod" | "mcleDate">
+	enp: Pick<DoconchainEnpStampRow, "mcleStatus" | "mcleNo" | "mclePeriod" | "mcleDate">
 ): DoconchainMcleStampFields {
 	const validFrom = formatDcPtrOrMcleDate(enp.mcleDate)
+
+	if (enp.mcleStatus === "newly_admitted") {
+		return {
+			MCLE_no: "Newly Admitted",
+			MCLE_no_date: validFrom,
+			MCLE_no_date_valid: validFrom,
+			MCLE_no_date_until: "",
+			MCLE_no_period: "",
+		}
+	}
+
+	if (enp.mcleStatus === "practicing") {
+		return {
+			MCLE_no: truncateSealField(str(enp.mcleNo), 16),
+			MCLE_no_date: validFrom,
+			MCLE_no_date_valid: validFrom,
+			MCLE_no_date_until: parseValidUntilFromMcleNote(enp.mclePeriod),
+			MCLE_no_period: truncateSealField(formatDcMcleComplianceNote(enp.mclePeriod), 28),
+		}
+	}
 
 	if (isMcleExemptNote(enp.mclePeriod)) {
 		const admission = parseAdmissionDateFromExemptNote(enp.mclePeriod) ?? toUtcDate(enp.mcleDate)
@@ -281,10 +611,14 @@ function titleCaseWord(word: string): string {
 	return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
 }
 
-/** Seal `ENP NAME` — title case, no `ATTY.` prefix. */
+/** Seal `ENP NAME` — title case, no `ATTY.` prefix. A saved seal name is used as typed. */
 export function formatEnpSealName(
-	row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix">
+	row: Pick<DoconchainEnpStampRow, "prefix" | "firstName" | "lastName" | "suffix"> & {
+		sealDisplayName?: string | null
+	}
 ): string {
+	const custom = row.sealDisplayName?.trim()
+	if (custom) return stripAttorneyPrefix(custom) || "ENP"
 	const prefix = str(row.prefix)
 	const parts: string[] = []
 	if (prefix && !/^atty\.?$/i.test(prefix.replace(/\./g, "").trim())) {
@@ -319,27 +653,39 @@ function buildLiveNotaryInfo(
 		businessAddress: string
 		notarialBook?: DoconchainNotarialBookStampFields
 		publicAppUrl?: string | null
+		edst?: DoconchainEdstStampFields | null
 	}
 ) {
+	const ibpDate = truncateSealField(str(enp.ibpDate), 32)
+	const ibpChapter = truncateSealField(str(enp.ibpChapter), 32)
+	const mcleLineDate = enp.mcleStatus
+		? formatDcMcleCertificateDate(enp.mcleDate)
+		: formatDcRollDate(enp.mcleDate)
 	return {
 		type: "notary",
 		atty_name: args.sealName,
 		roll_no: args.roll,
 		roll_no_date: formatDcRollDate(enp.rollDate),
 		commission_no: args.commission,
-		commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
-		PTR_no: str(enp.ptrNo),
+		commission_no_valid_until: formatDcCommissionValidUntilLong(enp.commissionValidUntil),
+		PTR_no: joinDcCertificateParts(
+			enp.ptrNo,
+			formatDcRollDate(enp.ptrDate),
+			truncateSealField(str(enp.ptrLocation), 24)
+		),
 		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
 		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
-		IBP_no: str(enp.ibpNo),
-		IBP_no_date: truncateSealField(str(enp.ibpDate), 32),
+		IBP_no: joinDcCertificateParts(enp.ibpNo, ibpDate, ibpChapter),
+		IBP_no_date: ibpDate,
+		IBP_chapter: ibpChapter,
 		email_address: args.email,
 		business_address: args.businessAddress,
 		MCLE_no_period: truncateSealField(str(enp.mclePeriod), 16),
-		MCLE_no: args.mcle.MCLE_no,
+		MCLE_no: joinDcCertificateParts(args.mcle.MCLE_no, mcleLineDate),
 		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
 		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
-		mode_of_notarization: args.mode,
+		ULAS_compliance: truncateSealField(str(enp.ulasCompliance), 48) || "N/A",
+		mode_of_notarization: formatDcModeOfNotarizationLabel(args.mode),
 		doc_no: str(args.notarialBook?.docNo),
 		page_no: str(args.notarialBook?.pageNo),
 		book_no: str(args.notarialBook?.bookNo),
@@ -351,7 +697,58 @@ function buildLiveNotaryInfo(
 				commissionNo: args.commission,
 				rollNo: args.roll,
 			}),
+		...(buildEdstNotaryFields(args.edst) ?? EMPTY_EDST_NOTARY_FIELDS),
 	}
+}
+
+/** Live jurat template expects every eDST key; blank values when no stamps are attached. */
+const EMPTY_EDST_NOTARY_FIELDS = {
+	edst_header: "",
+	edst_amount_paid: "",
+	edst_transaction_no: "",
+	edst_payment_datetime: "",
+	edst_atc_code: "",
+	edst_document_type: "",
+} as const
+
+function buildEdstNotaryFields(edst: DoconchainEdstStampFields | null | undefined) {
+	if (!edst) return null
+	return {
+		edst_header: edst.header,
+		edst_amount_paid:
+			edst.amountPhp > 0
+				? `PHP ${edst.amountPhp.toLocaleString("en-US", {
+						minimumFractionDigits: 2,
+						maximumFractionDigits: 2,
+					})}`
+				: "",
+		edst_transaction_no: str(edst.transactionNo),
+		edst_payment_datetime: formatDcEdstPaidAt(edst.paidAt),
+		edst_atc_code: edst.atcCode,
+		edst_document_type: truncateSealField(str(edst.documentType), 48),
+	}
+}
+
+function buildElectronicNotaryBlock(fields: DoconchainElectronicNotaryFields) {
+	return {
+		signed_at: formatDcDigitallySignedAt(fields.signedAt),
+		ip_location: truncateSealField(str(fields.ipLocation), 56),
+		date_signed: formatDcJuratDateSigned(fields.signedAt),
+	}
+}
+
+const SIGNER_ID_NOT_AVAILABLE = "N/A"
+
+function buildSignerRows(signers: readonly DoconchainStampSigner[]) {
+	return signers.map(signer => ({
+		type: "signer",
+		signer_name: truncateSealField(str(signer.name), 56),
+		valid_id_type: truncateSealField(str(signer.validIdType), 40) || SIGNER_ID_NOT_AVAILABLE,
+		valid_id_number: truncateSealField(str(signer.validIdNumber), 32) || SIGNER_ID_NOT_AVAILABLE,
+		id_date_of_issuance: formatDcPtrOrMcleDate(signer.idDateOfIssuance),
+		id_place_of_issuance: truncateSealField(str(signer.idPlaceOfIssuance), 40),
+		email: truncateSealField(str(signer.email), 48),
+	}))
 }
 
 function buildPresignedNotaryInfo(
@@ -367,58 +764,61 @@ function buildPresignedNotaryInfo(
 		entryNumber: string
 		notarialBook?: DoconchainNotarialBookStampFields
 		publicAppUrl?: string | null
+		edst?: DoconchainEdstStampFields | null
 	}
 ) {
+	// Same printed certificate lines as live; keep presigned-only aliases + ENB entry number.
+	const live = buildLiveNotaryInfo(enp, {
+		sealName: args.sealName,
+		roll: args.roll,
+		commission: args.commission,
+		mode: args.mode,
+		mcle: args.mcle,
+		email: args.email,
+		businessAddress: args.businessAddress,
+		notarialBook: args.notarialBook,
+		publicAppUrl: args.publicAppUrl,
+		edst: args.edst,
+	})
 	return {
-		type: "notary",
-		atty_name: args.sealName,
-		roll_no: args.roll,
-		roll_no_date: "",
-		commission_no: args.commission,
-		commission_no_valid_until: formatDcCommissionValidUntil(enp.commissionValidUntil),
-		PTR_no: str(enp.ptrNo),
-		PTR_no_location: truncateSealField(str(enp.ptrLocation), 24),
-		PTR_no_date: formatDcPtrOrMcleDate(enp.ptrDate),
-		IBP_no: str(enp.ibpNo),
-		IBP_no_date: "",
-		email_address: args.email,
-		business_address: args.businessAddress,
+		...live,
 		email: args.email,
 		address: args.businessAddress,
-		MCLE_no_period: args.mcle.MCLE_no_period,
-		MCLE_no: args.mcle.MCLE_no,
 		MCLE_no_date: args.mcle.MCLE_no_date,
-		MCLE_no_date_valid: args.mcle.MCLE_no_date_valid,
-		MCLE_no_date_until: args.mcle.MCLE_no_date_until,
-		mode_of_notarization: args.mode,
-		doc_no: str(args.notarialBook?.docNo),
-		page_no: str(args.notarialBook?.pageNo),
-		book_no: str(args.notarialBook?.bookNo),
-		series_of: str(args.notarialBook?.seriesOf),
 		entry_number: args.entryNumber,
 		notarial_entry_number: args.entryNumber,
-		quanby_url:
-			str(args.notarialBook?.quanbyUrl) ||
-			buildDoconchainCommissionStatusUrl({
-				publicAppUrl: args.publicAppUrl,
-				commissionNo: args.commission,
-				rollNo: args.roll,
-			}),
 	}
+}
+
+export type DoconchainDocumentStampOptions = {
+	modeOfNotarization?: string
+	sessionMode?: AppointmentSessionMode | null
+	/** ENB entry number (SC format) — presigned layout only. */
+	entryNumber?: string | null
+	layout?: DoconchainStampLayout
+	notarialBook?: DoconchainNotarialBookStampFields
+	/** App origin for `quanby_url` commission-status QR (live and presigned layouts). */
+	publicAppUrl?: string | null
+	/** Jurat certificate affiants; omitted from the payload when not provided. */
+	signers?: readonly DoconchainStampSigner[]
+	electronicNotary?: DoconchainElectronicNotaryFields | null
+	/** Only when eDST stamps are attached to this instrument. */
+	edst?: DoconchainEdstStampFields | null
+	/**
+	 * Certificate prose for the selected DocOnChain notarial template.
+	 * `mainText` is `description.main_text`; extra acknowledgment paragraphs are `additional_texts`.
+	 */
+	certificate?: {
+		mainText: string
+		additionalTexts?: readonly string[]
+	} | null
+	/** Certificate heading (`document_stamp.title`), e.g. `AFFIRMATION OR OATH`. */
+	title?: string | null
 }
 
 export function buildDoconchainDocumentStampJson(
 	enp: DoconchainEnpStampRow,
-	options?: {
-		modeOfNotarization?: string
-		sessionMode?: AppointmentSessionMode | null
-		/** ENB entry number (SC format) — presigned layout only. */
-		entryNumber?: string | null
-		layout?: DoconchainStampLayout
-		notarialBook?: DoconchainNotarialBookStampFields
-		/** App origin for `quanby_url` commission-status QR (live and presigned layouts). */
-		publicAppUrl?: string | null
-	}
+	options?: DoconchainDocumentStampOptions
 ): string {
 	const sealName = formatEnpSealName(enp)
 	const roll = str(enp.rollNo)
@@ -426,7 +826,8 @@ export function buildDoconchainDocumentStampJson(
 	const enpRoleNumber = roll || commission
 	const mcle = resolveDoconchainMcleStampFields(enp)
 	const email = truncateSealField(str(enp.email), 48)
-	const businessAddress = truncateSealField(str(enp.notaryAddress), 56)
+	/** Full address — do not ellipsize; DocOnChain wraps long business addresses on the cert. */
+	const businessAddress = str(enp.notaryAddress)
 
 	const explicit = str(options?.modeOfNotarization)
 	const mode = explicit || resolveDoconchainModeOfNotarization(options?.sessionMode)
@@ -449,16 +850,26 @@ export function buildDoconchainDocumentStampJson(
 					...shared,
 					notarialBook: options?.notarialBook,
 					publicAppUrl: options?.publicAppUrl,
+					edst: options?.edst,
 				})
 			: buildPresignedNotaryInfo(enp, {
 					...shared,
 					entryNumber,
 					notarialBook: options?.notarialBook,
 					publicAppUrl: options?.publicAppUrl,
+					edst: options?.edst,
 				})
 
 	const commissionQrUrl = notaryInfo.quanby_url
 
+	// Live jurat certificate renders blank sections when these blocks are absent.
+	const electronicNotary =
+		options?.electronicNotary ??
+		(layout === "live" ? { signedAt: new Date(), ipLocation: null } : null)
+	const signers = options?.signers ?? (layout === "live" ? [] : null)
+
+	const additionalTexts = options?.certificate?.additionalTexts?.filter(text => text.trim()) ?? []
+	const title = str(options?.title)
 	const stamp = {
 		seal: {
 			type: "seal",
@@ -467,7 +878,16 @@ export function buildDoconchainDocumentStampJson(
 			// Partner field — some DocOnChain builds read commission QR URL from `seal`.
 			quanby_url: commissionQrUrl,
 		},
+		...(electronicNotary
+			? { electronic_notary: buildElectronicNotaryBlock(electronicNotary) }
+			: {}),
 		notary_info: notaryInfo,
+		...(signers ? { signers: buildSignerRows(signers) } : {}),
+		...(title ? { title } : {}),
+		...(options?.certificate?.mainText
+			? { description: { main_text: options.certificate.mainText } }
+			: {}),
+		...(additionalTexts.length ? { additional_texts: additionalTexts } : {}),
 		// Partner field (DocOnChain "ENP Commission details" QR) — mirrored at root for DC builds that read either location.
 		quanby_url: commissionQrUrl,
 	}
@@ -481,6 +901,7 @@ export type EnpDoconchainStampDbRow = {
 	firstName: string
 	lastName: string
 	suffix: string | null
+	sealDisplayName?: string | null
 	email: string
 	rollNo: string | null
 	rollDate: Date | null
@@ -491,9 +912,12 @@ export type EnpDoconchainStampDbRow = {
 	ptrDate: Date | null
 	ibpNo: string | null
 	ibpDate: string | null
+	ibpChapter?: string | null
+	mcleStatus?: "newly_admitted" | "practicing" | null
 	mcleNo: string | null
 	mclePeriod: string | null
 	mcleDate: Date | null
+	ulasCompliance?: string | null
 	notaryAddress: string | null
 }
 
@@ -503,6 +927,7 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 		firstName: row.firstName,
 		lastName: row.lastName,
 		suffix: row.suffix,
+		sealDisplayName: row.sealDisplayName ?? null,
 		email: row.email,
 		rollNo: row.rollNo,
 		rollDate: row.rollDate,
@@ -513,23 +938,19 @@ export function mapEnpRowToDoconchainStampRow(row: EnpDoconchainStampDbRow): Doc
 		ptrDate: row.ptrDate,
 		ibpNo: row.ibpNo,
 		ibpDate: row.ibpDate,
+		ibpChapter: row.ibpChapter ?? null,
+		mcleStatus: row.mcleStatus ?? null,
 		mcleNo: row.mcleNo,
 		mclePeriod: row.mclePeriod,
 		mcleDate: row.mcleDate,
+		ulasCompliance: row.ulasCompliance ?? null,
 		notaryAddress: row.notaryAddress,
 	}
 }
 
 export function buildDoconchainStampJsonFromEnpRow(
 	row: EnpDoconchainStampDbRow,
-	options?: {
-		modeOfNotarization?: string
-		sessionMode?: AppointmentSessionMode | null
-		entryNumber?: string | null
-		layout?: DoconchainStampLayout
-		notarialBook?: DoconchainNotarialBookStampFields
-		publicAppUrl?: string | null
-	}
+	options?: DoconchainDocumentStampOptions
 ): string {
 	return buildDoconchainDocumentStampJson(mapEnpRowToDoconchainStampRow(row), options)
 }

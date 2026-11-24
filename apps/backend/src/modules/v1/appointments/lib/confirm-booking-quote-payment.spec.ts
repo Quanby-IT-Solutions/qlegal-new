@@ -1,24 +1,46 @@
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
+import { tryReserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
+
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./confirm-booking-quote-payment"
 
 jest.mock("@repo/db/schema", () => ({
 	appointments: { id: "id", status: "status" },
+	users: { id: "id", name: "name", email: "email" },
 }))
 
 jest.mock("@/config/env.config", () => ({
 	env: { APPOINTMENT_SESSION_LEAD_MINUTES: 15 },
+	publicAppUrl: () => "https://app.test",
+}))
+
+jest.mock("@/services/email/email-adapter.provider", () => ({
+	createEmailAdapter: jest.fn(),
+}))
+
+jest.mock("@/modules/v1/registry/lib/reserve-enb-on-quote-paid", () => ({
+	tryReserveEnbEntriesForPaidQuote: jest.fn().mockResolvedValue(undefined),
 }))
 
 const selectLimit = jest.fn()
 const updateSet = jest.fn()
 const updateWhere = jest.fn()
+/** Recipient rows for the confirmation email; the appointment lookup still goes through limit(). */
+const recipientRows = jest.fn<Promise<unknown[]>, []>()
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(() => ({
 			from: jest.fn(() => ({
-				where: jest.fn(() => ({
-					limit: selectLimit,
-				})),
+				// `where()` is awaited directly by the recipient lookup and chained with
+				// `.limit()` by the appointment lookup, so it has to serve both shapes.
+				where: jest.fn(() => {
+					const chain: Record<string, unknown> = { limit: selectLimit }
+					chain.then = (
+						resolve: (value: unknown[]) => unknown,
+						reject: (reason: unknown) => unknown
+					) => recipientRows().then(resolve, reject)
+					return chain
+				}),
 			})),
 		})),
 		update: jest.fn(() => ({
@@ -38,9 +60,16 @@ function createQuoteSentRow(overrides?: Record<string, unknown>) {
 		enpUserId: "enp-1",
 		scheduledAt: new Date("2030-06-25T10:00:00.000Z"),
 		durationMinutes: 60,
+		// appointments.title is notNull in the schema; the .ics builder relies on it.
+		title: "Deed of Absolute Sale",
+		description: null,
+		location: "Makati City",
+		meetingUrl: null,
 		...overrides,
 	}
 }
+
+const mockCreateEmailAdapter = createEmailAdapter as jest.MockedFunction<typeof createEmailAdapter>
 
 describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 	const emitUpdated = jest.fn()
@@ -48,6 +77,9 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		updateWhere.mockResolvedValue(undefined)
+		// Default: no recipients, so the pre-existing cases send no email.
+		recipientRows.mockResolvedValue([])
+		mockCreateEmailAdapter.mockReturnValue({ sendTransactional: jest.fn() } as never)
 	})
 
 	it("returns false when appointment is missing", async () => {
@@ -120,5 +152,58 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 		).resolves.toBe(true)
 
 		expect(onConfirmed).toHaveBeenCalledWith("apt-1")
+		expect(tryReserveEnbEntriesForPaidQuote).toHaveBeenCalledWith("apt-1")
+	})
+	it("emails the client and notary with the calendar file", async () => {
+		selectLimit.mockResolvedValue([createQuoteSentRow()])
+		recipientRows.mockResolvedValue([
+			{ id: "client-1", name: "Test Client", email: "testclient01@yopmail.com" },
+			{ id: "enp-1", name: "Atty. M. Reyes", email: "notary@yahoo.com" },
+		])
+		const sendTransactional = jest.fn()
+		mockCreateEmailAdapter.mockReturnValue({ sendTransactional } as never)
+
+		await expect(
+			tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
+		).resolves.toBe(true)
+
+		// Regression: paying online confirmed the appointment and emailed nobody, because the
+		// confirmation email lived only in the service method this path never calls.
+		expect(sendTransactional).toHaveBeenCalledTimes(2)
+		expect(sendTransactional.mock.calls.map(c => c[0])).toEqual([
+			"testclient01@yopmail.com",
+			"notary@yahoo.com",
+		])
+		expect(sendTransactional.mock.calls.every(c => c[1] === "appointment_confirmed")).toBe(true)
+		const opts = sendTransactional.mock.calls[0][3] as { attachments: Array<{ filename: string }> }
+		expect(opts.attachments[0]?.filename).toBe("appointment.ics")
+		expect((sendTransactional.mock.calls[0][2] as Record<string, string>).enpName).toBe(
+			"Atty. M. Reyes"
+		)
+	})
+
+	it("still confirms the payment when the email fails", async () => {
+		selectLimit.mockResolvedValue([createQuoteSentRow()])
+		recipientRows.mockResolvedValue([{ id: "client-1", name: "C", email: "c@yopmail.com" }])
+		mockCreateEmailAdapter.mockReturnValue({
+			sendTransactional: jest.fn().mockRejectedValue(new Error("Resend error 403")),
+		} as never)
+
+		// This runs inside a payment webhook; throwing would make the provider retry a payment
+		// that already succeeded.
+		await expect(
+			tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
+		).resolves.toBe(true)
+		expect(updateSet).toHaveBeenCalled()
+	})
+
+	it("sends no email when the appointment was already confirmed", async () => {
+		selectLimit.mockResolvedValue([createQuoteSentRow({ status: "confirmed" })])
+		const sendTransactional = jest.fn()
+		mockCreateEmailAdapter.mockReturnValue({ sendTransactional } as never)
+
+		await tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
+
+		expect(sendTransactional).not.toHaveBeenCalled()
 	})
 })

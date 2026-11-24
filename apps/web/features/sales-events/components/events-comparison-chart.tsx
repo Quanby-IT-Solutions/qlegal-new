@@ -62,7 +62,7 @@ export function EventsComparisonChart({ events }: { events: SalesEventListRow[] 
 					<p className="text-muted-foreground text-xs">Sign-ins by event</p>
 				</div>
 				<div className="text-right">
-					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[0.6875rem] font-medium tracking-wide uppercase">
 						Total sign-ins
 					</p>
 					<p className="text-2xl font-semibold tabular-nums" data-testid="total-sign-ins">
@@ -127,7 +127,11 @@ export function EventsComparisonChart({ events }: { events: SalesEventListRow[] 
 													>
 														{totalSignIns}
 													</tspan>
-													<tspan x={cx} y={cy + 14} className="fill-muted-foreground text-[11px]">
+													<tspan
+														x={cx}
+														y={cy + 14}
+														className="fill-muted-foreground text-[0.6875rem]"
+													>
 														Total
 													</tspan>
 												</text>

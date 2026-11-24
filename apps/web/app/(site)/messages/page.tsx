@@ -1,25 +1,16 @@
-import type { Metadata } from "next"
-import { redirect } from "next/navigation"
+import { permanentRedirect } from "next/navigation"
 
-import { isAdminRole } from "@/features/auth/lib/admin-role"
-import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
-import { MessagesView } from "@/features/messages/components/messages-view"
+import { legacyPortalRedirectHref } from "@/features/navigation/lib/portal-route-redirects"
 
-export const metadata: Metadata = {
-	title: "QChat",
-}
-
-export default async function MessagesPage() {
-	const profile = await loadSessionBootstrap()
-	if (isAdminRole(profile?.role)) {
-		redirect("/admin/messages")
-	}
-	if (profile?.role === "sales") {
-		redirect("/sales/messages")
-	}
-	if (profile?.role === "accounting") {
-		redirect("/accounting/messages")
-	}
-
-	return <MessagesView />
+/**
+ * Permanent redirect. QChat lives at `/qchat`.
+ * Staff inboxes (`/admin/messages` and the other role routes) are unchanged;
+ * `/qchat` still forwards those roles onward.
+ */
+export default async function MessagesRedirect({
+	searchParams,
+}: {
+	searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+	permanentRedirect(legacyPortalRedirectHref("/messages", await searchParams))
 }

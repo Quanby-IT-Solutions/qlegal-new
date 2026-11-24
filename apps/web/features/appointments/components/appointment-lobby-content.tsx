@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
 import {
-	CLIENT_CANCELLATION_FEE_PHP,
 	defaultSignerAppearance,
 	type Appointment,
 	type IenAttestationRole,
@@ -16,6 +15,7 @@ import {
 	type UserProfile,
 } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Card,
@@ -46,11 +46,13 @@ import {
 	asAttestationTemplateReadiness,
 	useIenAttestationTemplateReadinessQuery,
 	useIenAttestationTemplatesQuery,
+	usePreviewAppointmentIenAttestationQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	lobbyCheckErrorMessage,
+	useHybridSignerSetupQuery,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
 import { SignerQueueWaitingCard } from "@/features/appointments/components/meeting/signer-queue-waiting-card"
@@ -64,6 +66,8 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import { useSessionStartBlockedByEdst } from "@/features/edst/api/edst.hooks"
+import { EDST_SESSION_START_BLOCKED_TITLE } from "@/features/edst/lib/edst-session-start-gate"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
@@ -71,11 +75,14 @@ import {
 	useSessionSignerQueueQuery,
 } from "@/features/sessions/api/session-signer-queue.hooks"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
+import { LobbyMediaCheck } from "@/features/sessions/components/lobby-media-check"
 import { AppointmentQreditEstimate } from "@/features/tokens/components/enp-session-qredit-estimate"
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
+import { sessionModeDisplayLabel } from "../lib/labels"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
 import {
+	buildIenSignHref,
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	isInPersonQuicksignAppointment,
@@ -92,6 +99,77 @@ import {
 	useRenLobbyAttestationState,
 } from "./ren-session-attestation-panel"
 
+const GUEST_LOBBY_POLL_MS = 20_000
+const QUEUED_SCHEDULE_RETRY_MS = 15_000
+/** Matches backend `APPOINTMENT_SESSION_LEAD_MINUTES` default. */
+const SESSION_LEAD_MINUTES = 15
+
+function formatLobbyDateTime(iso: string | null | undefined): string | null {
+	if (!iso) return null
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return null
+	return date.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })
+}
+
+function isQueuedScheduleGateMessage(message: string): boolean {
+	return /Available at |joining window ended|not your signing time|turn is not open|Wait for the notary to call you/i.test(
+		message
+	)
+}
+
+function turnOpensAtFromScheduled(scheduledAt: string | null | undefined): string | null {
+	if (!scheduledAt) return null
+	const date = new Date(scheduledAt)
+	if (Number.isNaN(date.getTime())) return null
+	return new Date(date.getTime() - SESSION_LEAD_MINUTES * 60_000).toISOString()
+}
+
+function GuestAwaitingSessionCard({
+	scheduledAt,
+	opensAt,
+	meetingLive,
+}: {
+	scheduledAt?: string | null
+	opensAt?: string | null
+	/** Meeting is already running with other signers; only this signer's slot is closed. */
+	meetingLive: boolean
+}) {
+	const scheduledLabel = formatLobbyDateTime(scheduledAt)
+	const opensLabel = formatLobbyDateTime(opensAt)
+	return (
+		<Card className="mx-auto max-w-xl">
+			<CardHeader>
+				<CardTitle>
+					{meetingLive ? "It's not your signing time yet" : "Your session has not started yet"}
+				</CardTitle>
+				<CardDescription>
+					{meetingLive
+						? "Other signers are signing this document first. Keep this page open. It refreshes automatically and the button activates at your scheduled time."
+						: "Keep this page open. It refreshes automatically and the button activates once the notary starts the meeting."}
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-4 text-sm">
+				{scheduledLabel ? (
+					<div className="bg-muted/40 rounded-lg border p-3">
+						<p className="text-muted-foreground text-xs">Your scheduled signing time</p>
+						<p className="text-foreground font-medium">{scheduledLabel}</p>
+						{opensLabel && opensLabel !== scheduledLabel ? (
+							<p className="text-muted-foreground mt-1 text-xs">
+								{meetingLive
+									? `You can join from ${opensLabel}.`
+									: `The notary can open the meeting from ${opensLabel}.`}
+							</p>
+						) : null}
+					</div>
+				) : null}
+				<Button type="button" disabled className="w-full">
+					Join REN
+				</Button>
+			</CardContent>
+		</Card>
+	)
+}
+
 function useIsClient() {
 	return React.useSyncExternalStore(
 		() => () => {},
@@ -104,7 +182,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 	return (
 		<div
 			className={cn(
-				"flex items-center gap-2.5 rounded-lg border px-3 py-2.5",
+				"flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 sm:w-auto",
 				done ? "border-emerald-500/30 bg-emerald-500/5" : "bg-background/70"
 			)}
 		>
@@ -115,7 +193,7 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 				)}
 				aria-hidden
 			/>
-			<span className="text-xs font-medium">{label}</span>
+			<span className="text-xs font-medium whitespace-nowrap">{label}</span>
 		</div>
 	)
 }
@@ -206,11 +284,12 @@ export function AppointmentLobbyContent({
 	guestInviteToken?: string | null
 	adminShell?: boolean
 }) {
-	const isGuestInvite = Boolean(guestInviteToken)
+	const hasGuestToken = Boolean(guestInviteToken?.trim())
 	const queryClient = useQueryClient()
 	const router = useRouter()
 	const { data: session, isPending: sessionPending } = authClient.useSession()
-	const q = useAppointmentQuery(isGuestInvite ? undefined : appointmentId)
+	/** Always load — tokenless Transactions invitees need viewerIsGuestInvitee. */
+	const q = useAppointmentQuery(appointmentId)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
@@ -221,25 +300,44 @@ export function AppointmentLobbyContent({
 	const [queueWaiting, setQueueWaiting] = React.useState(false)
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
+	const [mediaOk, setMediaOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
 	const [meetErr, setMeetErr] = React.useState<string | null>(null)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
 	const [lobbyCheck, setLobbyCheck] = React.useState<LobbyCheckResult | null>(null)
-	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(isGuestInvite)
+	const [lobbyCheckPending, setLobbyCheckPending] = React.useState(hasGuestToken)
 	const [lobbyCheckErr, setLobbyCheckErr] = React.useState<string | null>(null)
 	const authRedirectedRef = React.useRef(false)
-	const lobbyCheckedRef = React.useRef(false)
 	const enterInFlightRef = React.useRef(false)
 	const isClient = useIsClient()
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
-	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
-		enabled: !isGuestInvite,
-	})
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
+	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
+	const ienLobbyDocumentFileId =
+		ienLobbyAttachments.find(a => a.fileObjectId?.trim())?.fileObjectId?.trim() ?? null
 
 	const aptHint = q.data as Appointment | undefined
+	const isLoggedInInvitee = !hasGuestToken && aptHint?.viewerIsGuestInvitee === true
+	const isGuestInvite = hasGuestToken || isLoggedInInvitee
 	const currentUserIdHint = session?.user?.id
 	const isEnpHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
+	)
+
+	React.useEffect(() => {
+		if (!isLoggedInInvitee) return
+		setLobbyCheckPending(true)
+	}, [isLoggedInInvitee])
+
+	const edstBlocksStartRen = useSessionStartBlockedByEdst(
+		"appointment",
+		appointmentId,
+		Boolean(
+			isEnpHint &&
+			aptHint &&
+			aptHint.status === "confirmed" &&
+			(aptHint.appointmentPurpose ?? "notarization") !== "consultation"
+		)
 	)
 	const queueQ = useSessionSignerQueueQuery(
 		appointmentId,
@@ -279,6 +377,19 @@ export function AppointmentLobbyContent({
 		})
 	}, [appointmentId, currentUserIdHint, isEnpHint, queueWaiting])
 
+	/** Retry join when the schedule window opens without requiring a full page refresh. */
+	React.useEffect(() => {
+		if (!queueWaiting || isEnpHint) return
+		const id = window.setInterval(() => {
+			if (enterInFlightRef.current) return
+			enterInFlightRef.current = true
+			void enterMeetingRef.current().finally(() => {
+				enterInFlightRef.current = false
+			})
+		}, QUEUED_SCHEDULE_RETRY_MS)
+		return () => window.clearInterval(id)
+	}, [queueWaiting, isEnpHint])
+
 	const lobbyAttestationRole: IenAttestationRole = React.useMemo(() => {
 		if (isGuestInvite) {
 			const intended = lobbyCheck?.kind === "ok" ? lobbyCheck.guestIntendedRole : null
@@ -291,14 +402,26 @@ export function AppointmentLobbyContent({
 	const lobbyAttestationNeeded = Boolean(
 		aptHint && !isGuestInvite && renSessionAttestationRequired(aptHint)
 	)
-	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
-		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
-
 	const documentSigningMode = React.useMemo(() => {
 		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
 		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
 		return "live" as const
 	}, [attachmentsQ.data])
+	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
+		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
+	const attestationPreviewQ = usePreviewAppointmentIenAttestationQuery(
+		appointmentId,
+		ienLobbyDocumentFileId,
+		lobbyAttestationRole,
+		{ enabled: lobbyAttestationNeeded, signingMode: documentSigningMode }
+	)
+	const attestationPreviewText = (attestationPreviewQ.data as { content?: string } | undefined)
+		?.content
+	const [attestationDraft, setAttestationDraft] = React.useState("")
+
+	React.useEffect(() => {
+		if (attestationPreviewText?.trim()) setAttestationDraft(attestationPreviewText)
+	}, [attestationPreviewText])
 
 	const isEnpLobbyHint = Boolean(
 		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
@@ -311,6 +434,8 @@ export function AppointmentLobbyContent({
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
 			role,
+			signerCount: "individual" as const,
+			principalCapacity: "individual" as const,
 		}))
 	}, [aptHint, documentSigningMode])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
@@ -329,6 +454,8 @@ export function AppointmentLobbyContent({
 			role: lobbyAttestationRole,
 			sessionMode: aptHint.sessionMode,
 			signingMode: documentSigningMode,
+			signerCount: "individual",
+			principalCapacity: "individual",
 		})
 		return match?.content.trim() || undefined
 	}, [aptHint, documentSigningMode, lobbyAttestationRole, templates])
@@ -336,6 +463,21 @@ export function AppointmentLobbyContent({
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 	const currentUserId = session?.user?.id
+
+	// Hybrid: the notary must set IEN or REN for every invited signer before starting.
+	const hybridSetupQ = useHybridSignerSetupQuery(
+		appointmentId,
+		Boolean(
+			!isGuestInvite &&
+			apt?.sessionMode === "hybrid" &&
+			apt.status === "confirmed" &&
+			currentUserId &&
+			currentUserId === apt.enpId
+		)
+	)
+	const hybridModesMissing = (hybridSetupQ.data?.slots ?? []).some(
+		slot => !slot.isBookingClient && slot.email && !slot.appearanceMode
+	)
 
 	const meetingAptEarly = apt
 	// Legacy-only compatibility: dedicated ENA commission hearings now use
@@ -362,10 +504,6 @@ export function AppointmentLobbyContent({
 		router.replace("/appointments" as Route)
 	}, [apt, currentUserId, isGuestInvite, router])
 
-	const ienLobbyAttachments = (attachmentsQ.data as { fileObjectId?: string }[] | undefined) ?? []
-	const ienLobbyDocumentFileId = ienLobbyAttachments
-		.find(a => a.fileObjectId?.trim())
-		?.fileObjectId?.trim()
 	const shouldRedirectIenLobby = Boolean(
 		!isGuestInvite &&
 		apt &&
@@ -390,12 +528,12 @@ export function AppointmentLobbyContent({
 	}, [appointmentId, apt, currentUserId, ienLobbyDocumentFileId, router, shouldRedirectIenLobby])
 
 	const enterGuestMeeting = React.useCallback(async () => {
-		if (!guestInviteToken) return
+		if (!isGuestInvite) return
 		try {
 			setMeetErr(null)
 			const join = (await issueGuestJoin.mutateAsync({
 				appointmentId,
-				guestInviteToken,
+				...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 			})) as JoinTokenPayload
 			storeJoinPayload(appointmentId, join)
 			router.push(`/appointments/${appointmentId}/meeting` as Route)
@@ -408,7 +546,7 @@ export function AppointmentLobbyContent({
 			)
 			setGuestPrejoinReady(false)
 		}
-	}, [appointmentId, guestInviteToken, issueGuestJoin, router])
+	}, [appointmentId, guestInviteToken, isGuestInvite, issueGuestJoin, router])
 
 	React.useEffect(() => {
 		if (!isGuestInvite || !guestPrejoinReady) return
@@ -430,18 +568,17 @@ export function AppointmentLobbyContent({
 		if (sessionPending || session?.user?.id) return
 		if (authRedirectedRef.current) return
 		authRedirectedRef.current = true
-		const returnPath = isGuestInvite
-			? buildGuestMeetingPath(appointmentId, guestInviteToken!)
-			: (`/appointments/${appointmentId}/lobby` as const)
+		const returnPath =
+			isGuestInvite && guestInviteToken?.trim()
+				? buildGuestMeetingPath(appointmentId, guestInviteToken.trim())
+				: (`/appointments/${appointmentId}/lobby` as const)
 		savePostLoginRedirect(returnPath)
 		const loginUrl = `/login?redirect=${encodeURIComponent(returnPath)}` as Route
 		router.replace(loginUrl)
 	}, [isGuestInvite, sessionPending, session?.user?.id, appointmentId, guestInviteToken, router])
 
 	React.useEffect(() => {
-		if (!isGuestInvite || !session?.user?.id || !guestInviteToken) return
-		if (lobbyCheckedRef.current) return
-		lobbyCheckedRef.current = true
+		if (!isGuestInvite || !session?.user?.id) return
 		let cancelled = false
 		setLobbyCheckPending(true)
 		setLobbyCheckErr(null)
@@ -451,7 +588,7 @@ export function AppointmentLobbyContent({
 					orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }
 				).session.lobbyCheck({
 					appointmentId,
-					guestInviteToken,
+					...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
 				})) as LobbyCheckResult
 				if (!cancelled) setLobbyCheck(result)
 			} catch (e) {
@@ -466,6 +603,27 @@ export function AppointmentLobbyContent({
 			cancelled = true
 		}
 	}, [isGuestInvite, session?.user?.id, appointmentId, guestInviteToken])
+
+	const guestAwaitingStart =
+		isGuestInvite &&
+		((lobbyCheck?.kind === "wrong_status" && lobbyCheck.status === "confirmed") ||
+			lobbyCheck?.kind === "signer_slot_not_open")
+
+	React.useEffect(() => {
+		if (!guestAwaitingStart) return
+		const id = window.setInterval(() => {
+			void (
+				orpcClient as { session: { lobbyCheck: (p: unknown) => Promise<LobbyCheckResult> } }
+			).session
+				.lobbyCheck({
+					appointmentId,
+					...(guestInviteToken?.trim() ? { guestInviteToken: guestInviteToken.trim() } : {}),
+				})
+				.then(result => setLobbyCheck(result))
+				.catch(() => undefined)
+		}, GUEST_LOBBY_POLL_MS)
+		return () => window.clearInterval(id)
+	}, [guestAwaitingStart, appointmentId, guestInviteToken])
 
 	if (!isClient) {
 		return <AppointmentLobbySkeleton />
@@ -483,7 +641,20 @@ export function AppointmentLobbyContent({
 		return <AppointmentLobbySkeleton />
 	}
 
-	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
+	if (
+		guestAwaitingStart &&
+		(lobbyCheck?.kind === "wrong_status" || lobbyCheck?.kind === "signer_slot_not_open")
+	) {
+		return (
+			<GuestAwaitingSessionCard
+				scheduledAt={lobbyCheck.scheduledAt}
+				opensAt={lobbyCheck.opensAt}
+				meetingLive={lobbyCheck.kind === "signer_slot_not_open"}
+			/>
+		)
+	}
+
+	if (isGuestInvite && !guestPrejoinReady) {
 		return (
 			<GuestMeetingPrejoinChecks
 				appointmentId={appointmentId}
@@ -565,7 +736,7 @@ export function AppointmentLobbyContent({
 					notary using your signing link.
 				</p>
 				<Link
-					href={`/appointments/${apt.id}/ien-sign?role=principal` as Route}
+					href={buildIenSignHref({ appointmentId: apt.id, role: "principal" }) as Route}
 					className={buttonVariants()}
 				>
 					Open signing link
@@ -579,7 +750,7 @@ export function AppointmentLobbyContent({
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
 					{isClientNoShowCancellation(apt)
-						? `This appointment was cancelled as a client no-show after the notary confirmed. A ₱${CLIENT_CANCELLATION_FEE_PHP} fee will be added to the client’s next booking quote; the notary is credited when that quote is paid.`
+						? "This appointment was cancelled as a client no-show after the notary confirmed. No additional client fee applies."
 						: apt.status === "cancelled"
 							? "This appointment was cancelled, so the lobby is no longer available."
 							: "The lobby is only available once this booking is confirmed, or while the session is in progress."}
@@ -672,17 +843,30 @@ export function AppointmentLobbyContent({
 			(meetingApt?.status === "confirmed" ||
 				(meetingApt?.status === "in_session" && meetingApt.canRejoin)))
 	const isConsultation = (meetingApt?.appointmentPurpose ?? "notarization") === "consultation"
+	const livenessOk = isConsultation || identityOk
+	const locationOk = isConsultation || geoOk
 	const commissionBlocked = isEnpCommissionBlocked(profile) && !isConsultation
+	const queuedSignerScheduledAt =
+		isGuestInvite && lobbyCheck?.kind === "signer_slot_not_open"
+			? lobbyCheck.scheduledAt
+			: (meetingApt?.sessionSignerSlots?.find(slot => slot.role === "principal")?.scheduledAt ??
+				meetingApt?.scheduledAt ??
+				null)
+	const queuedSignerTurnOpensAt =
+		isGuestInvite && lobbyCheck?.kind === "signer_slot_not_open"
+			? lobbyCheck.opensAt
+			: turnOpensAtFromScheduled(queuedSignerScheduledAt)
+
 	const enterButtonLabel = busy
 		? queueWaiting
-			? "Waiting in queue…"
+			? "Waiting for your turn…"
 			: "Preparing meeting…"
 		: isEnaHost && meetingApt?.status === "confirmed"
 			? "Start hearing"
 			: isEnaHost && meetingApt?.status === "in_session"
 				? "Enter hearing"
 				: queueWaiting
-					? "Join when called"
+					? "Waiting for your turn…"
 					: (isEnpForAppointment || isClientForAppointment) &&
 						  meetingApt?.status === "confirmed" &&
 						  !isCommissionHearing
@@ -708,31 +892,39 @@ export function AppointmentLobbyContent({
 		!isConsultation &&
 		templateReadiness?.ready === false
 
-	const enterBlockedReason = !identityOk
-		? "Complete today's liveness check on your Profile before entering this session."
-		: !geoOk
-			? "Complete the location verification before entering this session."
-			: !attestationOk
-				? "Confirm the notarial acknowledgment before entering this session."
-				: enpTemplateMissing
-					? "Set attestation template before starting this session."
-					: hearingOutsideStartWindow
-						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-						: renOutsideStartWindow
-							? isConsultation
-								? "This consultation's scheduled window has ended. Reschedule to continue."
-								: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
-							: isGuestInvite && !guestPrejoinReady
-								? "Complete the guest pre-join checks before entering this session."
-								: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-									? "Your notarial commission must be active to start this session."
-									: !canEnterMeeting && meetingNotStartedYet
-										? isCommissionHearing
-											? "The ENA has not started this hearing yet."
-											: "This meeting is not open yet. Start activates at the scheduled time."
-										: !canEnterMeeting
-											? "You cannot enter this session from the lobby yet."
-											: null
+	const enterBlockedReason = hybridModesMissing
+		? "Set IEN or REN for every invited signer in Signer setup before starting this session."
+		: !livenessOk
+			? "Complete today's liveness check in this lobby before entering this session."
+			: !locationOk
+				? "Complete the location verification before entering this session."
+				: !mediaOk
+					? "Allow the camera and microphone in this lobby before entering this session."
+					: !attestationOk
+						? "Confirm the notarial acknowledgment before entering this session."
+						: enpTemplateMissing
+							? "Set attestation template before starting this session."
+							: hearingOutsideStartWindow
+								? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+								: renOutsideStartWindow
+									? isConsultation
+										? "This consultation's scheduled window has ended. Reschedule to continue."
+										: "This meeting is not open yet. Start activates shortly before the scheduled signing time."
+									: isGuestInvite && !guestPrejoinReady
+										? "Complete the guest pre-join checks before entering this session."
+										: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+											? "Your notarial commission must be active to start this session."
+											: !canEnterMeeting && meetingNotStartedYet
+												? isCommissionHearing
+													? "The ENA has not started this hearing yet."
+													: "This meeting is not open yet. Start activates at the scheduled time."
+												: !canEnterMeeting
+													? "You cannot enter this session from the lobby yet."
+													: isEnpForAppointment &&
+													  edstBlocksStartRen &&
+													  enterButtonLabel === "Start REN"
+														? EDST_SESSION_START_BLOCKED_TITLE
+														: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
@@ -752,6 +944,8 @@ export function AppointmentLobbyContent({
 					documentFileId,
 					role: lobbyAttestationRole,
 					acknowledged: true,
+					acknowledgmentText:
+						lobbyAttestationRole === "enp" ? attestationDraft.trim() || undefined : undefined,
 				})
 			}
 			return true
@@ -762,6 +956,10 @@ export function AppointmentLobbyContent({
 	}
 
 	async function enterMeeting() {
+		if (isEnpForAppointment && edstBlocksStartRen && enterButtonLabel === "Start REN") {
+			setMeetErr(EDST_SESSION_START_BLOCKED_TITLE)
+			return
+		}
 		if (!isGuestInvite && isEnpForAppointment && commissionBlocked && !isCommissionHearing) {
 			setCommissionGateOpen(true)
 			return
@@ -773,38 +971,31 @@ export function AppointmentLobbyContent({
 		try {
 			setMeetErr(null)
 			if (!(await persistLobbyAttestations())) return
-			if (isGuestInvite && guestInviteToken) {
+			if (isGuestInvite) {
 				if (queueWaiting || queueQ.data?.signerAdmissionMode === "queued_1to1") {
-					const myStatus = queueQ.data?.entries.find(e => e.signerUserId === currentUserId)?.status
-					if (myStatus !== "connecting" && myStatus !== "in_notarization") {
-						setQueueWaiting(true)
-						try {
-							await joinSignerWaiting.mutateAsync({ appointmentId })
-						} catch {
-							// Guest may not be seeded yet; keep waiting UI.
-						}
-						await queueQ.refetch()
-						const refreshed = await queueQ.refetch()
-						const status = refreshed.data?.entries.find(
-							e => e.signerUserId === currentUserId
-						)?.status
-						if (status !== "connecting" && status !== "in_notarization") {
-							return
-						}
+					setQueueWaiting(true)
+					try {
+						await joinSignerWaiting.mutateAsync({ appointmentId })
+					} catch {
+						// Guest may not be seeded yet; keep waiting UI.
 					}
+					await queueQ.refetch()
 				}
 				try {
 					const join = (await issueGuestJoin.mutateAsync({
 						appointmentId,
-						guestInviteToken,
+						...(guestInviteToken?.trim()
+							? { guestInviteToken: guestInviteToken.trim() }
+							: {}),
 					})) as JoinTokenPayload
 					storeJoinPayload(appointmentId, join)
 					router.push(`/appointments/${appointmentId}/meeting` as Route)
 					return
 				} catch (e) {
 					const message = getOrpcMutationErrorMessage(e, "")
-					if (/Wait for the notary to call you/i.test(message)) {
+					if (isQueuedScheduleGateMessage(message)) {
 						setQueueWaiting(true)
+						setMeetErr(null)
 						return
 					}
 					throw e
@@ -849,11 +1040,7 @@ export function AppointmentLobbyContent({
 			if (queued) {
 				setQueueWaiting(true)
 				await joinSignerWaiting.mutateAsync({ appointmentId })
-				const refreshed = await queueQ.refetch()
-				const status = refreshed.data?.entries.find(e => e.signerUserId === currentUserId)?.status
-				if (status !== "connecting" && status !== "in_notarization") {
-					return
-				}
+				await queueQ.refetch()
 			}
 
 			const join = (await issueJoin.mutateAsync(appointmentId)) as JoinTokenPayload
@@ -864,7 +1051,7 @@ export function AppointmentLobbyContent({
 				e,
 				"Could not open the meeting. Check API LiveKit settings, identity requirements, and try again."
 			)
-			if (/Wait for the notary to call you/i.test(message)) {
+			if (isQueuedScheduleGateMessage(message)) {
 				setQueueWaiting(true)
 				setMeetErr(null)
 				return
@@ -906,6 +1093,17 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent>
 						<p className="text-base leading-snug font-semibold">{title}</p>
+						{meetingApt?.sessionMode === "hybrid" ? (
+							<Badge variant="secondary" className="mt-2">
+								{isGuestInvite
+									? // Guests in the lobby were assigned REN (their link is the meeting link); read-only.
+										sessionModeDisplayLabel(meetingApt, "other", "remote")
+									: sessionModeDisplayLabel(
+											meetingApt,
+											isEnpForAppointment ? "enp" : isClientForAppointment ? "client" : "other"
+										)}
+							</Badge>
+						) : null}
 					</CardContent>
 				</Card>
 
@@ -930,23 +1128,32 @@ export function AppointmentLobbyContent({
 					</CardContent>
 				</Card>
 
-				{!isGuestInvite ? (
+				{!isGuestInvite && !isConsultation ? (
 					<DailyLivenessSessionGate className="lg:col-span-6" onVerifiedChange={setIdentityOk} />
 				) : null}
 
-				{!isGuestInvite ? (
+				{!isGuestInvite && !isConsultation ? (
 					<LobbyLocationBlocker
 						className="lg:col-span-6"
 						appointmentId={appointmentId}
 						role={profile?.role ?? "client"}
-						livenessVerified={identityOk}
+						livenessVerified={livenessOk}
+						requiresPriorLiveness={!isConsultation}
+						skipVpnCheck={isConsultation}
 						onVerifiedChange={setGeoOk}
 					/>
 				) : null}
 
+				<LobbyMediaCheck
+					className={attestationGateActive ? "lg:col-span-6" : "lg:col-span-12"}
+					compact={attestationGateActive}
+					release={busy}
+					onReadyChange={setMediaOk}
+				/>
+
 				{attestationGateActive && meetingApt ? (
 					<RenSessionAttestationPanel
-						className="lg:col-span-12"
+						className="lg:col-span-6"
 						appointmentId={appointmentId}
 						role={lobbyAttestationRole}
 						notarizationType={meetingApt.notarizationType}
@@ -965,7 +1172,10 @@ export function AppointmentLobbyContent({
 						acknowledged={attestationAcknowledged}
 						onAcknowledgedChange={onAttestationChange}
 						disabled={busy}
-						attestationText={resolvedLobbyAttestationText}
+						attestationText={attestationPreviewText || resolvedLobbyAttestationText}
+						editable={isEnpForAppointment}
+						editableText={isEnpForAppointment ? attestationDraft : undefined}
+						onEditableTextChange={isEnpForAppointment ? setAttestationDraft : undefined}
 					/>
 				) : null}
 
@@ -990,14 +1200,14 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="space-y-4 pt-4">
 						{!isGuestInvite ? (
-							<div
-								className={cn(
-									"grid gap-2",
-									attestationGateActive ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+							<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+								{isConsultation ? null : (
+									<LobbyReadinessStep label="Today's liveness" done={identityOk} />
 								)}
-							>
-								<LobbyReadinessStep label="Today's liveness" done={identityOk} />
-								<LobbyReadinessStep label="Location verified" done={geoOk} />
+								{isConsultation ? null : (
+									<LobbyReadinessStep label="Location verified" done={geoOk} />
+								)}
+								<LobbyReadinessStep label="Camera and microphone" done={mediaOk} />
 								{attestationGateActive ? (
 									<LobbyReadinessStep
 										label="Notarial acknowledgment"
@@ -1055,6 +1265,8 @@ export function AppointmentLobbyContent({
 								snapshot={queueQ.data}
 								currentUserId={currentUserId}
 								connecting={busy}
+								turnOpensAt={queuedSignerTurnOpensAt}
+								scheduledAt={queuedSignerScheduledAt}
 								onRefresh={() => void queueQ.refetch()}
 							/>
 						) : null}

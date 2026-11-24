@@ -21,6 +21,8 @@ import type {
 	EnpScSyncBreakdown,
 } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
+import { alpha, mix } from "@/core/brand/color"
 import {
 	ChartContainer,
 	ChartTooltip,
@@ -29,19 +31,25 @@ import {
 } from "@/core/components/ui/chart"
 import { cn } from "@/core/lib/utils"
 
-/** Explicit Quanby Legal brand colors for Recharts (gold / red / white / navy / royal). */
+/**
+ * Chart colours, from the brand this build serves (`SET-3`).
+ *
+ * Recharts takes colour strings in JS, not CSS variables, so these cannot ride on the
+ * theme tokens — they read the same kit the stylesheet does.
+ */
+const P = brand.palette
 const C = {
-	gold: "#f3b11c",
-	goldSoft: "#f7c84a",
-	red: "#ba1318",
-	redSoft: "#d43a3e",
-	royal: "#8b30ec",
-	royalSoft: "#b57cff",
-	navy: "#4a0173",
-	white: "#ffffff",
+	gold: P.gold,
+	goldSoft: P.goldSoft,
+	red: P.red,
+	redSoft: mix(P.red, P.white, 0.12),
+	royal: P.royal,
+	royalSoft: P.royalSoft,
+	navy: P.navy,
+	white: P.white,
 	slate: "#94a3b8",
-	mutedTrack: "rgba(243, 177, 28, 0.14)",
-	mutedTrackLight: "rgba(3, 70, 180, 0.12)",
+	mutedTrack: alpha(P.royal, 0.14),
+	mutedTrackLight: alpha(P.navy, 0.12),
 } as const
 
 /** Light → royal blue accents; dark → gold accents. */
@@ -114,7 +122,7 @@ function CenterMetric({
 		>
 			<span className="text-foreground text-2xl font-bold tabular-nums">{value}</span>
 			{caption ? (
-				<span className="text-muted-foreground mt-0.5 text-[10px] font-medium tracking-wide uppercase">
+				<span className="text-muted-foreground mt-0.5 text-[0.625rem] font-medium tracking-wide uppercase">
 					{caption}
 				</span>
 			) : null}
@@ -265,7 +273,7 @@ export function MonthlyEarningsBarChart({
 						<LabelList
 							dataKey="amount"
 							position="top"
-							className="fill-foreground text-[10px] font-semibold"
+							className="fill-foreground text-[0.625rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? `₱${Math.round(value / 1000)}k` : ""
 							}
@@ -515,7 +523,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="awaiting"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -525,7 +533,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="active"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -535,7 +543,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="completed"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -545,7 +553,7 @@ export function AppointmentPipelineChart({
 						<LabelList
 							dataKey="closed"
 							position="center"
-							className="fill-white text-[11px] font-semibold"
+							className="fill-white text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}
@@ -614,7 +622,7 @@ export function AppointmentStatusBarChart({
 						<LabelList
 							dataKey="count"
 							position="top"
-							className="fill-foreground text-[11px] font-semibold"
+							className="fill-foreground text-[0.6875rem] font-semibold"
 							formatter={value =>
 								typeof value === "number" && value > 0 ? formatCount(value) : ""
 							}

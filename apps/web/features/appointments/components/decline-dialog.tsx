@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import { ENP_FULL_CANCELLATION_POLICY } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -38,6 +40,13 @@ interface DeclineDialogProps {
 	onConfirm: (payload: CancelReasonPayload) => void
 	/** When true, copy reflects ENP cancellation (refund may apply). */
 	cancelMode?: boolean
+	/**
+	 * Cancelling an IEN signing session that has no booking/fee yet: no appointment or
+	 * payment-credit wording applies.
+	 */
+	sessionOnly?: boolean
+	/** Offered before the 1 Qredit debit when this cancel is a real booking. */
+	onReschedule?: () => void
 }
 
 export function DeclineDialog({
@@ -46,7 +55,10 @@ export function DeclineDialog({
 	appointmentTitle,
 	onConfirm,
 	cancelMode = false,
+	sessionOnly = false,
+	onReschedule,
 }: DeclineDialogProps) {
+	const subject = sessionOnly ? "IEN session" : "appointment"
 	const [selectedReason, setSelectedReason] = React.useState("")
 	const [otherReason, setOtherReason] = React.useState("")
 	const options = cancelMode ? ENP_CANCEL_REASON_OPTIONS : ENP_DECLINE_REASON_OPTIONS
@@ -77,65 +89,96 @@ export function DeclineDialog({
 				if (!next) reset()
 				onOpenChange(next)
 			}}
+			disablePointerDismissal
 		>
-			<DialogContent className="sm:max-w-md">
-				<form onSubmit={handleSubmit}>
-					<DialogHeader>
-						<DialogTitle>{cancelMode ? "Cancel appointment" : "Decline appointment"}</DialogTitle>
-						<DialogDescription>
-							{appointmentTitle ? (
-								<>
-									You are about to {cancelMode ? "cancel" : "decline"}{" "}
-									<strong>{appointmentTitle}</strong>.{" "}
-								</>
-							) : null}
-							{cancelMode
-								? "Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash."
-								: "Choose a reason for declining this appointment request."}
-						</DialogDescription>
-					</DialogHeader>
-					<div className="space-y-3 py-4">
-						<div className="space-y-1.5">
-							<Label htmlFor="enp-reason">Reason</Label>
-							<Select
-								value={selectedReason || null}
-								onValueChange={value => setSelectedReason(String(value ?? ""))}
-							>
-								<SelectTrigger id="enp-reason" className="w-full">
-									{selectedLabel ? (
-										<span className="truncate text-left">{selectedLabel}</span>
-									) : (
-										<SelectValue>Select a reason</SelectValue>
-									)}
-								</SelectTrigger>
-								<SelectContent>
-									{options.map(option => (
-										<SelectItem key={option.value} value={option.value}>
-											{option.label}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</div>
-						{showOtherField ? (
+			<DialogContent className="flex max-h-[calc(100dvh-2rem)] min-w-0 flex-col overflow-hidden sm:max-w-md">
+				<form onSubmit={handleSubmit} className="flex min-h-0 min-w-0 flex-1 flex-col">
+					<div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+						<DialogHeader>
+							<DialogTitle>{cancelMode ? `Cancel ${subject}` : "Decline appointment"}</DialogTitle>
+							<DialogDescription className="min-w-0">
+								{appointmentTitle ? (
+									<>
+										You are about to {cancelMode ? "cancel" : "decline"}{" "}
+										<strong className="min-w-0 [overflow-wrap:anywhere] break-all">
+											{appointmentTitle}
+										</strong>
+										.{" "}
+									</>
+								) : null}
+								{cancelMode && sessionOnly
+									? "Choose a reason for cancelling this IEN session. Signing stops for everyone and the session can no longer be resumed. No booking is attached, so no Qredit is charged."
+									: cancelMode
+										? `Choose a reason for cancelling this appointment. ${ENP_FULL_CANCELLATION_POLICY}`
+										: "Choose a reason for declining this appointment request."}
+							</DialogDescription>
+						</DialogHeader>
+						<div className="min-w-0 space-y-3 py-4">
 							<div className="space-y-1.5">
-								<Label htmlFor="enp-reason-other">Tell us more</Label>
-								<Textarea
-									id="enp-reason-other"
-									placeholder="Add a short explanation…"
-									value={otherReason}
-									onChange={e => setOtherReason(e.target.value)}
-									rows={3}
-								/>
+								<Label htmlFor="enp-reason">Reason</Label>
+								<Select
+									value={selectedReason || null}
+									onValueChange={value => setSelectedReason(String(value ?? ""))}
+								>
+									<SelectTrigger id="enp-reason" className="w-full min-w-0">
+										{selectedLabel ? (
+											<span className="truncate text-left">{selectedLabel}</span>
+										) : (
+											<SelectValue>Select a reason</SelectValue>
+										)}
+									</SelectTrigger>
+									<SelectContent>
+										{options.map(option => (
+											<SelectItem key={option.value} value={option.value}>
+												{option.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
 							</div>
-						) : null}
+							{showOtherField ? (
+								<div className="space-y-1.5">
+									<Label htmlFor="enp-reason-other">Tell us more</Label>
+									<Textarea
+										id="enp-reason-other"
+										placeholder="Add a short explanation…"
+										value={otherReason}
+										onChange={e => setOtherReason(e.target.value)}
+										rows={3}
+									/>
+								</div>
+							) : null}
+						</div>
 					</div>
-					<DialogFooter>
-						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+					<DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+						<Button
+							type="button"
+							variant="outline"
+							className="w-full sm:w-auto"
+							onClick={() => onOpenChange(false)}
+						>
 							Back
 						</Button>
-						<Button type="submit" variant="destructive" disabled={!resolvedReason}>
-							{cancelMode ? "Cancel appointment" : "Decline"}
+						{cancelMode && !sessionOnly && onReschedule ? (
+							<Button
+								type="button"
+								variant="outline"
+								className="w-full sm:w-auto"
+								onClick={() => {
+									onOpenChange(false)
+									onReschedule()
+								}}
+							>
+								Reschedule
+							</Button>
+						) : null}
+						<Button
+							type="submit"
+							variant="destructive"
+							className="w-full sm:w-auto"
+							disabled={!resolvedReason}
+						>
+							{cancelMode ? `Cancel ${subject}` : "Decline"}
 						</Button>
 					</DialogFooter>
 				</form>
