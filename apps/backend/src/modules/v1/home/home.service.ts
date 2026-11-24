@@ -113,7 +113,9 @@ export class HomeService {
 	): Promise<{ seconds: number | null; sampleSize: number }> {
 		const [row] = await db
 			.select({
-				seconds: sql<number | null>`avg(extract(epoch from (${sessionRooms.endedAt} - ${sessionRooms.startedAt})))`,
+				seconds: sql<
+					number | null
+				>`avg(extract(epoch from (${sessionRooms.endedAt} - ${sessionRooms.startedAt})))`,
 				sampleSize: sql<number>`count(*)::int`,
 			})
 			.from(sessionRooms)
@@ -127,7 +129,7 @@ export class HomeService {
 				)
 			)
 		const sampleSize = Number(row?.sampleSize ?? 0)
-		if (sampleSize === 0 || row?.seconds == null) return { seconds: null, sampleSize: 0 }
+		if (sampleSize === 0 || (row?.seconds ?? null) === null) return { seconds: null, sampleSize: 0 }
 		return { seconds: Math.max(0, Math.round(Number(row.seconds))), sampleSize }
 	}
 }
