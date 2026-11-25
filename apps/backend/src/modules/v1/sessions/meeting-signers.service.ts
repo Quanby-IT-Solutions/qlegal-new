@@ -1325,6 +1325,7 @@ export class MeetingSignersService {
 
 		let liveToSignCount = 0
 		let listedToSignUserIds = new Set<string>()
+		let qsignPreSignedPartyIds: Set<string> | null = null
 		if (isPreSigned && presignedHasDoconchainProject(qs ?? {})) {
 			const reconciled = await this.reconcileMixedPreSignedMeetingSigners({
 				appointmentId: apt.id,
@@ -1335,6 +1336,9 @@ export class MeetingSignersService {
 			listedToSignUserIds = reconciled.toSignUserIds
 			liveToSignCount = reconciled.toSignUserIds.size
 			rows = await loadSignatureRows()
+		}
+		if (isPreSigned && qs?.signingProvider === "qsign") {
+			qsignPreSignedPartyIds = await loadQsignPreSignedPartyUserIds(apt.id, documentId)
 		}
 
 		// Signer status is written by the DocOnChain webhook (Start, Finish, project.signed,
@@ -1415,7 +1419,12 @@ export class MeetingSignersService {
 					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
 						? r.appearanceMode
 						: null,
-				isViewer: isPreSigned && role !== "notary" && !listedToSignUserIds.has(r.signerUserId),
+				isViewer:
+					isPreSigned &&
+					role !== "notary" &&
+					(qsignPreSignedPartyIds
+						? qsignPreSignedPartyIds.has(r.signerUserId)
+						: !listedToSignUserIds.has(r.signerUserId)),
 				quicksignSignerId: slotIdByUserId.get(r.signerUserId) ?? null,
 			}
 		})
@@ -3726,11 +3735,10 @@ export class MeetingSignersService {
 	/**
 	 * Tell one account that it no longer has access to a signing ceremony (QUA-712).
 	 *
-	 * Scoped to the revoked user's own room, plus the session room when the
-	 * appointment has one so a tab that joined only the room still hears it. The
-	 * other parties are told through `session:meeting-signing-updated` instead:
-	 * they refresh their signer list, they are not kicked. The payload carries no
-	 * invite secret, and this never signs the user out of the rest of the product.
+	 * This event is private to the revoked account. Other parties are told through
+	 * `session:meeting-signing-updated` instead: they refresh their signer list,
+	 * they are not kicked. The payload carries no invite secret, and this never
+	 * signs the user out of the rest of the product.
 	 */
 	async emitSignerAccessRevoked(args: {
 		revokedUserId: string
@@ -3747,14 +3755,6 @@ export class MeetingSignersService {
 		}
 		this.events.emitToUser(args.revokedUserId, "session:signer-access-revoked", payload)
 		if (!args.appointmentId) return
-		const [room] = await db
-			.select({ id: sessionRooms.id })
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, args.appointmentId))
-			.limit(1)
-		if (room) {
-			this.events.emitToSession(room.id, "session:signer-access-revoked", payload)
-		}
 		// The remaining parties re-read the roster so the corrected address shows.
 		await this.emitMeetingSigningUpdated(args.appointmentId)
 	}

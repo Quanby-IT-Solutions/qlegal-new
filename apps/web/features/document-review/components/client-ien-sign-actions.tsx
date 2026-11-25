@@ -159,8 +159,24 @@ function turnHint(turn: ClientIenSignTurn): string {
 	return "Available when it is this document's turn to sign."
 }
 
-function SignIenButton({ item }: { item: ClientIenSignItem }) {
-	if (item.turn === "ready" && item.href) {
+const ENP_LOCATION_REQUIRED_HINT = "Available after your notary verifies the signing location."
+const PRESENCE_BEFORE_SIGNING_HINT = "We’ll verify your presence before opening the signing ceremony."
+
+function actionHint(item: ClientIenSignItem, actionDisabled: boolean): string {
+	if (item.turn === "ready") {
+		return actionDisabled ? ENP_LOCATION_REQUIRED_HINT : PRESENCE_BEFORE_SIGNING_HINT
+	}
+	return turnHint(item.turn)
+}
+
+function SignIenButton({
+	item,
+	actionDisabled,
+}: {
+	item: ClientIenSignItem
+	actionDisabled: boolean
+}) {
+	if (item.turn === "ready" && item.href && !actionDisabled) {
 		return (
 			<Link href={item.href} className={buttonVariants()}>
 				Sign IEN
@@ -168,7 +184,12 @@ function SignIenButton({ item }: { item: ClientIenSignItem }) {
 		)
 	}
 	return (
-		<Button type="button" variant="outline" disabled title={turnHint(item.turn)}>
+		<Button
+			type="button"
+			variant="outline"
+			disabled
+			title={actionHint(item, actionDisabled)}
+		>
 			Sign IEN
 		</Button>
 	)
@@ -179,11 +200,13 @@ export function ClientIenSignActions({
 	activeIenSigning,
 	currentIndex,
 	layout,
+	actionDisabled = false,
 }: {
 	documents: ClientIenSignDocument[]
 	activeIenSigning: ClientIenActiveSigning | null
 	currentIndex: number
 	layout: "single" | "list"
+	actionDisabled?: boolean
 }) {
 	const items = buildClientIenSignItems({ documents, activeIenSigning, currentIndex })
 
@@ -192,10 +215,8 @@ export function ClientIenSignActions({
 		if (!item) return null
 		return (
 			<>
-				<SignIenButton item={item} />
-				{item.turn !== "ready" ? (
-					<span className="text-muted-foreground text-xs">{turnHint(item.turn)}</span>
-				) : null}
+				<SignIenButton item={item} actionDisabled={actionDisabled} />
+				<span className="text-muted-foreground text-xs">{actionHint(item, actionDisabled)}</span>
 			</>
 		)
 	}
@@ -225,12 +246,12 @@ export function ClientIenSignActions({
 							<div className="min-w-0">
 								<p className="truncate text-sm font-medium">{item.label}</p>
 								<p className="text-muted-foreground text-xs leading-relaxed">
-									{turnHint(item.turn)}
+									{actionHint(item, actionDisabled)}
 								</p>
 							</div>
 						</div>
 						<div className="mt-auto">
-							{item.turn === "ready" && item.href ? (
+							{item.turn === "ready" && item.href && !actionDisabled ? (
 								<Link href={item.href} className={cn(buttonVariants({ size: "sm" }), "w-full")}>
 									Sign IEN
 								</Link>
@@ -240,7 +261,7 @@ export function ClientIenSignActions({
 									size="sm"
 									variant="outline"
 									disabled
-									title={turnHint(item.turn)}
+									title={actionHint(item, actionDisabled)}
 									className="w-full"
 								>
 									Sign IEN
