@@ -4,7 +4,6 @@ import * as React from "react"
 import Link from "next/link"
 import {
 	Attachment01Icon,
-	Cancel01Icon,
 	Reply,
 	Sent02Icon,
 	Tick01Icon,
@@ -58,6 +57,11 @@ import {
 	type DmPeerProfile,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import { DmComposerAttachment } from "@/features/messages/components/dm-composer-attachment"
+import {
+	dmGalleryItemsFromThread,
+	DmImageGalleryProvider,
+} from "@/features/messages/components/dm-image-lightbox"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
 import {
 	DM_REPLY_ACTION_CLASS,
@@ -67,6 +71,12 @@ import {
 import { GuestInviteLinkCard } from "@/features/messages/components/guest-invite-link-card"
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
+import {
+	DM_JUMP_MISS_MESSAGE,
+	dmMessageRowId,
+	findDmMessageRow,
+	jumpToDmMessageRow,
+} from "@/features/messages/lib/dm-jump-to-message"
 import { parseGuestInviteLinkMessage } from "@/features/messages/lib/guest-invite-link"
 import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
@@ -187,6 +197,11 @@ export function DmPeerChatSheet({
 	const [replyingTo, setReplyingTo] = React.useState<Message | null>(null)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const [uploading, setUploading] = React.useState(false)
+	const [pendingFileFailed, setPendingFileFailed] = React.useState(false)
+	/** T-013 §5.3: a quote jump waiting for older pages to load. */
+	const pendingJumpRef = React.useRef<{ id: string; pages: number; sawLoading: boolean } | null>(
+		null
+	)
 	const [opening, setOpening] = React.useState(false)
 	const [openError, setOpenError] = React.useState<string | null>(null)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -365,6 +380,47 @@ export function DmPeerChatSheet({
 		}
 	}
 
+	const galleryItems = React.useMemo(() => dmGalleryItemsFromThread(thread), [thread])
+
+	function handleJumpToMessage(messageId: string) {
+		const row = findDmMessageRow(messageId, scrollRef.current ?? document)
+		if (row) {
+			jumpToDmMessageRow(row)
+			return
+		}
+		if (!messagesQuery.hasNextPage) {
+			toast.error(DM_JUMP_MISS_MESSAGE)
+			return
+		}
+		pendingJumpRef.current = { id: messageId, pages: 1, sawLoading: false }
+		handleLoadOlderMessages()
+	}
+
+	// Older pages arrived: jump if the original is there, else keep paging (capped), else say so.
+	React.useEffect(() => {
+		const pending = pendingJumpRef.current
+		if (!pending) return
+		if (messagesQuery.isFetchingNextPage) {
+			pending.sawLoading = true
+			return
+		}
+		if (!pending.sawLoading) return
+		const row = findDmMessageRow(pending.id, scrollRef.current ?? document)
+		if (row) {
+			pendingJumpRef.current = null
+			jumpToDmMessageRow(row)
+			return
+		}
+		if (messagesQuery.hasNextPage && pending.pages < 20) {
+			pendingJumpRef.current = { ...pending, pages: pending.pages + 1, sawLoading: false }
+			handleLoadOlderMessages()
+			return
+		}
+		pendingJumpRef.current = null
+		toast.error(DM_JUMP_MISS_MESSAGE)
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to page loads only
+	}, [thread, messagesQuery.isFetchingNextPage, messagesQuery.hasNextPage])
+
 	function handlePickFile(event: React.ChangeEvent<HTMLInputElement>) {
 		const file = event.target.files?.[0] ?? null
 		if (!file) return
@@ -374,6 +430,7 @@ export function DmPeerChatSheet({
 			event.target.value = ""
 			return
 		}
+		setPendingFileFailed(false)
 		setPendingFile(file)
 	}
 
@@ -393,11 +450,13 @@ export function DmPeerChatSheet({
 			toast.error(error)
 			return
 		}
+		setPendingFileFailed(false)
 		setPendingFile(file)
 	}
 
 	function clearPendingFile() {
 		setPendingFile(null)
+		setPendingFileFailed(false)
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
@@ -428,6 +487,7 @@ export function DmPeerChatSheet({
 					setOpening(false)
 				}
 				let fileUrl: string | undefined
+				setPendingFileFailed(false)
 				if (file) {
 					setUploading(true)
 					const uploaded = await uploadDmAttachmentFile({ file, conversationId: id })
@@ -445,6 +505,7 @@ export function DmPeerChatSheet({
 				clearPendingFile()
 				onSent?.(id)
 			} catch (error) {
+				if (file) setPendingFileFailed(true)
 				toast.error(
 					error instanceof Error && error.message.trim() ? error.message : "Could not send message."
 				)
@@ -501,66 +562,69 @@ export function DmPeerChatSheet({
 				) : messagesQuery.isLoading ? (
 					<p className="text-muted-foreground text-xs">Loading messages…</p>
 				) : (
-					<Chat.List className="space-y-0">
-						{messagesQuery.hasNextPage ? (
-							<div className="mb-3 flex justify-center">
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									className="text-muted-foreground h-7 text-xs"
-									onClick={handleLoadOlderMessages}
-									disabled={messagesQuery.isFetchingNextPage}
-								>
-									{messagesQuery.isFetchingNextPage
-										? "Loading older messages…"
-										: "Load older messages"}
-								</Button>
-							</div>
-						) : null}
-						{thread.length === 0 ? (
-							<p className="text-muted-foreground text-sm">No messages yet.</p>
-						) : null}
-						{thread.map((message, index) => {
-							const previous = thread[index - 1]
-							const next = thread[index + 1]
-							const gapBefore = hasGroupBreak(previous, message)
-							const gapAfter = !next || hasGroupBreak(message, next)
-							const isFirst = gapBefore || previous?.senderId !== message.senderId
-							const isLast = gapAfter || next?.senderId !== message.senderId
-
-							return (
-								<React.Fragment key={message.id}>
-									{gapBefore ? (
-										<Chat.TimeSeparator>
-											{formatGroupSeparator(previous, message)}
-										</Chat.TimeSeparator>
-									) : null}
-									<DmMessageBubble
-										message={message}
-										currentUserId={userId}
-										isFirst={isFirst}
-										isLast={isLast}
-										peerImage={peerImage}
-										onReply={setReplyingTo}
-									/>
-								</React.Fragment>
-							)
-						})}
-						{isPeerTyping ? (
-							<Chat.Bubble variant="received" isFirst isLast>
-								<Chat.BubbleAvatar
-									src={peerImage ?? undefined}
-									fallback={getInitials(displayName)}
-									showAvatar
-								/>
-								<div>
-									<Chat.BubbleMessage typing />
-									<Chat.BubbleTimestamp>{displayName} is typing…</Chat.BubbleTimestamp>
+					<DmImageGalleryProvider items={galleryItems}>
+						<Chat.List className="space-y-0">
+							{messagesQuery.hasNextPage ? (
+								<div className="mb-3 flex justify-center">
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										className="text-muted-foreground h-7 text-xs"
+										onClick={handleLoadOlderMessages}
+										disabled={messagesQuery.isFetchingNextPage}
+									>
+										{messagesQuery.isFetchingNextPage
+											? "Loading older messages…"
+											: "Load older messages"}
+									</Button>
 								</div>
-							</Chat.Bubble>
-						) : null}
-					</Chat.List>
+							) : null}
+							{thread.length === 0 ? (
+								<p className="text-muted-foreground text-sm">No messages yet.</p>
+							) : null}
+							{thread.map((message, index) => {
+								const previous = thread[index - 1]
+								const next = thread[index + 1]
+								const gapBefore = hasGroupBreak(previous, message)
+								const gapAfter = !next || hasGroupBreak(message, next)
+								const isFirst = gapBefore || previous?.senderId !== message.senderId
+								const isLast = gapAfter || next?.senderId !== message.senderId
+
+								return (
+									<React.Fragment key={message.id}>
+										{gapBefore ? (
+											<Chat.TimeSeparator>
+												{formatGroupSeparator(previous, message)}
+											</Chat.TimeSeparator>
+										) : null}
+										<DmMessageBubble
+											message={message}
+											currentUserId={userId}
+											isFirst={isFirst}
+											isLast={isLast}
+											peerImage={peerImage}
+											onReply={setReplyingTo}
+											onJumpToMessage={handleJumpToMessage}
+										/>
+									</React.Fragment>
+								)
+							})}
+							{isPeerTyping ? (
+								<Chat.Bubble variant="received" isFirst isLast>
+									<Chat.BubbleAvatar
+										src={peerImage ?? undefined}
+										fallback={getInitials(displayName)}
+										showAvatar
+									/>
+									<div>
+										<Chat.BubbleMessage typing />
+										<Chat.BubbleTimestamp>{displayName} is typing…</Chat.BubbleTimestamp>
+									</div>
+								</Chat.Bubble>
+							) : null}
+						</Chat.List>
+					</DmImageGalleryProvider>
 				)}
 			</div>
 
@@ -576,19 +640,11 @@ export function DmPeerChatSheet({
 					<DmReplyComposerBar replyTo={replyingTo} onCancel={() => setReplyingTo(null)} />
 				) : null}
 				{pendingFile ? (
-					<div className="flex items-center gap-2 rounded-xl border px-3 py-2">
-						<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
-						<Button
-							type="button"
-							size="icon"
-							variant="ghost"
-							className="size-7 shrink-0"
-							onClick={clearPendingFile}
-							aria-label="Remove attachment"
-						>
-							<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
-						</Button>
-					</div>
+					<DmComposerAttachment
+						file={pendingFile}
+						status={pendingFileFailed ? "error" : uploading ? "sending" : "idle"}
+						onRemove={clearPendingFile}
+					/>
 				) : null}
 				<div className="flex items-center gap-2">
 					<input
@@ -685,6 +741,7 @@ function DmMessageBubble({
 	isLast,
 	peerImage,
 	onReply,
+	onJumpToMessage,
 }: {
 	message: Message
 	currentUserId: string
@@ -692,6 +749,7 @@ function DmMessageBubble({
 	isLast: boolean
 	peerImage: string | null
 	onReply: (message: Message) => void
+	onJumpToMessage?: (messageId: string) => void
 }) {
 	const isMe = message.senderId === currentUserId
 	const variant = isMe ? "sent" : "received"
@@ -705,86 +763,109 @@ function DmMessageBubble({
 	const showCaption =
 		Boolean(captionText) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
+	const isEmpty = !message.fileUrl && !showCaption && !documentShare && !guestInvite
+	// T-013 §5.1: the quote is the first child of the first bubble, so it has a surface.
+	const quoteSlot: "caption" | "attachment" | "empty" | "own" | null = !message.replyTo
+		? null
+		: showCaption
+			? "caption"
+			: !documentShare && message.fileUrl
+				? "attachment"
+				: isEmpty
+					? "empty"
+					: "own"
+	const quote = message.replyTo ? (
+		<DmReplyQuote
+			replyTo={message.replyTo}
+			variant={variant}
+			className="mb-1.5"
+			onJump={onJumpToMessage}
+		/>
+	) : null
 
 	return (
-		<Chat.Bubble
-			variant={variant}
-			isFirst={isFirst}
-			isLast={isLast}
-			timestamp={formatAbsoluteTime(message.createdAt)}
-			className={isFirst ? "mt-2" : "mt-0.5"}
+		<div
+			id={dmMessageRowId(message.id)}
+			data-message-id={message.id}
+			tabIndex={-1}
+			className="outline-none"
 		>
-			<Chat.BubbleAvatar
-				showAvatar={!isMe && isLast}
-				src={!isMe ? (peerImage ?? undefined) : undefined}
-				fallback={avatarFallback}
-			/>
-			<div className="group relative space-y-0.5">
-				{!message.isDeletedForEveryone ? (
-					<button
-						type="button"
-						aria-label="Reply to message"
-						onClick={() => onReply(message)}
-						className={DM_REPLY_ACTION_CLASS}
-					>
-						<HugeiconsIcon icon={Reply} className="size-3.5" />
-					</button>
-				) : null}
-				{message.replyTo ? (
-					<DmReplyQuote
-						replyTo={message.replyTo}
-						variant={variant}
-						className="mb-0.5 max-w-[min(100%,20rem)]"
-					/>
-				) : null}
-				{showCaption ? (
-					<Chat.BubbleMessage>
-						<LinkifiedText
-							text={captionText}
-							className="text-sm"
-							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
-						/>
-					</Chat.BubbleMessage>
-				) : null}
-				{!message.isDeletedForEveryone && guestInvite ? (
-					<GuestInviteLinkCard
-						joinUrl={guestInvite.joinUrl}
-						kind={guestInvite.kind}
-						variant={variant}
-					/>
-				) : null}
-				{documentShare ? (
-					<SecretaryDocumentShareCard
-						share={documentShare}
-						fileUrl={message.fileUrl}
-						variant={variant}
-					/>
-				) : message.fileUrl ? (
-					<Chat.BubbleMessage>
-						<DmMessageAttachment
-							fileUrl={message.fileUrl}
-							fileName={attachmentName}
+			<Chat.Bubble
+				variant={variant}
+				isFirst={isFirst}
+				isLast={isLast}
+				timestamp={formatAbsoluteTime(message.createdAt)}
+				className={isFirst ? "mt-2" : "mt-0.5"}
+			>
+				<Chat.BubbleAvatar
+					showAvatar={!isMe && isLast}
+					src={!isMe ? (peerImage ?? undefined) : undefined}
+					fallback={avatarFallback}
+				/>
+				<div className="group relative space-y-0.5">
+					{!message.isDeletedForEveryone ? (
+						<button
+							type="button"
+							aria-label="Reply to message"
+							onClick={() => onReply(message)}
+							className={DM_REPLY_ACTION_CLASS}
+						>
+							<HugeiconsIcon icon={Reply} className="size-3.5" />
+						</button>
+					) : null}
+					{quoteSlot === "own" ? <Chat.BubbleMessage>{quote}</Chat.BubbleMessage> : null}
+					{showCaption ? (
+						<Chat.BubbleMessage>
+							{quoteSlot === "caption" ? quote : null}
+							<LinkifiedText
+								text={captionText}
+								className="text-sm"
+								linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+							/>
+						</Chat.BubbleMessage>
+					) : null}
+					{!message.isDeletedForEveryone && guestInvite ? (
+						<GuestInviteLinkCard
+							joinUrl={guestInvite.joinUrl}
+							kind={guestInvite.kind}
 							variant={variant}
 						/>
-					</Chat.BubbleMessage>
-				) : null}
-				{!message.fileUrl && !showCaption && !documentShare && !guestInvite ? (
-					<Chat.BubbleMessage>
-						<span className="text-muted-foreground text-xs italic">Empty message</span>
-					</Chat.BubbleMessage>
-				) : null}
-				{isLast ? (
-					<Chat.BubbleTimestamp>
-						<span>{formatShortTime(message.createdAt)}</span>
-						{isMe ? (
-							<HugeiconsIcon
-								icon={message.isRead ? TickDouble01Icon : Tick01Icon}
-								className={`ml-1 inline size-3 ${message.isRead ? "text-primary" : "text-muted-foreground"}`}
+					) : null}
+					{documentShare ? (
+						<SecretaryDocumentShareCard
+							share={documentShare}
+							fileUrl={message.fileUrl}
+							variant={variant}
+						/>
+					) : message.fileUrl ? (
+						<Chat.BubbleMessage>
+							{quoteSlot === "attachment" ? quote : null}
+							<DmMessageAttachment
+								fileUrl={message.fileUrl}
+								fileName={attachmentName}
+								variant={variant}
 							/>
-						) : null}
-					</Chat.BubbleTimestamp>
-				) : null}
-			</div>
-		</Chat.Bubble>
+						</Chat.BubbleMessage>
+					) : null}
+					{isEmpty ? (
+						<Chat.BubbleMessage>
+							{quoteSlot === "empty" ? quote : null}
+							<span className="text-muted-foreground text-xs italic">Empty message</span>
+						</Chat.BubbleMessage>
+					) : null}
+					{isLast ? (
+						<Chat.BubbleTimestamp>
+							<span>{formatShortTime(message.createdAt)}</span>
+							{isMe ? (
+								<HugeiconsIcon
+									icon={message.isRead ? TickDouble01Icon : Tick01Icon}
+									className={`ml-1 inline size-3 ${message.isRead ? "text-primary" : "text-muted-foreground"}`}
+								/>
+							) : null}
+						</Chat.BubbleTimestamp>
+					) : null}
+				</div>
+			</Chat.Bubble>
+		</div>
 	)
 }
