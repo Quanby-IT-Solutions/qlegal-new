@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common"
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
@@ -8,6 +8,7 @@ import { emailVerificationOtps, users } from "@repo/db/schema"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 
 const OTP_TTL_MS = 5 * 60_000
 
@@ -30,7 +31,10 @@ function otpHash(userId: string, otp: string): string {
 export class EmailVerificationService {
 	private readonly log = new Logger(EmailVerificationService.name)
 
-	constructor(@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter) {}
+	constructor(
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+		@Optional() private readonly firmClients?: FirmClientInviteService
+	) {}
 
 	private async loadUser(userId: string) {
 		const [row] = await db
@@ -192,6 +196,17 @@ export class EmailVerificationService {
 				.set({ emailVerified: true, updatedAt: now })
 				.where(eq(users.id, opts.userId))
 		})
+
+		// The email is now proven, so a pending firm client invite to it can be claimed (F2).
+		try {
+			await this.firmClients?.claimPendingInvitesForUser(opts.userId, user.email)
+		} catch (err) {
+			this.log.warn(
+				`Firm client invite claim after verification failed: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 
 		return { ok: true as const }
 	}
