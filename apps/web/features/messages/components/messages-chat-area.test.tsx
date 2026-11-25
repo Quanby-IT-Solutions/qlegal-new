@@ -153,3 +153,74 @@ describe("MessagesChatArea team thread, staff view (T-008 §10)", () => {
 		}
 	})
 })
+
+describe("MessagesChatArea reply quotes (T-013 §5)", () => {
+	function reply(replyTo: Record<string, unknown>) {
+		return {
+			id: "message-3",
+			conversationId: "conversation-1",
+			senderId: "client-1",
+			senderName: "Ada",
+			type: "text",
+			content: "Thanks!",
+			fileUrl: null,
+			ticketId: null,
+			ticketCode: null,
+			isRead: false,
+			isDeletedForEveryone: false,
+			replyTo,
+			createdAt: "2026-09-03T05:00:00.000Z",
+			updatedAt: "2026-09-03T05:00:00.000Z",
+		}
+	}
+
+	it("puts the quote inside the reply bubble and jumps to the original row", () => {
+		threadExtra.messages = [
+			reply({
+				id: "message-1",
+				senderId: "support-1",
+				senderName: "Support",
+				type: "text",
+				content: "We can help.",
+				fileUrl: null,
+				isDeletedForEveryone: false,
+			}),
+		]
+		try {
+			render(<MessagesChatArea />)
+			const quote = screen.getByRole("button", {
+				name: "Go to replied message from Support: We can help.",
+			})
+			expect(quote.closest('[data-slot="chat-bubble-message"]')).toBeTruthy()
+			expect(quote.closest('[data-message-id="message-3"]')).toBeTruthy()
+
+			fireEvent.click(quote)
+			const original = document.getElementById("dm-msg-message-1")
+			expect(original?.getAttribute("data-message-id")).toBe("message-1")
+			expect(document.activeElement).toBe(original)
+		} finally {
+			threadExtra.messages = []
+		}
+	})
+
+	it("shows a deleted original as text, not a button", () => {
+		threadExtra.messages = [
+			reply({
+				id: "gone",
+				senderId: "support-1",
+				senderName: "Support",
+				type: "text",
+				content: "",
+				fileUrl: null,
+				isDeletedForEveryone: true,
+			}),
+		]
+		try {
+			render(<MessagesChatArea />)
+			expect(screen.getByText("Original message was deleted")).toBeInTheDocument()
+			expect(screen.queryByRole("button", { name: /Go to replied message/ })).toBeNull()
+		} finally {
+			threadExtra.messages = []
+		}
+	})
+})

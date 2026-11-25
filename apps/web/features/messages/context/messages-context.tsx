@@ -72,7 +72,8 @@ type MessagesContextValue = {
 	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
 	loadOlderMessages: () => void
-	sendMessage: (opts?: { file?: File | null; content?: string }) => void
+	/** Resolves `true` once everything was sent (T-013: the composer keeps an attachment until then). */
+	sendMessage: (opts?: { file?: File | null; content?: string }) => Promise<boolean>
 	replyingTo: Message | null
 	setReplyingTo: (message: Message | null) => void
 	startConversationWithPeer: (
@@ -276,11 +277,11 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			const sharedFiles = pendingSharedFiles
 			const replyToMessageId = replyingTo?.id
 			const textFilter = opts?.content ? scan(text, filterTermsQuery.data ?? []) : draftFilter
-			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
-			if (text.length > DM_MESSAGE_MAX_LENGTH) return
-			if (text && textFilter.blocked.length > 0) return
+			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return Promise.resolve(false)
+			if (text.length > DM_MESSAGE_MAX_LENGTH) return Promise.resolve(false)
+			if (text && textFilter.blocked.length > 0) return Promise.resolve(false)
 
-			const run = async () => {
+			const run = async (): Promise<boolean> => {
 				try {
 					if (file) setIsUploadingAttachment(true)
 					let replyAttached = false
@@ -333,22 +334,24 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 					setPendingSharedFiles([])
 					setComposeSourceLabel(null)
 					clearSecretaryComposeDraft(selectedId)
+					return true
 				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
-						return
+						return false
 					}
 					const message =
 						error instanceof Error && error.message.trim()
 							? error.message
 							: "Could not send message. Please try again."
 					toast.error(message)
+					return false
 				} finally {
 					setIsUploadingAttachment(false)
 				}
 			}
 
-			void run()
+			return run()
 		},
 		[draft, draftFilter.blocked.length, filterTermsQuery.data, pendingSharedFiles, replyingTo?.id, selectedId, send]
 	)
