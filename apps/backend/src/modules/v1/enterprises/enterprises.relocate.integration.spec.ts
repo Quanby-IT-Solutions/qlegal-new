@@ -70,10 +70,10 @@ suite("EnterprisesService.relocate (integration)", () => {
 		await pg.query(`delete from sub_orgs where id = any($1)`, [IDS])
 		await pg.query(`delete from users where id = $1`, [OWNER])
 		await pg.end()
-		const { dbPool: pool } = (await import("@/common/database/database.client")) as unknown as {
-			pool?: { end: () => Promise<void> }
+		const { dbPool } = (await import("@/common/database/database.client")) as unknown as {
+			dbPool?: { end: () => Promise<void> }
 		}
-		await pool?.end?.()
+		await dbPool?.end?.()
 	})
 
 	beforeEach(async () => {
