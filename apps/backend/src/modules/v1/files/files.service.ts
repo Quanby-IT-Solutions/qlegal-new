@@ -90,7 +90,10 @@ import {
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
-import { withSniffedCommissionCertificateMime } from "./sniff-upload-mime"
+import {
+	withSniffedCommissionCertificateMime,
+	withSniffedDmAttachmentMime,
+} from "./sniff-upload-mime"
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -215,13 +218,24 @@ export class FilesService {
 				"Legal template uploads must use the ENP legal-template upload endpoint"
 			)
 		}
-		assertMimeAllowedForBucket(bucket, args.file.mimetype)
-		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
+		// T-013: a QChat attachment is stored and served as what its bytes are; SVG, HTML and
+		// anything else off the allow-list is refused whatever the client called it.
+		let file = args.file
+		if (purpose === "dm_attachment") {
+			try {
+				file = await withSniffedDmAttachmentMime(args.file)
+			} catch (error) {
+				await unlink(args.file.path).catch(() => undefined)
+				throw error
+			}
+		}
+		assertMimeAllowedForBucket(bucket, file.mimetype)
+		assertMimeAllowedForPurpose(purpose, file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
 		assertFileSizeForPurpose(purpose, args.file.size)
 
 		let uploadPath = args.file.path
-		let uploadMime = args.file.mimetype
+		let uploadMime = file.mimetype
 		let uploadSize = args.file.size
 		let uploadOriginalName = args.file.originalname
 		let compressionReport: AiCompressionReport | undefined
@@ -229,7 +243,7 @@ export class FilesService {
 
 		const compression = await this.compressionAgent.optimizeUpload({
 			filePath: args.file.path,
-			mime: args.file.mimetype,
+			mime: file.mimetype,
 			originalName: args.file.originalname,
 			originalSizeBytes: args.file.size,
 			purpose,
@@ -284,7 +298,7 @@ export class FilesService {
 						key: `${s3Key}.original`,
 						subOrgId: args.subOrgId,
 						filePath: args.file.path,
-						contentType: args.file.mimetype,
+						contentType: file.mimetype,
 					})
 				} catch (error) {
 					this.logger.warn(

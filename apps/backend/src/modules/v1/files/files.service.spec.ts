@@ -1005,4 +1005,46 @@ describe("FilesService", () => {
 			expect(storage.openReadStream).not.toHaveBeenCalled()
 		})
 	})
+
+	describe("uploadMultipart for QChat attachments (T-013)", () => {
+		const upload = (path: string, mimetype: string, originalname: string, size: number) =>
+			service.uploadMultipart({
+				subOrgId: "client-sub-org",
+				userId: "client-user-id",
+				file: { path, mimetype, size, originalname } as Express.Multer.File,
+				rawBucket: "qlegal-documents",
+				rawPurpose: "dm_attachment",
+			})
+
+		it("stores the sniffed type, not the client's", async () => {
+			const path = join(tmpdir(), `${randomUUID()}-photo.jpg`)
+			await writeFile(path, Buffer.from("\x89PNG\r\n\x1a\n-rest-of-png", "latin1"))
+			try {
+				await expect(upload(path, "image/jpeg", "photo.jpg", 20)).resolves.toEqual({
+					fileObjectId: "file-object-id",
+				})
+				expect(insertedValues).toMatchObject({ mime: "image/png", purpose: "dm_attachment" })
+				expect(storage.putObjectFromFile).toHaveBeenCalledWith(
+					expect.objectContaining({ contentType: "image/png", filePath: path })
+				)
+			} finally {
+				await unlink(path).catch(() => undefined)
+			}
+		})
+
+		it("refuses an SVG (even one called a PNG), stores nothing, and removes the temp file", async () => {
+			for (const [mime, name] of [
+				["image/svg+xml", "logo.svg"],
+				["image/png", "logo.png"],
+			] as const) {
+				const path = await createTempFile(name, "<svg onload=alert(1)></svg>")
+				await expect(upload(path, mime, name, 27)).rejects.toThrow(
+					"Only images, PDF, and DOCX files are allowed."
+				)
+				expect(existsSync(path)).toBe(false)
+			}
+			expect(storage.putObjectFromFile).not.toHaveBeenCalled()
+			expect(insertedValues).toBeUndefined()
+		})
+	})
 })
