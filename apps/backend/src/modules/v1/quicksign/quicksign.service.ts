@@ -3465,6 +3465,26 @@ export class QuicksignService {
 	}
 
 	/**
+	 * QSign IEN party fields are plotted in project scope and consumed in meeting scope. This
+	 * includes pre-signed IEN documents, where an unsigned invited party still needs a plot.
+	 */
+	private async isQsignIenFieldPlot(
+		row: { id: string; signingProvider: string | null },
+		appointmentId?: string | null
+	): Promise<boolean> {
+		if (row.signingProvider !== "qsign") return false
+		if (appointmentId) {
+			const [apt] = await db
+				.select({ sessionMode: appointments.sessionMode })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			return apt?.sessionMode === "in_person"
+		}
+		return (await loadQsignProjectSessionMode(db, row.id)) === "in_person"
+	}
+
+	/**
 	 * T-012 (Q3): Complete plotting needs a signature field for every signer who still signs,
 	 * the ENP included. Parties already signed on upload are excluded.
 	 */
@@ -3484,9 +3504,9 @@ export class QuicksignService {
 	}
 
 	/**
-	 * T-012: a live QSign project linked to its appointment must still be plotted after the
-	 * signer sync (only a real roster change clears it), and its plotted fields are copied to
-	 * meeting scope where everyone signs. Re-checked right before links go out.
+	 * A QSign IEN project linked to its appointment must still have a complete plot after signer
+	 * sync (only a real roster change clears it), and its fields are copied to meeting scope where
+	 * everyone signs. Re-checked right before links go out.
 	 */
 	private async assertQsignPlotKeptAndMaterialized(
 		projectId: string,
@@ -3505,6 +3525,7 @@ export class QuicksignService {
 				"Signers changed after plotting. Plot signature fields for each signer again before sending signing links."
 			)
 		}
+		await this.assertQsignPlotComplete(projectId, await this.loadSigners(projectId))
 		await materializeQsignFieldsToMeetingScope({
 			projectId,
 			appointmentId,
@@ -3520,21 +3541,30 @@ export class QuicksignService {
 		const isPreSigned = row.signingMode === "pre_signed"
 		if (row.signingProvider === "qsign") {
 			if (row.plotCompletedAt) {
+				if ((await this.isQsignIenFieldPlot(row)) && row.appointmentId) {
+					await materializeQsignFieldsToMeetingScope({
+						projectId: row.id,
+						appointmentId: row.appointmentId,
+						documentFileObjectId: row.documentFileObjectId,
+						enpUserId: row.enpUserId,
+					})
+				}
 				return { ok: true as const, plotCompletedAt: row.plotCompletedAt.toISOString() }
 			}
 			const signers = await this.loadSigners(row.id)
 			if (!signers.length && !isPreSigned) {
 				throwQuicksign("INVALID_STATE", "Add signers before confirming plotting")
 			}
-			// T-012: the full-plot check and the meeting-scope copy are IEN-only.
-			const ienSinglePlot = await this.isIenSinglePlot(row)
-			if (ienSinglePlot) await this.assertQsignPlotComplete(row.id, signers)
+			// QSign IEN party fields must be complete for every signer who still signs, including
+			// unsigned parties on pre-signed documents.
+			const ienFieldPlot = await this.isQsignIenFieldPlot(row)
+			if (ienFieldPlot) await this.assertQsignPlotComplete(row.id, signers)
 			const now = new Date()
 			// T-012: a re-plot after Prepare (signers changed) refreshes the meeting-scope copy in
 			// the same transaction, so the plot is never marked complete over a stale or failed copy.
 			const appointmentId = row.appointmentId
 			await db.transaction(async tx => {
-				if (ienSinglePlot && appointmentId) {
+				if (ienFieldPlot && appointmentId) {
 					await materializeQsignFieldsToMeetingScope(
 						{
 							projectId: row.id,
@@ -5722,7 +5752,7 @@ export class QuicksignService {
 			isPreSigned,
 			enpEmail
 		)
-		if (!isPreSigned && (await this.isIenSinglePlot(row, sharedAppointmentId))) {
+		if (await this.isQsignIenFieldPlot(row, sharedAppointmentId)) {
 			await this.assertQsignPlotKeptAndMaterialized(
 				row.id,
 				sharedAppointmentId,
@@ -6090,7 +6120,7 @@ export class QuicksignService {
 					ctx.userId,
 					linkedApt?.clientUserId ?? null
 				)
-				if (!isPreSigned && (await this.isIenSinglePlot(row, row.appointmentId))) {
+				if (await this.isQsignIenFieldPlot(row, row.appointmentId)) {
 					await this.assertQsignPlotKeptAndMaterialized(
 						row.id,
 						row.appointmentId,
@@ -6275,7 +6305,7 @@ export class QuicksignService {
 				isPreSigned,
 				enpEmailForFinalize
 			)
-			if (!isPreSigned && (await this.isIenSinglePlot(row, apt.id))) {
+			if (await this.isQsignIenFieldPlot(row, apt.id)) {
 				await this.assertQsignPlotKeptAndMaterialized(
 					row.id,
 					apt.id,

@@ -841,16 +841,17 @@ export class MeetingSignersService {
 					]
 				})
 
-		// T-012 (MED 2): only an IEN QSign project (in-person session) reconciles its signer rows in
-		// place. Once signing links are sent its roster is frozen: refuse an add or remove here,
-		// before any meeting or signer row is written, so nothing cascades and the plot stays.
-		// REN and hybrid on QSign keep the old replace, plot reset and no lock.
+		// QSign IEN projects reconcile signer rows in place so plotted fields survive Prepare and
+		// Send. The roster lock applies to live signing links only: on pre-signed projects,
+		// principalSigningInviteSentAt records attestation invites sent before signing links exist.
+		// REN and hybrid on QSign keep the old replace and plot reset.
 		const signerRowsSync = qsignSignerRowsSync({
 			signingProvider: quicksignProject.signingProvider,
 			isPreSigned,
 			sessionMode: apt.sessionMode,
 		})
-		const qsignLinksSent = Boolean(quicksignProject.principalSigningInviteSentAt)
+		const qsignLinksSent =
+			!isPreSigned && Boolean(quicksignProject.principalSigningInviteSentAt)
 		if (signerRowsSync === "reconcile" && qsignLinksSent) {
 			const existingQsignSigners = await db
 				.select({
@@ -1065,8 +1066,8 @@ export class MeetingSignersService {
 					updatedAt: now,
 				})
 				.where(eq(quicksignProjects.id, quicksignProject.id))
-		} else if (!isPreSigned && isQsignProject) {
-			// qsign ceremony has no DocOnChain draft to rebuild. T-012 (IEN only): Prepare and Send
+		} else if (isQsignProject && signerRowsSync === "reconcile") {
+			// QSign IEN has no DocOnChain draft to rebuild. Prepare and Send
 			// (preservePlottedProject) keep the plot while the roster is unchanged, and copy the
 			// plotted fields to meeting scope where parties and the ENP sign. A real roster change,
 			// any other re-assign, or any REN/hybrid re-assign clears the plot as before.

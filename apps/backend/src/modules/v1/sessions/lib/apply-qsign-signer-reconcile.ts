@@ -7,7 +7,7 @@ import { db } from "@/common/database/database.client"
 import { planQsignSignerReconcile, type DesiredQsignSignerRow } from "./qsign-signer-reconcile"
 
 /**
- * T-012: update a live QSign project's quicksign_signers in place (see
+ * Update a QSign IEN project's quicksign_signers in place (see
  * {@link planQsignSignerReconcile}). Returns whether a signer was added or removed.
  */
 export async function applyQsignSignerReconcile(
