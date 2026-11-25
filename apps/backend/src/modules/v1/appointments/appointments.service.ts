@@ -1509,7 +1509,11 @@ export class AppointmentsService {
 		return this.personalAppointmentWorkspaceScope()
 	}
 
-	/** Hide unpaid document-review checkout appointments; show them once quote payment confirms. */
+	/**
+	 * Hide unpaid document-review checkout shells until quote payment confirms.
+	 * Consultation quotes keep a real meeting time when sent, so they stay on the ENP
+	 * Appointments calendar (and list) as holds — notarization payment shells do not.
+	 */
 	private excludeDocumentReviewStagingAppointments() {
 		const stagingQuoteAppointmentIds = db
 			.select({ id: documentReviewRequests.quoteAppointmentId })
@@ -1518,7 +1522,8 @@ export class AppointmentsService {
 
 		return or(
 			notInArray(appointments.id, stagingQuoteAppointmentIds),
-			ne(appointments.status, "quote_sent")
+			ne(appointments.status, "quote_sent"),
+			eq(appointments.appointmentPurpose, "consultation")
 		)!
 	}
 

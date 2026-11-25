@@ -90,7 +90,7 @@ describe("buildEnpBusyHoldIntervals", () => {
 				sessionMode: "remote",
 			})
 		).toEqual([
-			{ start: "2026-11-16T17:00:00.000Z", end: "2026-11-16T18:00:00.000Z" },
+			// REN may overlap REN/IEN; only consultation (no sessionMode) remains.
 			{ start: "2026-11-16T21:00:00.000Z", end: "2026-11-16T22:00:00.000Z" },
 		])
 

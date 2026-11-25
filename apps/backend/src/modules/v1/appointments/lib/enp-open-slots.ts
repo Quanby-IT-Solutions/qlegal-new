@@ -24,13 +24,14 @@ export type BookedHold = {
 	 */
 	inclusiveEnd?: boolean
 	/**
-	 * Notarization holds carry the booking mode so REN/video stays on its own lane.
-	 * IEN may overlap other IEN and video; consultation holds omit this and block every lane.
+	 * Notarization holds carry the booking mode for lane labeling / busy UI.
+	 * Consultation holds omit this and still hard-block every notarization lane.
+	 * Notarization↔notarization (REN↔REN, IEN↔IEN, IEN↔REN) never hard-blocks.
 	 */
 	sessionMode?: NotarizationSessionMode | null
 }
 
-/** Video lane shares remote + hybrid; in-person is tracked separately (and does not hard-block). */
+/** Video lane shares remote + hybrid; in-person is tracked separately. */
 export function notarizationScheduleLane(
 	sessionMode: NotarizationSessionMode | null | undefined
 ): "in_person" | "video" | null {
@@ -50,16 +51,14 @@ export function sameNotarizationScheduleLane(
 
 /**
  * Consultation (no mode) blocks all lanes.
- * IEN never hard-blocks / is never hard-blocked by notarization holds (IEN↔IEN and IEN↔REN allowed).
- * Video (REN/hybrid) only conflicts with other video holds.
+ * Notarization holds never hard-block other notarization bookings
+ * (REN↔REN, IEN↔IEN, IEN↔REN, hybrid↔remote all allowed).
  */
 export function holdAppliesToNotarizationLane(
 	hold: BookedHold,
-	sessionMode: NotarizationSessionMode
+	_sessionMode: NotarizationSessionMode
 ): boolean {
-	if (!hold.sessionMode) return true
-	if (sessionMode === "in_person" || hold.sessionMode === "in_person") return false
-	return sameNotarizationScheduleLane(hold.sessionMode, sessionMode)
+	return !hold.sessionMode
 }
 
 export function filterBookedHoldsForNotarizationLane(
