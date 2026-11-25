@@ -340,6 +340,14 @@ describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 
+	it("ignores revoked invites", async () => {
+		mockSelectSequence([[], [verifiedClient], [inviteRow({ revokedAt: new Date() })]])
+
+		await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
 	it("F2: does not claim by an unproven email", async () => {
 		mockSelectSequence([[], [{ ...verifiedClient, emailVerified: false }], [inviteRow()]])
 

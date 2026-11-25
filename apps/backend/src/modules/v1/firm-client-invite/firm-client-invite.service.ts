@@ -141,7 +141,8 @@ export class FirmClientInviteService {
 				and(
 					eq(firmClientInvites.subOrgId, org.id),
 					sql`lower(${firmClientInvites.email}) = ${email}`,
-					isNull(firmClientInvites.acceptedAt)
+					isNull(firmClientInvites.acceptedAt),
+					isNull(firmClientInvites.revokedAt)
 				)
 			)
 			.limit(1)
@@ -269,6 +270,9 @@ export class FirmClientInviteService {
 		this.assertTenantOrg(invite.subOrgId, ctx)
 		if (invite.acceptedAt) {
 			throw new BadRequestException("This invite has already been accepted")
+		}
+		if (invite.revokedAt) {
+			throw new BadRequestException("This invite was revoked")
 		}
 		const org = await this.requireFirm(invite.subOrgId)
 		const { token, tokenHash } = newFirmClientInviteToken()
@@ -522,13 +526,16 @@ export class FirmClientInviteService {
 			.where(
 				and(
 					sql`lower(${firmClientInvites.email}) = ${normalized}`,
-					isNull(firmClientInvites.acceptedAt)
+					isNull(firmClientInvites.acceptedAt),
+					isNull(firmClientInvites.revokedAt)
 				)
 			)
 			.orderBy(desc(firmClientInvites.createdAt))
 		const now = Date.now()
 		// Only pending, unexpired invites; an accepted invite is never reused (a client who left stays out).
-		const invite = rows.find(row => !row.acceptedAt && row.expiresAt.getTime() > now)
+		const invite = rows.find(
+			row => !row.acceptedAt && !row.revokedAt && row.expiresAt.getTime() > now
+		)
 		if (!invite) return
 
 		const { firstName, lastName } = splitDisplayName((await this.userName(userId)) || normalized)
@@ -653,7 +660,8 @@ export class FirmClientInviteService {
 				and(
 					eq(firmClientInvites.subOrgId, args.subOrgId),
 					sql`lower(${firmClientInvites.email}) = ${args.email}`,
-					isNull(firmClientInvites.acceptedAt)
+					isNull(firmClientInvites.acceptedAt),
+					isNull(firmClientInvites.revokedAt)
 				)
 			)
 			.limit(1)
@@ -725,7 +733,13 @@ export class FirmClientInviteService {
 		const [invite] = await db
 			.select()
 			.from(firmClientInvites)
-			.where(and(eq(firmClientInvites.tokenHash, tokenHash), isNull(firmClientInvites.acceptedAt)))
+			.where(
+				and(
+					eq(firmClientInvites.tokenHash, tokenHash),
+					isNull(firmClientInvites.acceptedAt),
+					isNull(firmClientInvites.revokedAt)
+				)
+			)
 			.limit(1)
 		if (invite) {
 			if (invite.expiresAt.getTime() <= Date.now()) {
