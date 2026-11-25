@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest"
 
 import type { Appointment } from "@repo/contracts"
 
-import { buildEnpCalendarEntries, enpCalendarSource } from "./enp-shared-calendar"
+import {
+	buildEnpCalendarEntries,
+	enpCalendarSource,
+	keepOnEnpAppointmentsCalendar,
+} from "./enp-shared-calendar"
 
 function appointment(
 	overrides: Partial<Appointment> & Pick<Appointment, "id" | "enpId">
@@ -67,5 +71,43 @@ describe("enp shared calendar", () => {
 			["scheduled", "scheduled", "Client deed"],
 			["uploaded", "uploaded", "My affidavit"],
 		])
+	})
+
+	it("keeps consultation quote holds and drops notarization checkout shells", () => {
+		expect(
+			keepOnEnpAppointmentsCalendar({
+				status: "quote_sent",
+				appointmentPurpose: "consultation",
+			})
+		).toBe(true)
+		expect(
+			keepOnEnpAppointmentsCalendar({
+				status: "quote_sent",
+				appointmentPurpose: "notarization",
+			})
+		).toBe(false)
+		expect(
+			keepOnEnpAppointmentsCalendar({
+				status: "confirmed",
+				appointmentPurpose: "notarization",
+			})
+		).toBe(true)
+	})
+
+	it("places a booked consultation on the calendar day of its schedule", () => {
+		const consultation = appointment({
+			id: "consult-1",
+			enpId: "enp-1",
+			title: "Legal consult",
+			appointmentPurpose: "consultation",
+			status: "quote_sent",
+			scheduledAt: "2026-11-25T02:00:00.000Z",
+		})
+
+		const entries = buildEnpCalendarEntries([consultation], [], "enp-1")
+
+		expect(entries).toHaveLength(1)
+		expect(entries[0]?.appointment.id).toBe("consult-1")
+		expect(entries[0]?.start.toISOString()).toBe("2026-11-25T02:00:00.000Z")
 	})
 })
