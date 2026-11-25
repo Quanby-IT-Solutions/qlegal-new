@@ -1350,6 +1350,51 @@ export const enterpriseLinkInvites = createTable(
 	]
 )
 
+/**
+ * T-014 F3: one-time consent for an ENP in another enterprise to move to `subOrgId`.
+ * Public path `/join/enterprise/{token}` (same page as the standing link); only the bound ENP
+ * can claim it, once, before `expiresAt`. A newer transfer for the same ENP revokes it.
+ */
+export const enterpriseEnpTransferConsents = createTable(
+	"enterprise_enp_transfer_consents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		inviteeEmail: t.text("invitee_email").notNull(),
+		fromSubOrgId: t.text("from_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		tokenHash: t.text("token_hash").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "accepted" | "revoked" | "expired">(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enterprise_enp_transfer_consents_token_hash_unique").on(t.tokenHash),
+		index("enterprise_enp_transfer_consents_sub_org_id_idx").on(t.subOrgId),
+		uniqueIndex("enterprise_enp_transfer_consents_pending_enp_uidx")
+			.on(t.enpUserId)
+			.where(sql`${t.status} = 'pending'`),
+	]
+)
+
 export const enterpriseIntakeWorkflows = createTable(
 	"enterprise_intake_workflows",
 	t => ({
