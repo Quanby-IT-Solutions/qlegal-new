@@ -261,6 +261,7 @@ import {
 } from "./lib/hybrid-setup-payment-gate"
 import { loadActiveIenSigningByReviewId } from "./lib/load-active-ien-signing.js"
 import { loadParticipantsTimelineByReviewId } from "./lib/load-participants-timeline"
+import { loadPendingIenAttestationByReviewId } from "./lib/load-pending-ien-attestation.js"
 import { loadPendingEnbSignAppointmentByReviewId } from "./lib/load-pending-enb-sign.js"
 import { pairReviewFilesWithAppointmentDocuments } from "./lib/pair-review-files-with-appointment-documents"
 import { assertPartySigningStatuses } from "./lib/party-signing-status"
@@ -9737,6 +9738,10 @@ export class DocumentReviewRequestsService {
 			rows,
 			viewerUserId
 		)
+		const pendingIenAttestationById = await loadPendingIenAttestationByReviewId(
+			rows,
+			viewerUserId
+		)
 
 		const approvedParentIds = [
 			...new Set(
@@ -9923,6 +9928,7 @@ export class DocumentReviewRequestsService {
 				activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
 				quicksignQueue: await this.buildQuicksignQueueForReview(row, rawFiles),
 				activeIenSigning: activeIenSigningById.get(row.id) ?? null,
+				pendingIenAttestation: pendingIenAttestationById.get(row.id) ?? null,
 				pendingEnbSignAppointmentId: pendingEnbSignAppointmentById.get(row.id) ?? null,
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				participantsTimeline: participantsTimelineById.get(row.id) ?? [],
