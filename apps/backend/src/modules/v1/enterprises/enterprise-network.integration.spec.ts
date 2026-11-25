@@ -535,6 +535,41 @@ suite("T-014 enterprise network (integration)", () => {
 			expect(sent.at(-1)!.vars.inviteUrl).toContain("/join/enterprise/")
 		})
 
+		it("when the ENP consents through the link, the move happens and the losing admin is emailed", async () => {
+			await svc.transferMember(
+				{ id: ORG.company, email: mail(U.oEnp), sendConsentInvite: true },
+				U.cAdmin,
+				companyCtx
+			)
+			const consent = sent.at(-1)!
+			expect(consent).toMatchObject({
+				to: mail(U.oEnp),
+				template: "enterprise_enp_transfer_consent",
+			})
+			const token = consent.vars.inviteUrl!.split("/").pop()!
+			const before = sent.length
+
+			const result = await svc.claimEnpInvite(token, U.oEnp)
+
+			expect(result).toEqual({ ok: true, enterpriseName: ORG.company })
+			expect(attach).toHaveBeenCalledWith(mail(U.oEnp), ORG.company)
+			const notices = sent.slice(before)
+			expect(notices).toEqual([
+				{
+					to: mail(U.oAdmin),
+					template: "enterprise_enp_moved",
+					vars: { enpName: U.oEnp, targetName: ORG.company, orgName: ORG.other },
+				},
+			])
+			const { rows } = await pg.query(
+				`select payload->>'fromFirmId' as "fromFirmId" from audit_events
+				 where event_type = 'enterprise_enp_invite_claimed' and actor_user_id = $1
+				 order by occurred_at desc limit 1`,
+				[U.oEnp]
+			)
+			expect(rows[0]).toEqual({ fromFirmId: ORG.other })
+		})
+
 		it("platform admins confirm before moving a foreign ENP, and the losing owner is told", async () => {
 			const first = await svc.transferMember(
 				{ id: ORG.company, email: mail(U.oEnp) },
