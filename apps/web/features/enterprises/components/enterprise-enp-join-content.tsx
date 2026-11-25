@@ -34,6 +34,53 @@ export function EnterpriseEnpJoinContent({ token }: { token: string }) {
 	}
 
 	const enterprise = resolveQ.data
+	const consent = enterprise?.consent ?? null
+	const sessionEmail = session.data?.user?.email ?? ""
+
+	async function switchAccount() {
+		await authClient.signOut()
+		router.replace(loginHref)
+	}
+
+	/** T-014 F3: a one-time transfer consent that can no longer be used by this viewer. */
+	let consentBlock: React.ReactNode = null
+	if (enterprise && consent?.state === "expired") {
+		consentBlock = (
+			<>
+				<h1 className="text-xl font-semibold text-red-700 dark:text-red-300">
+					This invite has expired.
+				</h1>
+				<p className="text-muted-foreground text-sm">
+					Ask the {enterprise.name} admin to send a new one.
+				</p>
+			</>
+		)
+	} else if (enterprise && (consent?.state === "used" || consent?.state === "revoked")) {
+		consentBlock = (
+			<>
+				<h1 className="text-xl font-semibold text-red-700 dark:text-red-300">
+					This invite is no longer valid.
+				</h1>
+				<p className="text-muted-foreground text-sm">
+					It was already used or replaced by a newer invite. Ask the {enterprise.name} admin if you
+					still want to join.
+				</p>
+			</>
+		)
+	} else if (enterprise && consent?.forThisAccount === false) {
+		consentBlock = (
+			<>
+				<h1 className="text-foreground text-xl font-semibold">This invite is for another email.</h1>
+				<p className="text-muted-foreground text-sm">
+					You&apos;re signed in as {sessionEmail}. This invite is for{" "}
+					{consent.inviteEmail ?? "another account"}. Sign in with that account to accept.
+				</p>
+				<Button variant="outline" onClick={() => void switchAccount()}>
+					Sign out and switch account
+				</Button>
+			</>
+		)
+	}
 
 	return (
 		<div className="flex min-h-screen flex-col">
@@ -50,7 +97,8 @@ export function EnterpriseEnpJoinContent({ token }: { token: string }) {
 							This invite link is invalid or has been revoked.
 						</p>
 					) : null}
-					{enterprise ? (
+					{consentBlock}
+					{enterprise && !consentBlock ? (
 						<>
 							<div className="space-y-1">
 								<h1 className="text-xl font-semibold">Join {enterprise.name}</h1>
