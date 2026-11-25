@@ -43,6 +43,7 @@ import {
 	useAppointmentQuery,
 	useBookingQuotePaymentStatusQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { useEnpAnchorStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import { AppointmentEnpChangeRequestPanel } from "@/features/appointments/components/appointment-enp-change-request-panel"
 import { AppointmentPaymentReceiptDisclosure } from "@/features/appointments/components/appointment-payment-receipt-disclosure"
 import { ClientCancelAppointmentButton } from "@/features/appointments/components/client-cancel-appointment-button"
@@ -285,6 +286,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const profileQ = useAuthProfileMeQuery()
 	const requestPreview = requestQ.data
 	const profile = profileQ.data as UserProfile | undefined
+	const clientIenSigningPreview =
+		requestPreview?.clientId === profile?.id ? requestPreview.activeIenSigning : null
+	const ienEnpAnchorQ = useEnpAnchorStatusQuery(clientIenSigningPreview?.appointmentId, {
+		enabled: Boolean(clientIenSigningPreview?.appointmentId),
+	})
 	const edstGateViewerIsAssignedEnp = Boolean(
 		profile?.id &&
 		requestPreview?.clientId !== profile.id &&
@@ -484,6 +490,16 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	)
 	const chatPeerId = isEnp ? request.clientId : (request.enpId ?? null)
 	let clientStep = isEnp ? null : clientReviewNextStep({ ...request, pendingEnbSignAppointmentId })
+	if (
+		clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
+		!ienEnpAnchorQ.data?.anchorFresh
+	) {
+		clientStep = {
+			...clientStep,
+			instruction: "Your ENP needs to verify the signing location before you can continue.",
+			waitingOnOthers: true,
+		}
+	}
 	if (enbHandledInIenFlow && clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION) {
 		clientStep = {
 			action: null,
@@ -694,6 +710,11 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	})()
 	const showClientIenSignActions = showClientStartIen && ienSignDocuments.length > 0
 	const multipleIenDocuments = showClientIenSignActions && ienSignDocuments.length > 1
+	const signIenOwnsPresenceAction = Boolean(
+		showClientIenSignActions &&
+		activeIenSigningForLiveSign &&
+		clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION
+	)
 	const canOpenIen =
 		isEnp &&
 		request.status === "approved" &&
@@ -916,11 +937,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									detailsReviewBlocked: edstBlocksOpenIen || edstBlocksStartRen,
 								})}
 							/>
-						) : profile?.id === request.clientId ? (
+						) : profile?.id === request.clientId && !signIenOwnsPresenceAction ? (
 							<NextStepBanner
 								className="w-full min-w-0"
 								step={clientStep}
 								onAction={clientStepAction}
+								actionDisabled={
+									clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
+									!ienEnpAnchorQ.data?.anchorFresh
+								}
 							/>
 						) : null
 					) : null}
@@ -1029,6 +1054,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									documents={ienSignDocuments}
 									activeIenSigning={activeIenSigningForLiveSign}
 									currentIndex={ienSignCurrentIndex}
+									actionDisabled={!ienEnpAnchorQ.data?.anchorFresh}
 									layout="single"
 								/>
 							) : null}
@@ -1163,6 +1189,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 					documents={ienSignDocuments}
 					activeIenSigning={activeIenSigningForLiveSign}
 					currentIndex={ienSignCurrentIndex}
+					actionDisabled={!ienEnpAnchorQ.data?.anchorFresh}
 					layout="list"
 				/>
 			) : null}

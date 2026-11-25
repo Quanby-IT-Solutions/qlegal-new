@@ -408,7 +408,7 @@ export function IenReviewDocumentCard({
 	const inviteLinksSent = Boolean(
 		project?.principalSigningInviteSentAt || finalizeResult?.signingLinksSent
 	)
-	const linksSent = isPreSigned ? appointmentPrepared : inviteLinksSent
+	const linksSent = inviteLinksSent
 	const presignedUsesEnpSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && hasQuicksignSigningProject(project))
 	const plotReady = isQuicksignPlotReady(project)
@@ -1351,7 +1351,10 @@ export function IenReviewDocumentCard({
 				additionalEnps: additionalEnps.map(s => ({ ...s })),
 				witnesses: witnesses.map(s => ({ ...s })),
 			}
-			const prepareOnly = !isPreSigned && !appointmentId
+			// First prepare the appointment for every signing mode. Pre-signed
+			// attestation invites go out only on the later Send sign links action,
+			// after the ENP has verified the signing location.
+			const prepareOnly = !appointmentId
 			const result = (await finalizeMeeting.mutateAsync({
 				id: projectId,
 				scheduledAt: buildScheduledAtIso(meeting.date, meeting.time),
@@ -1377,11 +1380,17 @@ export function IenReviewDocumentCard({
 			void projectQ.refetch()
 			onStatusChange?.()
 			if (isPreSigned) {
-				toast.success(
-					result.signingLinksSent
-						? `Session created for document ${documentIndex}. Attestation links were sent to the signers — you can sign & seal once everyone attests.`
-						: `Session created for document ${documentIndex}, but attestation links were not sent. Try Send sign links again.`
-				)
+				if (prepareOnly) {
+					toast.success(
+						`Session prepared for document ${documentIndex}. Confirm your signing location before sending attestation links.`
+					)
+				} else {
+					toast.success(
+						result.signingLinksSent
+							? `Attestation links sent for document ${documentIndex}. You can sign and seal once everyone attests.`
+							: `Session ready for document ${documentIndex}, but attestation links were not sent. Try Send sign links again.`
+					)
+				}
 			} else if (!result.signingLinksSent) {
 				toast.success(
 					`Session prepared for document ${documentIndex}. Capture your ENP signing location before sending links.`
@@ -1591,6 +1600,14 @@ export function IenReviewDocumentCard({
 
 	const sendLoading =
 		finalizeMeeting.isPending || setQuoteSignersMutation.isPending || initiateSigning.isPending
+	const sendButtonLabel =
+		isPreSigned && sendLoading
+			? appointmentPrepared
+				? "Sending sign links…"
+				: "Preparing signing session…"
+			: appointmentPrepared
+				? "Send sign links"
+				: "Prepare signing session"
 
 	React.useEffect(() => {
 		// Pre-signed: after plotting + location/attestation, create the session so the ENP can sign & seal.
@@ -2048,13 +2065,7 @@ export function IenReviewDocumentCard({
 											onClick={() => void handleSendSignLink()}
 										>
 											{sendLoading && <Spinner className="mr-2" />}
-											{isPreSigned
-												? sendLoading
-													? "Creating signing link…"
-													: "Create signing link"
-												: appointmentPrepared
-													? "Send sign links"
-													: "Prepare signing session"}
+											{sendButtonLabel}
 										</Button>
 										{appointmentId && !enpAnchorReady ? (
 											<p className="text-muted-foreground text-[0.6875rem] leading-snug">

@@ -5762,7 +5762,10 @@ export class QuicksignService {
 		await tryReserveEnbEntriesForPaidQuote(sharedAppointmentId)
 
 		let presignedInvitesSent = false
-		if (isPreSigned) {
+		if (isPreSigned && !input.prepareOnly) {
+			// A pre-signed attestation invite is the party-facing IEN link. Do not
+			// send it until the ENP has verified the signing location.
+			await this.assertFreshEnpPresenceAnchor(sharedAppointmentId)
 			presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 				enpUserId: ctx.userId,
 				projectId: row.id,
@@ -5911,7 +5914,10 @@ export class QuicksignService {
 			})
 
 		let presignedInvitesSent = false
-		if (isPreSigned) {
+		if (isPreSigned && !options?.prepareOnly) {
+			if (apt && appointmentSupportsIenSigning(apt)) {
+				await this.assertFreshEnpPresenceAnchor(appointmentId)
+			}
 			presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 				enpUserId: ctx.userId,
 				projectId: row.id,
@@ -6287,7 +6293,10 @@ export class QuicksignService {
 				})
 			}
 			let presignedInvitesSent = false
-			if (isPreSigned) {
+			if (isPreSigned && !input.prepareOnly) {
+				if (appointmentSupportsIenSigning(apt)) {
+					await this.assertFreshEnpPresenceAnchor(apt.id)
+				}
 				presignedInvitesSent = await this.trySendPreSignedPartyAttestationInvites({
 					enpUserId: ctx.userId,
 					projectId: row.id,
