@@ -97,6 +97,8 @@ export function QsignFieldPlacement({
 	const fieldsDocumentKeyRef = React.useRef<string | null>(null)
 	const listenersRef = React.useRef({ onSaved, closeOnSave, onClose })
 	listenersRef.current = { onSaved, closeOnSave, onClose }
+	const currentSignersRef = React.useRef(signers)
+	currentSignersRef.current = signers
 
 	// The ENP is keyed by role and email, so replacing a synthetic notary id with the stored id
 	// does not trigger an unnecessary field refresh.
@@ -115,6 +117,7 @@ export function QsignFieldPlacement({
 			createQsignSigningUiDataSource({
 				scope,
 				signers,
+				getSigners: () => currentSignersRef.current,
 				onReplaced: result => {
 					listenersRef.current.onSaved?.(result)
 					if (listenersRef.current.closeOnSave) listenersRef.current.onClose?.()
