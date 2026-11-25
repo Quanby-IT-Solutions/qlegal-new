@@ -6,17 +6,18 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { randomBytes, randomUUID } from "node:crypto"
+import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm"
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm"
 
 import type {
 	CreateEnterpriseInput,
 	CreateEnterpriseResult,
 	Enterprise,
 	EnterpriseEnpInvite,
+	EnterpriseEnpTransferConsentState,
 	EnterpriseMember,
 } from "@repo/contracts"
 import {
@@ -25,6 +26,7 @@ import {
 	doconchainSubOrgInvites,
 	enpProfiles,
 	enterpriseEnpInvites,
+	enterpriseEnpTransferConsents,
 	subOrgAdminInvites,
 	subOrgs,
 	users,
@@ -78,6 +80,29 @@ const PLATFORM_ROLES = new Set(["admin", "super_admin"])
 export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 const MAX_DEPTH_MESSAGE = `Enterprises can be nested at most ${ENTERPRISE_MAX_LEVELS} levels deep`
+
+/** T-014 F3: one-time ENP transfer consent lifetime (same as the other enterprise/client invites). */
+export const ENTERPRISE_ENP_TRANSFER_CONSENT_TTL_MS = 7 * 24 * 60 * 60 * 1000
+export const ENP_CONSENT_USED_MESSAGE = "This invite link is invalid or has already been used"
+export const ENP_CONSENT_EXPIRED_MESSAGE =
+	"This invite has expired. Ask the enterprise admin to send a new one."
+export const ENP_CONSENT_WRONG_ACCOUNT_MESSAGE = "This invite is for another account."
+
+function hashConsentToken(token: string): string {
+	return createHash("sha256").update(token.trim()).digest("hex")
+}
+
+type TransferConsentRow = typeof enterpriseEnpTransferConsents.$inferSelect
+
+function consentState(
+	row: TransferConsentRow,
+	now = new Date()
+): EnterpriseEnpTransferConsentState {
+	if (row.status === "accepted") return "used"
+	if (row.status === "revoked") return "revoked"
+	if (row.status === "expired" || row.expiresAt.getTime() <= now.getTime()) return "expired"
+	return "pending"
+}
 
 @Injectable()
 export class EnterprisesService {
@@ -610,13 +635,20 @@ export class EnterprisesService {
 				if (!input.sendConsentInvite) {
 					return { ok: true, outcome: "consent_required", currentEnterpriseName: current.name }
 				}
-				const invite = await this.ensureEnpInvite(node.id, actorUserId, ctx)
+				// One-time consent bound to this ENP; the standing join link is never emailed here.
+				const consent = await this.createTransferConsent({
+					targetId: node.id,
+					enpUserId: enpUser.id,
+					email,
+					fromFirmId: current.id,
+					actorUserId,
+				})
 				try {
 					await this.email.sendTransactional(email, "enterprise_enp_transfer_consent", {
 						name: enpUser.name?.trim() || email,
 						orgName: node.name,
 						currentName: current.name,
-						inviteUrl: invite.inviteUrl,
+						inviteUrl: consent.inviteUrl,
 					})
 				} catch (error) {
 					this.log.warn(
@@ -626,6 +658,8 @@ export class EnterprisesService {
 				await this.audit(actorUserId, "enterprise_enp_consent_sent", node.id, {
 					email,
 					fromFirmId: current.id,
+					consentId: consent.id,
+					revokedConsentIds: consent.revokedIds,
 				})
 				return { ok: true, outcome: "consent_sent", currentEnterpriseName: current.name }
 			}
@@ -711,7 +745,36 @@ export class EnterprisesService {
 		name: string
 		status: EnterpriseStatusValue
 		currentEnterpriseName: string | null
+		consent?: {
+			state: EnterpriseEnpTransferConsentState
+			forThisAccount: boolean | null
+			inviteEmail: string | null
+			expiresAt: string
+		} | null
 	}> {
+		const consent = await this.findTransferConsent(token)
+		if (consent) {
+			const target = await this.firmSummaryAny(consent.subOrgId)
+			if (!target) throw new NotFoundException("Invite link not found")
+			let currentEnterpriseName: string | null = null
+			if (viewerUserId) {
+				const currentFirmId = await firmSubOrgIdForEnpUser(viewerUserId)
+				if (currentFirmId && currentFirmId !== target.id) {
+					currentEnterpriseName = (await this.firmSummary(currentFirmId))?.name ?? null
+				}
+			}
+			return {
+				name: target.name,
+				status: target.status,
+				currentEnterpriseName,
+				consent: {
+					state: consentState(consent),
+					forThisAccount: viewerUserId ? viewerUserId === consent.enpUserId : null,
+					inviteEmail: viewerUserId ? consent.inviteeEmail : null,
+					expiresAt: consent.expiresAt.toISOString(),
+				},
+			}
+		}
 		const row = await this.inviteEnterprise(token)
 		// F3 consent copy: only a signed-in ENP sees their own current enterprise.
 		let currentEnterpriseName: string | null = null
@@ -728,6 +791,8 @@ export class EnterprisesService {
 		token: string,
 		userId: string
 	): Promise<{ ok: true; enterpriseName: string }> {
+		const consent = await this.findTransferConsent(token)
+		if (consent) return this.claimTransferConsent(consent, userId)
 		const row = await this.inviteEnterprise(token)
 		if (row.status !== "active" || row.deletedAt) {
 			throw new BadRequestException("This enterprise is not accepting notaries")
@@ -761,6 +826,142 @@ export class EnterprisesService {
 			await this.notifyEnpMoved(previous, { enpName: user.name, targetName: row.name })
 		}
 		return { ok: true, enterpriseName: row.name }
+	}
+
+	/**
+	 * F3 one-time consent: revoke this ENP's older pending consents (any enterprise), then issue a
+	 * fresh 7-day token. Only the hash is stored.
+	 */
+	private async createTransferConsent(input: {
+		targetId: string
+		enpUserId: string
+		email: string
+		fromFirmId: string
+		actorUserId: string
+	}): Promise<{ id: string; inviteUrl: string; revokedIds: string[] }> {
+		const token = randomBytes(24).toString("base64url")
+		const now = new Date()
+		return db.transaction(async tx => {
+			const revoked = await tx
+				.update(enterpriseEnpTransferConsents)
+				.set({ status: "revoked", decidedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(enterpriseEnpTransferConsents.enpUserId, input.enpUserId),
+						eq(enterpriseEnpTransferConsents.status, "pending")
+					)
+				)
+				.returning({ id: enterpriseEnpTransferConsents.id })
+			const [created] = await tx
+				.insert(enterpriseEnpTransferConsents)
+				.values({
+					subOrgId: input.targetId,
+					enpUserId: input.enpUserId,
+					inviteeEmail: input.email,
+					fromSubOrgId: input.fromFirmId,
+					tokenHash: hashConsentToken(token),
+					status: "pending",
+					expiresAt: new Date(now.getTime() + ENTERPRISE_ENP_TRANSFER_CONSENT_TTL_MS),
+					requestedByUserId: input.actorUserId,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning({ id: enterpriseEnpTransferConsents.id })
+			if (!created) throw new Error("Failed to create ENP transfer consent")
+			return {
+				id: created.id,
+				inviteUrl: this.enpInviteUrl(token),
+				revokedIds: revoked.map(row => row.id),
+			}
+		})
+	}
+
+	private async findTransferConsent(token: string): Promise<TransferConsentRow | null> {
+		const trimmed = token.trim()
+		if (!trimmed) return null
+		const [row] = await db
+			.select()
+			.from(enterpriseEnpTransferConsents)
+			.where(eq(enterpriseEnpTransferConsents.tokenHash, hashConsentToken(trimmed)))
+			.limit(1)
+		return row ?? null
+	}
+
+	/**
+	 * Claim a one-time consent: only the bound ENP (user id and email), only while pending and
+	 * unexpired, and only once (the row is consumed atomically before the move).
+	 */
+	private async claimTransferConsent(
+		consent: TransferConsentRow,
+		userId: string
+	): Promise<{ ok: true; enterpriseName: string }> {
+		const state = consentState(consent)
+		if (state === "expired") throw new NotFoundException(ENP_CONSENT_EXPIRED_MESSAGE)
+		if (state !== "pending") throw new NotFoundException(ENP_CONSENT_USED_MESSAGE)
+		const [user] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(and(eq(users.id, userId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!user) throw new ForbiddenException("Authentication required")
+		if (
+			consent.enpUserId !== userId ||
+			user.email.trim().toLowerCase() !== consent.inviteeEmail.trim().toLowerCase()
+		) {
+			throw new ForbiddenException(ENP_CONSENT_WRONG_ACCOUNT_MESSAGE)
+		}
+		const target = await this.firmSummaryAny(consent.subOrgId)
+		if (!target || target.status !== "active") {
+			throw new BadRequestException("This enterprise is not accepting notaries")
+		}
+		const now = new Date()
+		const [consumed] = await db
+			.update(enterpriseEnpTransferConsents)
+			.set({ status: "accepted", decidedAt: now, updatedAt: now })
+			.where(
+				and(
+					eq(enterpriseEnpTransferConsents.id, consent.id),
+					eq(enterpriseEnpTransferConsents.status, "pending"),
+					gt(enterpriseEnpTransferConsents.expiresAt, now)
+				)
+			)
+			.returning({ id: enterpriseEnpTransferConsents.id })
+		if (!consumed) throw new NotFoundException(ENP_CONSENT_USED_MESSAGE)
+
+		const previousFirmId = await firmSubOrgIdForEnpUser(userId)
+		const previous =
+			previousFirmId && previousFirmId !== target.id ? await this.firmSummary(previousFirmId) : null
+		const attached = await this.enpMembership.attachExistingEnpByEmail(user.email, target.id)
+		if (!attached) {
+			// Nothing moved: give the consent back so the ENP can retry.
+			await db
+				.update(enterpriseEnpTransferConsents)
+				.set({ status: "pending", decidedAt: null, updatedAt: new Date() })
+				.where(eq(enterpriseEnpTransferConsents.id, consent.id))
+			throw new BadRequestException("Your notary account could not be assigned to this enterprise")
+		}
+		await this.audit(userId, "enterprise_enp_invite_claimed", target.id, {
+			email: user.email,
+			fromFirmId: previous?.id ?? null,
+			via: "transfer_consent",
+			consentId: consent.id,
+		})
+		if (previous) {
+			await this.notifyEnpMoved(previous, { enpName: user.name, targetName: target.name })
+		}
+		return { ok: true, enterpriseName: target.name }
+	}
+
+	/** A firm enterprise row with its status (not limited to active), or null. */
+	private async firmSummaryAny(
+		firmId: string
+	): Promise<{ id: string; name: string; status: EnterpriseStatusValue } | null> {
+		const [row] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name, status: subOrgs.status })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, firmId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		return row ? { ...row, status: row.status as EnterpriseStatusValue } : null
 	}
 
 	private async inviteEnterprise(

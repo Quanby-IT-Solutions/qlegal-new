@@ -138,6 +138,31 @@ suite("T-014 enterprise network (integration)", () => {
 
 	const lastToken = () => sent.at(-1)!.vars.inviteUrl!.split("/").pop()!
 
+	async function rejection(promise: Promise<unknown>) {
+		try {
+			await promise
+		} catch (error) {
+			const e = error as { getStatus?: () => number; message: string }
+			return { status: e.getStatus?.(), message: e.message }
+		}
+		throw new Error("expected a rejection")
+	}
+
+	/** Company admin asks the Other-enterprise ENP for consent; returns the emailed token. */
+	async function sendConsent(): Promise<string> {
+		const result = await svc.transferMember(
+			{ id: ORG.company, email: mail(U.oEnp), sendConsentInvite: true },
+			U.cAdmin,
+			companyCtx
+		)
+		expect(result.outcome).toBe("consent_sent")
+		expect(sent.at(-1)).toMatchObject({
+			to: mail(U.oEnp),
+			template: "enterprise_enp_transfer_consent",
+		})
+		return lastToken()
+	}
+
 	beforeAll(async () => {
 		if (!qaUrl) return
 		assertLocalTestUrl(qaUrl)
@@ -568,6 +593,97 @@ suite("T-014 enterprise network (integration)", () => {
 				[U.oEnp]
 			)
 			expect(rows[0]).toEqual({ fromFirmId: ORG.other })
+
+			// One-time: the same consent can't be used again.
+			expect(await rejection(svc.claimEnpInvite(token, U.oEnp))).toEqual({
+				status: 404,
+				message: "This invite link is invalid or has already been used",
+			})
+			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent).toMatchObject({
+				state: "used",
+				forThisAccount: true,
+			})
+		})
+
+		it("the consent link is not the standing join link and only works for the invited ENP", async () => {
+			const standing = await svc.ensureEnpInvite(ORG.company, U.cAdmin, companyCtx)
+			const token = await sendConsent()
+			expect(token).not.toBe(standing.token)
+			const attachCalls = attach.mock.calls.length
+
+			for (const wrong of [U.dEnp, U.indepEnp, U.cAdmin]) {
+				expect(await rejection(svc.claimEnpInvite(token, wrong))).toEqual({
+					status: 403,
+					message: "This invite is for another account.",
+				})
+			}
+			expect(attach.mock.calls.length).toBe(attachCalls)
+			expect((await svc.resolveEnpInvite(token, U.dEnp)).consent).toMatchObject({
+				state: "pending",
+				forThisAccount: false,
+				inviteEmail: mail(U.oEnp),
+			})
+			// Signed out: no email or account hint.
+			expect((await svc.resolveEnpInvite(token, null)).consent).toMatchObject({
+				state: "pending",
+				forThisAccount: null,
+				inviteEmail: null,
+			})
+		})
+
+		it("an expired consent can't be claimed", async () => {
+			const token = await sendConsent()
+			await pg.query(
+				`update enterprise_enp_transfer_consents
+				 set expires_at = (now() at time zone 'utc') - interval '1 minute'
+				 where enp_user_id = $1 and status = 'pending'`,
+				[U.oEnp]
+			)
+			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent?.state).toBe("expired")
+			expect(await rejection(svc.claimEnpInvite(token, U.oEnp))).toEqual({
+				status: 404,
+				message: "This invite has expired. Ask the enterprise admin to send a new one.",
+			})
+		})
+
+		it("a new transfer for the same ENP revokes the older consent", async () => {
+			const first = await sendConsent()
+			const second = await sendConsent()
+			expect(first).not.toBe(second)
+			expect((await svc.resolveEnpInvite(first, U.oEnp)).consent?.state).toBe("revoked")
+			expect(await rejection(svc.claimEnpInvite(first, U.oEnp))).toEqual({
+				status: 404,
+				message: "This invite link is invalid or has already been used",
+			})
+			const { rows } = await pg.query(
+				`select count(*)::int as n from enterprise_enp_transfer_consents
+				 where enp_user_id = $1 and status = 'pending'`,
+				[U.oEnp]
+			)
+			expect(rows[0]).toEqual({ n: 1 })
+			await expect(svc.claimEnpInvite(second, U.oEnp)).resolves.toEqual({
+				ok: true,
+				enterpriseName: ORG.company,
+			})
+		})
+
+		it("the standing join link still works, repeatedly, for brand-new ENPs", async () => {
+			const standing = await svc.ensureEnpInvite(ORG.company, U.cAdmin, companyCtx)
+			const resolved = await svc.resolveEnpInvite(standing.token, U.indepEnp)
+			expect(resolved).toMatchObject({ name: ORG.company, status: "active" })
+			expect(resolved.consent ?? null).toBeNull()
+			const before = sent.length
+			await expect(svc.claimEnpInvite(standing.token, U.indepEnp)).resolves.toEqual({
+				ok: true,
+				enterpriseName: ORG.company,
+			})
+			await expect(svc.claimEnpInvite(standing.token, U.indepEnp)).resolves.toEqual({
+				ok: true,
+				enterpriseName: ORG.company,
+			})
+			expect(attach).toHaveBeenCalledWith(mail(U.indepEnp), ORG.company)
+			// An independent ENP has no losing enterprise, so no notice.
+			expect(sent.slice(before)).toEqual([])
 		})
 
 		it("platform admins confirm before moving a foreign ENP, and the losing owner is told", async () => {
