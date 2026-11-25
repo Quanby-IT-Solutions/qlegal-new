@@ -10,7 +10,6 @@ import {
 	edstTileStatus,
 	isDraftCompleteForSave,
 	isDraftReadyToSave,
-	previewChipLabel,
 	quotedAmountPhp,
 	type EdstReceiptDraft,
 } from "./edst-receipt-draft"
@@ -36,11 +35,8 @@ const completeDraft: EdstReceiptDraft = {
 }
 
 describe("edst receipt drafts", () => {
-	it("labels documents as Document n of N and numbers preview chips", () => {
+	it("labels documents as Document n of N", () => {
 		expect(documentOrdinalLabel(2, 30)).toBe("Document 3 of 30")
-		expect(previewChipLabel(2, "notarization-logs-2026-11-10.pdf")).toBe(
-			"#3 notarization-logs-2026-11-10.pdf"
-		)
 	})
 
 	it("classifies tile status as empty, partial, ready, complete, or error", () => {
