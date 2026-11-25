@@ -27,6 +27,8 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
+
 import { isMeetingSigningParticipant } from "./lib/is-assigned-meeting-signer"
 import { isDevSessionLivenessBypass } from "./lib/is-dev-session-liveness-bypass"
 import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
@@ -115,6 +117,7 @@ export async function assertPresenceAccess(
  */
 async function hasLivenessPass(userId: string, appointmentId: string): Promise<boolean> {
 	if (await isDevSessionLivenessBypass(userId)) return true
+	if (!(await isDailyLivenessModuleEnabled())) return true
 
 	const today = manilaCalendarDate()
 	const [daily] = await db
