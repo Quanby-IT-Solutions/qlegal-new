@@ -21,6 +21,10 @@ export type TransactionalEmailTemplate =
 	| "sub_org_admin_invite"
 	| "secretary_invite"
 	| "firm_client_invite"
+	| "firm_client_removed"
+	| "enterprise_link_invite"
+	| "enterprise_enp_transfer_consent"
+	| "enterprise_enp_moved"
 	| "sub_org_token_allocation_approved"
 	| "enp_token_grant_approved"
 	| "enp_token_grant_rejected"
@@ -139,6 +143,10 @@ const TRANSACTIONAL_EMAIL_SUBJECT_TEMPLATES: Record<TransactionalEmailTemplate, 
 	sub_org_admin_invite: "Your {brandShortName} firm admin invite",
 	secretary_invite: "Create your Quanby Legal secretary account",
 	firm_client_invite: "Join your law firm on Quanby Legal",
+	firm_client_removed: "You were removed from an enterprise on {brandShortName}",
+	enterprise_link_invite: "Link your enterprise on {brandShortName}",
+	enterprise_enp_transfer_consent: "An enterprise invited you to join on {brandShortName}",
+	enterprise_enp_moved: "A notary moved to another enterprise",
 	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",

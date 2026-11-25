@@ -42,7 +42,12 @@ import {
 	newSubOrgAdminInviteToken,
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
-import { enpInAnyFirm, enpInFirm } from "../sub-orgs/lib/firm-scope"
+import {
+	enpInAnyFirm,
+	enpInFirm,
+	firmSubOrgIdForEnpUser,
+	pruneEnterprisePool,
+} from "../sub-orgs/lib/firm-scope"
 import {
 	depthFromPath,
 	ENTERPRISE_MAX_LEVELS,
@@ -56,7 +61,7 @@ import {
 
 type EnterpriseStatusValue = "active" | "suspended" | "archived"
 
-type EnterpriseRow = {
+export type EnterpriseRow = {
 	id: string
 	parentId: string | null
 	path: string | null
@@ -70,7 +75,7 @@ type EnterpriseRow = {
 
 const PLATFORM_ROLES = new Set(["admin", "super_admin"])
 
-type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 const MAX_DEPTH_MESSAGE = `Enterprises can be nested at most ${ENTERPRISE_MAX_LEVELS} levels deep`
 
@@ -122,15 +127,32 @@ export class EnterprisesService {
 			childCount.set(row.parentId, (childCount.get(row.parentId) ?? 0) + 1)
 		}
 
+		const poolNodes = rows.map(row => ({
+			id: row.id,
+			path: normalizeEnterprisePath(row.path, row.id),
+			status: row.status,
+		}))
+
 		return rows
-			.map(row =>
-				this.toEnterprise(row, {
-					admin: admins.get(row.id) ?? null,
-					directEnpCount: enpCounts.get(row.id) ?? 0,
-					childCount: childCount.get(row.id) ?? 0,
-					vaultLinked: vaultIds.has(row.id),
-				})
-			)
+			.map(row => {
+				const self = poolNodes.find(node => node.id === row.id)!
+				const pool = pruneEnterprisePool(
+					self,
+					poolNodes.filter(node => node.path.startsWith(`${self.path}/`))
+				)
+				return {
+					...this.toEnterprise(row, {
+						admin: admins.get(row.id) ?? null,
+						directEnpCount: enpCounts.get(row.id) ?? 0,
+						childCount: childCount.get(row.id) ?? 0,
+						vaultLinked: vaultIds.has(row.id),
+					}),
+					poolEnpCount:
+						row.status === "active"
+							? pool.reduce((sum, id) => sum + (enpCounts.get(id) ?? 0), 0)
+							: 0,
+				}
+			})
 			.sort((a, b) => a.path.localeCompare(b.path) || a.name.localeCompare(b.name))
 	}
 
@@ -335,7 +357,11 @@ export class EnterprisesService {
 	 */
 	async relocate(
 		input: { nodeId: string; parentId: string | null },
-		hooks?: { inTx?: (tx: DbTx) => Promise<void> }
+		hooks?: {
+			inTx?: (tx: DbTx) => Promise<void>
+			/** Link invites: the node must still be a root when the lock is taken. */
+			requireRoot?: boolean
+		}
 	): Promise<{ fromParentId: string | null; oldPath: string; newPath: string }> {
 		const preview = await db
 			.select({ id: subOrgs.id, path: subOrgs.path })
@@ -364,6 +390,11 @@ export class EnterprisesService {
 				const node = locked.find(row => row.id === input.nodeId)
 				if (!node || node.deletedAt || node.kind !== "firm") {
 					throw new NotFoundException("Enterprise not found")
+				}
+				if (hooks?.requireRoot && node.parentId) {
+					throw new BadRequestException(
+						"This enterprise is already under a parent. Only a root enterprise can be linked."
+					)
 				}
 				const parent = input.parentId ? locked.find(row => row.id === input.parentId) : null
 				if (input.parentId && (!parent || parent.deletedAt || parent.kind !== "firm")) {
@@ -535,19 +566,84 @@ export class EnterprisesService {
 			.sort((a, b) => a.name.localeCompare(b.name))
 	}
 
+	/**
+	 * F3 (Q12 A). Independent ENPs and ENPs already in the actor's tree are assigned now. An ENP
+	 * in another enterprise needs their consent when the actor is an enterprise admin (we email
+	 * the target's `/join/enterprise/{token}` link), or an explicit confirm from a platform admin.
+	 */
 	async transferMember(
-		input: { id: string; email: string },
+		input: {
+			id: string
+			email: string
+			confirmMoveFromOtherEnterprise?: boolean
+			sendConsentInvite?: boolean
+		},
 		actorUserId: string,
 		ctx: QlegalSessionContext
-	): Promise<{ ok: true }> {
+	): Promise<{
+		ok: true
+		outcome: "assigned" | "consent_required" | "consent_sent" | "confirm_required"
+		currentEnterpriseName: string | null
+	}> {
 		const node = await this.requireActiveEnterprise(input.id, ctx)
 		const email = input.email.trim().toLowerCase()
+		const [enpUser] = await db
+			.select({ id: users.id, name: users.name })
+			.from(users)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt)))
+			.limit(1)
+		if (!enpUser) {
+			throw new NotFoundException("No electronic notary account uses this email")
+		}
+		const currentFirmId = await firmSubOrgIdForEnpUser(enpUser.id)
+		const current =
+			currentFirmId && currentFirmId !== node.id ? await this.firmSummary(currentFirmId) : null
+		const foreign = Boolean(current) && !this.inActorTree(current!.id, ctx)
+
+		if (foreign && current) {
+			if (this.isPlatform(ctx)) {
+				if (!input.confirmMoveFromOtherEnterprise) {
+					return { ok: true, outcome: "confirm_required", currentEnterpriseName: current.name }
+				}
+			} else {
+				if (!input.sendConsentInvite) {
+					return { ok: true, outcome: "consent_required", currentEnterpriseName: current.name }
+				}
+				const invite = await this.ensureEnpInvite(node.id, actorUserId, ctx)
+				try {
+					await this.email.sendTransactional(email, "enterprise_enp_transfer_consent", {
+						name: enpUser.name?.trim() || email,
+						orgName: node.name,
+						currentName: current.name,
+						inviteUrl: invite.inviteUrl,
+					})
+				} catch (error) {
+					this.log.warn(
+						`Failed to send ENP consent invite: ${error instanceof Error ? error.message : String(error)}`
+					)
+				}
+				await this.audit(actorUserId, "enterprise_enp_consent_sent", node.id, {
+					email,
+					fromFirmId: current.id,
+				})
+				return { ok: true, outcome: "consent_sent", currentEnterpriseName: current.name }
+			}
+		}
+
 		const attached = await this.enpMembership.attachExistingEnpByEmail(email, node.id)
 		if (!attached) {
 			throw new NotFoundException("No electronic notary account uses this email")
 		}
-		await this.audit(actorUserId, "enterprise_member_transferred", node.id, { email })
-		return { ok: true }
+		await this.audit(actorUserId, "enterprise_member_transferred", node.id, {
+			email,
+			fromFirmId: current?.id ?? null,
+			confirmedForeign: foreign,
+		})
+		if (current) {
+			await this.notifyEnpMoved(current, { enpName: enpUser.name, targetName: node.name })
+		}
+		return { ok: true, outcome: "assigned", currentEnterpriseName: current?.name ?? null }
 	}
 
 	async removeMember(
@@ -608,9 +704,24 @@ export class EnterprisesService {
 		}
 	}
 
-	async resolveEnpInvite(token: string): Promise<{ name: string; status: EnterpriseStatusValue }> {
+	async resolveEnpInvite(
+		token: string,
+		viewerUserId?: string | null
+	): Promise<{
+		name: string
+		status: EnterpriseStatusValue
+		currentEnterpriseName: string | null
+	}> {
 		const row = await this.inviteEnterprise(token)
-		return { name: row.name, status: row.status }
+		// F3 consent copy: only a signed-in ENP sees their own current enterprise.
+		let currentEnterpriseName: string | null = null
+		if (viewerUserId) {
+			const currentFirmId = await firmSubOrgIdForEnpUser(viewerUserId)
+			if (currentFirmId && currentFirmId !== row.id) {
+				currentEnterpriseName = (await this.firmSummary(currentFirmId))?.name ?? null
+			}
+		}
+		return { name: row.name, status: row.status, currentEnterpriseName }
 	}
 
 	async claimEnpInvite(
@@ -622,7 +733,7 @@ export class EnterprisesService {
 			throw new BadRequestException("This enterprise is not accepting notaries")
 		}
 		const [user] = await db
-			.select({ email: users.email })
+			.select({ email: users.email, name: users.name })
 			.from(users)
 			.where(and(eq(users.id, userId), isNull(users.deletedAt)))
 			.limit(1)
@@ -635,11 +746,20 @@ export class EnterprisesService {
 		if (!enp) {
 			throw new ForbiddenException("Only an electronic notary can join an enterprise")
 		}
+		const previousFirmId = await firmSubOrgIdForEnpUser(userId)
+		const previous =
+			previousFirmId && previousFirmId !== row.id ? await this.firmSummary(previousFirmId) : null
 		const attached = await this.enpMembership.attachExistingEnpByEmail(user.email, row.id)
 		if (!attached) {
 			throw new BadRequestException("Your notary account could not be assigned to this enterprise")
 		}
-		await this.audit(userId, "enterprise_enp_invite_claimed", row.id, { email: user.email })
+		await this.audit(userId, "enterprise_enp_invite_claimed", row.id, {
+			email: user.email,
+			fromFirmId: previous?.id ?? null,
+		})
+		if (previous) {
+			await this.notifyEnpMoved(previous, { enpName: user.name, targetName: row.name })
+		}
 		return { ok: true, enterpriseName: row.name }
 	}
 
@@ -669,7 +789,7 @@ export class EnterprisesService {
 		return row
 	}
 
-	private async requireEnterprise(id: string, ctx: QlegalSessionContext): Promise<EnterpriseRow> {
+	async requireEnterprise(id: string, ctx: QlegalSessionContext): Promise<EnterpriseRow> {
 		const [row] = await db
 			.select({
 				id: subOrgs.id,
@@ -693,10 +813,7 @@ export class EnterprisesService {
 		return row
 	}
 
-	private async requireActiveEnterprise(
-		id: string,
-		ctx: QlegalSessionContext
-	): Promise<EnterpriseRow> {
+	async requireActiveEnterprise(id: string, ctx: QlegalSessionContext): Promise<EnterpriseRow> {
 		const row = await this.requireEnterprise(id, ctx)
 		if (row.status !== "active") {
 			throw new BadRequestException("This enterprise is not active")
@@ -873,12 +990,55 @@ export class EnterprisesService {
 		}
 	}
 
+	private inActorTree(firmId: string, ctx: QlegalSessionContext): boolean {
+		if (this.isPlatform(ctx)) return false
+		return ctx.subOrgIds.includes(firmId)
+	}
+
+	private async firmSummary(
+		firmId: string
+	): Promise<{ id: string; name: string; ownerId: string } | null> {
+		const [row] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name, ownerId: subOrgs.ownerId })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, firmId), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		return row ?? null
+	}
+
+	/**
+	 * Q14(d): tell the losing enterprise's owner when an ENP moves away. There is no in-app
+	 * notification store yet, so this is an email; the audit row carries `fromFirmId`.
+	 */
+	private async notifyEnpMoved(
+		from: { id: string; name: string; ownerId: string },
+		input: { enpName: string | null; targetName: string }
+	): Promise<void> {
+		try {
+			const [owner] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(and(eq(users.id, from.ownerId), isNull(users.deletedAt)))
+				.limit(1)
+			if (!owner) return
+			await this.email.sendTransactional(owner.email, "enterprise_enp_moved", {
+				enpName: input.enpName?.trim() || "A notary",
+				targetName: input.targetName,
+				orgName: from.name,
+			})
+		} catch (error) {
+			this.log.warn(
+				`Failed to send ENP moved notice: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
+
 	private scopeIds(ctx: QlegalSessionContext): string[] | null {
 		if (this.isPlatform(ctx)) return null
 		return ctx.subOrgIds
 	}
 
-	private isPlatform(ctx: QlegalSessionContext): boolean {
+	isPlatform(ctx: QlegalSessionContext): boolean {
 		return PLATFORM_ROLES.has(ctx.role)
 	}
 
@@ -911,7 +1071,7 @@ export class EnterprisesService {
 		}
 	}
 
-	private async audit(
+	async audit(
 		actorUserId: string,
 		eventType: string,
 		enterpriseId: string,

@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common"
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
+import type { EnterpriseClient, EnterpriseClientStatus } from "@repo/contracts"
 import {
 	clientProfiles,
 	enpProfiles,
@@ -100,7 +101,8 @@ export class FirmClientInviteService {
 
 	async invite(
 		input: { subOrgId: string; email: string; name?: string },
-		ctx: QlegalSessionContext | null | undefined
+		ctx: QlegalSessionContext | null | undefined,
+		opts: { invitedByUserId?: string | null } = {}
 	) {
 		this.assertTenantOrg(input.subOrgId, ctx)
 		const org = await this.requireFirm(input.subOrgId)
@@ -113,13 +115,21 @@ export class FirmClientInviteService {
 			.where(sql`lower(${users.email}) = ${email}`)
 			.limit(1)
 		if (existingUser) {
+			// T-014: staff / platform accounts are never invited as clients.
+			if (existingUser.platformRole && existingUser.platformRole !== "none") {
+				throw new BadRequestException(
+					"Can't invite this email. This email belongs to a staff account and can't be invited as a client."
+				)
+			}
 			const [enp] = await db
 				.select({ userId: enpProfiles.userId })
 				.from(enpProfiles)
 				.where(eq(enpProfiles.userId, existingUser.id))
 				.limit(1)
 			if (enp) {
-				throw new BadRequestException("This email belongs to an Electronic Notary Public")
+				throw new BadRequestException(
+					"Can't invite this email. ENPs join as notaries. Use the ENP join link or Assign ENP instead."
+				)
 			}
 			const [client] = await db
 				.select({ firmSubOrgId: clientProfiles.firmSubOrgId })
@@ -127,7 +137,9 @@ export class FirmClientInviteService {
 				.where(eq(clientProfiles.userId, existingUser.id))
 				.limit(1)
 			if (client?.firmSubOrgId && client.firmSubOrgId !== org.id) {
-				throw new BadRequestException("This client already belongs to another law firm")
+				throw new BadRequestException(
+					"Can't invite this email. This client already belongs to another enterprise. A client can be a member of only one enterprise."
+				)
 			}
 			if (client?.firmSubOrgId === org.id) {
 				throw new BadRequestException("This client is already a member of this firm")
@@ -158,6 +170,7 @@ export class FirmClientInviteService {
 					tokenHash,
 					expiresAt,
 					userId: existingUser?.id ?? openInvite.userId,
+					invitedByUserId: opts.invitedByUserId ?? openInvite.invitedByUserId,
 					updatedAt: now,
 				})
 				.where(eq(firmClientInvites.id, openInvite.id))
@@ -173,6 +186,7 @@ export class FirmClientInviteService {
 					tokenHash,
 					expiresAt,
 					userId: existingUser?.id ?? null,
+					invitedByUserId: opts.invitedByUserId ?? null,
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -292,6 +306,218 @@ export class FirmClientInviteService {
 			token,
 		})
 		return { ok: true as const, inviteEmail: invite.email }
+	}
+
+	/**
+	 * T-014: enterprise clients panel. Members (client_profiles.firm_sub_org_id) and email
+	 * invites, one row per email; a member row wins over its invite.
+	 */
+	async listForEnterprise(
+		subOrgId: string,
+		ctx: QlegalSessionContext | null | undefined
+	): Promise<EnterpriseClient[]> {
+		this.assertTenantOrg(subOrgId, ctx)
+		await this.requireFirm(subOrgId)
+		const [inviteRows, memberRows] = await Promise.all([
+			db
+				.select()
+				.from(firmClientInvites)
+				.where(eq(firmClientInvites.subOrgId, subOrgId))
+				.orderBy(desc(firmClientInvites.createdAt)),
+			db
+				.select({
+					userId: users.id,
+					email: users.email,
+					userName: users.name,
+					firstName: clientProfiles.firstName,
+					lastName: clientProfiles.lastName,
+					invitedByEnpUserId: clientProfiles.invitedByEnpUserId,
+					createdAt: clientProfiles.createdAt,
+					updatedAt: clientProfiles.updatedAt,
+				})
+				.from(clientProfiles)
+				.innerJoin(users, eq(clientProfiles.userId, users.id))
+				.where(and(eq(clientProfiles.firmSubOrgId, subOrgId), isNull(users.deletedAt))),
+		])
+
+		const enpInviterIds = [
+			...inviteRows.map(row => row.invitedByEnpUserId),
+			...memberRows.map(row => row.invitedByEnpUserId),
+		].filter((id): id is string => Boolean(id?.trim()))
+		const adminInviterIds = inviteRows
+			.map(row => row.invitedByUserId)
+			.filter((id): id is string => Boolean(id?.trim()))
+		const [enpNames, adminNames] = await Promise.all([
+			this.enpDisplayNames([...new Set(enpInviterIds)]),
+			this.userDisplayNames([...new Set(adminInviterIds)]),
+		])
+		const inviterName = (adminId: string | null, enpId: string | null) =>
+			(adminId ? adminNames.get(adminId) : undefined) ??
+			(enpId ? enpNames.get(enpId) : undefined) ??
+			null
+
+		const now = Date.now()
+		const byEmail = new Map<string, EnterpriseClient>()
+		// Newest invite first: keep the newest row per email.
+		for (const row of inviteRows) {
+			const key = row.email.trim().toLowerCase()
+			if (byEmail.has(key)) continue
+			const status: EnterpriseClientStatus = row.revokedAt
+				? "revoked"
+				: row.acceptedAt
+					? "joined"
+					: row.expiresAt.getTime() <= now
+						? "expired"
+						: "pending"
+			// An accepted invite whose user has since left is not a member any more.
+			if (status === "joined") continue
+			byEmail.set(key, {
+				id: row.id,
+				enterpriseId: subOrgId,
+				email: row.email,
+				name: null,
+				status,
+				userId: row.userId,
+				invitedByName: inviterName(row.invitedByUserId, row.invitedByEnpUserId),
+				createdAt: row.createdAt.toISOString(),
+				acceptedAt: null,
+				expiresAt: row.expiresAt.toISOString(),
+				revokedAt: row.revokedAt?.toISOString() ?? null,
+			})
+		}
+		for (const member of memberRows) {
+			const key = member.email.trim().toLowerCase()
+			if (!key) continue
+			const accepted = inviteRows.find(
+				row => row.acceptedAt && row.email.trim().toLowerCase() === key
+			)
+			byEmail.set(key, {
+				id: accepted?.id ?? `member:${member.userId}`,
+				enterpriseId: subOrgId,
+				email: member.email,
+				name: clientDisplayName(member.firstName, member.lastName, member.userName),
+				status: "joined",
+				userId: member.userId,
+				invitedByName: inviterName(
+					accepted?.invitedByUserId ?? null,
+					member.invitedByEnpUserId ?? accepted?.invitedByEnpUserId ?? null
+				),
+				createdAt: (accepted?.createdAt ?? member.createdAt).toISOString(),
+				acceptedAt: (accepted?.acceptedAt ?? member.updatedAt).toISOString(),
+				expiresAt: null,
+				revokedAt: null,
+			})
+		}
+		return [...byEmail.values()].toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+	}
+
+	/** T-014: revoke a pending (or expired) invite; its link stops working at once. */
+	async revoke(id: string, ctx: QlegalSessionContext | null | undefined) {
+		const [invite] = await db
+			.select()
+			.from(firmClientInvites)
+			.where(eq(firmClientInvites.id, id))
+			.limit(1)
+		if (!invite) throw new NotFoundException("Invite not found")
+		this.assertTenantOrg(invite.subOrgId, ctx)
+		if (invite.acceptedAt) {
+			throw new BadRequestException("This invite has already been accepted")
+		}
+		if (invite.revokedAt) {
+			return { ok: true as const, inviteEmail: invite.email, subOrgId: invite.subOrgId }
+		}
+		const now = new Date()
+		await db
+			.update(firmClientInvites)
+			.set({ revokedAt: now, updatedAt: now })
+			.where(and(eq(firmClientInvites.id, invite.id), isNull(firmClientInvites.revokedAt)))
+		return { ok: true as const, inviteEmail: invite.email, subOrgId: invite.subOrgId }
+	}
+
+	/**
+	 * T-014: remove a client from an enterprise. Clears `firm_sub_org_id` only; jobs already
+	 * stamped with the firm workspace keep it and can finish.
+	 */
+	async removeClient(
+		input: { subOrgId: string; userId: string },
+		ctx: QlegalSessionContext | null | undefined
+	) {
+		this.assertTenantOrg(input.subOrgId, ctx)
+		const org = await this.requireFirm(input.subOrgId)
+		const [member] = await db
+			.select({ email: users.email, userName: users.name })
+			.from(clientProfiles)
+			.innerJoin(users, eq(clientProfiles.userId, users.id))
+			.where(
+				and(
+					eq(clientProfiles.userId, input.userId),
+					eq(clientProfiles.firmSubOrgId, input.subOrgId)
+				)
+			)
+			.limit(1)
+		if (!member) {
+			throw new NotFoundException("This client is not a member of this enterprise")
+		}
+		await db
+			.update(clientProfiles)
+			.set({ firmSubOrgId: null, invitedByEnpUserId: null, updatedAt: new Date() })
+			.where(
+				and(
+					eq(clientProfiles.userId, input.userId),
+					eq(clientProfiles.firmSubOrgId, input.subOrgId)
+				)
+			)
+		try {
+			await this.email.sendTransactional(member.email, "firm_client_removed", {
+				name: member.userName?.trim() || member.email,
+				orgName: org.name,
+			})
+		} catch (err) {
+			this.log.warn(
+				`Failed to send client removal notice: ${err instanceof Error ? err.message : String(err)}`
+			)
+		}
+		return { ok: true as const, inviteEmail: member.email, orgName: org.name }
+	}
+
+	/**
+	 * T-014: the enterprise's own client join link / QR (`sub_orgs.client_join_token`).
+	 * `rotate` replaces the token so the old QR and URL stop resolving.
+	 */
+	async ensureEnterpriseJoinLink(
+		subOrgId: string,
+		ctx: QlegalSessionContext | null | undefined,
+		opts: { rotate?: boolean } = {}
+	): Promise<{
+		enterpriseId: string
+		enterpriseName: string
+		inviteUrl: string
+		rotated: boolean
+	}> {
+		this.assertTenantOrg(subOrgId, ctx)
+		const org = await this.requireFirm(subOrgId)
+		if (org.status !== "active") {
+			throw new BadRequestException("This enterprise is not active")
+		}
+		if (org.clientJoinToken && !opts.rotate) {
+			return {
+				enterpriseId: org.id,
+				enterpriseName: org.name,
+				inviteUrl: this.joinUrl(org.clientJoinToken),
+				rotated: false,
+			}
+		}
+		const { token } = newFirmClientInviteToken()
+		await db
+			.update(subOrgs)
+			.set({ clientJoinToken: token, updatedAt: new Date() })
+			.where(eq(subOrgs.id, org.id))
+		return {
+			enterpriseId: org.id,
+			enterpriseName: org.name,
+			inviteUrl: this.joinUrl(token),
+			rotated: true,
+		}
 	}
 
 	async ensureJoinLink(ctx: QlegalSessionContext | null | undefined) {
@@ -794,6 +1020,20 @@ export class FirmClientInviteService {
 		for (const row of rows) {
 			const name = clientDisplayName(row.firstName, row.lastName, row.userName)
 			if (name) names.set(row.userId, name)
+		}
+		return names
+	}
+
+	private async userDisplayNames(userIds: string[]): Promise<Map<string, string>> {
+		const names = new Map<string, string>()
+		if (userIds.length === 0) return names
+		const rows = await db
+			.select({ id: users.id, name: users.name })
+			.from(users)
+			.where(inArray(users.id, userIds))
+		for (const row of rows) {
+			const name = row.name?.trim()
+			if (name) names.set(row.id, name)
 		}
 		return names
 	}
