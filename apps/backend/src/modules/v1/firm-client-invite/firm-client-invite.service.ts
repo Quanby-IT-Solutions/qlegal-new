@@ -30,6 +30,9 @@ import {
 	newFirmClientInviteToken,
 } from "./lib/invite-token"
 
+/** Minimum gap between confirmation emails for the same anonymous QR join. */
+const QR_JOIN_RESEND_THROTTLE_MS = 60 * 1000
+
 type FirmOrgRow = typeof subOrgs.$inferSelect
 type EmailInviteRow = typeof firmClientInvites.$inferSelect
 
@@ -348,7 +351,15 @@ export class FirmClientInviteService {
 		}
 	}
 
-	async accept(input: { token: string; firstName: string; lastName: string; email: string }) {
+	/**
+	 * Public join form. Only a signed-in caller's **own** account is ever attached (F1);
+	 * an anonymous submit never changes an existing account. QR joins get a pending invite
+	 * whose one-time link is emailed to the address, so the mailbox owner confirms.
+	 */
+	async accept(
+		input: { token: string; firstName: string; lastName: string; email: string },
+		ctx?: QlegalSessionContext | null
+	) {
 		const firstName = input.firstName.trim()
 		const lastName = input.lastName.trim()
 		const email = input.email.trim().toLowerCase()
@@ -365,15 +376,58 @@ export class FirmClientInviteService {
 		const orgName = source.kind === "qr" ? source.org.name : await this.orgName(orgId)
 		const invitedByEnpUserId =
 			source.kind === "qr" ? source.invitedByEnpUserId : source.invite.invitedByEnpUserId
-		return this.recordClientJoin({
-			subOrgId: orgId,
+		const emailInvite = source.kind === "email" ? source.invite : null
+
+		const signedInUserId = ctx?.userId?.trim() || null
+		if (signedInUserId) {
+			const [caller] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, signedInUserId))
+				.limit(1)
+			if (!caller || caller.email.trim().toLowerCase() !== email) {
+				throw new BadRequestException(
+					"You are signed in with a different email. Use your account email to join."
+				)
+			}
+			await this.attachExistingClientToFirm({
+				userId: signedInUserId,
+				subOrgId: orgId,
+				firstName,
+				lastName,
+				emailInvite,
+				invitedByEnpUserId,
+			})
+			return {
+				ok: true as const,
+				status: "joined" as const,
+				message: `You have been added to ${orgName}.`,
+				orgName,
+			}
+		}
+
+		// Anonymous: never look up or attach an existing account by the typed email.
+		if (source.kind === "qr") {
+			await this.ensurePendingQrInvite({
+				subOrgId: orgId,
+				orgName,
+				email,
+				name: `${firstName} ${lastName}`.trim(),
+				invitedByEnpUserId,
+			})
+			return {
+				ok: true as const,
+				status: "check_email" as const,
+				message: `Check ${email} for a link to confirm joining ${orgName}.`,
+				orgName,
+			}
+		}
+		return {
+			ok: true as const,
+			status: "sign_in_required" as const,
+			message: `Sign in or create an account with ${email} to join ${orgName}.`,
 			orgName,
-			email,
-			firstName,
-			lastName,
-			emailInvite: source.kind === "email" ? source.invite : null,
-			invitedByEnpUserId,
-		})
+		}
 	}
 
 	async attachAuthenticatedClientToFirm(args: {
@@ -448,15 +502,33 @@ export class FirmClientInviteService {
 			.limit(1)
 		if (enp) return
 
+		// F2: email-only claims need a proven email; staff accounts never become clients.
+		const [account] = await db
+			.select({
+				email: users.email,
+				emailVerified: users.emailVerified,
+				platformRole: users.platformRole,
+			})
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (!account?.emailVerified) return
+		if (account.email.trim().toLowerCase() !== normalized) return
+		if (account.platformRole && account.platformRole !== "none") return
+
 		const rows = await db
 			.select()
 			.from(firmClientInvites)
-			.where(sql`lower(${firmClientInvites.email}) = ${normalized}`)
+			.where(
+				and(
+					sql`lower(${firmClientInvites.email}) = ${normalized}`,
+					isNull(firmClientInvites.acceptedAt)
+				)
+			)
 			.orderBy(desc(firmClientInvites.createdAt))
 		const now = Date.now()
-		const openInvite = rows.find(row => !row.acceptedAt && row.expiresAt.getTime() > now)
-		const acceptedInvite = rows.find(row => Boolean(row.acceptedAt))
-		const invite = openInvite ?? acceptedInvite
+		// Only pending, unexpired invites; an accepted invite is never reused (a client who left stays out).
+		const invite = rows.find(row => !row.acceptedAt && row.expiresAt.getTime() > now)
 		if (!invite) return
 
 		const { firstName, lastName } = splitDisplayName((await this.userName(userId)) || normalized)
@@ -472,48 +544,6 @@ export class FirmClientInviteService {
 		} catch (err) {
 			if (err instanceof BadRequestException) return
 			throw err
-		}
-	}
-
-	private async recordClientJoin(args: {
-		subOrgId: string
-		orgName: string
-		email: string
-		firstName: string
-		lastName: string
-		emailInvite: EmailInviteRow | null
-		invitedByEnpUserId: string | null
-	}) {
-		const [existing] = await db
-			.select({ id: users.id })
-			.from(users)
-			.where(sql`lower(${users.email}) = ${args.email}`)
-			.limit(1)
-
-		if (existing) {
-			await this.attachExistingClientToFirm({
-				userId: existing.id,
-				subOrgId: args.subOrgId,
-				firstName: args.firstName,
-				lastName: args.lastName,
-				emailInvite: args.emailInvite,
-				invitedByEnpUserId: args.invitedByEnpUserId,
-			})
-			return {
-				ok: true as const,
-				message: `You have been added to ${args.orgName}.`,
-				orgName: args.orgName,
-			}
-		}
-
-		if (!args.emailInvite) {
-			await this.ensurePendingQrInvite(args.subOrgId, args.email, args.invitedByEnpUserId)
-		}
-
-		return {
-			ok: true as const,
-			message: `You have been added to ${args.orgName}.`,
-			orgName: args.orgName,
 		}
 	}
 
@@ -605,44 +635,64 @@ export class FirmClientInviteService {
 		return Boolean(org)
 	}
 
-	private async ensurePendingQrInvite(
-		subOrgId: string,
-		email: string,
+	/**
+	 * Creates or refreshes the pending invite for an anonymous QR join and emails a fresh
+	 * one-time link to that address. Resends are throttled per firm + email.
+	 */
+	private async ensurePendingQrInvite(args: {
+		subOrgId: string
+		orgName: string
+		email: string
+		name: string
 		invitedByEnpUserId: string | null
-	): Promise<void> {
+	}): Promise<void> {
 		const [openInvite] = await db
 			.select()
 			.from(firmClientInvites)
 			.where(
 				and(
-					eq(firmClientInvites.subOrgId, subOrgId),
-					sql`lower(${firmClientInvites.email}) = ${email}`,
+					eq(firmClientInvites.subOrgId, args.subOrgId),
+					sql`lower(${firmClientInvites.email}) = ${args.email}`,
 					isNull(firmClientInvites.acceptedAt)
 				)
 			)
 			.limit(1)
 		const now = new Date()
+		if (
+			openInvite &&
+			openInvite.expiresAt.getTime() > now.getTime() &&
+			now.getTime() - openInvite.updatedAt.getTime() < QR_JOIN_RESEND_THROTTLE_MS
+		) {
+			return
+		}
 		const expiresAt = new Date(now.getTime() + FIRM_CLIENT_INVITE_TTL_MS)
+		const { token, tokenHash } = newFirmClientInviteToken()
 		if (openInvite) {
 			await db
 				.update(firmClientInvites)
 				.set({
+					tokenHash,
 					expiresAt,
-					invitedByEnpUserId: openInvite.invitedByEnpUserId ?? invitedByEnpUserId,
+					invitedByEnpUserId: openInvite.invitedByEnpUserId ?? args.invitedByEnpUserId,
 					updatedAt: now,
 				})
 				.where(eq(firmClientInvites.id, openInvite.id))
-			return
+		} else {
+			await db.insert(firmClientInvites).values({
+				subOrgId: args.subOrgId,
+				email: args.email,
+				tokenHash,
+				expiresAt,
+				invitedByEnpUserId: args.invitedByEnpUserId,
+				createdAt: now,
+				updatedAt: now,
+			})
 		}
-		const { tokenHash } = newFirmClientInviteToken()
-		await db.insert(firmClientInvites).values({
-			subOrgId,
-			email,
-			tokenHash,
-			expiresAt,
-			invitedByEnpUserId,
-			createdAt: now,
-			updatedAt: now,
+		await this.sendInviteEmail({
+			email: args.email,
+			name: args.name || args.email,
+			orgName: args.orgName,
+			token,
 		})
 	}
 
