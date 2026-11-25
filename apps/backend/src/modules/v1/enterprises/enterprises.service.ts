@@ -45,9 +45,13 @@ import {
 import { enpInAnyFirm, enpInFirm } from "../sub-orgs/lib/firm-scope"
 import {
 	depthFromPath,
+	ENTERPRISE_MAX_LEVELS,
 	enterprisePath,
+	fitsMaxDepth,
 	isSameOrDescendantPath,
 	normalizeEnterprisePath,
+	rootIdFromPath,
+	subtreeExtraLevels,
 } from "./lib/enterprise-tree"
 
 type EnterpriseStatusValue = "active" | "suspended" | "archived"
@@ -65,6 +69,10 @@ type EnterpriseRow = {
 }
 
 const PLATFORM_ROLES = new Set(["admin", "super_admin"])
+
+type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+const MAX_DEPTH_MESSAGE = `Enterprises can be nested at most ${ENTERPRISE_MAX_LEVELS} levels deep`
 
 @Injectable()
 export class EnterprisesService {
@@ -143,6 +151,9 @@ export class EnterprisesService {
 		const parent = parentId ? await this.requireEnterprise(parentId, ctx) : null
 		if (parent && parent.status !== "active") {
 			throw new BadRequestException("Sub-enterprises can only be added under an active enterprise")
+		}
+		if (parent && !fitsMaxDepth(normalizeEnterprisePath(parent.path, parent.id))) {
+			throw new BadRequestException(MAX_DEPTH_MESSAGE)
 		}
 
 		const id = randomUUID()
@@ -308,35 +319,108 @@ export class EnterprisesService {
 		if (nextParent && nextParent.status !== "active") {
 			throw new BadRequestException("Move the enterprise under an active enterprise")
 		}
-		const oldPath = normalizeEnterprisePath(node.path, node.id)
-		const nextParentPath = nextParent
-			? normalizeEnterprisePath(nextParent.path, nextParent.id)
-			: null
-		if (nextParentPath && isSameOrDescendantPath(oldPath, nextParentPath)) {
-			throw new BadRequestException(
-				"An enterprise cannot be moved under itself or one of its sub-enterprises"
-			)
-		}
-		const newPrefix = enterprisePath(node.id, nextParentPath)
-		const now = new Date()
-		await db.transaction(async tx => {
-			await tx
-				.update(subOrgs)
-				.set({ parentId: nextParentId, updatedAt: now })
-				.where(eq(subOrgs.id, node.id))
-			await tx
-				.update(subOrgs)
-				.set({
-					path: sql`${newPrefix} || substring(${subOrgs.path} from ${oldPath.length + 1})`,
-					updatedAt: now,
-				})
-				.where(or(eq(subOrgs.path, oldPath), sql`${subOrgs.path} like ${`${oldPath}/%`}`))
-		})
+		await this.relocate({ nodeId: node.id, parentId: nextParentId })
 		await this.audit(actorUserId, "enterprise_moved", node.id, {
 			fromParentId: currentParentId,
 			toParentId: nextParentId,
 		})
 		return { ok: true }
+	}
+
+	/**
+	 * Re-parents an enterprise (and its subtree) in one transaction (F5). Locks the node, the new
+	 * parent and both roots in a fixed id order, then re-checks cycle, depth and status on the
+	 * locked rows, so two concurrent cross-moves can't both pass. The DB trigger
+	 * `sub_orgs_prevent_cycle` is the backstop.
+	 */
+	async relocate(
+		input: { nodeId: string; parentId: string | null },
+		hooks?: { inTx?: (tx: DbTx) => Promise<void> }
+	): Promise<{ fromParentId: string | null; oldPath: string; newPath: string }> {
+		const preview = await db
+			.select({ id: subOrgs.id, path: subOrgs.path })
+			.from(subOrgs)
+			.where(inArray(subOrgs.id, [input.nodeId, ...(input.parentId ? [input.parentId] : [])]))
+		const lockIds = new Set<string>([input.nodeId])
+		if (input.parentId) lockIds.add(input.parentId)
+		for (const row of preview)
+			lockIds.add(rootIdFromPath(normalizeEnterprisePath(row.path, row.id)))
+
+		try {
+			return await db.transaction(async tx => {
+				const locked = await tx
+					.select({
+						id: subOrgs.id,
+						parentId: subOrgs.parentId,
+						path: subOrgs.path,
+						status: subOrgs.status,
+						kind: subOrgs.kind,
+						deletedAt: subOrgs.deletedAt,
+					})
+					.from(subOrgs)
+					.where(inArray(subOrgs.id, [...lockIds].sort()))
+					.orderBy(subOrgs.id)
+					.for("update")
+				const node = locked.find(row => row.id === input.nodeId)
+				if (!node || node.deletedAt || node.kind !== "firm") {
+					throw new NotFoundException("Enterprise not found")
+				}
+				const parent = input.parentId ? locked.find(row => row.id === input.parentId) : null
+				if (input.parentId && (!parent || parent.deletedAt || parent.kind !== "firm")) {
+					throw new NotFoundException("Parent enterprise not found")
+				}
+				if (parent && parent.status !== "active") {
+					throw new BadRequestException("Move the enterprise under an active enterprise")
+				}
+				const oldPath = normalizeEnterprisePath(node.path, node.id)
+				const parentPath = parent ? normalizeEnterprisePath(parent.path, parent.id) : null
+				// A root changed between the preview and the lock: the locked set is incomplete.
+				const lockedRoots = [oldPath, parentPath].filter((p): p is string => Boolean(p))
+				if (lockedRoots.some(p => !lockIds.has(rootIdFromPath(p)))) {
+					throw new BadRequestException("The enterprise tree changed. Try again.")
+				}
+				if (parentPath && isSameOrDescendantPath(oldPath, parentPath)) {
+					throw new BadRequestException(
+						"An enterprise cannot be moved under itself or one of its sub-enterprises"
+					)
+				}
+				const descendants = await tx
+					.select({ path: subOrgs.path })
+					.from(subOrgs)
+					.where(and(sql`${subOrgs.path} like ${`${oldPath}/%`}`, isNull(subOrgs.deletedAt)))
+				const extra = subtreeExtraLevels(
+					oldPath,
+					descendants.map(row => row.path ?? "").filter(Boolean)
+				)
+				if (!fitsMaxDepth(parentPath, extra)) {
+					throw new BadRequestException(MAX_DEPTH_MESSAGE)
+				}
+
+				const newPath = enterprisePath(node.id, parentPath)
+				const now = new Date()
+				await tx
+					.update(subOrgs)
+					.set({ parentId: input.parentId, updatedAt: now })
+					.where(eq(subOrgs.id, node.id))
+				await tx
+					.update(subOrgs)
+					.set({
+						// The ::int cast matters: an untyped param picks the regex form of substring() and nulls the path.
+						path: sql`${newPath} || substring(${subOrgs.path} from ${oldPath.length + 1}::int)`,
+						updatedAt: now,
+					})
+					.where(or(eq(subOrgs.path, oldPath), sql`${subOrgs.path} like ${`${oldPath}/%`}`))
+				await hooks?.inTx?.(tx)
+				return { fromParentId: node.parentId, oldPath, newPath }
+			})
+		} catch (error) {
+			if (isCheckViolation(error)) {
+				throw new BadRequestException(
+					"This change would create a loop or exceed the enterprise depth limit"
+				)
+			}
+			throw error
+		}
 	}
 
 	async setStatus(
@@ -842,6 +926,21 @@ export class EnterprisesService {
 			payload,
 		})
 	}
+}
+
+function isCheckViolation(error: unknown): boolean {
+	return hasPgCode(error, "23514")
+}
+
+function hasPgCode(error: unknown, code: string): boolean {
+	const seen = new Set<unknown>()
+	let current: unknown = error
+	while (current && typeof current === "object" && !seen.has(current)) {
+		seen.add(current)
+		if ("code" in current && (current as { code?: string }).code === code) return true
+		current = "cause" in current ? (current as { cause?: unknown }).cause : undefined
+	}
+	return false
 }
 
 function isUniqueViolation(error: unknown): boolean {
