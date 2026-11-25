@@ -136,7 +136,7 @@ export function filterBookedForNotarizationLane(input: {
 /**
  * Reject notarization schedules that overlap an existing ENP booking window.
  * Consultation write paths intentionally do not use this assert.
- * REN/video conflicts with REN/video; IEN may overlap IEN and REN (consultation still blocks).
+ * Notarization holds may overlap (REN↔REN, IEN↔IEN, IEN↔REN); consultation still blocks.
  */
 export async function assertNotarizationSlotsOpen(input: {
 	enpId: string

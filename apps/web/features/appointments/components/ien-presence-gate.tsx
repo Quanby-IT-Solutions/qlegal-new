@@ -18,6 +18,7 @@ import {
 } from "@/features/appointments/api/session-presence.hooks"
 import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	LobbyLocationBlocker,
 	type VerifiedLobbyLocation,
@@ -96,6 +97,8 @@ export function IenPresenceGate({
 }: IenPresenceGateProps) {
 	const manual = completion === "manual"
 	const forNotarialBook = target === "notarial_book"
+	const profileQ = useAuthProfileMeQuery()
+	const dailyLivenessRequired = profileQ.data?.dailyLivenessRequired === true
 	const openingCopy = forNotarialBook
 		? "Verification complete — opening the notarial book…"
 		: "Verification complete — opening document to sign…"
@@ -202,17 +205,29 @@ export function IenPresenceGate({
 	const showAttestation = Boolean(attestation)
 	const blockedCopy = presenceBlockedCopy(presence, role)
 
-	const roleHint = manual
-		? "Check the attestation, confirm today's liveness and your location near the ENP, then click Done."
-		: forNotarialBook
-			? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
-			: role === "enp"
-				? showAttestation
-					? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
-					: "Confirm today's liveness and location before signing as notary (ENP)."
-				: showAttestation
-					? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
-					: "Confirm today's liveness and location before opening the document."
+	const roleHint = dailyLivenessRequired
+		? manual
+			? "Check the attestation, confirm today's liveness and your location near the ENP, then click Done."
+			: forNotarialBook
+				? "Confirm today's liveness and your location near the ENP. Then check the attestation and sign the notarial book."
+				: role === "enp"
+					? showAttestation
+						? "Acknowledge the notarial certification, then confirm today's liveness and location before signing as notary (ENP)."
+						: "Confirm today's liveness and location before signing as notary (ENP)."
+					: showAttestation
+						? "Acknowledge the statement, then confirm today's liveness and location before opening the document."
+						: "Confirm today's liveness and location before opening the document."
+		: manual
+			? "Check the attestation, confirm your location near the ENP, then click Done."
+			: forNotarialBook
+				? "Confirm your location near the ENP. Then check the attestation and sign the notarial book."
+				: role === "enp"
+					? showAttestation
+						? "Acknowledge the notarial certification, then confirm your location before signing as notary (ENP)."
+						: "Confirm your location before signing as notary (ENP)."
+					: showAttestation
+						? "Acknowledge the statement, then confirm your location before opening the document."
+						: "Confirm your location before opening the document."
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
@@ -252,7 +267,8 @@ export function IenPresenceGate({
 
 				<div
 					className={cn(
-						"grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-stretch",
+						"grid grid-cols-1 gap-3 sm:items-stretch",
+						dailyLivenessRequired && "sm:grid-cols-2",
 						!acknowledgmentOk && "pointer-events-none opacity-50"
 					)}
 				>
@@ -265,6 +281,12 @@ export function IenPresenceGate({
 						appointmentId={appointmentId}
 						role={role === "enp" ? "enp" : "client"}
 						livenessVerified={acknowledgmentOk && livenessVerified}
+						requiresPriorLiveness={dailyLivenessRequired}
+						awaitingLivenessMessage={
+							dailyLivenessRequired
+								? "Complete today's liveness above first. Location access will be requested after that."
+								: "Allow location access to continue."
+						}
 						onVerifiedChange={setLobbyLocationVerified}
 						onVerifiedLocationChange={setVerifiedLocation}
 						geolocationTimeoutMs={60_000}

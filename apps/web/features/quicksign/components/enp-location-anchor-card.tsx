@@ -25,6 +25,7 @@ import {
 	useEnpAnchorStatusQuery,
 } from "@/features/appointments/api/session-presence.hooks"
 import { DailyLivenessSessionGate } from "@/features/appointments/components/daily-liveness-session-gate"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	LobbyLocationBlocker,
 	type VerifiedLobbyLocation,
@@ -52,6 +53,8 @@ export function EnpLocationAnchorCard({
 	const [capturing, setCapturing] = React.useState(false)
 	/** Prevents auto-capture from re-firing when mutation/query objects change identity. */
 	const autoCaptureStartedRef = React.useRef(false)
+	const profileQ = useAuthProfileMeQuery()
+	const dailyLivenessRequired = profileQ.data?.dailyLivenessRequired === true
 
 	const anchorStatus = useEnpAnchorStatusQuery(appointmentId, {
 		enabled: enabled && Boolean(appointmentId),
@@ -148,7 +151,12 @@ export function EnpLocationAnchorCard({
 						Signing location set
 					</div>
 				) : (
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					<div
+						className={cn(
+							"grid grid-cols-1 gap-3",
+							dailyLivenessRequired && "sm:grid-cols-2"
+						)}
+					>
 						<DailyLivenessSessionGate
 							onVerifiedChange={setLivenessVerified}
 							compact
@@ -160,12 +168,25 @@ export function EnpLocationAnchorCard({
 							appointmentId={appointmentId}
 							role="enp"
 							livenessVerified={livenessVerified}
+							requiresPriorLiveness={dailyLivenessRequired}
 							onVerifiedChange={setLocationVerified}
 							compact
 							title="Confirm anchor location"
-							compactDescription="After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
-							description="After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
-							awaitingLivenessMessage="Complete today's liveness above first. Location access will be requested after that."
+							compactDescription={
+								dailyLivenessRequired
+									? "After today's liveness, we check VPN/proxy and GPS before saving this ENP anchor."
+									: "We check VPN/proxy and GPS before saving this ENP anchor."
+							}
+							description={
+								dailyLivenessRequired
+									? "After today's liveness is complete, we check for VPN or proxy, then verify GPS before saving this ENP anchor."
+									: "We check for VPN or proxy, then verify GPS before saving this ENP anchor."
+							}
+							awaitingLivenessMessage={
+								dailyLivenessRequired
+									? "Complete today's liveness above first. Location access will be requested after that."
+									: "Allow location access so we can save this ENP anchor."
+							}
 							permissionPromptMessage="Allow location access so we can save this ENP anchor."
 							geolocationTimeoutMs={60_000}
 							onVerifiedLocationChange={setVerifiedLocation}
