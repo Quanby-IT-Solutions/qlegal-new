@@ -17,6 +17,12 @@ describe("PasswordInput", () => {
 		expect(screen.getByRole("button", { name: /show password/i })).toBeInTheDocument()
 	})
 
+	it("renders only one password-visibility toggle", () => {
+		render(<PasswordInput />)
+		expect(screen.getAllByRole("button", { name: /show password/i })).toHaveLength(1)
+		expect(screen.getAllByRole("button")).toHaveLength(1)
+	})
+
 	it("reveals the password when the toggle button is clicked", async () => {
 		const user = userEvent.setup()
 		render(<PasswordInput />)
