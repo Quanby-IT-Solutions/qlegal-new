@@ -48,8 +48,20 @@ type Snapshot = {
 suite("enterprise link/unlink keeps every member in place (integration)", () => {
 	let pg: Client
 	let svc: { relocate: (input: { nodeId: string; parentId: string | null }) => Promise<unknown> }
+	let network: {
+		createLinkInvite: (
+			input: { parentId: string; email: string },
+			actor: string,
+			ctx: unknown
+		) => Promise<unknown>
+		acceptLinkInvite: (token: string, userId: string) => Promise<unknown>
+		unlink: (input: { id: string }, actor: string, ctx: unknown) => Promise<unknown>
+	}
+	const sentTokens: string[] = []
 
 	async function cleanup() {
+		await pg.query(`delete from enterprise_link_invites where parent_sub_org_id = any($1)`, [ORGS])
+		await pg.query(`delete from audit_events where sub_org_id = any($1)`, [ORGS])
 		await pg.query(`delete from secretary_sub_org_memberships where secretary_user_id = any($1)`, [
 			USER_IDS,
 		])
@@ -155,6 +167,14 @@ suite("enterprise link/unlink keeps every member in place (integration)", () => 
 		await seed()
 		const { EnterprisesService } = await import("./enterprises.service")
 		svc = new EnterprisesService({} as never, {} as never, {} as never)
+		const { EnterpriseNetworkService } = await import("./enterprise-network.service")
+		const email = {
+			sendTransactional: async (_to: string, _template: string, vars: Record<string, string>) => {
+				const token = vars.inviteUrl?.split("/").pop()
+				if (token) sentTokens.push(token)
+			},
+		}
+		network = new EnterpriseNetworkService(email as never, svc as never) as never
 	})
 
 	afterAll(async () => {
@@ -184,6 +204,30 @@ suite("enterprise link/unlink keeps every member in place (integration)", () => 
 			[DEPT]: { parentId: null, path: `/${DEPT}` },
 			[SUBDEPT]: { parentId: DEPT, path: `/${DEPT}/${SUBDEPT}` },
 		})
+		expect(await snapshot()).toEqual(before)
+	})
+
+	it("invite accept (link) and leave (unlink) change only parent_id/path", async () => {
+		const before = await snapshot()
+		const companyCtx = {
+			userId: USERS.companyAdmin,
+			role: "sub_org_admin",
+			subOrgIds: [COMPANY],
+		}
+		await network.createLinkInvite(
+			{ parentId: COMPANY, email: `${USERS.deptAdmin}@t014.test` },
+			USERS.companyAdmin,
+			companyCtx
+		)
+		const token = sentTokens.at(-1)!
+		await network.acceptLinkInvite(token, USERS.deptAdmin)
+		expect((await tree())[DEPT]).toEqual({ parentId: COMPANY, path: `/${COMPANY}/${DEPT}` })
+		expect(await snapshot()).toEqual(before)
+
+		const deptCtx = { userId: USERS.deptAdmin, role: "sub_org_admin", subOrgIds: [DEPT, SUBDEPT] }
+		await network.unlink({ id: DEPT }, USERS.deptAdmin, deptCtx)
+		expect((await tree())[DEPT]).toEqual({ parentId: null, path: `/${DEPT}` })
+		expect((await tree())[SUBDEPT]).toEqual({ parentId: DEPT, path: `/${DEPT}/${SUBDEPT}` })
 		expect(await snapshot()).toEqual(before)
 	})
 })

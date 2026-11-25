@@ -1,0 +1,556 @@
+/**
+ * T-014: department link invites, link impact, unlink, bookings field scoping, enterprise
+ * clients (invite / revoke / remove / join link) and F3 transfer consent.
+ * Runs against a disposable loopback *_test database; skips unless QA_PG_URL is set.
+ * Email is a local stub; nothing leaves the machine.
+ */
+import { Client } from "pg"
+
+const qaUrl = process.env.QA_PG_URL
+const suite = qaUrl ? describe : describe.skip
+
+function assertLocalTestUrl(url: string) {
+	const parsed = new URL(url)
+	if (!["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname)) {
+		throw new Error(`Refusing non-local database host ${parsed.hostname}`)
+	}
+	if (!/^\/[A-Za-z0-9_]+_test$/.test(parsed.pathname)) {
+		throw new Error(`Refusing database ${parsed.pathname}`)
+	}
+}
+
+const ORG = {
+	company: "t14n-company",
+	dept: "t14n-dept",
+	subdept: "t14n-subdept",
+	other: "t14n-other",
+	deep1: "t14n-deep1",
+	deep2: "t14n-deep2",
+	deep3: "t14n-deep3",
+	indepPersonal: "t14n-indep-personal",
+}
+const ORGS = Object.values(ORG)
+const U = {
+	cAdmin: "t14n-c-admin",
+	dAdmin: "t14n-d-admin",
+	sAdmin: "t14n-s-admin",
+	oAdmin: "t14n-o-admin",
+	deepAdmin: "t14n-deep-admin",
+	nobody: "t14n-nobody",
+	staff: "t14n-staff",
+	dEnp: "t14n-d-enp",
+	subEnp: "t14n-sub-enp",
+	oEnp: "t14n-o-enp",
+	indepEnp: "t14n-indep-enp",
+	companyClient: "t14n-company-client",
+	otherClient: "t14n-other-client",
+}
+const USER_IDS = Object.values(U)
+const mail = (id: string) => `${id}@t014.test`
+
+type Sent = { to: string; template: string; vars: Record<string, string> }
+
+suite("T-014 enterprise network (integration)", () => {
+	let pg: Client
+	const sent: Sent[] = []
+	const attach = jest.fn(async () => true)
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	let svc: any
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	let network: any
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	let clients: any
+
+	const platform = { userId: U.staff, role: "admin", subOrgIds: [] as string[] }
+	const companyCtx = {
+		userId: U.cAdmin,
+		role: "sub_org_admin",
+		subOrgIds: [ORG.company, ORG.dept, ORG.subdept],
+	}
+	const deptCtx = { userId: U.dAdmin, role: "sub_org_admin", subOrgIds: [ORG.dept, ORG.subdept] }
+	const otherCtx = { userId: U.oAdmin, role: "sub_org_admin", subOrgIds: [ORG.other] }
+
+	async function cleanup() {
+		await pg.query(`delete from appointments where client_user_id = any($1)`, [USER_IDS])
+		await pg.query(`delete from enterprise_link_invites where parent_sub_org_id = any($1)`, [ORGS])
+		await pg.query(`delete from enterprise_enp_invites where sub_org_id = any($1)`, [ORGS])
+		await pg.query(`delete from firm_client_invites where sub_org_id = any($1)`, [ORGS])
+		await pg.query(
+			`delete from audit_events where sub_org_id = any($1) or actor_user_id = any($2)`,
+			[ORGS, USER_IDS]
+		)
+		await pg.query(`delete from enp_profiles where user_id = any($1)`, [USER_IDS])
+		await pg.query(`delete from client_profiles where user_id = any($1)`, [USER_IDS])
+		await pg.query(`update sub_orgs set parent_id = null where id = any($1)`, [ORGS])
+		await pg.query(`delete from sub_orgs where id = any($1)`, [ORGS])
+		await pg.query(`delete from users where id = any($1) or lower(email) like 't14n-%'`, [USER_IDS])
+	}
+
+	async function seed() {
+		const roles: Record<string, string> = {
+			[U.cAdmin]: "sub_org_admin",
+			[U.dAdmin]: "sub_org_admin",
+			[U.sAdmin]: "sub_org_admin",
+			[U.oAdmin]: "sub_org_admin",
+			[U.deepAdmin]: "sub_org_admin",
+			[U.staff]: "admin",
+		}
+		for (const id of USER_IDS) {
+			await pg.query(
+				`insert into users (id, name, email, platform_role, email_verified) values ($1, $1, $2, $3, true)`,
+				[id, mail(id), roles[id] ?? "none"]
+			)
+		}
+		const org = (id: string, owner: string, parent: string | null, path: string, kind = "firm") =>
+			pg.query(
+				`insert into sub_orgs (id, owner_id, name, kind, parent_id, path, status) values ($1, $2, $1, $3, $4, $5, 'active')`,
+				[id, owner, kind, parent, path]
+			)
+		await org(ORG.company, U.cAdmin, null, `/${ORG.company}`)
+		await org(ORG.dept, U.dAdmin, null, `/${ORG.dept}`)
+		await org(ORG.subdept, U.sAdmin, ORG.dept, `/${ORG.dept}/${ORG.subdept}`)
+		await org(ORG.other, U.oAdmin, null, `/${ORG.other}`)
+		await org(ORG.deep1, U.deepAdmin, null, `/${ORG.deep1}`)
+		await org(ORG.deep2, U.deepAdmin, ORG.deep1, `/${ORG.deep1}/${ORG.deep2}`)
+		await org(ORG.deep3, U.deepAdmin, ORG.deep2, `/${ORG.deep1}/${ORG.deep2}/${ORG.deep3}`)
+		await org(ORG.indepPersonal, U.indepEnp, null, `/${ORG.indepPersonal}`, "personal")
+		for (const [user, sub, firm] of [
+			[U.dEnp, ORG.dept, ORG.dept],
+			[U.subEnp, ORG.subdept, ORG.subdept],
+			[U.oEnp, ORG.other, ORG.other],
+			[U.indepEnp, ORG.indepPersonal, null],
+		] as const) {
+			await pg.query(
+				`insert into enp_profiles (user_id, sub_org_id, firm_sub_org_id, first_name, last_name) values ($1, $2, $3, 'Enp', $1)`,
+				[user, sub, firm]
+			)
+		}
+		for (const [user, firm] of [
+			[U.companyClient, ORG.company],
+			[U.otherClient, ORG.other],
+		] as const) {
+			await pg.query(
+				`insert into client_profiles (user_id, firm_sub_org_id, first_name, last_name) values ($1, $2, 'Client', $1)`,
+				[user, firm]
+			)
+		}
+	}
+
+	const lastToken = () => sent.at(-1)!.vars.inviteUrl!.split("/").pop()!
+
+	beforeAll(async () => {
+		if (!qaUrl) return
+		assertLocalTestUrl(qaUrl)
+		process.env.DATABASE_URL = qaUrl
+		process.env.NODE_ENV = "test"
+		process.env.CORS_ORIGINS = "http://localhost"
+		process.env.BETTER_AUTH_SECRET = "placeholder-not-a-secret-t014-network-00000000"
+		process.env.BETTER_AUTH_TRUSTED_ORIGINS = "http://localhost"
+		pg = new Client({ connectionString: qaUrl })
+		await pg.connect()
+		await cleanup()
+		await seed()
+		const email = {
+			sendTransactional: async (to: string, template: string, vars: Record<string, string>) => {
+				sent.push({ to, template, vars })
+			},
+		}
+		const { EnterprisesService } = await import("./enterprises.service")
+		const { EnterpriseNetworkService } = await import("./enterprise-network.service")
+		const { FirmClientInviteService } =
+			await import("../firm-client-invite/firm-client-invite.service")
+		svc = new EnterprisesService(
+			email as never,
+			{ attachExistingEnpByEmail: attach } as never,
+			{} as never
+		)
+		network = new EnterpriseNetworkService(email as never, svc)
+		clients = new FirmClientInviteService(email as never)
+	})
+
+	afterAll(async () => {
+		if (!pg) return
+		await cleanup()
+		await pg.end()
+		const { dbPool } = (await import("@/common/database/database.client")) as unknown as {
+			dbPool?: { end: () => Promise<void> }
+		}
+		await dbPool?.end?.()
+	})
+
+	describe("link invites", () => {
+		it("refuses emails without a linkable root enterprise", async () => {
+			await expect(
+				network.createLinkInvite(
+					{ parentId: ORG.company, email: mail(U.nobody) },
+					U.cAdmin,
+					companyCtx
+				)
+			).rejects.toThrow("No root enterprise is registered to this admin email.")
+			await expect(
+				network.createLinkInvite(
+					{ parentId: ORG.company, email: "missing@t014.test" },
+					U.cAdmin,
+					companyCtx
+				)
+			).rejects.toThrow("No root enterprise is registered to this admin email.")
+			await expect(
+				network.createLinkInvite(
+					{ parentId: ORG.company, email: mail(U.cAdmin) },
+					U.cAdmin,
+					companyCtx
+				)
+			).rejects.toThrow("already in your tree")
+			await expect(
+				network.createLinkInvite(
+					{ parentId: ORG.company, email: mail(U.deepAdmin) },
+					U.cAdmin,
+					companyCtx
+				)
+			).rejects.toThrow("deeper than 3 levels")
+			// A sub-enterprise owner (not a root) can't be pulled out of another tree.
+			await expect(
+				network.createLinkInvite(
+					{ parentId: ORG.company, email: mail(U.sAdmin) },
+					U.cAdmin,
+					companyCtx
+				)
+			).rejects.toThrow("No root enterprise is registered to this admin email.")
+		})
+
+		it("an out-of-scope admin can't invite for another enterprise", async () => {
+			await expect(
+				network.createLinkInvite(
+					{ parentId: ORG.company, email: mail(U.dAdmin) },
+					U.oAdmin,
+					otherCtx
+				)
+			).rejects.toThrow("You cannot manage this enterprise")
+		})
+
+		it("only the invited root owner can accept, once", async () => {
+			const invite = await network.createLinkInvite(
+				{ parentId: ORG.company, email: mail(U.dAdmin) },
+				U.cAdmin,
+				companyCtx
+			)
+			expect(invite).toMatchObject({
+				status: "pending",
+				childId: ORG.dept,
+				parentName: ORG.company,
+			})
+			expect(sent.at(-1)).toMatchObject({ to: mail(U.dAdmin), template: "enterprise_link_invite" })
+			const token = lastToken()
+			expect(sent.at(-1)!.vars.inviteUrl).toContain("/join/enterprise-link/")
+
+			await expect(
+				network.createLinkInvite(
+					{ parentId: ORG.company, email: mail(U.dAdmin) },
+					U.cAdmin,
+					companyCtx
+				)
+			).rejects.toThrow("pending invite already exists")
+
+			const wrong = await network.resolveLinkInvite(token, U.oAdmin)
+			expect(wrong.canAccept).toBe(false)
+			expect(wrong.reason).toContain("signed in as")
+			await expect(network.acceptLinkInvite(token, U.oAdmin)).rejects.toThrow("signed in as")
+
+			const ok = await network.resolveLinkInvite(token, U.dAdmin)
+			expect(ok).toMatchObject({ canAccept: true, childId: ORG.dept, parentName: ORG.company })
+
+			await expect(network.acceptLinkInvite(token, U.dAdmin)).resolves.toMatchObject({
+				parentName: ORG.company,
+				childName: ORG.dept,
+			})
+			const { rows } = await pg.query(`select parent_id, path from sub_orgs where id = $1`, [
+				ORG.subdept,
+			])
+			expect(rows[0]).toEqual({
+				parent_id: ORG.dept,
+				path: `/${ORG.company}/${ORG.dept}/${ORG.subdept}`,
+			})
+			await expect(network.acceptLinkInvite(token, U.dAdmin)).rejects.toThrow(
+				"This invite is no longer valid."
+			)
+		})
+
+		it("expired invites can't be accepted; decline works for the invitee", async () => {
+			const invite = await network.createLinkInvite(
+				{ parentId: ORG.company, email: mail(U.oAdmin) },
+				U.cAdmin,
+				companyCtx
+			)
+			const token = lastToken()
+			// Timestamps are stored without a zone, in UTC (the app's convention).
+			await pg.query(
+				`update enterprise_link_invites set expires_at = (now() at time zone 'utc') - interval '1 minute' where id = $1`,
+				[invite.id]
+			)
+			await expect(network.acceptLinkInvite(token, U.oAdmin)).rejects.toThrow("expired")
+			const resent = await network.resendLinkInvite(invite.id, U.cAdmin, companyCtx)
+			expect(resent.status).toBe("pending")
+			const fresh = lastToken()
+			expect(fresh).not.toBe(token)
+			await expect(network.declineLinkInvite(fresh, U.dAdmin)).rejects.toThrow("another account")
+			await expect(network.declineLinkInvite(fresh, U.oAdmin)).resolves.toMatchObject({ ok: true })
+			const list = await network.listLinkInvites(ORG.company, companyCtx)
+			expect(list.find((row: { id: string }) => row.id === invite.id)?.status).toBe("declined")
+		})
+	})
+
+	describe("impact, bookings and unlink", () => {
+		beforeAll(async () => {
+			const appt = (id: string, status: string, scheduled: string) =>
+				pg.query(
+					`insert into appointments (id, client_user_id, enp_user_id, workspace_sub_org_id, enp_firm_sub_org_id, pairing_basis, title, status, scheduled_at, notarization_type, session_mode)
+					 values ($1, $2, $3, $4, $5, 'enterprise_pool', 'T14 booking', $6, $7, 'acknowledgment', 'remote')`,
+					[id, U.companyClient, U.dEnp, ORG.company, ORG.dept, status, scheduled]
+				)
+			await appt("00000000-0000-4000-8000-000000014001", "confirmed", "2026-12-01T02:00:00Z")
+			await appt("00000000-0000-4000-8000-000000014002", "ended", "2026-11-20T02:00:00Z")
+		})
+
+		it("link-impact counts clients, notaries and in-flight pool jobs", async () => {
+			const impact = await network.linkImpact({ id: ORG.dept }, platform)
+			expect(impact).toMatchObject({
+				childId: ORG.dept,
+				currentParentId: ORG.company,
+				parentId: null,
+				clientCount: 1,
+				notaryCount: 2,
+				inFlight: { appointments: 1, reviews: 0 },
+				allowed: true,
+			})
+			const cycle = await network.linkImpact({ id: ORG.dept, parentId: ORG.subdept }, platform)
+			expect(cycle).toMatchObject({ allowed: false, reason: "This move would create a cycle." })
+			const deep = await network.linkImpact({ id: ORG.deep1, parentId: ORG.company }, platform)
+			expect(deep).toMatchObject({
+				allowed: false,
+				reason: "This move would go deeper than 3 levels.",
+			})
+		})
+
+		it("department admins get booking fields only; company admins may see the client email", async () => {
+			const dept = await network.listBookings({}, deptCtx)
+			expect(dept.departmentView).toBe(true)
+			expect(dept.parentName).toBe(ORG.company)
+			expect(dept.items).toHaveLength(2)
+			for (const item of dept.items) {
+				expect(item.clientEmail).toBeNull()
+				expect(item.clientName).toBe(`Client ${U.companyClient}`)
+				expect(item.companyName).toBe(ORG.company)
+				expect(item.notaryEnterpriseName).toBe(ORG.dept)
+			}
+			expect(JSON.stringify(dept)).not.toContain(mail(U.companyClient))
+			expect(Object.keys(dept.items[0]).sort()).toEqual(
+				[
+					"clientEmail",
+					"clientName",
+					"companyName",
+					"id",
+					"notaryEnterpriseName",
+					"notaryName",
+					"pool",
+					"scheduledAt",
+					"status",
+					"type",
+				].sort()
+			)
+
+			const inProgress = await network.listBookings({ filter: "in_progress" }, deptCtx)
+			expect(inProgress.items.map((i: { status: string }) => i.status)).toEqual(["confirmed"])
+
+			const company = await network.listBookings({}, companyCtx)
+			expect(company.departmentView).toBe(false)
+			expect(company.items[0].clientEmail).toBe(mail(U.companyClient))
+
+			const other = await network.listBookings({}, otherCtx)
+			expect(other.items).toHaveLength(0)
+		})
+
+		it("unlink is refused out of scope, and leaves in-flight jobs untouched", async () => {
+			await expect(network.unlink({ id: ORG.dept }, U.oAdmin, otherCtx)).rejects.toThrow(
+				"You cannot manage this enterprise"
+			)
+			const subCtx = { userId: U.sAdmin, role: "sub_org_admin", subOrgIds: [ORG.subdept] }
+			// The sub-department owner can leave its own parent (department), not unlink the department.
+			await expect(network.unlink({ id: ORG.dept }, U.sAdmin, subCtx)).rejects.toThrow(
+				"You cannot manage this enterprise"
+			)
+			const result = await network.unlink({ id: ORG.dept }, U.dAdmin, deptCtx)
+			expect(result).toEqual({ ok: true, inFlight: { appointments: 1, reviews: 0 } })
+			const { rows } = await pg.query(
+				`select status, workspace_sub_org_id, enp_firm_sub_org_id, pairing_basis from appointments where client_user_id = $1 order by scheduled_at`,
+				[U.companyClient]
+			)
+			expect(rows).toEqual([
+				{
+					status: "ended",
+					workspace_sub_org_id: ORG.company,
+					enp_firm_sub_org_id: ORG.dept,
+					pairing_basis: "enterprise_pool",
+				},
+				{
+					status: "confirmed",
+					workspace_sub_org_id: ORG.company,
+					enp_firm_sub_org_id: ORG.dept,
+					pairing_basis: "enterprise_pool",
+				},
+			])
+			const { rows: audit } = await pg.query(
+				`select event_type, payload from audit_events where sub_org_id = $1 and event_type = 'enterprise_unlinked'`,
+				[ORG.dept]
+			)
+			expect(audit[0].payload).toMatchObject({ fromParentId: ORG.company, mode: "leave" })
+			await expect(network.unlink({ id: ORG.dept }, U.dAdmin, deptCtx)).rejects.toThrow(
+				"not under a parent"
+			)
+		})
+	})
+
+	describe("enterprise clients", () => {
+		it("refuses staff, ENP and other-enterprise emails", async () => {
+			await expect(
+				clients.invite({ subOrgId: ORG.company, email: mail(U.staff) }, companyCtx)
+			).rejects.toThrow("This email belongs to a staff account")
+			await expect(
+				clients.invite({ subOrgId: ORG.company, email: mail(U.cAdmin) }, companyCtx)
+			).rejects.toThrow("This email belongs to a staff account")
+			await expect(
+				clients.invite({ subOrgId: ORG.company, email: mail(U.dEnp) }, companyCtx)
+			).rejects.toThrow("ENPs join as notaries")
+			await expect(
+				clients.invite({ subOrgId: ORG.company, email: mail(U.otherClient) }, companyCtx)
+			).rejects.toThrow("already belongs to another enterprise")
+			await expect(
+				clients.invite({ subOrgId: ORG.company, email: "x@t014.test" }, deptCtx)
+			).rejects.toThrow("You can only invite clients to your own firm")
+		})
+
+		it("lists pending, expired, revoked and joined clients with the inviting admin", async () => {
+			const a = await clients.invite(
+				{ subOrgId: ORG.company, email: "t14n-new-a@t014.test", name: "New A" },
+				companyCtx,
+				{ invitedByUserId: U.cAdmin }
+			)
+			const b = await clients.invite(
+				{ subOrgId: ORG.company, email: "t14n-new-b@t014.test" },
+				companyCtx,
+				{ invitedByUserId: U.cAdmin }
+			)
+			const c = await clients.invite(
+				{ subOrgId: ORG.company, email: "t14n-new-c@t014.test" },
+				companyCtx,
+				{ invitedByUserId: U.cAdmin }
+			)
+			await clients.revoke(b.id, companyCtx)
+			await pg.query(
+				`update firm_client_invites set expires_at = (now() at time zone 'utc') - interval '1 hour' where id = $1`,
+				[c.id]
+			)
+			const rows = await clients.listForEnterprise(ORG.company, companyCtx)
+			const byEmail = Object.fromEntries(
+				rows.map((row: { email: string }) => [row.email, row])
+			) as Record<string, { status: string; invitedByName: string | null }>
+			expect(byEmail["t14n-new-a@t014.test"]).toMatchObject({
+				status: "pending",
+				invitedByName: U.cAdmin,
+			})
+			expect(byEmail["t14n-new-b@t014.test"]!.status).toBe("revoked")
+			expect(byEmail["t14n-new-c@t014.test"]!.status).toBe("expired")
+			expect(byEmail[mail(U.companyClient)]!.status).toBe("joined")
+			await expect(clients.resend(b.id, companyCtx)).rejects.toThrow("This invite was revoked")
+			await expect(clients.resend(c.id, companyCtx)).resolves.toMatchObject({ ok: true })
+			expect(a.email).toBe("t14n-new-a@t014.test")
+		})
+
+		it("removes a member without touching other data, and rotates the join link", async () => {
+			await expect(
+				clients.removeClient({ subOrgId: ORG.company, userId: U.otherClient }, companyCtx)
+			).rejects.toThrow("not a member")
+			await clients.removeClient({ subOrgId: ORG.company, userId: U.companyClient }, companyCtx)
+			const { rows } = await pg.query(
+				`select firm_sub_org_id from client_profiles where user_id = $1`,
+				[U.companyClient]
+			)
+			expect(rows[0].firm_sub_org_id).toBeNull()
+			expect(sent.at(-1)).toMatchObject({
+				to: mail(U.companyClient),
+				template: "firm_client_removed",
+			})
+
+			const first = await clients.ensureEnterpriseJoinLink(ORG.company, companyCtx)
+			const again = await clients.ensureEnterpriseJoinLink(ORG.company, companyCtx)
+			expect(again.inviteUrl).toBe(first.inviteUrl)
+			const rotated = await clients.ensureEnterpriseJoinLink(ORG.company, companyCtx, {
+				rotate: true,
+			})
+			expect(rotated.inviteUrl).not.toBe(first.inviteUrl)
+			const oldToken = first.inviteUrl.split("/").pop()
+			await expect(clients.resolve(oldToken)).rejects.toThrow()
+			await expect(clients.resolve(rotated.inviteUrl.split("/").pop())).resolves.toMatchObject({
+				kind: "qr",
+				orgName: ORG.company,
+			})
+		})
+	})
+
+	describe("F3 transfer consent", () => {
+		beforeEach(() => attach.mockClear())
+
+		it("assigns independent ENPs directly", async () => {
+			const result = await svc.transferMember(
+				{ id: ORG.company, email: mail(U.indepEnp) },
+				U.cAdmin,
+				companyCtx
+			)
+			expect(result).toEqual({ ok: true, outcome: "assigned", currentEnterpriseName: null })
+			expect(attach).toHaveBeenCalledWith(mail(U.indepEnp), ORG.company)
+		})
+
+		it("enterprise admins need the ENP's consent for a foreign ENP", async () => {
+			const first = await svc.transferMember(
+				{ id: ORG.company, email: mail(U.oEnp) },
+				U.cAdmin,
+				companyCtx
+			)
+			expect(first).toEqual({
+				ok: true,
+				outcome: "consent_required",
+				currentEnterpriseName: ORG.other,
+			})
+			const second = await svc.transferMember(
+				{ id: ORG.company, email: mail(U.oEnp), sendConsentInvite: true },
+				U.cAdmin,
+				companyCtx
+			)
+			expect(second.outcome).toBe("consent_sent")
+			expect(attach).not.toHaveBeenCalled()
+			expect(sent.at(-1)).toMatchObject({
+				to: mail(U.oEnp),
+				template: "enterprise_enp_transfer_consent",
+				vars: { currentName: ORG.other, orgName: ORG.company },
+			})
+			expect(sent.at(-1)!.vars.inviteUrl).toContain("/join/enterprise/")
+		})
+
+		it("platform admins confirm before moving a foreign ENP, and the losing owner is told", async () => {
+			const first = await svc.transferMember(
+				{ id: ORG.company, email: mail(U.oEnp) },
+				U.staff,
+				platform
+			)
+			expect(first.outcome).toBe("confirm_required")
+			expect(attach).not.toHaveBeenCalled()
+			const second = await svc.transferMember(
+				{ id: ORG.company, email: mail(U.oEnp), confirmMoveFromOtherEnterprise: true },
+				U.staff,
+				platform
+			)
+			expect(second).toEqual({ ok: true, outcome: "assigned", currentEnterpriseName: ORG.other })
+			expect(attach).toHaveBeenCalledWith(mail(U.oEnp), ORG.company)
+			expect(sent.at(-1)).toMatchObject({ to: mail(U.oAdmin), template: "enterprise_enp_moved" })
+		})
+	})
+})
