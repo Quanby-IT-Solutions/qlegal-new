@@ -5,6 +5,7 @@ import {
 	transactionDayKey,
 	transactionStart,
 } from "@/features/notary-directory/lib/transaction-calendar"
+import { isConsultationOnlyPurpose } from "@/features/profile/lib/account-role-badge"
 
 /** Sessions the ENP conducts, versus documents they sent to another ENP. */
 export type EnpCalendarSource = "scheduled" | "uploaded"
@@ -21,6 +22,17 @@ export function enpCalendarSource(
 	viewerId: string | undefined
 ): EnpCalendarSource {
 	return viewerId && appointment.enpId === viewerId ? "scheduled" : "uploaded"
+}
+
+/**
+ * Notarization document-review checkout shells stay off Appointments calendar.
+ * Consultation quote holds keep a real meeting time and belong on it.
+ */
+export function keepOnEnpAppointmentsCalendar(
+	appointment: Pick<Appointment, "status" | "appointmentPurpose">
+): boolean {
+	if (appointment.status !== "quote_sent") return true
+	return isConsultationOnlyPurpose(appointment.appointmentPurpose)
 }
 
 /**
