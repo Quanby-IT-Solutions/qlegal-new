@@ -52,11 +52,21 @@ jest.mock("@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-ac
 }))
 
 const mockFirmPairing = jest.fn(async (..._args: unknown[]) => undefined)
+/**
+ * T-014 stamps each new job with the ENP's firm (`jobPairingStamp`), which reads the ENP row
+ * before the gate. Stub it so the select queue below holds only the reads these tests are about
+ * (the ENP row, then the gate row); the stamp has its own cover in firm-scope specs.
+ */
+const mockPairingStamp = jest.fn(async (_enpUserId: unknown, basis: unknown) => ({
+	enpFirmSubOrgId: null,
+	pairingBasis: basis ?? null,
+}))
 jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => {
 	const actual = jest.requireActual("@/modules/v1/sub-orgs/lib/firm-scope")
 	return {
 		...actual,
 		assertSameFirmOrIndependent: (...args: unknown[]) => mockFirmPairing(...args),
+		jobPairingStamp: (enpUserId: unknown, basis: unknown) => mockPairingStamp(enpUserId, basis),
 	}
 })
 
