@@ -78,7 +78,12 @@ import {
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { SUPPORT_URL } from "@/features/navigation/lib/support-link"
-import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
+import {
+	clientNavHelpTextByHref,
+	clientNavItems,
+	isNavItemActive,
+	type NavItem,
+} from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 import { WhatsNewMenu } from "@/features/whats-new/components/whats-new-menu"
 
@@ -151,12 +156,30 @@ function ClientNavLink({
 	onNavigate?: () => void
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
+	const { isMobile } = useSidebar()
+	const helpText = clientNavHelpTextByHref[item.href]
+	const helpId = helpText
+		? `client-nav-help-${item.href.replace(/[^a-z0-9]+/gi, "-")}`
+		: undefined
 
 	return (
 		<SidebarMenuItem id={clientNavTourAnchorByHref[item.href]}>
 			<SidebarMenuButton
 				isActive={isActive}
-				tooltip={item.label}
+				tooltip={{
+					// Shown on hover/focus in the expanded sidebar too; touch devices get the
+					// screen-reader description only.
+					hidden: isMobile,
+					children: helpText ? (
+						<span className="flex flex-col gap-0.5">
+							<span className="font-medium">{item.label}</span>
+							<span className="opacity-80">{helpText}</span>
+						</span>
+					) : (
+						item.label
+					),
+				}}
+				aria-describedby={helpId}
 				render={<Link href={item.href as Route} onClick={onNavigate} />}
 				className={cn(
 					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
@@ -177,6 +200,11 @@ function ClientNavLink({
 				/>
 				<span>{item.label}</span>
 			</SidebarMenuButton>
+			{helpText ? (
+				<span id={helpId} className="sr-only">
+					{helpText}
+				</span>
+			) : null}
 			{item.href === "/qchat" && unreadMsgCount > 0 ? (
 				<SidebarMenuBadge className="bg-primary text-primary-foreground min-w-5 text-[0.625rem] font-semibold">
 					{unreadMsgCount > 9 ? "9+" : unreadMsgCount}
