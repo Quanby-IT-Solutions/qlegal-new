@@ -290,6 +290,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"billeroo_sync",
 		"postpaid_settlement",
 		"signup_bonus_forfeit",
+		"admin_grant",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
