@@ -9,6 +9,7 @@ import {
 	ENP_RESCHEDULE_INSUFFICIENT_QREDITS,
 	ENP_RESCHEDULE_POSTPAID_LIMIT,
 	preferredQuotedSessionSignerRoles,
+	resolveQreditTimeMultiplier,
 	type CreateTokenPurchaseResult,
 	type MeetingPaymentBrands,
 	type SessionTokenChargePreview,
@@ -2352,6 +2353,8 @@ export class TokensService {
 				clientRecordingRequested: appointments.clientRecordingRequested,
 				enpRecordingRequested: appointments.enpRecordingRequested,
 				durationMinutes: appointments.durationMinutes,
+				clientIsInPhilippines: appointments.clientIsInPhilippines,
+				qreditTimeMultiplier: appointments.qreditTimeMultiplier,
 			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
@@ -2371,6 +2374,7 @@ export class TokensService {
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
 		const declaredCount = Math.max(2, row.expectedSessionSignerCount ?? 2)
 		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: declaredCount,
 			sessionSignerRoles: declaredRoles,
@@ -2379,6 +2383,7 @@ export class TokensService {
 			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			durationMinutes: computed.chargeDurationMinutes ?? row.durationMinutes,
 			isInPhilippines: computed.isInPhilippines,
+			timeMultiplier,
 			clientRecordingRequested: Boolean(row.clientRecordingRequested),
 			enpRecordingRequested: Boolean(row.enpRecordingRequested),
 			uploadLimitMb: computed.uploadLimitMb,
@@ -2430,6 +2435,8 @@ export class TokensService {
 			isEstimate: false,
 			breakdown: estimate.breakdown,
 			meetingTimeNote: estimate.meetingTimeNote,
+			isInPhilippines: computed.isInPhilippines,
+			timeMultiplier,
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
 			bonusTokens: wallet.bonusTokens,
@@ -2935,7 +2942,9 @@ export class TokensService {
 		let postpaidBalanceCap = postpaid?.maxFromBalance ?? null
 		/** Remaining free Qredits to attribute across session debit rows (bonus spent first). */
 		let remainingBonusForAttribution: number | null =
-			prepared.bonusTokensUsed != null ? Math.max(0, Math.floor(prepared.bonusTokensUsed)) : null
+			prepared.bonusTokensUsed !== null && prepared.bonusTokensUsed !== undefined
+				? Math.max(0, Math.floor(prepared.bonusTokensUsed))
+				: null
 
 		try {
 			await db.transaction(async tx => {
@@ -3191,12 +3200,7 @@ export class TokensService {
 						? await resolveClientIsInPhilippinesFromUploadAudit(row.clientUserId)
 						: null
 				: null
-		const timeMultiplier =
-			typeof row.qreditTimeMultiplier === "number" &&
-			Number.isFinite(row.qreditTimeMultiplier) &&
-			row.qreditTimeMultiplier > 0
-				? row.qreditTimeMultiplier
-				: null
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
 		const policy = resolveMeetingTimeExtensionPolicy({
 			appointmentPurpose: row.appointmentPurpose,
 			durationMinutes: row.durationMinutes,
@@ -5426,12 +5430,7 @@ export class TokensService {
 		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
 		let chargeDurationMinutes: number | null = null
 		let isInPhilippines: boolean | null = null
-		const timeMultiplier =
-			typeof row.qreditTimeMultiplier === "number" &&
-			Number.isFinite(row.qreditTimeMultiplier) &&
-			row.qreditTimeMultiplier > 0
-				? row.qreditTimeMultiplier
-				: null
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
 		if (isConsultation) {
 			const [room] = await db
 				.select({
@@ -5516,12 +5515,7 @@ export class TokensService {
 		const declaredRoles = row.sessionSignerRoles ?? defaultSessionSignerRoles(declaredCount)
 		const purpose = row.appointmentPurpose ?? "notarization"
 		const chargeDurationMinutes = purpose === "consultation" ? (row.durationMinutes ?? null) : null
-		const timeMultiplier =
-			typeof row.qreditTimeMultiplier === "number" &&
-			Number.isFinite(row.qreditTimeMultiplier) &&
-			row.qreditTimeMultiplier > 0
-				? row.qreditTimeMultiplier
-				: null
+		const timeMultiplier = resolveQreditTimeMultiplier(row.qreditTimeMultiplier)
 		const isInPhilippines =
 			purpose === "consultation"
 				? typeof row.clientIsInPhilippines === "boolean"

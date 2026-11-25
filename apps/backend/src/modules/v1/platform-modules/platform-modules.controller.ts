@@ -204,6 +204,25 @@ export class PlatformModulesController {
 		})
 	}
 
+	@Implement(v1.platformModules.getDailyLiveness)
+	@AllowAnonymous()
+	async getDailyLiveness() {
+		return implement(v1.platformModules.getDailyLiveness).handler(async () => {
+			return this.service.getDailyLiveness()
+		})
+	}
+
+	@Implement(v1.platformModules.setDailyLiveness)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setDailyLiveness(@Session() session: UserSession) {
+		return implement(v1.platformModules.setDailyLiveness).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setDailyLiveness(input, actorId)
+		})
+	}
+
 	@Implement(v1.platformModules.getEmailMfaDefault)
 	@UseGuards(QlegalSessionGuard, RoleGuard)
 	@Roles("super_admin")

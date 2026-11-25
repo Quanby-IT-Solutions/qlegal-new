@@ -3107,6 +3107,11 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 		.boolean("postpaid_statement_payment_enabled")
 		.notNull()
 		.default(false),
+	/**
+	 * When true, verified ENP/client users must pass HyperVerge liveness once per Asia/Manila day.
+	 * When false (default), daily liveness is not required; signup KYC and guest session liveness stay on.
+	 */
+	dailyLivenessEnabled: t.boolean("daily_liveness_enabled").notNull().default(false),
 	/** Most postpaid Qredits an ENP may owe (unbilled plus unpaid statements) unless their wallet overrides it. */
 	postpaidDefaultCreditLimitTokens: t
 		.integer("postpaid_default_credit_limit_tokens")

@@ -93,4 +93,24 @@ describe("summarizeAppointmentQreditCharges", () => {
 	it("labels unknown entry types readably", () => {
 		expect(qreditChargeLabel("session_extra_thing")).toBe("Session extra thing")
 	})
+
+	it("keeps fractional OFW promo Qredits (2.5) instead of flooring", () => {
+		const summary = summarizeAppointmentQreditCharges(
+			[
+				{
+					entryType: "session_fee",
+					amountTokens: -2.5,
+					postpaidTokens: 2.5,
+					createdAt: new Date("2026-11-24T13:07:23Z"),
+				},
+			],
+			[{ label: "1 × 30 min × 5 Qredits × 50%", tokens: 2.5 }]
+		)
+
+		expect(summary?.totalTokens).toBe(2.5)
+		expect(summary?.postpaidTokens).toBe(2.5)
+		expect(summary?.lines).toEqual([
+			{ entryType: "session_fee", label: "1 × 30 min × 5 Qredits × 50%", tokens: 2.5 },
+		])
+	})
 })

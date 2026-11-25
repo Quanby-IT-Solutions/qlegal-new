@@ -25,6 +25,7 @@ export type MeetingTimeExtensionPolicy = {
 /**
  * REN keeps fixed +30 min / ₱50 / 1 Qredit.
  * Consultation reuses the quoted duration and full session fee (and proportional Qredits).
+ * Free consult client extensions are parked — policy stays ₱0 / proportional Qredits if re-enabled later.
  */
 export function resolveMeetingTimeExtensionPolicy(input: {
 	appointmentPurpose?: MeetingTimeExtensionPurpose

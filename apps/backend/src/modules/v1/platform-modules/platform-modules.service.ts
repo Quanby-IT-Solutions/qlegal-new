@@ -336,6 +336,40 @@ export class PlatformModulesService {
 		return { enabled: row?.postpaidStatementPaymentEnabled ?? input.enabled }
 	}
 
+	async getDailyLiveness(): Promise<StatusDto> {
+		const [row] = await db
+			.select()
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return { enabled: row?.dailyLivenessEnabled ?? false }
+	}
+
+	async setDailyLiveness(input: SetInput, actorUserId: string): Promise<StatusDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				dailyLivenessEnabled: input.enabled,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					dailyLivenessEnabled: input.enabled,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		this.log.log(
+			`Daily liveness set to ${input.enabled ? "enabled" : "disabled"} by ${actorUserId}`
+		)
+		return { enabled: row?.dailyLivenessEnabled ?? input.enabled }
+	}
+
 	async getEmailMfaDefault(): Promise<StatusDto> {
 		const [row] = await db
 			.select()
