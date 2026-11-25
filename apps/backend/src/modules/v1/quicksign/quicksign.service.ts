@@ -110,7 +110,10 @@ import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { cancelIenReviewRequestsForProjects } from "./lib/cancel-ien-review-requests"
-import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
+import {
+	completePreSignedDocumentSigning,
+	markQsignPreSignedPartiesSigned,
+} from "./lib/complete-pre-signed-document-signing"
 import {
 	ensureReviewFileQuicksignLink,
 	resolveEffectiveQuicksignSigningMode,
@@ -3488,16 +3491,42 @@ export class QuicksignService {
 	 * T-012 (Q3): Complete plotting needs a signature field for every signer who still signs,
 	 * the ENP included. Parties already signed on upload are excluded.
 	 */
-	private async assertQsignPlotComplete(projectId: string, signers: SignerRow[]): Promise<void> {
-		const fields = await db
+	private async assertQsignPlotComplete(projectId: string): Promise<void> {
+		const [project] = await db
 			.select({
-				type: signingDocumentFields.type,
-				signerUserId: signingDocumentFields.signerUserId,
-				quicksignSignerId: signingDocumentFields.quicksignSignerId,
-				role: signingDocumentFields.role,
+				signingMode: quicksignProjects.signingMode,
+				signingProvider: quicksignProjects.signingProvider,
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
 			})
-			.from(signingDocumentFields)
-			.where(eq(signingDocumentFields.quicksignProjectId, projectId))
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.id, projectId))
+			.limit(1)
+		// A QSign IEN plot omits parties who signed the uploaded PDF. Repair legacy or stale
+		// signer rows from the review file's authoritative party list before checking fields.
+		if (
+			project?.signingProvider === "qsign" &&
+			project.signingMode === "pre_signed" &&
+			project.appointmentId
+		) {
+			await markQsignPreSignedPartiesSigned({
+				projectId,
+				appointmentId: project.appointmentId,
+				documentFileId: project.documentFileObjectId,
+			})
+		}
+		const [signers, fields] = await Promise.all([
+			this.loadSigners(projectId),
+			db
+				.select({
+					type: signingDocumentFields.type,
+					signerUserId: signingDocumentFields.signerUserId,
+					quicksignSignerId: signingDocumentFields.quicksignSignerId,
+					role: signingDocumentFields.role,
+				})
+				.from(signingDocumentFields)
+				.where(eq(signingDocumentFields.quicksignProjectId, projectId)),
+		])
 		if (!qsignPlotFieldsComplete(projectId, signers, fields)) {
 			throwQuicksign("INVALID_STATE", PLOTTING_INCOMPLETE_MESSAGE)
 		}
@@ -3525,7 +3554,7 @@ export class QuicksignService {
 				"Signers changed after plotting. Plot signature fields for each signer again before sending signing links."
 			)
 		}
-		await this.assertQsignPlotComplete(projectId, await this.loadSigners(projectId))
+		await this.assertQsignPlotComplete(projectId)
 		await materializeQsignFieldsToMeetingScope({
 			projectId,
 			appointmentId,
@@ -3558,7 +3587,7 @@ export class QuicksignService {
 			// QSign IEN party fields must be complete for every signer who still signs, including
 			// unsigned parties on pre-signed documents.
 			const ienFieldPlot = await this.isQsignIenFieldPlot(row)
-			if (ienFieldPlot) await this.assertQsignPlotComplete(row.id, signers)
+			if (ienFieldPlot) await this.assertQsignPlotComplete(row.id)
 			const now = new Date()
 			// T-012: a re-plot after Prepare (signers changed) refreshes the meeting-scope copy in
 			// the same transaction, so the plot is never marked complete over a stale or failed copy.
