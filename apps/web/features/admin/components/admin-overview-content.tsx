@@ -13,7 +13,6 @@ import {
 	useAdminDoconchainParentOrgQuery,
 } from "@/features/admin/api/admin.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { SubOrgTokenBalanceBanner } from "@/features/sub-org-tokens/components/sub-org-token-balance-banner"
 import { env } from "@/env"
 
 type HealthTone = "healthy" | "degraded" | "down" | "unknown"
@@ -117,8 +116,6 @@ export function AdminOverviewContent() {
 
 	return (
 		<div className="space-y-6">
-			{isSubOrgAdmin ? <SubOrgTokenBalanceBanner /> : null}
-
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 				{dashboardQ.isLoading ? (
 					<>
