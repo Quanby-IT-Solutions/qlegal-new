@@ -59,15 +59,29 @@ export function EnterpriseEnpJoinContent({ token }: { token: string }) {
 									{enterprise.status}.
 								</p>
 							</div>
+							{enterprise.currentEnterpriseName ? (
+								<p className="text-foreground rounded-lg bg-amber-500/10 p-3 text-sm">
+									You&apos;re currently in {enterprise.currentEnterpriseName}. Joining{" "}
+									{enterprise.name} will move you out of {enterprise.currentEnterpriseName}. Your
+									open jobs there can still finish.
+								</p>
+							) : null}
 							{session.isPending ? (
 								<p className="text-muted-foreground text-sm">Checking your session…</p>
 							) : session.data?.user ? (
-								<Button
-									onClick={() => void handleJoin()}
-									disabled={claim.isPending || enterprise.status !== "active"}
-								>
-									Join enterprise
-								</Button>
+								<div className="flex flex-wrap gap-2">
+									{enterprise.currentEnterpriseName ? (
+										<Button variant="outline" onClick={() => router.replace("/dashboard" as Route)}>
+											Decline
+										</Button>
+									) : null}
+									<Button
+										onClick={() => void handleJoin()}
+										disabled={claim.isPending || enterprise.status !== "active"}
+									>
+										Join enterprise
+									</Button>
+								</div>
 							) : (
 								<Button render={<Link href={loginHref} />}>Sign in to join</Button>
 							)}

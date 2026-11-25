@@ -60,12 +60,20 @@ import {
 	useEnsureEnterpriseEnpInviteMutation,
 	useEnterpriseMembersQuery,
 	useEnterprisesQuery,
-	useMoveEnterpriseMutation,
 	useRemoveEnterpriseMemberMutation,
 	useResendEnterpriseAdminInviteMutation,
 	useSetEnterpriseStatusMutation,
 	useTransferEnterpriseMemberMutation,
 } from "@/features/enterprises/api/enterprises.hooks"
+import { EnterpriseClientsPanel } from "@/features/enterprises/components/enterprise-clients-panel"
+import {
+	AddDepartmentDialog,
+	ChangeParentDialog,
+	ParentBanner,
+	PendingDepartmentInvitesCard,
+	UnlinkEnterpriseDialog,
+	type UnlinkMode,
+} from "@/features/enterprises/components/enterprise-link-dialogs"
 
 const ENTERPRISE_TAGS = ["department", "client", "partner", "company"] as const
 const PAGE_SIZE = 20
@@ -86,6 +94,19 @@ function fileToBase64(file: File): Promise<string> {
 function tagLabel(tag: Enterprise["tag"]): string {
 	if (!tag) return "—"
 	return tag.charAt(0).toUpperCase() + tag.slice(1)
+}
+
+/** Type chip: Company uses the primary tint (contrast pair 33); others are outline. */
+function TagChip({ tag }: { tag: Enterprise["tag"] }) {
+	if (!tag) return <span className="text-muted-foreground">—</span>
+	if (tag === "company") {
+		return (
+			<Badge variant="outline" className="bg-primary/12 text-primary border-transparent">
+				{tagLabel(tag)}
+			</Badge>
+		)
+	}
+	return <Badge variant="outline">{tagLabel(tag)}</Badge>
 }
 
 function statusVariant(status: Enterprise["status"]): "default" | "secondary" | "destructive" {
@@ -148,7 +169,6 @@ export function AdminEnterprisesContent() {
 	const enterprisesQ = useEnterprisesQuery()
 	const enterprises = enterprisesQ.data ?? []
 	const createEnterprise = useCreateEnterpriseMutation()
-	const moveEnterprise = useMoveEnterpriseMutation()
 	const setStatus = useSetEnterpriseStatusMutation()
 	const resendInvite = useResendEnterpriseAdminInviteMutation()
 	const transferMember = useTransferEnterpriseMemberMutation()
@@ -192,8 +212,76 @@ export function AdminEnterprisesContent() {
 	const [memberEmail, setMemberEmail] = React.useState("")
 	const membersQ = useEnterpriseMembersQuery(membersTarget?.id ?? null)
 
-	const [moveTarget, setMoveTarget] = React.useState<Enterprise | null>(null)
-	const [moveParentId, setMoveParentId] = React.useState<string>("root")
+	const [changeParentTarget, setChangeParentTarget] = React.useState<Enterprise | null>(null)
+	const [unlinkTarget, setUnlinkTarget] = React.useState<{
+		enterprise: Enterprise
+		mode: UnlinkMode
+	} | null>(null)
+	const [clientsTarget, setClientsTarget] = React.useState<Enterprise | null>(null)
+	const [addDepartmentOpen, setAddDepartmentOpen] = React.useState(false)
+	const [assignNotice, setAssignNotice] = React.useState<{
+		email: string
+		currentName: string | null
+		kind: "consent" | "confirm" | "sent"
+	} | null>(null)
+	const myUserId = profileQ.data?.id ?? null
+	const listedIds = new Set(enterprises.map(enterprise => enterprise.id))
+	// Enterprise admin's own top enterprise (its parent, if any, is outside their scope).
+	const topEnterprise = canCreateRoot
+		? null
+		: (enterprises.find(
+				enterprise =>
+					(!enterprise.parentId || !listedIds.has(enterprise.parentId)) &&
+					enterprise.adminUserId === myUserId
+			) ??
+			enterprises.find(enterprise => !enterprise.parentId || !listedIds.has(enterprise.parentId)) ??
+			null)
+
+	function unlinkModeFor(enterprise: Enterprise): UnlinkMode {
+		if (canCreateRoot) return "unlink"
+		if (enterprise.parentId && listedIds.has(enterprise.parentId)) return "release"
+		return "leave"
+	}
+
+	function unlinkLabel(enterprise: Enterprise): string {
+		const mode = unlinkModeFor(enterprise)
+		if (mode === "release") return `Release ${enterprise.name}`
+		if (mode === "leave") return "Leave parent"
+		return "Unlink"
+	}
+
+	function assignEnp(options: { sendConsentInvite?: boolean; confirm?: boolean } = {}) {
+		if (!membersTarget || !memberEmail.trim()) return
+		const email = memberEmail.trim()
+		void transferMember
+			.mutateAsync({
+				id: membersTarget.id,
+				email,
+				sendConsentInvite: options.sendConsentInvite,
+				confirmMoveFromOtherEnterprise: options.confirm,
+			})
+			.then(result => {
+				if (result.outcome === "consent_required") {
+					setAssignNotice({ email, currentName: result.currentEnterpriseName, kind: "consent" })
+					return
+				}
+				if (result.outcome === "confirm_required") {
+					setAssignNotice({ email, currentName: result.currentEnterpriseName, kind: "confirm" })
+					return
+				}
+				if (result.outcome === "consent_sent") {
+					setAssignNotice({ email, currentName: result.currentEnterpriseName, kind: "sent" })
+					toast.success(`Consent invite sent to ${email}.`)
+					setMemberEmail("")
+					return
+				}
+				setAssignNotice(null)
+				toast.success("ENP assigned.")
+				setMemberEmail("")
+				void membersQ.refetch()
+			})
+			.catch(error => toast.error(getOrpcMutationErrorMessage(error, "Failed to assign ENP")))
+	}
 	const [archiveTarget, setArchiveTarget] = React.useState<Enterprise | null>(null)
 	const [inviteUrl, setInviteUrl] = React.useState<string | null>(null)
 	const [inviteName, setInviteName] = React.useState("")
@@ -283,20 +371,6 @@ export function AdminEnterprisesContent() {
 		}
 	}
 
-	async function handleMove() {
-		if (!moveTarget) return
-		try {
-			await moveEnterprise.mutateAsync({
-				id: moveTarget.id,
-				parentId: moveParentId === "root" ? null : moveParentId,
-			})
-			toast.success("Enterprise moved")
-			setMoveTarget(null)
-		} catch (error) {
-			toast.error(getOrpcMutationErrorMessage(error, "Failed to move enterprise"))
-		}
-	}
-
 	async function handleArchive() {
 		if (!archiveTarget) return
 		try {
@@ -318,20 +392,6 @@ export function AdminEnterprisesContent() {
 		}
 	}
 
-	const moveOptions = moveTarget
-		? enterprises.filter(enterprise => {
-				if (enterprise.id === moveTarget.id) return false
-				if (enterprise.status !== "active") return false
-				if (
-					enterprise.path === moveTarget.path ||
-					enterprise.path.startsWith(`${moveTarget.path}/`)
-				) {
-					return false
-				}
-				return true
-			})
-		: []
-
 	return (
 		<>
 			<Card>
@@ -340,7 +400,7 @@ export function AdminEnterprisesContent() {
 						<CardTitle>Enterprises</CardTitle>
 						<p className="text-muted-foreground text-sm">
 							{canCreateRoot
-								? "Create root enterprises and nest as many sub-enterprises as you need."
+								? "Create root enterprises and nest as many sub-enterprises as you need. Maximum depth is 3 levels."
 								: "Your enterprise and every sub-enterprise under it."}
 						</p>
 					</div>
@@ -348,9 +408,23 @@ export function AdminEnterprisesContent() {
 						<Button size="sm" onClick={() => openCreate(null)}>
 							Create enterprise
 						</Button>
+					) : topEnterprise ? (
+						<Button
+							size="sm"
+							disabled={topEnterprise.status !== "active"}
+							onClick={() => setAddDepartmentOpen(true)}
+						>
+							Add a department
+						</Button>
 					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4">
+					{topEnterprise?.parentId ? (
+						<ParentBanner
+							enterprise={topEnterprise}
+							onLeave={() => setUnlinkTarget({ enterprise: topEnterprise, mode: "leave" })}
+						/>
+					) : null}
 					{enterprisesQ.isError ? (
 						<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">
 							<span>
@@ -383,6 +457,7 @@ export function AdminEnterprisesContent() {
 								<TableHead>Admin</TableHead>
 								<TableHead>Address</TableHead>
 								<TableHead className="text-right tabular-nums">ENPs</TableHead>
+								<TableHead className="text-right tabular-nums">ENP pool</TableHead>
 								<TableHead className="text-right tabular-nums">Sub-enterprises</TableHead>
 								<TableHead>Status</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
@@ -391,7 +466,7 @@ export function AdminEnterprisesContent() {
 						<TableBody>
 							{enterprisesQ.isPending ? (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
+									<TableCell colSpan={9} className="text-muted-foreground text-center">
 										Loading enterprises…
 									</TableCell>
 								</TableRow>
@@ -436,7 +511,9 @@ export function AdminEnterprisesContent() {
 												</div>
 											</div>
 										</TableCell>
-										<TableCell className="text-sm">{tagLabel(enterprise.tag)}</TableCell>
+										<TableCell className="text-sm">
+											<TagChip tag={enterprise.tag} />
+										</TableCell>
 										<TableCell className="text-sm">
 											{enterprise.adminName || enterprise.adminEmail ? (
 												<div>
@@ -459,6 +536,9 @@ export function AdminEnterprisesContent() {
 										<TableCell className="text-sm">{enterprise.address ?? "—"}</TableCell>
 										<TableCell className="text-right text-sm tabular-nums">
 											{enterprise.directEnpCount}
+										</TableCell>
+										<TableCell className="text-right text-sm tabular-nums">
+											{enterprise.poolEnpCount ?? enterprise.directEnpCount}
 										</TableCell>
 										<TableCell className="text-right text-sm tabular-nums">
 											{enterprise.childCount}
@@ -517,13 +597,13 @@ export function AdminEnterprisesContent() {
 													>
 														Resend admin invite
 													</DropdownMenuItem>
-													<DropdownMenuItem
-														onClick={() => {
-															setMoveParentId(enterprise.parentId ?? "root")
-															setMoveTarget(enterprise)
-														}}
-													>
-														Move
+													{canCreateRoot ? (
+														<DropdownMenuItem onClick={() => setChangeParentTarget(enterprise)}>
+															Change parent
+														</DropdownMenuItem>
+													) : null}
+													<DropdownMenuItem onClick={() => setClientsTarget(enterprise)}>
+														Clients
 													</DropdownMenuItem>
 													{enterprise.status !== "active" ? (
 														<DropdownMenuItem
@@ -565,6 +645,16 @@ export function AdminEnterprisesContent() {
 														</DropdownMenuItem>
 													)}
 													<DropdownMenuSeparator />
+													{enterprise.parentId ? (
+														<DropdownMenuItem
+															variant="destructive"
+															onClick={() =>
+																setUnlinkTarget({ enterprise, mode: unlinkModeFor(enterprise) })
+															}
+														>
+															{unlinkLabel(enterprise)}
+														</DropdownMenuItem>
+													) : null}
 													<DropdownMenuItem
 														variant="destructive"
 														onClick={() => setArchiveTarget(enterprise)}
@@ -578,15 +668,15 @@ export function AdminEnterprisesContent() {
 								))}
 							{!enterprisesQ.isPending && !enterprisesQ.isError && enterprises.length === 0 ? (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
+									<TableCell colSpan={9} className="text-muted-foreground text-center">
 										No enterprises yet. Create one to get started.
 									</TableCell>
 								</TableRow>
 							) : null}
 							{!enterprisesQ.isPending && enterprises.length > 0 && rows.length === 0 ? (
 								<TableRow>
-									<TableCell colSpan={8} className="text-muted-foreground text-center">
-										No enterprises match “{search.trim()}”.
+									<TableCell colSpan={9} className="text-muted-foreground text-center">
+										No enterprises match your search.
 									</TableCell>
 								</TableRow>
 							) : null}
@@ -621,6 +711,8 @@ export function AdminEnterprisesContent() {
 					) : null}
 				</CardContent>
 			</Card>
+
+			{topEnterprise ? <PendingDepartmentInvitesCard parent={topEnterprise} /> : null}
 
 			<Dialog
 				open={createOpen}
@@ -761,17 +853,8 @@ export function AdminEnterprisesContent() {
 							className="flex gap-2"
 							onSubmit={event => {
 								event.preventDefault()
-								if (!membersTarget || !memberEmail.trim()) return
-								void transferMember
-									.mutateAsync({ id: membersTarget.id, email: memberEmail.trim() })
-									.then(() => {
-										toast.success("ENP assigned")
-										setMemberEmail("")
-										void membersQ.refetch()
-									})
-									.catch(error =>
-										toast.error(getOrpcMutationErrorMessage(error, "Failed to assign ENP"))
-									)
+								setAssignNotice(null)
+								assignEnp()
 							}}
 						>
 							<Input
@@ -789,6 +872,34 @@ export function AdminEnterprisesContent() {
 								Assign
 							</Button>
 						</form>
+						{assignNotice?.kind === "consent" ? (
+							<div className="space-y-3 rounded-lg bg-amber-500/10 p-3 text-sm">
+								<p className="text-foreground">
+									{assignNotice.email} is already in{" "}
+									{assignNotice.currentName ?? "another enterprise"}. Enterprise admins can&apos;t
+									move an ENP from another enterprise without their consent. Send a consent invite
+									instead?
+								</p>
+								<div className="flex justify-end gap-2">
+									<Button variant="outline" size="sm" onClick={() => setAssignNotice(null)}>
+										Cancel
+									</Button>
+									<Button
+										size="sm"
+										disabled={transferMember.isPending}
+										onClick={() => assignEnp({ sendConsentInvite: true })}
+									>
+										Send consent invite
+									</Button>
+								</div>
+							</div>
+						) : null}
+						{assignNotice?.kind === "sent" ? (
+							<p className="bg-muted/40 text-muted-foreground rounded-lg p-3 text-sm">
+								Consent invite sent to {assignNotice.email}. They move to {membersTarget?.name} only
+								after they accept.
+							</p>
+						) : null}
 						{membersQ.isPending ? (
 							<p className="text-muted-foreground text-sm">Loading ENPs…</p>
 						) : null}
@@ -834,47 +945,65 @@ export function AdminEnterprisesContent() {
 				</DialogContent>
 			</Dialog>
 
-			<Dialog open={Boolean(moveTarget)} onOpenChange={open => !open && setMoveTarget(null)}>
-				<DialogContent>
+			<ChangeParentDialog
+				target={changeParentTarget}
+				enterprises={enterprises}
+				canChooseRoot={canCreateRoot}
+				onClose={() => setChangeParentTarget(null)}
+			/>
+
+			<UnlinkEnterpriseDialog
+				target={unlinkTarget?.enterprise ?? null}
+				mode={unlinkTarget?.mode ?? "unlink"}
+				onClose={() => setUnlinkTarget(null)}
+			/>
+
+			<AddDepartmentDialog
+				parent={topEnterprise}
+				open={addDepartmentOpen}
+				onOpenChange={setAddDepartmentOpen}
+			/>
+
+			<Dialog open={Boolean(clientsTarget)} onOpenChange={open => !open && setClientsTarget(null)}>
+				<DialogContent className="sm:max-w-3xl">
 					<DialogHeader>
-						<DialogTitle>Move {moveTarget?.name}</DialogTitle>
+						<DialogTitle className="sr-only">Clients — {clientsTarget?.name}</DialogTitle>
 					</DialogHeader>
-					<div className="space-y-2 py-2">
-						<Label>New parent</Label>
-						<Select
-							value={moveParentId}
-							onValueChange={value => {
-								if (typeof value === "string") setMoveParentId(value)
-							}}
-						>
-							<SelectTrigger>
-								<SelectValue>
-									{moveParentId === "root"
-										? "Root"
-										: (moveOptions.find(option => option.id === moveParentId)?.name ??
-											"Select parent")}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent>
-								{canCreateRoot ? <SelectItem value="root">Root</SelectItem> : null}
-								{moveOptions.map(option => (
-									<SelectItem key={option.id} value={option.id}>
-										{option.name}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-					<DialogFooter>
-						<Button variant="outline" onClick={() => setMoveTarget(null)}>
-							Cancel
-						</Button>
-						<Button onClick={() => void handleMove()} disabled={moveEnterprise.isPending}>
-							Move
-						</Button>
-					</DialogFooter>
+					{clientsTarget ? (
+						<EnterpriseClientsPanel
+							enterpriseId={clientsTarget.id}
+							enterpriseName={clientsTarget.name}
+							bare
+						/>
+					) : null}
 				</DialogContent>
 			</Dialog>
+
+			<AlertDialog
+				open={assignNotice?.kind === "confirm"}
+				onOpenChange={open => !open && setAssignNotice(null)}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Assign anyway?</AlertDialogTitle>
+						<AlertDialogDescription>
+							{assignNotice?.email} is currently in{" "}
+							{assignNotice?.currentName ?? "another enterprise"}. Assigning them to{" "}
+							{membersTarget?.name} will move them out of{" "}
+							{assignNotice?.currentName ?? "that enterprise"}.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={transferMember.isPending}
+							onClick={() => assignEnp({ confirm: true })}
+						>
+							Assign anyway
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 
 			<Dialog open={Boolean(inviteUrl)} onOpenChange={open => !open && setInviteUrl(null)}>
 				<DialogContent>
