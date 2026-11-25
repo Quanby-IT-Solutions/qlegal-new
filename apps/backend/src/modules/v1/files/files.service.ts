@@ -89,6 +89,7 @@ import {
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
+import { downloadFileName, signedUrlResponseOverrides } from "./lib/file-response-headers"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 import {
 	withSniffedCommissionCertificateMime,
@@ -157,6 +158,20 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 	if (row.purpose === "session_recording") return true
 	const mime = typeof row.mime === "string" ? row.mime.trim().toLowerCase() : ""
 	return mime.startsWith("video/")
+}
+
+/** T-013: presigned-GET response type and disposition for a `file_objects` row. */
+function signedResponseOverrides(row: {
+	id: string
+	s3Key: string
+	purpose: string | null
+	mime: string | null
+}) {
+	return signedUrlResponseOverrides({
+		mime: row.mime,
+		...(shouldForceVideoMp4(row) ? { forcedContentType: "video/mp4" } : {}),
+		fileName: downloadFileName({ s3Key: row.s3Key, mime: row.mime, fileId: row.id }),
+	})
 }
 
 /** T-009 L-d: a non-staff viewer asked for a signed URL to a staff-owned file. */
@@ -1705,7 +1720,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1776,7 +1791,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1807,7 +1822,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1821,13 +1836,15 @@ export class FilesService {
 			await this.assertSessionRecordingAccessNotExpired(fileId)
 		}
 		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		// T-013: the name a non-inline type is saved under (`Content-Disposition`).
+		const fileName = downloadFileName({ s3Key: row.s3Key, mime: row.mime, fileId: row.id })
 		if (shouldForceVideoMp4(row)) {
-			return { ...opened, contentType: "video/mp4" }
+			return { ...opened, contentType: "video/mp4", fileName }
 		}
 		if (typeof row.mime === "string" && row.mime.trim().length > 0) {
-			return { ...opened, contentType: row.mime.trim() }
+			return { ...opened, contentType: row.mime.trim(), fileName }
 		}
-		return opened
+		return { ...opened, fileName }
 	}
 
 	/** Blocks download/view when the recording's access window has elapsed. */

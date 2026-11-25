@@ -1047,4 +1047,81 @@ describe("FilesService", () => {
 			expect(insertedValues).toBeUndefined()
 		})
 	})
+
+	describe("download type and disposition (T-013)", () => {
+		const row = (over: Record<string, unknown>) => ({
+			id: "file-1",
+			subOrgId: "client-sub-org",
+			ownerUserId: "client-user-id",
+			bucket: "qlegal-documents",
+			s3Key: "QuanbyLegal/Firm/Person/documents/client-sub-org/file-1/photo.png",
+			mime: "image/png",
+			purpose: "dm_attachment",
+			deletedAt: null,
+			...over,
+		})
+		const selectReturns = (value: unknown) =>
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([value]),
+					}),
+				}),
+			})
+
+		it("signs an image with its stored type, inline", async () => {
+			selectReturns(row({}))
+			storage.getSignedGetUrl.mockResolvedValue("https://storage.invalid/x")
+			await service.getSignedDownloadUrlById("file-1", 300)
+			expect(storage.getSignedGetUrl).toHaveBeenCalledWith({
+				bucket: "qlegal-documents",
+				key: row({}).s3Key,
+				expiresSeconds: 300,
+				responseContentType: "image/png",
+				responseContentDisposition: `inline; filename="photo.png"; filename*=UTF-8''photo.png`,
+			})
+		})
+
+		it("always signs a type not shown in place as an attachment", async () => {
+			const svg = row({ mime: "image/svg+xml", s3Key: "sub/file-1/logo.svg" })
+			selectReturns(svg)
+			storage.getSignedGetUrl.mockResolvedValue("https://storage.invalid/x")
+			await service.getSignedDownloadUrlById("file-1", 300)
+			expect(storage.getSignedGetUrl).toHaveBeenCalledWith(
+				expect.objectContaining({
+					responseContentType: "image/svg+xml",
+					responseContentDisposition: `attachment; filename="logo.svg"; filename*=UTF-8''logo.svg`,
+				})
+			)
+		})
+
+		it("still forces video/mp4 on a recording's signed URL", async () => {
+			selectReturns(
+				row({ purpose: "session_recording", mime: "video/webm", s3Key: "sub/f/r.webm" })
+			)
+			storage.getSignedGetUrl.mockResolvedValue("https://storage.invalid/x")
+			await service.getSignedDownloadUrlById("file-1", 300)
+			expect(storage.getSignedGetUrl).toHaveBeenCalledWith(
+				expect.objectContaining({ responseContentType: "video/mp4" })
+			)
+			expect(storage.getSignedGetUrl.mock.calls[0]?.[0]?.responseContentDisposition).toMatch(
+				/^inline; /
+			)
+		})
+
+		it("gives the stream a download name from the key and type", async () => {
+			selectReturns(row({ s3Key: "sub/file-1/photo.pdf.original", mime: "image/jpeg" }))
+			storage.openReadStream.mockResolvedValue({
+				stream: Readable.from([]),
+				contentType: "application/octet-stream",
+				contentLength: 0,
+			})
+			await expect(
+				service.openDownloadStream("file-1", {
+					userId: "client-user-id",
+					subOrgIds: ["client-sub-org"],
+				} as never)
+			).resolves.toMatchObject({ contentType: "image/jpeg", fileName: "photo.jpg" })
+		})
+	})
 })
