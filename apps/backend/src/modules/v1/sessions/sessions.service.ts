@@ -67,6 +67,7 @@ import { formatIenScheduleLabel } from "@/modules/v1/appointments/lib/reschedule
 import { isGuestIdentityVerified } from "@/modules/v1/sessions/lib/guest-identity-verified"
 import { computeGuestInviteExpiresAt } from "@/modules/v1/sessions/lib/guest-invite-expiry"
 import { hasMeetingInviteForUser } from "@/modules/v1/sessions/lib/has-meeting-invite-for-user"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { findSignerSlotScheduledAt } from "@/modules/v1/sessions/lib/signer-schedule-window"
@@ -2592,6 +2593,9 @@ export class SessionsService {
 		}
 
 		if (options.mode === "daily") {
+			if (!(await isDailyLivenessModuleEnabled())) {
+				return { ok: true }
+			}
 			const today = manilaCalendarDate()
 			const [passed] = await db
 				.select({ id: dailyLivenessValidations.id })
