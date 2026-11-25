@@ -1502,6 +1502,13 @@ export const NotaryDirectoryEntrySchema = z.object({
 	 * `lawyer` = course done, cannot notarize yet. Optional for older cached payloads.
 	 */
 	kind: z.enum(["enp", "lawyer"]).optional(),
+	/**
+	 * T-014: the ENP's enterprise (firm) name, for grouping a client's ENP pool in the firm
+	 * workspace. Null for marketplace (personal) ENPs. Never an email.
+	 */
+	enterpriseName: z.string().nullable().optional(),
+	/** T-014: the ENP's enterprise (firm) id, for grouping. Null for marketplace ENPs. */
+	enterpriseId: z.string().nullable().optional(),
 })
 
 /** Which weekly schedule a booking should read. */

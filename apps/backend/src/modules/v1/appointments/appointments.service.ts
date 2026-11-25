@@ -19,6 +19,7 @@ import {
 	or,
 	sql,
 } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 
 import {
 	areSignerSchedulesShared,
@@ -170,9 +171,11 @@ import {
 } from "@/modules/v1/sessions/lib/signer-schedule-window"
 import {
 	assertSameFirmOrIndependent,
+	enterprisePoolFirmIds,
 	FIRM_PAIRING_MESSAGE,
 	firmSubOrgIdForDirectoryViewer,
 	firmSubOrgIdForEnpUser,
+	jobPairingStamp,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -914,7 +917,16 @@ export class AppointmentsService {
 		const viewerFirmId = ctx?.userId
 			? await firmSubOrgIdForDirectoryViewer(ctx.userId, ctx.activeContext)
 			: null
-		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
+		// T-014: the firm workspace lists the firm's ENP pool (firm + active sub-enterprises).
+		const poolFirmIds = viewerFirmId ? await enterprisePoolFirmIds(viewerFirmId) : []
+		const firmScope = buildDirectoryFirmScopeClause(
+			resolveDirectoryFirmAudience(viewerFirmId, poolFirmIds)
+		)
+		const enpFirm = alias(subOrgs, "directory_enp_firm")
+		// The ENP's own firm workspace (dual membership, or legacy ENP sitting on the firm org).
+		const enpFirmIdSql = sql<
+			string | null
+		>`coalesce(${enpProfiles.firmSubOrgId}, case when ${subOrgs.kind} = 'firm' then ${enpProfiles.subOrgId} end)`
 
 		const rows = await db
 			.select({
@@ -931,18 +943,22 @@ export class AppointmentsService {
 				baseFee: enpProfiles.directoryBaseFeePhp,
 				modes: enpProfiles.directoryOfferedModes,
 				subOrgId: enpProfiles.subOrgId,
+				enpFirmId: enpFirmIdSql,
+				enterpriseName: enpFirm.name,
 				lastSeenAt: userWorkspacePresence.lastSeenAt,
 				kind: buildDirectoryKindSelect(),
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.leftJoin(enpFirm, and(eq(enpFirm.id, enpFirmIdSql), eq(enpFirm.kind, "firm")))
 			.leftJoin(
 				userWorkspacePresence,
 				and(
 					eq(userWorkspacePresence.userId, enpProfiles.userId),
+					// Presence is per workspace: a pool ENP is online in *their* firm, not the viewer's.
 					viewerFirmId
-						? eq(userWorkspacePresence.workspaceSubOrgId, viewerFirmId)
+						? sql`${userWorkspacePresence.workspaceSubOrgId} = coalesce(${enpFirmIdSql}, ${viewerFirmId})`
 						: eq(userWorkspacePresence.workspaceSubOrgId, enpProfiles.subOrgId)
 				)
 			)
@@ -969,11 +985,13 @@ export class AppointmentsService {
 				isOnline: isOnlineInWorkspace(
 					r.lastSeenAt,
 					live.get(r.userId),
-					viewerFirmId ?? r.subOrgId,
+					viewerFirmId ? (r.enpFirmId ?? viewerFirmId) : r.subOrgId,
 					nowMs
 				),
 				avatarUrl: r.image?.trim() ? r.image : null,
 				kind: r.kind === "enp" ? "enp" : "lawyer",
+				enterpriseId: viewerFirmId ? (r.enpFirmId ?? null) : null,
+				enterpriseName: viewerFirmId ? (r.enterpriseName ?? null) : null,
 			}
 		})
 	}
@@ -1496,15 +1514,26 @@ export class AppointmentsService {
 							guestInviteScope
 						)!
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return and(roleScope, eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId))!
+			return and(roleScope, this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId))!
 		}
 		return and(roleScope, this.personalAppointmentWorkspaceScope())!
+	}
+
+	/**
+	 * Firm workspace: jobs stamped with this firm, plus (T-014) this ENP's pool jobs from a parent
+	 * enterprise's client, which are stamped with the client's firm but keyed on the ENP's firm.
+	 */
+	private firmAppointmentWorkspaceScope(userId: string, activeSubOrgId: string) {
+		return or(
+			eq(appointments.workspaceSubOrgId, activeSubOrgId),
+			and(eq(appointments.enpUserId, userId), eq(appointments.enpFirmSubOrgId, activeSubOrgId))
+		)!
 	}
 
 	/** Workspace filter for appointment joins (same policy as appointmentsScopeWhere). */
 	private appointmentWorkspaceScope(ctx: QlegalSessionContext) {
 		if (ctx.activeContext === "firm" && ctx.activeSubOrgId) {
-			return eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)
+			return this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId)
 		}
 		return this.personalAppointmentWorkspaceScope()
 	}
@@ -4901,9 +4930,10 @@ export class AppointmentsService {
 			)
 		}
 
-		await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
+		const pairingBasis = await assertSameFirmOrIndependent(ctx.userId, input.enpId, {
 			clientActiveContext: ctx.activeContext,
 		})
+		const pairingStamp = await jobPairingStamp(input.enpId, pairingBasis)
 
 		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
 			enpId: input.enpId,
@@ -4944,6 +4974,8 @@ export class AppointmentsService {
 				clientUserId: ctx.userId,
 				enpUserId: input.enpId,
 				workspaceSubOrgId: ctx.activeSubOrgId ?? null,
+				enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
+				pairingBasis: pairingStamp.pairingBasis,
 				title: input.title,
 				description: input.description ?? null,
 				status: "pending",
@@ -10332,6 +10364,8 @@ export class AppointmentsService {
 			} else {
 				await assertSameFirmOrIndependent(row.clientUserId, row.enpUserId, {
 					jobWorkspaceSubOrgId: row.workspaceSubOrgId,
+					jobPairingBasis: row.pairingBasis,
+					jobEnpFirmSubOrgId: row.enpFirmSubOrgId,
 				})
 				// Assigned ENP or client may open video REN/consultation once the schedule window allows.
 				if (!isAssignedEnp && !isAssignedClient) {

@@ -6,6 +6,7 @@ import {
 	enterpriseIntakeSubmissions,
 	fileObjects,
 	subOrgs,
+	type JobPairingBasis,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -33,6 +34,72 @@ export function evaluateFirmPairing(
 	if (!clientFirmId && !enpFirmId) return "ok"
 	if (clientFirmId && enpFirmId && clientFirmId === enpFirmId) return "ok"
 	return "mismatch"
+}
+
+/**
+ * T-014 pairing: OK when both are independent, the ENP is in the client's firm, or the ENP's
+ * firm sits in the client firm's ENP pool (the firm and its active sub-enterprises, down only).
+ */
+export function evaluateEnterprisePairing(
+	clientFirmId: string | null,
+	enpFirmId: string | null,
+	poolFirmIds: readonly string[]
+): Exclude<JobPairingBasis, "intake"> | "mismatch" {
+	if (!clientFirmId && !enpFirmId) return "independent"
+	if (!clientFirmId || !enpFirmId) return "mismatch"
+	if (clientFirmId === enpFirmId) return "same_firm"
+	if (poolFirmIds.includes(enpFirmId)) return "enterprise_pool"
+	return "mismatch"
+}
+
+type PoolNode = { id: string; path: string | null; status: string }
+
+/**
+ * Pure part of {@link enterprisePoolFirmIds}: the root firm plus every descendant that is not
+ * suspended/archived and doesn't sit under a suspended/archived node.
+ */
+export function pruneEnterprisePool(root: PoolNode, descendants: PoolNode[]): string[] {
+	const rootPath = root.path?.trim() || `/${root.id}`
+	if (root.status !== "active") return [root.id]
+	const blocked = descendants
+		.filter(node => node.status !== "active")
+		.map(node => node.path?.trim() || `/${node.id}`)
+	const ids = [root.id]
+	for (const node of descendants) {
+		const path = node.path?.trim() || `/${node.id}`
+		if (!path.startsWith(`${rootPath}/`)) continue
+		if (node.status !== "active") continue
+		if (blocked.some(b => path === b || path.startsWith(`${b}/`))) continue
+		ids.push(node.id)
+	}
+	return ids
+}
+
+/**
+ * ENP pool of a client firm (T-014 G1): the firm itself plus its active sub-enterprises.
+ * Direction is down only, so a department's clients never get the company's ENPs.
+ */
+export async function enterprisePoolFirmIds(clientFirmId: string | null): Promise<string[]> {
+	const id = clientFirmId?.trim()
+	if (!id) return []
+	const [root] = await db
+		.select({ id: subOrgs.id, path: subOrgs.path, status: subOrgs.status })
+		.from(subOrgs)
+		.where(and(eq(subOrgs.id, id), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+		.limit(1)
+	if (!root) return []
+	const rootPath = root.path?.trim() || `/${root.id}`
+	const descendants = await db
+		.select({ id: subOrgs.id, path: subOrgs.path, status: subOrgs.status })
+		.from(subOrgs)
+		.where(
+			and(
+				sql`${subOrgs.path} like ${`${rootPath}/%`}`,
+				eq(subOrgs.kind, "firm"),
+				isNull(subOrgs.deletedAt)
+			)
+		)
+	return pruneEnterprisePool(root, descendants)
 }
 
 export function firmLogoUrl(fileObjectId: string | null | undefined): string | null {
@@ -182,6 +249,13 @@ async function isFirmWorkspaceSubOrgId(
  * ENP firm membership only applies when the job itself is firm-scoped
  * (`jobWorkspaceSubOrgId` is a firm), or when booking in firm context without a job yet.
  * Pass `clientActiveContext` / `jobWorkspaceSubOrgId` from the session when available.
+ *
+ * T-014: an ENP whose firm is in the client firm's ENP pool also pairs (`enterprise_pool`).
+ * For an existing job created as `enterprise_pool`, pass `jobPairingBasis` and
+ * `jobEnpFirmSubOrgId`: it keeps passing after an unlink while the ENP is still in that firm
+ * (Q6 A: in-flight work finishes; new bookings are refused).
+ *
+ * Returns the basis that allowed the pair, for stamping new jobs.
  */
 export async function assertSameFirmOrIndependent(
 	clientUserId: string,
@@ -189,8 +263,10 @@ export async function assertSameFirmOrIndependent(
 	opts?: {
 		clientActiveContext?: "personal" | "firm" | null
 		jobWorkspaceSubOrgId?: string | null
+		jobPairingBasis?: string | null
+		jobEnpFirmSubOrgId?: string | null
 	}
-): Promise<void> {
+): Promise<JobPairingBasis> {
 	const { resolveUserWorkspace, effectiveFirmIdForWorkspace } =
 		await import("@/common/session/resolve-user-workspace")
 	const clientWorkspace = await resolveUserWorkspace(
@@ -213,18 +289,58 @@ export async function assertSameFirmOrIndependent(
 		enpFirmId = null
 	}
 
-	if (evaluateFirmPairing(clientFirmId, enpFirmId) === "ok") return
+	const sameOrIndependent = evaluateEnterprisePairing(clientFirmId, enpFirmId, [])
+	if (sameOrIndependent !== "mismatch") return sameOrIndependent
+
+	if (
+		opts?.jobPairingBasis === "enterprise_pool" &&
+		enpFirmId &&
+		opts.jobEnpFirmSubOrgId === enpFirmId
+	) {
+		return "enterprise_pool"
+	}
+
+	if (clientFirmId && enpFirmId) {
+		const pool = await enterprisePoolFirmIds(clientFirmId)
+		if (evaluateEnterprisePairing(clientFirmId, enpFirmId, pool) === "enterprise_pool") {
+			return "enterprise_pool"
+		}
+	}
 
 	if (
 		!clientFirmId &&
 		enpFirmId &&
 		(await hasActiveEnterpriseIntakeEngagement(clientUserId, enpUserId))
 	) {
-		return
+		return "intake"
 	}
 
 	const { ORPCError } = await import("@orpc/server")
 	throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
+}
+
+/**
+ * ENP-initiated job (T-014): when the client's firm pool contains the ENP's firm (and they
+ * differ), returns the client's firm so the job is stamped into the client's firm workspace.
+ */
+export async function resolveEnpInitiatedPoolWorkspace(
+	enpFirmId: string | null,
+	clientUserId: string
+): Promise<{ clientFirmId: string } | null> {
+	if (!enpFirmId) return null
+	const clientFirmId = await firmSubOrgIdForClientUser(clientUserId)
+	if (!clientFirmId || clientFirmId === enpFirmId) return null
+	const pool = await enterprisePoolFirmIds(clientFirmId)
+	return pool.includes(enpFirmId) ? { clientFirmId } : null
+}
+
+/** Stamp for a new job: the ENP's firm at creation and the basis that allowed the pair (T-014). */
+export async function jobPairingStamp(
+	enpUserId: string | null | undefined,
+	basis: JobPairingBasis | null
+): Promise<{ enpFirmSubOrgId: string | null; pairingBasis: JobPairingBasis | null }> {
+	const enpFirmSubOrgId = enpUserId ? await firmSubOrgIdForEnpUser(enpUserId) : null
+	return { enpFirmSubOrgId, pairingBasis: basis }
 }
 
 export async function loadFirmBranding(
