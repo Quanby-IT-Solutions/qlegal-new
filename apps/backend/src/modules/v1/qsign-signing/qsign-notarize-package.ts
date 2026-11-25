@@ -474,7 +474,8 @@ export function sha256Hex(bytes: Uint8Array): string {
 
 export async function loadCeremonySignatures(
 	tx: SigningTx,
-	scope: SigningScope
+	scope: SigningScope,
+	options?: { excludeNotary?: boolean }
 ): Promise<SignatureToMerge[]> {
 	const rows = await tx
 		.select({
@@ -496,6 +497,7 @@ export async function loadCeremonySignatures(
 
 	const signatures: SignatureToMerge[] = []
 	for (const field of rows) {
+		if (options?.excludeNotary && field.role === "notary") continue
 		// Locked certificate slot ink is painted by the certificate resolver.
 		// Hand-placed notary marks on content pages still merge like other ink.
 		if (field.purpose === NOTARY_CERTIFICATE_PURPOSE) continue

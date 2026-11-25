@@ -3,7 +3,14 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
 
 import type { SigningScope } from "@repo/contracts"
-import { enpProfiles, quicksignProjects, registryActs, signingAuditEvents } from "@repo/db/schema"
+import {
+	appointmentDocuments,
+	enpProfiles,
+	meetingSignatureRequests,
+	quicksignProjects,
+	registryActs,
+	signingAuditEvents,
+} from "@repo/db/schema"
 import { clauseKeyForAct, type FrameSkipReport } from "@repo/notarial-pdf"
 import {
 	PdfSanitizeError,
@@ -68,6 +75,7 @@ type ProjectSealRow = {
 	title: string
 	status: string
 	signingProvider: string | null
+	signingMode: string | null
 	notarizedFileObjectId: string | null
 	sealedAt: Date | null
 	appointmentId: string | null
@@ -120,6 +128,28 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 	/** The `file_objects` row is read on the seal's transaction. Storage reads need no connection. */
 	protected readOriginal(tx: SigningTx, fileObjectId: string): Promise<Buffer> {
 		return this.files.readStoredFileBuffer(fileObjectId, tx)
+	}
+
+	private async resolveLinkedAppointmentId(
+		tx: SigningTx,
+		project: ProjectSealRow
+	): Promise<string | null> {
+		const linked = project.appointmentId?.trim()
+		if (linked) return linked
+
+		const [documentLink] = await tx
+			.select({ appointmentId: appointmentDocuments.appointmentId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.fileObjectId, project.documentFileObjectId))
+			.limit(1)
+		if (documentLink?.appointmentId) return documentLink.appointmentId
+
+		const [signerLink] = await tx
+			.select({ appointmentId: meetingSignatureRequests.appointmentId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.documentFileObjectId, project.documentFileObjectId))
+			.limit(1)
+		return signerLink?.appointmentId ?? null
 	}
 
 	/**
@@ -251,7 +281,34 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
 		}
 		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
-			loadCeremonySignatures(input.tx, input.ctx.scope),
+			(async () => {
+				const signatures = await loadCeremonySignatures(input.tx, input.ctx.scope)
+				const appointmentId =
+					input.ctx.scope.kind === "quicksign" && input.project.signingMode === "pre_signed"
+						? await this.resolveLinkedAppointmentId(input.tx, input.project)
+						: null
+				// Pre-signed IEN invitees sign the meeting-scope copy, while the ENP seals the
+				// QuickSign copy. ENB status is shared between the rosters, but signature ink is
+				// stored per scope; include the invited parties' meeting-scope ink in this seal.
+				if (
+					input.ctx.scope.kind === "quicksign" &&
+					input.project.signingMode === "pre_signed" &&
+					appointmentId
+				) {
+					signatures.push(
+						...(await loadCeremonySignatures(
+							input.tx,
+							{
+								kind: "meeting",
+								appointmentId,
+								documentFileObjectId: input.project.documentFileObjectId,
+							},
+							{ excludeNotary: true }
+						))
+					)
+				}
+				return signatures
+			})(),
 			this.loadRenderInput(input),
 			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
@@ -337,8 +394,9 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		material?: HeldEnpKeystore
 	): Promise<EnpHandoffResult> {
 		if (ctx.signingProvider !== "qsign") handoffEnpNotarization(ctx.signingProvider)
-		// T-012: compose merges ink from ctx.scope only. A live QSign project sealed after
-		// Prepare must seal its meeting-scope copy, where the parties signed.
+		// Live IEN projects seal the meeting-scope copy, where parties signed. Pre-signed IEN
+		// projects keep the QuickSign scope for the ENP's seal; compose also reads invited-party
+		// ink from the linked meeting-scope copy.
 		await assertQuicksignCeremonyScopeOpen(ctx.tx, ctx.scope)
 
 		const projects = await this.loadProjects(ctx)
@@ -485,6 +543,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 				title: quicksignProjects.title,
 				status: quicksignProjects.status,
 				signingProvider: quicksignProjects.signingProvider,
+				signingMode: quicksignProjects.signingMode,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
 				sealedAt: quicksignProjects.sealedAt,
 				appointmentId: quicksignProjects.appointmentId,
