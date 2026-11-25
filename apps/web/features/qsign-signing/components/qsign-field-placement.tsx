@@ -89,21 +89,24 @@ export function QsignFieldPlacement({
 	// Kept apart from the backdrop: a dropped preview does not change what sealing leaves off.
 	const [frameSkips, setFrameSkips] = React.useState<FrameSkip[]>([])
 	const [fields, setFields] = React.useState<SigningUiField[]>([])
+	const [fieldsReady, setFieldsReady] = React.useState(false)
 	const [workingFields, setWorkingFields] = React.useState<DocumentField[] | null>(null)
 	const [frozen, setFrozen] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [loading, setLoading] = React.useState(true)
+	const fieldsDocumentKeyRef = React.useRef<string | null>(null)
 	const listenersRef = React.useRef({ onSaved, closeOnSave, onClose })
 	listenersRef.current = { onSaved, closeOnSave, onClose }
 
-	// T-012: the ENP is keyed by role and email, so a refetch that only swaps a synthetic notary
-	// id for the stored row's id does not rebuild the data source and reload the PDF.
+	// The ENP is keyed by role and email, so replacing a synthetic notary id with the stored id
+	// does not trigger an unnecessary field refresh.
 	const signerKey = signers
 		.map(signer =>
 			signer.role === "notary"
 				? `notary:${signer.email.trim().toLowerCase()}`
 				: `${signer.id}:${signer.role}`
 		)
+		.sort()
 		.join("|")
 	const scopeKey = React.useMemo(() => JSON.stringify(scope), [scope])
 
@@ -118,7 +121,7 @@ export function QsignFieldPlacement({
 				},
 				onFrozen: () => setFrozen(true),
 			}),
-		// signers and scope are read through the keys so a new array identity does not reload the PDF.
+		// Signers and scope are read through stable keys so fresh array identities do not refetch fields.
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by scopeKey and signerKey
 		[scopeKey, signerKey]
 	)
@@ -127,8 +130,7 @@ export function QsignFieldPlacement({
 		let cancelled = false
 		setLoading(true)
 		setError(null)
-		// Backdrop first: it provisions the locked notary certificate signature
-		// field. Then list fields so that slot is already in the response.
+		// The PDF and certificate backdrop are scoped to the document, not its signer roster.
 		void (async () => {
 			try {
 				const [document, outcome] = await Promise.all([
@@ -146,10 +148,6 @@ export function QsignFieldPlacement({
 				setBackdropFailure(outcome.failure)
 				setFrameSkips(loadedBackdrop?.frameSkips ?? [])
 				setUrl(document.url)
-				const listed = await dataSource.listFields(documentId)
-				if (cancelled) return
-				setFields(listed)
-				setFrozen(listed.some(field => field.signed))
 			} catch (loadError: unknown) {
 				if (cancelled) return
 				setError(getOrpcMutationErrorMessage(loadError, "Could not open this document."))
@@ -160,8 +158,35 @@ export function QsignFieldPlacement({
 		return () => {
 			cancelled = true
 		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- scope is read through scopeKey via dataSource
-	}, [dataSource, documentId])
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- scope is read through scopeKey
+	}, [scopeKey, documentId])
+
+	React.useEffect(() => {
+		let cancelled = false
+		const fieldsDocumentKey = JSON.stringify([scopeKey, documentId])
+		if (fieldsDocumentKeyRef.current !== fieldsDocumentKey) {
+			fieldsDocumentKeyRef.current = fieldsDocumentKey
+			setFieldsReady(false)
+			setFields([])
+			setWorkingFields(null)
+		}
+		void dataSource
+			.listFields(documentId)
+			.then(listed => {
+				if (cancelled) return
+				setFields(listed)
+				setFrozen(listed.some(field => field.signed))
+				setFieldsReady(true)
+			})
+			.catch(loadError => {
+				if (cancelled) return
+				setError(getOrpcMutationErrorMessage(loadError, "Could not open this document."))
+				setFieldsReady(true)
+			})
+		return () => {
+			cancelled = true
+		}
+	}, [dataSource, documentId, scopeKey])
 
 	React.useEffect(
 		() => () => {
@@ -228,7 +253,7 @@ export function QsignFieldPlacement({
 					{error}
 				</p>
 			) : null}
-			{loading ? (
+			{loading || (!fieldsReady && !error) ? (
 				<div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-sm">
 					<Spinner className="size-4" />
 					Loading the document…

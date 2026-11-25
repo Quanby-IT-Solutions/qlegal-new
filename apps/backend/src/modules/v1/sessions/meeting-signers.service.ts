@@ -714,47 +714,43 @@ export class MeetingSignersService {
 			})
 		}
 
-		// Pre-signed DocOnChain projects only list the ENP, but the appointment client is still the
-		// principal who attests before sealing and signs the ENB pad afterwards.
+		// The pre-signed uploader must remain assigned even when the ENP adds another unsigned
+		// principal. That uploader attests and signs the ENB pad; uploaded parties are marked as
+		// viewers below, while to-sign parties still receive live signing fields.
 		const preSignedClientPrincipalId =
-			preSignedEnpOnly && apt.clientUserId && apt.clientUserId !== apt.enpUserId
+			isPreSigned &&
+			apt.clientUserId &&
+			apt.clientUserId !== apt.enpUserId &&
+			!nonEnp.some(signer => signer.userId === apt.clientUserId)
 				? apt.clientUserId
 				: null
 
-		// ENP/notary always signs last — ignore client-provided notarial order.
-		const orderedSigners = preSignedEnpOnly
-			? [
-					...(preSignedClientPrincipalId
-						? [
-								{
-									userId: preSignedClientPrincipalId,
-									role: "principal" as MeetingSignerRole,
-									appearanceMode: undefined as SignerAppearanceMode | undefined,
-									participationRole: undefined as "signer" | "viewer" | undefined,
-								},
-							]
-						: []),
-					{
-						userId: apt.enpUserId,
-						role: "notary" as MeetingSignerRole,
-						appearanceMode: undefined as SignerAppearanceMode | undefined,
-						participationRole: undefined as "signer" | "viewer" | undefined,
-					},
-				]
-			: [
-					...nonEnp.map(s => ({
-						userId: s.userId,
-						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
-						appearanceMode: s.appearanceMode,
-						participationRole: s.participationRole,
-					})),
-					{
-						userId: apt.enpUserId,
-						role: "notary" as MeetingSignerRole,
-						appearanceMode: undefined as SignerAppearanceMode | undefined,
-						participationRole: undefined as "signer" | "viewer" | undefined,
-					},
-				]
+		// ENP/notary always signs last — ignore client-provided notarial order. Put the uploader
+		// first when they are not already in the submitted roster so party/field order stays stable.
+		const orderedSigners = [
+			...(preSignedClientPrincipalId
+				? [
+						{
+							userId: preSignedClientPrincipalId,
+							role: "principal" as MeetingSignerRole,
+							appearanceMode: undefined as SignerAppearanceMode | undefined,
+							participationRole: undefined as "signer" | "viewer" | undefined,
+						},
+					]
+				: []),
+			...nonEnp.map(s => ({
+				userId: s.userId,
+				role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
+				appearanceMode: s.appearanceMode,
+				participationRole: s.participationRole,
+			})),
+			{
+				userId: apt.enpUserId,
+				role: "notary" as MeetingSignerRole,
+				appearanceMode: undefined as SignerAppearanceMode | undefined,
+				participationRole: undefined as "signer" | "viewer" | undefined,
+			},
+		]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
 		for (const s of orderedSigners) {

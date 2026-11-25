@@ -1337,6 +1337,14 @@ export const DocumentReviewRequestSchema = z.object({
 		.nullable()
 		.optional()
 		.default(null),
+	/** Pre-signed IEN document that still needs this principal's attestation. */
+	pendingIenAttestation: z
+		.object({
+			appointmentId: z.string(),
+			documentFileId: z.string(),
+		})
+		.nullable()
+		.optional(),
 	/**
 	 * IEN QuickSign: appointment whose electronic notarial book (ENB) still needs this
 	 * viewer's confirmation. Drives the in-app Confirm notarial book CTA (not only QChat).

@@ -286,8 +286,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const profileQ = useAuthProfileMeQuery()
 	const requestPreview = requestQ.data
 	const profile = profileQ.data as UserProfile | undefined
+	const activeIenSigningPreview = requestPreview?.activeIenSigning ?? null
+	const pendingIenAttestationPreview = requestPreview?.pendingIenAttestation ?? null
+	const pendingIenAttestationMatchesActive = Boolean(
+		pendingIenAttestationPreview &&
+		(!activeIenSigningPreview ||
+			(activeIenSigningPreview.appointmentId === pendingIenAttestationPreview.appointmentId &&
+				activeIenSigningPreview.documentFileId === pendingIenAttestationPreview.documentFileId))
+	)
 	const clientIenSigningPreview =
-		requestPreview?.clientId === profile?.id ? requestPreview.activeIenSigning : null
+		requestPreview?.clientId === profile?.id
+			? pendingIenAttestationMatchesActive
+				? pendingIenAttestationPreview
+				: activeIenSigningPreview
+			: null
 	const ienEnpAnchorQ = useEnpAnchorStatusQuery(clientIenSigningPreview?.appointmentId, {
 		enabled: Boolean(clientIenSigningPreview?.appointmentId),
 	})
@@ -485,6 +497,15 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: null
 	const pendingEnbSignAppointmentId =
 		request.pendingEnbSignAppointmentId ?? approvedActiveEnbAppointmentId
+	const pendingIenAttestation = request.pendingIenAttestation ?? null
+	const canAttestPreSignedDocument = Boolean(
+		!isEnp &&
+		!request.notarizationComplete &&
+		pendingIenAttestation &&
+		(!activeIenSigning ||
+			(activeIenSigning.appointmentId === pendingIenAttestation.appointmentId &&
+				activeIenSigning.documentFileId === pendingIenAttestation.documentFileId))
+	)
 	const enbHandledInIenFlow = Boolean(
 		!isEnp && request.approvedPath === "quicksign" && pendingEnbSignAppointmentId
 	)
@@ -508,16 +529,29 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			waitingOnOthers: true,
 		}
 	}
+	if (canAttestPreSignedDocument) {
+		clientStep = {
+			action: VERIFY_PRESENCE_AND_SIGN_ACTION,
+			instruction:
+				"Your pre-signed document still needs your attestation. Verify your presence to continue.",
+			waitingOnOthers: false,
+		}
+	}
 	const clientStepAction = (() => {
 		if (clientStep?.action === CONFIRM_NOTARIAL_BOOK_ACTION && pendingEnbSignAppointmentId) {
 			return () => router.push(`/appointments/${pendingEnbSignAppointmentId}/enb-sign` as Route)
 		}
-		if (clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION && activeIenSigning) {
+		if (
+			clientStep?.action === VERIFY_PRESENCE_AND_SIGN_ACTION &&
+			(canAttestPreSignedDocument || activeIenSigning)
+		) {
+			const target = canAttestPreSignedDocument ? pendingIenAttestation : activeIenSigning
+			if (!target) return undefined
 			return () =>
 				router.push(
 					buildIenSignHref({
-						appointmentId: activeIenSigning.appointmentId,
-						documentFileId: activeIenSigning.documentFileId,
+						appointmentId: target.appointmentId,
+						documentFileId: target.documentFileId,
 						role: "principal",
 					}) as Route
 				)
