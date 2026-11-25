@@ -171,12 +171,13 @@ describe("qsignRosterLockedAfterSend (T-012 MED 2)", () => {
 	})
 })
 
-describe("qsignSignerRowsSync scope (T-012 MED 3, Ken: IEN only)", () => {
+describe("qsignSignerRowsSync scope (QSign IEN)", () => {
 	const ien = { signingProvider: "qsign", isPreSigned: false, sessionMode: "in_person" }
 
-	it("an IEN QSign project reconciles its rows and keeps an unchanged plot", () => {
+	it("IEN QSign projects, including pre-signed, reconcile rows and keep an unchanged plot", () => {
 		const sync = qsignSignerRowsSync(ien)
 		expect(sync).toBe("reconcile")
+		expect(qsignSignerRowsSync({ ...ien, isPreSigned: true })).toBe("reconcile")
 		expect(
 			keepQsignPlotOnSignerSync({
 				sync,
@@ -196,7 +197,6 @@ describe("qsignSignerRowsSync scope (T-012 MED 3, Ken: IEN only)", () => {
 		["QSign with no known session", { ...ien, sessionMode: null }],
 		["DocOnChain IEN", { ...ien, signingProvider: "doconchain" }],
 		["DocOnChain pre-signed", { ...ien, signingProvider: "doconchain", isPreSigned: true }],
-		["QSign pre-signed IEN", { ...ien, isPreSigned: true }],
 		["no provider yet", { ...ien, signingProvider: null }],
 	])("%s keeps the old delete-and-replace and plot reset", (_label, input) => {
 		const sync = qsignSignerRowsSync(input)
