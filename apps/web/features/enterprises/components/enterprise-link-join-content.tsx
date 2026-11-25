@@ -16,6 +16,13 @@ import {
 	useEnterpriseLinkInviteResolveQuery,
 } from "@/features/enterprises/api/enterprises.hooks"
 
+/** §6.2 "This link can't be completed. {reason}." — the reason always ends in one full stop. */
+export function linkReasonSentence(reason: string | null): string {
+	const text = reason?.trim() ?? ""
+	if (!text) return "Ask the enterprise admin to send a new invite."
+	return /[.!?]$/.test(text) ? text : `${text}.`
+}
+
 /** §6.2 `/join/enterprise-link/{token}`: the signed-in owner of a root enterprise decides. */
 export function EnterpriseLinkJoinContent({ token }: { token: string }) {
 	const router = useRouter()
@@ -116,33 +123,45 @@ export function EnterpriseLinkJoinContent({ token }: { token: string }) {
 					This link can&apos;t be completed.
 				</h1>
 				<p role="alert" className="text-sm text-red-700 dark:text-red-300">
-					{invite.reason}
+					{linkReasonSentence(invite.reason)}
 				</p>
 			</>
 		)
 	} else {
 		const child = invite.childName ?? "your enterprise"
+		const parent = invite.parentName
 		content = (
 			<>
 				<div className="space-y-1">
 					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						Department invite
 					</p>
-					<h1 className="text-foreground text-xl font-semibold">
-						Link {child} under {invite.parentName}?
+					<h1 className="text-foreground text-xl font-semibold text-balance">
+						Link {child} under {parent}?
 					</h1>
 				</div>
-				<p className="text-muted-foreground text-sm">
-					{invite.parentName}&apos;s clients will be able to book your notaries. {invite.parentName}
-					&apos;s admin will be able to manage {child}.
+				{/* §6.2 body: one sentence pair, names emphasised so they never read as a control. */}
+				<p data-testid="link-invite-body" className="text-muted-foreground text-sm leading-relaxed">
+					<strong className="text-foreground font-medium">{parent}</strong>
+					{"'s clients will be able to book your notaries. "}
+					<strong className="text-foreground font-medium">{parent}</strong>
+					{"'s admin will be able to manage "}
+					<strong className="text-foreground font-medium">{child}</strong>.
 				</p>
-				<div className="bg-muted/40 rounded-lg p-3 text-sm">
+				<div
+					data-testid="link-invite-session"
+					className="bg-muted/40 border-border rounded-lg border p-3 text-sm"
+				>
 					<p className="text-foreground font-medium">Signed in as {user?.name || user?.email}</p>
-					<p className="text-muted-foreground">
+					<p className="text-muted-foreground break-words">
 						{user?.email} · owner of {child}
 					</p>
 				</div>
-				<div className="flex flex-wrap justify-end gap-2">
+				<div
+					role="group"
+					aria-label="Respond to this invite"
+					className="border-border flex flex-wrap justify-end gap-2 border-t pt-4"
+				>
 					<Button
 						variant="outline"
 						disabled={decline.isPending || accept.isPending}
