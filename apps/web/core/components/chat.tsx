@@ -154,6 +154,7 @@ function ChatBubbleMessage({ children, typing = false, className }: ChatBubbleMe
 
 	return (
 		<div
+			data-slot="chat-bubble-message"
 			className={cn(
 				"px-3.5 py-2 text-sm leading-relaxed shadow-xs",
 				variant === "sent"

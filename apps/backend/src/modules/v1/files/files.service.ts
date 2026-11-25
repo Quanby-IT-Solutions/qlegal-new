@@ -89,8 +89,12 @@ import {
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
+import { downloadFileName, signedUrlResponseOverrides } from "./lib/file-response-headers"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
-import { withSniffedCommissionCertificateMime } from "./sniff-upload-mime"
+import {
+	withSniffedCommissionCertificateMime,
+	withSniffedDmAttachmentMime,
+} from "./sniff-upload-mime"
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -156,6 +160,20 @@ function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null 
 	return mime.startsWith("video/")
 }
 
+/** T-013: presigned-GET response type and disposition for a `file_objects` row. */
+function signedResponseOverrides(row: {
+	id: string
+	s3Key: string
+	purpose: string | null
+	mime: string | null
+}) {
+	return signedUrlResponseOverrides({
+		mime: row.mime,
+		...(shouldForceVideoMp4(row) ? { forcedContentType: "video/mp4" } : {}),
+		fileName: downloadFileName({ s3Key: row.s3Key, mime: row.mime, fileId: row.id }),
+	})
+}
+
 /** T-009 L-d: a non-staff viewer asked for a signed URL to a staff-owned file. */
 export const STAFF_FILE_NO_SIGNED_URL_MESSAGE = "This file can't be opened here."
 
@@ -215,13 +233,24 @@ export class FilesService {
 				"Legal template uploads must use the ENP legal-template upload endpoint"
 			)
 		}
-		assertMimeAllowedForBucket(bucket, args.file.mimetype)
-		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
+		// T-013: a QChat attachment is stored and served as what its bytes are; SVG, HTML and
+		// anything else off the allow-list is refused whatever the client called it.
+		let file = args.file
+		if (purpose === "dm_attachment") {
+			try {
+				file = await withSniffedDmAttachmentMime(args.file)
+			} catch (error) {
+				await unlink(args.file.path).catch(() => undefined)
+				throw error
+			}
+		}
+		assertMimeAllowedForBucket(bucket, file.mimetype)
+		assertMimeAllowedForPurpose(purpose, file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
 		assertFileSizeForPurpose(purpose, args.file.size)
 
 		let uploadPath = args.file.path
-		let uploadMime = args.file.mimetype
+		let uploadMime = file.mimetype
 		let uploadSize = args.file.size
 		let uploadOriginalName = args.file.originalname
 		let compressionReport: AiCompressionReport | undefined
@@ -229,7 +258,7 @@ export class FilesService {
 
 		const compression = await this.compressionAgent.optimizeUpload({
 			filePath: args.file.path,
-			mime: args.file.mimetype,
+			mime: file.mimetype,
 			originalName: args.file.originalname,
 			originalSizeBytes: args.file.size,
 			purpose,
@@ -284,7 +313,7 @@ export class FilesService {
 						key: `${s3Key}.original`,
 						subOrgId: args.subOrgId,
 						filePath: args.file.path,
-						contentType: args.file.mimetype,
+						contentType: file.mimetype,
 					})
 				} catch (error) {
 					this.logger.warn(
@@ -1691,7 +1720,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1762,7 +1791,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1793,7 +1822,7 @@ export class FilesService {
 			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
-			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
+			...signedResponseOverrides(row),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -1807,13 +1836,15 @@ export class FilesService {
 			await this.assertSessionRecordingAccessNotExpired(fileId)
 		}
 		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		// T-013: the name a non-inline type is saved under (`Content-Disposition`).
+		const fileName = downloadFileName({ s3Key: row.s3Key, mime: row.mime, fileId: row.id })
 		if (shouldForceVideoMp4(row)) {
-			return { ...opened, contentType: "video/mp4" }
+			return { ...opened, contentType: "video/mp4", fileName }
 		}
 		if (typeof row.mime === "string" && row.mime.trim().length > 0) {
-			return { ...opened, contentType: row.mime.trim() }
+			return { ...opened, contentType: row.mime.trim(), fileName }
 		}
-		return opened
+		return { ...opened, fileName }
 	}
 
 	/** Blocks download/view when the recording's access window has elapsed. */
