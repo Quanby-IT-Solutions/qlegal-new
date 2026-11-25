@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { dmReplyPreviewText } from "./dm-reply-preview"
 
 describe("dmReplyPreviewText", () => {
-	it("falls back when the original is unavailable", () => {
+	it("uses the one deleted copy when the original is unavailable (T-013 §5.2)", () => {
 		expect(
 			dmReplyPreviewText({
 				id: "missing",
@@ -15,7 +15,7 @@ describe("dmReplyPreviewText", () => {
 				isDeletedForEveryone: false,
 				unavailable: true,
 			})
-		).toBe("Original message unavailable")
+		).toBe("Original message was deleted")
 	})
 
 	it("labels deleted and attachment originals", () => {
