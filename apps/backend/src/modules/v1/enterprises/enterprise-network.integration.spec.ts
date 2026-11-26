@@ -641,9 +641,29 @@ suite("T-014 enterprise network (integration)", () => {
 			)
 			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent?.state).toBe("expired")
 			expect(await rejection(svc.claimEnpInvite(token, U.oEnp))).toEqual({
-				status: 404,
+				status: 400,
 				message: "This invite has expired. Ask the enterprise admin to send a new one.",
 			})
+		})
+
+		it("a failed move gives the consent back so the ENP can retry once", async () => {
+			const token = await sendConsent()
+			const before = sent.length
+			attach.mockRejectedValueOnce(new Error("db down"))
+			await expect(svc.claimEnpInvite(token, U.oEnp)).rejects.toThrow("db down")
+			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent?.state).toBe("pending")
+			attach.mockResolvedValueOnce(false)
+			expect(await rejection(svc.claimEnpInvite(token, U.oEnp))).toEqual({
+				status: 400,
+				message: "Your notary account could not be assigned to this enterprise",
+			})
+			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent?.state).toBe("pending")
+			expect(sent.slice(before)).toEqual([])
+			await expect(svc.claimEnpInvite(token, U.oEnp)).resolves.toEqual({
+				ok: true,
+				enterpriseName: ORG.company,
+			})
+			expect(await rejection(svc.claimEnpInvite(token, U.oEnp))).toMatchObject({ status: 404 })
 		})
 
 		it("a new transfer for the same ENP revokes the older consent", async () => {

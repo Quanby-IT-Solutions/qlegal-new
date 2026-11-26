@@ -896,7 +896,7 @@ export class EnterprisesService {
 		userId: string
 	): Promise<{ ok: true; enterpriseName: string }> {
 		const state = consentState(consent)
-		if (state === "expired") throw new NotFoundException(ENP_CONSENT_EXPIRED_MESSAGE)
+		if (state === "expired") throw new BadRequestException(ENP_CONSENT_EXPIRED_MESSAGE)
 		if (state !== "pending") throw new NotFoundException(ENP_CONSENT_USED_MESSAGE)
 		const [user] = await db
 			.select({ email: users.email, name: users.name })
@@ -931,13 +931,26 @@ export class EnterprisesService {
 		const previousFirmId = await firmSubOrgIdForEnpUser(userId)
 		const previous =
 			previousFirmId && previousFirmId !== target.id ? await this.firmSummary(previousFirmId) : null
-		const attached = await this.enpMembership.attachExistingEnpByEmail(user.email, target.id)
-		if (!attached) {
-			// Nothing moved: give the consent back so the ENP can retry.
-			await db
+		// Nothing moved (false or a throw): give the consent back so the ENP can retry.
+		const restoreConsent = () =>
+			db
 				.update(enterpriseEnpTransferConsents)
 				.set({ status: "pending", decidedAt: null, updatedAt: new Date() })
-				.where(eq(enterpriseEnpTransferConsents.id, consent.id))
+				.where(
+					and(
+						eq(enterpriseEnpTransferConsents.id, consent.id),
+						eq(enterpriseEnpTransferConsents.status, "accepted")
+					)
+				)
+		let attached: boolean
+		try {
+			attached = await this.enpMembership.attachExistingEnpByEmail(user.email, target.id)
+		} catch (error) {
+			await restoreConsent()
+			throw error
+		}
+		if (!attached) {
+			await restoreConsent()
 			throw new BadRequestException("Your notary account could not be assigned to this enterprise")
 		}
 		await this.audit(userId, "enterprise_enp_invite_claimed", target.id, {
