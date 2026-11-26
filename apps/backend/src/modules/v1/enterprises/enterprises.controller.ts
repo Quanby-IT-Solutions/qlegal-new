@@ -151,6 +151,9 @@ export class EnterprisesController {
 			const ctx = sessionContext(req)
 			return runOrpcHandler(async () => {
 				const result = await this.clients.resend(input.inviteId, ctx)
+				await this.service.audit(ctx.userId, "enterprise_client_invite_resent", result.subOrgId, {
+					inviteId: input.inviteId,
+				})
 				return { ok: true as const, email: result.inviteEmail }
 			})
 		})

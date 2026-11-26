@@ -88,13 +88,17 @@ function mockSelectSequence(results: unknown[][]) {
 	}
 }
 
-function captureTx() {
+function captureTx(casRows: unknown[] = [{ id: "invite-1" }]) {
 	const updated: Record<string, unknown>[] = []
 	const tx = {
 		update: jest.fn().mockReturnValue({
 			set: jest.fn((vals: Record<string, unknown>) => {
 				updated.push(vals)
-				return { where: jest.fn().mockResolvedValue(undefined) }
+				// Awaitable for plain updates; `.returning()` for the CAS invite accept.
+				const whereResult = Object.assign(Promise.resolve(undefined), {
+					returning: jest.fn().mockResolvedValue(casRows),
+				})
+				return { where: jest.fn().mockReturnValue(whereResult) }
 			}),
 		}),
 		insert: jest.fn(),
@@ -281,6 +285,28 @@ describe("FirmClientInviteService.accept", () => {
 			)
 		).rejects.toBeInstanceOf(BadRequestException)
 		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it("LOW: CAS accept fails cleanly when the invite was revoked or used after it was read", async () => {
+		mockSelectSequence([
+			[inviteRow()],
+			[{ name: "Armando" }],
+			[{ email: "client@firm.ph" }],
+			[],
+			[{ userId: "client-user-1", subOrgId: "personal-org-1", firmSubOrgId: null }],
+		])
+		captureTx([])
+		await expect(
+			service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
+		).rejects.toThrow("This invite link is invalid or has already been used")
 	})
 
 	it("rejects an unknown token", async () => {
@@ -568,12 +594,7 @@ describe("FirmClientInviteService QR join", () => {
 	})
 
 	it("throttles repeat confirmation emails for the same QR join", async () => {
-		mockSelectSequence([
-			[],
-			[],
-			[firmOrg()],
-			[inviteRow({ updatedAt: new Date(), source: "qr" })],
-		])
+		mockSelectSequence([[], [], [firmOrg()], [inviteRow({ updatedAt: new Date(), source: "qr" })]])
 		const sendTransactional = jest.fn()
 		const qrService = new FirmClientInviteService({ sendTransactional } as never)
 

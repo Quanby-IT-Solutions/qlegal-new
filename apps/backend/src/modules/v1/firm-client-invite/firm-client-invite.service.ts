@@ -36,6 +36,8 @@ import {
 /** T-014 H1 (design §7.5): ENP or staff sessions can't join a firm as a client. */
 export const CLIENT_JOIN_ONLY_MESSAGE = "This join link is for clients."
 
+const INVITE_NOT_PENDING_MESSAGE = "This invite is no longer pending"
+
 export const QR_JOIN_RACE_MESSAGE =
 	"A confirmation for this email is already on its way. Check your inbox."
 
@@ -309,21 +311,30 @@ export class FirmClientInviteService {
 		const org = await this.requireFirm(invite.subOrgId)
 		const { token, tokenHash } = newFirmClientInviteToken()
 		const now = new Date()
-		await db
+		// CAS: an accept or revoke that lands first wins; the resend then changes nothing.
+		const [resent] = await db
 			.update(firmClientInvites)
 			.set({
 				tokenHash,
 				expiresAt: new Date(now.getTime() + FIRM_CLIENT_INVITE_TTL_MS),
 				updatedAt: now,
 			})
-			.where(eq(firmClientInvites.id, invite.id))
+			.where(
+				and(
+					eq(firmClientInvites.id, invite.id),
+					isNull(firmClientInvites.acceptedAt),
+					isNull(firmClientInvites.revokedAt)
+				)
+			)
+			.returning({ id: firmClientInvites.id })
+		if (!resent) throw new BadRequestException(INVITE_NOT_PENDING_MESSAGE)
 		await this.sendInviteEmail({
 			email: invite.email,
 			name: invite.email,
 			orgName: org.name,
 			token,
 		})
-		return { ok: true as const, inviteEmail: invite.email }
+		return { ok: true as const, inviteEmail: invite.email, subOrgId: invite.subOrgId }
 	}
 
 	/**
@@ -445,10 +456,28 @@ export class FirmClientInviteService {
 			return { ok: true as const, inviteEmail: invite.email, subOrgId: invite.subOrgId }
 		}
 		const now = new Date()
-		await db
+		// CAS: never revoke an invite that was accepted (or revoked) after the read above.
+		const [revoked] = await db
 			.update(firmClientInvites)
 			.set({ revokedAt: now, updatedAt: now })
-			.where(and(eq(firmClientInvites.id, invite.id), isNull(firmClientInvites.revokedAt)))
+			.where(
+				and(
+					eq(firmClientInvites.id, invite.id),
+					isNull(firmClientInvites.acceptedAt),
+					isNull(firmClientInvites.revokedAt)
+				)
+			)
+			.returning({ id: firmClientInvites.id })
+		if (!revoked) {
+			const [current] = await db
+				.select({ acceptedAt: firmClientInvites.acceptedAt })
+				.from(firmClientInvites)
+				.where(eq(firmClientInvites.id, invite.id))
+				.limit(1)
+			if (current?.acceptedAt) {
+				throw new BadRequestException("This invite has already been accepted")
+			}
+		}
 		return { ok: true as const, inviteEmail: invite.email, subOrgId: invite.subOrgId }
 	}
 
@@ -862,7 +891,9 @@ export class FirmClientInviteService {
 				})
 			}
 			if (args.emailInvite && !args.emailInvite.acceptedAt) {
-				await tx
+				// CAS: an invite revoked or accepted since it was read can't be accepted; the whole
+				// join rolls back.
+				const [accepted] = await tx
 					.update(firmClientInvites)
 					.set({
 						acceptedAt: now,
@@ -870,7 +901,17 @@ export class FirmClientInviteService {
 						invitedByEnpUserId: args.emailInvite.invitedByEnpUserId ?? args.invitedByEnpUserId,
 						updatedAt: now,
 					})
-					.where(eq(firmClientInvites.id, args.emailInvite.id))
+					.where(
+						and(
+							eq(firmClientInvites.id, args.emailInvite.id),
+							isNull(firmClientInvites.acceptedAt),
+							isNull(firmClientInvites.revokedAt)
+						)
+					)
+					.returning({ id: firmClientInvites.id })
+				if (!accepted) {
+					throw new NotFoundException("This invite link is invalid or has already been used")
+				}
 			}
 			if (joiningFirm) {
 				// Otherwise the client stays in Personal and uploads go to the public pool, not the firm.

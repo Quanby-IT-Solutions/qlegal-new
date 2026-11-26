@@ -594,6 +594,107 @@ suite("T-014 enterprise network (integration)", () => {
 		})
 	})
 
+	describe("LOW: client invite CAS and resend audit", () => {
+		const joiner = "t14n-cas-joiner"
+		const joinerEmail = `${joiner}@t014.test`
+
+		async function clearJoiner() {
+			await pg.query(`delete from client_profiles where user_id = $1`, [joiner])
+			await pg.query(`delete from firm_client_invites where lower(email) = $1`, [joinerEmail])
+			await pg.query(`delete from users where id = $1`, [joiner])
+		}
+
+		afterEach(clearJoiner)
+
+		it("a revoke racing an accept never leaves an invite both accepted and revoked", async () => {
+			for (let i = 0; i < 4; i++) {
+				await clearJoiner()
+				await pg.query(
+					`insert into users (id, name, email, platform_role, email_verified) values ($1, $1, $2, 'none', true)`,
+					[joiner, joinerEmail]
+				)
+				const invite = await clients.invite(
+					{ subOrgId: ORG.company, email: joinerEmail },
+					companyCtx,
+					{ invitedByUserId: U.cAdmin }
+				)
+				const token = lastToken()
+				await Promise.allSettled([
+					clients.revoke(invite.id, companyCtx),
+					clients.accept(
+						{ token, firstName: "Cas", lastName: "Joiner", email: joinerEmail },
+						{ userId: joiner }
+					),
+				])
+				const { rows } = await pg.query(
+					`select accepted_at is not null as accepted, revoked_at is not null as revoked
+					 from firm_client_invites where id = $1`,
+					[invite.id]
+				)
+				expect(rows[0].accepted && rows[0].revoked).toBe(false)
+				const { rows: profiles } = await pg.query(
+					`select firm_sub_org_id from client_profiles where user_id = $1`,
+					[joiner]
+				)
+				// Joined iff accepted.
+				expect(profiles.length > 0 && profiles[0].firm_sub_org_id === ORG.company).toBe(
+					rows[0].accepted
+				)
+			}
+		})
+
+		it("revoking an accepted invite is refused; resending a revoked one is refused", async () => {
+			const invite = await clients.invite(
+				{ subOrgId: ORG.company, email: joinerEmail },
+				companyCtx,
+				{ invitedByUserId: U.cAdmin }
+			)
+			await pg.query(`update firm_client_invites set accepted_at = now() where id = $1`, [
+				invite.id,
+			])
+			expect(await rejection(clients.revoke(invite.id, companyCtx))).toEqual({
+				status: 400,
+				message: "This invite has already been accepted",
+			})
+			await pg.query(`delete from firm_client_invites where id = $1`, [invite.id])
+			const second = await clients.invite(
+				{ subOrgId: ORG.company, email: joinerEmail },
+				companyCtx,
+				{ invitedByUserId: U.cAdmin }
+			)
+			await clients.revoke(second.id, companyCtx)
+			expect(await rejection(clients.resend(second.id, companyCtx))).toMatchObject({
+				status: 400,
+			})
+		})
+
+		it("resending a client invite through the route writes an audit event", async () => {
+			const invite = await clients.invite(
+				{ subOrgId: ORG.company, email: joinerEmail },
+				companyCtx,
+				{ invitedByUserId: U.cAdmin }
+			)
+			const { EnterprisesController } = await import("./enterprises.controller")
+			const { call } = await import("@orpc/server")
+			const controller = new EnterprisesController(svc, network, clients)
+			const procedure = await controller.resendClientInvite({
+				qlegalSessionContext: companyCtx,
+			} as never)
+			await expect(call(procedure as never, { inviteId: invite.id } as never)).resolves.toEqual({
+				ok: true,
+				email: joinerEmail,
+			})
+			const { rows } = await pg.query(
+				`select actor_user_id, sub_org_id, payload->>'inviteId' as "inviteId" from audit_events
+				 where event_type = 'enterprise_client_invite_resent' and payload->>'inviteId' = $1`,
+				[invite.id]
+			)
+			expect(rows).toEqual([
+				{ actor_user_id: U.cAdmin, sub_org_id: ORG.company, inviteId: invite.id },
+			])
+		})
+	})
+
 	describe("MED1: QR-created invites are never auto-claimed", () => {
 		const victim = "t14n-med1-victim"
 		const victimEmail = `${victim}@t014.test`
