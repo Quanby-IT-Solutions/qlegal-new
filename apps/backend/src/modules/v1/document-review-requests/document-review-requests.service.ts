@@ -136,6 +136,9 @@ import {
 	FIRM_OPEN_POOL_MESSAGE,
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
+	jobPairingStamp,
+	resolveEnpInitiatedPoolWorkspace,
+	reviewStampFromReplacement,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -986,8 +989,13 @@ export class DocumentReviewRequestsService {
 				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
 			)
 		} else if (inFirmContext) {
-			// Same policy as appointments: firm lists only show jobs stamped with this firm.
-			candidateRows = rows.filter((r) => r.workspaceSubOrgId === ctx.activeSubOrgId)
+			// Same policy as appointments: firm lists only show jobs stamped with this firm, plus
+			// (T-014) this ENP's pool jobs from a parent enterprise's client, keyed on the ENP's firm.
+			candidateRows = rows.filter(
+				(r) =>
+					r.workspaceSubOrgId === ctx.activeSubOrgId ||
+					(r.enpUserId === ctx.userId && r.enpFirmSubOrgId === ctx.activeSubOrgId)
+			)
 		}
 
 		const visibleRows = await this.promoteLegacyPendingClientAcceptances(candidateRows)
@@ -1140,12 +1148,24 @@ export class DocumentReviewRequestsService {
 		if (!proposal?.replacementId) return row
 
 		const [replacement] = await db
-			.select({ id: appointments.id, enpUserId: appointments.enpUserId })
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				enpFirmSubOrgId: appointments.enpFirmSubOrgId,
+				pairingBasis: appointments.pairingBasis,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, proposal.replacementId))
 			.limit(1)
 		if (!replacement) return row
-		if (row.approvedAppointmentId === replacement.id && row.enpUserId === replacement.enpUserId) {
+		// MED2: the review follows the replacement ENP's firm.
+		const stamp = await reviewStampFromReplacement(replacement, row)
+		if (
+			row.approvedAppointmentId === replacement.id &&
+			row.enpUserId === replacement.enpUserId &&
+			(row.enpFirmSubOrgId ?? null) === stamp.enpFirmSubOrgId &&
+			(row.pairingBasis ?? null) === stamp.pairingBasis
+		) {
 			return row
 		}
 
@@ -1155,6 +1175,8 @@ export class DocumentReviewRequestsService {
 			.set({
 				approvedAppointmentId: replacement.id,
 				enpUserId: replacement.enpUserId,
+				enpFirmSubOrgId: stamp.enpFirmSubOrgId,
+				pairingBasis: stamp.pairingBasis,
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))
@@ -1310,6 +1332,10 @@ export class DocumentReviewRequestsService {
 			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
 		> = []
 		let directEnpBooking = false
+		let pairingStamp: Awaited<ReturnType<typeof jobPairingStamp>> = {
+			enpFirmSubOrgId: null,
+			pairingBasis: null,
+		}
 
 		if (targetEnpId) {
 			const [enp] = await db
@@ -1350,9 +1376,10 @@ export class DocumentReviewRequestsService {
 				directEnpBooking = true
 			}
 
-			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
+			const pairingBasis = await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
 				clientActiveContext: ctx.activeContext,
 			})
+			pairingStamp = await jobPairingStamp(targetEnpId, pairingBasis)
 
 			const documentTypeIds = input.documentTypeIds ?? []
 			selectedDocTypes = documentTypeIds.length
@@ -1503,6 +1530,8 @@ export class DocumentReviewRequestsService {
 					dmsSubmissionHash: submissionHash,
 					enpUserId: targetEnpId,
 					workspaceSubOrgId: ctx.activeSubOrgId ?? null,
+					enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
+					pairingBasis: pairingStamp.pairingBasis,
 					title: input.title.trim(),
 					note: input.note?.trim() || null,
 					companyRetainerName,
@@ -1739,7 +1768,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		// Firm secretary flow: use firm membership, not the client's live personal/firm toggle.
-		await assertSameFirmOrIndependent(clientUserId, enpId, {
+		const pairingBasis = await assertSameFirmOrIndependent(clientUserId, enpId, {
 			clientActiveContext: "firm",
 		})
 
@@ -1819,7 +1848,13 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
+		const pairingStamp = await jobPairingStamp(enpId, pairingBasis)
+		// T-014: a pool job (company client, department ENP) lives in the client's firm workspace
+		// so the client sees it; the ENP side matches on enp_firm_sub_org_id.
+		const workspaceSubOrgId =
+			pairingBasis === "enterprise_pool"
+				? await firmSubOrgIdForClientUser(clientUserId)
+				: pairingStamp.enpFirmSubOrgId
 
 		const now = new Date()
 		const [inserted] = await db
@@ -1828,6 +1863,8 @@ export class DocumentReviewRequestsService {
 				clientUserId,
 				enpUserId: enpId,
 				workspaceSubOrgId,
+				enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
+				pairingBasis: pairingStamp.pairingBasis,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? uniqueDocuments[0]?.notarizationType ?? null,
@@ -2077,10 +2114,17 @@ export class DocumentReviewRequestsService {
 
 		// Stamp the ENP's active workspace so personal uploads stay visible in personal
 		// lists (list() hides firm-tagged rows via isVisibleInPersonalWorkspace).
-		const workspaceSubOrgId =
+		const enpWorkspaceSubOrgId =
 			ctx.activeContext === "firm"
 				? (ctx.activeSubOrgId ?? (await firmSubOrgIdForEnpUser(enpUserId)))
 				: (ctx.activeSubOrgId ?? null)
+		// T-014: for a company client whose ENP pool holds this ENP's firm, the job lives in the
+		// client's firm workspace (so the client sees it); the ENP side matches enp_firm_sub_org_id.
+		const pool = await resolveEnpInitiatedPoolWorkspace(
+			ctx.activeContext === "firm" ? enpWorkspaceSubOrgId : null,
+			clientUserId
+		)
+		const workspaceSubOrgId = pool?.clientFirmId ?? enpWorkspaceSubOrgId
 
 		const now = new Date()
 		const [inserted] = await db
@@ -2089,6 +2133,8 @@ export class DocumentReviewRequestsService {
 				clientUserId,
 				enpUserId,
 				workspaceSubOrgId,
+				enpFirmSubOrgId: ctx.activeContext === "firm" ? enpWorkspaceSubOrgId : null,
+				pairingBasis: pool ? "enterprise_pool" : null,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType:
@@ -5041,6 +5087,9 @@ export class DocumentReviewRequestsService {
 				clientUserId: row.clientUserId,
 				enpUserId,
 				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
+				// T-014: the meeting inherits the review's pool pairing for the same ENP.
+				enpFirmSubOrgId: enpUserId === row.enpUserId ? (row.enpFirmSubOrgId ?? null) : null,
+				pairingBasis: enpUserId === row.enpUserId ? (row.pairingBasis ?? null) : null,
 				title: row.title,
 				description: row.note,
 				status: "confirmed",
@@ -8324,6 +8373,9 @@ export class DocumentReviewRequestsService {
 				clientUserId: row.clientUserId,
 				enpUserId,
 				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
+				// T-014: the meeting inherits the review's pool pairing for the same ENP.
+				enpFirmSubOrgId: enpUserId === row.enpUserId ? (row.enpFirmSubOrgId ?? null) : null,
+				pairingBasis: enpUserId === row.enpUserId ? (row.pairingBasis ?? null) : null,
 				title: row.title,
 				description: row.note,
 				status: "quote_sent",

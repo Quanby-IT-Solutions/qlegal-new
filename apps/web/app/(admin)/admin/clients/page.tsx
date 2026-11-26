@@ -8,7 +8,7 @@ import { denyUnlessBootstrapRole } from "@/features/auth/lib/deny-unless-bootstr
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
-	title: "Firm clients",
+	title: "Clients",
 }
 
 export default async function AdminFirmClientsPage() {
@@ -19,8 +19,8 @@ export default async function AdminFirmClientsPage() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Firm clients"
-				description="Clients who joined this firm through a notary invite. Joined clients can only notarize with your firm’s notaries."
+				title="Clients"
+				description="Invite clients by email, or share the join link and QR. A client can belong to only one enterprise."
 			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<AdminFirmClientsContent />

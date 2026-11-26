@@ -138,7 +138,9 @@ describe("AppointmentsController source contract", () => {
 			)
 		)
 		expect(mutationGate).not.toContain("canViewAppointmentAsUsageOperator")
-		expect(mutationGate).toContain("ctx.userId === row.enpUserId || ctx.userId === row.clientUserId")
+		expect(mutationGate).toContain(
+			"ctx.userId === row.enpUserId || ctx.userId === row.clientUserId"
+		)
 	})
 
 	it("keeps consultation quote holds visible while hiding notarization checkout shells", () => {
@@ -164,13 +166,16 @@ describe("AppointmentsController source contract", () => {
 			serviceSource.indexOf("private appointmentWorkspaceScope(")
 		)
 		expect(scopeFn).toContain('ctx.activeContext === "firm"')
-		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, ctx.activeSubOrgId)")
+		expect(scopeFn).toContain("this.firmAppointmentWorkspaceScope(ctx.userId, ctx.activeSubOrgId)")
 		expect(scopeFn).toContain("this.personalAppointmentWorkspaceScope()")
 		expect(scopeFn).toContain("guestInviteeAppointmentExists")
-		// Firm branch uses exact match; personal uses non-firm scope helper
+		// Firm branch: exact workspace match, plus (T-014) the ENP's own pool jobs keyed on its firm.
 		expect(scopeFn).toMatch(
-			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*eq\(appointments\.workspaceSubOrgId,\s*ctx\.activeSubOrgId\)/
+			/ctx\.activeContext === "firm" && ctx\.activeSubOrgId[\s\S]*firmAppointmentWorkspaceScope/
 		)
+		expect(scopeFn).toContain("eq(appointments.workspaceSubOrgId, activeSubOrgId)")
+		expect(scopeFn).toContain("eq(appointments.enpUserId, userId)")
+		expect(scopeFn).toContain("eq(appointments.enpFirmSubOrgId, activeSubOrgId)")
 	})
 
 	it("scopes pending principal IEN quicksign by appointment workspace", () => {
