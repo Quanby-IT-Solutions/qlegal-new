@@ -47,6 +47,7 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { assertEnpCanNotarize } from "@/modules/v1/appointments/lib/assert-enp-can-notarize"
 import { resolveRecordingAccessUntil } from "@/modules/v1/appointments/lib/recording-access-extension-state"
 import {
@@ -1563,7 +1564,10 @@ export class FilesService {
 				if (ctx.role === "admin" || ctx.role === "super_admin" || ctx.role === "maxwell") {
 					return row
 				}
-				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {
+				if (
+					ctx.role === "sub_org_admin" &&
+					(tenantSubOrgIds(ctx) ?? []).includes(application.subOrgId)
+				) {
 					return row
 				}
 			}
