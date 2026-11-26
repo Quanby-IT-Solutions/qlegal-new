@@ -280,6 +280,11 @@ export class ContractAiService {
 		viewer?: QlegalSessionContext
 	) {
 		await this.rateLimit.check(userId)
+		// T-014: check the attached file before anything else, including the unconfigured-AI reply,
+		// so another member's fileObjectId is always refused.
+		const fileRow = data.fileObjectId
+			? await this.assertFileInTenant(data.fileObjectId, subOrgIds, viewer)
+			: null
 		const conversationId = data.conversationId ?? `chat_${Date.now()}`
 		const now = new Date().toISOString()
 
@@ -299,10 +304,9 @@ export class ContractAiService {
 
 		let resolvePart: { resolveToken: string; nestResolveUrl: string; filename: string } | null =
 			null
-		if (data.fileObjectId) {
-			const row = await this.assertFileInTenant(data.fileObjectId, subOrgIds, viewer)
+		if (data.fileObjectId && fileRow) {
 			const { token, nestResolveUrl } = this.mintResolve(subOrgIds, data.fileObjectId)
-			resolvePart = { resolveToken: token, nestResolveUrl, filename: basename(row.s3Key) }
+			resolvePart = { resolveToken: token, nestResolveUrl, filename: basename(fileRow.s3Key) }
 		}
 
 		const py = await this.aiClient.postJson<{

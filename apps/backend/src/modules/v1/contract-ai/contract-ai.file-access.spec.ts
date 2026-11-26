@@ -27,7 +27,17 @@ describe("ContractAiService.assertFileInTenant (T-014)", () => {
 			getActiveRecordForTenant: jest.fn().mockResolvedValue(row),
 			userCanAccessFile: jest.fn().mockResolvedValue(canOpen),
 		}
-		const svc = new ContractAiService(files as never, {} as never, {} as never, {} as never)
+		const rateLimit = { check: jest.fn().mockResolvedValue(undefined) }
+		const svc = new ContractAiService(
+			files as never,
+			{} as never,
+			{ mint: jest.fn().mockReturnValue("t") } as never,
+			rateLimit as never
+		)
+		// The stubbed (unconfigured) AI path: it must not short-circuit the file check.
+		jest
+			.spyOn(svc as unknown as { isAiConfigured: () => boolean }, "isAiConfigured")
+			.mockReturnValue(false)
 		return { svc, files }
 	}
 
@@ -42,5 +52,30 @@ describe("ContractAiService.assertFileInTenant (T-014)", () => {
 	it("returns the file when the caller may open it", async () => {
 		const { svc } = make(true)
 		await expect(svc.assertFileInTenant("f1", ["firm"], qrClient)).resolves.toBe(row)
+	})
+
+	it("chat refuses another member's fileObjectId even when AI is unconfigured", async () => {
+		const { svc, files } = make(false)
+		await expect(
+			svc.chat("cli-b", ["firm"], { message: "hi", fileObjectId: "f1" }, qrClient)
+		).rejects.toMatchObject({ code: "NOT_FOUND" })
+		expect(files.userCanAccessFile).toHaveBeenCalledWith("f1", qrClient)
+	})
+
+	it("chat still answers (stub) with no file, or with a file the caller may open", async () => {
+		const { svc } = make(true)
+		await expect(svc.chat("cli-a", ["firm"], { message: "hi" }, qrClient)).resolves.toMatchObject({
+			reply: expect.any(String),
+		})
+		await expect(
+			svc.chat("cli-a", ["firm"], { message: "hi", fileObjectId: "f1" }, qrClient)
+		).resolves.toMatchObject({ reply: expect.any(String) })
+	})
+
+	it("analyze refuses another member's fileObjectId even when AI is unconfigured", async () => {
+		const { svc } = make(false)
+		await expect(
+			svc.analyze("cli-b", ["firm"], { fileObjectId: "f1", analysisType: "summary" }, qrClient)
+		).rejects.toMatchObject({ code: "NOT_FOUND" })
 	})
 })
