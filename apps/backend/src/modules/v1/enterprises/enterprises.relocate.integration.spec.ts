@@ -207,4 +207,62 @@ suite("EnterprisesService.relocate (integration)", () => {
 			)
 		).rejects.toThrow(/at most 3 levels/)
 	})
+
+	describe("lock order: create takes FOR NO KEY UPDATE on the parent", () => {
+		const platform = { userId: OWNER, role: "admin", subOrgIds: [] as string[] }
+		const createUnderB = (tag: string) =>
+			svc.create(
+				{
+					name: `t14r-lock-${tag}`,
+					address: "Makati",
+					tag: "department",
+					adminName: "Lock Admin",
+					adminEmail: `t14r-lock-${tag}-${Date.now()}@t014.test`,
+					parentId: "t14r-b",
+				},
+				OWNER,
+				platform as never
+			)
+
+		async function withHeldLock(strength: string, fn: () => Promise<void>) {
+			const other = new Client({ connectionString: qaUrl })
+			await other.connect()
+			try {
+				await other.query("begin")
+				await other.query(`select id from sub_orgs where id = 't14r-b' for ${strength}`)
+				await fn().finally(() => other.query("rollback"))
+			} finally {
+				await other.end()
+			}
+		}
+
+		it("a join's FK check (FOR KEY SHARE on the firm) doesn't block a create under it", async () => {
+			await svc.relocate({ nodeId: "t14r-b", parentId: "t14r-a" })
+			await withHeldLock("key share", async () => {
+				const created = await Promise.race([
+					createUnderB("keyshare"),
+					new Promise<null>(resolve => setTimeout(() => resolve(null), 5_000)),
+				])
+				expect(created).not.toBeNull()
+			})
+		})
+
+		it("a relocate's FOR UPDATE on the parent still serializes a create under it", async () => {
+			await svc.relocate({ nodeId: "t14r-b", parentId: "t14r-a" })
+			let settled = false
+			let pending: Promise<{ id: string }> | null = null
+			await withHeldLock("update", async () => {
+				pending = createUnderB("update")
+				void pending.then(
+					() => (settled = true),
+					() => (settled = true)
+				)
+				await new Promise(resolve => setTimeout(resolve, 1_000))
+				expect(settled).toBe(false)
+			})
+			const created = await pending!
+			const { rows } = await pg.query(`select path from sub_orgs where id = $1`, [created.id])
+			expect(rows[0].path).toBe(`/t14r-a/t14r-b/${created.id}`)
+		})
+	})
 })

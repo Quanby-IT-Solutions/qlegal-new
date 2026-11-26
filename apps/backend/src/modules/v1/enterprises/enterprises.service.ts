@@ -337,7 +337,7 @@ export class EnterprisesService {
 	}
 
 	/**
-	 * MED3: lock the parent and its root FOR UPDATE in id order (as `relocate` does), then
+	 * MED3: lock the parent and its root (FOR NO KEY UPDATE) in id order as `relocate` does, then
 	 * recompute the new node's path and depth from the locked parent row, so a concurrent move
 	 * of the parent's subtree can't leave the new child with a stale path.
 	 */
@@ -368,7 +368,11 @@ export class EnterprisesService {
 			.from(subOrgs)
 			.where(inArray(subOrgs.id, [...lockIds].sort()))
 			.orderBy(subOrgs.id)
-			.for("update")
+			// FOR NO KEY UPDATE: still conflicts with relocate's FOR UPDATE and with any UPDATE of
+			// these rows (so create and relocate stay serialized), but not with the FOR KEY SHARE an
+			// FK check takes, so a client/ENP join (users row locked first, then an FK to this firm)
+			// can't deadlock against a create (parent locked first, then the admin's users row).
+			.for("no key update")
 		const parent = locked.find(row => row.id === parentId)
 		if (!parent || parent.deletedAt || parent.kind !== "firm") {
 			throw new NotFoundException("Parent enterprise not found")
