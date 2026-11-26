@@ -228,7 +228,6 @@ function DrawCircle({
 	delay,
 	duration,
 	shouldReduceMotion,
-	strokeWidth,
 	className,
 }: {
 	variant: "inner" | "outer"
@@ -236,7 +235,6 @@ function DrawCircle({
 	delay: number
 	duration: number
 	shouldReduceMotion: boolean
-	strokeWidth: number
 	className?: string
 }) {
 	const ref = useRef<SVGCircleElement>(null)
@@ -278,7 +276,8 @@ function DrawCircle({
 			r={r}
 			fill="none"
 			stroke="currentColor"
-			strokeWidth={strokeWidth}
+			strokeWidth={1}
+			vectorEffect="non-scaling-stroke"
 			strokeLinecap="round"
 			pathLength={1}
 			strokeDasharray="1"
@@ -317,7 +316,7 @@ function OrbitRings({ shouldReduceMotion }: { shouldReduceMotion: boolean }) {
 							}
 				}
 				style={{ transformOrigin: `${RING_CENTER}px ${RING_CENTER}px` }}
-				className="text-primary/30 dark:text-[var(--brand-gold)]/35"
+				className="text-primary/20 dark:text-[var(--brand-gold)]/35"
 			>
 				<DrawCircle
 					variant="inner"
@@ -325,7 +324,6 @@ function OrbitRings({ shouldReduceMotion }: { shouldReduceMotion: boolean }) {
 					delay={HERO_LOAD.innerRingDelay}
 					duration={HERO_LOAD.innerRingDuration}
 					shouldReduceMotion={shouldReduceMotion}
-					strokeWidth={1.5}
 				/>
 			</motion.g>
 			<motion.g
@@ -342,7 +340,7 @@ function OrbitRings({ shouldReduceMotion }: { shouldReduceMotion: boolean }) {
 							}
 				}
 				style={{ transformOrigin: `${RING_CENTER}px ${RING_CENTER}px` }}
-				className="text-primary/40 dark:text-[var(--brand-gold)]/50"
+				className="text-primary/30 dark:text-[var(--brand-gold)]/50"
 			>
 				<DrawCircle
 					variant="outer"
@@ -350,7 +348,6 @@ function OrbitRings({ shouldReduceMotion }: { shouldReduceMotion: boolean }) {
 					delay={HERO_LOAD.outerRingDelay}
 					duration={HERO_LOAD.outerRingDuration}
 					shouldReduceMotion={shouldReduceMotion}
-					strokeWidth={1.75}
 				/>
 			</motion.g>
 		</svg>
