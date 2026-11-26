@@ -3,7 +3,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { Appointment, BookingQuotePaymentStatus } from "@repo/contracts"
+import type {
+	Appointment,
+	BookingQuotePaymentStatus,
+	ClientSelectableQuotePaymentChannel,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Label } from "@/core/components/ui/label"
@@ -13,11 +17,24 @@ import {
 	useAcceptBookingQuoteMutation,
 	useAppointmentQuery,
 	useBookingQuotePaymentStatusQuery,
+	useSelectBookingQuotePaymentChannelMutation,
 } from "@/features/appointments/api/appointments.hooks"
 
 import { BookingQuotePaymentPanel } from "./booking-quote-payment-panel"
 
 type PaymentMethodChoice = "online" | "cash"
+
+const CHANNEL_LABELS: Record<ClientSelectableQuotePaymentChannel, string> = {
+	paymongo: "Card or QR Ph (PayMongo)",
+	external: "External (GCash, Maya, bank transfer)",
+	cash: "Cash",
+}
+
+const CHANNEL_HINTS: Record<ClientSelectableQuotePaymentChannel, string> = {
+	paymongo: "Pay by card or QR Ph on PayMongo Hosted Checkout.",
+	external: "Pay your notary directly and upload proof. They confirm the payment.",
+	cash: "Pay your notary in cash. No online payment is required now.",
+}
 
 export interface BookingQuotePaymentContentProps {
 	appointment: Appointment
@@ -48,27 +65,37 @@ export function BookingQuotePaymentContent({
 	hideFeeBreakdown = false,
 	onOnlineFacilityPreviewChange,
 }: BookingQuotePaymentContentProps) {
-	const isInPerson = appointment.sessionMode === "in_person"
-	const cashQuote = appointment.quotePaymentChannel === "cash"
+	const acceptQuote = useAcceptBookingQuoteMutation()
+	const selectChannel = useSelectBookingQuotePaymentChannelMutation()
+	const aptQ = useAppointmentQuery(enabled ? appointment.id : undefined)
+	const liveAppointment = (aptQ.data as Appointment | undefined) ?? appointment
+	const lockedChannel = liveAppointment.quotePaymentChannel
+	const needsChannelChoice = !lockedChannel
+	const isInPerson = liveAppointment.sessionMode === "in_person"
+	const cashQuote = lockedChannel === "cash"
 	const [paymentMethod, setPaymentMethod] = React.useState<PaymentMethodChoice>("online")
+	const [pendingChannel, setPendingChannel] =
+		React.useState<ClientSelectableQuotePaymentChannel | null>(null)
 	const paidHandledRef = React.useRef(false)
 
-	const acceptQuote = useAcceptBookingQuoteMutation()
-	const aptQ = useAppointmentQuery(enabled ? appointment.id : undefined)
-	const showOnlineFlow = !cashQuote && (!isInPerson || paymentMethod === "online")
+	const showOnlineFlow =
+		!needsChannelChoice && !cashQuote && (!isInPerson || paymentMethod === "online")
 	const appointmentConfirmed =
 		aptQ.data?.status === "confirmed" || appointment.status === "confirmed"
 	const paymentStatusQ = useBookingQuotePaymentStatusQuery(appointment.id, {
-		enabled: enabled && showOnlineFlow && !appointmentConfirmed,
+		enabled: enabled && (showOnlineFlow || needsChannelChoice) && !appointmentConfirmed,
 	})
 	const paymentStatus = paymentStatusQ.data as BookingQuotePaymentStatus | undefined
+	const availableChannels =
+		paymentStatus?.availablePaymentChannels ??
+		([] as ClientSelectableQuotePaymentChannel[])
 	const quotePaid = paymentStatus?.paid ?? appointmentConfirmed
 	const externalMode = Boolean(paymentStatus?.externalPayment)
 	const checkoutUrl = paymentStatus?.checkoutUrl?.trim() || ""
 	const paymongoMode =
 		!externalMode &&
 		(paymentStatus?.paymentProvider === "paymongo" ||
-			appointment.quotePaymentChannel === "paymongo" ||
+			lockedChannel === "paymongo" ||
 			Boolean(checkoutUrl))
 	const einvoiceMode =
 		!externalMode &&
@@ -78,9 +105,17 @@ export function BookingQuotePaymentContent({
 	React.useEffect(() => {
 		if (!enabled) {
 			setPaymentMethod("online")
+			setPendingChannel(null)
 			paidHandledRef.current = false
 		}
 	}, [enabled])
+
+	React.useEffect(() => {
+		if (!needsChannelChoice || availableChannels.length === 0) return
+		setPendingChannel(current =>
+			current && availableChannels.includes(current) ? current : (availableChannels[0] ?? null)
+		)
+	}, [availableChannels, needsChannelChoice])
 
 	React.useEffect(() => {
 		onOnlineFacilityPreviewChange?.(null)
@@ -115,6 +150,93 @@ export function BookingQuotePaymentContent({
 					toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
 				},
 			}
+		)
+	}
+
+	function handleSelectChannel() {
+		if (!pendingChannel || selectChannel.isPending) return
+		selectChannel.mutate(
+			{ id: appointment.id, paymentChannel: pendingChannel },
+			{
+				onSuccess: () => {
+					toast.success(
+						pendingChannel === "cash"
+							? "Cash selected — confirm below"
+							: "Payment method selected"
+					)
+					void aptQ.refetch()
+					void paymentStatusQ.refetch()
+				},
+				onError: err => {
+					toast.error(getOrpcMutationErrorMessage(err, "Could not select payment method"))
+				},
+			}
+		)
+	}
+
+	if (needsChannelChoice) {
+		return (
+			<div className="space-y-4">
+				<div className="space-y-2">
+					<Label className="text-xs">How will you pay?</Label>
+					{paymentStatusQ.isLoading && availableChannels.length === 0 ? (
+						<p className="text-muted-foreground text-sm">Loading payment options…</p>
+					) : availableChannels.length === 0 ? (
+						<p className="text-muted-foreground text-sm">
+							No payment methods are available yet. Ask your notary to set up card or transfer
+							details, then try again.
+						</p>
+					) : (
+						<RadioGroup
+							value={pendingChannel ?? ""}
+							onValueChange={v =>
+								setPendingChannel(v as ClientSelectableQuotePaymentChannel)
+							}
+							className="grid gap-2"
+						>
+							{availableChannels.map(channel => (
+								<div
+									key={channel}
+									className="flex items-start gap-2 rounded-lg border p-3"
+								>
+									<RadioGroupItem
+										value={channel}
+										id={`${idPrefix}-channel-${channel}`}
+										className="mt-0.5"
+									/>
+									<Label
+										htmlFor={`${idPrefix}-channel-${channel}`}
+										className="cursor-pointer space-y-0.5 font-normal"
+									>
+										<span className="block font-medium">{CHANNEL_LABELS[channel]}</span>
+										<span className="text-muted-foreground block text-xs">
+											{CHANNEL_HINTS[channel]}
+										</span>
+									</Label>
+								</div>
+							))}
+						</RadioGroup>
+					)}
+				</div>
+				<div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+					{onBack ? (
+						<Button type="button" variant="outline" onClick={onBack}>
+							Back
+						</Button>
+					) : (
+						<span />
+					)}
+					<Button
+						type="button"
+						onClick={handleSelectChannel}
+						disabled={
+							!pendingChannel || selectChannel.isPending || availableChannels.length === 0
+						}
+					>
+						{selectChannel.isPending ? "Saving…" : "Continue"}
+					</Button>
+				</div>
+			</div>
 		)
 	}
 
@@ -155,15 +277,16 @@ export function BookingQuotePaymentContent({
 							? "You will pay your notary in cash at the session. No online payment is required now."
 							: "You will pay your notary in cash. No online payment is required now."}
 					</p>
-					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
+					{typeof liveAppointment.quoteTotalPhp === "number" &&
+					liveAppointment.quoteTotalPhp > 0 ? (
 						<p className="font-semibold">
-							Amount due in cash: ₱{appointment.quoteTotalPhp.toLocaleString("en-PH")}
+							Amount due in cash: ₱{liveAppointment.quoteTotalPhp.toLocaleString("en-PH")}
 						</p>
 					) : null}
 				</div>
 			) : showOnlineFlow ? (
 				<BookingQuotePaymentPanel
-					isConsultation={appointment.appointmentPurpose === "consultation"}
+					isConsultation={liveAppointment.appointmentPurpose === "consultation"}
 					appointmentId={appointment.id}
 					enabled={enabled && showOnlineFlow}
 					onPaid={handlePaid}
@@ -175,9 +298,11 @@ export function BookingQuotePaymentContent({
 						You will pay your notary in cash at the session. No online payment is required now
 						{einvoiceMode ? " — you do not need to pay the emailed e-invoice" : ""}.
 					</p>
-					{typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0 ? (
+					{typeof liveAppointment.quoteTotalPhp === "number" &&
+					liveAppointment.quoteTotalPhp > 0 ? (
 						<p className="font-semibold">
-							Notarial fees due at session: ₱{appointment.quoteTotalPhp.toLocaleString("en-PH")}
+							Notarial fees due at session: ₱
+							{liveAppointment.quoteTotalPhp.toLocaleString("en-PH")}
 						</p>
 					) : null}
 				</div>
@@ -209,8 +334,8 @@ export function BookingQuotePaymentContent({
 							? "Upload your proof of payment so your notary can confirm"
 							: paymongoMode
 								? checkoutUrl
-									? "Pay with card in the PayMongo checkout window to confirm"
-									: "Preparing card checkout…"
+									? "Pay by card or QR Ph in the PayMongo checkout window to confirm"
+									: "Preparing PayMongo checkout…"
 								: "Pay the e-invoice sent to your email to confirm"}
 					</p>
 				) : null}

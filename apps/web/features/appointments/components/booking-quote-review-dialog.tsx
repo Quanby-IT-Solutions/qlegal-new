@@ -254,21 +254,16 @@ export function BookingQuoteReviewDialog({
 						</div>
 					) : null}
 
-					{!feeRequired &&
-					externalPaidFeePhp === null &&
-					liveAppointment?.quotePaymentChannel === "waived" ? (
-						<WaivedNotarialFeeNotice
-							remarks={quotedLines
-								.map(line => notarialFeeReasonDisplay(line.feeRemarks))
-								.filter(Boolean)}
-						/>
-					) : null}
-
-					{!feeRequired &&
-					externalPaidFeePhp === null &&
-					!isWaivedQuote &&
-					!isBillingArrangement ? (
-						<QuoteStatementOnlyNotice />
+					{!feeRequired && externalPaidFeePhp === null && !isBillingArrangement ? (
+						quoteTotalPhp === 0 || isWaivedQuote ? (
+							<WaivedNotarialFeeNotice
+								remarks={quotedLines
+									.map(line => notarialFeeReasonDisplay(line.feeRemarks))
+									.filter(Boolean)}
+							/>
+						) : (
+							<QuoteStatementOnlyNotice />
+						)
 					) : null}
 
 					{isBillingArrangement ? <BillingArrangementClientNotice /> : null}
@@ -326,7 +321,9 @@ export function BookingQuoteReviewDialog({
 					{canAcceptQuote &&
 					feeRequired &&
 					paymentAppointment &&
-					(!paymentsDisabled || paymentAppointment.quotePaymentChannel === "cash") ? (
+					(!paymentsDisabled ||
+						paymentAppointment.quotePaymentChannel === "cash" ||
+						!paymentAppointment.quotePaymentChannel) ? (
 						<BookingQuotePaymentContent
 							appointment={paymentAppointment}
 							enabled={open}
@@ -340,7 +337,8 @@ export function BookingQuoteReviewDialog({
 					{canAcceptQuote &&
 					feeRequired &&
 					paymentsDisabled &&
-					paymentAppointment?.quotePaymentChannel !== "cash" ? (
+					paymentAppointment?.quotePaymentChannel &&
+					paymentAppointment.quotePaymentChannel !== "cash" ? (
 						<p className="text-muted-foreground text-sm">
 							Online payment is coming soon. Total due:{" "}
 							{formatPhp(quotation?.show ? quotedClientTotalPhp : quoteTotalPhp)}.
@@ -351,7 +349,7 @@ export function BookingQuoteReviewDialog({
 				{!feeRequired && canAcceptQuote ? (
 					<DialogFooter className="mx-0 mb-0 w-full shrink-0 flex-col-reverse gap-2 rounded-none sm:flex-row sm:justify-end">
 						<Button type="button" onClick={handleAcceptZeroFee} disabled={acceptQuote.isPending}>
-							{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
+							{acceptQuote.isPending ? "Accepting…" : "Accept"}
 						</Button>
 					</DialogFooter>
 				) : null}

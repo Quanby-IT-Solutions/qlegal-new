@@ -78,6 +78,12 @@ import {
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
+import {
+	SidebarNavBubble,
+	sidebarNavIconClassName,
+	sidebarNavLabelClassName,
+	sidebarNavLinkClassName,
+} from "@/features/navigation/components/sidebar-nav-highlight"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	isMeetingSessionPath,
@@ -200,24 +206,17 @@ function EnpNavLink({
 				}}
 				aria-describedby={helpId}
 				render={<Link href={item.href as Route} onClick={onNavigate} />}
-				className={cn(
-					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
-					isActive
-						? "bg-sidebar-accent/80 text-sidebar-primary ring-sidebar-border font-medium ring-1"
-						: "text-sidebar-foreground/80 hover:text-sidebar-foreground"
-				)}
+				className={sidebarNavLinkClassName}
 			>
+				<SidebarNavBubble isActive={isActive} />
 				<HugeiconsIcon
 					icon={icon}
-					className={cn(
-						"size-4 shrink-0 transition-colors",
-						isActive
-							? "text-primary"
-							: "text-muted-foreground group-hover/menu-button:text-foreground"
-					)}
+					className={sidebarNavIconClassName(isActive)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
-				<span>{item.label}</span>
+				<span data-nav-label className={sidebarNavLabelClassName}>
+					{item.label}
+				</span>
 			</SidebarMenuButton>
 			{helpText ? (
 				<span id={helpId} className="sr-only">

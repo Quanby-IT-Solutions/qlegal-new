@@ -84,10 +84,8 @@ export function externalPaidFeeQuoteIssue(input: {
 		}
 		return null
 	}
-	if (input.paymentChannel) {
-		if (raw === undefined || raw === null) return null
-		return outsideAmountIssue(raw)
-	}
+	// ₱0 quotes: outside fee is optional (omitted channel → client Accept / waived).
+	if (raw === undefined || raw === null) return null
 	return outsideAmountIssue(raw)
 }
 

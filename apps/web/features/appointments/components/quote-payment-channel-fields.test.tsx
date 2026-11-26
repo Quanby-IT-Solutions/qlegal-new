@@ -76,10 +76,10 @@ function Harness({
 }
 
 describe("QuotePaymentChannelFields", () => {
-	it("defaults to Credit / Debit Card (PayMongo)", () => {
+	it("defaults to Card or QR Ph (PayMongo)", () => {
 		renderWithQuery(<Harness onResolve={vi.fn()} />)
 		expect(
-			screen.getByRole("radio", { name: /Credit or debit card via PayMongo/i })
+			screen.getByRole("radio", { name: /Card or QR Ph via PayMongo/i })
 		).toBeChecked()
 		expect(
 			screen.getByRole("radio", { name: /External \(GCash, Maya, bank transfer\)/i })

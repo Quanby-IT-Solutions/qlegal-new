@@ -90,23 +90,17 @@ import {
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
+import {
+	EnpExternalPaymentSetupFields,
+	useEnpExternalPaymentSetup,
+} from "@/features/appointments/components/enp-external-payment-setup"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
-import {
-	QuoteEinvoiceRequirementNotice,
-	useEsnappedQuoteBlocked,
-} from "@/features/appointments/components/quote-einvoice-requirement-notice"
-import {
-	QuotePaymentChannelFields,
-	quoteSendPaymentSelection,
-	useQuotePaymentChannelDraft,
-} from "@/features/appointments/components/quote-payment-channel-fields"
 import {
 	renRecordingAvailable,
 	RenRecordingPreferenceCheckbox,
 } from "@/features/appointments/components/ren-recording-preference-checkbox"
 import { SessionSignerRolesField } from "@/features/appointments/components/session-signer-roles-field"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
-import { useAvailableBillingCompaniesQuery } from "@/features/client-billing/api/client-billing.hooks"
 import { ConsultationLawyerDisclaimer } from "@/features/consultation/components/consultation-lawyer-disclaimer"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { MarketplaceOfferCountdown } from "@/features/document-review/components/marketplace-offer-countdown"
@@ -389,10 +383,6 @@ export function SendReviewQuoteDialog({
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const sendPending = draft ? draft.pending : sendQuote.isPending
 	const profileQ = useAuthProfileMeQuery()
-	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
-	const altpaynetEnabled = false
-	/** Platform PayMongo — consultation review quotes only; notarization stays offline/external. */
-	const paymongoEnabled = (request?.appointmentPurpose ?? "notarization") === "consultation"
 	const documentTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
 	const [secretaryName, setSecretaryName] = React.useState("")
@@ -418,21 +408,10 @@ export function SendReviewQuoteDialog({
 		| { kind: "field"; fileObjectId: string; field: QuoteLineField }
 		| null
 	>(null)
-	const paymentChannel = useQuotePaymentChannelDraft({
+	const externalPaymentSetup = useEnpExternalPaymentSetup({
 		open,
 		saved: profileQ.data?.externalPaymentDetails,
-		altpaynetEnabled,
-		paymongoEnabled,
 	})
-	const quoteEnpId = request?.enpId?.trim() || null
-	const availableCompaniesQ = useAvailableBillingCompaniesQuery(
-		open && Boolean(quoteEnpId),
-		quoteEnpId
-	)
-	const availableCompanies = availableCompaniesQ.data?.items ?? []
-	const canInlineGrant = availableCompaniesQ.data?.canInlineGrant === true
-	const isArrangementChannel =
-		paymentChannel.channel === "billing_arrangement" || paymentChannel.channel === "waived"
 	const [consultationFeePhp, setConsultationFeePhp] = React.useState("")
 	const [consultationDurationMinutes, setConsultationDurationMinutes] = React.useState<number>(
 		CONSULTATION_DEFAULT_DURATION_MINUTES
@@ -836,29 +815,23 @@ export function SendReviewQuoteDialog({
 			return
 		}
 
-		const payment = quoteSendPaymentSelection({
-			totalPhp,
-			selection:
-				totalPhp === 0 || totalPhp > 0 || isArrangementChannel
-					? paymentChannel.resolve()
-					: { paymentChannel: "altpaynet" },
-			availableCompanies,
-			isConsultation,
-		})
-		if (!payment.ok) {
-			toast.error(payment.message)
+		const clientPaysOnPlatform = totalPhp > 0
+		const externalSetup = clientPaysOnPlatform
+			? externalPaymentSetup.resolve()
+			: { ok: true as const }
+		if (!externalSetup.ok) {
+			toast.error(externalSetup.message)
 			return
 		}
-
-		const clientPaysOnPlatform =
-			totalPhp > 0 && payment.payment.paymentChannel !== "billing_arrangement"
 		const consultationTimeDecision = isConsultation
 			? resolveConsultationTimeDecision(request.proposedSlots?.[0], consultationMeetingIso)
 			: null
 
 		const quote: DraftQuotePayload = {
-			...payment.payment,
-			...(payment.billingCompanyId ? { billingCompanyId: payment.billingCompanyId } : {}),
+			...(totalPhp === 0 ? { paymentChannel: "waived" as const } : {}),
+			...("externalPayment" in externalSetup && externalSetup.externalPayment
+				? { externalPayment: externalSetup.externalPayment }
+				: {}),
 			quoteProposedSlots: quoteDraft.quoteProposedSlots,
 			clientTimeDecision:
 				consultationTimeDecision?.clientTimeDecision ?? quoteDraft.clientTimeDecision,
@@ -1067,9 +1040,6 @@ export function SendReviewQuoteDialog({
 	}
 
 	const isConsultationQuote = (request?.appointmentPurpose ?? "notarization") === "consultation"
-	const allowCashQuote =
-		!isConsultationQuote &&
-		(request?.sessionMode === "remote" || request?.sessionMode === "in_person")
 	const consultationOnlyQuote = isConsultationQuote && lines.length === 0
 
 	const totalPhp = consultationOnlyQuote
@@ -1170,17 +1140,7 @@ export function SendReviewQuoteDialog({
 	}).totalPhp
 	const showQreditQuotation =
 		!isConsultationQuote || (request ? sessionUsesVideoMeeting(request.sessionMode) : false)
-	const clientPaysOnPlatform = totalPhp > 0 && !isArrangementChannel
-	const needsPaymentChannel = clientPaysOnPlatform
-	/** Keep Cash/External visible even when billing is selected so the ENP can switch back. */
-	const showOutrightPayments = totalPhp > 0
-	/** Waive / billing arrangement are notarization-only, so a ₱0 consultation shows no picker. */
-	const showPaymentFields = isConsultationQuote
-		? showOutrightPayments
-		: showOutrightPayments || totalPhp === 0 || isArrangementChannel
-	const esnappedBlocked = useEsnappedQuoteBlocked(
-		needsPaymentChannel && paymentChannel.channel === "altpaynet"
-	)
+	const clientPaysOnPlatform = totalPhp > 0
 	const consultationFeeHelper = ZERO_CONSULTATION_FEE_HELPER
 	const documentFeeLabel = isConsultationQuote ? "Consultation fee (PHP)" : "Fee (PHP)"
 	const consultationFeeLabel = "Consultation fee (PHP)"
@@ -1251,9 +1211,6 @@ export function SendReviewQuoteDialog({
 		) {
 			sessionBlockers.push("Add the meeting address for this in-person session.")
 		}
-		if (esnappedBlocked) {
-			sessionBlockers.push("Complete the required e-Snapped setup before using AltPayNet.")
-		}
 		if (
 			qreditPreviewQ.preview &&
 			qreditPreviewQ.insufficientQredits &&
@@ -1268,7 +1225,6 @@ export function SendReviewQuoteDialog({
 	}, [
 		consultationFeePhp,
 		consultationOnlyQuote,
-		esnappedBlocked,
 		hybridDraft.dirty,
 		hybridDraft.valid,
 		draftSessionSignerCount,
@@ -2077,7 +2033,7 @@ export function SendReviewQuoteDialog({
 											<QuoteClientNotice
 												secretaryName={secretaryName.trim()}
 												secretaryPhone={secretaryPhone.trim()}
-												feeRequired={paymentChannel.channel !== "cash"}
+												feeRequired
 												enpName={profileQ.data?.name}
 												enpPolicy={profileQ.data?.paymentCancellationPolicy}
 											/>
@@ -2158,44 +2114,30 @@ export function SendReviewQuoteDialog({
 										/>
 									</QuoteSection>
 								) : null}
-								{showPaymentFields && request.companyRetainerName?.trim() ? (
-									<div
-										className="border-primary/20 bg-primary/5 rounded-lg border px-3 py-2 text-sm"
-										role="status"
-									>
-										<p className="font-medium">
-											Client noted company retainer: {request.companyRetainerName.trim()}
+								{clientPaysOnPlatform ? (
+									<>
+										<p className="text-muted-foreground text-xs">
+											The client will choose how to pay. Set up direct-payment details below if
+											you want GCash / Maya / bank transfer offered.
+											{isConsultationQuote
+												? " Card (PayMongo) is also offered for consultations when available."
+												: ""}
 										</p>
-										<p className="text-muted-foreground mt-0.5 text-xs">
-											Choose billing arrangement yourself below if this quote should draw from a
-											company retainer.
-										</p>
-									</div>
-								) : null}
-								{showPaymentFields ? (
-									<QuoteSection title="Payment options">
-										<QuotePaymentChannelFields
-											state={paymentChannel}
+										<EnpExternalPaymentSetupFields
+											state={externalPaymentSetup}
 											disabled={sendPending}
-											idPrefix="review-quote-payment"
-											showOutright={showOutrightPayments}
-											showWaiver={!isConsultationQuote && totalPhp === 0}
-											allowBilling={!isConsultationQuote}
-											allowInlineGrant={canInlineGrant}
-											altpaynetEnabled={altpaynetEnabled}
-											paymongoEnabled={paymongoEnabled}
-											allowCash={allowCashQuote}
-											availableCompanies={availableCompanies}
-											companiesLoading={availableCompaniesQ.isLoading}
+											idPrefix="review-quote-external"
 										/>
-									</QuoteSection>
-								) : null}
-								{paymentChannel.channel === "altpaynet" || !needsPaymentChannel ? (
-									<QuoteEinvoiceRequirementNotice
-										error={draft ? draft.error : sendQuote.error}
-										blocked={esnappedBlocked}
-									/>
-								) : null}
+									</>
+								) : !isConsultationQuote ? (
+									<p className="text-muted-foreground text-xs">
+										₱0 quote — the client only needs to accept. Remarks above are shown to them.
+									</p>
+								) : (
+									<p className="text-muted-foreground text-xs">
+										₱0 consultation — the client only needs to accept.
+									</p>
+								)}
 
 								{/*
 								 * Last thing before sending, under the documents and the fee: what the
@@ -2351,21 +2293,10 @@ export function SendReviewQuoteDialog({
 
 					<div className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">
 						<p className="text-muted-foreground text-sm leading-none">
-							{isArrangementChannel ? (
-								<>
-									Platform due{" "}
-									<span className="text-foreground text-base font-semibold tabular-nums">
-										{formatPhpLabel(0)}
-									</span>
-								</>
-							) : (
-								<>
-									Total quoted{" "}
-									<span className="text-foreground text-base font-semibold tabular-nums">
-										{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
-									</span>
-								</>
-							)}
+							Total quoted{" "}
+							<span className="text-foreground text-base font-semibold tabular-nums">
+								{formatPhpLabel(showQreditQuotation ? quotedClientTotalPhp : totalPhp)}
+							</span>
 						</p>
 						<div className="flex shrink-0 flex-row justify-end gap-2">
 							<Button
