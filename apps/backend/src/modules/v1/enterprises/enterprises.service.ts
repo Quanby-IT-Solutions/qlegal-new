@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
@@ -81,6 +82,7 @@ const PLATFORM_ROLES = new Set(["admin", "super_admin"])
 export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 const MAX_DEPTH_MESSAGE = `Enterprises can be nested at most ${ENTERPRISE_MAX_LEVELS} levels deep`
+const TREE_CHANGED_MESSAGE = "The enterprise tree changed. Try again."
 
 /** T-014 F3: one-time ENP transfer consent lifetime (same as the other enterprise/client invites). */
 export const ENTERPRISE_ENP_TRANSFER_CONSENT_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -205,7 +207,6 @@ export class EnterprisesService {
 		}
 
 		const id = randomUUID()
-		const path = enterprisePath(id, parent ? normalizeEnterprisePath(parent.path, parent.id) : null)
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
@@ -214,6 +215,8 @@ export class EnterprisesService {
 		let adminUserId: string | null = null
 		try {
 			const provisioned = await db.transaction(async tx => {
+				// MED3: same tree locks as relocate, then the path/depth from the locked parent row.
+				const path = await this.lockParentForCreate(tx, id, parent?.id ?? null)
 				const admin = await this.reserveAdmin(tx, { adminEmail, adminName, now })
 				pendingInvite = admin.pending
 				adminUserId = admin.userId
@@ -309,8 +312,63 @@ export class EnterprisesService {
 					"This admin email already has an enterprise invite. Use a different email."
 				)
 			}
+			if (isCheckViolation(error)) {
+				throw new BadRequestException(
+					"This change would create a loop or exceed the enterprise depth limit"
+				)
+			}
+			if (isLockConflict(error)) throw new ConflictException(TREE_CHANGED_MESSAGE)
 			throw error
 		}
+	}
+
+	/**
+	 * MED3: lock the parent and its root FOR UPDATE in id order (as `relocate` does), then
+	 * recompute the new node's path and depth from the locked parent row, so a concurrent move
+	 * of the parent's subtree can't leave the new child with a stale path.
+	 */
+	private async lockParentForCreate(
+		tx: DbTx,
+		id: string,
+		parentId: string | null
+	): Promise<string> {
+		if (!parentId) return enterprisePath(id, null)
+		const [preview] = await tx
+			.select({ id: subOrgs.id, path: subOrgs.path })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, parentId))
+			.limit(1)
+		if (!preview) throw new NotFoundException("Parent enterprise not found")
+		const lockIds = new Set<string>([
+			parentId,
+			rootIdFromPath(normalizeEnterprisePath(preview.path, preview.id)),
+		])
+		const locked = await tx
+			.select({
+				id: subOrgs.id,
+				path: subOrgs.path,
+				status: subOrgs.status,
+				kind: subOrgs.kind,
+				deletedAt: subOrgs.deletedAt,
+			})
+			.from(subOrgs)
+			.where(inArray(subOrgs.id, [...lockIds].sort()))
+			.orderBy(subOrgs.id)
+			.for("update")
+		const parent = locked.find(row => row.id === parentId)
+		if (!parent || parent.deletedAt || parent.kind !== "firm") {
+			throw new NotFoundException("Parent enterprise not found")
+		}
+		if (parent.status !== "active") {
+			throw new BadRequestException("Sub-enterprises can only be added under an active enterprise")
+		}
+		const parentPath = normalizeEnterprisePath(parent.path, parent.id)
+		// The parent moved to another root between the preview and the lock.
+		if (!lockIds.has(rootIdFromPath(parentPath))) {
+			throw new ConflictException(TREE_CHANGED_MESSAGE)
+		}
+		if (!fitsMaxDepth(parentPath)) throw new BadRequestException(MAX_DEPTH_MESSAGE)
+		return enterprisePath(id, parentPath)
 	}
 
 	private async attachLogo(
@@ -476,6 +534,7 @@ export class EnterprisesService {
 					"This change would create a loop or exceed the enterprise depth limit"
 				)
 			}
+			if (isLockConflict(error)) throw new ConflictException(TREE_CHANGED_MESSAGE)
 			throw error
 		}
 	}
@@ -1306,6 +1365,11 @@ export class EnterprisesService {
 
 function isCheckViolation(error: unknown): boolean {
 	return hasPgCode(error, "23514")
+}
+
+/** deadlock_detected / serialization_failure: two tree changes crossed; the caller can retry. */
+function isLockConflict(error: unknown): boolean {
+	return hasPgCode(error, "40P01") || hasPgCode(error, "40001")
 }
 
 function hasPgCode(error: unknown, code: string): boolean {

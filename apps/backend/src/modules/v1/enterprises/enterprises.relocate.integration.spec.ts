@@ -25,9 +25,23 @@ suite("EnterprisesService.relocate (integration)", () => {
 	let pg: Client
 	let svc: {
 		relocate: (input: { nodeId: string; parentId: string | null }) => Promise<unknown>
+		create: (input: unknown, actorUserId: string, ctx: unknown) => Promise<{ id: string }>
+	}
+
+	async function dropCreated() {
+		const { rows } = await pg.query<{ id: string }>(
+			`select id from sub_orgs where parent_id = any($1) and not (id = any($1))`,
+			[IDS]
+		)
+		const created = rows.map(r => r.id)
+		if (created.length === 0) return
+		await pg.query(`delete from sub_org_admin_invites where sub_org_id = any($1)`, [created])
+		await pg.query(`delete from audit_events where sub_org_id = any($1)`, [created])
+		await pg.query(`delete from sub_orgs where id = any($1)`, [created])
 	}
 
 	async function reset() {
+		await dropCreated()
 		await pg.query(`update sub_orgs set parent_id = null where id = any($1)`, [IDS])
 		await pg.query(`delete from sub_orgs where id = any($1)`, [IDS])
 		for (const id of IDS) {
@@ -61,11 +75,13 @@ suite("EnterprisesService.relocate (integration)", () => {
 			[OWNER]
 		)
 		const { EnterprisesService } = await import("./enterprises.service")
-		svc = new EnterprisesService({} as never, {} as never, {} as never)
+		const email = { sendTransactional: async () => undefined }
+		svc = new EnterprisesService(email as never, {} as never, {} as never)
 	})
 
 	afterAll(async () => {
 		if (!pg) return
+		await dropCreated()
 		await pg.query(`update sub_orgs set parent_id = null where id = any($1)`, [IDS])
 		await pg.query(`delete from sub_orgs where id = any($1)`, [IDS])
 		await pg.query(`delete from users where id = $1`, [OWNER])
@@ -118,5 +134,75 @@ suite("EnterprisesService.relocate (integration)", () => {
 		await expect(svc.relocate({ nodeId: "t14r-a", parentId: "t14r-b" })).rejects.toThrow(
 			/under itself/
 		)
+	})
+
+	it("MED3: creating under a node that is being moved never leaves a stale path", async () => {
+		const platform = { userId: OWNER, role: "admin", subOrgIds: [] as string[] }
+		for (let i = 0; i < 5; i++) {
+			await reset()
+			await svc.relocate({ nodeId: "t14r-b", parentId: "t14r-a" })
+			const results = await Promise.allSettled([
+				svc.relocate({ nodeId: "t14r-b", parentId: "t14r-d" }),
+				svc.create(
+					{
+						name: `t14r-new-${i}`,
+						address: "Makati",
+						tag: "department",
+						adminName: "New Admin",
+						adminEmail: `t14r-new-${i}-${Date.now()}@t014.test`,
+						parentId: "t14r-b",
+					},
+					OWNER,
+					platform
+				),
+			])
+			for (const result of results) {
+				if (result.status === "rejected") {
+					// Only a clean "try again" is allowed, never a 500 or a stale path.
+					expect((result.reason as { getStatus?: () => number }).getStatus?.()).toBe(409)
+				}
+			}
+			const { rows } = await pg.query<{ id: string; path: string; parent_path: string }>(
+				`select c.id, c.path, p.path as parent_path from sub_orgs c join sub_orgs p on p.id = c.parent_id
+				 where c.parent_id = 't14r-b' and c.name like 't14r-new-%'`
+			)
+			for (const row of rows) expect(row.path).toBe(`${row.parent_path}/${row.id}`)
+			const p = await paths()
+			if (results[0].status === "fulfilled") expect(p["t14r-b"]!.path).toBe("/t14r-d/t14r-b")
+		}
+	})
+
+	it("MED3: create recomputes the path from the locked parent", async () => {
+		const platform = { userId: OWNER, role: "admin", subOrgIds: [] as string[] }
+		await svc.relocate({ nodeId: "t14r-b", parentId: "t14r-a" })
+		const created = await svc.create(
+			{
+				name: "t14r-new-direct",
+				address: "Makati",
+				tag: "department",
+				adminName: "New Admin",
+				adminEmail: `t14r-direct-${Date.now()}@t014.test`,
+				parentId: "t14r-b",
+			},
+			OWNER,
+			platform
+		)
+		const { rows } = await pg.query(`select path from sub_orgs where id = $1`, [created.id])
+		expect(rows[0].path).toBe(`/t14r-a/t14r-b/${created.id}`)
+		await svc.relocate({ nodeId: "t14r-c", parentId: "t14r-d" })
+		await expect(
+			svc.create(
+				{
+					name: "t14r-too-deep",
+					address: "Makati",
+					tag: "department",
+					adminName: "Deep",
+					adminEmail: `t14r-deep-${Date.now()}@t014.test`,
+					parentId: created.id,
+				},
+				OWNER,
+				platform
+			)
+		).rejects.toThrow(/at most 3 levels/)
 	})
 })
