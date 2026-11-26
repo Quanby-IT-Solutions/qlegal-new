@@ -30,21 +30,22 @@ import { usePresenceStatusQuery } from "@/features/appointments/api/session-pres
 import { IenPresenceGate } from "@/features/appointments/components/ien-presence-gate"
 import { waitingForSignersText } from "@/features/appointments/components/meeting/document/signing-turn"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
-import {
-	EnpSigningTermsCard,
-	ienEnpSigningSteps,
-} from "@/features/quicksign/components/ien-enp-signing-dialog"
 import { enpPresenceSatisfied } from "@/features/quicksign/lib/ien-enp-signing-steps"
 
 import { returnToMeetingSession } from "../lib/qsign-work-tab"
 import { isQsignSigningProvider } from "../lib/signing-ui-data-source"
 import {
 	QsignSignerCeremony,
-	type CeremonyBeforeSign,
 	type QsignCeremonySigner,
 } from "./qsign-signer-ceremony"
 
 type CeremonySource = "meeting" | "quicksign"
+const IEN_ENP_SIGNING_STEPS = [
+	"Confirm your presence",
+	"Accept signing terms in the sidebar",
+	"Sign your field (one signature fills your other fields)",
+	"Complete signature to seal",
+] as const
 
 function EnpSigningStepGuide({ presenceDone }: { presenceDone: boolean }) {
 	return (
@@ -52,7 +53,7 @@ function EnpSigningStepGuide({ presenceDone }: { presenceDone: boolean }) {
 			aria-label="How to sign as ENP"
 			className="text-muted-foreground mt-1 hidden flex-wrap gap-x-4 gap-y-1 text-xs sm:flex"
 		>
-			{ienEnpSigningSteps().map((step, index) => (
+			{IEN_ENP_SIGNING_STEPS.map((step, index) => (
 				<li
 					key={step}
 					aria-current={(presenceDone ? index === 1 : index === 0) ? "step" : undefined}
@@ -135,28 +136,6 @@ export function IenEnpQsignSigningPage() {
 	}, [appointmentId, documentId, meetingScope, projectId, quicksignScope])
 	const presence = presenceQ.data as PresenceStatusResult | undefined
 	const presenceOk = !meetingScope || presencePassed || enpPresenceSatisfied(presence)
-	const beforeSign = React.useMemo<CeremonyBeforeSign>(
-		() => ({
-			required: true,
-			includeAssent: true,
-			title: "Signing terms",
-			render: ({ fieldLabel, needsAssent, acceptAssent, onConfirmed, onCancel }) => (
-				<EnpSigningTermsCard
-					key={fieldLabel}
-					fieldLabel={fieldLabel}
-					needsAssent={needsAssent}
-					pending={false}
-					onCancel={onCancel}
-					onConfirm={async () => {
-						if (needsAssent) await acceptAssent()
-						onConfirmed()
-					}}
-				/>
-			),
-		}),
-		[]
-	)
-
 	const finish = React.useCallback(() => {
 		if (finishedRef.current) return
 		finishedRef.current = true
@@ -305,7 +284,6 @@ export function IenEnpQsignSigningPage() {
 						onPoll={pollSigningState}
 						onClose={() => setConfirmExit(true)}
 						onCompleted={finish}
-						beforeSign={beforeSign}
 					/>
 				)}
 			</div>
