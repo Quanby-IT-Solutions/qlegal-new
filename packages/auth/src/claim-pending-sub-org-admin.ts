@@ -2,6 +2,7 @@ import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import type { createDBClient } from "@repo/db/client"
 import { subOrgAdminInvites, subOrgs, users } from "@repo/db/schema"
+import { findForeignFirmMembership } from "@repo/db/staff-firm-membership"
 
 type DB = ReturnType<typeof createDBClient>
 
@@ -41,6 +42,13 @@ export async function claimPendingSubOrgAdminInvite(
 		.limit(1)
 	if (!user || user.deletedAt) return false
 	if (user.platformRole !== "none" && user.platformRole !== "sub_org_admin") return false
+	// T-014 H1 (minimal F4): never promote an account that is a client or ENP of a firm outside
+	// the tree it would administer (the invited org plus any org it already owns).
+	const foreign = await findForeignFirmMembership(db, {
+		userId: input.userId,
+		treeRootIds: [invite.subOrgId],
+	})
+	if (foreign) return false
 
 	const now = new Date()
 	const displayName = input.name?.trim() || invite.adminName?.trim() || email

@@ -5,6 +5,11 @@ import { claimPendingSubOrgAdminInvite } from "./claim-pending-sub-org-admin"
 const mocks = vi.hoisted(() => ({
 	select: vi.fn(),
 	transaction: vi.fn(),
+	findForeignFirmMembership: vi.fn(),
+}))
+
+vi.mock("@repo/db/staff-firm-membership", () => ({
+	findForeignFirmMembership: mocks.findForeignFirmMembership,
 }))
 
 vi.mock("@repo/db/client", () => ({
@@ -46,6 +51,7 @@ vi.mock("drizzle-orm", () => ({
 describe("claimPendingSubOrgAdminInvite", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
+		mocks.findForeignFirmMembership.mockResolvedValue(null)
 	})
 
 	it("returns false when no pending invite exists", async () => {
@@ -117,5 +123,41 @@ describe("claimPendingSubOrgAdminInvite", () => {
 				expect.objectContaining({ userId: "u1" }),
 			])
 		)
+		expect(mocks.findForeignFirmMembership).toHaveBeenCalledWith(db, {
+			userId: "u1",
+			treeRootIds: ["firm-1"],
+		})
 	})
+
+	it.each(["client", "enp"] as const)(
+		"T-014 H1: never promotes an account that is a %s of a firm outside the invited tree",
+		async membership => {
+			mocks.select
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							orderBy: () => ({
+								limit: async () => [{ id: "invite-1", subOrgId: "firm-1", adminName: "Maria" }],
+							}),
+						}),
+					}),
+				})
+				.mockReturnValueOnce({
+					from: () => ({
+						where: () => ({
+							limit: async () => [{ platformRole: "none", deletedAt: null }],
+						}),
+					}),
+				})
+			mocks.findForeignFirmMembership.mockResolvedValue({ membership, subOrgId: "other-firm" })
+
+			const db = { select: mocks.select, transaction: mocks.transaction } as never
+			const claimed = await claimPendingSubOrgAdminInvite(db, {
+				userId: "u1",
+				email: "maria@firm.ph",
+			})
+			expect(claimed).toBe(false)
+			expect(mocks.transaction).not.toHaveBeenCalled()
+		}
+	)
 })

@@ -4,6 +4,7 @@
  * Runs against a disposable loopback *_test database; skips unless QA_PG_URL is set.
  * Email is a local stub; nothing leaves the machine.
  */
+import { randomBytes } from "node:crypto"
 import { Client } from "pg"
 
 const qaUrl = process.env.QA_PG_URL
@@ -1061,6 +1062,166 @@ suite("T-014 enterprise network (integration)", () => {
 			expect(second).toEqual({ ok: true, outcome: "assigned", currentEnterpriseName: ORG.other })
 			expect(attach).toHaveBeenCalledWith(mail(U.oEnp), ORG.company)
 			expect(sent.at(-1)).toMatchObject({ to: mail(U.oAdmin), template: "enterprise_enp_moved" })
+		})
+	})
+
+	describe("T-014 H1 residual: admin scope, staff promotion and ENP claims", () => {
+		const SEC = { company: "t14n-h1-sec-company", other: "t14n-h1-sec-other" }
+		// The H1 session shape: a company admin who is also a client of Other, with Other active.
+		const foreignCtx = {
+			userId: U.cAdmin,
+			sessionId: "t14n-h1",
+			role: "sub_org_admin",
+			subOrgIds: [ORG.company, ORG.other],
+			adminSubOrgIds: [ORG.company],
+			complianceAuditAccess: false,
+			activeContext: "firm",
+			activeSubOrgId: ORG.other,
+			availableContexts: { personal: true, firm: { subOrgId: ORG.other, name: ORG.other } },
+		}
+		// Literal copies: the service module loads only after the test env is set.
+		const STAFF_FOREIGN_FIRM =
+			"This person is a client or notary of another firm. Use a different admin email."
+		const ENP_JOIN_ONLY = "This invite is for notaries."
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		let admin: any
+
+		beforeEach(() => attach.mockClear())
+
+		beforeAll(async () => {
+			// AdminService loads @repo/auth, which refuses placeholder secrets: use a throwaway
+			// random one for this process only.
+			process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex")
+			const { AdminService } = await import("../admin/admin.service")
+			const none = {} as never
+			admin = new AdminService(none, none, none, none, none, none, none, none, none, none, none)
+			for (const [id, org] of [
+				[SEC.company, ORG.company],
+				[SEC.other, ORG.other],
+			] as const) {
+				await pg.query(
+					`insert into users (id, name, email, platform_role, email_verified) values ($1, $1, $2, 'secretary', true)`,
+					[id, mail(id)]
+				)
+				await pg.query(
+					`insert into secretary_sub_org_memberships (secretary_user_id, sub_org_id, kind, created_by_user_id) values ($1, $2, 'enterprise', $3)`,
+					[id, org, U.staff]
+				)
+			}
+		}, 30_000)
+
+		afterAll(async () => {
+			await pg.query(`delete from users where id = any($1)`, [Object.values(SEC)])
+		})
+
+		async function credential(userId: string) {
+			await pg.query(
+				`insert into accounts (id, account_id, provider_id, user_id, created_at, updated_at)
+				 values ($1, $2, 'credential', $2, now(), now()) on conflict do nothing`,
+				[`t14n-h1-acct-${userId}`, userId]
+			)
+		}
+
+		async function dropH1Orgs() {
+			await pg.query(
+				`delete from sub_org_admin_invites where sub_org_id in (select id from sub_orgs where name like 't14n-h1-%')`
+			)
+			await pg.query(`delete from sub_orgs where name like 't14n-h1-%'`)
+		}
+
+		const newDept = (name: string, adminEmail: string) => ({
+			name,
+			address: "Makati",
+			tag: "department",
+			adminName: "H1 Admin",
+			adminEmail,
+			parentId: ORG.company,
+		})
+
+		it("admin.service never scopes a sub_org_admin to a foreign active client firm", async () => {
+			const subOrgs = (await admin.listSubOrgs(foreignCtx)) as Array<{ id: string }>
+			expect(subOrgs.map(row => row.id)).toEqual([ORG.company])
+			expect(
+				await rejection(
+					admin.updateSubOrg({ id: ORG.other, name: "hijacked" }, U.cAdmin, foreignCtx)
+				)
+			).toMatchObject({ status: 403 })
+			const { rows } = await pg.query(`select name from sub_orgs where id = $1`, [ORG.other])
+			expect(rows[0].name).toBe(ORG.other)
+			// Secretary scope ignores the active foreign firm and falls back to the owned firm.
+			const secretaries = (await admin.listSecretaries(foreignCtx)) as Array<{ id: string }>
+			expect(secretaries.map(row => row.id)).toEqual([SEC.company])
+		})
+
+		it.each([
+			["client", U.otherClient],
+			["ENP", U.oEnp],
+		])(
+			"reserveAdmin refuses to promote a %s of a firm outside the new tree; the account is unchanged",
+			async (_kind, userId) => {
+				await credential(userId)
+				const name = `t14n-h1-${userId}`
+				expect(
+					await rejection(svc.create(newDept(name, mail(userId)), U.cAdmin, companyCtx))
+				).toEqual({ status: 400, message: STAFF_FOREIGN_FIRM })
+				const { rows } = await pg.query(
+					`select u.platform_role, (select count(*)::int from sub_orgs where name = $2) as orgs
+					 from users u where u.id = $1`,
+					[userId, name]
+				)
+				expect(rows[0]).toEqual({ platform_role: "none", orgs: 0 })
+			}
+		)
+
+		it("reserveAdmin still promotes an account with no firm membership", async () => {
+			const plain = "t14n-h1-plain"
+			await pg.query(
+				`insert into users (id, name, email, platform_role, email_verified) values ($1, $1, $2, 'none', true)`,
+				[plain, mail(plain)]
+			)
+			await credential(plain)
+			try {
+				const created = await svc.create(
+					newDept("t14n-h1-plain-dept", mail(plain)),
+					U.cAdmin,
+					companyCtx
+				)
+				const { rows } = await pg.query(
+					`select u.platform_role, s.owner_id from users u, sub_orgs s where u.id = $1 and s.id = $2`,
+					[plain, created.id]
+				)
+				expect(rows[0]).toEqual({ platform_role: "sub_org_admin", owner_id: plain })
+			} finally {
+				await dropH1Orgs()
+				await pg.query(`delete from users where id = $1`, [plain])
+			}
+		})
+
+		it.each([
+			["platform admin", U.staff],
+			["sub_org_admin", U.dAdmin],
+		])("a %s can't join an enterprise through its ENP link", async (_kind, userId) => {
+			const standing = await svc.ensureEnpInvite(ORG.company, U.cAdmin, companyCtx)
+			expect(await rejection(svc.claimEnpInvite(standing.token, userId))).toEqual({
+				status: 403,
+				message: ENP_JOIN_ONLY,
+			})
+			expect(attach).not.toHaveBeenCalled()
+		})
+
+		it("a staff ENP account can't claim a transfer consent; the consent stays pending", async () => {
+			const token = await sendConsent()
+			await pg.query(`update users set platform_role = 'sub_org_admin' where id = $1`, [U.oEnp])
+			try {
+				expect(await rejection(svc.claimEnpInvite(token, U.oEnp))).toEqual({
+					status: 403,
+					message: ENP_JOIN_ONLY,
+				})
+			} finally {
+				await pg.query(`update users set platform_role = 'none' where id = $1`, [U.oEnp])
+			}
+			expect(attach).not.toHaveBeenCalled()
+			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent?.state).toBe("pending")
 		})
 	})
 })

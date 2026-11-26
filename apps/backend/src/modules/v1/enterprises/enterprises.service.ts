@@ -32,6 +32,7 @@ import {
 	subOrgs,
 	users,
 } from "@repo/db/schema"
+import { findForeignFirmMembership } from "@repo/db/staff-firm-membership"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
@@ -90,6 +91,11 @@ export const ENP_CONSENT_USED_MESSAGE = "This invite link is invalid or has alre
 export const ENP_CONSENT_EXPIRED_MESSAGE =
 	"This invite has expired. Ask the enterprise admin to send a new one."
 export const ENP_CONSENT_WRONG_ACCOUNT_MESSAGE = "This invite is for another account."
+/** T-014 H1: staff (any platform role, incl. sub_org_admin) never join an enterprise as its ENP. */
+export const ENP_JOIN_ONLY_MESSAGE = "This invite is for notaries."
+/** T-014 H1 (minimal F4): staff never keep a client/ENP firm membership outside their tree. */
+export const STAFF_FOREIGN_FIRM_MESSAGE =
+	"This person is a client or notary of another firm. Use a different admin email."
 
 function hashConsentToken(token: string): string {
 	return createHash("sha256").update(token.trim()).digest("hex")
@@ -217,7 +223,7 @@ export class EnterprisesService {
 			const provisioned = await db.transaction(async tx => {
 				// MED3: same tree locks as relocate, then the path/depth from the locked parent row.
 				const path = await this.lockParentForCreate(tx, id, parent?.id ?? null)
-				const admin = await this.reserveAdmin(tx, { adminEmail, adminName, now })
+				const admin = await this.reserveAdmin(tx, { adminEmail, adminName, now, subOrgId: id })
 				pendingInvite = admin.pending
 				adminUserId = admin.userId
 				const ownerId = admin.userId ?? actorUserId
@@ -859,11 +865,14 @@ export class EnterprisesService {
 			throw new BadRequestException("This enterprise is not accepting notaries")
 		}
 		const [user] = await db
-			.select({ email: users.email, name: users.name })
+			.select({ email: users.email, name: users.name, platformRole: users.platformRole })
 			.from(users)
 			.where(and(eq(users.id, userId), isNull(users.deletedAt)))
 			.limit(1)
 		if (!user) throw new ForbiddenException("Authentication required")
+		if (user.platformRole && user.platformRole !== "none") {
+			throw new ForbiddenException(ENP_JOIN_ONLY_MESSAGE)
+		}
 		const [enp] = await db
 			.select({ userId: enpProfiles.userId })
 			.from(enpProfiles)
@@ -971,7 +980,7 @@ export class EnterprisesService {
 		if (state === "expired") throw new BadRequestException(ENP_CONSENT_EXPIRED_MESSAGE)
 		if (state !== "pending") throw new NotFoundException(ENP_CONSENT_USED_MESSAGE)
 		const [user] = await db
-			.select({ email: users.email, name: users.name })
+			.select({ email: users.email, name: users.name, platformRole: users.platformRole })
 			.from(users)
 			.where(and(eq(users.id, userId), isNull(users.deletedAt)))
 			.limit(1)
@@ -981,6 +990,10 @@ export class EnterprisesService {
 			user.email.trim().toLowerCase() !== consent.inviteeEmail.trim().toLowerCase()
 		) {
 			throw new ForbiddenException(ENP_CONSENT_WRONG_ACCOUNT_MESSAGE)
+		}
+		// T-014 H1: checked before the consent is consumed, so a refused claim leaves it pending.
+		if (user.platformRole && user.platformRole !== "none") {
+			throw new ForbiddenException(ENP_JOIN_ONLY_MESSAGE)
 		}
 		const target = await this.firmSummaryAny(consent.subOrgId)
 		if (!target || target.status !== "active") {
@@ -1133,7 +1146,7 @@ export class EnterprisesService {
 
 	private async reserveAdmin(
 		tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-		input: { adminEmail: string; adminName: string; now: Date }
+		input: { adminEmail: string; adminName: string; now: Date; subOrgId: string }
 	): Promise<{ userId: string | null; pending: boolean }> {
 		const [existingUser] = await tx
 			.select({ id: users.id, platformRole: users.platformRole, deletedAt: users.deletedAt })
@@ -1192,6 +1205,15 @@ export class EnterprisesService {
 			.limit(1)
 		if (!credential) {
 			throw new BadRequestException("This email is reserved. Choose a different admin email.")
+		}
+		// T-014 H1 (minimal F4): staff never keep a client/ENP membership in a firm outside the
+		// tree they will administer.
+		const foreign = await findForeignFirmMembership(tx, {
+			userId: existingUser.id,
+			treeRootIds: [input.subOrgId],
+		})
+		if (foreign) {
+			throw new BadRequestException(STAFF_FOREIGN_FIRM_MESSAGE)
 		}
 
 		await tx
