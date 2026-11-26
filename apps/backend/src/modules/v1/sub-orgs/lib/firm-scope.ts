@@ -343,6 +343,39 @@ export async function jobPairingStamp(
 	return { enpFirmSubOrgId, pairingBasis: basis }
 }
 
+type JobStamp = { enpFirmSubOrgId: string | null; pairingBasis: JobPairingBasis | null }
+
+/**
+ * T-014 MED2: a job whose ENP changed (reassignment). The firm is restamped to the new ENP's
+ * firm (so department lists, in-flight counts and the after-unlink rule follow the ENP who now
+ * serves it) and the pairing basis is carried from the original job.
+ */
+export async function reassignedJobStamp(
+	newEnpUserId: string | null | undefined,
+	original: { pairingBasis: JobPairingBasis | null }
+): Promise<JobStamp> {
+	return jobPairingStamp(newEnpUserId, original.pairingBasis ?? null)
+}
+
+/**
+ * T-014 MED2: a review that now points at a replacement appointment takes that appointment's
+ * stamp. A replacement from before MED2 has no stamp, so it is computed for its ENP.
+ */
+export async function reviewStampFromReplacement(
+	replacement: {
+		enpUserId: string | null
+		enpFirmSubOrgId: string | null
+		pairingBasis: JobPairingBasis | null
+	},
+	review: { pairingBasis: JobPairingBasis | null }
+): Promise<JobStamp> {
+	const pairingBasis = replacement.pairingBasis ?? review.pairingBasis ?? null
+	if (replacement.enpFirmSubOrgId) {
+		return { enpFirmSubOrgId: replacement.enpFirmSubOrgId, pairingBasis }
+	}
+	return jobPairingStamp(replacement.enpUserId, pairingBasis)
+}
+
 export async function loadFirmBranding(
 	subOrgId: string | null | undefined
 ): Promise<FirmBrandingDto | null> {

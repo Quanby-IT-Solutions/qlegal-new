@@ -138,6 +138,7 @@ import {
 	firmSubOrgIdForEnpUser,
 	jobPairingStamp,
 	resolveEnpInitiatedPoolWorkspace,
+	reviewStampFromReplacement,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -1147,12 +1148,24 @@ export class DocumentReviewRequestsService {
 		if (!proposal?.replacementId) return row
 
 		const [replacement] = await db
-			.select({ id: appointments.id, enpUserId: appointments.enpUserId })
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				enpFirmSubOrgId: appointments.enpFirmSubOrgId,
+				pairingBasis: appointments.pairingBasis,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, proposal.replacementId))
 			.limit(1)
 		if (!replacement) return row
-		if (row.approvedAppointmentId === replacement.id && row.enpUserId === replacement.enpUserId) {
+		// MED2: the review follows the replacement ENP's firm.
+		const stamp = await reviewStampFromReplacement(replacement, row)
+		if (
+			row.approvedAppointmentId === replacement.id &&
+			row.enpUserId === replacement.enpUserId &&
+			(row.enpFirmSubOrgId ?? null) === stamp.enpFirmSubOrgId &&
+			(row.pairingBasis ?? null) === stamp.pairingBasis
+		) {
 			return row
 		}
 
@@ -1162,6 +1175,8 @@ export class DocumentReviewRequestsService {
 			.set({
 				approvedAppointmentId: replacement.id,
 				enpUserId: replacement.enpUserId,
+				enpFirmSubOrgId: stamp.enpFirmSubOrgId,
+				pairingBasis: stamp.pairingBasis,
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))

@@ -176,6 +176,8 @@ import {
 	firmSubOrgIdForDirectoryViewer,
 	firmSubOrgIdForEnpUser,
 	jobPairingStamp,
+	reassignedJobStamp,
+	reviewStampFromReplacement,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -5903,16 +5905,23 @@ export class AppointmentsService {
 					.limit(1)
 				if (replacement) {
 					const [reviewRequest] = await tx
-						.select({ id: documentReviewRequests.id })
+						.select({
+							id: documentReviewRequests.id,
+							pairingBasis: documentReviewRequests.pairingBasis,
+						})
 						.from(documentReviewRequests)
 						.where(eq(documentReviewRequests.approvedAppointmentId, proposal.appointmentId))
 						.limit(1)
 					if (reviewRequest) {
+						const stamp = await reviewStampFromReplacement(replacement, reviewRequest)
 						await tx
 							.update(documentReviewRequests)
 							.set({
 								approvedAppointmentId: replacement.id,
 								enpUserId: replacement.enpUserId,
+								// MED2: the review follows the replacement ENP's firm.
+								enpFirmSubOrgId: stamp.enpFirmSubOrgId,
+								pairingBasis: stamp.pairingBasis,
 								updatedAt: new Date(),
 							})
 							.where(eq(documentReviewRequests.id, reviewRequest.id))
@@ -5998,12 +6007,16 @@ export class AppointmentsService {
 					: source.quoteSentAt
 						? "quote_sent"
 						: "pending"
+			// MED2: restamp the firm to the replacement ENP's firm and carry the pairing basis.
+			const replacementStamp = await reassignedJobStamp(proposal.proposedEnpUserId, source)
 			const [replacement] = await tx
 				.insert(appointments)
 				.values({
 					clientUserId: source.clientUserId,
 					enpUserId: proposal.proposedEnpUserId,
 					workspaceSubOrgId: source.workspaceSubOrgId ?? null,
+					enpFirmSubOrgId: replacementStamp.enpFirmSubOrgId,
+					pairingBasis: replacementStamp.pairingBasis,
 					title: source.title,
 					description: source.description,
 					status: replacementStatus,
@@ -6062,6 +6075,9 @@ export class AppointmentsService {
 					.set({
 						approvedAppointmentId: replacement.id,
 						enpUserId: replacement.enpUserId,
+						// MED2: the review follows the replacement ENP's firm.
+						enpFirmSubOrgId: replacement.enpFirmSubOrgId,
+						pairingBasis: replacement.pairingBasis,
 						updatedAt: now,
 					})
 					.where(eq(documentReviewRequests.id, reviewRequest.id))
