@@ -106,6 +106,39 @@ describe("ClientAppointmentLifecycleNotifier reschedule toast", () => {
 		expect(mocks.getAppointment).not.toHaveBeenCalled()
 	})
 
+	it("toasts Quote ready when the ENP sends a booking quote", async () => {
+		mocks.getAppointment.mockResolvedValue({
+			title: "SPA Notarization",
+			status: "quote_sent",
+		})
+
+		render(<ClientAppointmentLifecycleNotifier />)
+
+		mocks.handlers.get("appointments:updated")?.({
+			appointmentId: "apt_quote_toast_1",
+			status: "quote_sent",
+		})
+
+		await waitFor(() => {
+			expect(mocks.toastMessage).toHaveBeenCalled()
+		})
+
+		const [title, options] = mocks.toastMessage.mock.calls[0] as [
+			string,
+			{ description: string; action: { label: string; onClick: () => void }; id: string },
+		]
+		expect(title).toBe("Quote ready")
+		expect(options.id).toBe("appointment-quote-apt_quote_toast_1")
+		expect(options.description).toMatch(/SPA Notarization/)
+		expect(options.action.label).toBe("Review quote")
+		expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+			queryKey: ["appointment", "get", "apt_quote_toast_1"],
+		})
+
+		options.action.onClick()
+		expect(mocks.push).toHaveBeenCalledWith("/appointments/apt_quote_toast_1")
+	})
+
 	it("does not toast the same reschedule event twice", async () => {
 		mocks.getAppointment.mockResolvedValue({
 			title: "SPA",

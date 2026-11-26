@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import {
 	CloudUploadIcon,
+	Invoice01Icon,
 	Message01Icon,
 	MoneyReceive01Icon,
 	Notification03FreeIcons,
@@ -36,6 +37,7 @@ type Filter = "all" | SiteNotificationKind
 
 const FILTERS: { key: Filter; label: string }[] = [
 	{ key: "all", label: "All" },
+	{ key: "quote", label: "Quotes" },
 	{ key: "payment", label: "Payments" },
 	{ key: "upload", label: "Uploads" },
 	{ key: "invite", label: "Invites" },
@@ -43,6 +45,10 @@ const FILTERS: { key: Filter; label: string }[] = [
 ]
 
 const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01Icon; tile: string }> = {
+	quote: {
+		icon: Invoice01Icon,
+		tile: "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+	},
 	payment: {
 		icon: MoneyReceive01Icon,
 		tile: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
@@ -168,6 +174,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 	const counts = React.useMemo(() => {
 		const next: Record<Filter, number> = {
 			all: notifications.length,
+			quote: 0,
 			payment: 0,
 			upload: 0,
 			invite: 0,
@@ -304,7 +311,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 							</span>
 							<p className="text-sm font-medium">You&apos;re all caught up</p>
 							<p className="text-muted-foreground text-xs">
-								Payments, uploads, signer invites and messages will show up here.
+								Quotes, payments, uploads, signer invites and messages will show up here.
 							</p>
 						</div>
 					) : (
