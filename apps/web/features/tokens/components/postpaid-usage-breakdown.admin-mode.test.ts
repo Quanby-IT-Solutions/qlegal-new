@@ -20,13 +20,18 @@ describe("PostpaidUsageBreakdown admin mode", () => {
 		expect(source).toContain("Request waive")
 	})
 
-	it("paginates admin usage with Previous/Next instead of Load more", () => {
+	it("paginates usage with Previous/Next for both modes at 10 rows per page", () => {
 		expect(source).toContain("const [pageIndex, setPageIndex]")
-		expect(source).toContain("loadedPages[pageIndex]")
+		expect(source).toContain("loadedPages[pageIndex]?.items ?? []")
 		expect(source).toContain("Previous")
 		expect(source).toContain("Next")
 		expect(source).toContain("Page {pageIndex + 1}")
-		expect(source).toMatch(/isAdmin \?[\s\S]*Previous[\s\S]*Load more/)
+		expect(source).not.toContain("Load more")
+		expect(source).not.toContain("flatMap(page => page.items)")
+		expect(source).toContain("usePostpaidUsageQuery({ statementId, periodKey }, 10, !isAdmin)")
+		expect(source).toContain(
+			"useAdminEnpPostpaidUsageQuery(adminUserId, { statementId, periodKey }, 10)"
+		)
 		expect(source).toContain("setPageIndex(0)")
 	})
 

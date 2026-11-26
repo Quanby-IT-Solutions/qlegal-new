@@ -40,7 +40,7 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, choose waive in payment options.`
+export const ZERO_PLATFORM_FEE_HELPER = `A ₱0 fee is not charged on ${brand.shortName}. If the whole quote is ₱0, the client only needs to accept — add a remark so they know why.`
 
 /** Consultation quotes have no notarial book / pro-bono remarks. */
 export const ZERO_CONSULTATION_FEE_HELPER = `A ₱0 consultation fee is not charged on ${brand.shortName}. The client can accept the quote without a payment step.`

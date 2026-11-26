@@ -42,24 +42,26 @@ const FILTERS: { key: Filter; label: string }[] = [
 	{ key: "message", label: "Messages" },
 ]
 
-const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01Icon; tile: string }> = {
+export const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01Icon; tile: string }> = {
 	payment: {
 		icon: MoneyReceive01Icon,
-		tile: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
+		tile: "bg-[#E8F6EC] text-[#1E7B34] dark:bg-[#7FD4A0]/16 dark:text-[#7FD4A0]",
 	},
 	upload: {
 		icon: CloudUploadIcon,
-		tile: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
+		tile: "bg-[#F8F0E0] text-[#8A5A00] dark:bg-[#E2B657]/16 dark:text-[#E2B657]",
 	},
 	invite: {
 		icon: SignatureIcon,
-		tile: "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300",
+		tile: "bg-[#F3EFFB] text-[#5A3A9E] dark:bg-[#B9A5F0]/16 dark:text-[#B9A5F0]",
 	},
 	message: {
 		icon: Message01Icon,
-		tile: "bg-primary/10 text-primary",
+		tile: "bg-[#EDF3FE] text-[#1F4FB8] dark:bg-[#8FB4F5]/16 dark:text-[#8FB4F5]",
 	},
 }
+
+export const notificationUnreadRowClassName = "bg-[#EDF3FE] dark:bg-[#182D5E]"
 
 function NotificationRow({
 	item,
@@ -79,7 +81,7 @@ function NotificationRow({
 			onClick={() => onOpen(item)}
 			className={cn(
 				"hover:bg-muted focus-visible:bg-muted focus-visible:ring-ring/50 group relative flex items-start gap-3 rounded-xl p-3 transition-colors outline-none focus-visible:ring-[3px]",
-				unread && "bg-primary/[0.04]"
+				unread && notificationUnreadRowClassName
 			)}
 		>
 			{unread ? (
