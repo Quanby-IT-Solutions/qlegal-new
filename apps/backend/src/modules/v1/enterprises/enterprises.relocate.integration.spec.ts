@@ -5,6 +5,8 @@
  */
 import { Client } from "pg"
 
+import type { EnterprisesService } from "./enterprises.service"
+
 const qaUrl = process.env.QA_PG_URL
 const suite = qaUrl ? describe : describe.skip
 
@@ -25,7 +27,7 @@ suite("EnterprisesService.relocate (integration)", () => {
 	let pg: Client
 	let svc: {
 		relocate: (input: { nodeId: string; parentId: string | null }) => Promise<unknown>
-		create: (input: unknown, actorUserId: string, ctx: unknown) => Promise<{ id: string }>
+		create: (...args: Parameters<EnterprisesService["create"]>) => Promise<{ id: string }>
 	}
 
 	async function dropCreated() {
@@ -153,7 +155,7 @@ suite("EnterprisesService.relocate (integration)", () => {
 						parentId: "t14r-b",
 					},
 					OWNER,
-					platform
+					platform as never
 				),
 			])
 			for (const result of results) {
@@ -185,7 +187,7 @@ suite("EnterprisesService.relocate (integration)", () => {
 				parentId: "t14r-b",
 			},
 			OWNER,
-			platform
+			platform as never
 		)
 		const { rows } = await pg.query(`select path from sub_orgs where id = $1`, [created.id])
 		expect(rows[0].path).toBe(`/t14r-a/t14r-b/${created.id}`)
@@ -201,7 +203,7 @@ suite("EnterprisesService.relocate (integration)", () => {
 					parentId: created.id,
 				},
 				OWNER,
-				platform
+				platform as never
 			)
 		).rejects.toThrow(/at most 3 levels/)
 	})

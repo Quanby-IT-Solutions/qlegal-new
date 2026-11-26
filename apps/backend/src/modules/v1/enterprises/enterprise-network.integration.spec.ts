@@ -692,7 +692,8 @@ suite("T-014 enterprise network (integration)", () => {
 			expect(rows).toEqual([
 				{ actor_user_id: U.cAdmin, sub_org_id: ORG.company, inviteId: invite.id },
 			])
-		})
+			// Loading the controller module graph is slow under a full parallel run.
+		}, 30_000)
 	})
 
 	describe("MED1: QR-created invites are never auto-claimed", () => {
