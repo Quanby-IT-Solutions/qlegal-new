@@ -4,6 +4,8 @@
  * replacement appointment and on the linked upload (review), so department lists, in-flight
  * counts and the after-unlink "in-flight finishes" rule follow the ENP who now serves the job.
  * The client is a DEPT client; OTHER is a sub-enterprise of DEPT (pool); THIRD is unrelated.
+ * L-c: the secretary's reassignment PROPOSAL runs the same pairing check, so a client is never
+ * asked to approve a change that accept would refuse.
  *
  * Against a disposable loopback `*_test` database (QA_PG_URL); skips without it. Identity checks
  * are stubbed; notifications and side effects are no-ops.
@@ -33,6 +35,7 @@ function assertLocalTestUrl(url: string) {
 
 const U = {
 	client: "t14m2-cli",
+	intakeClient: "t14m2-cli2",
 	oldEnp: "t14m2-old",
 	newEnp: "t14m2-new",
 	sameEnp: "t14m2-same",
@@ -64,15 +67,23 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 	}
 	let reviewsSvc: { relinkAcceptedReassignment: (row: ReviewRow) => Promise<ReviewRow> }
 	let session: (userId: string, role: string) => unknown
+	let secretarySvc: {
+		createReassignmentProposal: (
+			secretaryUserId: string,
+			input: { appointmentId: string; proposedEnpUserId: string }
+		) => Promise<{ activeReassignmentProposal: { proposedEnpUserId: string } | null }>
+	}
 
 	async function wipe() {
-		await pg.query(`delete from document_review_requests where client_user_id = $1`, [U.client])
+		await pg.query(`delete from document_review_requests where client_user_id = any($1)`, [
+			USER_IDS,
+		])
 		await pg.query(
 			`delete from appointment_reassignment_proposals where appointment_id in
-				(select id from appointments where client_user_id = $1)`,
-			[U.client]
+				(select id from appointments where client_user_id = any($1))`,
+			[USER_IDS]
 		)
-		await pg.query(`delete from appointments where client_user_id = $1`, [U.client])
+		await pg.query(`delete from appointments where client_user_id = any($1)`, [USER_IDS])
 		await pg.query(`delete from enp_profiles where user_id = any($1)`, [USER_IDS])
 		await pg.query(`delete from client_profiles where user_id = any($1)`, [USER_IDS])
 		await pg.query(`update sub_orgs set parent_id = null where id = any($1)`, [
@@ -167,6 +178,7 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 		const { AppointmentsService } = await import("./appointments.service")
 		const { DocumentReviewRequestsService } =
 			await import("../document-review-requests/document-review-requests.service")
+		const { SecretaryService } = await import("../secretary/secretary.service")
 		const { qlegalSessionFallback } = await import("@/common/session/qlegal-session.types")
 		session = (userId, role) => qlegalSessionFallback({ userId, role: role as never })
 		const noop = new Proxy({}, { get: () => () => undefined })
@@ -179,6 +191,10 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 			shapeOne: async (row: unknown) => row,
 		})
 		appointmentsSvc = appointments as unknown as typeof appointmentsSvc
+		secretarySvc = new SecretaryService(
+			noop as never,
+			noop as never
+		) as unknown as typeof secretarySvc
 		reviewsSvc = Object.create(
 			DocumentReviewRequestsService.prototype
 		) as unknown as typeof reviewsSvc
@@ -301,6 +317,61 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 			enpUserId: U.newEnp,
 			enpFirmSubOrgId: OTHER,
 			pairingBasis: "enterprise_pool",
+		})
+	})
+
+	describe("L-c: the secretary's proposal runs the pairing check", () => {
+		beforeAll(async () => {
+			// The secretary works the DEPT firm; the old ENP's cancellations are in its window.
+			await pg.query(
+				`insert into secretary_sub_org_memberships (secretary_user_id, sub_org_id, created_by_user_id)
+				 values ($1, $2, $3)`,
+				[U.secretary, DEPT, U.owner]
+			)
+			await pg.query(
+				`update enp_profiles set sub_org_joined_at = now() - interval '1 day' where user_id = $1`,
+				[U.oldEnp]
+			)
+		})
+
+		async function cancelledJob(id: string, client: string, basis: string) {
+			await pg.query(
+				`insert into appointments (id, client_user_id, enp_user_id, title, scheduled_at, notarization_type,
+					session_mode, status, cancelled_by, workspace_sub_org_id, duration_minutes, appointment_purpose,
+					enp_firm_sub_org_id, pairing_basis)
+				 values ($1, $2, $3, 'T014', now() + interval '2 days', 'acknowledgment', 'remote', 'cancelled',
+					'enp', $4, 30, 'notarization', $4, $5)`,
+				[id, client, U.oldEnp, DEPT, basis]
+			)
+		}
+
+		it("refuses a proposed ENP the client can't pair with; no proposal is written", async () => {
+			// A personal client who reached the old ENP through intake has no engagement with sameEnp.
+			await cancelledJob("t14m2-apt-lc1", U.intakeClient, "intake")
+
+			await expect(
+				secretarySvc.createReassignmentProposal(U.secretary, {
+					appointmentId: "t14m2-apt-lc1",
+					proposedEnpUserId: U.sameEnp,
+				})
+			).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+			const { rows } = await pg.query(
+				`select count(*)::int as n from appointment_reassignment_proposals where appointment_id = $1`,
+				["t14m2-apt-lc1"]
+			)
+			expect(rows[0].n).toBe(0)
+		})
+
+		it("still proposes a same-firm ENP for the firm's own client", async () => {
+			await cancelledJob("t14m2-apt-lc2", U.client, "same_firm")
+
+			const result = await secretarySvc.createReassignmentProposal(U.secretary, {
+				appointmentId: "t14m2-apt-lc2",
+				proposedEnpUserId: U.sameEnp,
+			})
+
+			expect(result.activeReassignmentProposal?.proposedEnpUserId).toBe(U.sameEnp)
 		})
 	})
 })
