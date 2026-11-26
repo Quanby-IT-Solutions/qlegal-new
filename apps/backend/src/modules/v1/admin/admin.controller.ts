@@ -824,7 +824,10 @@ export class AdminController {
 		return implement(v1.admin.updateSubOrg).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateSubOrg(input, actorId, req.qlegalSessionContext)
+			// QA-1: a Nest HttpException (403 out-of-scope) must map to its status, not 500.
+			return runOrpcHandler(() =>
+				this.service.updateSubOrg(input, actorId, req.qlegalSessionContext)
+			)
 		})
 	}
 
