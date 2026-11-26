@@ -7,7 +7,7 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm"
 
 import type { EnterpriseClient, EnterpriseClientStatus } from "@repo/contracts"
 import {
@@ -828,7 +828,14 @@ export class FirmClientInviteService {
 				invitedByEnpUserId: invite.invitedByEnpUserId,
 			})
 		} catch (err) {
-			if (err instanceof BadRequestException || err instanceof ForbiddenException) return
+			// NotFound: a concurrent accept won the invite CAS; the sign-in itself must not fail.
+			if (
+				err instanceof BadRequestException ||
+				err instanceof ForbiddenException ||
+				err instanceof NotFoundException
+			) {
+				return
+			}
 			throw err
 		}
 	}
@@ -960,9 +967,15 @@ export class FirmClientInviteService {
 			)
 			.limit(1)
 		const now = new Date()
-		// MED1: a QR submit never rotates (and so never invalidates) an admin's pending invite for
-		// the same email; the invitee already has the admin's link. Legacy rows are left alone too.
-		if (openInvite && openInvite.source !== "qr") return
+		// MED1: a QR submit never rotates (and so never invalidates) a live admin or legacy invite
+		// for the same email; the invitee already has that link.
+		if (openInvite && openInvite.source !== "qr") {
+			if (openInvite.expiresAt.getTime() > now.getTime()) return
+			// An expired admin/legacy invite would block every QR join for this email: expire it and
+			// send a fresh QR invite instead.
+			await this.replaceExpiredInviteWithQr(openInvite.id, args, now)
+			return
+		}
 		if (
 			openInvite &&
 			openInvite.expiresAt.getTime() > now.getTime() &&
@@ -1009,6 +1022,56 @@ export class FirmClientInviteService {
 				throw error
 			}
 		}
+		await this.sendInviteEmail({
+			email: args.email,
+			name: args.name || args.email,
+			orgName: args.orgName,
+			token,
+		})
+	}
+
+	private async replaceExpiredInviteWithQr(
+		expiredInviteId: string,
+		args: {
+			subOrgId: string
+			orgName: string
+			email: string
+			name: string
+			invitedByEnpUserId: string | null
+		},
+		now: Date
+	): Promise<void> {
+		const { token, tokenHash } = newFirmClientInviteToken()
+		await db
+			.transaction(async tx => {
+				const [expired] = await tx
+					.update(firmClientInvites)
+					.set({ revokedAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(firmClientInvites.id, expiredInviteId),
+							isNull(firmClientInvites.acceptedAt),
+							isNull(firmClientInvites.revokedAt),
+							lte(firmClientInvites.expiresAt, now)
+						)
+					)
+					.returning({ id: firmClientInvites.id })
+				if (!expired) throw new ConflictException(QR_JOIN_RACE_MESSAGE)
+				await tx.insert(firmClientInvites).values({
+					subOrgId: args.subOrgId,
+					email: args.email,
+					tokenHash,
+					expiresAt: new Date(now.getTime() + FIRM_CLIENT_INVITE_TTL_MS),
+					invitedByEnpUserId: args.invitedByEnpUserId,
+					source: "qr",
+					createdAt: now,
+					updatedAt: now,
+				})
+			})
+			.catch((error: unknown) => {
+				if (isUniqueViolation(error)) throw new ConflictException(QR_JOIN_RACE_MESSAGE)
+				throw error
+			})
 		await this.sendInviteEmail({
 			email: args.email,
 			name: args.name || args.email,

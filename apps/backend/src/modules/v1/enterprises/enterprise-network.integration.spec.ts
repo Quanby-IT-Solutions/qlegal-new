@@ -773,6 +773,45 @@ suite("T-014 enterprise network (integration)", () => {
 			)
 			expect(rows).toEqual([{ firm_sub_org_id: ORG.company }])
 		})
+
+		it.each([["admin"], [null]])(
+			"LOW: a QR submit behind an expired %s invite expires it and emails a fresh QR invite",
+			async source => {
+				await clearVictim()
+				await clients.invite({ subOrgId: ORG.company, email: victimEmail }, companyCtx, {
+					invitedByUserId: U.cAdmin,
+				})
+				await pg.query(
+					// Shift relative to the stored value (timestamp without time zone, written by the app).
+					`update firm_client_invites set source = $2, expires_at = expires_at - interval '365 days'
+					 where lower(email) = $1`,
+					[victimEmail, source]
+				)
+				const link = await clients.ensureEnterpriseJoinLink(ORG.company, companyCtx)
+				const sentBefore = sent.length
+				await expect(
+					clients.accept({
+						token: link.inviteUrl.split("/").pop()!,
+						firstName: "M",
+						lastName: "A",
+						email: victimEmail,
+					})
+				).resolves.toMatchObject({ status: "check_email" })
+				const { rows } = await pg.query(
+					`select source, revoked_at is not null as revoked, expires_at > created_at as live
+					 from firm_client_invites where lower(email) = $1 order by created_at, source nulls first`,
+					[victimEmail]
+				)
+				expect(rows).toEqual([
+					{ source, revoked: true, live: false },
+					{ source: "qr", revoked: false, live: true },
+				])
+				expect(sent.slice(sentBefore)).toEqual([
+					expect.objectContaining({ to: victimEmail, template: "firm_client_invite" }),
+				])
+				await expect(clients.resolve(lastToken())).resolves.toMatchObject({ kind: "email" })
+			}
+		)
 	})
 
 	describe("F3 transfer consent", () => {

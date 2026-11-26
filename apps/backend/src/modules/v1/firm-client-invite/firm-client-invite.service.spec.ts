@@ -455,6 +455,23 @@ describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
 		}
 	)
 
+	it("LOW: a sign-in that loses the invite accept CAS to a concurrent accept still succeeds", async () => {
+		mockSelectSequence([
+			[],
+			[verifiedClient],
+			[inviteRow({ userId: null, acceptedAt: null, source: "admin" })],
+			[{ name: "Maria Santos" }],
+			[],
+			[{ userId: "client-user-1", firmSubOrgId: null }],
+		])
+		captureTx([])
+
+		await expect(
+			service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+		).resolves.toBeUndefined()
+		expect(dbMock.transaction).toHaveBeenCalledTimes(1)
+	})
+
 	it("attaches from a pending invite once the email is proven", async () => {
 		mockSelectSequence([
 			[],
