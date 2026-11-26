@@ -36,18 +36,22 @@ const U = {
 	platform: "t14p-platform",
 	accounting: "t14p-accounting",
 	legacyEnp: "t14p-legacy-enp",
+	indepEnp: "t14p-indep-enp",
 }
 const USER_IDS = Object.values(U)
 const OWN = "t14p-own"
 const FOREIGN = "t14p-foreign"
 const P_OWN = "t14p-p-own"
 const P_FOREIGN = "t14p-p-foreign"
-const ORG_IDS = [OWN, FOREIGN, P_OWN, P_FOREIGN]
+const P_ADMIN = "t14p-p-admin"
+const P_INDEP = "t14p-p-indep"
+const ORG_IDS = [OWN, FOREIGN, P_OWN, P_FOREIGN, P_ADMIN, P_INDEP]
 const APT = {
 	own: "t14p-apt-own",
 	foreign: "t14p-apt-foreign",
 	legacyWorkspace: "t14p-apt-legacy-ws",
 	legacyEnp: "t14p-apt-legacy-enp",
+	personal: "t14p-apt-personal",
 }
 const PAY = {
 	ownPending: "t14p-pay-own-pending",
@@ -58,8 +62,15 @@ const PAY = {
 	noAptPaid: "t14p-pay-noapt-paid",
 	legacyWorkspace: "t14p-pay-legacy-ws",
 	legacyEnp: "t14p-pay-legacy-enp",
+	personalPending: "t14p-pay-personal-pending",
+	personalPaid: "t14p-pay-personal-paid",
 }
-const REQ = { own: "t14p-req-own", foreign: "t14p-req-foreign", noApt: "t14p-req-noapt" }
+const REQ = {
+	own: "t14p-req-own",
+	foreign: "t14p-req-foreign",
+	noApt: "t14p-req-noapt",
+	personal: "t14p-req-personal",
+}
 
 type Procedure = { "~orpc": { handler: (opts: unknown) => Promise<unknown> } }
 type Ctx = { userId: string; role: string; subOrgIds: string[]; adminSubOrgIds: string[] }
@@ -133,6 +144,8 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 			[PAY.noAptPaid, null, "succeeded"],
 			[PAY.legacyWorkspace, APT.legacyWorkspace, "pending"],
 			[PAY.legacyEnp, APT.legacyEnp, "pending"],
+			[PAY.personalPending, APT.personal, "pending"],
+			[PAY.personalPaid, APT.personal, "succeeded"],
 		] as const) {
 			await pg.query(
 				`insert into payment_intents (id, user_id, amount, status, description, purpose, provider, appointment_id)
@@ -144,6 +157,7 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 			[REQ.own, PAY.ownPaid],
 			[REQ.foreign, PAY.foreignPaid],
 			[REQ.noApt, PAY.noAptPaid],
+			[REQ.personal, PAY.personalPaid],
 		] as const) {
 			await pg.query(
 				`insert into payment_refund_requests (id, payment_intent_id, reason, amount_php, requested_by_user_id)
@@ -186,11 +200,18 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 				($7, $8, $7, 'personal', '/' || $7, 'active')`,
 			[OWN, U.ownAdmin, FOREIGN, U.foreignAdmin, P_OWN, U.ownEnp, P_FOREIGN, U.foreignEnp]
 		)
+		await pg.query(
+			`insert into sub_orgs (id, owner_id, name, kind, path, status) values
+				($1, $2, $1, 'personal', '/' || $1, 'active'),
+				($3, $4, $3, 'personal', '/' || $3, 'active')`,
+			[P_ADMIN, U.ownAdmin, P_INDEP, U.indepEnp]
+		)
 		// Firm ENPs on their personal practice orgs, linked to their firm via firm_sub_org_id.
 		for (const [user, personal, firm] of [
 			[U.ownEnp, P_OWN, OWN],
 			[U.foreignEnp, P_FOREIGN, FOREIGN],
 			[U.legacyEnp, OWN, null],
+			[U.indepEnp, P_INDEP, null],
 		] as const) {
 			await pg.query(
 				`insert into enp_profiles (user_id, sub_org_id, firm_sub_org_id, first_name, last_name)
@@ -207,6 +228,8 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 			[APT.foreign, U.foreignEnp, FOREIGN, null],
 			[APT.legacyWorkspace, U.foreignEnp, null, OWN],
 			[APT.legacyEnp, U.legacyEnp, null, null],
+			// The firm admin's own personal booking of an independent ENP: no firm stamp.
+			[APT.personal, U.indepEnp, null, P_ADMIN],
 		] as const) {
 			await pg.query(
 				`insert into appointments (id, client_user_id, enp_user_id, title, scheduled_at, notarization_type,
@@ -440,5 +463,48 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 		await call("markPaymentPaid", ownFirmAdmin, { paymentIntentId: PAY.legacyEnp })
 		expect((await status(PAY.legacyWorkspace)).paid_via_admin_override).toBe(true)
 		expect((await status(PAY.legacyEnp)).paid_via_admin_override).toBe(true)
+	})
+
+	it("a firm admin's own personal-workspace booking of an independent ENP is not a firm payment", async () => {
+		// adminSubOrgIds also holds the admin's personal org (and here the independent ENP's
+		// personal practice org), so both NULL-stamp fallbacks would match without the kind check.
+		const withPersonal: Ctx = {
+			...ownFirmAdmin,
+			subOrgIds: [OWN, P_ADMIN, P_INDEP],
+			adminSubOrgIds: [OWN, P_ADMIN, P_INDEP],
+		}
+		const listed = await listedIds(withPersonal)
+		expect(listed.payments).not.toContain(PAY.personalPending)
+		expect(listed.payments).not.toContain(PAY.personalPaid)
+		expect(listed.requests).not.toContain(REQ.personal)
+		expect(listed.payments).toContain(PAY.ownPending)
+		await expect(
+			call("markPaymentPaid", withPersonal, { paymentIntentId: PAY.personalPending })
+		).rejects.toMatchObject(forbidden)
+		await expect(
+			call("approveRefundRequest", withPersonal, { requestId: REQ.personal })
+		).rejects.toMatchObject(forbidden)
+		await expect(
+			call("rejectRefundRequest", withPersonal, { requestId: REQ.personal, reason: "nope nope" })
+		).rejects.toMatchObject(forbidden)
+		await expect(
+			call("refundPayment", withPersonal, {
+				paymentIntentId: PAY.personalPaid,
+				reason: "nope nope",
+			})
+		).rejects.toMatchObject(forbidden)
+		expect(refundCalls).toEqual([])
+		expect(await status(PAY.personalPending)).toEqual({
+			status: "pending",
+			paid_via_admin_override: false,
+		})
+		expect(await status(PAY.personalPaid)).toEqual({
+			status: "succeeded",
+			paid_via_admin_override: false,
+		})
+		const { rows } = await pg.query(`select status from payment_refund_requests where id = $1`, [
+			REQ.personal,
+		])
+		expect(rows[0].status).toBe("pending_approval")
 	})
 })

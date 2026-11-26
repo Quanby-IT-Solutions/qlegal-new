@@ -1,6 +1,6 @@
-import { and, eq, exists, inArray, isNull, or, sql, type SQL } from "drizzle-orm"
+import { and, eq, exists, inArray, isNull, or, sql, type AnyColumn, type SQL } from "drizzle-orm"
 
-import { appointments, enpProfiles, paymentIntents } from "@repo/db/schema"
+import { appointments, enpProfiles, paymentIntents, subOrgs } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -10,9 +10,12 @@ export const PAYMENT_SCOPE_MESSAGE = "You can only manage payments for your own 
 /**
  * T-014: a payment is in a firm admin's scope when its appointment was booked under a firm in that
  * scope: `appointments.enp_firm_sub_org_id` (the firm snapshot at booking time, so a notary who
- * later transfers firms does not carry their history with them). Legacy pre-T-014 appointments
- * with no snapshot fall back to the appointment workspace or the ENP's practice org — never the
- * ENP's current `firm_sub_org_id`. Payments without an appointment are never in a firm's scope.
+ * later transfers firms does not carry their history with them). Appointments with no snapshot
+ * (legacy pre-T-014 rows, and independent-ENP bookings, including ones made from a firm workspace)
+ * fall back to the appointment workspace or the ENP's practice org, but only when that org is a
+ * live `kind = 'firm'` org: a firm admin's scope also holds their own personal org, and their
+ * personal bookings are not firm payments. Never the ENP's current `firm_sub_org_id`. Payments
+ * without an appointment are never in a firm's scope.
  * Correlated on `payment_intents`, so use it in a query over that table.
  */
 export function paymentInSubOrgScope(subOrgIds: string[]): SQL {
@@ -29,14 +32,27 @@ export function paymentInSubOrgScope(subOrgIds: string[]): SQL {
 						and(
 							isNull(appointments.enpFirmSubOrgId),
 							or(
-								inArray(appointments.workspaceSubOrgId, subOrgIds),
-								inArray(enpProfiles.subOrgId, subOrgIds)
+								liveFirmInScope(appointments.workspaceSubOrgId, subOrgIds),
+								liveFirmInScope(enpProfiles.subOrgId, subOrgIds)
 							)
 						)
 					)
 				)
 			)
 	)
+}
+
+/** `column` is in scope and names a live firm org (not a personal org, not soft-deleted). */
+function liveFirmInScope(column: AnyColumn, subOrgIds: string[]): SQL {
+	return and(
+		inArray(column, subOrgIds),
+		exists(
+			db
+				.select({ one: sql`1` })
+				.from(subOrgs)
+				.where(and(eq(subOrgs.id, column), eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+		)
+	) as SQL
 }
 
 export async function isPaymentInSubOrgScope(
