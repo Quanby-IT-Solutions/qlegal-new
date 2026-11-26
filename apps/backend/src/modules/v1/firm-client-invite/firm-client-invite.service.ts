@@ -22,7 +22,7 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
-import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
+import { enterpriseAdminSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { firmSubOrgIdForEnpUser, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import {
@@ -83,7 +83,7 @@ export class FirmClientInviteService {
 	constructor(@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter) {}
 
 	private assertTenantOrg(subOrgId: string, ctx: QlegalSessionContext | null | undefined): void {
-		const scope = tenantSubOrgIds(ctx)
+		const scope = enterpriseAdminSubOrgIds(ctx)
 		if (scope && !scope.includes(subOrgId)) {
 			throw new ForbiddenException("You can only invite clients to your own firm")
 		}

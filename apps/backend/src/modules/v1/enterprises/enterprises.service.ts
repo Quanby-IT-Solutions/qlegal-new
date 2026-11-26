@@ -36,6 +36,7 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
+import { enterpriseAdminSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 
 import { DoconchainInviteService } from "../doconchain-invite/doconchain-invite.service"
 import { ORG_LOGO_MAX_BYTES } from "../files/file-buckets"
@@ -1206,7 +1207,7 @@ export class EnterprisesService {
 
 	private inActorTree(firmId: string, ctx: QlegalSessionContext): boolean {
 		if (this.isPlatform(ctx)) return false
-		return ctx.subOrgIds.includes(firmId)
+		return (this.scopeIds(ctx) ?? []).includes(firmId)
 	}
 
 	private async firmSummary(
@@ -1247,9 +1248,10 @@ export class EnterprisesService {
 		}
 	}
 
-	private scopeIds(ctx: QlegalSessionContext): string[] | null {
+	/** Non-platform callers: owned enterprises + descendants only (T-014 H1). */
+	scopeIds(ctx: QlegalSessionContext): string[] | null {
 		if (this.isPlatform(ctx)) return null
-		return ctx.subOrgIds
+		return enterpriseAdminSubOrgIds(ctx) ?? []
 	}
 
 	isPlatform(ctx: QlegalSessionContext): boolean {

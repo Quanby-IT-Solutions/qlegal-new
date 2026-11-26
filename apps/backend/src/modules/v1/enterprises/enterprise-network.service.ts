@@ -201,7 +201,7 @@ export class EnterpriseNetworkService {
 	private canUnlink(node: { ownerId: string; parentId: string | null }, ctx: QlegalSessionContext) {
 		if (this.enterprises.isPlatform(ctx)) return true
 		if (node.ownerId === ctx.userId) return true
-		return Boolean(node.parentId && ctx.subOrgIds.includes(node.parentId))
+		return Boolean(node.parentId && (this.enterprises.scopeIds(ctx) ?? []).includes(node.parentId))
 	}
 
 	// --- Link invites --------------------------------------------------------------------------
@@ -592,7 +592,7 @@ export class EnterpriseNetworkService {
 		ctx: QlegalSessionContext
 	): Promise<EnterpriseBookingList> {
 		const platform = this.enterprises.isPlatform(ctx)
-		const scope = platform ? null : await this.firmScope(ctx.subOrgIds)
+		const scope = platform ? null : await this.firmScope(this.enterprises.scopeIds(ctx) ?? [])
 		if (scope && scope.length === 0) {
 			return { departmentView: false, parentName: null, items: [] }
 		}

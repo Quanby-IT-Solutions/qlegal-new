@@ -66,9 +66,20 @@ suite("T-014 enterprise network (integration)", () => {
 		userId: U.cAdmin,
 		role: "sub_org_admin",
 		subOrgIds: [ORG.company, ORG.dept, ORG.subdept],
+		adminSubOrgIds: [ORG.company, ORG.dept, ORG.subdept],
 	}
-	const deptCtx = { userId: U.dAdmin, role: "sub_org_admin", subOrgIds: [ORG.dept, ORG.subdept] }
-	const otherCtx = { userId: U.oAdmin, role: "sub_org_admin", subOrgIds: [ORG.other] }
+	const deptCtx = {
+		userId: U.dAdmin,
+		role: "sub_org_admin",
+		subOrgIds: [ORG.dept, ORG.subdept],
+		adminSubOrgIds: [ORG.dept, ORG.subdept],
+	}
+	const otherCtx = {
+		userId: U.oAdmin,
+		role: "sub_org_admin",
+		subOrgIds: [ORG.other],
+		adminSubOrgIds: [ORG.other],
+	}
 
 	async function cleanup() {
 		await pg.query(`delete from appointments where client_user_id = any($1)`, [USER_IDS])
@@ -398,7 +409,12 @@ suite("T-014 enterprise network (integration)", () => {
 			await expect(network.unlink({ id: ORG.dept }, U.oAdmin, otherCtx)).rejects.toThrow(
 				"You cannot manage this enterprise"
 			)
-			const subCtx = { userId: U.sAdmin, role: "sub_org_admin", subOrgIds: [ORG.subdept] }
+			const subCtx = {
+				userId: U.sAdmin,
+				role: "sub_org_admin",
+				subOrgIds: [ORG.subdept],
+				adminSubOrgIds: [ORG.subdept],
+			}
 			// The sub-department owner can leave its own parent (department), not unlink the department.
 			await expect(network.unlink({ id: ORG.dept }, U.sAdmin, subCtx)).rejects.toThrow(
 				"You cannot manage this enterprise"
@@ -517,6 +533,63 @@ suite("T-014 enterprise network (integration)", () => {
 			await expect(clients.resolve(rotated.inviteUrl.split("/").pop())).resolves.toMatchObject({
 				kind: "qr",
 				orgName: ORG.company,
+			})
+		})
+	})
+
+	describe("H1: staff can't take over a firm by joining as a client", () => {
+		it("a sub_org_admin, platform admin or ENP joining through a client link is refused, unchanged", async () => {
+			const link = await clients.ensureEnterpriseJoinLink(ORG.company, companyCtx)
+			const token = link.inviteUrl.split("/").pop()!
+			for (const userId of [U.oAdmin, U.staff, U.dEnp]) {
+				expect(
+					await rejection(
+						clients.accept(
+							{ token, firstName: "Try", lastName: "Join", email: mail(userId) },
+							{ userId }
+						)
+					)
+				).toEqual({ status: 403, message: "This join link is for clients." })
+			}
+			const { rows } = await pg.query(
+				`select user_id from client_profiles where user_id = any($1)`,
+				[[U.oAdmin, U.staff, U.dEnp]]
+			)
+			expect(rows).toEqual([])
+			const { rows: users } = await pg.query(
+				`select id, platform_role, active_workspace from users where id = any($1) order by id`,
+				[[U.oAdmin, U.staff]]
+			)
+			expect(users.map((u: { platform_role: string }) => u.platform_role).sort()).toEqual([
+				"admin",
+				"sub_org_admin",
+			])
+		})
+
+		it("enterprise scope ignores the active workspace / client firm in subOrgIds", async () => {
+			// As if the Other admin's session had the Company in subOrgIds through a client membership.
+			const hijacked = {
+				userId: U.oAdmin,
+				role: "sub_org_admin",
+				subOrgIds: [ORG.other, ORG.company],
+				adminSubOrgIds: [ORG.other],
+				activeSubOrgId: ORG.company,
+			}
+			expect(await rejection(svc.requireEnterprise(ORG.company, hijacked))).toMatchObject({
+				status: 403,
+			})
+			await expect(
+				clients.invite({ subOrgId: ORG.company, email: "t14n-h1@t014.test" }, hijacked)
+			).rejects.toThrow("You can only invite clients to your own firm")
+			const pending = await clients.invite(
+				{ subOrgId: ORG.company, email: "t14n-h1b@t014.test" },
+				companyCtx,
+				{ invitedByUserId: U.cAdmin }
+			)
+			expect(await rejection(clients.revoke(pending.id, hijacked))).toMatchObject({ status: 403 })
+			expect(await rejection(clients.resend(pending.id, hijacked))).toMatchObject({ status: 403 })
+			await expect(svc.requireEnterprise(ORG.other, hijacked)).resolves.toMatchObject({
+				id: ORG.other,
 			})
 		})
 	})

@@ -1,4 +1,4 @@
-import { tenantSubOrgIds } from "./tenant-admin-scope"
+import { enterpriseAdminSubOrgIds, tenantSubOrgIds } from "./tenant-admin-scope"
 
 describe("tenantSubOrgIds", () => {
 	it("returns owned sub-org ids for sub_org_admin", () => {
@@ -30,5 +30,37 @@ describe("tenantSubOrgIds", () => {
 			})
 		).toBeNull()
 		expect(tenantSubOrgIds(null)).toBeNull()
+	})
+})
+
+describe("enterpriseAdminSubOrgIds (T-014 H1)", () => {
+	const base = {
+		userId: "u1",
+		sessionId: "s1",
+		complianceAuditAccess: false,
+		activeContext: "firm" as const,
+		activeSubOrgId: "victim-firm",
+		availableContexts: { personal: true, firm: null },
+	}
+
+	it("uses owned + descendant orgs only, never the active workspace in subOrgIds", () => {
+		expect(
+			enterpriseAdminSubOrgIds({
+				...base,
+				role: "sub_org_admin",
+				subOrgIds: ["own-firm", "own-dept", "victim-firm"],
+				adminSubOrgIds: ["own-firm", "own-dept"],
+			})
+		).toEqual(["own-firm", "own-dept"])
+	})
+
+	it("is empty for a sub_org_admin context without an admin scope", () => {
+		expect(
+			enterpriseAdminSubOrgIds({ ...base, role: "sub_org_admin", subOrgIds: ["victim-firm"] })
+		).toEqual([])
+	})
+
+	it("does not scope platform admins", () => {
+		expect(enterpriseAdminSubOrgIds({ ...base, role: "admin", subOrgIds: [] })).toBeNull()
 	})
 })

@@ -213,6 +213,7 @@ suite("enterprise link/unlink keeps every member in place (integration)", () => 
 			userId: USERS.companyAdmin,
 			role: "sub_org_admin",
 			subOrgIds: [COMPANY],
+			adminSubOrgIds: [COMPANY],
 		}
 		await network.createLinkInvite(
 			{ parentId: COMPANY, email: `${USERS.deptAdmin}@t014.test` },
@@ -224,7 +225,12 @@ suite("enterprise link/unlink keeps every member in place (integration)", () => 
 		expect((await tree())[DEPT]).toEqual({ parentId: COMPANY, path: `/${COMPANY}/${DEPT}` })
 		expect(await snapshot()).toEqual(before)
 
-		const deptCtx = { userId: USERS.deptAdmin, role: "sub_org_admin", subOrgIds: [DEPT, SUBDEPT] }
+		const deptCtx = {
+			userId: USERS.deptAdmin,
+			role: "sub_org_admin",
+			subOrgIds: [DEPT, SUBDEPT],
+			adminSubOrgIds: [DEPT, SUBDEPT],
+		}
 		await network.unlink({ id: DEPT }, USERS.deptAdmin, deptCtx)
 		expect((await tree())[DEPT]).toEqual({ parentId: null, path: `/${DEPT}` })
 		expect((await tree())[SUBDEPT]).toEqual({ parentId: DEPT, path: `/${DEPT}/${SUBDEPT}` })

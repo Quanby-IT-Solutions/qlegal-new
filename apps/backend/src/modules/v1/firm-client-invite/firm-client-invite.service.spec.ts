@@ -693,6 +693,7 @@ describe("FirmClientInviteService.list", () => {
 			sessionId: "s1",
 			role: "sub_org_admin",
 			subOrgIds: ["firm-org-1"],
+			adminSubOrgIds: ["firm-org-1"],
 			complianceAuditAccess: false,
 			activeContext: "personal" as const,
 			activeSubOrgId: null,
