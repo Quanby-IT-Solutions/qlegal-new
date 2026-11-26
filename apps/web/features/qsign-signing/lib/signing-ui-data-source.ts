@@ -320,9 +320,10 @@ function toSigningFieldInput(
 			400
 		)
 	}
-	const signer = signers.find(candidate => candidate.id === field.recipientId)
-	const roleFallback = field.recipientId.startsWith("role:")
-		? field.recipientId.slice("role:".length)
+	const recipientId = field.recipientId ?? ""
+	const signer = signers.find(candidate => candidate.id === recipientId)
+	const roleFallback = recipientId.startsWith("role:")
+		? recipientId.slice("role:".length)
 		: null
 	const roleCandidates = roleFallback
 		? signers.filter(candidate => candidate.role === roleFallback && !candidate.signedOnUpload)
@@ -330,7 +331,7 @@ function toSigningFieldInput(
 	const resolvedSigner = signer ?? (roleCandidates.length === 1 ? roleCandidates[0] : undefined)
 	if (!resolvedSigner) {
 		throw clientError(
-			!field.recipientId
+			!recipientId
 				? "Each field must be assigned to a signer."
 				: roleFallback && roleCandidates.length > 1
 					? "Choose a specific signer for this field before saving."
