@@ -1771,6 +1771,7 @@ export type {
 	Enterprise,
 	EnterpriseEnpInvite,
 	EnterpriseEnpInviteResolve,
+	EnterpriseEnpTransferConsentState,
 	EnterpriseMember,
 	MoveEnterpriseInput,
 	SetEnterpriseStatusInput,
