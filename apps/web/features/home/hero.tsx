@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, type CSSProperties } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
@@ -12,7 +12,15 @@ import {
 	UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
+import {
+	animate,
+	motion,
+	useMotionValue,
+	useReducedMotion,
+	useScroll,
+	useSpring,
+	useTransform,
+} from "motion/react"
 
 import { brand, isNotarioPh } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -27,25 +35,34 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /** Coordinated hero load-in (loading2). Times in seconds. */
 export const HERO_LOAD = {
-	copyDuration: 0.52,
+	navbarDuration: 0.4,
+	navbarOffset: 10,
+	copyDelay: 0.05,
+	copyDuration: 0.6,
 	copyOffset: 14,
-	supportDelay: 0.16,
+	supportDelay: 0.21,
 	emblemDelay: 0.12,
 	emblemDuration: 0.5,
-	innerRingDelay: 0.3,
-	innerRingDuration: 0.52,
-	outerRingDelay: 0.44,
+	innerRingDelay: 0.28,
+	innerRingDuration: 0.55,
+	outerRingDelay: 0.4,
 	outerRingDuration: 0.55,
 	chipStart: 0.62,
-	chipStagger: 0.15,
+	chipStagger: 0.12,
 	chipDuration: 0.45,
 	orbitDelay: 0.7,
 	orbitPeriod: 28,
-	accentDelay: 1.5,
+	accentDelay: 1.35,
 	accentDuration: 0.5,
 } as const
 
 const heroEase = [0.22, 1, 0.36, 1] as const
+
+/** Padded viewBox so stroke is never clipped. Outer r=100 maps to --orbit-r. */
+const RING_VB = 240
+const RING_CENTER = 120
+const RING_OUTER_R = 100
+const RING_INNER_R = 79
 
 const orbitItems = [
 	{
@@ -100,7 +117,12 @@ function AccessibleMinutesAccent({ className }: { className?: string }) {
 			transition={
 				shouldReduceMotion
 					? { duration: 0 }
-					: { duration: HERO_LOAD.accentDuration, delay: HERO_LOAD.accentDelay, ease: "easeOut" }
+					: {
+							type: "tween",
+							duration: HERO_LOAD.accentDuration,
+							delay: HERO_LOAD.accentDelay,
+							ease: "easeOut",
+						}
 			}
 		>
 			<motion.p
@@ -153,13 +175,21 @@ function NotarizeFromAnywhereAccent({ className }: { className?: string }) {
 			aria-hidden
 			data-hero-accent="anywhere"
 			data-hero-accent-delay={HERO_LOAD.accentDelay}
-			className={cn("pointer-events-none text-[var(--brand-navy)] select-none dark:text-white", className)}
+			className={cn(
+				"pointer-events-none text-[var(--brand-navy)] select-none dark:text-white",
+				className
+			)}
 			initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={
 				shouldReduceMotion
 					? { duration: 0 }
-					: { duration: HERO_LOAD.accentDuration, delay: HERO_LOAD.accentDelay, ease: "easeOut" }
+					: {
+							type: "tween",
+							duration: HERO_LOAD.accentDuration,
+							delay: HERO_LOAD.accentDelay,
+							ease: "easeOut",
+						}
 			}
 		>
 			<motion.div
@@ -186,64 +216,230 @@ function NotarizeFromAnywhereAccent({ className }: { className?: string }) {
 	)
 }
 
-function OrbitRing({
+/**
+ * Draw a ring by animating the SVG attribute `stroke-dashoffset` (unitless)
+ * against `pathLength="1"` + `stroke-dasharray="1"`, matching loading2.html.
+ * Do not use motion/react's `pathLength` visual — it overwrites dasharray/offset
+ * and can leave the circle as a broken arc.
+ */
+function DrawCircle({
 	variant,
+	r,
+	delay,
+	duration,
 	shouldReduceMotion,
+	strokeWidth,
+	className,
 }: {
 	variant: "inner" | "outer"
+	r: number
+	delay: number
+	duration: number
 	shouldReduceMotion: boolean
+	strokeWidth: number
+	className?: string
 }) {
-	const isInner = variant === "inner"
-	const delay = isInner ? HERO_LOAD.innerRingDelay : HERO_LOAD.outerRingDelay
-	const duration = isInner ? HERO_LOAD.innerRingDuration : HERO_LOAD.outerRingDuration
-	const rotateFrom = isInner ? -42 : -28
-	const sizeVar = isInner ? 1.58 : 2
+	const ref = useRef<SVGCircleElement>(null)
+	const offset = useMotionValue(shouldReduceMotion ? 0 : 1)
+
+	const applyOffset = (value: number) => {
+		ref.current?.setAttribute("stroke-dashoffset", String(value))
+	}
+
+	useLayoutEffect(() => {
+		applyOffset(offset.get())
+	})
+
+	useEffect(() => {
+		applyOffset(offset.get())
+		const unsub = offset.on("change", applyOffset)
+		if (shouldReduceMotion) {
+			offset.set(0)
+			return unsub
+		}
+		const controls = animate(offset, 0, {
+			type: "tween",
+			duration,
+			delay,
+			ease: heroEase,
+		})
+		return () => {
+			controls.stop()
+			unsub()
+		}
+	}, [delay, duration, offset, shouldReduceMotion])
 
 	return (
-		<div
+		<circle
+			ref={ref}
 			data-hero-orbit-ring={variant}
-			className={cn(
-				"pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
-				isInner
-					? "text-primary/20 dark:text-[var(--brand-gold)]/35"
-					: "text-primary/30 dark:text-[var(--brand-gold)]/50"
-			)}
+			cx={RING_CENTER}
+			cy={RING_CENTER}
+			r={r}
+			fill="none"
+			stroke="currentColor"
+			strokeWidth={strokeWidth}
+			strokeLinecap="round"
+			pathLength={1}
+			strokeDasharray="1"
+			strokeDashoffset={shouldReduceMotion ? 0 : 1}
+			className={className}
+		/>
+	)
+}
+
+function OrbitRings({ shouldReduceMotion }: { shouldReduceMotion: boolean }) {
+	return (
+		<svg
+			className="pointer-events-none absolute top-1/2 left-1/2 overflow-visible"
+			viewBox={`0 0 ${RING_VB} ${RING_VB}`}
+			fill="none"
+			overflow="visible"
+			aria-hidden
 			style={{
-				width: `calc(var(--orbit-r) * ${sizeVar})`,
-				height: `calc(var(--orbit-r) * ${sizeVar})`,
+				width: `calc(var(--orbit-r) * ${(RING_VB / RING_OUTER_R).toString()})`,
+				height: `calc(var(--orbit-r) * ${(RING_VB / RING_OUTER_R).toString()})`,
+				transform: "translate(-50%, -50%)",
+				overflow: "visible",
 			}}
 		>
-			<motion.svg
-				className="size-full overflow-visible"
-				viewBox="0 0 100 100"
-				fill="none"
-				aria-hidden
-				initial={shouldReduceMotion ? false : { scale: 0.42, rotate: rotateFrom, opacity: 0 }}
+			<motion.g
+				initial={shouldReduceMotion ? false : { scale: 0.42, rotate: -42, opacity: 0 }}
 				animate={{ scale: 1, rotate: 0, opacity: 1 }}
 				transition={
 					shouldReduceMotion
 						? { duration: 0 }
-						: { duration, delay, ease: heroEase }
+						: {
+								type: "tween",
+								duration: HERO_LOAD.innerRingDuration,
+								delay: HERO_LOAD.innerRingDelay,
+								ease: heroEase,
+							}
 				}
-				style={{ transformOrigin: "50% 50%" }}
+				style={{ transformOrigin: `${RING_CENTER}px ${RING_CENTER}px` }}
+				className="text-primary/30 dark:text-[var(--brand-gold)]/35"
 			>
-				<motion.circle
-					cx="50"
-					cy="50"
-					r="49.5"
-					fill="none"
-					stroke="currentColor"
-					strokeWidth="1"
-					strokeLinecap="round"
-					vectorEffect="non-scaling-stroke"
-					pathLength={1}
-					initial={shouldReduceMotion ? false : { pathLength: 0 }}
-					animate={{ pathLength: 1 }}
-					transition={
-						shouldReduceMotion ? { duration: 0 } : { duration, delay, ease: heroEase }
-					}
+				<DrawCircle
+					variant="inner"
+					r={RING_INNER_R}
+					delay={HERO_LOAD.innerRingDelay}
+					duration={HERO_LOAD.innerRingDuration}
+					shouldReduceMotion={shouldReduceMotion}
+					strokeWidth={1.5}
 				/>
-			</motion.svg>
+			</motion.g>
+			<motion.g
+				initial={shouldReduceMotion ? false : { scale: 0.42, rotate: -28, opacity: 0 }}
+				animate={{ scale: 1, rotate: 0, opacity: 1 }}
+				transition={
+					shouldReduceMotion
+						? { duration: 0 }
+						: {
+								type: "tween",
+								duration: HERO_LOAD.outerRingDuration,
+								delay: HERO_LOAD.outerRingDelay,
+								ease: heroEase,
+							}
+				}
+				style={{ transformOrigin: `${RING_CENTER}px ${RING_CENTER}px` }}
+				className="text-primary/40 dark:text-[var(--brand-gold)]/50"
+			>
+				<DrawCircle
+					variant="outer"
+					r={RING_OUTER_R}
+					delay={HERO_LOAD.outerRingDelay}
+					duration={HERO_LOAD.outerRingDuration}
+					shouldReduceMotion={shouldReduceMotion}
+					strokeWidth={1.75}
+				/>
+			</motion.g>
+		</svg>
+	)
+}
+
+function OrbitChip({
+	item,
+	index,
+	shouldReduceMotion,
+}: {
+	item: (typeof orbitItems)[number]
+	index: number
+	shouldReduceMotion: boolean
+}) {
+	const chipDelay = HERO_LOAD.chipStart + index * HERO_LOAD.chipStagger
+	const progress = useMotionValue(shouldReduceMotion ? 1 : 0)
+	const x = useTransform(progress, value => `calc(var(--orbit-r) * ${value})`)
+
+	useEffect(() => {
+		if (shouldReduceMotion) {
+			progress.set(1)
+			return
+		}
+		progress.set(0)
+		const controls = animate(progress, 1, {
+			type: "spring",
+			stiffness: 280,
+			damping: 20,
+			delay: chipDelay,
+		})
+		return () => controls.stop()
+	}, [chipDelay, progress, shouldReduceMotion])
+
+	return (
+		<div
+			className="absolute top-1/2 left-1/2"
+			style={{ transform: `translate(-50%, -50%) rotate(${item.angle}deg)` }}
+		>
+			<motion.div style={{ x }}>
+				<motion.div
+					data-hero-orbit-chip={item.shortLabel}
+					className={cn(
+						"bg-background/95 flex max-w-[5.25rem] items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6rem] font-medium shadow-md backdrop-blur transition-[box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:max-w-[7rem] sm:gap-1.5 sm:px-2.5 sm:py-1 sm:text-xs xl:max-w-[7.75rem] xl:text-sm",
+						item.className
+					)}
+					initial={
+						shouldReduceMotion
+							? { opacity: 1, scale: 1, rotate: -item.angle }
+							: { opacity: 0, scale: 0.45, rotate: -item.angle }
+					}
+					animate={
+						shouldReduceMotion
+							? { opacity: 1, scale: 1, rotate: -item.angle }
+							: { opacity: 1, scale: 1, rotate: -item.angle - 360 }
+					}
+					transition={
+						shouldReduceMotion
+							? { duration: 0 }
+							: {
+									opacity: {
+										type: "tween",
+										duration: 0.28,
+										delay: chipDelay,
+										ease: "easeOut",
+									},
+									scale: {
+										type: "spring",
+										stiffness: 280,
+										damping: 18,
+										delay: chipDelay,
+									},
+									rotate: {
+										duration: HERO_LOAD.orbitPeriod,
+										repeat: Number.POSITIVE_INFINITY,
+										ease: "linear",
+										delay: HERO_LOAD.orbitDelay,
+									},
+								}
+					}
+				>
+					<HugeiconsIcon
+						icon={item.icon}
+						strokeWidth={2}
+						className="size-3.5 shrink-0 sm:size-4"
+					/>
+					<span className="truncate">{item.shortLabel}</span>
+				</motion.div>
+			</motion.div>
 		</div>
 	)
 }
@@ -270,31 +466,31 @@ function HeroOrbit({
 			className={cn(
 				// Phone: smaller stage and a tighter radius so chips stay outside the logo.
 				// sm and up keep the larger orbit.
-				"relative mx-auto w-full max-w-[22rem] sm:w-[30rem] sm:max-w-none lg:w-[34rem] xl:w-[38rem] 2xl:w-[42rem]",
+				"relative mx-auto w-full max-w-[22rem] overflow-visible sm:w-[30rem] sm:max-w-none lg:w-[34rem] xl:w-[38rem] 2xl:w-[42rem]",
 				"[--orbit-r:7.15rem] sm:[--orbit-r:10.5rem] lg:[--orbit-r:12rem] xl:[--orbit-r:13.5rem] 2xl:[--orbit-r:14.75rem]",
 				className
 			)}
 			aria-hidden
 			data-hero-orbit
 		>
-			<div className="relative aspect-square w-full">
-				<OrbitRing variant="outer" shouldReduceMotion={reduce} />
-				<OrbitRing variant="inner" shouldReduceMotion={reduce} />
+			<div className="relative aspect-square w-full overflow-visible">
+				<OrbitRings shouldReduceMotion={reduce} />
 
 				{/* Soft glow pulse behind the emblem — fades out so the settled look is unchanged */}
 				<motion.div
 					data-hero-orbit-glow
-					className="pointer-events-none absolute top-1/2 left-1/2 z-[9] h-[58%] w-[58%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-royal)_48%,transparent)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-royal)_70%,transparent)_0%,transparent_70%)]"
+					className="pointer-events-none absolute top-1/2 left-1/2 z-[9] h-[58%] w-[58%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-royal)_42%,transparent)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-royal)_70%,transparent)_0%,transparent_70%)]"
 					initial={reduce ? { opacity: 0, scale: 1 } : { opacity: 0, scale: 0.7 }}
 					animate={
 						reduce
 							? { opacity: 0, scale: 1 }
-							: { opacity: [0, 0.95, 0], scale: [0.7, 1.25, 1] }
+							: { opacity: [0, 0.9, 0], scale: [0.7, 1.25, 1] }
 					}
 					transition={
 						reduce
 							? { duration: 0 }
 							: {
+									type: "tween",
 									duration: HERO_LOAD.emblemDuration,
 									delay: HERO_LOAD.emblemDelay,
 									ease: "easeOut",
@@ -307,26 +503,28 @@ function HeroOrbit({
 				<motion.div
 					data-hero-orbit-emblem
 					className="pointer-events-none absolute inset-[36%] z-10 sm:inset-[28%] lg:inset-[27%]"
-					initial={reduce ? false : { opacity: 0, scale: 0.72 }}
+					initial={reduce ? false : { opacity: 0, scale: 0.75 }}
 					animate={
 						reduce
 							? { opacity: 1, scale: 1, y: 0 }
-							: { opacity: 1, scale: 1, y: [0, -10, 0] }
+							: { opacity: 1, scale: [0.75, 1.08, 1], y: [0, -10, 0] }
 					}
 					transition={
 						reduce
 							? { duration: 0 }
 							: {
 									opacity: {
-										duration: 0.2,
+										type: "tween",
+										duration: 0.28,
 										delay: HERO_LOAD.emblemDelay,
 										ease: "easeOut",
 									},
 									scale: {
-										type: "spring",
-										stiffness: 360,
-										damping: 16,
+										type: "tween",
+										duration: HERO_LOAD.emblemDuration,
 										delay: HERO_LOAD.emblemDelay,
+										ease: "easeOut",
+										times: [0, 0.62, 1],
 									},
 									y: {
 										duration: 3.6,
@@ -341,7 +539,7 @@ function HeroOrbit({
 				</motion.div>
 
 				<motion.div
-					className="pointer-events-none absolute inset-0 z-20"
+					className="pointer-events-none absolute inset-0 z-20 overflow-visible"
 					initial={{ rotate: 0 }}
 					animate={reduce ? { rotate: 0 } : { rotate: 360 }}
 					transition={
@@ -355,89 +553,14 @@ function HeroOrbit({
 								}
 					}
 				>
-					{orbitItems.map((item, index) => {
-						const chipDelay = HERO_LOAD.chipStart + index * HERO_LOAD.chipStagger
-						return (
-							<div
-								key={item.label}
-								className="absolute top-1/2 left-1/2"
-								style={{ transform: `translate(-50%, -50%) rotate(${item.angle}deg)` }}
-							>
-								<motion.div
-									initial={reduce ? { ["--chip-r"]: "1" } : { ["--chip-r"]: "0" }}
-									animate={
-										reduce
-											? { ["--chip-r"]: "1" }
-											: { ["--chip-r"]: ["0", "1.1", "1"] }
-									}
-									transition={
-										reduce
-											? { duration: 0 }
-											: {
-													duration: HERO_LOAD.chipDuration,
-													delay: chipDelay,
-													times: [0, 0.7, 1],
-													ease: "easeOut",
-												}
-									}
-									style={
-										{
-											["--chip-r"]: reduce ? "1" : "0",
-											transform: "translateX(calc(var(--orbit-r) * var(--chip-r)))",
-										} as CSSProperties
-									}
-								>
-									<motion.div
-										data-hero-orbit-chip={item.shortLabel}
-										className={cn(
-											"bg-background/95 flex max-w-[5.25rem] items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6rem] font-medium shadow-md backdrop-blur transition-[box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:max-w-[7rem] sm:gap-1.5 sm:px-2.5 sm:py-1 sm:text-xs xl:max-w-[7.75rem] xl:text-sm",
-											item.className
-										)}
-										initial={
-											reduce
-												? { opacity: 1, scale: 1, rotate: -item.angle }
-												: { opacity: 0, scale: 0.45, rotate: -item.angle }
-										}
-										animate={
-											reduce
-												? { opacity: 1, scale: 1, rotate: -item.angle }
-												: { opacity: 1, scale: 1, rotate: -item.angle - 360 }
-										}
-										transition={
-											reduce
-												? { duration: 0 }
-												: {
-														opacity: {
-															duration: 0.2,
-															delay: chipDelay,
-															ease: "easeOut",
-														},
-														scale: {
-															type: "spring",
-															stiffness: 420,
-															damping: 16,
-															delay: chipDelay,
-														},
-														rotate: {
-															duration: HERO_LOAD.orbitPeriod,
-															repeat: Number.POSITIVE_INFINITY,
-															ease: "linear",
-															delay: HERO_LOAD.orbitDelay,
-														},
-													}
-										}
-									>
-										<HugeiconsIcon
-											icon={item.icon}
-											strokeWidth={2}
-											className="size-3.5 shrink-0 sm:size-4"
-										/>
-										<span className="truncate">{item.shortLabel}</span>
-									</motion.div>
-								</motion.div>
-							</div>
-						)
-					})}
+					{orbitItems.map((item, index) => (
+						<OrbitChip
+							key={item.label}
+							item={item}
+							index={index}
+							shouldReduceMotion={reduce}
+						/>
+					))}
 				</motion.div>
 			</div>
 		</motion.div>
@@ -479,8 +602,10 @@ export function Hero({
 					<div className="relative z-20 w-full min-w-0">
 						<MotionEffect
 							fade
-							slide={{ direction: "up", offset: HERO_LOAD.copyOffset }}
+							slide={{ direction: "down", offset: HERO_LOAD.copyOffset }}
+							delay={HERO_LOAD.copyDelay}
 							transition={{
+								type: "tween",
 								duration: HERO_LOAD.copyDuration,
 								ease: "easeOut",
 							}}
@@ -592,9 +717,10 @@ export function Hero({
 
 						<MotionEffect
 							fade
-							slide={{ direction: "up", offset: HERO_LOAD.copyOffset }}
+							slide={{ direction: "down", offset: HERO_LOAD.copyOffset }}
 							delay={HERO_LOAD.supportDelay}
 							transition={{
+								type: "tween",
 								duration: HERO_LOAD.copyDuration,
 								ease: "easeOut",
 							}}
@@ -637,8 +763,8 @@ export function Hero({
 						</MotionEffect>
 
 						{/* Mobile orbit — floating accents stay desktop-only */}
-						<div className="relative mt-8 flex w-full max-w-full flex-col items-center justify-center gap-4 px-2 lg:hidden">
-							<div className="relative w-full max-w-[26rem] sm:max-w-[30rem]">
+						<div className="relative mt-8 flex w-full max-w-full flex-col items-center justify-center gap-4 overflow-visible px-2 lg:hidden">
+							<div className="relative w-full max-w-[26rem] overflow-visible sm:max-w-[30rem]">
 								<HeroOrbit
 									orbitY={orbitY}
 									orbitScale={orbitScale}

@@ -484,7 +484,7 @@ describe("FilesService", () => {
 
 		beforeEach(() => {
 			mockAssert.mockReset()
-			mockAssert.mockResolvedValue(undefined)
+			mockAssert.mockResolvedValue("independent")
 			mockNotaryRow()
 			jest
 				.spyOn(service, "uploadMultipart")
@@ -619,7 +619,7 @@ describe("FilesService", () => {
 
 		beforeEach(() => {
 			mockAssert.mockReset()
-			mockAssert.mockResolvedValue(undefined)
+			mockAssert.mockResolvedValue("independent")
 			mockSecretaryCanAct.mockResolvedValue(true)
 			const limit = jest.fn().mockResolvedValue([{ userId: "firm-client" }])
 			const where = jest.fn().mockReturnValue({ limit })

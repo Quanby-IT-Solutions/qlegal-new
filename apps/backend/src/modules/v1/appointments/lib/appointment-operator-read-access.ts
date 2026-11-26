@@ -8,7 +8,7 @@ const PLATFORM_USAGE_VIEWER_ROLES: ReadonlySet<QlegalRole> = new Set([
 	"accounting",
 ])
 
-type OperatorCtx = Pick<QlegalSessionContext, "role" | "subOrgIds">
+type OperatorCtx = Pick<QlegalSessionContext, "role" | "subOrgIds" | "adminSubOrgIds">
 
 type AppointmentFirmScope = {
 	enpUserId: string
@@ -27,8 +27,10 @@ export async function canViewAppointmentAsUsageOperator(
 	if (PLATFORM_USAGE_VIEWER_ROLES.has(ctx.role)) return true
 	if (ctx.role !== "sub_org_admin") return false
 
-	if (row.workspaceSubOrgId && ctx.subOrgIds.includes(row.workspaceSubOrgId)) return true
+	// T-014 H1: admin scope is owned orgs + descendants, never a joined client/ENP firm.
+	const scope = ctx.adminSubOrgIds ?? []
+	if (row.workspaceSubOrgId && scope.includes(row.workspaceSubOrgId)) return true
 
 	const enpFirmId = await resolveEnpFirmId(row.enpUserId)
-	return Boolean(enpFirmId && ctx.subOrgIds.includes(enpFirmId))
+	return Boolean(enpFirmId && scope.includes(enpFirmId))
 }

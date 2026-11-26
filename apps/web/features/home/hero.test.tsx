@@ -58,6 +58,32 @@ describe("Hero", () => {
 		expect(minutes).toHaveAttribute("data-hero-accent-delay", String(HERO_LOAD.accentDelay))
 		expect(HERO_LOAD.accentDelay).toBeGreaterThanOrEqual(1.2)
 		expect(HERO_LOAD.accentDelay).toBeGreaterThan(HERO_LOAD.orbitDelay)
+		expect(HERO_LOAD.accentDuration).toBeGreaterThanOrEqual(0.5)
+	})
+
+	it("draws orbit rings as complete circles using pathLength-normalized dashes", () => {
+		render(<Hero />)
+
+		const rings = document.querySelectorAll("[data-hero-orbit-ring]")
+		expect(rings.length).toBeGreaterThanOrEqual(2)
+		for (const ring of rings) {
+			expect(ring).toHaveAttribute("pathLength", "1")
+			expect(ring).toHaveAttribute("stroke-dasharray", "1")
+			expect(ring.getAttribute("stroke-dashoffset")).not.toBeNull()
+		}
+	})
+
+	it("settles orbit rings to fully closed circles when the user prefers reduced motion", () => {
+		reduceMotion.value = true
+		render(<Hero />)
+
+		const rings = document.querySelectorAll("[data-hero-orbit-ring]")
+		expect(rings.length).toBeGreaterThanOrEqual(2)
+		for (const ring of rings) {
+			expect(ring).toHaveAttribute("pathLength", "1")
+			expect(ring).toHaveAttribute("stroke-dasharray", "1")
+			expect(ring).toHaveAttribute("stroke-dashoffset", "0")
+		}
 	})
 
 	it("keeps the five product chips on the orbit", () => {

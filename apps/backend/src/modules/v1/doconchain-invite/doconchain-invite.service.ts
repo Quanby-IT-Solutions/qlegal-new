@@ -251,6 +251,19 @@ export class DoconchainInviteService {
 	}
 
 	private async attachEnpUserToFirm(userId: string, firmSubOrgId: string): Promise<boolean> {
+		// T-014 H1: staff (any platform role, incl. sub_org_admin) never become a firm's ENP. Covers
+		// enterprise transfers, DocOnChain joins/claims and the session-time heal.
+		const [account] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (account?.platformRole && account.platformRole !== "none") {
+			this.log.warn(
+				`Refused ENP firm attach for staff account ${userId} (role ${account.platformRole}) to ${firmSubOrgId}`
+			)
+			return false
+		}
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [currentSub] = enp
 			? await db.select().from(subOrgs).where(eq(subOrgs.id, enp.subOrgId)).limit(1)
@@ -290,7 +303,14 @@ export class DoconchainInviteService {
 			return true
 		}
 
-		await db.transaction(async tx => {
+		const attached = await db.transaction(async tx => {
+			// L-a: re-check the role under a row lock; staff promotion locks the same row.
+			const [locked] = await tx
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, userId))
+				.for("update")
+			if (locked?.platformRole && locked.platformRole !== "none") return false
 			let personalId = enp!.subOrgId
 			const [personalOrg] = await tx
 				.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
@@ -311,7 +331,12 @@ export class DoconchainInviteService {
 					updatedAt: now,
 				})
 				.where(eq(enpProfiles.userId, userId))
+			return true
 		})
+		if (!attached) {
+			this.log.warn(`Refused ENP firm attach for staff account ${userId} to ${firmSubOrgId}`)
+			return false
+		}
 		await this.markPendingClaimsClaimed(userId, firmSubOrgId)
 		await this.activateFirmWorkspace(userId, now)
 		return true

@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	ForbiddenException,
+	Injectable,
+	Logger,
+	NotFoundException,
+} from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
@@ -70,6 +76,7 @@ import {
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
+import { profileBrandingFirmId } from "@/modules/v1/auth-profile/lib/profile-branding-firm"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { resolveDoconchainName } from "@/modules/v1/auth-profile/lib/resolve-doconchain-name"
 import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
@@ -324,6 +331,28 @@ function applicantCommissionUploadedForYouAt(
 	const by = enp.commissionCertificateUploadedByUserId
 	if (!by || by === userId || !enp.commissionCertificateReviewedAt) return null
 	return enp.commissionCertificateReviewedAt.toISOString()
+}
+
+/** T-014: staff accounts never attach to an enterprise as its notary (as transferMember/DocOnChain). */
+export const STAFF_FIRM_ENP_MESSAGE = "Staff accounts can't join an enterprise as its notary."
+
+type AuthProfileTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * T-014: lock the account row (FOR UPDATE, the same lock every promotion/join takes) and refuse a
+ * firm attach for a staff account, so a concurrent promotion can't slip in between check and write.
+ */
+async function lockAccountForFirmEnpAttach(tx: AuthProfileTx, userId: string): Promise<void> {
+	const [account] = await tx
+		.select({ platformRole: users.platformRole, deletedAt: users.deletedAt })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+		.for("update")
+	if (!account || account.deletedAt) throw new NotFoundException("User profile not found")
+	if (account.platformRole && account.platformRole !== "none") {
+		throw new ForbiddenException(STAFF_FIRM_ENP_MESSAGE)
+	}
 }
 
 @Injectable()
@@ -595,9 +624,13 @@ export class AuthProfileService {
 				!isEnpOnboardingComplete(enpBefore) &&
 				!enpBefore.onboardingPartnerLocked
 			) {
+				if (userRow.platformRole && userRow.platformRole !== "none") {
+					throw new ForbiddenException(STAFF_FIRM_ENP_MESSAGE)
+				}
 				const now = new Date()
 				const previousSubOrgId = enpBefore.subOrgId
 				await db.transaction(async tx => {
+					await lockAccountForFirmEnpAttach(tx, userId)
 					let personalId = previousSubOrgId
 					const [personalOrg] = await tx
 						.select({ id: subOrgs.id, kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
@@ -647,6 +680,12 @@ export class AuthProfileService {
 			)
 		}
 
+		const isStaff = Boolean(userRow.platformRole && userRow.platformRole !== "none")
+		// T-014: refuse a staff account's firm pick before any write (client profile, KYC).
+		if (isStaff && input.enpOnboardingSubOrgId?.trim()) {
+			throw new ForbiddenException(STAFF_FIRM_ENP_MESSAGE)
+		}
+
 		await this.ensureClientProfile(userId)
 
 		const kyc = await assertProfileKycVerified(userId, "client", "applyEnp")
@@ -662,7 +701,11 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
-		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
+		// T-014: a staff account's pending DocOnChain firm claim is skipped (as attachEnpUserToFirm
+		// does); an explicitly chosen firm was refused with 403 above.
+		const firmClaim = isStaff
+			? null
+			: await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		const selectedSubOrg = await this.resolveFirmSubOrgForEnpOnboarding(input.enpOnboardingSubOrgId)
 		if (input.enpOnboardingSubOrgId?.trim() && !selectedSubOrg) {
@@ -675,6 +718,7 @@ export class AuthProfileService {
 			let firmSubOrgId: string | null = null
 
 			if (firmClaim || selectedSubOrg) {
+				await lockAccountForFirmEnpAttach(tx, userId)
 				firmSubOrgId = firmClaim?.qlegalSubOrgId ?? selectedSubOrg!.id
 				const [personal] = await tx
 					.insert(subOrgs)
@@ -893,8 +937,13 @@ export class AuthProfileService {
 
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
-		const firmBranding =
-			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
+		const brandingFirmId = profileBrandingFirmId({
+			role,
+			ownedFirmId,
+			workspaceActiveContext: workspace.activeContext,
+			workspaceFirmSubOrgId: workspace.firmSubOrgId,
+		})
+		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
 		const subOrgName = firmBranding?.name ?? workspace.availableContexts.firm?.name ?? null
 		const workspaceFields = {
 			activeContext: workspace.activeContext,
@@ -1340,9 +1389,13 @@ export class AuthProfileService {
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
-		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
-		const firmBranding =
-			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
+		const brandingFirmId = profileBrandingFirmId({
+			role,
+			ownedFirmId,
+			workspaceActiveContext: workspace.activeContext,
+			workspaceFirmSubOrgId: workspace.firmSubOrgId,
+		})
+		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
 		const identityStatus = mapIdentityFromEnp(
 			resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
 		)
