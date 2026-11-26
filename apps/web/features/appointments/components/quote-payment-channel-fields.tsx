@@ -360,15 +360,15 @@ export function QuotePaymentChannelFields({
 						>
 							<RadioGroupItem
 								value="paymongo"
-								aria-label="Credit or debit card via PayMongo"
+								aria-label="Card or QR Ph via PayMongo"
 								className="mt-0.5"
 								disabled={!paymongoEnabled}
 							/>
 							<PaymongoCardMethodLabel
-								title="Credit / Debit Card (PayMongo)"
+								title="Card or QR Ph (PayMongo)"
 								subtitle={
 									paymongoEnabled
-										? "Client pays by Visa, Mastercard, or JCB on PayMongo Hosted Checkout."
+										? "Client pays by card (Visa, Mastercard, JCB) or QR Ph on PayMongo Hosted Checkout."
 										: "Temporarily unavailable — choose another payment method."
 								}
 							/>

@@ -226,8 +226,8 @@ export function BookingQuotePaymentPanel({
 					<p className="text-sm font-medium">Payment method</p>
 					<div className="border-foreground/15 space-y-2 rounded-md border px-3 py-2.5">
 						<PaymongoCardMethodLabel
-							title="Credit / Debit Card"
-							subtitle={`Visa · Mastercard · JCB via PayMongo. Amount due: ${formatPhp(amountDuePhp)}.`}
+							title="Card or QR Ph"
+							subtitle={`Visa · Mastercard · JCB or QR Ph via PayMongo. Amount due: ${formatPhp(amountDuePhp)}.`}
 						/>
 					</div>
 					{checkoutUrl ? (
@@ -237,10 +237,10 @@ export function BookingQuotePaymentPanel({
 							rel="noopener noreferrer"
 							className={cn(buttonVariants(), "w-full sm:w-auto")}
 						>
-							Pay with card
+							Pay with PayMongo
 						</a>
 					) : (
-						<p className="text-muted-foreground text-xs">Preparing card checkout…</p>
+						<p className="text-muted-foreground text-xs">Preparing PayMongo checkout…</p>
 					)}
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						This page updates automatically when payment clears.

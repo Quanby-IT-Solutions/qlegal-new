@@ -75,6 +75,7 @@ import {
 	FlatAccentCta,
 	FlatAccentNote,
 	FlatAccentStat,
+	type ClientStatTone,
 } from "./dashboard-flat-accent"
 
 const CLOSED_APPOINTMENT = new Set<Appointment["status"]>(["cancelled", "declined"])
@@ -319,7 +320,7 @@ function StatCard({
 	detail,
 	loading,
 	tone,
-	valueColor = "ink",
+	valueColor,
 }: {
 	href: Route
 	icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
@@ -327,8 +328,8 @@ function StatCard({
 	value: number
 	detail: React.ReactNode
 	loading?: boolean
-	tone: SurfaceTone
-	valueColor?: "ink" | "red"
+	tone: ClientStatTone
+	valueColor?: "ink" | "red" | "tone"
 }) {
 	return (
 		<FlatAccentStat
@@ -539,8 +540,8 @@ export function ClientActivityBento({
 				<StatCard
 					href={actionHref}
 					icon={Alert02FreeIcons}
-					tone="crimson"
-					valueColor="red"
+					tone="action"
+					valueColor={actionCount > 0 ? "red" : "ink"}
 					label="Action Required"
 					value={actionCount}
 					loading={appointmentsLoading || pendingQ.isPending}
@@ -555,7 +556,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={uploadsHref}
 					icon={File01Icon}
-					tone="navy"
+					tone="documents"
 					label="Document Progress"
 					value={documents.total}
 					loading={appointmentsLoading || reviewsQ.isPending}
@@ -574,7 +575,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={appointmentsHref}
 					icon={Calendar03Icon}
-					tone="teal"
+					tone="appointments"
 					label="Appointments"
 					value={appointmentCounts.total}
 					loading={appointmentsLoading}
@@ -590,7 +591,7 @@ export function ClientActivityBento({
 				<StatCard
 					href={"/recordings" as Route}
 					icon={Video01Icon}
-					tone="teal"
+					tone="recordings"
 					label="Session Recordings"
 					value={recordingCount}
 					loading={recordingsQ.isPending}

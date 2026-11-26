@@ -1597,7 +1597,11 @@ const SendDocumentReviewQuoteBaseSchema = DocumentReviewRequestIdSchema.extend({
 	 * session, so whether it was given has to survive the click.
 	 */
 	professionalAcknowledgmentAccepted: z.boolean().optional(),
-	paymentChannel: QuotePaymentChannelEnum.default("altpaynet"),
+	/**
+	 * Optional. Omit so the client picks among the ENP's available methods.
+	 * ₱0 quotes are stored as `waived` by the server when omitted.
+	 */
+	paymentChannel: QuotePaymentChannelEnum.optional(),
 	/** Required when `paymentChannel` is `external`. */
 	externalPayment: ExternalPaymentDetailsSchema.optional(),
 	/**

@@ -13,10 +13,33 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("motion/react", async () => {
 	const React = await import("react")
+	function MotionNode({
+		children,
+		className,
+		animate,
+		initial: _initial,
+		transition: _transition,
+		style: _style,
+		...props
+	}: {
+		children?: React.ReactNode
+		className?: string
+		animate?: unknown
+		initial?: unknown
+		transition?: unknown
+		style?: unknown
+	}) {
+		return React.createElement(
+			"div",
+			{ className, "data-animate": JSON.stringify(animate), ...props },
+			children
+		)
+	}
 	return {
+		useReducedMotion: () => false,
 		motion: {
-			div: ({ children, className }: { children?: React.ReactNode; className?: string }) =>
-				React.createElement("div", { className }, children),
+			div: MotionNode,
+			span: MotionNode,
 		},
 	}
 })
@@ -27,7 +50,11 @@ vi.mock("@/features/auth/api/session.hooks", () => ({
 	useSignOutMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }))
 const { Null } = vi.hoisted(() => ({ Null: () => null }))
-vi.mock("@/core/components/enotarization-ph-notice", () => ({ EnotarizationPhNotice: Null }))
+vi.mock("@/core/components/enotarization-ph-notice", () => ({
+	EnotarizationPhNotice: Null,
+	NavigationNoticeButton: Null,
+	PageNoticeProvider: ({ children }: { children: React.ReactNode }) => children,
+}))
 vi.mock("@/core/components/mode-toggle", () => ({ ThemeSwitcher: Null }))
 vi.mock("@/features/enp-client-invite/components/enp-client-invite-sidebar-qr", () => ({
 	EnpClientInviteSidebarQr: Null,
@@ -105,6 +132,15 @@ describe("EnpSidebarShell sections", () => {
 			{ timeout: SETTLE_TIMEOUT_MS }
 		)
 		expect(link.getAttribute("data-active")).not.toBeNull()
+		expect(link.className).toContain("data-active:font-semibold")
+		expect(link.className).toContain("data-active:text-white")
+		expect(link.className).toContain("hover:bg-[#F3F6FB]")
+		expect(link.className).toContain("dark:hover:bg-[#152445]")
+		expect(link.className).toContain("data-active:hover:bg-transparent")
+		expect(link.className).not.toContain("bg-sidebar-accent/80")
+		expect(link.querySelector("[data-sidebar-nav-bubble]")).toBeTruthy()
+		expect(link.querySelector("[data-sidebar-nav-bubble]")?.className).toContain("bg-[#1F4FB8]")
+		expect(link.querySelector("[data-sidebar-nav-bubble]")?.className).toContain("dark:bg-[#3B6FD8]")
 		expect(
 			screen.getByRole("link", { name: "Transactions" }).getAttribute("data-active")
 		).toBeNull()
