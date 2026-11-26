@@ -73,6 +73,7 @@ import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requ
 import { EventsService } from "@/modules/v1/events/events.service"
 import { enpInSecretaryOrg, enpInSubOrg } from "@/modules/v1/secretary/lib/enp-in-secretary-org"
 import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
+import { reassignedJobStamp } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 type SecretaryDb = typeof db
 type Page<T> = { items: T[]; total: number; limit: number; offset: number }
@@ -828,6 +829,19 @@ export class SecretaryService {
 				"Replacement ENP must belong to the same secretary sub-organization"
 			)
 		}
+		// T-014 L-c: the client must be able to pair with the proposed ENP (same rule as accept), so
+		// a client is never asked to approve a change that accept would refuse.
+		const [job] = await this.database
+			.select({
+				clientUserId: appointments.clientUserId,
+				workspaceSubOrgId: appointments.workspaceSubOrgId,
+				pairingBasis: appointments.pairingBasis,
+				enpFirmSubOrgId: appointments.enpFirmSubOrgId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointment.id))
+			.limit(1)
+		if (job) await reassignedJobStamp(input.proposedEnpUserId, job)
 
 		const [existing] = await this.database
 			.select({ id: appointmentReassignmentProposals.id })

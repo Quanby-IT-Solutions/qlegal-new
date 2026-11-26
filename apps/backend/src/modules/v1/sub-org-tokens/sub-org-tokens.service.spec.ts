@@ -102,6 +102,7 @@ function adminCtx(subOrgId: string, userId = "admin-1"): QlegalSessionContext {
 		sessionId: "s1",
 		role: "sub_org_admin",
 		subOrgIds: [subOrgId],
+		adminSubOrgIds: [subOrgId],
 		complianceAuditAccess: false,
 		activeContext: "personal" as const,
 		activeSubOrgId: null,

@@ -23,6 +23,7 @@ import {
 	preferredTlpeUndoAction,
 	requiresSettlementTracking,
 } from "./lib/payment-settlement"
+import { paymentInSubOrgScope } from "./lib/payment-tenant-scope"
 
 function formatTlpeUndoFailureMessage(
 	preferred: "reversal" | "refund",
@@ -311,14 +312,21 @@ export class PaymentRefundService {
 
 	async listRefundRequests(filter?: {
 		status?: "pending_approval" | "all"
+		/** T-014: a firm admin's scope; null/undefined = every request (platform admin/accounting). */
+		subOrgIds?: string[] | null
 	}): Promise<PaymentRefundRequestDto[]> {
 		const statusFilter = filter?.status ?? "pending_approval"
+		const scope = filter?.subOrgIds
+		if (scope && scope.length === 0) return []
 		const rows = await db
 			.select({ request: paymentRefundRequests, intent: paymentIntents })
 			.from(paymentRefundRequests)
 			.innerJoin(paymentIntents, eq(paymentRefundRequests.paymentIntentId, paymentIntents.id))
 			.where(
-				statusFilter === "all" ? undefined : eq(paymentRefundRequests.status, "pending_approval")
+				and(
+					statusFilter === "all" ? undefined : eq(paymentRefundRequests.status, "pending_approval"),
+					scope ? paymentInSubOrgScope(scope) : undefined
+				)
 			)
 			.orderBy(desc(paymentRefundRequests.createdAt))
 

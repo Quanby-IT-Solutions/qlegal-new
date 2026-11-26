@@ -19,6 +19,8 @@ export const EnterpriseSchema = z.object({
 	adminInvitePending: z.boolean(),
 	directEnpCount: z.number().int().nonnegative(),
 	childCount: z.number().int().nonnegative(),
+	/** T-014: active ENPs in this enterprise and its active sub-enterprises (the ENP pool). */
+	poolEnpCount: z.number().int().nonnegative().optional(),
 	vaultLinked: z.boolean(),
 	createdAt: z.string(),
 })
@@ -82,9 +84,29 @@ export const EnterpriseMemberSchema = z.object({
 export const TransferEnterpriseMemberSchema = z.object({
 	id: z.string().trim().min(1),
 	email: z.string().trim().email(),
+	/** Platform admin only: confirm moving an ENP out of another enterprise (F3). */
+	confirmMoveFromOtherEnterprise: z.boolean().optional(),
+	/** Enterprise admin: email the ENP a consent link instead of moving them (F3). */
+	sendConsentInvite: z.boolean().optional(),
 })
 
-export const RemoveEnterpriseMemberSchema = TransferEnterpriseMemberSchema
+export const RemoveEnterpriseMemberSchema = z.object({
+	id: z.string().trim().min(1),
+	email: z.string().trim().email(),
+})
+
+/**
+ * T-014 F3. `assigned`: moved now. `consent_required`: the ENP is in another enterprise and an
+ * enterprise admin must send a consent invite (call again with `sendConsentInvite`).
+ * `consent_sent`: the ENP got the `/join/enterprise/{token}` link and moves only after accepting.
+ * `confirm_required`: a platform admin must confirm (`confirmMoveFromOtherEnterprise`).
+ */
+export const TransferEnterpriseMemberResultSchema = z.object({
+	ok: z.literal(true),
+	outcome: z.enum(["assigned", "consent_required", "consent_sent", "confirm_required"]),
+	/** The ENP's current enterprise when it differs from the target. */
+	currentEnterpriseName: z.string().nullable(),
+})
 
 export const EnterpriseEnpInviteSchema = z.object({
 	enterpriseId: z.string(),
@@ -93,9 +115,32 @@ export const EnterpriseEnpInviteSchema = z.object({
 	inviteUrl: z.string(),
 })
 
+/** T-014 F3: one-time transfer consent link state, as seen on `/join/enterprise/{token}`. */
+export const EnterpriseEnpTransferConsentStateSchema = z.enum([
+	"pending",
+	"expired",
+	"used",
+	"revoked",
+])
+
 export const EnterpriseEnpInviteResolveSchema = z.object({
 	name: z.string(),
 	status: EnterpriseStatusSchema,
+	/** T-014 F3: the signed-in ENP's current enterprise, when it is another one. */
+	currentEnterpriseName: z.string().nullable().optional(),
+	/**
+	 * T-014 F3: set when the token is a one-time transfer consent (not the standing join link).
+	 * `forThisAccount` is null when signed out; `inviteEmail` is only returned to a signed-in viewer.
+	 */
+	consent: z
+		.object({
+			state: EnterpriseEnpTransferConsentStateSchema,
+			forThisAccount: z.boolean().nullable(),
+			inviteEmail: z.string().nullable(),
+			expiresAt: z.string(),
+		})
+		.nullable()
+		.optional(),
 })
 
 export const EnterpriseEnpInviteTokenSchema = z.object({
@@ -114,6 +159,10 @@ export type MoveEnterpriseInput = z.infer<typeof MoveEnterpriseSchema>
 export type SetEnterpriseStatusInput = z.infer<typeof SetEnterpriseStatusSchema>
 export type EnterpriseMember = z.infer<typeof EnterpriseMemberSchema>
 export type TransferEnterpriseMemberInput = z.infer<typeof TransferEnterpriseMemberSchema>
+export type TransferEnterpriseMemberResult = z.infer<typeof TransferEnterpriseMemberResultSchema>
 export type EnterpriseEnpInvite = z.infer<typeof EnterpriseEnpInviteSchema>
 export type EnterpriseEnpInviteResolve = z.infer<typeof EnterpriseEnpInviteResolveSchema>
+export type EnterpriseEnpTransferConsentState = z.infer<
+	typeof EnterpriseEnpTransferConsentStateSchema
+>
 export type ClaimEnterpriseEnpInviteResult = z.infer<typeof ClaimEnterpriseEnpInviteResultSchema>

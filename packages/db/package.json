@@ -28,6 +28,10 @@
 		"./enb-backup/client": {
 			"types": "./src/enb-backup/client.ts",
 			"default": "./dist/enb-backup/client.js"
+		},
+		"./staff-firm-membership": {
+			"types": "./src/staff-firm-membership.ts",
+			"default": "./dist/staff-firm-membership.js"
 		}
 	},
 	"typesVersions": {
@@ -46,6 +50,9 @@
 			],
 			"enb-backup/client": [
 				"./src/enb-backup/client.ts"
+			],
+			"staff-firm-membership": [
+				"./src/staff-firm-membership.ts"
 			]
 		}
 	},
