@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default async function ProfilePage({
 	searchParams,
 }: {
-	searchParams: Promise<{ focus?: string; tab?: string }>
+	searchParams: Promise<{ focus?: string }>
 }) {
 	const profile = await loadDashboardProfile()
 	const { focus } = await searchParams

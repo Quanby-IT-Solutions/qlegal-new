@@ -31,8 +31,6 @@ import {
 	closeUploadDocumentForTour,
 	openUploadDocumentForTour,
 } from "@/features/guided-tours/lib/upload-document-tour-bridge"
-import { syncProfileSectionTabForTour } from "@/features/profile/lib/profile-section-tab-tour-bridge"
-import { getProfileTabsForRole, tabForProfileAnchor } from "@/features/profile/lib/profile-tabs"
 
 const DIALOG_SCROLL_SETTLE_MS = 240
 const DEFAULT_SCROLL_SETTLE_MS = 80
@@ -84,11 +82,7 @@ function getScrollSettleMs(tourId: string, stepIndex: number) {
 }
 
 function needsTourUiSettle(tourId: string, stepIndex: number) {
-	return (
-		getTourUiSettleMs(tourId, stepIndex) > 0 ||
-		isEnpSendQuoteButtonStep(tourId, stepIndex) ||
-		tourId === ENP_PROFILE_TOUR
-	)
+	return getTourUiSettleMs(tourId, stepIndex) > 0 || isEnpSendQuoteButtonStep(tourId, stepIndex)
 }
 
 function waitForDomPaint(doubleFrame = false): Promise<void> {
@@ -205,22 +199,13 @@ export function prepareTourStep(tourId: string, stepIndex: number) {
 
 	if (tourId === ENP_APPLY_TOUR) {
 		syncEnpApplyDemoTourStep(stepIndex)
-		return
-	}
-
-	if (tourId === ENP_PROFILE_TOUR) {
-		const selector = getTourStepSelector(tourId, stepIndex)
-		const id = selector?.startsWith("#") ? selector.slice(1) : selector
-		if (!id) return
-		const tab = tabForProfileAnchor(id, getProfileTabsForRole("enp", { includeSignature: true }))
-		syncProfileSectionTabForTour(tab ?? "overview")
 	}
 }
 
 async function waitForTourUiSettle(tourId: string, stepIndex: number) {
 	if (!needsTourUiSettle(tourId, stepIndex)) return
 
-	await waitForDomPaint(needsDemoDialogMountDelay(tourId, stepIndex) || tourId === ENP_PROFILE_TOUR)
+	await waitForDomPaint(needsDemoDialogMountDelay(tourId, stepIndex))
 
 	const settleMs = getTourUiSettleMs(tourId, stepIndex)
 	if (settleMs > 0) {

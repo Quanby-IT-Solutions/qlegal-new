@@ -42,12 +42,8 @@ import {
 import { mcleCertificateLine } from "@/features/profile/lib/mcle-certificate-line"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
-import {
-	getProfileTabsForRole,
-	profileAnchorForFocus,
-	type ProfileTabRole,
-} from "@/features/profile/lib/profile-tabs"
-import { useProfileSectionTab } from "@/features/profile/lib/use-profile-section-tab"
+import { activateProfileFocusTarget } from "@/features/profile/lib/profile-section-jump"
+import { profileAnchorForFocus } from "@/features/profile/lib/profile-tabs"
 import {
 	getNotarialFormFieldErrors,
 	NOTARIAL_FIELD_DOM_IDS,
@@ -377,24 +373,6 @@ export function ProfilePageContent({
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
 
 	const isConsultationOnly = profile ? isConsultationOnlyAccount(profile) : false
-	const profileTabRole: ProfileTabRole | null = !profile
-		? null
-		: isConsultationOnly
-			? "lawyer"
-			: profile.role === "enp"
-				? "enp"
-				: "client"
-	const allowedProfileTabs = React.useMemo(
-		() =>
-			getProfileTabsForRole(profileTabRole ?? "client", {
-				includeSignature: profileTabRole === "enp",
-			}),
-		[profileTabRole]
-	)
-	const { tab: profileTab, setTab: setProfileTab } = useProfileSectionTab(allowedProfileTabs, {
-		enabled: Boolean(profile),
-	})
-
 	const requireUlas = profile ? !isConsultationOnly : false
 	const certificateMcleLine = mcleCertificateLine({
 		status: form.mcleStatus,
@@ -422,13 +400,9 @@ export function ProfilePageContent({
 
 	const openNotarialCredentials = React.useCallback(() => {
 		setNotarialEditing(true)
-		setProfileTab("your-details")
-		requestAnimationFrame(() => {
-			requestAnimationFrame(() => {
-				scrollToProfileSection("profile-notarial-credentials")
-			})
-		})
-	}, [scrollToProfileSection, setProfileTab])
+		scrollToProfileSection("profile-notarial-credentials")
+		activateProfileFocusTarget("notarial")
+	}, [scrollToProfileSection])
 
 	React.useEffect(() => {
 		const focus = searchParams.get("focus")
@@ -449,6 +423,7 @@ export function ProfilePageContent({
 		requestAnimationFrame(() => {
 			requestAnimationFrame(() => {
 				scrollToProfileSection(targetId)
+				activateProfileFocusTarget(focus)
 			})
 		})
 	}, [searchParams, scrollToProfileSection])
@@ -1327,9 +1302,6 @@ export function ProfilePageContent({
 					<EnpLegalSpecializationsCard saved={profile.legalSpecializations ?? EMPTY_LIST} />
 				}
 				reviewsCard={<EnpReviewsCard />}
-				sectionTabs={allowedProfileTabs}
-				sectionTab={profileTab}
-				onSectionTabChange={setProfileTab}
 			/>
 		)
 	}
@@ -1405,9 +1377,6 @@ export function ProfilePageContent({
 					)
 				}
 				signatureCard={<SavedSignatureCard />}
-				sectionTabs={allowedProfileTabs}
-				sectionTab={profileTab}
-				onSectionTabChange={setProfileTab}
 			/>
 		)
 	}
@@ -1441,9 +1410,6 @@ export function ProfilePageContent({
 					></div>
 				) : undefined
 			}
-			sectionTabs={allowedProfileTabs}
-			sectionTab={profileTab}
-			onSectionTabChange={setProfileTab}
 		/>
 	)
 }

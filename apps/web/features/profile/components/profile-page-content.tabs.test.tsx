@@ -1,24 +1,20 @@
 /// <reference types="@testing-library/jest-dom" />
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { PROFILE_JUMP_HIGHLIGHT_CLASS } from "@/features/profile/lib/profile-tabs"
+
 import { ProfilePageContent } from "./profile-page-content"
 
-const nav = vi.hoisted(() => {
-	const state = {
-		params: new URLSearchParams(),
-		replace: vi.fn((url: string) => {
-			const query = url.includes("?") ? url.slice(url.indexOf("?") + 1) : ""
-			state.params = new URLSearchParams(query)
-		}),
-	}
-	return state
-})
+const nav = vi.hoisted(() => ({
+	params: new URLSearchParams(),
+	replace: vi.fn(),
+}))
 
 const profile = vi.hoisted(() => ({
 	current: {} as UserProfile,
@@ -118,7 +114,7 @@ vi.mock("@/features/firm-client-invite/api/firm-client-invite.hooks", () => ({
 }))
 
 vi.mock("./identity-verification-card", () => ({
-	IdentityVerificationCard: () => <div>Identity verification</div>,
+	IdentityVerificationCard: () => <div id="profile-kyc-verification">Identity verification</div>,
 }))
 vi.mock("./daily-liveness-card", () => ({
 	DailyLivenessCard: () => <div>Daily liveness</div>,
@@ -195,136 +191,99 @@ function renderPage() {
 	)
 }
 
-function selectedTabName() {
-	return screen.getAllByRole("tab").find(tab => tab.getAttribute("aria-selected") === "true")
-		?.textContent
+function enpProfile(): UserProfile {
+	return baseProfile({
+		role: "enp",
+		accountRoleBadge: "enp",
+		hasEnpProfile: true,
+		rollNumber: "12345",
+		commissionNumber: "NPN-001",
+		notarization: { available: true },
+	} as Partial<UserProfile>)
 }
 
-describe("Profile page section tabs", () => {
+describe("Profile page jump buttons", () => {
 	beforeEach(() => {
 		nav.params = new URLSearchParams()
 		nav.replace.mockClear()
 		profile.current = baseProfile()
-	})
-
-	it("selects Overview by default and only shows Overview and Your Details for clients", () => {
-		renderPage()
-
-		expect(selectedTabName()).toBe("Overview")
-		expect(screen.getByRole("tab", { name: "Your Details" })).toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Practice Readiness" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Client Feedback" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Consultation Booking" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Notarial Act" })).not.toBeInTheDocument()
-		expect(screen.queryByText("Personal Information")).not.toBeInTheDocument()
-	})
-
-	it("opens Your Details from the tab and writes ?tab= to the URL", async () => {
-		const user = userEvent.setup()
-		const view = renderPage()
-
-		await user.click(screen.getByRole("tab", { name: "Your Details" }))
-		expect(nav.replace).toHaveBeenCalled()
-		const url = String(nav.replace.mock.calls.at(-1)?.[0])
-		expect(url).toContain("tab=your-details")
-
-		view.rerender(
-			<QueryClientProvider
-				client={
-					new QueryClient({
-						defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-					})
-				}
-			>
-				<ProfilePageContent />
-			</QueryClientProvider>
+		window.history.replaceState(null, "", "/profile")
+		vi.stubGlobal(
+			"matchMedia",
+			vi.fn().mockReturnValue({
+				matches: false,
+				addEventListener: vi.fn(),
+				removeEventListener: vi.fn(),
+			})
 		)
+	})
 
-		expect(selectedTabName()).toBe("Your Details")
+	it("shows the full client profile with no jump row or hidden panels", () => {
+		renderPage()
+
 		expect(screen.getByText("Personal Information")).toBeInTheDocument()
+		expect(screen.queryByRole("navigation", { name: "Profile sections" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("tab")).not.toBeInTheDocument()
 	})
 
-	it("restores the tab from ?tab= after a refresh", () => {
-		nav.params = new URLSearchParams("tab=your-details")
-		renderPage()
-		expect(selectedTabName()).toBe("Your Details")
-		expect(screen.getByText("Personal Information")).toBeInTheDocument()
-	})
-
-	it("falls back to Overview for invalid or forbidden client tabs and does not show ENP cards", () => {
-		nav.params = new URLSearchParams("tab=practice-readiness")
-		renderPage()
-
-		expect(selectedTabName()).toBe("Overview")
-		expect(screen.queryByText("Practice readiness")).not.toBeInTheDocument()
-		expect(nav.replace).toHaveBeenCalled()
-		expect(String(nav.replace.mock.calls.at(-1)?.[0])).toContain("tab=overview")
-	})
-
-	it("opens the tab that contains a focus target even when tab disagrees", () => {
-		nav.params = new URLSearchParams("tab=overview&focus=kyc")
-		renderPage()
-
-		expect(selectedTabName()).toBe("Your Details")
-		expect(screen.getByText("Identity verification")).toBeInTheDocument()
-	})
-
-	it("shows the five lawyer tabs and not Notarial Act or Signature", async () => {
-		const user = userEvent.setup()
+	it("shows the full lawyer profile with no jump row", () => {
 		profile.current = baseProfile({
 			role: "enp",
 			accountRoleBadge: "lawyer",
 			hasEnpProfile: true,
 			notarization: { available: false },
 		} as Partial<UserProfile>)
-		nav.params = new URLSearchParams("tab=client-feedback")
 		renderPage()
 
-		expect(screen.getByRole("tab", { name: "Overview" })).toBeInTheDocument()
-		expect(screen.getByRole("tab", { name: "Practice Readiness" })).toBeInTheDocument()
-		expect(screen.getByRole("tab", { name: "Your Details" })).toBeInTheDocument()
-		expect(screen.getByRole("tab", { name: "Client Feedback" })).toBeInTheDocument()
-		expect(screen.getByRole("tab", { name: "Consultation Booking" })).toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Notarial Act" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Signature" })).not.toBeInTheDocument()
-		expect(selectedTabName()).toBe("Client Feedback")
+		expect(screen.getByText("Practice readiness")).toBeInTheDocument()
+		expect(screen.getByText("Your details")).toBeInTheDocument()
+		expect(screen.getByText("Consultation booking")).toBeInTheDocument()
 		expect(screen.getByText("Client reviews")).toBeInTheDocument()
-
-		await user.click(screen.getByRole("tab", { name: "Consultation Booking" }))
-		expect(String(nav.replace.mock.calls.at(-1)?.[0])).toContain("tab=consultation-booking")
+		expect(screen.queryByRole("navigation", { name: "Profile sections" })).not.toBeInTheDocument()
 	})
 
-	it("shows Notarial Act and Signature tabs for ENP accounts", () => {
-		profile.current = baseProfile({
-			role: "enp",
-			accountRoleBadge: "enp",
-			hasEnpProfile: true,
-			rollNumber: "12345",
-			commissionNumber: "NPN-001",
-			notarization: { available: true },
-		} as Partial<UserProfile>)
-		nav.params = new URLSearchParams("tab=signature")
+	it("shows every ENP section at once, with Signature in the jump row", () => {
+		profile.current = enpProfile()
 		renderPage()
 
-		expect(screen.getByRole("tab", { name: "Notarial Act" })).toBeInTheDocument()
-		expect(screen.getByRole("tab", { name: "Signature" })).toBeInTheDocument()
-		expect(selectedTabName()).toBe("Signature")
+		expect(screen.getByRole("navigation", { name: "Profile sections" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Signature" })).toBeInTheDocument()
+		expect(document.getElementById("enp-profile-readiness")).toHaveTextContent("Practice readiness")
+		expect(document.getElementById("enp-profile-details")).toHaveTextContent("Your details")
+		expect(document.getElementById("enp-profile-feedback")).toHaveTextContent("Client feedback")
+		expect(document.getElementById("enp-profile-schedule")).toHaveTextContent("Availability")
+		expect(document.getElementById("enp-profile-toolkit")).toHaveTextContent("Notarial Act")
+		expect(document.getElementById("enp-profile-signature")).toHaveTextContent("Signature")
 		expect(screen.getByText("Saved signature")).toBeInTheDocument()
+		expect(screen.getByText("Personal Information")).toBeInTheDocument()
+		expect(screen.queryByRole("tab")).not.toBeInTheDocument()
 	})
 
-	it("opens Notarial Act when focus=attestation is set on an ENP profile", () => {
-		profile.current = baseProfile({
-			role: "enp",
-			accountRoleBadge: "enp",
-			hasEnpProfile: true,
-			rollNumber: "12345",
-			commissionNumber: "NPN-001",
-			notarization: { available: true },
-		} as Partial<UserProfile>)
-		nav.params = new URLSearchParams("tab=overview&focus=attestation")
+	it("jumps to Signature, sets the hash, and highlights the section", async () => {
+		const user = userEvent.setup()
+		profile.current = enpProfile()
+		HTMLElement.prototype.scrollIntoView = vi.fn()
 		renderPage()
 
-		expect(selectedTabName()).toBe("Notarial Act")
-		expect(screen.getByText("Attestation template")).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: "Signature" }))
+
+		expect(window.location.hash).toBe("#signature")
+		const section = document.querySelector("[data-profile-jump='signature']")
+		expect(section).toHaveClass(PROFILE_JUMP_HIGHLIGHT_CLASS)
+		expect(document.getElementById("enp-profile-signature")).toHaveFocus()
+		expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalled()
+	})
+
+	it("highlights the containing section for ?focus=kyc", async () => {
+		profile.current = enpProfile()
+		nav.params = new URLSearchParams("focus=kyc")
+		HTMLElement.prototype.scrollIntoView = vi.fn()
+		renderPage()
+
+		await waitFor(() => {
+			expect(document.querySelector("[data-profile-jump='practice-readiness']")).toHaveClass(
+				PROFILE_JUMP_HIGHLIGHT_CLASS
+			)
+		})
 	})
 })
