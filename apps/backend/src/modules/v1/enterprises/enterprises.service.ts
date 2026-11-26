@@ -93,6 +93,8 @@ export const ENP_CONSENT_EXPIRED_MESSAGE =
 export const ENP_CONSENT_WRONG_ACCOUNT_MESSAGE = "This invite is for another account."
 /** T-014 H1: staff (any platform role, incl. sub_org_admin) never join an enterprise as its ENP. */
 export const ENP_JOIN_ONLY_MESSAGE = "This invite is for notaries."
+/** T-014 H1: transferMember refuses staff accounts (any platform role) as an enterprise's ENP. */
+export const STAFF_NOT_ENP_MESSAGE = "Staff accounts can't be assigned as an enterprise's notary."
 /** T-014 H1 (minimal F4): staff never keep a client/ENP firm membership outside their tree. */
 export const STAFF_FOREIGN_FIRM_MESSAGE =
 	"This person is a client or notary of another firm. Use a different admin email."
@@ -679,13 +681,17 @@ export class EnterprisesService {
 		const node = await this.requireActiveEnterprise(input.id, ctx)
 		const email = input.email.trim().toLowerCase()
 		const [enpUser] = await db
-			.select({ id: users.id, name: users.name })
+			.select({ id: users.id, name: users.name, platformRole: users.platformRole })
 			.from(users)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, users.id))
 			.where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt)))
 			.limit(1)
 		if (!enpUser) {
 			throw new NotFoundException("No electronic notary account uses this email")
+		}
+		// T-014 H1: staff accounts are never assigned as an enterprise's ENP.
+		if (enpUser.platformRole && enpUser.platformRole !== "none") {
+			throw new ForbiddenException(STAFF_NOT_ENP_MESSAGE)
 		}
 		const currentFirmId = await firmSubOrgIdForEnpUser(enpUser.id)
 		const current =

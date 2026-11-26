@@ -1122,6 +1122,7 @@ suite("T-014 enterprise network (integration)", () => {
 		const STAFF_FOREIGN_FIRM =
 			"This person is a client or notary of another firm. Use a different admin email."
 		const ENP_JOIN_ONLY = "This invite is for notaries."
+		const STAFF_NOT_ENP = "Staff accounts can't be assigned as an enterprise's notary."
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		let admin: any
 
@@ -1261,6 +1262,60 @@ suite("T-014 enterprise network (integration)", () => {
 			}
 			expect(attach).not.toHaveBeenCalled()
 			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent?.state).toBe("pending")
+		})
+
+		it("MED-1: transferMember never assigns a staff ENP directly", async () => {
+			await pg.query(`update users set platform_role = 'secretary' where id = $1`, [U.indepEnp])
+			try {
+				expect(
+					await rejection(
+						svc.transferMember({ id: ORG.company, email: mail(U.indepEnp) }, U.cAdmin, companyCtx)
+					)
+				).toEqual({ status: 403, message: STAFF_NOT_ENP })
+			} finally {
+				await pg.query(`update users set platform_role = 'none' where id = $1`, [U.indepEnp])
+			}
+			expect(attach).not.toHaveBeenCalled()
+		})
+
+		it("MED-1: the DocOnChain attach refuses a staff ENP; a plain ENP still attaches", async () => {
+			const { DoconchainInviteService } =
+				await import("../doconchain-invite/doconchain-invite.service")
+			const docs = new DoconchainInviteService({} as never)
+			const firmOf = async () =>
+				(
+					await pg.query(
+						`select sub_org_id, firm_sub_org_id from enp_profiles where user_id = $1`,
+						[U.indepEnp]
+					)
+				).rows[0]
+			try {
+				await pg.query(`update users set platform_role = 'sub_org_admin' where id = $1`, [
+					U.indepEnp,
+				])
+				await expect(docs.attachExistingEnpByEmail(mail(U.indepEnp), ORG.company)).resolves.toBe(
+					false
+				)
+				expect(await firmOf()).toEqual({ sub_org_id: ORG.indepPersonal, firm_sub_org_id: null })
+
+				await pg.query(`update users set platform_role = 'none' where id = $1`, [U.indepEnp])
+				await expect(docs.attachExistingEnpByEmail(mail(U.indepEnp), ORG.company)).resolves.toBe(
+					true
+				)
+				expect(await firmOf()).toEqual({
+					sub_org_id: ORG.indepPersonal,
+					firm_sub_org_id: ORG.company,
+				})
+			} finally {
+				await pg.query(
+					`update users set platform_role = 'none', active_workspace = 'personal' where id = $1`,
+					[U.indepEnp]
+				)
+				await pg.query(
+					`update enp_profiles set sub_org_id = $2, firm_sub_org_id = null where user_id = $1`,
+					[U.indepEnp, ORG.indepPersonal]
+				)
+			}
 		})
 	})
 })
