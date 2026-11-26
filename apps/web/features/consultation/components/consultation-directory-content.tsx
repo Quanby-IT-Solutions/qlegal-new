@@ -464,7 +464,7 @@ export function ConsultationDirectoryContent({
 										aria-pressed={active}
 										className={cn(
 											"rounded-full",
-											active && "bg-primary/12 text-primary border-primary/30"
+											active && "bg-primary/12 text-primary border-primary/30 dark:text-foreground"
 										)}
 										onClick={() => setEnterpriseChip(name)}
 									>

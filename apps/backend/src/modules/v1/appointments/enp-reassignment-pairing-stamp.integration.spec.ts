@@ -162,6 +162,23 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 		return { apt, review, proposalId: rows[0].id as string }
 	}
 
+	// Restore what beforeAll overwrites so later specs in this worker see the original env.
+	const ENV_KEYS = [
+		"DATABASE_URL",
+		"NODE_ENV",
+		"CORS_ORIGINS",
+		"BETTER_AUTH_SECRET",
+		"BETTER_AUTH_TRUSTED_ORIGINS",
+		"TZ",
+	] as const
+	const savedEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
+	afterAll(() => {
+		for (const k of ENV_KEYS) {
+			if (savedEnv[k] === undefined) delete process.env[k]
+			else process.env[k] = savedEnv[k]
+		}
+	})
+
 	beforeAll(async () => {
 		if (!qaUrl) return
 		assertLocalTestUrl(qaUrl)

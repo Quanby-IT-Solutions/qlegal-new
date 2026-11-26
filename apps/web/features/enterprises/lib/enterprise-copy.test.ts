@@ -76,6 +76,12 @@ describe("enterprise copy (T-014)", () => {
 		expect(unlinkWarning(3)).toBe(
 			"These 3 jobs can finish. New bookings, uploads and directory listings stop as soon as you unlink."
 		)
+		expect(unlinkWarning(1)).toBe(
+			"This 1 job can finish. New bookings, uploads and directory listings stop as soon as you unlink."
+		)
+		expect(unlinkWarning(2)).toBe(
+			"These 2 jobs can finish. New bookings, uploads and directory listings stop as soon as you unlink."
+		)
 	})
 
 	it("hides self, descendants, inactive and too-deep parents", () => {

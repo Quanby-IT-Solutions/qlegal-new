@@ -39,6 +39,16 @@ suite("assertEnpCanNotarize after jobPairingStamp (integration)", () => {
 		await pg.query(`delete from users where id = any($1)`, [USER_IDS])
 	}
 
+	// Restore what beforeAll overwrites so later specs in this worker see the original env.
+	const ENV_KEYS = ["DATABASE_URL"] as const
+	const savedEnv = Object.fromEntries(ENV_KEYS.map(k => [k, process.env[k]]))
+	afterAll(() => {
+		for (const k of ENV_KEYS) {
+			if (savedEnv[k] === undefined) delete process.env[k]
+			else process.env[k] = savedEnv[k]
+		}
+	})
+
 	beforeAll(async () => {
 		if (!qaUrl) return
 		assertLocalTestUrl(qaUrl)

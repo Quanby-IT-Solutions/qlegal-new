@@ -82,7 +82,8 @@ export function inFlightTotal(impact: { inFlight: { appointments: number; review
 
 /** Unlink / leave warning (copy table). */
 export function unlinkWarning(total: number): string {
-	return `These ${plural(total, "job")} can finish. New bookings, uploads and directory listings stop as soon as you unlink.`
+	const jobs = total === 1 ? "This 1 job" : `These ${plural(total, "job")}`
+	return `${jobs} can finish. New bookings, uploads and directory listings stop as soon as you unlink.`
 }
 
 /**

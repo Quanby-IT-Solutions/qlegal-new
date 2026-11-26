@@ -136,7 +136,7 @@ export function ConsultationLawyerCard({
 								</Badge>
 							) : null}
 							{showEnterprise && lawyer.enterpriseName ? (
-								<span className="bg-primary/12 text-primary inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium">
+								<span className="bg-primary/12 text-primary dark:text-foreground inline-flex h-6 items-center rounded-full px-2.5 text-xs font-medium">
 									{lawyer.enterpriseName}
 								</span>
 							) : null}

@@ -137,7 +137,7 @@ export function ChangeParentDialog({
 									value="Root (no parent)"
 									data-checked={choice === ROOT}
 									onSelect={() => setChoice(ROOT)}
-									className="data-[checked=true]:bg-primary/10 data-[checked=true]:text-primary"
+									className="data-[checked=true]:bg-primary/10 data-[checked=true]:text-primary dark:data-[checked=true]:text-foreground"
 								>
 									Root (no parent)
 								</CommandItem>
@@ -148,7 +148,7 @@ export function ChangeParentDialog({
 									value={`${option.name} ${option.id}`}
 									data-checked={choice === option.id}
 									onSelect={() => setChoice(option.id)}
-									className="data-[checked=true]:bg-primary/10 data-[checked=true]:text-primary"
+									className="data-[checked=true]:bg-primary/10 data-[checked=true]:text-primary dark:data-[checked=true]:text-foreground"
 								>
 									<span className="truncate">{option.name}</span>
 									<span className="text-muted-foreground ml-auto text-xs">

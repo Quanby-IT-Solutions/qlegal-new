@@ -101,7 +101,10 @@ function TagChip({ tag }: { tag: Enterprise["tag"] }) {
 	if (!tag) return <span className="text-muted-foreground">—</span>
 	if (tag === "company") {
 		return (
-			<Badge variant="outline" className="bg-primary/12 text-primary border-transparent">
+			<Badge
+				variant="outline"
+				className="bg-primary/12 text-primary dark:text-foreground border-transparent"
+			>
 				{tagLabel(tag)}
 			</Badge>
 		)
