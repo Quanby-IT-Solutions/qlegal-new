@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { after, before, describe, it } from "node:test"
 import { Client } from "pg"
@@ -8,7 +8,7 @@ import { Client } from "pg"
 import { assertDisposableDatabaseUrl } from "./assert-disposable-database.ts"
 
 /**
- * T-014 review: M2 dedupe is logged, M3 FKs are added NOT VALID then validated, the consent
+ * T-014 review: M2 dedupe is logged, M3 FKs are ordinary (validated) FKs, the consent
  * index is per (ENP, target enterprise), and invite `source` is additive. Every case runs inside
  * a transaction that is rolled back. Only against a disposable local DB that has the schema:
  *   T014_TRIGGER_DATABASE_URL=postgres://postgres:@localhost:5432/qlegal_t014_test \
@@ -24,7 +24,6 @@ const statements = (name: string) =>
 
 const M2 = "20261125140100_firm_client_invites_admin_revoke"
 const M3 = "20261125140200_job_enp_firm_pairing"
-const M3_VALIDATE = "20261126090200_job_enp_firm_pairing_validate_fks"
 const SOURCE = "20261126090000_firm_client_invites_source"
 const CONSENT_INDEX = "20261126090100_enp_transfer_consents_per_target"
 const FKS = [
@@ -116,7 +115,7 @@ describe("T-014 review migrations", { skip: !url && "T014_TRIGGER_DATABASE_URL n
 		})
 	})
 
-	it("M3: pairing FKs are added NOT VALID, then the follow-up migration validates them", async () => {
+	it("M3: pairing FKs are ordinary validated FKs; re-running is a no-op; no VALIDATE migration", async () => {
 		const validated = async () => {
 			const { rows } = await client.query(
 				`select conname, convalidated from pg_constraint where conname = any($1) order by conname`,
@@ -124,18 +123,15 @@ describe("T-014 review migrations", { skip: !url && "T014_TRIGGER_DATABASE_URL n
 			)
 			return rows.map(r => [r.conname, r.convalidated])
 		}
+		assert.ok(!readFileSync(join(dir, M3, "migration.sql"), "utf8").includes("NOT VALID"))
+		assert.ok(!existsSync(join(dir, "20261126090200_job_enp_firm_pairing_validate_fks")))
 		await inRollback(async () => {
 			for (const [table, name] of FKS) {
 				await client.query(`ALTER TABLE "${table}" DROP CONSTRAINT IF EXISTS "${name}"`)
 			}
 			await run(M3)
-			assert.deepEqual(await validated(), FKS.map(([, name]) => [name, false]).sort())
-			await run(M3_VALIDATE)
 			assert.deepEqual(await validated(), FKS.map(([, name]) => [name, true]).sort())
-		})
-		// On a DB that already has valid FKs (older M3), VALIDATE is a no-op.
-		await inRollback(async () => {
-			await run(M3_VALIDATE)
+			await run(M3)
 			assert.deepEqual(await validated(), FKS.map(([, name]) => [name, true]).sort())
 		})
 	})
