@@ -1291,6 +1291,11 @@ export const firmClientInvites = createTable(
 			.references(() => users.id, { onDelete: "set null" }),
 		/** Set when an admin revokes a pending invite; a revoked invite can't be accepted or claimed. */
 		revokedAt: t.timestamp("revoked_at"),
+		/**
+		 * T-014 MED1: 'admin' (admin-sent, may be auto-claimed once the email is proven) or 'qr'
+		 * (anonymous QR submit, claimed only through the emailed link). NULL = legacy, link-only.
+		 */
+		source: t.text("source").$type<"admin" | "qr">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

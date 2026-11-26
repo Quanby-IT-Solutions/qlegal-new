@@ -594,6 +594,84 @@ suite("T-014 enterprise network (integration)", () => {
 		})
 	})
 
+	describe("MED1: QR-created invites are never auto-claimed", () => {
+		const victim = "t14n-med1-victim"
+		const victimEmail = `${victim}@t014.test`
+
+		async function clearVictim() {
+			await pg.query(`delete from client_profiles where user_id = $1`, [victim])
+			await pg.query(`delete from firm_client_invites where lower(email) = $1`, [victimEmail])
+			await pg.query(`delete from users where id = $1`, [victim])
+		}
+
+		afterEach(clearVictim)
+
+		it("a QR submit with a victim's email doesn't enrol them on OTP / first profile", async () => {
+			await clearVictim()
+			const link = await clients.ensureEnterpriseJoinLink(ORG.company, companyCtx)
+			const qrToken = link.inviteUrl.split("/").pop()!
+			await expect(
+				clients.accept({ token: qrToken, firstName: "M", lastName: "A", email: victimEmail })
+			).resolves.toMatchObject({ status: "check_email" })
+			const { rows } = await pg.query(
+				`select source from firm_client_invites where lower(email) = $1 and accepted_at is null`,
+				[victimEmail]
+			)
+			expect(rows).toEqual([{ source: "qr" }])
+
+			// The victim later signs up and proves the email (OTP): nothing is attached.
+			await pg.query(
+				`insert into users (id, name, email, platform_role, email_verified) values ($1, $1, $2, 'none', true)`,
+				[victim, victimEmail]
+			)
+			await clients.claimPendingInvitesForUser(victim, victimEmail)
+			const { rows: profiles } = await pg.query(
+				`select firm_sub_org_id from client_profiles where user_id = $1`,
+				[victim]
+			)
+			expect(profiles).toEqual([])
+		})
+
+		it("an admin's pending invite keeps its token through a QR submit and is auto-claimed", async () => {
+			await clearVictim()
+			await clients.invite({ subOrgId: ORG.company, email: victimEmail }, companyCtx, {
+				invitedByUserId: U.cAdmin,
+			})
+			const adminToken = lastToken()
+			const before = await pg.query(
+				`select token_hash, source from firm_client_invites where lower(email) = $1`,
+				[victimEmail]
+			)
+			expect(before.rows[0].source).toBe("admin")
+			const link = await clients.ensureEnterpriseJoinLink(ORG.company, companyCtx)
+			const sentBefore = sent.length
+			await clients.accept({
+				token: link.inviteUrl.split("/").pop()!,
+				firstName: "M",
+				lastName: "A",
+				email: victimEmail,
+			})
+			const after = await pg.query(
+				`select token_hash from firm_client_invites where lower(email) = $1`,
+				[victimEmail]
+			)
+			expect(after.rows[0].token_hash).toBe(before.rows[0].token_hash)
+			expect(sent.length).toBe(sentBefore)
+			await expect(clients.resolve(adminToken)).resolves.toMatchObject({ kind: "email" })
+
+			await pg.query(
+				`insert into users (id, name, email, platform_role, email_verified) values ($1, $1, $2, 'none', true)`,
+				[victim, victimEmail]
+			)
+			await clients.claimPendingInvitesForUser(victim, victimEmail)
+			const { rows } = await pg.query(
+				`select firm_sub_org_id from client_profiles where user_id = $1`,
+				[victim]
+			)
+			expect(rows).toEqual([{ firm_sub_org_id: ORG.company }])
+		})
+	})
+
 	describe("F3 transfer consent", () => {
 		beforeEach(() => attach.mockClear())
 

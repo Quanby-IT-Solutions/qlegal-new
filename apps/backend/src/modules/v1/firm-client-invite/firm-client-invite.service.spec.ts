@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	ConflictException,
+	ForbiddenException,
+	NotFoundException,
+} from "@nestjs/common"
 
 import { db } from "@/common/database/database.client"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
@@ -412,11 +417,23 @@ describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 
+	it.each([["qr"], [null]])(
+		"MED1: never auto-claims a %s-source pending invite (QR invites need the emailed link)",
+		async source => {
+			mockSelectSequence([[], [verifiedClient], [inviteRow({ userId: null, source })]])
+
+			await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+			expect(dbMock.transaction).not.toHaveBeenCalled()
+			expect(dbMock.select).toHaveBeenCalledTimes(3)
+		}
+	)
+
 	it("attaches from a pending invite once the email is proven", async () => {
 		mockSelectSequence([
 			[],
 			[verifiedClient],
-			[inviteRow({ userId: null, acceptedAt: null })],
+			[inviteRow({ userId: null, acceptedAt: null, source: "admin" })],
 			[{ name: "Maria Santos" }],
 			[],
 			[
@@ -551,7 +568,12 @@ describe("FirmClientInviteService QR join", () => {
 	})
 
 	it("throttles repeat confirmation emails for the same QR join", async () => {
-		mockSelectSequence([[], [], [firmOrg()], [inviteRow({ updatedAt: new Date() })]])
+		mockSelectSequence([
+			[],
+			[],
+			[firmOrg()],
+			[inviteRow({ updatedAt: new Date(), source: "qr" })],
+		])
 		const sendTransactional = jest.fn()
 		const qrService = new FirmClientInviteService({ sendTransactional } as never)
 
@@ -564,6 +586,66 @@ describe("FirmClientInviteService QR join", () => {
 
 		expect(sendTransactional).not.toHaveBeenCalled()
 		expect(dbMock.update).not.toHaveBeenCalled()
+	})
+
+	it("MED1: a QR submit never rotates an admin's pending invite for the same email", async () => {
+		mockSelectSequence([
+			[],
+			[],
+			[firmOrg()],
+			[inviteRow({ updatedAt: new Date(Date.now() - 10 * 60 * 1000), source: "admin" })],
+		])
+		const sendTransactional = jest.fn()
+		const qrService = new FirmClientInviteService({ sendTransactional } as never)
+
+		const result = await qrService.accept({
+			token: "reusable-join-token-value",
+			firstName: "Mallory",
+			lastName: "Attacker",
+			email: "client@firm.ph",
+		})
+
+		expect(result.status).toBe("check_email")
+		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(dbMock.insert).not.toHaveBeenCalled()
+		expect(sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("MED1: a QR-created invite is stamped source 'qr'", async () => {
+		mockSelectSequence([[], [], [firmOrg()], []])
+		const inserted: Record<string, unknown>[] = []
+		dbMock.insert.mockReturnValue({
+			values: jest.fn((vals: Record<string, unknown>) => {
+				inserted.push(vals)
+				return Promise.resolve(undefined)
+			}),
+		})
+		await service.accept({
+			token: "reusable-join-token-value",
+			firstName: "New",
+			lastName: "Client",
+			email: "new.client@firm.ph",
+		})
+		expect(inserted[0]).toMatchObject({ source: "qr" })
+	})
+
+	it("LOW: two QR submits racing the pending unique index give a clean 409", async () => {
+		mockSelectSequence([[], [], [firmOrg()], []])
+		dbMock.insert.mockReturnValue({
+			values: jest.fn(() =>
+				Promise.reject(Object.assign(new Error("duplicate key"), { code: "23505" }))
+			),
+		})
+		const sendTransactional = jest.fn()
+		const qrService = new FirmClientInviteService({ sendTransactional } as never)
+		const attempt = qrService.accept({
+			token: "reusable-join-token-value",
+			firstName: "New",
+			lastName: "Client",
+			email: "new.client@firm.ph",
+		})
+		await expect(attempt).rejects.toBeInstanceOf(ConflictException)
+		expect(sendTransactional).not.toHaveBeenCalled()
 	})
 
 	it("attributes a QR join to the ENP who owns the token", async () => {

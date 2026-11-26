@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Inject,
 	Injectable,
@@ -20,6 +21,7 @@ import {
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
+import { isUniqueViolation } from "@/common/database/pg-errors"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { enterpriseAdminSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
@@ -33,6 +35,9 @@ import {
 
 /** T-014 H1 (design §7.5): ENP or staff sessions can't join a firm as a client. */
 export const CLIENT_JOIN_ONLY_MESSAGE = "This join link is for clients."
+
+export const QR_JOIN_RACE_MESSAGE =
+	"A confirmation for this email is already on its way. Check your inbox."
 
 /** Minimum gap between confirmation emails for the same anonymous QR join. */
 const QR_JOIN_RESEND_THROTTLE_MS = 60 * 1000
@@ -174,6 +179,8 @@ export class FirmClientInviteService {
 					expiresAt,
 					userId: existingUser?.id ?? openInvite.userId,
 					invitedByUserId: opts.invitedByUserId ?? openInvite.invitedByUserId,
+					// An admin re-inviting the email makes it an admin invite (MED1).
+					source: "admin",
 					updatedAt: now,
 				})
 				.where(eq(firmClientInvites.id, openInvite.id))
@@ -190,10 +197,18 @@ export class FirmClientInviteService {
 					expiresAt,
 					userId: existingUser?.id ?? null,
 					invitedByUserId: opts.invitedByUserId ?? null,
+					source: "admin",
 					createdAt: now,
 					updatedAt: now,
 				})
 				.returning()
+				.catch((error: unknown) => {
+					// A concurrent invite for the same enterprise + email won the pending unique index.
+					if (isUniqueViolation(error)) {
+						throw new ConflictException("An invite for this email was just sent. Try again.")
+					}
+					throw error
+				})
 			if (!inserted) throw new BadRequestException("Failed to create invite")
 			row = inserted
 		}
@@ -759,14 +774,17 @@ export class FirmClientInviteService {
 				and(
 					sql`lower(${firmClientInvites.email}) = ${normalized}`,
 					isNull(firmClientInvites.acceptedAt),
-					isNull(firmClientInvites.revokedAt)
+					isNull(firmClientInvites.revokedAt),
+					eq(firmClientInvites.source, "admin")
 				)
 			)
 			.orderBy(desc(firmClientInvites.createdAt))
 		const now = Date.now()
-		// Only pending, unexpired invites; an accepted invite is never reused (a client who left stays out).
+		// Only pending, unexpired, admin-sent invites; an accepted invite is never reused (a client who
+		// left stays out). QR-created invites are claimed only through the emailed link (MED1).
 		const invite = rows.find(
-			row => !row.acceptedAt && !row.revokedAt && row.expiresAt.getTime() > now
+			row =>
+				row.source === "admin" && !row.acceptedAt && !row.revokedAt && row.expiresAt.getTime() > now
 		)
 		if (!invite) return
 
@@ -901,6 +919,9 @@ export class FirmClientInviteService {
 			)
 			.limit(1)
 		const now = new Date()
+		// MED1: a QR submit never rotates (and so never invalidates) an admin's pending invite for
+		// the same email; the invitee already has the admin's link. Legacy rows are left alone too.
+		if (openInvite && openInvite.source !== "qr") return
 		if (
 			openInvite &&
 			openInvite.expiresAt.getTime() > now.getTime() &&
@@ -911,7 +932,7 @@ export class FirmClientInviteService {
 		const expiresAt = new Date(now.getTime() + FIRM_CLIENT_INVITE_TTL_MS)
 		const { token, tokenHash } = newFirmClientInviteToken()
 		if (openInvite) {
-			await db
+			const refreshed = await db
 				.update(firmClientInvites)
 				.set({
 					tokenHash,
@@ -919,17 +940,33 @@ export class FirmClientInviteService {
 					invitedByEnpUserId: openInvite.invitedByEnpUserId ?? args.invitedByEnpUserId,
 					updatedAt: now,
 				})
-				.where(eq(firmClientInvites.id, openInvite.id))
+				.where(
+					and(
+						eq(firmClientInvites.id, openInvite.id),
+						eq(firmClientInvites.source, "qr"),
+						isNull(firmClientInvites.acceptedAt),
+						isNull(firmClientInvites.revokedAt)
+					)
+				)
+				.returning({ id: firmClientInvites.id })
+			if (refreshed.length === 0) throw new ConflictException(QR_JOIN_RACE_MESSAGE)
 		} else {
-			await db.insert(firmClientInvites).values({
-				subOrgId: args.subOrgId,
-				email: args.email,
-				tokenHash,
-				expiresAt,
-				invitedByEnpUserId: args.invitedByEnpUserId,
-				createdAt: now,
-				updatedAt: now,
-			})
+			try {
+				await db.insert(firmClientInvites).values({
+					subOrgId: args.subOrgId,
+					email: args.email,
+					tokenHash,
+					expiresAt,
+					invitedByEnpUserId: args.invitedByEnpUserId,
+					source: "qr",
+					createdAt: now,
+					updatedAt: now,
+				})
+			} catch (error) {
+				// Two submits for the same firm + email raced the pending-invite unique index.
+				if (isUniqueViolation(error)) throw new ConflictException(QR_JOIN_RACE_MESSAGE)
+				throw error
+			}
 		}
 		await this.sendInviteEmail({
 			email: args.email,
