@@ -10,6 +10,8 @@ import { assertSeedDatabaseUrl } from "../scripts/assert-disposable-database.js"
 import {
 	accounts,
 	clientProfiles,
+	enpCommissionApplications,
+	enpCommissions,
 	enpProfiles,
 	schema,
 	subOrgs,
@@ -37,6 +39,8 @@ const PRINCIPAL_TWO_SUB_ORG_ID = "seed-sub-org-principal-two"
 const PRINCIPAL_TWO_NAME = "Juan Dela Cruz"
 const PRINCIPAL_TWO_EMAIL = "principal2@qlegal.local"
 const PRINCIPAL_PASSWORD = "principal12345"
+/** Extra principals (principal3–7) login password. */
+const PRINCIPAL_EXTRA_PASSWORD = "client123!"
 
 const ENP_USER_ID = "seed-user-enp-lawyer"
 const ENP_ACCOUNT_ID = "seed-account-enp-lawyer-credential"
@@ -44,6 +48,47 @@ const ENP_SUB_ORG_ID = "seed-sub-org-enp-lawyer"
 const ENP_NAME = "Atty. Elena Reyes"
 const ENP_EMAIL = "lawyer@qlegal.local"
 const ENP_PASSWORD = "lawyer12345"
+/** Extra ENPs (lawyer2–6) login password. */
+const ENP_EXTRA_PASSWORD = "lawyer123!"
+
+/** principal3–7 (user asked for these names; count is five). */
+const EXTRA_PRINCIPALS = [3, 4, 5, 6, 7] as const
+/** lawyer2–6 with valid notarial credentials. */
+const EXTRA_ENPS = [2, 3, 4, 5, 6] as const
+
+function extraPrincipalIds(n: number) {
+	return {
+		userId: `seed-user-principal-${n}`,
+		accountId: `seed-account-principal-${n}-credential`,
+		subOrgId: `seed-sub-org-principal-${n}`,
+		name: `principal${n}`,
+		email: `principal${n}@qlegal.local`,
+		firstName: "Principal",
+		lastName: String(n),
+		phoneE164: `+63917111${String(1000 + n).padStart(4, "0")}`,
+	}
+}
+
+function extraEnpIds(n: number) {
+	return {
+		userId: `seed-user-enp-lawyer-${n}`,
+		accountId: `seed-account-enp-lawyer-${n}-credential`,
+		subOrgId: `seed-sub-org-enp-lawyer-${n}`,
+		applicationId: `seed-enp-commission-app-lawyer-${n}`,
+		commissionId: `seed-enp-commission-lawyer-${n}`,
+		name: `lawyer${n}`,
+		email: `lawyer${n}@qlegal.local`,
+		firstName: "Lawyer",
+		lastName: String(n),
+		phoneE164: `+63917112${String(1000 + n).padStart(4, "0")}`,
+		rollNo: `ROLL-QL-${String(n).padStart(4, "0")}`,
+		npnCommissionNo: `NPN-QL-${String(n).padStart(4, "0")}`,
+		ptrNo: `PTR-QL-${String(n).padStart(4, "0")}`,
+		ibpNo: `IBP-QL-${String(n).padStart(4, "0")}`,
+		mcleNo: `MCLE-QL-${String(n).padStart(4, "0")}`,
+		certificateId: `QL-ENP-SEED-${String(n).padStart(4, "0")}`,
+	}
+}
 
 /** DocOnChain seal display string — matches `enp_profiles.ibp_date` text column. */
 function formatIbpDateDisplay(date: Date): string {
@@ -143,6 +188,38 @@ async function seedDatabase() {
 			createdAt: now,
 			updatedAt: now,
 		},
+		...EXTRA_PRINCIPALS.map(n => {
+			const p = extraPrincipalIds(n)
+			return {
+				id: p.userId,
+				name: p.name,
+				email: p.email,
+				emailVerified: true,
+				image: null,
+				platformRole: "none" as const,
+				kycBypass: true,
+				termsAcceptedAt: now,
+				deletedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			}
+		}),
+		...EXTRA_ENPS.map(n => {
+			const e = extraEnpIds(n)
+			return {
+				id: e.userId,
+				name: e.name,
+				email: e.email,
+				emailVerified: true,
+				image: null,
+				platformRole: "none" as const,
+				kycBypass: true,
+				termsAcceptedAt: now,
+				deletedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			}
+		}),
 	]
 
 	const seedCredentialInputs = [
@@ -150,6 +227,14 @@ async function seedDatabase() {
 		{ id: PRINCIPAL_ONE_ACCOUNT_ID, userId: PRINCIPAL_ONE_USER_ID, password: PRINCIPAL_PASSWORD },
 		{ id: PRINCIPAL_TWO_ACCOUNT_ID, userId: PRINCIPAL_TWO_USER_ID, password: PRINCIPAL_PASSWORD },
 		{ id: ENP_ACCOUNT_ID, userId: ENP_USER_ID, password: ENP_PASSWORD },
+		...EXTRA_PRINCIPALS.map(n => {
+			const p = extraPrincipalIds(n)
+			return { id: p.accountId, userId: p.userId, password: PRINCIPAL_EXTRA_PASSWORD }
+		}),
+		...EXTRA_ENPS.map(n => {
+			const e = extraEnpIds(n)
+			return { id: e.accountId, userId: e.userId, password: ENP_EXTRA_PASSWORD }
+		}),
 	] as const
 
 	const seedAccounts: Array<typeof accounts.$inferInsert> = await Promise.all(
@@ -192,6 +277,30 @@ async function seedDatabase() {
 			updatedAt: now,
 			deletedAt: null,
 		},
+		...EXTRA_PRINCIPALS.map(n => {
+			const p = extraPrincipalIds(n)
+			return {
+				id: p.subOrgId,
+				ownerId: p.userId,
+				name: `${p.name} Personal Workspace`,
+				kind: "personal" as const,
+				createdAt: now,
+				updatedAt: now,
+				deletedAt: null,
+			}
+		}),
+		...EXTRA_ENPS.map(n => {
+			const e = extraEnpIds(n)
+			return {
+				id: e.subOrgId,
+				ownerId: e.userId,
+				name: `${e.name} Notarial Office`,
+				kind: "firm" as const,
+				createdAt: now,
+				updatedAt: now,
+				deletedAt: null,
+			}
+		}),
 	]
 
 	const seedClientProfiles: Array<typeof clientProfiles.$inferInsert> = [
@@ -229,6 +338,28 @@ async function seedDatabase() {
 			createdAt: now,
 			updatedAt: now,
 		},
+		...EXTRA_PRINCIPALS.map(n => {
+			const p = extraPrincipalIds(n)
+			return {
+				userId: p.userId,
+				subOrgId: p.subOrgId,
+				firstName: p.firstName,
+				lastName: p.lastName,
+				phoneE164: p.phoneE164,
+				organization: `${p.name} Office`,
+				position: "Principal",
+				identityStatus: "verified" as const,
+				identityVerifiedAt: now,
+				identityLastExpiredAt: null,
+				latestHypervergeTxnId: null,
+				kycSkippedAt: null,
+				retakeCount: 0,
+				governmentIdValidUntil: commissionValidUntil,
+				governmentIdType: "phl_national_id",
+				createdAt: now,
+				updatedAt: now,
+			}
+		}),
 	]
 
 	const seedEnpProfiles: Array<typeof enpProfiles.$inferInsert> = [
@@ -281,7 +412,106 @@ async function seedDatabase() {
 			createdAt: now,
 			updatedAt: now,
 		},
+		...EXTRA_ENPS.map(n => {
+			const e = extraEnpIds(n)
+			return {
+				userId: e.userId,
+				subOrgId: e.subOrgId,
+				prefix: "Atty.",
+				firstName: e.firstName,
+				lastName: e.lastName,
+				suffix: null,
+				phoneE164: e.phoneE164,
+				rollNo: e.rollNo,
+				rollDate: now,
+				npnCommissionNo: e.npnCommissionNo,
+				commissionValidUntil,
+				ptrNo: e.ptrNo,
+				ptrLocation: "Makati City",
+				ptrDate: now,
+				ibpNo: e.ibpNo,
+				ibpDate: formatIbpDateDisplay(now),
+				ibpChapter: "Makati Chapter",
+				mcleStatus: "practicing",
+				mcleNo: e.mcleNo,
+				mclePeriod: "2026-2029",
+				mcleDate: now,
+				ulasCompliance: "N/A",
+				notaryAddress: `${e.name} Notarial Office, Makati City`,
+				homeStreet: `${100 + n} Legazpi Street`,
+				barangay: "San Lorenzo",
+				cityProvince: "Makati City, Metro Manila",
+				identityStatus: "verified" as const,
+				identityVerifiedAt: now,
+				identityLastExpiredAt: null,
+				latestHypervergeTxnId: null,
+				certificateStatus: "certified" as const,
+				certificateId: e.certificateId,
+				scCommissionStatus: "active",
+				scCommissionStatusSyncedAt: now,
+				scCommissionStatusAdminOverride: true,
+				commissionCertificateStatus: "approved" as const,
+				commissionCertificateSubmittedAt: now,
+				commissionCertificateReviewedAt: now,
+				commissionCertificateReviewedByUserId: ADMIN_USER_ID,
+				retakeCount: 0,
+				directoryBaseFeePhp: 750,
+				directorySpecializations: [
+					"acknowledgment",
+					"jurat",
+					"oath_affirmation",
+					"signature_witnessing",
+				],
+				directoryOfferedModes: ["remote", "in_person", "hybrid"] as const,
+				bookingInviteTokenHash: null,
+				bookingInviteExpiresAt: null,
+				kycSkippedAt: null,
+				courseCompletedAt: now,
+				governmentIdValidUntil: commissionValidUntil,
+				governmentIdType: "phl_national_id",
+				createdAt: now,
+				updatedAt: now,
+			}
+		}),
 	]
+
+	const seedEnpCommissionApplications: Array<typeof enpCommissionApplications.$inferInsert> =
+		EXTRA_ENPS.map(n => {
+			const e = extraEnpIds(n)
+			return {
+				id: e.applicationId,
+				applicantUserId: e.userId,
+				subOrgId: e.subOrgId,
+				citizenship: "Filipino",
+				ulasComplianceNumber: "N/A",
+				qualificationsStatement: `Seeded qualifications for ${e.name}.`,
+				undertakingRules: true,
+				undertakingDataSharing: true,
+				status: "approved" as const,
+				decisionReason: "Seeded active commission for local testing.",
+				submittedAt: now,
+				createdAt: now,
+				updatedAt: now,
+			}
+		})
+
+	const seedEnpCommissions: Array<typeof enpCommissions.$inferInsert> = EXTRA_ENPS.map(n => {
+		const e = extraEnpIds(n)
+		return {
+			id: e.commissionId,
+			applicationId: e.applicationId,
+			enpUserId: e.userId,
+			commissionedName: `Atty. ${e.firstName} ${e.lastName}`,
+			placeOfWork: `${e.name} Notarial Office, Makati City`,
+			commissionDate: now,
+			termEndDate: commissionValidUntil,
+			status: "active" as const,
+			issuedByUserId: ADMIN_USER_ID,
+			amNumber: "A.M. No. 24-10-14-SC",
+			createdAt: now,
+			updatedAt: now,
+		}
+	})
 
 	const seedTodos: Array<typeof todos.$inferInsert> = [
 		{
@@ -374,6 +604,8 @@ async function seedDatabase() {
 							emailVerified: user.emailVerified,
 							image: user.image,
 							platformRole: user.platformRole,
+							kycBypass: user.kycBypass ?? false,
+							termsAcceptedAt: user.termsAcceptedAt ?? null,
 							updatedAt: now,
 						},
 					})
@@ -429,6 +661,8 @@ async function seedDatabase() {
 							latestHypervergeTxnId: null,
 							kycSkippedAt: null,
 							retakeCount: profile.retakeCount,
+							governmentIdValidUntil: profile.governmentIdValidUntil ?? null,
+							governmentIdType: profile.governmentIdType ?? null,
 							updatedAt: now,
 						},
 					})
@@ -472,6 +706,17 @@ async function seedDatabase() {
 							latestHypervergeTxnId: null,
 							certificateStatus: profile.certificateStatus,
 							certificateId: profile.certificateId,
+							scCommissionStatus: profile.scCommissionStatus ?? null,
+							scCommissionStatusSyncedAt: profile.scCommissionStatusSyncedAt ?? null,
+							scCommissionStatusAdminOverride:
+								profile.scCommissionStatusAdminOverride ?? false,
+							commissionCertificateStatus: profile.commissionCertificateStatus ?? "none",
+							commissionCertificateSubmittedAt:
+								profile.commissionCertificateSubmittedAt ?? null,
+							commissionCertificateReviewedAt:
+								profile.commissionCertificateReviewedAt ?? null,
+							commissionCertificateReviewedByUserId:
+								profile.commissionCertificateReviewedByUserId ?? null,
 							retakeCount: profile.retakeCount,
 							directoryBaseFeePhp: profile.directoryBaseFeePhp,
 							directorySpecializations: profile.directorySpecializations,
@@ -480,6 +725,50 @@ async function seedDatabase() {
 							bookingInviteExpiresAt: null,
 							kycSkippedAt: null,
 							courseCompletedAt: profile.courseCompletedAt,
+							governmentIdValidUntil: profile.governmentIdValidUntil ?? null,
+							governmentIdType: profile.governmentIdType ?? null,
+							updatedAt: now,
+						},
+					})
+			}
+
+			for (const application of seedEnpCommissionApplications) {
+				await tx
+					.insert(enpCommissionApplications)
+					.values(application)
+					.onConflictDoUpdate({
+						target: enpCommissionApplications.id,
+						set: {
+							applicantUserId: application.applicantUserId,
+							subOrgId: application.subOrgId,
+							citizenship: application.citizenship,
+							ulasComplianceNumber: application.ulasComplianceNumber,
+							qualificationsStatement: application.qualificationsStatement,
+							undertakingRules: application.undertakingRules,
+							undertakingDataSharing: application.undertakingDataSharing,
+							status: application.status,
+							decisionReason: application.decisionReason,
+							updatedAt: now,
+						},
+					})
+			}
+
+			for (const commission of seedEnpCommissions) {
+				await tx
+					.insert(enpCommissions)
+					.values(commission)
+					.onConflictDoUpdate({
+						target: enpCommissions.id,
+						set: {
+							applicationId: commission.applicationId,
+							enpUserId: commission.enpUserId,
+							commissionedName: commission.commissionedName,
+							placeOfWork: commission.placeOfWork,
+							commissionDate: commission.commissionDate,
+							termEndDate: commission.termEndDate,
+							status: commission.status,
+							issuedByUserId: commission.issuedByUserId,
+							amNumber: commission.amNumber,
 							updatedAt: now,
 						},
 					})
@@ -498,7 +787,13 @@ async function seedDatabase() {
 		})
 
 		console.log(
-			`Seeded ${seedUsers.length} users, ${seedAccounts.length} credential accounts, ${seedClientProfiles.length} client profiles, ${seedEnpProfiles.length} ENP profiles, ${seedTodos.length} todos, and ${seedTickets.length} tickets.`
+			`Seeded ${seedUsers.length} users, ${seedAccounts.length} credential accounts, ${seedClientProfiles.length} client profiles, ${seedEnpProfiles.length} ENP profiles, ${seedEnpCommissions.length} ENP commissions, ${seedTodos.length} todos, and ${seedTickets.length} tickets.`
+		)
+		console.log(
+			`Extra principals (password client123!): ${EXTRA_PRINCIPALS.map(n => `principal${n}@qlegal.local`).join(", ")}`
+		)
+		console.log(
+			`Extra ENPs (password lawyer123!): ${EXTRA_ENPS.map(n => `lawyer${n}@qlegal.local`).join(", ")}`
 		)
 	} finally {
 		await pool.end()

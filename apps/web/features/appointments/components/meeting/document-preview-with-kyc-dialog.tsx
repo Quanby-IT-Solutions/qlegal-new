@@ -470,33 +470,48 @@ export function DocumentPreviewWithKycPanel({
 				className
 			)}
 		>
-			<div className="bg-muted/30 min-h-0 overflow-hidden border-b lg:border-r lg:border-b-0">
-				{pdfLoading ? (
-					<div className="flex h-full min-h-[50vh] items-center justify-center">
-						<Spinner className="size-8" />
+			<div className="bg-muted/30 flex min-h-0 flex-col overflow-hidden border-b lg:border-r lg:border-b-0">
+				<div className="min-h-0 flex-1 overflow-hidden">
+					{pdfLoading ? (
+						<div className="flex h-full min-h-[50vh] items-center justify-center">
+							<Spinner className="size-8" />
+						</div>
+					) : pdfError ? (
+						<div className="text-muted-foreground flex h-full min-h-[50vh] items-center justify-center px-6 text-center text-sm">
+							{pdfError}
+						</div>
+					) : encryptedBlob && unlockPassword && sealedNeedsPdfJsUnlock ? (
+						<PasswordUnlockedPdfPreview
+							blob={encryptedBlob}
+							password={unlockPassword}
+							title={title}
+							onRetry={() => setUnlockPassword(null)}
+						/>
+					) : encryptedBlob ? (
+						<SealedPdfPasswordGate
+							knownPassword={knownPassword}
+							onUnlock={handleSealedPasswordUnlock}
+						/>
+					) : pdfUrl ? (
+						<ScrollablePdfPreview
+							title={`Document preview: ${title}`}
+							src={pdfUrl}
+							className="size-full min-h-[50vh] border-0"
+						/>
+					) : null}
+				</div>
+				{!showKyc && canDownload ? (
+					<div className="border-border bg-background flex shrink-0 justify-end border-t px-4 py-3">
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={pdfLoading || Boolean(pdfError)}
+							onClick={() => void handleDownload()}
+						>
+							Download PDF
+						</Button>
 					</div>
-				) : pdfError ? (
-					<div className="text-muted-foreground flex h-full min-h-[50vh] items-center justify-center px-6 text-center text-sm">
-						{pdfError}
-					</div>
-				) : encryptedBlob && unlockPassword && sealedNeedsPdfJsUnlock ? (
-					<PasswordUnlockedPdfPreview
-						blob={encryptedBlob}
-						password={unlockPassword}
-						title={title}
-						onRetry={() => setUnlockPassword(null)}
-					/>
-				) : encryptedBlob ? (
-					<SealedPdfPasswordGate
-						knownPassword={knownPassword}
-						onUnlock={handleSealedPasswordUnlock}
-					/>
-				) : pdfUrl ? (
-					<ScrollablePdfPreview
-						title={`Document preview: ${title}`}
-						src={pdfUrl}
-						className="size-full min-h-[50vh] border-0"
-					/>
 				) : null}
 			</div>
 

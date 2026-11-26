@@ -137,7 +137,7 @@ describe("DocumentPreviewWithKycDialog", () => {
 			expect(screen.getByTitle("Document preview: Affidavit.pdf")).toBeInTheDocument()
 		})
 		expect(screen.queryByText(/government ID/i)).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument()
 	})
 
 	it("loads sealed notarized PDF via pdfSourceUrl with a password gate and ENP KYC (no window.open)", async () => {
