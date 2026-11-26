@@ -6,6 +6,7 @@ import {
 	assertMimeAllowedForBucket,
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
+	DM_ATTACHMENT_MIMES,
 	PROFILE_PHOTO_MAX_BYTES,
 	VOID_REQUEST_ATTACHMENT_MAX_BYTES,
 } from "./file-buckets"
@@ -41,6 +42,34 @@ describe("file-buckets", () => {
 		)
 		expect(() => assertMimeAllowedForPurpose("org_logo", "image/png")).not.toThrow()
 		expect(() => assertMimeAllowedForPurpose("org_logo", "image/svg+xml")).not.toThrow()
+	})
+
+	it("allows only the web's QChat attachment types, never SVG (T-013)", () => {
+		for (const mime of [
+			"application/pdf",
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			"image/jpeg",
+			"image/jpg",
+			"IMAGE/PNG",
+			"image/gif",
+			"image/webp",
+			"image/bmp",
+		]) {
+			expect(() => assertMimeAllowedForPurpose("dm_attachment", mime)).not.toThrow()
+		}
+		for (const mime of [
+			"image/svg+xml",
+			"text/html",
+			"application/octet-stream",
+			"application/msword",
+			"image/tiff",
+			"video/mp4",
+		]) {
+			expect(() => assertMimeAllowedForPurpose("dm_attachment", mime)).toThrow(
+				"Only images, PDF, and DOCX files are allowed."
+			)
+		}
+		expect([...DM_ATTACHMENT_MIMES].some(mime => mime.includes("svg"))).toBe(false)
 	})
 
 	it("rejects image MIME types for legal template uploads", () => {
