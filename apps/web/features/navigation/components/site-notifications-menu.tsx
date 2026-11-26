@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import {
 	CloudUploadIcon,
+	Invoice01Icon,
 	Message01Icon,
 	MoneyReceive01Icon,
 	Notification03FreeIcons,
@@ -36,6 +37,7 @@ type Filter = "all" | SiteNotificationKind
 
 const FILTERS: { key: Filter; label: string }[] = [
 	{ key: "all", label: "All" },
+	{ key: "quote", label: "Quotes" },
 	{ key: "payment", label: "Payments" },
 	{ key: "upload", label: "Uploads" },
 	{ key: "invite", label: "Invites" },
@@ -43,6 +45,10 @@ const FILTERS: { key: Filter; label: string }[] = [
 ]
 
 export const KIND_STYLES: Record<SiteNotificationKind, { icon: typeof Message01Icon; tile: string }> = {
+	quote: {
+		icon: Invoice01Icon,
+		tile: "bg-[#E8F4FA] text-[#0B6E99] dark:bg-[#7EC8E8]/16 dark:text-[#7EC8E8]",
+	},
 	payment: {
 		icon: MoneyReceive01Icon,
 		tile: "bg-[#E8F6EC] text-[#1E7B34] dark:bg-[#7FD4A0]/16 dark:text-[#7FD4A0]",
@@ -170,6 +176,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 	const counts = React.useMemo(() => {
 		const next: Record<Filter, number> = {
 			all: notifications.length,
+			quote: 0,
 			payment: 0,
 			upload: 0,
 			invite: 0,
@@ -306,7 +313,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 							</span>
 							<p className="text-sm font-medium">You&apos;re all caught up</p>
 							<p className="text-muted-foreground text-xs">
-								Payments, uploads, signer invites and messages will show up here.
+								Quotes, payments, uploads, signer invites and messages will show up here.
 							</p>
 						</div>
 					) : (
