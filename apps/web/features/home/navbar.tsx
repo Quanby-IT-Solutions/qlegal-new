@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { Menu01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { motion, useReducedMotion } from "motion/react"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -34,6 +35,7 @@ export function Navbar({
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
+	const shouldReduceMotion = Boolean(useReducedMotion())
 
 	useEffect(() => {
 		const handleScroll = () => setIsScrolled(window.scrollY > 24)
@@ -43,8 +45,15 @@ export function Navbar({
 	}, [])
 
 	return (
-		<header
+		<motion.header
 			data-landing-navbar
+			initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
+			animate={{ opacity: 1, y: 0 }}
+			transition={
+				shouldReduceMotion
+					? { duration: 0 }
+					: { type: "tween", duration: 0.4, ease: "easeOut" }
+			}
 			className={cn(
 				"fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
 				isScrolled
@@ -216,6 +225,6 @@ export function Navbar({
 					</Sheet>
 				</div>
 			</nav>
-		</header>
+		</motion.header>
 	)
 }
