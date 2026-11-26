@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
@@ -90,7 +91,8 @@ export class SubOrgsController {
 					message: "Session context does not match authenticated user",
 				})
 			}
-			return this.service.getMembersForUser(input.id, qlegal)
+			// A Nest ForbiddenException (not an admin of this org) must answer 403, not 500.
+			return runOrpcHandler(() => this.service.getMembersForUser(input.id, qlegal))
 		})
 	}
 }
