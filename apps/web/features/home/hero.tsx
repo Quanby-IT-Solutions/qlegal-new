@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef } from "react"
+import { useRef, type CSSProperties } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
@@ -24,6 +24,28 @@ import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+
+/** Coordinated hero load-in (loading2). Times in seconds. */
+export const HERO_LOAD = {
+	copyDuration: 0.52,
+	copyOffset: 14,
+	supportDelay: 0.16,
+	emblemDelay: 0.12,
+	emblemDuration: 0.5,
+	innerRingDelay: 0.3,
+	innerRingDuration: 0.52,
+	outerRingDelay: 0.44,
+	outerRingDuration: 0.55,
+	chipStart: 0.62,
+	chipStagger: 0.15,
+	chipDuration: 0.45,
+	orbitDelay: 0.7,
+	orbitPeriod: 28,
+	accentDelay: 1.5,
+	accentDuration: 0.5,
+} as const
+
+const heroEase = [0.22, 1, 0.36, 1] as const
 
 const orbitItems = [
 	{
@@ -63,86 +85,166 @@ const orbitItems = [
 	},
 ] as const
 
-function orbitTransform(angle: number) {
-	return `translate(-50%, -50%) rotate(${angle}deg) translateX(var(--orbit-r)) rotate(${-angle}deg)`
-}
-
 /** Script callout — upper-right of the orbit. */
 function AccessibleMinutesAccent({ className }: { className?: string }) {
-	const shouldReduceMotion = useReducedMotion()
+	const shouldReduceMotion = Boolean(useReducedMotion())
 
 	return (
-		<motion.p
+		<motion.div
 			aria-hidden
-			className={cn(
-				"pointer-events-none font-[family-name:var(--font-script)] text-[1rem] leading-[1.3] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] select-none sm:text-[1.1rem] xl:text-[1.2rem]",
-				"origin-top-left rotate-[-8deg] dark:text-[var(--brand-royal-soft)]",
-				className
-			)}
-			animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
+			data-hero-accent="minutes"
+			data-hero-accent-delay={HERO_LOAD.accentDelay}
+			className={cn("pointer-events-none", className)}
+			initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+			animate={{ opacity: 1, y: 0 }}
 			transition={
 				shouldReduceMotion
-					? undefined
-					: {
-							duration: 4.2,
-							repeat: Number.POSITIVE_INFINITY,
-							ease: "easeInOut",
-						}
+					? { duration: 0 }
+					: { duration: HERO_LOAD.accentDuration, delay: HERO_LOAD.accentDelay, ease: "easeOut" }
 			}
 		>
-			Request online anytime.
-			<br />
-			Sessions subject to{" "}
-			<span className="relative inline-block pb-1">
-				availability.
-				<svg
-					className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-red)]"
-					viewBox="0 0 180 12"
-					fill="none"
-					xmlns="http://www.w3.org/2000/svg"
-				>
-					<path
-						d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
-						stroke="currentColor"
-						strokeWidth="3.5"
-						strokeLinecap="round"
-					/>
-				</svg>
-			</span>
-		</motion.p>
+			<motion.p
+				className={cn(
+					"font-[family-name:var(--font-script)] text-[1rem] leading-[1.3] font-semibold tracking-normal whitespace-nowrap text-[var(--brand-navy)] select-none sm:text-[1.1rem] xl:text-[1.2rem]",
+					"origin-top-left rotate-[-8deg] dark:text-[var(--brand-royal-soft)]"
+				)}
+				animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
+				transition={
+					shouldReduceMotion
+						? undefined
+						: {
+								duration: 4.2,
+								repeat: Number.POSITIVE_INFINITY,
+								ease: "easeInOut",
+								delay: HERO_LOAD.accentDelay + HERO_LOAD.accentDuration,
+							}
+				}
+			>
+				Request online anytime.
+				<br />
+				Sessions subject to{" "}
+				<span className="relative inline-block pb-1">
+					availability.
+					<svg
+						className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-red)]"
+						viewBox="0 0 180 12"
+						fill="none"
+						xmlns="http://www.w3.org/2000/svg"
+					>
+						<path
+							d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
+							stroke="currentColor"
+							strokeWidth="3.5"
+							strokeLinecap="round"
+						/>
+					</svg>
+				</span>
+			</motion.p>
+		</motion.div>
 	)
 }
 
 /** Caps line — upper-left of the orbit, with the same gentle float. */
 function NotarizeFromAnywhereAccent({ className }: { className?: string }) {
-	const shouldReduceMotion = useReducedMotion()
+	const shouldReduceMotion = Boolean(useReducedMotion())
 
 	return (
 		<motion.div
 			aria-hidden
-			className={cn(
-				"pointer-events-none text-[var(--brand-navy)] select-none dark:text-white",
-				className
-			)}
-			animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
+			data-hero-accent="anywhere"
+			data-hero-accent-delay={HERO_LOAD.accentDelay}
+			className={cn("pointer-events-none text-[var(--brand-navy)] select-none dark:text-white", className)}
+			initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+			animate={{ opacity: 1, y: 0 }}
 			transition={
 				shouldReduceMotion
-					? undefined
-					: {
-							duration: 4.2,
-							repeat: Number.POSITIVE_INFINITY,
-							ease: "easeInOut",
-							delay: 0.6,
-						}
+					? { duration: 0 }
+					: { duration: HERO_LOAD.accentDuration, delay: HERO_LOAD.accentDelay, ease: "easeOut" }
 			}
 		>
-			<p className="text-[0.7rem] font-bold tracking-[0.14em] whitespace-nowrap uppercase sm:text-xs">
-				Notarize
-				<br />
-				from anywhere
-			</p>
-			<span className="mt-1.5 block h-0.5 w-10 rounded-full bg-[var(--brand-red)]" />
+			<motion.div
+				animate={shouldReduceMotion ? undefined : { y: [0, -8, 0] }}
+				transition={
+					shouldReduceMotion
+						? undefined
+						: {
+								duration: 4.2,
+								repeat: Number.POSITIVE_INFINITY,
+								ease: "easeInOut",
+								delay: HERO_LOAD.accentDelay + HERO_LOAD.accentDuration + 0.6,
+							}
+				}
+			>
+				<p className="text-[0.7rem] font-bold tracking-[0.14em] whitespace-nowrap uppercase sm:text-xs">
+					Notarize
+					<br />
+					from anywhere
+				</p>
+				<span className="mt-1.5 block h-0.5 w-10 rounded-full bg-[var(--brand-red)]" />
+			</motion.div>
 		</motion.div>
+	)
+}
+
+function OrbitRing({
+	variant,
+	shouldReduceMotion,
+}: {
+	variant: "inner" | "outer"
+	shouldReduceMotion: boolean
+}) {
+	const isInner = variant === "inner"
+	const delay = isInner ? HERO_LOAD.innerRingDelay : HERO_LOAD.outerRingDelay
+	const duration = isInner ? HERO_LOAD.innerRingDuration : HERO_LOAD.outerRingDuration
+	const rotateFrom = isInner ? -42 : -28
+	const sizeVar = isInner ? 1.58 : 2
+
+	return (
+		<div
+			data-hero-orbit-ring={variant}
+			className={cn(
+				"pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
+				isInner
+					? "text-primary/20 dark:text-[var(--brand-gold)]/35"
+					: "text-primary/30 dark:text-[var(--brand-gold)]/50"
+			)}
+			style={{
+				width: `calc(var(--orbit-r) * ${sizeVar})`,
+				height: `calc(var(--orbit-r) * ${sizeVar})`,
+			}}
+		>
+			<motion.svg
+				className="size-full overflow-visible"
+				viewBox="0 0 100 100"
+				fill="none"
+				aria-hidden
+				initial={shouldReduceMotion ? false : { scale: 0.42, rotate: rotateFrom, opacity: 0 }}
+				animate={{ scale: 1, rotate: 0, opacity: 1 }}
+				transition={
+					shouldReduceMotion
+						? { duration: 0 }
+						: { duration, delay, ease: heroEase }
+				}
+				style={{ transformOrigin: "50% 50%" }}
+			>
+				<motion.circle
+					cx="50"
+					cy="50"
+					r="49.5"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1"
+					strokeLinecap="round"
+					vectorEffect="non-scaling-stroke"
+					pathLength={1}
+					initial={shouldReduceMotion ? false : { pathLength: 0 }}
+					animate={{ pathLength: 1 }}
+					transition={
+						shouldReduceMotion ? { duration: 0 } : { duration, delay, ease: heroEase }
+					}
+				/>
+			</motion.svg>
+		</div>
 	)
 }
 
@@ -157,11 +259,10 @@ function HeroOrbit({
 	orbitScale: ReturnType<typeof useSpring>
 	shouldReduceMotion: boolean | null
 }) {
+	const reduce = Boolean(shouldReduceMotion)
+
 	return (
 		<motion.div
-			initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
-			animate={{ opacity: 1, scale: 1 }}
-			transition={{ duration: 0.55, delay: 0.08 }}
 			style={{
 				y: orbitY,
 				scale: orbitScale,
@@ -174,77 +275,170 @@ function HeroOrbit({
 				className
 			)}
 			aria-hidden
+			data-hero-orbit
 		>
 			<div className="relative aspect-square w-full">
-				{/* Outer path — chips travel on this ring */}
-				<div
-					className="border-primary/30 pointer-events-none absolute top-1/2 left-1/2 rounded-full border dark:border-[var(--brand-gold)]/50"
-					style={{
-						width: "calc(var(--orbit-r) * 2)",
-						height: "calc(var(--orbit-r) * 2)",
-						transform: "translate(-50%, -50%)",
-					}}
-				/>
-				{/* Inner path — pushed out so it clears the logo */}
-				<div
-					className="border-primary/20 pointer-events-none absolute top-1/2 left-1/2 rounded-full border dark:border-[var(--brand-gold)]/35"
-					style={{
-						width: "calc(var(--orbit-r) * 1.58)",
-						height: "calc(var(--orbit-r) * 1.58)",
-						transform: "translate(-50%, -50%)",
-					}}
+				<OrbitRing variant="outer" shouldReduceMotion={reduce} />
+				<OrbitRing variant="inner" shouldReduceMotion={reduce} />
+
+				{/* Soft glow pulse behind the emblem — fades out so the settled look is unchanged */}
+				<motion.div
+					data-hero-orbit-glow
+					className="pointer-events-none absolute top-1/2 left-1/2 z-[9] h-[58%] w-[58%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-royal)_48%,transparent)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,color-mix(in_srgb,var(--brand-royal)_70%,transparent)_0%,transparent_70%)]"
+					initial={reduce ? { opacity: 0, scale: 1 } : { opacity: 0, scale: 0.7 }}
+					animate={
+						reduce
+							? { opacity: 0, scale: 1 }
+							: { opacity: [0, 0.95, 0], scale: [0.7, 1.25, 1] }
+					}
+					transition={
+						reduce
+							? { duration: 0 }
+							: {
+									duration: HERO_LOAD.emblemDuration,
+									delay: HERO_LOAD.emblemDelay,
+									ease: "easeOut",
+									times: [0, 0.55, 1],
+								}
+					}
 				/>
 
-				{/* Center logo — gentle float; rings stay fixed */}
+				{/* Center logo — pop/scale in, then the existing gentle float */}
 				<motion.div
+					data-hero-orbit-emblem
 					className="pointer-events-none absolute inset-[36%] z-10 sm:inset-[28%] lg:inset-[27%]"
-					animate={shouldReduceMotion ? undefined : { y: [0, -10, 0] }}
+					initial={reduce ? false : { opacity: 0, scale: 0.72 }}
+					animate={
+						reduce
+							? { opacity: 1, scale: 1, y: 0 }
+							: { opacity: 1, scale: 1, y: [0, -10, 0] }
+					}
 					transition={
-						shouldReduceMotion
-							? undefined
+						reduce
+							? { duration: 0 }
 							: {
-									duration: 3.6,
-									repeat: Number.POSITIVE_INFINITY,
-									ease: "easeInOut",
+									opacity: {
+										duration: 0.2,
+										delay: HERO_LOAD.emblemDelay,
+										ease: "easeOut",
+									},
+									scale: {
+										type: "spring",
+										stiffness: 360,
+										damping: 16,
+										delay: HERO_LOAD.emblemDelay,
+									},
+									y: {
+										duration: 3.6,
+										repeat: Number.POSITIVE_INFINITY,
+										ease: "easeInOut",
+										delay: HERO_LOAD.emblemDelay + HERO_LOAD.emblemDuration,
+									},
 								}
 					}
 				>
 					<NotarioPhLogo href={null} size="hero" variant="orbit" priority className="size-full" />
 				</motion.div>
 
-				<div className="pointer-events-none absolute inset-0 z-20">
-					{orbitItems.map(item => (
-						<motion.div
-							key={item.label}
-							className={cn(
-								"bg-background/95 absolute top-1/2 left-1/2 flex max-w-[5.25rem] items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6rem] font-medium shadow-md backdrop-blur transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:max-w-[7rem] sm:gap-1.5 sm:px-2.5 sm:py-1 sm:text-xs xl:max-w-[7.75rem] xl:text-sm",
-								item.className
-							)}
-							initial={{ transform: orbitTransform(item.angle) }}
-							animate={
-								shouldReduceMotion
-									? { transform: orbitTransform(item.angle) }
-									: { transform: orbitTransform(item.angle + 360) }
-							}
-							transition={
-								shouldReduceMotion
-									? { duration: 0 }
-									: {
-											duration: 28,
-											repeat: Number.POSITIVE_INFINITY,
-											ease: "linear",
+				<motion.div
+					className="pointer-events-none absolute inset-0 z-20"
+					initial={{ rotate: 0 }}
+					animate={reduce ? { rotate: 0 } : { rotate: 360 }}
+					transition={
+						reduce
+							? { duration: 0 }
+							: {
+									duration: HERO_LOAD.orbitPeriod,
+									repeat: Number.POSITIVE_INFINITY,
+									ease: "linear",
+									delay: HERO_LOAD.orbitDelay,
+								}
+					}
+				>
+					{orbitItems.map((item, index) => {
+						const chipDelay = HERO_LOAD.chipStart + index * HERO_LOAD.chipStagger
+						return (
+							<div
+								key={item.label}
+								className="absolute top-1/2 left-1/2"
+								style={{ transform: `translate(-50%, -50%) rotate(${item.angle}deg)` }}
+							>
+								<motion.div
+									initial={reduce ? { ["--chip-r"]: "1" } : { ["--chip-r"]: "0" }}
+									animate={
+										reduce
+											? { ["--chip-r"]: "1" }
+											: { ["--chip-r"]: ["0", "1.1", "1"] }
+									}
+									transition={
+										reduce
+											? { duration: 0 }
+											: {
+													duration: HERO_LOAD.chipDuration,
+													delay: chipDelay,
+													times: [0, 0.7, 1],
+													ease: "easeOut",
+												}
+									}
+									style={
+										{
+											["--chip-r"]: reduce ? "1" : "0",
+											transform: "translateX(calc(var(--orbit-r) * var(--chip-r)))",
+										} as CSSProperties
+									}
+								>
+									<motion.div
+										data-hero-orbit-chip={item.shortLabel}
+										className={cn(
+											"bg-background/95 flex max-w-[5.25rem] items-center gap-1 rounded-full border px-1.5 py-0.5 text-[0.6rem] font-medium shadow-md backdrop-blur transition-[box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:max-w-[7rem] sm:gap-1.5 sm:px-2.5 sm:py-1 sm:text-xs xl:max-w-[7.75rem] xl:text-sm",
+											item.className
+										)}
+										initial={
+											reduce
+												? { opacity: 1, scale: 1, rotate: -item.angle }
+												: { opacity: 0, scale: 0.45, rotate: -item.angle }
 										}
-							}
-						>
-							<HugeiconsIcon
-								icon={item.icon}
-								strokeWidth={2}
-								className="size-3.5 shrink-0 sm:size-4"
-							/>
-							<span className="truncate">{item.shortLabel}</span>
-						</motion.div>
-					))}
-				</div>
+										animate={
+											reduce
+												? { opacity: 1, scale: 1, rotate: -item.angle }
+												: { opacity: 1, scale: 1, rotate: -item.angle - 360 }
+										}
+										transition={
+											reduce
+												? { duration: 0 }
+												: {
+														opacity: {
+															duration: 0.2,
+															delay: chipDelay,
+															ease: "easeOut",
+														},
+														scale: {
+															type: "spring",
+															stiffness: 420,
+															damping: 16,
+															delay: chipDelay,
+														},
+														rotate: {
+															duration: HERO_LOAD.orbitPeriod,
+															repeat: Number.POSITIVE_INFINITY,
+															ease: "linear",
+															delay: HERO_LOAD.orbitDelay,
+														},
+													}
+										}
+									>
+										<HugeiconsIcon
+											icon={item.icon}
+											strokeWidth={2}
+											className="size-3.5 shrink-0 sm:size-4"
+										/>
+										<span className="truncate">{item.shortLabel}</span>
+									</motion.div>
+								</motion.div>
+							</div>
+						)
+					})}
+				</motion.div>
 			</div>
 		</motion.div>
 	)
@@ -282,153 +476,165 @@ export function Hero({
 			<HeroAtmosphere />
 			<div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col overflow-x-visible px-4 pt-6 pb-6 min-[1920px]:max-w-[112rem] min-[2560px]:max-w-[min(160rem,92vw)] sm:px-6 sm:pt-8 sm:pb-8 lg:px-8 lg:pt-10 lg:pb-10 xl:max-w-[88rem] xl:px-10 2xl:max-w-[100rem] 2xl:px-12">
 				<div className="grid w-full items-center gap-8 overflow-x-visible sm:gap-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-6 xl:gap-8">
-					<MotionEffect
-						fade
-						slide={{ direction: "up", offset: 24 }}
-						transition={{
-							duration: 0.5,
-							ease: "easeOut",
-							type: "spring",
-							stiffness: 160,
-							damping: 22,
-						}}
-						className="relative z-20 w-full min-w-0"
-					>
-						{isLoggedIn && user ? (
-							<div className="bg-background mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm">
-								<Avatar className="size-11 shrink-0">
-									{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-									<AvatarFallback className="from-primary bg-gradient-to-tr to-[var(--brand-navy)] text-sm font-semibold text-white">
-										{getInitials(user.name)}
-									</AvatarFallback>
-								</Avatar>
-								<div className="min-w-0">
-									<p className="text-sm font-semibold">You&apos;re signed in</p>
-									<p className="text-xs text-[var(--brand-navy)]/70 sm:text-sm dark:text-white/70">
-										Continue your notarization work from the dashboard.
-									</p>
+					<div className="relative z-20 w-full min-w-0">
+						<MotionEffect
+							fade
+							slide={{ direction: "up", offset: HERO_LOAD.copyOffset }}
+							transition={{
+								duration: HERO_LOAD.copyDuration,
+								ease: "easeOut",
+							}}
+							data-hero-copy=""
+							className="w-full min-w-0"
+						>
+							{isLoggedIn && user ? (
+								<div className="bg-background mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm">
+									<Avatar className="size-11 shrink-0">
+										{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
+										<AvatarFallback className="from-primary bg-gradient-to-tr to-[var(--brand-navy)] text-sm font-semibold text-white">
+											{getInitials(user.name)}
+										</AvatarFallback>
+									</Avatar>
+									<div className="min-w-0">
+										<p className="text-sm font-semibold">You&apos;re signed in</p>
+										<p className="text-xs text-[var(--brand-navy)]/70 sm:text-sm dark:text-white/70">
+											Continue your notarization work from the dashboard.
+										</p>
+									</div>
 								</div>
-							</div>
-						) : null}
+							) : null}
 
-						<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
-							Digital. Secure. Trusted.
-						</p>
+							<p className="text-[0.7rem] font-semibold tracking-[0.18em] text-[var(--brand-royal)] uppercase sm:text-xs sm:tracking-[0.22em]">
+								Digital. Secure. Trusted.
+							</p>
 
-						<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight text-[var(--brand-navy)] sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl dark:text-white">
-							Get Your Document
-							<br />
-							Notarized{" "}
-							<span className="relative inline-block pb-1 text-[var(--brand-red)]">
-								Online
-								<svg
-									className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-royal)] sm:h-3"
-									viewBox="0 0 180 12"
-									fill="none"
-									xmlns="http://www.w3.org/2000/svg"
-									aria-hidden
-								>
-									<path
-										d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
-										stroke="currentColor"
-										strokeWidth="3.5"
-										strokeLinecap="round"
-									/>
-								</svg>
-							</span>
-							.
-						</h1>
-
-						<p className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-[var(--brand-navy)]/80 sm:mt-5 sm:text-lg 2xl:max-w-3xl dark:text-white/80">
-							Connect with Supreme Court-accredited Electronic Notaries Public (ENPs) through{" "}
-							<strong>{brand.shortName}</strong> for secure online or in-person electronic
-							notarization anywhere in the Philippines.
-						</p>
-
-						<div className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
-							{isLoggedIn ? (
-								<Link
-									href={homeHref as Route}
-									className={cn(
-										buttonVariants({ size: "lg" }),
-										"h-12 w-full bg-[var(--brand-red)] px-6 text-white sm:w-auto",
-										"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
-										"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
-									)}
-								>
-									{homeHref === "/admin"
-										? "Go to admin"
-										: homeHref === "/secretary"
-											? "Go to secretary"
-											: "Go to dashboard"}
-								</Link>
-							) : (
-								<>
-									<Link
-										href="https://notario.ph/consultation?purpose=notarization"
-										className={cn(
-											buttonVariants({ size: "lg" }),
-											"h-12 w-full border-transparent bg-[var(--brand-royal)] px-6 text-white sm:w-auto",
-											"hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
-											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
-										)}
+							<h1 className="mt-3 text-[1.85rem] leading-[1.15] font-bold tracking-tight text-[var(--brand-navy)] sm:mt-4 sm:text-5xl lg:text-[3.1rem] xl:text-6xl dark:text-white">
+								Get Your Document
+								<br />
+								Notarized{" "}
+								<span className="relative inline-block pb-1 text-[var(--brand-red)]">
+									Online
+									<svg
+										className="absolute -bottom-0.5 left-[-2%] h-2.5 w-[108%] text-[var(--brand-royal)] sm:h-3"
+										viewBox="0 0 180 12"
+										fill="none"
+										xmlns="http://www.w3.org/2000/svg"
+										aria-hidden
 									>
-										Book a Notary
-									</Link>
+										<path
+											d="M2 8.5C28 4.5 54 3 90 4.5C126 6 152 7.5 178 5"
+											stroke="currentColor"
+											strokeWidth="3.5"
+											strokeLinecap="round"
+										/>
+									</svg>
+								</span>
+								.
+							</h1>
+
+							<p className="mt-4 max-w-2xl text-[0.95rem] leading-relaxed text-[var(--brand-navy)]/80 sm:mt-5 sm:text-lg 2xl:max-w-3xl dark:text-white/80">
+								Connect with Supreme Court-accredited Electronic Notaries Public (ENPs) through{" "}
+								<strong>{brand.shortName}</strong> for secure online or in-person electronic
+								notarization anywhere in the Philippines.
+							</p>
+
+							<div className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center">
+								{isLoggedIn ? (
 									<Link
-										href="https://notario.ph/consultation"
+										href={homeHref as Route}
 										className={cn(
 											buttonVariants({ size: "lg" }),
-											"h-12 w-full gap-2 bg-[var(--brand-red)] px-6 text-white sm:w-auto",
+											"h-12 w-full bg-[var(--brand-red)] px-6 text-white sm:w-auto",
 											"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
 											"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
 										)}
 									>
-										<HugeiconsIcon
-											icon={Calendar03Icon}
-											strokeWidth={1.75}
-											className="size-5"
-											aria-hidden
-										/>
-										Book Consultation
+										{homeHref === "/admin"
+											? "Go to admin"
+											: homeHref === "/secretary"
+												? "Go to secretary"
+												: "Go to dashboard"}
 									</Link>
-								</>
-							)}
-						</div>
+								) : (
+									<>
+										<Link
+											href="https://notario.ph/consultation?purpose=notarization"
+											className={cn(
+												buttonVariants({ size: "lg" }),
+												"h-12 w-full border-transparent bg-[var(--brand-royal)] px-6 text-white sm:w-auto",
+												"hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]",
+												"[a]:hover:bg-[color-mix(in_srgb,var(--brand-royal)_72%,#000000)]"
+											)}
+										>
+											Book a Notary
+										</Link>
+										<Link
+											href="https://notario.ph/consultation"
+											className={cn(
+												buttonVariants({ size: "lg" }),
+												"h-12 w-full gap-2 bg-[var(--brand-red)] px-6 text-white sm:w-auto",
+												"hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]",
+												"[a]:hover:bg-[color-mix(in_srgb,var(--brand-red)_72%,#000000)]"
+											)}
+										>
+											<HugeiconsIcon
+												icon={Calendar03Icon}
+												strokeWidth={1.75}
+												className="size-5"
+												aria-hidden
+											/>
+											Book Consultation
+										</Link>
+									</>
+								)}
+							</div>
+						</MotionEffect>
 
-						{isNotarioPh ? (
-							<aside
-								role="note"
-								aria-labelledby="hero-service-availability-title"
-								className="mt-5 rounded-xl border border-yellow-300/70 bg-yellow-50/90 px-4 py-3 text-yellow-950 dark:border-yellow-600/50 dark:bg-yellow-950/40 dark:text-yellow-100"
-							>
-								<p
-									id="hero-service-availability-title"
-									className="mb-2 flex items-center gap-2 text-sm font-semibold"
+						<MotionEffect
+							fade
+							slide={{ direction: "up", offset: HERO_LOAD.copyOffset }}
+							delay={HERO_LOAD.supportDelay}
+							transition={{
+								duration: HERO_LOAD.copyDuration,
+								ease: "easeOut",
+							}}
+							data-hero-support=""
+							className="w-full min-w-0"
+						>
+							{isNotarioPh ? (
+								<aside
+									role="note"
+									aria-labelledby="hero-service-availability-title"
+									className="mt-5 rounded-xl border border-yellow-300/70 bg-yellow-50/90 px-4 py-3 text-yellow-950 dark:border-yellow-600/50 dark:bg-yellow-950/40 dark:text-yellow-100"
 								>
-									<span
-										aria-hidden
-										className="flex size-4 shrink-0 items-center justify-center rounded-full border border-yellow-500/60 text-xs"
+									<p
+										id="hero-service-availability-title"
+										className="mb-2 flex items-center gap-2 text-sm font-semibold"
 									>
-										i
-									</span>
-									Service availability
-								</p>
-								<div className="grid gap-3 text-sm leading-relaxed sm:grid-cols-2 sm:gap-4">
-									<p>
-										<strong className="block font-semibold">Electronic notarization</strong>
-										Available to Filipinos and foreigners who are located within the Philippines
-										only.
+										<span
+											aria-hidden
+											className="flex size-4 shrink-0 items-center justify-center rounded-full border border-yellow-500/60 text-xs"
+										>
+											i
+										</span>
+										Service availability
 									</p>
-									<p className="border-t border-yellow-400/30 pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
-										<strong className="block font-semibold">Online legal consultation</strong>
-										Available to Filipinos and foreigners within the Philippines and abroad.
-									</p>
-								</div>
-							</aside>
-						) : null}
+									<div className="grid gap-3 text-sm leading-relaxed sm:grid-cols-2 sm:gap-4">
+										<p>
+											<strong className="block font-semibold">Electronic notarization</strong>
+											Available to Filipinos and foreigners who are located within the Philippines
+											only.
+										</p>
+										<p className="border-t border-yellow-400/30 pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+											<strong className="block font-semibold">Online legal consultation</strong>
+											Available to Filipinos and foreigners within the Philippines and abroad.
+										</p>
+									</div>
+								</aside>
+							) : null}
 
-						<HeroTrustGrid className="mt-6 sm:mt-8" />
+							<HeroTrustGrid className="mt-6 sm:mt-8" />
+						</MotionEffect>
 
 						{/* Mobile orbit — floating accents stay desktop-only */}
 						<div className="relative mt-8 flex w-full max-w-full flex-col items-center justify-center gap-4 px-2 lg:hidden">
@@ -440,7 +646,7 @@ export function Hero({
 								/>
 							</div>
 						</div>
-					</MotionEffect>
+					</div>
 
 					{/*
 					  Script: upper-right of the orbit.
