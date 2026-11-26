@@ -147,17 +147,15 @@ export function PostpaidUsageBreakdown({
 	const selfStatementsQ = usePostpaidStatementsQuery(!isAdmin, 24)
 	const adminPeriodsQ = useAdminEnpPostpaidPeriodsQuery(adminUserId, 24)
 	const statementsQ = isAdmin ? adminPeriodsQ : selfStatementsQ
-	const selfUsageQ = usePostpaidUsageQuery({ statementId, periodKey }, 25, !isAdmin)
-	const adminUsageQ = useAdminEnpPostpaidUsageQuery(adminUserId, { statementId, periodKey })
+	const selfUsageQ = usePostpaidUsageQuery({ statementId, periodKey }, 10, !isAdmin)
+	const adminUsageQ = useAdminEnpPostpaidUsageQuery(adminUserId, { statementId, periodKey }, 10)
 	const usageQ = isAdmin ? adminUsageQ : selfUsageQ
 	usePostpaidRealtimeSync(!isAdmin && summaryQ.data?.enabled === true)
 	const cancelWaiveM = useCancelPostpaidWaiveRequestMutation()
 
 	const firstPage = usageQ.data?.pages[0]
 	const loadedPages = usageQ.data?.pages ?? []
-	const items = isAdmin
-		? (loadedPages[pageIndex]?.items ?? [])
-		: loadedPages.flatMap(page => page.items)
+	const items = loadedPages[pageIndex]?.items ?? []
 	const statement = firstPage?.statement ?? null
 	const statements = statementsQ.data?.items ?? []
 	const periods: PostpaidPeriodOption[] =
@@ -582,56 +580,42 @@ export function PostpaidUsageBreakdown({
 						</Table>
 					)}
 
-					{isAdmin ? (
-						loadedPages.length > 0 && (usageQ.hasNextPage || loadedPages.length > 1) ? (
-							<div className="flex items-center justify-center gap-3">
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={pageIndex <= 0 || usageQ.isFetchingNextPage}
-									onClick={() => setPageIndex(prev => Math.max(0, prev - 1))}
-								>
-									Previous
-								</Button>
-								<span className="text-muted-foreground text-xs tabular-nums">
-									Page {pageIndex + 1}
-								</span>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={
-										usageQ.isFetchingNextPage ||
-										(pageIndex >= loadedPages.length - 1 && !usageQ.hasNextPage)
-									}
-									onClick={() => {
-										if (pageIndex < loadedPages.length - 1) {
-											setPageIndex(prev => prev + 1)
-											return
-										}
-										if (!usageQ.hasNextPage) return
-										void usageQ.fetchNextPage().then(result => {
-											if (result.data && result.data.pages.length > pageIndex + 1) {
-												setPageIndex(prev => prev + 1)
-											}
-										})
-									}}
-								>
-									{usageQ.isFetchingNextPage ? "Loading…" : "Next"}
-								</Button>
-							</div>
-						) : null
-					) : usageQ.hasNextPage ? (
-						<div className="flex justify-center">
+					{loadedPages.length > 0 && (usageQ.hasNextPage || loadedPages.length > 1) ? (
+						<div className="flex items-center justify-center gap-3">
 							<Button
 								type="button"
 								variant="outline"
 								size="sm"
-								disabled={usageQ.isFetchingNextPage}
-								onClick={() => void usageQ.fetchNextPage()}
+								disabled={pageIndex <= 0 || usageQ.isFetchingNextPage}
+								onClick={() => setPageIndex(prev => Math.max(0, prev - 1))}
 							>
-								{usageQ.isFetchingNextPage ? "Loading…" : "Load more"}
+								Previous
+							</Button>
+							<span className="text-muted-foreground text-xs tabular-nums">
+								Page {pageIndex + 1}
+							</span>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={
+									usageQ.isFetchingNextPage ||
+									(pageIndex >= loadedPages.length - 1 && !usageQ.hasNextPage)
+								}
+								onClick={() => {
+									if (pageIndex < loadedPages.length - 1) {
+										setPageIndex(prev => prev + 1)
+										return
+									}
+									if (!usageQ.hasNextPage) return
+									void usageQ.fetchNextPage().then(result => {
+										if (result.data && result.data.pages.length > pageIndex + 1) {
+											setPageIndex(prev => prev + 1)
+										}
+									})
+								}}
+							>
+								{usageQ.isFetchingNextPage ? "Loading…" : "Next"}
 							</Button>
 						</div>
 					) : null}
