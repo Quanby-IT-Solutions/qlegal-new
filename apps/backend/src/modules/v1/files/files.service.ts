@@ -91,6 +91,7 @@ import {
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
 import { downloadFileName, signedUrlResponseOverrides } from "./lib/file-response-headers"
+import { fileTenantScope } from "./lib/file-tenant-scope"
 import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 import {
 	withSniffedCommissionCertificateMime,
@@ -1446,7 +1447,10 @@ export class FilesService {
 		return row ?? null
 	}
 
-	/** Sub-org member, file owner, or appointment ENP/client linked to this file. */
+	/**
+	 * Uploader, the file's job parties (appointment / review / QuickSign ENP, client, secretary),
+	 * a firm admin of the file's org, or a platform admin (T-014: not any member of the org).
+	 */
 	async getActiveRecordForUser(fileId: string, ctx: QlegalSessionContext) {
 		const [row] = await db
 			.select()
@@ -1457,10 +1461,18 @@ export class FilesService {
 		if (!row) {
 			return null
 		}
-		if (ctx.subOrgIds.includes(row.subOrgId)) {
+		if (fileTenantScope(ctx).includes(row.subOrgId)) {
 			return row
 		}
 		if (row.ownerUserId === ctx.userId) {
+			return row
+		}
+		// A secretary handles their ENP's own uploads (the ENP's practice files), not the firm's.
+		if (
+			ctx.role === "secretary" &&
+			row.ownerUserId &&
+			(await secretaryCanActForEnp(ctx.userId, row.ownerUserId))
+		) {
 			return row
 		}
 
@@ -2146,16 +2158,16 @@ export class FilesService {
 
 	/**
 	 * Guard HIGH (T-008): being able to open a file (as a chat participant, an appointment party,
-	 * a secretary…) is not the right to delete it. Only its uploader, or a member of the
-	 * sub-organization that owns it (the tenancy scope), may. Both in-app callers delete the
-	 * ENP's own meeting upload or recording (appointments.service.ts), which the ENP owns.
+	 * a secretary…) is not the right to delete it. Only its uploader, a firm admin of the org that
+	 * owns it, or a platform admin may (T-014: not any member of that org). Both in-app callers
+	 * delete the ENP's own meeting upload or recording (appointments.service.ts), which the ENP owns.
 	 */
 	async softDelete(fileId: string, ctx: QlegalSessionContext): Promise<void> {
 		const row = await this.getActiveRecordForUser(fileId, ctx)
 		if (!row) {
 			throw new NotFoundException()
 		}
-		if (row.ownerUserId !== ctx.userId && !ctx.subOrgIds.includes(row.subOrgId)) {
+		if (row.ownerUserId !== ctx.userId && !fileTenantScope(ctx).includes(row.subOrgId)) {
 			throw new ForbiddenException("Only the person who uploaded this file can delete it.")
 		}
 		const updated = await db
