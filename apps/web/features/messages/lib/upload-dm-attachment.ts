@@ -40,9 +40,65 @@ export function validateDmAttachmentFile(file: File): string | null {
 	return null
 }
 
+/** T-013: raster types a browser shows in an `<img>`. Never SVG (it can carry script). */
+const PREVIEWABLE_IMAGE_MIMES = new Set([
+	"image/jpeg",
+	"image/jpg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+	"image/bmp",
+])
+
+export function isDmPreviewableImageMime(mime: string | null | undefined): boolean {
+	return PREVIEWABLE_IMAGE_MIMES.has((mime ?? "").split(";")[0]!.trim().toLowerCase())
+}
+
+/**
+ * Whether an attachment is an image. When the real type is known (`blob.type`), it decides:
+ * a PDF named `photo.jpg` (a pre-T-013 converted upload) is not an image. Without a type, the
+ * name is the only hint.
+ */
 export function isDmImageAttachment(fileName: string, mime?: string | null): boolean {
-	if (mime?.toLowerCase().startsWith("image/")) return true
+	if (mime?.trim()) return isDmPreviewableImageMime(mime)
 	return /\.(png|jpe?g|gif|webp|bmp)$/i.test(fileName)
+}
+
+/** A name that says PDF/DOCX: no need to fetch the bytes just to draw the file chip. */
+export function dmLabelLooksLikeDocument(fileName: string): boolean {
+	return /\.(pdf|docx)$/i.test(fileName.trim())
+}
+
+const EXTENSION_BY_MIME: Record<string, string> = {
+	"image/jpeg": "jpg",
+	"image/jpg": "jpg",
+	"image/png": "png",
+	"image/gif": "gif",
+	"image/webp": "webp",
+	"image/bmp": "bmp",
+	"application/pdf": "pdf",
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+}
+
+export function sanitizeDmDownloadName(name: string): string {
+	const trimmed = name.trim() || "attachment"
+	return trimmed.replace(/[^\w.\-]+/g, "_").slice(0, 200)
+}
+
+/**
+ * T-013 §4.4: the name a download is saved under. Starts from the viewer-safe label (a client
+ * already sees the T-008 `QLegal-document-…` name), then fixes the extension from the real type
+ * when it is missing or contradicts it: `photo.jpg` holding PDF bytes saves as `photo.pdf`.
+ */
+export function dmDownloadFileName(label: string, mime: string | null | undefined): string {
+	const safe = sanitizeDmDownloadName(label)
+	const ext = EXTENSION_BY_MIME[(mime ?? "").split(";")[0]!.trim().toLowerCase()]
+	if (!ext) return safe
+	const match = /\.([A-Za-z0-9]{1,8})$/.exec(safe)
+	const current = match?.[1]?.toLowerCase()
+	if (current === ext || (ext === "jpg" && current === "jpeg")) return safe
+	const stem = match ? safe.slice(0, -match[0].length) : safe
+	return `${stem || "attachment"}.${ext}`
 }
 
 export function fileObjectIdFromDmFileUrl(fileUrl: string | null | undefined): string | null {

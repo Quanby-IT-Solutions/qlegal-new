@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation"
 import {
 	ArrowLeft01Icon,
 	Attachment01Icon,
-	Cancel01Icon,
 	Link04Icon,
 	MessageMultiple01Icon,
 	Reply,
@@ -45,6 +44,11 @@ import {
 	type DmPeerProfile,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import { DmComposerAttachment } from "@/features/messages/components/dm-composer-attachment"
+import {
+	dmGalleryItemsFromThread,
+	DmImageGalleryProvider,
+} from "@/features/messages/components/dm-image-lightbox"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
 import {
 	DM_REPLY_ACTION_CLASS,
@@ -56,6 +60,12 @@ import { GuestInviteLinkCard } from "@/features/messages/components/guest-invite
 import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import {
+	DM_JUMP_MISS_MESSAGE,
+	dmMessageRowId,
+	findDmMessageRow,
+	jumpToDmMessageRow,
+} from "@/features/messages/lib/dm-jump-to-message"
 import { parseGuestInviteLinkMessage } from "@/features/messages/lib/guest-invite-link"
 import { pastedImageFile } from "@/features/messages/lib/paste-dm-attachment"
 import {
@@ -157,6 +167,11 @@ export function MessagesChatArea() {
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
+	const [pendingFileFailed, setPendingFileFailed] = React.useState(false)
+	/** T-013 §5.3: a quote jump waiting for older pages to load. */
+	const pendingJumpRef = React.useRef<{ id: string; pages: number; sawLoading: boolean } | null>(
+		null
+	)
 	const [enterpriseFormOpen, setEnterpriseFormOpen] = React.useState(false)
 	const [showSuggestedQuestions, setShowSuggestedQuestions] = React.useState(true)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
@@ -227,14 +242,61 @@ export function MessagesChatArea() {
 		loadOlderMessages()
 	}
 
-	function handleSubmit() {
+	async function handleSubmit() {
 		setShowSuggestedQuestions(false)
 		setTyping(false)
 		const file = pendingFile
-		sendMessage({ file })
-		setPendingFile(null)
-		if (fileInputRef.current) fileInputRef.current.value = ""
+		if (!file) {
+			void sendMessage({ file })
+			return
+		}
+		// T-013 §4.5: keep the attachment (with its progress bar) until it has been sent.
+		setPendingFileFailed(false)
+		const sent = await sendMessage({ file })
+		if (sent) clearPendingFile()
+		else setPendingFileFailed(true)
 	}
+
+	const galleryItems = React.useMemo(() => dmGalleryItemsFromThread(thread), [thread])
+
+	function handleJumpToMessage(messageId: string) {
+		const row = findDmMessageRow(messageId, scrollRef.current ?? document)
+		if (row) {
+			jumpToDmMessageRow(row)
+			return
+		}
+		if (!hasOlderMessages) {
+			toast.error(DM_JUMP_MISS_MESSAGE)
+			return
+		}
+		pendingJumpRef.current = { id: messageId, pages: 1, sawLoading: false }
+		handleLoadOlderMessages()
+	}
+
+	// Older pages arrived: jump if the original is there, else keep paging (capped), else say so.
+	React.useEffect(() => {
+		const pending = pendingJumpRef.current
+		if (!pending) return
+		if (loadingOlderMessages) {
+			pending.sawLoading = true
+			return
+		}
+		if (!pending.sawLoading) return
+		const row = findDmMessageRow(pending.id, scrollRef.current ?? document)
+		if (row) {
+			pendingJumpRef.current = null
+			jumpToDmMessageRow(row)
+			return
+		}
+		if (hasOlderMessages && pending.pages < 20) {
+			pendingJumpRef.current = { ...pending, pages: pending.pages + 1, sawLoading: false }
+			handleLoadOlderMessages()
+			return
+		}
+		pendingJumpRef.current = null
+		toast.error(DM_JUMP_MISS_MESSAGE)
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- reacts to page loads only
+	}, [thread, loadingOlderMessages, hasOlderMessages])
 
 	function handleSuggestedQuestion(question: string) {
 		setShowSuggestedQuestions(false)
@@ -250,6 +312,7 @@ export function MessagesChatArea() {
 			event.target.value = ""
 			return
 		}
+		setPendingFileFailed(false)
 		setPendingFile(file)
 	}
 
@@ -269,11 +332,13 @@ export function MessagesChatArea() {
 			toast.error(error)
 			return
 		}
+		setPendingFileFailed(false)
 		setPendingFile(file)
 	}
 
 	function clearPendingFile() {
 		setPendingFile(null)
+		setPendingFileFailed(false)
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
@@ -401,95 +466,98 @@ export function MessagesChatArea() {
 						<span>Loading messages…</span>
 					</div>
 				) : (
-					<Chat.List>
-						{hasOlderMessages ? (
-							<div className="mb-2 flex justify-center">
-								<Button
-									type="button"
-									variant="ghost"
-									size="sm"
-									className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
-									onClick={handleLoadOlderMessages}
-									disabled={loadingOlderMessages}
-								>
-									{loadingOlderMessages ? "Loading older messages…" : "Load older messages"}
-								</Button>
-							</div>
-						) : null}
-						{thread.length === 0 ? (
-							<Chat.EmptyState
-								title="No messages yet"
-								description={`Send a message to start your conversation with ${peerName}.`}
-								className="min-h-64"
-							/>
-						) : null}
-						{thread.map((message, index) => {
-							const previous = thread[index - 1]
-							const next = thread[index + 1]
-							const gapBefore = hasGroupBreak(previous, message)
-							const gapAfter = !next || hasGroupBreak(message, next)
-							const isFirst =
-								gapBefore ||
-								previous?.senderId !== message.senderId ||
-								previous?.type !== message.type
-							const isLast =
-								gapAfter || next?.senderId !== message.senderId || next?.type !== message.type
-
-							return (
-								<React.Fragment key={message.id}>
-									{gapBefore ? (
-										<Chat.TimeSeparator>
-											{formatGroupSeparator(previous, message)}
-										</Chat.TimeSeparator>
-									) : null}
-									<MessageBubble
-										message={message}
-										currentUserId={userId}
-										isFirst={isFirst}
-										isLast={isLast}
-										peerImage={peerImage}
-										onReply={setReplyingTo}
-									/>
-								</React.Fragment>
-							)
-						})}
-						{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
-							<React.Fragment>
-								<p className="text-muted-foreground mb-1 mt-3 text-center text-[0.6875rem] font-semibold">
-									Suggested questions
-								</p>
-								{QCHAT_SUGGESTED_QUESTIONS.map(question => (
-									<Chat.Bubble key={question} variant="sent" isFirst isLast className="mt-2">
-										<Chat.BubbleMessage className="border-border border bg-white p-0 text-slate-900">
-											<button
-												type="button"
-												disabled={isSending}
-												onClick={() => handleSuggestedQuestion(question)}
-												className="hover:bg-primary/5 block w-full cursor-pointer px-3.5 py-2 text-left text-sm leading-relaxed transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-											>
-												{question}
-											</button>
-										</Chat.BubbleMessage>
-									</Chat.Bubble>
-								))}
-							</React.Fragment>
-						) : null}
-						{isPeerTyping ? (
-							<Chat.Bubble variant="received" isFirst isLast className="mt-2">
-								<Chat.BubbleAvatar
-									src={peerImage ?? undefined}
-									fallback={getInitials(peerName)}
-									showAvatar
-								/>
-								<div>
-									<Chat.BubbleMessage typing />
-									<Chat.BubbleTimestamp>
-										{typingParticipantName ?? peerName} is typing…
-									</Chat.BubbleTimestamp>
+					<DmImageGalleryProvider items={galleryItems}>
+						<Chat.List>
+							{hasOlderMessages ? (
+								<div className="mb-2 flex justify-center">
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										className="text-muted-foreground bg-background/80 shadow-xs h-7 rounded-full border px-3 text-xs"
+										onClick={handleLoadOlderMessages}
+										disabled={loadingOlderMessages}
+									>
+										{loadingOlderMessages ? "Loading older messages…" : "Load older messages"}
+									</Button>
 								</div>
-							</Chat.Bubble>
-						) : null}
-					</Chat.List>
+							) : null}
+							{thread.length === 0 ? (
+								<Chat.EmptyState
+									title="No messages yet"
+									description={`Send a message to start your conversation with ${peerName}.`}
+									className="min-h-64"
+								/>
+							) : null}
+							{thread.map((message, index) => {
+								const previous = thread[index - 1]
+								const next = thread[index + 1]
+								const gapBefore = hasGroupBreak(previous, message)
+								const gapAfter = !next || hasGroupBreak(message, next)
+								const isFirst =
+									gapBefore ||
+									previous?.senderId !== message.senderId ||
+									previous?.type !== message.type
+								const isLast =
+									gapAfter || next?.senderId !== message.senderId || next?.type !== message.type
+
+								return (
+									<React.Fragment key={message.id}>
+										{gapBefore ? (
+											<Chat.TimeSeparator>
+												{formatGroupSeparator(previous, message)}
+											</Chat.TimeSeparator>
+										) : null}
+										<MessageBubble
+											message={message}
+											currentUserId={userId}
+											isFirst={isFirst}
+											isLast={isLast}
+											peerImage={peerImage}
+											onReply={setReplyingTo}
+											onJumpToMessage={handleJumpToMessage}
+										/>
+									</React.Fragment>
+								)
+							})}
+							{isQChatAssistant && showSuggestedQuestions && !draft.trim() && !isSending ? (
+								<React.Fragment>
+									<p className="text-muted-foreground mb-1 mt-3 text-center text-[0.6875rem] font-semibold">
+										Suggested questions
+									</p>
+									{QCHAT_SUGGESTED_QUESTIONS.map(question => (
+										<Chat.Bubble key={question} variant="sent" isFirst isLast className="mt-2">
+											<Chat.BubbleMessage className="border-border border bg-white p-0 text-slate-900">
+												<button
+													type="button"
+													disabled={isSending}
+													onClick={() => handleSuggestedQuestion(question)}
+													className="hover:bg-primary/5 block w-full cursor-pointer px-3.5 py-2 text-left text-sm leading-relaxed transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+												>
+													{question}
+												</button>
+											</Chat.BubbleMessage>
+										</Chat.Bubble>
+									))}
+								</React.Fragment>
+							) : null}
+							{isPeerTyping ? (
+								<Chat.Bubble variant="received" isFirst isLast className="mt-2">
+									<Chat.BubbleAvatar
+										src={peerImage ?? undefined}
+										fallback={getInitials(peerName)}
+										showAvatar
+									/>
+									<div>
+										<Chat.BubbleMessage typing />
+										<Chat.BubbleTimestamp>
+											{typingParticipantName ?? peerName} is typing…
+										</Chat.BubbleTimestamp>
+									</div>
+								</Chat.Bubble>
+							) : null}
+						</Chat.List>
+					</DmImageGalleryProvider>
 				)}
 			</div>
 
@@ -504,7 +572,7 @@ export function MessagesChatArea() {
 					className="bg-background min-w-0 shrink-0 p-3"
 					onSubmit={event => {
 						event.preventDefault()
-						handleSubmit()
+						void handleSubmit()
 					}}
 				>
 					{replyingTo ? (
@@ -528,22 +596,11 @@ export function MessagesChatArea() {
 						</div>
 					) : null}
 					{pendingFile ? (
-						<div className="mb-2 flex items-center gap-2 rounded-xl border px-3 py-2">
-							<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
-							<p className="text-muted-foreground shrink-0 text-[0.625rem]">
-								{(pendingFile.size / 1024).toFixed(0)} KB
-							</p>
-							<Button
-								type="button"
-								size="icon"
-								variant="ghost"
-								className="size-7 shrink-0"
-								onClick={clearPendingFile}
-								aria-label="Remove attachment"
-							>
-								<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
-							</Button>
-						</div>
+						<DmComposerAttachment
+							file={pendingFile}
+							status={pendingFileFailed ? "error" : isSending ? "sending" : "idle"}
+							onRemove={clearPendingFile}
+						/>
 					) : null}
 					<div
 						className={cn(
@@ -578,7 +635,7 @@ export function MessagesChatArea() {
 							onKeyDown={event => {
 								if (event.key === "Enter" && !event.shiftKey) {
 									event.preventDefault()
-									handleSubmit()
+									void handleSubmit()
 								}
 							}}
 							className="max-h-32 min-h-9 w-0 min-w-0 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm shadow-none focus-visible:ring-0"
@@ -639,6 +696,7 @@ function MessageBubble({
 	isLast,
 	peerImage,
 	onReply,
+	onJumpToMessage,
 }: {
 	message: Message
 	currentUserId: string
@@ -646,7 +704,15 @@ function MessageBubble({
 	isLast: boolean
 	peerImage: string | null
 	onReply: (message: Message) => void
+	onJumpToMessage?: (messageId: string) => void
 }) {
+	// T-013 §5.3: the row a quote jumps to.
+	const rowProps = {
+		"id": dmMessageRowId(message.id),
+		"data-message-id": message.id,
+		"tabIndex": -1,
+	}
+
 	const messageActions = !message.isDeletedForEveryone ? (
 		<button
 			type="button"
@@ -662,11 +728,22 @@ function MessageBubble({
 		const passwordNotice = parseDocumentPasswordNotice(message.content)
 		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
-			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
-				<div className="bg-muted/60 border-border/60 shadow-xs group relative rounded-xl border px-3 py-2.5">
+			<div
+				{...rowProps}
+				className={cn("mx-auto w-full max-w-md px-2 outline-none", isFirst ? "mt-2" : "mt-1")}
+			>
+				<div
+					data-dm-bubble
+					className="bg-muted/60 border-border/60 shadow-xs group relative rounded-xl border px-3 py-2.5"
+				>
 					{messageActions}
 					{message.replyTo ? (
-						<DmReplyQuote replyTo={message.replyTo} variant="received" className="mb-2 text-left" />
+						<DmReplyQuote
+							replyTo={message.replyTo}
+							variant="received"
+							className="mb-2"
+							onJump={onJumpToMessage}
+						/>
 					) : null}
 					<p className="text-center text-xs font-semibold text-primary">
 						{systemSenderDisplayName(message.senderName)}
@@ -763,99 +840,123 @@ function MessageBubble({
 		!looksLikeFilenameOnly &&
 		!documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
-	return (
-		<Chat.Bubble
+	const isEmpty =
+		!message.fileUrl &&
+		!showCaption &&
+		!documentShare &&
+		!guestInvite &&
+		!message.isDeletedForEveryone
+	// T-013 §5.1: the quote is the first child of the first bubble, so it has a surface.
+	const quoteSlot: "deleted" | "caption" | "attachment" | "empty" | "own" | null = !message.replyTo
+		? null
+		: message.isDeletedForEveryone
+			? "deleted"
+			: showCaption
+				? "caption"
+				: !documentShare && message.fileUrl
+					? "attachment"
+					: isEmpty
+						? "empty"
+						: "own"
+	const quote = message.replyTo ? (
+		<DmReplyQuote
+			replyTo={message.replyTo}
 			variant={variant}
-			isFirst={isFirst}
-			isLast={isLast}
-			timestamp={formatAbsoluteTime(message.createdAt)}
-			className={isFirst ? "mt-2" : "mt-0.5"}
-		>
-			<Chat.BubbleAvatar
-				showAvatar={!isMe && isLast}
-				src={!isMe ? (peerImage ?? undefined) : undefined}
-				fallback={avatarFallback}
-			/>
-			<div className="group relative space-y-0.5">
-				{messageActions}
-				{/* T-008 §10: staff see which teammate replied in a team thread. */}
-				{!isMe && isFirst && message.staffSender ? (
-					<p className="text-muted-foreground px-1 text-xs">
-						{message.staffSender.name} · {message.staffSender.roleLabel}
-					</p>
-				) : null}
-				{message.replyTo ? (
-					<DmReplyQuote
-						replyTo={message.replyTo}
-						variant={isMe ? "sent" : "received"}
-						className="mb-0.5 max-w-[min(100%,20rem)]"
-					/>
-				) : null}
-				{message.isDeletedForEveryone ? (
-					<Chat.BubbleMessage>
-						<span className={dmDeletedBubbleTextClass(variant)}>Message deleted for everyone</span>
-					</Chat.BubbleMessage>
-				) : null}
-				{showCaption ? (
-					<Chat.BubbleMessage>
-						<LinkifiedText
-							text={captionText}
-							className="wrap-break-word whitespace-pre-wrap"
-							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
-						/>
-					</Chat.BubbleMessage>
-				) : null}
-				{!message.isDeletedForEveryone && guestInvite ? (
-					<GuestInviteLinkCard
-						joinUrl={guestInvite.joinUrl}
-						kind={guestInvite.kind}
-						variant={variant}
-					/>
-				) : null}
-				{documentShare ? (
-					<SecretaryDocumentShareCard
-						share={documentShare}
-						fileUrl={message.fileUrl}
-						variant={variant}
-					/>
-				) : message.fileUrl ? (
-					<Chat.BubbleMessage>
-						<DmMessageAttachment
-							fileUrl={message.fileUrl}
-							fileName={attachmentName}
+			className="mb-1.5"
+			onJump={onJumpToMessage}
+		/>
+	) : null
+	return (
+		<div {...rowProps} className="outline-none">
+			<Chat.Bubble
+				variant={variant}
+				isFirst={isFirst}
+				isLast={isLast}
+				timestamp={formatAbsoluteTime(message.createdAt)}
+				className={isFirst ? "mt-2" : "mt-0.5"}
+			>
+				<Chat.BubbleAvatar
+					showAvatar={!isMe && isLast}
+					src={!isMe ? (peerImage ?? undefined) : undefined}
+					fallback={avatarFallback}
+				/>
+				<div className="group relative space-y-0.5">
+					{messageActions}
+					{/* T-008 §10: staff see which teammate replied in a team thread. */}
+					{!isMe && isFirst && message.staffSender ? (
+						<p className="text-muted-foreground px-1 text-xs">
+							{message.staffSender.name} · {message.staffSender.roleLabel}
+						</p>
+					) : null}
+					{quoteSlot === "own" ? <Chat.BubbleMessage>{quote}</Chat.BubbleMessage> : null}
+					{message.isDeletedForEveryone ? (
+						<Chat.BubbleMessage>
+							{quoteSlot === "deleted" ? quote : null}
+							<span className={dmDeletedBubbleTextClass(variant)}>
+								Message deleted for everyone
+							</span>
+						</Chat.BubbleMessage>
+					) : null}
+					{showCaption ? (
+						<Chat.BubbleMessage>
+							{quoteSlot === "caption" ? quote : null}
+							<LinkifiedText
+								text={captionText}
+								className="wrap-break-word whitespace-pre-wrap"
+								linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+							/>
+						</Chat.BubbleMessage>
+					) : null}
+					{!message.isDeletedForEveryone && guestInvite ? (
+						<GuestInviteLinkCard
+							joinUrl={guestInvite.joinUrl}
+							kind={guestInvite.kind}
 							variant={variant}
 						/>
-					</Chat.BubbleMessage>
-				) : null}
-				{message.fileUrl && message.customerFileName ? (
-					<p className="text-muted-foreground px-1 text-xs">
-						Client sees: {message.customerFileName}
-					</p>
-				) : null}
-				{!message.fileUrl &&
-				!showCaption &&
-				!documentShare &&
-				!guestInvite &&
-				!message.isDeletedForEveryone ? (
-					<Chat.BubbleMessage>
-						<span className="text-muted-foreground text-xs italic">Empty message</span>
-					</Chat.BubbleMessage>
-				) : null}
-				{isLast ? (
-					<Chat.BubbleTimestamp>
-						<span>{formatShortTime(message.createdAt)}</span>
-						{isMe ? (
-							<HugeiconsIcon
-								icon={message.isRead ? TickDouble01Icon : Tick01Icon}
-								className={cn(
-									"ml-1 inline size-3",
-									message.isRead ? "text-primary" : "text-muted-foreground"
-								)}
+					) : null}
+					{documentShare ? (
+						<SecretaryDocumentShareCard
+							share={documentShare}
+							fileUrl={message.fileUrl}
+							variant={variant}
+						/>
+					) : message.fileUrl ? (
+						<Chat.BubbleMessage>
+							{quoteSlot === "attachment" ? quote : null}
+							<DmMessageAttachment
+								fileUrl={message.fileUrl}
+								fileName={attachmentName}
+								variant={variant}
 							/>
-						) : null}
-					</Chat.BubbleTimestamp>
-				) : null}
-			</div>
-		</Chat.Bubble>
+						</Chat.BubbleMessage>
+					) : null}
+					{message.fileUrl && message.customerFileName ? (
+						<p className="text-muted-foreground px-1 text-xs">
+							Client sees: {message.customerFileName}
+						</p>
+					) : null}
+					{isEmpty ? (
+						<Chat.BubbleMessage>
+							{quoteSlot === "empty" ? quote : null}
+							<span className="text-muted-foreground text-xs italic">Empty message</span>
+						</Chat.BubbleMessage>
+					) : null}
+					{isLast ? (
+						<Chat.BubbleTimestamp>
+							<span>{formatShortTime(message.createdAt)}</span>
+							{isMe ? (
+								<HugeiconsIcon
+									icon={message.isRead ? TickDouble01Icon : Tick01Icon}
+									className={cn(
+										"ml-1 inline size-3",
+										message.isRead ? "text-primary" : "text-muted-foreground"
+									)}
+								/>
+							) : null}
+						</Chat.BubbleTimestamp>
+					) : null}
+				</div>
+			</Chat.Bubble>
+		</div>
 	)
 }
