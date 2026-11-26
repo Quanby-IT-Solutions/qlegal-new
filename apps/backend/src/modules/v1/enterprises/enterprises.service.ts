@@ -830,7 +830,8 @@ export class EnterprisesService {
 				consent: {
 					state: consentState(consent),
 					forThisAccount: viewerUserId ? viewerUserId === consent.enpUserId : null,
-					inviteEmail: viewerUserId ? consent.inviteeEmail : null,
+					// LOW: the ENP's email only to that ENP, never to another holder of the link.
+					inviteEmail: viewerUserId === consent.enpUserId ? consent.inviteeEmail : null,
 					expiresAt: consent.expiresAt.toISOString(),
 				},
 			}
@@ -901,39 +902,50 @@ export class EnterprisesService {
 	}): Promise<{ id: string; inviteUrl: string; revokedIds: string[] }> {
 		const token = randomBytes(24).toString("base64url")
 		const now = new Date()
-		return db.transaction(async tx => {
-			const revoked = await tx
-				.update(enterpriseEnpTransferConsents)
-				.set({ status: "revoked", decidedAt: now, updatedAt: now })
-				.where(
-					and(
-						eq(enterpriseEnpTransferConsents.enpUserId, input.enpUserId),
-						eq(enterpriseEnpTransferConsents.status, "pending")
+		const created = await db
+			.transaction(async tx => {
+				// Only this target's older pending consent for the ENP; other enterprises' requests stay.
+				const revoked = await tx
+					.update(enterpriseEnpTransferConsents)
+					.set({ status: "revoked", decidedAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(enterpriseEnpTransferConsents.enpUserId, input.enpUserId),
+							eq(enterpriseEnpTransferConsents.subOrgId, input.targetId),
+							eq(enterpriseEnpTransferConsents.status, "pending")
+						)
 					)
-				)
-				.returning({ id: enterpriseEnpTransferConsents.id })
-			const [created] = await tx
-				.insert(enterpriseEnpTransferConsents)
-				.values({
-					subOrgId: input.targetId,
-					enpUserId: input.enpUserId,
-					inviteeEmail: input.email,
-					fromSubOrgId: input.fromFirmId,
-					tokenHash: hashConsentToken(token),
-					status: "pending",
-					expiresAt: new Date(now.getTime() + ENTERPRISE_ENP_TRANSFER_CONSENT_TTL_MS),
-					requestedByUserId: input.actorUserId,
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning({ id: enterpriseEnpTransferConsents.id })
-			if (!created) throw new Error("Failed to create ENP transfer consent")
-			return {
-				id: created.id,
-				inviteUrl: this.enpInviteUrl(token),
-				revokedIds: revoked.map(row => row.id),
-			}
-		})
+					.returning({ id: enterpriseEnpTransferConsents.id })
+				const [created] = await tx
+					.insert(enterpriseEnpTransferConsents)
+					.values({
+						subOrgId: input.targetId,
+						enpUserId: input.enpUserId,
+						inviteeEmail: input.email,
+						fromSubOrgId: input.fromFirmId,
+						tokenHash: hashConsentToken(token),
+						status: "pending",
+						expiresAt: new Date(now.getTime() + ENTERPRISE_ENP_TRANSFER_CONSENT_TTL_MS),
+						requestedByUserId: input.actorUserId,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning({ id: enterpriseEnpTransferConsents.id })
+				if (!created) throw new Error("Failed to create ENP transfer consent")
+				return {
+					id: created.id,
+					inviteUrl: this.enpInviteUrl(token),
+					revokedIds: revoked.map(row => row.id),
+				}
+			})
+			.catch((error: unknown) => {
+				// Two transfers for the same ENP + enterprise raced the pending unique index.
+				if (isUniqueViolation(error)) {
+					throw new ConflictException("A consent request for this ENP was just sent. Try again.")
+				}
+				throw error
+			})
+		return created
 	}
 
 	private async findTransferConsent(token: string): Promise<TransferConsentRow | null> {
@@ -991,17 +1003,41 @@ export class EnterprisesService {
 		const previousFirmId = await firmSubOrgIdForEnpUser(userId)
 		const previous =
 			previousFirmId && previousFirmId !== target.id ? await this.firmSummary(previousFirmId) : null
-		// Nothing moved (false or a throw): give the consent back so the ENP can retry.
-		const restoreConsent = () =>
-			db
+		// Nothing moved (false or a throw): give the consent back so the ENP can retry, unless a newer
+		// pending consent for the same ENP + enterprise was sent meanwhile; then this one is revoked.
+		const restoreConsent = async () => {
+			const now = new Date()
+			const ownRow = and(
+				eq(enterpriseEnpTransferConsents.id, consent.id),
+				eq(enterpriseEnpTransferConsents.status, "accepted")
+			)
+			const restored = await db
 				.update(enterpriseEnpTransferConsents)
-				.set({ status: "pending", decidedAt: null, updatedAt: new Date() })
+				.set({ status: "pending", decidedAt: null, updatedAt: now })
 				.where(
 					and(
-						eq(enterpriseEnpTransferConsents.id, consent.id),
-						eq(enterpriseEnpTransferConsents.status, "accepted")
+						ownRow,
+						sql`not exists (
+							select 1 from ${enterpriseEnpTransferConsents} newer
+							where newer.enp_user_id = ${consent.enpUserId}
+								and newer.sub_org_id = ${consent.subOrgId}
+								and newer.status = 'pending'
+								and newer.id <> ${consent.id}
+						)`
 					)
 				)
+				.returning({ id: enterpriseEnpTransferConsents.id })
+				.catch((error: unknown) => {
+					if (isUniqueViolation(error)) return []
+					throw error
+				})
+			if (restored.length === 0) {
+				await db
+					.update(enterpriseEnpTransferConsents)
+					.set({ status: "revoked", decidedAt: now, updatedAt: now })
+					.where(ownRow)
+			}
+		}
 		let attached: boolean
 		try {
 			attached = await this.enpMembership.attachExistingEnpByEmail(user.email, target.id)

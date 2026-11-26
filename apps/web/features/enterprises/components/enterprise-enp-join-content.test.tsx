@@ -71,18 +71,19 @@ describe("EnterpriseEnpJoinContent: F3 one-time consent states", () => {
 		expect(screen.queryByRole("button", { name: "Join enterprise" })).not.toBeInTheDocument()
 	})
 
-	it("wrong account", () => {
+	it("wrong account (the API never sends the ENP's email to another account)", () => {
 		state.user = { name: "Someone", email: "someone@t014.test" }
-		state.data = consentInvite({ state: "pending", forThisAccount: false })
+		state.data = consentInvite({ state: "pending", forThisAccount: false, inviteEmail: null })
 		render(<EnterpriseEnpJoinContent token="tok" />)
 		expect(
 			screen.getByRole("heading", { name: "This invite is for another email." })
 		).toBeInTheDocument()
 		expect(
 			screen.getByText(
-				"You're signed in as someone@t014.test. This invite is for enp2@t014.test. Sign in with that account to accept."
+				"You're signed in as someone@t014.test. This invite is for another account. Sign in with that account to accept."
 			)
 		).toBeInTheDocument()
+		expect(screen.queryByText(/enp2@t014\.test/)).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Sign out and switch account" })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Join enterprise" })).not.toBeInTheDocument()
 	})

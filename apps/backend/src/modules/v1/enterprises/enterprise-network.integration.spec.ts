@@ -769,9 +769,14 @@ suite("T-014 enterprise network (integration)", () => {
 				})
 			}
 			expect(attach.mock.calls.length).toBe(attachCalls)
+			// LOW: another account holding the link never sees the ENP's email.
 			expect((await svc.resolveEnpInvite(token, U.dEnp)).consent).toMatchObject({
 				state: "pending",
 				forThisAccount: false,
+				inviteEmail: null,
+			})
+			expect((await svc.resolveEnpInvite(token, U.oEnp)).consent).toMatchObject({
+				forThisAccount: true,
 				inviteEmail: mail(U.oEnp),
 			})
 			// Signed out: no email or account hint.
@@ -855,6 +860,87 @@ suite("T-014 enterprise network (integration)", () => {
 			expect(attach).toHaveBeenCalledWith(mail(U.indepEnp), ORG.company)
 			// An independent ENP has no losing enterprise, so no notice.
 			expect(sent.slice(before)).toEqual([])
+		})
+
+		async function pendingConsents(): Promise<Array<{ sub_org_id: string }>> {
+			const { rows } = await pg.query(
+				`select sub_org_id from enterprise_enp_transfer_consents
+				 where enp_user_id = $1 and status = 'pending' order by sub_org_id`,
+				[U.oEnp]
+			)
+			return rows
+		}
+
+		async function revokeAllConsents() {
+			await pg.query(
+				`update enterprise_enp_transfer_consents set status = 'revoked' where enp_user_id = $1 and status = 'pending'`,
+				[U.oEnp]
+			)
+		}
+
+		it("LOW: a new consent revokes only the same enterprise's pending consent for that ENP", async () => {
+			await revokeAllConsents()
+			const companyToken = await sendConsent()
+			await svc.transferMember(
+				{ id: ORG.dept, email: mail(U.oEnp), sendConsentInvite: true },
+				U.dAdmin,
+				deptCtx
+			)
+			const deptToken = lastToken()
+			expect(await pendingConsents()).toEqual(
+				[{ sub_org_id: ORG.company }, { sub_org_id: ORG.dept }].sort((a, b) =>
+					a.sub_org_id.localeCompare(b.sub_org_id)
+				)
+			)
+			expect((await svc.resolveEnpInvite(companyToken, U.oEnp)).consent?.state).toBe("pending")
+			expect((await svc.resolveEnpInvite(deptToken, U.oEnp)).consent?.state).toBe("pending")
+			const newerCompany = await sendConsent()
+			expect((await svc.resolveEnpInvite(companyToken, U.oEnp)).consent?.state).toBe("revoked")
+			expect((await svc.resolveEnpInvite(newerCompany, U.oEnp)).consent?.state).toBe("pending")
+			expect((await svc.resolveEnpInvite(deptToken, U.oEnp)).consent?.state).toBe("pending")
+			await revokeAllConsents()
+		})
+
+		it("LOW: concurrent consent requests are a clean 409, never a 500, with one pending", async () => {
+			await revokeAllConsents()
+			for (let i = 0; i < 3; i++) {
+				const results = await Promise.allSettled([
+					svc.transferMember(
+						{ id: ORG.company, email: mail(U.oEnp), sendConsentInvite: true },
+						U.cAdmin,
+						companyCtx
+					),
+					svc.transferMember(
+						{ id: ORG.company, email: mail(U.oEnp), sendConsentInvite: true },
+						U.cAdmin,
+						companyCtx
+					),
+				])
+				for (const result of results) {
+					if (result.status === "rejected") {
+						expect((result.reason as { getStatus?: () => number }).getStatus?.()).toBe(409)
+					}
+				}
+				expect(await pendingConsents()).toEqual([{ sub_org_id: ORG.company }])
+			}
+			await revokeAllConsents()
+		})
+
+		it("LOW: a failed move doesn't revive a consent that a newer transfer replaced", async () => {
+			await revokeAllConsents()
+			const older = await sendConsent()
+			let newer = ""
+			attach.mockImplementationOnce(async () => {
+				// While the older consent is being claimed, the admin sends a fresh request.
+				newer = await sendConsent()
+				throw new Error("db down")
+			})
+			await expect(svc.claimEnpInvite(older, U.oEnp)).rejects.toThrow("db down")
+			expect((await svc.resolveEnpInvite(older, U.oEnp)).consent?.state).toBe("revoked")
+			expect((await svc.resolveEnpInvite(newer, U.oEnp)).consent?.state).toBe("pending")
+			expect(await pendingConsents()).toEqual([{ sub_org_id: ORG.company }])
+			await expect(svc.claimEnpInvite(newer, U.oEnp)).resolves.toMatchObject({ ok: true })
+			expect(await rejection(svc.claimEnpInvite(older, U.oEnp))).toMatchObject({ status: 404 })
 		})
 
 		it("platform admins confirm before moving a foreign ENP, and the losing owner is told", async () => {

@@ -1394,8 +1394,8 @@ export const enterpriseEnpTransferConsents = createTable(
 	t => [
 		uniqueIndex("enterprise_enp_transfer_consents_token_hash_unique").on(t.tokenHash),
 		index("enterprise_enp_transfer_consents_sub_org_id_idx").on(t.subOrgId),
-		uniqueIndex("enterprise_enp_transfer_consents_pending_enp_uidx")
-			.on(t.enpUserId)
+		uniqueIndex("enterprise_enp_transfer_consents_pending_enp_target_uidx")
+			.on(t.enpUserId, t.subOrgId)
 			.where(sql`${t.status} = 'pending'`),
 	]
 )
