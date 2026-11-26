@@ -186,7 +186,54 @@ describe("FirmClientInviteService.accept", () => {
 			[inviteRow()],
 			[{ name: "Armando" }],
 			[{ email: "client@firm.ph" }],
-			[{ userId: "client-user-1" }],
+			[{ platformRole: "none", enpUserId: "client-user-1" }],
+		])
+		const attempt = service.accept(
+			{
+				token: "valid-token-value",
+				firstName: "Maria",
+				lastName: "Santos",
+				email: "client@firm.ph",
+			},
+			signedIn()
+		)
+		await expect(attempt).rejects.toBeInstanceOf(ForbiddenException)
+		await expect(attempt).rejects.toThrow("This join link is for clients.")
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(dbMock.update).not.toHaveBeenCalled()
+	})
+
+	it.each(["sub_org_admin", "admin", "super_admin", "maxwell", "secretary"])(
+		"H1: a signed-in %s session can't join a firm as a client; the account is unchanged",
+		async platformRole => {
+			mockSelectSequence([
+				[inviteRow()],
+				[{ name: "Armando" }],
+				[{ email: "client@firm.ph", platformRole }],
+			])
+			const attempt = service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
+			await expect(attempt).rejects.toBeInstanceOf(ForbiddenException)
+			await expect(attempt).rejects.toThrow("This join link is for clients.")
+			expect(dbMock.transaction).not.toHaveBeenCalled()
+			expect(dbMock.update).not.toHaveBeenCalled()
+			expect(dbMock.insert).not.toHaveBeenCalled()
+		}
+	)
+
+	it("H1: attachExistingClientToFirm refuses a staff account even if the caller row looked plain", async () => {
+		mockSelectSequence([
+			[inviteRow()],
+			[{ name: "Armando" }],
+			[{ email: "client@firm.ph" }],
+			[{ platformRole: "sub_org_admin", enpUserId: null }],
 		])
 		await expect(
 			service.accept(
@@ -198,7 +245,7 @@ describe("FirmClientInviteService.accept", () => {
 				},
 				signedIn()
 			)
-		).rejects.toBeInstanceOf(BadRequestException)
+		).rejects.toThrow("This join link is for clients.")
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 

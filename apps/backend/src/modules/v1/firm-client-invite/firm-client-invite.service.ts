@@ -31,6 +31,9 @@ import {
 	newFirmClientInviteToken,
 } from "./lib/invite-token"
 
+/** T-014 H1 (design §7.5): ENP or staff sessions can't join a firm as a client. */
+export const CLIENT_JOIN_ONLY_MESSAGE = "This join link is for clients."
+
 /** Minimum gap between confirmation emails for the same anonymous QR join. */
 const QR_JOIN_RESEND_THROTTLE_MS = 60 * 1000
 
@@ -611,10 +614,13 @@ export class FirmClientInviteService {
 		const signedInUserId = ctx?.userId?.trim() || null
 		if (signedInUserId) {
 			const [caller] = await db
-				.select({ email: users.email })
+				.select({ email: users.email, platformRole: users.platformRole })
 				.from(users)
 				.where(eq(users.id, signedInUserId))
 				.limit(1)
+			if (caller?.platformRole && caller.platformRole !== "none") {
+				throw new ForbiddenException(CLIENT_JOIN_ONLY_MESSAGE)
+			}
 			if (!caller || caller.email.trim().toLowerCase() !== email) {
 				throw new BadRequestException(
 					"You are signed in with a different email. Use your account email to join."
@@ -775,7 +781,7 @@ export class FirmClientInviteService {
 				invitedByEnpUserId: invite.invitedByEnpUserId,
 			})
 		} catch (err) {
-			if (err instanceof BadRequestException) return
+			if (err instanceof BadRequestException || err instanceof ForbiddenException) return
 			throw err
 		}
 	}
@@ -788,13 +794,16 @@ export class FirmClientInviteService {
 		emailInvite: EmailInviteRow | null
 		invitedByEnpUserId: string | null
 	}) {
-		const [enp] = await db
-			.select({ userId: enpProfiles.userId })
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, args.userId))
+		// T-014 H1 (design §7.5): only plain accounts join as clients. Staff (any platform role,
+		// including sub_org_admin) and ENPs are refused and their account is left unchanged.
+		const [who] = await db
+			.select({ platformRole: users.platformRole, enpUserId: enpProfiles.userId })
+			.from(users)
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(eq(users.id, args.userId))
 			.limit(1)
-		if (enp) {
-			throw new BadRequestException("Electronic Notaries cannot join a firm as a client")
+		if (who?.enpUserId || (who?.platformRole && who.platformRole !== "none")) {
+			throw new ForbiddenException(CLIENT_JOIN_ONLY_MESSAGE)
 		}
 
 		const [client] = await db
