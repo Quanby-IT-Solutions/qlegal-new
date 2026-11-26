@@ -14,6 +14,8 @@ export interface GoogleCalendarEvent {
 
 export interface GoogleCalendarEventInput {
 	appointmentId: string
+	appointmentPurpose: "notarization" | "consultation"
+	sessionMode: "remote" | "in_person" | "hybrid"
 	title: string
 	description?: string | null
 	scheduledAt: Date
@@ -24,6 +26,13 @@ export interface GoogleCalendarEventInput {
 	calendarTimeZone: string
 	clientEmail?: string | null
 	enpEmail?: string | null
+}
+
+function appointmentCalendarLabel(input: GoogleCalendarEventInput): string {
+	if (input.appointmentPurpose === "consultation") return "Consultation"
+	if (input.sessionMode === "in_person") return "IEN Appointment"
+	if (input.sessionMode === "remote") return "REN Appointment"
+	return "Hybrid IEN/REN Appointment"
 }
 
 /** Google event IDs use the lower-case base32hex alphabet (a-v and 0-9). */
@@ -41,11 +50,12 @@ export function buildGoogleCalendarEvent(input: GoogleCalendarEventInput): Googl
 
 	const location = input.location?.trim() || input.meetingUrl?.trim() || undefined
 	const appointmentUrl = input.appointmentUrl?.trim()
+	const appointmentLabel = appointmentCalendarLabel(input)
 
 	return {
-		summary: "QLegal Appointment",
+		summary: `NotarioPH ${appointmentLabel}`,
 		description: [
-			`QLegal appointment ${input.appointmentId}`,
+			`NotarioPH ${appointmentLabel.toLowerCase()} ${input.appointmentId}`,
 			...(appointmentUrl ? [`Appointment link: ${appointmentUrl}`] : []),
 		].join("\n"),
 		...(location ? { location } : {}),
