@@ -225,7 +225,13 @@ export class EnterprisesService {
 			const provisioned = await db.transaction(async tx => {
 				// MED3: same tree locks as relocate, then the path/depth from the locked parent row.
 				const path = await this.lockParentForCreate(tx, id, parent?.id ?? null)
-				const admin = await this.reserveAdmin(tx, { adminEmail, adminName, now, subOrgId: id })
+				const admin = await this.reserveAdmin(tx, {
+					adminEmail,
+					adminName,
+					now,
+					subOrgId: id,
+					parentId: parent?.id ?? null,
+				})
 				pendingInvite = admin.pending
 				adminUserId = admin.userId
 				const ownerId = admin.userId ?? actorUserId
@@ -1152,13 +1158,22 @@ export class EnterprisesService {
 
 	private async reserveAdmin(
 		tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
-		input: { adminEmail: string; adminName: string; now: Date; subOrgId: string }
+		input: {
+			adminEmail: string
+			adminName: string
+			now: Date
+			subOrgId: string
+			parentId: string | null
+		}
 	): Promise<{ userId: string | null; pending: boolean }> {
+		// L-a: lock the account row; client/ENP joins lock it too, so a join can't slip in between
+		// the membership check and the promotion.
 		const [existingUser] = await tx
 			.select({ id: users.id, platformRole: users.platformRole, deletedAt: users.deletedAt })
 			.from(users)
 			.where(sql`lower(${users.email}) = ${input.adminEmail}`)
 			.limit(1)
+			.for("update")
 
 		const [pendingInvite] = await tx
 			.select({ id: subOrgAdminInvites.id })
@@ -1213,10 +1228,11 @@ export class EnterprisesService {
 			throw new BadRequestException("This email is reserved. Choose a different admin email.")
 		}
 		// T-014 H1 (minimal F4): staff never keep a client/ENP membership in a firm outside the
-		// tree they will administer.
+		// tree they will administer. L-b: the new org's ancestors (its parent's chain) are allowed.
 		const foreign = await findForeignFirmMembership(tx, {
 			userId: existingUser.id,
 			treeRootIds: [input.subOrgId],
+			ancestorsOfIds: input.parentId ? [input.parentId] : [],
 		})
 		if (foreign) {
 			throw new BadRequestException(STAFF_FOREIGN_FIRM_MESSAGE)

@@ -1213,6 +1213,40 @@ suite("T-014 enterprise network (integration)", () => {
 			}
 		)
 
+		it("L-b: a client of parent X can be made admin of X's new child", async () => {
+			await credential(U.companyClient)
+			try {
+				const created = await svc.create(
+					newDept("t14n-h1-child-of-company", mail(U.companyClient)),
+					U.cAdmin,
+					companyCtx
+				)
+				const { rows } = await pg.query(
+					`select u.platform_role, s.owner_id from users u, sub_orgs s where u.id = $1 and s.id = $2`,
+					[U.companyClient, created.id]
+				)
+				expect(rows[0]).toEqual({ platform_role: "sub_org_admin", owner_id: U.companyClient })
+			} finally {
+				await dropH1Orgs()
+				await pg.query(`update users set platform_role = 'none' where id = $1`, [U.companyClient])
+			}
+		})
+
+		it("L-b: an ENP of a sibling under the same parent is still foreign", async () => {
+			await credential(U.subEnp)
+			expect(
+				await rejection(
+					svc.create(
+						{ ...newDept("t14n-h1-sibling", mail(U.subEnp)), parentId: ORG.dept },
+						U.dAdmin,
+						deptCtx
+					)
+				)
+			).toEqual({ status: 400, message: STAFF_FOREIGN_FIRM })
+			const { rows } = await pg.query(`select platform_role from users where id = $1`, [U.subEnp])
+			expect(rows[0].platform_role).toBe("none")
+		})
+
 		it("reserveAdmin still promotes an account with no firm membership", async () => {
 			const plain = "t14n-h1-plain"
 			await pg.query(

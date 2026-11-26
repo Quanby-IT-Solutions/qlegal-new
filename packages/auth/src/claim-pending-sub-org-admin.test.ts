@@ -21,6 +21,7 @@ vi.mock("@repo/db/client", () => ({
 
 vi.mock("@repo/db/schema", () => ({
 	accounts: { userId: "user_id" },
+	auditEvents: { eventType: "event_type" },
 	subOrgAdminInvites: {
 		id: "id",
 		subOrgId: "sub_org_id",
@@ -47,6 +48,49 @@ vi.mock("drizzle-orm", () => ({
 	sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),
 	desc: (value: unknown) => value,
 }))
+
+/** A transaction handle: the locked account row, captured updates and audit inserts. */
+function txMock(locked: { platformRole: string; deletedAt: Date | null } | null) {
+	const updates: unknown[] = []
+	const inserts: unknown[] = []
+	const forUpdate = vi.fn(async () => (locked ? [locked] : []))
+	const tx = {
+		select: () => ({ from: () => ({ where: () => ({ for: forUpdate }) }) }),
+		insert: () => ({
+			values: async (vals: unknown) => {
+				inserts.push(vals)
+			},
+		}),
+		update: () => ({
+			set: (vals: unknown) => {
+				updates.push(vals)
+				return { where: () => ({ returning: async () => [{ id: "u1" }] }) }
+			},
+		}),
+	}
+	mocks.transaction.mockImplementation(async (cb: (t: unknown) => unknown) => cb(tx))
+	return { tx, updates, inserts, forUpdate }
+}
+
+function queueInviteAndUser() {
+	mocks.select
+		.mockReturnValueOnce({
+			from: () => ({
+				where: () => ({
+					orderBy: () => ({
+						limit: async () => [{ id: "invite-1", subOrgId: "firm-1", adminName: "Maria" }],
+					}),
+				}),
+			}),
+		})
+		.mockReturnValueOnce({
+			from: () => ({
+				where: () => ({
+					limit: async () => [{ platformRole: "none", deletedAt: null }],
+				}),
+			}),
+		})
+}
 
 describe("claimPendingSubOrgAdminInvite", () => {
 	beforeEach(() => {
@@ -76,38 +120,8 @@ describe("claimPendingSubOrgAdminInvite", () => {
 	})
 
 	it("promotes the user and transfers firm ownership", async () => {
-		mocks.select
-			.mockReturnValueOnce({
-				from: () => ({
-					where: () => ({
-						orderBy: () => ({
-							limit: async () => [{ id: "invite-1", subOrgId: "firm-1", adminName: "Maria" }],
-						}),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: () => ({
-					where: () => ({
-						limit: async () => [{ platformRole: "none", deletedAt: null }],
-					}),
-				}),
-			})
-		const updates: unknown[] = []
-		mocks.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) =>
-			cb({
-				update: () => ({
-					set: (vals: unknown) => {
-						updates.push(vals)
-						return {
-							where: () => ({
-								returning: async () => [{ id: "u1" }],
-							}),
-						}
-					},
-				}),
-			})
-		)
+		queueInviteAndUser()
+		const { tx, updates, inserts, forUpdate } = txMock({ platformRole: "none", deletedAt: null })
 
 		const db = { select: mocks.select, transaction: mocks.transaction } as never
 		const claimed = await claimPendingSubOrgAdminInvite(db, {
@@ -116,6 +130,7 @@ describe("claimPendingSubOrgAdminInvite", () => {
 			name: "Maria Santos",
 		})
 		expect(claimed).toBe(true)
+		expect(forUpdate).toHaveBeenCalledWith("update")
 		expect(updates).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ platformRole: "sub_org_admin" }),
@@ -123,32 +138,19 @@ describe("claimPendingSubOrgAdminInvite", () => {
 				expect.objectContaining({ userId: "u1" }),
 			])
 		)
-		expect(mocks.findForeignFirmMembership).toHaveBeenCalledWith(db, {
+		expect(inserts).toEqual([])
+		// The membership check runs on the transaction, under the account row lock.
+		expect(mocks.findForeignFirmMembership).toHaveBeenCalledWith(tx, {
 			userId: "u1",
 			treeRootIds: ["firm-1"],
 		})
 	})
 
 	it.each(["client", "enp"] as const)(
-		"T-014 H1: never promotes an account that is a %s of a firm outside the invited tree",
+		"T-014 H1: never promotes an account that is a %s of a firm outside the invited tree, and audits it",
 		async membership => {
-			mocks.select
-				.mockReturnValueOnce({
-					from: () => ({
-						where: () => ({
-							orderBy: () => ({
-								limit: async () => [{ id: "invite-1", subOrgId: "firm-1", adminName: "Maria" }],
-							}),
-						}),
-					}),
-				})
-				.mockReturnValueOnce({
-					from: () => ({
-						where: () => ({
-							limit: async () => [{ platformRole: "none", deletedAt: null }],
-						}),
-					}),
-				})
+			queueInviteAndUser()
+			const { updates, inserts } = txMock({ platformRole: "none", deletedAt: null })
 			mocks.findForeignFirmMembership.mockResolvedValue({ membership, subOrgId: "other-firm" })
 
 			const db = { select: mocks.select, transaction: mocks.transaction } as never
@@ -157,7 +159,35 @@ describe("claimPendingSubOrgAdminInvite", () => {
 				email: "maria@firm.ph",
 			})
 			expect(claimed).toBe(false)
-			expect(mocks.transaction).not.toHaveBeenCalled()
+			expect(updates).toEqual([])
+			expect(inserts).toEqual([
+				expect.objectContaining({
+					actorUserId: "u1",
+					subOrgId: "firm-1",
+					eventType: "sub_org_admin_invite_claim_refused",
+					targetTable: "sub_org_admin_invites",
+					targetId: "invite-1",
+					payload: {
+						reason: "foreign_firm_membership",
+						membership,
+						foreignSubOrgId: "other-firm",
+					},
+				}),
+			])
 		}
 	)
+
+	it("L-a: re-checks the role under the row lock (a concurrent role change wins)", async () => {
+		queueInviteAndUser()
+		const { updates } = txMock({ platformRole: "secretary", deletedAt: null })
+
+		const db = { select: mocks.select, transaction: mocks.transaction } as never
+		const claimed = await claimPendingSubOrgAdminInvite(db, {
+			userId: "u1",
+			email: "maria@firm.ph",
+		})
+		expect(claimed).toBe(false)
+		expect(updates).toEqual([])
+		expect(mocks.findForeignFirmMembership).not.toHaveBeenCalled()
+	})
 })

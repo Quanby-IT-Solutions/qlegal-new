@@ -6,7 +6,10 @@ import {
 } from "@nestjs/common"
 
 import { db } from "@/common/database/database.client"
-import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
+import {
+	CLIENT_JOIN_ONLY_MESSAGE,
+	FirmClientInviteService,
+} from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import { hashFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { firmSubOrgIdForEnpUser, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -88,7 +91,10 @@ function mockSelectSequence(results: unknown[][]) {
 	}
 }
 
-function captureTx(casRows: unknown[] = [{ id: "invite-1" }]) {
+function captureTx(
+	casRows: unknown[] = [{ id: "invite-1" }],
+	lockedAccount: { platformRole: string } = { platformRole: "none" }
+) {
 	const updated: Record<string, unknown>[] = []
 	const tx = {
 		update: jest.fn().mockReturnValue({
@@ -102,7 +108,14 @@ function captureTx(casRows: unknown[] = [{ id: "invite-1" }]) {
 			}),
 		}),
 		insert: jest.fn(),
-		select: jest.fn(),
+		// L-a: the join re-reads the account under `for update`.
+		select: jest.fn().mockReturnValue({
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					for: jest.fn().mockResolvedValue([lockedAccount]),
+				}),
+			}),
+		}),
 	}
 	dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
 	return updated
@@ -285,6 +298,29 @@ describe("FirmClientInviteService.accept", () => {
 			)
 		).rejects.toBeInstanceOf(BadRequestException)
 		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it("L-a: a staff promotion that lands before the join's row lock refuses the join; nothing is written", async () => {
+		mockSelectSequence([
+			[inviteRow()],
+			[{ name: "Armando" }],
+			[{ email: "client@firm.ph" }],
+			[],
+			[{ userId: "client-user-1", subOrgId: "personal-org-1", firmSubOrgId: null }],
+		])
+		const updated = captureTx(undefined, { platformRole: "sub_org_admin" })
+		await expect(
+			service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
+		).rejects.toThrow(CLIENT_JOIN_ONLY_MESSAGE)
+		expect(updated).toEqual([])
 	})
 
 	it("LOW: CAS accept fails cleanly when the invite was revoked or used after it was read", async () => {

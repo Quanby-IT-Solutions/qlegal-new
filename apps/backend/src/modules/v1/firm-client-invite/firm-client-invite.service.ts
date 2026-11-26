@@ -874,6 +874,15 @@ export class FirmClientInviteService {
 		const now = new Date()
 		const joiningFirm = client?.firmSubOrgId !== args.subOrgId
 		await db.transaction(async tx => {
+			// L-a: re-check the role under a lock on the account row; staff promotion locks it too.
+			const [locked] = await tx
+				.select({ platformRole: users.platformRole })
+				.from(users)
+				.where(eq(users.id, args.userId))
+				.for("update")
+			if (locked?.platformRole && locked.platformRole !== "none") {
+				throw new ForbiddenException(CLIENT_JOIN_ONLY_MESSAGE)
+			}
 			if (client) {
 				const shouldSetFirm = client.firmSubOrgId !== args.subOrgId
 				const shouldSetInviter = Boolean(args.invitedByEnpUserId) && !client.invitedByEnpUserId
