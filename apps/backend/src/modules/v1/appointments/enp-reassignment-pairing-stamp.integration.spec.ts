@@ -1,8 +1,9 @@
 /**
- * T-014 review MED2: an ENP reassignment carries the pairing basis and restamps
- * enp_firm_sub_org_id to the replacement ENP's firm, on the replacement appointment and on the
- * linked upload (review), so department lists, in-flight counts and the after-unlink
- * "in-flight finishes" rule follow the ENP who now serves the job.
+ * T-014 review MED2: an ENP reassignment restamps enp_firm_sub_org_id to the replacement ENP's
+ * firm and re-evaluates the pairing basis for that ENP (assertSameFirmOrIndependent), on the
+ * replacement appointment and on the linked upload (review), so department lists, in-flight
+ * counts and the after-unlink "in-flight finishes" rule follow the ENP who now serves the job.
+ * The client is a DEPT client; OTHER is a sub-enterprise of DEPT (pool); THIRD is unrelated.
  *
  * Against a disposable loopback `*_test` database (QA_PG_URL); skips without it. Identity checks
  * are stubbed; notifications and side effects are no-ops.
@@ -34,12 +35,15 @@ const U = {
 	client: "t14m2-cli",
 	oldEnp: "t14m2-old",
 	newEnp: "t14m2-new",
+	sameEnp: "t14m2-same",
+	thirdEnp: "t14m2-third",
 	owner: "t14m2-own",
 	secretary: "t14m2-sec",
 }
 const USER_IDS = Object.values(U)
 const DEPT = "t14m2-dept"
 const OTHER = "t14m2-other"
+const THIRD = "t14m2-third"
 
 type ReviewRow = {
 	id: string
@@ -70,7 +74,11 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 		)
 		await pg.query(`delete from appointments where client_user_id = $1`, [U.client])
 		await pg.query(`delete from enp_profiles where user_id = any($1)`, [USER_IDS])
-		await pg.query(`delete from sub_orgs where id = any($1)`, [[DEPT, OTHER]])
+		await pg.query(`delete from client_profiles where user_id = any($1)`, [USER_IDS])
+		await pg.query(`update sub_orgs set parent_id = null where id = any($1)`, [
+			[DEPT, OTHER, THIRD],
+		])
+		await pg.query(`delete from sub_orgs where id = any($1)`, [[DEPT, OTHER, THIRD]])
 		await pg.query(`delete from users where id = any($1)`, [USER_IDS])
 	}
 
@@ -83,13 +91,23 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 			)
 		}
 		await pg.query(
-			`insert into sub_orgs (id, owner_id, name, kind, path, status) values
-				($1, $3, $1, 'firm', '/' || $1, 'active'), ($2, $3, $2, 'firm', '/' || $2, 'active')`,
-			[DEPT, OTHER, U.owner]
+			`insert into sub_orgs (id, owner_id, name, kind, parent_id, path, status) values
+				($1, $3, $1, 'firm', null, '/' || $1, 'active'),
+				($2, $3, $2, 'firm', $1, '/' || $1 || '/' || $2, 'active'),
+				($4, $3, $4, 'firm', null, '/' || $4, 'active')`,
+			[DEPT, OTHER, U.owner, THIRD]
 		)
+		// The client books from the DEPT firm workspace.
+		await pg.query(
+			`insert into client_profiles (user_id, firm_sub_org_id, first_name, last_name) values ($1, $2, 'Client', 'Dept')`,
+			[U.client, DEPT]
+		)
+		await pg.query(`update users set active_workspace = 'firm' where id = $1`, [U.client])
 		for (const [user, firm] of [
 			[U.oldEnp, DEPT],
 			[U.newEnp, OTHER],
+			[U.sameEnp, DEPT],
+			[U.thirdEnp, THIRD],
 		] as const) {
 			// Notarization-ready ENP: approved commission certificate + every certificate field.
 			await pg.query(
@@ -108,7 +126,7 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 	}
 
 	/** An ENP-cancelled pool booking with the old ENP, plus its upload and a pending proposal. */
-	async function cancelledPoolBooking(suffix: string) {
+	async function cancelledPoolBooking(suffix: string, proposedEnp: string = U.newEnp) {
 		const apt = `t14m2-apt-${suffix}`
 		await pg.query(
 			`insert into appointments (id, client_user_id, enp_user_id, title, scheduled_at, notarization_type,
@@ -128,7 +146,7 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 		const { rows } = await pg.query(
 			`insert into appointment_reassignment_proposals (appointment_id, original_enp_user_id,
 				proposed_enp_user_id, requested_by_user_id) values ($1, $2, $3, $4) returning id`,
-			[apt, U.oldEnp, U.newEnp, U.secretary]
+			[apt, U.oldEnp, proposedEnp, U.secretary]
 		)
 		return { apt, review, proposalId: rows[0].id as string }
 	}
@@ -176,7 +194,7 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 		await dbPool?.end?.()
 	})
 
-	it("the replacement and its upload move to the new ENP's firm and keep the pool basis", async () => {
+	it("the replacement and its upload move to the new ENP's firm with a pool basis re-checked for that ENP", async () => {
 		const { apt, review, proposalId } = await cancelledPoolBooking("a")
 
 		await appointmentsSvc.acceptEnpReassignment(session(U.client, "client"), {
@@ -201,6 +219,56 @@ suite("T-014 MED2 reassignment keeps the pairing stamp (local test database)", (
 			enp_firm_sub_org_id: OTHER,
 			pairing_basis: "enterprise_pool",
 		})
+	})
+
+	it("LOW: the basis is re-evaluated for the new ENP, not copied (pool job -> same-firm ENP)", async () => {
+		const { apt, review, proposalId } = await cancelledPoolBooking("c", U.sameEnp)
+
+		await appointmentsSvc.acceptEnpReassignment(session(U.client, "client"), {
+			id: apt,
+			proposalId,
+		})
+
+		const { rows } = await pg.query(
+			`select enp_user_id, enp_firm_sub_org_id, pairing_basis from appointments
+			 where client_user_id = $1 and enp_user_id = $2 and id <> $3`,
+			[U.client, U.sameEnp, apt]
+		)
+		expect(rows).toEqual([
+			{ enp_user_id: U.sameEnp, enp_firm_sub_org_id: DEPT, pairing_basis: "same_firm" },
+		])
+		const { rows: reviews } = await pg.query(
+			`select enp_firm_sub_org_id, pairing_basis from document_review_requests where id = $1`,
+			[review]
+		)
+		expect(reviews[0]).toEqual({ enp_firm_sub_org_id: DEPT, pairing_basis: "same_firm" })
+	})
+
+	it("LOW: a reassignment to an ENP who can't pair with the client is refused and nothing moves", async () => {
+		const { apt, review, proposalId } = await cancelledPoolBooking("d", U.thirdEnp)
+
+		await expect(
+			appointmentsSvc.acceptEnpReassignment(session(U.client, "client"), {
+				id: apt,
+				proposalId,
+			})
+		).rejects.toMatchObject({ code: "FORBIDDEN" })
+
+		const { rows } = await pg.query(
+			`select count(*)::int as n from appointments where client_user_id = $1 and enp_user_id = $2`,
+			[U.client, U.thirdEnp]
+		)
+		expect(rows[0].n).toBe(0)
+		const { rows: proposals } = await pg.query(
+			`select status from appointment_reassignment_proposals where id = $1`,
+			[proposalId]
+		)
+		expect(proposals[0].status).toBe("pending")
+		const { rows: reviews } = await pg.query(
+			`select enp_user_id, enp_firm_sub_org_id from document_review_requests where id = $1`,
+			[review]
+		)
+		expect(reviews[0]).toEqual({ enp_user_id: U.oldEnp, enp_firm_sub_org_id: DEPT })
 	})
 
 	it("relinking an upload to an older, unstamped replacement restamps it to the new ENP's firm", async () => {

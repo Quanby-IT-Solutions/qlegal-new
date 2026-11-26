@@ -348,13 +348,28 @@ type JobStamp = { enpFirmSubOrgId: string | null; pairingBasis: JobPairingBasis 
 /**
  * T-014 MED2: a job whose ENP changed (reassignment). The firm is restamped to the new ENP's
  * firm (so department lists, in-flight counts and the after-unlink rule follow the ENP who now
- * serves it) and the pairing basis is carried from the original job.
+ * serves it) and the pairing basis is re-evaluated for the new ENP with
+ * `assertSameFirmOrIndependent`, never copied. The original job's enterprise_pool stamp only
+ * carries over when the new ENP is in the very firm it was stamped with (same in-flight rule as
+ * the original job). A new ENP who can't pair with the client is refused (FORBIDDEN).
  */
 export async function reassignedJobStamp(
 	newEnpUserId: string | null | undefined,
-	original: { pairingBasis: JobPairingBasis | null }
+	original: {
+		clientUserId: string
+		workspaceSubOrgId: string | null
+		pairingBasis: JobPairingBasis | null
+		enpFirmSubOrgId: string | null
+	}
 ): Promise<JobStamp> {
-	return jobPairingStamp(newEnpUserId, original.pairingBasis ?? null)
+	const enpUserId = newEnpUserId?.trim()
+	if (!enpUserId) return { enpFirmSubOrgId: null, pairingBasis: original.pairingBasis ?? null }
+	const pairingBasis = await assertSameFirmOrIndependent(original.clientUserId, enpUserId, {
+		jobWorkspaceSubOrgId: original.workspaceSubOrgId ?? null,
+		jobPairingBasis: original.pairingBasis,
+		jobEnpFirmSubOrgId: original.enpFirmSubOrgId,
+	})
+	return jobPairingStamp(enpUserId, pairingBasis)
 }
 
 /**
