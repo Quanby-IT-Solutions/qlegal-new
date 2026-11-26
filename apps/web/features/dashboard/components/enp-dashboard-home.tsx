@@ -65,6 +65,7 @@ import {
 	FlatAccentNote,
 	FlatAccentStat,
 	FlatAccentStatusPill,
+	type ClientStatTone,
 } from "./dashboard-flat-accent"
 
 const CLOSED = new Set<Appointment["status"]>(["cancelled", "declined"])
@@ -165,6 +166,7 @@ function StatCard({
 	detail,
 	loading,
 	tone,
+	valueColor,
 	valueSize = "default",
 }: {
 	href: Route
@@ -173,7 +175,8 @@ function StatCard({
 	value: string
 	detail: React.ReactNode
 	loading?: boolean
-	tone: SurfaceTone
+	tone: ClientStatTone
+	valueColor?: "ink" | "red" | "tone"
 	valueSize?: "default" | "money"
 }) {
 	return (
@@ -183,6 +186,7 @@ function StatCard({
 			tone={tone}
 			label={label}
 			value={loading ? "…" : value}
+			valueColor={valueColor}
 			valueSize={valueSize}
 		>
 			{detail}
@@ -426,7 +430,8 @@ export function EnpDashboardHome({
 				<StatCard
 					href={actionHref}
 					icon={actionCount > 0 ? Alert02FreeIcons : CheckmarkCircle02Icon}
-					tone="navy"
+					tone="action"
+					valueColor={actionCount > 0 ? "red" : "ink"}
 					label="Action Required"
 					value={String(actionCount)}
 					loading={appointmentsLoading}
@@ -443,7 +448,7 @@ export function EnpDashboardHome({
 				<StatCard
 					href={appointmentsHref}
 					icon={Calendar03Icon}
-					tone="teal"
+					tone="appointments"
 					label="Appointments"
 					value={String(appointmentTotal)}
 					loading={appointmentsLoading}
@@ -459,7 +464,7 @@ export function EnpDashboardHome({
 				<StatCard
 					href={appointmentsHref}
 					icon={Invoice01Icon}
-					tone="navy"
+					tone="documents"
 					valueSize="money"
 					label="Quoted earnings"
 					value={formatPeso(quotedTotal)}
@@ -469,7 +474,7 @@ export function EnpDashboardHome({
 				<StatCard
 					href={appointmentsHref}
 					icon={Video01Icon}
-					tone="teal"
+					tone="recordings"
 					label="Active sessions"
 					value={String(activeCount)}
 					loading={appointmentsLoading}

@@ -14,9 +14,8 @@ import { cn } from "@/core/lib/utils"
  * Accent is carried by a tinted tile, a tinted chevron, and label dots.
  * Classic navy/teal/crimson surfaces stay flat: white (the theme card), a
  * hairline border, and a light shadow. No top rule, no left rail, no
- * gradient, no glow. The client overview stats opt into tinted
- * `ClientStatTone` surfaces; ENP and other navy/teal/crimson users are
- * unchanged.
+ * gradient, no glow. Client and ENP overview stats opt into tinted
+ * `ClientStatTone` surfaces; other navy/teal/crimson users are unchanged.
  *
  * `--flat-accent` is one of the brand tokens (`--brand-navy` #0B2A68,
  * `--brand-royal` #2F6BFF, `--brand-red` #D71920). A few mixes are darker
@@ -42,7 +41,7 @@ export function isClientStatTone(
 	)
 }
 
-/** Opt-in tinted surfaces for the client overview stats only. */
+/** Opt-in tinted surfaces for the client and ENP overview stats. */
 const clientStatClass: Record<ClientStatTone, string> = {
 	action:
 		"[--flat-accent:#B42323] dark:[--flat-accent-ink:#F28B8B] dark:[--flat-surface:#3A1E2B] bg-[#FDEEEE] border-[color-mix(in_srgb,#B42323_14%,#FDEEEE)] hover:bg-[#FDEEEE] dark:bg-[#3A1E2B] dark:border-[color-mix(in_srgb,#F28B8B_18%,#3A1E2B)] dark:hover:bg-[#3A1E2B]",
