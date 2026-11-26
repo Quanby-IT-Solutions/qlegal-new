@@ -52,16 +52,17 @@ describe("sidebar nav highlight", () => {
 		expect(sidebarNavIconClassName(false)).not.toContain("text-white")
 	})
 
-	it("renders a bubble with light and dark selected fills and a left accent bar", () => {
+	it("renders a bubble with light and dark selected fills and no left accent bar", () => {
 		reduceMotion.value = false
 		const { container } = render(<SidebarNavBubble isActive />)
 		const bubble = container.querySelector("[data-sidebar-nav-bubble]")
 		expect(bubble).toBeTruthy()
 		expect(bubble?.className).toContain("bg-[#1F4FB8]")
 		expect(bubble?.className).toContain("dark:bg-[#3B6FD8]")
-		expect(bubble?.className).toContain("before:bg-[#8FB4F5]")
-		expect(bubble?.className).toContain("dark:before:bg-[#B7D0FF]")
-		expect(bubble?.className).toContain("group-data-[collapsible=icon]:before:hidden")
+		expect(bubble?.className).not.toContain("before:bg-[#8FB4F5]")
+		expect(bubble?.className).not.toContain("dark:before:bg-[#B7D0FF]")
+		expect(bubble?.className).not.toContain("before:w-[3px]")
+		expect(bubble?.className).not.toContain("before:absolute")
 		expect(bubble?.getAttribute("data-animate")).toBe(
 			JSON.stringify({ opacity: 1, scale: 1 })
 		)

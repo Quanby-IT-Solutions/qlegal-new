@@ -30,7 +30,7 @@ const incomingSpring = { type: "spring" as const, stiffness: 500, damping: 34 }
 const outgoingEase = { duration: 0.2, ease: "easeOut" as const }
 
 /**
- * Per-item selected bubble: solid brand fill + 3px left accent.
+ * Per-item selected bubble: solid brand fill, no left accent bar.
  * Incoming scale 0.85 → 1 with a ~250ms spring (~6% overshoot);
  * outgoing fades and shrinks toward 0.85 (~0.88) in 200ms.
  * `useReducedMotion()` skips scale and snaps opacity.
@@ -42,11 +42,7 @@ export function SidebarNavBubble({ isActive }: { isActive: boolean }) {
 		<motion.span
 			aria-hidden
 			data-sidebar-nav-bubble=""
-			className={cn(
-				"pointer-events-none absolute inset-0 z-0 rounded-lg bg-[#1F4FB8] dark:bg-[#3B6FD8]",
-				"before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:rounded-l-lg before:bg-[#8FB4F5] before:content-[''] dark:before:bg-[#B7D0FF]",
-				"group-data-[collapsible=icon]:before:hidden"
-			)}
+			className="pointer-events-none absolute inset-0 z-0 rounded-lg bg-[#1F4FB8] dark:bg-[#3B6FD8]"
 			initial={false}
 			animate={
 				reduceMotion
