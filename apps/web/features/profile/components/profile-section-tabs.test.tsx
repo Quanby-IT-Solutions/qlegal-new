@@ -3,79 +3,53 @@
 import { useState } from "react"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
-import type { ProfileTabId } from "@/features/profile/lib/profile-tabs"
+import { getEnpJumpSections, type EnpJumpHash } from "@/features/profile/lib/profile-tabs"
 
 import { ProfileSectionTabs } from "./profile-section-tabs"
 
-function TabHarness({
-	tabs,
-	initial = "overview",
-}: {
-	tabs: readonly ProfileTabId[]
-	initial?: ProfileTabId
-}) {
-	const [tab, setTab] = useState<ProfileTabId>(initial)
+function JumpHarness({ includeSignature = true }: { includeSignature?: boolean }) {
+	const sections = getEnpJumpSections({ includeSignature })
+	const [activeHash, setActiveHash] = useState<EnpJumpHash | null>(null)
+	const onJump = vi.fn((hash: EnpJumpHash) => setActiveHash(hash))
 	return (
-		<ProfileSectionTabs
-			tabs={tabs}
-			value={tab}
-			onValueChange={setTab}
-			panels={{
-				"overview": <p>Overview panel</p>,
-				"your-details": <p>Details panel</p>,
-				"practice-readiness": <p>Readiness panel</p>,
-			}}
-		/>
+		<>
+			<ProfileSectionTabs sections={sections} activeHash={activeHash} onJump={onJump} />
+			<button type="button" onClick={() => onJump("signature")} hidden>
+				probe
+			</button>
+		</>
 	)
 }
 
-describe("ProfileSectionTabs", () => {
-	const clientTabs = ["overview", "your-details"] as const
-	const lawyerTabs = [
-		"overview",
-		"practice-readiness",
-		"your-details",
-		"client-feedback",
-		"consultation-booking",
-	] as const
+describe("ProfileSectionTabs jump buttons", () => {
+	it("renders a jump button for each ENP section, including Signature when present", () => {
+		render(<JumpHarness />)
 
-	it("exposes tablist, tab, and tabpanel roles with the selected tab announced", () => {
-		render(<TabHarness tabs={clientTabs} />)
-
-		expect(screen.getByRole("tablist", { name: "Profile sections" })).toBeInTheDocument()
-		const overview = screen.getByRole("tab", { name: "Overview" })
-		const details = screen.getByRole("tab", { name: "Your Details" })
-		expect(overview).toHaveAttribute("aria-selected", "true")
-		expect(details).toHaveAttribute("aria-selected", "false")
-		expect(screen.getByRole("tabpanel", { name: "Overview" })).toHaveTextContent("Overview panel")
-		expect(screen.queryByText("Details panel")).not.toBeInTheDocument()
+		expect(screen.getByRole("navigation", { name: "Profile sections" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Practice Readiness" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Your Details" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Client Feedback" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Consultation Booking" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Notarial Act" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Signature" })).toBeInTheDocument()
+		expect(screen.queryByRole("tab")).not.toBeInTheDocument()
 	})
 
-	it("moves between tabs with arrow keys and Home", async () => {
+	it("omits the Signature button when that section is not rendered", () => {
+		render(<JumpHarness includeSignature={false} />)
+		expect(screen.queryByRole("button", { name: "Signature" })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Notarial Act" })).toBeInTheDocument()
+	})
+
+	it("marks the clicked button as the current location", async () => {
 		const user = userEvent.setup()
-		render(<TabHarness tabs={lawyerTabs} />)
+		render(<JumpHarness />)
 
-		const overview = screen.getByRole("tab", { name: "Overview" })
-		overview.focus()
-		expect(overview).toHaveFocus()
-
-		await user.keyboard("{ArrowRight}")
-		const readiness = screen.getByRole("tab", { name: "Practice Readiness" })
-		expect(readiness).toHaveAttribute("aria-selected", "true")
-		expect(screen.getByRole("tabpanel", { name: "Practice Readiness" })).toHaveTextContent(
-			"Readiness panel"
-		)
-
-		await user.keyboard("{Home}")
-		expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true")
-	})
-
-	it("does not render tabs that were not passed in", () => {
-		render(<TabHarness tabs={clientTabs} />)
-		expect(screen.queryByRole("tab", { name: "Practice Readiness" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Client Feedback" })).not.toBeInTheDocument()
-		expect(screen.queryByRole("tab", { name: "Consultation Booking" })).not.toBeInTheDocument()
+		const signature = screen.getByRole("button", { name: "Signature" })
+		await user.click(signature)
+		expect(signature).toHaveAttribute("aria-current", "location")
+		expect(screen.getByRole("button", { name: "Your Details" })).not.toHaveAttribute("aria-current")
 	})
 })

@@ -1,63 +1,51 @@
 "use client"
 
-import type { ReactNode } from "react"
-
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { profileTabItems, type ProfileTabId } from "@/features/profile/lib/profile-tabs"
+import type { EnpJumpHash, EnpJumpSection } from "@/features/profile/lib/profile-tabs"
 
+/**
+ * In-page jump buttons for the ENP profile. Every section stays visible;
+ * a click scrolls to the section, sets the hash, highlights it, and moves focus.
+ */
 export function ProfileSectionTabs({
-	tabs,
-	value,
-	onValueChange,
-	panels,
+	sections,
+	activeHash,
+	onJump,
 	className,
 }: {
-	tabs: readonly ProfileTabId[]
-	value: ProfileTabId
-	onValueChange: (tab: ProfileTabId) => void
-	panels: Partial<Record<ProfileTabId, ReactNode>>
+	sections: readonly EnpJumpSection[]
+	activeHash: EnpJumpHash | null
+	onJump: (hash: EnpJumpHash) => void
 	className?: string
 }) {
-	const items = profileTabItems(tabs)
-
 	return (
-		<Tabs
-			value={value}
-			onValueChange={next => {
-				if (tabs.includes(next as ProfileTabId)) onValueChange(next as ProfileTabId)
-			}}
-			className={cn("gap-6", className)}
-			data-testid="profile-section-tabs"
+		<nav
+			aria-label="Profile sections"
+			data-testid="profile-section-jumps"
+			className={cn(
+				"bg-background/95 supports-backdrop-filter:bg-background/80 sticky top-14 z-20 -mx-1 border-b backdrop-blur",
+				className
+			)}
 		>
-			<TabsList
-				variant="line"
-				activateOnFocus
-				aria-label="Profile sections"
-				className="h-auto w-full max-w-full flex-nowrap justify-start overflow-x-auto rounded-none p-0"
-			>
-				{items.map(item => (
-					<TabsTrigger
-						key={item.id}
-						value={item.id}
-						id={`profile-tab-${item.id}`}
-						className="h-auto flex-none shrink-0 px-3 py-2.5"
-					>
-						{item.label}
-					</TabsTrigger>
-				))}
-			</TabsList>
-			{items.map(item => (
-				<TabsContent
-					key={item.id}
-					value={item.id}
-					id={`profile-tabpanel-${item.id}`}
-					aria-labelledby={`profile-tab-${item.id}`}
-					className="outline-none"
-				>
-					{panels[item.id]}
-				</TabsContent>
-			))}
-		</Tabs>
+			<div className="flex flex-nowrap gap-2 overflow-x-auto px-1 py-2">
+				{sections.map(section => {
+					const selected = activeHash === section.hash
+					return (
+						<Button
+							key={section.hash}
+							type="button"
+							size="sm"
+							variant={selected ? "default" : "outline"}
+							aria-current={selected ? "location" : undefined}
+							className="shrink-0"
+							onClick={() => onJump(section.hash)}
+						>
+							{section.label}
+						</Button>
+					)
+				})}
+			</div>
+		</nav>
 	)
 }
