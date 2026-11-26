@@ -69,8 +69,8 @@ describe("Hero", () => {
 		for (const ring of rings) {
 			expect(ring).toHaveAttribute("pathLength", "1")
 			expect(ring).toHaveAttribute("stroke-dasharray", "1")
-			expect(ring).toHaveAttribute("stroke-width", "1")
-			expect(ring).toHaveAttribute("vector-effect", "non-scaling-stroke")
+			expect(ring).toHaveAttribute("stroke-width", "0.5")
+			expect(ring).not.toHaveAttribute("vector-effect")
 			expect(ring.getAttribute("stroke-dashoffset")).not.toBeNull()
 		}
 	})
@@ -84,8 +84,8 @@ describe("Hero", () => {
 		for (const ring of rings) {
 			expect(ring).toHaveAttribute("pathLength", "1")
 			expect(ring).toHaveAttribute("stroke-dasharray", "1")
-			expect(ring).toHaveAttribute("stroke-width", "1")
-			expect(ring).toHaveAttribute("vector-effect", "non-scaling-stroke")
+			expect(ring).toHaveAttribute("stroke-width", "0.5")
+			expect(ring).not.toHaveAttribute("vector-effect")
 			expect(ring).toHaveAttribute("stroke-dashoffset", "0")
 		}
 	})
