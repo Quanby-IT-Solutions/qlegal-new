@@ -192,6 +192,11 @@
 	[role="button"] {
 		touch-action: manipulation;
 	}
+	/* Hide Edge/Windows native password reveal so only our PasswordInput toggle is shown. */
+	input[type="password"]::-ms-reveal,
+	input[type="password"]::-ms-clear {
+		display: none;
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {

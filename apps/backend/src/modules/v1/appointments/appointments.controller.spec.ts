@@ -143,6 +143,15 @@ describe("AppointmentsController source contract", () => {
 		)
 	})
 
+	it("keeps consultation quote holds visible while hiding notarization checkout shells", () => {
+		const exclude = serviceSource.slice(
+			serviceSource.indexOf("private excludeDocumentReviewStagingAppointments("),
+			serviceSource.indexOf("private excludeInPersonQuicksignAppointments(")
+		)
+		expect(exclude).toContain('ne(appointments.status, "quote_sent")')
+		expect(exclude).toContain('eq(appointments.appointmentPurpose, "consultation")')
+	})
+
 	it("scopes appointment lists by firm exact workspace vs personal non-firm stamps", () => {
 		const helpers = serviceSource.slice(
 			serviceSource.indexOf("private firmSubOrgIdSubquery("),

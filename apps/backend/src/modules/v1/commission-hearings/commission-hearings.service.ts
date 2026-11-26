@@ -37,6 +37,7 @@ import {
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
 import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { manilaCalendarDate } from "@/modules/v1/sessions/lib/manila-calendar-date"
 import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
@@ -1343,7 +1344,11 @@ export class CommissionHearingsService {
 		options?: { requireLiveness?: boolean }
 	) {
 		const requireLiveness = options?.requireLiveness !== false
-		if (requireLiveness && !(await isDevSessionLivenessBypass(userId))) {
+		if (
+			requireLiveness &&
+			(await isDailyLivenessModuleEnabled()) &&
+			!(await isDevSessionLivenessBypass(userId))
+		) {
 			const today = manilaCalendarDate()
 			const [dailyPass] = await db
 				.select({ id: dailyLivenessValidations.id })

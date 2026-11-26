@@ -9,11 +9,21 @@ export type ReplyPreviewSource = Pick<
 	unavailable?: boolean
 }
 
+export const DM_REPLY_DELETED_COPY = "Original message was deleted"
+
+/** The quoted original can't be shown or jumped to (missing, unavailable or deleted). */
+export function isDmReplyOriginalGone(
+	source: ReplyPreviewSource | MessageReplyTo | null | undefined
+): boolean {
+	if (!source) return true
+	if ("unavailable" in source && source.unavailable) return true
+	return Boolean(source.isDeletedForEveryone)
+}
+
 /** Compact one-line preview used in composer bars and Messenger-style quotes. */
 export function dmReplyPreviewText(source: ReplyPreviewSource | MessageReplyTo | null | undefined): string {
-	if (!source) return "Original message unavailable"
-	if ("unavailable" in source && source.unavailable) return "Original message unavailable"
-	if (source.isDeletedForEveryone) return "Original message was deleted"
+	// T-013 §5.2: one fallback for a missing, unavailable or deleted original.
+	if (!source || isDmReplyOriginalGone(source)) return DM_REPLY_DELETED_COPY
 
 	const content = source.content?.trim() ?? ""
 	const documentShare = parseSecretaryDocumentShare(content)

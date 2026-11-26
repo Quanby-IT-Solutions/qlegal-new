@@ -1,35 +1,31 @@
 "use client"
 
 import * as React from "react"
-import { Download04Icon, File01Icon } from "@hugeicons/core-free-icons"
+import { Download04Icon, File01Icon, ImageNotFound01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import { Button } from "@/core/components/ui/button"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import {
+	DmImageLightbox,
+	useDmImageGallery,
+} from "@/features/messages/components/dm-image-lightbox"
+import { fetchDmFileBlob, saveDmBlob, useDmFileBlob } from "@/features/messages/lib/dm-file-blob"
+import {
+	dmDownloadFileName,
+	dmLabelLooksLikeDocument,
 	fileObjectIdFromDmFileUrl,
 	isDmImageAttachment,
 } from "@/features/messages/lib/upload-dm-attachment"
-import { env } from "@/env"
 
-async function fetchDmFileBlob(fileObjectId: string): Promise<Blob> {
-	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
-	const res = await fetch(`${base}/v1/files/${encodeURIComponent(fileObjectId)}`, {
-		credentials: "include",
-	})
-	if (!res.ok) {
-		throw new Error(`Could not load attachment (${res.status})`)
-	}
-	return res.blob()
-}
-
-function sanitizeDownloadName(name: string): string {
-	const trimmed = name.trim() || "attachment"
-	return trimmed.replace(/[^\w.\-]+/g, "_").slice(0, 200)
-}
-
+/**
+ * T-013 §4: a QChat attachment. The fetched bytes decide what it is (`blob.type`), not the name:
+ * an image gets a thumbnail that opens the lightbox, anything else (including a pre-fix photo
+ * that was stored as a PDF) gets the file chip.
+ */
 export function DmMessageAttachment({
 	fileUrl,
 	fileName,
@@ -41,33 +37,18 @@ export function DmMessageAttachment({
 }) {
 	const fileObjectId = fileObjectIdFromDmFileUrl(fileUrl)
 	const label = fileName.trim() || "Attachment"
-	const isImage = isDmImageAttachment(label)
-	const [previewUrl, setPreviewUrl] = React.useState<string | null>(null)
-	const [loadingPreview, setLoadingPreview] = React.useState(false)
+	// A .pdf/.docx name is enough to draw the chip; anything else is fetched to see its type.
+	const probe = Boolean(fileObjectId) && !dmLabelLooksLikeDocument(label)
+	const file = useDmFileBlob(fileObjectId, { enabled: probe })
 	const [downloading, setDownloading] = React.useState(false)
+	const [lightboxOpen, setLightboxOpen] = React.useState(false)
+	const gallery = useDmImageGallery()
 
+	const isImage = file.status === "ready" && isDmImageAttachment(label, file.blob.type)
+	const reportKind = gallery?.reportKind
 	React.useEffect(() => {
-		if (!isImage || !fileObjectId) return
-		let revoked = false
-		let objectUrl: string | null = null
-		setLoadingPreview(true)
-		void fetchDmFileBlob(fileObjectId)
-			.then(blob => {
-				if (revoked) return
-				objectUrl = URL.createObjectURL(blob)
-				setPreviewUrl(objectUrl)
-			})
-			.catch(() => {
-				if (!revoked) setPreviewUrl(null)
-			})
-			.finally(() => {
-				if (!revoked) setLoadingPreview(false)
-			})
-		return () => {
-			revoked = true
-			if (objectUrl) URL.revokeObjectURL(objectUrl)
-		}
-	}, [fileObjectId, isImage])
+		if (fileObjectId && reportKind && file.status === "ready") reportKind(fileObjectId, isImage)
+	}, [file.status, fileObjectId, isImage, reportKind])
 
 	async function handleDownload() {
 		if (!fileObjectId) {
@@ -76,16 +57,8 @@ export function DmMessageAttachment({
 		}
 		setDownloading(true)
 		try {
-			const blob = await fetchDmFileBlob(fileObjectId)
-			const url = URL.createObjectURL(blob)
-			const anchor = document.createElement("a")
-			anchor.href = url
-			anchor.download = sanitizeDownloadName(label)
-			anchor.rel = "noopener"
-			document.body.appendChild(anchor)
-			anchor.click()
-			anchor.remove()
-			URL.revokeObjectURL(url)
+			const blob = file.status === "ready" ? file.blob : await fetchDmFileBlob(fileObjectId)
+			saveDmBlob(blob, dmDownloadFileName(label, blob.type))
 		} catch {
 			toast.error("Could not download the attachment.")
 		} finally {
@@ -93,43 +66,112 @@ export function DmMessageAttachment({
 		}
 	}
 
+	function openLightbox() {
+		if (!fileObjectId) return
+		if (gallery) gallery.open(fileObjectId)
+		else setLightboxOpen(true)
+	}
+
 	if (!fileObjectId && !fileUrl) return null
 
-	return (
-		<div className="mt-1.5 space-y-1.5">
-			{isImage ? (
-				<div
+	const frameClass = cn(
+		"rounded-xl border",
+		variant === "sent" ? "border-primary-foreground/20" : "border-border/60"
+	)
+
+	if (probe && (file.status === "loading" || file.status === "idle")) {
+		return (
+			<div className="mt-1.5">
+				<Skeleton
+					className="h-36 w-56 max-w-[min(20rem,100%)] rounded-xl"
+					role="status"
+					aria-label="Loading image"
+				/>
+			</div>
+		)
+	}
+
+	if (isImage && file.status === "ready" && file.url) {
+		return (
+			<div className="group/dm-image relative mt-1.5 w-fit max-w-full">
+				<button
+					type="button"
+					onClick={openLightbox}
+					aria-label={label === "Attachment" ? "View image" : `View ${label}`}
 					className={cn(
-						"overflow-hidden rounded-xl border",
-						variant === "sent" ? "border-primary-foreground/20" : "border-border/60"
+						frameClass,
+						"focus-visible:outline-ring block max-w-[min(20rem,100%)] overflow-hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2",
+						variant === "sent" && "focus-visible:outline-primary-foreground"
 					)}
 				>
-					{loadingPreview ? (
-						<div className="bg-muted/40 flex h-36 w-full max-w-xs items-center justify-center">
-							<Spinner className="size-5" />
-						</div>
-					) : previewUrl ? (
-						// min() with 100%: a 320px cap alone overflowed the ~270px bubble on phones,
-						// and the wrapper's overflow-hidden silently cut the photo's right edge.
-						// eslint-disable-next-line @next/next/no-img-element -- authenticated blob preview
-						<img
-							src={previewUrl}
-							alt={label}
-							className="max-h-64 max-w-[min(20rem,100%)] object-contain"
-						/>
+					{/* min() with 100%: a 320px cap alone overflowed the ~270px bubble on phones. */}
+					{/* eslint-disable-next-line @next/next/no-img-element -- authenticated blob preview */}
+					<img
+						src={file.url}
+						alt={label === "Attachment" ? "Image" : label}
+						className="block max-h-64 max-w-full object-contain"
+						onLoad={event => {
+							// No width/height on the DTO: size the box from the decoded image (§4.1).
+							const img = event.currentTarget
+							if (img.naturalWidth && img.naturalHeight) {
+								img.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`
+							}
+						}}
+					/>
+				</button>
+				<button
+					type="button"
+					onClick={() => void handleDownload()}
+					disabled={downloading}
+					aria-label={`Download ${label}`}
+					className="focus-visible:outline-ring absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-black/55 text-white opacity-0 outline-none group-focus-within/dm-image:opacity-100 group-hover/dm-image:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 motion-safe:transition-opacity [@media(hover:none)]:opacity-100"
+				>
+					{downloading ? (
+						<Spinner className="size-3.5" />
 					) : (
-						<button
-							type="button"
-							onClick={() => void handleDownload()}
-							className="bg-muted/40 text-muted-foreground flex h-28 w-full max-w-xs items-center justify-center gap-2 text-xs"
-						>
-							<HugeiconsIcon icon={File01Icon} className="size-4" />
-							Open image
-						</button>
+						<HugeiconsIcon icon={Download04Icon} className="size-3.5" aria-hidden />
 					)}
-				</div>
-			) : null}
+				</button>
+				{!gallery ? (
+					<DmImageLightbox
+						items={[{ fileObjectId: fileObjectId!, label }]}
+						openId={lightboxOpen ? fileObjectId : null}
+						onOpenIdChange={id => setLightboxOpen(Boolean(id))}
+					/>
+				) : null}
+			</div>
+		)
+	}
 
+	if (file.status === "error" && isDmImageAttachment(label)) {
+		return (
+			<div
+				className="border-muted-foreground bg-muted/40 text-foreground mt-1.5 flex w-56 max-w-[min(20rem,100%)] flex-col items-center gap-2 rounded-xl border border-dashed px-3 py-4 text-center"
+				role="group"
+				aria-label={`${label}: couldn't load image`}
+			>
+				<HugeiconsIcon
+					icon={ImageNotFound01Icon}
+					className="text-muted-foreground size-6"
+					aria-hidden
+				/>
+				<p className="text-xs">Couldn&apos;t load image</p>
+				<Button
+					type="button"
+					size="sm"
+					variant="outline"
+					onClick={() => void handleDownload()}
+					disabled={downloading}
+				>
+					{downloading ? <Spinner className="size-3.5" /> : null}
+					Download
+				</Button>
+			</div>
+		)
+	}
+
+	return (
+		<div className="mt-1.5">
 			<div
 				className={cn(
 					"flex max-w-xs items-center gap-2 rounded-xl border px-2.5 py-2",

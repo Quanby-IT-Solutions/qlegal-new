@@ -93,7 +93,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 		{
 			...dialogStepOptions,
 			icon: tourIcon.verified,
-			title: "Sign entry",
+			title: "Sign Entry",
 			content:
 				"Once you have acknowledged and drawn your signature, submit the entry to complete your electronic notarial book record.",
 			selector: `#${tourAnchors.renPrincipalSignEntryBtn}`,

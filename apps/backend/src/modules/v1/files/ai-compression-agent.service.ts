@@ -41,6 +41,7 @@ export class AiCompressionAgentService {
 			mime: args.mime,
 			originalName: args.originalName,
 			originalSizeBytes: args.originalSizeBytes,
+			purpose: args.purpose,
 		})
 
 		if (result.status === "applied") {

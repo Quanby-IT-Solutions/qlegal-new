@@ -135,8 +135,9 @@ export function SendBookingQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	/** e-Snapped / AltPayNet e-invoice is being retired; keep hidden until fully removed. */
 	const altpaynetEnabled = false
-	/** Platform PayMongo checkout — temporarily disabled in the send-quote picker. */
-	const paymongoEnabled = false
+	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
+	/** Platform PayMongo checkout — consultation quotes only (notarization stays offline/external). */
+	const paymongoEnabled = isConsultationQuote
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointment?.id)
 	const [notes, setNotes] = React.useState("")
@@ -401,7 +402,6 @@ export function SendBookingQuoteDialog({
 		)
 	}
 
-	const isConsultationQuote = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const totalPhp = lines.reduce((sum, line) => {
 		const feePhp = Number.parseInt(line.feePhp, 10)
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)

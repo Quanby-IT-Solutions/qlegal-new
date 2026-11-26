@@ -23,6 +23,7 @@ import {
 	AdvanceDocumentReviewQuicksignResponseSchema,
 	ApproveDocumentReviewRequestResponseSchema,
 	ApproveDocumentReviewRequestSchema,
+	CancelDocumentReviewRequestSchema,
 	ClaimDocumentReviewRequestSchema,
 	CreateDocumentReviewRequestSchema,
 	CreateEnpInitiatedDocumentReviewSchema,
@@ -32,9 +33,11 @@ import {
 	DocumentReviewRequestIdSchema,
 	DocumentReviewRequestSchema,
 	EnpClientSchema,
+	EnpFailedUploadAttemptSchema,
 	EnsureDocumentReviewQuoteAppointmentResponseSchema,
 	EnsureDocumentReviewQuoteAppointmentSchema,
 	ListEnpClientsInputSchema,
+	ListEnpFailedUploadAttemptsInputSchema,
 	PrepareDocumentReviewQuicksignSigningResponseSchema,
 	PrepareDocumentReviewQuicksignSigningSchema,
 	RejectDocumentReviewRequestSchema,
@@ -140,6 +143,17 @@ export const documentReviewRequestsContract = {
 		})
 		.input(ListEnpClientsInputSchema)
 		.output(z.array(EnpClientSchema)),
+
+	listFailedUploadAttempts: oc
+		.route({
+			method: "GET",
+			path: "/document-review-requests/enp/failed-upload-attempts",
+			summary:
+				"ENP lists recent directed (QR / directory) client uploads that failed before a review was created",
+			tags: ["Document Review Requests"],
+		})
+		.input(ListEnpFailedUploadAttemptsInputSchema)
+		.output(z.array(EnpFailedUploadAttemptSchema)),
 
 	createByEnpWithQuote: oc
 		.route({
@@ -316,11 +330,10 @@ export const documentReviewRequestsContract = {
 		.route({
 			method: "POST",
 			path: "/document-review-requests/{id}/cancel",
-			summary:
-				"Client withdraws an open upload, returns a pool upload to the open pool, or cancels a direct booking",
+			summary: "Client cancels a review request or chooses whether a pool upload returns to the pool",
 			tags: ["Document Review Requests"],
 		})
-		.input(DocumentReviewRequestIdSchema)
+		.input(CancelDocumentReviewRequestSchema)
 		.output(DocumentReviewRequestSchema),
 
 	replaceFile: oc

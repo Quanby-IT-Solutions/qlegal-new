@@ -168,8 +168,31 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 	throw new BadRequestException(`MIME type "${mime}" is not allowed for bucket "${bucket}"`)
 }
 
+export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+/**
+ * T-013: QChat attachments, in step with the web allow-list (`upload-dm-attachment.ts`
+ * `ALLOWED_MIME`). No SVG: an attachment is streamed from the API origin and SVG can carry script.
+ */
+export const DM_ATTACHMENT_MIMES: ReadonlySet<string> = new Set([
+	"application/pdf",
+	DOCX_MIME,
+	"image/jpeg",
+	"image/jpg",
+	"image/png",
+	"image/gif",
+	"image/webp",
+	"image/bmp",
+])
+
+export const DM_ATTACHMENT_TYPE_MESSAGE = "Only images, PDF, and DOCX files are allowed."
+
 export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: string): void {
 	const m = mime.toLowerCase()
+	if (purpose === "dm_attachment") {
+		if (DM_ATTACHMENT_MIMES.has(m)) return
+		throw new BadRequestException(DM_ATTACHMENT_TYPE_MESSAGE)
+	}
 	if (purpose === "legal_template_upload") {
 		if (
 			m === "application/pdf" ||

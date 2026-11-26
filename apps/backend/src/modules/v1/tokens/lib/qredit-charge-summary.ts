@@ -1,3 +1,5 @@
+import { normalizeQreditAmount } from "@repo/contracts"
+
 const CHARGE_LABELS: Record<string, string> = {
 	session_fee: "Session fee",
 	session_liveness: "Liveness check",
@@ -71,10 +73,13 @@ export function summarizeAppointmentQreditCharges(
 	let postpaidTokens = 0
 	let chargedAt: Date | null = null
 	for (const row of rows) {
-		const tokens = Math.abs(Math.floor(row.amountTokens))
-		byType.set(row.entryType, (byType.get(row.entryType) ?? 0) + tokens)
-		totalTokens += tokens
-		postpaidTokens += Math.max(0, Math.floor(row.postpaidTokens))
+		// Keep 1-decimal OFW promo amounts (e.g. 2.5); do not floor to whole Qredits.
+		const tokens = normalizeQreditAmount(Math.abs(Number(row.amountTokens)))
+		byType.set(row.entryType, normalizeQreditAmount((byType.get(row.entryType) ?? 0) + tokens))
+		totalTokens = normalizeQreditAmount(totalTokens + tokens)
+		postpaidTokens = normalizeQreditAmount(
+			postpaidTokens + Math.max(0, Number(row.postpaidTokens) || 0)
+		)
 		if (!chargedAt || row.createdAt > chargedAt) chargedAt = row.createdAt
 	}
 	if (rows.length === 0) return null

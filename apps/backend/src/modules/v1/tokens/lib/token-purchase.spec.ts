@@ -384,6 +384,24 @@ describe("estimateSessionTokenCharge", () => {
 		])
 	})
 
+	it("applies staff OFW 50% time multiplier on overseas consultation estimates", () => {
+		const estimate = estimateSessionTokenCharge({
+			expectedSessionSignerCount: 2,
+			documentCount: 0,
+			sessionMode: "remote",
+			appointmentPurpose: "consultation",
+			durationMinutes: 30,
+			isInPhilippines: false,
+			timeMultiplier: 0.5,
+			enpUserId: "enp-1",
+		})
+
+		expect(estimate.totalTokens).toBe(2.5)
+		expect(estimate.breakdown).toEqual([
+			{ label: "1 × 30 min × 5 Qredits × 50%", tokens: 2.5 },
+		])
+	})
+
 	it("scales with declared signer count and has no meeting time note", () => {
 		const estimate = estimateSessionTokenCharge({
 			expectedSessionSignerCount: 4,

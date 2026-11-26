@@ -120,6 +120,17 @@ export const enpNavHelpTextByHref: Record<string, string> = {
 	"/billing-accounts": "Your billing accounts and statements.",
 }
 
+/** Hover/focus helper text for each client sidebar item. */
+export const clientNavHelpTextByHref: Record<string, string> = {
+	"/dashboard": "Your overview of upcoming sessions, requests and activity.",
+	"/templates": "Document templates you can use for notarization.",
+	"/transactions": "Book a notarization or upload a document for review.",
+	"/recordings": "Video recordings of your notarization sessions.",
+	"/notarized": "Your documents that have been notarized.",
+	"/qchat": "Chat with your notary and support.",
+	"/billing-statements": "Your billing statements and payment history.",
+}
+
 export const adminNavItems: NavItem[] = [
 	{
 		label: "System",

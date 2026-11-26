@@ -453,7 +453,7 @@ export function AppointmentMeetingContent({
 	const isMeetingTimeBilling = apt !== undefined && apt.sessionMode !== "in_person"
 	const unfinishedChoiceQ = useUnfinishedExtensionChoiceQuery(
 		appointmentId,
-		(isEnp || isClient) && !isConsultation && isMeetingTimeBilling
+		(isEnp || isClient) && isMeetingTimeBilling && !isConsultation
 	)
 	const createClientExtension = useCreateClientExtensionRequestMutation()
 	const rejectClientExtension = useRejectClientExtensionRequestMutation()
@@ -765,8 +765,10 @@ export function AppointmentMeetingContent({
 	const zeroQuoteRenExtension = paymentStatus?.breakdown?.notarialFeePhp === 0
 	zeroQuoteRenExtensionRef.current = zeroQuoteRenExtension
 	const extensionUnit = resolveExtensionDisplayUnit({
-		extensionBlockMinutes: paymentStatus?.extensionBlockMinutes,
-		extensionFeePerBlockPhp: paymentStatus?.extensionFeePerBlockPhp,
+		extensionBlockMinutes:
+			unfinishedChoiceQ.data?.blockMinutes ?? paymentStatus?.extensionBlockMinutes,
+		extensionFeePerBlockPhp:
+			unfinishedChoiceQ.data?.clientFeePhp ?? paymentStatus?.extensionFeePerBlockPhp,
 		extensionFeeOwedPhp: paymentStatus?.extensionFeeOwedPhp,
 		durationMinutes: apt?.durationMinutes,
 		isConsultation,
@@ -2397,8 +2399,12 @@ export function AppointmentMeetingContent({
 		!enbSigningComplete &&
 		(enbSigningData?.pendingCount ?? 0) > 0
 	const showExtendSessionAction =
-		isEnp && isMeetingTimeBilling && extendOfferOpen && !paymentStatus?.extensionPaymentPending
-	const showEnpFaultExtension = showExtendSessionAction && !isConsultation
+		isEnp &&
+		!isConsultation &&
+		isMeetingTimeBilling &&
+		extendOfferOpen &&
+		!paymentStatus?.extensionPaymentPending
+	const showEnpFaultExtension = showExtendSessionAction
 	const extensionControls = renExtensionControls({
 		isClient,
 		isEnp,

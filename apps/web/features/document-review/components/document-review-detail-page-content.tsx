@@ -136,6 +136,7 @@ import { HybridSetupPanel } from "./hybrid-setup-panel"
 import { IenSessionLaunchDialog } from "./ien-session-launch-dialog"
 import { MarketplaceOfferCountdown } from "./marketplace-offer-countdown"
 import { CtcDecisionPanel } from "./ctc-decision-panel"
+import { PublicPoolCancelDialog, type PublicPoolCancelAction } from "./public-pool-cancel-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import {
 	DOCUMENT_REVIEW_REPLACE_ADVISORY,
@@ -343,6 +344,7 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 	const [sendQuoteOpen, setSendQuoteOpen] = React.useState(false)
 	const [credentialsGateOpen, setCredentialsGateOpen] = React.useState(false)
 	const [declineOpen, setDeclineOpen] = React.useState(false)
+	const [cancelDialogOpen, setCancelDialogOpen] = React.useState(false)
 	const [quicksignBusy, setQuicksignBusy] = React.useState(false)
 	const [chatOpen, setChatOpen] = React.useState(false)
 	const [selectedFileId, setSelectedFileId] = React.useState<string | null>(null)
@@ -774,14 +776,22 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 			: "") ||
 		null
 
-	async function cancelRequest() {
+	async function cancelRequest(poolAction?: PublicPoolCancelAction) {
 		try {
-			const updated = await cancelMutation.mutateAsync(request.id)
-			toast.success(
-				updated.status === "open"
-					? "Cancelled — upload returned to the open pool for other notaries"
-					: "Request cancelled"
-			)
+			const updated = await cancelMutation.mutateAsync({ id: request.id, poolAction })
+			if (poolAction === "return_to_pool") {
+				toast.success("Upload is available in the public pool")
+				setCancelDialogOpen(false)
+			} else if (poolAction === "cancel_completely") {
+				toast.success("Upload cancelled completely")
+				setCancelDialogOpen(false)
+			} else {
+				toast.success(
+					updated.status === "open"
+						? "Cancelled — upload returned to the open pool for other notaries"
+						: "Request cancelled"
+				)
+			}
 			await requestQ.refetch()
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Cancellation failed")
@@ -867,6 +877,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				open={declineOpen}
 				onOpenChange={setDeclineOpen}
 				onSuccess={() => router.push("/appointments?tab=reviews" as Route)}
+			/>
+			<PublicPoolCancelDialog
+				open={cancelDialogOpen}
+				onOpenChange={setCancelDialogOpen}
+				hasAssignedEnp={Boolean(request.enpId)}
+				pending={cancelMutation.isPending}
+				onConfirm={poolAction => void cancelRequest(poolAction)}
 			/>
 
 			<header className="min-w-0 space-y-4">
@@ -1174,7 +1191,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									type="button"
 									variant="outline"
 									className="hover:border-destructive hover:text-destructive"
-									onClick={() => void cancelRequest()}
+									onClick={() => {
+										if (!request.directEnpUserId && request.initiatedBy !== "enp") {
+											setCancelDialogOpen(true)
+											return
+										}
+										void cancelRequest()
+									}}
 									disabled={cancelMutation.isPending}
 								>
 									Cancel

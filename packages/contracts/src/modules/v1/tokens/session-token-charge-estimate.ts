@@ -60,6 +60,16 @@ export function normalizeQreditAmount(value: number): number {
 }
 
 /**
+ * Coerce a stored/API time multiplier (number or numeric string) for consultation Qredits.
+ * Returns null when missing, non-positive, or non-finite (caller treats as 1×).
+ */
+export function resolveQreditTimeMultiplier(value: unknown): number | null {
+	const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN
+	if (!Number.isFinite(n) || n <= 0) return null
+	return n
+}
+
+/**
  * Per-block consultation Qredit rate. Unknown / missing location defaults to the
  * in-Philippines rate so we never surprise a domestic booking.
  */
@@ -83,9 +93,8 @@ export function consultationTimeBlockQredits(
 		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : CONSULTATION_DEFAULT_DURATION_MINUTES
 	const perBlock = consultationQreditsPerBlock(options?.isInPhilippines)
 	const base = Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES)) * perBlock
-	const multRaw = Number(options?.timeMultiplier)
-	const multiplier =
-		Number.isFinite(multRaw) && multRaw > 0 && multRaw !== 1 ? multRaw : 1
+	const resolved = resolveQreditTimeMultiplier(options?.timeMultiplier)
+	const multiplier = resolved != null && resolved !== 1 ? resolved : 1
 	return normalizeQreditAmount(base * multiplier)
 }
 
@@ -357,12 +366,13 @@ export function buildConsultationTimeBlockBreakdown(
 	const mins =
 		Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : CONSULTATION_DEFAULT_DURATION_MINUTES
 	const blocks = Math.max(1, Math.ceil(mins / CONSULTATION_TOKEN_BLOCK_MINUTES))
-	return [
-		{
-			label: `${blocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`,
-			tokens,
-		},
-	]
+	const resolved = resolveQreditTimeMultiplier(options?.timeMultiplier)
+	const rateLabel = `${blocks} × ${CONSULTATION_TOKEN_BLOCK_MINUTES} min × ${perBlock} Qredit${perBlock === 1 ? "" : "s"}`
+	const label =
+		resolved != null && resolved !== 1
+			? `${rateLabel} × ${Math.round(resolved * 100)}%`
+			: rateLabel
+	return [{ label, tokens }]
 }
 
 function estimateConsultationSessionTokenCharge(

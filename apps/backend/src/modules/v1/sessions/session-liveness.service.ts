@@ -30,6 +30,7 @@ import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { applyLivenessDecisionFromHypervergeOutput } from "@/modules/v1/onboarding/lib/apply-liveness-from-hyperverge-output"
+import { isDailyLivenessModuleEnabled } from "@/modules/v1/platform-modules/lib/daily-liveness-module"
 import {
 	hasSuccessfulHypervergeKyc,
 	isProfileIdentityVerified,
@@ -327,6 +328,7 @@ export class SessionLivenessService {
 	}
 
 	async hasDailyLivenessPass(userId: string): Promise<boolean> {
+		if (!(await isDailyLivenessModuleEnabled())) return true
 		if (await isDevSessionLivenessBypass(userId)) return true
 		const today = manilaCalendarDate()
 		const [row] = await db
@@ -344,6 +346,14 @@ export class SessionLivenessService {
 	}
 
 	async getDailyLivenessStatus(userId: string): Promise<StatusDto> {
+		if (!(await isDailyLivenessModuleEnabled())) {
+			return {
+				isVerified: true,
+				verifiedAt: new Date().toISOString(),
+				transactionId: "DAILY_LIVENESS_MODULE_OFF",
+				decision: null,
+			}
+		}
 		if (await isDevSessionLivenessBypass(userId)) {
 			return {
 				isVerified: true,

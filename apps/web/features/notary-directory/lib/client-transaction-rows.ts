@@ -68,6 +68,9 @@ export type ClientTransactionRow = {
 	/** Viewer is on this booking only as an invited guest principal/witness. */
 	viewerIsGuestInvitee: boolean
 	viewerInviteRole: "principal" | "witness" | null
+	/** True for client uploads that can return to the public ENP pool. */
+	isPublicPoolUpload?: boolean
+	hasAssignedEnp?: boolean
 }
 
 /**
@@ -339,6 +342,8 @@ function rowFromUpload(upload: DocumentReviewRequest): ClientTransactionRow | nu
 		start: uploadStart(upload),
 		viewerIsGuestInvitee: false,
 		viewerInviteRole: null,
+		isPublicPoolUpload: !upload.directEnpUserId && upload.initiatedBy !== "enp",
+		hasAssignedEnp: Boolean(upload.enpId),
 		amountPhp,
 		status,
 		notarizationType: upload.notarizationType,

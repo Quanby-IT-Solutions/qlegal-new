@@ -60,12 +60,18 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"billeroo_sync",
 	"postpaid_settlement",
 	"signup_bonus_forfeit",
+	"admin_grant",
 ])
 
+/**
+ * Wallet / ledger Qredit amounts. Not `.int()` — DB + OFW promo use 1-decimal values (e.g. 2.5).
+ * Strict int encode on getBalance surfaces as "Output validation failed".
+ */
 export const TokenLedgerEntrySchema = z.object({
 	id: z.string(),
-	amountTokens: z.number().int(),
-	balanceAfterTokens: z.number().int(),
+	/** Signed: positive credit, negative debit. Allows 1-decimal OFW promo amounts. */
+	amountTokens: z.number(),
+	balanceAfterTokens: z.number(),
 	entryType: TokenLedgerEntryTypeEnum,
 	paymentIntentId: z.string().nullable(),
 	appointmentId: z.string().nullable().optional(),
@@ -78,8 +84,9 @@ export const TokenLedgerEntrySchema = z.object({
 export const TokenOutstandingDebtSchema = z.object({
 	ledgerId: z.string(),
 	entryType: z.union([TokenLedgerEntryTypeEnum, z.literal("unspecified")]),
-	amountTokens: z.number().int().positive(),
-	originalAmountTokens: z.number().int().positive(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	amountTokens: z.number().positive(),
+	originalAmountTokens: z.number().positive(),
 	appointmentId: z.string().nullable().optional(),
 	appointmentTitle: z.string().nullable().optional(),
 	createdAt: z.string(),
@@ -94,28 +101,30 @@ export const TokenPostpaidStateSchema = z.object({
 	enabled: z.boolean(),
 	/** An overdue statement suspended postpaid; prepaid rules apply until it's paid. */
 	suspended: z.boolean(),
-	unbilledTokens: z.number().int().nonnegative(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	unbilledTokens: z.number().nonnegative(),
 	unbilledPhp: z.number().int().nonnegative(),
 	/** Most postpaid Qredits the wallet may owe (unbilled plus unpaid statements). */
-	creditLimitTokens: z.number().int().nonnegative().optional(),
+	creditLimitTokens: z.number().nonnegative().optional(),
 	/** Postpaid Qredits still available before new spends are blocked. */
-	remainingTokens: z.number().int().nonnegative().optional(),
+	remainingTokens: z.number().nonnegative().optional(),
 	/** Owed Qredits are at least 80% of the limit. */
 	nearLimit: z.boolean().optional(),
 })
 
 export const TokenBalanceSchema = z.object({
-	availableTokens: z.number().int().nonnegative(),
-	tokenDebt: z.number().int().nonnegative().default(0),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	availableTokens: z.number().nonnegative(),
+	tokenDebt: z.number().nonnegative().default(0),
 	/**
 	 * Portion of `availableTokens` that still originates from cancelled-booking credits.
 	 * Capped by current available balance (session spend can reduce this implicitly).
 	 */
-	fromCancellationTokens: z.number().int().nonnegative().default(0),
+	fromCancellationTokens: z.number().nonnegative().default(0),
 	/** Portion of `availableTokens` from signup bonus / admin codes (local only, spent first). */
-	bonusTokens: z.number().int().nonnegative().default(0),
+	bonusTokens: z.number().nonnegative().default(0),
 	/** Billeroo-paid Qredits still waiting for AltPayNet approval; not spendable yet. */
-	pendingApprovalTokens: z.number().int().nonnegative().default(0),
+	pendingApprovalTokens: z.number().nonnegative().default(0),
 	/** Approved vouchers on the ENP's Billeroo company. Null when Billeroo is off or unreachable. */
 	billerooAvailableVouchers: z.number().int().nonnegative().nullable().optional(),
 	/** Line items that make up `tokenDebt` (FIFO after purchases / debt_repay). */
@@ -138,11 +147,11 @@ export const TokenApplyToQuoteInputSchema = z.object({
 })
 
 export const TokenApplyToQuoteResultSchema = z.object({
-	appliedTokens: z.number().int().nonnegative(),
+	appliedTokens: z.number().nonnegative(),
 	appliedPhp: z.number().int().nonnegative(),
 	remainingDuePhp: z.number().int().nonnegative(),
-	availableTokens: z.number().int().nonnegative(),
-	fromCancellationTokens: z.number().int().nonnegative(),
+	availableTokens: z.number().nonnegative(),
+	fromCancellationTokens: z.number().nonnegative(),
 	fullyCovered: z.boolean(),
 	appointmentId: z.string(),
 	appointmentStatus: z.string().optional(),
@@ -153,10 +162,10 @@ export const TokenRemoveFromQuoteInputSchema = z.object({
 })
 
 export const TokenRemoveFromQuoteResultSchema = z.object({
-	restoredTokens: z.number().int().nonnegative(),
+	restoredTokens: z.number().nonnegative(),
 	restoredPhp: z.number().int().nonnegative(),
-	availableTokens: z.number().int().nonnegative(),
-	fromCancellationTokens: z.number().int().nonnegative(),
+	availableTokens: z.number().nonnegative(),
+	fromCancellationTokens: z.number().nonnegative(),
 	amountDuePhp: z.number().int().nonnegative(),
 	appointmentId: z.string(),
 })
@@ -227,8 +236,9 @@ export const TokenPurchaseStatusSchema = z.object({
 	checkoutUrl: z.string().nullable().optional(),
 	qrCode: z.string().nullable().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
-	availableTokens: z.number().int().nonnegative().optional(),
-	tokenDebt: z.number().int().nonnegative().optional(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	availableTokens: z.number().nonnegative().optional(),
+	tokenDebt: z.number().nonnegative().optional(),
 	billerooInvoiceReference: z.string().nullable().optional(),
 	billerooPaymentEmail: z.string().nullable().optional(),
 	externalPayment: ExternalTokenPurchaseSummarySchema.nullable().optional(),
@@ -325,13 +335,15 @@ export const SessionTokenChargeBreakdownLineSchema = z.object({
 export const SessionQreditChargedLineSchema = z.object({
 	entryType: z.string(),
 	label: z.string(),
-	tokens: z.number().int().nonnegative(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	tokens: z.number().nonnegative(),
 })
 
 export const SessionQreditChargedSchema = z.object({
-	totalTokens: z.number().int().nonnegative(),
-	coveredByBalanceTokens: z.number().int().nonnegative(),
-	postpaidTokens: z.number().int().nonnegative(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	totalTokens: z.number().nonnegative(),
+	coveredByBalanceTokens: z.number().nonnegative(),
+	postpaidTokens: z.number().nonnegative(),
 	chargedAt: z.string().nullable(),
 	lines: z.array(SessionQreditChargedLineSchema),
 })
@@ -351,8 +363,16 @@ export const SessionTokenChargePreviewSchema = z.object({
 	isEstimate: z.boolean().default(true),
 	breakdown: z.array(SessionTokenChargeBreakdownLineSchema).default([]),
 	meetingTimeNote: z.string().nullable().optional(),
-	availableTokens: z.number().int().nonnegative(),
-	tokenDebt: z.number().int().nonnegative(),
+	/**
+	 * Consultation location used for the estimate (`false` = overseas rate).
+	 * Null/omitted for notarization or when unknown.
+	 */
+	isInPhilippines: z.boolean().nullable().optional(),
+	/** Consultation time Qredit multiplier (e.g. 0.5 for staff OFW promo). */
+	timeMultiplier: z.number().positive().nullable().optional(),
+	/** Allows 1-decimal OFW promo amounts (e.g. 2.5). */
+	availableTokens: z.number().nonnegative(),
+	tokenDebt: z.number().nonnegative(),
 	/**
 	 * Unredeemed vouchers on the wallet owner's Billeroo company (ENP viewers only). Ending the
 	 * session redeems `totalTokens` vouchers and is blocked when there aren't enough.
@@ -360,9 +380,9 @@ export const SessionTokenChargePreviewSchema = z.object({
 	 */
 	billerooAvailableVouchers: z.number().int().nonnegative().nullable().optional(),
 	/** Part of `availableTokens` from signup bonus / admin codes; spent before Billeroo vouchers. */
-	bonusTokens: z.number().int().nonnegative().optional(),
+	bonusTokens: z.number().nonnegative().optional(),
 	/** Paid Qredits waiting for AltPayNet approval (ENP viewers only). */
-	pendingApprovalTokens: z.number().int().nonnegative().optional(),
+	pendingApprovalTokens: z.number().nonnegative().optional(),
 	/** ENP viewer is on postpaid billing: a shortfall goes on the next statement instead of blocking. */
 	postpaidActive: z.boolean().optional(),
 	/** ENP viewer's postpaid billing is paused by an overdue statement (prepaid rules apply). */
