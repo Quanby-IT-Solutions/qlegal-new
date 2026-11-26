@@ -276,8 +276,7 @@ function DrawCircle({
 			r={r}
 			fill="none"
 			stroke="currentColor"
-			strokeWidth={1}
-			vectorEffect="non-scaling-stroke"
+			strokeWidth={0.5}
 			strokeLinecap="round"
 			pathLength={1}
 			strokeDasharray="1"
