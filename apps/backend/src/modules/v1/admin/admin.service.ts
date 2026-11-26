@@ -442,6 +442,8 @@ export class AdminService {
 	 * Secretaries are firm-scoped. Prefer the active firm workspace, then the
 	 * workspace-resolved firm, then an owned firm — never `subOrgIds.length === 1`,
 	 * which breaks when the admin also owns a personal workspace.
+	 * T-014 H1: the active / workspace firm counts only when it is in the admin's own tree
+	 * (`tenantSubOrgIds`), never a firm they joined as a client or ENP.
 	 */
 	private async requireSingleSubOrgAdminScope(
 		ctx: QlegalSessionContext | null | undefined
@@ -449,14 +451,15 @@ export class AdminService {
 		if (ctx?.role !== "sub_org_admin") {
 			throw new ForbiddenException("Only sub-organization admins can manage secretaries")
 		}
+		const adminScope = new Set(tenantSubOrgIds(ctx) ?? [])
 
 		if (ctx.activeContext === "firm") {
 			const activeId = ctx.activeSubOrgId?.trim()
-			if (activeId) return activeId
+			if (activeId && adminScope.has(activeId)) return activeId
 		}
 
 		const availableFirmId = ctx.availableContexts.firm?.subOrgId?.trim()
-		if (availableFirmId) return availableFirmId
+		if (availableFirmId && adminScope.has(availableFirmId)) return availableFirmId
 
 		const ownedFirmId = await firmSubOrgIdForOwner(ctx.userId)
 		if (ownedFirmId) return ownedFirmId

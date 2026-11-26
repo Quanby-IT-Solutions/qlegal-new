@@ -7,7 +7,8 @@ describe("tenantSubOrgIds", () => {
 				userId: "u1",
 				sessionId: "s1",
 				role: "sub_org_admin",
-				subOrgIds: ["org-a"],
+				subOrgIds: ["org-a", "joined-client-firm"],
+				adminSubOrgIds: ["org-a"],
 				complianceAuditAccess: false,
 				activeContext: "personal" as const,
 				activeSubOrgId: null,
@@ -30,6 +31,21 @@ describe("tenantSubOrgIds", () => {
 			})
 		).toBeNull()
 		expect(tenantSubOrgIds(null)).toBeNull()
+	})
+
+	it("T-014 H1: never scopes a sub_org_admin to the active workspace or a joined client/ENP firm", () => {
+		expect(
+			tenantSubOrgIds({
+				userId: "u1",
+				sessionId: "s1",
+				role: "sub_org_admin",
+				subOrgIds: ["victim-client-firm", "victim-enp-firm"],
+				complianceAuditAccess: false,
+				activeContext: "firm" as const,
+				activeSubOrgId: "victim-client-firm",
+				availableContexts: { personal: true, firm: { subOrgId: "victim-client-firm", name: "V" } },
+			})
+		).toEqual([])
 	})
 })
 
