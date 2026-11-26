@@ -90,8 +90,7 @@ export class SubOrgsController {
 					message: "Session context does not match authenticated user",
 				})
 			}
-			const allowed = qlegal?.subOrgIds ?? []
-			return this.service.getMembersForUser(input.id, allowed)
+			return this.service.getMembersForUser(input.id, qlegal)
 		})
 	}
 }
