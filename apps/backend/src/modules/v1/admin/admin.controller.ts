@@ -568,11 +568,13 @@ export class AdminController {
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.markPaymentPaid)
-	async markPaymentPaid(@Session() session: UserSession) {
+	async markPaymentPaid(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.markPaymentPaid).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.markPaymentPaid(input.paymentIntentId, actorId)
+			return runOrpcHandler(() =>
+				this.service.markPaymentPaid(input.paymentIntentId, actorId, req.qlegalSessionContext)
+			)
 		})
 	}
 
@@ -588,39 +590,57 @@ export class AdminController {
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.listRefundRequests)
-	async listRefundRequests() {
+	async listRefundRequests(@Req() req: Request) {
 		return implement(v1.admin.listRefundRequests).handler(async ({ input }) => {
-			return this.service.listRefundRequests(input.status)
+			return runOrpcHandler(() =>
+				this.service.listRefundRequests(input.status, req.qlegalSessionContext)
+			)
 		})
 	}
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.approveRefundRequest)
-	async approveRefundRequest(@Session() session: UserSession) {
+	async approveRefundRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.approveRefundRequest).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.approveRefundRequest(input.requestId, actorId)
+			return runOrpcHandler(() =>
+				this.service.approveRefundRequest(input.requestId, actorId, req.qlegalSessionContext)
+			)
 		})
 	}
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.rejectRefundRequest)
-	async rejectRefundRequest(@Session() session: UserSession) {
+	async rejectRefundRequest(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.rejectRefundRequest).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.rejectRefundRequest(input.requestId, input.reason, actorId)
+			return runOrpcHandler(() =>
+				this.service.rejectRefundRequest(
+					input.requestId,
+					input.reason,
+					actorId,
+					req.qlegalSessionContext
+				)
+			)
 		})
 	}
 
 	@Roles(...TENANT_ADMIN_ROLES, "accounting")
 	@Implement(v1.admin.refundPayment)
-	async refundPayment(@Session() session: UserSession) {
+	async refundPayment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.refundPayment).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.refundPayment(input.paymentIntentId, input.reason, actorId)
+			return runOrpcHandler(() =>
+				this.service.refundPayment(
+					input.paymentIntentId,
+					input.reason,
+					actorId,
+					req.qlegalSessionContext
+				)
+			)
 		})
 	}
 

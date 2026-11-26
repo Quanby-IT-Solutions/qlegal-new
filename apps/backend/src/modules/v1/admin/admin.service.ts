@@ -116,6 +116,7 @@ import {
 	integrationUserLinks,
 	partnerOrders,
 	paymentIntents,
+	paymentRefundRequests,
 	quicksignProjects,
 	registryActs,
 	salesLeads,
@@ -192,6 +193,7 @@ import {
 } from "../onboarding/hyperverge-manual-review-sync.service"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import { atomicCreditTokenWalletAgainstDebt } from "../payments/lib/atomic-balance"
+import { isPaymentInSubOrgScope, PAYMENT_SCOPE_MESSAGE } from "../payments/lib/payment-tenant-scope"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
@@ -3438,8 +3440,45 @@ export class AdminService {
 		}
 	}
 
-	async markPaymentPaid(paymentIntentId: string, actorUserId: string) {
-		const dto = await this.payments.markSucceededByAdmin(paymentIntentId, actorUserId)
+	/**
+	 * T-014: refund/mark-paid actions. Firm admins see them on Reports (/admin/payments), so each
+	 * one is scoped to `tenantSubOrgIds(ctx)` (the payment's ENP is in their enterprise);
+	 * platform admins and accounting (scope null) are unrestricted.
+	 */
+	private async assertPaymentInTenantScope(
+		paymentIntentId: string,
+		ctx: QlegalSessionContext | null | undefined
+	) {
+		const scope = tenantSubOrgIds(ctx)
+		if (scope && !(await isPaymentInSubOrgScope(paymentIntentId, scope))) {
+			throw new ForbiddenException(PAYMENT_SCOPE_MESSAGE)
+		}
+	}
+
+	private async assertRefundRequestInTenantScope(
+		requestId: string,
+		ctx: QlegalSessionContext | null | undefined
+	) {
+		if (!tenantSubOrgIds(ctx)) return
+		const [request] = await db
+			.select({ paymentIntentId: paymentRefundRequests.paymentIntentId })
+			.from(paymentRefundRequests)
+			.where(eq(paymentRefundRequests.id, requestId))
+			.limit(1)
+		if (!request) throw new NotFoundException("Refund request not found")
+		await this.assertPaymentInTenantScope(request.paymentIntentId, ctx)
+	}
+
+	async markPaymentPaid(
+		paymentIntentId: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		const dto = await this.payments.markSucceededByAdmin(
+			paymentIntentId,
+			actorUserId,
+			tenantSubOrgIds(ctx)
+		)
 		await this.insertAudit(
 			actorUserId,
 			"admin_payment_marked_paid",
@@ -3478,11 +3517,19 @@ export class AdminService {
 		return status
 	}
 
-	async listRefundRequests(status?: "pending_approval" | "all") {
-		return this.paymentRefunds.listRefundRequests({ status })
+	async listRefundRequests(
+		status?: "pending_approval" | "all",
+		ctx?: QlegalSessionContext | null
+	) {
+		return this.paymentRefunds.listRefundRequests({ status, subOrgIds: tenantSubOrgIds(ctx) })
 	}
 
-	async approveRefundRequest(requestId: string, actorUserId: string) {
+	async approveRefundRequest(
+		requestId: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		await this.assertRefundRequestInTenantScope(requestId, ctx)
 		const { refundRequest, execution } = await this.paymentRefunds.approveRefundRequest({
 			requestId,
 			actorUserId,
@@ -3501,7 +3548,13 @@ export class AdminService {
 		return this.shapeRefundExecutionResult(execution, paymentDto, refundRequest)
 	}
 
-	async rejectRefundRequest(requestId: string, reason: string, actorUserId: string) {
+	async rejectRefundRequest(
+		requestId: string,
+		reason: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		await this.assertRefundRequestInTenantScope(requestId, ctx)
 		const dto = await this.paymentRefunds.rejectRefundRequest({ requestId, actorUserId, reason })
 		await this.wallet.restoreWalletRefundRejected(requestId)
 		await this.insertAudit(
@@ -3514,7 +3567,13 @@ export class AdminService {
 		return dto
 	}
 
-	async refundPayment(paymentIntentId: string, reason: string, actorUserId: string) {
+	async refundPayment(
+		paymentIntentId: string,
+		reason: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		await this.assertPaymentInTenantScope(paymentIntentId, ctx)
 		const execution = await this.paymentRefunds.refundPaymentDirect({
 			paymentIntentId,
 			reason,
