@@ -1,7 +1,9 @@
 /**
  * T-014 (HIGH, Ken via techlead): the refund / mark-paid admin routes. Firm admins (sub_org_admin)
  * use them on Reports (/admin/payments), so each is scoped to tenantSubOrgIds(ctx): a payment is
- * the firm's when its appointment's ENP belongs to the firm (practice org or firm_sub_org_id).
+ * the firm's when its appointment was booked under the firm (appointments.enp_firm_sub_org_id; legacy
+ * rows without it fall back to the appointment workspace / ENP practice org, never the ENP's
+ * current firm). A notary moving firms does not move their payment history.
  * Out of scope answers 403 (runOrpcHandler), never 500, and nothing changes. Platform admins and
  * accounting stay unrestricted.
  *
@@ -33,6 +35,7 @@ const U = {
 	client: "t14p-client",
 	platform: "t14p-platform",
 	accounting: "t14p-accounting",
+	legacyEnp: "t14p-legacy-enp",
 }
 const USER_IDS = Object.values(U)
 const OWN = "t14p-own"
@@ -40,14 +43,23 @@ const FOREIGN = "t14p-foreign"
 const P_OWN = "t14p-p-own"
 const P_FOREIGN = "t14p-p-foreign"
 const ORG_IDS = [OWN, FOREIGN, P_OWN, P_FOREIGN]
-const APT = { own: "t14p-apt-own", foreign: "t14p-apt-foreign" }
+const APT = {
+	own: "t14p-apt-own",
+	foreign: "t14p-apt-foreign",
+	legacyWorkspace: "t14p-apt-legacy-ws",
+	legacyEnp: "t14p-apt-legacy-enp",
+}
 const PAY = {
 	ownPending: "t14p-pay-own-pending",
 	foreignPending: "t14p-pay-foreign-pending",
 	ownPaid: "t14p-pay-own-paid",
 	foreignPaid: "t14p-pay-foreign-paid",
+	noAptPending: "t14p-pay-noapt-pending",
+	noAptPaid: "t14p-pay-noapt-paid",
+	legacyWorkspace: "t14p-pay-legacy-ws",
+	legacyEnp: "t14p-pay-legacy-enp",
 }
-const REQ = { own: "t14p-req-own", foreign: "t14p-req-foreign" }
+const REQ = { own: "t14p-req-own", foreign: "t14p-req-foreign", noApt: "t14p-req-noapt" }
 
 type Procedure = { "~orpc": { handler: (opts: unknown) => Promise<unknown> } }
 type Ctx = { userId: string; role: string; subOrgIds: string[]; adminSubOrgIds: string[] }
@@ -62,6 +74,12 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 		role: "sub_org_admin",
 		subOrgIds: [OWN],
 		adminSubOrgIds: [OWN],
+	}
+	const foreignFirmAdmin: Ctx = {
+		userId: U.foreignAdmin,
+		role: "sub_org_admin",
+		subOrgIds: [FOREIGN],
+		adminSubOrgIds: [FOREIGN],
 	}
 	const platformAdmin: Ctx = {
 		userId: U.platform,
@@ -111,6 +129,10 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 			[PAY.foreignPending, APT.foreign, "pending"],
 			[PAY.ownPaid, APT.own, "succeeded"],
 			[PAY.foreignPaid, APT.foreign, "succeeded"],
+			[PAY.noAptPending, null, "pending"],
+			[PAY.noAptPaid, null, "succeeded"],
+			[PAY.legacyWorkspace, APT.legacyWorkspace, "pending"],
+			[PAY.legacyEnp, APT.legacyEnp, "pending"],
 		] as const) {
 			await pg.query(
 				`insert into payment_intents (id, user_id, amount, status, description, purpose, provider, appointment_id)
@@ -121,6 +143,7 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 		for (const [id, pay] of [
 			[REQ.own, PAY.ownPaid],
 			[REQ.foreign, PAY.foreignPaid],
+			[REQ.noApt, PAY.noAptPaid],
 		] as const) {
 			await pg.query(
 				`insert into payment_refund_requests (id, payment_intent_id, reason, amount_php, requested_by_user_id)
@@ -167,6 +190,7 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 		for (const [user, personal, firm] of [
 			[U.ownEnp, P_OWN, OWN],
 			[U.foreignEnp, P_FOREIGN, FOREIGN],
+			[U.legacyEnp, OWN, null],
 		] as const) {
 			await pg.query(
 				`insert into enp_profiles (user_id, sub_org_id, firm_sub_org_id, first_name, last_name)
@@ -174,15 +198,22 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 				[user, personal, firm]
 			)
 		}
-		for (const [id, enp] of [
-			[APT.own, U.ownEnp],
-			[APT.foreign, U.foreignEnp],
+		// [id, enp, enp_firm_sub_org_id snapshot, workspace_sub_org_id]. The two legacy rows have no
+		// snapshot: one is attributed via the workspace, one via the ENP's practice org. The
+		// legacy-workspace one is booked with the FOREIGN firm's ENP, so the current
+		// enp_profiles.firm_sub_org_id (FOREIGN) must not grant FOREIGN access.
+		for (const [id, enp, firm, workspace] of [
+			[APT.own, U.ownEnp, OWN, null],
+			[APT.foreign, U.foreignEnp, FOREIGN, null],
+			[APT.legacyWorkspace, U.foreignEnp, null, OWN],
+			[APT.legacyEnp, U.legacyEnp, null, null],
 		] as const) {
 			await pg.query(
 				`insert into appointments (id, client_user_id, enp_user_id, title, scheduled_at, notarization_type,
-					session_mode, status, duration_minutes, appointment_purpose)
-				 values ($1, $2, $3, 'T014', now() + interval '2 days', 'acknowledgment', 'remote', 'confirmed', 30, 'notarization')`,
-				[id, U.client, enp]
+					session_mode, status, duration_minutes, appointment_purpose, enp_firm_sub_org_id, workspace_sub_org_id)
+				 values ($1, $2, $3, 'T014', now() + interval '2 days', 'acknowledgment', 'remote', 'confirmed', 30,
+					'notarization', $4, $5)`,
+				[id, U.client, enp, firm, workspace]
 			)
 		}
 
@@ -229,6 +260,10 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 	beforeEach(async () => {
 		if (!qaUrl) return
 		refundCalls.length = 0
+		await pg.query(`update enp_profiles set firm_sub_org_id = $2 where user_id = $1`, [
+			U.ownEnp,
+			OWN,
+		])
 		await seedPayments()
 	})
 
@@ -311,5 +346,99 @@ suite("T-014 refund / mark-paid admin routes are scoped to the firm admin's ente
 			`reject:${REQ.own}`,
 			`refund:${PAY.foreignPaid}`,
 		])
+	})
+
+	async function listedIds(ctx: Ctx) {
+		const payments = (await call("listPayments", ctx, undefined)) as Array<{ id: string }>
+		const requests = (await call("listRefundRequests", ctx, { status: "all" })) as Array<{
+			id: string
+		}>
+		return { payments: payments.map(p => p.id), requests: requests.map(r => r.id) }
+	}
+
+	it("an ENP moving Firm OWN -> FOREIGN does not move their payment history", async () => {
+		await pg.query(`update enp_profiles set firm_sub_org_id = $2 where user_id = $1`, [
+			U.ownEnp,
+			FOREIGN,
+		])
+
+		const foreign = await listedIds(foreignFirmAdmin)
+		expect(foreign.payments).not.toEqual(
+			expect.arrayContaining([expect.stringMatching(/^t14p-pay-own-/)])
+		)
+		expect(foreign.payments).toEqual(expect.arrayContaining([PAY.foreignPending, PAY.foreignPaid]))
+		expect(foreign.requests).not.toContain(REQ.own)
+		await expect(
+			call("markPaymentPaid", foreignFirmAdmin, { paymentIntentId: PAY.ownPending })
+		).rejects.toMatchObject(forbidden)
+		await expect(
+			call("approveRefundRequest", foreignFirmAdmin, { requestId: REQ.own })
+		).rejects.toMatchObject(forbidden)
+		await expect(
+			call("rejectRefundRequest", foreignFirmAdmin, { requestId: REQ.own, reason: "nope nope" })
+		).rejects.toMatchObject(forbidden)
+		await expect(
+			call("refundPayment", foreignFirmAdmin, { paymentIntentId: PAY.ownPaid, reason: "nope nope" })
+		).rejects.toMatchObject(forbidden)
+		expect(refundCalls).toEqual([])
+		expect(await status(PAY.ownPending)).toEqual({
+			status: "pending",
+			paid_via_admin_override: false,
+		})
+
+		// Firm OWN keeps its history.
+		const own = await listedIds(ownFirmAdmin)
+		expect(own.payments).toEqual(expect.arrayContaining([PAY.ownPending, PAY.ownPaid]))
+		expect(own.requests).toContain(REQ.own)
+		await call("markPaymentPaid", ownFirmAdmin, { paymentIntentId: PAY.ownPending })
+		await call("approveRefundRequest", ownFirmAdmin, { requestId: REQ.own })
+		expect((await status(PAY.ownPending)).paid_via_admin_override).toBe(true)
+		expect(refundCalls).toEqual([`approve:${REQ.own}`])
+	})
+
+	it("a payment without an appointment is never a firm admin's: 403 and not listed", async () => {
+		for (const ctx of [ownFirmAdmin, foreignFirmAdmin]) {
+			const listed = await listedIds(ctx)
+			expect(listed.payments).not.toContain(PAY.noAptPending)
+			expect(listed.payments).not.toContain(PAY.noAptPaid)
+			expect(listed.requests).not.toContain(REQ.noApt)
+			await expect(
+				call("markPaymentPaid", ctx, { paymentIntentId: PAY.noAptPending })
+			).rejects.toMatchObject(forbidden)
+			await expect(
+				call("approveRefundRequest", ctx, { requestId: REQ.noApt })
+			).rejects.toMatchObject(forbidden)
+			await expect(
+				call("rejectRefundRequest", ctx, { requestId: REQ.noApt, reason: "nope nope" })
+			).rejects.toMatchObject(forbidden)
+			await expect(
+				call("refundPayment", ctx, { paymentIntentId: PAY.noAptPaid, reason: "nope nope" })
+			).rejects.toMatchObject(forbidden)
+		}
+		expect(refundCalls).toEqual([])
+		expect(await status(PAY.noAptPending)).toEqual({
+			status: "pending",
+			paid_via_admin_override: false,
+		})
+		// Platform admins still see and act on it.
+		expect((await listedIds(platformAdmin)).payments).toContain(PAY.noAptPending)
+		await call("markPaymentPaid", platformAdmin, { paymentIntentId: PAY.noAptPending })
+		expect((await status(PAY.noAptPending)).paid_via_admin_override).toBe(true)
+	})
+
+	it("legacy appointments without a firm snapshot fall back to workspace / ENP practice org only", async () => {
+		const own = await listedIds(ownFirmAdmin)
+		expect(own.payments).toEqual(expect.arrayContaining([PAY.legacyWorkspace, PAY.legacyEnp]))
+		// The legacy-workspace ENP's CURRENT firm is FOREIGN: that must not grant FOREIGN access.
+		const foreign = await listedIds(foreignFirmAdmin)
+		expect(foreign.payments).not.toContain(PAY.legacyWorkspace)
+		expect(foreign.payments).not.toContain(PAY.legacyEnp)
+		await expect(
+			call("markPaymentPaid", foreignFirmAdmin, { paymentIntentId: PAY.legacyWorkspace })
+		).rejects.toMatchObject(forbidden)
+		await call("markPaymentPaid", ownFirmAdmin, { paymentIntentId: PAY.legacyWorkspace })
+		await call("markPaymentPaid", ownFirmAdmin, { paymentIntentId: PAY.legacyEnp })
+		expect((await status(PAY.legacyWorkspace)).paid_via_admin_override).toBe(true)
+		expect((await status(PAY.legacyEnp)).paid_via_admin_override).toBe(true)
 	})
 })
