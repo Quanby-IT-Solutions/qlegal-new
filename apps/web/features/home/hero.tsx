@@ -14,7 +14,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
 
-import { brand } from "@/core/brand/brand"
+import { brand, isNotarioPh } from "@/core/brand/brand"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
@@ -395,6 +395,38 @@ export function Hero({
 								</>
 							)}
 						</div>
+
+						{isNotarioPh ? (
+							<aside
+								role="note"
+								aria-labelledby="hero-service-availability-title"
+								className="mt-5 rounded-xl border border-yellow-300/70 bg-yellow-50/90 px-4 py-3 text-yellow-950 dark:border-yellow-600/50 dark:bg-yellow-950/40 dark:text-yellow-100"
+							>
+								<p
+									id="hero-service-availability-title"
+									className="mb-2 flex items-center gap-2 text-sm font-semibold"
+								>
+									<span
+										aria-hidden
+										className="flex size-4 shrink-0 items-center justify-center rounded-full border border-yellow-500/60 text-xs"
+									>
+										i
+									</span>
+									Service availability
+								</p>
+								<div className="grid gap-3 text-sm leading-relaxed sm:grid-cols-2 sm:gap-4">
+									<p>
+										<strong className="block font-semibold">Electronic notarization</strong>
+										Available to Filipinos and foreigners who are located within the Philippines
+										only.
+									</p>
+									<p className="border-t border-yellow-400/30 pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4">
+										<strong className="block font-semibold">Online legal consultation</strong>
+										Available to Filipinos and foreigners within the Philippines and abroad.
+									</p>
+								</div>
+							</aside>
+						) : null}
 
 						<HeroTrustGrid className="mt-6 sm:mt-8" />
 

@@ -1394,7 +1394,7 @@ export function ProfilePageContent({
 			personalInformationCard={personalInformationCard}
 			accountTypeCard={accountTypeCard}
 			identityCard={
-				isClient || isEnpLike ? (
+				(isClient || isEnpLike) && profile.role !== "sub_org_admin" ? (
 					<div className="flex flex-col gap-4 lg:gap-3">
 						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 						{profile.dailyLivenessRequired ? <DailyLivenessCard profile={profile} /> : null}

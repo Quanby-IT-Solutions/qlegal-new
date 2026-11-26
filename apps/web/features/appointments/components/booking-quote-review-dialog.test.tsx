@@ -180,7 +180,7 @@ describe("BookingQuoteReviewDialog", () => {
 		expect(screen.queryByLabelText("Billing arrangement receipt")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("edst-attach")).not.toBeInTheDocument()
 		expect(screen.queryByTestId("inline-payment")).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Accept quote" })).toBeVisible()
+		expect(screen.getByRole("button", { name: "Accept" })).toBeVisible()
 		expect(screen.getByText("Affidavit of Loss")).toBeVisible()
 	})
 })

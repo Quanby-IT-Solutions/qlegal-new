@@ -5,6 +5,7 @@ import type { MeetingFeeBreakdown } from "@repo/contracts"
 import { appointments, paymentIntents } from "@repo/db/schema"
 
 import { PaymongoService } from "@/services/paymongo/paymongo.service"
+import { PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES } from "@/services/paymongo/paymongo-checkout-session"
 import type { PaymongoCheckoutPaidRemote } from "@/services/paymongo/paymongo-retrieve-checkout"
 import { paymongoBookingQuotePaymentCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
 import { db } from "@/common/database/database.client"
@@ -106,7 +107,7 @@ export class QuotePaymongoService {
 				provider: "paymongo",
 				metadata: {
 					feeBreakdown: pricing.breakdown,
-					paymentBrandLabel: "Credit / Debit Card",
+					paymentBrandLabel: "Card or QR Ph",
 					issueAttempts: 0,
 				} satisfies PaymongoIntentMetadata,
 				createdAt: now,
@@ -142,7 +143,7 @@ export class QuotePaymongoService {
 				appointmentId: intent.appointmentId,
 				successUrl: returnUrl,
 				cancelUrl: returnUrl,
-				paymentMethodTypes: ["card"],
+				paymentMethodTypes: PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES,
 			})
 
 			const [updated] = await db
@@ -154,8 +155,8 @@ export class QuotePaymongoService {
 						...meta,
 						checkoutUrl: session.url,
 						paymongoCheckoutSessionId: session.id,
-						paymentBrandLabel: "Credit / Debit Card",
-						paymentMethodTypes: ["card"],
+						paymentBrandLabel: "Card or QR Ph",
+						paymentMethodTypes: [...PAYMONGO_QUOTE_PAYMENT_METHOD_TYPES],
 						issueAttempts: attempts,
 						lastError: null,
 					} satisfies PaymongoIntentMetadata,

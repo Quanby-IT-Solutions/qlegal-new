@@ -3422,18 +3422,26 @@ export class DocumentReviewRequestsService {
 					sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 				0
 			)
+		const resolvedPaymentChannel =
+			inputQuoteTotalPhp === 0
+				? input.paymentChannel === "billing_arrangement"
+					? "billing_arrangement"
+					: "waived"
+				: input.paymentChannel
 		let quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
 			platformTotalPhp: inputQuoteTotalPhp,
 			externalPaidFeePhp: input.externalPaidFeePhp,
-			paymentChannel: input.paymentChannel,
+			paymentChannel: resolvedPaymentChannel,
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
 			isConsultation,
 		})
-		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
-		const isWaived = input.paymentChannel === "waived"
-		const isCash = input.paymentChannel === "cash"
+		const isBillingArrangement = resolvedPaymentChannel === "billing_arrangement"
+		const isWaived = resolvedPaymentChannel === "waived"
+		const isCash = resolvedPaymentChannel === "cash"
+		const clientChoosesPayment =
+			inputQuoteTotalPhp > 0 && !resolvedPaymentChannel && !isBillingArrangement
 		if (isCash) {
 			const purpose = row.appointmentPurpose ?? "notarization"
 			const cashSession = row.sessionMode === "remote" || row.sessionMode === "in_person"
@@ -3472,13 +3480,24 @@ export class DocumentReviewRequestsService {
 			quoteExternalPaidFeePhp = null
 		}
 		const useExternalPayment =
-			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
+			inputQuoteTotalPhp > 0 &&
+			resolvedPaymentChannel === "external" &&
+			!isBillingArrangement &&
+			!clientChoosesPayment
 		const usePaymongo =
-			inputQuoteTotalPhp > 0 && input.paymentChannel === "paymongo" && !isBillingArrangement
+			inputQuoteTotalPhp > 0 &&
+			resolvedPaymentChannel === "paymongo" &&
+			!isBillingArrangement &&
+			!clientChoosesPayment
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(
 				requireAssignedEnpUserId(row),
 				input.externalPayment!
+			)
+		} else if (clientChoosesPayment && input.externalPayment) {
+			await this.quoteExternalPayment.saveEnpDetails(
+				requireAssignedEnpUserId(row),
+				input.externalPayment
 			)
 		} else if (usePaymongo) {
 			try {
@@ -3494,7 +3513,13 @@ export class DocumentReviewRequestsService {
 							: "PayMongo is not configured on this server",
 				})
 			}
-		} else if (inputQuoteTotalPhp > 0 && !isCash && !isBillingArrangement && !isWaived) {
+		} else if (
+			inputQuoteTotalPhp > 0 &&
+			!isCash &&
+			!isBillingArrangement &&
+			!isWaived &&
+			!clientChoosesPayment
+		) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
 				row.workspaceSubOrgId
@@ -3716,17 +3741,19 @@ export class DocumentReviewRequestsService {
 				quoteFeeRemarks: fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
 				quoteExternalPaidFeePhp,
 				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
-				quotePaymentChannel: isBillingArrangement
-					? "billing_arrangement"
-					: isWaived
-						? "waived"
-						: isCash
-							? "cash"
-							: useExternalPayment
-								? "external"
-								: usePaymongo
-									? "paymongo"
-									: "altpaynet",
+				quotePaymentChannel: clientChoosesPayment
+					? null
+					: isBillingArrangement
+						? "billing_arrangement"
+						: isWaived
+							? "waived"
+							: isCash
+								? "cash"
+								: useExternalPayment
+									? "external"
+									: usePaymongo
+										? "paymongo"
+										: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -3789,8 +3816,7 @@ export class DocumentReviewRequestsService {
 			allowZeroFee: true,
 		})
 		if (quoteFeeTotal > 0) {
-			// Keep billing/waive/cash/external — do not fall through to AltPayNet when line fees
-			// are book/arrangement prices (one-transaction billing) with ₱0 platform due.
+			// Keep billing/waive/cash/external/paymongo — or leave null for the client to choose.
 			const channel =
 				updated.quotePaymentChannel === "cash" ||
 				updated.quotePaymentChannel === "billing_arrangement" ||
@@ -3798,9 +3824,11 @@ export class DocumentReviewRequestsService {
 				updated.quotePaymentChannel === "external" ||
 				updated.quotePaymentChannel === "paymongo"
 					? updated.quotePaymentChannel
-					: useExternalPayment
-						? "external"
-						: "altpaynet"
+					: updated.quotePaymentChannel == null
+						? null
+						: useExternalPayment
+							? "external"
+							: "altpaynet"
 			await db
 				.update(appointments)
 				.set({
@@ -3808,7 +3836,9 @@ export class DocumentReviewRequestsService {
 					updatedAt: new Date(),
 				})
 				.where(eq(appointments.id, quoteAppointmentId))
-			if (channel === "cash") {
+			if (channel == null) {
+				await this.withdrawQuotePayment(quoteAppointmentId, "Awaiting client payment choice")
+			} else if (channel === "cash") {
 				await this.withdrawQuotePayment(quoteAppointmentId, "Cash quote")
 			} else if (channel === "billing_arrangement" || channel === "waived") {
 				await this.withdrawQuotePayment(
