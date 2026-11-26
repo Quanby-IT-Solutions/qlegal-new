@@ -78,7 +78,8 @@ export function EnterpriseBookingsContent() {
 								aria-pressed={filter === option.value}
 								className={cn(
 									"rounded-full",
-									filter === option.value && "bg-primary/12 text-primary dark:text-foreground"
+									filter === option.value &&
+										"bg-primary/12 text-primary dark:text-foreground dark:bg-primary/20 dark:border-primary"
 								)}
 								onClick={() => {
 									setFilter(option.value)
