@@ -70,6 +70,7 @@ import {
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 import { isDedupeEnrolled } from "@/modules/v1/auth-profile/lib/kyc-validity-window"
+import { profileBrandingFirmId } from "@/modules/v1/auth-profile/lib/profile-branding-firm"
 import { resolveDailyLivenessProfileFields } from "@/modules/v1/auth-profile/lib/resolve-daily-liveness-profile-fields"
 import { resolveDoconchainName } from "@/modules/v1/auth-profile/lib/resolve-doconchain-name"
 import { resolveEffectiveIdentityStatus } from "@/modules/v1/auth-profile/lib/resolve-effective-identity-status"
@@ -893,8 +894,13 @@ export class AuthProfileService {
 
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
 		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
-		const firmBranding =
-			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
+		const brandingFirmId = profileBrandingFirmId({
+			role,
+			ownedFirmId,
+			workspaceActiveContext: workspace.activeContext,
+			workspaceFirmSubOrgId: workspace.firmSubOrgId,
+		})
+		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
 		const subOrgName = firmBranding?.name ?? workspace.availableContexts.firm?.name ?? null
 		const workspaceFields = {
 			activeContext: workspace.activeContext,
@@ -1340,9 +1346,13 @@ export class AuthProfileService {
 			scCommissionStatus: enpRow?.scCommissionStatus ?? null,
 		})
 		const ownedFirmId = role === "sub_org_admin" ? await firmSubOrgIdForOwner(userId) : null
-		const membershipFirmId = workspace.firmSubOrgId ?? ownedFirmId
-		const firmBranding =
-			workspace.activeContext === "firm" ? await loadFirmBranding(membershipFirmId) : null
+		const brandingFirmId = profileBrandingFirmId({
+			role,
+			ownedFirmId,
+			workspaceActiveContext: workspace.activeContext,
+			workspaceFirmSubOrgId: workspace.firmSubOrgId,
+		})
+		const firmBranding = brandingFirmId ? await loadFirmBranding(brandingFirmId) : null
 		const identityStatus = mapIdentityFromEnp(
 			resolveEffectiveIdentityStatus({ enp: enpRow, client: clientRow }).status
 		)
