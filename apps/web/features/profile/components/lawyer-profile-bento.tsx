@@ -13,6 +13,8 @@ import type { UserProfile } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 import { EnpProfileHero } from "@/features/profile/components/enp-profile-hero"
+import { ProfileSectionTabs } from "@/features/profile/components/profile-section-tabs"
+import type { ProfileTabId } from "@/features/profile/lib/profile-tabs"
 
 function SectionLabel({
 	icon,
@@ -41,8 +43,8 @@ function BentoCell({ className, children }: { className?: string; children: Reac
 }
 
 /**
- * Lawyer profile layout — bento sections with a clear job each:
- * readiness → account details / feedback → consultation schedule.
+ * Lawyer profile layout — tabbed bento sections with a clear job each:
+ * readiness, account details, feedback, and consultation schedule.
  */
 export function LawyerProfileBento({
 	profile,
@@ -57,6 +59,9 @@ export function LawyerProfileBento({
 	servicesCard,
 	specializationsCard,
 	reviewsCard,
+	sectionTabs,
+	sectionTab,
+	onSectionTabChange,
 	className,
 }: {
 	profile: UserProfile
@@ -73,6 +78,9 @@ export function LawyerProfileBento({
 	servicesCard?: ReactNode
 	specializationsCard?: ReactNode
 	reviewsCard: ReactNode
+	sectionTabs: readonly ProfileTabId[]
+	sectionTab: ProfileTabId
+	onSectionTabChange: (tab: ProfileTabId) => void
 	className?: string
 }) {
 	return (
@@ -101,57 +109,70 @@ export function LawyerProfileBento({
 				</div>
 			</header>
 
-			<section className="space-y-3" aria-labelledby="lawyer-profile-readiness">
-				<SectionLabel icon={CheckmarkCircle02Icon} hint="Verify identity and track your ENP path">
-					<span id="lawyer-profile-readiness">Practice readiness</span>
-				</SectionLabel>
-				<div className="grid items-start gap-4 lg:grid-cols-2">
-					<div className="flex min-w-0 flex-col gap-4">
-						<BentoCell>{identityCard}</BentoCell>
-						{commissionCertificateCard ? <BentoCell>{commissionCertificateCard}</BentoCell> : null}
-					</div>
-					<BentoCell>{upgradeCta}</BentoCell>
-				</div>
-			</section>
-
-			<section className="space-y-3" aria-labelledby="lawyer-profile-details">
-				<SectionLabel icon={UserIcon} hint="Personal details and credentials clients trust">
-					<span id="lawyer-profile-details">Your details</span>
-				</SectionLabel>
-				<div className="grid items-start gap-4 lg:grid-cols-12">
-					<div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
-						<BentoCell>{personalInformationCard}</BentoCell>
-						{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
-						{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
-						{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
-						{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
-						{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
-					</div>
-					<aside className="min-w-0 lg:col-span-5">
-						<div className="mb-3 flex items-center gap-2 lg:hidden">
-							<HugeiconsIcon
+			<ProfileSectionTabs
+				tabs={sectionTabs}
+				value={sectionTab}
+				onValueChange={onSectionTabChange}
+				panels={{
+					"overview": <p className="sr-only">Your profile overview.</p>,
+					"practice-readiness": (
+						<section className="space-y-3" aria-labelledby="lawyer-profile-readiness">
+							<SectionLabel
+								icon={CheckmarkCircle02Icon}
+								hint="Verify identity and track your ENP path"
+							>
+								<span id="lawyer-profile-readiness">Practice readiness</span>
+							</SectionLabel>
+							<div className="grid items-start gap-4 lg:grid-cols-2">
+								<div className="flex min-w-0 flex-col gap-4">
+									<BentoCell>{identityCard}</BentoCell>
+									{commissionCertificateCard ? (
+										<BentoCell>{commissionCertificateCard}</BentoCell>
+									) : null}
+								</div>
+								<BentoCell>{upgradeCta}</BentoCell>
+							</div>
+						</section>
+					),
+					"your-details": (
+						<section className="space-y-3" aria-labelledby="lawyer-profile-details">
+							<SectionLabel icon={UserIcon} hint="Personal details and credentials clients trust">
+								<span id="lawyer-profile-details">Your details</span>
+							</SectionLabel>
+							<div className="flex min-w-0 flex-col gap-4">
+								<BentoCell>{personalInformationCard}</BentoCell>
+								{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
+								{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
+								{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+								{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
+								{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
+							</div>
+						</section>
+					),
+					"client-feedback": (
+						<section className="space-y-3" aria-labelledby="lawyer-profile-feedback">
+							<SectionLabel
 								icon={UserMultiple02Icon}
-								className="text-muted-foreground size-3.5"
-								strokeWidth={2}
-							/>
-							<p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-								Client feedback
-							</p>
-						</div>
-						<BentoCell className="lg:sticky lg:top-24">{reviewsCard}</BentoCell>
-					</aside>
-				</div>
-			</section>
-
-			<section className="space-y-3" aria-labelledby="lawyer-profile-schedule">
-				<SectionLabel
-					icon={Calendar03Icon}
-					hint="Open and block times — clients see these when booking a consultation"
-				>
-					<span id="lawyer-profile-schedule">Consultation booking</span>
-				</SectionLabel>
-				<BentoCell>{scheduleCard}</BentoCell>
-			</section>
+								hint="Ratings and comments from completed sessions"
+							>
+								<span id="lawyer-profile-feedback">Client feedback</span>
+							</SectionLabel>
+							<BentoCell>{reviewsCard}</BentoCell>
+						</section>
+					),
+					"consultation-booking": (
+						<section className="space-y-3" aria-labelledby="lawyer-profile-schedule">
+							<SectionLabel
+								icon={Calendar03Icon}
+								hint="Open and block times — clients see these when booking a consultation"
+							>
+								<span id="lawyer-profile-schedule">Consultation booking</span>
+							</SectionLabel>
+							<BentoCell>{scheduleCard}</BentoCell>
+						</section>
+					),
+				}}
+			/>
 		</div>
 	)
 }

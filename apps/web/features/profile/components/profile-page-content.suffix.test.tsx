@@ -75,7 +75,7 @@ const profile = vi.hoisted(() => ({
 }))
 
 vi.mock("next/navigation", () => ({
-	useSearchParams: () => new URLSearchParams(),
+	useSearchParams: () => new URLSearchParams("tab=your-details"),
 	useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 	usePathname: () => "/profile",
 }))

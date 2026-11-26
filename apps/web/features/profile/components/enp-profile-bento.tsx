@@ -7,6 +7,7 @@ import {
 	File01Icon,
 	QuillWrite01Icon,
 	UserIcon,
+	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -14,6 +15,8 @@ import type { UserProfile } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 import { EnpProfileHero } from "@/features/profile/components/enp-profile-hero"
+import { ProfileSectionTabs } from "@/features/profile/components/profile-section-tabs"
+import type { ProfileTabId } from "@/features/profile/lib/profile-tabs"
 
 function SectionLabel({
 	icon,
@@ -42,8 +45,8 @@ function BentoCell({ className, children }: { className?: string; children: Reac
 }
 
 /**
- * ENP profile layout — bento sections with a clear job each:
- * readiness → account details / feedback → availability → notarial act.
+ * ENP profile layout — tabbed bento sections with a clear job each:
+ * readiness, account details, feedback, availability, notarial act, and signature.
  */
 export function EnpProfileBento({
 	profile,
@@ -65,6 +68,9 @@ export function EnpProfileBento({
 	actRatesCard,
 	firmInviteCard,
 	signatureCard,
+	sectionTabs,
+	sectionTab,
+	onSectionTabChange,
 	className,
 }: {
 	profile: UserProfile
@@ -89,6 +95,9 @@ export function EnpProfileBento({
 	firmInviteCard?: ReactNode
 	/** Saved notarization signature for this ENP. */
 	signatureCard?: ReactNode
+	sectionTabs: readonly ProfileTabId[]
+	sectionTab: ProfileTabId
+	onSectionTabChange: (tab: ProfileTabId) => void
 	className?: string
 }) {
 	const hasCompleteCta = Boolean(completeCta)
@@ -120,75 +129,97 @@ export function EnpProfileBento({
 				</div>
 			</header>
 
-			<section className="space-y-3" aria-labelledby="enp-profile-readiness">
-				<SectionLabel
-					icon={CheckmarkCircle02Icon}
-					hint="Verify identity and finish notarial credentials"
-				>
-					<span id="enp-profile-readiness">Practice readiness</span>
-				</SectionLabel>
-				<div
-					className={cn(
-						"grid items-start gap-4",
-						hasCompleteCta ? "lg:grid-cols-2" : "lg:grid-cols-1"
-					)}
-				>
-					<BentoCell>{identityCard}</BentoCell>
-					{hasCompleteCta ? <BentoCell>{completeCta}</BentoCell> : null}
-				</div>
-			</section>
-
-			<section className="space-y-3" aria-labelledby="enp-profile-details">
-				<SectionLabel icon={UserIcon} hint="Your profile and professional information">
-					<span id="enp-profile-details">Your details</span>
-				</SectionLabel>
-				<div className="columns-1 gap-4 lg:columns-2 [&>div]:mb-4 [&>div]:break-inside-avoid-column">
-					<BentoCell>{personalInformationCard}</BentoCell>
-					{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
-					{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
-					{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
-					{taxCard ? <BentoCell>{taxCard}</BentoCell> : null}
-					{qreditsPaymentCard ? <BentoCell>{qreditsPaymentCard}</BentoCell> : null}
-					{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
-					{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
-					{paymentPolicyCard ? <BentoCell>{paymentPolicyCard}</BentoCell> : null}
-					<BentoCell>{reviewsCard}</BentoCell>
-				</div>
-			</section>
-
-			{signatureCard ? (
-				<section className="space-y-3" aria-labelledby="enp-profile-signature">
-					<SectionLabel
-						icon={QuillWrite01Icon}
-						hint="Used when you sign a notarization. Draw, type, or upload a PNG or JPG."
-					>
-						<span id="enp-profile-signature">Signature</span>
-					</SectionLabel>
-					<BentoCell>{signatureCard}</BentoCell>
-				</section>
-			) : null}
-
-			<section className="space-y-3" aria-labelledby="enp-profile-schedule">
-				<SectionLabel
-					icon={Calendar03Icon}
-					hint="Switch between notarization and consultation hours"
-				>
-					<span id="enp-profile-schedule">Availability</span>
-				</SectionLabel>
-				<BentoCell>{scheduleCard}</BentoCell>
-			</section>
-
-			<section className="space-y-3" aria-labelledby="enp-profile-toolkit">
-				<SectionLabel icon={File01Icon} hint="Templates and pricing">
-					<span id="enp-profile-toolkit">Notarial Act</span>
-				</SectionLabel>
-				<div className="columns-1 gap-4 lg:columns-2 [&>div]:mb-4 [&>div]:break-inside-avoid-column">
-					<BentoCell>{attestationCard}</BentoCell>
-					{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
-					<BentoCell>{documentTypesCard}</BentoCell>
-				</div>
-				{firmInviteCard ? <BentoCell>{firmInviteCard}</BentoCell> : null}
-			</section>
+			<ProfileSectionTabs
+				tabs={sectionTabs}
+				value={sectionTab}
+				onValueChange={onSectionTabChange}
+				panels={{
+					"overview": <p className="sr-only">Your profile overview.</p>,
+					"practice-readiness": (
+						<section className="space-y-3" aria-labelledby="enp-profile-readiness">
+							<SectionLabel
+								icon={CheckmarkCircle02Icon}
+								hint="Verify identity and finish notarial credentials"
+							>
+								<span id="enp-profile-readiness">Practice readiness</span>
+							</SectionLabel>
+							<div
+								className={cn(
+									"grid items-start gap-4",
+									hasCompleteCta ? "lg:grid-cols-2" : "lg:grid-cols-1"
+								)}
+							>
+								<BentoCell>{identityCard}</BentoCell>
+								{hasCompleteCta ? <BentoCell>{completeCta}</BentoCell> : null}
+							</div>
+						</section>
+					),
+					"your-details": (
+						<section className="space-y-3" aria-labelledby="enp-profile-details">
+							<SectionLabel icon={UserIcon} hint="Your profile and professional information">
+								<span id="enp-profile-details">Your details</span>
+							</SectionLabel>
+							<div className="columns-1 gap-4 lg:columns-2 [&>div]:mb-4 [&>div]:break-inside-avoid-column">
+								<BentoCell>{personalInformationCard}</BentoCell>
+								{publicPageCard ? <BentoCell>{publicPageCard}</BentoCell> : null}
+								{bionoteCard ? <BentoCell>{bionoteCard}</BentoCell> : null}
+								{credentialsCard ? <BentoCell>{credentialsCard}</BentoCell> : null}
+								{taxCard ? <BentoCell>{taxCard}</BentoCell> : null}
+								{qreditsPaymentCard ? <BentoCell>{qreditsPaymentCard}</BentoCell> : null}
+								{servicesCard ? <BentoCell>{servicesCard}</BentoCell> : null}
+								{specializationsCard ? <BentoCell>{specializationsCard}</BentoCell> : null}
+								{paymentPolicyCard ? <BentoCell>{paymentPolicyCard}</BentoCell> : null}
+							</div>
+						</section>
+					),
+					"client-feedback": (
+						<section className="space-y-3" aria-labelledby="enp-profile-feedback">
+							<SectionLabel
+								icon={UserMultiple02Icon}
+								hint="Ratings and comments from completed sessions"
+							>
+								<span id="enp-profile-feedback">Client feedback</span>
+							</SectionLabel>
+							<BentoCell>{reviewsCard}</BentoCell>
+						</section>
+					),
+					"consultation-booking": (
+						<section className="space-y-3" aria-labelledby="enp-profile-schedule">
+							<SectionLabel
+								icon={Calendar03Icon}
+								hint="Switch between notarization and consultation hours"
+							>
+								<span id="enp-profile-schedule">Availability</span>
+							</SectionLabel>
+							<BentoCell>{scheduleCard}</BentoCell>
+						</section>
+					),
+					"notarial-act": (
+						<section className="space-y-3" aria-labelledby="enp-profile-toolkit">
+							<SectionLabel icon={File01Icon} hint="Templates and pricing">
+								<span id="enp-profile-toolkit">Notarial Act</span>
+							</SectionLabel>
+							<div className="columns-1 gap-4 lg:columns-2 [&>div]:mb-4 [&>div]:break-inside-avoid-column">
+								<BentoCell>{attestationCard}</BentoCell>
+								{actRatesCard ? <BentoCell>{actRatesCard}</BentoCell> : null}
+								<BentoCell>{documentTypesCard}</BentoCell>
+							</div>
+							{firmInviteCard ? <BentoCell>{firmInviteCard}</BentoCell> : null}
+						</section>
+					),
+					"signature": signatureCard ? (
+						<section className="space-y-3" aria-labelledby="enp-profile-signature">
+							<SectionLabel
+								icon={QuillWrite01Icon}
+								hint="Used when you sign a notarization. Draw, type, or upload a PNG or JPG."
+							>
+								<span id="enp-profile-signature">Signature</span>
+							</SectionLabel>
+							<BentoCell>{signatureCard}</BentoCell>
+						</section>
+					) : null,
+				}}
+			/>
 		</div>
 	)
 }

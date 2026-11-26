@@ -13,6 +13,8 @@ import type { IdentityStatus, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { cn } from "@/core/lib/utils"
+import { ProfileSectionTabs } from "@/features/profile/components/profile-section-tabs"
+import type { ProfileTabId } from "@/features/profile/lib/profile-tabs"
 
 import { ProfileAvatarUploader } from "./profile-avatar-uploader"
 
@@ -42,7 +44,7 @@ function SummaryTile({
 	value: string
 	valueClassName?: string
 	href?: string
-}) {
+}): ReactNode {
 	const body = (
 		<>
 			<span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
@@ -82,7 +84,7 @@ function SummaryTile({
 
 /**
  * Client (principal) profile layout — hero with photo and at-a-glance status,
- * then details on the left and verification/account on the right.
+ * then tabbed details and verification.
  */
 export function PrincipalProfileBento({
 	profile,
@@ -93,6 +95,9 @@ export function PrincipalProfileBento({
 	accountTypeCard,
 	walletCard,
 	signatureCard,
+	sectionTabs,
+	sectionTab,
+	onSectionTabChange,
 }: {
 	profile: UserProfile
 	roleLabel: string
@@ -103,6 +108,9 @@ export function PrincipalProfileBento({
 	walletCard?: ReactNode
 	/** Saved notarization signature for this client or principal. */
 	signatureCard?: ReactNode
+	sectionTabs: readonly ProfileTabId[]
+	sectionTab: ProfileTabId
+	onSectionTabChange: (tab: ProfileTabId) => void
 }) {
 	const identity = IDENTITY_TILE[profile.identityStatus]
 
@@ -163,7 +171,7 @@ export function PrincipalProfileBento({
 							label="Identity"
 							value={identity.label}
 							valueClassName={identity.tone}
-							href={identityCard ? "#profile-kyc-verification" : undefined}
+							href={identityCard ? "?tab=your-details#profile-kyc-verification" : undefined}
 						/>
 						<SummaryTile
 							icon={Calendar03Icon}
@@ -174,17 +182,28 @@ export function PrincipalProfileBento({
 				</div>
 			</header>
 
-			<div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-3">
-				<div className="flex min-w-0 flex-col gap-4 lg:col-span-6 lg:gap-3 xl:col-span-7">
-					{personalInformationCard}
-					{signatureCard}
-					{accountTypeCard}
-					{walletCard}
-				</div>
-				<aside className="flex min-w-0 flex-col gap-4 lg:col-span-6 lg:gap-3 xl:col-span-5">
-					{identityCard}
-				</aside>
-			</div>
+			{walletCard}
+
+			<ProfileSectionTabs
+				tabs={sectionTabs}
+				value={sectionTab}
+				onValueChange={onSectionTabChange}
+				panels={{
+					"overview": <p className="sr-only">Your profile overview.</p>,
+					"your-details": (
+						<div className="grid items-start gap-4 lg:grid-cols-12 lg:gap-3">
+							<div className="flex min-w-0 flex-col gap-4 lg:col-span-6 lg:gap-3 xl:col-span-7">
+								{personalInformationCard}
+								{signatureCard}
+								{accountTypeCard}
+							</div>
+							<aside className="flex min-w-0 flex-col gap-4 lg:col-span-6 lg:gap-3 xl:col-span-5">
+								{identityCard}
+							</aside>
+						</div>
+					),
+				}}
+			/>
 		</div>
 	)
 }
