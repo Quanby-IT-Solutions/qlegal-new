@@ -1,9 +1,18 @@
 /** Carries cancelled-ENB renotarization fee remarks into Upload for client / quote flows. */
 export const PENDING_NOTARIAL_FEE_REMARKS_KEY = "qlegal.pendingNotarialFeeRemarks"
 
+export const RENOTARIZATION_FEE_REMARKS_PREFIX = "Re-notarization for entry number "
+
 export function formatRenotarizationFeeRemarks(entryNumber: string): string {
 	const trimmed = entryNumber.trim()
-	return `Re-notarization with entry number ${trimmed}`
+	return `${RENOTARIZATION_FEE_REMARKS_PREFIX}${trimmed}`
+}
+
+/** True when remarks were seeded from a cancelled-ENB renotarization handoff. */
+export function isLockedRenotarizationFeeRemarks(value: string | null | undefined): boolean {
+	const trimmed = value?.trim() ?? ""
+	if (!trimmed.startsWith(RENOTARIZATION_FEE_REMARKS_PREFIX)) return false
+	return trimmed.slice(RENOTARIZATION_FEE_REMARKS_PREFIX.length).trim().length > 0
 }
 
 export function setPendingNotarialFeeRemarks(remarks: string): void {
