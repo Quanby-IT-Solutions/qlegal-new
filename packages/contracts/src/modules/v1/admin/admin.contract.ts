@@ -83,7 +83,13 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminGrantQreditsToEnpInputSchema,
 	AdminGrantQreditsToEnpResultSchema,
+	AdminBackfillNotarizedDocumentInputSchema,
+	AdminBackfillNotarizedDocumentResultSchema,
+	AdminBackfillNotarizedDocumentsBatchInputSchema,
+	AdminBackfillNotarizedDocumentsBatchResultSchema,
 	AdminIdentityAuditSchema,
+	AdminListNotarizedDocumentsInputSchema,
+	AdminListNotarizedDocumentsResultSchema,
 	AdminIntegrationApiKeySchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
@@ -1184,4 +1190,36 @@ export const adminContract = {
 		})
 		.input(AdminGrantQreditsToEnpInputSchema)
 		.output(AdminGrantQreditsToEnpResultSchema),
+
+	listNotarizedDocuments: oc
+		.route({
+			method: "GET",
+			path: "/admin/notarized-documents",
+			summary:
+				"List DocOnChain notarized projects and local verify backfill readiness (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListNotarizedDocumentsInputSchema)
+		.output(AdminListNotarizedDocumentsResultSchema),
+
+	backfillNotarizedDocument: oc
+		.route({
+			method: "POST",
+			path: "/admin/notarized-documents/backfill",
+			summary:
+				"Archive sealed PDF and/or fetch DocOnChain vault document code for one project (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminBackfillNotarizedDocumentInputSchema)
+		.output(AdminBackfillNotarizedDocumentResultSchema),
+
+	backfillNotarizedDocumentsBatch: oc
+		.route({
+			method: "POST",
+			path: "/admin/notarized-documents/backfill-batch",
+			summary: "Backfill the next incomplete notarized documents (super_admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminBackfillNotarizedDocumentsBatchInputSchema)
+		.output(AdminBackfillNotarizedDocumentsBatchResultSchema),
 }
