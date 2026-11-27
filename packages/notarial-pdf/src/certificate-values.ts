@@ -88,12 +88,14 @@ export function formatCertificateEnb(enb: JuratSnapshot["enb"]): string {
 }
 
 /**
- * A live Notarial Registry ID, or `""` when there is nothing to print.
+ * A live Notarial Registry ID, or `""` when there is none.
  *
  * The Supreme Court sync stores `NRID-…|NRN-…`. Only the id before the bar
- * is printed, and only when it is a real `NRID-…`. A stub id, a blank, and
- * any placeholder (`—`, `N/A`, `pending`, `Pending SC sync`) print nothing:
- * the certificate keeps the label and leaves the value blank.
+ * is kept, and only when it is a real `NRID-…`. A stub id, a blank, and any
+ * placeholder (`—`, `N/A`, `pending`, `Pending SC sync`) return `""`.
+ *
+ * The sealed PDF does not print this value. The public verify page and the
+ * registry UI still show it.
  */
 export function certificateNotarialRegistryId(value: string | null | undefined): string {
 	const id = value?.split("|", 1)[0]?.trim() ?? ""

@@ -68,7 +68,7 @@ const VALUE_INK = rgb(0.08, 0.09, 0.11)
 export type ResolvedCertificateValues = {
 	/** `Doc - Page - Month - Year`, once a number has been allocated. */
 	enbEntry: string
-	/** Live `NRID-…`, or empty when the act has none. v11 prints it inside the ENB box. */
+	/** Live `NRID-…`, or empty when the act has none. The sealed PDF does not print it. */
 	notarialRegistryId?: string
 	/** The eDST label, and its reference when one was given. */
 	edstLabel: string

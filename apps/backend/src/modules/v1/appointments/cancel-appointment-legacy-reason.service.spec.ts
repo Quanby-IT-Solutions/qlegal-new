@@ -5,6 +5,7 @@ import {
 	ENP_CANCEL_REASON_OPTIONS,
 	labelForCancelReasonCode,
 	normalizePersistedCancelReasonCode,
+	resolveConfirmedCancellationReason,
 	showsGenericOtherCancellationNote,
 } from "@repo/contracts"
 
@@ -198,7 +199,11 @@ describe("cancelAppointment legacy ENP reasons", () => {
 
 	it("accepts the ENP request-detail schedule sentence without collapsing it", async () => {
 		const { service, finalize } = createService()
-		const reason = confirmedScheduleConflictReason("enp")
+		const reason = resolveConfirmedCancellationReason("schedule_conflict", "", "enp")
+		expect(reason).toBe("Schedule Conflict / Unavailable")
+		if (reason === null) {
+			throw new Error("expected a confirmed ENP schedule-conflict reason")
+		}
 		mockAppointmentLookup(appointmentRow())
 
 		const cancelled = await service.cancelAppointment(enp, {

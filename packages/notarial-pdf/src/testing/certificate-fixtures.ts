@@ -123,13 +123,7 @@ export async function composeFrozen(
 	const pdf = await PDFDocument.create()
 	const font = await pdf.embedFont(StandardFonts.Helvetica)
 	pdf.addPage([595, 842]).drawText("Body 1", { x: 72, y: 400, size: 12, font, color: rgb(0, 0, 0) })
-	const notarialRegistryId = certificateNotarialRegistryId(extra.notarialRegistryId)
-	const layout = certificateLayout(
-		version,
-		signers.length,
-		clause,
-		notarialRegistryId ? { notarialRegistryId: true } : undefined
-	)
+	const layout = certificateLayout(version, signers.length, clause)
 	const certificatePages = await composeCertificateTemplate(pdf, layout, {
 		...prefill(signers),
 		...extra,

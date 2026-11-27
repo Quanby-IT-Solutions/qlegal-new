@@ -214,7 +214,7 @@ async function uploadFiles(container: HTMLElement, names: string[]) {
 
 async function reachDocumentDetails(container: HTMLElement, names: string[]) {
 	await uploadFiles(container, names)
-	const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
+	const continueButton = await screen.findByRole("button", { name: "Next" })
 	await waitFor(() => expect(continueButton).toBeEnabled())
 	fireEvent.click(continueButton)
 	await screen.findByRole("heading", { name: "Document details" })
@@ -223,7 +223,7 @@ async function reachDocumentDetails(container: HTMLElement, names: string[]) {
 async function backAndAdd(container: HTMLElement, name: string) {
 	fireEvent.click(screen.getByRole("button", { name: "Back to documents" }))
 	await uploadFiles(container, [name])
-	const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
+	const continueButton = await screen.findByRole("button", { name: "Next" })
 	await waitFor(() => expect(continueButton).toBeEnabled())
 	fireEvent.click(continueButton)
 	await screen.findByRole("heading", { name: "Document details" })
@@ -497,7 +497,7 @@ describe("Principal upload autofill (QUA-380)", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Back to documents" }))
 		fireEvent.click(screen.getByRole("button", { name: "Remove one.pdf" }))
 		await uploadFiles(container, ["three.pdf"])
-		const continueButton = await screen.findByRole("button", { name: "Next: Document details" })
+		const continueButton = await screen.findByRole("button", { name: "Next" })
 		fireEvent.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" })
 
@@ -693,8 +693,12 @@ describe("Principal upload autofill (QUA-380)", () => {
 		})
 		setAppointment()
 		await user.click(screen.getByRole("button", { name: "Submit request" }))
-		expect(await screen.findByText("Document 2 (two.pdf): This field is required.")).toBeInTheDocument()
-		expect(screen.queryByText("Document 1 (one.pdf): This field is required.")).not.toBeInTheDocument()
+		expect(
+			await screen.findByText("Document 2 (two.pdf): This field is required.")
+		).toBeInTheDocument()
+		expect(
+			screen.queryByText("Document 1 (one.pdf): This field is required.")
+		).not.toBeInTheDocument()
 		expect(createRequest).not.toHaveBeenCalled()
 	}, 60_000)
 })

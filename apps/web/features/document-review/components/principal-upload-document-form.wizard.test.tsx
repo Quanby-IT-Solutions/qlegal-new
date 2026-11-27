@@ -184,11 +184,7 @@ async function uploadFiles(container: HTMLElement, names: string[]) {
 	for (const name of names) {
 		await screen.findByRole("button", { name: `Remove ${name}` }, { timeout: 20_000 })
 	}
-	const continueButton = await screen.findByRole(
-		"button",
-		{ name: "Next: Document details" },
-		{ timeout: 20_000 }
-	)
+	const continueButton = await screen.findByRole("button", { name: "Next" }, { timeout: 20_000 })
 	await waitFor(() => expect(continueButton).toBeEnabled(), { timeout: 20_000 })
 	return continueButton
 }
@@ -349,7 +345,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		).not.toBeInTheDocument()
 		expect(screen.queryByText("Preferred notarization appointment")).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Back to documents" })).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Next" })).toBeDisabled()
 
 		await reachDocumentDetails(container)
 		expect(screen.getByText("2 of 2")).toBeInTheDocument()
@@ -629,11 +625,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 			screen.queryByLabelText("Purpose of notarization or notarial request")
 		).not.toBeInTheDocument()
 		await user.click(screen.getByRole("button", { name: "Remove a.pdf" }))
-		const continueButton = await screen.findByRole(
-			"button",
-			{ name: "Next: Document details" },
-			{ timeout: 10000 }
-		)
+		const continueButton = await screen.findByRole("button", { name: "Next" }, { timeout: 10000 })
 		await waitFor(() => expect(continueButton).toBeEnabled(), { timeout: 10000 })
 		await user.click(continueButton)
 		await screen.findByRole("heading", { name: "Document details" }, { timeout: 10000 })
@@ -758,7 +750,7 @@ describe("PrincipalUploadDocumentForm wizard", () => {
 		expect(screen.queryByText(/of 2/)).not.toBeInTheDocument()
 		expect(screen.getByText("Request details")).toBeInTheDocument()
 		expect(screen.queryByText("Document details")).not.toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: "Next: Document details" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument()
 		expect(screen.getByRole("button", { name: "Submit request" })).toBeInTheDocument()
 		expect(dropzoneBeforeMode()).toBe(true)
 		expect(screen.queryByRole("heading", { name: "Signing details" })).not.toBeInTheDocument()
