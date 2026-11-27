@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -29,8 +28,7 @@ class IenSignScreen extends StatelessWidget {
     required this.onStartLiveness,
     required this.onCheckLocation,
     required this.onContinue,
-    required this.onSigningReturn,
-    required this.onSigningOutcome,
+    required this.onSigningFinished,
     required this.onSigningClosed,
     required this.onCheckSigned,
     required this.onConfirmSigned,
@@ -51,9 +49,8 @@ class IenSignScreen extends StatelessWidget {
   final VoidCallback onCheckLocation;
   final VoidCallback onContinue;
 
-  /// The in-app signing page reached an address that ends it (IEN-3).
-  final ValueChanged<String> onSigningReturn;
-  final ValueChanged<SigningOutcome> onSigningOutcome;
+  /// The QSIGN page finished and moved off itself (IEN-3). Not a claim of a signature.
+  final VoidCallback onSigningFinished;
   final VoidCallback onSigningClosed;
   final VoidCallback onCheckSigned;
 
@@ -74,17 +71,16 @@ class IenSignScreen extends StatelessWidget {
     final AppL10n l10n = context.l10n;
     final IenSignReady? signing = state.signing;
     if (state.phase == IenSignPhase.signing && signing != null) {
-      // The provider's page owns the whole screen, as the video room's sheet does. Its own
-      // close button is the way out, and it reconciles with the server rather than
-      // assuming either answer.
+      // The QSIGN page owns the whole screen, as the video room's sheet does. Its own
+      // close button is the way out, and either ending reconciles with the server rather
+      // than assuming an answer.
       return Scaffold(
         body: SessionSigningSheet(
           key: const Key('ien-sign-provider'),
-          signUrl: signing.signUrl,
+          page: signing.page,
           refusal: null,
           onClose: onSigningClosed,
-          onOutcome: onSigningOutcome,
-          onProviderReturn: onSigningReturn,
+          onFinished: onSigningFinished,
         ),
       );
     }
@@ -276,7 +272,6 @@ class IenSignScreen extends StatelessWidget {
   String? _noticeText(AppL10n l10n) => switch (state.notice) {
     IenSignNotice.notRecorded => l10n.vidSignNotRecorded,
     IenSignNotice.declined => l10n.vidSignDeclinedByParty,
-    IenSignNotice.recordFailed => l10n.vidSignMarkFailed,
     null => null,
   };
 

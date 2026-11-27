@@ -11,27 +11,28 @@ import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
 
-/// Opens the provider's viewer for the pre-signed seal. A provider so a test can answer
-/// without a web view.
+/// Opens the QSIGN signing page where the notary applies the seal to a pre-signed
+/// document (`/appointments/:id/qsign-sign?role=enp`). A provider so a test can answer
+/// without a web view. The page records the seal itself; the step re-reads afterwards.
 final ienSealViewerRunnerProvider =
-    Provider<Future<void> Function(BuildContext context, String url)>(
-      (ref) => (context, url) async {
+    Provider<Future<void> Function(BuildContext context, Uri page)>(
+      (ref) => (context, page) async {
         await Navigator.of(context).push<void>(
           QPage.imperative<void>(
             fullscreenDialog: true,
             builder: (viewerContext) => Scaffold(
               body: SessionSigningSheet(
                 title: viewerContext.l10n.enpIenApplySealButton,
-                signUrl: url,
+                page: page,
                 refusal: null,
-                onOutcome: (_) {},
-                onProviderReturn: (_) => Navigator.of(viewerContext).pop(),
+                onFinished: () => Navigator.of(viewerContext).pop(),
                 onClose: () => Navigator.of(viewerContext).pop(),
               ),
             ),
@@ -211,9 +212,18 @@ class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
       _error = null;
     });
     try {
-      final url = await _client.applyPresignedSeal(widget.project.id);
-      if (!mounted) return;
-      await ref.read(ienSealViewerRunnerProvider)(context, url);
+      final String? documentFileId = widget.project.documentFileId;
+      if (documentFileId == null || documentFileId.isEmpty) {
+        throw const FormatException('No document to seal');
+      }
+      final Uri page = ref
+          .read(qsignPagesProvider)
+          .sign(
+            appointmentId: _appointmentId,
+            documentFileId: documentFileId,
+            role: QsignSignRole.enp,
+          );
+      await ref.read(ienSealViewerRunnerProvider)(context, page);
     } on Object catch (e) {
       if (mounted) setState(() => _error = enpError(e));
     } finally {

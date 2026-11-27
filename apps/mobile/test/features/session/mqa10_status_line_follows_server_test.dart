@@ -10,6 +10,7 @@ import 'package:webview_flutter_platform_interface/webview_flutter_platform_inte
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
@@ -100,13 +101,6 @@ class _Server implements IenSigningClient, EnbSigningClient {
     required String documentId,
     bool awaitProviderSync = false,
   }) async => roster;
-
-  @override
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  }) async => 'https://app.doconchain.com/k8zvsl5zWBpUCrP?token=t&page=1';
 
   @override
   Future<EnbSigningStatus> status(String meetingId) async =>
@@ -242,6 +236,10 @@ void main() {
           ienAttestationClientProvider.overrideWithValue(_Attestation()),
           enbSigningClientProvider.overrideWithValue(server),
           profileClientProvider.overrideWithValue(_Profile()),
+          qsignPagesProvider.overrideWithValue(
+            QsignPages(Uri.parse('https://app.example')),
+          ),
+          qsignSessionCookieProvider.overrideWithValue((Uri _) => null),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -295,11 +293,11 @@ void main() {
       await settle(tester);
       expect(find.byKey(const Key('embedded-webview')), findsOneWidget);
 
-      // The client finishes on DocOnChain; its finished page closes the sheet (fix 3)
-      // and the room asks the server, which now has the client's signature.
+      // The client finishes on the QSIGN page; its fallback navigation closes the
+      // sheet and the room asks the server, which now has the client's signature.
       server.roster = _roster(me: 'signed', notary: 'current');
       web.navigation.urlChange!(
-        const UrlChange(url: 'https://app.doconchain.com/congratulations'),
+        const UrlChange(url: 'https://app.example/appointments/appt-1/meeting'),
       );
       await settle(tester);
       expect(find.byKey(const Key('embedded-webview')), findsNothing);
@@ -327,7 +325,7 @@ void main() {
 
     server.roster = _roster(me: 'signed', notary: 'signed');
     web.navigation.urlChange!(
-      const UrlChange(url: 'https://app.doconchain.com/congratulations'),
+      const UrlChange(url: 'https://app.example/appointments/appt-1/meeting'),
     );
     await settle(tester);
     expect(find.text(l10n.vidSignRecorded), findsNothing);

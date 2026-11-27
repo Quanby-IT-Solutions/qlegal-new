@@ -1,4 +1,3 @@
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/presence_client.dart';
@@ -340,8 +339,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onStartLiveness: _noop,
       onCheckLocation: _noop,
       onContinue: _noop,
-      onSigningReturn: _ignoreString,
-      onSigningOutcome: _ignoreOutcome,
+      onSigningFinished: _noop,
       onSigningClosed: _noop,
       onCheckSigned: _noop,
       onConfirmSigned: _noop,
@@ -380,8 +378,7 @@ List<NotarioScreenEntry> notarioSettingsStateScreens(
       onStartLiveness: _noop,
       onCheckLocation: _noop,
       onContinue: _noop,
-      onSigningReturn: _ignoreString,
-      onSigningOutcome: _ignoreOutcome,
+      onSigningFinished: _noop,
       onSigningClosed: _noop,
       onCheckSigned: _noop,
       onConfirmSigned: _noop,
@@ -456,8 +453,6 @@ class _ExternalPaymentStatus extends UnavailableRequestClient {
 
 void _ignoreBookSign(String _, QSignature? _) {}
 Future<void> _ignoreAsync() async {}
-
-void _ignoreOutcome(SigningOutcome _) {}
 
 class _PackEmailVerifier implements EmailVerifier {
   @override

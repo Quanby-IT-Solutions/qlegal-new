@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 import 'package:mobile/features/delivery/presentation/screens/notarized_pdf_viewer_screen.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.dart';
 import 'package:mobile/core/navigation/page_transitions.dart';
@@ -111,11 +110,9 @@ class _IenSignViewState extends ConsumerState<_IenSignView>
       onStartLiveness: controller.startLiveness,
       onCheckLocation: controller.checkLocation,
       onContinue: controller.continueToSigning,
-      onSigningReturn: controller.onProviderReturn,
+      onSigningFinished: () => unawaited(controller.signingFinished()),
       // These two are the provider's callbacks, not a user's tap: nothing is holding a
       // control open for them, so there is nothing to hand the `Future` to.
-      onSigningOutcome: (SigningOutcome outcome) =>
-          unawaited(controller.signingOutcome(outcome)),
       onSigningClosed: () => unawaited(controller.signingClosed()),
       // **Returned, not `unawaited`** — the rest of these are buttons.
       //

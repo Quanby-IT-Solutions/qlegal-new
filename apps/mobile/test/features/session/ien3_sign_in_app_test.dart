@@ -16,6 +16,7 @@ import 'package:mobile/features/session/data/device_location.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/public_egress_probe.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_route.dart';
 import 'package:mobile/features/session/presentation/screens/session_lobby_route.dart';
@@ -28,14 +29,12 @@ import '../../support/fake_webview_platform.dart';
 
 /// `IEN-3` (PAL-135) — an in-person signer signs inside the app.
 ///
-/// IEN-2 stopped at an open gate and opened the signing link in the browser, after which
-/// the app asked nothing: no `mark-signed`, no look at who had signed. These tests walk
-/// what happens from the open gate on, against a scripted server, in the order web's
-/// `ien-sign-route-entry.tsx` runs it: live mode opens the provider's page and, on return,
-/// marks the signer signed and reads the signer list; pre-signed mode has no provider page.
+/// These tests walk what happens from the open gate on, against a scripted server: live
+/// mode opens the web's QSIGN signing page in the app, which records the signature on the
+/// server itself; when it moves off itself the app reads the signer list. Nothing is
+/// ever marked signed from the app. Pre-signed mode has no signing page.
 const String _statement = 'I will sign of my own free will.';
-const String _return =
-    'https://app.example/quicksign/docusign-return?event=signing_complete';
+const String _finished = 'https://app.example/appointments/appt-1/meeting';
 
 void main() {
   late SharedPreferences prefs;
@@ -91,6 +90,10 @@ void main() {
         deviceLocationProbeProvider.overrideWithValue(_Probe()),
         publicEgressProbeProvider.overrideWithValue(const _NoEgress()),
         ienSignClockProvider.overrideWithValue(() => now),
+        qsignPagesProvider.overrideWithValue(
+          QsignPages(Uri.parse('https://app.example')),
+        ),
+        qsignSessionCookieProvider.overrideWithValue((Uri _) => null),
         currentProfileProvider.overrideWith(
           (Ref ref) async => const UserProfile(
             id: 'client-1',
@@ -134,34 +137,36 @@ void main() {
     await settle(tester);
   }
 
-  group('IEN3-T01 — live mode signs inside the app', () {
-    pageTest('Continue opens the provider page in the app, not the browser', (
+  group('IEN3-T01 — live mode signs on the QSIGN page inside the app', () {
+    pageTest('Continue opens the QSIGN page in the app, not the browser', (
       WidgetTester tester,
     ) async {
       await pumpToReady(tester);
       await tapContinue(tester);
 
       expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
-      expect(
-        web.controller.loads.single.uri.toString(),
-        'https://sign.example/doc',
-      );
+      final Uri page = web.controller.loads.single.uri;
+      expect(page.host, 'app.example');
+      expect(page.path, '/appointments/appt-1/qsign-sign');
+      expect(page.queryParameters, <String, String>{
+        'documentFileId': 'file-1',
+        'role': 'principal',
+      });
       expect(server.markSigned, isEmpty, reason: 'nothing is signed yet');
     });
 
-    pageTest('a completed signature is marked and the roster reads signed', (
+    pageTest('the page finishing reads the roster, which says signed', (
       WidgetTester tester,
     ) async {
       await pumpToReady(tester);
       await tapContinue(tester);
 
-      web.navigation.goTo(_return);
+      // The page records the signature itself, then moves to its fallback.
+      server.pageSigned = true;
+      web.navigation.goTo(_finished);
       await settle(tester);
 
-      expect(server.markSigned.single, <String, Object?>{
-        'meetingId': 'appt-1',
-        'documentId': 'file-1',
-      });
+      expect(server.markSigned, isEmpty, reason: 'the app never marks signed');
       expect(find.byKey(const Key('ien-sign-signed')), findsOneWidget);
       expect(find.text(l10n.ienSignSignedTitle), findsOneWidget);
       expect(find.byKey(const Key('ien-sign-roster')), findsOneWidget);
@@ -171,42 +176,31 @@ void main() {
       expect(find.text(l10n.vidSignProgress(1, 2)), findsOneWidget);
     });
 
-    pageTest('the roster is read until this signer reads signed', (
+    pageTest('a roster that has not caught up is asked again on "Yes"', (
       WidgetTester tester,
     ) async {
-      server.signedAfterReads = 2;
+      server.signedAfterReads = 3;
       await pumpToReady(tester);
       await tapContinue(tester);
 
-      web.navigation.goTo(_return);
+      server.pageSigned = true;
+      web.navigation.goTo(_finished);
       await settle(tester);
       expect(find.byKey(const Key('ien-sign-confirming')), findsOneWidget);
       expect(find.byKey(const Key('ien-sign-signed')), findsNothing);
 
+      await tester.ensureVisible(
+        find.byKey(const Key('ien-sign-confirm-signed')),
+      );
+      await tester.tap(find.byKey(const Key('ien-sign-confirm-signed')));
+      await settle(tester);
       await tester.pump(const Duration(seconds: 5));
       await settle(tester);
       await tester.pump(const Duration(seconds: 5));
       await settle(tester);
 
       expect(find.byKey(const Key('ien-sign-signed')), findsOneWidget);
-    });
-
-    pageTest('a provider event that is not a signature never marks signed', (
-      WidgetTester tester,
-    ) async {
-      await pumpToReady(tester);
-      await tapContinue(tester);
-
-      web.navigation.goTo(
-        'https://app.example/quicksign/docusign-return?event=cancel',
-      );
-      await settle(tester);
-
       expect(server.markSigned, isEmpty);
-      expect(find.byKey(const Key('ien-sign-ready')), findsOneWidget);
-      expect(find.text(l10n.vidSignNotRecorded), findsOneWidget);
-      final QButtonProbe go = QButtonProbe(tester, 'ien-sign-continue');
-      expect(go.enabled, isTrue, reason: 'the sign action is still there');
     });
 
     pageTest('a declined document returns to the gate and says so', (
@@ -215,19 +209,60 @@ void main() {
       await pumpToReady(tester);
       await tapContinue(tester);
 
-      web.navigation.goTo(
-        'https://app.example/quicksign/docusign-return?event=decline',
-      );
+      server.declined = true;
+      web.navigation.goTo(_finished);
       await settle(tester);
 
-      expect(server.markSigned, isEmpty);
       expect(find.text(l10n.vidSignDeclinedByParty), findsOneWidget);
       expect(find.byKey(const Key('ien-sign-signed')), findsNothing);
+    });
+
+    pageTest('another site is not followed and ends nothing', (
+      WidgetTester tester,
+    ) async {
+      await pumpToReady(tester);
+      await tapContinue(tester);
+
+      web.navigation.goTo('https://vendor.example/congratulations');
+      await settle(tester);
+
+      expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
+      expect(find.byKey(const Key('ien-sign-confirming')), findsNothing);
     });
   });
 
   group('IEN3-T02 — closing the page asks the server', () {
-    pageTest('closed with no signature: asks, and never marks signed on its own', (
+    pageTest(
+      'closed with no signature: asks, and never marks signed on its own',
+      (WidgetTester tester) async {
+        await pumpToReady(tester);
+        await tapContinue(tester);
+
+        await tester.tap(find.byTooltip(l10n.vidSignClose));
+        await settle(tester);
+
+        // A closed page is not a signature (PAL-140 review, 2026-10-14).
+        expect(find.byKey(const Key('ien-sign-confirming')), findsOneWidget);
+        expect(find.text(l10n.ienSignAskSigned), findsOneWidget);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('ien-sign-not-signed')),
+        );
+        await tester.tap(find.byKey(const Key('ien-sign-not-signed')));
+        await settle(tester);
+
+        expect(find.byKey(const Key('ien-sign-ready')), findsOneWidget);
+        expect(find.text(l10n.vidSignNotRecorded), findsOneWidget);
+        expect(server.markSigned, isEmpty);
+
+        // Signing again opens the page again.
+        await tapContinue(tester);
+        expect(web.controller.loads, hasLength(2));
+        expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
+      },
+    );
+
+    pageTest('closed, then "Yes, I signed": the roster decides', (
       WidgetTester tester,
     ) async {
       await pumpToReady(tester);
@@ -235,48 +270,20 @@ void main() {
 
       await tester.tap(find.byTooltip(l10n.vidSignClose));
       await settle(tester);
-
-      // A closed page is not a signature: a cancelled notary page on a pre-signed session
-      // was accepted by the server and completed it (PAL-140 review, 2026-10-14).
-      expect(find.byKey(const Key('ien-sign-confirming')), findsOneWidget);
       expect(find.text(l10n.ienSignAskSigned), findsOneWidget);
-      expect(server.markSigned, isEmpty);
 
-      await tester.ensureVisible(find.byKey(const Key('ien-sign-not-signed')));
-      await tester.tap(find.byKey(const Key('ien-sign-not-signed')));
-      await settle(tester);
-
-      expect(find.byKey(const Key('ien-sign-ready')), findsOneWidget);
-      expect(find.text(l10n.vidSignNotRecorded), findsOneWidget);
-      expect(server.markSigned, isEmpty);
-
-      // The link is single-use, so signing again asks for a fresh one.
-      await tapContinue(tester);
-      expect(server.signUrlQueries, hasLength(2));
-      expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
-    });
-
-    pageTest('closed, then "Yes, I signed": the server is told once', (
-      WidgetTester tester,
-    ) async {
-      await pumpToReady(tester);
-      await tapContinue(tester);
-
-      await tester.tap(find.byTooltip(l10n.vidSignClose));
-      await settle(tester);
-      expect(server.markSigned, isEmpty);
-
+      server.pageSigned = true;
       await tester.ensureVisible(
         find.byKey(const Key('ien-sign-confirm-signed')),
       );
       await tester.tap(find.byKey(const Key('ien-sign-confirm-signed')));
       await settle(tester);
 
-      expect(server.markSigned, hasLength(1));
+      expect(server.markSigned, isEmpty);
       expect(find.byKey(const Key('ien-sign-signed')), findsOneWidget);
     });
 
-    pageTest('closed after the provider already told the server: signed', (
+    pageTest('closed after the page already recorded it: signed', (
       WidgetTester tester,
     ) async {
       server.signedAlready = true;
@@ -287,51 +294,7 @@ void main() {
       await settle(tester);
 
       expect(find.byKey(const Key('ien-sign-signed')), findsOneWidget);
-      expect(
-        server.markSigned,
-        isEmpty,
-        reason: 'the server already knew; nothing to tell it',
-      );
-    });
-
-    pageTest('the vendor finish page is treated as a close, not a signature', (
-      WidgetTester tester,
-    ) async {
-      await pumpToReady(tester);
-      await tapContinue(tester);
-
-      web.navigation.goTo('https://vendor.example/congratulations');
-      await settle(tester);
-
-      expect(find.byKey(const Key('ien-sign-confirming')), findsOneWidget);
-      expect(find.text(l10n.ienSignAskSigned), findsOneWidget);
       expect(server.markSigned, isEmpty);
-    });
-
-    pageTest('signed, but the server could not be told: never a failed sign', (
-      WidgetTester tester,
-    ) async {
-      server.markSignedFails = true;
-      await pumpToReady(tester);
-      await tapContinue(tester);
-
-      web.navigation.goTo(_return);
-      await settle(tester);
-
-      expect(find.byKey(const Key('ien-sign-confirming')), findsOneWidget);
-      expect(find.text(l10n.vidSignMarkFailed), findsOneWidget);
-
-      // The signer checks again; this time the server takes it.
-      server.markSignedFails = false;
-      await tester.pump(const Duration(seconds: 70));
-      await settle(tester);
-      await tester.ensureVisible(
-        find.byKey(const Key('ien-sign-check-signed')),
-      );
-      await tester.tap(find.byKey(const Key('ien-sign-check-signed')));
-      await settle(tester);
-
-      expect(find.byKey(const Key('ien-sign-signed')), findsOneWidget);
     });
   });
 
@@ -348,7 +311,6 @@ void main() {
       await settle(tester);
 
       expect(server.attestationPosts.single['role'], 'principal');
-      expect(server.signUrlQueries, isEmpty, reason: 'no signing link asked');
       expect(web.controller.loads, isEmpty);
       expect(find.byKey(const Key('ien-sign-attested')), findsOneWidget);
       expect(find.text(l10n.ienSignAttestedTitle), findsOneWidget);
@@ -377,13 +339,13 @@ void main() {
       expect(find.text(l10n.ienSignPresenceTitleNotary), findsNothing);
     });
 
-    pageTest('the sign link is asked for with role=enp', (
+    pageTest('the signing page opens as the notary', (
       WidgetTester tester,
     ) async {
       await pumpToReady(tester, role: 'enp');
       await tapContinue(tester);
 
-      expect(server.signUrlQueries.single['role'], 'enp');
+      expect(web.controller.loads.single.uri.queryParameters['role'], 'enp');
       expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
     });
 
@@ -417,34 +379,12 @@ void main() {
       expect(const SignerAttestation.notRequired().isPreSigned, isFalse);
     });
 
-    test(
-      'mark-signed and signers use the appointment id as the meeting id',
-      () {
-        expect(
-          HttpIenSigningClient.markSignedEndpoint('appt-1', 'file-1'),
-          endsWith('/sessions/meetings/appt-1/documents/file-1/mark-signed'),
-        );
-        expect(
-          HttpIenSigningClient.signersEndpoint('appt-1', 'file-1'),
-          endsWith('/sessions/meetings/appt-1/documents/file-1/signers'),
-        );
-      },
-    );
-
-    test(
-      'the request carries meetingId and documentId, as the contract has',
-      () async {
-        final _Server s = _Server();
-        final HttpIenSigningClient client = HttpIenSigningClient(
-          Dio()..httpClientAdapter = s,
-        );
-        await client.markSigned(meetingId: 'appt-1', documentId: 'file-1');
-        expect(s.markSigned.single, <String, Object?>{
-          'meetingId': 'appt-1',
-          'documentId': 'file-1',
-        });
-      },
-    );
+    test('signers use the appointment id as the meeting id', () {
+      expect(
+        HttpIenSigningClient.signersEndpoint('appt-1', 'file-1'),
+        endsWith('/sessions/meetings/appt-1/documents/file-1/signers'),
+      );
+    });
   });
 }
 
@@ -482,20 +422,24 @@ class _Probe implements DeviceLocationProbe {
 class _Server implements HttpClientAdapter {
   String signingMode = 'live';
   bool acknowledged = false;
-  bool markSignedFails = false;
 
-  /// The signer list already reads signed before anything is marked.
+  /// The signer list already reads signed before the page is opened.
   bool signedAlready = false;
 
-  /// How many roster reads pass before this signer reads signed, once marked.
+  /// The QSIGN page recorded the signature on the server.
+  bool pageSigned = false;
+
+  /// A party refused the document.
+  bool declined = false;
+
+  /// How many roster reads pass before this signer reads signed, once the page signed.
   int signedAfterReads = 0;
 
-  bool _marked = false;
   int _reads = 0;
 
+  /// Any `mark-signed` the app sends. QSIGN records its own act: this stays empty.
   final List<Map<String, Object?>> markSigned = <Map<String, Object?>>[];
   final List<Map<String, Object?>> attestationPosts = <Map<String, Object?>>[];
-  final List<Map<String, Object?>> signUrlQueries = <Map<String, Object?>>[];
 
   /// Reads of the notarial book's status (IEN-8: the notary's sign page makes none).
   int enbReads = 0;
@@ -513,7 +457,8 @@ class _Server implements HttpClientAdapter {
     'viewerAcknowledged': acknowledged,
   };
 
-  bool get _signed => signedAlready || (_marked && _reads > signedAfterReads);
+  bool get _signed =>
+      signedAlready || (pageSigned && _reads > signedAfterReads);
 
   @override
   Future<ResponseBody> fetch(
@@ -523,7 +468,7 @@ class _Server implements HttpClientAdapter {
   ) async {
     final String path = Uri.parse(options.path).path;
     Object? body = <String, Object?>{};
-    int status = 200;
+    const int status = 200;
 
     if (path.endsWith('/appointments/appt-1')) {
       body = <String, Object?>{
@@ -539,21 +484,8 @@ class _Server implements HttpClientAdapter {
       attestationPosts.add(Map<String, Object?>.from(options.data as Map));
       acknowledged = true;
       body = _attestation();
-    } else if (path.endsWith('/appointments/appt-1/ien-sign-url')) {
-      signUrlQueries.add(Map<String, Object?>.from(options.queryParameters));
-      body = <String, Object?>{
-        'signDocumentUrl': 'https://sign.example/doc',
-        'attestationRequired': true,
-        'attestationComplete': true,
-      };
     } else if (path.endsWith('/documents/file-1/mark-signed')) {
-      if (markSignedFails) {
-        status = 500;
-      } else {
-        markSigned.add(Map<String, Object?>.from(options.data as Map));
-        _marked = true;
-        body = <String, Object?>{'ok': true};
-      }
+      markSigned.add(<String, Object?>{'path': path});
     } else if (path.endsWith('/documents/file-1/signers')) {
       _reads++;
       body = <String, Object?>{
@@ -575,6 +507,7 @@ class _Server implements HttpClientAdapter {
             'status': 'waiting',
           },
         ],
+        if (declined) 'doconchainDeclined': true,
         'signedCount': _signed ? 1 : 0,
         'totalCount': 2,
       };

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/domain/signing_journey.dart';
@@ -14,120 +13,6 @@ import 'package:mobile/shared/widgets/widgets.dart';
 
 /// `WN-218` — the signer's whole journey: the document, then the notarial book.
 void main() {
-  group('how the signing page ended', () {
-    // DocuSign returns to one address for every ending. Before this the app treated
-    // arriving there as finishing, so a decline and an expiry both produced "your
-    // signature was recorded" — and then a `mark-signed` against a signature that did
-    // not exist, unblocking the next signer over nothing.
-    const String base = 'https://app.example.com/quicksign/docusign-return';
-
-    test('only signing_complete is a signature', () {
-      expect(
-        DocusignReturn.parse('$base?kind=sign&event=signing_complete')?.outcome,
-        SigningOutcome.signed,
-      );
-    });
-
-    test('a decline is recorded as a decline, not as a failure to retry', () {
-      // The difference matters: a refusal ends the act, and offering "try again" over
-      // one would ask the signer to undo a decision they made.
-      expect(
-        DocusignReturn.parse('$base?kind=sign&event=decline')?.outcome,
-        SigningOutcome.declined,
-      );
-      expect(
-        DocusignReturn.parse('$base?kind=sign&event=id_check_failed')?.outcome,
-        SigningOutcome.declined,
-      );
-    });
-
-    test('cancel, timeout and expiry leave no signature', () {
-      for (final String event in <String>[
-        'cancel',
-        'ttl_expired',
-        'session_timeout',
-        'exception',
-        'viewing_complete',
-      ]) {
-        expect(
-          DocusignReturn.parse('$base?kind=sign&event=$event')?.outcome,
-          SigningOutcome.abandoned,
-          reason: event,
-        );
-      }
-    });
-
-    test('an event nobody has seen before is not a signature', () {
-      // The direction to fail in is the one that asks the user to sign again, never the
-      // one that claims a signature nobody made.
-      expect(
-        DocusignReturn.parse('$base?kind=sign&event=something_new')?.outcome,
-        SigningOutcome.abandoned,
-      );
-    });
-
-    test('no event at all is success, matching apps/web', () {
-      // A deliberate compatibility allowance rather than an oversight: the configured
-      // return URL has not always carried an event, and treating those deployments'
-      // every signature as abandoned would break signing outright.
-      expect(
-        DocusignReturn.parse('$base?kind=sign')?.outcome,
-        SigningOutcome.signed,
-      );
-    });
-
-    test('the sender view is read as the sender view', () {
-      // Only "send" put the envelope out — and none of the sender view's endings is a
-      // signature under any reading.
-      expect(
-        DocusignReturn.parse('$base?kind=plot&event=send')?.kind,
-        SigningViewKind.plot,
-      );
-      expect(
-        DocusignReturn.parse('$base?kind=plot&event=send')?.outcome,
-        SigningOutcome.abandoned,
-      );
-    });
-
-    test('the signing page\'s own navigations are not its ending', () {
-      // The provider navigates constantly while the user works through the document. A
-      // parser that answered "finished" to any of these would close the sheet mid-act.
-      for (final String url in <String>[
-        'https://demo.docusign.net/Signing/StartInSession.aspx?t=abc',
-        'https://demo.docusign.net/signing/emails?state=xyz',
-        'https://app.example.com/appointments/apt-1',
-        'not a url at all',
-      ]) {
-        expect(DocusignReturn.parse(url), isNull, reason: url);
-      }
-    });
-
-    test('a custom return URL is still recognised by its event', () {
-      // `DOCUSIGN_EMBEDDED_RETURN_URL` overrides the path wholesale, and the backend
-      // returns it verbatim — dropping the `kind` parameter it would otherwise add. The
-      // event is then the only thing identifying the return, and without this rule any
-      // deployment that sets the override has a sheet that never closes.
-      final DocusignReturn? ending = DocusignReturn.parse(
-        'https://custom.example.com/after-signing?event=signing_complete',
-      );
-      expect(ending, isNotNull);
-      expect(ending!.kind, SigningViewKind.sign, reason: 'sign is the default');
-      expect(ending.outcome, SigningOutcome.signed);
-    });
-
-    test('the host is never matched, only the path', () {
-      // The return URL is built from the server's own public app URL, which is a
-      // different origin in every environment and one the app is never told.
-      expect(
-        DocusignReturn.parse(
-          'https://staging.somewhere-else.test/quicksign/docusign-return'
-          '?kind=sign&event=signing_complete',
-        )?.outcome,
-        SigningOutcome.signed,
-      );
-    });
-  });
-
   group('the roster the server answers with', () {
     Map<String, Object?> row(String email, String status) => <String, Object?>{
       'userId': 'u-$email',
@@ -183,10 +68,6 @@ void main() {
     });
 
     test('the endpoints are the ones the web app calls', () {
-      expect(
-        HttpIenSigningClient.markSignedEndpoint('apt-1', 'doc-1'),
-        endsWith('/sessions/meetings/apt-1/documents/doc-1/mark-signed'),
-      );
       expect(
         HttpIenSigningClient.signersEndpoint('apt-1', 'doc-1'),
         endsWith('/sessions/meetings/apt-1/documents/doc-1/signers'),
@@ -827,31 +708,19 @@ void main() {
       }
     });
 
-    test('a signature that could not be told is not reported as a failure', () {
-      // The signature exists with the provider; only `mark-signed` failed. Saying
-      // "signing failed" would be false and would send the user to sign a second time
-      // against a completed envelope.
-      final String route = File(
+    test('QSIGN records its own act: the app never marks signed', () {
+      // `mark-signed` on a QSIGN document would mark the signer signed whatever the
+      // page did, and unblock the next signer over it.
+      for (final String path in <String>[
+        'lib/features/session/data/ien_signing_client.dart',
         'lib/features/session/presentation/screens/notarial_session_route.dart',
-      ).readAsStringSync();
-      expect(route, contains('vidSignMarkFailed'));
-      expect(route, contains('[signing] could not mark signed'));
-    });
-
-    test('a decline never marks the document signed', () {
-      // `mark-signed` against a refused document would record a signature that does not
-      // exist and unblock the next signer over it.
-      final String route = File(
-        'lib/features/session/presentation/screens/notarial_session_route.dart',
-      ).readAsStringSync();
-      final int declined = route.indexOf('case SigningOutcome.declined:');
-      final int abandoned = route.indexOf('case SigningOutcome.abandoned:');
-      expect(declined, greaterThan(-1));
-      expect(abandoned, greaterThan(declined));
-      expect(
-        route.substring(declined, abandoned),
-        isNot(contains('_recordSignature')),
-      );
+        'lib/features/session/presentation/ien_sign/ien_sign_controller.dart',
+      ]) {
+        final String source = File(path).readAsStringSync();
+        expect(source, isNot(contains("'mark-signed'")), reason: path);
+        expect(source, isNot(contains('/mark-signed')), reason: path);
+        expect(source, isNot(contains('markSigned(')), reason: path);
+      }
     });
   });
 }

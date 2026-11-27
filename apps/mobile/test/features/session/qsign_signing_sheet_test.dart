@@ -1,0 +1,250 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+// The plugin's platform seam lets this test play the QSIGN page.
+// ignore: depend_on_referenced_packages
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
+
+import 'package:mobile/core/auth/session.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
+import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
+
+import '../../support/fake_webview_platform.dart';
+import '../../support/harness.dart';
+
+/// Signing and plotting open the web's own QSIGN pages in the app, signed in with the
+/// app's session; the page records the act, and its fallback navigation is the ending.
+void main() {
+  // A web portal on its own port, as in development.
+  final QsignPages pages = QsignPages(Uri.parse('http://localhost:3000'));
+
+  group('the page addresses', () {
+    test('signing names the document and the capacity', () {
+      final Uri page = pages.sign(
+        appointmentId: 'apt 1',
+        documentFileId: 'doc-1',
+        role: QsignSignRole.witness,
+      );
+      expect(page.scheme, 'http');
+      expect(page.host, 'localhost');
+      expect(page.port, 3000);
+      expect(page.path, '/appointments/apt%201/qsign-sign');
+      expect(page.queryParameters, <String, String>{
+        'documentFileId': 'doc-1',
+        'role': 'witness',
+      });
+    });
+
+    test('plotting returns to the appointment, never the web meeting', () {
+      final Uri page = pages.plot(
+        appointmentId: 'apt-1',
+        documentFileId: 'doc-1',
+        documentName: '  Deed  ',
+      );
+      expect(page.path, '/appointments/apt-1/qsign-plot');
+      expect(page.queryParameters, <String, String>{
+        'documentFileId': 'doc-1',
+        'documentName': 'Deed',
+        'returnTo': 'appointment',
+      });
+    });
+
+    test('roster roles map to the page capacity', () {
+      expect(QsignSignRole.from('notary'), QsignSignRole.enp);
+      expect(QsignSignRole.from('ENP'), QsignSignRole.enp);
+      expect(QsignSignRole.from('witness'), QsignSignRole.witness);
+      expect(QsignSignRole.from('principal'), QsignSignRole.principal);
+      expect(QsignSignRole.from(null), QsignSignRole.principal);
+    });
+  });
+
+  group('how an address reads', () {
+    final Uri page = pages.sign(
+      appointmentId: 'apt-1',
+      documentFileId: 'doc-1',
+      role: QsignSignRole.principal,
+    );
+    QsignPageState read(String url) => QsignPages.classify(url, page: page);
+
+    test('the page itself, with any query, is still the page', () {
+      expect(read(page.toString()), QsignPageState.onPage);
+      expect(
+        read('http://localhost:3000/appointments/apt-1/qsign-sign?step=2'),
+        QsignPageState.onPage,
+      );
+      expect(read('about:blank'), QsignPageState.onPage);
+    });
+
+    test('the fallback after finishing is the ending', () {
+      expect(
+        read('http://localhost:3000/appointments/apt-1/meeting'),
+        QsignPageState.finished,
+      );
+      expect(
+        read('http://localhost:3000/appointments/apt-1'),
+        QsignPageState.finished,
+      );
+    });
+
+    test('the sign-in pages mean the session was not accepted', () {
+      expect(
+        read('http://localhost:3000/login?next=%2Fappointments'),
+        QsignPageState.signInRequired,
+      );
+      expect(
+        read('http://localhost:3000/register'),
+        QsignPageState.signInRequired,
+      );
+    });
+
+    test('another site is not followed', () {
+      expect(read('https://example.test/'), QsignPageState.elsewhere);
+      expect(
+        read('http://localhost:3001/appointments/apt-1/meeting'),
+        QsignPageState.elsewhere,
+      );
+    });
+  });
+
+  group('the session cookie', () {
+    final Uri https = Uri.parse(
+      'https://app.example.test/appointments/a/qsign-sign',
+    );
+
+    test('the server\'s own cookie pair is presented as it was set', () {
+      final QsignSessionCookie? cookie = QsignSessionCookie.forPage(
+        Session(
+          accessToken: 'tok',
+          refreshToken: 'tok',
+          expiresAt: DateTime.utc(2030),
+          accountReference: 'u1',
+          sessionCookie: '__Secure-better-auth.session_token=abc.sig',
+        ),
+        https,
+      );
+      expect(cookie?.name, '__Secure-better-auth.session_token');
+      expect(cookie?.value, 'abc.sig');
+      expect(cookie?.domain, 'app.example.test');
+    });
+
+    test('a signed bearer token stands in, with the https prefix', () {
+      final QsignSessionCookie? cookie = QsignSessionCookie.forPage(
+        Session(
+          accessToken: 'abc.sig',
+          refreshToken: 'abc.sig',
+          expiresAt: DateTime.utc(2030),
+          accountReference: 'u1',
+        ),
+        https,
+      );
+      expect(cookie?.name, '__Secure-better-auth.session_token');
+      expect(cookie?.value, 'abc.sig');
+    });
+
+    test('an unsigned token is not offered as a cookie', () {
+      expect(
+        QsignSessionCookie.forPage(
+          Session(
+            accessToken: 'raw',
+            refreshToken: 'raw',
+            expiresAt: DateTime.utc(2030),
+            accountReference: 'u1',
+          ),
+          https,
+        ),
+        isNull,
+      );
+      expect(QsignSessionCookie.forPage(null, https), isNull);
+    });
+  });
+
+  group('the sheet', () {
+    late FakeWebViewPlatform platform;
+    setUp(() {
+      platform = FakeWebViewPlatform();
+      WebViewPlatform.instance = platform;
+    });
+
+    final Uri page = pages.sign(
+      appointmentId: 'apt-1',
+      documentFileId: 'doc-1',
+      role: QsignSignRole.principal,
+    );
+
+    Future<void> pump(
+      WidgetTester tester, {
+      required VoidCallback onFinished,
+      VoidCallback? onClose,
+    }) => pumpComponentRaw(
+      tester,
+      ProviderScope(
+        overrides: [
+          qsignSessionCookieProvider.overrideWithValue(
+            (Uri _) => const QsignSessionCookie(
+              name: 'better-auth.session_token',
+              value: 'abc.sig',
+              domain: 'localhost',
+            ),
+          ),
+        ],
+        child: SessionSigningSheet(
+          page: page,
+          refusal: null,
+          onClose: onClose ?? () {},
+          onFinished: onFinished,
+        ),
+      ),
+    );
+
+    testWidgets('signs the page in, then opens it', (
+      WidgetTester tester,
+    ) async {
+      await pump(tester, onFinished: () {});
+      await tester.pumpAndSettle();
+      expect(platform.cookies.set.single.name, 'better-auth.session_token');
+      expect(platform.cookies.set.single.domain, 'localhost');
+      expect(platform.controller.loads.single.uri, page);
+      expect(find.byKey(const Key('embedded-webview')), findsOneWidget);
+    });
+
+    testWidgets('the fallback finishes once and is never loaded', (
+      WidgetTester tester,
+    ) async {
+      int finished = 0;
+      await pump(tester, onFinished: () => finished++);
+      await tester.pumpAndSettle();
+
+      expect(
+        await platform.navigation.request(
+          'http://localhost:3000/appointments/apt-1/qsign-sign?documentFileId=doc-1',
+        ),
+        NavigationDecision.navigate,
+      );
+      expect(finished, 0);
+
+      expect(
+        await platform.navigation.request(
+          'http://localhost:3000/appointments/apt-1/meeting',
+        ),
+        NavigationDecision.prevent,
+      );
+      platform.navigation.goTo(
+        'http://localhost:3000/appointments/apt-1/meeting',
+      );
+      expect(finished, 1);
+    });
+
+    testWidgets('a sign-in redirect says so instead of finishing', (
+      WidgetTester tester,
+    ) async {
+      int finished = 0;
+      await pump(tester, onFinished: () => finished++);
+      await tester.pumpAndSettle();
+
+      platform.navigation.goTo('http://localhost:3000/login');
+      await tester.pump();
+      expect(finished, 0);
+      expect(find.textContaining('sign in again'), findsOneWidget);
+    });
+  });
+}

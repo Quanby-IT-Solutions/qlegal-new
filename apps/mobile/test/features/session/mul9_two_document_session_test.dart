@@ -16,6 +16,7 @@ import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/data/socket_session_events.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_route.dart';
+import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -99,7 +100,6 @@ class _Server implements IenSigningClient, EnbSigningClient {
   EnbSigningStatus enb = const EnbSigningStatus.notStarted();
 
   /// Every document a signing link was asked for, in order.
-  final List<String> linksAskedFor = <String>[];
 
   int rosterReads = 0;
 
@@ -114,17 +114,6 @@ class _Server implements IenSigningClient, EnbSigningClient {
       throw StateError('roster read failed for $documentId');
     }
     return rosters[documentId]!;
-  }
-
-  @override
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  }) async {
-    linksAskedFor.add(documentId);
-    // No web view in a widget test: a refusal draws the sheet without one.
-    throw StateError('no signing provider in a test');
   }
 
   @override
@@ -349,11 +338,17 @@ void main() {
     expect(signLabel(tester), l10n.vidSignNow);
     expect(find.text(l10n.enbOpen), findsNothing);
 
-    // The control really is for document 2: it asks for that document's link.
+    // The control really is for document 2: it opens that document's signing page.
     await tester.tap(signButton);
     await settle(tester);
-    expect(server.linksAskedFor, <String>['file-2']);
-    // No provider page in a test, so the refusal sheet is what opened; close it.
+    expect(
+      tester
+          .widget<SessionSigningSheet>(find.byType(SessionSigningSheet))
+          .page
+          ?.queryParameters['documentFileId'],
+      'file-2',
+    );
+    // No web view in a test, so the sheet shows it could not load; close it.
     await tester.tap(find.byTooltip(l10n.vidSignClose));
     await settle(tester);
   }

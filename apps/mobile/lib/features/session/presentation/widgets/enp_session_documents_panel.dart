@@ -5,6 +5,7 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
 import 'package:mobile/core/theme/app_tokens.dart';
 
@@ -24,7 +25,15 @@ class EnpSessionDocumentsPanel extends StatefulWidget {
     required this.rosterOf,
     required this.readRoster,
     this.refresh,
+    this.pages,
+    this.plotter,
   });
+
+  /// Where the QSIGN pages are. Null is this build's web portal.
+  final QsignPages? pages;
+
+  /// Opens the plotting page. Null is [runPlotter].
+  final PlotterRunner? plotter;
   final EnpSessionDocuments api;
   final String meetingId;
   final ValueChanged<String> onSelectDocument;
@@ -45,6 +54,9 @@ class EnpSessionDocumentsPanel extends StatefulWidget {
 }
 
 class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
+  QsignPages get _pages => widget.pages ?? QsignPages.forBuild();
+  PlotterRunner get _runPlotter => widget.plotter ?? runPlotter;
+
   List<Map<String, dynamic>> _documents = [];
   bool _busy = true;
   bool _editing = false;
@@ -126,24 +138,21 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
     });
   }
 
-  Future<void> _plot(String doc) async {
+  /// Opens the QSIGN plotting page for [doc], then re-reads the document.
+  ///
+  /// The page saves and completes the fields itself; whichever way the visit ended, the
+  /// roster is what says where the document stands.
+  Future<void> _plot(String doc, String? name) async {
     await _run(() async {
-      final link = await widget.api.plotLink(widget.meetingId, doc);
-      if (!mounted) return;
+      final Uri page = _pages.plot(
+        appointmentId: widget.meetingId,
+        documentFileId: doc,
+        documentName: name,
+      );
       setState(() => _editing = true);
-      final result = await runPlotter(context, link);
+      await _runPlotter(context, page);
       if (!mounted) return;
-      if (result == PlotterResult.closedWithoutSending) {
-        setState(
-          () =>
-              _error = context.l10n.enpSessionDocsPlottingClosedWithoutSending,
-        );
-        return;
-      }
-      final confirm = result == PlotterResult.confirmed;
-      if (!mounted || !confirm) return;
       setState(() => _editing = false);
-      await widget.api.confirmPlot(widget.meetingId, doc);
       await _load();
     });
   }
@@ -259,7 +268,7 @@ class _EnpSessionDocumentsPanelState extends State<EnpSessionDocumentsPanel> {
                   FilledButton(
                     onPressed: _busy || signers.isEmpty
                         ? null
-                        : () => _plot(id),
+                        : () => _plot(id, doc['documentName'] as String?),
                     child: Text(context.l10n.enpSessionDocsPlotFields),
                   ),
                 if (plotted || complete)

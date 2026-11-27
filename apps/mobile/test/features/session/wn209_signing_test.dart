@@ -1,36 +1,35 @@
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
 
 /// `WN-211` — signing opens the signer's own link, and says the server's words when it will not.
 void main() {
   Widget sheet({
-    String? signUrl,
+    Uri? page,
     String? refusal,
     bool isBusy = false,
-  }) => MaterialApp(
-    theme: AppTheme.light(),
-    locale: AppLocale.english,
-    localizationsDelegates: AppL10n.localizationsDelegates,
-    supportedLocales: AppLocale.supported,
-    home: Scaffold(
-      body: SessionSigningSheet(
-        signUrl: signUrl,
-        refusal: refusal,
-        isBusy: isBusy,
-        onClose: () {},
-        // `WN-218` — the sheet now reports how the signing page ended. These cases
-        // never reach it: each one is a refusal or a load, and no outcome is produced.
-        onOutcome: (SigningOutcome _) {},
+  }) => ProviderScope(
+    child: MaterialApp(
+      theme: AppTheme.light(),
+      locale: AppLocale.english,
+      localizationsDelegates: AppL10n.localizationsDelegates,
+      supportedLocales: AppLocale.supported,
+      home: Scaffold(
+        body: SessionSigningSheet(
+          page: page,
+          refusal: refusal,
+          isBusy: isBusy,
+          onClose: () {},
+          // These cases never reach the page: each one is a refusal or a load.
+          onFinished: () {},
+        ),
       ),
     ),
   );
@@ -159,67 +158,4 @@ void main() {
       expect(route, contains('[signing] could not read the document'));
     });
   });
-
-  group('what the app asks for', () {
-    test('the endpoint is the one the ENP screen uses', () {
-      // `WN-210`: reading a contract tells you what a route does, not whether it is the
-      // one. This is the path meeting-signers enforces the signing order on.
-      expect(
-        HttpIenSigningClient.endpoint('apt-1', 'doc-1'),
-        endsWith('/sessions/meetings/apt-1/documents/doc-1/initiate-signing'),
-      );
-    });
-
-    test(
-      'the appointment sign-url response may be bare or oRPC-enveloped',
-      () async {
-        // `/appointments/{id}/ien-sign-url` is an oRPC route. Other session clients already
-        // accept both shapes; this one did not, so a successful acknowledge could still
-        // leave mobile thinking no signing URL existed.
-        Future<SigningStep> read(Object body) => HttpIenSigningClient(
-          Dio()..httpClientAdapter = _JsonAdapter(body),
-        ).appointmentSignUrl(appointmentId: 'apt-1', documentFileId: 'doc-1');
-
-        final SigningStep bare = await read(const <String, Object?>{
-          'signDocumentUrl': 'https://sign.example/doc',
-          'attestationRequired': false,
-          'attestationComplete': true,
-        });
-        expect(bare.signUrl, 'https://sign.example/doc');
-        expect(bare.needsAcknowledgement, isFalse);
-
-        final SigningStep enveloped = await read(const <String, Object?>{
-          'data': <String, Object?>{
-            'signDocumentUrl': 'https://sign.example/doc',
-            'attestationRequired': false,
-            'attestationComplete': true,
-          },
-        });
-        expect(enveloped.signUrl, 'https://sign.example/doc');
-        expect(enveloped.needsAcknowledgement, isFalse);
-      },
-    );
-  });
-}
-
-class _JsonAdapter implements HttpClientAdapter {
-  const _JsonAdapter(this.body);
-
-  final Object body;
-
-  @override
-  void close({bool force = false}) {}
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<List<int>>? requestStream,
-    Future<void>? cancelFuture,
-  ) async => ResponseBody.fromString(
-    jsonEncode(body),
-    200,
-    headers: <String, List<String>>{
-      Headers.contentTypeHeader: <String>['application/json'],
-    },
-  );
 }

@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/features/delivery/presentation/screens/delivery_route.dart';
 import 'package:mobile/features/liveness/presentation/daily_liveness_controller.dart';
 import 'package:mobile/features/session/data/device_location.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
@@ -62,15 +62,15 @@ class IenSignReady {
     required this.appointmentId,
     required this.documentFileId,
     required this.role,
-    required this.signUrl,
+    required this.page,
   });
 
   final String appointmentId;
   final String documentFileId;
   final String role;
 
-  /// The server's signing link, released only after the statement and the presence gate.
-  final String signUrl;
+  /// The QSIGN signing page, opened only after the statement and the presence gate.
+  final Uri page;
 }
 
 /// How many times the page re-reads the roster after a signature, before it stops and
@@ -208,10 +208,6 @@ enum IenSignNotice {
 
   /// A party declined the document.
   declined,
-
-  /// The provider reported a signature but the server could not be told. **The signature
-  /// exists**, so this never says "failed to sign".
-  recordFailed,
 }
 
 enum IenLivenessStatus { checking, done, missing, refused }
@@ -303,9 +299,8 @@ class IenSignState {
   final bool rosterPolling;
 
   /// The signing page closed, the server has no signature, and the signer is asked
-  /// whether they finished. mark-signed runs only on their yes: a closed page is never
-  /// taken as a signature (on merged-notarioph, 2026-10-14, a cancelled notary page on a
-  /// pre-signed session was accepted by the server and completed the notarisation).
+  /// whether they finished. Their yes only reads the roster again: a closed page is never
+  /// taken as a signature, and nothing is marked signed from the app.
   final bool askSigned;
 
   // ---- The notarial book and the sealed PDF (IEN-4) -------------------------------
@@ -782,18 +777,18 @@ class IenSignController extends Notifier<IenSignState> {
         }
         return;
       }
-      final SigningStep step = await ref
-          .read(ienSigningClientProvider)
-          .appointmentSignUrl(
-            appointmentId: args.appointmentId,
-            documentFileId: s.documentFileId,
-            role: args.role,
-          );
-      if (!_alive) return;
-      if (!step.canOpen) {
+      if (s.documentFileId.isEmpty) {
         state = state.copyWith(handingOff: false, handOffFailed: true);
         return;
       }
+      final Uri page = ref
+          .read(qsignPagesProvider)
+          .sign(
+            appointmentId: args.appointmentId,
+            documentFileId: s.documentFileId,
+            role: QsignSignRole.from(args.role),
+          );
+      if (!_alive) return;
       state = state.copyWith(
         handingOff: false,
         phase: IenSignPhase.signing,
@@ -801,7 +796,7 @@ class IenSignController extends Notifier<IenSignState> {
           appointmentId: args.appointmentId,
           documentFileId: s.documentFileId,
           role: args.role,
-          signUrl: step.signUrl!,
+          page: page,
         ),
       );
     } on Object catch (error) {
@@ -823,32 +818,11 @@ class IenSignController extends Notifier<IenSignState> {
 
   IenSigningClient get _signing => ref.read(ienSigningClientProvider);
 
-  /// The signing page reached a return address the app can read.
-  ///
-  /// DocuSign says how it ended in an `event` parameter; only `signing_complete` is a
-  /// signature. Anything else that ends the page (DocOnChain's own finish page) carries no
-  /// verdict, so the server is asked, exactly as when the signer closes the page.
-  void onProviderReturn(String url) {
-    final DocusignReturn? ending = DocusignReturn.parse(url);
-    if (ending == null) {
-      unawaited(signingClosed());
-    } else {
-      unawaited(signingOutcome(ending.outcome));
-    }
-  }
-
-  /// The signing page said how it ended.
-  Future<void> signingOutcome(SigningOutcome outcome) async {
+  /// The QSIGN page finished and moved off itself. The page records the signature on
+  /// the server before it moves, so the server is asked what landed.
+  Future<void> signingFinished() async {
     if (state.phase != IenSignPhase.signing) return;
-    switch (outcome) {
-      case SigningOutcome.signed:
-        await _recordSignature(providerConfirmed: true);
-      case SigningOutcome.declined:
-        // A refusal is a decision. mark-signed must not run against it.
-        _backToReady(IenSignNotice.declined);
-      case SigningOutcome.abandoned:
-        _backToReady(IenSignNotice.notRecorded);
-    }
+    await _reconcile();
   }
 
   /// The signer closed the page, or it ended with no verdict. Neither answer is assumed:
@@ -878,9 +852,6 @@ class IenSignController extends Notifier<IenSignState> {
   /// Asks the server what landed. When nothing has, the signer is asked whether they
   /// finished ([IenSignState.askSigned]); the page never claims a signature itself.
   Future<void> _reconcile() async {
-    // The provider already reported this signature and only telling the server failed:
-    // the signature exists, so a retry tells it again instead of asking.
-    final bool providerConfirmed = state.notice == IenSignNotice.recordFailed;
     state = state.copyWith(
       phase: IenSignPhase.confirming,
       signing: null,
@@ -892,54 +863,21 @@ class IenSignController extends Notifier<IenSignState> {
     if (roster != null) {
       if (await _settle(roster)) return;
     }
-    if (providerConfirmed) {
-      await _recordSignature(providerConfirmed: true);
-      return;
-    }
     state = state.copyWith(askSigned: true);
   }
 
-  /// "Yes, I signed": the signer says the provider has their signature, so the server is
-  /// told (the web's "Confirm notary signing").
+  /// "Yes, I signed": the server is read again for a while, since the page may still be
+  /// finishing. **Nothing is marked from here**: only the roster can say it was signed.
   Future<void> confirmSigned() async {
     if (state.phase != IenSignPhase.confirming || !state.askSigned) return;
     state = state.copyWith(askSigned: false);
-    await _recordSignature(providerConfirmed: false);
+    await _readAndSettle();
   }
 
   /// "No, I closed it": back to the open gate, nothing recorded.
   void notSigned() {
     if (state.phase != IenSignPhase.confirming) return;
     _backToReady(IenSignNotice.notRecorded);
-  }
-
-  /// This signer's signature, told to the server. [providerConfirmed] is whether the
-  /// provider itself reported it (`signing_complete`); it decides what a refusal means.
-  Future<void> _recordSignature({required bool providerConfirmed}) async {
-    state = state.copyWith(
-      phase: IenSignPhase.confirming,
-      signing: null,
-      notice: null,
-    );
-    try {
-      await _signing.markSigned(
-        meetingId: args.appointmentId,
-        documentId: state.documentFileId,
-      );
-    } on Object {
-      if (!_alive) return;
-      if (providerConfirmed) {
-        // The signature exists; only the telling failed. Say that, and let the signer
-        // check again rather than sign a second time.
-        state = state.copyWith(notice: IenSignNotice.recordFailed);
-        await _readAndSettle();
-      } else {
-        // Not a claim that they signed: the server still says pending.
-        _backToReady(IenSignNotice.notRecorded);
-      }
-      return;
-    }
-    await _readAndSettle();
   }
 
   Future<void> _readAndSettle() async {

@@ -124,12 +124,12 @@ void main() {
     });
 
     test('a callback no finger is behind', () {
-      // The signing provider reporting an outcome, and a list reaching its top: there is
+      // The signing page reporting it finished, and a list reaching its top: there is
       // no control being held open, so there is nothing to hand a future to.
       expect(
         read(
           'lib/features/session/presentation/ien_sign/ien_sign_route.dart',
-        ).contains('unawaited(controller.signingOutcome('),
+        ).contains('unawaited(controller.signingFinished())'),
         isTrue,
       );
       expect(
@@ -160,9 +160,8 @@ void main() {
       'onNavigationRequest',
       'onProgress',
       'onMessageReceived',
-      'onOutcome',
-      'onSigningOutcome',
-      'onSigningReturn',
+      'onFinished',
+      'onSigningFinished',
       'onReachTop',
       'onChanged',
       'onDraftChanged',

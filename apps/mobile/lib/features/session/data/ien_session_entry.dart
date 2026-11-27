@@ -1,22 +1,20 @@
 import 'package:mobile/features/documents/domain/session_entry.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 
-/// Why a pure in-person appointment could not be opened, or the link that opens it.
+/// Why a pure in-person appointment could not be opened, or the page that opens it.
 ///
-/// **A sealed result rather than a nullable URL** (NPR-3). "No link" has three different
-/// causes here — the appointment carries no document, the acknowledgement has not been
-/// recorded, or the server refused — and they have three different things to say to the
-/// client. Collapsing them into `String?` is how a client gets told "something went wrong"
-/// about a session that is working exactly as designed.
+/// **A sealed result rather than a nullable address** (NPR-3): an appointment with no
+/// booked document has something different to say than one that is ready.
 sealed class IenEntryResult {
   const IenEntryResult();
 }
 
-/// The authorized signing page, ready to open.
+/// The QSIGN signing page for this appointment's document, ready to open.
 final class IenEntryReady extends IenEntryResult {
-  const IenEntryReady(this.signUrl);
+  const IenEntryReady(this.page);
 
-  final String signUrl;
+  final Uri page;
 }
 
 /// The appointment has no booked document to sign yet.
@@ -24,40 +22,23 @@ final class IenEntryNoDocument extends IenEntryResult {
   const IenEntryNoDocument();
 }
 
-/// The server is withholding the link until the signer acknowledges the statement.
-///
-/// Not a failure: `resolveIenSignUrl` answers `signDocumentUrl: null` with
-/// `attestationRequired` until the acknowledgement is recorded, and that is the flow
-/// working.
-final class IenEntryNeedsAcknowledgement extends IenEntryResult {
-  const IenEntryNeedsAcknowledgement();
-}
-
-/// Opening a **pure in-person** appointment, which has no meeting and no room (NPR-3).
-///
-/// **The path mobile had no way to take.** Every other IEN call is meeting-scoped, which is
-/// right for a remote session and wrong for an in-person one: IEN creates no LiveKit room
-/// and no meeting id. With no appointment-level entry, every live row went to the video
-/// lobby — so a client whose notary was waiting in an office sat in an empty video call.
-///
-/// Web routes the same branch through `/appointments/{id}/ien-sign`, resolving the document
-/// and the signer role from the appointment. This is that, for the phone.
+/// Opens a pure in-person appointment, which has no meeting (NPR-3).
 class IenSessionEntry {
   const IenSessionEntry({
     required IenSigningReader reader,
-    required IenSigningClient signing,
+    required QsignPages pages,
   }) : _reader = reader,
-       _signing = signing;
+       _pages = pages;
 
   final IenSigningReader _reader;
-  final IenSigningClient _signing;
+  final QsignPages _pages;
 
-  /// Resolves the signing page for [appointmentId].
+  /// Resolves the QSIGN signing page for [appointmentId].
   ///
-  /// The document is the **server's**: the appointment names its booked document. The role
-  /// defaults to the principal because that is who is reading this screen; the session
-  /// notary passes `enp` (IEN-8), since asking for the principal's link as the notary is
-  /// refused. Neither is invented here.
+  /// The document is the **server's**: the appointment names its booked document. The
+  /// role defaults to the principal because that is who is reading this screen; the
+  /// session notary passes `enp` (IEN-8). Neither is invented here. The acknowledgement
+  /// and presence gate stay in front of the page, on the in-app IEN screen.
   Future<IenEntryResult> open(
     String appointmentId, {
     String role = 'principal',
@@ -67,17 +48,13 @@ class IenSessionEntry {
     if (documentFileId == null || documentFileId.isEmpty) {
       return const IenEntryNoDocument();
     }
-
-    final SigningStep step = await _signing.appointmentSignUrl(
-      appointmentId: appointmentId,
-      documentFileId: documentFileId,
-      role: role,
+    return IenEntryReady(
+      _pages.sign(
+        appointmentId: appointmentId,
+        documentFileId: documentFileId,
+        role: QsignSignRole.from(role),
+      ),
     );
-    if (step.canOpen) return IenEntryReady(step.signUrl!);
-    // **Acknowledgement first, and say so.** The server withholds the URL until the
-    // statement is confirmed; reporting that as a failure would tell the client something
-    // is broken about a step that has not happened yet.
-    return const IenEntryNeedsAcknowledgement();
   }
 
   /// Whether [entry] is this class's business at all.

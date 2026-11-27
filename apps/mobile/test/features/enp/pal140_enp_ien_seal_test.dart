@@ -11,6 +11,7 @@ import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_seal_step.dart';
 import 'package:mobile/features/session/data/ien_session_entry.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 
 /// IEN-8 (PAL-140): the notary signs and seals, applies the pre-signed seal and starts the
@@ -189,7 +190,7 @@ class _Server {
 class _Pumped {
   _Pumped(this.router, this.viewed);
   final GoRouter router;
-  final List<String> viewed;
+  final List<Uri> viewed;
   String get location => router.state.uri.toString();
 }
 
@@ -204,7 +205,7 @@ Future<_Pumped> _pump(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final dio = server.dio();
-  final viewed = <String>[];
+  final viewed = <Uri>[];
   final project = IenProject.fromJson(server.project);
   final router = GoRouter(
     routes: [
@@ -253,8 +254,8 @@ Future<_Pumped> _pump(
       retry: (int _, Object _) => null,
       overrides: [
         enpIenSessionClientProvider.overrideWithValue(EnpIenSessionClient(dio)),
-        ienSealViewerRunnerProvider.overrideWithValue((context, url) async {
-          viewed.add(url);
+        ienSealViewerRunnerProvider.overrideWithValue((context, page) async {
+          viewed.add(page);
         }),
       ],
       child: MaterialApp.router(
@@ -298,11 +299,18 @@ void main() {
     test(
       'the resolver passes the role it is given, never the principal\'s',
       () async {
-        final signing = _FakeSigning();
-        final entry = IenSessionEntry(reader: _FakeReader(), signing: signing);
-        await entry.open('apt-1', role: 'enp');
-        await entry.open('apt-1');
-        expect(signing.roles, ['enp', 'principal']);
+        final entry = IenSessionEntry(
+          reader: _FakeReader(),
+          pages: QsignPages(Uri.parse('https://app.example')),
+        );
+        final roles = [
+          for (final result in [
+            await entry.open('apt-1', role: 'enp'),
+            await entry.open('apt-1'),
+          ])
+            (result as IenEntryReady).page.queryParameters['role'],
+        ];
+        expect(roles, ['enp', 'principal']);
       },
     );
 
@@ -391,7 +399,7 @@ void main() {
       );
     });
 
-    testWidgets('open after every party attested; the request and the viewer', (
+    testWidgets('open after every party attested; seals on the QSIGN page', (
       tester,
     ) async {
       final server = _Server(signingMode: 'pre_signed')..allAttested = true;
@@ -399,12 +407,15 @@ void main() {
       expect(_enabled(tester, 'Apply seal'), isTrue);
       expect(_enabled(tester, 'Sign and seal'), isTrue);
       await _tap(tester, 'Apply seal');
-      final call = server.calls.singleWhere(
-        (c) => c.path.endsWith('/quicksign/p1/apply-presigned-seal'),
+      // The QSIGN page records the notary's act itself; DocOnChain's pre-signed seal
+      // endpoint is not called.
+      expect(
+        server.calls.any((c) => c.path.endsWith('apply-presigned-seal')),
+        isFalse,
       );
-      expect(call.method, 'POST');
-      expect(call.data, <String, Object?>{});
-      expect(shell.viewed, ['https://seal.example/v']);
+      final page = shell.viewed.single;
+      expect(page.path, '/appointments/apt-1/qsign-sign');
+      expect(page.queryParameters, {'documentFileId': 'file-1', 'role': 'enp'});
     });
 
     test('the attestation read is a GET with the document', () async {
@@ -419,26 +430,6 @@ void main() {
       expect(result.complete, isTrue);
       expect(result.pendingNames, isEmpty);
     });
-
-    test(
-      'a failed apply-seal read leaves the client throwing, not a viewer',
-      () {
-        final client = EnpIenSealClient(
-          Dio()
-            ..interceptors.add(
-              InterceptorsWrapper(
-                onRequest: (o, h) => h.resolve(
-                  Response(requestOptions: o, data: {'viewerUrl': ''}),
-                ),
-              ),
-            ),
-        );
-        expect(
-          client.applyPresignedSeal('p1'),
-          throwsA(isA<FormatException>()),
-        );
-      },
-    );
   });
 
   group('the notarial book (AC5)', () {
@@ -693,25 +684,4 @@ class _FakeReader implements IenSigningReader {
         sessionMode: 'in_person',
         documents: [SigningDocument(fileObjectId: 'file-1', name: 'Affidavit')],
       );
-}
-
-class _FakeSigning implements IenSigningClient {
-  final roles = <String>[];
-
-  @override
-  Future<SigningStep> appointmentSignUrl({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async {
-    roles.add(role);
-    return const SigningStep(
-      signUrl: 'https://sign.example/x',
-      attestationRequired: false,
-      attestationComplete: true,
-    );
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

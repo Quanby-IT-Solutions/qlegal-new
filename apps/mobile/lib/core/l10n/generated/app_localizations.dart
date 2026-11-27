@@ -6678,6 +6678,12 @@ abstract class AppL10n {
   /// **'We couldn\'t open the signing page. Your notary is still here — get in touch and they\'ll continue with you.'**
   String get vidSignFailed;
 
+  /// QSIGN — the in-app signing or plotting page did not accept the app's session and sent the user to the web sign-in page.
+  ///
+  /// In en, this message translates to:
+  /// **'The signing page asked you to sign in again. Close it, sign out and back in, then try again.'**
+  String get vidSignSignInRequired;
+
   /// VID-2 — dismisses the signing sheet and returns to the session, which is still running behind it.
   ///
   /// In en, this message translates to:
@@ -6773,12 +6779,6 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'You\'re not one of the signers on this document, so there\'s nothing for you to sign. You can stay in the session.'**
   String get vidSignNotAssigned;
-
-  /// VID-2 / SF-26 / WN-218 — the signature exists with the provider but `mark-signed` failed, so the next signer stays blocked. Separates the two facts, because telling the user their signature failed would be false.
-  ///
-  /// In en, this message translates to:
-  /// **'You\'ve signed, but we couldn\'t tell your notary. They\'re still here — let them know, and they can move the session on.'**
-  String get vidSignMarkFailed;
 
   /// VID-2 / WN-218 — the heading of the Electronic Notarial Book sheet. The second signature a notarial act needs, and the one the app never asked for.
   ///
@@ -12803,6 +12803,12 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Plot signature fields'**
   String get enpSessionDocsPlotFields;
+
+  /// QSIGN — the in-person preparation card before the session is prepared: QSIGN's plotting page needs the appointment, which does not exist yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Place the signature fields on the Notario.PH website for now. Once the session is prepared you can place them here.'**
+  String get enpIenPlotOnWeb;
 
   /// ENP session documents panel — title of the dialog asking whether the notary finished placing signature fields.
   ///

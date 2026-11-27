@@ -128,13 +128,6 @@ class _Server
   }
 
   @override
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  }) async => throw StateError('no signing provider in a test');
-
-  @override
   Future<List<int>> notarizedPdf({
     required String meetingId,
     required String documentId,

@@ -34,6 +34,7 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/documents/domain/session_entry.dart';
 import 'package:mobile/features/session/data/ien_session_entry.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
 import 'package:mobile/features/session/data/pending_ien_signing_client.dart';
 import 'package:mobile/features/session/domain/pending_ien_signing.dart';
@@ -63,12 +64,12 @@ DocumentSource documentSource(Ref ref) =>
 /// Opening a pure in-person appointment, which has no meeting (NPR-3).
 ///
 /// Composed from the two clients that already exist rather than a third transport: the
-/// reader answers what the appointment is and which document it booked, and the signing
-/// client resolves the signer's link for it.
+/// reader answers what the appointment is and which document it booked, and the QSIGN
+/// page addresses turn that into the signer's page.
 @Riverpod(keepAlive: true)
 IenSessionEntry ienSessionEntry(Ref ref) => IenSessionEntry(
   reader: ref.watch(ienSigningReaderProvider),
-  signing: ref.watch(ienSigningClientProvider),
+  pages: ref.watch(qsignPagesProvider),
 );
 
 /// The upload transport (WIR-12, then BEN-5).

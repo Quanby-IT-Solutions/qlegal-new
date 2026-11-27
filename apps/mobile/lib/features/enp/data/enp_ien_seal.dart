@@ -4,7 +4,6 @@ import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
-import 'package:mobile/services/api/provider_call_options.dart';
 
 /// The notary's side of the end of an in-person session (IEN-8, PAL-140): sign and seal,
 /// apply the pre-signed seal, start the notarial book.
@@ -189,22 +188,6 @@ class EnpIenSealClient {
       )).data,
     ),
   );
-
-  /// `POST /quicksign/{id}/apply-presigned-seal` answers `{project, viewerUrl}`: the
-  /// provider's viewer session where the notary applies the seal and certificate. Only
-  /// valid for a pre-signed document.
-  Future<String> applyPresignedSeal(String projectId) async {
-    final data = _map(
-      (await dio.post<Object?>(
-        '${ApiConstants.versionedUrl}/quicksign/${Uri.encodeComponent(projectId)}/apply-presigned-seal',
-        data: <String, Object?>{},
-        options: providerCallOptions(),
-      )).data,
-    );
-    final url = (data['viewerUrl'] as String? ?? '').trim();
-    if (url.isEmpty) throw const FormatException('No viewer link');
-    return url;
-  }
 
   /// `GET /sessions/meetings/{id}/enb-signing`.
   Future<EnpBookStatus> bookStatus(String appointmentId) async =>

@@ -5035,6 +5035,10 @@
   "@vidSignFailed": {
     "description": "VID-2 / SF-26 — says the session is not lost, because a failure here mid-act reads as the whole notarisation collapsing."
   },
+  "vidSignSignInRequired": "The signing page asked you to sign in again. Close it, sign out and back in, then try again.",
+  "@vidSignSignInRequired": {
+    "description": "QSIGN — the in-app signing or plotting page did not accept the app's session and sent the user to the web sign-in page."
+  },
   "vidSignClose": "Close signing",
   "@vidSignClose": {
     "description": "VID-2 — dismisses the signing sheet and returns to the session, which is still running behind it."
@@ -5111,10 +5115,6 @@
   "vidSignNotAssigned": "You're not one of the signers on this document, so there's nothing for you to sign. You can stay in the session.",
   "@vidSignNotAssigned": {
     "description": "VID-2 / WN-218 — a participant who is not a signer. Says they may stay, because the alternative reading of \"nothing to sign\" is that they are in the wrong place."
-  },
-  "vidSignMarkFailed": "You've signed, but we couldn't tell your notary. They're still here — let them know, and they can move the session on.",
-  "@vidSignMarkFailed": {
-    "description": "VID-2 / SF-26 / WN-218 — the signature exists with the provider but `mark-signed` failed, so the next signer stays blocked. Separates the two facts, because telling the user their signature failed would be false."
   },
   "enbTitle": "Notarial book entry",
   "@enbTitle": {
@@ -9862,6 +9862,10 @@
   "enpSessionDocsPlotFields": "Plot signature fields",
   "@enpSessionDocsPlotFields": {
     "description": "ENP session documents panel — title of the plotting screen and label of the button that opens it."
+  },
+  "enpIenPlotOnWeb": "Place the signature fields on the Notario.PH website for now. Once the session is prepared you can place them here.",
+  "@enpIenPlotOnWeb": {
+    "description": "QSIGN — the in-person preparation card before the session is prepared: QSIGN's plotting page needs the appointment, which does not exist yet."
   },
   "enpSessionDocsConfirmPlotTitle": "Confirm signature plotting",
   "@enpSessionDocsConfirmPlotTitle": {

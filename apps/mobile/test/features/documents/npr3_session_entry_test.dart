@@ -6,6 +6,7 @@ import 'package:mobile/features/documents/domain/session_entry.dart';
 import 'package:mobile/features/request/domain/notarial_act.dart';
 import 'package:mobile/features/request/domain/signing_plan.dart';
 import 'package:mobile/features/session/data/ien_session_entry.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 
 /// NPR-3 — a live row goes where the server says, not always to the lobby.
@@ -258,52 +259,44 @@ void main() {
     });
   });
 
-  group('NPR3 — in-person entry distinguishes its three outcomes', () {
-    test(
-      'a booked document and a resolved link open the signing page',
-      () async {
-        final IenSessionEntry entry = IenSessionEntry(
-          reader: const _Reader(documentFileId: 'file-1'),
-          signing: const _Signing(
-            SigningStep(
-              signUrl: 'https://sign.example/abc',
-              attestationRequired: true,
-              attestationComplete: true,
-            ),
-          ),
-        );
+  group('NPR3 — in-person entry opens the QSIGN signing page', () {
+    final QsignPages pages = QsignPages(Uri.parse('https://app.example'));
 
-        final IenEntryResult result = await entry.open('a-1');
+    test('a booked document opens its signing page', () async {
+      final IenSessionEntry entry = IenSessionEntry(
+        reader: const _Reader(documentFileId: 'file-1'),
+        pages: pages,
+      );
 
-        expect(result, isA<IenEntryReady>());
-        expect((result as IenEntryReady).signUrl, 'https://sign.example/abc');
-      },
-    );
+      final IenEntryResult result = await entry.open('a-1');
+
+      expect(result, isA<IenEntryReady>());
+      final Uri page = (result as IenEntryReady).page;
+      expect(page.path, '/appointments/a-1/qsign-sign');
+      expect(page.queryParameters, <String, String>{
+        'documentFileId': 'file-1',
+        'role': 'principal',
+      });
+    });
+
+    test('the notary opens it as the notary', () async {
+      final IenSessionEntry entry = IenSessionEntry(
+        reader: const _Reader(documentFileId: 'file-1'),
+        pages: pages,
+      );
+
+      final IenEntryResult result = await entry.open('a-1', role: 'enp');
+
+      expect((result as IenEntryReady).page.queryParameters['role'], 'enp');
+    });
 
     test('no booked document is its own answer, not a failure', () async {
       final IenSessionEntry entry = IenSessionEntry(
         reader: const _Reader(),
-        signing: const _Signing(SigningStep.unavailable()),
+        pages: pages,
       );
 
       expect(await entry.open('a-1'), isA<IenEntryNoDocument>());
-    });
-
-    test('a withheld link reads as acknowledgement outstanding', () async {
-      // The server answers `signDocumentUrl: null` until the statement is confirmed. That
-      // is the flow working, and reporting it as an error would say something is broken.
-      final IenSessionEntry entry = IenSessionEntry(
-        reader: const _Reader(documentFileId: 'file-1'),
-        signing: const _Signing(
-          SigningStep(
-            signUrl: null,
-            attestationRequired: true,
-            attestationComplete: false,
-          ),
-        ),
-      );
-
-      expect(await entry.open('a-1'), isA<IenEntryNeedsAcknowledgement>());
     });
   });
 }
@@ -323,21 +316,4 @@ class _Reader implements IenSigningReader {
             ? const <SigningDocument>[]
             : <SigningDocument>[SigningDocument(fileObjectId: documentFileId!)],
       );
-}
-
-class _Signing implements IenSigningClient {
-  const _Signing(this._step);
-
-  final SigningStep _step;
-
-  @override
-  Future<SigningStep> appointmentSignUrl({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async => _step;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnsupportedError('${invocation.memberName} is not part of NPR-3');
 }

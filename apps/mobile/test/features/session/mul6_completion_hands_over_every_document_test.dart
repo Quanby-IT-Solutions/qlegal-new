@@ -104,7 +104,6 @@ class _Server implements IenSigningClient, EnbSigningClient {
   EnbSigningStatus enb = const EnbSigningStatus.notStarted();
 
   /// Every document a signing link was asked for, in order.
-  final List<String> linksAskedFor = <String>[];
 
   int rosterReads = 0;
 
@@ -137,17 +136,6 @@ class _Server implements IenSigningClient, EnbSigningClient {
       throw StateError('roster read failed for $documentId');
     }
     return rosters[documentId]!;
-  }
-
-  @override
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  }) async {
-    linksAskedFor.add(documentId);
-    // No web view in a widget test: a refusal draws the sheet without one.
-    throw StateError('no signing provider in a test');
   }
 
   @override

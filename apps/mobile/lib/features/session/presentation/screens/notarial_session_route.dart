@@ -27,7 +27,7 @@ import 'package:mobile/features/session/data/session_runtime.dart';
 import 'package:mobile/features/session/data/session_video.dart';
 import 'package:mobile/features/session/domain/session_state.dart';
 import 'package:mobile/features/session/presentation/screens/notarial_session_screen.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/features/session/domain/readiness_check.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_session_documents_panel.dart';
@@ -908,7 +908,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
   Future<void>? _refreshing;
   bool _refreshWanted = false;
   bool _refreshWantsSync = false;
-  String? _signUrl;
+  Uri? _signPage;
   String? _signRefusal;
   bool _signingOpen = false;
   bool _signingBusy = false;
@@ -1517,7 +1517,7 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _roster = _rosters[fileObjectId];
       _attestation =
           _attestations[fileObjectId] ?? const SignerAttestation.notRequired();
-      _signUrl = null;
+      _signPage = null;
       _signRefusal = null;
       _signingNotice = null;
       _signingNoticeIsError = false;
@@ -1898,19 +1898,27 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
       _signingOpen = true;
       _signingBusy = true;
       _signRefusal = null;
-      _signUrl = null;
+      _signPage = null;
       // A previous attempt's outcome is not this one's. Left on screen it would sit under
       // a fresh signing page saying the last one was abandoned.
       _signingNotice = null;
       _signingNoticeIsError = false;
     });
     try {
-      final String? email = await _signerEmail();
-      if (email == null) throw FailureMapper.of(FailureKind.unknown);
-      final String link = await ref
-          .read(ienSigningClientProvider)
-          .openSigningLink(meetingId: id, documentId: doc, email: email);
-      if (mounted) setState(() => _signUrl = link);
+      // The QSIGN page signs in the capacity the roster names: the notary as `enp`, a
+      // witness as a witness, everyone else as a principal.
+      final QsignSignRole role;
+      if (_isEnp) {
+        role = QsignSignRole.enp;
+      } else {
+        final String? email = await _signerEmail();
+        if (email == null) throw FailureMapper.of(FailureKind.unknown);
+        role = QsignSignRole.from(_roster?.forEmail(email)?.role);
+      }
+      final Uri page = ref
+          .read(qsignPagesProvider)
+          .sign(appointmentId: id, documentFileId: doc, role: role);
+      if (mounted) setState(() => _signPage = page);
     } on Object catch (error) {
       // The shell's approved copy for whatever it made of the refusal (FND-6). The
       // server's own sentences are more specific — "wait for earlier signers", "you have
@@ -1927,50 +1935,28 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     }
   }
 
-  /// The signing page said how it ended (`WN-218`).
-  ///
-  /// **This is the step the app never took.** DocuSign returns to one address for every
-  /// ending, so before the sheet read the `event` parameter there was nothing here at all:
-  /// the sheet closed, the server was never told, and the next signer's link stayed
-  /// refused while the notary waited on a signature that already existed.
-  Future<void> _onSigningOutcome(SigningOutcome outcome) async {
-    final AppL10n l10n = context.l10n;
-    if (!mounted) return;
-    setState(() => _signingOpen = false);
-
-    switch (outcome) {
-      case SigningOutcome.signed:
-        await _recordSignature();
-      case SigningOutcome.declined:
-        // A refusal is a decision, not a failure to retry. `mark-signed` must not be
-        // called: it would record a signature against a document that was refused.
-        setState(() {
-          _signingNotice = l10n.vidSignDeclinedByParty;
-          _signingNoticeIsError = true;
-        });
-        await _refreshSigning(awaitProviderSync: true);
-      case SigningOutcome.abandoned:
-        setState(() {
-          _signingNotice = l10n.vidSignNotRecorded;
-          _signingNoticeIsError = true;
-        });
-        await _refreshSigning(awaitProviderSync: true);
-    }
-  }
-
   /// The user closed the sheet themselves, with no outcome observed (`WN-218`).
   ///
-  /// **Not treated as either answer.** Only DocuSign returns to an address the app can
-  /// read; on DocOnChain the sheet closing is the only signal there is, and the user may
-  /// have signed or may have changed their mind. So the server is asked — with a provider
-  /// sync, since it is the one moment the extra round trip is worth it — and its answer
+  /// **Not treated as either answer.** The user may have signed on the QSIGN page before
+  /// closing it, or may have changed their mind. So the server is asked and its answer
   /// decides. `apps/web` reconciles the same way when its signing tab closes.
   Future<void> _onSigningDismissed() async {
     if (!mounted) return;
     setState(() => _signingOpen = false);
     // Nothing was opened, so there is nothing to reconcile — the sheet was showing a
     // refusal or was still resolving the link.
-    if (_signUrl == null) return;
+    if (_signPage == null) return;
+    await _reconcileAfterSigning();
+  }
+
+  /// The QSIGN page finished and moved off itself.
+  ///
+  /// **Not a claim that anything was signed.** The page records the signature on the
+  /// server before it moves, so the roster is read and its answer is what the signer is
+  /// told — the same reconciliation as closing the sheet.
+  Future<void> _onSigningFinished() async {
+    if (!mounted) return;
+    setState(() => _signingOpen = false);
     await _reconcileAfterSigning();
   }
 
@@ -2018,66 +2004,16 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
         }
         return;
       }
-      // **Not a claim that they signed.** The server still says pending, and a closed
-      // sheet is not evidence either way. Asking it to mark-signed is what lets a real
-      // signature through when DocOnChain has not synced yet — the server re-checks the
-      // provider — but if it refuses, the user did not sign, and must not be told they did.
-      await _recordSignature(alreadyRefreshed: true, providerConfirmed: false);
-    } finally {
-      if (mounted) setState(() => _reconciling = false);
-    }
-  }
-
-  /// Tells the server this signer is done, and re-reads what that changed.
-  ///
-  /// [providerConfirmed] is whether the provider itself reported a signature (a parsed
-  /// `signing_complete` return). It decides what a refusal means: see
-  /// [signingRefusalNotice].
-  Future<void> _recordSignature({
-    bool alreadyRefreshed = false,
-    bool providerConfirmed = true,
-  }) async {
-    final String? id = widget.appointmentId;
-    final String? doc = _documentFileId;
-    final AppL10n l10n = context.l10n;
-    if (id == null || doc == null) return;
-
-    if (mounted) {
-      setState(() {
-        _reconciling = true;
-        _signingNotice = l10n.vidSignRecording;
-        _signingNoticeIsError = false;
-      });
-    }
-    try {
-      await ref
-          .read(ienSigningClientProvider)
-          .markSigned(meetingId: id, documentId: doc);
+      // **Not a claim that they signed.** The QSIGN page records a signature on the
+      // server itself, so a roster that still says pending means none landed. Nothing is
+      // marked from here: the user is told it was not recorded and can open it again.
       if (mounted) {
         setState(() {
-          _signingNotice = _recordedNotice(l10n, _email);
-          _signingNoticeIsError = false;
-        });
-      }
-    } on Object catch (error) {
-      // **The signature exists; only the telling failed.** Saying "signing failed" here
-      // would be false and would send the user to sign a second time against a completed
-      // envelope. The two facts are separated on purpose, and the notary — who is on the
-      // call — is named as the way forward.
-      QDiagnostics.debugPrint('[signing] could not mark signed: $error');
-      if (mounted) {
-        setState(() {
-          _signingNotice = signingRefusalNotice(
-            l10n,
-            providerConfirmed: providerConfirmed,
-          );
+          _signingNotice = l10n.vidSignNotRecorded;
           _signingNoticeIsError = true;
         });
       }
     } finally {
-      // Read afterwards either way: `mark-signed` may have succeeded server-side and
-      // failed on the way back, and the roster is what settles it.
-      await _refreshSigning(awaitProviderSync: !alreadyRefreshed);
       if (mounted) setState(() => _reconciling = false);
     }
   }
@@ -2457,12 +2393,11 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
             )
           : _signingOpen
           ? SessionSigningSheet(
-              signUrl: _signUrl,
+              page: _signPage,
               refusal: _signRefusal,
               isBusy: _signingBusy,
-              // The provider's own callback, not a tap: no control is held open for it.
-              onOutcome: (SigningOutcome outcome) =>
-                  unawaited(_onSigningOutcome(outcome)),
+              // The page's own ending, not a tap: no control is held open for it.
+              onFinished: () => unawaited(_onSigningFinished()),
               onClose: () => _onSigningDismissed(),
             )
           : _bookOpen
@@ -2509,17 +2444,3 @@ class _NotarialSessionRouteState extends ConsumerState<NotarialSessionRoute> {
     ),
   );
 }
-
-/// What to tell the signer when the server refuses to mark their signature (`PAL-25`).
-///
-/// **Only a provider-confirmed signature may be called one.** After a parsed
-/// `signing_complete` return the signature exists and only the telling failed, so the
-/// notary is named as the way forward ([AppL10n.vidSignMarkFailed]). After a plain close —
-/// the user's own Close, or DocOnChain's completion page, which is reported the same way
-/// on purpose — the server's refusal means it found no signature, so the sheet is said to
-/// have closed without one ([AppL10n.vidSignNotRecorded]). Observed on 2026-09-23: a
-/// signer who closed the sheet without signing was told "You've signed, but we couldn't
-/// tell your notary" while both signature rows stayed `pending`.
-@visibleForTesting
-String signingRefusalNotice(AppL10n l10n, {required bool providerConfirmed}) =>
-    providerConfirmed ? l10n.vidSignMarkFailed : l10n.vidSignNotRecorded;

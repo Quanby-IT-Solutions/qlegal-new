@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
 import 'package:mobile/features/session/presentation/ien_sign/ien_sign_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
@@ -37,8 +36,7 @@ void main() {
         onStartLiveness: () {},
         onCheckLocation: () {},
         onContinue: () {},
-        onSigningReturn: (String _) {},
-        onSigningOutcome: (SigningOutcome _) {},
+        onSigningFinished: () {},
         onSigningClosed: () {},
         onCheckSigned: onCheckSigned ?? () {},
         onConfirmSigned: onConfirmSigned ?? () {},

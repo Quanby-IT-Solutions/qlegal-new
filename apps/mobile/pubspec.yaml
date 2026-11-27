@@ -202,7 +202,6 @@ flutter:
   # image to every device (PERF-06). **Qee is absent**: open item #13 is unanswered and
   # DES-10 forbids drawing one.
   assets:
-    - assets/webview/docusign_standard_fields_touch.js
     - assets/brand/
     # WIR/DES — Qee poses as Lottie JSON. Flutter asset directories are not recursive,
     # so the subdirectory needs its own entry or the file is silently not bundled.

@@ -3937,6 +3937,10 @@ class AppL10nEn extends AppL10n {
       'We couldn\'t open the signing page. Your notary is still here — get in touch and they\'ll continue with you.';
 
   @override
+  String get vidSignSignInRequired =>
+      'The signing page asked you to sign in again. Close it, sign out and back in, then try again.';
+
+  @override
   String get vidSignClose => 'Close signing';
 
   @override
@@ -3998,10 +4002,6 @@ class AppL10nEn extends AppL10n {
   @override
   String get vidSignNotAssigned =>
       'You\'re not one of the signers on this document, so there\'s nothing for you to sign. You can stay in the session.';
-
-  @override
-  String get vidSignMarkFailed =>
-      'You\'ve signed, but we couldn\'t tell your notary. They\'re still here — let them know, and they can move the session on.';
 
   @override
   String get enbTitle => 'Notarial book entry';
@@ -7635,6 +7635,10 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get enpSessionDocsPlotFields => 'Plot signature fields';
+
+  @override
+  String get enpIenPlotOnWeb =>
+      'Place the signature fields on the Notario.PH website for now. Once the session is prepared you can place them here.';
 
   @override
   String get enpSessionDocsConfirmPlotTitle => 'Confirm signature plotting';
@@ -14217,6 +14221,10 @@ class AppL10nEnXa extends AppL10nEn {
       '«Ŵé çôûļðñ\'ţ ôpéñ ţĥé šîğñîñğ páğé. Ÿôûř ñôţářÿ îš šţîļļ ĥéřé — ğéţ îñ ţôûçĥ áñð ţĥéÿ\'ļļ çôñţîñûé ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
 
   @override
+  String get vidSignSignInRequired =>
+      '«Ţĥé šîğñîñğ páğé ášķéð ÿôû ţô šîğñ îñ áğáîñ. Çļôšé îţ, šîğñ ôûţ áñð báçķ îñ, ţĥéñ ţřÿ áğáîñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
   String get vidSignClose => '«Çļôšé šîğñîñğ ng ang»';
 
   @override
@@ -14279,10 +14287,6 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get vidSignNotAssigned =>
       '«Ÿôû\'řé ñôţ ôñé ôf ţĥé šîğñéřš ôñ ţĥîš ðôçûméñţ, šô ţĥéřé\'š ñôţĥîñğ fôř ÿôû ţô šîğñ. Ÿôû çáñ šţáÿ îñ ţĥé šéššîôñ. ng ang mga sa ay at ito para ng ang mga sa ay»';
-
-  @override
-  String get vidSignMarkFailed =>
-      '«Ÿôû\'vé šîğñéð, bûţ ŵé çôûļðñ\'ţ ţéļļ ÿôûř ñôţářÿ. Ţĥéÿ\'řé šţîļļ ĥéřé — ļéţ ţĥém ķñôŵ, áñð ţĥéÿ çáñ môvé ţĥé šéššîôñ ôñ. ng ang mga sa ay at ito para ng ang mga sa ay at»';
 
   @override
   String get enbTitle => '«Ñôţářîáļ bôôķ éñţřÿ ng ang mga»';
@@ -18021,6 +18025,10 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get enpSessionDocsPlotFields => '«Pļôţ šîğñáţûřé fîéļðš ng ang mga»';
+
+  @override
+  String get enpIenPlotOnWeb =>
+      '«Pļáçé ţĥé šîğñáţûřé fîéļðš ôñ ţĥé Ñôţářîô.PĤ ŵébšîţé fôř ñôŵ. Ôñçé ţĥé šéššîôñ îš přépářéð ÿôû çáñ pļáçé ţĥém ĥéřé. ng ang mga sa ay at ito para ng ang mga sa ay»';
 
   @override
   String get enpSessionDocsConfirmPlotTitle =>

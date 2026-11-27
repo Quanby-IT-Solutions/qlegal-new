@@ -12,6 +12,7 @@ import 'package:mobile/features/enp/data/enp_ien_session.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_anchor_step.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
 import 'package:mobile/features/enp/presentation/enp_ien_seal_step.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
 import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 
@@ -477,47 +478,32 @@ class _IenDocumentCardState extends ConsumerState<IenDocumentCard> {
     )?.showSnackBar(SnackBar(content: Text(l10n.enpIenSignersSaved)));
   }, _Action.saveSigners);
 
+  /// Opens the QSIGN plotting page for the prepared session's document.
+  ///
+  /// The page saves and completes the fields itself, so nothing is recorded here; the
+  /// project is re-read whichever way the visit ended. **Only once the session is
+  /// prepared**: QSIGN's plotting page is keyed on the appointment, and before
+  /// preparation there is none, so the notary is told to place the fields on the web.
   Future<void> _plot() => _run(() async {
-    final id = widget.row.projectId;
-    final String link;
-    try {
-      link = await _client.plotLink(id);
-    } on Object catch (e) {
-      // The server passes DocOnChain's refusal through as text, e.g. "Could not open
-      // DocOnChain plotter: DC plot link 400: {"message":{"message":"Project has already
-      // been sent."}}". Never show that raw.
-      final raw = enpError(e);
-      if (!mounted) return;
-      final l10n = context.l10n;
-      if (raw.contains('already been sent')) {
-        // Sent already (from the web, or before the app heard back): the fields are
-        // placed and the provider will not reopen them, so the step is done.
-        try {
-          await _client.plotComplete(id);
-        } on Object {
-          // Already recorded, or the reload below says what the server holds.
-        }
-        await _load();
-        if (mounted) setState(() => _info = l10n.enpIenPlotAlreadySent);
-        return;
-      }
-      if (raw.startsWith('Could not open DocOnChain plotter')) {
-        setState(() => _error = l10n.enpIenPlotOpenFailed);
-        return;
-      }
-      rethrow;
-    }
-    if (!mounted) return;
-    final result = await ref.read(plotterRunnerProvider)(context, link);
-    if (!mounted) return;
-    if (result == PlotterResult.closedWithoutSending) {
-      setState(
-        () => _error = context.l10n.enpSessionDocsPlottingClosedWithoutSending,
-      );
+    final IenProject? project = _project;
+    final String? appointmentId = project?.appointmentId;
+    final String? documentFileId = project?.documentFileId;
+    if (appointmentId == null ||
+        appointmentId.isEmpty ||
+        documentFileId == null ||
+        documentFileId.isEmpty) {
+      setState(() => _info = context.l10n.enpIenPlotOnWeb);
       return;
     }
-    if (result != PlotterResult.confirmed) return;
-    await _client.plotComplete(id);
+    final Uri page = ref
+        .read(qsignPagesProvider)
+        .plot(
+          appointmentId: appointmentId,
+          documentFileId: documentFileId,
+          documentName: widget.row.title,
+        );
+    await ref.read(plotterRunnerProvider)(context, page);
+    if (!mounted) return;
     await _load();
   }, _Action.plot);
 

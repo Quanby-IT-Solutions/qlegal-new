@@ -2,46 +2,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/constants/api_constants.dart';
-import 'package:mobile/features/session/data/doconchain_sign_link.dart';
 import 'package:mobile/core/shell/failure.dart';
 import 'package:mobile/core/shell/failure_mapper.dart';
 import 'package:mobile/features/delivery/data/sealed_pdf_fetch.dart';
-import 'package:mobile/services/api/provider_call_options.dart';
-
-/// What the server says about signing this document.
-class SigningStep {
-  const SigningStep({
-    required this.signUrl,
-    required this.attestationRequired,
-    required this.attestationComplete,
-  });
-
-  const SigningStep.unavailable()
-    : signUrl = null,
-      attestationRequired = true,
-      attestationComplete = false;
-
-  /// DocOnChain's signing page. **Null until the acknowledgement is recorded** — the
-  /// server's own summary says the URL is resolved *after the signer has acknowledged*.
-  final String? signUrl;
-
-  /// Whether this act requires the signer to acknowledge a statement first.
-  final bool attestationRequired;
-  final bool attestationComplete;
-
-  /// Whether the acknowledgement still stands between the user and signing.
-  bool get needsAcknowledgement => attestationRequired && !attestationComplete;
-
-  bool get canOpen => (signUrl ?? '').isNotEmpty;
-
-  static SigningStep fromJson(Map<String, Object?> json) => SigningStep(
-    signUrl: json['signDocumentUrl'] as String?,
-    // Unreadable reads as "required and not done": the failure that matters is letting
-    // someone sign a notarial instrument without the statement they must acknowledge.
-    attestationRequired: json['attestationRequired'] != false,
-    attestationComplete: json['attestationComplete'] == true,
-  );
-}
 
 /// The words the signer is asked to acknowledge.
 ///
@@ -225,31 +188,11 @@ class MeetingDocumentSigners {
   }
 }
 
-/// Opening the signer's own DocOnChain link for a meeting document (`WN-211`).
+/// A meeting document's signing state: its roster and its sealed copy (`WN-211`).
+///
+/// **No signing link and no "mark signed".** Signing happens on the QSIGN page, which
+/// records the signature on the server itself; this client only reads what landed.
 abstract interface class IenSigningClient {
-  /// Asks for this signer's link.
-  ///
-  /// **Throws whatever the shell made of the refusal**, and catches nothing itself. FND-6
-  /// keeps protocol-level errors inside `ShellInterceptor`, which maps them to a `QFailure`
-  /// with copy somebody approved — a feature printing a server's raw sentence is how
-  /// internals reach a user, however useful the sentence looked.
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  });
-
-  /// Records that this signer finished, so the next one may begin (`WN-218`).
-  ///
-  /// **The step the app never took.** The signing sheet opened a link and closed itself;
-  /// nothing told the server. The row stayed `pending`, the next signer's link stayed
-  /// refused, and the notary watched a session stall on a signature that had already been
-  /// made. This is the same call `apps/web` makes when its signing tab returns.
-  Future<void> markSigned({
-    required String meetingId,
-    required String documentId,
-  });
-
   /// The roster, and whether this signature has landed yet.
   ///
   /// [awaitProviderSync] asks the server to reconcile with the signing provider before
@@ -259,23 +202,6 @@ abstract interface class IenSigningClient {
     required String meetingId,
     required String documentId,
     bool awaitProviderSync = false,
-  });
-
-  /// The signer's link for a **pure in-person appointment**, which has no meeting (NPR-3).
-  ///
-  /// `GET /appointments/{id}/ien-sign-url`. Every other method here is meeting-scoped,
-  /// which is right for REN and wrong for IEN: an in-person notarisation creates no
-  /// LiveKit room and no meeting id, so a client that could only ask per-meeting had no
-  /// way to reach IEN signing at all — and routed those appointments to the video lobby
-  /// instead.
-  ///
-  /// Returns the whole [SigningStep], not just a URL: the server may answer with no link
-  /// *because the acknowledgement is outstanding*, and that is a different state from
-  /// having no link at all.
-  Future<SigningStep> appointmentSignUrl({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
   });
 
   /// The sealed PDF for this meeting's document, as bytes (`WN-240`).
@@ -305,67 +231,15 @@ class HttpIenSigningClient implements IenSigningClient {
   /// Injected so a test can wait out the `425` retries without really waiting.
   final Future<void> Function(Duration) _sleep;
 
-  /// `POST /sessions/meetings/{id}/documents/{doc}/initiate-signing`.
-  ///
-  /// **This is the endpoint the ENP's own screen uses**, which is the check `WN-210` says I
-  /// failed to make: `resolveIenSignUrl` is a real route on a different flow, and reading
-  /// its schema told me what it does but not whether it was the one.
-  static String endpoint(String meetingId, String documentId) =>
-      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
-      '/documents/$documentId/initiate-signing';
-
-  /// `POST /sessions/meetings/{id}/documents/{doc}/sign-link`.
-  ///
-  /// The fallback web already reaches for when `initiate-signing` answers without a
-  /// usable link. The contract calls it the "signer-owned DocOnChain token fallback": it
-  /// mints the link against the signer's own token rather than the org's, which is the
-  /// case initiate cannot always serve.
-  static String signLinkEndpoint(String meetingId, String documentId) =>
-      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
-      '/documents/$documentId/sign-link';
-
-  /// `POST /sessions/meetings/{id}/documents/{doc}/mark-signed` (`WN-218`).
-  static String markSignedEndpoint(String meetingId, String documentId) =>
-      '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
-      '/documents/$documentId/mark-signed';
-
   /// `GET /sessions/meetings/{id}/documents/{doc}/signers` (`WN-218`).
   static String signersEndpoint(String meetingId, String documentId) =>
       '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
       '/documents/$documentId/signers';
 
   /// `GET /sessions/meetings/{id}/documents/{doc}/notarized-pdf` (`WN-240`).
-  /// The appointment-scoped IEN link (NPR-3). No meeting id, because there is no meeting.
-  static String appointmentSignUrlEndpoint(String appointmentId) =>
-      '${ApiConstants.versionedUrl}/appointments/$appointmentId/ien-sign-url';
-
   static String notarizedPdfEndpoint(String meetingId, String documentId) =>
       '${ApiConstants.versionedUrl}/sessions/meetings/$meetingId'
       '/documents/$documentId/notarized-pdf';
-
-  @override
-  Future<SigningStep> appointmentSignUrl({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async {
-    final Response<Object?> response = await _dio.get<Object?>(
-      appointmentSignUrlEndpoint(appointmentId),
-      queryParameters: <String, Object?>{
-        'documentFileId': documentFileId,
-        'role': role,
-      },
-    );
-    final Object? body = response.data;
-    final Object? inner = body is Map<String, Object?> ? body['data'] : null;
-    final Object? row = inner is Map<String, Object?> ? inner : body;
-    // A 2xx that is not an object tells us nothing. `SigningStep.unavailable()` reads as
-    // "acknowledgement outstanding, no link", which is the safe direction: it withholds a
-    // signing page rather than inventing one.
-    return row is Map<String, Object?>
-        ? SigningStep.fromJson(row)
-        : const SigningStep.unavailable();
-  }
 
   @override
   Future<List<int>> notarizedPdf({
@@ -385,70 +259,6 @@ class HttpIenSigningClient implements IenSigningClient {
       dio: _dio,
       endpoint: notarizedPdfEndpoint(meetingId, documentId),
       sleep: _sleep,
-    );
-  }
-
-  @override
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  }) async {
-    final Response<Object?> response = await _dio.post<Object?>(
-      endpoint(meetingId, documentId),
-      data: <String, Object?>{
-        'meetingId': meetingId,
-        'documentId': documentId,
-        // Validated against the account server-side — "Signing email must match your
-        // account" — so this is a check, not a choice.
-        'email': email,
-      },
-      options: providerCallOptions(),
-    );
-    final String? link = extractMeetingSignLink(response.data);
-    if (link != null) return upgradeInsecureSignLink(link);
-
-    // **Initiate answered without a link web would have accepted.** Web does not treat
-    // that as a failure — it asks the sign-link route, which mints against the signer's
-    // own token. Mobile stopped at the refusal, so the same session that signs on a
-    // laptop failed on a phone.
-    final Response<Object?> fallback = await _dio.post<Object?>(
-      signLinkEndpoint(meetingId, documentId),
-      data: <String, Object?>{
-        'meetingId': meetingId,
-        'documentId': documentId,
-        // Named `signerEmail` here and `email` on initiate. Two routes, two schemas.
-        'signerEmail': email,
-      },
-      options: providerCallOptions(),
-    );
-    final String? fallbackLink = extractMeetingSignLink(fallback.data);
-    if (fallbackLink != null) return upgradeInsecureSignLink(fallbackLink);
-
-    // Both routes answered with the plotting workspace rather than a signer session,
-    // which means the notary has not confirmed plotting yet. A state conflict, not a
-    // fault: `conflict` carries copy that says to wait, where `server` says something
-    // broke and invites a retry that cannot succeed.
-    final String? raw =
-        extractDoconchainLink(response.data) ??
-        extractDoconchainLink(fallback.data);
-    if (raw != null && isDoconchainPlotWorkspaceLink(raw)) {
-      throw FailureMapper.of(FailureKind.conflict);
-    }
-
-    // A 200 with no link is not a signing session. Refusing here beats handing the web
-    // view an empty string and letting it show a blank page mid-act.
-    throw FailureMapper.of(FailureKind.server);
-  }
-
-  @override
-  Future<void> markSigned({
-    required String meetingId,
-    required String documentId,
-  }) async {
-    await _dio.post<Object?>(
-      markSignedEndpoint(meetingId, documentId),
-      data: <String, Object?>{'meetingId': meetingId, 'documentId': documentId},
     );
   }
 
@@ -488,27 +298,7 @@ class UnavailableIenSigningClient implements IenSigningClient {
   const UnavailableIenSigningClient();
 
   @override
-  Future<SigningStep> appointmentSignUrl({
-    required String appointmentId,
-    required String documentFileId,
-    String role = 'principal',
-  }) async => throw FailureMapper.of(FailureKind.unknown);
-
-  @override
   Future<List<int>> notarizedPdf({
-    required String meetingId,
-    required String documentId,
-  }) async => throw FailureMapper.of(FailureKind.unknown);
-
-  @override
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  }) async => throw FailureMapper.of(FailureKind.unknown);
-
-  @override
-  Future<void> markSigned({
     required String meetingId,
     required String documentId,
   }) async => throw FailureMapper.of(FailureKind.unknown);

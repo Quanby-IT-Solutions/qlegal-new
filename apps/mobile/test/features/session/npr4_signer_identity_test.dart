@@ -75,7 +75,7 @@ void main() {
 
     test('the identity is the same one signing is scoped to', () {
       // `NotarialSessionRoute` passes `widget.appointmentId` straight through as the
-      // `meetingId` of openSigningLink, markSigned, signers and notarizedPdf. One
+      // `meetingId` of signers and notarizedPdf. One
       // identifier travels the whole way, so a child resolved at the row cannot become a
       // parent at the signing sheet.
       final DocumentSummary split = row(

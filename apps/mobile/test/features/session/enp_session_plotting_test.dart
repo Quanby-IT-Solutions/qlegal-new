@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/features/session/data/ien_signing_client.dart';
 import 'package:mobile/features/session/data/lobby_probes.dart';
+import 'package:mobile/features/session/data/qsign_pages.dart';
+import 'package:mobile/features/session/presentation/widgets/enp_plotter_flow.dart';
 
 void main() {
   test('failed camera and microphone publishes can recover on retry', () async {
@@ -111,6 +113,7 @@ void main() {
         );
       // The session's roster store, as the route holds it (MUL-10).
       final rosters = <String, MeetingDocumentSigners>{};
+      final plotted = <Uri>[];
       await pumpComponentRaw(
         tester,
         EnpSessionDocumentsPanel(
@@ -121,6 +124,11 @@ void main() {
           readRoster: (doc) async => rosters[doc] = await HttpIenSigningClient(
             dio,
           ).signers(meetingId: 'apt', documentId: doc, awaitProviderSync: true),
+          pages: QsignPages(Uri.parse('https://app.example.test')),
+          plotter: (context, page) async {
+            plotted.add(page);
+            return PlotterResult.finished;
+          },
         ),
       );
       await tester.pumpAndSettle();
@@ -144,20 +152,31 @@ void main() {
         find.widgetWithText(FilledButton, 'Plot signature fields'),
       );
       expect(plot.onPressed, isNotNull);
+
+      // Plotting is the web's QSIGN page, opened in the app; the page records the
+      // fields itself, so the app re-reads the documents and never marks it complete.
+      final attachmentReads = calls
+          .where((o) => o.path.endsWith('/attachments'))
+          .length;
+      await tester.tap(find.text('Plot signature fields'));
+      await tester.pumpAndSettle();
+      final page = plotted.single;
+      expect(page.host, 'app.example.test');
+      expect(page.path, '/appointments/apt/qsign-plot');
+      expect(page.queryParameters, {
+        'documentFileId': 'doc',
+        'documentName': 'Affidavit',
+        'returnTo': 'appointment',
+      });
+      expect(
+        calls.where((o) => o.path.endsWith('/attachments')).length,
+        greaterThan(attachmentReads),
+      );
       expect(calls.where((o) => o.path.endsWith('/plot-complete')), isEmpty);
+      expect(calls.where((o) => o.path.endsWith('/plot-link')), isEmpty);
       expect(tester.takeException(), isNull);
     },
   );
-
-  test('already-sent DocuSign return links remain usable', () {
-    const url = 'https://app.example.test/quicksign/docusign-return?kind=plot';
-    expect(normalizePlotLink(url), url);
-    expect(plotReturnSent(url), isFalse);
-    expect(
-      plotReturnSent('https://app.example.test/custom-return?event=send'),
-      isTrue,
-    );
-  });
 
   test('join ticket preserves the server ENP role', () {
     final ticket = JoinTicket.fromJson({
@@ -169,83 +188,5 @@ void main() {
     });
     expect(ticket!.isEnp, isTrue);
     expect(ticket.participantRole, 'enp');
-  });
-  test('plot return accepts sending, never save/cancel/discard or signing', () {
-    for (final event in ['save', 'cancel', 'discard', 'session_timeout']) {
-      expect(
-        plotReturnSent(
-          'https://example.test/quicksign/docusign-return?kind=plot&event=$event',
-        ),
-        isFalse,
-      );
-    }
-    expect(
-      plotReturnSent(
-        'https://example.test/quicksign/docusign-return?kind=plot&event=send',
-      ),
-      isTrue,
-    );
-    expect(
-      plotReturnSent(
-        'https://example.test/quicksign/docusign-return?kind=sign&event=signing_complete',
-      ),
-      isFalse,
-    );
-  });
-  test('opening plotting does not mark it complete', () async {
-    final calls = <RequestOptions>[];
-    final dio = Dio()
-      ..interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (o, h) {
-            calls.add(o);
-            h.resolve(
-              Response(
-                requestOptions: o,
-                data: o.path.endsWith('/plot-link')
-                    ? {
-                        'plotLink': 'https://demo.docusign.net/sender/abc',
-                        'projectUuid': 'project',
-                      }
-                    : {'ok': true, 'plotCompletedAt': '2026-10-05T00:00:00Z'},
-              ),
-            );
-          },
-        ),
-      );
-    final api = EnpSessionDocuments(dio);
-    expect(
-      await api.plotLink('apt', 'doc'),
-      'https://demo.docusign.net/sender/abc',
-    );
-    expect(calls.single.method, 'POST');
-    expect(
-      calls.single.path,
-      endsWith('/sessions/meetings/apt/documents/doc/plot-link'),
-    );
-    await api.confirmPlot('apt', 'doc');
-    expect(
-      calls.last.path,
-      endsWith('/sessions/meetings/apt/documents/doc/plot-complete'),
-    );
-  });
-  test('DocOnChain short links unchanged and draft workspaces normalized', () {
-    expect(
-      normalizePlotLink('https://link.doconchain.com/abc123'),
-      'https://link.doconchain.com/abc123',
-    );
-    final url = Uri.parse(
-      normalizePlotLink('https://example.test/abcdef?token=secret'),
-    );
-    expect(url.queryParameters, containsPair('api', 'true'));
-    expect(url.queryParameters, containsPair('user_type', 'ENTERPRISE_API'));
-    expect(
-      () => normalizePlotLink('javascript:alert(1)'),
-      throwsFormatException,
-    );
-    expect(
-      () => normalizePlotLink('https://example.test/?signer_role=viewer'),
-      throwsFormatException,
-    );
   });
 }

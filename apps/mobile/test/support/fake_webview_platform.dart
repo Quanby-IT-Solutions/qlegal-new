@@ -19,6 +19,14 @@ class FakeWebViewPlatform extends WebViewPlatform {
     PlatformNavigationDelegateCreationParams params,
   ) => navigation;
 
+  /// Cookies the app set before loading a page, so a test can check the session.
+  final FakeCookieManager cookies = FakeCookieManager();
+
+  @override
+  PlatformWebViewCookieManager createPlatformCookieManager(
+    PlatformWebViewCookieManagerCreationParams params,
+  ) => cookies;
+
   @override
   PlatformWebViewWidget createPlatformWebViewWidget(
     PlatformWebViewWidgetCreationParams params,
@@ -74,6 +82,10 @@ class FakeWebNavigation extends PlatformNavigationDelegate {
   void goTo(String url) {
     urlChange?.call(UrlChange(url: url));
   }
+
+  /// The page asks to load [url] in its main frame; answers what the app decided.
+  Future<NavigationDecision> request(String url) async =>
+      await navigate!(NavigationRequest(url: url, isMainFrame: true));
 }
 
 class _FakeWebWidget extends PlatformWebViewWidget {
@@ -82,4 +94,19 @@ class _FakeWebWidget extends PlatformWebViewWidget {
   @override
   Widget build(BuildContext context) =>
       const SizedBox(key: Key('embedded-webview'));
+}
+
+class FakeCookieManager extends PlatformWebViewCookieManager {
+  FakeCookieManager()
+    : super.implementation(const PlatformWebViewCookieManagerCreationParams());
+
+  final List<WebViewCookie> set = <WebViewCookie>[];
+
+  @override
+  Future<bool> clearCookies() async => true;
+
+  @override
+  Future<void> setCookie(WebViewCookie cookie) async {
+    set.add(cookie);
+  }
 }

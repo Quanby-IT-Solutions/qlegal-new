@@ -518,16 +518,16 @@ void main() {
           'role': 'principal',
           'acknowledged': true,
         });
-        expect(server.signUrlQueries.single, <String, Object?>{
+        // QSIGN: the web's signing page opens inside the app, in the signing sheet,
+        // for this document and capacity. No sign link is asked of the server.
+        expect(server.signUrlQueries, isEmpty);
+        expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
+        final Uri page = web.controller.loads.single.uri;
+        expect(page.path, '/appointments/appt-1/qsign-sign');
+        expect(page.queryParameters, <String, String>{
           'documentFileId': 'file-1',
           'role': 'principal',
         });
-        // IEN-3: the link opens inside the app, in the signing sheet.
-        expect(find.byKey(const Key('ien-sign-provider')), findsOneWidget);
-        expect(
-          web.controller.loads.single.uri.toString(),
-          'https://sign.example/doc',
-        );
         expect(
           opened,
           isEmpty,

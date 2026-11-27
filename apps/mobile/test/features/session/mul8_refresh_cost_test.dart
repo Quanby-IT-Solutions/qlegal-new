@@ -9,7 +9,6 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/theme/app_theme.dart';
-import 'package:mobile/features/session/data/docusign_return.dart';
 import 'package:mobile/features/session/data/enb_signing_client.dart';
 import 'package:mobile/features/session/data/http_session_runtime.dart';
 import 'package:mobile/features/session/data/ien_attestation_client.dart';
@@ -127,13 +126,6 @@ class _Server
     await hold?.future;
     return const EnbSigningStatus.notStarted();
   }
-
-  @override
-  Future<String> openSigningLink({
-    required String meetingId,
-    required String documentId,
-    required String email,
-  }) async => throw StateError('no signing provider in a test');
 
   @override
   Future<List<int>> notarizedPdf({
@@ -406,10 +398,10 @@ void main() {
 
     server.hold = Completer<void>();
     await nudge(tester);
-    // The signer closes the provider's page while that pass is in flight.
+    // The signing page finishes while that pass is in flight.
     tester
         .widget<SessionSigningSheet>(find.byType(SessionSigningSheet))
-        .onOutcome(SigningOutcome.declined);
+        .onFinished();
     await tester.pump();
     server.hold!.complete();
     await settle(tester);

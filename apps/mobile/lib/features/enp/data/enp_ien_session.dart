@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/features/enp/data/enp_appointments.dart';
-import 'package:mobile/features/session/data/enp_session_documents.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/api/provider_call_options.dart';
 
@@ -296,33 +295,6 @@ class EnpIenSessionClient {
       )).data,
     ),
   );
-
-  /// `POST /quicksign/{id}/plot-link` returns `{plotLink, projectUuid}`. The link goes
-  /// through the same normaliser as the video room's panel.
-  Future<String> plotLink(String id) async {
-    final data = _map(
-      (await dio.post<Object?>(
-        _path(id, '/plot-link'),
-        data: <String, Object?>{},
-        options: providerCallOptions(),
-      )).data,
-    );
-    return normalizePlotLink(data['plotLink'] as String? ?? '');
-  }
-
-  /// `POST /quicksign/{id}/plot-complete` returns `{ok: true, plotCompletedAt}`.
-  Future<void> plotComplete(String id) async {
-    final result = _map(
-      (await dio.post<Object?>(
-        _path(id, '/plot-complete'),
-        data: <String, Object?>{},
-        options: providerCallOptions(),
-      )).data,
-    );
-    if (result['ok'] != true) {
-      throw const FormatException('Plot confirmation failed');
-    }
-  }
 
   /// `POST /quicksign/{id}/finalize` with `sessionMode: in_person` and `prepareOnly`.
   /// Books the `kind: quicksign` appointment and links it; no links are sent.

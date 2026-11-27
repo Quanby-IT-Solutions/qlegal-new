@@ -115,11 +115,6 @@ class _Server {
                     'totalDocuments': 1,
                     'allReady': true,
                   };
-          } else if (o.path.endsWith('/plot-link')) {
-            data = {
-              'plotLink': 'https://app.docusign.com/plot/abc',
-              'projectUuid': 'dc-1',
-            };
           } else if (o.path.endsWith('/plot-complete')) {
             plotCompletedAt = '2026-10-13T08:00:00Z';
             data = {'ok': true, 'plotCompletedAt': plotCompletedAt};
@@ -281,21 +276,6 @@ void main() {
           {'firstName': 'Wes', 'lastName': 'Witness', 'email': 'w@x.test'},
         ],
       });
-    });
-
-    test('plot-link and plot-complete are empty-body POSTs', () async {
-      final server = _Server();
-      final client = EnpIenSessionClient(server.dio());
-      final link = await client.plotLink('p1');
-      await client.plotComplete('p1');
-      expect(link, startsWith('https://app.docusign.com/plot/abc'));
-      expect(
-        server.calls.map(
-          (c) => '${c.method} ${c.path.split('/quicksign').last}',
-        ),
-        ['POST /p1/plot-link', 'POST /p1/plot-complete'],
-      );
-      expect(server.calls.every((c) => (c.data as Map).isEmpty), isTrue);
     });
 
     test('finalize is in_person and prepareOnly, with no schedule', () async {
@@ -489,68 +469,10 @@ void main() {
       expect(_text('Place the signature fields first.'), findsOneWidget);
     });
 
-    testWidgets('plot: "already been sent" is a calm note, never the raw reply', (
+    testWidgets('plot: before the session is prepared it is placed on the web', (
       tester,
     ) async {
-      // The server passes DocOnChain's refusal through as text (merged-notarioph,
-      // 2026-10-14). The fields are placed and sent; the provider will not reopen them.
-      final server = _Server()
-        ..signatories.add({
-          'name': 'Wes Witness',
-          'email': 'wes@example.test',
-          'role': 'witness',
-          'order': 3,
-        })
-        ..failures['/plot-link'] = {
-          'message':
-              'Could not open DocOnChain plotter: DC plot link 400: '
-              '{"message":{"message":"Project has already been sent."}}',
-        };
-      await _pump(tester, server);
-      await _tap(tester, 'Place signature fields');
-      await tester.pumpAndSettle();
-      expect(
-        _text(
-          "These fields are already sent to the signing provider, so they can't be moved now.",
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('DC plot link'), findsNothing);
-      expect(
-        server.calls.where((c) => c.path.endsWith('/plot-complete')),
-        hasLength(1),
-        reason: 'sent means plotted, so the step is recorded',
-      );
-    });
-
-    testWidgets('plot: any other provider refusal reads in plain words', (
-      tester,
-    ) async {
-      final server = _Server()
-        ..signatories.add({
-          'name': 'Wes Witness',
-          'email': 'wes@example.test',
-          'role': 'witness',
-          'order': 3,
-        })
-        ..failures['/plot-link'] = {
-          'message':
-              'Could not open DocOnChain plotter: DC plot link 401: '
-              '{"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}',
-        };
-      await _pump(tester, server);
-      await _tap(tester, 'Place signature fields');
-      await tester.pumpAndSettle();
-      expect(
-        _text(
-          "We couldn't open the field placement page. Try again in a moment.",
-        ),
-        findsOneWidget,
-      );
-      expect(find.textContaining('E_UNAUTHORIZED_ACCESS'), findsNothing);
-    });
-
-    testWidgets('plot: confirmed return records plot-complete', (tester) async {
+      // QSIGN's plotting page belongs to an appointment, which preparing creates.
       final server = _Server()
         ..signatories.add({
           'name': 'Wes Witness',
@@ -558,77 +480,26 @@ void main() {
           'role': 'witness',
           'order': 3,
         });
-      String? opened;
+      final opened = <Uri>[];
       await _pump(
         tester,
         server,
-        plotter: (context, link) async {
-          opened = link;
-          return PlotterResult.confirmed;
+        plotter: (context, page) async {
+          opened.add(page);
+          return PlotterResult.finished;
         },
       );
       await _tap(tester, 'Place signature fields');
       await tester.pumpAndSettle();
-      expect(opened, contains('docusign.com'));
-      expect(opened, contains('app.docusign.com/plot/abc'));
-      expect(
-        server.calls.where((c) => c.path.endsWith('/plot-complete')),
-        hasLength(1),
-      );
-      expect(_text('Signature fields placed.'), findsOneWidget);
-      expect(_text('Re-open plotter'), findsOneWidget);
-      expect(_enabled(tester, 'Prepare signing session'), isTrue);
-    });
-
-    testWidgets('plot: save or cancel in the plotter never records it', (
-      tester,
-    ) async {
-      final server = _Server()
-        ..signatories.add({
-          'name': 'Wes Witness',
-          'email': 'wes@example.test',
-          'role': 'witness',
-          'order': 3,
-        });
-      await _pump(
-        tester,
-        server,
-        plotter: (_, _) async => PlotterResult.closedWithoutSending,
-      );
-      await _tap(tester, 'Place signature fields');
-      await tester.pumpAndSettle();
-      expect(
-        server.calls.where((c) => c.path.endsWith('/plot-complete')),
-        isEmpty,
-      );
-      expect(_text('Place signature fields'), findsOneWidget);
+      expect(opened, isEmpty);
       expect(
         _text(
-          'Plotting closed without sending. Open Plot signature fields to continue.',
+          'Place the signature fields on the Notario.PH website for now. '
+          'Once the session is prepared you can place them here.',
         ),
         findsOneWidget,
       );
-    });
-
-    testWidgets('plot: the not-yet answer records nothing', (tester) async {
-      final server = _Server()
-        ..signatories.add({
-          'name': 'Wes Witness',
-          'email': 'wes@example.test',
-          'role': 'witness',
-          'order': 3,
-        });
-      await _pump(
-        tester,
-        server,
-        plotter: (_, _) async => PlotterResult.notConfirmed,
-      );
-      await _tap(tester, 'Place signature fields');
-      await tester.pumpAndSettle();
-      expect(
-        server.calls.where((c) => c.path.endsWith('/plot-complete')),
-        isEmpty,
-      );
+      expect(server.calls.where((c) => c.path.endsWith('/plot-link')), isEmpty);
     });
 
     testWidgets('without a provider project the plot step says so', (
