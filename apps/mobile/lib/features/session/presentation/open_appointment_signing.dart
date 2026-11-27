@@ -52,7 +52,9 @@ AppointmentLink? appointmentLinkFrom(Uri link) {
   if (id.isEmpty) return null;
 
   return switch (parts[at + 2]) {
-    'ien-sign' => AppointmentLink(
+    // QSIGN's signing page is the same act for the same signer: the in-app signing
+    // screen keeps the statement and presence gate in front of it.
+    'ien-sign' || 'qsign-sign' => AppointmentLink(
       appointmentId: id,
       kind: AppointmentLinkKind.signing,
       documentFileId: link.queryParameters['documentFileId'],
