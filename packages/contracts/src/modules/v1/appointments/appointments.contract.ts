@@ -78,6 +78,7 @@ import {
 	ResolveBookingInviteInputSchema,
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
+	SelectBookingQuotePaymentChannelSchema,
 	SendBookingQuoteSchema,
 	SetQuotePaymentDeadlineResultSchema,
 	SetQuotePaymentDeadlineSchema,
@@ -479,6 +480,16 @@ export const appointmentsContract = {
 			tags: ["Appointments"],
 		})
 		.input(SendBookingQuoteSchema)
+		.output(AppointmentSchema),
+
+	selectBookingQuotePaymentChannel: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/booking-quote/payment-channel",
+			summary: "Client chooses how to pay a quote the ENP left open",
+			tags: ["Appointments"],
+		})
+		.input(SelectBookingQuotePaymentChannelSchema)
 		.output(AppointmentSchema),
 
 	acceptBookingQuote: oc

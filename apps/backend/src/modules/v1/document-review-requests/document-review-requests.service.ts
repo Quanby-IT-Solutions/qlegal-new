@@ -141,6 +141,9 @@ import {
 	FIRM_OPEN_POOL_MESSAGE,
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
+	jobPairingStamp,
+	resolveEnpInitiatedPoolWorkspace,
+	reviewStampFromReplacement,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -1036,8 +1039,13 @@ export class DocumentReviewRequestsService {
 				isVisibleInPersonalWorkspace(r.workspaceSubOrgId, firmWorkspaceIds)
 			)
 		} else if (inFirmContext) {
-			// Same policy as appointments: firm lists only show jobs stamped with this firm.
-			candidateRows = rows.filter(r => r.workspaceSubOrgId === ctx.activeSubOrgId)
+			// Same policy as appointments: firm lists only show jobs stamped with this firm, plus
+			// (T-014) this ENP's pool jobs from a parent enterprise's client, keyed on the ENP's firm.
+			candidateRows = rows.filter(
+				(r) =>
+					r.workspaceSubOrgId === ctx.activeSubOrgId ||
+					(r.enpUserId === ctx.userId && r.enpFirmSubOrgId === ctx.activeSubOrgId)
+			)
 		}
 
 		const visibleRows = await this.promoteLegacyPendingClientAcceptances(candidateRows)
@@ -1192,12 +1200,24 @@ export class DocumentReviewRequestsService {
 		if (!proposal?.replacementId) return row
 
 		const [replacement] = await db
-			.select({ id: appointments.id, enpUserId: appointments.enpUserId })
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				enpFirmSubOrgId: appointments.enpFirmSubOrgId,
+				pairingBasis: appointments.pairingBasis,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, proposal.replacementId))
 			.limit(1)
 		if (!replacement) return row
-		if (row.approvedAppointmentId === replacement.id && row.enpUserId === replacement.enpUserId) {
+		// MED2: the review follows the replacement ENP's firm.
+		const stamp = await reviewStampFromReplacement(replacement, row)
+		if (
+			row.approvedAppointmentId === replacement.id &&
+			row.enpUserId === replacement.enpUserId &&
+			(row.enpFirmSubOrgId ?? null) === stamp.enpFirmSubOrgId &&
+			(row.pairingBasis ?? null) === stamp.pairingBasis
+		) {
 			return row
 		}
 
@@ -1207,6 +1227,8 @@ export class DocumentReviewRequestsService {
 			.set({
 				approvedAppointmentId: replacement.id,
 				enpUserId: replacement.enpUserId,
+				enpFirmSubOrgId: stamp.enpFirmSubOrgId,
+				pairingBasis: stamp.pairingBasis,
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))
@@ -1361,6 +1383,10 @@ export class DocumentReviewRequestsService {
 			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
 		> = []
 		let directEnpBooking = false
+		let pairingStamp: Awaited<ReturnType<typeof jobPairingStamp>> = {
+			enpFirmSubOrgId: null,
+			pairingBasis: null,
+		}
 
 		if (targetEnpId) {
 			const [enp] = await db
@@ -1401,9 +1427,10 @@ export class DocumentReviewRequestsService {
 				directEnpBooking = true
 			}
 
-			await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
+			const pairingBasis = await assertSameFirmOrIndependent(ctx.userId, targetEnpId, {
 				clientActiveContext: ctx.activeContext,
 			})
+			pairingStamp = await jobPairingStamp(targetEnpId, pairingBasis)
 
 			const documentTypeIds = input.documentTypeIds ?? []
 			selectedDocTypes = documentTypeIds.length
@@ -1558,6 +1585,8 @@ export class DocumentReviewRequestsService {
 					dmsSubmissionHash: submissionHash,
 					enpUserId: targetEnpId,
 					workspaceSubOrgId: ctx.activeSubOrgId ?? null,
+					enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
+					pairingBasis: pairingStamp.pairingBasis,
 					title: input.title.trim(),
 					note: input.note?.trim() || null,
 					companyRetainerName,
@@ -1794,7 +1823,7 @@ export class DocumentReviewRequestsService {
 		}
 
 		// Firm secretary flow: use firm membership, not the client's live personal/firm toggle.
-		await assertSameFirmOrIndependent(clientUserId, enpId, {
+		const pairingBasis = await assertSameFirmOrIndependent(clientUserId, enpId, {
 			clientActiveContext: "firm",
 		})
 
@@ -1874,7 +1903,13 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const workspaceSubOrgId = await firmSubOrgIdForEnpUser(enpId)
+		const pairingStamp = await jobPairingStamp(enpId, pairingBasis)
+		// T-014: a pool job (company client, department ENP) lives in the client's firm workspace
+		// so the client sees it; the ENP side matches on enp_firm_sub_org_id.
+		const workspaceSubOrgId =
+			pairingBasis === "enterprise_pool"
+				? await firmSubOrgIdForClientUser(clientUserId)
+				: pairingStamp.enpFirmSubOrgId
 
 		const now = new Date()
 		const [inserted] = await db
@@ -1883,6 +1918,8 @@ export class DocumentReviewRequestsService {
 				clientUserId,
 				enpUserId: enpId,
 				workspaceSubOrgId,
+				enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
+				pairingBasis: pairingStamp.pairingBasis,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType: input.notarizationType ?? uniqueDocuments[0]?.notarizationType ?? null,
@@ -2127,10 +2164,17 @@ export class DocumentReviewRequestsService {
 
 		// Stamp the ENP's active workspace so personal uploads stay visible in personal
 		// lists (list() hides firm-tagged rows via isVisibleInPersonalWorkspace).
-		const workspaceSubOrgId =
+		const enpWorkspaceSubOrgId =
 			ctx.activeContext === "firm"
 				? (ctx.activeSubOrgId ?? (await firmSubOrgIdForEnpUser(enpUserId)))
 				: (ctx.activeSubOrgId ?? null)
+		// T-014: for a company client whose ENP pool holds this ENP's firm, the job lives in the
+		// client's firm workspace (so the client sees it); the ENP side matches enp_firm_sub_org_id.
+		const pool = await resolveEnpInitiatedPoolWorkspace(
+			ctx.activeContext === "firm" ? enpWorkspaceSubOrgId : null,
+			clientUserId
+		)
+		const workspaceSubOrgId = pool?.clientFirmId ?? enpWorkspaceSubOrgId
 
 		const now = new Date()
 		const [inserted] = await db
@@ -2139,6 +2183,8 @@ export class DocumentReviewRequestsService {
 				clientUserId,
 				enpUserId,
 				workspaceSubOrgId,
+				enpFirmSubOrgId: ctx.activeContext === "firm" ? enpWorkspaceSubOrgId : null,
+				pairingBasis: pool ? "enterprise_pool" : null,
 				title: input.title.trim(),
 				note: input.note?.trim() || null,
 				notarizationType:
@@ -3431,18 +3477,26 @@ export class DocumentReviewRequestsService {
 					sum + resolveQuotedFeeAndEdst(li.feePhp, li.edstCount, li.edstAmountPhp).feePhp,
 				0
 			)
+		const resolvedPaymentChannel =
+			inputQuoteTotalPhp === 0
+				? input.paymentChannel === "billing_arrangement"
+					? "billing_arrangement"
+					: "waived"
+				: input.paymentChannel
 		let quoteExternalPaidFeePhp = quoteExternalPaidFeeOrThrow({
 			platformTotalPhp: inputQuoteTotalPhp,
 			externalPaidFeePhp: input.externalPaidFeePhp,
-			paymentChannel: input.paymentChannel,
+			paymentChannel: resolvedPaymentChannel,
 		})
 		assertQuoteFeeRemarks({
 			lineItems: input.lineItems,
 			isConsultation,
 		})
-		const isBillingArrangement = input.paymentChannel === "billing_arrangement"
-		const isWaived = input.paymentChannel === "waived"
-		const isCash = input.paymentChannel === "cash"
+		const isBillingArrangement = resolvedPaymentChannel === "billing_arrangement"
+		const isWaived = resolvedPaymentChannel === "waived"
+		const isCash = resolvedPaymentChannel === "cash"
+		const clientChoosesPayment =
+			inputQuoteTotalPhp > 0 && !resolvedPaymentChannel && !isBillingArrangement
 		if (isCash) {
 			const purpose = row.appointmentPurpose ?? "notarization"
 			const cashSession = row.sessionMode === "remote" || row.sessionMode === "in_person"
@@ -3492,13 +3546,24 @@ export class DocumentReviewRequestsService {
 			quoteExternalPaidFeePhp = null
 		}
 		const useExternalPayment =
-			inputQuoteTotalPhp > 0 && input.paymentChannel === "external" && !isBillingArrangement
+			inputQuoteTotalPhp > 0 &&
+			resolvedPaymentChannel === "external" &&
+			!isBillingArrangement &&
+			!clientChoosesPayment
 		const usePaymongo =
-			inputQuoteTotalPhp > 0 && input.paymentChannel === "paymongo" && !isBillingArrangement
+			inputQuoteTotalPhp > 0 &&
+			resolvedPaymentChannel === "paymongo" &&
+			!isBillingArrangement &&
+			!clientChoosesPayment
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(
 				requireAssignedEnpUserId(row),
 				input.externalPayment!
+			)
+		} else if (clientChoosesPayment && input.externalPayment) {
+			await this.quoteExternalPayment.saveEnpDetails(
+				requireAssignedEnpUserId(row),
+				input.externalPayment
 			)
 		} else if (usePaymongo) {
 			try {
@@ -3514,7 +3579,13 @@ export class DocumentReviewRequestsService {
 							: "PayMongo is not configured on this server",
 				})
 			}
-		} else if (inputQuoteTotalPhp > 0 && !isCash && !isBillingArrangement && !isWaived) {
+		} else if (
+			inputQuoteTotalPhp > 0 &&
+			!isCash &&
+			!isBillingArrangement &&
+			!isWaived &&
+			!clientChoosesPayment
+		) {
 			await this.quoteEinvoice.assertCanInvoiceQuote(
 				requireAssignedEnpUserId(row),
 				row.workspaceSubOrgId
@@ -3736,17 +3807,19 @@ export class DocumentReviewRequestsService {
 				quoteFeeRemarks: fileLinks.length === 0 ? normalizeFeeRemarks(input.quoteFeeRemarks) : null,
 				quoteExternalPaidFeePhp,
 				quoteBillingCompanyId: isBillingArrangement ? billingCompanyId : null,
-				quotePaymentChannel: isBillingArrangement
-					? "billing_arrangement"
-					: isWaived
-						? "waived"
-						: isCash
-							? "cash"
-							: useExternalPayment
-								? "external"
-								: usePaymongo
-									? "paymongo"
-									: "altpaynet",
+				quotePaymentChannel: clientChoosesPayment
+					? null
+					: isBillingArrangement
+						? "billing_arrangement"
+						: isWaived
+							? "waived"
+							: isCash
+								? "cash"
+								: useExternalPayment
+									? "external"
+									: usePaymongo
+										? "paymongo"
+										: "altpaynet",
 				enpRecordingRequested: sessionUsesVideoMeeting(row.sessionMode)
 					? Boolean(input.enpRecordingRequested)
 					: false,
@@ -3796,8 +3869,8 @@ export class DocumentReviewRequestsService {
 
 	/**
 	 * RON-126: after approving a Certified True Copy, the originating ENP sets the fee and sends
-	 * the quote. It reuses the booking-quote record and payment plumbing (quote shell appointment,
-	 * proof of payment + reference number that the ENP confirms, or AltPayNet), without the
+	 * the quote. It reuses the booking-quote record and payment plumbing (the client chooses direct
+	 * payment with proof the ENP confirms, or AltPayNet after the quote is sent), without the
 	 * session fields a CTC does not have (no meeting, no slots, the ENP signs alone).
 	 */
 	async sendCtcQuote(
@@ -3828,9 +3901,12 @@ export class DocumentReviewRequestsService {
 		if (fileLinks.length !== 1) {
 			throw new ORPCError("BAD_REQUEST", { message: "This request has no copy to certify" })
 		}
+		const clientChoosesPayment = input.paymentChannel == null
 		const useExternalPayment = input.paymentChannel === "external"
 		if (useExternalPayment) {
 			await this.quoteExternalPayment.saveEnpDetails(enpUserId, input.externalPayment!)
+		} else if (clientChoosesPayment && input.externalPayment) {
+			await this.quoteExternalPayment.saveEnpDetails(enpUserId, input.externalPayment)
 		} else {
 			await this.quoteEinvoice.assertCanInvoiceQuote(enpUserId, row.workspaceSubOrgId)
 		}
@@ -3886,7 +3962,11 @@ export class DocumentReviewRequestsService {
 				quoteFeePhp: null,
 				quoteExternalPaidFeePhp: null,
 				quoteBillingCompanyId: null,
-				quotePaymentChannel: useExternalPayment ? "external" : "altpaynet",
+				quotePaymentChannel: clientChoosesPayment
+					? null
+					: useExternalPayment
+						? "external"
+						: "altpaynet",
 				updatedAt: now,
 			})
 			.where(
@@ -3930,8 +4010,7 @@ export class DocumentReviewRequestsService {
 			allowZeroFee: true,
 		})
 		if (quoteFeeTotal > 0) {
-			// Keep billing/waive/cash/external — do not fall through to AltPayNet when line fees
-			// are book/arrangement prices (one-transaction billing) with ₱0 platform due.
+			// Keep billing/waive/cash/external/paymongo — or leave null for the client to choose.
 			const channel =
 				updated.quotePaymentChannel === "cash" ||
 				updated.quotePaymentChannel === "billing_arrangement" ||
@@ -3939,9 +4018,11 @@ export class DocumentReviewRequestsService {
 				updated.quotePaymentChannel === "external" ||
 				updated.quotePaymentChannel === "paymongo"
 					? updated.quotePaymentChannel
-					: useExternalPayment
-						? "external"
-						: "altpaynet"
+					: updated.quotePaymentChannel == null
+						? null
+						: useExternalPayment
+							? "external"
+							: "altpaynet"
 			await db
 				.update(appointments)
 				.set({
@@ -3949,7 +4030,9 @@ export class DocumentReviewRequestsService {
 					updatedAt: new Date(),
 				})
 				.where(eq(appointments.id, quoteAppointmentId))
-			if (channel === "cash") {
+			if (channel == null) {
+				await this.withdrawQuotePayment(quoteAppointmentId, "Awaiting client payment choice")
+			} else if (channel === "cash") {
 				await this.withdrawQuotePayment(quoteAppointmentId, "Cash quote")
 			} else if (channel === "billing_arrangement" || channel === "waived") {
 				await this.withdrawQuotePayment(
@@ -5717,6 +5800,9 @@ export class DocumentReviewRequestsService {
 				clientUserId: row.clientUserId,
 				enpUserId,
 				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
+				// T-014: the meeting inherits the review's pool pairing for the same ENP.
+				enpFirmSubOrgId: enpUserId === row.enpUserId ? (row.enpFirmSubOrgId ?? null) : null,
+				pairingBasis: enpUserId === row.enpUserId ? (row.pairingBasis ?? null) : null,
 				title: row.title,
 				description: row.note,
 				status: "confirmed",
@@ -9010,6 +9096,9 @@ export class DocumentReviewRequestsService {
 				clientUserId: row.clientUserId,
 				enpUserId,
 				workspaceSubOrgId: row.workspaceSubOrgId ?? null,
+				// T-014: the meeting inherits the review's pool pairing for the same ENP.
+				enpFirmSubOrgId: enpUserId === row.enpUserId ? (row.enpFirmSubOrgId ?? null) : null,
+				pairingBasis: enpUserId === row.enpUserId ? (row.pairingBasis ?? null) : null,
 				title: row.title,
 				description: row.note,
 				status: "quote_sent",

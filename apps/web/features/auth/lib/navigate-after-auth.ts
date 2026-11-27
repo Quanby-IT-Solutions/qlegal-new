@@ -44,8 +44,8 @@ function safeAppPath(path: string | null): string | null {
 }
 
 /**
- * Email/password auth must complete `/mfa` when platform MFA is required.
- * If MFA is disabled (or already verified for this session), continue into the app.
+ * After sign-in, only a confirmed verified status skips `/mfa`. If status cannot
+ * be read, route through `/mfa` so a transient API failure cannot bypass the challenge.
  * Do not consume the stored post-login redirect here; MFA success will use it.
  */
 export async function navigateToMfa(
@@ -53,14 +53,14 @@ export async function navigateToMfa(
 	postAuthRedirectPath?: string | null,
 	options?: NavigateAfterAuthOptions
 ): Promise<void> {
+	let mfaVerified = false
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
-		if (mfa.mfaVerified !== false) {
-			await navigateAfterAuth(router, postAuthRedirectPath, options)
-			return
-		}
+		mfaVerified = mfa.mfaVerified === true
 	} catch {
-		// Status unread — MFA defaults off; continue into the app.
+		// Unknown MFA status must not send the user past the verification screen.
+	}
+	if (mfaVerified) {
 		await navigateAfterAuth(router, postAuthRedirectPath, options)
 		return
 	}

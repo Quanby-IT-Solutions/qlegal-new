@@ -39,7 +39,7 @@ const CALENDAR_SCOPES = [
 	"openid",
 	"email",
 	"profile",
-	"https://www.googleapis.com/auth/calendar.events",
+	"https://www.googleapis.com/auth/calendar.events.owned",
 	"https://www.googleapis.com/auth/calendar.freebusy",
 ] as const
 const OAUTH_STATE_TTL_MS = 10 * 60_000
@@ -620,6 +620,8 @@ export class GoogleCalendarService {
 		const calendarId = PRIMARY_CALENDAR_ID
 		const event = buildGoogleCalendarEvent({
 			appointmentId: appointment.id,
+			appointmentPurpose: appointment.appointmentPurpose,
+			sessionMode: appointment.sessionMode,
 			title: appointment.title,
 			description: appointment.description,
 			appointmentUrl: `${publicAppUrl()}/appointments/${encodeURIComponent(appointment.id)}`,

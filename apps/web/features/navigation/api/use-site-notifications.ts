@@ -26,6 +26,7 @@ import { getPeerName, useConversationsQuery } from "@/features/messages/api/mess
 
 import { buildGuestInviteNotifications } from "../lib/guest-invite-notifications"
 import { paymentNotificationText, recentPaymentAppointments } from "../lib/payment-notifications"
+import { buildQuoteNotifications } from "../lib/quote-notifications"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -33,7 +34,7 @@ const api = orpc as any
 
 export type SiteNotificationUrgency = "critical" | "accent" | "info"
 
-export type SiteNotificationKind = "payment" | "upload" | "message" | "invite"
+export type SiteNotificationKind = "payment" | "upload" | "message" | "invite" | "quote"
 
 export type SiteNotificationItem = {
 	id: string
@@ -199,7 +200,13 @@ export function useSiteNotifications() {
 	const conversationsQ = useConversationsQuery()
 	// Shared with Sessions / Transactions so payment and guest-invite refreshes hit one cache.
 	// Guest-invite rows are included in list scope for both client and ENP roles.
-	const appointmentsQ = useAppointmentsQuery({ page: 1, limit: 100, order: "newest" })
+	const appointmentsQ = useAppointmentsQuery({
+		page: 1,
+		limit: 100,
+		order: "newest",
+		// Staging shells from document-review quotes so clients see them in the bell.
+		includeDocumentReviewQuoteStaging: true,
+	})
 	const appointments = React.useMemo(
 		() => selectAppointmentList(appointmentsQ.data)?.items ?? [],
 		[appointmentsQ.data]
@@ -255,6 +262,8 @@ export function useSiteNotifications() {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
 		const versionItems = userId ? buildVersionNotifications(reviewsQ.data ?? [], userId) : []
 		const paymentItems = isEnp && userId ? buildPaymentNotifications(appointments, userId) : []
+		const quoteItems =
+			!isEnp && userId ? buildQuoteNotifications(appointments, reviewsQ.data ?? [], userId) : []
 		// The builder reads the clock itself (its `nowMs` default), so this memo stays pure.
 		const inviteItems = buildGuestInviteNotifications(appointments, undefined, inviteSigningStates)
 		const messageItems = userId
@@ -265,9 +274,14 @@ export function useSiteNotifications() {
 				)
 			: []
 
-		return [...reviewItems, ...versionItems, ...paymentItems, ...inviteItems, ...messageItems].sort(
-			(a, b) => b.sortAt - a.sortAt
-		)
+		return [
+			...reviewItems,
+			...versionItems,
+			...paymentItems,
+			...quoteItems,
+			...inviteItems,
+			...messageItems,
+		].sort((a, b) => b.sortAt - a.sortAt)
 	}, [
 		reviewsQ.data,
 		isEnp,

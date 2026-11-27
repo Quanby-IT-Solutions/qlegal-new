@@ -1973,11 +1973,14 @@ export type {
 	Enterprise,
 	EnterpriseEnpInvite,
 	EnterpriseEnpInviteResolve,
+	EnterpriseEnpTransferConsentState,
 	EnterpriseMember,
 	MoveEnterpriseInput,
 	SetEnterpriseStatusInput,
 	TransferEnterpriseMemberInput,
+	TransferEnterpriseMemberResult,
 } from "./modules/v1/enterprises/enterprises.schema.js"
+export * from "./modules/v1/enterprises/enterprise-network.schema.js"
 
 export * from "./modules/v1/partner/partner-linking.schema.js"
 

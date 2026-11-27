@@ -1,7 +1,15 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	ConflictException,
+	ForbiddenException,
+	NotFoundException,
+} from "@nestjs/common"
 
 import { db } from "@/common/database/database.client"
-import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
+import {
+	CLIENT_JOIN_ONLY_MESSAGE,
+	FirmClientInviteService,
+} from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import { hashFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { firmSubOrgIdForEnpUser, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
@@ -83,6 +91,38 @@ function mockSelectSequence(results: unknown[][]) {
 	}
 }
 
+function captureTx(
+	casRows: unknown[] = [{ id: "invite-1" }],
+	lockedAccount: { platformRole: string } = { platformRole: "none" }
+) {
+	const updated: Record<string, unknown>[] = []
+	const tx = {
+		update: jest.fn().mockReturnValue({
+			set: jest.fn((vals: Record<string, unknown>) => {
+				updated.push(vals)
+				// Awaitable for plain updates; `.returning()` for the CAS invite accept.
+				const whereResult = Object.assign(Promise.resolve(undefined), {
+					returning: jest.fn().mockResolvedValue(casRows),
+				})
+				return { where: jest.fn().mockReturnValue(whereResult) }
+			}),
+		}),
+		insert: jest.fn(),
+		// L-a: the join re-reads the account under `for update`.
+		select: jest.fn().mockReturnValue({
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					for: jest.fn().mockResolvedValue([lockedAccount]),
+				}),
+			}),
+		}),
+	}
+	dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+	return updated
+}
+
+const signedIn = (userId = "client-user-1") => ({ userId }) as never
+
 describe("FirmClientInviteService.accept", () => {
 	const service = new FirmClientInviteService({
 		sendTransactional: jest.fn(),
@@ -92,11 +132,11 @@ describe("FirmClientInviteService.accept", () => {
 		jest.clearAllMocks()
 	})
 
-	it("sets firm_sub_org_id without overwriting a personal subOrgId", async () => {
+	it("sets firm_sub_org_id for the signed-in invitee without overwriting a personal subOrgId", async () => {
 		mockSelectSequence([
 			[inviteRow()],
 			[{ name: "Armando" }],
-			[{ id: "client-user-1" }],
+			[{ email: "Client@firm.ph" }],
 			[],
 			[
 				{
@@ -106,27 +146,20 @@ describe("FirmClientInviteService.accept", () => {
 				},
 			],
 		])
-		const updated: Record<string, unknown>[] = []
-		const tx = {
-			update: jest.fn().mockReturnValue({
-				set: jest.fn((vals: Record<string, unknown>) => {
-					updated.push(vals)
-					return { where: jest.fn().mockResolvedValue(undefined) }
-				}),
-			}),
-			insert: jest.fn(),
-			select: jest.fn(),
-		}
-		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+		const updated = captureTx()
 
-		const result = await service.accept({
-			token: "valid-token-value",
-			firstName: "Maria",
-			lastName: "Santos",
-			email: "client@firm.ph",
-		})
+		const result = await service.accept(
+			{
+				token: "valid-token-value",
+				firstName: "Maria",
+				lastName: "Santos",
+				email: "client@firm.ph",
+			},
+			signedIn()
+		)
 
 		expect(result.ok).toBe(true)
+		expect(result.status).toBe("joined")
 		expect(updated[0]).toEqual(
 			expect.objectContaining({
 				firmSubOrgId: "firm-org-1",
@@ -135,21 +168,106 @@ describe("FirmClientInviteService.accept", () => {
 		expect(updated[0]).not.toHaveProperty("subOrgId")
 	})
 
+	it("F1: an anonymous email-invite accept never attaches the existing account", async () => {
+		mockSelectSequence([[inviteRow()], [{ name: "Armando" }]])
+
+		const result = await service.accept({
+			token: "valid-token-value",
+			firstName: "Maria",
+			lastName: "Santos",
+			email: "client@firm.ph",
+		})
+
+		expect(result.status).toBe("sign_in_required")
+		expect(result.message).toContain("Sign in")
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(dbMock.insert).not.toHaveBeenCalled()
+		// No lookup of users by the typed email.
+		expect(dbMock.select).toHaveBeenCalledTimes(2)
+	})
+
+	it("rejects a signed-in caller whose account email differs from the submitted email", async () => {
+		mockSelectSequence([[inviteRow()], [{ name: "Armando" }], [{ email: "someone@else.ph" }]])
+		await expect(
+			service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn("other-user")
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
 	it("rejects an ENP accepting a client invite", async () => {
 		mockSelectSequence([
 			[inviteRow()],
 			[{ name: "Armando" }],
-			[{ id: "client-user-1" }],
-			[{ userId: "client-user-1" }],
+			[{ email: "client@firm.ph" }],
+			[{ platformRole: "none", enpUserId: "client-user-1" }],
 		])
-		await expect(
-			service.accept({
+		const attempt = service.accept(
+			{
 				token: "valid-token-value",
 				firstName: "Maria",
 				lastName: "Santos",
 				email: "client@firm.ph",
-			})
-		).rejects.toBeInstanceOf(BadRequestException)
+			},
+			signedIn()
+		)
+		await expect(attempt).rejects.toBeInstanceOf(ForbiddenException)
+		await expect(attempt).rejects.toThrow("This join link is for clients.")
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(dbMock.update).not.toHaveBeenCalled()
+	})
+
+	it.each(["sub_org_admin", "admin", "super_admin", "maxwell", "secretary"])(
+		"H1: a signed-in %s session can't join a firm as a client; the account is unchanged",
+		async platformRole => {
+			mockSelectSequence([
+				[inviteRow()],
+				[{ name: "Armando" }],
+				[{ email: "client@firm.ph", platformRole }],
+			])
+			const attempt = service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
+			await expect(attempt).rejects.toBeInstanceOf(ForbiddenException)
+			await expect(attempt).rejects.toThrow("This join link is for clients.")
+			expect(dbMock.transaction).not.toHaveBeenCalled()
+			expect(dbMock.update).not.toHaveBeenCalled()
+			expect(dbMock.insert).not.toHaveBeenCalled()
+		}
+	)
+
+	it("H1: attachExistingClientToFirm refuses a staff account even if the caller row looked plain", async () => {
+		mockSelectSequence([
+			[inviteRow()],
+			[{ name: "Armando" }],
+			[{ email: "client@firm.ph" }],
+			[{ platformRole: "sub_org_admin", enpUserId: null }],
+		])
+		await expect(
+			service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
+		).rejects.toThrow("This join link is for clients.")
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 
@@ -157,7 +275,7 @@ describe("FirmClientInviteService.accept", () => {
 		mockSelectSequence([
 			[inviteRow()],
 			[{ name: "Armando" }],
-			[{ id: "client-user-1" }],
+			[{ email: "client@firm.ph" }],
 			[],
 			[
 				{
@@ -169,14 +287,62 @@ describe("FirmClientInviteService.accept", () => {
 			[{ id: "other-firm" }],
 		])
 		await expect(
-			service.accept({
-				token: "valid-token-value",
-				firstName: "Maria",
-				lastName: "Santos",
-				email: "client@firm.ph",
-			})
+			service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
 		).rejects.toBeInstanceOf(BadRequestException)
 		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it("L-a: a staff promotion that lands before the join's row lock refuses the join; nothing is written", async () => {
+		mockSelectSequence([
+			[inviteRow()],
+			[{ name: "Armando" }],
+			[{ email: "client@firm.ph" }],
+			[],
+			[{ userId: "client-user-1", subOrgId: "personal-org-1", firmSubOrgId: null }],
+		])
+		const updated = captureTx(undefined, { platformRole: "sub_org_admin" })
+		await expect(
+			service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
+		).rejects.toThrow(CLIENT_JOIN_ONLY_MESSAGE)
+		expect(updated).toEqual([])
+	})
+
+	it("LOW: CAS accept fails cleanly when the invite was revoked or used after it was read", async () => {
+		mockSelectSequence([
+			[inviteRow()],
+			[{ name: "Armando" }],
+			[{ email: "client@firm.ph" }],
+			[],
+			[{ userId: "client-user-1", subOrgId: "personal-org-1", firmSubOrgId: null }],
+		])
+		captureTx([])
+		await expect(
+			service.accept(
+				{
+					token: "valid-token-value",
+					firstName: "Maria",
+					lastName: "Santos",
+					email: "client@firm.ph",
+				},
+				signedIn()
+			)
+		).rejects.toThrow("This invite link is invalid or has already been used")
 	})
 
 	it("rejects an unknown token", async () => {
@@ -256,51 +422,97 @@ describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
 		jest.clearAllMocks()
 	})
 
-	it("attaches a client whose invite was already accepted without firm_sub_org_id", async () => {
+	const verifiedClient = {
+		email: "client@firm.ph",
+		emailVerified: true,
+		platformRole: "none",
+	}
+
+	it("F2: ignores an already-accepted invite (no reuse after the client left)", async () => {
+		// The query only returns unaccepted rows; an accepted row slipping through is still ignored.
 		mockSelectSequence([
 			[],
-			[
-				inviteRow({
-					acceptedAt: new Date("2026-08-18T00:00:00.000Z"),
-					email: "client@firm.ph",
-				}),
-			],
-			[{ name: "Maria Santos" }],
-			[],
-			[
-				{
-					userId: "client-user-1",
-					subOrgId: "personal-org-1",
-					firmSubOrgId: null,
-				},
-			],
+			[verifiedClient],
+			[inviteRow({ acceptedAt: new Date("2026-08-18T00:00:00.000Z") })],
 		])
-		const updated: Record<string, unknown>[] = []
-		const tx = {
-			update: jest.fn().mockReturnValue({
-				set: jest.fn((vals: Record<string, unknown>) => {
-					updated.push(vals)
-					return { where: jest.fn().mockResolvedValue(undefined) }
-				}),
-			}),
-			insert: jest.fn(),
-			select: jest.fn(),
-		}
-		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
 
 		await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
 
-		expect(updated[0]).toEqual(
-			expect.objectContaining({
-				firmSubOrgId: "firm-org-1",
-			})
-		)
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(dbMock.select).toHaveBeenCalledTimes(3)
 	})
 
-	it("attaches from an unaccepted invite after a client profile already exists", async () => {
+	it("F2: ignores expired invites", async () => {
 		mockSelectSequence([
 			[],
-			[inviteRow({ userId: null, acceptedAt: null })],
+			[verifiedClient],
+			[inviteRow({ expiresAt: new Date(Date.now() - 1000) })],
+		])
+
+		await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it("ignores revoked invites", async () => {
+		mockSelectSequence([[], [verifiedClient], [inviteRow({ revokedAt: new Date() })]])
+
+		await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it("F2: does not claim by an unproven email", async () => {
+		mockSelectSequence([[], [{ ...verifiedClient, emailVerified: false }], [inviteRow()]])
+
+		await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(dbMock.select).toHaveBeenCalledTimes(2)
+	})
+
+	it("does not turn staff accounts into firm clients", async () => {
+		mockSelectSequence([[], [{ ...verifiedClient, platformRole: "secretary" }]])
+
+		await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it.each([["qr"], [null]])(
+		"MED1: never auto-claims a %s-source pending invite (QR invites need the emailed link)",
+		async source => {
+			mockSelectSequence([[], [verifiedClient], [inviteRow({ userId: null, source })]])
+
+			await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+			expect(dbMock.transaction).not.toHaveBeenCalled()
+			expect(dbMock.select).toHaveBeenCalledTimes(3)
+		}
+	)
+
+	it("LOW: a sign-in that loses the invite accept CAS to a concurrent accept still succeeds", async () => {
+		mockSelectSequence([
+			[],
+			[verifiedClient],
+			[inviteRow({ userId: null, acceptedAt: null, source: "admin" })],
+			[{ name: "Maria Santos" }],
+			[],
+			[{ userId: "client-user-1", firmSubOrgId: null }],
+		])
+		captureTx([])
+
+		await expect(
+			service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+		).resolves.toBeUndefined()
+		expect(dbMock.transaction).toHaveBeenCalledTimes(1)
+	})
+
+	it("attaches from a pending invite once the email is proven", async () => {
+		mockSelectSequence([
+			[],
+			[verifiedClient],
+			[inviteRow({ userId: null, acceptedAt: null, source: "admin" })],
 			[{ name: "Maria Santos" }],
 			[],
 			[
@@ -310,18 +522,7 @@ describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
 				},
 			],
 		])
-		const updated: Record<string, unknown>[] = []
-		const tx = {
-			update: jest.fn().mockReturnValue({
-				set: jest.fn((vals: Record<string, unknown>) => {
-					updated.push(vals)
-					return { where: jest.fn().mockResolvedValue(undefined) }
-				}),
-			}),
-			insert: jest.fn(),
-			select: jest.fn(),
-		}
-		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+		const updated = captureTx()
 
 		await service.claimPendingInvitesForUser("client-user-1", "CLIENT@firm.ph")
 
@@ -391,8 +592,8 @@ describe("FirmClientInviteService QR join", () => {
 		expect(result.orgName).toBe("Armando")
 	})
 
-	it("records a pending QR join without creating an account", async () => {
-		mockSelectSequence([[], [], [firmOrg()], [], []])
+	it("records a pending QR join and emails a one-time confirmation link", async () => {
+		mockSelectSequence([[], [], [firmOrg()], []])
 		const inserted: Record<string, unknown>[] = []
 		dbMock.insert.mockReturnValue({
 			values: jest.fn((vals: Record<string, unknown>) => {
@@ -400,8 +601,10 @@ describe("FirmClientInviteService QR join", () => {
 				return Promise.resolve(undefined)
 			}),
 		})
+		const sendTransactional = jest.fn()
+		const qrService = new FirmClientInviteService({ sendTransactional } as never)
 
-		const result = await service.accept({
+		const result = await qrService.accept({
 			token: "reusable-join-token-value",
 			firstName: "New",
 			lastName: "Client",
@@ -409,6 +612,7 @@ describe("FirmClientInviteService QR join", () => {
 		})
 
 		expect(result.ok).toBe(true)
+		expect(result.status).toBe("check_email")
 		expect(result.message).toContain("Armando")
 		expect(inserted[0]).toEqual(
 			expect.objectContaining({
@@ -417,11 +621,114 @@ describe("FirmClientInviteService QR join", () => {
 				invitedByEnpUserId: null,
 			})
 		)
+		const sentUrl = (sendTransactional.mock.calls[0]?.[2] as { inviteUrl: string }).inviteUrl
+		const sentToken = sentUrl.split("/join/firm/")[1]!
+		expect(inserted[0]?.tokenHash).toBe(hashFirmClientInviteToken(sentToken))
+		expect(sendTransactional).toHaveBeenCalledWith(
+			"new.client@firm.ph",
+			"firm_client_invite",
+			expect.objectContaining({ orgName: "Armando" })
+		)
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 
+	it("F1: an anonymous QR accept with a victim's email never touches their account", async () => {
+		mockSelectSequence([[], [], [firmOrg()], []])
+		dbMock.insert.mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) })
+
+		const result = await service.accept({
+			token: "reusable-join-token-value",
+			firstName: "Mallory",
+			lastName: "Attacker",
+			email: "victim@example.ph",
+		})
+
+		expect(result.status).toBe("check_email")
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(dbMock.update).not.toHaveBeenCalled()
+		// resolve (3) + pending-invite lookup (1); never a users / client_profiles lookup.
+		expect(dbMock.select).toHaveBeenCalledTimes(4)
+	})
+
+	it("throttles repeat confirmation emails for the same QR join", async () => {
+		mockSelectSequence([[], [], [firmOrg()], [inviteRow({ updatedAt: new Date(), source: "qr" })]])
+		const sendTransactional = jest.fn()
+		const qrService = new FirmClientInviteService({ sendTransactional } as never)
+
+		await qrService.accept({
+			token: "reusable-join-token-value",
+			firstName: "New",
+			lastName: "Client",
+			email: "client@firm.ph",
+		})
+
+		expect(sendTransactional).not.toHaveBeenCalled()
+		expect(dbMock.update).not.toHaveBeenCalled()
+	})
+
+	it("MED1: a QR submit never rotates an admin's pending invite for the same email", async () => {
+		mockSelectSequence([
+			[],
+			[],
+			[firmOrg()],
+			[inviteRow({ updatedAt: new Date(Date.now() - 10 * 60 * 1000), source: "admin" })],
+		])
+		const sendTransactional = jest.fn()
+		const qrService = new FirmClientInviteService({ sendTransactional } as never)
+
+		const result = await qrService.accept({
+			token: "reusable-join-token-value",
+			firstName: "Mallory",
+			lastName: "Attacker",
+			email: "client@firm.ph",
+		})
+
+		expect(result.status).toBe("check_email")
+		expect(dbMock.update).not.toHaveBeenCalled()
+		expect(dbMock.insert).not.toHaveBeenCalled()
+		expect(sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("MED1: a QR-created invite is stamped source 'qr'", async () => {
+		mockSelectSequence([[], [], [firmOrg()], []])
+		const inserted: Record<string, unknown>[] = []
+		dbMock.insert.mockReturnValue({
+			values: jest.fn((vals: Record<string, unknown>) => {
+				inserted.push(vals)
+				return Promise.resolve(undefined)
+			}),
+		})
+		await service.accept({
+			token: "reusable-join-token-value",
+			firstName: "New",
+			lastName: "Client",
+			email: "new.client@firm.ph",
+		})
+		expect(inserted[0]).toMatchObject({ source: "qr" })
+	})
+
+	it("LOW: two QR submits racing the pending unique index give a clean 409", async () => {
+		mockSelectSequence([[], [], [firmOrg()], []])
+		dbMock.insert.mockReturnValue({
+			values: jest.fn(() =>
+				Promise.reject(Object.assign(new Error("duplicate key"), { code: "23505" }))
+			),
+		})
+		const sendTransactional = jest.fn()
+		const qrService = new FirmClientInviteService({ sendTransactional } as never)
+		const attempt = qrService.accept({
+			token: "reusable-join-token-value",
+			firstName: "New",
+			lastName: "Client",
+			email: "new.client@firm.ph",
+		})
+		await expect(attempt).rejects.toBeInstanceOf(ConflictException)
+		expect(sendTransactional).not.toHaveBeenCalled()
+	})
+
 	it("attributes a QR join to the ENP who owns the token", async () => {
-		mockSelectSequence([[], [{ userId: "enp-1", subOrgId: "firm-org-1" }], [firmOrg()], [], []])
+		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-org-1")
+		mockSelectSequence([[], [{ userId: "enp-1", subOrgId: "firm-org-1" }], [firmOrg()], []])
 		const inserted: Record<string, unknown>[] = []
 		dbMock.insert.mockReturnValue({
 			values: jest.fn((vals: Record<string, unknown>) => {
@@ -447,12 +754,13 @@ describe("FirmClientInviteService QR join", () => {
 		)
 	})
 
-	it("reassigns an existing client when their previous firm was deleted", async () => {
+	it("reassigns a signed-in client when their previous firm was deleted", async () => {
+		firmSubOrgIdForEnpUserMock.mockResolvedValue("firm-org-1")
 		mockSelectSequence([
 			[],
 			[{ userId: "enp-1", subOrgId: "firm-org-1" }],
 			[firmOrg()],
-			[{ id: "client-user-1" }],
+			[{ email: "mavismontesor@gmail.com" }],
 			[],
 			[
 				{
@@ -463,27 +771,19 @@ describe("FirmClientInviteService QR join", () => {
 			],
 			[],
 		])
-		const updated: Record<string, unknown>[] = []
-		const tx = {
-			update: jest.fn().mockReturnValue({
-				set: jest.fn((vals: Record<string, unknown>) => {
-					updated.push(vals)
-					return { where: jest.fn().mockResolvedValue(undefined) }
-				}),
-			}),
-			insert: jest.fn(),
-			select: jest.fn(),
-		}
-		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+		const updated = captureTx()
 
-		const result = await service.accept({
-			token: "enp-join-token-value",
-			firstName: "Mavis",
-			lastName: "Montesor",
-			email: "mavismontesor@gmail.com",
-		})
+		const result = await service.accept(
+			{
+				token: "enp-join-token-value",
+				firstName: "Mavis",
+				lastName: "Montesor",
+				email: "mavismontesor@gmail.com",
+			},
+			signedIn()
+		)
 
-		expect(result.ok).toBe(true)
+		expect(result.status).toBe("joined")
 		expect(updated[0]).toEqual(
 			expect.objectContaining({
 				firmSubOrgId: "firm-org-1",
@@ -553,6 +853,7 @@ describe("FirmClientInviteService.list", () => {
 			sessionId: "s1",
 			role: "sub_org_admin",
 			subOrgIds: ["firm-org-1"],
+			adminSubOrgIds: ["firm-org-1"],
 			complianceAuditAccess: false,
 			activeContext: "personal" as const,
 			activeSubOrgId: null,

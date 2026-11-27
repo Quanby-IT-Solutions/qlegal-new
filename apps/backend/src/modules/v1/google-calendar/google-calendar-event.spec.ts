@@ -4,6 +4,8 @@ describe("google calendar event mapping", () => {
 	it("maps a confirmed appointment to a privacy-safe timed event", () => {
 		const event = buildGoogleCalendarEvent({
 			appointmentId: "appointment-123",
+			appointmentPurpose: "notarization",
+			sessionMode: "remote",
 			title: "Client consultation",
 			description: "Private legal details must not be copied to Google Calendar.",
 			scheduledAt: new Date("2026-09-12T03:00:00.000Z"),
@@ -16,7 +18,7 @@ describe("google calendar event mapping", () => {
 			enpEmail: "lawyer@example.com",
 		})
 
-		expect(event.summary).toBe("QLegal Appointment")
+		expect(event.summary).toBe("NotarioPH REN Appointment")
 		expect(event.description).toContain("appointment-123")
 		expect(event.description).toContain("https://qlegal.example.com/appointments/appointment-123")
 		expect(event.description).not.toContain("Private legal details")

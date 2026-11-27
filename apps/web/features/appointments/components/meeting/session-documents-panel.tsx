@@ -85,6 +85,7 @@ import { useNotarizedPdfPrefetch } from "@/features/appointments/lib/use-notariz
 import { useNotarizedPdfViewCooldown } from "@/features/appointments/lib/use-notarized-pdf-view-cooldown"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpLocationAnchorCard } from "@/features/quicksign/components/enp-location-anchor-card"
+import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
 import { env } from "@/env"
 
 import {
@@ -1534,10 +1535,12 @@ export function SessionDocumentsPanel({
 	function openInitiateAllFlow() {
 		const fees: Record<string, string> = {}
 		const remarks: Record<string, string> = {}
+		const seedFeeRemarks = createPendingFeeRemarksPrefiller()
 		for (const att of pendingInitiationDocs) {
 			const resolved = resolveInitiationFeePhp(att, bookedTypes)
 			fees[att.fileObjectId] = feeDraftFromFeePhp(resolved)
-			if (att.feeRemarks) remarks[att.fileObjectId] = att.feeRemarks
+			const seeded = seedFeeRemarks(att.feeRemarks)
+			if (seeded) remarks[att.fileObjectId] = seeded
 		}
 		setInitiateAllFees(fees)
 		setInitiateAllRemarks(remarks)

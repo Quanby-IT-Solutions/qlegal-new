@@ -1,35 +1,47 @@
-import type { ComponentProps } from "react"
+import type * as MotionReact from "motion/react"
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createAccountHref, signInHref } from "./lib/landing-cta-urls"
 import { Navbar } from "./navbar"
 
-type MotionHeaderProps = ComponentProps<"header"> & {
-	animate?: unknown
-	initial?: unknown
-	transition?: unknown
-}
+const reduceMotion = { value: false }
 
 vi.mock("@/core/components/mode-toggle", () => ({ ThemeSwitcher: () => null }))
 vi.mock("@/features/home/landing-account-menu", () => ({ LandingAccountMenu: () => null }))
 vi.mock("@/features/home/notarioph-logo", () => ({ NotarioPhLogo: () => null }))
 
-vi.mock("motion/react", () => ({
-	motion: {
-		header: ({
-			children,
-			animate: _animate,
-			initial: _initial,
-			transition: _transition,
-			...props
-		}: MotionHeaderProps) => <header {...props}>{children}</header>,
-	},
-	useReducedMotion: () => true,
-}))
+vi.mock("motion/react", async importOriginal => {
+	const actual = await importOriginal<typeof MotionReact>()
+	return {
+		...actual,
+		useReducedMotion: () => reduceMotion.value,
+	}
+})
 
 describe("Navbar", () => {
+	beforeEach(() => {
+		reduceMotion.value = false
+	})
+
+	it("fades and slides the header in on first paint", () => {
+		render(<Navbar />)
+
+		const header = screen.getByRole("banner")
+		expect(header).toHaveAttribute("data-landing-navbar")
+		expect(header).toHaveStyle({ opacity: "0" })
+	})
+
+	it("shows the header immediately when the user prefers reduced motion", () => {
+		reduceMotion.value = true
+		render(<Navbar />)
+
+		const header = screen.getByRole("banner")
+		expect(header).toBeVisible()
+		expect(header).not.toHaveStyle({ opacity: "0" })
+	})
+
 	it("keeps booking, document, event, and support links in desktop and mobile navigation", async () => {
 		const user = userEvent.setup()
 		render(<Navbar />)

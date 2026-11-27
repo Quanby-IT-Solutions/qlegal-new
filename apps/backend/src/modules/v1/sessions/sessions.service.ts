@@ -607,6 +607,8 @@ export class SessionsService {
 			if (!isLegacyCommissionHearingAppointment) {
 				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId, {
 					jobWorkspaceSubOrgId: apt.workspaceSubOrgId,
+					jobPairingBasis: apt.pairingBasis,
+					jobEnpFirmSubOrgId: apt.enpFirmSubOrgId,
 				})
 			}
 			if (!(isLegacyCommissionHearingAppointment && isClient)) {

@@ -63,6 +63,7 @@ export function RegistryActDetailDialog({
 									onOpenChange(false)
 									onReviewAccessRequest?.(request)
 								}}
+								onClose={() => onOpenChange(false)}
 								variant="dialog"
 							/>
 						</div>

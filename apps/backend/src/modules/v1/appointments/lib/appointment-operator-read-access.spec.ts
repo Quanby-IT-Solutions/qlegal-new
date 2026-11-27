@@ -7,13 +7,11 @@ jest.mock("@/modules/v1/sub-orgs/lib/firm-scope", () => ({
 }))
 
 function ctx(
-	overrides: Partial<Pick<QlegalSessionContext, "role" | "subOrgIds">>
-): Pick<QlegalSessionContext, "role" | "subOrgIds"> {
-	return {
-		role: "none",
-		subOrgIds: [],
-		...overrides,
-	}
+	overrides: Partial<Pick<QlegalSessionContext, "role" | "subOrgIds" | "adminSubOrgIds">>
+): Pick<QlegalSessionContext, "role" | "subOrgIds" | "adminSubOrgIds"> {
+	const base = { role: "none" as const, subOrgIds: [] as string[], ...overrides }
+	// T-014: the session builder sets adminSubOrgIds (owned + descendants) for sub_org_admins.
+	return { adminSubOrgIds: base.subOrgIds, ...base }
 }
 
 function row(overrides?: { enpUserId?: string; workspaceSubOrgId?: string | null }) {
@@ -43,7 +41,7 @@ describe("canViewAppointmentAsUsageOperator", () => {
 		).resolves.toBe(true)
 	})
 
-	it("allows firm admin when workspaceSubOrgId is in their subOrgIds", async () => {
+	it("allows firm admin when workspaceSubOrgId is in their admin scope", async () => {
 		const resolveEnpFirmId = jest.fn(async () => "other-firm")
 		await expect(
 			canViewAppointmentAsUsageOperator(
@@ -55,7 +53,7 @@ describe("canViewAppointmentAsUsageOperator", () => {
 		expect(resolveEnpFirmId).not.toHaveBeenCalled()
 	})
 
-	it("allows firm admin when ENP firm matches their subOrgIds", async () => {
+	it("allows firm admin when ENP firm is in their admin scope", async () => {
 		await expect(
 			canViewAppointmentAsUsageOperator(
 				ctx({ role: "sub_org_admin", subOrgIds: ["firm-1"] }),
