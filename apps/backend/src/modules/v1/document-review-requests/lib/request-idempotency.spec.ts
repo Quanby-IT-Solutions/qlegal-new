@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { findReplayedRequest, normalizeIdempotencyKey, type ReplayReader } from "./request-idempotency"
+import {
+	findReplayedRequest,
+	normalizeIdempotencyKey,
+	type ReplayReader,
+} from "./request-idempotency"
 
 jest.mock("@/common/database/database.client", () => ({ db: {} }))
 
@@ -64,7 +68,10 @@ describe("documentReviewRequest.create replay wiring", () => {
 	const dir = join(__dirname, "..")
 	const service = readFileSync(join(dir, "document-review-requests.service.ts"), "utf8")
 	const controller = readFileSync(join(dir, "document-review-requests.controller.ts"), "utf8")
-	const create = service.slice(service.indexOf("\tasync create("), service.indexOf("async sendQuote("))
+	const create = service.slice(
+		service.indexOf("\tasync create("),
+		service.indexOf("async sendQuote(")
+	)
 
 	it("answers a replay before any other gate", () => {
 		const replay = create.indexOf("findReplayedRequest(db, ctx.userId, idempotencyKey)")

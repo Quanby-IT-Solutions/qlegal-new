@@ -16,7 +16,8 @@ jest.mock("@/common/database/database.client", () => {
 				return node
 			}
 		}
-		node.then = (resolve: (value: unknown) => void) => resolve(op === "select" ? mockSelectRows : [])
+		node.then = (resolve: (value: unknown) => void) =>
+			resolve(op === "select" ? mockSelectRows : [])
 		return node
 	}
 	return {
@@ -90,9 +91,7 @@ describe("PushService", () => {
 	it("returns only live tokens for a fan-out", async () => {
 		mockSelectRows = [{ token: "t1", platform: "ios" }]
 		const service = new PushService()
-		await expect(service.activeTokensFor("u1")).resolves.toEqual([
-			{ token: "t1", platform: "ios" },
-		])
+		await expect(service.activeTokensFor("u1")).resolves.toEqual([{ token: "t1", platform: "ios" }])
 		expect(mockCalls.some(c => c.op === "select.where")).toBe(true)
 	})
 })

@@ -111,9 +111,7 @@ describe("ResumableUploadsService", () => {
 			mime: "application/pdf",
 			totalBytes: 4,
 		})
-		expect(mockStore.session!.tempPath.startsWith(ResumableUploadsService.fragmentDir)).toBe(
-			true
-		)
+		expect(mockStore.session!.tempPath.startsWith(ResumableUploadsService.fragmentDir)).toBe(true)
 		expect(mockStore.session!.tempPath).not.toContain("passwd")
 		expect(mockStore.session!.tempPath.endsWith(".pdf")).toBe(true)
 	})

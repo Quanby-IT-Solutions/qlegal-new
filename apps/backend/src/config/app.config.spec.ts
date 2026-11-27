@@ -14,9 +14,7 @@ describe("isResumableChunkRequest", () => {
 		expect(isResumableChunkRequest({ method: "GET", path: "/api/v1/files/uploads/abc" })).toBe(
 			false
 		)
-		expect(isResumableChunkRequest({ method: "PATCH", path: "/api/v1/files/uploads" })).toBe(
-			false
-		)
+		expect(isResumableChunkRequest({ method: "PATCH", path: "/api/v1/files/uploads" })).toBe(false)
 		expect(
 			isResumableChunkRequest({ method: "PATCH", path: "/api/v1/files/uploads/abc/complete" })
 		).toBe(false)
