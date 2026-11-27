@@ -627,12 +627,19 @@ export class FilesService {
 			throw error
 		}
 
-		const name = (args.title ?? "").trim() || "Document"
+		// The title is what the client reads back as the document's name, so only what could
+		// steer a path or break a header is removed; spaces stay, as in any other upload.
+		const name =
+			(args.title ?? "")
+				.replace(/^.*[/\\]/, "")
+				.replace(/[\u0000-\u001f\u007f]/g, "")
+				.trim()
+				.slice(0, 200) || "Document"
 		const tmpPath = join(os.tmpdir(), `combined-${randomUUID()}.pdf`)
 		await writeFile(tmpPath, bytes)
 		const file = {
 			fieldname: "file",
-			originalname: `${safeOriginalFileName(name)}.pdf`,
+			originalname: `${name}.pdf`,
 			encoding: "7bit",
 			mimetype: "application/pdf",
 			size: bytes.length,
