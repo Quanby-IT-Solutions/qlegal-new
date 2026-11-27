@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
+import { ORPCError } from "@orpc/server"
 
 import {
+	assertSameReplayedRequest,
 	findReplayedRequest,
+	idempotentRequestHash,
+	MAX_KEY_LENGTH,
 	normalizeIdempotencyKey,
 	type ReplayReader,
 } from "./request-idempotency"
@@ -40,9 +44,66 @@ describe("normalizeIdempotencyKey", () => {
 		expect(normalizeIdempotencyKey(42)).toBeNull()
 	})
 
-	it("ignores a key longer than 255 characters", () => {
+	it("refuses a key longer than 255 characters with 400 instead of dropping it", () => {
+		expect(MAX_KEY_LENGTH).toBe(255)
 		expect(normalizeIdempotencyKey("k".repeat(255))).toBe("k".repeat(255))
-		expect(normalizeIdempotencyKey("k".repeat(256))).toBeNull()
+		let thrown: unknown
+		try {
+			normalizeIdempotencyKey("k".repeat(256))
+		} catch (error) {
+			thrown = error
+		}
+		expect(thrown).toBeInstanceOf(ORPCError)
+		expect((thrown as ORPCError<string, unknown>).code).toBe("BAD_REQUEST")
+		expect((thrown as ORPCError<string, unknown>).status).toBe(400)
+	})
+
+	it("measures the trimmed key", () => {
+		expect(normalizeIdempotencyKey(` ${"k".repeat(255)} `)).toBe("k".repeat(255))
+	})
+})
+
+describe("idempotentRequestHash", () => {
+	it("does not change with key order or undefined members", () => {
+		const a = { title: "Deed", documents: [{ fileObjectId: "f1", title: "A" }], note: undefined }
+		const b = { documents: [{ title: "A", fileObjectId: "f1" }], title: "Deed" }
+		expect(idempotentRequestHash(a)).toBe(idempotentRequestHash(b))
+	})
+
+	it("changes when the body does", () => {
+		expect(idempotentRequestHash({ title: "Deed" })).not.toBe(
+			idempotentRequestHash({ title: "Deed of sale" })
+		)
+		expect(idempotentRequestHash({ documents: [{ fileObjectId: "f1" }] })).not.toBe(
+			idempotentRequestHash({ documents: [{ fileObjectId: "f2" }] })
+		)
+	})
+})
+
+describe("assertSameReplayedRequest", () => {
+	const hash = idempotentRequestHash({ title: "Deed" })
+
+	it("answers a replay of the same body", () => {
+		expect(() => assertSameReplayedRequest({ idempotencyRequestHash: hash }, hash)).not.toThrow()
+	})
+
+	it("refuses the same key with a different body as 409", () => {
+		let thrown: unknown
+		try {
+			assertSameReplayedRequest(
+				{ idempotencyRequestHash: hash },
+				idempotentRequestHash({ title: "Another" })
+			)
+		} catch (error) {
+			thrown = error
+		}
+		expect(thrown).toBeInstanceOf(ORPCError)
+		expect((thrown as ORPCError<string, unknown>).code).toBe("CONFLICT")
+		expect((thrown as ORPCError<string, unknown>).status).toBe(409)
+	})
+
+	it("answers a row from before the hash column as a replay", () => {
+		expect(() => assertSameReplayedRequest({ idempotencyRequestHash: null }, hash)).not.toThrow()
 	})
 })
 
@@ -73,6 +134,24 @@ describe("documentReviewRequest.create replay wiring", () => {
 		service.indexOf("async sendQuote(")
 	)
 
+	it("binds the key to the body and refuses a different body on both replay paths", () => {
+		expect(create).toContain(
+			"const idempotencyRequestHash = idempotencyKey ? idempotentRequestHash(input) : null"
+		)
+		expect(create).toContain("\t\t\t\t\tidempotencyRequestHash,\n")
+		expect(
+			create.match(/assertSameReplayedRequest\((replayed|original), idempotencyRequestHash\)/g)
+		).toHaveLength(2)
+	})
+
+	it("reads the key before anything else in the handler runs", () => {
+		const read = controller.indexOf(
+			"const idempotencyKey = input.dmsBatchId ? null : normalizeIdempotencyKey(key)"
+		)
+		expect(read).toBeGreaterThan(0)
+		expect(read).toBeLessThan(controller.indexOf("resolveRmsHandoffUploadBypass({"))
+	})
+
 	it("answers a replay before any other gate", () => {
 		const replay = create.indexOf("findReplayedRequest(db, ctx.userId, idempotencyKey)")
 		expect(replay).toBeGreaterThan(0)
@@ -93,6 +172,6 @@ describe("documentReviewRequest.create replay wiring", () => {
 	it("stores the key and returns the original when a concurrent insert loses", () => {
 		expect(create).toContain("\t\t\t\t\tidempotencyKey,\n")
 		expect(create).toContain("findReplayedRequest(tx, ctx.userId, idempotencyKey)")
-		expect(create).toContain("if (original) return { row: original, created: false }")
+		expect(create).toContain("return { row: original, created: false }")
 	})
 })

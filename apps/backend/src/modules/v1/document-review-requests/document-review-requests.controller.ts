@@ -128,6 +128,10 @@ export class DocumentReviewRequestsController {
 			// meant no request could be created from the phone.
 			if (key && input.dmsBatchId && key !== input.dmsBatchId)
 				throw new ORPCError("BAD_REQUEST", { message: "Idempotency-Key must match dmsBatchId" })
+			// Mobile resend protection; a DMS batch keeps its own dmsBatchId replay check. Passed
+			// only when the client sent one, so a request without a key is created exactly as before.
+			// Read before anything else runs: an over-long key is refused (400) here.
+			const idempotencyKey = input.dmsBatchId ? null : normalizeIdempotencyKey(key)
 			// Partner-delegated calls (the DMS partner server has no browser, so no GPS) are the only
 			// exemption from upload location enforcement. `req.partnerDelegation` is assigned solely by
 			// the delegation middleware after it validates the API key and linked-user token; it is
@@ -144,9 +148,6 @@ export class DocumentReviewRequestsController {
 						token: input.rmsHandoffToken,
 						fileObjectIds: input.documents.map(doc => doc.fileObjectId),
 					})
-			// Mobile resend protection; a DMS batch keeps its own dmsBatchId replay check. Passed
-			// only when the client sent one, so a request without a key is created exactly as before.
-			const idempotencyKey = input.dmsBatchId ? null : normalizeIdempotencyKey(key)
 			// `rmsHandoffId` tells `create` which handoff to claim atomically in its transaction, so two
 			// concurrent creates with one token cannot both succeed.
 			return this.service.create(qlegal, input, {
