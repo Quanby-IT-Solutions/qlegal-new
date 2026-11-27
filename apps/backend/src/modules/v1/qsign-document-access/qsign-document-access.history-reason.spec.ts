@@ -3,6 +3,9 @@
  * Parties, the ENP and Super Admin see it; a Tier 2 (email-code) verifier never reaches History,
  * and the reason is also stripped for a verifier grant (defence in depth).
  */
+
+import "@/test-support/signing-spec-env"
+
 import type { Request } from "express"
 
 import { mintDocumentAccessToken } from "./lib/document-access-token"

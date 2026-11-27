@@ -501,7 +501,6 @@ describe("send quote payloads", () => {
 		await chooseRateOrReason("Pro bono or legal aid")
 		fillEdst(0, "30")
 		confirmReviewLines(1)
-		fireEvent.click(screen.getByRole("radio", { name: "Cash" }))
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 
 		expect(quoteMutations.review).toHaveBeenCalledTimes(1)

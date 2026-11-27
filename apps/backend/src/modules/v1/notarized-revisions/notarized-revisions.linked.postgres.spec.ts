@@ -5,6 +5,9 @@
  * Skips unless QA_PG_URL is a loopback database whose name ends in `_test` and DATABASE_URL is
  * that same database. Every row is keyed by a per-run prefix and removed afterwards.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { randomBytes, randomUUID } from "node:crypto"
 import { Client } from "pg"
 

@@ -3,6 +3,9 @@
  * able to open it (uploader, job party, firm admin, platform admin), so a QR-joined client can't
  * run AI over another member's file.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { randomBytes } from "node:crypto"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"

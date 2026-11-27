@@ -4,6 +4,9 @@
  * composeRevision caller (backdrop, preview, saveDraft, publish) now gets a 422 ORPCError
  * carrying the renderer's message.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { ORPCError } from "@orpc/server"
 
 import { CertificateLayoutOverflowError, NotarialRenderError } from "@repo/notarial-pdf"

@@ -3,6 +3,9 @@
  * (owned orgs + descendants), never a foreign firm the admin joined as a client/ENP or has active.
  * The database is a queued select mock; nothing touches a real DB.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { randomBytes } from "node:crypto"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"

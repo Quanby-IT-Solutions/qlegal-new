@@ -3,6 +3,9 @@
  * of the org (here a QR-joined client) gets 403 FORBIDDEN (the service's ForbiddenException),
  * not 500.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { randomBytes } from "node:crypto"
 
 process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex")

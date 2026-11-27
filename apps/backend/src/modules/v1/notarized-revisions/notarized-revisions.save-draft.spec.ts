@@ -2,6 +2,9 @@
  * T-015 Guard L3: invalid draft input answers 400 (BAD_REQUEST) before the backdrop PDF is
  * composed, never a 500 from inside the composer.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { ORPCError } from "@orpc/server"
 
 import { NotarizedRevisionsService } from "./notarized-revisions.service"

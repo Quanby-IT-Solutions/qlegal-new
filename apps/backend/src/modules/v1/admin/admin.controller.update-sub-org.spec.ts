@@ -2,6 +2,9 @@
  * T-014 QA-1: PUT /admin/sub-orgs goes through runOrpcHandler, so a sub_org_admin updating an org
  * outside their admin scope gets 403 (the service's ForbiddenException), not 500.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { randomBytes } from "node:crypto"
 
 process.env.BETTER_AUTH_SECRET = randomBytes(32).toString("hex")

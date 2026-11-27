@@ -206,14 +206,16 @@ describe("Send review quote document pages", () => {
 		expect(feeInput()).toHaveValue(500)
 	})
 
-	it("shows the client-noted company retainer as a hint above payment options", () => {
+	it("lists the payment options the client can choose, including cash, without locking a method", () => {
 		openQuote([reviewFile("file_1", "deed.pdf")], { companyRetainerName: "Acme Holdings" })
 
-		expect(screen.getByText(/Client noted company retainer: Acme Holdings/)).toBeInTheDocument()
+		expect(screen.getByText("Payment options the client can choose")).toBeInTheDocument()
+		expect(screen.getByText("Cash (pay you at the session)")).toBeInTheDocument()
+		expect(screen.getByText(/you are not locking a method on send/)).toBeInTheDocument()
 		expect(
-			screen.getByText(/Choose billing arrangement yourself below if this quote should draw/)
-		).toBeInTheDocument()
-		expect(screen.getByRole("radio", { name: "Cash" })).toBeInTheDocument()
+			screen.queryByText(/Client noted company retainer: Acme Holdings/)
+		).not.toBeInTheDocument()
+		expect(screen.queryByRole("radio", { name: "Cash" })).not.toBeInTheDocument()
 	})
 
 	it("shows one document at a time and keeps each document's draft", async () => {
@@ -298,7 +300,6 @@ describe("Send review quote document pages", () => {
 		expect(screen.queryByDisplayValue("222")).not.toBeInTheDocument()
 		expect(screen.getByText(/Removed — Wrong file uploaded/)).toBeInTheDocument()
 
-		fireEvent.click(screen.getByRole("radio", { name: "Cash" }))
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 		await waitFor(() => expect(quoteMutations.review).toHaveBeenCalledTimes(1))
 		const payload = quoteMutations.review.mock.calls[0]![0] as {
@@ -360,7 +361,6 @@ describe("Send review quote document pages", () => {
 				options?.onError?.(new Error("offline"))
 			}
 		)
-		fireEvent.click(screen.getByRole("radio", { name: "Cash" }))
 		fireEvent.click(screen.getByRole("button", { name: "Send quote" }))
 
 		await waitFor(() => expect(quoteMutations.review).toHaveBeenCalledTimes(1))

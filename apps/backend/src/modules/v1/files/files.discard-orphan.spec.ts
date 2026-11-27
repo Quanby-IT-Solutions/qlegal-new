@@ -2,6 +2,9 @@
  * T-015 Guard L1: discarding an "orphan" upload goes through the same notarized-record guard as
  * soft delete, so a sealed/corrected package or archived original is never removed.
  */
+
+import "@/test-support/signing-spec-env"
+
 import { ForbiddenException } from "@nestjs/common"
 
 import { FilesService } from "./files.service"
