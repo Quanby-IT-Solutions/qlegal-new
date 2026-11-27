@@ -15,6 +15,7 @@ import { overallQreditUsage, pageAdminQreditUsageEnps } from "../external-api/li
 import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { HypervergeManualReviewSyncService } from "../onboarding/hyperverge-manual-review-sync.service"
+import { AdminNotarizedDocumentBackfillService } from "./admin-notarized-document-backfill.service"
 import { AdminService } from "./admin.service"
 import { NpnCommissionVerificationService } from "./lib/npn-commission-verification.service"
 import { listAdminQreditUsageEnps } from "./lib/list-admin-qredit-usage-enps"
@@ -33,7 +34,8 @@ export class AdminController {
 		private readonly firmClients: FirmClientInviteService,
 		private readonly externalApi: ExternalApiService,
 		private readonly hypervergeReviewSync: HypervergeManualReviewSyncService,
-		private readonly npnVerification: NpnCommissionVerificationService
+		private readonly npnVerification: NpnCommissionVerificationService,
+		private readonly notarizedBackfill: AdminNotarizedDocumentBackfillService
 	) {}
 
 	@Roles(...TENANT_ADMIN_ROLES)
@@ -1126,6 +1128,36 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.grantQreditsToEnp(input, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.listNotarizedDocuments)
+	async listNotarizedDocuments() {
+		return implement(v1.admin.listNotarizedDocuments).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.notarizedBackfill.list(input))
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.backfillNotarizedDocument)
+	async backfillNotarizedDocument(@Session() session: UserSession) {
+		return implement(v1.admin.backfillNotarizedDocument).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.notarizedBackfill.backfillOne(input.quicksignProjectId, actorId)
+			)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.backfillNotarizedDocumentsBatch)
+	async backfillNotarizedDocumentsBatch(@Session() session: UserSession) {
+		return implement(v1.admin.backfillNotarizedDocumentsBatch).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.notarizedBackfill.backfillBatch(input, actorId))
 		})
 	}
 }
