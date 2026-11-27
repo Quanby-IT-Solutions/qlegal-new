@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import {
 	DeclaredVerifierIdentitySchema,
+	DocumentRevisionInfoSchema,
 	DocumentVerificationChannelEnum,
 	VerifierIdentityInputSchema,
 } from "./qsign-document-verification.schema.js"
@@ -69,6 +70,8 @@ export const DocumentAccessSummarySchema = z.object({
 	verifyUrl: z.string(),
 	signerCount: z.number().int().nonnegative(),
 	accessExpiresAt: z.string().nullable(),
+	/** T-015 corrected-copy chain (no reason; parties read it from History). */
+	revision: DocumentRevisionInfoSchema.nullable().optional(),
 })
 
 /** `GET /document-access/{code}/integrity`: server re-hash of the stored file. */
@@ -103,6 +106,8 @@ export const DocumentAccessHistoryEntrySchema = z.object({
 	identity: DeclaredVerifierIdentitySchema.nullable().optional(),
 	/** Verification session (`V-YYYYMMDD-XXXXX`) the access belongs to, when known. */
 	verificationSessionId: z.string().nullable().optional(),
+	/** T-015: extra line for an entry, e.g. the reason a corrected copy was issued. */
+	detail: z.string().nullable().optional(),
 	at: z.string(),
 })
 

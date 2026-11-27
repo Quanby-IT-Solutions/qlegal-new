@@ -37,6 +37,24 @@ export const VerifierViewStateSchema = z.object({
 	allowed: z.boolean(),
 })
 
+/**
+ * T-015: where this QS code sits in its corrected-copy chain. `number` 0 is the original.
+ * Never carries the correction reason or who issued it (Q5: hidden on the public page).
+ */
+export const DocumentRevisionInfoSchema = z.object({
+	number: z.number().int().min(0),
+	/** Display form of the original's code; null on the original itself. */
+	originalCode: z.string().nullable(),
+	/** Set once a corrected copy replaced this version. */
+	supersededAt: z.string().nullable(),
+	/** The immediate successor's display code. */
+	supersededByCode: z.string().nullable(),
+	/** The head of the chain (the current version); null when this is the head. */
+	currentCode: z.string().nullable(),
+	/** When this version was issued (sealed, or published as a corrected copy). */
+	issuedAt: z.string(),
+})
+
 export const DocumentVerificationVerifiedSchema = z.object({
 	status: z.literal("verified"),
 	/** `V-YYYYMMDD-XXXXX` (PHT date); quote it when contacting the ENP or the SC. */
@@ -69,6 +87,8 @@ export const DocumentVerificationVerifiedSchema = z.object({
 		/** The signed-in visitor is a party or the ENP (never locked out by it). */
 		viewerIsParty: z.boolean(),
 	}),
+	/** T-015 corrected-copy chain. Absent from servers that predate it. */
+	revision: DocumentRevisionInfoSchema.nullable().optional(),
 })
 
 export const DocumentVerificationNotFoundSchema = z.object({
@@ -86,6 +106,7 @@ export const DocumentVerificationResultSchema = z.discriminatedUnion("status", [
 
 export type DocumentVerificationChannel = z.infer<typeof DocumentVerificationChannelEnum>
 export type DocumentVerificationParty = z.infer<typeof DocumentVerificationPartySchema>
+export type DocumentRevisionInfo = z.infer<typeof DocumentRevisionInfoSchema>
 export type DocumentVerificationVerified = z.infer<typeof DocumentVerificationVerifiedSchema>
 export type DocumentVerificationNotFound = z.infer<typeof DocumentVerificationNotFoundSchema>
 export type DocumentVerificationResult = z.infer<typeof DocumentVerificationResultSchema>
@@ -128,6 +149,8 @@ export const DocumentHashLegacyVerifiedSchema = z.object({
 	notarialRegistryId: z.string().nullable(),
 	scSyncStatus: z.enum(["synced", "pending"]),
 	entryVoided: z.boolean(),
+	/** T-015: pre-code seals have no chain; always null when present. */
+	revision: DocumentRevisionInfoSchema.nullable().optional(),
 })
 
 /** No sealed package has these bytes (altered, re-saved, printed, or not sealed here). */
