@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { notarialActRequiresUnsigned, type DocumentNotarizationMode } from "@repo/contracts"
 
+import { brand } from "@/core/brand/brand"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -582,7 +583,7 @@ function SignerFields({
 							id={id("email")}
 							helper={
 								signer.accountStatus === "pending_invite"
-									? "No QLegal account uses this email yet. We'll send their signing invitation here so they can sign up with it."
+									? `No ${brand.shortName} account uses this email yet. We'll send their signing invitation here so they can sign up with it.`
 									: "We'll send their signing invitation here. Search an existing account, or type a new email."
 							}
 							value={signer.email}
@@ -647,8 +648,8 @@ function SignerFields({
 						/>
 						{namesLocked ? (
 							<p className="text-muted-foreground text-xs sm:col-span-2">
-								Filled in from their QLegal account. To use a different person, choose Change
-								signer.
+								Filled in from their {brand.shortName} account. To use a different person, choose
+								Change signer.
 							</p>
 						) : null}
 					</div>
