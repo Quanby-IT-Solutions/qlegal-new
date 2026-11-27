@@ -30,6 +30,7 @@ import type {
 	AdminGrantQreditsToEnpResult,
 	AdminIdentityAudit,
 	AdminNotifyIdentityAuditResult,
+	AdminOverviewInsights,
 	AdminIntegrationApiKey,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
@@ -116,6 +117,14 @@ export function useAdminDashboardQuery() {
 	return useQuery<AdminDashboardStats>({
 		...api.admin.dashboard.queryOptions({
 			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminOverviewInsightsQuery() {
+	return useQuery<AdminOverviewInsights>({
+		...api.admin.overviewInsights.queryOptions({
+			staleTime: 60 * 1000,
 		}),
 	})
 }

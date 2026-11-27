@@ -12,6 +12,7 @@ import {
 	useAdminDashboardQuery,
 	useAdminDoconchainParentOrgQuery,
 } from "@/features/admin/api/admin.hooks"
+import { AdminOverviewInsightsSection } from "@/features/admin/components/admin-overview-insights"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
@@ -155,6 +156,8 @@ export function AdminOverviewContent() {
 					</>
 				)}
 			</div>
+
+			{profileQ.data && !isSubOrgAdmin ? <AdminOverviewInsightsSection /> : null}
 
 			<div className="grid gap-6 lg:grid-cols-2">
 				<Card>
