@@ -550,16 +550,20 @@ class _EnpQuoteSheetState extends State<_QuoteForm> {
       : null;
   Future<DateTime?> _pickDate() async {
     final now = DateTime.now();
+    // The suggestion is an hour from now, date and time together: after 23:00 the time
+    // alone rolled to just past midnight on *today*, a moment already gone, and accepting
+    // the defaults was refused as a past time.
+    final DateTime soonest = now.add(const Duration(hours: 1));
     final day = await showDatePicker(
       context: context,
-      initialDate: now,
+      initialDate: DateTime(soonest.year, soonest.month, soonest.day),
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: DateTime(now.year + 2),
     );
     if (day == null || !mounted) return null;
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      initialTime: TimeOfDay.fromDateTime(soonest),
     );
     if (time == null) return null;
     return DateTime(day.year, day.month, day.day, time.hour, time.minute);
