@@ -3,6 +3,7 @@ import { Implement } from "@orpc/nest"
 import { implement } from "@orpc/server"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import { v1 } from "@/config/api-versions.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
@@ -30,14 +31,16 @@ export class NotarizedRevisionsController {
 	@Roles("super_admin")
 	@Implement(v1.notarizedRevisions.list)
 	list() {
-		return implement(v1.notarizedRevisions.list).handler(({ input }) => this.service.list(input))
+		return implement(v1.notarizedRevisions.list).handler(({ input }) =>
+			runOrpcHandler(() => this.service.list(input))
+		)
 	}
 
 	@Roles("super_admin")
 	@Implement(v1.notarizedRevisions.get)
 	get(@Req() req: Request) {
 		return implement(v1.notarizedRevisions.get).handler(({ input }) =>
-			this.service.get(input.projectId, revisionActor(req))
+			runOrpcHandler(() => this.service.get(input.projectId, revisionActor(req)))
 		)
 	}
 
@@ -45,7 +48,7 @@ export class NotarizedRevisionsController {
 	@Implement(v1.notarizedRevisions.createDraft)
 	createDraft(@Req() req: Request) {
 		return implement(v1.notarizedRevisions.createDraft).handler(({ input }) =>
-			this.service.createDraft(input.projectId, revisionActor(req))
+			runOrpcHandler(() => this.service.createDraft(input.projectId, revisionActor(req)))
 		)
 	}
 
@@ -53,7 +56,7 @@ export class NotarizedRevisionsController {
 	@Implement(v1.notarizedRevisions.getEditorState)
 	getEditorState(@Req() req: Request) {
 		return implement(v1.notarizedRevisions.getEditorState).handler(({ input }) =>
-			this.service.getEditorState(input.revisionId, revisionActor(req))
+			runOrpcHandler(() => this.service.getEditorState(input.revisionId, revisionActor(req)))
 		)
 	}
 
@@ -61,7 +64,7 @@ export class NotarizedRevisionsController {
 	@Implement(v1.notarizedRevisions.saveDraft)
 	saveDraft(@Req() req: Request) {
 		return implement(v1.notarizedRevisions.saveDraft).handler(({ input }) =>
-			this.service.saveDraft(input, revisionActor(req))
+			runOrpcHandler(() => this.service.saveDraft(input, revisionActor(req)))
 		)
 	}
 
@@ -69,7 +72,7 @@ export class NotarizedRevisionsController {
 	@Implement(v1.notarizedRevisions.discardDraft)
 	discardDraft(@Req() req: Request) {
 		return implement(v1.notarizedRevisions.discardDraft).handler(({ input }) =>
-			this.service.discardDraft(input, revisionActor(req))
+			runOrpcHandler(() => this.service.discardDraft(input, revisionActor(req)))
 		)
 	}
 
@@ -77,7 +80,7 @@ export class NotarizedRevisionsController {
 	@Implement(v1.notarizedRevisions.publish)
 	publish(@Req() req: Request) {
 		return implement(v1.notarizedRevisions.publish).handler(({ input }) =>
-			this.service.publish(input, revisionActor(req))
+			runOrpcHandler(() => this.service.publish(input, revisionActor(req)))
 		)
 	}
 
@@ -85,7 +88,7 @@ export class NotarizedRevisionsController {
 	@Implement(v1.notarizedRevisions.retryScReupload)
 	retryScReupload(@Req() req: Request) {
 		return implement(v1.notarizedRevisions.retryScReupload).handler(({ input }) =>
-			this.service.retryScReupload(input.projectId, revisionActor(req))
+			runOrpcHandler(() => this.service.retryScReupload(input.projectId, revisionActor(req)))
 		)
 	}
 }
