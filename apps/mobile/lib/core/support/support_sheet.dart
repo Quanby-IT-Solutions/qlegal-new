@@ -36,18 +36,17 @@ class SupportSheet extends ConsumerWidget {
     required this.onDial,
     required this.isOffline,
     required this.onDismiss,
-    this.onLeaveMessage,
+    this.onOpenSupportSite,
   });
 
   final SupportChatOpener? onOpenChat;
 
-  /// Opens the support message form, which needs no sign-in (MQA-13 V).
+  /// Opens the help centre at support.notario.ph, which needs no sign-in (MQA-13 V).
   ///
   /// Offered only when there is no chat: signed out, the sheet otherwise had nothing to
   /// act on (no hotline while open item #9 is unanswered, chat needs a session), and the
-  /// user SF-29 shows it to is the one who cannot sign in. The server takes a message
-  /// without a session (`POST /tickets`) and answers with a reference.
-  final VoidCallback? onLeaveMessage;
+  /// user SF-29 shows it to is the one who cannot sign in.
+  final VoidCallback? onOpenSupportSite;
   final SupportDialler onDial;
 
   /// NFR-OFF-04: offline changes what is said, never whether the number is dialable.
@@ -113,16 +112,16 @@ class SupportSheet extends ConsumerWidget {
                   const SizedBox(height: AppSizing.minNeighbourSpacing),
                 ],
 
-                // MQA-13 V: signed out, a message is the channel that works.
-                if (chat == null && onLeaveMessage != null) ...<Widget>[
+                // MQA-13 V: signed out, the help centre is the channel that works.
+                if (chat == null && onOpenSupportSite != null) ...<Widget>[
                   QOptionTile(
-                    title: context.l10n.supTicketTitle,
-                    description: context.l10n.supTicketBody,
-                    icon: Icons.mail_outline,
+                    title: context.l10n.supSiteTitle,
+                    description: context.l10n.supSiteBody,
+                    icon: Icons.open_in_new,
                     semanticLabel:
-                        '${context.l10n.supTicketTitle}. '
-                        '${context.l10n.supTicketBody}',
-                    onTap: onLeaveMessage!,
+                        '${context.l10n.supSiteTitle}. '
+                        '${context.l10n.supSiteBody}',
+                    onTap: onOpenSupportSite!,
                   ),
                   const SizedBox(height: AppSizing.minNeighbourSpacing),
                 ],

@@ -221,14 +221,6 @@ class RouteRegistry {
       helpTopic: 'account_recovery',
       isFullScreen: true,
     ),
-    // MQA-13 V: the support message form, reachable signed out from the help sheet.
-    AppRoute(
-      name: 'support_message',
-      path: AppRoutes.supportMessage,
-      gate: RouteGate.open,
-      helpTopic: 'help',
-      isFullScreen: true,
-    ),
 
     // ----------------------------------------------------------------- request
     AppRoute(

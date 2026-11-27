@@ -2,22 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/l10n/l10n.dart';
-import 'package:mobile/core/navigation/app_router.dart';
-import 'package:mobile/core/navigation/route_decision.dart';
 import 'package:mobile/core/navigation/route_registry.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 
 /// MQA-13 V (iOS, 2026-11-06): signed out, the help sheet offered nothing to act on. No
 /// hotline is configured (open item #9), and chat needs a session, so the user the
-/// sheet is shown to after failed sign-ins (SF-29) had no way to reach support. The
-/// server already takes a support message without a session (`POST /tickets`), so the
-/// signed-out sheet offers "Leave us a message", on a route that needs no sign-in.
+/// sheet is shown to after failed sign-ins (SF-29) had no way to reach support.
+///
+/// Written-to support now lives at support.notario.ph rather than an in-app ticket form,
+/// so the signed-out sheet offers the help centre, which needs no sign-in in the app.
 void main() {
   Future<void> pumpSheet(
     WidgetTester tester, {
     SupportChatOpener? chat,
-    VoidCallback? leaveMessage,
+    VoidCallback? openSite,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -31,7 +30,7 @@ void main() {
               isOffline: false,
               onDismiss: () {},
               onOpenChat: chat,
-              onLeaveMessage: leaveMessage,
+              onOpenSupportSite: openSite,
               onDial: (Uri uri) async => true,
             ),
           ),
@@ -41,42 +40,31 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('signed out, the sheet offers a message that needs no sign-in', (
+  testWidgets('signed out, the sheet offers the help centre', (
     WidgetTester tester,
   ) async {
     int opened = 0;
-    await pumpSheet(tester, leaveMessage: () => opened++);
+    await pumpSheet(tester, openSite: () => opened++);
 
-    expect(find.text('Leave us a message'), findsOneWidget);
-    await tester.tap(find.text('Leave us a message'));
+    expect(find.text('Visit our help centre'), findsOneWidget);
+    await tester.tap(find.text('Visit our help centre'));
     expect(opened, 1);
   });
 
-  testWidgets('signed in, chat is the channel and no message tile is added', (
-    WidgetTester tester,
-  ) async {
-    await pumpSheet(tester, chat: (SupportContext c) async {});
+  testWidgets(
+    'signed in, chat is the channel and no help-centre tile is added',
+    (WidgetTester tester) async {
+      await pumpSheet(tester, chat: (SupportContext c) async {});
 
-    expect(find.text('Leave us a message'), findsNothing);
+      expect(find.text('Visit our help centre'), findsNothing);
+    },
+  );
+
+  test('the help centre is support.notario.ph, over https', () {
+    expect(supportSiteUri.toString(), 'https://support.notario.ph');
   });
 
-  for (final bool onboardingDone in <bool>[false, true]) {
-    test('the router lets a signed-out user reach the form '
-        '(onboarding done: $onboardingDone)', () {
-      final RouteDecision decision = RouteRules.resolve(
-        location: AppRoutes.supportMessage,
-        isOnboardingDone: onboardingDone,
-        hasSession: false,
-        resume: null,
-        resumeApplied: true,
-      );
-      expect(decision.redirect, isNull);
-    });
-  }
-
-  test('the message form is a route anyone can open', () {
-    final AppRoute? route = RouteRegistry.byPath(AppRoutes.supportMessage);
-    expect(route, isNotNull);
-    expect(route!.gate, RouteGate.open);
+  test('the in-app support message form is gone', () {
+    expect(RouteRegistry.byPath('/support/message'), isNull);
   });
 }

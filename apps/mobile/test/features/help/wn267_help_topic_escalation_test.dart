@@ -105,10 +105,7 @@ void main() {
     // FR-SUP-04 asks for escalation one tap away. Where there is none, "Still stuck?"
     // over nothing is the one outcome worse than a disabled button.
     expect(find.text(l10n.helpStillStuck), findsOneWidget);
-    expect(
-      find.text(l10n.helpNoEscalation(l10n.supTicketTitle)),
-      findsOneWidget,
-    );
+    expect(find.text(l10n.helpNoEscalation(l10n.supSiteTitle)), findsOneWidget);
     expect(find.byType(QButton), findsNothing);
   });
 

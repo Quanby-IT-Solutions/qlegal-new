@@ -9,13 +9,9 @@ import 'package:mobile/core/l10n/l10n.dart';
 import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/services/api/api_client.dart';
-import 'package:mobile/core/navigation/route_registry.dart';
-import 'package:mobile/core/auth/auth_provider.dart';
-import 'package:mobile/features/settings/data/profile_client.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
 import 'package:mobile/features/help/data/published_faq_content.dart';
-import 'package:mobile/features/help/data/support_tickets.dart';
 import 'package:mobile/features/help/domain/lawyer_faq.dart';
 import 'package:mobile/features/help/domain/published_faq.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
@@ -27,18 +23,10 @@ import 'package:mobile/features/help/presentation/screens/help_topic_screen.dart
 import 'package:mobile/features/onboarding/presentation/screens/how_it_works_screen.dart';
 import 'package:mobile/features/help/presentation/screens/published_faq_answer_screen.dart';
 import 'package:mobile/features/help/presentation/screens/published_faq_screen.dart';
-import 'package:mobile/features/help/presentation/screens/support_ticket_screen.dart';
 import 'package:mobile/shared/widgets/widgets.dart';
 import 'package:mobile/core/navigation/app_router.dart';
 
 part 'help_route.g.dart';
-
-/// The support-ticket transport (WIR-4). **A real one** — `POST /tickets` is anonymous and
-/// its handler reads only the request body, verified by reading the handler rather than the
-/// decorator (`WN-069`).
-@Riverpod(keepAlive: true)
-SupportTickets supportTickets(Ref ref) =>
-    HttpSupportTickets(ref.watch(dioProvider));
 
 /// Messaging a person at QLegal (WIR-19). Reachable because of BEN-1.
 @Riverpod(keepAlive: true)
@@ -94,15 +82,8 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   /// redirects me back on the home screen"). That path is an Annex A screen, and rule 2 of
   /// `RouteRules` sends a signed-in user who lands on one to Home — so the row navigated
   /// and the redirect bounced it straight back, which reads as the button doing nothing.
-  /// Help already shows its topics, answers and tickets in place; the refresher is one more.
+  /// Help already shows its topics and answers in place; the refresher is one more.
   bool _refresher = false;
-
-  /// WIR-4 — the message-a-person path, alongside chat and the hotline.
-  SupportTicketDraft? _ticket;
-  SupportTicketReceipt? _receipt;
-  bool _sending = false;
-  bool _failed = false;
-  bool _validate = false;
 
   /// WIR-19 — whether a conversation is being opened right now (`WN-297`).
   ///
@@ -142,7 +123,6 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
 
   /// Whether something is drawn in place of Help itself.
   bool get _hasInnerSurface =>
-      _ticket != null ||
       _conversation != null ||
       _refresher ||
       _publishedFaq != null ||
@@ -151,12 +131,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
 
   /// One step back, in the order [_surface] draws: what each surface's own Back does.
   void _stepBack() => setState(() {
-    if (_ticket != null) {
-      _ticket = null;
-      _receipt = null;
-      _failed = false;
-      _validate = false;
-    } else if (_conversation != null) {
+    if (_conversation != null) {
       _conversation = null;
       _thread = const <DirectMessage>[];
       _chatFailed = false;
@@ -172,7 +147,7 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
   });
 
   /// **The system Back steps out of what Help drew in place** (MQA-8, 10/29). Answers,
-  /// lists, the ticket form and the chat are state, not routes, so Android's Back had
+  /// lists, and the chat are state, not routes, so Android's Back had
   /// nothing to pop and closed the app from inside an answer. Only Help itself lets the
   /// pop through.
   @override
@@ -221,61 +196,6 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
         // a failed attempt is a channel the user has lost.
         _openingChat = false;
       }
-    }
-
-    final SupportTicketDraft? ticket = _ticket;
-    if (ticket != null) {
-      return SupportTicketScreen(
-        draft: ticket,
-        receipt: _receipt,
-        isSending: _sending,
-        hasFailed: _failed,
-        showValidation: _validate,
-        onChanged: (SupportTicketDraft next) => _ticket = next,
-        onBack: () => setState(() {
-          _ticket = null;
-          _receipt = null;
-          _failed = false;
-          _validate = false;
-        }),
-        onSend: () async {
-          if (!ticket.isComplete) {
-            setState(() => _validate = true);
-            return;
-          }
-          setState(() {
-            _sending = true;
-            _failed = false;
-          });
-          try {
-            // **Attached to the account when there is one** (`WN-268`). The anonymous
-            // route writes a ticket with no author, which leaves it out of the sender's
-            // own list and leaves a reply no conversation to arrive in. A signed-out
-            // caller — the ticket form is reachable before sign-in — still gets the
-            // anonymous route, which is what it is for.
-            final SupportTicketReceipt receipt = await ref
-                .read(supportTicketsProvider)
-                .submit(
-                  ticket,
-                  asSignedInUser: ref.read(hasValidSessionProvider),
-                );
-            if (!mounted) return;
-            setState(() {
-              _sending = false;
-              _receipt = receipt;
-            });
-          } on Object {
-            // The draft is untouched, which is what the copy promises: "your message is
-            // still here". Retry is the user's tap — `NetworkPolicy` refuses to auto-retry
-            // a write, and a support message sent twice is two tickets.
-            if (!mounted) return;
-            setState(() {
-              _sending = false;
-              _failed = true;
-            });
-          }
-        },
-      );
     }
 
     final DmConversation? conversation = _conversation;
@@ -372,28 +292,9 @@ class _HelpRouteState extends ConsumerState<HelpRoute> {
       onOpenFaq: (FaqItem item) =>
           setState(() => _open = (title: item.question, body: item.answer)),
       onBrowseQuestions: () => setState(() => _browsingFaqs = true),
-      onLeaveMessage: () {
-        // **Their own name and address, not a second chance to mistype them** (`WN-268`).
-        // The queue identifies a sender by these two fields, and the form asked a
-        // signed-in user to write out what the app already holds — so a typo was the only
-        // identity the ticket carried. Prefilled rather than hidden: they stay editable,
-        // because someone may want a reply somewhere other than their account address.
-        //
-        // Empty for a signed-out caller, who types them as before.
-        final UserProfile? profile = ref.read(currentProfileProvider).value;
-        setState(
-          () => _ticket = SupportTicketDraft(
-            name: profile?.name ?? '',
-            email: profile?.email ?? '',
-            // The only *context* attached automatically, and it names a **screen** rather
-            // than a document or a person: a support form that quietly attaches context is
-            // a form that leaks it.
-            helpTopic: widget.fromPath == null
-                ? null
-                : RouteRegistry.byPath(widget.fromPath!)?.helpTopic,
-          ),
-        );
-      },
+      // Written-to support lives at support.notario.ph rather than an in-app form.
+      onOpenSupportSite: () =>
+          ref.read(supportSiteOpenerProvider)(supportSiteUri),
     );
   }
 

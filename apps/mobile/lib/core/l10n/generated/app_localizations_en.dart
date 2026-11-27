@@ -5484,58 +5484,11 @@ class AppL10nEn extends AppL10n {
       'NotarioPH is not answering. Your connection is fine and your work is saved.';
 
   @override
-  String get supTicketTitle => 'Leave us a message';
+  String get supSiteTitle => 'Visit our help centre';
 
   @override
-  String get supTicketBody =>
-      'Tell us what happened and we\'ll come back to you. You\'ll get a reference so you can ask us about it later.';
-
-  @override
-  String get supTicketName => 'Your name';
-
-  @override
-  String get supTicketEmail => 'Your email address';
-
-  @override
-  String get supTicketSubject => 'What is this about?';
-
-  @override
-  String get supTicketConcern => 'What happened?';
-
-  @override
-  String get supTicketSend => 'Send message';
-
-  @override
-  String get supTicketSending => 'Sending…';
-
-  @override
-  String get supTicketSentTitle => 'We\'ve got your message';
-
-  @override
-  String supTicketReference(String id) {
-    return 'Reference $id. Keep this — it\'s how you can ask us about your message.';
-  }
-
-  @override
-  String get supTicketFailedTitle => 'We couldn\'t send it just now';
-
-  @override
-  String get supTicketFailedBody =>
-      'Your message is still here. Try again, or call us on the number above.';
-
-  @override
-  String get supTicketRetry => 'Try again';
-
-  @override
-  String get supTicketNameRequired =>
-      'Please tell us your name so we know who to reply to.';
-
-  @override
-  String get supTicketEmailRequired => 'We need an email address to reply to.';
-
-  @override
-  String get supTicketConcernRequired =>
-      'Tell us what happened, even briefly — it helps us help you.';
+  String get supSiteBody =>
+      'Guides, answers and a way to write to our team, at support.notario.ph.';
 
   @override
   String get bookInviteTitle => 'Your booking link is ready';
@@ -6427,7 +6380,7 @@ class AppL10nEn extends AppL10n {
 
   @override
   String helpNoEscalation(String action) {
-    return 'No one is on chat and we can\'t take calls right now. Go back and choose “$action” — we\'ll come back to you.';
+    return 'No one is on chat and we can\'t take calls right now. Go back and choose “$action” to reach us there.';
   }
 
   @override
@@ -15821,60 +15774,11 @@ class AppL10nEnXa extends AppL10nEn {
       '«ÑôţářîôPĤ îš ñôţ áñšŵéřîñğ. Ÿôûř çôññéçţîôñ îš fîñé áñð ÿôûř ŵôřķ îš šávéð. ng ang mga sa ay at ito para ng»';
 
   @override
-  String get supTicketTitle => '«Ļéávé ûš á méššáğé ng ang mga»';
+  String get supSiteTitle => '«Vîšîţ ôûř ĥéļp çéñţřé ng ang mga»';
 
   @override
-  String get supTicketBody =>
-      '«Ţéļļ ûš ŵĥáţ ĥáppéñéð áñð ŵé\'ļļ çômé báçķ ţô ÿôû. Ÿôû\'ļļ ğéţ á řéféřéñçé šô ÿôû çáñ ášķ ûš ábôûţ îţ ļáţéř. ng ang mga sa ay at ito para ng ang mga sa»';
-
-  @override
-  String get supTicketName => '«Ÿôûř ñámé ng ang»';
-
-  @override
-  String get supTicketEmail => '«Ÿôûř émáîļ áððřéšš ng ang mga»';
-
-  @override
-  String get supTicketSubject => '«Ŵĥáţ îš ţĥîš ábôûţ? ng ang mga»';
-
-  @override
-  String get supTicketConcern => '«Ŵĥáţ ĥáppéñéð? ng ang»';
-
-  @override
-  String get supTicketSend => '«Šéñð méššáğé ng ang»';
-
-  @override
-  String get supTicketSending => '«Šéñðîñğ… ng ang»';
-
-  @override
-  String get supTicketSentTitle => '«Ŵé\'vé ğôţ ÿôûř méššáğé ng ang mga»';
-
-  @override
-  String supTicketReference(String id) {
-    return '«Řéféřéñçé $id. Ķéép ţĥîš — îţ\'š ĥôŵ ÿôû çáñ ášķ ûš ábôûţ ÿôûř méššáğé. ng ang mga sa ay at ito para»';
-  }
-
-  @override
-  String get supTicketFailedTitle =>
-      '«Ŵé çôûļðñ\'ţ šéñð îţ ĵûšţ ñôŵ ng ang mga sa»';
-
-  @override
-  String get supTicketFailedBody =>
-      '«Ÿôûř méššáğé îš šţîļļ ĥéřé. Ţřÿ áğáîñ, ôř çáļļ ûš ôñ ţĥé ñûmbéř ábôvé. ng ang mga sa ay at ito para»';
-
-  @override
-  String get supTicketRetry => '«Ţřÿ áğáîñ ng ang»';
-
-  @override
-  String get supTicketNameRequired =>
-      '«Pļéášé ţéļļ ûš ÿôûř ñámé šô ŵé ķñôŵ ŵĥô ţô řépļÿ ţô. ng ang mga sa ay at ito»';
-
-  @override
-  String get supTicketEmailRequired =>
-      '«Ŵé ñééð áñ émáîļ áððřéšš ţô řépļÿ ţô. ng ang mga sa ay»';
-
-  @override
-  String get supTicketConcernRequired =>
-      '«Ţéļļ ûš ŵĥáţ ĥáppéñéð, évéñ břîéfļÿ — îţ ĥéļpš ûš ĥéļp ÿôû. ng ang mga sa ay at ito»';
+  String get supSiteBody =>
+      '«Ğûîðéš, áñšŵéřš áñð á ŵáÿ ţô ŵřîţé ţô ôûř ţéám, áţ šûppôřţ.ñôţářîô.pĥ. ng ang mga sa ay at ito para»';
 
   @override
   String get bookInviteTitle => '«Ÿôûř bôôķîñğ ļîñķ îš řéáðÿ ng ang mga»';
@@ -16795,7 +16699,7 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String helpNoEscalation(String action) {
-    return '«Ñô ôñé îš ôñ çĥáţ áñð ŵé çáñ\'ţ ţáķé çáļļš řîğĥţ ñôŵ. Ğô báçķ áñð çĥôôšé “$action” — ŵé\'ļļ çômé báçķ ţô ÿôû. ng ang mga sa ay at ito para ng ang mga»';
+    return '«Ñô ôñé îš ôñ çĥáţ áñð ŵé çáñ\'ţ ţáķé çáļļš řîğĥţ ñôŵ. Ğô báçķ áñð çĥôôšé “$action” ţô řéáçĥ ûš ţĥéřé. ng ang mga sa ay at ito para ng ang mga»';
   }
 
   @override

@@ -49,7 +49,7 @@ void main() {
       onRefresher: () {},
       onBrowseQuestions: () {},
       onOpenFaq: (FaqItem _) {},
-      onLeaveMessage: () {},
+      onOpenSupportSite: () {},
       onOpenTopic: (HelpEntry _) {},
     ),
   );

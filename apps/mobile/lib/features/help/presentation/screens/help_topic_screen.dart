@@ -75,7 +75,7 @@ class HelpTopicScreen extends StatelessWidget {
                     onChat: onChat,
                     onCall: onCall,
                     isOffline: isOffline,
-                    ticketTitle: l10n.supTicketTitle,
+                    fallbackTitle: l10n.supSiteTitle,
                   ),
                   const SizedBox(height: AppSpacing.xl),
                 ],

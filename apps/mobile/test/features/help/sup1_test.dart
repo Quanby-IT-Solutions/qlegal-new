@@ -40,7 +40,7 @@ void main() {
     void Function(FaqItem)? onFaq,
     void Function(HelpEntry)? onTopic,
     VoidCallback? onBrowseQuestions,
-    VoidCallback? onLeaveMessage,
+    VoidCallback? onOpenSupportSite,
   }) => wrap(
     HelpScreen(
       contact: contact,
@@ -51,7 +51,7 @@ void main() {
       onRefresher: onRefresher ?? () {},
       onBrowseQuestions: onBrowseQuestions ?? () {},
       onOpenFaq: onFaq ?? (FaqItem _) {},
-      onLeaveMessage: onLeaveMessage ?? () {},
+      onOpenSupportSite: onOpenSupportSite ?? () {},
       onOpenTopic: onTopic ?? (HelpEntry _) {},
     ),
     key: '$isOffline-${contextual?.topic}',
@@ -363,7 +363,7 @@ void main() {
       expect(finalFaq, findsOneWidget);
       expect(moreSupport, findsOneWidget);
       final List<Finder> supportRows = <Finder>[
-        find.byKey(const Key('help-leave-message-action')),
+        find.byKey(const Key('help-support-site-action')),
         find.byKey(const Key('help-refresher-action')),
       ];
       for (final Finder row in supportRows) {
@@ -440,7 +440,7 @@ void main() {
             onBrowseQuestions: () {},
             onRefresher: () => refreshers++,
             onOpenTopic: (HelpEntry _) {},
-            onLeaveMessage: () => messages++,
+            onOpenSupportSite: () => messages++,
           ),
           chrome: PumpChrome.bare,
           textScale: scale,
@@ -455,7 +455,7 @@ void main() {
           const Key('help-call-action'),
           for (int index = 0; index < 5; index++)
             ValueKey<String>('help-faq-$index'),
-          const Key('help-leave-message-action'),
+          const Key('help-support-site-action'),
           const Key('help-refresher-action'),
         ];
         for (final Key key in keys) {
@@ -505,7 +505,7 @@ void main() {
           onRefresher: () {},
           onOpenFaq: (FaqItem _) {},
           onOpenTopic: (HelpEntry _) {},
-          onLeaveMessage: () {},
+          onOpenSupportSite: () {},
         ),
       );
     });

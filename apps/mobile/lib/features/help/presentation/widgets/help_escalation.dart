@@ -13,7 +13,7 @@ import 'package:mobile/shared/widgets/widgets.dart';
 class HelpEscalation extends StatelessWidget {
   const HelpEscalation({
     super.key,
-    required this.ticketTitle,
+    required this.fallbackTitle,
     this.onChat,
     this.onCall,
     this.isOffline = false,
@@ -30,7 +30,7 @@ class HelpEscalation extends StatelessWidget {
   final VoidCallback? onCall;
 
   /// Named in the fallback line, so a screen with no live channel still names one that works.
-  final String ticketTitle;
+  final String fallbackTitle;
 
   final bool isOffline;
 
@@ -76,7 +76,7 @@ class HelpEscalation extends StatelessWidget {
         // path that does work.
         if (onChat == null && onCall == null)
           Text(
-            l10n.helpNoEscalation(ticketTitle),
+            l10n.helpNoEscalation(fallbackTitle),
             style: theme.textTheme.bodyLarge?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

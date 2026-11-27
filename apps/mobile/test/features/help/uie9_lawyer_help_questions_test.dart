@@ -43,7 +43,7 @@ void main() {
       onBrowseQuestions: () {},
       onRefresher: () {},
       onOpenTopic: (HelpEntry _) {},
-      onLeaveMessage: () {},
+      onOpenSupportSite: () {},
       lawyerQuestions: lawyer,
       onOpenPublishedFaq: (PublishedFaq f) => opened.add('lawyer:${f.id}'),
     ),

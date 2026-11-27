@@ -26,7 +26,7 @@ List<TabletPublicScreenCase> wn242ExtractedPublicScreenCases() =>
           onBrowseQuestions: _noop,
           onRefresher: _noop,
           onOpenTopic: _ignoreHelpEntry,
-          onLeaveMessage: _noop,
+          onOpenSupportSite: _noop,
         ),
         action: const Key('help-call-action'),
       ),

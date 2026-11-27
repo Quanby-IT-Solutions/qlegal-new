@@ -108,7 +108,7 @@ Widget helpWith({required bool isChatAvailable}) => HelpScreen(
   onRefresher: () {},
   onBrowseQuestions: _noBrowse,
   onOpenFaq: (FaqItem _) {},
-  onLeaveMessage: () {},
+  onOpenSupportSite: () {},
   onOpenTopic: (HelpEntry _) {},
 );
 

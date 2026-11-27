@@ -149,7 +149,7 @@ void main() {
           onBrowseQuestions: () => browsed++,
           onRefresher: () {},
           onOpenTopic: (HelpEntry _) {},
-          onLeaveMessage: () {},
+          onOpenSupportSite: () {},
         ),
       );
 

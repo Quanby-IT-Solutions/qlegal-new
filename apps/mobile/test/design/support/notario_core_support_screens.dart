@@ -8,12 +8,10 @@ import 'package:mobile/features/documents/domain/document_summary.dart';
 import 'package:mobile/features/documents/presentation/screens/document_list_screen.dart';
 import 'package:mobile/features/documents/presentation/screens/document_preview_screen.dart';
 import 'package:mobile/features/messages/data/qchat.dart';
-import 'package:mobile/features/help/data/support_tickets.dart';
 import 'package:mobile/features/help/domain/help_entry.dart';
 import 'package:mobile/features/help/presentation/screens/help_screen.dart';
 import 'package:mobile/features/help/presentation/screens/help_topic_screen.dart';
 import 'package:mobile/features/help/presentation/screens/support_chat_screen.dart';
-import 'package:mobile/features/help/presentation/screens/support_ticket_screen.dart';
 import 'package:mobile/features/home/domain/home_summary.dart';
 import 'package:mobile/features/home/presentation/screens/home_dashboard.dart';
 import 'package:mobile/features/notifications/domain/app_notification.dart';
@@ -149,16 +147,6 @@ final List<NotarioScreenEntry> notarioCoreSupportScreens = <NotarioScreenEntry>[
       onBack: _noop,
     ),
   ),
-  _entry(
-    'help',
-    '28-help-support-ticket-final.png',
-    (_) => SupportTicketScreen(
-      draft: const SupportTicketDraft(),
-      onChanged: _ignoreTicket,
-      onSend: _noop,
-      onBack: _noop,
-    ),
-  ),
 ];
 
 Widget _tabRoot(String location, Widget child) =>
@@ -255,7 +243,7 @@ Widget _help() => HelpScreen(
   onOpenFaq: _ignoreFaq,
   onBrowseQuestions: _noop,
   onOpenTopic: _ignoreHelpEntry,
-  onLeaveMessage: _noop,
+  onOpenSupportSite: _noop,
 );
 
 void _noop() {}
@@ -266,4 +254,3 @@ void _ignoreHomeDocument(HomeDocument _) {}
 void _ignoreNotification(AppNotification _) {}
 void _ignoreFaq(FaqItem _) {}
 void _ignoreHelpEntry(HelpEntry _) {}
-void _ignoreTicket(SupportTicketDraft _) {}

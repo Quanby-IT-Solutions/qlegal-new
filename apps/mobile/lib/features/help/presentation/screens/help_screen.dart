@@ -21,7 +21,7 @@ class HelpScreen extends StatelessWidget {
     required this.onBrowseQuestions,
     required this.onRefresher,
     required this.onOpenTopic,
-    required this.onLeaveMessage,
+    required this.onOpenSupportSite,
     this.contextualEntry,
     this.isOffline = false,
     this.onOpenProfile,
@@ -55,8 +55,9 @@ class HelpScreen extends StatelessWidget {
   final VoidCallback onRefresher;
   final void Function(HelpEntry entry) onOpenTopic;
 
-  /// WIR-4 — leave a message, for the user who cannot ring during opening hours.
-  final VoidCallback onLeaveMessage;
+  /// Opens the help centre (support.notario.ph), for the user who cannot ring during
+  /// opening hours. Written-to support lives there, not in an in-app ticket form.
+  final VoidCallback onOpenSupportSite;
 
   /// Opens Settings from the header avatar, as on every other tab (`NPH-UI-5`).
   final VoidCallback? onOpenProfile;
@@ -252,19 +253,19 @@ class HelpScreen extends StatelessWidget {
                   HelpSupportContinuation(
                     key: const Key('help-more-support'),
                     label: l10n.helpStillStuck,
-                    description: l10n.supTicketBody,
+                    description: l10n.supSiteBody,
                   ),
                   const SizedBox(height: AppSpacing.xxl),
                   HelpActionGroup(
                     key: const Key('help-support-actions'),
                     items: <HelpActionItem>[
                       HelpActionItem(
-                        key: const Key('help-leave-message-action'),
-                        title: l10n.supTicketTitle,
+                        key: const Key('help-support-site-action'),
+                        title: l10n.supSiteTitle,
                         semanticLabel:
-                            '${l10n.supTicketTitle}. ${l10n.supTicketBody}',
-                        leadingIcon: const QIcon(QIcons.email),
-                        onTap: onLeaveMessage,
+                            '${l10n.supSiteTitle}. ${l10n.supSiteBody}',
+                        leadingIcon: const QIcon(QIcons.help),
+                        onTap: onOpenSupportSite,
                       ),
                       HelpActionItem(
                         key: const Key('help-refresher-action'),
