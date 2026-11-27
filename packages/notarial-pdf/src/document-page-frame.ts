@@ -1,10 +1,10 @@
 import {
 	concatTransformationMatrix,
+	PDFDocument,
 	popGraphicsState,
 	pushGraphicsState,
 	rgb,
 	StandardFonts,
-	type PDFDocument,
 	type PDFFont,
 	type PDFImage,
 	type PDFPage,
@@ -188,6 +188,17 @@ export type DocumentPageStamp = {
 	commissionUrl: string
 	totalPages: number
 	certificatePages: number
+	/**
+	 * T-015 host patch: per-page seal-card position for a corrected copy. Key: 1-based content
+	 * page; value: the card's top-left in displayed space (PDF pt). The size never changes; the
+	 * card is clamped inside the page. Ignored on certificate pages and on pages with no card.
+	 */
+	sealCards?: Record<number, { x: number; y: number }>
+	/**
+	 * T-015 host patch: false leaves the content-page seal cards off (the editor backdrop,
+	 * where the client draws them as movable boxes). Default true.
+	 */
+	includeSealCards?: boolean
 }
 
 type LogoBox = { x: number; y: number; width: number; height: number }
@@ -356,6 +367,8 @@ export async function stampNotarialDocumentPages(
 			notary: input.notary,
 			commissionUrl: input.commissionUrl,
 			totalPages: input.totalPages,
+			sealCards: input.sealCards,
+			includeSealCards: input.includeSealCards !== false,
 		})
 	})
 	return skips
@@ -369,6 +382,8 @@ type StampDraw = {
 	notary: { name: string; rollNumber: string } | null
 	commissionUrl: string
 	totalPages: number
+	sealCards?: Record<number, { x: number; y: number }>
+	includeSealCards: boolean
 }
 
 function drawStampedPage(
@@ -431,9 +446,84 @@ function drawDocumentPage(
 			reason: "page cannot hold the notarial frame",
 			code: "PAGE_TOO_SMALL",
 		})
-	} else {
-		drawSealCard(page, card, drawn, view)
+	} else if (drawn.includeSealCards) {
+		drawSealCard(page, placedSealCard(card, drawn.sealCards?.[index + 1], view), drawn, view)
 	}
+}
+
+/**
+ * T-015: the card moved to an override (top-left, displayed space), clamped inside the page.
+ * Same size as the default card; no override returns the default untouched.
+ */
+export function placedSealCard(
+	card: UserRect,
+	override: { x: number; y: number } | undefined,
+	view: { visualWidth: number; visualHeight: number }
+): UserRect {
+	if (!override || !Number.isFinite(override.x) || !Number.isFinite(override.y)) return card
+	const x = Math.min(Math.max(0, override.x), Math.max(0, view.visualWidth - card.width))
+	const top = Math.min(Math.max(0, override.y), Math.max(0, view.visualHeight - card.height))
+	return { x, y: view.visualHeight - top - card.height, width: card.width, height: card.height }
+}
+
+/** T-015: one page of a sealed package as the corrected-copy editor sees it. */
+export type NotarialPageLayout = {
+	/** 1-based. */
+	page: number
+	visualWidth: number
+	visualHeight: number
+	rotation: 0 | 90 | 180 | 270
+	isCertificate: boolean
+	/** The default seal card, top-left origin in displayed space; null when there is none. */
+	sealCardDefault: UserRect | null
+	/** Only v11 content pages that hold a card. */
+	sealCardMovable: boolean
+}
+
+/**
+ * T-015 host patch: page geometry and the default seal-card rectangle for every page of a
+ * composed package, in the editor's coordinate space (displayed page, top-left origin, PDF pt).
+ * Mirrors {@link stampNotarialDocumentPages}: only v11 content pages carry a card.
+ */
+export async function notarialPageLayouts(
+	pdf: PDFDocument,
+	input: { layoutVersion: number | null; totalPages: number; certificatePages: number }
+): Promise<NotarialPageLayout[]> {
+	const measure = await PDFDocument.create()
+	const helvetica = await measure.embedFont(StandardFonts.Helvetica)
+	const pages = pdf.getPages()
+	const firstCertificate = pages.length - input.certificatePages
+	const reference = input.layoutVersion === CERTIFICATE_REFERENCE_LAYOUT_VERSION
+	return pages.map((page, index) => {
+		const view = pageFrameView(page)
+		const isCertificate = index >= firstCertificate
+		let sealCardDefault: UserRect | null = null
+		if (reference && !isCertificate) {
+			const scale = notarialFrameScale(view.visualWidth, view.visualHeight)
+			const size = REFERENCE_FRAME.labelSize * scale
+			const label = `Page ${index + 1} of ${input.totalPages}`
+			const labelWidth = helvetica.widthOfTextAtSize(label, size)
+			const labelX = (view.visualWidth - labelWidth) / 2
+			const card = referenceDocumentCard(view.visualWidth, view.visualHeight, labelX + labelWidth)
+			if (card) {
+				sealCardDefault = {
+					x: card.x,
+					y: view.visualHeight - card.y - card.height,
+					width: card.width,
+					height: card.height,
+				}
+			}
+		}
+		return {
+			page: index + 1,
+			visualWidth: view.visualWidth,
+			visualHeight: view.visualHeight,
+			rotation: view.rotation,
+			isCertificate,
+			sealCardDefault,
+			sealCardMovable: sealCardDefault !== null,
+		}
+	})
 }
 
 function drawCertificateFooter(
