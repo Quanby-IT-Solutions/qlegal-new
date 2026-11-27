@@ -12,6 +12,7 @@ import type {
 	Appointment,
 	AppointmentListResponse,
 	BookingQuotePaymentStatus,
+	ClientSelectableQuotePaymentChannel,
 	ConfirmExternalQuotePayment,
 	CreateAppointment,
 	CreateBookingQuotePaymentResult,
@@ -462,7 +463,7 @@ export function useSelectBookingQuotePaymentChannelMutation() {
 	return useMutation({
 		mutationFn: async (input: {
 			id: string
-			paymentChannel: "paymongo" | "external" | "cash"
+			paymentChannel: ClientSelectableQuotePaymentChannel
 		}) => (orpcClient as any).appointment.selectBookingQuotePaymentChannel(input),
 		onSuccess: async () => {
 			await Promise.all([
