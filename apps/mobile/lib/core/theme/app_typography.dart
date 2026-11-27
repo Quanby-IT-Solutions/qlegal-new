@@ -84,12 +84,9 @@ class AppTypeScale {
 
   static const TextStyle labelSmall = labelMedium;
 
-  /// Medium, not regular: caption text is drawn in the muted ink, and at 14 px a regular
-  /// stroke antialiases to well under AA contrast against the warm-grey surface even though
-  /// the ink itself passes (AC-A-02, QA 2026-11-28).
   static const TextStyle caption = TextStyle(
     fontSize: 14,
-    fontWeight: FontWeight.w500,
+    fontWeight: FontWeight.w400,
     height: 20 / 14,
     letterSpacing: 0,
   );
