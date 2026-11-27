@@ -32,7 +32,7 @@ final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
     <NotarioScreenEntry>[
       _entry(
         'session_lobby',
-        '45-session-lobby-final.png',
+        '44-session-lobby-final.png',
         (_) => SessionLobbyScreen(
           readiness: _readiness,
           scheduledAt: _now.add(const Duration(hours: 2)),
@@ -46,7 +46,7 @@ final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
       ),
       _entry(
         'session_live',
-        '46-session-live-final.png',
+        '45-session-live-final.png',
         (_) => _session(
           const NotarialSessionState(),
           video: const NotaryVideoFixture(),
@@ -55,17 +55,17 @@ final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
       ),
       _entry(
         'signing',
-        '47-session-review-and-sign-final.png',
+        '46-session-review-and-sign-final.png',
         (_) => const _ReviewAndSignFixture(),
       ),
       _entry(
         'session_live',
-        '48-session-ended-final.png',
+        '47-session-ended-final.png',
         (_) => _session(const NotarialSessionState().ended()),
       ),
       _entry(
         'deliveryCompleted',
-        '49-delivery-completed-final.png',
+        '48-delivery-completed-final.png',
         (_) => CompletionScreen(
           onViewDocument: _noop,
           onDownload: _noop,
@@ -75,7 +75,7 @@ final List<NotarioScreenEntry> notarioSessionDeliveryScreens =
       ),
       _entry(
         'notarizedDocument',
-        '50-delivery-notarized-document-final.png',
+        '49-delivery-notarized-document-final.png',
         (_) => NotarizedDocumentScreen(
           document: const NotarizedDocument(
             id: 'document-1',
