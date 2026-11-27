@@ -24,7 +24,23 @@
 		"textOverlays": {
 			"added": 1,
 			"removed": 0,
-			"changed": 0
+			"changed": 0,
+			"items": [
+				{
+					"id": "6f1c2b9e-3a5d-4c7e-9b1a-2d3e4f5a6b7c",
+					"change": "added",
+					"before": null,
+					"after": {
+						"page": 1,
+						"x": 72,
+						"y": 640.5,
+						"width": 200,
+						"height": 28,
+						"text": "Corrected: Unit 4B, Makati City",
+						"fontSize": 11
+					}
+				}
+			]
 		},
 		"system": [
 			{
@@ -34,6 +50,6 @@
 			}
 		]
 	},
-	"canonical": "{\"affiants\":[{\"after\":\"Pedro Álvarez\",\"before\":\"Pedro Alvarez\",\"field\":\"fullName\",\"index\":0}],\"sealCards\":[{\"after\":{\"x\":36.5,\"y\":700},\"before\":{\"x\":400,\"y\":700},\"page\":2}],\"system\":[{\"after\":\"NEW\",\"before\":\"OLD\",\"field\":\"notarialRegistryId\"}],\"textOverlays\":{\"added\":1,\"changed\":0,\"removed\":0}}",
-	"sha256": "3254da762d118b82340adcf0074166f3e3ec411c7bd58e15efa456cc3c05ab02"
+	"canonical": "{\"affiants\":[{\"after\":\"Pedro Álvarez\",\"before\":\"Pedro Alvarez\",\"field\":\"fullName\",\"index\":0}],\"sealCards\":[{\"after\":{\"x\":36.5,\"y\":700},\"before\":{\"x\":400,\"y\":700},\"page\":2}],\"system\":[{\"after\":\"NEW\",\"before\":\"OLD\",\"field\":\"notarialRegistryId\"}],\"textOverlays\":{\"added\":1,\"changed\":0,\"items\":[{\"after\":{\"fontSize\":11,\"height\":28,\"page\":1,\"text\":\"Corrected: Unit 4B, Makati City\",\"width\":200,\"x\":72,\"y\":640.5},\"before\":null,\"change\":\"added\",\"id\":\"6f1c2b9e-3a5d-4c7e-9b1a-2d3e4f5a6b7c\"}],\"removed\":0}}",
+	"sha256": "fb2ee3ea1bbb27c3e32cc5f8a5b7e84d3001eaf9390f5639af9a0e062e207a69"
 }

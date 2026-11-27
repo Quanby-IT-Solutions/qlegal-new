@@ -53,10 +53,27 @@ export const RevisionTextOverlaySchema = z.object({
 export const RevisionOverridesSchema = z.object({
 	affiants: z.array(RevisionAffiantOverrideSchema).max(20).default([]),
 	/** Key: 1-based content page number. */
-	sealCards: z.record(z.string().regex(/^\d+$/), SealCardPositionSchema).default({}),
+	sealCards: z.record(z.string().regex(/^[1-9]\d*$/), SealCardPositionSchema).default({}),
 	textOverlays: z.array(RevisionTextOverlaySchema).max(REVISION_TEXT_OVERLAY_MAX).default([]),
 	/** "Also print the text/date fields the signers filled" (only when the base did not). */
 	includeTextFields: z.boolean().optional(),
+})
+
+const RevisionDiffOverlayStateSchema = z.object({
+	page: z.number().int(),
+	x: z.number(),
+	y: z.number(),
+	width: z.number(),
+	height: z.number(),
+	text: z.string(),
+	fontSize: z.number(),
+})
+
+export const RevisionDiffOverlayItemSchema = z.object({
+	id: z.string(),
+	change: z.enum(["added", "removed", "changed"]),
+	before: RevisionDiffOverlayStateSchema.nullable(),
+	after: RevisionDiffOverlayStateSchema.nullable(),
 })
 
 export const RevisionDiffSchema = z.object({
@@ -79,6 +96,11 @@ export const RevisionDiffSchema = z.object({
 		added: z.number().int(),
 		removed: z.number().int(),
 		changed: z.number().int(),
+		/**
+		 * Per-overlay detail (text, font size, box), sorted by id, so the reviewed hash and the
+		 * `revision_published` audit diff cover what the overlays say, not only how many.
+		 */
+		items: z.array(RevisionDiffOverlayItemSchema).optional(),
 	}),
 	/** e.g. a refreshed NRID or the include-text-fields switch. Not counted as an admin edit. */
 	system: z.array(

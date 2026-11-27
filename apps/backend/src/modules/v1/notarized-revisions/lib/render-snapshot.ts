@@ -142,18 +142,44 @@ export function computeRevisionDiff(input: {
 	const nextById = new Map(overrides.textOverlays.map(overlay => [overlay.id, overlay]))
 	let added = 0
 	let changed = 0
+	const items: NonNullable<RevisionDiff["textOverlays"]["items"]> = []
 	for (const [id, overlay] of nextById) {
 		const was = baseById.get(id)
-		if (!was) added += 1
-		else if (!sameOverlay(was, overlay)) changed += 1
+		if (!was) {
+			added += 1
+			items.push({ id, change: "added", before: null, after: overlayState(overlay) })
+		} else if (!sameOverlay(was, overlay)) {
+			changed += 1
+			items.push({ id, change: "changed", before: overlayState(was), after: overlayState(overlay) })
+		}
 	}
-	const removed = [...baseById.keys()].filter(id => !nextById.has(id)).length
+	let removed = 0
+	for (const [id, was] of baseById) {
+		if (nextById.has(id)) continue
+		removed += 1
+		items.push({ id, change: "removed", before: overlayState(was), after: null })
+	}
+	items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 
 	const system = [...(input.system ?? [])]
 	if (overrides.includeTextFields && !base.fieldTextRendered) {
 		system.push({ field: "includeTextFields", before: "false", after: "true" })
 	}
-	return { affiants, sealCards, textOverlays: { added, removed, changed }, system }
+	return { affiants, sealCards, textOverlays: { added, removed, changed, items }, system }
+}
+
+/** The overlay as shown in the diff: rounded box, exact text and size. */
+function overlayState(overlay: RevisionTextOverlay) {
+	const round = (value: number) => Math.round(value * 100) / 100
+	return {
+		page: overlay.page,
+		x: round(overlay.x),
+		y: round(overlay.y),
+		width: round(overlay.width),
+		height: round(overlay.height),
+		text: overlay.text,
+		fontSize: overlay.fontSize,
+	}
 }
 
 /** Same as `applyAffiantOverrides` without the schema check (the diff shows what was typed). */

@@ -2079,6 +2079,7 @@ export {
 	REVISION_TEXT_OVERLAY_MAX,
 	RevisionAffiantOverrideSchema,
 	RevisionAffiantSchema,
+	RevisionDiffOverlayItemSchema,
 	RevisionDiffSchema,
 	RevisionEditorStateSchema,
 	RevisionOverridesSchema,

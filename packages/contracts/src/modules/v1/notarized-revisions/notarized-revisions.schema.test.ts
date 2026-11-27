@@ -7,6 +7,7 @@ import { notarizedRevisionsContract } from "./notarized-revisions.contract.js"
 import {
 	canonicalRevisionDiffJson,
 	PublishRevisionInputSchema,
+	RevisionDiffSchema,
 	RevisionOverridesSchema,
 	type RevisionDiff,
 } from "./notarized-revisions.schema.js"
@@ -34,6 +35,31 @@ describe("T-015 notarized revisions contract", () => {
 		expect(createHash("sha256").update(canonicalRevisionDiffJson(DIFF)).digest("hex")).toMatch(
 			/^[0-9a-f]{64}$/
 		)
+	})
+
+	it("seal card page keys are 1-based page numbers (no 0, no leading zeros)", () => {
+		const at = { x: 1, y: 1 }
+		expect(RevisionOverridesSchema.safeParse({ sealCards: { "1": at, "12": at } }).success).toBe(
+			true
+		)
+		for (const key of ["0", "01", "-1", "1.5", ""]) {
+			expect(RevisionOverridesSchema.safeParse({ sealCards: { [key]: at } }).success).toBe(false)
+		}
+	})
+
+	it("the diff keeps per-overlay text detail", () => {
+		const item = {
+			id: "4f1c4c55-0e44-4a43-a0a3-2a3fd0a3d001",
+			change: "added" as const,
+			before: null,
+			after: { page: 1, x: 1, y: 2, width: 30, height: 12, text: "Corrected", fontSize: 11 },
+		}
+		const parsed = RevisionDiffSchema.parse({
+			...DIFF,
+			textOverlays: { ...DIFF.textOverlays, items: [item] },
+		})
+		expect(parsed.textOverlays.items).toEqual([item])
+		expect(canonicalRevisionDiffJson(parsed)).toContain('"text":"Corrected"')
 	})
 
 	it("overrides reject non-finite coordinates, bad fonts and certificate-free limits", () => {

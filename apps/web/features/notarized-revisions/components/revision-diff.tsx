@@ -57,6 +57,20 @@ export function RevisionDiffTable({ diff }: { diff: RevisionDiff }) {
 							{row}
 						</li>
 					))}
+					{(overlays.items ?? []).map(item => (
+						<li key={`overlay-${item.id}`} className="grid gap-1 p-2 sm:grid-cols-[10rem_1fr]">
+							<span className="text-muted-foreground">
+								Page {(item.after ?? item.before)?.page} text ({item.change})
+							</span>
+							<span className="break-words">
+								{item.before ? (
+									<span className="line-through decoration-1">{item.before.text}</span>
+								) : null}
+								{item.before && item.after ? " → " : null}
+								{item.after ? <span className="font-medium">{item.after.text}</span> : null}
+							</span>
+						</li>
+					))}
 					{includeText ? <li className="p-2">{SYSTEM_FIELD_LABELS.includeTextFields}</li> : null}
 				</ul>
 			)}

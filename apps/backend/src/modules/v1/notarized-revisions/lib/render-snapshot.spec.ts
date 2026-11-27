@@ -159,7 +159,10 @@ describe("T-015 render snapshot", () => {
 		])
 		expect(diff.sealCards.map(card => card.page)).toEqual([2, 3])
 		expect(diff.sealCards[0]!.after).toEqual({ x: 36.5, y: 700 })
-		expect(diff.textOverlays).toEqual({ added: 1, removed: 0, changed: 0 })
+		expect(diff.textOverlays).toMatchObject({ added: 1, removed: 0, changed: 0 })
+		expect(diff.textOverlays.items?.map(item => [item.change, item.after?.text])).toEqual([
+			["added", "Initialled"],
+		])
 		expect(revisionDiffIsEmpty(diff)).toBe(false)
 
 		const reordered = computeRevisionDiff({
@@ -185,7 +188,28 @@ describe("T-015 render snapshot", () => {
 			base: base({ textOverlays: [a, b] }),
 			overrides: { ...NO_CHANGES, textOverlays: [{ ...a, text: "A2" }] },
 		})
-		expect(diff.textOverlays).toEqual({ added: 0, removed: 1, changed: 1 })
+		expect(diff.textOverlays).toMatchObject({ added: 0, removed: 1, changed: 1 })
+		// L2: the overlay text itself is in the diff (and so in confirmDiffHash and the audit).
+		expect(diff.textOverlays.items).toEqual([
+			{
+				id: a.id,
+				change: "changed",
+				before: { page: 1, x: 10, y: 10, width: 100, height: 20, text: "A", fontSize: 10 },
+				after: { page: 1, x: 10, y: 10, width: 100, height: 20, text: "A2", fontSize: 10 },
+			},
+			{
+				id: b.id,
+				change: "removed",
+				before: { page: 1, x: 10, y: 10, width: 100, height: 20, text: "B", fontSize: 10 },
+				after: null,
+			},
+		])
+		const otherText = computeRevisionDiff({
+			base: base({ textOverlays: [a, b] }),
+			overrides: { ...NO_CHANGES, textOverlays: [{ ...a, text: "A3" }] },
+		})
+		expect(otherText.textOverlays).toMatchObject({ added: 0, removed: 1, changed: 1 })
+		expect(revisionDiffHash(otherText)).not.toBe(revisionDiffHash(diff))
 	})
 
 	it("a system-only NRID refresh is not an admin edit; opting into text fields is", () => {
