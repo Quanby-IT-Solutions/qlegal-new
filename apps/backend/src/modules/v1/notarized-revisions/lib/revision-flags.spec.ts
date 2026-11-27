@@ -1,7 +1,12 @@
 import { isDocumentRevisionsEnabled, isStampTextFieldsEnabled } from "./revision-flags"
 
 const mockEnv: Record<string, string | undefined> = {}
-jest.mock("@/config/env.config", () => ({ env: mockEnv }))
+// Lazy getter: the import above is hoisted, so the env object is read at call time.
+jest.mock("@/config/env.config", () => ({
+	get env() {
+		return mockEnv
+	},
+}))
 
 describe("T-015 flags", () => {
 	afterEach(() => {
