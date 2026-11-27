@@ -158,6 +158,19 @@ class AppRoutes {
   /// on both. `documentFileId` and `role` are query parameters, as on web.
   static const ienSign = '/appointments/:id/ien-sign';
 
+  /// QSIGN's signing page on web (`/appointments/:id/qsign-sign?documentFileId=&role=`).
+  /// A link to it opens the app through the OS (App Links / Universal Links, QA D5), and
+  /// lands on the in-app sign page, which keeps the statement and presence gate in front
+  /// of the act — the same mapping a link inside a message gets (`appointmentLinkFrom`).
+  static const qsignSign = '/appointments/:id/qsign-sign';
+
+  /// Where a [qsignSign] link goes: [ienSignFor] with the link's document and role.
+  static String qsignSignTarget(String appointmentId, Uri link) => ienSignFor(
+    appointmentId,
+    documentFileId: link.queryParameters['documentFileId']?.trim(),
+    role: link.queryParameters['role']?.trim(),
+  );
+
   /// IEN-4 — the notarial book and the sealed PDF, at web's own path. The notary's book
   /// QR code and the scanner (IEN-5) land here.
   static const ienEnbSign = '/appointments/:id/enb-sign';
@@ -705,6 +718,14 @@ GoRouter appRouter(Ref ref) {
             ),
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.qsignSign,
+        name: AppRoutes.qsignSign,
+        redirect: (context, state) => AppRoutes.qsignSignTarget(
+          state.pathParameters['id'] ?? '',
+          state.uri,
+        ),
       ),
       GoRoute(
         path: AppRoutes.ienSign,
