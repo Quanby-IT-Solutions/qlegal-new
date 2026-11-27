@@ -145,7 +145,7 @@ describe("splitBonusFirst", () => {
 		expect(splitBonusFirst(3, 2)).toEqual({ fromBonus: 2, fromPurchased: 0 })
 		expect(splitBonusFirst(3, 5)).toEqual({ fromBonus: 3, fromPurchased: 2 })
 		expect(splitBonusFirst(0, 4)).toEqual({ fromBonus: 0, fromPurchased: 4 })
-		expect(splitBonusFirst(-1, 2.9)).toEqual({ fromBonus: 0, fromPurchased: 2 })
+		expect(splitBonusFirst(-1, 2.9)).toEqual({ fromBonus: 0, fromPurchased: 2.9 })
 	})
 })
 

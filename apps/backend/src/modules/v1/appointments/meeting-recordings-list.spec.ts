@@ -126,8 +126,8 @@ function service() {
 	const recordingAccessExtensions = {
 		openProofStatusByRecording: jest.fn(async () => new Map()),
 	}
-	const deps = Array.from({ length: 23 }, () => ({}) as never)
-	deps[22] = recordingAccessExtensions as never
+	const deps = Array.from({ length: 24 }, () => ({}) as never)
+	deps[23] = recordingAccessExtensions as never
 	const created = new AppointmentsService(
 		...(deps as unknown as ConstructorParameters<typeof AppointmentsService>)
 	)

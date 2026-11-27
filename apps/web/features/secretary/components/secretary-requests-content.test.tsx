@@ -1,8 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { SecretaryAppointment, SecretaryDocumentReview, SecretaryQuicksignProject } from "@repo/contracts"
+import type {
+	SecretaryAppointment,
+	SecretaryDocumentReview,
+	SecretaryQuicksignProject,
+} from "@repo/contracts"
 
 import { DocumentReviewsTable, SecretaryRequestsContent } from "./secretary-requests-content"
 
@@ -262,9 +266,17 @@ describe("DocumentReviewsTable", () => {
 })
 
 describe("SecretaryRequestsContent completed view", () => {
+	const scrollIntoView = Element.prototype.scrollIntoView
+
 	beforeEach(() => {
 		mocks.searchParams = "view=completed"
 		mocks.replace.mockReset()
+		// cmdk EnpFilter in the Filters dialog calls scrollIntoView; jsdom does not implement it.
+		Element.prototype.scrollIntoView = vi.fn()
+	})
+
+	afterEach(() => {
+		Element.prototype.scrollIntoView = scrollIntoView
 	})
 
 	it("lists ended appointments and completed IEN sessions", async () => {

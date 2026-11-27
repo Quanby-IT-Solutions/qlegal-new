@@ -649,7 +649,7 @@ describe("QsignFieldPlacement", () => {
 		expect(listSigningFields).toHaveBeenCalledTimes(1)
 	})
 
-	it("still reloads when a non-notary signer changes", async () => {
+	it("reloads fields when a non-notary signer changes, without reloading the document", async () => {
 		const { rerender } = render(
 			<QsignFieldPlacement
 				scope={quicksignScope}
@@ -658,6 +658,8 @@ describe("QsignFieldPlacement", () => {
 			/>
 		)
 		await screen.findByTestId("field-placement-editor")
+		expect(getSigningDocument).toHaveBeenCalledTimes(1)
+		expect(listSigningFields).toHaveBeenCalledTimes(1)
 
 		rerender(
 			<QsignFieldPlacement
@@ -667,7 +669,8 @@ describe("QsignFieldPlacement", () => {
 			/>
 		)
 
-		await waitFor(() => expect(getSigningDocument).toHaveBeenCalledTimes(2))
+		await waitFor(() => expect(listSigningFields).toHaveBeenCalledTimes(2))
+		expect(getSigningDocument).toHaveBeenCalledTimes(1)
 	})
 })
 
