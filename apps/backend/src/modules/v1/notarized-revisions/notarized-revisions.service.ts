@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
+import { createHash } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
@@ -19,6 +20,7 @@ import {
 import type { Response } from "express"
 
 import {
+	canonicalRevisionDiffJson,
 	NotarizedDocumentsListQuerySchema,
 	RevisionOverridesSchema,
 	type DiscardRevisionDraftInput,
@@ -166,6 +168,9 @@ export class NotarizedRevisionsService {
 		const filters: SQL[] = [
 			eq(quicksignProjects.signingProvider, "qsign"),
 			isNotNull(quicksignProjects.sealedAt),
+			// One row per sealed package: linked projects share the access row, list it once
+			// under its canonical (primary) project.
+			eq(quicksignProjects.id, qsignDocumentAccess.primaryQuicksignProjectId),
 		]
 		if (query.enpUserId) filters.push(eq(quicksignProjects.enpUserId, query.enpUserId))
 		if (query.from) filters.push(gte(quicksignProjects.sealedAt, manilaDayStart(query.from)))
@@ -749,9 +754,14 @@ export class NotarizedRevisionsService {
 
 	// ---------------------------------------------------------------- internals
 
-	/** A sealed QSign project and the access row of its current version; 404 otherwise. */
+	/**
+	 * A sealed QSign project and the access row of its current version; 404 otherwise. A linked
+	 * project (shared package) is canonicalized to `access.primaryQuicksignProjectId`, so drafts,
+	 * publish and retries always operate on the one canonical package.
+	 */
 	private async revisableHead(
-		projectId: string
+		projectId: string,
+		canonical = false
 	): Promise<{ project: RevisionProject; access: QsignDocumentAccessRow }> {
 		const [project] = await db
 			.select({
@@ -782,6 +792,10 @@ export class NotarizedRevisionsService {
 				"This document was sealed before QS codes existed and can't be corrected here.",
 				"NOT_REVISABLE"
 			)
+		}
+		if (access.primaryQuicksignProjectId !== project.id) {
+			if (canonical) notFound()
+			return this.revisableHead(access.primaryQuicksignProjectId, true)
 		}
 		return { project, access }
 	}
@@ -901,12 +915,19 @@ export class NotarizedRevisionsService {
 		}
 	}
 
-	/** Backdrop bytes and page geometry; they depend only on the base and the text-field choice. */
+	/**
+	 * Backdrop bytes and page geometry. They depend on the base, the text-field choice and the
+	 * signer edits (the certificate prints the corrected names/IDs live in the editor).
+	 */
 	private async backdropFor(
 		ctx: { base: RevisionBase; sources: RevisionSources; revision: RevisionRow },
 		overrides: RevisionOverrides
 	) {
-		const key = `${ctx.base.access.id}:${revisionPrintsTextFields(ctx.base, overrides)}`
+		const key = backdropCacheKey(
+			ctx.base.access.id,
+			revisionPrintsTextFields(ctx.base, overrides),
+			overrides.affiants
+		)
 		const cached = this.backdrops.get(key)
 		if (cached) return cached
 		const composed = await composeRevision({
@@ -1041,4 +1062,18 @@ function scUploadStatusOf(
 		default:
 			return null
 	}
+}
+
+/** T-015 L5: backdrop cache key, including the signer edits so certificate names refresh. */
+export function backdropCacheKey(
+	accessId: string,
+	printsTextFields: boolean,
+	affiants: RevisionOverrides["affiants"]
+): string {
+	const edits = [...affiants]
+		.sort((a, b) => a.index - b.index)
+		.map(row => canonicalRevisionDiffJson(row))
+		.join(",")
+	const digest = createHash("sha256").update(edits, "utf8").digest("hex").slice(0, 16)
+	return `${accessId}:${printsTextFields}:${digest}`
 }

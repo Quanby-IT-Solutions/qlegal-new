@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
-import { eq } from "drizzle-orm"
+import { asc, eq, inArray } from "drizzle-orm"
 
 import {
 	enpProfiles,
@@ -19,7 +19,10 @@ import { buildNotarizedRevisionNoticeEmail } from "@/services/email/notarized-re
 import { db } from "@/common/database/database.client"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { qsignDocumentVerifyUrl } from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
+import {
+	projectIdsForQsignDocumentAccess,
+	qsignDocumentVerifyUrl,
+} from "@/modules/v1/qsign-document-access/lib/qsign-document-access.lookup"
 
 /** Retry schedule for a corrected-copy notice (~15 min). Failures never undo the publish. */
 export const REVISION_DELIVERY_RETRY_DELAYS_MS = [
@@ -87,21 +90,15 @@ export class RevisionDeliveryService {
 		if (revision.deliveredAt) return "done"
 		if (!revision.resultAccessId || !revision.resultFileObjectId || !revision.reason) return "abort"
 
-		const [project] = await db
-			.select({
-				id: quicksignProjects.id,
-				enpUserId: quicksignProjects.enpUserId,
-				title: quicksignProjects.title,
-				appointmentId: quicksignProjects.appointmentId,
-				documentFileObjectId: quicksignProjects.documentFileObjectId,
-			})
-			.from(quicksignProjects)
-			.where(eq(quicksignProjects.id, revision.primaryQuicksignProjectId))
-			.limit(1)
-		if (!project) return "abort"
-		const [[next], [base], [enp]] = await Promise.all([
+		const [[next], [base]] = await Promise.all([
 			db
-				.select({ code: qsignDocumentAccess.verificationCode })
+				.select({
+					id: qsignDocumentAccess.id,
+					rootAccessId: qsignDocumentAccess.rootAccessId,
+					code: qsignDocumentAccess.verificationCode,
+					notarizedFileObjectId: qsignDocumentAccess.notarizedFileObjectId,
+					primaryQuicksignProjectId: qsignDocumentAccess.primaryQuicksignProjectId,
+				})
 				.from(qsignDocumentAccess)
 				.where(eq(qsignDocumentAccess.id, revision.resultAccessId))
 				.limit(1),
@@ -113,18 +110,41 @@ export class RevisionDeliveryService {
 				.from(qsignDocumentAccess)
 				.where(eq(qsignDocumentAccess.id, revision.baseAccessId))
 				.limit(1),
-			db
-				.select({ email: users.email })
-				.from(enpProfiles)
-				.innerJoin(users, eq(users.id, enpProfiles.userId))
-				.where(eq(enpProfiles.userId, project.enpUserId))
-				.limit(1),
 		])
 		if (!next || !base) return "abort"
+
+		// Every project sharing the package (linked signers too), not only the primary one.
+		const projectIds = await projectIdsForQsignDocumentAccess(next)
+		const projects = await db
+			.select({
+				id: quicksignProjects.id,
+				enpUserId: quicksignProjects.enpUserId,
+				title: quicksignProjects.title,
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+			})
+			.from(quicksignProjects)
+			.where(inArray(quicksignProjects.id, projectIds))
+			.orderBy(asc(quicksignProjects.id))
+		const project =
+			projects.find(row => row.id === revision.primaryQuicksignProjectId) ?? projects[0]
+		if (!project) return "abort"
+		const [enp] = await db
+			.select({ email: users.email })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(eq(enpProfiles.userId, project.enpUserId))
+			.limit(1)
 		const enpEmail = enp?.email?.trim() ?? ""
-		const recipients = await resolveDeliveryRecipients(project, enpEmail)
-		const full = uniqueEmails([enpEmail, ...recipients.principals])
-		const witnesses = uniqueEmails(recipients.witnesses).filter(
+		const principalEmails: string[] = []
+		const witnessEmails: string[] = []
+		for (const row of projects) {
+			const recipients = await resolveDeliveryRecipients(row, enpEmail)
+			principalEmails.push(...recipients.principals)
+			witnessEmails.push(...recipients.witnesses)
+		}
+		const full = uniqueEmails([enpEmail, ...principalEmails])
+		const witnesses = uniqueEmails(witnessEmails).filter(
 			witness => !full.some(email => email.toLowerCase() === witness.toLowerCase())
 		)
 		const newCode = formatVerificationCode(next.code)
@@ -135,6 +155,7 @@ export class RevisionDeliveryService {
 		if (!pdf?.length) return "retry"
 
 		let failed = 0
+		const enpKey = enpEmail.toLowerCase()
 		const send = async (to: string, includePasswordNote: boolean) => {
 			const key = to.toLowerCase()
 			if (sent.has(key)) return
@@ -147,6 +168,7 @@ export class RevisionDeliveryService {
 				includePasswordNote,
 				// No stored copy of the base password could be reused (local setups only).
 				passwordRotated: !base.passwordCiphertext,
+				recipientIsEnp: Boolean(enpKey) && key === enpKey,
 			})
 			try {
 				await this.email.sendNotarizedRevisionNotice(to, { ...mail, pdf })
@@ -160,11 +182,22 @@ export class RevisionDeliveryService {
 		for (const to of full) await send(to, true)
 		for (const to of witnesses) await send(to, false)
 
-		if (!sent.has("#messages")) {
+		// One Messages notice per principal across the package (linked projects included).
+		for (const row of projects) {
+			let principalUserId: string | null
 			try {
-				const principalUserId = await resolvePrincipalUserId(project)
+				principalUserId = await resolvePrincipalUserId(row)
+			} catch (error) {
+				failed += 1
+				const message = error instanceof Error ? error.message : String(error)
+				this.log.warn(`Corrected-copy Messages notice failed: ${message.slice(0, 200)}`)
+				continue
+			}
+			const key = `#messages:${principalUserId ?? `project:${row.id}`}`
+			if (sent.has(key)) continue
+			try {
 				await this.messages.postDocumentRevisionSystemMessage({
-					enpUserId: project.enpUserId,
+					enpUserId: row.enpUserId,
 					principalUserId,
 					documentTitle: project.title,
 					reason: revision.reason,
@@ -172,7 +205,7 @@ export class RevisionDeliveryService {
 					previousCode,
 					verifyUrl,
 				})
-				sent.add("#messages")
+				sent.add(key)
 			} catch (error) {
 				failed += 1
 				const message = error instanceof Error ? error.message : String(error)
