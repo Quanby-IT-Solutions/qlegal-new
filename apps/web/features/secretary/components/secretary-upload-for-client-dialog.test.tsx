@@ -9,6 +9,10 @@ import {
 
 const mutate = vi.fn()
 
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}))
+
 vi.mock("@/features/document-review/components/documents-upload-step", () => ({
 	DocumentsUploadStep: () => <div>Documents</div>,
 }))
@@ -69,7 +73,9 @@ vi.mock("@/features/secretary/api/secretary.hooks", () => ({
 
 vi.mock("@/features/document-review/lib/group-uploaded-documents-by-type", async importOriginal => {
 	const actual =
-		await importOriginal<typeof import("@/features/document-review/lib/group-uploaded-documents-by-type")>()
+		await importOriginal<
+			typeof import("@/features/document-review/lib/group-uploaded-documents-by-type")
+		>()
 	return {
 		...actual,
 		canSubmitDocumentUpload: () => true,
@@ -119,7 +125,7 @@ describe("SecretaryUploadForClientDialog", () => {
 		expect(screen.getByText("All signers join one shared session.")).toBeVisible()
 		expect(screen.queryByLabelText("Signer admission (REN)")).not.toBeInTheDocument()
 		expect(screen.queryByText(/queued one-at-a-time/i)).not.toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeDisabled()
+		expect(screen.getByRole("button", { name: "Next" })).toBeEnabled()
 		expect(screen.queryByRole("button", { name: "Create request" })).not.toBeInTheDocument()
 	})
 
@@ -132,7 +138,7 @@ describe("SecretaryUploadForClientDialog", () => {
 		await user.click(await screen.findByRole("option", { name: "Atty. Rivera" }))
 		await user.click(screen.getByRole("option", { name: /clients Testing/i }))
 
-		const next = screen.getByRole("button", { name: "Next: Document details" })
+		const next = screen.getByRole("button", { name: "Next" })
 		expect(next).toBeEnabled()
 		expect(screen.queryByRole("heading", { name: "Document details" })).not.toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: "Create request" })).not.toBeInTheDocument()
@@ -148,6 +154,6 @@ describe("SecretaryUploadForClientDialog", () => {
 		expect(screen.getByText("Document details form")).toBeVisible()
 		expect(screen.getByRole("button", { name: "Create request" })).toBeVisible()
 		expect(screen.getByRole("button", { name: "Back to upload" })).toBeVisible()
-		expect(screen.queryByRole("button", { name: "Next: Document details" })).not.toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument()
 	})
 })

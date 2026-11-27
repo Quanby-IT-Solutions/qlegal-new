@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import { describe, expect, it } from "vitest"
 
 import { CONSULTATION_SLOT_TAKEN_MESSAGE } from "@repo/contracts"
-import { describe, expect, it } from "vitest"
 
 describe("principal upload QR slot conflict wiring", () => {
 	const source = readFileSync(path.join(__dirname, "principal-upload-document-form.tsx"), "utf8")
@@ -15,8 +15,10 @@ describe("principal upload QR slot conflict wiring", () => {
 	})
 
 	it("passes invite-locked ENP into NotarizationAppointmentCard", () => {
-		expect(source).toContain("enpId={lockedEnp?.inviteToken ? lockedEnp.id : null}")
-		expect(source).toContain("inviteToken={lockedEnp?.inviteToken ?? null}")
+		expect(source).toContain(
+			"enpId={effectiveLockedEnp?.inviteToken ? effectiveLockedEnp.id : null}"
+		)
+		expect(source).toContain("inviteToken={effectiveLockedEnp?.inviteToken ?? null}")
 		expect(source).toContain("scheduleError={scheduleError}")
 		expect(source).toContain("holdMinutes={sessionDurationMinutes}")
 	})
