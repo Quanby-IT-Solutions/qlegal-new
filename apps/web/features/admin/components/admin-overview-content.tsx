@@ -2,17 +2,45 @@
 
 import type { Route } from "next"
 import Link from "next/link"
+import {
+	Alert02FreeIcons,
+	ArrowRight01FreeIcons,
+	Coins01FreeIcons,
+	CreditCardFreeIcons,
+	DocumentValidationFreeIcons,
+	File01FreeIcons,
+	IdVerifiedFreeIcons,
+	Money03FreeIcons,
+	RefreshFreeIcons,
+	UserBlock01FreeIcons,
+	UserGroupFreeIcons,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 import { useQuery } from "@tanstack/react-query"
 
 import type { AdminDashboardStats, AdminDoconchainParentOrg } from "@repo/contracts"
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
-import { Skeleton } from "@/core/components/ui/skeleton"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
 import {
 	useAdminDashboardQuery,
 	useAdminDoconchainParentOrgQuery,
 } from "@/features/admin/api/admin.hooks"
 import { AdminOverviewInsightsSection } from "@/features/admin/components/admin-overview-insights"
+import {
+	compactPhp,
+	ErrorPanel,
+	formatPhp,
+	MetricCard,
+	MetricCardSkeleton,
+	SectionHeading,
+} from "@/features/admin/components/admin-overview-ui"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
@@ -31,17 +59,42 @@ function healthLabel(tone: HealthTone): string {
 	}
 }
 
-function healthClass(tone: HealthTone): string {
-	switch (tone) {
-		case "healthy":
-			return "font-medium text-emerald-600"
-		case "degraded":
-			return "font-medium text-yellow-600"
-		case "down":
-			return "font-medium text-destructive"
-		default:
-			return "text-muted-foreground font-medium"
-	}
+const HEALTH_PILL: Record<HealthTone, { pill: string; dot: string }> = {
+	healthy: {
+		pill: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+		dot: "bg-emerald-500",
+	},
+	degraded: {
+		pill: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+		dot: "bg-amber-500",
+	},
+	down: { pill: "bg-red-500/10 text-red-700 dark:text-red-400", dot: "bg-red-500" },
+	unknown: { pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/50" },
+}
+
+function HealthPill({ tone }: { tone: HealthTone }) {
+	const style = HEALTH_PILL[tone]
+	return (
+		<span
+			className={cn(
+				"inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+				style.pill
+			)}
+		>
+			<span className="relative flex size-2">
+				{tone === "healthy" ? (
+					<span
+						className={cn(
+							"absolute inline-flex size-full animate-ping rounded-full opacity-60 motion-reduce:hidden",
+							style.dot
+						)}
+					/>
+				) : null}
+				<span className={cn("relative inline-flex size-2 rounded-full", style.dot)} />
+			</span>
+			{healthLabel(tone)}
+		</span>
+	)
 }
 
 function useBackendHealthQuery() {
@@ -72,18 +125,32 @@ function useBackendHealthQuery() {
 	})
 }
 
-export const platformQuickActions: { label: string; href: Route }[] = [
-	{ label: "View KYC cases awaiting review", href: "/admin/identity-audit" },
-	{ label: "Request ENB inspect or copy access", href: "/admin/enb-access" },
-	{ label: "Review certified true copy requests", href: "/admin/ctc-requests" },
-	{ label: "Retry failed SC sync entries", href: "/admin/sc-sync-monitor" },
-	{ label: "Approve pending payments", href: "/admin/payments" },
-	{ label: "Review suspended user accounts", href: "/admin/users" },
+type QuickAction = { label: string; href: Route; icon: IconSvgElement }
+
+export const platformQuickActions: QuickAction[] = [
+	{
+		label: "View KYC cases awaiting review",
+		href: "/admin/identity-audit",
+		icon: IdVerifiedFreeIcons,
+	},
+	{ label: "Request ENB inspect or copy access", href: "/admin/enb-access", icon: File01FreeIcons },
+	{
+		label: "Review certified true copy requests",
+		href: "/admin/ctc-requests",
+		icon: DocumentValidationFreeIcons,
+	},
+	{ label: "Retry failed SC sync entries", href: "/admin/sc-sync-monitor", icon: RefreshFreeIcons },
+	{ label: "Approve pending payments", href: "/admin/payments", icon: CreditCardFreeIcons },
+	{ label: "Review suspended user accounts", href: "/admin/users", icon: UserBlock01FreeIcons },
 ]
 
-export const subOrgQuickActions: { label: string; href: Route }[] = [
-	{ label: "Stock Qredits and grant them to ENPs", href: "/admin/tokens" },
-	{ label: "View payments for your organization", href: "/admin/payments" },
+export const subOrgQuickActions: QuickAction[] = [
+	{ label: "Stock Qredits and grant them to ENPs", href: "/admin/tokens", icon: Coins01FreeIcons },
+	{
+		label: "View payments for your organization",
+		href: "/admin/payments",
+		icon: CreditCardFreeIcons,
+	},
 ]
 
 export function AdminOverviewContent() {
@@ -96,11 +163,13 @@ export function AdminOverviewContent() {
 	const stats = dashboardQ.data as AdminDashboardStats | undefined
 	const vault = vaultQ.data as AdminDoconchainParentOrg | undefined
 
-	const scSyncTone: HealthTone = dashboardQ.isError
+	const scSyncTone: HealthTone = dashboardQ.isLoading
 		? "unknown"
-		: (stats?.failedSyncs ?? 0) > 0
-			? "degraded"
-			: "healthy"
+		: dashboardQ.isError
+			? "unknown"
+			: (stats?.failedSyncs ?? 0) > 0
+				? "degraded"
+				: "healthy"
 
 	const vaultTone: HealthTone = vaultQ.isLoading
 		? "unknown"
@@ -111,134 +180,127 @@ export function AdminOverviewContent() {
 				: "degraded"
 
 	const backendTone: HealthTone = healthQ.data?.api ?? (healthQ.isLoading ? "unknown" : "down")
-	const databaseTone: HealthTone =
-		healthQ.data?.database ?? (healthQ.isLoading ? "unknown" : "unknown")
+	const databaseTone: HealthTone = healthQ.data?.database ?? "unknown"
 	const quickActions = isSubOrgAdmin ? subOrgQuickActions : platformQuickActions
+	const healthRows: { label: string; tone: HealthTone }[] = [
+		{ label: "Backend API", tone: backendTone },
+		{ label: "SC Sync Service", tone: scSyncTone },
+		{ label: "Document Vault", tone: vaultTone },
+		{ label: "Database", tone: databaseTone },
+	]
 
 	return (
-		<div className="space-y-6">
-			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-				{dashboardQ.isLoading ? (
-					<>
-						<KpiSkeleton />
-						<KpiSkeleton />
-						<KpiSkeleton />
-						<KpiSkeleton />
-					</>
-				) : dashboardQ.isError ? (
-					<Card className="sm:col-span-2 lg:col-span-4">
-						<CardContent className="text-destructive pt-6 text-sm">
-							Could not load dashboard metrics. Refresh and try again.
-						</CardContent>
-					</Card>
+		<div className="space-y-8">
+			<section className="space-y-3">
+				<SectionHeading title="At a glance" description="Platform totals right now" />
+				{dashboardQ.isError ? (
+					<ErrorPanel
+						message="We couldn't load dashboard metrics."
+						onRetry={() => void dashboardQ.refetch()}
+						retrying={dashboardQ.isFetching}
+					/>
 				) : (
-					<>
-						<KpiCard
-							title="Total Users"
-							value={stats?.totalUsers ?? 0}
-							subtitle={`${stats?.activeUsers ?? 0} active`}
-						/>
-						<KpiCard
-							title="Revenue (PHP)"
-							value={(stats?.revenuePaid ?? 0).toLocaleString()}
-							subtitle={`${(stats?.revenuePending ?? 0).toLocaleString()} pending`}
-						/>
-						<KpiCard
-							title="Failed Syncs"
-							value={stats?.failedSyncs ?? 0}
-							subtitle="Requires attention"
-						/>
-						<KpiCard
-							title="Pending Verifications"
-							value={stats?.pendingVerifications ?? 0}
-							subtitle="Needs KYC review"
-						/>
-					</>
+					<div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+						{dashboardQ.isLoading ? (
+							<>
+								<MetricCardSkeleton />
+								<MetricCardSkeleton />
+								<MetricCardSkeleton />
+								<MetricCardSkeleton />
+							</>
+						) : (
+							<>
+								<MetricCard
+									title="Total Users"
+									icon={UserGroupFreeIcons}
+									value={(stats?.totalUsers ?? 0).toLocaleString()}
+									subtitle={`${(stats?.activeUsers ?? 0).toLocaleString()} active`}
+								/>
+								<MetricCard
+									title="Revenue (PHP)"
+									icon={Money03FreeIcons}
+									tone="success"
+									value={formatPhp(stats?.revenuePaid ?? 0)}
+									subtitle={`${compactPhp(stats?.revenuePending ?? 0)} pending`}
+								/>
+								<MetricCard
+									title="Failed Syncs"
+									icon={RefreshFreeIcons}
+									tone={(stats?.failedSyncs ?? 0) > 0 ? "danger" : "success"}
+									value={(stats?.failedSyncs ?? 0).toLocaleString()}
+									subtitle={(stats?.failedSyncs ?? 0) > 0 ? "Requires attention" : "All synced"}
+								/>
+								<MetricCard
+									title="Pending Verifications"
+									icon={Alert02FreeIcons}
+									tone={(stats?.pendingVerifications ?? 0) > 0 ? "warning" : "success"}
+									value={(stats?.pendingVerifications ?? 0).toLocaleString()}
+									subtitle="Needs KYC review"
+								/>
+							</>
+						)}
+					</div>
 				)}
-			</div>
+			</section>
 
 			{profileQ.data && !isSubOrgAdmin ? <AdminOverviewInsightsSection /> : null}
 
-			<div className="grid gap-6 lg:grid-cols-2">
-				<Card>
-					<CardHeader>
-						<CardTitle>Quick Actions</CardTitle>
-					</CardHeader>
-					<CardContent className="text-muted-foreground text-sm">
-						<ul className="list-inside list-disc space-y-1">
-							{quickActions.map(action => (
-								<li key={action.href}>
-									<Link
-										href={action.href}
-										className="text-foreground hover:text-primary underline-offset-4 hover:underline"
+			<section className="space-y-3">
+				<SectionHeading title="Operations" />
+				<div className="grid gap-4 lg:grid-cols-3">
+					<Card className="lg:col-span-2">
+						<CardHeader>
+							<CardTitle className="font-semibold">Quick Actions</CardTitle>
+							<CardDescription className="text-xs">
+								Jump straight to common admin tasks
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<ul className="grid gap-2 sm:grid-cols-2">
+								{quickActions.map(action => (
+									<li key={action.href}>
+										<Link
+											href={action.href}
+											className="group/qa border-border/60 hover:border-primary/40 hover:bg-primary/5 focus-visible:ring-ring/50 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors outline-none focus-visible:ring-3"
+										>
+											<span className="bg-primary/10 text-primary flex size-8 shrink-0 items-center justify-center rounded-md">
+												<HugeiconsIcon icon={action.icon} className="size-4" strokeWidth={2} />
+											</span>
+											<span className="text-foreground min-w-0 flex-1 font-medium">
+												{action.label}
+											</span>
+											<HugeiconsIcon
+												icon={ArrowRight01FreeIcons}
+												className="text-muted-foreground group-hover/qa:text-primary size-4 shrink-0 transition-transform group-hover/qa:translate-x-0.5"
+												strokeWidth={2}
+											/>
+										</Link>
+									</li>
+								))}
+							</ul>
+						</CardContent>
+					</Card>
+					<Card>
+						<CardHeader>
+							<CardTitle className="font-semibold">System Health</CardTitle>
+							<CardDescription className="text-xs">Live status of core services</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<ul className="divide-border/60 divide-y">
+								{healthRows.map(row => (
+									<li
+										key={row.label}
+										className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
 									>
-										{action.label}
-									</Link>
-								</li>
-							))}
-						</ul>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardHeader>
-						<CardTitle>System Health</CardTitle>
-					</CardHeader>
-					<CardContent className="text-muted-foreground text-sm">
-						<ul className="space-y-2">
-							<li className="flex items-center justify-between">
-								<span>Backend API</span>
-								<span className={healthClass(backendTone)}>{healthLabel(backendTone)}</span>
-							</li>
-							<li className="flex items-center justify-between">
-								<span>SC Sync Service</span>
-								<span className={healthClass(scSyncTone)}>{healthLabel(scSyncTone)}</span>
-							</li>
-							<li className="flex items-center justify-between">
-								<span>Document Vault</span>
-								<span className={healthClass(vaultTone)}>{healthLabel(vaultTone)}</span>
-							</li>
-							<li className="flex items-center justify-between">
-								<span>Database</span>
-								<span className={healthClass(databaseTone)}>{healthLabel(databaseTone)}</span>
-							</li>
-						</ul>
-					</CardContent>
-				</Card>
-			</div>
+										<span className="text-sm font-medium">{row.label}</span>
+										<HealthPill tone={row.tone} />
+									</li>
+								))}
+							</ul>
+						</CardContent>
+					</Card>
+				</div>
+			</section>
 		</div>
-	)
-}
-
-function KpiCard({
-	title,
-	value,
-	subtitle,
-}: {
-	title: string
-	value: string | number
-	subtitle: string
-}) {
-	return (
-		<Card>
-			<CardContent className="pt-6">
-				<p className="text-muted-foreground text-xs font-medium tracking-wider uppercase">
-					{title}
-				</p>
-				<p className="mt-1 text-2xl font-bold">{value}</p>
-				<p className="text-muted-foreground mt-0.5 text-xs">{subtitle}</p>
-			</CardContent>
-		</Card>
-	)
-}
-
-function KpiSkeleton() {
-	return (
-		<Card>
-			<CardContent className="space-y-2 pt-6">
-				<Skeleton className="h-3 w-24" />
-				<Skeleton className="h-8 w-16" />
-				<Skeleton className="h-3 w-20" />
-			</CardContent>
-		</Card>
 	)
 }

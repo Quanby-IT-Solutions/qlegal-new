@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import {
-	compactPhp,
-	formatMonthLabel,
-	humanizeKey,
-	initialsOf,
-	percentChange,
-} from "./admin-overview-insights"
+import { formatMonthLabel, humanizeKey, initialsOf } from "./admin-overview-insights"
+import { compactPhp, formatPhp, percentChange } from "./admin-overview-ui"
 
 describe("admin overview insights helpers", () => {
 	it("labels months for the chart axis", () => {
@@ -20,7 +15,8 @@ describe("admin overview insights helpers", () => {
 		expect(percentChange(3, 0)).toBeNull()
 	})
 
-	it("formats compact peso amounts for the axis", () => {
+	it("formats peso amounts", () => {
+		expect(formatPhp(68029)).toBe("₱68,029")
 		expect(compactPhp(950)).toBe("₱950")
 		expect(compactPhp(12_400)).toBe("₱12k")
 		expect(compactPhp(2_500_000)).toBe("₱2.5M")
