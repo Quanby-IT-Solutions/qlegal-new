@@ -8,7 +8,7 @@ import {
 } from "./certificate-layout.js"
 import { certificateNotarialRegistryId, resolvedCertificateValues } from "./certificate-values.js"
 import { NotarialRenderError } from "./errors.js"
-import { embedKnown, redrawNotarialSealCards, renderNotarialFrame } from "./render-frame.js"
+import { embedNotarialLogos, redrawNotarialSealCards, renderNotarialFrame } from "./render-frame.js"
 import { embedSeal, embedSignature, type JuratSnapshot } from "./render-jurat.js"
 import { resolveCertificatePage } from "./resolve-certificate.js"
 import { stampVerification } from "./stamp-verification.js"
@@ -185,9 +185,13 @@ export async function composeResolvedNotarizedPdf(input: {
 			// verification landing page, because no code existed to carry.
 			await redrawNotarialSealCards(pdf, frame, { seal, signature })
 		} else {
-			const notarioLogo = await embedKnown(pdf, assets.notarioPhLogo, "NotarioPH logo")
-			const quanbyLogo = await embedKnown(pdf, assets.quanbyLegalLogo, "Quanby Legal logo")
-			await renderNotarialFrame(pdf, frame, { seal, signature, notarioLogo, quanbyLogo })
+			const logos = await embedNotarialLogos(pdf)
+			await renderNotarialFrame(pdf, frame, {
+				seal,
+				signature,
+				notarioLogo: logos.notario,
+				quanbyLogo: logos.quanby,
+			})
 		}
 	}
 
