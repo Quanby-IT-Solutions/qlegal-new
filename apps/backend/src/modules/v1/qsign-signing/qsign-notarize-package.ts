@@ -722,6 +722,8 @@ export async function loadCeremonySignatures(
 				height: field.height,
 				pageNumber: field.page,
 				rotation: fieldRotation(field.rotation),
+				// Long values wrap/clip inside the field box, never over the document.
+				fitToBox: true,
 			})
 			continue
 		}
