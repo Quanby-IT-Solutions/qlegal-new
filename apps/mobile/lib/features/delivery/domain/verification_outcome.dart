@@ -118,6 +118,47 @@ class VerificationResult {
         executedAt: DateTime.tryParse(json['executedAt'] as String? ?? ''),
       );
 
+  /// Reads QSIGN's Tier 1 answer (`GET /document-verification/{code}`).
+  ///
+  /// `verified` is the registry confirming the seal; `not_found` is a negative answer.
+  /// **A voided notarial book entry is not verified**: the seal is genuine but the notary
+  /// has voided the act it records. Any other status is a vocabulary this build does not
+  /// know, which is [VerificationOutcome.couldNotCheck], never a negative.
+  static VerificationResult fromQsignJson(Map<String, Object?> json) {
+    final Object? status = json['status'];
+    if (status == 'not_found') {
+      return VerificationResult(
+        outcome: VerificationOutcome.notVerified,
+        documentCode: _string(json['scannedCode']),
+      );
+    }
+    if (status != 'verified') {
+      return const VerificationResult(
+        outcome: VerificationOutcome.couldNotCheck,
+      );
+    }
+    final Object? document = json['document'];
+    final Object? notary = json['notary'];
+    final Map<String, Object?> doc = document is Map<String, Object?>
+        ? document
+        : const <String, Object?>{};
+    final Map<String, Object?> enp = notary is Map<String, Object?>
+        ? notary
+        : const <String, Object?>{};
+    return VerificationResult(
+      outcome: json['entryVoided'] == true
+          ? VerificationOutcome.notVerified
+          : VerificationOutcome.verified,
+      documentCode: _string(json['verificationCode']),
+      actNumber: _string(json['enbEntryNumber']),
+      title: _string(doc['title']),
+      notaryName: _string(enp['name']),
+      executedAt: DateTime.tryParse(
+        _string(doc['notarizedAt']) ?? _string(doc['sealedAt']) ?? '',
+      ),
+    );
+  }
+
   static String? _string(Object? value) {
     if (value is! String) return null;
     final String trimmed = value.trim();
