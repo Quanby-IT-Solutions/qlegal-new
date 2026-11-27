@@ -11,10 +11,20 @@ import { fileObjects, uploadSessions } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { assertFileSizeForBucket, maxBytesForBucket } from "./file-buckets"
 import { FilesService } from "./files.service"
 
 /** The most bytes one chunk may carry. Matches the raw body parser limit in `app.config.ts`. */
 export const RESUMABLE_CHUNK_MAX_BYTES = 16 * 1024 * 1024
+
+/**
+ * Where a completed upload is stored: `uploadOpenDocumentForClient` writes to the documents
+ * bucket, so that bucket's cap is the most a resumable upload may declare.
+ */
+export const RESUMABLE_UPLOAD_BUCKET = "qlegal-documents" as const
+
+/** The most bytes a resumable upload may declare at begin (the destination bucket's cap). */
+export const RESUMABLE_UPLOAD_MAX_BYTES = maxBytesForBucket(RESUMABLE_UPLOAD_BUCKET)
 
 /**
  * Resumable uploads for the mobile app (`/files/uploads`).
@@ -47,6 +57,9 @@ export class ResumableUploadsService {
 		if (!Number.isSafeInteger(args.totalBytes) || args.totalBytes <= 0) {
 			throw new BadRequestException("`totalBytes` must be a positive integer")
 		}
+		// Refused before any byte arrives: a declared size the destination bucket would reject
+		// at completion is not worth receiving (413, as the single-shot upload answers).
+		assertFileSizeForBucket(RESUMABLE_UPLOAD_BUCKET, args.totalBytes)
 		await mkdir(ResumableUploadsService.fragmentDir, { recursive: true })
 		// Only the extension is kept from the client's name; the path itself is ours.
 		const ext = path.extname(path.basename(args.filename)).replace(/[^.a-zA-Z0-9]/g, "") || ".bin"

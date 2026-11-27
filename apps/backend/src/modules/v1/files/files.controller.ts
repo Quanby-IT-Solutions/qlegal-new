@@ -8,6 +8,7 @@ import {
 	NotFoundException,
 	Param,
 	Patch,
+	PayloadTooLargeException,
 	Post,
 	Query,
 	Req,
@@ -58,7 +59,7 @@ import {
 	openLocalDiskObject,
 } from "./local-disk-signed-url"
 import { fileResponseHeaders } from "./lib/file-response-headers"
-import { ResumableUploadsService } from "./resumable-uploads.service"
+import { RESUMABLE_UPLOAD_MAX_BYTES, ResumableUploadsService } from "./resumable-uploads.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -762,9 +763,12 @@ export class FilesController {
 		if (!filename || !mime) {
 			throw new BadRequestException("`filename` and `mimeType` are required")
 		}
-		if (totalBytes > uploadLimitsBytes) {
-			// The same ceiling the single-shot routes apply, checked before any byte arrives.
-			throw new BadRequestException("File exceeds the maximum upload size")
+		if (totalBytes > RESUMABLE_UPLOAD_MAX_BYTES) {
+			// The destination bucket's cap (qlegal-documents), checked before any byte arrives
+			// and before the rate limit spends a slot. The service checks it again.
+			throw new PayloadTooLargeException(
+				`File exceeds maximum size of ${RESUMABLE_UPLOAD_MAX_BYTES} bytes for bucket "qlegal-documents"`
+			)
 		}
 		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,

@@ -1,12 +1,13 @@
-import { BadRequestException, NotFoundException } from "@nestjs/common"
+import { BadRequestException, NotFoundException, PayloadTooLargeException } from "@nestjs/common"
 import { existsSync } from "node:fs"
 import { readFile, rm } from "node:fs/promises"
 import type { Express } from "express"
 
 import { fileObjects, uploadSessions } from "@repo/db/schema"
 
+import { maxBytesForBucket } from "./file-buckets"
 import type { FilesService } from "./files.service"
-import { ResumableUploadsService } from "./resumable-uploads.service"
+import { RESUMABLE_UPLOAD_MAX_BYTES, ResumableUploadsService } from "./resumable-uploads.service"
 
 type SessionRow = {
 	id: string
@@ -103,6 +104,27 @@ describe("ResumableUploadsService", () => {
 				service.begin({ userId: "u1", filename: "a.pdf", mime: "application/pdf", totalBytes })
 			).rejects.toBeInstanceOf(BadRequestException)
 		}
+	})
+
+	it("refuses at begin a declared size over the documents bucket cap, and accepts the cap", async () => {
+		const { service } = makeService()
+		expect(RESUMABLE_UPLOAD_MAX_BYTES).toBe(maxBytesForBucket("qlegal-documents"))
+		expect(RESUMABLE_UPLOAD_MAX_BYTES).toBe(50 * 1024 * 1024)
+		for (const totalBytes of [RESUMABLE_UPLOAD_MAX_BYTES + 1, 4 * 1024 * 1024 * 1024]) {
+			await expect(
+				service.begin({ userId: "u1", filename: "a.pdf", mime: "application/pdf", totalBytes })
+			).rejects.toBeInstanceOf(PayloadTooLargeException)
+		}
+		expect(mockStore.session).toBeNull()
+
+		await expect(
+			service.begin({
+				userId: "u1",
+				filename: "a.pdf",
+				mime: "application/pdf",
+				totalBytes: RESUMABLE_UPLOAD_MAX_BYTES,
+			})
+		).resolves.toMatchObject({ receivedBytes: 0 })
 	})
 
 	it("keeps only the extension of the client's file name in the fragment path", async () => {
