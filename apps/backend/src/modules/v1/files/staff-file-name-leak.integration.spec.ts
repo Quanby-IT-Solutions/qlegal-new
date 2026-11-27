@@ -87,7 +87,7 @@ describe("T-009 M2 neutral staff storage keys (pure)", () => {
 	it("L-c: ?variant=signed answers JSON { url: null } (no stream) when the URL is withheld", async () => {
 		const { FilesController } = await import("./files.controller")
 		const { piped, json, service, res } = controllerHarness(null)
-		const controller = new FilesController(service as never, {} as never)
+		const controller = new FilesController(service as never, {} as never, {} as never)
 		await controller.download(
 			"f1",
 			{ query: { variant: "signed" }, qlegalSessionContext: { userId: "u" } } as never,
@@ -102,7 +102,7 @@ describe("T-009 M2 neutral staff storage keys (pure)", () => {
 	it("L-c: the plain download route still streams the file to that viewer", async () => {
 		const { FilesController } = await import("./files.controller")
 		const { piped, service, res } = controllerHarness(null)
-		const controller = new FilesController(service as never, {} as never)
+		const controller = new FilesController(service as never, {} as never, {} as never)
 		await controller.download(
 			"f1",
 			{ query: {}, qlegalSessionContext: { userId: "u" } } as never,

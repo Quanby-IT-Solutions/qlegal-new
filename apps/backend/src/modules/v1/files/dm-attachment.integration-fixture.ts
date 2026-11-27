@@ -156,7 +156,7 @@ export async function setupDmAttachmentFixture(
 	}
 	const messages = new MessagesService(events as never, contentFilter as never, undefined, files)
 	const guard: FileObjectTenancyGuard = new FileObjectTenancyGuard(files)
-	const controller: FilesController = new FilesController(files, {} as never)
+	const controller: FilesController = new FilesController(files, {} as never, {} as never)
 
 	const ctx = (userId: string) =>
 		qlegalSessionFallback({ userId, role: sessionRole(userId) as never, subOrgIds: [] })
