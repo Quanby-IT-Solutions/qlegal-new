@@ -32,6 +32,12 @@ import {
 } from "../lib/backdrop-failure"
 import { QSIGN_PDF_WORKER_SRC } from "../lib/pdf-worker"
 import {
+	PLACEMENT_SYNC_MS,
+	PLACEMENT_SYNC_QUIET_MS,
+	placementFrozen,
+	samePlacement,
+} from "../lib/placement-sync"
+import {
 	createQsignSigningUiDataSource,
 	loadQsignNotarialBackdropOutcome,
 	PLACEMENT_FROZEN_MESSAGE,
@@ -191,6 +197,62 @@ export function QsignFieldPlacement({
 		}
 	}, [dataSource, documentId, scopeKey])
 
+	// Light refresh (QUA-786): another open plot view may have moved a field —
+	// onto another page, say — and the save emits no realtime event. Re-read
+	// the list on the ceremony's 3-second beat and adopt it only when the
+	// placement really differs from this editor's working copy, and never
+	// while this editor's own edit may still be on its way to the server.
+	const lastLocalEditAtRef = React.useRef(0)
+	const workingFieldsRef = React.useRef<DocumentField[] | null>(null)
+	workingFieldsRef.current = workingFields
+	const listedFieldsRef = React.useRef<SigningUiField[]>(fields)
+	listedFieldsRef.current = fields
+	/** The server's list as of the last poll; null until the first one. */
+	const lastSeenFieldsRef = React.useRef<SigningUiField[] | null>(null)
+	const handleWorkingFieldsChange = React.useCallback((next: DocumentField[]) => {
+		lastLocalEditAtRef.current = Date.now()
+		setWorkingFields(next)
+	}, [])
+	React.useEffect(() => {
+		if (!fieldsReady || frozen) return
+		lastSeenFieldsRef.current = null
+		let cancelled = false
+		let inFlight = false
+		const quiet = () => Date.now() - lastLocalEditAtRef.current < PLACEMENT_SYNC_QUIET_MS
+		const id = window.setInterval(() => {
+			if (inFlight || quiet()) return
+			if (typeof document !== "undefined" && document.visibilityState === "hidden") return
+			inFlight = true
+			void dataSource
+				.listFields(documentId)
+				.then(listed => {
+					if (cancelled || quiet()) return
+					// Nothing new on the server since the last look: leave the working
+					// copy alone, even when it differs (a save that failed is still the
+					// user's work, not something to overwrite).
+					const lastSeen = lastSeenFieldsRef.current ?? listedFieldsRef.current
+					if (samePlacement(toExistingFields(lastSeen), listed)) return
+					lastSeenFieldsRef.current = listed
+					const local = workingFieldsRef.current ?? toExistingFields(listedFieldsRef.current)
+					// The server caught up with this editor's own save.
+					if (samePlacement(local, listed)) return
+					setFields(listed)
+					setWorkingFields(null)
+					if (placementFrozen(listed)) setFrozen(true)
+				})
+				.catch(() => {
+					// Keep the working copy; the next beat tries again.
+				})
+				.finally(() => {
+					inFlight = false
+				})
+		}, PLACEMENT_SYNC_MS)
+		return () => {
+			cancelled = true
+			window.clearInterval(id)
+		}
+	}, [dataSource, documentId, fieldsReady, frozen])
+
 	React.useEffect(
 		() => () => {
 			backdropRef.current?.release()
@@ -284,7 +346,7 @@ export function QsignFieldPlacement({
 						recipients={recipients}
 						existingFields={existingFields}
 						initialFieldType={null}
-						onFieldsChange={setWorkingFields}
+						onFieldsChange={handleWorkingFieldsChange}
 						doneDisabled={completionDisabled}
 						doneDisabledReason="Finish plotting signature fields for the ENP and every client who still needs to sign."
 						signersFixed
