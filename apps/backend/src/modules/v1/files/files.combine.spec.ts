@@ -6,6 +6,8 @@ import { FilesService } from "./files.service"
 
 let mockRows: Array<Record<string, unknown>> = []
 
+jest.mock("@/config/env.config", () => ({ env: {} }))
+
 jest.mock("@/common/database/database.client", () => {
 	const chain: Record<string, unknown> = {}
 	chain.from = () => chain

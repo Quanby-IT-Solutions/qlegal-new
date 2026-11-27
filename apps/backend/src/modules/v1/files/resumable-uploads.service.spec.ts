@@ -26,6 +26,8 @@ const mockStore: { session: SessionRow | null; storedMime: string | null; delete
 	deleted: 0,
 }
 
+jest.mock("@/config/env.config", () => ({ env: {} }))
+
 jest.mock("@/common/database/database.client", () => {
 	const select = () => {
 		let table: unknown
