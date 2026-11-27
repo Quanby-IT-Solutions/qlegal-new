@@ -56,7 +56,13 @@ function useInvalidateDocuments() {
 export function useCreateRevisionDraft() {
 	const invalidate = useInvalidateDocuments()
 	return useMutation<NotarizedRevision, Error, { projectId: string }>(
-		api.notarizedRevisions.createDraft.mutationOptions({ retry: false, onSuccess: invalidate })
+		api.notarizedRevisions.createDraft.mutationOptions({
+			retry: false,
+			// Fire-and-forget: opening the editor must not wait on list/detail refetches.
+			onSuccess: () => {
+				void invalidate()
+			},
+		})
 	)
 }
 

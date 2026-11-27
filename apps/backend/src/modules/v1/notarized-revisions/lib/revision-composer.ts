@@ -13,6 +13,7 @@ import { fileObjects, registryActs } from "@repo/db/schema"
 import {
 	formatVerificationCode,
 	notarialPageLayouts,
+	NotarialRenderError,
 	watermarkDraft,
 	type SignatureToMerge,
 	type TextOverlayBox,
@@ -69,6 +70,21 @@ export type RevisionSources = {
 
 function unprocessable(message: string, code: string): never {
 	throw new ORPCError("UNPROCESSABLE_CONTENT", { message, data: { code } })
+}
+
+/**
+ * The certificate could not be drawn from the sealed snapshot (e.g. "Notary signature is
+ * missing" when the snapshot has no signature image, or a layout overflow). That is a state of
+ * the record, not a server fault: answer 422 with the renderer's message instead of a raw 500.
+ */
+export function revisionRenderErrorToOrpc(error: unknown): unknown {
+	if (error instanceof NotarialRenderError) {
+		return new ORPCError("UNPROCESSABLE_CONTENT", {
+			message: error.message,
+			data: { code: "CERTIFICATE_UNRENDERABLE" },
+		})
+	}
+	return error
 }
 
 /** Signing scope of a sealed package: the meeting copy when the access row names one. */
@@ -244,7 +260,9 @@ export async function composeRevision(input: {
 			...(input.verificationCode ? { verificationCode: input.verificationCode } : {}),
 		}),
 		budget
-	)
+	).catch((error: unknown) => {
+		throw revisionRenderErrorToOrpc(error)
+	})
 	if (mode === "publish") return composed
 	return { ...composed, bytes: await watermarkDraft(composed.bytes) }
 }
