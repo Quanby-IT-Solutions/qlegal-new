@@ -34,6 +34,7 @@ import {
 	AdminProfessionalDocumentAccessResultSchema,
 	ProfessionalDossierSchema,
 } from "./admin-professionals.schema.js"
+import { AdminOverviewInsightsSchema } from "./admin-overview-insights.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
@@ -166,6 +167,15 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(AdminDashboardStatsSchema),
+
+	overviewInsights: oc
+		.route({
+			method: "GET",
+			path: "/admin/overview-insights",
+			summary: "Get platform insights for the admin overview (leaderboards and trends)",
+			tags: ["Admin"],
+		})
+		.output(AdminOverviewInsightsSchema),
 
 	listUsers: oc
 		.route({

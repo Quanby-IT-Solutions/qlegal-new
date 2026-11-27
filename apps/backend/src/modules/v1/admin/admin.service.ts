@@ -223,6 +223,7 @@ import {
 import { promoteUserToEnp } from "./lib/promote-user-to-enp"
 import { computeRoleEdit, decideRoleChange } from "./lib/role-change-rules"
 import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
+import { loadAdminOverviewInsights } from "./lib/admin-overview-insights"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
@@ -1313,6 +1314,11 @@ export class AdminService {
 			revenuePending,
 			failedSyncs: Number(failedSyncRow?.n ?? 0),
 		}
+	}
+
+	/** Platform-wide leaderboards and trends for the Admin Overview (platform admins only). */
+	async getOverviewInsights() {
+		return loadAdminOverviewInsights()
 	}
 
 	private async getDashboardStatsForTenant(subOrgIds: string[], monthStart: Date) {

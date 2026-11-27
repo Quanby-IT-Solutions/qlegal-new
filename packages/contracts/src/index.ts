@@ -1809,6 +1809,15 @@ export {
 } from "./modules/v1/admin/admin-professionals.schema.js"
 
 export {
+	AdminOverviewInsightsSchema,
+	AdminOverviewLeaderSchema,
+	AdminOverviewMonthSchema,
+	type AdminOverviewInsights,
+	type AdminOverviewLeader,
+	type AdminOverviewMonth,
+} from "./modules/v1/admin/admin-overview-insights.schema.js"
+
+export {
 	STAFF_OFW_BOOKING_SOURCE,
 	STAFF_OFW_EXTERNAL_PRACTICE_AREA_ALIASES,
 	STAFF_OFW_PHONE_MESSAGING_LABELS,
