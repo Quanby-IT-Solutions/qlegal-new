@@ -55,7 +55,9 @@ import { PaymentsModule } from "./payments/payments.module"
 import { PkiModule } from "./pki/pki.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { PostpaidModule } from "./postpaid/postpaid.module"
+import { PrivacyModule } from "./privacy/privacy.module"
 import { PublicProfileModule } from "./public-profile/public-profile.module"
+import { PushModule } from "./push/push.module"
 import { QsignDocumentAccessModule } from "./qsign-document-access/qsign-document-access.module"
 import { QsignSigningModule } from "./qsign-signing/qsign-signing.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
@@ -152,6 +154,8 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		WalletModule,
 		TokensModule,
 		PostpaidModule,
+		PrivacyModule,
+		PushModule,
 		QuoteEinvoiceSyncModule,
 	],
 })
