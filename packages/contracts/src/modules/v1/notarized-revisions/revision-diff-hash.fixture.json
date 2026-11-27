@@ -1,0 +1,39 @@
+{
+	"diff": {
+		"affiants": [
+			{
+				"index": 0,
+				"field": "fullName",
+				"before": "Pedro Alvarez",
+				"after": "Pedro Álvarez"
+			}
+		],
+		"sealCards": [
+			{
+				"page": 2,
+				"before": {
+					"x": 400,
+					"y": 700
+				},
+				"after": {
+					"x": 36.5,
+					"y": 700
+				}
+			}
+		],
+		"textOverlays": {
+			"added": 1,
+			"removed": 0,
+			"changed": 0
+		},
+		"system": [
+			{
+				"field": "notarialRegistryId",
+				"before": "OLD",
+				"after": "NEW"
+			}
+		]
+	},
+	"canonical": "{\"affiants\":[{\"after\":\"Pedro Álvarez\",\"before\":\"Pedro Alvarez\",\"field\":\"fullName\",\"index\":0}],\"sealCards\":[{\"after\":{\"x\":36.5,\"y\":700},\"before\":{\"x\":400,\"y\":700},\"page\":2}],\"system\":[{\"after\":\"NEW\",\"before\":\"OLD\",\"field\":\"notarialRegistryId\"}],\"textOverlays\":{\"added\":1,\"changed\":0,\"removed\":0}}",
+	"sha256": "3254da762d118b82340adcf0074166f3e3ec411c7bd58e15efa456cc3c05ab02"
+}

@@ -308,6 +308,9 @@ export const SIGNING_AUDIT_EVENTS_EVENTS = [
 	"fields_confirmed",
 	"seal_failed",
 	"signer_email_corrected",
+	"revision_published",
+	"revision_discarded",
+	"superseded",
 ] as const
 
 export const SIGNING_AUDIT_EVENTS_EVENT_CHECK = `event IN (${SIGNING_AUDIT_EVENTS_EVENTS.map(
