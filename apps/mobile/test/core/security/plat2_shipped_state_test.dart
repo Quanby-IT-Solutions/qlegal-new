@@ -122,36 +122,66 @@ void main() {
     });
   });
 
-  group('PLAT2-T03 — no deep link reaches the app (AC3)', () {
-    /// Proved on QA-INV-1 and recorded here, which is where the ticket says it belongs.
-    /// The parser, the router entry and `PendingDeepLink` all exist; nothing registers a
-    /// link with either platform, so an invitation email opens a browser.
-    test('Android registers no VIEW/BROWSABLE intent filter', () {
+  group('PLAT2-T03 — the one link that reaches the app (AC3)', () {
+    /// QA-INV-1 recorded that nothing registered a link with either platform. QA D5
+    /// (2026-11-28) registers exactly one: QSIGN's signing page,
+    /// `https://<host>/appointments/:id/qsign-sign`, which the router maps to the in-app
+    /// sign page. Anything wider — another path, plain http, a custom scheme — fails here
+    /// and is the prompt to update this record.
+    test('Android: one verified https App Link, for the signing page only', () {
       final String manifest = readRepoFile(
         'android/app/src/main/AndroidManifest.xml',
       );
 
-      expect(manifest.contains('android.intent.action.VIEW'), isFalse);
-      expect(manifest.contains('android.intent.category.BROWSABLE'), isFalse);
       expect(
-        manifest.contains('autoVerify'),
+        'android.intent.action.VIEW'.allMatches(manifest).length,
+        1,
+        reason: 'one VIEW filter: the QSIGN signing link',
+      );
+      expect(
+        'android.intent.category.BROWSABLE'.allMatches(manifest).length,
+        1,
+      );
+      expect(manifest.contains('android:autoVerify="true"'), isTrue);
+      expect(manifest.contains('android:scheme="https"'), isTrue);
+      expect(manifest.contains('android:scheme="http"'), isFalse);
+      expect(
+        RegExp(r'android:scheme="(?!https")').hasMatch(manifest),
         isFalse,
-        reason:
-            'when App Links are added this fails, and that failure is the prompt to '
-            'update the record rather than a defect',
+        reason: 'no custom scheme: the app has none of its own',
+      );
+      expect(manifest.contains(r'android:host="${appLinkHost}"'), isTrue);
+      expect(
+        RegExp(
+          r'android:path(Pattern|Prefix)?="([^"]+)"',
+        ).allMatches(manifest).map((RegExpMatch m) => m.group(2)).toList(),
+        <String>['/appointments/.*/qsign-sign'],
       );
     });
 
-    test('iOS registers no associated domains, and one URL scheme', () {
+    test('iOS: one associated domain, and still one URL scheme', () {
+      final String entitlements = readRepoFile(
+        'ios/Runner/Runner.entitlements',
+      );
       expect(
-        File('ios/Runner/Runner.entitlements').existsSync(),
-        isFalse,
-        reason:
-            'no entitlements file means no associated-domains, so no universal links',
+        RegExp(
+          r'<string>applinks:[^<]+</string>',
+        ).allMatches(entitlements).map((RegExpMatch m) => m.group(0)).toList(),
+        <String>[r'<string>applinks:$(APP_LINK_HOST)</string>'],
+      );
+
+      final String project = readRepoFile(
+        'ios/Runner.xcodeproj/project.pbxproj',
+      );
+      expect(
+        'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'
+            .allMatches(project)
+            .length,
+        3,
+        reason: 'Debug, Release and Profile all sign with the entitlements',
       );
 
       final String plist = readRepoFile('ios/Runner/Info.plist');
-      expect(plist.contains('associated-domains'), isFalse);
       expect(
         'com.googleusercontent.apps'.allMatches(plist).length,
         1,

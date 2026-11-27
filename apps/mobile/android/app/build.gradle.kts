@@ -78,6 +78,12 @@ android {
         // for a platform version outside the approved device matrix (TS-03).
         // See docs/governance/decisions/TS-02-platform-targets.md — asserted by `pnpm gov:check`.
         minSdk = 26
+        // QA D5: the https host whose QSIGN signing links open the app (App Links). Defaults
+        // to the deployed web+API host; production overrides it with
+        // `-PnotarioAppLinkHost=...`. OWNER DECISION: the production host, which must serve
+        // /.well-known/assetlinks.json for this applicationId.
+        manifestPlaceholders["appLinkHost"] =
+            (project.findProperty("notarioAppLinkHost") as String?) ?: "merged-notarioph.quanbyit.com"
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
