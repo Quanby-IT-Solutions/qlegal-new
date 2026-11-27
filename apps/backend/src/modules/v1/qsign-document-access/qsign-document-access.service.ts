@@ -77,6 +77,7 @@ import {
 	type DocumentAccessTokenClaims,
 	type DocumentAccessVerifierClaims,
 } from "./lib/document-access-token"
+import { documentRevisionInfo } from "./lib/document-revision-info"
 import { compareHistoryNewestFirst } from "./lib/history-order"
 import {
 	findQsignDocumentAccessByCode,
@@ -93,13 +94,12 @@ import {
 	type QsignVerificationChannel,
 	type QsignVerifierIdentity,
 } from "./lib/record-qsign-verification-event"
-import { documentRevisionInfo } from "./lib/document-revision-info"
 import { indexMeetingSignedAt, resolveSignerSignedAt } from "./lib/signer-signed-at"
 import {
 	ADMIN_ONLY_SIGNING_EVENTS,
 	PLATFORM_ADMINISTRATOR_ACTOR,
 	REVISION_SIGNING_EVENTS,
-	revisionEventDetail,
+	revisionEventDetailFor,
 	signingEventActorRole,
 	signingEventLabel,
 } from "./lib/signing-event-labels"
@@ -1112,7 +1112,7 @@ export class QsignDocumentAccessService {
 						},
 				...(row.event === "revision_published"
 					? {
-							detail: revisionEventDetail(row.metadata as Record<string, unknown> | null),
+							detail: revisionEventDetailFor(grant, row.metadata as Record<string, unknown> | null),
 						}
 					: {}),
 				channel: null,

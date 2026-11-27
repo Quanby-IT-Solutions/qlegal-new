@@ -95,7 +95,7 @@ export function PublishRevisionDialog({
 					toast.success(`Corrected copy issued. New code ${result.verificationCode}.`)
 					if (result.passwordRotated) {
 						toast.message(
-							"A new verification password was issued and sent to the signers with the notice."
+							"The corrected copy has a new verification-page password. It is not emailed: the notice tells signers to ask the ENP for it."
 						)
 					}
 					onPublished(result)
@@ -113,8 +113,8 @@ export function PublishRevisionDialog({
 					<DialogHeader>
 						<DialogTitle>Publish corrected copy</DialogTitle>
 						<DialogDescription>
-							This issues a new copy with a new QS code. {baseCode} stays on record and will show
-							&ldquo;Superseded&rdquo; on its verify page. Signers and the notary are emailed.
+							Review the changes, give a reason, and confirm. {baseCode} will show as superseded.
+							All parties and the ENP will be notified. The original stays downloadable.
 						</DialogDescription>
 					</DialogHeader>
 
@@ -136,8 +136,8 @@ export function PublishRevisionDialog({
 							className="text-muted-foreground flex justify-between gap-2 text-xs"
 						>
 							<span>
-								Shown to the signers and the notary in the email and in History. Not shown on the
-								public verify page.
+								This reason is sent to the parties and the ENP, and is stored in document History.
+								It is hidden on the public verify page.
 							</span>
 							<span className="tabular-nums">
 								{trimmed.length}/{REVISION_REASON_MAX}
@@ -153,11 +153,15 @@ export function PublishRevisionDialog({
 					<div className="bg-muted/50 space-y-1 rounded-md p-3 text-xs">
 						<p>
 							{platformSealConfigured
-								? "The corrected copy is sealed with the platform's digital seal. The notary's original signature is not re-applied."
-								: "The corrected copy is stored unsigned: no platform seal is configured and the notary's original signature is not re-applied."}
+								? "The new PDF will be sealed with the platform seal (PAdES). It will not be re-signed by the ENP. The original keeps its ENP signature and stays downloadable."
+								: "This copy will be stored unsigned. No platform seal is configured on this environment, so the corrected PDF has no PAdES signature. Integrity on the verify page still uses the SHA-256 hash. The original, which carries the ENP signature, stays downloadable."}
 						</p>
 						{scReuploadExpected ? (
-							<p>The Supreme Court copy will be re-uploaded automatically after publishing.</p>
+							<p>
+								This act is already synced. After publish, the corrected PDF is sent to the Supreme
+								Court on the same NRN. A refusal is marked &ldquo;SC re-upload failed&rdquo; and
+								does not block the monthly book.
+							</p>
 						) : null}
 					</div>
 
@@ -168,8 +172,7 @@ export function PublishRevisionDialog({
 							onCheckedChange={value => setConfirmed(value === true)}
 						/>
 						<Label htmlFor="revision-confirm" className="leading-snug font-normal">
-							I reviewed these changes. They are corrections only and do not change what was
-							notarized.
+							I understand {baseCode} will show as superseded and all parties will be notified.
 						</Label>
 					</div>
 

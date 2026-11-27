@@ -26,6 +26,23 @@ function badRequest(message: string, code?: string): never {
  * renderer would have to guess about; returns the warnings the editor shows (overflow, ENB name
  * mismatch). `mode: "publish"` also refuses overflowing text (422 TEXT_OVERFLOW).
  */
+/**
+ * Signer rows must exist on the certificate and appear once. Page-independent, so it runs
+ * before the backdrop is composed (T-015 Guard L3: invalid input is a 400, never a 500).
+ */
+export function assertAffiantOverrides(overrides: RevisionOverrides, affiantCount: number): void {
+	const seenAffiants = new Set<number>()
+	for (const affiant of overrides.affiants) {
+		if (affiant.index >= affiantCount) {
+			badRequest(`Signer row ${affiant.index + 1} does not exist on this certificate.`)
+		}
+		if (seenAffiants.has(affiant.index)) {
+			badRequest(`Signer row ${affiant.index + 1} is listed twice.`)
+		}
+		seenAffiants.add(affiant.index)
+	}
+}
+
 export async function validateRevisionOverrides(input: {
 	overrides: RevisionOverrides
 	pages: readonly NotarizedRevisionPage[]
@@ -36,16 +53,7 @@ export async function validateRevisionOverrides(input: {
 	const byPage = new Map(pages.map(page => [page.page, page]))
 	const warnings: RevisionWarning[] = []
 
-	const seenAffiants = new Set<number>()
-	for (const affiant of overrides.affiants) {
-		if (affiant.index >= input.affiantCount) {
-			badRequest(`Signer row ${affiant.index + 1} does not exist on this certificate.`)
-		}
-		if (seenAffiants.has(affiant.index)) {
-			badRequest(`Signer row ${affiant.index + 1} is listed twice.`)
-		}
-		seenAffiants.add(affiant.index)
-	}
+	assertAffiantOverrides(overrides, input.affiantCount)
 
 	for (const [key, position] of Object.entries(overrides.sealCards)) {
 		const pageNumber = Number(key)

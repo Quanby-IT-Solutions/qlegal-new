@@ -98,7 +98,11 @@ import {
 } from "./lib/revision-composer"
 import { RevisionDeliveryService } from "./lib/revision-delivery.service"
 import { auditRow, commitRevisionPublish } from "./lib/revision-publish"
-import { enbNameMismatchWarnings, validateRevisionOverrides } from "./lib/revision-validation"
+import {
+	assertAffiantOverrides,
+	enbNameMismatchWarnings,
+	validateRevisionOverrides,
+} from "./lib/revision-validation"
 import {
 	backfillRenderSnapshot,
 	findRenderSnapshot,
@@ -454,7 +458,12 @@ export class NotarizedRevisionsService {
 		actor: RevisionActor
 	): Promise<SaveRevisionDraftResult> {
 		const ctx = await this.draftContext(input.revisionId)
-		const overrides = parseOverrides(input.overrides)
+		// Guard L3: everything that can reject user input runs before the backdrop is composed,
+		// so bad input answers 400 instead of failing inside the PDF composer (500).
+		const overrides = parseOverridesInput(input.overrides)
+		assertAffiantOverrides(overrides, ctx.base.snapshot.input.affiants.length)
+		// Schema check of the corrected certificate input (e.g. an emptied name).
+		this.assertRenderable(ctx, overrides)
 		const { pages } = await this.backdropFor(ctx, overrides)
 		const warnings = [
 			...(await validateRevisionOverrides({
@@ -465,8 +474,6 @@ export class NotarizedRevisionsService {
 			})),
 			...this.nameWarnings(ctx, overrides),
 		]
-		// Schema check of the corrected certificate input (e.g. an emptied name).
-		this.assertRenderable(ctx, overrides)
 		const updated = await db
 			.update(notarizedDocumentRevisions)
 			.set({
@@ -639,7 +646,13 @@ export class NotarizedRevisionsService {
 				now,
 			})
 		} catch (error) {
-			await this.files.discardOrphanUpload(uploaded.fileObjectId)
+			// Never mask the publish error with a cleanup failure (e.g. the notarized-record guard).
+			await this.files.discardOrphanUpload(uploaded.fileObjectId).catch(cleanup => {
+				const message = cleanup instanceof Error ? cleanup.message : String(cleanup)
+				this.log.warn(
+					`Orphan upload ${uploaded.fileObjectId} not discarded: ${message.slice(0, 200)}`
+				)
+			})
 			throw error
 		}
 		this.backdrops.clear()
@@ -1036,6 +1049,18 @@ export class NotarizedRevisionsService {
 
 function parseOverrides(value: unknown): RevisionOverrides {
 	return RevisionOverridesSchema.parse(value ?? {})
+}
+
+/** Client-supplied overrides: a schema failure is a 400 with the first issue, not a 500. */
+function parseOverridesInput(value: unknown): RevisionOverrides {
+	const parsed = RevisionOverridesSchema.safeParse(value ?? {})
+	if (!parsed.success) {
+		const issue = parsed.error.issues[0]
+		throw new ORPCError("BAD_REQUEST", {
+			message: issue ? `Invalid changes: ${issue.message}` : "Invalid changes.",
+		})
+	}
+	return parsed.data
 }
 
 function revisionDto(row: RevisionRow): NotarizedRevision {

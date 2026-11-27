@@ -99,7 +99,7 @@ export function TextOverlayBox({
 		<div
 			className={cn(
 				"absolute rounded-sm border border-dashed border-neutral-500 bg-white/60",
-				selected && "ring-ring ring-2 ring-offset-1",
+				selected && "ring-neutral-900 ring-2 ring-offset-1",
 				overflowing && "border-red-700"
 			)}
 			style={{

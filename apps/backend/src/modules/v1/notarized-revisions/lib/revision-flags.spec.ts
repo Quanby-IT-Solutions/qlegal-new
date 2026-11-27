@@ -22,7 +22,11 @@ describe("T-015 flags", () => {
 		expect(isStampTextFieldsEnabled()).toBe(true)
 	})
 
-	it("QSIGN_DOCUMENT_REVISIONS_ENABLED is off by default", () => {
+	it("QSIGN_DOCUMENT_REVISIONS_ENABLED is off unless explicitly 'true'", () => {
 		expect(isDocumentRevisionsEnabled()).toBe(false)
+		mockEnv.QSIGN_DOCUMENT_REVISIONS_ENABLED = "false"
+		expect(isDocumentRevisionsEnabled()).toBe(false)
+		mockEnv.QSIGN_DOCUMENT_REVISIONS_ENABLED = "true"
+		expect(isDocumentRevisionsEnabled()).toBe(true)
 	})
 })

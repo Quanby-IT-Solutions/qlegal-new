@@ -2234,6 +2234,8 @@ export class FilesService {
 	 * commit (nothing points at it). Best effort, like the private discard it wraps.
 	 */
 	async discardOrphanUpload(fileObjectId: string): Promise<void> {
+		// T-015 Guard L1: an "orphan" that is in fact a notarized record is never discarded.
+		await this.assertNotNotarizedRecord(fileObjectId)
 		await this.discardStoredUpload(fileObjectId)
 	}
 

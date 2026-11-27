@@ -8,7 +8,7 @@
  *   node --import tsx scripts/backfill-qsign-render-snapshots.ts --dry-run
  *   node --import tsx scripts/backfill-qsign-render-snapshots.ts
  */
-import { and, asc, eq, gt, isNull } from "drizzle-orm"
+import { and, asc, eq, gt, isNotNull, isNull } from "drizzle-orm"
 
 import { qsignDocumentAccess, qsignRenderSnapshots } from "@repo/db/schema"
 
@@ -28,7 +28,14 @@ async function main() {
 			.select({ access: qsignDocumentAccess })
 			.from(qsignDocumentAccess)
 			.leftJoin(qsignRenderSnapshots, eq(qsignRenderSnapshots.accessId, qsignDocumentAccess.id))
-			.where(and(gt(qsignDocumentAccess.id, cursor), isNull(qsignRenderSnapshots.id)))
+			.where(
+				and(
+					gt(qsignDocumentAccess.id, cursor),
+					// Only sealed versions (sealed_at IS NOT NULL); the column is NOT NULL today, kept explicit.
+					isNotNull(qsignDocumentAccess.sealedAt),
+					isNull(qsignRenderSnapshots.id)
+				)
+			)
 			.orderBy(asc(qsignDocumentAccess.id))
 			.limit(BATCH)
 		if (rows.length === 0) break

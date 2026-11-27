@@ -187,7 +187,7 @@ export function RevisionCanvas({
 				<Button
 					type="button"
 					size="sm"
-					variant={adding ? "secondary" : "outline"}
+					variant={adding ? "default" : "outline"}
 					aria-pressed={adding}
 					disabled={!canAddText}
 					onClick={() => setAdding(current => !current)}

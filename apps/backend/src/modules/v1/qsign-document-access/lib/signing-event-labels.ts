@@ -32,6 +32,18 @@ export function revisionEventDetail(metadata?: SigningEventMetadata): string | n
 	return trimmed(metadata?.reason)
 }
 
+/**
+ * T-015 S5: the correction reason for one History viewer. Parties, the ENP and Super Admin see
+ * it; a Tier 2 (email-code) verifier never does. Defence in depth: History already refuses
+ * verifier tokens (`authorize` without `verifierScope`).
+ */
+export function revisionEventDetailFor(
+	viewer: { verifier?: boolean },
+	metadata?: SigningEventMetadata
+): string | null {
+	return viewer.verifier ? null : revisionEventDetail(metadata)
+}
+
 type SigningEventMetadata = Record<string, unknown> | null | undefined
 
 function actorRoleOf(metadata: SigningEventMetadata): string | null {

@@ -10,7 +10,7 @@ import { nudge } from "../lib/overrides"
 
 /**
  * T-015 movable seal card (content pages only). Fixed size; drag with pointer capture, Arrow
- * 1 pt, Shift+Arrow 10 pt. Selected: `ring` outline (3:1 in every theme).
+ * 1 pt, Shift+Arrow 10 pt. Selected: `ring-neutral-900` outline on the white page (3:1+ in every theme).
  */
 export function SealCardBox({
 	position,
@@ -51,7 +51,7 @@ export function SealCardBox({
 			className={cn(
 				"absolute flex touch-none items-center justify-center rounded-sm border border-dashed border-current bg-white/40 text-[10px] font-medium text-neutral-800 select-none motion-safe:transition-shadow",
 				disabled ? "cursor-not-allowed" : "cursor-move",
-				selected && "ring-ring ring-2 ring-offset-1"
+				selected && "ring-neutral-900 ring-2 ring-offset-1"
 			)}
 			style={{
 				left: position.x * scale,
