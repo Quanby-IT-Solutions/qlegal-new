@@ -28,7 +28,7 @@ interface QsignDocumentTabProps {
 	password?: string
 	channel: DocumentAccessChannel
 	/** Only the title and code are used (file name and frame title). */
-	summary: Pick<DocumentAccessSummary, "title" | "verificationCode">
+	summary: Pick<DocumentAccessSummary, "title" | "verificationCode" | "revision">
 	onAccessError: (error: unknown) => string
 	/**
 	 * Tier 2 verifier: view-only. No Download button and no password prompt; the pages are
@@ -127,7 +127,7 @@ export function QsignDocumentTab({
 						disabled={downloading || !objectUrl}
 					>
 						{downloading ? <Spinner /> : <HugeiconsIcon icon={Download01Icon} strokeWidth={2} />}
-						Download PDF
+						{summary.revision?.supersededAt ? "Download superseded copy" : "Download PDF"}
 					</Button>
 				)}
 			</div>

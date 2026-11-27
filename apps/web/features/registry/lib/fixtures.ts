@@ -170,6 +170,8 @@ export interface RegistryAct {
 	 * access gate. When set, View opens `/verify/document/{code}` instead of the raw PDF.
 	 */
 	qsignVerificationCode?: string | null
+	/** T-015: > 0 when a corrected copy was issued; the code above is the current one. */
+	qsignRevisionNumber?: number
 	/** ENB inspect/copy and CTC requests linked to this registry entry. */
 	enbAccessRequests: EnbAccessRequest[]
 	/** Free/paid ENB PDF storage entitlement end (ISO). */

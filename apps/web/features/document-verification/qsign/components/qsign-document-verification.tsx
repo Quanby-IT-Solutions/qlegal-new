@@ -44,6 +44,7 @@ import { formatManilaDateTime, groupedHex } from "../lib/format"
 import { QsignCertificateTab } from "./qsign-certificate-tab"
 import { QsignDocumentTab } from "./qsign-document-tab"
 import { QsignHistoryTab } from "./qsign-history-tab"
+import { QsignRevisionBanners } from "./qsign-revision-banners"
 import { QsignUsersTab } from "./qsign-users-tab"
 
 type VerifyTab = "document" | "history" | "users" | "certificate"
@@ -211,6 +212,7 @@ export function QsignDocumentVerification({
 					<CardDescription>
 						Notarized electronically and sealed on {formatManilaDateTime(summary.sealedAt)}.
 					</CardDescription>
+					<QsignRevisionBanners revision={summary.revision} />
 				</CardHeader>
 				<CardContent className="flex flex-col gap-6">
 					<dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
