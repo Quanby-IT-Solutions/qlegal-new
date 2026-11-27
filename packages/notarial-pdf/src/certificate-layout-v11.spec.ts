@@ -27,7 +27,6 @@ import {
 	belowClosing,
 	BORDER,
 	CERTIFICATE_V11,
-	ENB_NRID_GROWTH,
 	ROW_PITCH,
 	shiftsFor,
 } from "./certificate-layout-v11.js"
@@ -132,27 +131,6 @@ function enbValueBand(shift: number) {
 		t0: CERTIFICATE_V11.enb.captionBaselineT + shift + captionDescent + 0.15,
 		t1: CERTIFICATE_V11.enb.valueBaselineT + shift + valueDescent + 0.4,
 	}
-}
-
-/** Where the live NRID label and value are printed, whether or not this page grew the box. */
-function nridBand(shift: number) {
-	const labelAscent = faces.timesBold.heightAtSize(CERTIFICATE_V11.nrid.labelSize, {
-		descender: false,
-	})
-	const valueDescent =
-		faces.timesBold.heightAtSize(CERTIFICATE_V11.nrid.valueSize) -
-		faces.timesBold.heightAtSize(CERTIFICATE_V11.nrid.valueSize, { descender: false })
-	return {
-		x0: CERTIFICATE_V11.enb.x0 + BORDER,
-		x1: CERTIFICATE_V11.enb.x1 - BORDER,
-		t0: CERTIFICATE_V11.nrid.labelBaselineT + shift - labelAscent - 0.4,
-		t1: CERTIFICATE_V11.nrid.valueBaselineT + shift + valueDescent + 0.4,
-	}
-}
-
-/** Inner edge of box B's bottom rule. The card bottom is higher than this. */
-function boxBRule(shift: number) {
-	return CERTIFICATE_V11.b.t1 - BORDER + shift
 }
 
 function outlinedBox(page: PageStyle, x0: number, t0: number, x1: number, t1: number): boolean {
@@ -577,7 +555,7 @@ describe("how v11 is chosen and pinned", () => {
 		).toThrow(/SEAL_NAME_TOO_LONG/)
 	})
 
-	it("prints a live NRID inside the ENB box, under the entry number, and grows only that column", async () => {
+	it("does not print a live NRID on the PDF and keeps the no-NRID ENB box size", async () => {
 		await loadFaces()
 		const assigned = "NRID-2026-0042"
 		const six = [
@@ -611,45 +589,20 @@ describe("how v11 is chosen and pinned", () => {
 			)
 			for (const pages of [composed, resolved]) {
 				const page = (await measurePdfStyleAllPages(pages.bytes))[1]!
-				const label = runNamed(page, CERTIFICATE_V11.nrid.label)
-				const value = runNamed(page, assigned)
+				expect(page.runs.some(run => run.text.includes("Notarial Registry"))).toBe(false)
+				expect(page.runs.some(run => run.text.includes("NRID-"))).toBe(false)
+				expect(page.runs.some(run => run.text.includes(assigned))).toBe(false)
 				const entry = runNamed(page, "1 - 1 - 1 - 2026")
-				const labelBox = glyphBox(label, faces.timesBold)
-				const valueBox = glyphBox(value, faces.timesBold)
-				const entryBox = glyphBox(entry, faces.timesBold)
-				const enb = {
-					x0: CERTIFICATE_V11.enb.x0,
-					x1: CERTIFICATE_V11.enb.x1,
-					t0: CERTIFICATE_V11.enb.t0 + shift,
-					t1: CERTIFICATE_V11.enb.t1 + shift + ENB_NRID_GROWTH,
-				}
-				const rule = boxBRule(shift)
-				const gap = { x0: enb.x0, x1: enb.x1, t0: rule, t1: enb.t0 }
-				const boxB = {
-					x0: CERTIFICATE_V11.boxLeft,
-					x1: CERTIFICATE_V11.boxRight,
-					t0: CERTIFICATE_V11.b.t0,
-					t1: rule,
-				}
-				expect(label.size).toBeCloseTo(CERTIFICATE_V11.nrid.labelSize, 2)
-				expect(value.size).toBeCloseTo(CERTIFICATE_V11.nrid.valueSize, 2)
 				expect(
-					Math.abs(tOf(label) - (CERTIFICATE_V11.nrid.labelBaselineT + shift))
-				).toBeLessThanOrEqual(TOL)
-				expect(
-					Math.abs(tOf(value) - (CERTIFICATE_V11.nrid.valueBaselineT + shift))
-				).toBeLessThanOrEqual(TOL)
-				for (const glyph of [labelBox, valueBox]) {
-					expect(glyph.top, "above the ENB box").toBeGreaterThanOrEqual(enb.t0)
-					expect(glyph.top, "below the entry number").toBeGreaterThan(entryBox.bottom)
-					expect(glyph.left).toBeGreaterThanOrEqual(enb.x0 + BORDER)
-					expect(glyph.right).toBeLessThanOrEqual(enb.x1 - BORDER)
-					expect(glyph.bottom).toBeLessThanOrEqual(enb.t1 - BORDER)
-					expect(glyph.top, "inside box B").toBeGreaterThan(rule)
-					expect(overlaps(glyph, gap), "in the card-to-ENB gap").toBe(false)
-					expect(overlaps(glyph, boxB), "inside box B").toBe(false)
-				}
-				expect(outlinedBox(page, enb.x0, enb.t0, enb.x1, enb.t1), "grown ENB box").toBe(true)
+					outlinedBox(
+						page,
+						CERTIFICATE_V11.enb.x0,
+						CERTIFICATE_V11.enb.t0 + shift,
+						CERTIFICATE_V11.enb.x1,
+						CERTIFICATE_V11.enb.t1 + shift
+					),
+					"no-NRID ENB box"
+				).toBe(true)
 				expect(
 					Math.abs(
 						tOf(runNamed(page, "ENB Document Entry No.")) -
@@ -660,15 +613,12 @@ describe("how v11 is chosen and pinned", () => {
 					Math.abs(tOf(entry) - (CERTIFICATE_V11.enb.valueBaselineT + shift))
 				).toBeLessThanOrEqual(TOL)
 				expect(
-					Math.abs(
-						tOf(runNamed(page, "eDST PAID")) -
-							(CERTIFICATE_V11.edst.labelBaselineT + shift + ENB_NRID_GROWTH)
-					)
+					Math.abs(tOf(runNamed(page, "eDST PAID")) - (CERTIFICATE_V11.edst.labelBaselineT + shift))
 				).toBeLessThanOrEqual(TOL)
 				expect(
 					Math.abs(
 						tOf(runNamed(page, "ENP Document Verification")) -
-							(CERTIFICATE_V11.verify.labelBaselineT + shift + ENB_NRID_GROWTH)
+							(CERTIFICATE_V11.verify.labelBaselineT + shift)
 					)
 				).toBeLessThanOrEqual(TOL)
 			}
@@ -684,7 +634,6 @@ describe("how v11 is chosen and pinned", () => {
 			const page = (await measurePdfStyleAllPages(pages.bytes))[1]!
 			expect(page.runs.some(run => run.text.includes("Notarial Registry"))).toBe(false)
 			expect(page.runs.some(run => run.text.includes("NRID-"))).toBe(false)
-			expect(textIn(page, nridBand(0))).toEqual([])
 			expect(outlinedBox(page, 306.703, 372.855, 569.012, 419.953), "reference ENB box").toBe(true)
 			expect(
 				Math.abs(tOf(runNamed(page, "eDST PAID")) - CERTIFICATE_V11.edst.labelBaselineT)
@@ -702,26 +651,20 @@ describe("how v11 is chosen and pinned", () => {
 		expect(outlinedBox(page, 306.703, 372.855, 569.012, 419.953)).toBe(true)
 	})
 
-	it("fits a long live id inside the ENB box without going below 7 pt", async () => {
+	it("does not render a long live id and keeps the reference ENB box", async () => {
 		await loadFaces()
 		const id = `NRID-${"0123456789abcdef".repeat(2)}`
 		const composed = await composeFrozen(11, "JURAT", ["Grace Hopper"], false, {
 			notarialRegistryId: id,
 		})
 		const page = (await measurePdfStyleAllPages(composed.bytes))[1]!
-		const line = runNamed(page, id)
-		const box = glyphBox(line, faces.timesBold)
-		expect(line.size).toBeGreaterThanOrEqual(7)
-		expect(box.left).toBeGreaterThanOrEqual(CERTIFICATE_V11.enb.x0 + BORDER)
-		expect(box.right).toBeLessThanOrEqual(CERTIFICATE_V11.enb.x1 - BORDER)
-		expect(box.bottom).toBeLessThanOrEqual(CERTIFICATE_V11.enb.t1 + ENB_NRID_GROWTH - BORDER)
+		expect(page.runs.some(run => run.text.includes("Notarial Registry"))).toBe(false)
+		expect(page.runs.some(run => run.text.includes("NRID-"))).toBe(false)
+		expect(page.runs.some(run => run.text.includes(id))).toBe(false)
+		expect(outlinedBox(page, 306.703, 372.855, 569.012, 419.953), "reference ENB box").toBe(true)
 	})
 
-	it("keeps every act under the body limit at six signers when the NRID line is present", () => {
-		expect(ENB_NRID_GROWTH).toBeLessThanOrEqual(29.27)
-		expect(ENB_NRID_GROWTH).toBeCloseTo(22.53, 2)
-		const land = belowClosing(shiftsFor("ACKNOWLEDGMENT_LAND", 6))
-		expect(CERTIFICATE_V11.edst.t1 + land + ENB_NRID_GROWTH).toBeCloseTo(773.26, 2)
+	it("keeps every act under the body limit at six signers", () => {
 		for (const clause of [
 			"JURAT",
 			"ACKNOWLEDGMENT",
@@ -730,13 +673,13 @@ describe("how v11 is chosen and pinned", () => {
 			"SIGNATURE_WITNESSING",
 			"COPY_CERTIFICATION",
 		] as const) {
-			expect(() => certificateLayout(11, 6, clause, { notarialRegistryId: true })).not.toThrow()
+			expect(() => certificateLayout(11, 6, clause)).not.toThrow()
 			const shift = belowClosing(shiftsFor(clause, 6))
 			const lowest = Math.max(
 				CERTIFICATE_V11.c.t1 + shift,
-				CERTIFICATE_V11.edst.t1 + shift + ENB_NRID_GROWTH,
-				CERTIFICATE_V11.verify.t0 + CERTIFICATE_V11.verify.size + shift + ENB_NRID_GROWTH,
-				CERTIFICATE_V11.enb.t1 + shift + ENB_NRID_GROWTH
+				CERTIFICATE_V11.edst.t1 + shift,
+				CERTIFICATE_V11.verify.t0 + CERTIFICATE_V11.verify.size + shift,
+				CERTIFICATE_V11.enb.t1 + shift
 			)
 			expect(lowest, clause).toBeLessThanOrEqual(780)
 		}

@@ -27,7 +27,6 @@ import {
 	type CertificateLayout,
 	type Rect,
 } from "./certificate-layout.js"
-import { certificateNotarialRegistryId } from "./certificate-values.js"
 import {
 	clauseSignerCountFromRows,
 	drawClauseParagraphs,
@@ -108,11 +107,6 @@ export type V11Values = Pick<
 	clauseOverride?: string
 	/** Act title. Omitted prints the layout's own (JURAT). */
 	title?: string
-	/**
-	 * Live Notarial Registry ID. Empty or a stub id leaves the label's
-	 * value blank. The label itself is chrome and is always drawn.
-	 */
-	notarialRegistryId?: string
 	/** Null leaves the notary-dependent areas blank (an unclaimed jurat). */
 	notary: {
 		name: string
@@ -131,11 +125,6 @@ function shiftsOf(layout: CertificateLayout): V11Shifts {
 /** How far the notary card and everything under it sits below the reference. */
 function shiftOf(layout: CertificateLayout): number {
 	return belowClosing(shiftsOf(layout))
-}
-
-/** Extra drop of the ENB box bottom and the right column under it. Zero without a live NRID. */
-function nridOf(layout: CertificateLayout): number {
-	return shiftsOf(layout).nrid ?? 0
 }
 
 function clean(text: string, font: PDFFont): string {
@@ -354,9 +343,8 @@ export function drawCertificateChromeV11(
 	}
 
 	// --- ENB -------------------------------------------------------------------
-	const nridDrop = nridOf(layout)
-	const column = shift + nridDrop
-	const enb = rectT(V.enb.x0, V.enb.t0 + shift, V.enb.x1, V.enb.t1 + column)
+	const column = shift
+	const enb = rectT(V.enb.x0, V.enb.t0 + shift, V.enb.x1, V.enb.t1 + shift)
 	outline(page, enb)
 	drawCentredAt(
 		page,
@@ -631,8 +619,8 @@ export function drawCertificateValuesV11(
 	// --- commission rows -----------------------------------------------------------
 	drawDetails(page, faces, layout, values.notary)
 
-	// --- ENB entry, then the live NRID on its own line under it -------------------
-	const column = shift + nridOf(layout)
+	// --- ENB entry ------------------------------------------------------------
+	const column = shift
 	if (values.enbEntry) {
 		drawCentredAt(
 			page,
@@ -641,33 +629,6 @@ export function drawCertificateValuesV11(
 			V.enb.valueSize,
 			V.enb.valueCenterX,
 			V.enb.valueBaselineT + shift
-		)
-	}
-	const nrid = certificateNotarialRegistryId(values.notarialRegistryId)
-	if (nrid) {
-		drawCentredAt(
-			page,
-			V.nrid.label,
-			faces.timesBold,
-			V.nrid.labelSize,
-			V.enb.centerX,
-			V.nrid.labelBaselineT + shift
-		)
-		const room = V.enb.x1 - V.enb.x0 - 2 * BORDER - 2 * V.nrid.padX
-		const fitted = shrinkToFit(
-			clean(nrid, faces.timesBold),
-			faces.timesBold,
-			V.nrid.valueSize,
-			room,
-			7
-		)
-		drawCentredAt(
-			page,
-			fitted.text,
-			faces.timesBold,
-			fitted.size,
-			V.enb.centerX,
-			V.nrid.valueBaselineT + shift
 		)
 	}
 	if (values.edstLabel) {
@@ -766,7 +727,6 @@ export function resolveCertificatePageV11(
 		rects.signedStamp,
 		rects.ipLocation,
 		rects.enb,
-		...(rects.nrid ? [rects.nrid] : []),
 		rects.edst,
 		...(rects.edstDetails ? [rects.edstDetails] : []),
 		...rects.signerRows.flatMap(row => [row.name, row.identity, row.issuance]),
@@ -780,7 +740,6 @@ export function resolveCertificatePageV11(
 		painted.push(rect)
 	}
 	erase(rects.enb)
-	if (rects.nrid) erase(rects.nrid)
 	erase(rects.edst)
 	if (rects.edstDetails) erase(rects.edstDetails)
 	for (const row of rects.signerRows) {
@@ -805,7 +764,6 @@ export function resolveCertificatePageV11(
 		layout,
 		{
 			enbEntry: values.enbEntry,
-			...(values.notarialRegistryId ? { notarialRegistryId: values.notarialRegistryId } : {}),
 			edstLabel: values.edstLabel,
 			edstDetails: values.edstDetails,
 			swornDate: values.swornDate,

@@ -210,8 +210,8 @@ export type CertificatePrefill = {
 	 */
 	enbEntry: string
 	/**
-	 * Live Notarial Registry ID. Empty, absent, or a stub id draws the label
-	 * only. v11 only; older layouts ignore it.
+	 * Live Notarial Registry ID. Kept on the input; the sealed PDF does not
+	 * print it. v11 only; older layouts ignore it.
 	 */
 	notarialRegistryId?: string
 	/** Composition date, in the sworn clause's own phrasing. */
