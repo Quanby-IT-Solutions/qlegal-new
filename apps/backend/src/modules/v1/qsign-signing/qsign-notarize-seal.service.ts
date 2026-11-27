@@ -1,12 +1,11 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, eq, inArray, isNull, like } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, like, sql } from "drizzle-orm"
 
 import type { SigningScope } from "@repo/contracts"
 import {
-	appointmentDocuments,
 	enpProfiles,
-	meetingSignatureRequests,
+	qsignRenderSnapshots,
 	quicksignProjects,
 	registryActs,
 	signingAuditEvents,
@@ -33,6 +32,8 @@ import { notarialAnchorsConfigured } from "@/common/signing/signing-host.config"
 import { ORG_SEAL_SOURCE, TRUST_ANCHORS } from "@/common/signing/signing.tokens"
 import { assertCtcCertificationAllowed } from "@/modules/v1/document-review-requests/lib/ctc-certification"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { renderSnapshotValues } from "@/modules/v1/notarized-revisions/lib/render-snapshot"
+import { isStampTextFieldsEnabled } from "@/modules/v1/notarized-revisions/lib/revision-flags"
 import { createQsignDocumentAccess } from "@/modules/v1/qsign-document-access/lib/create-qsign-document-access"
 import { completeRegistryActsForSealedQsignProject } from "@/modules/v1/registry/lib/complete-registry-act-on-qsign-seal"
 import { reserveEnbEntriesForPaidQuote } from "@/modules/v1/registry/lib/reserve-enb-on-quote-paid"
@@ -41,7 +42,6 @@ import { assertQuicksignCeremonyScopeOpen } from "./qsign-ceremony-scope"
 import {
 	assertEnpLedgerSignature,
 	composeQsignNotarizedPackageWithReport,
-	loadCeremonySignatures,
 	loadNotarialRenderInput,
 	loadNotaryCertificateFieldGeometry,
 	loadNotaryCertificateSignatureInk,
@@ -52,6 +52,7 @@ import {
 	type PdfaOutcome,
 } from "./qsign-notarize-package"
 import { certificateLayoutVersionForNotaryField } from "./qsign-notary-certificate-field"
+import { loadSealInk } from "./qsign-seal-ink"
 import { sealFailure } from "./qsign-seal-failure"
 import { handoffEnpNotarization, type HeldEnpKeystore } from "./qsign-signing.enp"
 import { readCeremonyLink, type SigningTx } from "./qsign-signing.lock"
@@ -128,28 +129,6 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 	/** The `file_objects` row is read on the seal's transaction. Storage reads need no connection. */
 	protected readOriginal(tx: SigningTx, fileObjectId: string): Promise<Buffer> {
 		return this.files.readStoredFileBuffer(fileObjectId, tx)
-	}
-
-	private async resolveLinkedAppointmentId(
-		tx: SigningTx,
-		project: ProjectSealRow
-	): Promise<string | null> {
-		const linked = project.appointmentId?.trim()
-		if (linked) return linked
-
-		const [documentLink] = await tx
-			.select({ appointmentId: appointmentDocuments.appointmentId })
-			.from(appointmentDocuments)
-			.where(eq(appointmentDocuments.fileObjectId, project.documentFileObjectId))
-			.limit(1)
-		if (documentLink?.appointmentId) return documentLink.appointmentId
-
-		const [signerLink] = await tx
-			.select({ appointmentId: meetingSignatureRequests.appointmentId })
-			.from(meetingSignatureRequests)
-			.where(eq(meetingSignatureRequests.documentFileObjectId, project.documentFileObjectId))
-			.limit(1)
-		return signerLink?.appointmentId ?? null
 	}
 
 	/**
@@ -280,35 +259,10 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		if (!original?.length || original.subarray(0, 4).toString("ascii") !== "%PDF") {
 			throw new ORPCError("BAD_REQUEST", { message: "The original PDF is not available." })
 		}
+		// T-015 / QSIGN_STAMP_TEXT_FIELDS: also print the filled text and date fields.
+		const includeTextFields = isStampTextFieldsEnabled()
 		const [signatures, renderInput, ceremonyNotaryInk, field] = await Promise.all([
-			(async () => {
-				const signatures = await loadCeremonySignatures(input.tx, input.ctx.scope)
-				const appointmentId =
-					input.ctx.scope.kind === "quicksign" && input.project.signingMode === "pre_signed"
-						? await this.resolveLinkedAppointmentId(input.tx, input.project)
-						: null
-				// Pre-signed IEN invitees sign the meeting-scope copy, while the ENP seals the
-				// QuickSign copy. ENB status is shared between the rosters, but signature ink is
-				// stored per scope; include the invited parties' meeting-scope ink in this seal.
-				if (
-					input.ctx.scope.kind === "quicksign" &&
-					input.project.signingMode === "pre_signed" &&
-					appointmentId
-				) {
-					signatures.push(
-						...(await loadCeremonySignatures(
-							input.tx,
-							{
-								kind: "meeting",
-								appointmentId,
-								documentFileObjectId: input.project.documentFileObjectId,
-							},
-							{ excludeNotary: true }
-						))
-					)
-				}
-				return signatures
-			})(),
+			loadSealInk(input.tx, input.ctx.scope, input.project, { includeTextFields }),
 			this.loadRenderInput(input),
 			loadNotaryCertificateSignatureInk(input.tx, input.ctx.scope),
 			loadNotaryCertificateFieldGeometry(input.tx, input.ctx.scope),
@@ -325,7 +279,7 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 		// back. The caller turns the timeout into a friendly error and the lock is released.
 		const limits = pdfLimits()
 		const startedAt = Date.now()
-		return withTimeout(
+		const composed = await withTimeout(
 			this.composePackage({
 				originalPdf: original,
 				signatures,
@@ -358,6 +312,10 @@ export class QsignNotarizedPackageBuilder implements PackageBuilder {
 			}),
 			limits.sealMs
 		)
+		return {
+			...composed,
+			renderSnapshot: { input: sealedInput, layoutVersion, fieldTextRendered: includeTextFields },
+		}
 	}
 
 	/** The PDF work itself: merge, certificate, stamp and sign. Pure; it uses no connection. */
@@ -426,7 +384,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		await this.reserveRegistryActs(projects, ctx.tx)
 		// One file's failure names that file and says why. The transaction rolls back, so the other
 		// documents in the session are untouched and the lock is released.
-		const { bytes, frameSkips, verificationCode, pdfa, padesLevel, padesNotes } =
+		const { bytes, frameSkips, verificationCode, pdfa, padesLevel, padesNotes, renderSnapshot } =
 			await this.builder()
 				.compose({
 					tx: ctx.tx,
@@ -475,7 +433,7 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 		// verification-page password (hash + encrypted copy), generated by
 		// createQsignDocumentAccess. It is not a PDF open password: the notarized PDF has none.
 		// Same transaction, so it rolls back with the seal.
-		await createQsignDocumentAccess(ctx.tx, {
+		const { accessId } = await createQsignDocumentAccess(ctx.tx, {
 			verificationCode,
 			notarizedFileObjectId: uploaded.fileObjectId,
 			primaryQuicksignProjectId: primary.id,
@@ -485,8 +443,41 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 			sealedAt: ctx.signedAt,
 			password: null,
 		})
+		if (renderSnapshot) await this.saveRenderSnapshot(ctx.tx, accessId, primary.id, renderSnapshot)
 		await persistCeremony()
 		return { frameSkips }
+	}
+
+	/**
+	 * T-015: freeze the certificate data this package was printed with, so a Super Admin
+	 * correction rebuilds from it. A savepoint: a failure is logged and never fails the seal (the
+	 * lazy backfill in createDraft covers a missing row).
+	 */
+	private async saveRenderSnapshot(
+		tx: SigningTx,
+		accessId: string,
+		projectId: string,
+		snapshot: NonNullable<ComposedQsignPackage["renderSnapshot"]>
+	) {
+		try {
+			await tx.transaction(async savepoint => {
+				await savepoint.insert(qsignRenderSnapshots).values(
+					renderSnapshotValues({
+						accessId,
+						primaryQuicksignProjectId: projectId,
+						source: "seal",
+						input: snapshot.input,
+						layoutVersion: snapshot.layoutVersion,
+						fieldTextRendered: snapshot.fieldTextRendered,
+					})
+				)
+			})
+		} catch (error) {
+			const detail = error instanceof Error ? error.message : "unknown error"
+			this.log.warn(
+				`Sealed project ${projectId} without a render snapshot (${detail}); a correction will backfill it.`
+			)
+		}
 	}
 
 	/**
@@ -589,6 +580,8 @@ export class QsignNotarizeSealService implements QsignEnpHandoff {
 				.update(quicksignProjects)
 				.set({
 					notarizedFileObjectId: fileObjectId,
+					// T-015: the first sealed package, kept when a correction moves the pointer.
+					originalNotarizedFileObjectId: sql`coalesce(${quicksignProjects.originalNotarizedFileObjectId}, ${fileObjectId})`,
 					notarizedPdfSha256: sha256,
 					sealedAt: signedAt,
 					completedAt: signedAt,

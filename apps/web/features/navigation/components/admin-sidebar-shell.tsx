@@ -108,6 +108,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/identity-audit": Shield01FreeIcons,
 	"/audit-trails": BookOpen01Icon,
 	"/admin/notarization-logs": BookOpen01Icon,
+	"/admin/notarized-documents": FileEditIcon,
 	"/admin/consultation-logs": BookOpen01Icon,
 	"/admin/enp-notarial-books": BookOpen01Icon,
 	"/admin/submit-scp-date": Calendar03FreeIcons,
@@ -165,6 +166,7 @@ const adminNavGroups = [
 			"/admin/identity-audit",
 			"/audit-trails",
 			"/admin/notarization-logs",
+			"/admin/notarized-documents",
 			"/admin/consultation-logs",
 			"/admin/enp-notarial-books",
 			"/admin/submit-scp-date",
@@ -233,6 +235,9 @@ function AdminNavLink({
 	unreadCount?: number
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
+	// T-015 contrast: the Notarized Documents item uses the label colour for its active icon and
+	// text (sidebar-primary fails 3:1 in QLegal dark). Other items keep their current styling.
+	const labelColourActive = isActive && item.href === "/admin/notarized-documents"
 
 	return (
 		<SidebarMenuItem>
@@ -244,7 +249,8 @@ function AdminNavLink({
 					"h-9 rounded-lg transition-all duration-150 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&>span]:hidden",
 					isActive
 						? "bg-sidebar-accent/80 text-sidebar-primary ring-sidebar-border font-medium ring-1"
-						: "text-sidebar-foreground/80 hover:text-sidebar-foreground"
+						: "text-sidebar-foreground/80 hover:text-sidebar-foreground",
+					labelColourActive && "text-sidebar-accent-foreground"
 				)}
 			>
 				<HugeiconsIcon
@@ -252,7 +258,9 @@ function AdminNavLink({
 					className={cn(
 						"size-4 shrink-0 transition-colors",
 						isActive
-							? "text-primary"
+							? labelColourActive
+								? "text-current"
+								: "text-primary"
 							: "text-muted-foreground group-hover/menu-button:text-foreground"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}

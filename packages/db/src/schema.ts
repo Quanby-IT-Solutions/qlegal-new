@@ -4838,6 +4838,17 @@ export const quicksignProjects = createTable(
 		/** SHA-256 of the stored notarized PDF package. Null until qsign seals it. */
 		notarizedPdfSha256: t.text("notarized_pdf_sha256"),
 		sealedAt: t.timestamp("sealed_at"),
+		/**
+		 * T-015: the first sealed package, kept before any corrected copy moves
+		 * `notarizedFileObjectId` (which stays THE current pointer every reader joins through).
+		 */
+		originalNotarizedFileObjectId: t
+			.text("original_notarized_file_object_id")
+			.references((): AnyPgColumn => fileObjects.id, { onDelete: "restrict" }),
+		/** T-015: 0 for the original; N after the Nth published corrected copy. */
+		currentRevisionNumber: t.integer("current_revision_number").notNull().default(0),
+		/** T-015: when the latest corrected copy was published. Null for the original. */
+		revisedAt: t.timestamp("revised_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -5179,6 +5190,12 @@ export const signingAuditEvents = createTable(
 			| "seal_failed"
 			/** A mistyped signer address was corrected and the old recipient revoked (QUA-711). */
 			| "signer_email_corrected"
+			/** T-015: a Super Admin published a corrected copy of a sealed package. */
+			| "revision_published"
+			/** T-015: a draft correction was discarded (admin-only History). */
+			| "revision_discarded"
+			/** T-015: the package was superseded by a corrected copy. */
+			| "superseded"
 		>(),
 		assentVersionId: t.text("assent_version_id"),
 		clientTimezone: t.text("client_timezone"),
@@ -5192,7 +5209,7 @@ export const signingAuditEvents = createTable(
 		index("signing_audit_events_created_at_idx").on(t.createdAt),
 		check(
 			"signing_audit_events_event_chk",
-			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed', 'seal_failed', 'signer_email_corrected')`
+			sql`${t.event} IN ('field_placed', 'field_signed', 'field_cleared', 'fields_batch_signed', 'assent_accepted', 'declined', 'completed', 'notarized', 'sealed', 'fields_confirmed', 'seal_failed', 'signer_email_corrected', 'revision_published', 'revision_discarded', 'superseded')`
 		),
 		check(
 			"signing_audit_events_scope_chk",
@@ -5290,6 +5307,19 @@ export const qsignDocumentAccess = createTable(
 		verifierViewChangedByUserId: t
 			.text("verifier_view_changed_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
+		/** T-015: 0 for the sealed original, N for the Nth corrected copy. */
+		revisionNumber: t.integer("revision_number").notNull().default(0),
+		/** T-015: the original's access row for every corrected copy (flat chain); null on the original. */
+		rootAccessId: t
+			.text("root_access_id")
+			.references((): AnyPgColumn => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		/** T-015: set once a corrected copy replaced this version. Rows are never deleted. */
+		supersededAt: t.timestamp("superseded_at"),
+		supersededByAccessId: t
+			.text("superseded_by_access_id")
+			.references((): AnyPgColumn => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		/** T-015: the Super Admin's reason. Never returned by public verification. */
+		supersedeReason: t.text("supersede_reason"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -5297,9 +5327,176 @@ export const qsignDocumentAccess = createTable(
 		uniqueIndex("qsign_document_access_notarized_file_uidx").on(t.notarizedFileObjectId),
 		index("qsign_document_access_primary_project_idx").on(t.primaryQuicksignProjectId),
 		index("qsign_document_access_enp_user_id_idx").on(t.enpUserId),
+		index("qsign_document_access_root_access_id_idx").on(t.rootAccessId),
+		index("qsign_document_access_superseded_by_idx").on(t.supersededByAccessId),
 		check(
 			"qsign_document_access_verifier_view_mode_chk",
 			sql`${t.verifierViewMode} IN ('always', '24h', '1w', 'off')`
+		),
+	]
+)
+
+/** T-015: one seal-card override, top-left of the card in displayed page space (PDF pt). */
+export type QsignSealCardPosition = { x: number; y: number }
+
+/** T-015: one free-text overlay on a content page (displayed space, top-left origin, PDF pt). */
+export type QsignTextOverlay = {
+	id: string
+	page: number
+	x: number
+	y: number
+	width: number
+	height: number
+	text: string
+	fontSize: number
+}
+
+/**
+ * T-015: the frozen certificate data of one sealed version (one row per `qsign_document_access`
+ * row). `render_input` is the serialized `NotarialRenderInput` (dates as ISO strings, the schema
+ * seal placeholder omitted). `seal_cards` / `text_overlays` are that version's effective state.
+ */
+export const qsignRenderSnapshots = createTable(
+	"qsign_render_snapshots",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		accessId: t
+			.text("access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		primaryQuicksignProjectId: t
+			.text("primary_quicksign_project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "restrict" }),
+		source: t.text("source").notNull().$type<"seal" | "backfill" | "revision">(),
+		renderInput: t.jsonb("render_input").$type<Record<string, unknown>>().notNull(),
+		layoutVersion: t.integer("layout_version").notNull(),
+		signerCount: t.integer("signer_count").notNull(),
+		notarizedAt: t.timestamp("notarized_at").notNull(),
+		fieldTextRendered: t.boolean("field_text_rendered").notNull().default(false),
+		sealCards: t
+			.jsonb("seal_cards")
+			.$type<Record<string, QsignSealCardPosition>>()
+			.notNull()
+			.default({}),
+		textOverlays: t.jsonb("text_overlays").$type<QsignTextOverlay[]>().notNull().default([]),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("qsign_render_snapshots_access_uidx").on(t.accessId),
+		index("qsign_render_snapshots_project_idx").on(t.primaryQuicksignProjectId),
+		check(
+			"qsign_render_snapshots_source_chk",
+			sql`${t.source} IN ('seal', 'backfill', 'revision')`
+		),
+	]
+)
+
+/** T-015: the edits a draft carries. Signer ink is never part of it. */
+export type NotarizedRevisionOverrides = {
+	affiants?: Array<{
+		index: number
+		fullName?: string
+		idType?: string
+		idNumber?: string
+		issuedOn?: string
+		issuedPlace?: string
+	}>
+	sealCards?: Record<string, QsignSealCardPosition>
+	textOverlays?: QsignTextOverlay[]
+	includeTextFields?: boolean
+}
+
+/** T-015: what changed, computed by the server at publish (and shown in the confirm dialog). */
+export type NotarizedRevisionDiff = {
+	affiants: Array<{ index: number; field: string; before: string; after: string }>
+	sealCards: Array<{
+		page: number
+		before: QsignSealCardPosition | null
+		after: QsignSealCardPosition | null
+	}>
+	textOverlays: { added: number; removed: number; changed: number }
+	system: Array<{ field: string; before: string | null; after: string | null }>
+}
+
+/**
+ * T-015: a Super Admin's corrected copy of a sealed QSign package. `draft` -> `published` |
+ * `discarded`; at most one open draft per project. Published rows are never deleted.
+ */
+export const notarizedDocumentRevisions = createTable(
+	"notarized_document_revisions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		primaryQuicksignProjectId: t
+			.text("primary_quicksign_project_id")
+			.notNull()
+			.references(() => quicksignProjects.id, { onDelete: "restrict" }),
+		baseAccessId: t
+			.text("base_access_id")
+			.notNull()
+			.references(() => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		revisionNumber: t.integer("revision_number").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("draft")
+			.$type<"draft" | "published" | "discarded">(),
+		reason: t.text("reason"),
+		overrides: t.jsonb("overrides").$type<NotarizedRevisionOverrides>().notNull().default({}),
+		diff: t.jsonb("diff").$type<NotarizedRevisionDiff>(),
+		draftVersion: t.integer("draft_version").notNull().default(0),
+		resultFileObjectId: t
+			.text("result_file_object_id")
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		resultAccessId: t
+			.text("result_access_id")
+			.references(() => qsignDocumentAccess.id, { onDelete: "restrict" }),
+		resultSha256: t.text("result_sha256"),
+		platformSealed: t.boolean("platform_sealed"),
+		padesLevel: t.text("pades_level"),
+		pdfaStatus: t.text("pdfa_status"),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		publishedByUserId: t
+			.text("published_by_user_id")
+			.references(() => users.id, { onDelete: "restrict" }),
+		publishedAt: t.timestamp("published_at"),
+		discardedAt: t.timestamp("discarded_at"),
+		deliveredAt: t.timestamp("delivered_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("notarized_document_revisions_project_idx").on(t.primaryQuicksignProjectId),
+		uniqueIndex("notarized_document_revisions_project_number_uidx")
+			.on(t.primaryQuicksignProjectId, t.revisionNumber)
+			.where(sql`${t.status} = 'published'`),
+		uniqueIndex("notarized_document_revisions_one_draft_uidx")
+			.on(t.primaryQuicksignProjectId)
+			.where(sql`${t.status} = 'draft'`),
+		index("notarized_document_revisions_created_by_idx").on(t.createdByUserId),
+		check(
+			"notarized_document_revisions_status_chk",
+			sql`${t.status} IN ('draft', 'published', 'discarded')`
+		),
+		check(
+			"notarized_document_revisions_published_chk",
+			sql`${t.status} <> 'published' OR (
+				${t.reason} IS NOT NULL AND length(btrim(${t.reason})) >= 10
+				AND ${t.resultFileObjectId} IS NOT NULL
+				AND ${t.resultAccessId} IS NOT NULL
+				AND ${t.resultSha256} IS NOT NULL
+				AND ${t.publishedByUserId} IS NOT NULL
+				AND ${t.publishedAt} IS NOT NULL
+			)`
 		),
 	]
 )
@@ -5725,9 +5922,16 @@ export const registryActs = createTable(
 		/** Which SC API the act was synced to (from `SUPREME_COURT_API_URL` at sync time). */
 		scEnvironment: t.text("sc_environment").$type<"production" | "staging" | "legacy" | "stub">(),
 		/** SC `/upload/presign` → S3 PUT → `/upload/confirm` result for the notarized PDF. */
-		scUploadStatus: t
-			.text("sc_upload_status")
-			.$type<"pending" | "uploaded" | "failed" | "missing_pdf">(),
+		scUploadStatus: t.text("sc_upload_status").$type<
+			| "pending"
+			| "uploaded"
+			| "failed"
+			| "missing_pdf"
+			/** T-015: a corrected copy was published; the current PDF is re-sent on the same NRN. */
+			| "reupload_pending"
+			/** T-015: that re-upload was refused. Does not block the monthly book. */
+			| "reupload_failed"
+		>(),
 		scUploadError: t.text("sc_upload_error"),
 		scUploadedAt: t.timestamp("sc_uploaded_at"),
 		scUploadedFileKeys: t.text("sc_uploaded_file_keys").array(),

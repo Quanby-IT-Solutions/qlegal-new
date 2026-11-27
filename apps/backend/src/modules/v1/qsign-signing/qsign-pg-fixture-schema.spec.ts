@@ -14,6 +14,7 @@ import {
 	migrationSql,
 	QSIGN_DOCUMENT_ACCESS_MIGRATION,
 	QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION,
+	QSIGN_NOTARIZED_REVISIONS_MIGRATION,
 	QSIGN_SIGNER_EMAIL_REASSIGN_MIGRATION,
 	qsignDocumentAccessCreateSql,
 	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
@@ -24,6 +25,8 @@ import {
 	SIGNING_AUDIT_EVENTS_EVENTS,
 	SIGNING_SEAL_FAILED_EVENT_MIGRATION,
 } from "./qsign-pg-fixture-schema"
+
+const T015_EVENTS = new Set<string>(["revision_published", "revision_discarded", "superseded"])
 
 const SPEC_DIR = __dirname
 const SCHEMA_PATH = join(__dirname, "../../../../../../packages/db/src/schema.ts")
@@ -197,10 +200,13 @@ describe("qsign Postgres fixture schema drift", () => {
 		expect(accessDdl).toContain('REFERENCES "users"("id") ON DELETE RESTRICT')
 		expect(accessDdl).toContain("\"verifier_view_mode\" text DEFAULT 'always' NOT NULL")
 		const viewMigration = migrationSql(QSIGN_DOCUMENT_ACCESS_VIEW_MIGRATION)
+		const revisionsMigration = migrationSql(QSIGN_NOTARIZED_REVISIONS_MIGRATION)
 		for (const statement of accessDdl.split("\n\n")) {
 			const inBase = accessMigration.includes(statement)
 			const inView = viewMigration.includes(statement)
-			expect(inBase || inView).toBe(true)
+			// T-015: the supersede-chain columns and indexes.
+			const inRevisions = revisionsMigration.includes(statement)
+			expect(inBase || inView || inRevisions).toBe(true)
 		}
 		expect(property(access, "verifierViewMode")).toContain(".notNull()")
 		expect(property(access, "verifierViewMode")).toContain('.default("always")')
@@ -320,7 +326,11 @@ describe("qsign Postgres fixture schema drift", () => {
 		for (const event of SIGNING_AUDIT_EVENTS_EVENTS) {
 			expect(block).toContain(`"${event}"`)
 			expect(SIGNING_AUDIT_EVENTS_EVENT_CHECK).toContain(`'${event}'`)
-			expect(migrationSql(SIGNING_SEAL_FAILED_EVENT_MIGRATION)).toContain(`'${event}'`)
+			// T-015 re-creates the check with its three events; older ones are in both.
+			if (!T015_EVENTS.has(event)) {
+				expect(migrationSql(SIGNING_SEAL_FAILED_EVENT_MIGRATION)).toContain(`'${event}'`)
+			}
+			expect(migrationSql(QSIGN_NOTARIZED_REVISIONS_MIGRATION)).toContain(`'${event}'`)
 		}
 		// The live check constraint and the fixture list the same number of values.
 		const live = block.match(/signing_audit_events_event_chk[\s\S]*?\)\n/)?.[0] ?? ""

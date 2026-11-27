@@ -170,8 +170,11 @@ export {
 	referenceCardBorderPath,
 	referenceDocumentCard,
 	referenceHeaderLayout,
+	notarialPageLayouts,
+	placedSealCard,
 	stampNotarialDocumentPages,
 	type DocumentPageStamp,
+	type NotarialPageLayout,
 	describeFrameSkips,
 	type FrameMarginSkip,
 	type FrameSkipCode,
@@ -236,3 +239,14 @@ export {
 	generateVerificationCode,
 	normalizeVerificationCode,
 } from "./verification-code.js"
+export {
+	DRAFT_WATERMARK_TEXT,
+	drawRevisionNotice,
+	drawTextOverlays,
+	layoutTextOverlay,
+	standaloneHelvetica,
+	TEXT_OVERLAY_LINE_HEIGHT,
+	unsupportedWinAnsiCharacters,
+	watermarkDraft,
+	type TextOverlayBox,
+} from "./revision-overlays.js"

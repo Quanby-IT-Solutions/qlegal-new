@@ -31,6 +31,7 @@ import {
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { QsignVerificationTrail } from "@/features/document-verification/qsign/components/qsign-verification-trail"
 import { QsignViewSettingControl } from "@/features/document-verification/qsign/components/qsign-view-setting-control"
+import { RevisedBadge } from "@/features/notarized-revisions/components/revised-badge"
 import { env } from "@/env"
 
 import {
@@ -665,6 +666,7 @@ export function RegistryExpandPanel({
 						Verification: {shownCode}
 					</p>
 				) : null}
+				{act.qsignRevisionNumber ? <RevisedBadge code={qsignCode} /> : null}
 				<div className="flex min-w-0 flex-wrap gap-2">
 					<Button
 						type="button"

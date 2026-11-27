@@ -11,6 +11,37 @@ export const SIGNING_EVENT_LABELS: Record<string, string> = {
 	notarized: "Notarized by the ENP",
 	sealed: "Sealed",
 	signer_email_corrected: "Signer email corrected",
+	revision_published: "Corrected copy issued",
+	superseded: "Superseded by a corrected copy",
+	revision_discarded: "Draft correction discarded",
+}
+
+/**
+ * T-015: who a party sees for a Super Admin correction. Never a staff name or a raw role value.
+ */
+export const PLATFORM_ADMINISTRATOR_ACTOR = "Platform administrator"
+
+/** T-015: events written by a Super Admin correction (shown with the platform actor). */
+export const REVISION_SIGNING_EVENTS = new Set(["revision_published", "superseded"])
+
+/** T-015: admin-only events, never listed in a party's History or certificate. */
+export const ADMIN_ONLY_SIGNING_EVENTS = new Set(["revision_discarded"])
+
+/** T-015: the reason recorded on a correction, shown in party History (Q5). */
+export function revisionEventDetail(metadata?: SigningEventMetadata): string | null {
+	return trimmed(metadata?.reason)
+}
+
+/**
+ * T-015 S5: the correction reason for one History viewer. Parties, the ENP and Super Admin see
+ * it; a Tier 2 (email-code) verifier never does. Defence in depth: History already refuses
+ * verifier tokens (`authorize` without `verifierScope`).
+ */
+export function revisionEventDetailFor(
+	viewer: { verifier?: boolean },
+	metadata?: SigningEventMetadata
+): string | null {
+	return viewer.verifier ? null : revisionEventDetail(metadata)
 }
 
 type SigningEventMetadata = Record<string, unknown> | null | undefined
@@ -51,6 +82,18 @@ export function signingEventLabel(event: string, metadata?: SigningEventMetadata
 		return bySecretary ? `${base} by the ENP's secretary` : base
 	}
 	if (event === "signer_email_corrected") return signerEmailCorrectedLabel(metadata)
+	if (event === "revision_published") {
+		const number = typeof metadata?.revisionNumber === "number" ? metadata.revisionNumber : null
+		const code = trimmed(metadata?.toCode)
+		const base = number
+			? `Corrected copy issued (revision ${number})`
+			: SIGNING_EVENT_LABELS[event]!
+		return code ? `${base}: ${code}` : base
+	}
+	if (event === "superseded") {
+		const code = trimmed(metadata?.supersededByCode)
+		return code ? `Superseded by corrected copy ${code}` : SIGNING_EVENT_LABELS[event]!
+	}
 	return SIGNING_EVENT_LABELS[event] ?? event
 }
 

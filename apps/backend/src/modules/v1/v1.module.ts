@@ -45,6 +45,7 @@ import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
 import { NotarioBillingModule } from "./notario-billing/notario-billing.module"
 import { NotarizationLogsModule } from "./notarization-logs/notarization-logs.module"
+import { NotarizedRevisionsModule } from "./notarized-revisions/notarized-revisions.module"
 import { NotificationReadStateModule } from "./notification-read-state/notification-read-state.module"
 import { OnboardingPartnersModule } from "./onboarding-partners/onboarding-partners.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
@@ -147,6 +148,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		ConsultationLogsModule,
 		NotarizationLogsModule,
+		NotarizedRevisionsModule,
 		WalletModule,
 		TokensModule,
 		PostpaidModule,

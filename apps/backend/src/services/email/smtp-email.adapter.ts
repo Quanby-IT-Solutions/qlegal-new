@@ -149,6 +149,18 @@ export class SmtpEmailAdapter implements EmailAdapter {
 		})
 	}
 
+	async sendNotarizedRevisionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string; filename: string; pdf: Buffer }
+	) {
+		await this.deliver(to, payload.subject, payload.text, {
+			html: payload.html,
+			attachments: [
+				{ filename: payload.filename, content: payload.pdf, contentType: "application/pdf" },
+			],
+		})
+	}
+
 	async sendDocumentPasswordNotice(
 		to: string,
 		payload: { subject: string; html: string; text: string }

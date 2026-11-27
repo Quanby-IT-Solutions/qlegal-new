@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm"
 
 import { qsignDocumentAccess, quicksignProjects } from "@repo/db/schema"
 import { formatVerificationCode, normalizeVerificationCode } from "@repo/notarial-pdf"
@@ -84,17 +84,47 @@ export async function findQsignDocumentAccessForDocuments(
 	return byKey
 }
 
-/** Every QuickSign project that shares the access row's sealed package. */
+/**
+ * Every QuickSign project that shares the access row's sealed package. T-015: a corrected copy
+ * repoints the projects to the new file, so for any version in a supersede chain this resolves
+ * the whole chain (root + revisions) and also matches `original_notarized_file_object_id`;
+ * linked signers on a superseded code keep their party access and History.
+ */
 export async function projectIdsForQsignDocumentAccess(
-	access: Pick<QsignDocumentAccessRow, "notarizedFileObjectId" | "primaryQuicksignProjectId">,
+	access: Pick<QsignDocumentAccessRow, "notarizedFileObjectId" | "primaryQuicksignProjectId"> &
+		Partial<
+			Pick<QsignDocumentAccessRow, "id" | "rootAccessId" | "supersededAt" | "supersededByAccessId">
+		>,
 	reader: Reader = db
 ): Promise<string[]> {
+	const fileIds = new Set([access.notarizedFileObjectId])
+	const ids = new Set([access.primaryQuicksignProjectId])
+	const rootId = access.rootAccessId ?? access.id ?? null
+	const inChain = Boolean(access.rootAccessId || access.supersededAt || access.supersededByAccessId)
+	if (rootId && inChain) {
+		const chain = await reader
+			.select({
+				notarizedFileObjectId: qsignDocumentAccess.notarizedFileObjectId,
+				primaryQuicksignProjectId: qsignDocumentAccess.primaryQuicksignProjectId,
+			})
+			.from(qsignDocumentAccess)
+			.where(or(eq(qsignDocumentAccess.id, rootId), eq(qsignDocumentAccess.rootAccessId, rootId)))
+		for (const row of chain) {
+			fileIds.add(row.notarizedFileObjectId)
+			ids.add(row.primaryQuicksignProjectId)
+		}
+	}
+	const files = [...fileIds]
 	const rows = await reader
 		.select({ id: quicksignProjects.id })
 		.from(quicksignProjects)
-		.where(eq(quicksignProjects.notarizedFileObjectId, access.notarizedFileObjectId))
-	const ids = new Set(rows.map(row => row.id))
-	ids.add(access.primaryQuicksignProjectId)
+		.where(
+			or(
+				inArray(quicksignProjects.notarizedFileObjectId, files),
+				inArray(quicksignProjects.originalNotarizedFileObjectId, files)
+			)
+		)
+	for (const row of rows) ids.add(row.id)
 	return [...ids].sort()
 }
 

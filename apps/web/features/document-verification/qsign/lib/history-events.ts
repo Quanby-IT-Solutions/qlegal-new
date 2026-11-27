@@ -7,8 +7,10 @@ import {
 	Download01Icon,
 	Download04Icon,
 	Edit02Icon,
+	FileEditIcon,
 	FileViewIcon,
 	MapsIcon,
+	Link04Icon,
 	SecurityLockIcon,
 	SquareLockPasswordIcon,
 	SquareUnlock01Icon,
@@ -38,6 +40,8 @@ export const HISTORY_ACTION_LABELS: Record<string, string> = {
 	viewed: "Viewed the verification page",
 	downloaded: "Downloaded the document",
 	certificate_downloaded: "Downloaded the certificate of completion",
+	revision_published: "Corrected copy issued",
+	superseded: "Superseded by a corrected copy",
 }
 
 const HISTORY_ACTION_ICONS: Record<string, HugeIcon> = {
@@ -57,6 +61,8 @@ const HISTORY_ACTION_ICONS: Record<string, HugeIcon> = {
 	viewed: ViewIcon,
 	downloaded: Download01Icon,
 	certificate_downloaded: Download04Icon,
+	revision_published: FileEditIcon,
+	superseded: Link04Icon,
 }
 
 /** The icon for a History action; unknown actions get a neutral clock. */

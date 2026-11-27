@@ -28,6 +28,7 @@ import {
 	APPOINTMENTS_SESSION_MODE_COLUMN,
 	DROP_QSIGN_DOCUMENT_ACCESS_SQL,
 	qsignDocumentAccessCreateSql,
+	QUICKSIGN_PROJECTS_REVISION_COLUMNS,
 	QUICKSIGN_PROJECTS_SIGNING_MODE_COLUMN,
 	registryActsCreateSql,
 } from "./qsign-pg-fixture-schema"
@@ -150,6 +151,7 @@ CREATE TABLE quicksign_projects (
 	notarized_file_object_id text,
 	notarized_pdf_sha256 text,
 	sealed_at timestamp,
+	${QUICKSIGN_PROJECTS_REVISION_COLUMNS},
 	completed_at timestamp,
 	plot_completed_at timestamp,
 	created_at timestamp NOT NULL DEFAULT now(),

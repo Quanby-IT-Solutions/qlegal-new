@@ -2,7 +2,7 @@ import { HttpException, Logger, NotFoundException } from "@nestjs/common"
 import { createHash } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, asc, eq, isNotNull, or } from "drizzle-orm"
-import { PDFDocument } from "pdf-lib"
+import { PDFDocument, type PDFFont } from "pdf-lib"
 
 import type { SigningScope } from "@repo/contracts"
 import { signingDocumentFields } from "@repo/db/schema"
@@ -13,6 +13,8 @@ import {
 	clauseKeyForAct,
 	composeResolvedNotarizedPdf,
 	describeFrameSkips,
+	drawRevisionNotice,
+	drawTextOverlays,
 	enpCommissionVerifyUrl,
 	generateVerificationCode,
 	juratSnapshotFromNotarialRenderInput,
@@ -20,8 +22,11 @@ import {
 	NotarialRenderError,
 	renderNotarialCertificate,
 	stampNotarialDocumentPages,
+	standaloneHelvetica,
+	unsupportedWinAnsiCharacters,
 	type FrameSkipReport,
 	type SignatureToMerge,
+	type TextOverlayBox,
 } from "@repo/notarial-pdf"
 import type { NotarialRenderAct, NotarialRenderInput } from "@repo/qsign-contracts/notarial-render"
 import {
@@ -194,6 +199,15 @@ export type ComposedQsignPackage = {
 	padesLevel: PadesLevel
 	/** What the archiver skipped and why. Empty when nothing was skipped. */
 	padesNotes: string[]
+	/**
+	 * T-015: the certificate data and layout this package was printed with, so a Super Admin
+	 * correction can rebuild it later. Set by the seal's builder; absent from the pure composer.
+	 */
+	renderSnapshot?: {
+		input: NotarialRenderInput
+		layoutVersion: number
+		fieldTextRendered: boolean
+	}
 }
 
 export async function composeQsignNotarizedPackageWithReport(
@@ -207,26 +221,59 @@ export async function composeQsignNotarizedPackageWithReport(
 	}
 }
 
-async function composeQsignNotarizedPackageBytes(
-	input: NotarizedPackageInput
-): Promise<ComposedQsignPackage> {
+/**
+ * What a package looks like before any signature: the seal and a T-015 corrected copy both
+ * build their bytes here. The seal passes none of the revision options, so its output is the
+ * same as before the split.
+ */
+export type UnsignedPackageInput = Pick<
+	NotarizedPackageInput,
+	"originalPdf" | "signatures" | "renderInput" | "layoutVersion" | "preSanitized"
+> & {
+	/** T-015: free-text boxes on content pages, drawn after the ink and before the certificate. */
+	textOverlays?: readonly TextOverlayBox[]
+	/** T-015: per-page seal-card top-left (1-based page, displayed space). v11 content pages only. */
+	sealCards?: Readonly<Record<number, { x: number; y: number }>>
+	/** T-015: false leaves the content-page seal cards off (the editor backdrop). */
+	includeSealCards?: boolean
+	/** T-015: one line on the first certificate page naming the corrected copy. */
+	revisionNotice?: string
+	/** T-015: a fixed code (tests). Default: a fresh one, as the seal always did. */
+	verificationCode?: string
+}
+
+export type UnsignedPackage = {
+	bytes: Uint8Array
+	frameSkips: FrameSkipReport[]
+	verificationCode: string
+	layoutVersion: number
+	certificatePages: number
+	/** Overlays whose text did not fit their box (T-015 refuses these at publish). */
+	textOverflowIds: string[]
+}
+
+/** Steps 1-6 of the seal: repair, ink, (overlays,) certificate, resolve and the reference frame. */
+export async function composeQsignUnsignedPackage(
+	input: UnsignedPackageInput
+): Promise<UnsignedPackage> {
 	// One shared repair for every file: the preview backdrop and the upload run the same step, so
 	// the bytes merged, stamped and signed here are the bytes the signer placed fields on.
 	const original = input.preSanitized
 		? input.originalPdf
 		: await sanitizePdfBytes(input.originalPdf, "complete")
 	const merged = await mergeSignatures(original, input.signatures)
+	const overlaid = await withTextOverlays(merged.bytes, input.textOverlays)
 	const layoutVersion =
 		input.layoutVersion ??
 		certificateLayoutVersionForClause(clauseKeyForAct(input.renderInput.actType))
 	const certificateBytes = await renderNotarialCertificate(input.renderInput, { layoutVersion })
-	const appended = await appendCertificate(merged.bytes, certificateBytes)
+	const appended = await appendCertificate(overlaid.bytes, certificateBytes)
 	const layout = certificateLayout(
 		layoutVersion,
 		input.renderInput.affiants.length,
 		clauseKeyForAct(input.renderInput.actType)
 	)
-	const code = generateVerificationCode()
+	const code = input.verificationCode ?? generateVerificationCode()
 	// Only v11 stamps the reference header and seal card on uploaded pages. A
 	// v10 (or older) package renders exactly as it did at 4759584: the
 	// registration frame and no stamped pages (QUA-562).
@@ -259,10 +306,53 @@ async function composeQsignNotarizedPackageBytes(
 					input.renderInput.enp.rollNumber
 				),
 				certificatePages: appended.certificatePages,
+				...(input.sealCards ? { sealCards: input.sealCards } : {}),
+				...(input.includeSealCards === false ? { includeSealCards: false } : {}),
 			})
 		: { bytes: resolved.bytes, frameSkips: [] }
-	const packageBytes = stamped.bytes
-	const frameSkips = stamped.frameSkips
+	const bytes = input.revisionNotice?.trim()
+		? await withRevisionNotice(stamped.bytes, {
+				notice: input.revisionNotice,
+				certificatePages: appended.certificatePages,
+				layoutVersion: layout.version,
+			})
+		: stamped.bytes
+	return {
+		bytes,
+		frameSkips: stamped.frameSkips,
+		verificationCode: code,
+		layoutVersion: layout.version,
+		certificatePages: appended.certificatePages,
+		textOverflowIds: overlaid.overflowIds,
+	}
+}
+
+async function withTextOverlays(
+	bytes: Uint8Array,
+	overlays: readonly TextOverlayBox[] | undefined
+): Promise<{ bytes: Uint8Array; overflowIds: string[] }> {
+	if (!overlays?.length) return { bytes, overflowIds: [] }
+	const pdf = await PDFDocument.load(bytes)
+	const { overflowIds } = await drawTextOverlays(pdf, overlays)
+	return { bytes: await pdf.save({ useObjectStreams: false }), overflowIds }
+}
+
+async function withRevisionNotice(
+	bytes: Uint8Array,
+	input: { notice: string; certificatePages: number; layoutVersion: number }
+): Promise<Uint8Array> {
+	const pdf = await PDFDocument.load(bytes)
+	await drawRevisionNotice(pdf, input)
+	return pdf.save({ useObjectStreams: false })
+}
+
+async function composeQsignNotarizedPackageBytes(
+	input: NotarizedPackageInput
+): Promise<ComposedQsignPackage> {
+	const unsigned = await composeQsignUnsignedPackage(input)
+	const packageBytes = unsigned.bytes
+	const frameSkips = unsigned.frameSkips
+	const code = unsigned.verificationCode
 
 	// QSIGN_PDFA_ENABLED: Ghostscript, repair, PDF/A-2b finalize, then sign with the PDF/A
 	// options. Any failure before signing, or a structural refusal by the signer, falls back to
@@ -396,29 +486,14 @@ async function signPackage(
 	const certificatePems = [input.signingKey.certificatePem, ...input.signingKey.chainPem]
 
 	if (input.orgSeal) {
-		const sealKeystore = await runSealStage("seal-material", () => input.orgSeal!.load())
-		try {
-			const sealKey = await runSealStage("seal-material", () => signingKeyForSeal(input.orgSeal!))
-			const sealed = await runSealStage("platform-signature", () =>
-				signPdfPades({
-					pdf: bytes,
-					signingKey: sealKey,
-					certificate: sealKeystore.summary,
-					reason: SEAL_REASON,
-					// Matches the seal certificate's CN. The /Name entry is only a
-					// label — a verifier reads the certificate subject — so the two
-					// must not disagree about who sealed the document.
-					name: NOTARIO_ACCREDITED_FACILITY,
-					...(pdfa ? { pdfa } : {}),
-				})
-			)
-			bytes = await applyLtvStep(ltv, sealed.bytes, "signature timestamp", archiver =>
-				archiver.timestampSignature(sealed.bytes)
-			)
-			certificatePems.push(sealKey.certificatePem, ...sealKey.chainPem)
-		} finally {
-			releaseKeystore(sealKeystore)
-		}
+		bytes = await applyPlatformSeal({
+			bytes,
+			orgSeal: input.orgSeal,
+			ltv,
+			pdfa,
+			reason: SEAL_REASON,
+			certificatePems,
+		})
 	}
 
 	if (!ltv) return { bytes, padesLevel: "B-B", padesNotes: [] }
@@ -427,6 +502,132 @@ async function signPackage(
 		archiver.archive(bytes, { certificatePems })
 	)
 	return { bytes: archived, padesLevel: ltv.level, padesNotes: [...ltv.notes] }
+}
+
+/**
+ * The platform seal (ORG_SEAL_SOURCE) over `bytes`, then its signature timestamp. Shared by the
+ * seal (after the ENP signature) and T-015 corrected copies (the only signature they carry).
+ * Pushes the seal chain onto `certificatePems` for the archive step.
+ */
+export async function applyPlatformSeal(input: {
+	bytes: Uint8Array
+	orgSeal: CertificateSource
+	ltv: PadesArchiver | null
+	pdfa: boolean
+	reason: string
+	certificatePems: string[]
+}): Promise<Uint8Array> {
+	const { orgSeal, ltv, pdfa } = input
+	const sealKeystore = await runSealStage("seal-material", () => orgSeal.load())
+	try {
+		const sealKey = await runSealStage("seal-material", () => signingKeyForSeal(orgSeal))
+		const sealed = await runSealStage("platform-signature", () =>
+			signPdfPades({
+				pdf: input.bytes,
+				signingKey: sealKey,
+				certificate: sealKeystore.summary,
+				reason: input.reason,
+				// Matches the seal certificate's CN. The /Name entry is only a
+				// label — a verifier reads the certificate subject — so the two
+				// must not disagree about who sealed the document.
+				name: NOTARIO_ACCREDITED_FACILITY,
+				...(pdfa ? { pdfa } : {}),
+			})
+		)
+		const bytes = await applyLtvStep(ltv, sealed.bytes, "signature timestamp", archiver =>
+			archiver.timestampSignature(sealed.bytes)
+		)
+		input.certificatePems.push(sealKey.certificatePem, ...sealKey.chainPem)
+		return bytes
+	} finally {
+		releaseKeystore(sealKeystore)
+	}
+}
+
+/** Reason on a corrected copy's platform seal. Never the ENP's. */
+export function revisionSealReason(revisionNumber: number, originalCode: string): string {
+	return `Corrected copy r${revisionNumber} of ${originalCode} issued by ${NOTARIO_ACCREDITED_FACILITY}`
+}
+
+export type SealedRevisionPackage = {
+	bytes: Uint8Array
+	platformSealed: boolean
+	/** Null when the copy is stored unsigned (no ORG_SEAL_SOURCE). */
+	padesLevel: PadesLevel | null
+	padesNotes: string[]
+	pdfa?: PdfaOutcome
+}
+
+/**
+ * T-015: a corrected copy carries no ENP signature. With ORG_SEAL_SOURCE it gets only the
+ * platform seal (+ LTV when configured); without it the bytes are stored unsigned. PDF/A follows
+ * the seal's rules, including the fallback to the plain package.
+ */
+export async function sealRevisionPackage(input: {
+	bytes: Uint8Array
+	orgSeal: CertificateSource | null
+	reason: string
+	pdfa?: PdfaOptions | null
+	ltv?: NotarizedPackageInput["ltv"]
+}): Promise<SealedRevisionPackage> {
+	const sealOnce = async (bytes: Uint8Array, pdfa: boolean) => {
+		if (!input.orgSeal) {
+			return { bytes, platformSealed: false, padesLevel: null, padesNotes: [] as string[] }
+		}
+		const ltv = input.ltv?.(pdfa ? { encrypted: false, pdfa } : { encrypted: false }) ?? null
+		const certificatePems: string[] = []
+		const sealed = await applyPlatformSeal({
+			bytes,
+			orgSeal: input.orgSeal,
+			ltv,
+			pdfa,
+			reason: input.reason,
+			certificatePems,
+		})
+		if (!ltv) {
+			return {
+				bytes: sealed,
+				platformSealed: true,
+				padesLevel: "B-B" as PadesLevel,
+				padesNotes: [],
+			}
+		}
+		const archived = await applyLtvStep(ltv, sealed, "validation material", archiver =>
+			archiver.archive(sealed, { certificatePems })
+		)
+		return {
+			bytes: archived,
+			platformSealed: true,
+			padesLevel: ltv.level,
+			padesNotes: [...ltv.notes],
+		}
+	}
+	try {
+		if (input.pdfa) {
+			const converted = await convertPackageToPdfA(input.bytes, input.pdfa)
+			if (converted.ok) {
+				try {
+					return { ...(await sealOnce(converted.bytes, true)), pdfa: { status: "pdfa_2b" } }
+				} catch (error) {
+					if (!(error instanceof PdfSanitizeError)) throw error
+					return {
+						...(await sealOnce(input.bytes, false)),
+						pdfa: {
+							status: "fallback",
+							error: pdfaFallbackReason(`the signer refused the PDF/A file (${error.pdfCode})`),
+						},
+					}
+				}
+			}
+			return {
+				...(await sealOnce(input.bytes, false)),
+				pdfa: { status: "fallback", error: pdfaFallbackReason(converted.reason) },
+			}
+		}
+		return await sealOnce(input.bytes, false)
+	} catch (error) {
+		throw renderFailure(error)
+	}
 }
 
 /**
@@ -475,7 +676,14 @@ export function sha256Hex(bytes: Uint8Array): string {
 export async function loadCeremonySignatures(
 	tx: SigningTx,
 	scope: SigningScope,
-	options?: { excludeNotary?: boolean }
+	options?: {
+		excludeNotary?: boolean
+		/**
+		 * T-015 / QSIGN_STAMP_TEXT_FIELDS: also print filled `text` and `date` fields as typed text.
+		 * Off by default, so every caller that does not ask keeps the old ink-only merge.
+		 */
+		includeTextFields?: boolean
+	}
 ): Promise<SignatureToMerge[]> {
 	const rows = await tx
 		.select({
@@ -501,6 +709,24 @@ export async function loadCeremonySignatures(
 		// Locked certificate slot ink is painted by the certificate resolver.
 		// Hand-placed notary marks on content pages still merge like other ink.
 		if (field.purpose === NOTARY_CERTIFICATE_PURPOSE) continue
+		if (options?.includeTextFields && (field.type === "text" || field.type === "date")) {
+			const text = await printableFieldText(field.signatureValue)
+			if (!text) continue
+			signatures.push({
+				id: field.id,
+				signatureValue: text,
+				signatureType: "typed",
+				x: field.x,
+				y: field.y,
+				width: field.width,
+				height: field.height,
+				pageNumber: field.page,
+				rotation: fieldRotation(field.rotation),
+				// Long values wrap/clip inside the field box, never over the document.
+				fitToBox: true,
+			})
+			continue
+		}
 		if (field.type !== "signature" && field.type !== "initials") continue
 		if (!field.signatureValue || !field.signatureType) continue
 		signatures.push({
@@ -625,6 +851,30 @@ function signedFieldFilter(scope: SigningScope) {
 	)!
 }
 
+/**
+ * A filled text/date value as one line Helvetica can print. Characters outside WinAnsi are
+ * dropped rather than failing the seal; an image value is never printed as text.
+ */
+async function printableFieldText(value: string | null): Promise<string> {
+	const raw = value?.trim() ?? ""
+	if (!raw || raw.startsWith("data:")) return ""
+	const oneLine = raw.replace(/\s+/g, " ").slice(0, 500)
+	const font = await helvetica()
+	const bad = new Set(unsupportedWinAnsiCharacters(oneLine, font))
+	return bad.size === 0
+		? oneLine
+		: Array.from(oneLine)
+				.filter(char => !bad.has(char))
+				.join("")
+				.trim()
+}
+
+let helveticaFont: Promise<PDFFont> | null = null
+function helvetica(): Promise<PDFFont> {
+	helveticaFont ??= standaloneHelvetica()
+	return helveticaFont
+}
+
 function fieldRotation(rotation: number): 0 | 90 | 180 | 270 {
 	if (rotation === 90 || rotation === 180 || rotation === 270) return rotation
 	return 0
@@ -637,6 +887,8 @@ async function stampReferenceFrame(
 		notary: { name: string; rollNumber: string }
 		commissionUrl: string
 		certificatePages: number
+		sealCards?: Readonly<Record<number, { x: number; y: number }>>
+		includeSealCards?: boolean
 	}
 ): Promise<{ bytes: Uint8Array; frameSkips: FrameSkipReport[] }> {
 	const pdf = await PDFDocument.load(bytes)
