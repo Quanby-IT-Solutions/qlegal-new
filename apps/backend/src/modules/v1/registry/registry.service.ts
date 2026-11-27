@@ -200,6 +200,7 @@ import {
 	resolvePreSignedFacts,
 	resolvePurposesOfNotarization,
 } from "./lib/resolve-purpose-of-notarization.js"
+import { scReuploadSweepCondition, writeScUploadOutcome } from "./lib/sc-reupload-guard"
 import { isValidVoidRequestAttachment } from "./lib/void-request-attachment.js"
 import {
 	explicitFeePhp,
@@ -4180,10 +4181,17 @@ export class RegistryService {
 		})
 		const now = new Date()
 		const reupload = isScReuploadStatus(row.scUploadStatus)
-		await db
-			.update(registryActs)
-			.set({ ...this.scUploadColumns(upload, now, reupload), updatedAt: now })
-			.where(eq(registryActs.id, row.id))
+		// T-015: never clobber a newer `reupload_pending` from revision N+1 (CAS on updated_at).
+		const written = await writeScUploadOutcome(
+			db,
+			row,
+			{ ...this.scUploadColumns(upload, now, reupload), updatedAt: now },
+			{ compareAndSwap: reupload }
+		)
+		if (!written) {
+			this.log.debug(`SC re-upload outcome for act ${row.id} skipped: a newer revision is queued`)
+			return null
+		}
 		this.scheduleEnbBackup(row.id)
 
 		if (upload.status === "uploaded") return null
@@ -5075,16 +5083,12 @@ export class RegistryService {
 						and(
 							eq(registryActs.completionStatus, "completed"),
 							inArray(registryActs.scStatus, ["synced", "approved"]),
-							inArray(registryActs.scUploadStatus, ["failed", "missing_pdf", "reupload_failed"]),
+							inArray(registryActs.scUploadStatus, ["failed", "missing_pdf"]),
 							lt(registryActs.updatedAt, retryBefore)
 						),
-						// T-015: a corrected copy waits only for the settle delay before its re-upload.
-						and(
-							eq(registryActs.completionStatus, "completed"),
-							inArray(registryActs.scStatus, ["synced", "approved"]),
-							eq(registryActs.scUploadStatus, "reupload_pending"),
-							lt(registryActs.updatedAt, settledBefore)
-						)
+						// T-015: a corrected copy waits only for the settle delay before its re-upload;
+						// same "SC holds the act" rule as publish (incl. a live sc_external_ref).
+						scReuploadSweepCondition(settledBefore, retryBefore)
 					)
 				)
 			)
