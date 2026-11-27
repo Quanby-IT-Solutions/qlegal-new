@@ -6323,6 +6323,11 @@ export const documentReviewRequests = createTable(
 		pairingBasis: t.text("pairing_basis").$type<JobPairingBasis>(),
 		dmsBatchId: t.uuid("dms_batch_id"),
 		dmsSubmissionHash: t.text("dms_submission_hash"),
+		/**
+		 * The mobile app's `Idempotency-Key` for this create, when it sent one without a DMS
+		 * batch. A resend under the same key returns this row instead of a second request.
+		 */
+		idempotencyKey: t.text("idempotency_key"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		/**
@@ -6613,6 +6618,9 @@ export const documentReviewRequests = createTable(
 	}),
 	t => [
 		uniqueIndex("document_review_requests_dms_batch_uidx").on(t.clientUserId, t.dmsBatchId),
+		uniqueIndex("document_review_requests_client_idempotency_key_uidx")
+			.on(t.clientUserId, t.idempotencyKey)
+			.where(sql`${t.idempotencyKey} is not null`),
 		index("document_review_requests_client_user_id_idx").on(t.clientUserId),
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_direct_enp_user_id_idx").on(t.directEnpUserId),

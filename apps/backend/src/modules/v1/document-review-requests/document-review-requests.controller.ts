@@ -9,6 +9,7 @@ import { v1 } from "@/config/api-versions.config"
 import { resolveRmsHandoffUploadBypass } from "@/modules/v1/partner/lib/rms-handoff"
 
 import { DocumentReviewRequestsService } from "./document-review-requests.service"
+import { normalizeIdempotencyKey } from "./lib/request-idempotency"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
@@ -148,6 +149,8 @@ export class DocumentReviewRequestsController {
 			return this.service.create(qlegal, input, {
 				skipUploadLocationCheck: Boolean(req.partnerDelegation) || rmsBypass !== null,
 				rmsHandoffId: rmsBypass?.handoffId,
+				// Mobile resend protection; a DMS batch keeps its own dmsBatchId replay check.
+				idempotencyKey: input.dmsBatchId ? null : normalizeIdempotencyKey(key),
 			})
 		})
 	}

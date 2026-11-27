@@ -283,6 +283,7 @@ import {
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
 import { assertNoEnpSigningPartyRoles } from "./lib/reject-enp-signing-party"
+import { findReplayedRequest } from "./lib/request-idempotency"
 import { resolveCreateProposedSlots } from "./lib/resolve-create-proposed-slots.js"
 import { validateReviewerQuoteConfirmations } from "./lib/reviewer-confirmations.js"
 import {
@@ -573,6 +574,11 @@ export interface CreateDocumentReviewRequestOptions {
 	 * everything back, if another create got there first.
 	 */
 	rmsHandoffId?: string
+	/**
+	 * Set only by the oRPC handler, from the `Idempotency-Key` header, when the create carries
+	 * no `dmsBatchId`. A resend under the same key returns the request it already made.
+	 */
+	idempotencyKey?: string | null
 }
 
 @Injectable()
@@ -1306,6 +1312,11 @@ export class DocumentReviewRequestsService {
 				return this.getOne(ctx, existing.id)
 			}
 		}
+		// Mobile replay protection. Checked before every other gate, so a resend after a
+		// timeout gets the original request back rather than a refusal or a duplicate.
+		const idempotencyKey = input.dmsBatchId ? null : (options?.idempotencyKey ?? null)
+		const replayed = await findReplayedRequest(db, ctx.userId, idempotencyKey)
+		if (replayed) return this.getOne(ctx, replayed.id)
 		await assertNotarizeModuleEnabled()
 		if (options?.skipUploadLocationCheck !== true) {
 			await assertUploadLocationVerified({
@@ -1583,6 +1594,7 @@ export class DocumentReviewRequestsService {
 					clientPhoneE164,
 					dmsBatchId: input.dmsBatchId ?? null,
 					dmsSubmissionHash: submissionHash,
+					idempotencyKey,
 					enpUserId: targetEnpId,
 					workspaceSubOrgId: ctx.activeSubOrgId ?? null,
 					enpFirmSubOrgId: pairingStamp.enpFirmSubOrgId,
@@ -1639,6 +1651,9 @@ export class DocumentReviewRequestsService {
 				.returning()
 
 			if (!inserted) {
+				// A concurrent resend under the same key lost the race to the unique index.
+				const original = await findReplayedRequest(tx, ctx.userId, idempotencyKey)
+				if (original) return { row: original, created: false }
 				if (!input.dmsBatchId)
 					throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Create failed" })
 				const [existing] = await tx
