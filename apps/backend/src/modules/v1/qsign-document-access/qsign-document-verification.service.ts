@@ -22,6 +22,7 @@ import { getClientIp } from "@/common/http/client-ip"
 import { rethrowOrpcAsHttpException } from "@/common/orpc/http-exception-to-orpc"
 import { SlidingWindowRateLimitService } from "@/common/rate-limit/sliding-window-rate-limit.service"
 
+import { documentRevisionInfo } from "./lib/document-revision-info"
 import {
 	actTypeLabel,
 	liveNotarialRegistryId,
@@ -276,10 +277,11 @@ export class QsignDocumentVerificationService {
 			.where(eq(quicksignProjects.id, access.primaryQuicksignProjectId))
 			.limit(1)
 		const documentFileObjectId = access.documentFileObjectId ?? project?.documentFileObjectId
-		const [act, notary, viewerRole] = await Promise.all([
+		const [act, notary, viewerRole, revision] = await Promise.all([
 			documentFileObjectId ? this.enbAct(access.enpUserId, documentFileObjectId) : null,
 			this.notary(access.enpUserId),
 			qsignDocumentRoleOf(access, viewerUserId),
+			documentRevisionInfo(access),
 		])
 		let parties: DocumentVerificationParty[] = publicPartiesFromAct(act?.parties)
 		if (!parties.length) parties = await this.signerParties(access)
@@ -305,6 +307,8 @@ export class QsignDocumentVerificationService {
 				...effectiveVerifierView(access, checkedAt),
 				viewerIsParty: viewerRole !== null,
 			},
+			// T-015: corrected-copy chain (codes and dates only; never the reason or the actor).
+			...(revision ? { revision } : {}),
 		}
 	}
 
