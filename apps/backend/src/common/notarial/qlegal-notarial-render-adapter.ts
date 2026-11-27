@@ -97,7 +97,7 @@ export const NOTARIO_ACCREDITED_FACILITY = "Quanby Legal"
  * URL. This 1×1 PNG only satisfies the schema and the embedder. It is not the
  * Notario.PH logo and it is not company branding on the seal.
  */
-const SCHEMA_SEAL_PLACEHOLDER = Uint8Array.from(
+export const SCHEMA_SEAL_PLACEHOLDER = Uint8Array.from(
 	Buffer.from(
 		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
 		"base64"
