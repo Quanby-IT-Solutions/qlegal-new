@@ -1,5 +1,7 @@
 import type { Route } from "next"
 
+import { documentRevisionsEnabled } from "@/features/notarized-revisions/lib/revisions-flag"
+
 export type SiteRole =
 	| "client"
 	| "enp"
@@ -259,6 +261,17 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/notarization-logs" as Route,
 		roles: ["super_admin"],
 	},
+	// T-015: Super Admin only, and hidden while the corrected-copy flag is off.
+	...(documentRevisionsEnabled()
+		? [
+				{
+					label: "Notarized Documents",
+					shortLabel: "Notarized",
+					href: "/admin/notarized-documents" as Route,
+					roles: ["super_admin"],
+				} satisfies NavItem,
+			]
+		: []),
 	{
 		label: "Consultation Logs",
 		shortLabel: "Consult",
