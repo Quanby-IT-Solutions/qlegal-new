@@ -145,7 +145,7 @@ void main() {
 
     /// Every invitation-shaped route the API publishes today.
     ///
-    /// Fourteen exist and **not one of them is an invitation to sign a document**, which is
+    /// Thirty exist on notario-qsign and **not one of them is an invitation to sign a document**, which is
     /// what FR-INV-01..06 need and what `ResolvedInvitation` is shaped for — it carries a
     /// `documentTitle` and a `senderName`. They resolve organisation membership, admin
     /// access, a booking with a notary, a guest seat in a session, a firm-client
@@ -154,14 +154,35 @@ void main() {
       '/admin/firm-clients/invites',
       '/admin/sub-orgs/doconchain/admin-invite/resend',
       '/admin/sub-orgs/doconchain/invite',
-      '/appointments/booking-invite',
-      '/appointments/booking-invite/resolve',
       '/commission-hearings/{id}/invite',
       '/doconchain-invite/submit',
       '/doconchain-invite/{token}',
+      '/appointments/booking-invite',
+      '/appointments/booking-invite/resolve',
+      // The notario-qsign port (QA D10, 2026-11-28). This backend adds directory and
+      // enterprise membership routes, a session guest-email fix and join links. Each was
+      // re-read against its contract summary; none carries a document title and a sender:
+      //   * ENP client directory: a signed-in client joins an independent ENP.
+      '/enp-client-invite/accept',
       '/enp-client-invite/{token}',
+      //   * Enterprise department links: one enterprise's admin invites another to link.
+      '/enterprise-link-invite/accept',
+      '/enterprise-link-invite/decline',
+      '/enterprise-link-invite/{token}',
+      '/enterprises/{id}/link-invites',
+      '/enterprises/link-invites',
+      '/enterprises/link-invites/cancel',
+      '/enterprises/link-invites/resend',
+      //   * Enterprise membership: admin set-password resend, client and ENP join links.
+      '/enterprises/admin-invite/resend',
+      '/enterprises/clients/invite',
+      '/enterprises/enp-invite',
+      '/enterprises/enp-invite/claim',
+      '/enterprises/enp-invite/{token}',
       '/firm-client-invite/accept',
       '/firm-client-invite/{token}',
+      //   * The ENP corrects a mistyped guest email and resends the meeting link.
+      '/sessions/correct-guest-invite-email',
       '/sessions/invite-guest',
       '/sessions/{id}/guest-invite',
       '/sub-org-admin-invite/accept',
@@ -235,24 +256,29 @@ void main() {
         r'path: "([^"]+)"',
       ).allMatches(source).map((RegExpMatch m) => m.group(1)!).toList();
 
+      // The control (WN-125). On notario-qsign (QA D10, 2026-11-28) the privacy contract
+      // publishes only the deletion request the mobile port added; the consent list and
+      // withdrawal this file used to anchor on do not exist on this backend, and the app
+      // calls neither. So the anchor is the route that does exist.
       expect(
         paths,
-        contains('/privacy/consents'),
-        reason: 'the listing route is the one that does exist',
+        contains('/privacy/requests/deletion'),
+        reason:
+            'the privacy contract was not read, so nothing below is checked',
       );
 
-      // A create route would be POST /privacy/consents, or something under it that is not
-      // the withdrawal. Either would mean BEN-3 has landed the recording half.
+      // Any consent route at all — a create, a list or a withdrawal — would mean BEN-3 has
+      // started landing the recording half on this backend.
       final Iterable<String> consentRoutes = paths.where(
         (String p) => p.startsWith('/privacy/consents'),
       );
       expect(
         consentRoutes.toSet(),
-        <String>{'/privacy/consents', '/privacy/consents/withdraw'},
+        isEmpty,
         reason:
-            'a consent route appeared that is neither the list nor the withdrawal — BEN-3 '
-            'has landed. Wire ConsentRecorder (ONB-7) and RecordingDisclosureRecorder '
-            '(VID-2) against it; both are specified and both currently refuse.',
+            'a consent route appeared — BEN-3 has landed. Wire ConsentRecorder (ONB-7) and '
+            'RecordingDisclosureRecorder (VID-2) against it; both are specified and both '
+            'currently refuse.',
       );
     });
   });
