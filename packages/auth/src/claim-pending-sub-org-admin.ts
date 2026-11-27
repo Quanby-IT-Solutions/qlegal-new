@@ -1,7 +1,8 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import type { createDBClient } from "@repo/db/client"
-import { subOrgAdminInvites, subOrgs, users } from "@repo/db/schema"
+import { auditEvents, subOrgAdminInvites, subOrgs, users } from "@repo/db/schema"
+import { findForeignFirmMembership } from "@repo/db/staff-firm-membership"
 
 type DB = ReturnType<typeof createDBClient>
 
@@ -46,6 +47,38 @@ export async function claimPendingSubOrgAdminInvite(
 	const displayName = input.name?.trim() || invite.adminName?.trim() || email
 
 	return db.transaction(async tx => {
+		// L-a: re-check under a lock on the account row; client/ENP joins lock the same row.
+		const [locked] = await tx
+			.select({ platformRole: users.platformRole, deletedAt: users.deletedAt })
+			.from(users)
+			.where(eq(users.id, input.userId))
+			.for("update")
+		if (!locked || locked.deletedAt) return false
+		if (locked.platformRole !== "none" && locked.platformRole !== "sub_org_admin") return false
+		// T-014 H1 (minimal F4): never promote a client or ENP of a firm outside the tree it would
+		// administer (the invited org + any org it owns, their descendants and their ancestors).
+		const foreign = await findForeignFirmMembership(tx, {
+			userId: input.userId,
+			treeRootIds: [invite.subOrgId],
+		})
+		if (foreign) {
+			// Refused claims are audited rather than failing silently.
+			await tx.insert(auditEvents).values({
+				actorUserId: input.userId,
+				subOrgId: invite.subOrgId,
+				eventType: "sub_org_admin_invite_claim_refused",
+				targetTable: "sub_org_admin_invites",
+				targetId: invite.id,
+				payload: {
+					reason: "foreign_firm_membership",
+					membership: foreign.membership,
+					foreignSubOrgId: foreign.subOrgId,
+				},
+				occurredAt: now,
+			})
+			return false
+		}
+
 		// The sign-up insert can still be uncommitted when this hook runs on another
 		// connection. Accepting the invite then would strand the account as a client.
 		const [updatedUser] = await tx

@@ -924,6 +924,16 @@ export const chatbotDocumentUploads = createTable("chatbot_document_uploads", t 
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
+/**
+ * Why a client/ENP pair was allowed when a job was created (T-014):
+ * `same_firm`, `enterprise_pool` (ENP's firm sits under the client's firm), `independent`
+ * (neither in a firm), or `intake` (enterprise intake engagement).
+ */
+export type JobPairingBasis = "same_firm" | "enterprise_pool" | "independent" | "intake"
+
+/** Max enterprise tree depth in levels (root = 1). Mirrors the `sub_orgs_prevent_cycle` trigger. */
+export const ENTERPRISE_MAX_DEPTH = 3
+
 export const subOrgs = createTable(
 	"sub_orgs",
 	t => ({
@@ -1275,6 +1285,17 @@ export const firmClientInvites = createTable(
 		invitedByEnpUserId: t
 			.text("invited_by_enp_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
+		/** Platform or enterprise admin who sent the invite (T-014). */
+		invitedByUserId: t
+			.text("invited_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		/** Set when an admin revokes a pending invite; a revoked invite can't be accepted or claimed. */
+		revokedAt: t.timestamp("revoked_at"),
+		/**
+		 * T-014 MED1: 'admin' (admin-sent, may be auto-claimed once the email is proven) or 'qr'
+		 * (anonymous QR submit, claimed only through the emailed link). NULL = legacy, link-only.
+		 */
+		source: t.text("source").$type<"admin" | "qr">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -1283,6 +1304,99 @@ export const firmClientInvites = createTable(
 		index("firm_client_invites_email_idx").on(t.email),
 		index("firm_client_invites_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
 		uniqueIndex("firm_client_invites_token_hash_unique").on(t.tokenHash),
+		uniqueIndex("firm_client_invites_pending_sub_org_email_uidx")
+			.on(t.subOrgId, sql`lower(${t.email})`)
+			.where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+	]
+)
+
+/**
+ * Enterprise-admin request to place a root enterprise (the child) under a parent (T-014).
+ * It becomes a link only when the child's owner accepts while signed in.
+ */
+export const enterpriseLinkInvites = createTable(
+	"enterprise_link_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		parentSubOrgId: t
+			.text("parent_sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/** Null until accepted when the invite was sent by email only. */
+		childSubOrgId: t.text("child_sub_org_id").references(() => subOrgs.id, { onDelete: "cascade" }),
+		inviteeEmail: t.text("invitee_email").notNull(),
+		tokenHash: t.text("token_hash").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "accepted" | "declined" | "cancelled" | "expired">(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enterprise_link_invites_token_hash_unique").on(t.tokenHash),
+		index("enterprise_link_invites_parent_sub_org_id_idx").on(t.parentSubOrgId),
+		index("enterprise_link_invites_child_sub_org_id_idx").on(t.childSubOrgId),
+		uniqueIndex("enterprise_link_invites_pending_parent_email_uidx")
+			.on(t.parentSubOrgId, sql`lower(${t.inviteeEmail})`)
+			.where(sql`${t.status} = 'pending'`),
+	]
+)
+
+/**
+ * T-014 F3: one-time consent for an ENP in another enterprise to move to `subOrgId`.
+ * Public path `/join/enterprise/{token}` (same page as the standing link); only the bound ENP
+ * can claim it, once, before `expiresAt`. A newer transfer for the same ENP revokes it.
+ */
+export const enterpriseEnpTransferConsents = createTable(
+	"enterprise_enp_transfer_consents",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		inviteeEmail: t.text("invitee_email").notNull(),
+		fromSubOrgId: t.text("from_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		tokenHash: t.text("token_hash").notNull(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<"pending" | "accepted" | "revoked" | "expired">(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enterprise_enp_transfer_consents_token_hash_unique").on(t.tokenHash),
+		index("enterprise_enp_transfer_consents_sub_org_id_idx").on(t.subOrgId),
+		uniqueIndex("enterprise_enp_transfer_consents_pending_enp_target_uidx")
+			.on(t.enpUserId, t.subOrgId)
+			.where(sql`${t.status} = 'pending'`),
 	]
 )
 
@@ -4254,6 +4368,12 @@ export const appointments = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** The ENP's firm when the job was created (T-014); keeps pool jobs visible to the ENP's firm. */
+		enpFirmSubOrgId: t
+			.text("enp_firm_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** Why this client/ENP pair was allowed at create (T-014). Null on jobs created before T-014. */
+		pairingBasis: t.text("pairing_basis").$type<JobPairingBasis>(),
 		title: t.text("title").notNull(),
 		description: t.text("description"),
 		status: t
@@ -4347,12 +4467,14 @@ export const appointments = createTable(
 		 * `external` means the client pays the ENP directly; `cash` means the client pays the notary
 		 * in cash; `billing_arrangement` is ₱0 on the platform and paid outside QLegal; `waived`
 		 * collects nothing and records ₱0 on the notarial book.
+		 * Null = ENP left the method open for the client to choose after quote send.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
-			.notNull()
 			.default("altpaynet")
-			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<
+				"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived" | null
+			>(),
 		/** How the client committed to pay session fees when accepting the booking quote. */
 		bookingPaymentMethod: t
 			.text("booking_payment_method")
@@ -4432,6 +4554,7 @@ export const appointments = createTable(
 		index("appointments_client_user_id_idx").on(t.clientUserId),
 		index("appointments_enp_user_id_idx").on(t.enpUserId),
 		index("appointments_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
+		index("appointments_enp_firm_sub_org_id_idx").on(t.enpFirmSubOrgId),
 		index("appointments_status_idx").on(t.status),
 		index("appointments_scheduled_at_idx").on(t.scheduledAt),
 		index("appointments_kind_idx").on(t.kind),
@@ -5390,6 +5513,12 @@ export const documentReviewRequests = createTable(
 		workspaceSubOrgId: t
 			.text("workspace_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** The ENP's firm when the ENP was chosen or assigned (T-014). */
+		enpFirmSubOrgId: t
+			.text("enp_firm_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "set null" }),
+		/** Why this client/ENP pair was allowed (T-014). Null before T-014 or while unassigned. */
+		pairingBasis: t.text("pairing_basis").$type<JobPairingBasis>(),
 		dmsBatchId: t.uuid("dms_batch_id"),
 		dmsSubmissionHash: t.text("dms_submission_hash"),
 		title: t.text("title").notNull(),
@@ -5536,13 +5665,14 @@ export const documentReviewRequests = createTable(
 		/**
 		 * How a sent quote is collected. `paymongo` uses platform PayMongo links; `cash` is paid
 		 * to the notary; `billing_arrangement` draws from a company monthly retainer; `waived`
-		 * collects nothing.
+		 * collects nothing. Null = client still needs to choose a method.
 		 */
 		quotePaymentChannel: t
 			.text("quote_payment_channel")
-			.notNull()
 			.default("altpaynet")
-			.$type<"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived">(),
+			.$type<
+				"paymongo" | "altpaynet" | "external" | "cash" | "billing_arrangement" | "waived" | null
+			>(),
 		/** Staging appointment (`quote_sent`) for pre-meeting fee collection. */
 		quoteAppointmentId: t
 			.text("quote_appointment_id")
@@ -5623,6 +5753,7 @@ export const documentReviewRequests = createTable(
 		index("document_review_requests_enp_user_id_idx").on(t.enpUserId),
 		index("document_review_requests_direct_enp_user_id_idx").on(t.directEnpUserId),
 		index("document_review_requests_workspace_sub_org_id_idx").on(t.workspaceSubOrgId),
+		index("document_review_requests_enp_firm_sub_org_id_idx").on(t.enpFirmSubOrgId),
 		index("document_review_requests_status_idx").on(t.status),
 		index("document_review_requests_offers_open_until_idx").on(t.offersOpenUntil),
 		index("document_review_requests_quote_appointment_id_idx").on(t.quoteAppointmentId),

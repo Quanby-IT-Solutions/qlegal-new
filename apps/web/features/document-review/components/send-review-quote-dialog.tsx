@@ -92,6 +92,7 @@ import {
 } from "@/features/appointments/components/external-paid-quote-statement"
 import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
 import {
+	EnpClientPaymentOptionsPreview,
 	EnpExternalPaymentSetupFields,
 	useEnpExternalPaymentSetup,
 } from "@/features/appointments/components/enp-external-payment-setup"
@@ -2118,13 +2119,15 @@ export function SendReviewQuoteDialog({
 								) : null}
 								{clientPaysOnPlatform ? (
 									<>
-										<p className="text-muted-foreground text-xs">
-											The client will choose how to pay. Set up direct-payment details below if
-											you want GCash / Maya / bank transfer offered.
-											{isConsultationQuote
-												? " Card (PayMongo) is also offered for consultations when available."
-												: ""}
-										</p>
+										<EnpClientPaymentOptionsPreview
+											isConsultation={isConsultationQuote}
+											allowCash={
+												!isConsultationQuote &&
+												(request.sessionMode === "remote" ||
+													request.sessionMode === "in_person")
+											}
+											paymongoAvailable={isConsultationQuote}
+										/>
 										<EnpExternalPaymentSetupFields
 											state={externalPaymentSetup}
 											disabled={sendPending}

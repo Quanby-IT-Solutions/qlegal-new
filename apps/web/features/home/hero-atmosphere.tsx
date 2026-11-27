@@ -1,49 +1,34 @@
 "use client"
 
-import { motion, useReducedMotion } from "motion/react"
-
 /**
  * Hero atmosphere: soft graph-paper grid + blue→white wash.
- * Entrance animation on refresh for brand presence without clutter.
+ * Paints with the first frame so the landing canvas is never a blank navy flash.
  */
 export function HeroAtmosphere() {
-	const shouldReduceMotion = useReducedMotion()
-
 	return (
-		<div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+		<div
+			className="pointer-events-none absolute inset-0 overflow-hidden"
+			aria-hidden
+			data-hero-atmosphere
+		>
 			{/* Blue → white gradient (dark: midnight → royal wash) */}
-			<motion.div
+			<div
 				className="absolute inset-0 dark:hidden"
 				style={{
 					backgroundImage:
 						"linear-gradient(165deg, color-mix(in srgb, var(--brand-royal) 16%, #eef4ff) 0%, color-mix(in srgb, var(--brand-royal) 8%, #f7f9fc) 42%, #ffffff 100%)",
 				}}
-				initial={shouldReduceMotion ? false : { opacity: 0 }}
-				animate={{ opacity: 1 }}
-				transition={
-					shouldReduceMotion ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }
-				}
 			/>
-			<motion.div
+			<div
 				className="absolute inset-0 hidden dark:block"
 				style={{
 					backgroundImage:
 						"linear-gradient(165deg, color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight)) 0%, var(--brand-midnight-muted) 48%, var(--brand-midnight) 100%)",
 				}}
-				initial={shouldReduceMotion ? false : { opacity: 0 }}
-				animate={{ opacity: 1 }}
-				transition={
-					shouldReduceMotion ? { duration: 0 } : { duration: 0.85, ease: [0.22, 1, 0.36, 1] }
-				}
 			/>
 
 			{/* Gridlines only in bottom-left + upper-right — clear of the orbit */}
-			<motion.div
-				className="absolute inset-0"
-				initial={shouldReduceMotion ? false : { opacity: 0 }}
-				animate={{ opacity: 1 }}
-				transition={shouldReduceMotion ? { duration: 0 } : { duration: 1, delay: 0.05 }}
-			>
+			<div className="absolute inset-0">
 				{/* Bottom-left corner */}
 				<div
 					className="absolute inset-0 opacity-[0.5] dark:opacity-[0.26]"
@@ -70,7 +55,7 @@ export function HeroAtmosphere() {
 							"radial-gradient(ellipse 52% 48% at 100% 0%, #000 0%, #000 26%, transparent 70%)",
 					}}
 				/>
-			</motion.div>
+			</div>
 		</div>
 	)
 }

@@ -20,6 +20,11 @@ export interface QlegalSessionContext {
 	accountStatus?: "active" | "deactivated"
 	role: QlegalRole
 	subOrgIds: string[]
+	/**
+	 * T-014 H1: orgs this user administers as a sub_org_admin: the orgs they own plus their
+	 * descendants. Never the active workspace, client/ENP memberships or secretary links.
+	 */
+	adminSubOrgIds?: string[]
 	complianceAuditAccess: boolean
 	/** Personal vs Firm active workspace for isolation. */
 	activeContext: ActiveWorkspace
@@ -44,6 +49,7 @@ export function qlegalSessionFallback(
 		accountStatus: partial.accountStatus ?? "active",
 		role: partial.role ?? "none",
 		subOrgIds: partial.subOrgIds ?? [],
+		adminSubOrgIds: partial.adminSubOrgIds ?? [],
 		complianceAuditAccess: partial.complianceAuditAccess ?? false,
 		activeContext: partial.activeContext ?? "personal",
 		activeSubOrgId: partial.activeSubOrgId ?? null,

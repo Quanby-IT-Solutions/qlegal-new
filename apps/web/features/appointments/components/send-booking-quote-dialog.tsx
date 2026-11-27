@@ -54,6 +54,7 @@ import { AttestationTemplateEditorDialog } from "@/features/appointments/compone
 import { AttestationTemplateReadinessStatus } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
 import { QuoteClientNotice } from "@/features/appointments/components/quote-client-notice"
 import {
+	EnpClientPaymentOptionsPreview,
 	EnpExternalPaymentSetupFields,
 	useEnpExternalPaymentSetup,
 } from "@/features/appointments/components/enp-external-payment-setup"
@@ -809,13 +810,15 @@ export function SendBookingQuoteDialog({
 							</p>
 							{clientPaysOnPlatform ? (
 								<>
-									<p className="text-muted-foreground text-xs">
-										The client will choose how to pay. Set up direct-payment details below if you
-										want GCash / Maya / bank transfer offered.
-										{isConsultationQuote
-											? " Card (PayMongo) is also offered for consultations when available."
-											: ""}
-									</p>
+									<EnpClientPaymentOptionsPreview
+										isConsultation={isConsultationQuote}
+										allowCash={
+											!isConsultationQuote &&
+											(appointment?.sessionMode === "remote" ||
+												appointment?.sessionMode === "in_person")
+										}
+										paymongoAvailable={isConsultationQuote}
+									/>
 									<EnpExternalPaymentSetupFields
 										state={externalPaymentSetup}
 										disabled={sendQuote.isPending}

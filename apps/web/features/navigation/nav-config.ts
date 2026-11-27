@@ -201,9 +201,15 @@ export const adminNavItems: NavItem[] = [
 		roles: ["sub_org_admin"],
 	},
 	{
-		label: "Firm clients",
+		label: "Clients",
 		shortLabel: "Clients",
 		href: "/admin/clients" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Bookings",
+		shortLabel: "Bookings",
+		href: "/admin/bookings" as Route,
 		roles: ["sub_org_admin"],
 	},
 	{

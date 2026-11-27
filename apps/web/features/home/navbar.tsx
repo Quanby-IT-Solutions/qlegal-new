@@ -35,7 +35,7 @@ export function Navbar({
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
-	const shouldReduceMotion = useReducedMotion()
+	const shouldReduceMotion = Boolean(useReducedMotion())
 
 	useEffect(() => {
 		const handleScroll = () => setIsScrolled(window.scrollY > 24)
@@ -46,12 +46,13 @@ export function Navbar({
 
 	return (
 		<motion.header
-			initial={shouldReduceMotion ? false : { opacity: 0, y: -16 }}
+			data-landing-navbar
+			initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={
 				shouldReduceMotion
 					? { duration: 0 }
-					: { type: "spring", stiffness: 160, damping: 22, delay: 0.05 }
+					: { type: "tween", duration: 0.4, ease: "easeOut" }
 			}
 			className={cn(
 				"fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",

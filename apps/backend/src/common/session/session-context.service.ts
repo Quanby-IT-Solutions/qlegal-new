@@ -109,6 +109,7 @@ export class SessionContextService {
 				accountStatus: "deactivated",
 				role: "none",
 				subOrgIds: [],
+				adminSubOrgIds: [],
 				complianceAuditAccess: false,
 				activeContext: "personal",
 				activeSubOrgId: null,
@@ -158,6 +159,7 @@ export class SessionContextService {
 				sessionId,
 				role: "none",
 				subOrgIds: [],
+				adminSubOrgIds: [],
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				activeContext: "personal" as const,
 				activeSubOrgId: null,
@@ -194,6 +196,8 @@ export class SessionContextService {
 				)
 			for (const row of descendants) scopedSubOrgIds.add(row.id)
 		}
+		// T-014 H1: admin scope is owned orgs + descendants only, taken before workspace/memberships.
+		const adminSubOrgIds = [...scopedSubOrgIds]
 		for (const r of secretaryMembershipRows) scopedSubOrgIds.add(r.subOrgId)
 		if (workspace.activeSubOrgId) scopedSubOrgIds.add(workspace.activeSubOrgId)
 		if (enpRow?.subOrgId) scopedSubOrgIds.add(enpRow.subOrgId)
@@ -203,6 +207,7 @@ export class SessionContextService {
 			sessionId,
 			role,
 			subOrgIds: [...scopedSubOrgIds],
+			adminSubOrgIds,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			activeContext: workspace.activeContext,
 			activeSubOrgId: workspace.activeSubOrgId,

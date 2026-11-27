@@ -37,6 +37,48 @@ function draftFromSaved(saved: ExternalPaymentDetails | null | undefined): Exter
 }
 
 /**
+ * Read-only list of methods shown to the ENP — always lists every option that applies
+ * for this quote type, even before GCash/Maya/bank details are filled in.
+ * ENP does not select/lock a channel here — the client chooses later.
+ */
+export function EnpClientPaymentOptionsPreview({
+	isConsultation,
+	allowCash,
+	paymongoAvailable = true,
+}: {
+	isConsultation: boolean
+	/** Remote or in-person notarization — cash is offered to the client. */
+	allowCash: boolean
+	paymongoAvailable?: boolean
+}) {
+	const options: string[] = []
+	if (isConsultation && paymongoAvailable) {
+		options.push("Card or QR Ph (PayMongo)")
+	}
+	options.push("GCash, Maya, or bank transfer (set up details below)")
+	if (allowCash) {
+		options.push("Cash (pay you at the session)")
+	}
+
+	return (
+		<div className="space-y-2 rounded-lg border p-3">
+			<div>
+				<p className="text-sm font-medium">Payment options the client can choose</p>
+				<p className="text-muted-foreground text-xs">
+					All of these are listed for the client when available. Fill in direct-payment details
+					below so GCash / Maya / bank transfer works — you are not locking a method on send.
+				</p>
+			</div>
+			<ul className="text-foreground list-inside list-disc text-sm">
+				{options.map(label => (
+					<li key={label}>{label}</li>
+				))}
+			</ul>
+		</div>
+	)
+}
+
+/**
  * ENP setup for GCash / Maya / bank details shown to the client.
  * Does not lock a payment channel — the client chooses later.
  */
