@@ -433,6 +433,14 @@ CREATE INDEX IF NOT EXISTS "partner_document_return_attempts_delivery_idx" ON "p
 
 COMMIT;
 
+-- ── Mobile review-request replay protection (Idempotency-Key) ───────────────
+-- 20261128040000_review_request_idempotency_key and 20261128060000_review_request_
+-- idempotency_hash. Columns on an existing table, and the partial unique index that turns a
+-- concurrent resend into a lost race instead of a duplicate.
+ALTER TABLE "document_review_requests" ADD COLUMN IF NOT EXISTS "idempotency_key" text;
+ALTER TABLE "document_review_requests" ADD COLUMN IF NOT EXISTS "idempotency_request_hash" text;
+CREATE UNIQUE INDEX IF NOT EXISTS "document_review_requests_client_idempotency_key_uidx" ON "document_review_requests" USING btree ("client_user_id","idempotency_key") WHERE "document_review_requests"."idempotency_key" is not null;
+
 -- What the repair found. Every row should read `present`.
 SELECT
 	CASE WHEN to_regclass('public.upload_sessions') IS NULL

@@ -6328,6 +6328,12 @@ export const documentReviewRequests = createTable(
 		 * batch. A resend under the same key returns this row instead of a second request.
 		 */
 		idempotencyKey: t.text("idempotency_key"),
+		/**
+		 * Canonical SHA-256 of the create body first sent under [idempotencyKey]. A resend
+		 * under the same key with a different body is refused (409) rather than answered with
+		 * this row. Null without a key, and on rows created before the column existed.
+		 */
+		idempotencyRequestHash: t.text("idempotency_request_hash"),
 		title: t.text("title").notNull(),
 		note: t.text("note"),
 		/**

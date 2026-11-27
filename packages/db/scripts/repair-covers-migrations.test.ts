@@ -66,6 +66,43 @@ test("the repair covers every column the migrations add", () => {
 	assert.deepEqual(missing, [], `columns not covered by the repair:\n  ${missing.join("\n  ")}`)
 })
 
+/**
+ * The nested migrations the mobile port adds (`<timestamp>/migration.sql`).
+ *
+ * The two tests above read only the flat `*.sql` files, which is where the mobile branch's
+ * own migrations live. Every migration since is a folder, and most of those (the qsign
+ * schema) are not the repair's to restore. These are: they are the mobile app's, so a push
+ * from a branch without them drops them like the tables above.
+ */
+const MOBILE_NESTED_MIGRATIONS = [
+	"20261128040000_review_request_idempotency_key",
+	"20261128060000_review_request_idempotency_hash",
+]
+
+test("the repair covers the mobile port's nested migrations", () => {
+	const repair = readFileSync(REPAIR, "utf8")
+	const tables = new Set(tablesCreatedBy(repair))
+	const columns = new Set(columnsAddedBy(repair))
+
+	const missing: string[] = []
+	for (const dir of MOBILE_NESTED_MIGRATIONS) {
+		const sql = readFileSync(join(MIGRATIONS, dir, "migration.sql"), "utf8")
+		const created = [...tablesCreatedBy(sql), ...columnsAddedBy(sql)]
+		assert.ok(created.length > 0, `${dir} was read but creates nothing, so nothing is checked`)
+		for (const table of tablesCreatedBy(sql)) {
+			if (!tables.has(table)) missing.push(`${table} (${dir})`)
+		}
+		for (const column of columnsAddedBy(sql)) {
+			if (!columns.has(column)) missing.push(`${column} (${dir})`)
+		}
+		for (const m of sql.matchAll(/CREATE UNIQUE INDEX (?:IF NOT EXISTS )?"([a-z_]+)"/g)) {
+			if (!repair.includes(`"${m[1]}"`)) missing.push(`index ${m[1]} (${dir})`)
+		}
+	}
+
+	assert.deepEqual(missing, [], `not covered by the repair:\n  ${missing.join("\n  ")}`)
+})
+
 test("the repair can only add — it never drops, truncates or rewrites", () => {
 	// The whole reason this file is safe to hand somebody and say "run it against staging".
 	// One DROP in here and it becomes the thing it exists to undo.
