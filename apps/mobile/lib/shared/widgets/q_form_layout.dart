@@ -188,10 +188,14 @@ class _QFormLayoutState extends State<QFormLayout> {
                       color: Theme.of(context).colorScheme.surface,
                       boxShadow: _moreBelow
                           ? <BoxShadow>[
+                              // The cast falls upward over the last visible line of
+                              // content. At 12% it dimmed that line below AA contrast
+                              // (AUTH2-T09: the OTP expiry line at 200%), so the cue is
+                              // kept lighter: still visible, never a veil over text.
                               BoxShadow(
                                 color: Theme.of(
                                   context,
-                                ).colorScheme.shadow.withValues(alpha: 0.12),
+                                ).colorScheme.shadow.withValues(alpha: 0.08),
                                 blurRadius: AppSpacing.sm,
                                 offset: const Offset(0, -AppSpacing.xxs),
                               ),
