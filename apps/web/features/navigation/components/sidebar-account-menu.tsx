@@ -173,14 +173,14 @@ export function SidebarAccountMenu({
 				{showEnpCertified ? (
 					<Badge
 						variant="outline"
-						className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
+						className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold lg:inline-flex"
 					>
 						ENP Certified
 					</Badge>
 				) : isLawyer ? (
 					<Badge
 						variant="outline"
-						className="hidden h-8 border-amber-600/40 px-3 text-xs font-semibold text-amber-800 sm:inline-flex dark:text-amber-300"
+						className="hidden h-8 border-amber-600/40 px-3 text-xs font-semibold text-amber-800 lg:inline-flex dark:text-amber-300"
 					>
 						Lawyer
 					</Badge>
@@ -195,7 +195,7 @@ export function SidebarAccountMenu({
 									disabled={ENP_APPLY_TEMPORARILY_DISABLED || bootstrap.isPending}
 									className={cn(
 										buttonVariants({ size: "sm" }),
-										"hidden h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-60 sm:inline-flex"
+										"hidden h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-60 lg:inline-flex"
 									)}
 								/>
 							}
