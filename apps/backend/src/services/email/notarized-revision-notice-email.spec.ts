@@ -39,4 +39,23 @@ describe("T-015 corrected copy notice email", () => {
 			}).text
 		).toContain("new verification-page password")
 	})
+
+	it("never tells the ENP to ask their notary for a rotated password", () => {
+		const enp = buildNotarizedRevisionNoticeEmail({
+			...ARGS,
+			includePasswordNote: true,
+			passwordRotated: true,
+			recipientIsEnp: true,
+		})
+		for (const body of [enp.text, enp.html]) {
+			expect(body).not.toContain("Ask your notary")
+			expect(body).toContain("new verification-page password")
+		}
+		const principal = buildNotarizedRevisionNoticeEmail({
+			...ARGS,
+			includePasswordNote: true,
+			passwordRotated: true,
+		})
+		expect(principal.text).toContain("Ask your notary for it.")
+	})
 })

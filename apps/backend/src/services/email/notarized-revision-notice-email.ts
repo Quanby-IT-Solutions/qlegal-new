@@ -13,6 +13,8 @@ export function buildNotarizedRevisionNoticeEmail(args: {
 	includePasswordNote: boolean
 	/** No stored password could be reused, so the new version has its own. */
 	passwordRotated?: boolean
+	/** The ENP is the notary: never tell them to "ask your notary" for a rotated password. */
+	recipientIsEnp?: boolean
 }): { subject: string; html: string; text: string; filename: string } {
 	const title = args.documentTitle.trim() || "Notarized document"
 	const safeTitle = title.replace(/[^\w\s.-]+/g, "").trim() || "notarized-document"
@@ -20,7 +22,9 @@ export function buildNotarizedRevisionNoticeEmail(args: {
 	const subject = `Corrected copy issued — ${title}`
 	const passwordLine = args.includePasswordNote
 		? args.passwordRotated
-			? "This corrected copy has a new verification-page password. Ask your notary for it."
+			? args.recipientIsEnp
+				? "This corrected copy has a new verification-page password; the previous one no longer opens it."
+				: "This corrected copy has a new verification-page password. Ask your notary for it."
 			: "Use the same document password to open the verification record."
 		: null
 
