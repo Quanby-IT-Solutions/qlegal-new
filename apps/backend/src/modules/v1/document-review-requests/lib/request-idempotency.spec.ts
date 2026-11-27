@@ -85,8 +85,9 @@ describe("documentReviewRequest.create replay wiring", () => {
 			"const idempotencyKey = input.dmsBatchId ? null : (options?.idempotencyKey ?? null)"
 		)
 		expect(controller).toContain(
-			"idempotencyKey: input.dmsBatchId ? null : normalizeIdempotencyKey(key)"
+			"const idempotencyKey = input.dmsBatchId ? null : normalizeIdempotencyKey(key)"
 		)
+		expect(controller).toContain("...(idempotencyKey ? { idempotencyKey } : {}),")
 	})
 
 	it("stores the key and returns the original when a concurrent insert loses", () => {
