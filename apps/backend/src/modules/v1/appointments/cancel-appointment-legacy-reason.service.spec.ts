@@ -201,6 +201,9 @@ describe("cancelAppointment legacy ENP reasons", () => {
 		const { service, finalize } = createService()
 		const reason = resolveConfirmedCancellationReason("schedule_conflict", "", "enp")
 		expect(reason).toBe("Schedule Conflict / Unavailable")
+		if (reason === null) {
+			throw new Error("expected a confirmed ENP schedule-conflict reason")
+		}
 		mockAppointmentLookup(appointmentRow())
 
 		const cancelled = await service.cancelAppointment(enp, {
