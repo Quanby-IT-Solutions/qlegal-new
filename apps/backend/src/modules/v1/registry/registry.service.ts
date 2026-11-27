@@ -2883,6 +2883,9 @@ export class RegistryService {
 				? {
 						...act,
 						qsignVerificationCode: formatVerificationCode(qsignAccess.verificationCode),
+						...(qsignAccess.revisionNumber > 0
+							? { qsignRevisionNumber: qsignAccess.revisionNumber }
+							: {}),
 					}
 				: act
 			const projectUuid = act.doconchainProjectUuid?.trim()

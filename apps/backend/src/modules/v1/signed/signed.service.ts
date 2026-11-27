@@ -440,6 +440,9 @@ export class SignedService {
 				qsignVerificationCode: qsignAccess
 					? formatVerificationCode(qsignAccess.verificationCode)
 					: null,
+				...(qsignAccess && qsignAccess.revisionNumber > 0
+					? { qsignRevisionNumber: qsignAccess.revisionNumber }
+					: {}),
 				documentPassword,
 				viewerRelation,
 				ctcRequest: ctc

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { describe, expect, it } from "vitest"
 
 import { DocumentVerificationVerifiedSchema } from "../qsign-document-access/qsign-document-verification.schema.js"
 import { isOperationsAdminPathAllowed } from "../shared/capabilities.js"

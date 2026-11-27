@@ -72,6 +72,8 @@ export const SignedDocumentSchema = z.object({
 	 * sealed on our own verify page. Keys the "Who can view" setting.
 	 */
 	qsignVerificationCode: z.string().nullable().optional(),
+	/** T-015: set (> 0) when a Super Admin issued a corrected copy; the code above is the current one. */
+	qsignRevisionNumber: z.number().int().optional(),
 	/** Sealed notarized PDF open-password (from DocOnChain / QuickSign project). */
 	documentPassword: z.string().nullable(),
 	/**
