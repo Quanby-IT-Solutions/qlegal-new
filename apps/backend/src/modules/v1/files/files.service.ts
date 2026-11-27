@@ -37,7 +37,9 @@ import {
 	enpProfiles,
 	fileObjects,
 	fileScanJobs,
+	notarizedDocumentRevisions,
 	paymentIntents,
+	qsignDocumentAccess,
 	quicksignProjects,
 	subOrgs,
 	users,
@@ -2227,8 +2229,56 @@ export class FilesService {
 		await finished(stream.pipe(res))
 	}
 
+	/**
+	 * T-015: drop a sealed or corrected copy this caller just stored when its transaction did not
+	 * commit (nothing points at it). Best effort, like the private discard it wraps.
+	 */
+	async discardOrphanUpload(fileObjectId: string): Promise<void> {
+		await this.discardStoredUpload(fileObjectId)
+	}
+
+	/**
+	 * T-015 §5.3: a notarized record is never deleted. Refuses the original a sealed project was
+	 * notarized from, every sealed or corrected package, and the first sealed package.
+	 */
+	async assertNotNotarizedRecord(fileId: string): Promise<void> {
+		const [project] = await db
+			.select({ id: quicksignProjects.id })
+			.from(quicksignProjects)
+			.where(
+				or(
+					and(
+						eq(quicksignProjects.documentFileObjectId, fileId),
+						sql`${quicksignProjects.sealedAt} IS NOT NULL`
+					),
+					eq(quicksignProjects.notarizedFileObjectId, fileId),
+					eq(quicksignProjects.originalNotarizedFileObjectId, fileId)
+				)
+			)
+			.limit(1)
+		const [access] = project
+			? [project]
+			: await db
+					.select({ id: qsignDocumentAccess.id })
+					.from(qsignDocumentAccess)
+					.where(eq(qsignDocumentAccess.notarizedFileObjectId, fileId))
+					.limit(1)
+		const [revision] =
+			project || access
+				? [project ?? access]
+				: await db
+						.select({ id: notarizedDocumentRevisions.id })
+						.from(notarizedDocumentRevisions)
+						.where(eq(notarizedDocumentRevisions.resultFileObjectId, fileId))
+						.limit(1)
+		if (project || access || revision) {
+			throw new ForbiddenException("Notarized records cannot be deleted.")
+		}
+	}
+
 	/** Remove an unlinked duplicate upload (system-only; no user session). */
 	async softDeleteById(fileId: string): Promise<void> {
+		await this.assertNotNotarizedRecord(fileId)
 		await db
 			.update(fileObjects)
 			.set({ deletedAt: new Date() })
@@ -2249,6 +2299,7 @@ export class FilesService {
 		if (row.ownerUserId !== ctx.userId && !ctx.subOrgIds.includes(row.subOrgId)) {
 			throw new ForbiddenException("Only the person who uploaded this file can delete it.")
 		}
+		await this.assertNotNotarizedRecord(fileId)
 		const updated = await db
 			.update(fileObjects)
 			.set({ deletedAt: new Date() })
