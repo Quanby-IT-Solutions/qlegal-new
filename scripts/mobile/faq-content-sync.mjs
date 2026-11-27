@@ -36,13 +36,14 @@ const SOURCE_ROOT = join(REPO_ROOT, "scripts", "mobile", "faq-source", "notariop
 const FAQ_MODULE = join(SOURCE_ROOT, "faq-content.ts")
 
 /**
- * What the web's `@/core/brand/brand` resolves to for NotarioPH
- * (`packages/contracts/src/common/brand.ts`, the NOTARIOPH constant). The only alias the
- * snapshot imports, so it is stubbed here instead of vendoring the brand module.
+ * The brand the snapshot's `@/core/brand/brand` import names. The only alias the snapshot
+ * imports, so it is stubbed here instead of vendoring the brand module. The text is the
+ * owner's brand line exactly, "Notario.PH by Qlegal" (`packages/contracts`' NOTARIOPH
+ * constant spells it "QLegal").
  */
 const VIRTUAL_MODULES = {
 	"@/core/brand/brand": {
-		brand: { name: "NotarioPH by Qlegal", shortName: "NotarioPH" },
+		brand: { name: "Notario.PH by Qlegal", shortName: "Notario.PH" },
 	},
 }
 

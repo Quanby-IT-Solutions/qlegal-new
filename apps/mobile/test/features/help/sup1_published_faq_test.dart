@@ -120,7 +120,7 @@ void main() {
         'For Electronic Notary Publics (ENPs)',
         'For Enterprises',
       ]);
-      expect(publishedFaqs.first.question, 'What is NotarioPH by Qlegal?');
+      expect(publishedFaqs.first.question, 'What is Notario.PH by Qlegal?');
       for (final PublishedFaq entry in publishedFaqs) {
         expect(
           entry.question,
