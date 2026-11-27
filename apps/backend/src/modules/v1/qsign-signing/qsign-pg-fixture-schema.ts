@@ -89,7 +89,11 @@ function accessTableStatements(source: string): string[] {
  * The access table from 20261115100000, then the verifier-view columns from
  * 20261115500000. Events stay out: no exercised path inserts them.
  */
-export function qsignDocumentAccessCreateSql(sources?: { access?: string; view?: string }): string {
+export function qsignDocumentAccessCreateSql(sources?: {
+	access?: string
+	view?: string
+	revisions?: string
+}): string {
 	const created = accessTableStatements(
 		sources?.access ?? migrationSql(QSIGN_DOCUMENT_ACCESS_MIGRATION)
 	)
@@ -101,7 +105,52 @@ export function qsignDocumentAccessCreateSql(sources?: { access?: string; view?:
 			`Expected 5 access statements and 6 verifier-view statements, found ${created.length} and ${view.length}`
 		)
 	}
-	return [...created, ...view].join("\n\n")
+	const revisions = qsignDocumentAccessRevisionStatements(
+		sources?.revisions ?? migrationSql(QSIGN_NOTARIZED_REVISIONS_MIGRATION)
+	)
+	return [...created, ...view, ...revisions].join("\n\n")
+}
+
+/** T-015: corrected copies (qsign_render_snapshots, revisions, the supersede chain). */
+export const QSIGN_NOTARIZED_REVISIONS_MIGRATION = "20261127120000_qsign_notarized_revisions"
+
+/**
+ * T-015 columns on quicksign_projects, from 20261127120000_qsign_notarized_revisions. The seal
+ * writes `original_notarized_file_object_id`, so a hand-built quicksign_projects that seals needs
+ * them.
+ */
+export const QUICKSIGN_PROJECTS_REVISION_COLUMNS =
+	"original_notarized_file_object_id text, current_revision_number integer NOT NULL DEFAULT 0, revised_at timestamp"
+
+/**
+ * The supersede-chain columns and indexes T-015 adds to qsign_document_access. Drizzle writes
+ * every column of the live table, so a hand-built access table needs them too.
+ */
+function qsignDocumentAccessRevisionStatements(source: string): string[] {
+	const statements = sqlStatements(source).filter(
+		statement =>
+			/^ALTER TABLE "qsign_document_access"/.test(statement) ||
+			/ON "qsign_document_access" /.test(statement)
+	)
+	if (statements.length !== 3) {
+		throw new Error(`Expected 3 T-015 access statements, found ${statements.length}`)
+	}
+	return statements
+}
+
+/**
+ * The qsign_render_snapshots table from 20261127120000. A hand-built spec that seals with a
+ * real builder writes one row per sealed version (inside a savepoint; a failure never fails the
+ * seal).
+ */
+export function qsignRenderSnapshotsCreateSql(source?: string): string {
+	const statements = sqlStatements(
+		source ?? migrationSql(QSIGN_NOTARIZED_REVISIONS_MIGRATION)
+	).filter(statement => statement.includes("qsign_render_snapshots"))
+	if (statements.length !== 5) {
+		throw new Error(`Expected 5 qsign_render_snapshots statements, found ${statements.length}`)
+	}
+	return statements.join("\n\n")
 }
 
 /** Column nullability inside one CREATE TABLE statement. `NOT NULL` or `PRIMARY KEY` counts. */
