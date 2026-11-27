@@ -31,7 +31,8 @@ void main() {
         home: Scaffold(
           body: NotificationCentreScreen(
             inbox: inbox,
-            now: DateTime(2026, 10, 14, 12),
+            // Noon in Manila, as a UTC instant so the runner's zone cannot move it.
+            now: DateTime.utc(2026, 10, 14, 4),
             onOpen: (AppNotification _) {},
             onMarkAllRead: () {},
             isLawyer: lawyer,
@@ -105,7 +106,8 @@ void main() {
             category: NotificationCategory.message,
             title: title,
             body: '',
-            receivedAt: DateTime(2026, 10, 14, 10, 7),
+            // 10:07 in Manila.
+            receivedAt: DateTime.utc(2026, 10, 14, 2, 7),
           ),
         ]),
         lawyer: true,

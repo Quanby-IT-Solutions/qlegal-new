@@ -256,7 +256,8 @@ void main() {
       'Pay and accept: "Accepted..." is announced once, on the change',
       (WidgetTester tester) async {
         final AppL10n l10n = await AppL10n.delegate.load(AppLocale.english);
-        final DateTime at = DateTime(2026, 10, 9, 9, 24);
+        // 9:24 AM in Manila. A UTC instant: a local one moved with the runner's zone.
+        final DateTime at = DateTime.utc(2026, 10, 9, 1, 24);
         final BookingQuote quote = BookingQuote(
           appointmentId: 'a1',
           isPaymentRequired: true,
