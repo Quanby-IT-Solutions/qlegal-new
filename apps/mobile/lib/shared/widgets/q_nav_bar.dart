@@ -137,7 +137,7 @@ class QNavBar extends StatelessWidget {
                 // Inside the cell: the bar's own gap on each side (wrapping bar only)
                 // and the destination's horizontal padding.
                 inset:
-                    2 * AppSpacing.xs +
+                    2 * AppSpacing.xxs +
                     (scaleLabelsToFit ? 0 : 2 * AppSpacing.xxs),
                 wholeLabel: scaleLabelsToFit,
               );
@@ -230,8 +230,10 @@ class _Destination extends StatelessWidget {
                 minHeight: AppSizing.minTouchTarget,
               ),
               child: Padding(
+                // Narrow sides: the label is the part that needs the width, and the
+                // bar's own gap between cells already separates neighbours (SF-11).
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
+                  horizontal: AppSpacing.xxs,
                   vertical: AppSpacing.xs,
                 ),
                 child: Column(
@@ -275,7 +277,14 @@ class _Destination extends StatelessWidget {
                       textScaler: labelSize.scaler,
                       style: theme.textTheme.labelSmall
                           ?.copyWith(color: colour)
-                          .copyWith(fontSize: labelSize.fontSize),
+                          .copyWith(
+                            fontSize: labelSize.fontSize,
+                            // AC-A-02: a label reduced to fit is drawn heavier so its
+                            // thinner strokes still read at full contrast.
+                            fontWeight: labelSize.fontSize == null
+                                ? null
+                                : FontWeight.w600,
+                          ),
                     ),
                   ],
                 ),
