@@ -114,6 +114,12 @@ export interface EmailAdapter {
 		}
 	): Promise<void>
 
+	/** T-015: a corrected copy of a notarized document was issued (corrected PDF attached). */
+	sendNotarizedRevisionNotice(
+		to: string,
+		payload: { subject: string; html: string; text: string; filename: string; pdf: Buffer }
+	): Promise<void>
+
 	/** Password-only notice for ENP and principal (no PDF attachment). */
 	sendDocumentPasswordNotice(
 		to: string,

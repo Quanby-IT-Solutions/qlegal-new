@@ -513,6 +513,47 @@ export class MessagesService {
 		return posted
 	}
 
+	/**
+	 * T-015: tell the ENP and the principal that a corrected copy was issued (reason, new code,
+	 * verify link). The issuer is never named. Idempotent per content, like the password notice.
+	 */
+	async postDocumentRevisionSystemMessage(args: {
+		enpUserId: string
+		principalUserId: string | null
+		documentTitle: string
+		reason: string
+		newCode: string
+		previousCode: string
+		verifyUrl: string
+	}): Promise<boolean> {
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		const title = args.documentTitle.trim() || "Notarized document"
+		const content = [
+			"Corrected copy issued",
+			"",
+			`A corrected copy of "${title}" was issued.`,
+			`Reason: ${args.reason.trim()}`,
+			`New verification code: ${args.newCode}`,
+			args.verifyUrl,
+			"",
+			`The previous copy ${args.previousCode} remains on record and now shows as superseded.`,
+		].join("\n")
+		const recipients = new Set<string>()
+		if (args.enpUserId.trim()) recipients.add(args.enpUserId.trim())
+		if (args.principalUserId?.trim()) recipients.add(args.principalUserId.trim())
+		let posted = false
+		for (const recipientUserId of recipients) {
+			if (recipientUserId === systemUserId) continue
+			const delivered = await this.postQuanbyLegalSystemDm({
+				systemUserId,
+				recipientUserId,
+				content,
+			})
+			posted = posted || delivered
+		}
+		return posted
+	}
+
 	/** System DM with the commission hearing lobby link (Quanby Legal chat parity). */
 	async postCommissionHearingInviteSystemMessage(args: {
 		applicantUserId: string
