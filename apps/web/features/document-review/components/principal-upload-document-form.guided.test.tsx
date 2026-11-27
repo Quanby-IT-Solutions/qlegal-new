@@ -175,11 +175,7 @@ async function uploadFiles(container: HTMLElement, names: string[]) {
 	for (const name of names) {
 		await screen.findByRole("button", { name: `Remove ${name}` }, { timeout: 20_000 })
 	}
-	const continueButton = await screen.findByRole(
-		"button",
-		{ name: "Next: Document details" },
-		{ timeout: 20_000 }
-	)
+	const continueButton = await screen.findByRole("button", { name: "Next" }, { timeout: 20_000 })
 	await waitFor(() => expect(continueButton).toBeEnabled(), { timeout: 20_000 })
 	return continueButton
 }
@@ -256,7 +252,7 @@ async function guidedToDetails(
 	await atStep(/· Upload limit for this request$/)
 	await pressContinue(user)
 	await atStep(/· Continue to Document details$/)
-	await user.click(screen.getByRole("button", { name: "Next: Document details" }))
+	await user.click(screen.getByRole("button", { name: "Next" }))
 	await screen.findByRole("heading", { name: "Document details" }, { timeout: 20_000 })
 }
 
@@ -354,7 +350,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 		// Nothing is hidden: the dropzone, the limit choice and Next are all still on the page.
 		expect(screen.getByText(/Drag and drop PDF, Word, or image files here/i)).toBeVisible()
 		expect(screen.getByRole("radiogroup", { name: "Upload limit" })).toBeInTheDocument()
-		expect(screen.getByRole("button", { name: "Next: Document details" })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument()
 		// The guide does not scroll or steal focus before the client does anything.
 		expect(scrollTo).not.toHaveBeenCalled()
 	})
@@ -560,7 +556,7 @@ describe("PrincipalUploadDocumentForm guided upload (flag on)", () => {
 
 		await user.click(screen.getByRole("button", { name: "Back to documents" }))
 		expect(screen.getByText("All set — continue to Document details")).toBeInTheDocument()
-		await user.click(screen.getByRole("button", { name: "Next: Document details" }))
+		await user.click(screen.getByRole("button", { name: "Next" }))
 		await atStep(/· Purpose of notarization$/)
 		expect(
 			card("deed.pdf").getByRole("combobox", { name: "Select Document Type" })
