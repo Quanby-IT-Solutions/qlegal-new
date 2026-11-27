@@ -1,4 +1,4 @@
-import { ForbiddenException, NotFoundException } from "@nestjs/common"
+import { ForbiddenException, NotFoundException, UnauthorizedException } from "@nestjs/common"
 import { GUARDS_METADATA } from "@nestjs/common/constants"
 import { Reflector } from "@nestjs/core"
 import { readdirSync, readFileSync, statSync } from "node:fs"
@@ -16,7 +16,7 @@ jest.mock("@/common/database/database.client", () => ({
 let flagOn = true
 jest.mock("./lib/revision-flags", () => ({
 	isDocumentRevisionsEnabled: () => flagOn,
-	isStampTextFieldsEnabled: () => true,
+	isStampTextFieldsEnabled: () => false,
 }))
 
 jest.mock("@orpc/nest", () => ({ Implement: () => () => undefined }))
@@ -69,7 +69,33 @@ const HANDLERS: [Ctor, string[]][] = [
 	[NotarizedRevisionsHttpController, ["backdrop", "preview", "version"]],
 ]
 
-const DENIED_ROLES = ["admin", "maxwell", "sub_org_admin", "enp", "client", "secretary"] as const
+const DENIED_ROLES = [
+	"admin",
+	"maxwell",
+	"sub_org_admin",
+	"enp",
+	"client",
+	"secretary",
+	"accounting",
+	"warehouse",
+	"sales",
+	"none",
+] as const
+
+/** No session at all (signed out). */
+function anonymousContext(controller: Ctor, method: string) {
+	const handler = (controller.prototype as Record<string, unknown>)[method]
+	return {
+		getHandler: () => handler,
+		getClass: () => controller,
+		switchToHttp: () => ({
+			getRequest: () => ({
+				method: "GET",
+				url: `/api/v1/admin/notarized-documents/${method}`,
+			}),
+		}),
+	} as never
+}
 
 function context(controller: Ctor, method: string, role: string) {
 	const handler = (controller.prototype as Record<string, unknown>)[method]
@@ -127,6 +153,16 @@ describe("T-015 Notarized Documents security", () => {
 						).rejects.toBeInstanceOf(ForbiddenException)
 					})
 				}
+
+				it(`${method}: 401 when signed out, and RoleGuard still refuses`, async () => {
+					const session = new QlegalSessionGuard(new Reflector())
+					expect(() => session.canActivate(anonymousContext(controller, method))).toThrow(
+						UnauthorizedException
+					)
+					await expect(
+						guard.canActivate(anonymousContext(controller, method))
+					).rejects.toBeInstanceOf(ForbiddenException)
+				})
 
 				it(`${method}: allowed for super_admin`, async () => {
 					await expect(guard.canActivate(context(controller, method, "super_admin"))).resolves.toBe(
