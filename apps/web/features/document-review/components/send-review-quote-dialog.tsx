@@ -90,6 +90,7 @@ import {
 	ZERO_CONSULTATION_FEE_HELPER,
 	ZERO_PLATFORM_FEE_HELPER,
 } from "@/features/appointments/components/external-paid-quote-statement"
+import { createPendingFeeRemarksPrefiller } from "@/features/registry/lib/renotarization-handoff"
 import {
 	EnpClientPaymentOptionsPreview,
 	EnpExternalPaymentSetupFields,
@@ -528,6 +529,7 @@ export function SendReviewQuoteDialog({
 				: undefined
 		// One shared clock for all docs so Autofill does not treat fresh drafts as slot overwrites.
 		const defaultScheduledAt = seededAt ?? new Date().toISOString()
+		const seedFeeRemarks = createPendingFeeRemarksPrefiller()
 		const isConsultation = (request.appointmentPurpose ?? "notarization") === "consultation"
 		const rates = JSON.parse(actRatesKey) as NotarialActRates
 		const fallbackAct = (request.notarizationType ?? defaultAct) as NotarizationType
@@ -598,7 +600,7 @@ export function SendReviewQuoteDialog({
 									)
 								: seedQuotedFeePhp(notarialActRateFor(rates, initialAct) ?? 0, 0)
 						),
-						feeRemarks: f.feeRemarks?.trim() ?? "",
+						feeRemarks: seedFeeRemarks(f.feeRemarks),
 						documentType: documentTypeName,
 						documentTypeSelection: selection,
 						enpDocumentTypeId:
