@@ -1,0 +1,275 @@
+# REL-1 — mobile quality pipeline (TS-06, TS-07, NFR-REL-03, NFR-REL-04).
+#
+# TOR Sec. 9.1 makes a red pipeline grounds for rejecting a submission, so this workflow gates the
+# merge rather than reporting after it. It runs the same commands a developer runs locally
+# (`pnpm mobile:verify`), against the same pinned toolchain, so "green here, red there" is not a
+# state the project can reach.
+#
+# The Flutter SDK is installed by cloning the tag recorded in `apps/mobile/.flutter-version` instead
+# of through a marketplace action: the version is then a single reviewable value in the repository,
+# and the pipeline depends on no third-party action that could move underneath it (TS-07,
+# reproducibility). JDK 21 is selected explicitly — the runner default moves, and Gradle 8.12 with
+# the Kotlin plugin shipped in Flutter 3.44.9 fails on JDK 25 (D-01 finding E-01).
+name: Mobile CI
+
+on:
+  push:
+    branches:
+      - dev
+      - staging
+      - production
+    paths:
+      - "apps/mobile/**"
+      - "scripts/mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  pull_request:
+    branches:
+      - dev
+      - staging
+      - production
+    paths:
+      - "apps/mobile/**"
+      - "scripts/mobile/**"
+      - ".github/workflows/mobile-ci.yml"
+  workflow_dispatch:
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.44.9"
+  PUB_CACHE: ${{ github.workspace }}/.pub-cache
+
+jobs:
+  gates:
+    name: Quality gates
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      - name: Assert the pinned Flutter version matches .flutter-version
+        run: |
+          PINNED="$(tr -d '[:space:]' < apps/mobile/.flutter-version)"
+          if [ "$PINNED" != "$FLUTTER_VERSION" ]; then
+            echo "::error::Toolchain drift — .flutter-version is $PINNED, workflow pins $FLUTTER_VERSION"
+            exit 1
+          fi
+          echo "Flutter $PINNED"
+
+      - name: Cache the Flutter SDK
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/flutter
+          key: flutter-sdk-${{ runner.os }}-${{ env.FLUTTER_VERSION }}
+
+      - name: Install the pinned Flutter SDK
+        run: |
+          if [ ! -x "${{ runner.temp }}/flutter/bin/flutter" ]; then
+            git clone --depth 1 --branch "$FLUTTER_VERSION" \
+              https://github.com/flutter/flutter.git "${{ runner.temp }}/flutter"
+          fi
+          echo "${{ runner.temp }}/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Cache pub packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.PUB_CACHE }}
+          key: pub-${{ runner.os }}-${{ hashFiles('apps/mobile/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+
+      - name: Resolve dependencies from the lockfile
+        working-directory: apps/mobile
+        # --enforce-lockfile fails rather than silently resolving a newer version, which is what
+        # makes the build reproducible (TS-07).
+        run: flutter pub get --enforce-lockfile
+
+      - name: Format check
+        working-directory: apps/mobile
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyzer gate (NFR-REL-03 — zero errors, zero new warnings)
+        run: node scripts/mobile/analyzer-gate.mjs
+
+      - name: Design-token gate (DES-12 — no literal colours or sizes)
+        run: node scripts/mobile/design-token-gate.mjs
+
+      - name: Hard-coded-string gate (NFR-LOC-01 — no embedded display strings)
+        run: node scripts/mobile/string-lint.mjs
+
+      - name: Accessibility gate (SF-30 — no unlabelled controls, no unclassified images)
+        run: node scripts/mobile/a11y-lint.mjs
+
+      - name: Localisation gate (SF-16 — catalogue, generated code and pseudo-locale agree)
+        run: node scripts/mobile/l10n-gate.mjs
+
+      - name: Support-coverage audit (AC-F-06 — help on 100% of screens)
+        run: node scripts/mobile/support-coverage.mjs
+
+      - name: Unit and widget tests with coverage
+        working-directory: apps/mobile
+        run: flutter test --coverage
+
+      - name: Evidence gate (AC-A-01 — three-scale screenshots produced)
+        run: node scripts/mobile/evidence-gate.mjs
+
+      - name: Coverage gate (NFR-REL-04)
+        run: node scripts/mobile/coverage-gate.mjs
+
+      - name: Configuration injection proof (TS-08) — every environment
+        working-directory: apps/mobile
+        # Compiles the app's configuration three times, once per environment, and asserts each
+        # build's constants against the file that was injected. A build-time mechanism that is only
+        # exercised in one environment is not evidence that the other two work.
+        run: |
+          for env in dev staging production; do
+            echo "::group::$env"
+            flutter test --dart-define-from-file="config/$env.json" test/core/config/app_config_test.dart
+            echo "::endgroup::"
+          done
+
+      - name: Release gate (TS-07 / TS-08 — no secrets in source or in the bundle)
+        run: node scripts/mobile/release-gate.mjs
+
+      - name: SBOM + dependency pinning (HRD-2 hook)
+        run: node scripts/mobile/sbom.mjs
+
+      - name: Gate self-tests
+        run: node --test "scripts/mobile/**/*.test.mjs"
+
+      - name: Upload coverage and SBOM
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: mobile-quality-evidence
+          path: |
+            apps/mobile/coverage/lcov.info
+            apps/mobile/build/sbom/mobile.cdx.json
+            apps/mobile/build/evidence/**
+          if-no-files-found: warn
+          retention-days: 30
+
+  android-build:
+    name: Android build
+    needs: gates
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      - name: Select JDK 21
+        # D-01 finding E-01: Gradle 8.12 and the Kotlin plugin in Flutter 3.44.9 abort on JDK 25
+        # during Kotlin DSL script compilation, before any Android configuration is read.
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the Flutter SDK
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/flutter
+          key: flutter-sdk-${{ runner.os }}-${{ env.FLUTTER_VERSION }}
+
+      - name: Install the pinned Flutter SDK
+        run: |
+          if [ ! -x "${{ runner.temp }}/flutter/bin/flutter" ]; then
+            git clone --depth 1 --branch "$FLUTTER_VERSION" \
+              https://github.com/flutter/flutter.git "${{ runner.temp }}/flutter"
+          fi
+          echo "${{ runner.temp }}/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Cache pub packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.PUB_CACHE }}
+          key: pub-${{ runner.os }}-${{ hashFiles('apps/mobile/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+
+      - name: Resolve dependencies from the lockfile
+        working-directory: apps/mobile
+        run: flutter pub get --enforce-lockfile
+
+      - name: Java version in use
+        run: java -version
+
+      - name: Build debug APK (development configuration)
+        working-directory: apps/mobile
+        run: flutter build apk --debug --dart-define-from-file=config/dev.json
+
+      - name: Scan the built artifact for secrets (TS-08)
+        # The bundling check on `pubspec.yaml` is the preventative one; this is the proof. The
+        # requirement is about what is inside the shipped archive, so the archive is what is read.
+        run: |
+          node scripts/mobile/release-gate.mjs \
+            --artifact apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: mobile-android-debug
+          path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+  ios-build:
+    name: iOS build
+    needs: gates
+    timeout-minutes: 45
+    runs-on: macos-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache the Flutter SDK
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/flutter
+          key: flutter-sdk-${{ runner.os }}-${{ env.FLUTTER_VERSION }}
+
+      - name: Install the pinned Flutter SDK
+        run: |
+          if [ ! -x "${{ runner.temp }}/flutter/bin/flutter" ]; then
+            git clone --depth 1 --branch "$FLUTTER_VERSION" \
+              https://github.com/flutter/flutter.git "${{ runner.temp }}/flutter"
+          fi
+          echo "${{ runner.temp }}/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Cache pub packages
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.PUB_CACHE }}
+          key: pub-${{ runner.os }}-${{ hashFiles('apps/mobile/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+
+      - name: Resolve dependencies from the lockfile
+        working-directory: apps/mobile
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build for the simulator (no signing identity required)
+        working-directory: apps/mobile
+        # Signed device builds live in mobile-release.yml, which needs Client-owned credentials
+        # (D-01 access item A-13). This lane proves the iOS target compiles — including the
+        # CocoaPods bridging-header fix recorded as D-01 finding E-02 — on every pull request.
+        run: flutter build ios --simulator --debug --dart-define-from-file=config/dev.json

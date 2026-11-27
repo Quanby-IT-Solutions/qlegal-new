@@ -1,0 +1,359 @@
+#!/usr/bin/env node
+/**
+ * release-gate.mjs — TS-07 (reproducible signed builds) and TS-08 (no secrets in the binary or
+ * in source control; configuration injected at build time per environment).
+ *
+ * Usage:
+ *   node scripts/mobile/release-gate.mjs [--environment <dev|staging|production>]
+ *                                        [--artifact <path-to-.apk|.aab|.ipa>]
+ *
+ * `--environment` (SHIP-3) names the config the build was made from. For `production` the config
+ * itself must be releasable (see checkProductionConfig), and with `--artifact` the compiled Dart
+ * code must carry that config's API host — proof the config was injected at all, since a build
+ * without `--dart-define-from-file` silently compiles in the `10.0.2.2` development default.
+ *
+ * TS-08 is the requirement most easily satisfied on paper and violated in practice, because the
+ * usual failure is not a checked-in key — it is a config file that gets *bundled* into the app.
+ * A Flutter `assets:` entry copies the file verbatim into the archive, where `unzip` recovers it.
+ * So this gate checks the bundling mechanism, not just the current contents.
+ */
+import { execFileSync } from "node:child_process"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { join, relative } from "node:path"
+import { pathToFileURL } from "node:url"
+
+import { MOBILE_DIR, REPO_ROOT } from "./lib/gates.mjs"
+
+const REQUIRED_ENVIRONMENTS = ["dev", "staging", "production"]
+
+/**
+ * Credential-bearing material. Never in the repository, never in a bundled asset, never in the
+ * shipped archive — there is no benign version of a checked-in keystore.
+ */
+const CREDENTIAL_PATTERNS = [
+	/\.(jks|keystore|p12|pfx|pem|mobileprovision|cer|p8)$/i,
+	/(^|\/)key\.properties$/i,
+	/(^|\/)(service-account|google-services|GoogleService-Info)\.(json|plist)$/i,
+	/(^|\/)secrets?\./i,
+]
+
+/**
+ * dotenv-style files. A `.env.example` carries no secret, so this is not a leak — but the whole
+ * mechanism is prohibited here: a `.env` in the tree invites a matching `assets:` entry, and that
+ * bundles it into the binary. Keeping the example around is keeping the trapdoor. Configuration is
+ * injected at build time instead (config/*.json + --dart-define-from-file).
+ */
+const DOTENV_PATTERNS = [/(^|\/)\.env(\.|$)/i]
+
+const SECRET_BEARING_PATTERNS = [...CREDENTIAL_PATTERNS, ...DOTENV_PATTERNS]
+
+/** Config keys whose presence in a committed, bundled file is a TS-08 violation by name. */
+const SECRET_KEY_PATTERN = /(secret|token|password|passwd|credential|private[_-]?key|api[_-]?key|access[_-]?key|client[_-]?secret)/i
+
+/** Values that are obviously not real credentials. */
+const PLACEHOLDER_VALUE = /^(|null|changeme|placeholder|todo|tbc|\[TO BE CONFIRMED\]|x{3,}|<[^>]*>)$/i
+
+export class GateReport {
+	constructor() {
+		this.failures = []
+		this.notes = []
+		this.checks = 0
+	}
+
+	assert(condition, message, detail) {
+		this.checks++
+		if (!condition) this.failures.push({ message, detail })
+	}
+
+	note(message) {
+		this.notes.push(message)
+	}
+}
+
+/** Flutter bundles anything listed under `flutter: assets:` verbatim into the shipped archive. */
+export function parseBundledAssets(pubspec) {
+	const flutterSection = pubspec.split(/^flutter:\s*$/m)[1]
+	if (!flutterSection) return []
+	const assetsBlock = flutterSection.split(/^\s{2}assets:\s*$/m)[1]
+	if (!assetsBlock) return []
+
+	const assets = []
+	for (const line of assetsBlock.split("\n")) {
+		const entry = /^\s+-\s+(.+?)\s*$/.exec(line)
+		if (entry) assets.push(entry[1])
+		else if (line.trim() && !line.startsWith("    ") && !line.trim().startsWith("#")) break
+	}
+	return assets
+}
+
+export function checkNoBundledSecrets(report, pubspec) {
+	for (const asset of parseBundledAssets(pubspec)) {
+		report.assert(
+			!SECRET_BEARING_PATTERNS.some(pattern => pattern.test(asset)),
+			`TS-08: pubspec bundles "${asset}" as a Flutter asset`,
+			"Bundled assets are copied verbatim into the .apk/.ipa and extract with `unzip`. " +
+				"Inject configuration at build time (--dart-define-from-file) instead."
+		)
+	}
+}
+
+export function checkConfigFilesCarryNoSecrets(report, configs) {
+	for (const [name, contents] of Object.entries(configs)) {
+		let parsed
+		try {
+			parsed = JSON.parse(contents)
+		} catch (error) {
+			report.assert(false, `TS-08: config/${name} is not valid JSON`, error.message)
+			continue
+		}
+		for (const [key, value] of Object.entries(parsed)) {
+			if (key.startsWith("$")) continue
+			const suspicious =
+				SECRET_KEY_PATTERN.test(key) && !PLACEHOLDER_VALUE.test(String(value ?? "").trim())
+			report.assert(
+				!suspicious,
+				`TS-08: config/${name} defines "${key}", which reads as a credential`,
+				"These files are compiled into the binary and are public. Move it to the CI secret store."
+			)
+		}
+	}
+}
+
+export function checkNoTrackedSecretMaterial(report, trackedFiles) {
+	for (const file of trackedFiles) {
+		report.assert(
+			!CREDENTIAL_PATTERNS.some(pattern => pattern.test(file)),
+			`TS-08: credential material "${file}" is tracked in source control`,
+			"Signing material and provider credentials must never enter the repository."
+		)
+		report.assert(
+			!DOTENV_PATTERNS.some(pattern => pattern.test(file)),
+			`TS-08: dotenv file "${file}" is tracked in source control`,
+			"This project injects configuration at build time (config/*.json + " +
+				"--dart-define-from-file). A dotenv file in the tree invites an `assets:` entry, " +
+				"which would bundle it into the binary."
+		)
+	}
+}
+
+export function checkEnvironmentsPresent(report, availableEnvironments) {
+	for (const environment of REQUIRED_ENVIRONMENTS) {
+		report.assert(
+			availableEnvironments.includes(environment),
+			`TS-08: no build-time config for the "${environment}" environment`,
+			"TS-08 requires configuration injected at build time per environment " +
+				"(development, staging, production)."
+		)
+	}
+}
+
+/** TS-08 again, at the artifact level: prove the shipped archive carries no config file. */
+export function checkArtifact(report, entries, artifactPath) {
+	for (const entry of entries) {
+		report.assert(
+			!SECRET_BEARING_PATTERNS.some(pattern => pattern.test(entry)),
+			`TS-08: ${relative(REPO_ROOT, artifactPath)} contains "${entry}"`,
+			"The shipped archive must not carry credential-bearing files."
+		)
+	}
+	report.note(`Scanned ${entries.length} entries in ${relative(REPO_ROOT, artifactPath)}`)
+}
+
+/**
+ * TS-07 signing readiness. Reported, never enforced: the Apple Developer and Google Play accounts
+ * are Client-owned (TOR Sec. 10.1.4) and unavailable at M0, so failing on their absence would make
+ * the pipeline permanently red for a reason no Developer commit can fix.
+ */
+export function reportSigningReadiness(report, env) {
+	const required = {
+		Android: ["ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"],
+		iOS: ["IOS_CERTIFICATE_BASE64", "IOS_CERTIFICATE_PASSWORD", "IOS_PROVISIONING_PROFILE_BASE64", "IOS_TEAM_ID"],
+	}
+
+	for (const [platform, keys] of Object.entries(required)) {
+		const missing = keys.filter(key => !env[key])
+		if (missing.length === 0) report.note(`${platform} signing secrets: present — release lane armed`)
+		else
+			report.note(
+				`${platform} signing secrets: ${missing.length}/${keys.length} missing ` +
+					`(${missing.join(", ")}) — release lane produces unsigned artifacts only`
+			)
+	}
+}
+
+/** Hosts that only ever mean "not production". */
+const NON_PRODUCTION_HOST = /^(localhost|127\.\d+\.\d+\.\d+|10\.0\.2\.2|0\.0\.0\.0)$|(^|[.-])(stg|staging|dev|test)([.-]|$)/i
+
+/** The host of `API_BASE_URL`, or null when it is missing or not a URL. */
+export function apiHostOf(config) {
+	try {
+		return new URL(String(config?.API_BASE_URL ?? "")).hostname || null
+	} catch {
+		return null
+	}
+}
+
+/**
+ * SHIP-3: a production build must be one the stores can take. Each of these was true of the
+ * committed `production.json` or reachable through the release lane on 2026-10-19: an empty Google
+ * client id (no Google sign-in in the store build), and a tag push that built against staging.
+ *
+ * [otherConfigs] are the remaining environment files; production must not share their API host.
+ */
+export function checkProductionConfig(report, config, otherConfigs = {}) {
+	report.assert(
+		config?.APP_ENV === "production",
+		`SHIP-3: config/production.json has APP_ENV "${config?.APP_ENV ?? ""}"`,
+		'A production build must say APP_ENV "production".'
+	)
+
+	const host = apiHostOf(config)
+	report.assert(
+		host !== null && String(config.API_BASE_URL).startsWith("https://"),
+		`SHIP-3: config/production.json API_BASE_URL "${config?.API_BASE_URL ?? ""}" is not an https URL`,
+		"The store build talks to the production server over TLS only."
+	)
+	if (host !== null) {
+		report.assert(
+			!NON_PRODUCTION_HOST.test(host),
+			`SHIP-3: config/production.json points at "${host}", which is a local or staging host`,
+			"Set API_BASE_URL to the production server."
+		)
+		for (const [name, other] of Object.entries(otherConfigs)) {
+			report.assert(
+				apiHostOf(other) !== host,
+				`SHIP-3: config/production.json shares its API host "${host}" with config/${name}`,
+				"Production and another environment pointing at one server is a staging build in disguise."
+			)
+		}
+	}
+
+	for (const key of ["GOOGLE_SERVER_CLIENT_ID", "GOOGLE_IOS_CLIENT_ID"]) {
+		report.assert(
+			String(config?.[key] ?? "").trim() !== "",
+			`SHIP-3: config/production.json has an empty ${key}`,
+			"Without it the Google sign-in button is not drawn, and accounts created with Google " +
+				"cannot sign in to the store build (SHIP-2)."
+		)
+	}
+}
+
+/**
+ * SHIP-3: the compiled Dart code carries the injected config's API host. [binaries] are the
+ * contents of each `libapp.so` / `App.framework/App` in the archive.
+ */
+export function checkArtifactCarriesConfig(report, binaries, host, artifactPath, environment) {
+	report.assert(
+		binaries.length > 0,
+		`SHIP-3: ${relative(REPO_ROOT, artifactPath)} has no compiled Dart code to check`,
+		"Expected lib/*/libapp.so (Android) or Frameworks/App.framework/App (iOS)."
+	)
+	for (const { entry, bytes } of binaries) {
+		report.assert(
+			host !== null && bytes.includes(Buffer.from(host)),
+			`SHIP-3: ${entry} does not carry the ${environment} API host "${host}"`,
+			`The build was not made with --dart-define-from-file=config/${environment}.json, so it ` +
+				"points at the development default instead."
+		)
+	}
+}
+
+/** Archive entries that hold the compiled Dart code. */
+const COMPILED_DART = /(^|\/)libapp\.so$|(^|\/)App\.framework\/App$/
+
+function listConfigs() {
+	const dir = join(MOBILE_DIR, "config")
+	if (!existsSync(dir)) return {}
+	return Object.fromEntries(
+		readdirSync(dir)
+			.filter(name => name.endsWith(".json"))
+			.map(name => [name, readFileSync(join(dir, name), "utf8")])
+	)
+}
+
+function main() {
+	const report = new GateReport()
+	const configs = listConfigs()
+
+	checkNoBundledSecrets(report, readFileSync(join(MOBILE_DIR, "pubspec.yaml"), "utf8"))
+	checkConfigFilesCarryNoSecrets(report, configs)
+	checkEnvironmentsPresent(
+		report,
+		Object.keys(configs).map(name => name.replace(/\.json$/, ""))
+	)
+	checkNoTrackedSecretMaterial(
+		report,
+		execFileSync("git", ["ls-files", "apps/mobile"], { cwd: REPO_ROOT, encoding: "utf8" })
+			.split("\n")
+			.filter(Boolean)
+	)
+
+	const environmentFlag = process.argv.indexOf("--environment")
+	const environment = environmentFlag === -1 ? null : process.argv[environmentFlag + 1]
+	let environmentConfig = null
+	if (environment !== null) {
+		const name = `${environment}.json`
+		report.assert(
+			Boolean(environment) && name in configs,
+			`SHIP-3: --environment "${environment ?? ""}" has no config/${name}`,
+			`Known environments: ${REQUIRED_ENVIRONMENTS.join(", ")}.`
+		)
+		try {
+			environmentConfig = name in configs ? JSON.parse(configs[name]) : null
+		} catch {
+			environmentConfig = null // already reported by checkConfigFilesCarryNoSecrets
+		}
+		if (environment === "production") {
+			const others = {}
+			for (const [other, contents] of Object.entries(configs)) {
+				if (other === name) continue
+				try {
+					others[other] = JSON.parse(contents)
+				} catch {
+					// reported above
+				}
+			}
+			checkProductionConfig(report, environmentConfig, others)
+		}
+	}
+
+	const artifactFlag = process.argv.indexOf("--artifact")
+	if (artifactFlag !== -1 && process.argv[artifactFlag + 1]) {
+		const artifactPath = process.argv[artifactFlag + 1]
+		const entries = execFileSync("unzip", ["-Z1", artifactPath], { encoding: "utf8" })
+			.split("\n")
+			.filter(Boolean)
+		checkArtifact(report, entries, artifactPath)
+		if (environment !== null) {
+			const binaries = entries
+				.filter(entry => COMPILED_DART.test(entry))
+				.map(entry => ({
+					entry,
+					bytes: execFileSync("unzip", ["-p", artifactPath, entry], { maxBuffer: 512 * 1024 * 1024 }),
+				}))
+			checkArtifactCarriesConfig(report, binaries, apiHostOf(environmentConfig), artifactPath, environment)
+		}
+	}
+
+	reportSigningReadiness(report, process.env)
+
+	if (report.failures.length > 0) {
+		console.error(`\n✗ Release gate failed — ${report.failures.length} of ${report.checks} checks\n`)
+		for (const failure of report.failures) {
+			console.error(`  ✗ ${failure.message}`)
+			if (failure.detail) console.error(`      ${failure.detail}`)
+		}
+		console.error("")
+		process.exit(1)
+	}
+
+	console.log(`\n✓ TS-07 / TS-08 release gate passed — ${report.checks} checks\n`)
+	for (const note of report.notes) console.log(`  · ${note}`)
+	console.log("")
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	main()
+}
+
+export { REQUIRED_ENVIRONMENTS, SECRET_BEARING_PATTERNS, CREDENTIAL_PATTERNS, DOTENV_PATTERNS }

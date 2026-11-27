@@ -41,6 +41,8 @@
 		"load-test:backend": "node packages/db/scripts/load-test-environment.mjs backend",
 		"load-test:down": "node packages/db/scripts/load-test-environment.mjs down",
 		"typecheck": "turbo run typecheck",
+		"mobile:verify": "pnpm --filter @repo/mobile verify",
+		"mobile:gates:test": "node --test \"scripts/mobile/**/*.test.mjs\"",
 		"prepare": "husky"
 	},
 	"devDependencies": {
