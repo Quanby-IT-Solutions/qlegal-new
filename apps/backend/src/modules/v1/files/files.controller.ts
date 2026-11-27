@@ -7,6 +7,7 @@ import {
 	HttpCode,
 	NotFoundException,
 	Param,
+	Patch,
 	Post,
 	Query,
 	Req,
@@ -44,7 +45,12 @@ import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
 import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
 import { hasS3Credentials, localFileStorageRoot } from "./file-storage.adapter"
-import { discardTempUpload, FilesService, type FileUploadResult } from "./files.service"
+import {
+	type CombinedUploadResult,
+	discardTempUpload,
+	FilesService,
+	type FileUploadResult,
+} from "./files.service"
 import {
 	LocalDiskPathError,
 	localDiskSigningSecret,
@@ -52,6 +58,7 @@ import {
 	openLocalDiskObject,
 } from "./local-disk-signed-url"
 import { fileResponseHeaders } from "./lib/file-response-headers"
+import { ResumableUploadsService } from "./resumable-uploads.service"
 
 const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
@@ -73,7 +80,8 @@ const multerOptions = {
 export class FilesController {
 	constructor(
 		private readonly filesService: FilesService,
-		private readonly rateLimit: SlidingWindowRateLimitService
+		private readonly rateLimit: SlidingWindowRateLimitService,
+		private readonly resumable: ResumableUploadsService
 	) {}
 
 	@Post()
@@ -702,6 +710,113 @@ export class FilesController {
 			res.destroy()
 		})
 		opened.stream.pipe(res)
+	}
+
+	/**
+	 * Joins a client's photographed pages into one stored PDF (mobile app).
+	 *
+	 * Takes the page file ids in order; answers with the combined file and the pages it
+	 * was built from.
+	 */
+	@Post("combine")
+	@UseInterceptors(SessionContextInterceptor)
+	async combinePages(
+		@Body() body: { fileObjectIds?: unknown; title?: unknown } | undefined,
+		@Req() req: Request
+	): Promise<CombinedUploadResult> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		const ids = body?.fileObjectIds
+		if (!Array.isArray(ids) || !ids.every(id => typeof id === "string" && id.length > 0)) {
+			throw new BadRequestException("`fileObjectIds` must be a list of file ids")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.combineOpenDocumentPagesForClient({
+			userId: q.userId,
+			activeContext: q.activeContext,
+			fileObjectIds: ids as string[],
+			title: typeof body?.title === "string" ? body.title : null,
+		})
+	}
+
+	/**
+	 * Resumable open-pool upload for the mobile app: begin a session.
+	 *
+	 * Declared before `@Get(":id")`, or `uploads` would be read as a file object id.
+	 */
+	@Post("uploads")
+	@UseInterceptors(SessionContextInterceptor)
+	async beginUpload(
+		@Body() body: Record<string, unknown> | undefined,
+		@Req() req: Request
+	): Promise<{ uploadId: string; receivedBytes: number }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		const filename = typeof body?.["filename"] === "string" ? body["filename"].trim() : ""
+		const mime = typeof body?.["mimeType"] === "string" ? body["mimeType"].trim() : ""
+		const totalBytes = Number(body?.["totalBytes"])
+		if (!filename || !mime) {
+			throw new BadRequestException("`filename` and `mimeType` are required")
+		}
+		if (totalBytes > uploadLimitsBytes) {
+			// The same ceiling the single-shot routes apply, checked before any byte arrives.
+			throw new BadRequestException("File exceeds the maximum upload size")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.resumable.begin({ userId: q.userId, filename, mime, totalBytes })
+	}
+
+	/** How much of a resumable upload has arrived: the offset the client continues from. */
+	@Get("uploads/:id")
+	@UseInterceptors(SessionContextInterceptor)
+	async uploadStatus(
+		@Param("id") id: string,
+		@Req() req: Request
+	): Promise<{ uploadId: string; receivedBytes: number; totalBytes: number }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		return this.resumable.status(q.userId, id)
+	}
+
+	/** Appends the next chunk: the raw body is the bytes, `Upload-Offset` says where they go. */
+	@Patch("uploads/:id")
+	@UseInterceptors(SessionContextInterceptor)
+	async appendChunk(
+		@Param("id") id: string,
+		@Req() req: Request
+	): Promise<{ receivedBytes: number }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		const rawOffset = req.headers["upload-offset"]
+		const offset = Number(typeof rawOffset === "string" ? rawOffset : NaN)
+		if (!Number.isSafeInteger(offset) || offset < 0) {
+			throw new BadRequestException("`Upload-Offset` header is required")
+		}
+		const chunk: unknown = req.body
+		if (!Buffer.isBuffer(chunk)) {
+			throw new BadRequestException("Chunk body must be raw bytes")
+		}
+		return this.resumable.append(q.userId, id, offset, chunk)
+	}
+
+	/** Assembles a resumable upload into a file object through the open-pool upload path. */
+	@Post("uploads/:id/complete")
+	@UseInterceptors(SessionContextInterceptor)
+	async completeUpload(
+		@Param("id") id: string,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string; mimeType: string }> {
+		const q = req.qlegalSessionContext
+		if (!q) throw new BadRequestException("Missing session")
+		return this.resumable.complete(q.userId, id, q.activeContext)
 	}
 
 	@Get(":id")

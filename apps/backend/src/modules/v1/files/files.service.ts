@@ -93,6 +93,12 @@ import {
 	type QlegalFilePurpose,
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import {
+	COMBINABLE_MIMES,
+	combinePdfPages,
+	type CombineSource,
+	UnreadablePdfPageError,
+} from "./lib/combine-pdf-pages"
 import { dmFileUrlSqlPattern } from "./lib/dm-file-url"
 import { downloadFileName, signedUrlResponseOverrides } from "./lib/file-response-headers"
 import { fileTenantScope } from "./lib/file-tenant-scope"
@@ -101,6 +107,14 @@ import {
 	withSniffedCommissionCertificateMime,
 	withSniffedDmAttachmentMime,
 } from "./sniff-upload-mime"
+
+/** The most pages one combined document may be built from. */
+export const COMBINE_MAX_PAGES = 20
+
+export type CombinedUploadResult = FileUploadResult & {
+	/** The page files it was built from, in order. */
+	sourceFileObjectIds: string[]
+}
 
 export type FileUploadResult = {
 	fileObjectId: string
@@ -549,6 +563,91 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	/**
+	 * Joins a client's photographed pages into one stored PDF (`POST /files/combine`).
+	 *
+	 * The phone uploads a capture page by page; each page would otherwise become its own
+	 * document, signed and billed separately. Only the caller's own live uploads are used, in
+	 * the order given, and the result goes back through `uploadOpenDocumentForClient`, so it is
+	 * stored, sanitised and scanned like any other open-pool upload. The source pages are kept.
+	 */
+	async combineOpenDocumentPagesForClient(args: {
+		userId: string
+		activeContext?: "personal" | "firm" | null
+		fileObjectIds: string[]
+		title?: string | null
+	}): Promise<CombinedUploadResult> {
+		const ids = args.fileObjectIds
+		if (ids.length < 2 || ids.length > COMBINE_MAX_PAGES) {
+			throw new BadRequestException(
+				`A document can be combined from 2 to ${COMBINE_MAX_PAGES} pages.`
+			)
+		}
+		if (new Set(ids).size !== ids.length) {
+			throw new BadRequestException("Each page can be used once.")
+		}
+
+		const rows = await db
+			.select({
+				id: fileObjects.id,
+				ownerUserId: fileObjects.ownerUserId,
+				mime: fileObjects.mime,
+				virusScanStatus: fileObjects.virusScanStatus,
+			})
+			.from(fileObjects)
+			.where(and(inArray(fileObjects.id, ids), isNull(fileObjects.deletedAt)))
+		const byId = new Map(rows.map(row => [row.id, row]))
+		for (const id of ids) {
+			const row = byId.get(id)
+			// One message for missing and for someone else's: which it was is not the caller's.
+			if (!row || row.ownerUserId !== args.userId) {
+				throw new NotFoundException("One of the pages could not be found.")
+			}
+			if (!COMBINABLE_MIMES.has(row.mime)) {
+				throw new BadRequestException("Every page must be a PDF, JPEG or PNG.")
+			}
+			if (row.virusScanStatus === "infected") {
+				throw new BadRequestException("One of the pages failed the security scan.")
+			}
+		}
+
+		const sources: CombineSource[] = []
+		for (const id of ids) {
+			sources.push({ bytes: await this.readStoredFileBuffer(id), mime: byId.get(id)!.mime })
+		}
+		let bytes: Uint8Array
+		try {
+			bytes = await combinePdfPages(sources)
+		} catch (error: unknown) {
+			if (error instanceof UnreadablePdfPageError) {
+				throw new BadRequestException(`Page ${error.index + 1} could not be read.`)
+			}
+			throw error
+		}
+
+		const name = (args.title ?? "").trim() || "Document"
+		const tmpPath = join(os.tmpdir(), `combined-${randomUUID()}.pdf`)
+		await writeFile(tmpPath, bytes)
+		const file = {
+			fieldname: "file",
+			originalname: `${safeOriginalFileName(name)}.pdf`,
+			encoding: "7bit",
+			mimetype: "application/pdf",
+			size: bytes.length,
+			destination: os.tmpdir(),
+			filename: basename(tmpPath),
+			path: tmpPath,
+		} as Express.Multer.File
+
+		const stored = await this.uploadOpenDocumentForClient({
+			userId: args.userId,
+			activeContext: args.activeContext,
+			file,
+		})
+		this.logger.log(`Combined ${ids.length} pages into ${stored.fileObjectId}`)
+		return { ...stored, sourceFileObjectIds: ids }
 	}
 
 	/**

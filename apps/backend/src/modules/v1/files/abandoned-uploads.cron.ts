@@ -1,0 +1,29 @@
+import { Injectable, Logger } from "@nestjs/common"
+import { Cron, CronExpression } from "@nestjs/schedule"
+
+import { DistributedLockService } from "@/common/distributed-lock/distributed-lock.service"
+
+import { ResumableUploadsService } from "./resumable-uploads.service"
+
+/** Removes resumable-upload fragments nobody finished, hourly and under a lock. */
+@Injectable()
+export class AbandonedUploadsCron {
+	private readonly log = new Logger(AbandonedUploadsCron.name)
+
+	constructor(
+		private readonly locks: DistributedLockService,
+		private readonly uploads: ResumableUploadsService
+	) {}
+
+	@Cron(CronExpression.EVERY_HOUR)
+	async purge(): Promise<void> {
+		await this.locks.withLock("cron:abandoned-uploads", 55_000, async () => {
+			try {
+				const removed = await this.uploads.purgeAbandoned()
+				if (removed > 0) this.log.log(`Removed ${removed} abandoned upload fragment(s)`)
+			} catch (error) {
+				this.log.error("Failed to purge abandoned uploads", error)
+			}
+		})
+	}
+}

@@ -6,6 +6,7 @@ import { FileObjectTenancyGuard } from "@/shared/guards/file-object-tenancy.guar
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 
 import { QuoteExternalPaymentModule } from "../quote-external-payment/quote-external-payment.module"
+import { AbandonedUploadsCron } from "./abandoned-uploads.cron"
 import { AiCompressionAgentService } from "./ai-compression-agent.service"
 import {
 	createFileStorageAdapter,
@@ -16,15 +17,18 @@ import { FilesController } from "./files.controller"
 import { FilesService } from "./files.service"
 import { OrgLogosController } from "./org-logos.controller"
 import { ProfilePhotosController } from "./profile-photos.controller"
+import { ResumableUploadsService } from "./resumable-uploads.service"
 
 const fileStorageLog = new Logger("FileStorage")
 
 @Module({
 	imports: [QuoteExternalPaymentModule],
 	controllers: [FilesController, ProfilePhotosController, OrgLogosController],
-	exports: [FilesService, FILE_STORAGE_ADAPTER],
+	exports: [FilesService, ResumableUploadsService, FILE_STORAGE_ADAPTER],
 	providers: [
 		FilesService,
+		ResumableUploadsService,
+		AbandonedUploadsCron,
 		AiCompressionAgentService,
 		FileObjectTenancyGuard,
 		QlegalSessionGuard,

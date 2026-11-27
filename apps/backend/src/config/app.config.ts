@@ -17,6 +17,32 @@ const ENTERPRISE_PREPARED_DOCUMENT_UPLOAD_ROUTE =
 	/^\/api\/v1\/enterprise-prepared-forms\/[^/]+\/documents$/
 
 /**
+ * Mobile resumable upload chunks (`PATCH /api/v1/files/uploads/:id`) arrive as raw bytes, not
+ * JSON. The raw parser is scoped to exactly this method and path; every other route keeps
+ * the JSON parser. 16mb matches `RESUMABLE_CHUNK_MAX_BYTES`.
+ */
+const RESUMABLE_CHUNK_ROUTE = /^\/api\/v1\/files\/uploads\/[^/]+$/
+
+export function isResumableChunkRequest(req: { method: string; path: string }): boolean {
+	return req.method === "PATCH" && RESUMABLE_CHUNK_ROUTE.test(req.path)
+}
+
+/**
+ * Response headers browsers may read. `set-auth-token` is how Better Auth's bearer plugin
+ * hands a native client its session token. Request headers are not listed on purpose: the
+ * CORS middleware then reflects what a preflight asks for, which is what lets the mobile
+ * app's `X-Qlegal-Platform-Id` and `Upload-Offset` through.
+ */
+export const CORS_EXPOSED_HEADERS = [
+	"X-Qlegal-Document-Password",
+	"Accept-Ranges",
+	"Content-Range",
+	"Content-Length",
+	"Content-Type",
+	"set-auth-token",
+]
+
+/**
  * Configure body parser middleware for non-auth routes
  * Note: bodyParser is disabled in bootstrap.ts to allow Better Auth to handle its own body parsing.
  * We need to manually add JSON parsing for all other routes.
@@ -41,7 +67,12 @@ function configureBodyParser(app: INestApplication): void {
 	const defaultJsonParser = buildJsonParser("1mb")
 	const largeJsonParser = buildJsonParser("12mb")
 	const enterpriseAppJsonParser = buildJsonParser("2mb")
+	const resumableChunkParser = express.raw({ type: () => true, limit: "16mb" })
 	httpAdapter.use((req: Request, res: Response, next: NextFunction) => {
+		if (isResumableChunkRequest(req)) {
+			resumableChunkParser(req, res, next)
+			return
+		}
 		const parser =
 			req.path === OCR_EXTRACT_ROUTE
 				? largeJsonParser
@@ -64,13 +95,7 @@ export function configureCors(app: INestApplication): void {
 	app.enableCors({
 		origin: origins,
 		credentials: true,
-		exposedHeaders: [
-			"X-Qlegal-Document-Password",
-			"Accept-Ranges",
-			"Content-Range",
-			"Content-Length",
-			"Content-Type",
-		],
+		exposedHeaders: CORS_EXPOSED_HEADERS,
 	})
 	logger.log(`CORS enabled for origins: ${origins.join(", ")}`)
 }
