@@ -904,6 +904,12 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
             // (PAL-81). NPR-3 adds the same action to appointment tracking; both call one
             // sheet rather than each growing a copy of the rules.
             onCancelBooking: canCancelBooking ? _cancelBooking : null,
+            // #1186 — the notary left the method open, so the client picks it on the
+            // quote's staging appointment, where the payment routes are keyed.
+            onSelectPaymentChannel: quoteAppointmentId == null
+                ? null
+                : (QuotePaymentChannel channel) =>
+                      _selectPaymentChannel(quoteAppointmentId, channel),
             onCancel: _cancel,
             onBack: widget.onBack,
             onQuoteExpired: _expired,
@@ -922,6 +928,38 @@ class _BookingQuoteRouteState extends ConsumerState<BookingQuoteRoute>
           .value
           ?.hybridSetupNeedsConfirmation ??
       false;
+
+  /// Records how the client will pay, then re-reads the quote and its charge (#1186).
+  ///
+  /// **The server's answer decides what comes next**, not the tap: the screen draws the
+  /// controls for whichever method the re-read reports, so a refused or raced choice
+  /// leaves the client looking at what is actually true.
+  Future<void> _selectPaymentChannel(
+    String quoteAppointmentId,
+    QuotePaymentChannel channel,
+  ) async {
+    final AppL10n l10n = context.l10n;
+    setState(() => _busy = QuoteAction.chooseChannel);
+    try {
+      await ref
+          .read(requestClientProvider)
+          .selectQuotePaymentChannel(quoteAppointmentId, channel);
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (_quoteHasExpired) return _expired();
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(FailureCopy.of(l10n, FailureMapper.map(error)).body),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _busy = null);
+        ref.invalidate(reviewQuoteProvider(widget.appointmentId));
+        ref.invalidate(reviewQuoteChargeProvider(quoteAppointmentId));
+      }
+    }
+  }
 
   Future<void> _accept(
     DateTime? selectedSlot, {

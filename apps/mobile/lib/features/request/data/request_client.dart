@@ -129,6 +129,42 @@ enum PaymentSettlement {
   }
 }
 
+/// A way to pay that the client may pick when the notary sent a quote without locking
+/// one (`ClientSelectableQuotePaymentChannelEnum`, #1186).
+///
+/// The server lists which apply (`availablePaymentChannels` on the payment status) and
+/// refuses anything else, so the app only ever offers what it was told.
+enum QuotePaymentChannel {
+  paymongo('paymongo'),
+  altpaynet('altpaynet'),
+  external('external'),
+  cash('cash');
+
+  const QuotePaymentChannel(this.wire);
+
+  final String wire;
+
+  /// Null for a channel this build does not know: offering it would send a value the
+  /// app cannot follow up on.
+  static QuotePaymentChannel? fromWire(Object? value) {
+    for (final QuotePaymentChannel channel in values) {
+      if (channel.wire == value) return channel;
+    }
+    return null;
+  }
+
+  /// The listed channels this build knows, in the server's order, without repeats.
+  static List<QuotePaymentChannel> listFrom(Object? value) {
+    if (value is! List<Object?>) return const <QuotePaymentChannel>[];
+    final List<QuotePaymentChannel> out = <QuotePaymentChannel>[];
+    for (final Object? item in value) {
+      final QuotePaymentChannel? channel = fromWire(item);
+      if (channel != null && !out.contains(channel)) out.add(channel);
+    }
+    return List<QuotePaymentChannel>.unmodifiable(out);
+  }
+}
+
 class QuotePayment {
   const QuotePayment({
     required this.appointmentId,
@@ -150,7 +186,16 @@ class QuotePayment {
     this.paymentReference,
     this.externalPayment,
     this.amountDuePhp,
+    this.availablePaymentChannels = const <QuotePaymentChannel>[],
   });
+
+  /// The ways the client may choose to pay, when the notary left the method open
+  /// (`availablePaymentChannels`, #1186). Empty once a method is set, and on a server
+  /// that predates the choice.
+  final List<QuotePaymentChannel> availablePaymentChannels;
+
+  /// Whether the client has to pick how to pay before anything else can happen.
+  bool get needsPaymentChannelChoice => availablePaymentChannels.isNotEmpty;
 
   /// `referenceNumber` — what the client quotes to support and sees on their receipt once
   /// paid: the e-invoice number, the gateway's transaction id, or `SIM-…` for a simulated
@@ -361,9 +406,22 @@ class BookingQuote {
     this.declineReturnsToPool = false,
     this.expiresAt,
     this.secretaryContact,
+    this.paymentChannel,
+    this.availablePaymentChannels = const <QuotePaymentChannel>[],
   });
 
   final String appointmentId;
+
+  /// `quotePaymentChannel` on the review request: how this quote is settled, once the
+  /// notary or the client has set it. Null while the client still has to choose (#1186).
+  final String? paymentChannel;
+
+  /// The ways the client may choose to pay, from the charge ([withCharge]). Empty when
+  /// a method is already set or the charge has not been read.
+  final List<QuotePaymentChannel> availablePaymentChannels;
+
+  /// Whether the client must pick how to pay before paying or accepting (#1186).
+  bool get needsPaymentChannelChoice => availablePaymentChannels.isNotEmpty;
 
   /// Who to contact after paying, as web words it: "name / phone", or whichever is set
   /// (FLOW-6). Null when the notary gave neither.
@@ -482,8 +540,14 @@ class BookingQuote {
   /// remote-only, yet the server still guards against "unexpected in_person rows" on one
   /// (`estimateConsultationSessionTokenCharge`); such a row would otherwise be offered cash
   /// for a video session.
+  ///
+  /// **Remote notarisation too, once cash is the chosen channel** (#1186): the server's
+  /// `bookingQuoteCashAllowed(sessionMode, quotePaymentChannel)` allows a remote session
+  /// whose quote is set to `cash`.
   bool get allowsCashPayment =>
-      !isConsultation && sessionMode == SessionMode.inPerson;
+      !isConsultation &&
+      (sessionMode == SessionMode.inPerson ||
+          (sessionMode == SessionMode.remote && paymentChannel == 'cash'));
 
   /// `bookingQuoteRequiresWalletPayment` — a video session must be paid before it confirms.
   bool get requiresOnlinePayment =>
@@ -618,6 +682,8 @@ class BookingQuote {
     declineReturnsToPool: declineReturnsToPool,
     expiresAt: expiresAt,
     secretaryContact: secretaryContact,
+    paymentChannel: paymentChannel,
+    availablePaymentChannels: charge.availablePaymentChannels,
   );
 
   static BookingQuote? fromJson(Map<String, Object?> json) {
@@ -789,6 +855,16 @@ abstract interface class RequestClient {
   /// only of leaving it.
   Future<QuotePayment> quotePaymentStatus(String appointmentId);
 
+  /// Records how the client will pay a quote the notary left open (#1186).
+  ///
+  /// `POST /appointments/{id}/booking-quote/payment-channel`, on the quote's staging
+  /// appointment. The server checks the channel is still offered and refuses anything
+  /// else; the caller re-reads the quote and its charge afterwards rather than assuming.
+  Future<void> selectQuotePaymentChannel(
+    String appointmentId,
+    QuotePaymentChannel channel,
+  );
+
   /// Accepts the quote. Explicit and separate — never folded into submission.
   Future<void> acceptQuote(String appointmentId);
 
@@ -930,6 +1006,10 @@ class HttpRequestClient implements RequestClient {
         _ => false,
       },
       notes: body['quoteNotes'] as String?,
+      paymentChannel: switch (body['quotePaymentChannel']) {
+        final String channel when channel.isNotEmpty => channel,
+        _ => null,
+      },
       meetingAddress: switch (body['quoteMeetingAddress']) {
         final String address when address.trim().isNotEmpty => address.trim(),
         _ => null,
@@ -1126,6 +1206,21 @@ class HttpRequestClient implements RequestClient {
     return _paymentFrom(response.data, fallbackId: appointmentId);
   }
 
+  /// `POST /appointments/{id}/booking-quote/payment-channel`.
+  static String paymentChannelEndpoint(String appointmentId) =>
+      '$appointmentsEndpoint/$appointmentId/booking-quote/payment-channel';
+
+  @override
+  Future<void> selectQuotePaymentChannel(
+    String appointmentId,
+    QuotePaymentChannel channel,
+  ) async {
+    await _dio.post<Object?>(
+      paymentChannelEndpoint(appointmentId),
+      data: <String, Object?>{'paymentChannel': channel.wire},
+    );
+  }
+
   /// The receipt parser, reachable from tests (NPR-2).
   ///
   /// **Exposed rather than duplicated.** A test that rebuilt this mapping would assert
@@ -1190,6 +1285,9 @@ class HttpRequestClient implements RequestClient {
       amountDuePhp: json['amountDuePhp'] is num
           ? (json['amountDuePhp'] as num).toInt()
           : null,
+      availablePaymentChannels: QuotePaymentChannel.listFrom(
+        json['availablePaymentChannels'],
+      ),
     );
   }
 
@@ -1566,6 +1664,12 @@ class UnavailableRequestClient implements RequestClient {
   @override
   Future<QuotePayment> quotePaymentStatus(String appointmentId) async =>
       throw FailureMapper.of(FailureKind.unknown);
+
+  @override
+  Future<void> selectQuotePaymentChannel(
+    String appointmentId,
+    QuotePaymentChannel channel,
+  ) async => throw FailureMapper.of(FailureKind.unknown);
 
   @override
   Future<void> simulateQuotePayment(String appointmentId) async =>

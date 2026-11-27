@@ -3151,6 +3151,47 @@ class AppL10nEn extends AppL10n {
   String get reqQuoteAcceptCash => 'Pay in cash at the session';
 
   @override
+  String get reqQuoteChannelTitle => 'How will you pay?';
+
+  @override
+  String get reqQuoteChannelIntro =>
+      'Your notary left the payment method to you. Choose one, then continue.';
+
+  @override
+  String get reqQuoteChannelPaymongo => 'Card or QR Ph';
+
+  @override
+  String get reqQuoteChannelPaymongoHint =>
+      'Pay by card or QR Ph on PayMongo\'s secure page.';
+
+  @override
+  String get reqQuoteChannelAltpaynet => 'Online payment';
+
+  @override
+  String get reqQuoteChannelAltpaynetHint =>
+      'Pay online through the AltPayNet checkout.';
+
+  @override
+  String get reqQuoteChannelExternal => 'GCash, Maya or bank transfer';
+
+  @override
+  String get reqQuoteChannelExternalHint =>
+      'Pay your notary directly and upload proof. They confirm the payment.';
+
+  @override
+  String get reqQuoteChannelCash => 'Cash';
+
+  @override
+  String get reqQuoteChannelCashHint =>
+      'Pay your notary in cash. No online payment is needed now.';
+
+  @override
+  String get reqQuoteChannelWorking => 'Saving your choice…';
+
+  @override
+  String get reqQuoteChannelPickFirst => 'Choose how you\'ll pay first.';
+
+  @override
   String get reqQuoteCancelBooking => 'Cancel this booking';
 
   @override
@@ -13356,6 +13397,49 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get reqQuoteAcceptCash => '«Páÿ îñ çášĥ áţ ţĥé šéššîôñ ng ang mga»';
+
+  @override
+  String get reqQuoteChannelTitle => '«Ĥôŵ ŵîļļ ÿôû páÿ? ng ang»';
+
+  @override
+  String get reqQuoteChannelIntro =>
+      '«Ÿôûř ñôţářÿ ļéfţ ţĥé páÿméñţ méţĥôð ţô ÿôû. Çĥôôšé ôñé, ţĥéñ çôñţîñûé. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteChannelPaymongo => '«Çářð ôř QŘ Pĥ ng ang»';
+
+  @override
+  String get reqQuoteChannelPaymongoHint =>
+      '«Páÿ bÿ çářð ôř QŘ Pĥ ôñ PáÿMôñğô\'š šéçûřé páğé. ng ang mga sa ay at»';
+
+  @override
+  String get reqQuoteChannelAltpaynet => '«Ôñļîñé páÿméñţ ng ang»';
+
+  @override
+  String get reqQuoteChannelAltpaynetHint =>
+      '«Páÿ ôñļîñé ţĥřôûğĥ ţĥé ÁļţPáÿÑéţ çĥéçķôûţ. ng ang mga sa ay»';
+
+  @override
+  String get reqQuoteChannelExternal =>
+      '«ĞÇášĥ, Máÿá ôř báñķ ţřáñšféř ng ang mga sa»';
+
+  @override
+  String get reqQuoteChannelExternalHint =>
+      '«Páÿ ÿôûř ñôţářÿ ðîřéçţļÿ áñð ûpļôáð přôôf. Ţĥéÿ çôñfîřm ţĥé páÿméñţ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqQuoteChannelCash => '«Çášĥ ng»';
+
+  @override
+  String get reqQuoteChannelCashHint =>
+      '«Páÿ ÿôûř ñôţářÿ îñ çášĥ. Ñô ôñļîñé páÿméñţ îš ñééðéð ñôŵ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqQuoteChannelWorking => '«Šávîñğ ÿôûř çĥôîçé… ng ang mga»';
+
+  @override
+  String get reqQuoteChannelPickFirst =>
+      '«Çĥôôšé ĥôŵ ÿôû\'ļļ páÿ fîřšţ. ng ang mga sa»';
 
   @override
   String get reqQuoteCancelBooking => '«Çáñçéļ ţĥîš bôôķîñğ ng ang mga»';

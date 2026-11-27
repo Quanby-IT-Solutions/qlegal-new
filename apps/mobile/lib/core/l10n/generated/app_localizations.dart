@@ -5322,6 +5322,78 @@ abstract class AppL10n {
   /// **'Pay in cash at the session'**
   String get reqQuoteAcceptCash;
 
+  /// #1186 — heading of the choice shown when the notary sent a quote without choosing the payment method.
+  ///
+  /// In en, this message translates to:
+  /// **'How will you pay?'**
+  String get reqQuoteChannelTitle;
+
+  /// #1186 — says why the choice is here and what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary left the payment method to you. Choose one, then continue.'**
+  String get reqQuoteChannelIntro;
+
+  /// #1186 — PayMongo hosted checkout, as web labels it.
+  ///
+  /// In en, this message translates to:
+  /// **'Card or QR Ph'**
+  String get reqQuoteChannelPaymongo;
+
+  /// #1186 — what choosing PayMongo means.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay by card or QR Ph on PayMongo\'s secure page.'**
+  String get reqQuoteChannelPaymongoHint;
+
+  /// #1186 — the AltPayNet checkout.
+  ///
+  /// In en, this message translates to:
+  /// **'Online payment'**
+  String get reqQuoteChannelAltpaynet;
+
+  /// #1186 — what choosing AltPayNet means.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay online through the AltPayNet checkout.'**
+  String get reqQuoteChannelAltpaynetHint;
+
+  /// #1186 — paying the notary directly and uploading proof.
+  ///
+  /// In en, this message translates to:
+  /// **'GCash, Maya or bank transfer'**
+  String get reqQuoteChannelExternal;
+
+  /// #1186 — what choosing direct payment means.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay your notary directly and upload proof. They confirm the payment.'**
+  String get reqQuoteChannelExternalHint;
+
+  /// #1186 — paying the notary in cash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash'**
+  String get reqQuoteChannelCash;
+
+  /// #1186 — what choosing cash means.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay your notary in cash. No online payment is needed now.'**
+  String get reqQuoteChannelCashHint;
+
+  /// #1186 — shown on Continue while the chosen payment method is recorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving your choice…'**
+  String get reqQuoteChannelWorking;
+
+  /// #1186 — why Continue cannot be used yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose how you\'ll pay first.'**
+  String get reqQuoteChannelPickFirst;
+
   /// NPR-2 / SF-24 — cancels the appointment after the price was accepted. A different act from declining a price: this one can cost money, so it opens the preview sheet rather than acting on the tap.
   ///
   /// In en, this message translates to:

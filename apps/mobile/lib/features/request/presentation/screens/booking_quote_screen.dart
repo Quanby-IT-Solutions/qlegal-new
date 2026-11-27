@@ -34,6 +34,9 @@ enum QuoteAction {
   checkPayment,
   decline,
   cancelBooking,
+
+  /// Recording how the client will pay a quote the notary left open (#1186).
+  chooseChannel,
 }
 
 /// The notary's price, and the two ways out of it (WIR-14, FR-REQ-06, FR-REQ-07).
@@ -60,7 +63,15 @@ class BookingQuoteScreen extends StatefulWidget {
     this.isChargePending = false,
     this.chargeFailureMessage,
     this.onQuoteExpired,
+    this.onSelectPaymentChannel,
   });
+
+  /// Records the client's choice of how to pay, when the notary left it open (#1186).
+  ///
+  /// Shown only while [BookingQuote.needsPaymentChannelChoice] holds; until a method is
+  /// chosen there is nothing to pay or accept, so the choice replaces those controls.
+  /// Null where the caller cannot record one, which keeps the older controls.
+  final void Function(QuotePaymentChannel channel)? onSelectPaymentChannel;
 
   /// Called once when [BookingQuote.expiresAt] passes with the quote unpaid (FLOW-3).
   final VoidCallback? onQuoteExpired;
@@ -139,6 +150,24 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
   /// ticked: the server asks the client to confirm it, so the phone cannot.
   bool _hybridConfirmed = false;
 
+  /// The way to pay the client has picked but not yet sent (#1186).
+  QuotePaymentChannel? _pickedChannel;
+
+  /// The picked channel when it is still offered, else the first one offered.
+  QuotePaymentChannel? get _channel {
+    final List<QuotePaymentChannel> offered =
+        widget.quote?.availablePaymentChannels ?? const <QuotePaymentChannel>[];
+    final QuotePaymentChannel? picked = _pickedChannel;
+    if (picked != null && offered.contains(picked)) return picked;
+    return offered.isEmpty ? null : offered.first;
+  }
+
+  /// Whether this screen is asking how the client will pay.
+  bool get _choosingChannel =>
+      !widget.isAccepted &&
+      widget.onSelectPaymentChannel != null &&
+      (widget.quote?.needsPaymentChannelChoice ?? false);
+
   /// What a control says while it is working (SF-30).
   ///
   /// **The sentence names the act, not the screen.** All five used to share
@@ -151,6 +180,7 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     QuoteAction.checkPayment => l10n.reqQuotePayChecking,
     QuoteAction.decline => l10n.reqQuoteDeclining,
     QuoteAction.cancelBooking => l10n.reqQuoteCancelBookingWorking,
+    QuoteAction.chooseChannel => l10n.reqQuoteChannelWorking,
   };
 
   /// Says the booking went through, at the moment it does (CON-DEV-15).
@@ -302,6 +332,16 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                     onHybridConfirmed: (bool value) =>
                         setState(() => _hybridConfirmed = value),
                   ),
+                  if (_choosingChannel) ...<Widget>[
+                    const SizedBox(height: AppSpacing.sm),
+                    _PaymentChannelChoice(
+                      offered: value!.availablePaymentChannels,
+                      selected: _channel,
+                      enabled: running == null && !busyUnnamed,
+                      onSelected: (QuotePaymentChannel channel) =>
+                          setState(() => _pickedChannel = channel),
+                    ),
+                  ],
                   // FLOW-6: who to contact after paying, as web's quote notice says.
                   if (value?.secretaryContact case final String contact
                       when value!.totalFeePhp > 0) ...<Widget>[
@@ -434,6 +474,9 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
     required QuoteAction? running,
     required String? elsewhere,
   }) {
+    if (_choosingChannel) {
+      return _channelActions(l10n, running: running, elsewhere: elsewhere);
+    }
     final BookingQuote? value = widget.quote;
     final bool slotMissing =
         (value?.requiresSlot ?? false) && _chosenSlot == null;
@@ -617,6 +660,137 @@ class _BookingQuoteScreenState extends State<BookingQuoteScreen> {
                 lower.last,
               ],
             ),
+    );
+  }
+}
+
+extension on _BookingQuoteScreenState {
+  /// The action area while the client still has to choose how to pay (#1186).
+  ///
+  /// Continue records the choice; the route then re-reads the quote and its charge, and
+  /// this screen draws the controls for the method the server now holds. Declining stays
+  /// open, as it does everywhere before the price is settled (`WN-232`).
+  ({Widget primary, Widget? secondary}) _channelActions(
+    AppL10n l10n, {
+    required QuoteAction? running,
+    required String? elsewhere,
+  }) {
+    final bool saving = running == QuoteAction.chooseChannel;
+    final bool reading = widget.isChargePending;
+    final QuotePaymentChannel? channel = _channel;
+    final String? blocked = saving
+        ? null
+        : elsewhere ??
+              (reading
+                  ? l10n.reqQuoteReadingAmount
+                  : channel == null
+                  ? l10n.reqQuoteChannelPickFirst
+                  : null);
+    final Widget primary = blocked != null
+        ? _BlockedQuoteAction(label: l10n.commonContinue, reason: blocked)
+        : QButton.primary(
+            key: const Key('booking-quote-channel-continue'),
+            label: l10n.commonContinue,
+            icon: Icons.arrow_forward,
+            iconAlignment: IconAlignment.end,
+            onPressed: () => widget.onSelectPaymentChannel!(channel!),
+            isLoading: saving,
+            loadingLabel: saving ? l10n.reqQuoteChannelWorking : null,
+            analyticsAction: 'request_quote_channel_chosen',
+          );
+    final bool declining = running == QuoteAction.decline;
+    return (
+      primary: primary,
+      secondary: QButton.secondary(
+        key: const Key('booking-quote-decline'),
+        label: l10n.reqQuoteCancel,
+        onPressed: declining || elsewhere == null ? widget.onCancel : null,
+        isLoading: declining,
+        loadingLabel: declining ? l10n.reqQuoteDeclining : null,
+        disabledReason: declining ? null : elsewhere,
+        analyticsAction: 'request_cancel_started',
+      ),
+    );
+  }
+}
+
+/// The ways to pay a quote the notary left open, one of which is picked (#1186).
+///
+/// Only the channels the server listed are drawn, in its order; it refuses anything else.
+class _PaymentChannelChoice extends StatelessWidget {
+  const _PaymentChannelChoice({
+    required this.offered,
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final List<QuotePaymentChannel> offered;
+  final QuotePaymentChannel? selected;
+  final bool enabled;
+  final ValueChanged<QuotePaymentChannel> onSelected;
+
+  static String titleOf(AppL10n l10n, QuotePaymentChannel channel) =>
+      switch (channel) {
+        QuotePaymentChannel.paymongo => l10n.reqQuoteChannelPaymongo,
+        QuotePaymentChannel.altpaynet => l10n.reqQuoteChannelAltpaynet,
+        QuotePaymentChannel.external => l10n.reqQuoteChannelExternal,
+        QuotePaymentChannel.cash => l10n.reqQuoteChannelCash,
+      };
+
+  static String hintOf(AppL10n l10n, QuotePaymentChannel channel) =>
+      switch (channel) {
+        QuotePaymentChannel.paymongo => l10n.reqQuoteChannelPaymongoHint,
+        QuotePaymentChannel.altpaynet => l10n.reqQuoteChannelAltpaynetHint,
+        QuotePaymentChannel.external => l10n.reqQuoteChannelExternalHint,
+        QuotePaymentChannel.cash => l10n.reqQuoteChannelCashHint,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final AppL10n l10n = context.l10n;
+    return Column(
+      key: const Key('booking-quote-channel-choice'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Semantics(
+          header: true,
+          child: Text(
+            l10n.reqQuoteChannelTitle,
+            style: theme.textTheme.titleMedium,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          l10n.reqQuoteChannelIntro,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        for (final QuotePaymentChannel channel in offered) ...<Widget>[
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            inMutuallyExclusiveGroup: true,
+            checked: channel == selected,
+            child: QOptionTile(
+              key: Key('booking-quote-channel-${channel.wire}'),
+              title: titleOf(l10n, channel),
+              description: hintOf(l10n, channel),
+              semanticLabel:
+                  '${titleOf(l10n, channel)}. ${hintOf(l10n, channel)}',
+              trailing: channel == selected
+                  ? Icon(Icons.check_circle, color: theme.colorScheme.primary)
+                  : Icon(
+                      Icons.radio_button_unchecked,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+              onTap: enabled ? () => onSelected(channel) : () {},
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

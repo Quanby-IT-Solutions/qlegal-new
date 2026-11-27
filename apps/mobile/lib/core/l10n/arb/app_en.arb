@@ -4023,6 +4023,54 @@
   "@reqQuoteAcceptCash": {
     "description": "NPR-2 — accepts the price to be settled in cash with the notary. Offered only where the server permits it: bookingQuoteCashAllowed is in-person only."
   },
+  "reqQuoteChannelTitle": "How will you pay?",
+  "@reqQuoteChannelTitle": {
+    "description": "#1186 — heading of the choice shown when the notary sent a quote without choosing the payment method."
+  },
+  "reqQuoteChannelIntro": "Your notary left the payment method to you. Choose one, then continue.",
+  "@reqQuoteChannelIntro": {
+    "description": "#1186 — says why the choice is here and what to do."
+  },
+  "reqQuoteChannelPaymongo": "Card or QR Ph",
+  "@reqQuoteChannelPaymongo": {
+    "description": "#1186 — PayMongo hosted checkout, as web labels it."
+  },
+  "reqQuoteChannelPaymongoHint": "Pay by card or QR Ph on PayMongo's secure page.",
+  "@reqQuoteChannelPaymongoHint": {
+    "description": "#1186 — what choosing PayMongo means."
+  },
+  "reqQuoteChannelAltpaynet": "Online payment",
+  "@reqQuoteChannelAltpaynet": {
+    "description": "#1186 — the AltPayNet checkout."
+  },
+  "reqQuoteChannelAltpaynetHint": "Pay online through the AltPayNet checkout.",
+  "@reqQuoteChannelAltpaynetHint": {
+    "description": "#1186 — what choosing AltPayNet means."
+  },
+  "reqQuoteChannelExternal": "GCash, Maya or bank transfer",
+  "@reqQuoteChannelExternal": {
+    "description": "#1186 — paying the notary directly and uploading proof."
+  },
+  "reqQuoteChannelExternalHint": "Pay your notary directly and upload proof. They confirm the payment.",
+  "@reqQuoteChannelExternalHint": {
+    "description": "#1186 — what choosing direct payment means."
+  },
+  "reqQuoteChannelCash": "Cash",
+  "@reqQuoteChannelCash": {
+    "description": "#1186 — paying the notary in cash."
+  },
+  "reqQuoteChannelCashHint": "Pay your notary in cash. No online payment is needed now.",
+  "@reqQuoteChannelCashHint": {
+    "description": "#1186 — what choosing cash means."
+  },
+  "reqQuoteChannelWorking": "Saving your choice…",
+  "@reqQuoteChannelWorking": {
+    "description": "#1186 — shown on Continue while the chosen payment method is recorded."
+  },
+  "reqQuoteChannelPickFirst": "Choose how you'll pay first.",
+  "@reqQuoteChannelPickFirst": {
+    "description": "#1186 — why Continue cannot be used yet."
+  },
   "reqQuoteCancelBooking": "Cancel this booking",
   "@reqQuoteCancelBooking": {
     "description": "NPR-2 / SF-24 — cancels the appointment after the price was accepted. A different act from declining a price: this one can cost money, so it opens the preview sheet rather than acting on the tap."
