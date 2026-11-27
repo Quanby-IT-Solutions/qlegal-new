@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+     stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <!-- The notarial seal: an impressed disc with its ribbon. FR-NAV-01's action is
+       "notarize", which is this, not a sheet of paper. -->
+  <circle cx="12" cy="9" r="5.25"/>
+  <path d="M9.6 9.15 11.25 10.8 14.4 7.5"/>
+  <path d="M8.7 13.6 7.5 21l4.5-2.4 4.5 2.4-1.2-7.4"/>
+</svg>

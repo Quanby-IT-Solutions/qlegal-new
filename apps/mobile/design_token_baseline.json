@@ -1,0 +1,17 @@
+{
+	"$comment": [
+		"FND-1 / DES-12 design-token baseline — see scripts/mobile/design-token-gate.mjs.",
+		"",
+		"SIZE entries are literal paddings, radii and font sizes in Turbo Template scaffolding",
+		"that NAV-1 removes (risk R-12). Keys are RULE|FILE. The list may shrink freely",
+		"(`--update`); it may not grow without deleting an entry first.",
+		"",
+		"COLOUR entries are never permitted here: DES-12 admits no literal colour outside",
+		"lib/core/theme/, and DES-13 forbids extending the palette without written approval."
+	],
+	"entries": {
+		"SIZE|lib/shared/widgets/app_button.dart": 1,
+		"SIZE|lib/shared/widgets/app_text_field.dart": 2,
+		"SIZE|lib/shared/widgets/settings_group.dart": 1
+	}
+}

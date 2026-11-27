@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:mobile/core/theme/flex_theme_config.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 part 'theme_storage_service.g.dart';
 
-/// Service for persisting theme preferences (theme mode and color scheme)
-/// to [SharedPreferences].
+/// Persists the appearance preference to [SharedPreferences].
+///
+/// The colour-scheme half of this service was removed by FND-1: DES-12 fixes a single
+/// approved palette, so an app-level palette picker cannot exist. Only the light/dark
+/// axis is persisted, and only once Annex E open item #11 is confirmed
+/// (see `darkAppearanceEnabled`).
 class ThemeStorageService {
   ThemeStorageService(this._prefs);
 
@@ -15,7 +18,6 @@ class ThemeStorageService {
   // ── Keys ──────────────────────────────────────────────────────────────────
 
   static const _themeModeKey = 'theme_mode';
-  static const _colorSchemeKey = 'color_scheme';
 
   // ── Theme mode ────────────────────────────────────────────────────────────
 
@@ -24,33 +26,16 @@ class ThemeStorageService {
     if (value == null) return null;
     return ThemeMode.values.firstWhere(
       (m) => m.name == value,
-      orElse: () => FlexThemeConfig.defaultThemeMode,
+      orElse: () => ThemeMode.light,
     );
   }
 
   Future<void> setThemeMode(ThemeMode mode) =>
       _prefs.setString(_themeModeKey, mode.name);
 
-  // ── Color scheme ──────────────────────────────────────────────────────────
-
-  AppColorScheme? getColorScheme() {
-    final value = _prefs.getString(_colorSchemeKey);
-    if (value == null) return null;
-    return AppColorScheme.values.firstWhere(
-      (s) => s.name == value,
-      orElse: () => FlexThemeConfig.defaultColorScheme,
-    );
-  }
-
-  Future<void> setColorScheme(AppColorScheme scheme) =>
-      _prefs.setString(_colorSchemeKey, scheme.name);
-
   // ── Bulk operations ───────────────────────────────────────────────────────
 
-  Future<void> clearPreferences() async {
-    await _prefs.remove(_themeModeKey);
-    await _prefs.remove(_colorSchemeKey);
-  }
+  Future<void> clearPreferences() => _prefs.remove(_themeModeKey);
 }
 
 /// Provider for [ThemeStorageService].

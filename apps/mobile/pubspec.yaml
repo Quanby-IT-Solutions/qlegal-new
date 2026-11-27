@@ -11,10 +11,24 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Localisation (LOC-1 — NFR-LOC-01, NFR-LOC-02, SF-16)
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.2
+
   cupertino_icons: ^1.0.8
+
+  # Already in the lockfile as a transitive dependency of flutter_test; named here so it
+  # can be imported from lib/.
+  clock: ^1.1.2
 
   # Networking
   dio: ^5.7.0
+
+  # HRD-1 / SEC-01: SHA-256 of the certificate SPKI for TLS pinning. Already present
+  # transitively; declared because a direct import must not depend on someone else's
+  # dependency staying where it is.
+  crypto: ^3.0.7
   dio_cookie_manager: ^3.1.1
   cookie_jar: ^4.0.8
   path_provider: ^2.1.5
@@ -31,14 +45,8 @@ dependencies:
   freezed_annotation: ^3.0.0
   json_annotation: ^4.9.0
 
-  # Environment
-  flutter_dotenv: ^6.0.0
-
   # Secure storage
   flutter_secure_storage: ^10.0.0
-
-  # Theming
-  flex_color_scheme: ^8.3.1
 
   # Local storage for preferences
   shared_preferences: ^2.5.3
@@ -50,19 +58,108 @@ dependencies:
   awesome_snackbar_content: ^0.1.8
 
   # Toast notifications
-  toastification: ^3.0.3
 
   # Feature tour / showcase
-  showcaseview: ^5.0.1
 
-  # Local push notifications
-  awesome_notifications: ^0.11.0
+  # NOT-1's notification plugin. **The comment this replaces misstated its own source**
+  # (`WN-149`). It said `awesome_notifications` "merely registering it prompts... No
+  # Dart-side configuration avoids it — see WN-026", and WN-026 says the opposite in as
+  # many words: that conclusion "is not supported", the observation was confounded by a
+  # stuck simulator alert nobody dismissed, and "whether registration alone would have
+  # prompted was never isolated".
+  #
+  # What is established is that **our own code** called requestPermissionToSendNotifications
+  # before runApp, putting an iOS dialog over a blank first launch — which SEC-10 and
+  # ONB-1's third criterion forbid. That is a usage defect, and NotificationPermissionPolicy
+  # now makes it structurally impossible: the permitted moments are an enum and first launch
+  # is not a member.
+  #
+  # `flutter_local_notifications` is chosen over `awesome_notifications` for one reason:
+  # its iOS prompt behaviour is three explicit flags — requestAlertPermission,
+  # requestSoundPermission, requestBadgePermission, all defaulting to **true** — which we
+  # set false and a test asserts. On a product where SEC-10 is a hard criterion, "the plugin
+  # does not prompt at launch" must be provable rather than trusted, and that is exactly
+  # what WN-026 could not isolate for the other package.
+  url_launcher: ^6.3.2
+  # WIR-18 / INT-05 — the `/events` gateway is Socket.IO, and its handshake resolves the
+  # session with the same call the HTTP layer uses, so BEN-1's bearer token authenticates
+  # it too. No polling substitute is built: a stale view in a legal proceeding is worse
+  # than an honest disconnected state.
+  socket_io_client: ^3.1.6
+  share_plus: ^13.3.0
+  lottie: ^3.5.1
+  # WIR-26 — native Google sign-in (`WN-090`). Not a convenience: the backend refuses a
+  # guest without a linked Google account before they may join a notarial session
+  # (`sessions.service.ts` — `guest_requires_google`), so without this a guest on a phone
+  # cannot attend their own appointment.
+  google_sign_in: ^7.2.0
+  hyperkyc_flutter: ^3.2.0
+  flutter_svg: ^2.3.0
+  permission_handler: ^12.0.3
+  local_auth: ^3.0.2
+  wakelock_plus: ^1.7.0
+  battery_plus: ^7.1.1
+  flutter_local_notifications: ^22.3.0
+  file_picker: ^12.1.2
+  image_picker: ^1.2.3
+  livekit_client: ^2.11.0
+  # VID-2 / WN-229 — holds the media-projection foreground service for the duration of a
+  # screen share. Android refuses MediaProjection without one, and neither livekit_client
+  # nor flutter_webrtc ships a service class; this is the package LiveKit's own example and
+  # README use for it.
+  flutter_background: ^1.3.0+1
+  # Already resolved as livekit_client's own transport layer; named directly because
+  # `Helper.requestCapturePermission` — the Android capture-consent call LiveKit's README
+  # requires before enabling a share — lives here and is not re-exported.
+  flutter_webrtc: ^1.6.0
+  webview_flutter: ^4.14.1
+  flutter_image_compress: ^2.5.1
+  # MQA-13 AC: removes the GPS block from a picked JPEG's EXIF without re-encoding it
+  # (`photo_location.dart`). Already resolved through other packages; named directly
+  # because the app now calls it.
+  image: ^4.10.1
+
+  # Reads the QR on a notarized document so the reference does not have to be typed.
+  # A fallback, not the flow — and it is the one this product's user is least able to
+  # do accurately. MLKit on Android, AVFoundation on iOS; no network of its own.
+  mobile_scanner: ^7.0.1
+  # DEL-1 / `WN-262` — renders the sealed PDF **inside** the app.
+  #
+  # Not `open_filex`: handing the file to the device's PDF viewer takes a notarial
+  # instrument out of the app, and with it every protection SEC-06 claims over it. The
+  # notarized copy is a `document_preview` surface in the screenshot matrix, and that is
+  # only true while we are the ones drawing it.
+  #
+  # **`pdfrx`, not `pdfx`, and the difference is the password.** The sealed instrument is
+  # AES-256 encrypted with a real user password (`/V 5 /R 6`). `pdfx` accepts a password
+  # and forwards it on web only — on Android it borrows the platform's PDF stack and drops
+  # it, so every notarized document reported itself unreadable. `pdfrx` bundles its own
+  # PDFium and passes the password to `FPDF_LoadDocument` on every platform.
+  pdfrx: ^2.4.8
+  geolocator: ^14.1.1
+  qr_flutter: ^4.1.0
+  package_info_plus: ^10.2.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
   flutter_lints: ^6.0.0
+
+  # NFR-REL-04: the integration test of the primary end-to-end journey. Armed by the
+  # coverage gate the moment the first real onboarding screen landed (ONB-1).
+  integration_test:
+    sdk: flutter
+
+  # FND-6: SF-23's timeouts are minutes long, so the tests drive a virtual clock rather
+  # than waiting. Already present transitively via flutter_test; declared because it is
+  # imported directly.
+  fake_async: ^1.3.1
+
+  # Lets a test stub the documents directory, so the download path can assert the
+  # PDF is actually written to disk. Already present transitively via path_provider;
+  # declared because it is imported directly.
+  path_provider_platform_interface: ^2.1.2
 
   # Code generation
   build_runner: ^2.4.14
@@ -75,5 +172,61 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  # LOC-1: `flutter gen-l10n` runs from l10n.yaml on every build, so a catalogue edit
+  # cannot be forgotten. Generated sources are committed as well, so `flutter analyze`
+  # and `flutter test` need no pre-step.
+  generate: true
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter.ttf
+    - family: Montserrat
+      fonts:
+        - asset: assets/fonts/montserrat/Montserrat-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/montserrat/Montserrat-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/montserrat/Montserrat-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/montserrat/Montserrat-Bold.ttf
+          weight: 700
+
+  # No `.env` asset: bundling it would ship its contents inside the binary, where they are
+  # trivially extractable. Configuration is injected at build time instead (TS-08) —
+  # see config/README.md and lib/core/config/app_config.dart.
+
+  # ONB-1 / DES-06: the Quanby Legal lockup, exactly as the Client supplies it. Sourced
+  # from `apps/web/public/` — the Client's own production web app — rather than redrawn.
+  # Resolution-aware buckets so the mark stays crisp at 3x without shipping a 1024px
+  # image to every device (PERF-06). **Qee is absent**: open item #13 is unanswered and
+  # DES-10 forbids drawing one.
   assets:
-    - .env
+    - assets/webview/docusign_standard_fields_touch.js
+    - assets/brand/
+    # WIR/DES — Qee poses as Lottie JSON. Flutter asset directories are not recursive,
+    # so the subdirectory needs its own entry or the file is silently not bundled.
+    - assets/brand/qee/
+    # The extracted frames, one folder per pose. lottie 3.5.1 resolves images as real
+    # files relative to the .json, so they must be declared as well as the JSON that
+    # references them — and asset directories are **not recursive**, so the parent
+    # `images/` entry bundles nothing on its own. A pose whose folder is missing here
+    # renders as an empty slot, silently.
+    - assets/brand/qee/images/qee-waving/
+    - assets/brand/qee/images/qee-thinking/
+    - assets/brand/qee/images/qee-writing/
+    - assets/brand/qee/images/qee-holding_id/
+    # Illustrations — raster art shown at size, not glyphs. Distinct from `assets/icons/`
+    # on purpose: `QIcons` is a deliberately tiny SVG set that grows only when a domain
+    # concept has no honest platform glyph, and these are neither icons nor Qee poses.
+    # One entry: Flutter resolves `2.0x/` and `3.0x/` as variants of the files beside them,
+    # the same way `assets/brand/` gets its buckets (PERF-06).
+    - assets/illustrations/
+    # DES-11 — the two domain icons. Flat directory, so one entry bundles it.
+    - assets/icons/
+    - assets/icons/notarioph/
+    - assets/brand/qee/images/qee-envelope/
+    - assets/brand/qee/images/qee-sent/
+    - assets/brand/qee/images/qee-head_turn/
+    - assets/brand/qee/images/qee-celebration/
+    - assets/brand/qee/images/qee-neutral/

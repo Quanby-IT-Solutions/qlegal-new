@@ -1,0 +1,63 @@
+{
+	"$comment": [
+		"REL-1 / NFR-REL-04 coverage gate — see scripts/mobile/coverage-gate.mjs.",
+		"",
+		"NFR-REL-04 requires ≥ 70% of *business-logic* units, plus widget tests for every onboarding",
+		"screen and an integration test of the primary journey. Those are three different populations,",
+		"so the gate splits them rather than reporting one blended number that hides all three.",
+		"",
+		"`target` is the contractual 70%. `floor` is what the build must not drop below today. The app",
+		"is still Turbo Template scaffolding with a single smoke test (risk R-12), so the floor starts",
+		"where the code actually is and ratchets upward — it can never be lowered by the update flag.",
+		"Once floor reaches target the gate enforces the contractual number outright and stays there.",
+		"",
+		"This is a convergence mechanism, not a substitute for the requirement: coverage below `target`",
+		"is a live gap owed by M2, tracked as risk R-14 in docs/governance/risk-register.md."
+	],
+	"target": 70,
+	"floor": 70,
+	"$excludeComment": [
+		"Generated sources are excluded on the same principle as *.g.dart: they are not",
+		"authored business logic, and covering them means asserting that generated code",
+		"does what the generator says. `lib/core/l10n/generated/**` is `flutter gen-l10n`",
+		"output — one getter per catalogue message. Its contract is proven instead by",
+		"test/core/l10n/catalogue_test.dart, which resolves messages through the delegate",
+		"and compares them against the ARB the getters were generated from."
+	],
+	"exclude": [
+		"lib/**/*.g.dart",
+		"lib/**/*.freezed.dart",
+		"lib/core/l10n/generated/**",
+		"lib/main.dart",
+		"lib/app.dart"
+	],
+	"uiPatterns": [
+		"lib/**/presentation/screens/**",
+		"lib/**/presentation/widgets/**",
+		"lib/shared/widgets/**",
+		"lib/core/widgets/**"
+	],
+	"onboardingScreenGate": {
+		"$comment": [
+			"NFR-REL-04 requires a widget test for every onboarding screen. ONB-1..ONB-11 are Wave 1",
+			"slots 13–23 and do not exist yet, so this resolves to zero screens and zero required tests.",
+			"It becomes binding automatically as each screen lands — no ticket has to remember to arm it."
+		],
+		"screenGlob": "lib/features/onboarding/presentation/screens/**/*.dart",
+		"testGlob": "test/features/onboarding/**/*_test.dart",
+		"ignoreScreens": [
+			"lib/features/onboarding/presentation/screens/onboarding_screen.dart"
+		]
+	},
+	"integrationTestGate": {
+		"$comment": [
+			"NFR-REL-04's third population: an integration test of the primary end-to-end journey.",
+			"It arms on the same signal as the widget-test gate — the first real onboarding screen —",
+			"because before ONB-1 there is no journey to drive, and a gate satisfiable only by an empty",
+			"test is worse than no gate. QA-5 owns the D-09 test-case content; REL-1 owns enforcing that",
+			"the test exists and runs on every pipeline."
+		],
+		"testGlob": "integration_test/**/*_test.dart",
+		"primaryJourneyGlob": "integration_test/primary_journey*_test.dart"
+	}
+}

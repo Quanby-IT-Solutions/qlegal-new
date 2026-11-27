@@ -1,7 +1,6 @@
-import 'dart:developer' as developer;
-
 import 'package:dio/dio.dart';
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/security/diagnostics.dart';
 import 'package:mobile/features/auth/data/models/session_model.dart';
 import 'package:mobile/services/api/api_client.dart';
 import 'package:mobile/services/storage/secure_storage_service.dart';
@@ -28,8 +27,13 @@ class AuthRepository {
     if (data is String && data.isNotEmpty) {
       // Dio didn't auto-decode — shouldn't happen with default settings
       // but guard against it.
-      developer.log('Auth response was a String, not decoded JSON: $data',
-          name: 'AuthRepository');
+      // HRD-1 / SEC-03: the body is logged through the redactor. It was logged raw, and
+      // an auth response body carries the user's email and the session material — the two
+      // things SEC-03 names first.
+      QDiagnostics.log(
+        'Auth response was a String, not decoded JSON: $data',
+        name: 'AuthRepository',
+      );
     }
     return null;
   }
@@ -49,10 +53,11 @@ class AuthRepository {
       data: {'email': email, 'password': password},
     );
 
-    developer.log(
-      'signIn status=${response.statusCode} '
-      'type=${response.data.runtimeType} '
-      'data=${response.data}',
+    // HRD-1 / SEC-03. The response body was logged in full — for signIn that is the
+    // user's email and their session token, in a log readable by tooling they did not
+    // install.
+    QDiagnostics.log(
+      'signIn status=${response.statusCode} type=${response.data.runtimeType}',
       name: 'AuthRepository',
     );
 
@@ -78,10 +83,11 @@ class AuthRepository {
       data: {'email': email, 'password': password, 'name': name},
     );
 
-    developer.log(
-      'signUp status=${response.statusCode} '
-      'type=${response.data.runtimeType} '
-      'data=${response.data}',
+    // HRD-1 / SEC-03. The response body was logged in full — for signUp that is the
+    // user's email and their session token, in a log readable by tooling they did not
+    // install.
+    QDiagnostics.log(
+      'signUp status=${response.statusCode} type=${response.data.runtimeType}',
       name: 'AuthRepository',
     );
 
@@ -95,9 +101,18 @@ class AuthRepository {
   }
 
   /// Signs out and clears stored credentials.
+  ///
+  /// **The server's half is best-effort.** This runs as one step of the sign-out purge, after
+  /// the real session has already been revoked, and what the purge is for is what this
+  /// device still holds: the two deletions below. merged-notarioph answers sign-out with a
+  /// 502 even when it has revoked the session (proved 2026-10-14), and letting that escape
+  /// told every user "some information couldn't be removed from this device" about a device
+  /// that had been cleared.
   Future<void> signOut() async {
     try {
-      await _dio.post(ApiConstants.signOut);
+      await _dio.post<Object?>(ApiConstants.signOut);
+    } on DioException {
+      // Nothing local depends on the answer; the deletions below run either way.
     } finally {
       await _storage.deleteSessionToken();
       await _storage.deleteCookie();
@@ -112,10 +127,10 @@ class AuthRepository {
     try {
       final response = await _dio.get(ApiConstants.getSession);
 
-      developer.log(
-        'getSession status=${response.statusCode} '
-        'type=${response.data.runtimeType} '
-        'data=${response.data}',
+      // HRD-1 / SEC-03. The response body was logged in full — for getSession that is the
+      // signed-in user's email and their session token in the device log.
+      QDiagnostics.log(
+        'getSession status=${response.statusCode} type=${response.data.runtimeType}',
         name: 'AuthRepository',
       );
 
@@ -124,7 +139,11 @@ class AuthRepository {
         return SessionModel.fromAuthResponse(body);
       }
       return null;
-    } on DioException {
+    } on Object {
+      // FND-6: any failure here means "no usable session", and this runs before a screen
+      // exists to show anything on. Catching `Object` rather than `DioException` also
+      // closes the gap the narrower catch left — a parse failure escaped it and became a
+      // crash on launch.
       return null;
     }
   }

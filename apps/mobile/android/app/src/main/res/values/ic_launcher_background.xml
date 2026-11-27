@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppPalette.white. The NotarioPH mark is navy-and-red ink drawn for white and
+         light-blue surfaces; on the guide's navy tile the same file would disappear,
+         and the reversed white mark is a separate asset not yet supplied. A flat
+         colour rather than a second bitmap: the background layer is what the launcher
+         parallaxes and masks, and a gradient shifts visibly under that movement. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+</resources>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<!-- WN-196 — flutter_secure_storage needs a keychain to write to. Requires signing
+	     with a development certificate, so a release build needs the Apple Team ID this
+	     project does not yet have. Correct for a distributed build; the debug profile runs
+	     unsandboxed instead.
+	     flutter_secure_storage needs a keychain to write to. Without this a
+	     sandboxed macOS app gets errSecMissingEntitlement (-34018) on the first read, which
+	     go_router's redirect turns into an unhandled GoException before the first screen
+	     ever paints. iOS gets this implicitly from its provisioning profile; macOS does not.
+	     The group is the bundle identifier, which is what the plugin defaults to. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.quanbyit.qlegal</string>
+	</array>
+	<!-- WN-194 — the macOS target is how a notarial session gets exercised without a
+	     phone: video capture does not work on the iOS Simulator at all, and a Mac has a
+	     real camera and microphone. `network.client` is separate and was also absent — a
+	     sandboxed macOS app cannot reach the backend, let alone LiveKit, without it. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.device.camera</key>
+	<true/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>

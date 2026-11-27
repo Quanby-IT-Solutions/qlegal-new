@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  HRD-1 / SEC-01 — TLS-only, with pinning for the Client's API domains.
+
+  The base config denies cleartext for *every* destination, including ones added later:
+  an allow-list of secure domains would leave the next domain someone adds insecure by
+  default, which is the wrong way round for a app that carries identity documents.
+
+  The debug variant (android/app/src/debug/res/xml/) permits cleartext to the emulator
+  loopback only. It is a separate file rather than a flag so a debug-only exception cannot
+  reach a release build by editing one attribute.
+
+  PINS ARE ABSENT AND THE <pin-set> IS COMMENTED OUT DELIBERATELY. A pin is the SHA-256 of
+  the Subject Public Key Info of a certificate the Client controls; inventing one would
+  make every request fail closed on the first release, and a wrong pin cannot be fixed
+  without shipping a new binary. Annex E open item #21 requests them. The rotation
+  procedure — including the mandatory backup pin — is docs/security/hrd-1-tls-pinning.md.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <!--
+              System anchors only. User-installed anchors are excluded so a proxy CA added
+              to the device store cannot silently read the traffic (MASVS-NETWORK-1); this
+              is what makes casual interception on a rooted handset fail rather than
+              succeed quietly.
+            -->
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">qlegal.ph</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+        <!--
+        <pin-set expiration="[TO BE CONFIRMED — open item #21]">
+            <pin digest="SHA-256">[leaf or intermediate SPKI hash]</pin>
+            <pin digest="SHA-256">[BACKUP pin — a key not yet in use]</pin>
+        </pin-set>
+        -->
+    </domain-config>
+</network-security-config>

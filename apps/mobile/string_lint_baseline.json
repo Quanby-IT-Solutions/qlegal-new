@@ -1,0 +1,34 @@
+{
+	"$comment": [
+		"LOC-1 / NFR-LOC-01 hard-coded-string baseline — see scripts/mobile/string-lint.mjs.",
+		"",
+		"Entries are files that held display strings before the gate could see them: Turbo Template",
+		"screens that NAV-1 removes (risk R-12), and, since PAL-131, files the widened prose-literal",
+		"rule found (data-layer labels, error text, a few developer messages). Keys are FILE.",
+		"The list may shrink freely (`--update`); it may not grow without deleting an entry first.",
+		"",
+		"The shared spine — lib/core/l10n, lib/core/theme, lib/shared/widgets — may never appear",
+		"here. A component that defaults a display string is what LOC-1 exists to prevent."
+	],
+	"entries": {
+		"lib/core/auth/google_identity.dart": 1,
+		"lib/core/auth/session_controller.dart": 1,
+		"lib/core/security/retention.dart": 1,
+		"lib/core/shell/failure_mapper.dart": 1,
+		"lib/core/shell/shell_provider.dart": 1,
+		"lib/features/delivery/domain/enp_commission_status.dart": 1,
+		"lib/features/enp/data/enp_appointments.dart": 26,
+		"lib/features/enp/data/enp_dashboard.dart": 13,
+		"lib/features/help/data/support_tickets.dart": 1,
+		"lib/features/messages/data/qchat.dart": 3,
+		"lib/features/messages/presentation/widgets/peer_profile_sheet.dart": 6,
+		"lib/features/onboarding/domain/onboarding_resume.dart": 1,
+		"lib/features/request/domain/appointment_purpose.dart": 2,
+		"lib/features/request/domain/request_draft.dart": 1,
+		"lib/features/session/data/consultation_share.dart": 1,
+		"lib/features/session/data/enb_signing_client.dart": 4,
+		"lib/features/session/data/http_session_join.dart": 3,
+		"lib/features/session/data/session_video.dart": 1,
+		"lib/main.dart": 2
+	}
+}

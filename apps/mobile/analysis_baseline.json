@@ -1,0 +1,15 @@
+{
+	"$comment": [
+		"REL-1 / NFR-REL-03 analyzer baseline — see scripts/mobile/analyzer-gate.mjs.",
+		"",
+		"Every entry is pre-existing Turbo Template scaffolding, recorded so that 'zero new warnings'",
+		"is enforceable today rather than deferred until the template is removed (risk R-12).",
+		"Keys are SEVERITY|LINT_CODE|FILE — deliberately not line numbers, which shift on edits.",
+		"",
+		"ERROR entries are never permitted here: NFR-REL-03 allows zero errors unconditionally.",
+		"This list may shrink freely (`--update`); it may not grow without deleting an entry first."
+	],
+	"issues": {
+		"INFO|DEPRECATED_MEMBER_USE|lib/features/home/presentation/screens/home_screen.dart": 2
+	}
+}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Resources the release build must not strip.
+
+  ic_stat_notify is the notification small icon (WN-157). Nothing references it at compile
+  time: DeviceNotificationPresenter names it as a string ('@drawable/ic_stat_notify'), so
+  release resource shrinking removed it, flutter_local_notifications' initialize() then
+  failed, and every notification, channel included, silently never existed in a release
+  build while debug builds worked. Found on the NTF-19 device pass (2026-10-02).
+-->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_notify" />

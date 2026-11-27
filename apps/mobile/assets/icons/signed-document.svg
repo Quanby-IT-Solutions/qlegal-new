@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+     stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <!-- A document that has been *signed*, which is what this app's documents are. The
+       generic page icon says "file"; the ruled lines and the stroke say what happened to it. -->
+  <path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/>
+  <path d="M14 3v3.5A1.5 1.5 0 0 0 15.5 8H19"/>
+  <path d="M8.25 11.5h4"/>
+  <path d="M8.25 14.5h7.5"/>
+  <path d="M8.25 17.5c1.6-1.9 2.7-1.9 3.6 0 .9 1.9 2 1.9 3.9-1.1"/>
+</svg>

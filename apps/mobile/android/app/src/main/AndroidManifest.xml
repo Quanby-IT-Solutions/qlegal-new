@@ -1,22 +1,82 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Awesome Notifications: permission to post notifications (Android 13+) -->
+    <!-- NOT-1 / FR-NOT-02: posting notifications on Android 13+, asked for only at a
+         permitted moment (`NotificationPermissionPolicy`). flutter_local_notifications
+         declares it too; kept here so the app's own manifest says what the app does. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- Awesome Notifications: vibration support -->
+    <!-- INT-03 / FR-ON-08: HyperVerge photographs a government ID and a face. Declared
+         here because the SDK's flow is the only camera use in the app, and the privacy
+         declaration already accounts for it (`WN-127`). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- VID-1 / FR-VID-01: the lobby probes the microphone before a notarial session,
+         and a probe for a permission the manifest never declares reports "denied"
+         forever (`WN-143`). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- FR-VID-08: the screen stays awake for the duration of a session. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- VID-2 / WN-229: publishing this device's screen into a session. Android captures
+         the screen through MediaProjection, which must run under a foreground service —
+         and from Android 14 that service must declare its type, which is what the second
+         permission is. Without both, `setScreenShareEnabled` throws the moment the user
+         accepts the system consent dialog.
+
+         The consent dialog itself is the system's and cannot be bypassed by an app, which
+         is the point: nothing here can start capturing without the user agreeing on a
+         screen this app does not draw. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+
+    <!-- WIR-16 / `WN-282`: where the signer is standing. A remote notarial act is only
+         valid while the parties are in the Philippines, and the server refuses to mint a
+         LiveKit token without a recent allowed location verification for this user and
+         appointment (`assertRecentAllowedLocation`) — so without these the app can show a
+         lobby it can never get past.
+
+         Coarse as well as fine because Android pairs them: from API 31 the system offers
+         "approximate" whenever fine is requested, and declaring only fine makes that
+         choice fail silently. An approximate grant is usually looser than the server's
+         accuracy threshold, so the lobby names that outcome ("Move near a window…")
+         rather than pretending it passed. Asked for in the lobby and nowhere else. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- FR-AU-06: optional biometric unlock. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- NOT-1: a notification channel's vibration (flutter_local_notifications declares
+         it as well). The app's own haptics go through HapticFeedback, which needs no
+         permission.
+
+         NTF-15: SCHEDULE_EXACT_ALARM and RECEIVE_BOOT_COMPLETED were removed. They were
+         Awesome Notifications' (removed in WN-026), for scheduled notifications and
+         re-scheduling after a reboot; this app only ever shows a notification
+         immediately, and SCHEDULE_EXACT_ALARM draws a Play Console declaration for a
+         capability it does not use. Add them back with the ticket that schedules one. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
-    <!-- Awesome Notifications: exact alarms for scheduled notifications (Android 12+) -->
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!--
+      HRD-1 / SEC-01: `android:usesCleartextTraffic="true"` was set app-wide. It is gone;
+      the network security config denies cleartext to every destination, with the emulator
+      loopback permitted in debug builds only (src/debug/res/xml/).
 
-    <!-- Awesome Notifications: re-schedule after device reboot -->
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-
+      HRD-1 / SEC-04: OS backup copies the whole data directory off the device.
+      `allowBackup` is off for API 30 and below; `dataExtractionRules` covers API 31+,
+      where cloud backup and device transfer are separate opt-outs — and the transfer one
+      is the half that gets forgotten, so a new handset set up from an old one would
+      otherwise arrive holding the previous owner's onboarding state.
+    -->
     <application
-        android:label="mobile"
+        android:label="NotarioPH"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:usesCleartextTraffic="true">
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -44,6 +104,18 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- VID-2 / WN-229: the foreground service that owns the MediaProjection session
+             for as long as the screen is being shared. Neither livekit_client nor
+             flutter_webrtc ships a service class — this one comes from `flutter_background`,
+             which is what LiveKit's own README and example use for exactly this. Declared
+             with `mediaProjection` because Android 14+ refuses to start an untyped
+             foreground service. -->
+        <service
+            android:name="de.julianassmann.flutter_background.IsolateHolderService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

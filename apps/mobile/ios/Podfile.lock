@@ -1,0 +1,41 @@
+PODS:
+  - Flutter (1.0.0)
+  - HVCrashGuard (1.2.0)
+  - HyperKYC (1.8.0):
+    - HyperKYC/CrashGuard (= 1.8.0)
+  - HyperKYC/CrashGuard (1.8.0):
+    - HVCrashGuard (= 1.2.0)
+    - HyperSnapSDK (= 6.5.0)
+  - hyperkyc_flutter (0.0.1):
+    - Flutter
+    - HyperKYC (= 1.8.0)
+  - HyperSnapSDK (6.5.0):
+    - HyperSnapSDK/Core (= 6.5.0)
+  - HyperSnapSDK/Core (6.5.0)
+
+DEPENDENCIES:
+  - Flutter (from `Flutter`)
+  - hyperkyc_flutter (from `.symlinks/plugins/hyperkyc_flutter/ios`)
+
+SPEC REPOS:
+  trunk:
+    - HVCrashGuard
+    - HyperKYC
+    - HyperSnapSDK
+
+EXTERNAL SOURCES:
+  Flutter:
+    :path: Flutter
+  hyperkyc_flutter:
+    :path: ".symlinks/plugins/hyperkyc_flutter/ios"
+
+SPEC CHECKSUMS:
+  Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
+  HVCrashGuard: c24e1bdb6eb86d69f9a019818807e105ad9105aa
+  HyperKYC: 07fb284f6660bfc883f91159eb5acb3dc65c568c
+  hyperkyc_flutter: 40ac535424e7cad1f48d6edfea30fbae6b0e3e8d
+  HyperSnapSDK: d8d4694d515b708ba8180fed352a15d0bdddbb98
+
+PODFILE CHECKSUM: be58f3888fb18016189d6c2ea7b054d898edf9fd
+
+COCOAPODS: 1.17.0

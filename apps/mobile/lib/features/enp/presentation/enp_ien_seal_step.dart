@@ -1,0 +1,440 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/data/enp_ien_links.dart';
+import 'package:mobile/features/enp/data/enp_ien_seal.dart';
+import 'package:mobile/features/enp/data/enp_ien_session.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_link_handoff.dart';
+import 'package:mobile/features/session/data/enb_signing_client.dart';
+import 'package:mobile/features/session/data/ien_signing_client.dart';
+import 'package:mobile/features/session/presentation/ien_sign/ien_sign_controller.dart';
+import 'package:mobile/features/session/presentation/open_appointment_signing.dart';
+import 'package:mobile/features/session/presentation/widgets/session_signing_sheet.dart';
+import 'package:mobile/shared/widgets/widgets.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
+
+/// Opens the provider's viewer for the pre-signed seal. A provider so a test can answer
+/// without a web view.
+final ienSealViewerRunnerProvider =
+    Provider<Future<void> Function(BuildContext context, String url)>(
+      (ref) => (context, url) async {
+        await Navigator.of(context).push<void>(
+          QPage.imperative<void>(
+            fullscreenDialog: true,
+            builder: (viewerContext) => Scaffold(
+              body: SessionSigningSheet(
+                title: viewerContext.l10n.enpIenApplySealButton,
+                signUrl: url,
+                refusal: null,
+                onOutcome: (_) {},
+                onProviderReturn: (_) => Navigator.of(viewerContext).pop(),
+                onClose: () => Navigator.of(viewerContext).pop(),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+enum _Act { apply, startBook }
+
+/// The end of an in-person card (IEN-8, PAL-140): sign and seal, the pre-signed seal, the
+/// notarial book, and the completed state.
+///
+/// **Every lock is derived from the server's answers** ([EnpSealState.derive]) and shown
+/// with its reason, so the notary is never left with a dead button. The page re-reads on a
+/// timer while the session is open, because the other devices drive it: a client signs on
+/// their phone and this card has to notice.
+class EnpIenSealStep extends ConsumerStatefulWidget {
+  const EnpIenSealStep({
+    super.key,
+    required this.project,
+    required this.sessionEnpEmail,
+    required this.witnessCount,
+    required this.enabled,
+    this.sendResult,
+    this.onChanged,
+    this.onCheckInDone,
+    this.onDone,
+  });
+
+  final IenProject project;
+  final String sessionEnpEmail;
+
+  /// How many witnesses the quote asks for, for the case where none is listed yet.
+  final int witnessCount;
+
+  /// Nothing else on the card is in flight.
+  final bool enabled;
+
+  /// What the last send answered; the link origin is read off it (as the QR handoff does).
+  final IenSendResult? sendResult;
+
+  /// Called after an action that changed the project, so the card reads it again.
+  final VoidCallback? onChanged;
+
+  /// Pre-signed: told after each read whether every party has confirmed the statement or
+  /// the notary has already sealed, so the card can stop offering the anchor and the QR
+  /// (the web's `!enpSigned && !partyAttestationsComplete`).
+  final ValueChanged<bool>? onCheckInDone;
+
+  /// The notary is finished with a completed session: back to their appointments.
+  final VoidCallback? onDone;
+
+  @override
+  ConsumerState<EnpIenSealStep> createState() => _EnpIenSealStepState();
+}
+
+class _EnpIenSealStepState extends ConsumerState<EnpIenSealStep> {
+  MeetingDocumentSigners? _roster;
+  IenPartyAttestations? _parties;
+  EnpBookStatus? _book;
+  List<EnpBookParticipant> _participants = const [];
+  bool _ended = false;
+  bool _bookRead = false;
+  bool _reading = false;
+  Timer? _timer;
+  _Act? _busy;
+  String? _error;
+
+  EnpIenSealClient get _client => ref.read(enpIenSealClientProvider);
+  String get _appointmentId => widget.project.appointmentId ?? '';
+  String get _documentId => widget.project.documentFileId ?? '';
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(
+      ref.read(ienSignPollIntervalProvider),
+      (_) => unawaited(_refresh()),
+    );
+    unawaited(Future<void>.microtask(_refresh));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(EnpIenSealStep old) {
+    super.didUpdateWidget(old);
+    if (old.project.appointmentId != widget.project.appointmentId) {
+      unawaited(_refresh());
+    }
+  }
+
+  EnpSealState get _seal => EnpSealState.derive(
+    project: widget.project,
+    sessionEnpEmail: widget.sessionEnpEmail,
+    quoteWitnessCount: widget.witnessCount,
+    roster: _roster,
+    parties: _parties,
+  );
+
+  Future<T?> _safe<T>(Future<T> read) async {
+    try {
+      return await read;
+    } on Object {
+      // A read that fails says nothing; the next one asks again.
+      return null;
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (_reading || !mounted || _appointmentId.isEmpty || _ended) return;
+    _reading = true;
+    try {
+      final status = await _safe(_client.appointmentStatus(_appointmentId));
+      final roster = _documentId.isEmpty
+          ? null
+          : await _safe(_client.roster(_appointmentId, _documentId));
+      final parties = widget.project.isPreSigned && _documentId.isNotEmpty
+          ? await _safe(_client.partyAttestations(_appointmentId, _documentId))
+          : null;
+      if (!mounted) return;
+      final ended = status == 'ended';
+      setState(() {
+        _ended = ended || _ended;
+        _roster = roster ?? _roster;
+        _parties = parties ?? _parties;
+      });
+      if (widget.project.isPreSigned && (_parties != null || _ended)) {
+        widget.onCheckInDone?.call(
+          _ended || _parties?.complete == true || _seal.enpSigned,
+        );
+      }
+      if (ended) {
+        _timer?.cancel();
+        return;
+      }
+      if (_seal.documentComplete) {
+        final book = await _safe(_client.bookStatus(_appointmentId));
+        final people = book != null && book.phase != EnbPhase.notStarted
+            ? await _safe(_client.bookParticipants(_appointmentId))
+            : null;
+        if (!mounted) return;
+        setState(() {
+          _book = book ?? _book;
+          _bookRead = _bookRead || book != null;
+          _participants = people ?? _participants;
+        });
+      }
+    } finally {
+      _reading = false;
+    }
+  }
+
+  Future<void> _sign() async {
+    final project = widget.project;
+    await openAppointmentSigning(
+      context,
+      ref,
+      _appointmentId,
+      documentFileId: project.documentFileId,
+      role: ienSigningRoleNotary,
+    );
+    if (!mounted) return;
+    await _refresh();
+    widget.onChanged?.call();
+  }
+
+  Future<void> _applySeal() async {
+    if (_busy != null) return;
+    setState(() {
+      _busy = _Act.apply;
+      _error = null;
+    });
+    try {
+      final url = await _client.applyPresignedSeal(widget.project.id);
+      if (!mounted) return;
+      await ref.read(ienSealViewerRunnerProvider)(context, url);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = enpError(e));
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+    if (!mounted) return;
+    await _refresh();
+    widget.onChanged?.call();
+  }
+
+  Future<void> _startBook() async {
+    if (_busy != null) return;
+    setState(() {
+      _busy = _Act.startBook;
+      _error = null;
+    });
+    try {
+      final status = await _client.startBook(_appointmentId);
+      final people = await _safe(_client.bookParticipants(_appointmentId));
+      if (!mounted) return;
+      setState(() {
+        _book = status;
+        _bookRead = true;
+        _participants = people ?? _participants;
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = enpError(e));
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  String _lockText(EnpSealState seal) {
+    final l10n = context.l10n;
+    return switch (seal.lock) {
+      IenSignLock.none =>
+        seal.preSigned ? l10n.enpIenSealReadyPre : l10n.enpIenSealReady,
+      IenSignLock.unknown => l10n.enpIenSealChecking,
+      IenSignLock.linksNotSent => l10n.enpIenSealLockLinks,
+      IenSignLock.partiesPending => l10n.enpIenSealLockParties,
+      IenSignLock.witnessesPending => l10n.enpIenSealLockWitnesses,
+      IenSignLock.attestationsPending =>
+        seal.pendingAttesters.isEmpty
+            ? l10n.enpIenSealLockAttestAny
+            : l10n.enpIenSealLockAttest(seal.pendingAttesters.join(', ')),
+    };
+  }
+
+  /// A full-width action. The one in flight becomes the library's loading button.
+  Widget _action({
+    required String label,
+    required bool filled,
+    required VoidCallback? onPressed,
+    _Act? which,
+    String? busyLabel,
+  }) {
+    final Widget button;
+    if (which != null && _busy == which && busyLabel != null) {
+      button = filled
+          ? QButton.primary(
+              label: label,
+              onPressed: () {},
+              isLoading: true,
+              loadingLabel: busyLabel,
+            )
+          : QButton.secondary(
+              label: label,
+              onPressed: () {},
+              isLoading: true,
+              loadingLabel: busyLabel,
+            );
+    } else {
+      button = SizedBox(
+        width: double.infinity,
+        child: filled
+            ? FilledButton(onPressed: onPressed, child: Text(label))
+            : OutlinedButton(onPressed: onPressed, child: Text(label)),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: button,
+    );
+  }
+
+  Widget _heading(String title) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xs),
+    child: Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) =>
+      QReadableWidth(child: _content(context));
+
+  Widget _content(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    if (_ended) return _completed(context);
+
+    final seal = _seal;
+    final idle = widget.enabled && _busy == null;
+    final open = seal.canSign && idle;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(l10n.enpIenStepSeal),
+        if (seal.enpSigned)
+          Text(l10n.enpIenSealSigned)
+        else ...[
+          Semantics(liveRegion: true, child: Text(_lockText(seal))),
+          _action(
+            label: l10n.enpIenSealButton,
+            filled: true,
+            onPressed: open ? _sign : null,
+          ),
+          if (seal.preSigned)
+            _action(
+              label: l10n.enpIenApplySealButton,
+              filled: false,
+              which: _Act.apply,
+              busyLabel: l10n.enpIenApplyingSeal,
+              onPressed: open ? _applySeal : null,
+            ),
+        ],
+        ..._bookSection(seal, idle),
+        if (_error != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// The notarial book. Web shows it once the document is finished and, in live mode, not
+  /// at all when the parties' provider signatures are copied in at the seal.
+  List<Widget> _bookSection(EnpSealState seal, bool idle) {
+    final l10n = context.l10n;
+    if (!seal.documentComplete) {
+      return [_heading(l10n.enpIenBookTitle), Text(l10n.enpIenBookAfterSeal)];
+    }
+    final book = _book;
+    final heading = _heading(l10n.enpIenBookTitle);
+    if (book == null) {
+      return [
+        heading,
+        Text(_bookRead ? l10n.enpIenBookUnavailable : l10n.enpIenBookLoading),
+      ];
+    }
+    if (book.usesProviderSignature) {
+      return [heading, Text(l10n.enpIenBookAuto)];
+    }
+    switch (book.phase) {
+      case EnbPhase.notStarted:
+        return [
+          heading,
+          Text(
+            book.canStart ? l10n.enpIenBookStartPrompt : l10n.enpIenBookWaiting,
+          ),
+          _action(
+            label: l10n.enpIenBookStartButton,
+            filled: true,
+            which: _Act.startBook,
+            busyLabel: l10n.enpIenBookStarting,
+            onPressed: idle && book.canStart ? _startBook : null,
+          ),
+        ];
+      case EnbPhase.completed:
+        return [heading, Text(l10n.enpIenBookComplete)];
+      case EnbPhase.active:
+        final origin = ienLinkOrigin(widget.sendResult);
+        final links = ienBookLinks(
+          _participants,
+          origin: origin,
+          appointmentId: _appointmentId,
+        );
+        return [
+          heading,
+          Text(
+            l10n.enpIenBookProgress(
+              book.signedCount,
+              book.assignedCount < 1 ? 1 : book.assignedCount,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          if (links.isEmpty)
+            Text(l10n.enpIenBookNone)
+          else
+            IenLinkHandoff(
+              links: links,
+              title: l10n.enpIenBookHandoffTitle,
+              qrLabel: l10n.enpIenBookQrLabel,
+              lockedText: l10n.enpIenBookHandoffLocked,
+            ),
+        ];
+    }
+  }
+
+  Widget _completed(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      key: const Key('enp-ien-completed'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(l10n.enpIenCompletedTitle),
+        Text(l10n.enpIenCompletedBody),
+        if (widget.onDone case final VoidCallback done)
+          _action(
+            label: l10n.enpIenCompletedDone,
+            filled: true,
+            onPressed: done,
+          ),
+      ],
+    );
+  }
+}

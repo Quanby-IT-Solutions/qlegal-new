@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80" role="img">
+  <!-- Schematic driver's licence. A diagram of a card, not a depiction of a real one:
+       no issuing-authority mark, no national emblem, no readable field. -->
+  <rect x="4" y="8" width="112" height="64" rx="7" fill="#F4F8FF" stroke="#C9DCF7" stroke-width="1.5"/>
+  <rect x="4" y="8" width="112" height="14" rx="7" fill="#E8F1FF"/>
+  <rect x="4" y="15" width="112" height="7" fill="#E8F1FF"/>
+  <rect x="12" y="12" width="18" height="6" rx="3" fill="#1E4DB7" opacity="0.65"/>
+  <rect x="34" y="13" width="34" height="4" rx="2" fill="#0E2D66" opacity="0.35"/>
+
+  <!-- Portrait placeholder -->
+  <rect x="12" y="28" width="30" height="36" rx="4" fill="#DCE9FB"/>
+  <circle cx="27" cy="41" r="7" fill="#9FB8DA"/>
+  <path d="M15 62c1.8-7.5 7-11.5 12-11.5S37.2 54.5 39 62Z" fill="#9FB8DA"/>
+
+  <!-- Field lines -->
+  <rect x="50" y="30" width="56" height="5" rx="2.5" fill="#0E2D66" opacity="0.55"/>
+  <rect x="50" y="40" width="46" height="4" rx="2" fill="#B8C7DE"/>
+  <rect x="50" y="48" width="52" height="4" rx="2" fill="#B8C7DE"/>
+  <rect x="50" y="56" width="34" height="4" rx="2" fill="#B8C7DE"/>
+</svg>

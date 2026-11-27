@@ -8,15 +8,27 @@ part of 'theme_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Provider for the theme state with persistence.
+/// The app's appearance selection.
+///
+/// The template this repository started from offered a six-way brand-palette picker.
+/// That is incompatible with DES-12 — there is one approved palette — so the picker is
+/// gone and only the light/dark axis remains, itself pinned by [darkAppearanceEnabled].
 
 @ProviderFor(ThemeController)
 const themeControllerProvider = ThemeControllerProvider._();
 
-/// Provider for the theme state with persistence.
+/// The app's appearance selection.
+///
+/// The template this repository started from offered a six-way brand-palette picker.
+/// That is incompatible with DES-12 — there is one approved palette — so the picker is
+/// gone and only the light/dark axis remains, itself pinned by [darkAppearanceEnabled].
 final class ThemeControllerProvider
-    extends $NotifierProvider<ThemeController, ThemeState> {
-  /// Provider for the theme state with persistence.
+    extends $NotifierProvider<ThemeController, ThemeMode> {
+  /// The app's appearance selection.
+  ///
+  /// The template this repository started from offered a six-way brand-palette picker.
+  /// That is incompatible with DES-12 — there is one approved palette — so the picker is
+  /// gone and only the light/dark axis remains, itself pinned by [darkAppearanceEnabled].
   const ThemeControllerProvider._()
     : super(
         from: null,
@@ -36,30 +48,34 @@ final class ThemeControllerProvider
   ThemeController create() => ThemeController();
 
   /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(ThemeState value) {
+  Override overrideWithValue(ThemeMode value) {
     return $ProviderOverride(
       origin: this,
-      providerOverride: $SyncValueProvider<ThemeState>(value),
+      providerOverride: $SyncValueProvider<ThemeMode>(value),
     );
   }
 }
 
-String _$themeControllerHash() => r'ff0a04376147d806175952d2fb6da5c1e31ae90d';
+String _$themeControllerHash() => r'52d8501226760fa36c6709a67b3758c0abd07f19';
 
-/// Provider for the theme state with persistence.
+/// The app's appearance selection.
+///
+/// The template this repository started from offered a six-way brand-palette picker.
+/// That is incompatible with DES-12 — there is one approved palette — so the picker is
+/// gone and only the light/dark axis remains, itself pinned by [darkAppearanceEnabled].
 
-abstract class _$ThemeController extends $Notifier<ThemeState> {
-  ThemeState build();
+abstract class _$ThemeController extends $Notifier<ThemeMode> {
+  ThemeMode build();
   @$mustCallSuper
   @override
   void runBuild() {
     final created = build();
-    final ref = this.ref as $Ref<ThemeState, ThemeState>;
+    final ref = this.ref as $Ref<ThemeMode, ThemeMode>;
     final element =
         ref.element
             as $ClassProviderElement<
-              AnyNotifier<ThemeState, ThemeState>,
-              ThemeState,
+              AnyNotifier<ThemeMode, ThemeMode>,
+              ThemeMode,
               Object?,
               Object?
             >;
@@ -67,17 +83,17 @@ abstract class _$ThemeController extends $Notifier<ThemeState> {
   }
 }
 
-/// Provider for the current theme mode.
+/// The current appearance mode.
 
 @ProviderFor(themeMode)
 const themeModeProvider = ThemeModeProvider._();
 
-/// Provider for the current theme mode.
+/// The current appearance mode.
 
 final class ThemeModeProvider
     extends $FunctionalProvider<ThemeMode, ThemeMode, ThemeMode>
     with $Provider<ThemeMode> {
-  /// Provider for the current theme mode.
+  /// The current appearance mode.
   const ThemeModeProvider._()
     : super(
         from: null,
@@ -111,65 +127,19 @@ final class ThemeModeProvider
   }
 }
 
-String _$themeModeHash() => r'6571dfbff64abe33db03bbd0c932480da33bd481';
+String _$themeModeHash() => r'3729f9e70dcb2bf1039d952d4c4e7014072193b9';
 
-/// Provider for the current color scheme.
-
-@ProviderFor(appColorScheme)
-const appColorSchemeProvider = AppColorSchemeProvider._();
-
-/// Provider for the current color scheme.
-
-final class AppColorSchemeProvider
-    extends $FunctionalProvider<AppColorScheme, AppColorScheme, AppColorScheme>
-    with $Provider<AppColorScheme> {
-  /// Provider for the current color scheme.
-  const AppColorSchemeProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'appColorSchemeProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$appColorSchemeHash();
-
-  @$internal
-  @override
-  $ProviderElement<AppColorScheme> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  AppColorScheme create(Ref ref) {
-    return appColorScheme(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(AppColorScheme value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<AppColorScheme>(value),
-    );
-  }
-}
-
-String _$appColorSchemeHash() => r'716c3d7b85f87bf830a072c0a6d7ad946c16fa2c';
-
-/// Provider for the light theme based on the current color scheme.
+/// The shipped light theme, built from FND-1 tokens.
 
 @ProviderFor(lightTheme)
 const lightThemeProvider = LightThemeProvider._();
 
-/// Provider for the light theme based on the current color scheme.
+/// The shipped light theme, built from FND-1 tokens.
 
 final class LightThemeProvider
     extends $FunctionalProvider<ThemeData, ThemeData, ThemeData>
     with $Provider<ThemeData> {
-  /// Provider for the light theme based on the current color scheme.
+  /// The shipped light theme, built from FND-1 tokens.
   const LightThemeProvider._()
     : super(
         from: null,
@@ -203,19 +173,22 @@ final class LightThemeProvider
   }
 }
 
-String _$lightThemeHash() => r'8e201569fa01678786775dee0dd8c6f491b451ac';
+String _$lightThemeHash() => r'23c1a1795646329e9dbd698755900fcbe882d8c4';
 
-/// Provider for the dark theme based on the current color scheme.
+/// The dark theme — built and contrast-checked, unreachable while
+/// [darkAppearanceEnabled] is `false`. See `WN-008`.
 
 @ProviderFor(darkTheme)
 const darkThemeProvider = DarkThemeProvider._();
 
-/// Provider for the dark theme based on the current color scheme.
+/// The dark theme — built and contrast-checked, unreachable while
+/// [darkAppearanceEnabled] is `false`. See `WN-008`.
 
 final class DarkThemeProvider
     extends $FunctionalProvider<ThemeData, ThemeData, ThemeData>
     with $Provider<ThemeData> {
-  /// Provider for the dark theme based on the current color scheme.
+  /// The dark theme — built and contrast-checked, unreachable while
+  /// [darkAppearanceEnabled] is `false`. See `WN-008`.
   const DarkThemeProvider._()
     : super(
         from: null,
@@ -249,51 +222,4 @@ final class DarkThemeProvider
   }
 }
 
-String _$darkThemeHash() => r'38745035d555ae7192c5a129612f8d08a1ff2be3';
-
-/// Provider that returns a display name for the current theme mode.
-
-@ProviderFor(themeModeDisplayName)
-const themeModeDisplayNameProvider = ThemeModeDisplayNameProvider._();
-
-/// Provider that returns a display name for the current theme mode.
-
-final class ThemeModeDisplayNameProvider
-    extends $FunctionalProvider<String, String, String>
-    with $Provider<String> {
-  /// Provider that returns a display name for the current theme mode.
-  const ThemeModeDisplayNameProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'themeModeDisplayNameProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$themeModeDisplayNameHash();
-
-  @$internal
-  @override
-  $ProviderElement<String> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  String create(Ref ref) {
-    return themeModeDisplayName(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(String value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<String>(value),
-    );
-  }
-}
-
-String _$themeModeDisplayNameHash() =>
-    r'f18b6f607fec9af6106ae8296f392fb573d045fd';
+String _$darkThemeHash() => r'8a474e44d0de455b551d281cb7d112700aa21ede';

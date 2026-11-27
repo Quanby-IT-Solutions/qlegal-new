@@ -1,12 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Modify this file to customize your launch splash screen -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@android:color/white" />
+<!--
+  The launch screen (NPH-OB-8).
 
-    <!-- You can insert your own image assets here -->
-    <!-- <item>
+  The NotarioPH mark centred on the app's page colour: the first frame of the Flutter
+  launch orbit (LaunchOrbitGate), which then fades the rings in and turns the chips. The
+  coastal strip with the "From Siargao. Notarized." script is gone, as it is from every
+  other screen. Android draws this bitmap at its own density-scaled size rather than at a
+  share of the screen width, so unlike iOS the hand-over is centred but not size-exact.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/launch_page" />
+    <item>
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/launch_image" />
-    </item> -->
+            android:src="@drawable/launch_image" />
+    </item>
 </layer-list>

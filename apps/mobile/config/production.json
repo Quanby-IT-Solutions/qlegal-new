@@ -1,0 +1,12 @@
+{
+	"APP_ENV": "production",
+	"API_BASE_URL": "https://qlegal.quanbyit.com/api",
+	"API_VERSION": "v1",
+	"PLATFORM_ID": "notarioph",
+	"API_CERTIFICATE_PINS": "",
+	"STUN_SERVERS": "",
+	"SUPPORT_HOTLINE": "",
+	"SUPPORT_HOURS": "",
+	"GOOGLE_SERVER_CLIENT_ID": "",
+	"GOOGLE_IOS_CLIENT_ID": ""
+}

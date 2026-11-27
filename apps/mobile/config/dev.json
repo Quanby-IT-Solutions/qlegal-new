@@ -1,0 +1,12 @@
+{
+	"APP_ENV": "development",
+	"API_BASE_URL": "http://10.0.2.2:3200/api",
+	"API_VERSION": "v1",
+	"PLATFORM_ID": "notarioph",
+	"API_CERTIFICATE_PINS": "",
+	"STUN_SERVERS": "",
+	"SUPPORT_HOTLINE": "",
+	"SUPPORT_HOURS": "",
+	"GOOGLE_SERVER_CLIENT_ID": "530689628523-2s8pt4dpp9i3bnbihvnbr30fb4v5svdm.apps.googleusercontent.com",
+	"GOOGLE_IOS_CLIENT_ID": "530689628523-14m0hu2cen8k1kndo4k6r8h9oahdiqor.apps.googleusercontent.com"
+}

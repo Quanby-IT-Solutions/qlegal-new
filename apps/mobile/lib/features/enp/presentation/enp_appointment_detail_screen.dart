@@ -1,0 +1,1479 @@
+import 'dart:async';
+import 'package:mobile/features/enp/data/enp_appointment_events.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:mobile/features/enp/presentation/enp_ien_session_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/navigation/app_router.dart';
+import 'package:mobile/core/theme/enp_theme.dart';
+import 'package:mobile/features/enp/data/enp_appointments.dart';
+import 'package:mobile/features/enp/presentation/enp_external_payment_card.dart';
+import 'package:mobile/features/request/domain/appointment_purpose.dart';
+import 'package:mobile/features/settings/data/profile_client.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/theme/app_typography.dart';
+import 'package:mobile/core/navigation/page_transitions.dart';
+
+/// Native counterpart of the web upload and appointment detail pages.
+/// Fetches the detail contract instead of treating a list snapshot as current data.
+class EnpAppointmentDetailScreen extends ConsumerStatefulWidget {
+  const EnpAppointmentDetailScreen({
+    super.key,
+    required this.id,
+    required this.review,
+    required this.profile,
+    required this.onClaim,
+    required this.onQuote,
+    required this.onCancel,
+    required this.fileBuilder,
+  });
+  final String id;
+  final bool review;
+  final UserProfile profile;
+  final Future<void> Function(EnpRecord) onClaim, onQuote, onCancel;
+  final Widget Function(Map<String, dynamic>) fileBuilder;
+  @override
+  ConsumerState<EnpAppointmentDetailScreen> createState() => _DetailState();
+}
+
+class _DetailState extends ConsumerState<EnpAppointmentDetailScreen>
+    with WidgetsBindingObserver {
+  EnpRecord? _row, _meeting;
+  Map<String, EnpRecord> _children = {};
+  String? _error;
+  bool _fetching = false, _busy = false, _foreground = true;
+  Timer? _timer;
+  EnpAppointmentsClient get api => ref.read(enpAppointmentsClientProvider);
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_foreground && (ModalRoute.of(context)?.isCurrent ?? false)) _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) _load();
+  }
+
+  Future<void> _load() async {
+    if (_fetching || _busy) return;
+    _fetching = true;
+    try {
+      final row = widget.review
+          ? await api.review(widget.id)
+          : await api.appointment(widget.id);
+      final meetingId = row.text('approvedAppointmentId');
+      final meeting =
+          widget.review &&
+              row.status == 'approved' &&
+              row.text('approvedPath') == 'meeting' &&
+              meetingId.isNotEmpty
+          ? await api.appointment(meetingId)
+          : widget.review
+          ? null
+          : row;
+      final childIds = (meeting?.data['childAppointmentIds'] as List? ?? [])
+          .whereType<String>();
+      final children = await Future.wait(childIds.map(api.appointment));
+      if (mounted) {
+        setState(() {
+          _row = row;
+          _meeting = meeting;
+          _children = {for (final child in children) child.id: child};
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = enpError(e));
+    } finally {
+      _fetching = false;
+    }
+  }
+
+  Future<void> _act(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(enpError(e))));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        await _load();
+      }
+    }
+  }
+
+  String date(Object? value) {
+    final parsed = DateTime.tryParse('$value');
+    return parsed == null
+        ? context.l10n.enpDetailNotYet
+        : DateFormat('MMM d, yyyy · h:mm a').format(parsed.toLocal());
+  }
+
+  String money(num n) => '₱${NumberFormat('#,##0.##').format(n)}';
+
+  /// A consultation's length in the client app's words (CON-14): the same catalogue helper,
+  /// so both apps say "1 hour 30 minutes". An absent length is "Not set", never "0 minutes".
+  String duration(int minutes) => minutes > 0
+      ? ConsultationDuration.labelOf(AppL10n.of(context), minutes)
+      : context.l10n.enpDetailNotSet;
+
+  /// Whether this profile may act on [r] (CON-13): identity always, the commission only for
+  /// a notarisation ([enpCommissionBlocks], the rule the list screen applies too). Per
+  /// record on purpose: one screen can hold an upload and its meeting.
+  bool allowedFor(EnpRecord r) =>
+      widget.profile.identityStatus.isVerified &&
+      !enpCommissionBlocks(widget.profile, r);
+  Widget badge(String text) => Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.xs,
+      vertical: AppSpacing.xxs,
+    ),
+    decoration: BoxDecoration(
+      color: EnpTheme.primary.withValues(alpha: .09),
+      borderRadius: BorderRadius.circular(AppRadius.dialog),
+      border: Border.all(color: EnpTheme.border),
+    ),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: AppTypeScale.sizeCompact,
+        fontWeight: FontWeight.w500,
+      ),
+    ),
+  );
+  Widget item(String label, String value) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            fontSize: AppTypeScale.sizeCompact,
+            fontWeight: FontWeight.w500,
+            color: Theme.of(context).hintColor,
+            letterSpacing: .6,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xxs),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: AppTypeScale.caption.fontSize,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
+    ),
+  );
+  Widget card(String title, List<Widget> children, {String? description}) =>
+      Container(
+        margin: const EdgeInsets.only(bottom: AppSpacing.md),
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          border: Border.all(color: EnpTheme.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: AppTypeScale.bodyMedium.fontSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (description != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                description,
+                style: TextStyle(
+                  fontSize: AppTypeScale.caption.fontSize,
+                  height: 1.5,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            ...children,
+          ],
+        ),
+      );
+  String reviewLabel(EnpRecord r) => switch (r.status) {
+    'pending' => context.l10n.enpDetailAwaitingReview,
+    'quote_sent' => context.l10n.enpDetailQuoteSent,
+    'approved' =>
+      r.reviewCompleted
+          ? context.l10n.enpDetailCompleted
+          : r.text('approvedPath') == 'meeting'
+          ? context.l10n.enpDetailScheduled
+          : context.l10n.enpDetailApproved,
+    'declined' => context.l10n.enpDetailQuoteDeclined,
+    _ => r.statusLabel,
+  };
+  String reviewDescription(EnpRecord r) => switch (r.status) {
+    'open' => context.l10n.enpDetailApproveThisUploadTo,
+    'pending' => context.l10n.enpDetailTheEnpIsReviewing,
+    'quote_sent' => context.l10n.enpDetailWaitingForTheClient,
+    'approved' => context.l10n.enpDetailTheQuoteHasBeen,
+    _ => r.text(
+      'declineReason',
+      r.text('rejectionReason', context.l10n.enpDetailNoFurtherActionIs),
+    ),
+  };
+  (String, String) summary(EnpRecord r) => switch (r.status) {
+    'quote_sent' => (
+      context.l10n.enpDetailQuoteReady,
+      r.number('quoteTotalPhp') > 0
+          ? context.l10n.enpDetailIsReadyForReview(
+              money(r.data['quoteTotalPhp'] as num),
+            )
+          : r.isConsultation
+          ? context.l10n.enpDetailReviewTheQuote
+          : context.l10n.enpDetailReviewTheNotaryQuote,
+    ),
+    'confirmed' => (
+      context.l10n.enpDetailAppointmentConfirmed,
+      r.text('confirmedAt').isEmpty
+          ? context.l10n.enpDetailYourAppointmentIsConfirmed
+          : 'Confirmed ${date(r.text('confirmedAt'))}.',
+    ),
+    'in_session' => (
+      context.l10n.enpDetailSessionInProgress,
+      context.l10n.enpDetailReturnToTheLobby,
+    ),
+    'ended' => (
+      context.l10n.enpDetailAppointmentComplete,
+      context.l10n.enpDetailReceiptsAndCompletedPayment,
+    ),
+    'cancelled' => (
+      context.l10n.enpDetailAppointmentCancelled,
+      r.text('declineReason', context.l10n.enpDetailThisAppointmentIsNo),
+    ),
+    'declined' => (
+      context.l10n.enpDetailRequestDeclined,
+      r.text(
+        'declineReason',
+        r.isConsultation
+            ? context.l10n.enpDetailTheLawyerDeclinedThis
+            : context.l10n.enpDetailTheNotaryDeclinedThis,
+      ),
+    ),
+    _ when r.isConsultation => (
+      context.l10n.enpDetailWaitingForLawyerReview,
+      context.l10n.enpDetailYourLawyerWillReview,
+    ),
+    _ => (
+      context.l10n.enpDetailWaitingForNotaryReview,
+      context.l10n.enpDetailYourNotaryWillReview,
+    ),
+  };
+  List<({String title, String description, Object? time, String state})> steps(
+    EnpRecord r,
+  ) {
+    final paid = r.status == 'approved' || r.text('respondedAt').isNotEmpty;
+    final started = ['in_session', 'ended'].contains(_meeting?.status);
+    final quoted = r.text('quoteSentAt').isNotEmpty;
+    // CON-14 copy sweep: a consultation is run by a lawyer for a client, not by an ENP
+    // for a principal.
+    final consultation = r.isConsultation;
+    return [
+      (
+        title: consultation
+            ? context.l10n.enpDetailRequestReceived
+            : context.l10n.enpDetailUploadReceived,
+        description: context.l10n.enpDetailSubmittedDocs(
+          r.clientName,
+          r.objects('files').length,
+        ),
+        time: r.data['createdAt'],
+        state: 'complete',
+      ),
+      (
+        title: context.l10n.enpDetailQuotationSent,
+        description: quoted
+            ? consultation
+                  ? context.l10n.enpDetailQuoteIssuedConsultation(
+                      r.text('enpName', context.l10n.enpDetailTheLawyer),
+                    )
+                  : context.l10n.enpDetailQuoteIssuedUpload(
+                      r.text('enpName', context.l10n.enpDetailTheEnp),
+                    )
+            : consultation
+            ? context.l10n.enpDetailWaitingForTheLawyer
+            : context.l10n.enpDetailWaitingForTheEnp,
+        time: r.data['quoteSentAt'],
+        state: quoted
+            ? 'complete'
+            : r.status == 'pending'
+            ? 'current'
+            : 'pending',
+      ),
+      (
+        title: context.l10n.enpDetailPaymentReceived,
+        description: paid
+            ? (r.text('respondedAt').isEmpty
+                  ? context.l10n.enpDetailQuoteAcceptedPaid
+                  : context.l10n.enpDetailQuoteAccepted)
+            : consultation
+            ? context.l10n.enpDetailWaitingForTheClient2
+            : context.l10n.enpDetailWaitingForThePrincipal,
+        time: r.data['respondedAt'] ?? _meeting?.data['confirmedAt'],
+        state: paid
+            ? 'complete'
+            : r.status == 'quote_sent'
+            ? 'current'
+            : 'pending',
+      ),
+      (
+        title: context.l10n.enpDetailSessionStarted,
+        description: started
+            ? r.isConsultation
+                  ? context.l10n.enpDetailConsultationRoomOpened
+                  : context.l10n.enpDetailRemoteOnlineNotarizationRoom
+            : consultation
+            ? context.l10n.enpDetailWaitingForTheLawyer2
+            : context.l10n.enpDetailWaitingForTheEnp2,
+        time: started
+            ? (_meeting?.data['updatedAt'] ?? _meeting?.data['scheduledAt'])
+            : null,
+        state: started
+            ? 'complete'
+            : paid
+            ? 'current'
+            : 'pending',
+      ),
+    ];
+  }
+
+  String next(EnpRecord r) {
+    if (r.status == 'open') {
+      return r.isConsultation
+          ? context.l10n.enpDetailApproveTheRequestThen
+          : context.l10n.enpDetailApproveTheUploadThen;
+    }
+    if (r.status == 'pending') {
+      return r.ownedBy(widget.profile.id)
+          ? (r.isConsultation
+                ? context.l10n.enpDetailSendTheQuoteTo
+                : context.l10n.enpDetailSendTheQuoteTo2)
+          : (r.isConsultation
+                ? context.l10n.enpDetailWaitForTheLawyer
+                : context.l10n.enpDetailWaitForTheEnp);
+    }
+    if (r.status == 'quote_sent') {
+      return r.isConsultation
+          ? context.l10n.enpDetailWaitForTheClient
+          : context.l10n.enpDetailWaitForThePrincipal;
+    }
+    if (_meeting != null) {
+      final consultation = _meeting!.isConsultation;
+      return switch (_meeting!.status) {
+        'in_session' =>
+          consultation
+              ? context.l10n.enpDetailJoinTheConsultation
+              : context.l10n.enpDetailJoinTheLiveNotarial,
+        'confirmed' =>
+          consultation
+              ? context.l10n.enpDetailStartTheConsultation
+              : context.l10n.enpDetailStartTheLiveNotarial,
+        'cancelled' || 'declined' => context.l10n.enpDetailNoFurtherActionIs2,
+        _ => context.l10n.enpDetailNoFurtherActionIs,
+      };
+    }
+    if (r.status == 'approved' && r.text('approvedPath') == 'meeting') {
+      return context.l10n.enpDetailWaitForTheAppointment;
+    }
+    if (r.status == 'approved' && r.text('approvedPath') == 'quicksign') {
+      return context.l10n.enpDetailOpenTheIenSession;
+    }
+    return context.l10n.enpDetailNoFurtherActionIs;
+  }
+
+  Widget actions(EnpRecord r) {
+    final m = _meeting;
+    final owns = m?.ownedBy(widget.profile.id) ?? false;
+    final remote =
+        m != null && ['remote', 'hybrid'].contains(m.text('sessionMode'));
+    final children = m?.data['childAppointmentIds'] as List? ?? [];
+    final slots =
+        m
+            ?.objects('sessionSignerSlots')
+            .where((s) => s['role'] != 'enp')
+            .toList() ??
+        [];
+    final split =
+        children.isNotEmpty &&
+        slots
+                .map(
+                  (s) =>
+                      (DateTime.tryParse(
+                            '${s['scheduledAt']}',
+                          )?.millisecondsSinceEpoch ??
+                          0) ~/
+                      60000,
+                )
+                .toSet()
+                .length >
+            1;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (widget.review && r.status == 'open')
+          FilledButton(
+            onPressed: !_busy && allowedFor(r) && r.canClaim
+                ? () => _act(() => widget.onClaim(r))
+                : null,
+            child: Text(context.l10n.enpDetailApprove),
+          ),
+        if (widget.review &&
+            r.status == 'pending' &&
+            r.ownedBy(widget.profile.id))
+          FilledButton(
+            onPressed: !_busy && allowedFor(r)
+                ? () => _act(() => widget.onQuote(r))
+                : null,
+            child: Text(context.l10n.enpDetailSendQuote),
+          ),
+        if (m != null &&
+            owns &&
+            [
+              'pending',
+              'quote_sent',
+              'confirmed',
+              'in_session',
+            ].contains(m.status))
+          OutlinedButton(
+            onPressed: !_busy && allowedFor(m)
+                ? () => _act(() => widget.onCancel(m))
+                : null,
+            child: Text(context.l10n.enpDetailCancelAppointment),
+          ),
+        if (m != null &&
+            remote &&
+            owns &&
+            allowedFor(m) &&
+            !split &&
+            m.status == 'confirmed') ...[
+          FilledButton(
+            onPressed: m.flag('canStart')
+                ? () => context.push(AppRoutes.sessionLobbyFor(m.id))
+                : null,
+            child: Text(context.l10n.enpDetailStartMeeting),
+          ),
+          if (!m.flag('canStart'))
+            OutlinedButton(
+              onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
+              child: Text(context.l10n.enpDetailPrepareLobby),
+            ),
+        ],
+        if (m != null &&
+            remote &&
+            owns &&
+            allowedFor(m) &&
+            !split &&
+            m.status == 'in_session' &&
+            m.flag('canRejoin'))
+          FilledButton(
+            onPressed: () => context.push(AppRoutes.sessionLobbyFor(m.id)),
+            child: Text(context.l10n.enpDetailJoinMeeting),
+          ),
+        if (m != null && owns && allowedFor(m) && split)
+          for (var i = 0; i < children.length; i++) ...[
+            OutlinedButton(
+              onPressed:
+                  _children['${children[i]}']?.flag('canStart') == true ||
+                      (_children['${children[i]}']?.status == 'in_session' &&
+                          _children['${children[i]}']?.flag('canRejoin') ==
+                              true)
+                  ? () => context.push(
+                      AppRoutes.sessionLobbyFor('${children[i]}'),
+                    )
+                  : null,
+              child: Text(() {
+                final signer = i < slots.length
+                    ? role('${slots[i]['role']}')
+                    : context.l10n.enpDetailSignerNumber(i + 1);
+                return _children['${children[i]}']?.status == 'in_session'
+                    ? context.l10n.enpDetailJoinSignerMeeting(signer)
+                    : context.l10n.enpDetailStartSignerMeeting(signer);
+              }()),
+            ),
+            if (_children['${children[i]}']?.status == 'confirmed' &&
+                _children['${children[i]}']?.flag('canStart') != true)
+              OutlinedButton(
+                onPressed: () =>
+                    context.push(AppRoutes.sessionLobbyFor('${children[i]}')),
+                child: Text(context.l10n.enpDetailPrepareLobby),
+              ),
+          ],
+        if (widget.review &&
+            r.status == 'approved' &&
+            r.text('approvedPath') == 'quicksign' &&
+            r.ownedBy(widget.profile.id) &&
+            r.text('activeQuicksignProjectId').isNotEmpty)
+          FilledButton(
+            onPressed: _busy || !allowedFor(r)
+                ? null
+                : () async {
+                    await Navigator.of(context).push<void>(
+                      QPage.imperative<void>(
+                        builder: (_) => EnpIenSessionScreen(
+                          sessionEnpEmail: widget.profile.email,
+                          reviewRequestId: r.id,
+                        ),
+                      ),
+                    );
+                    if (mounted) await _load();
+                  },
+            child: Text(context.l10n.enpDetailOpenIenSession),
+          ),
+        if (!widget.review && r.status == 'quote_sent')
+          OutlinedButton(
+            onPressed: _busy ? null : () => _quoteReview(r),
+            child: Text(context.l10n.enpDetailReviewQuote),
+          ),
+        if (m != null && remote && !allowedFor(m))
+          Text(
+            widget.profile.identityStatus.isVerified
+                ? widget.profile.commissionBlockReason ??
+                      context.l10n.enpDetailYourCommissionIsNot
+                : context.l10n.enpDetailVerifyIdentityOnProfile,
+          ),
+      ],
+    );
+  }
+
+  /// The appointment whose direct payment this record is waiting on, while quoted.
+  /// A booking is its own appointment; a document review's payment sits on the
+  /// appointment its quote created (`quoteAppointmentId`, present only when the fee is
+  /// above zero). Null means there is nothing to confirm.
+  String? _paymentAppointmentId(EnpRecord r) {
+    if (r.status != 'quote_sent') return null;
+    final id = widget.review ? r.text('quoteAppointmentId') : r.id;
+    return id.isEmpty ? null : id;
+  }
+
+  String role(String value) => switch (value) {
+    'principal' => context.l10n.enpDetailClient,
+    'witness' => context.l10n.enpDetailWitness,
+    'credible_witness' => context.l10n.enpDetailCredibleWitness,
+    'enp' => 'ENP',
+    _ => value.replaceAll('_', ' '),
+  };
+  Widget schedules(EnpRecord r, {bool edit = false}) {
+    final slots = r
+        .objects('sessionSignerSlots')
+        .where((s) => s['role'] != 'enp')
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (slots.isEmpty)
+          item(context.l10n.enpDetailSchedule, date(r.data['scheduledAt']))
+        else ...[
+          Text(
+            context.l10n.enpDetailSignerSchedules,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final s in slots)
+            item(role('${s['role']}'), date(s['scheduledAt'])),
+          Text(
+            context.l10n.enpDetailSignLastNote,
+            style: const TextStyle(fontSize: AppTypeScale.sizeCompact),
+          ),
+          if (edit &&
+              allowedFor(r) &&
+              r.ownedBy(widget.profile.id) &&
+              !r.isConsultation &&
+              ['confirmed', 'in_session'].contains(r.status))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                onPressed: _busy ? null : () => _reschedule(r),
+                child: Text(context.l10n.enpDetailEditSchedules),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _reschedule(EnpRecord r) async {
+    final slots = r
+        .objects('sessionSignerSlots')
+        .map((s) => Map<String, dynamic>.from(s))
+        .toList();
+    var dirty = false;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(context.l10n.enpDetailSignerSchedules),
+          content: SizedBox(
+            width: AppSizing.dialogContentWidth,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (r.status == 'in_session')
+                    Text(context.l10n.enpDetailRescheduleChargeWarning),
+                  for (final s in slots.where((s) => s['role'] != 'enp'))
+                    ListTile(
+                      title: Text(role('${s['role']}')),
+                      subtitle: Text(date(s['scheduledAt'])),
+                      trailing: const Icon(Icons.edit_calendar),
+                      onTap: () async {
+                        final now = DateTime.now();
+                        final selected = await showDatePicker(
+                          context: ctx,
+                          initialDate: now,
+                          firstDate: now,
+                          lastDate: DateTime(now.year + 2),
+                        );
+                        if (selected == null || !ctx.mounted) return;
+                        final time = await showTimePicker(
+                          context: ctx,
+                          initialTime: TimeOfDay.now(),
+                        );
+                        if (time == null || !ctx.mounted) return;
+                        final value = DateTime(
+                          selected.year,
+                          selected.month,
+                          selected.day,
+                          time.hour,
+                          time.minute,
+                        );
+                        if (value.isBefore(DateTime.now())) return;
+                        setLocal(() {
+                          s['scheduledAt'] = value.toUtc().toIso8601String();
+                          dirty = true;
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(context.l10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: dirty ? () => Navigator.pop(ctx, true) : null,
+              child: Text(context.l10n.enpDetailSaveSchedules),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (save != true || !mounted) return;
+    final times =
+        slots
+            .where((s) => s['role'] != 'enp')
+            .map((s) => DateTime.parse('${s['scheduledAt']}'))
+            .toList()
+          ..sort();
+    if (times.isEmpty) return;
+    for (final s in slots.where((s) => s['role'] == 'enp')) {
+      s['scheduledAt'] = times.last.toUtc().toIso8601String();
+    }
+    await _act(() => api.reschedule(r.id, slots));
+  }
+
+  Widget upload(EnpRecord r) {
+    final files = r.objects('files');
+    final amount =
+        ((r.data['quoteTotalPhp'] as num?) != null &&
+                (r.data['quoteTotalPhp'] as num) > 0
+            ? r.data['quoteTotalPhp'] as num
+            : null) ??
+        files.fold<num>(0, (sum, f) => sum + ((f['feePhp'] as num?) ?? 0));
+    final timeline = steps(r);
+    final completed = timeline.where((s) => s.state == 'complete').length;
+    final status = _meeting == null
+        ? (context.l10n.enpDetailStatus, reviewDescription(r))
+        : summary(_meeting!);
+    final detailsTitle = r.isConsultation
+        ? context.l10n.enpDetailRequestDetails
+        : context.l10n.enpDetailUploadDetails;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card(
+          detailsTitle,
+          [
+            item(context.l10n.enpDetailClient, r.clientName),
+            item(
+              r.isConsultation ? context.l10n.enpDetailLawyer : 'ENP',
+              r.text('enpName', context.l10n.enpDetailNotAssigned),
+            ),
+            item(
+              context.l10n.enpDetailQuote,
+              // A PHP 0 quote is still a quote (FLOW-5 walk, 10/29): the sent date, not
+              // the amount, says whether one went out.
+              amount > 0 || r.text('quoteSentAt').isNotEmpty
+                  ? money(amount)
+                  : context.l10n.enpDetailNotQuotedYet,
+            ),
+            item(
+              context.l10n.enpDetailDocuments,
+              '${files.length} document${files.length == 1 ? '' : 's'}',
+            ),
+            if (r.isConsultation)
+              item(
+                context.l10n.enpDetailDuration,
+                duration(r.number('quoteDurationMinutes')),
+              ),
+            if (_meeting != null) schedules(_meeting!),
+            if (_meeting != null &&
+                _meeting!.text('sessionMode') == 'hybrid' &&
+                _meeting!.ownedBy(widget.profile.id) &&
+                allowedFor(_meeting!) &&
+                !_meeting!.isConsultation &&
+                (_meeting!.data['childAppointmentIds'] as List? ?? [])
+                    .isEmpty &&
+                _meeting!.text('parentAppointmentId').isEmpty &&
+                ['confirmed', 'in_session'].contains(_meeting!.status))
+              OutlinedButton(
+                onPressed: _busy ? null : () => _hybrid(_meeting!),
+                child: Text(context.l10n.enpDetailSignerSetup),
+              ),
+            if (!r.isConsultation &&
+                ['remote', 'hybrid'].contains(r.text('sessionMode'))) ...[
+              item(
+                context.l10n.enpDetailRecording,
+                r.flag('clientRecordingRequested')
+                    ? (r.flag('enpRecordingRequested')
+                          ? context.l10n.enpDetailYesClientAndEnp
+                          : context.l10n.enpDetailYesClientOnly)
+                    : (r.flag('enpRecordingRequested')
+                          ? context.l10n.enpDetailYesEnpOnly
+                          : context.l10n.enpDetailNo),
+              ),
+              Text(
+                context.l10n.enpDetailRecordingAccessNote,
+                style: const TextStyle(
+                  fontSize: AppTypeScale.sizeCompact,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ],
+          description: context.l10n.enpDetailCreatedMode(
+            date(r.data['createdAt']),
+            r.modeLabel,
+          ),
+        ),
+        card(
+          context.l10n.enpDetailTimelineHistory,
+          [
+            Text(
+              context.l10n.enpDetailUpdatedAt(date(r.data['updatedAt'])),
+              style: const TextStyle(fontSize: AppTypeScale.sizeCompact),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            for (var i = 0; i < timeline.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 16,
+                      backgroundColor: EnpTheme.primary.withValues(alpha: .1),
+                      child: timeline[i].state == 'complete'
+                          ? const Icon(Icons.check, size: 16)
+                          : Text(
+                              '${i + 1}',
+                              style: const TextStyle(
+                                fontSize: AppTypeScale.sizeCompact,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            timeline[i].title,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          if (timeline[i].state != 'complete')
+                            badge(
+                              timeline[i].state == 'current'
+                                  ? context.l10n.enpDetailInProgress
+                                  : context.l10n.enpDetailPending,
+                            ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            timeline[i].description,
+                            style: TextStyle(
+                              fontSize: AppTypeScale.caption.fontSize,
+                              height: 1.5,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            date(timeline[i].time),
+                            style: const TextStyle(
+                              fontSize: AppTypeScale.sizeCompact,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          description: r.isConsultation
+              ? context.l10n.enpDetailEveryStepOfThis
+              : context.l10n.enpDetailEveryStepOfThis2,
+        ),
+        card(status.$1, [
+          Text(context.l10n.enpDetailProgress(completed, timeline.length)),
+          const SizedBox(height: AppSpacing.xs),
+          LinearProgressIndicator(value: completed / timeline.length),
+          const SizedBox(height: AppSpacing.sm),
+          Text(context.l10n.enpDetailNextStep(next(r))),
+        ], description: status.$2),
+        card(
+          context.l10n.enpDetailDocuments,
+          [
+            for (final f in files) widget.fileBuilder(f),
+            if (files.isEmpty) Text(context.l10n.enpDetailNoDocuments),
+          ],
+          description: context.l10n.enpDetailFilesAttachedUpload,
+        ),
+      ],
+    );
+  }
+
+  Widget session(EnpRecord r) {
+    final status = summary(r);
+    final count = r.number('documentsCount');
+    final docLabel = context.l10n.enpDetailDocCount(count);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card(status.$1, [
+          if (r.status == 'quote_sent' && r.text('quoteNotes').isNotEmpty)
+            item(context.l10n.enpDetailQuoteNotes, r.text('quoteNotes')),
+          item(
+            r.isConsultation
+                ? context.l10n.enpDetailLawyer
+                : context.l10n.enpDetailNotary,
+            r.text('enpName'),
+          ),
+          item(context.l10n.enpDetailClient, r.clientName),
+          item(context.l10n.enpDetailSession, r.modeLabel),
+          if (r.isConsultation) ...[
+            item(
+              context.l10n.enpDetailDuration,
+              duration(r.number('durationMinutes')),
+            ),
+            item(
+              context.l10n.enpDetailService,
+              context.l10n.enpDetailConsultation,
+            ),
+          ] else
+            item(
+              context.l10n.enpDetailNotarization,
+              {
+                    'acknowledgment': context.l10n.enpDetailAcknowledgment,
+                    'jurat': context.l10n.enpDetailJurat,
+                    'oath_affirmation': context.l10n.enpDetailOathAffirmation,
+                    'copy_certification':
+                        context.l10n.enpDetailCopyCertification,
+                    'signature_witnessing':
+                        context.l10n.enpDetailSignatureWitnessing,
+                  }[r.text('notarizationType')] ??
+                  r.text('notarizationType'),
+            ),
+          item(context.l10n.enpDetailDocuments, docLabel),
+          schedules(r, edit: true),
+          if (allowedFor(r) &&
+              r.ownedBy(widget.profile.id) &&
+              !r.isConsultation &&
+              ['confirmed', 'in_session'].contains(r.status) &&
+              ['remote', 'hybrid'].contains(r.text('sessionMode'))) ...[
+            if (r.text('sessionMode') == 'hybrid' &&
+                (r.data['childAppointmentIds'] as List? ?? []).isEmpty &&
+                r.text('parentAppointmentId').isEmpty)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _hybrid(r),
+                child: Text(context.l10n.enpDetailSignerSetup),
+              ),
+            if (_children.isEmpty)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _invite(r),
+                child: Text(context.l10n.enpDetailInviteWitnessPrincipalButton),
+              )
+            else
+              ...guestInvites(r),
+          ],
+        ], description: status.$2),
+        card(
+          context.l10n.enpDetailPaymentAndChanges,
+          [
+            if (r.data['appliedSavedPaymentCredit'] is Map) ...[
+              Text(context.l10n.enpDetailSavedPaymentApplied),
+              Text(
+                money(
+                  ((r.data['appliedSavedPaymentCredit'] as Map)['amountPhp']
+                          as num?) ??
+                      0,
+                ),
+              ),
+            ] else if (r.status == 'cancelled')
+              Text(
+                r.text('refundRequestStatus').isNotEmpty
+                    ? context.l10n.enpDetailRefundStatus(
+                        r.text('refundRequestStatus').replaceAll('_', ' '),
+                      )
+                    : r.text(
+                        'declineReason',
+                        context.l10n.enpDetailThisAppointmentIsNo,
+                      ),
+              )
+            else if (r.status == 'ended')
+              OutlinedButton(
+                onPressed: _busy ? null : () => _receipt(r),
+                child: Text(context.l10n.enpDetailPaymentReceipt),
+              )
+            else
+              Text(context.l10n.enpDetailNoPaymentChanges),
+          ],
+          description: r.isConsultation
+              ? context.l10n.enpDetailCurrentPaymentReceiptAnd
+              : context.l10n.enpDetailCurrentPaymentReceiptAnd2,
+        ),
+        card(
+          context.l10n.enpDetailDocuments,
+          [Text(context.l10n.enpDetailDocsCurrentlyAttached(docLabel))],
+          description: context.l10n.enpDetailDocsAttached(docLabel),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _quoteReview(EnpRecord r) => _act(() async {
+    final files = await api.attachments(r.id);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(context.l10n.enpDetailReviewQuote),
+        content: SizedBox(
+          width: AppSizing.dialogContentWidth,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(r.title),
+                const SizedBox(height: AppSpacing.md),
+                item(
+                  context.l10n.enpDetailProposedMeeting,
+                  date(r.data['scheduledAt']),
+                ),
+                for (final f in files)
+                  item(
+                    '${f['documentName'] ?? f['documentType'] ?? context.l10n.enpDetailDocument}',
+                    money((f['feePhp'] as num?) ?? 0),
+                  ),
+                item(
+                  context.l10n.enpDetailQuotedTotal,
+                  money((r.data['quoteTotalPhp'] as num?) ?? 0),
+                ),
+                if (r.text('quoteNotes').isNotEmpty)
+                  item(context.l10n.enpDetailNotes, r.text('quoteNotes')),
+                Text(context.l10n.enpDetailWaitingClientPay),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(context.l10n.msgProfileClose),
+          ),
+        ],
+      ),
+    );
+  });
+
+  Future<void> _receipt(EnpRecord r) => _act(() async {
+    final payment = await api.payment(r.id);
+    if (!mounted) return;
+    final breakdown = Map<String, dynamic>.from(
+      payment['breakdown'] as Map? ?? {},
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(context.l10n.enpDetailPaymentReceipt),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(r.title),
+              const SizedBox(height: AppSpacing.md),
+              for (final entry in {
+                'notarialFeePhp': r.isConsultation
+                    ? context.l10n.enpDetailLawyerSFee
+                    : context.l10n.enpDetailNotarialFee,
+                'qreditsFeePhp': context.l10n.enpDetailSessionQredits,
+                'convenienceFeePhp': context.l10n.enpDetailConvenienceFee,
+                'processingFeePhp': context.l10n.enpDetailProcessingFee,
+                'vatPhp': 'VAT',
+                'totalPhp': context.l10n.enpDetailTotal,
+              }.entries)
+                item(entry.value, money((breakdown[entry.key] as num?) ?? 0)),
+              item(
+                context.l10n.enpDetailPaymentStatus,
+                payment['paid'] == true
+                    ? context.l10n.enpDetailPaid
+                    : '${payment['status'] ?? context.l10n.enpDetailPending}',
+              ),
+              if (payment['bookingPaymentMethod'] != null)
+                item(
+                  context.l10n.enpDetailPaymentMethod,
+                  '${payment['bookingPaymentMethod']}',
+                ),
+              // The receipt reference (PAL-72), the same number the client is shown.
+              if (payment['referenceNumber'] case final String ref
+                  when ref.trim().isNotEmpty)
+                item(context.l10n.enpDetailReferenceNumber, ref.trim()),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(context.l10n.msgProfileClose),
+          ),
+        ],
+      ),
+    );
+  });
+
+  List<Widget> guestInvites(EnpRecord r) {
+    final ids = r.data['childAppointmentIds'] as List? ?? [];
+    final slots = r
+        .objects('sessionSignerSlots')
+        .where((s) => s['role'] != 'enp')
+        .toList();
+    var skippedPrincipal = false;
+    final widgets = <Widget>[];
+    for (var i = 0; i < ids.length && i < slots.length; i++) {
+      final kind = '${slots[i]['role']}';
+      if (kind == 'principal' && !skippedPrincipal) {
+        skippedPrincipal = true;
+        continue;
+      }
+      if (!['principal', 'witness'].contains(kind)) continue;
+      final child = _children['${ids[i]}'];
+      if (child == null) continue;
+      widgets.add(
+        OutlinedButton(
+          onPressed: _busy ? null : () => _invite(child, lockedRole: kind),
+          child: Text(
+            context.l10n.enpDetailInviteRoleDate(
+              role(kind),
+              date(slots[i]['scheduledAt']),
+            ),
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
+
+  Future<void> _invite(EnpRecord r, {String? lockedRole}) async {
+    final email = TextEditingController();
+    final form = GlobalKey<FormState>();
+    var intendedRole = lockedRole ?? 'witness', appearance = 'remote';
+    final send = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: Text(context.l10n.enpDetailInviteDialogTitle),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.enpDetailEmail,
+                  ),
+                  validator: (v) =>
+                      RegExp(
+                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                      ).hasMatch(v?.trim() ?? '')
+                      ? null
+                      : context.l10n.enpDetailEnterAValidEmail,
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: intendedRole,
+                  isExpanded: true,
+                  itemHeight: null,
+                  isDense: false,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.enpDetailRole,
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'witness',
+                      child: Text(context.l10n.enbRoleWitness),
+                    ),
+                    DropdownMenuItem(
+                      value: 'principal',
+                      child: Text(context.l10n.enbRolePrincipal),
+                    ),
+                  ],
+                  onChanged: lockedRole != null
+                      ? null
+                      : (v) => update(() => intendedRole = v!),
+                ),
+                if (r.text('sessionMode') == 'hybrid')
+                  DropdownButtonFormField<String>(
+                    initialValue: appearance,
+                    isExpanded: true,
+                    itemHeight: null,
+                    isDense: false,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.enpDetailAppearance,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'remote',
+                        child: Text(context.l10n.enpDetailRenMeetingLink),
+                      ),
+                      DropdownMenuItem(
+                        value: 'in_person',
+                        child: Text(context.l10n.enpDetailIenSigningLink),
+                      ),
+                    ],
+                    onChanged: (v) => update(() => appearance = v!),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(context.l10n.commonCancel),
+            ),
+            OutlinedButton(
+              onPressed: () {
+                if (form.currentState!.validate()) Navigator.pop(ctx, false);
+              },
+              child: Text(context.l10n.enpDetailCopyInviteLink),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) Navigator.pop(ctx, true);
+              },
+              child: Text(context.l10n.enpDetailSendInvite),
+            ),
+          ],
+        ),
+      ),
+    );
+    final recipient = email.text.trim();
+    // The outgoing dialog can still read its controller during its transition.
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    email.dispose();
+    if (send == null || !mounted) return;
+    await _act(() async {
+      final result = await api.invite({
+        'appointmentId': r.id,
+        'recipientEmail': recipient,
+        'intendedRole': intendedRole,
+        'sendEmail': send,
+        if (r.text('sessionMode') == 'hybrid') 'appearanceMode': appearance,
+      });
+      if (!send) {
+        await Clipboard.setData(
+          ClipboardData(text: '${result['joinMeetingUrl']}'),
+        );
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              send
+                  ? context.l10n.enpDetailInviteEmailSent
+                  : context.l10n.enpDetailInviteLinkCopied,
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> _hybrid(EnpRecord r) => _act(() async {
+    final setup = await api.hybridSetup(r.id);
+    final slots = mapList(
+      setup['slots'] ?? [],
+    ).map((s) => Map<String, dynamic>.from(s)).toList();
+    var enpAppearance = setup['enpAppearanceMode'] as String?;
+    if (!mounted) return;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          title: Text(context.l10n.enpDetailSignerSetup),
+          content: SizedBox(
+            width: AppSizing.dialogContentWidth,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(context.l10n.enpDetailSignerSetupIntro),
+                  DropdownButtonFormField<String>(
+                    initialValue: enpAppearance,
+                    isExpanded: true,
+                    itemHeight: null,
+                    isDense: false,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.enpDetailEnpAppearance,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'remote',
+                        child: Text(context.l10n.enpDetailRenRemote),
+                      ),
+                      DropdownMenuItem(
+                        value: 'in_person',
+                        child: Text(context.l10n.enpDetailIenInPerson),
+                      ),
+                    ],
+                    onChanged: (v) => update(() => enpAppearance = v),
+                  ),
+                  for (var i = 0; i < slots.length; i++) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      slots[i]['isBookingClient'] == true
+                          ? context.l10n.enpDetailClientPrincipal
+                          : role('${slots[i]['role']}'),
+                    ),
+                    if (slots[i]['isBookingClient'] != true)
+                      TextFormField(
+                        initialValue: slots[i]['email'] as String?,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: InputDecoration(
+                          labelText: context.l10n.enpDetailEmail,
+                        ),
+                        onChanged: (v) => slots[i]['email'] = v.trim(),
+                      ),
+                    DropdownButtonFormField<String>(
+                      initialValue: slots[i]['appearanceMode'] as String?,
+                      // The selected label gets the field's width and wraps instead of being cut
+                      // (MQA-10, iOS 11/3: "IEN — signing link" overflowed by 34 px at 200%). A
+                      // dense field keeps one line whatever the item height, so both are set.
+                      isExpanded: true,
+                      itemHeight: null,
+                      isDense: false,
+                      decoration: InputDecoration(
+                        labelText: context.l10n.enpDetailAppearance,
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: 'remote',
+                          child: Text(context.l10n.enpDetailRenMeetingLink),
+                        ),
+                        DropdownMenuItem(
+                          value: 'in_person',
+                          child: Text(context.l10n.enpDetailIenSigningLink),
+                        ),
+                      ],
+                      onChanged: (v) =>
+                          update(() => slots[i]['appearanceMode'] = v),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(context.l10n.commonCancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(context.l10n.enpDetailSaveSignerSetup),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (save != true) return;
+    final booking = slots
+        .where((s) => s['isBookingClient'] == true)
+        .firstOrNull;
+    await api.saveHybridSetup({
+      'appointmentId': r.id,
+      if (booking?['appearanceMode'] != null)
+        'clientAppearanceMode': booking!['appearanceMode'],
+      'enpAppearanceMode': ?enpAppearance,
+      'guests': slots
+          .where(
+            (s) =>
+                s['isBookingClient'] != true &&
+                '${s['email'] ?? ''}'.trim().isNotEmpty,
+          )
+          .map(
+            (s) => {
+              'role': s['role'],
+              'email': s['email'],
+              if (s['appearanceMode'] != null)
+                'appearanceMode': s['appearanceMode'],
+            },
+          )
+          .toList(),
+    });
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(enpAppointmentEventsProvider, (_, next) {
+      if (next is AsyncData<int> &&
+          _foreground &&
+          (ModalRoute.of(context)?.isCurrent ?? false)) {
+        _load();
+      }
+    });
+    final r = _row;
+    return Scaffold(
+      appBar: AppBar(title: const EnpBrandTitle()),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: Text(context.l10n.enpDetailBackToAppointments),
+              ),
+            ),
+            if (_error != null)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    children: [
+                      Text(_error!),
+                      TextButton(
+                        onPressed: _load,
+                        child: Text(context.l10n.enpDetailRetry),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (r == null && _error == null)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(AppSpacing.xxl),
+                  child: CircularProgressIndicator(),
+                ),
+              ),
+            if (r != null) ...[
+              Text(
+                r.title,
+                style: TextStyle(
+                  fontSize: AppTypeScale.headingMedium.fontSize,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  if (r.isConsultation)
+                    badge(context.l10n.enpDetailConsultation),
+                  badge(
+                    widget.review
+                        ? reviewLabel(r)
+                        : sessionStatuses[r.status] ?? r.status,
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                widget.review
+                    ? r.text(
+                        'enpName',
+                        r.status != 'open'
+                            ? context.l10n.enpDetailWaitingForEnpAssignment
+                            : r.isConsultation
+                            ? context.l10n.enpDetailSharedPoolWaitingFor
+                            : context.l10n.enpDetailSharedPoolWaitingFor2,
+                      )
+                    : date(r.data['scheduledAt']),
+                style: TextStyle(
+                  fontSize: AppTypeScale.caption.fontSize,
+                  color: Theme.of(context).hintColor,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              actions(r),
+              if (_paymentAppointmentId(r) case final String id)
+                // Keyed by the appointment it reads, so a record that changes hands
+                // never shows the previous one's proof.
+                EnpExternalPaymentCard(
+                  key: ValueKey('direct-payment-$id'),
+                  appointmentId: id,
+                  onChanged: _load,
+                ),
+              if (_busy) const LinearProgressIndicator(),
+              const SizedBox(height: AppSpacing.lg),
+              if (widget.review) upload(r) else session(r),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
