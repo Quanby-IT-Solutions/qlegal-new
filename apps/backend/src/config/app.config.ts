@@ -30,15 +30,19 @@ export function isResumableChunkRequest(req: { method: string; path: string }): 
 /**
  * Response headers browsers may read. `set-auth-token` is deliberately not listed:
  * it is the Better Auth bearer token, and only the native mobile app should see it.
- * The auth plugin already withholds the header unless the request sends
- * `X-Qlegal-Client: mobile`. Omitting it here is the second half of that protection:
- * even if a cross-origin page spoofs that header and the token is emitted, the
- * browser will not let the page's JavaScript read it. Native HTTP clients are not
- * bound by CORS expose lists, so the Flutter app can still read the header.
+ * The auth plugin withholds the header unless the request sends
+ * `X-Qlegal-Client: mobile` *and* has no `Origin`, and it also strips
+ * `set-auth-token` from `Access-Control-Expose-Headers` on every path. Omitting
+ * it here is defense in depth: even if a response were to include the token,
+ * cross-origin JavaScript could not read it. Native HTTP clients are not bound
+ * by CORS expose lists.
  *
- * Request headers are not listed on purpose: the CORS middleware then reflects
- * what a preflight asks for, which is what lets the mobile app's
- * `X-Qlegal-Platform-Id`, `X-Qlegal-Client`, and `Upload-Offset` through.
+ * Request headers are not listed as a static allow-list so the CORS middleware
+ * can reflect a preflight's `Access-Control-Request-Headers` (platform id,
+ * `Upload-Offset`, `Idempotency-Key`, …). `x-qlegal-client` is then removed
+ * from that reflected list ({@link withoutCorsAllowedMobileClientHeader}): the
+ * web app does not send it, and allowing it would let a page on an allowed
+ * origin spoof the mobile client on the preflight.
  */
 export const CORS_EXPOSED_HEADERS = [
 	"X-Qlegal-Document-Password",
@@ -47,6 +51,39 @@ export const CORS_EXPOSED_HEADERS = [
 	"Content-Length",
 	"Content-Type",
 ]
+
+const MOBILE_CLIENT_CORS_HEADER = "x-qlegal-client"
+
+/**
+ * Drop `x-qlegal-client` from a preflight Access-Control-Request-Headers list,
+ * keeping every other requested header.
+ */
+export function withoutCorsAllowedMobileClientHeader(
+	requested: string | string[] | undefined
+): string | undefined {
+	if (!requested) return undefined
+	const raw = Array.isArray(requested) ? requested.join(",") : requested
+	const kept = raw
+		.split(",")
+		.map(header => header.trim())
+		.filter(header => header && header.toLowerCase() !== MOBILE_CLIENT_CORS_HEADER)
+	return kept.length ? kept.join(", ") : undefined
+}
+
+/** Runs before `enableCors` so the reflect-headers path never allows the mobile client header. */
+export function stripMobileClientCorsPreflight(
+	req: { method?: string; headers: Record<string, unknown> },
+	_res: unknown,
+	next: () => void
+): void {
+	const raw = req.headers["access-control-request-headers"]
+	if (typeof raw === "string") {
+		const filtered = withoutCorsAllowedMobileClientHeader(raw)
+		if (filtered) req.headers["access-control-request-headers"] = filtered
+		else delete req.headers["access-control-request-headers"]
+	}
+	next()
+}
 
 /**
  * Configure body parser middleware for non-auth routes
@@ -98,6 +135,7 @@ function configureBodyParser(app: INestApplication): void {
  */
 export function configureCors(app: INestApplication): void {
 	const origins = parseCorsOrigins(env.CORS_ORIGINS, env.NODE_ENV)
+	app.getHttpAdapter().use(stripMobileClientCorsPreflight)
 	app.enableCors({
 		origin: origins,
 		credentials: true,
