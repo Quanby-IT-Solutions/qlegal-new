@@ -106,6 +106,23 @@ void main() {
       expect(a.sent.last.path, ApiConstants.getSession);
     });
 
+    test('a signed set-auth-token is stored and resent as issued', () async {
+      // requireSignature: true means the header is `token.signature`. The client must
+      // keep and resend that exact value — trimming at the first dot would 401.
+      const String signed = 'sess_rawToken.hmacSignature';
+      final _Adapter a = _Adapter(
+        body: okBody,
+        signInBody: signInBody,
+        token: signed,
+      );
+      final Session s = await clientWith(
+        a,
+      ).issue(email: 'maria@example.ph', password: 'secret');
+      expect(s.accessToken, signed);
+      expect(a.sent.last.path, ApiConstants.getSession);
+      expect(a.sent.last.headers['Authorization'], 'Bearer $signed');
+    });
+
     test('a 2xx with no credential at all is not a session', () async {
       // Reporting it as one leaves the app believing it is signed in and every subsequent
       // request failing with no explanation.

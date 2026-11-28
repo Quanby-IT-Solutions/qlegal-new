@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mobile/core/auth/session.dart';
+import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/auth/token_store.dart';
 import 'package:mobile/core/shell/connectivity.dart';
 import 'package:mobile/services/api/api_client.dart';
@@ -129,5 +130,42 @@ void main() {
         );
       },
     );
+
+    test('sign-in declares the mobile client and platform headers', () async {
+      // The server only emits set-auth-token when X-Qlegal-Client: mobile is present.
+      // These are Dio default headers, so they travel on sign-in as well as later calls.
+      final (Dio dio, _Adapter adapter) = await client();
+
+      await dio.post<Object?>(
+        '/api/auth/sign-in/email',
+        data: <String, String>{
+          'email': 'maria@example.ph',
+          'password': 'secret',
+        },
+      );
+
+      final Map<String, dynamic> headers = adapter.sent.single.headers;
+      expect(headers['X-Qlegal-Client'], 'mobile');
+      expect(headers['X-Qlegal-Platform-Id'], ApiConstants.platformId);
+    });
+
+    test('a signed session token is sent as issued, dots included', () async {
+      await tokens.write(
+        Session(
+          accessToken: 'rawSessionToken.hmacSignature',
+          refreshToken: 'refresh-token',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          accountReference: 'acct_1',
+        ),
+      );
+      final (Dio dio, _Adapter adapter) = await client();
+
+      await dio.get<Object?>('/anything');
+
+      expect(
+        adapter.sent.single.headers['Authorization'],
+        'Bearer rawSessionToken.hmacSignature',
+      );
+    });
   });
 }
