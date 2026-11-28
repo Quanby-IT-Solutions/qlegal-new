@@ -86,8 +86,8 @@ export function getIntegratedComplianceBundleUrl(
 }
 
 /**
- * Legacy check of a non-QS vault code. Backend prefers the local notarial ledger, then
- * DocOnChain. QS codes open `/verify/document/{code}`; PDF uploads use the SHA-256 lookup.
+ * Legacy check of a non-QS vault code against the local notarial ledger (no DocOnChain).
+ * QS codes open `/verify/document/{code}`; PDF uploads use the SHA-256 lookup.
  */
 export async function verifyDocumentByCode(input: {
 	code: string

@@ -8,7 +8,7 @@ export const verifyContract = {
 			method: "POST",
 			path: "/verify/document",
 			summary:
-				"Verify a legacy notarized document by vault code (local ledger first, DocOnChain fallback; non-QS codes only)",
+				"Verify a legacy notarized document by vault code against the local notarial ledger (non-QS codes only)",
 			tags: ["Verify"],
 			spec: spec => ({ ...spec, security: [] }),
 		})
