@@ -473,8 +473,63 @@ function encryptKey(key: forge.pki.rsa.PrivateKey, passphrase: string): string {
 	return forge.pki.encryptRsaPrivateKey(key, passphrase, { algorithm: "aes256" })
 }
 
+/** Sixteen octets of entropy; RFC 5280 caps a serial at 20 octets. */
+const SERIAL_ENTROPY_OCTETS = 16
+const SERIAL_MAX_OCTETS = 20
+
+/**
+ * Sixteen random octets, encoded as a minimal, positive, non-zero DER INTEGER.
+ *
+ * A leading `00` is prefixed only when the first significant byte is ≥ 0x80,
+ * so the INTEGER stays positive and is never non-minimal (a leading `00`
+ * followed by a byte below 0x80). The previous implementation always prefixed
+ * `00`, which made about 1 in 256 serials start `00 00 …` and fail
+ * `TrustAnchorStore.verifyChain`.
+ */
 function serial(): string {
-	return `00${forge.util.bytesToHex(forge.random.getBytesSync(16))}`
+	let bytes = forge.random.getBytesSync(SERIAL_ENTROPY_OCTETS)
+	// All-zero is the one 16-octet string that is not a positive INTEGER.
+	// Retry rather than collapse it to 0x01, so the value stays uniformly
+	// chosen from the 2^128 − 1 non-zero integers.
+	while (isAllZeroBytes(bytes)) {
+		bytes = forge.random.getBytesSync(SERIAL_ENTROPY_OCTETS)
+	}
+	return certificateSerialFromRandomBytes(bytes)
+}
+
+/**
+ * Encode random bytes as the hex string stored on `certificate.serialNumber`.
+ *
+ * Exported so tests can inject a leading `0x00` byte and a high-bit first
+ * byte without mocking the RSA key generator's RNG.
+ */
+export function certificateSerialFromRandomBytes(bytes: string): string {
+	if (bytes.length === 0 || isAllZeroBytes(bytes)) {
+		throw new Error("A certificate serial requires non-zero random bytes")
+	}
+	if (bytes.length > SERIAL_MAX_OCTETS) {
+		throw new Error("A certificate serial cannot exceed 20 octets")
+	}
+
+	let start = 0
+	while (start < bytes.length - 1 && bytes.charCodeAt(start) === 0) {
+		start += 1
+	}
+	let octets = bytes.slice(start)
+	if (octets.charCodeAt(0) >= 0x80) {
+		octets = String.fromCharCode(0) + octets
+	}
+	if (octets.length > SERIAL_MAX_OCTETS) {
+		throw new Error("A certificate serial cannot exceed 20 octets")
+	}
+	return forge.util.bytesToHex(octets)
+}
+
+function isAllZeroBytes(bytes: string): boolean {
+	for (let i = 0; i < bytes.length; i += 1) {
+		if (bytes.charCodeAt(i) !== 0) return false
+	}
+	return true
 }
 
 function addYears(from: Date, years: number): Date {

@@ -9,11 +9,12 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import forge from "node-forge"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { certificateDerSha256, signingPackageRoot } from "./anchor-bundle.js"
 import { parseP12 } from "./parse-p12.js"
 import {
+	certificateSerialFromRandomBytes,
 	formatIssueLog,
 	initQuanbyCa,
 	issueEnpCertificate,
@@ -219,3 +220,135 @@ describe("issueSealCertificate", () => {
 		expect(seal().privateKeyPem).toContain("PRIVATE KEY")
 	})
 })
+
+describe("certificate serial encoding", () => {
+	afterEach(() => {
+		vi.restoreAllMocks()
+	})
+
+	it("strips a leading 0x00 byte so the INTEGER is minimal, and the leaf chains", () => {
+		// 0x67 is below 0x80, so a 00 prefix would be non-minimal — the
+		// encoding that used to make certificate-of-completion compare
+		// 006753DB… from the keystore with 6753DB… from the parsed CMS cert.
+		const random = bytesFromHex("006753DB" + "A1B2C3D4E5F60718" + "9A0B0C0D")
+		expect(certificateSerialFromRandomBytes(random)).toBe("6753dba1b2c3d4e5f607189a0b0c0d")
+		expectMinimalPositiveDerInteger(certificateSerialFromRandomBytes(random))
+
+		const issued = issueLeafWithForcedSerialBytes(random)
+		expect(issued.serialNumber).toBe("6753DBA1B2C3D4E5F607189A0B0C0D")
+		expect(derSerialContentHex(issued.certificatePem)).toBe(issued.serialNumber)
+		expectMinimalPositiveDerInteger(derSerialContentHex(issued.certificatePem))
+		expect(issued.chains).toBe(true)
+	})
+
+	it("prefixes 00 only when the first byte has its high bit set, and the leaf chains", () => {
+		const random = bytesFromHex("A16753DB" + "A1B2C3D4E5F60718" + "9A0B0C0D")
+		expect(certificateSerialFromRandomBytes(random)).toBe("00a16753dba1b2c3d4e5f607189a0b0c0d")
+		expectMinimalPositiveDerInteger(certificateSerialFromRandomBytes(random))
+
+		const issued = issueLeafWithForcedSerialBytes(random)
+		expect(issued.serialNumber).toBe("00A16753DBA1B2C3D4E5F607189A0B0C0D")
+		expect(derSerialContentHex(issued.certificatePem)).toBe(issued.serialNumber)
+		expectMinimalPositiveDerInteger(derSerialContentHex(issued.certificatePem))
+		expect(issued.chains).toBe(true)
+	})
+
+	it("keeps a leading 00 when the next byte is ≥ 0x80, and never emits 00 followed by a low byte", () => {
+		const leadingZeroThenHigh = bytesFromHex("008053DB" + "A1B2C3D4E5F60718" + "9A0B0C0D")
+		expect(certificateSerialFromRandomBytes(leadingZeroThenHigh)).toBe(
+			"008053dba1b2c3d4e5f607189a0b0c0d"
+		)
+		expectMinimalPositiveDerInteger(certificateSerialFromRandomBytes(leadingZeroThenHigh))
+
+		const alreadyMinimal = bytesFromHex("6753DB00" + "A1B2C3D4E5F60718" + "9A0B0C0D")
+		expect(certificateSerialFromRandomBytes(alreadyMinimal)).toBe(
+			"6753db00a1b2c3d4e5f607189a0b0c0d"
+		)
+		expectMinimalPositiveDerInteger(certificateSerialFromRandomBytes(alreadyMinimal))
+	})
+
+	it("refuses an all-zero value", () => {
+		expect(() => certificateSerialFromRandomBytes(bytesFromHex("00".repeat(16)))).toThrow(
+			/non-zero/
+		)
+	})
+})
+
+function bytesFromHex(hex: string): string {
+	return forge.util.hexToBytes(hex)
+}
+
+/** Content octets of the serial INTEGER in the certificate's DER, not the in-memory hex. */
+function derSerialContentHex(certificatePem: string): string {
+	const block = certificatePem.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/)
+	if (!block) throw new Error("expected a PEM certificate")
+	const body = block[0]
+		.replace(/-----BEGIN CERTIFICATE-----/, "")
+		.replace(/-----END CERTIFICATE-----/, "")
+		.replace(/\s+/g, "")
+	const cert = forge.asn1.fromDer(forge.util.decode64(body))
+	const tbs = (cert.value as forge.asn1.Asn1[])[0]
+	if (!tbs) throw new Error("expected a TBS certificate")
+	const fields = tbs.value as forge.asn1.Asn1[]
+	const serial = fields[0]?.type === forge.asn1.Type.INTEGER ? fields[0] : fields[1]
+	if (!serial || serial.type !== forge.asn1.Type.INTEGER) {
+		throw new Error("expected a serial INTEGER in the TBS certificate")
+	}
+	return forge.util.bytesToHex(serial.value as string).toUpperCase()
+}
+
+function expectMinimalPositiveDerInteger(hex: string): void {
+	const clean = hex.trim().toLowerCase()
+	expect(clean).toMatch(/^[0-9a-f]+$/)
+	expect(clean.length % 2).toBe(0)
+	const octets = []
+	for (let i = 0; i < clean.length; i += 2) {
+		octets.push(Number.parseInt(clean.slice(i, i + 2), 16))
+	}
+	expect(octets.length).toBeGreaterThan(0)
+	expect(octets.length).toBeLessThanOrEqual(20)
+	expect(octets.some(byte => byte !== 0)).toBe(true)
+	if (octets[0] === 0) {
+		expect(octets.length).toBeGreaterThan(1)
+		expect(octets[1]).toBeGreaterThanOrEqual(0x80)
+	} else {
+		expect(octets[0]).toBeLessThan(0x80)
+	}
+}
+
+/**
+ * Issue a seal leaf whose `serial()` call is fed `bytes`, then verify it
+ * chains to the throwaway CA from `beforeAll`. `getBytesSync(16)` is the
+ * serial RNG; other lengths are left alone so RSA key generation still works.
+ */
+function issueLeafWithForcedSerialBytes(bytes: string): {
+	serialNumber: string
+	certificatePem: string
+	chains: boolean
+} {
+	const real = forge.random.getBytesSync.bind(forge.random)
+	const spy = vi.spyOn(forge.random, "getBytesSync").mockImplementation((count: number) => {
+		if (count === 16) return bytes
+		return real(count)
+	})
+	try {
+		const issued = issueSealCertificate({
+			caDir,
+			keyDir,
+			keyPassphrase: PASSPHRASE,
+			validUntil,
+			now,
+		})
+		const anchors = TrustAnchorStore.fromPem([
+			readFileSync(join(caDir, "root.pem"), "utf8"),
+			readFileSync(join(caDir, "issuing.pem"), "utf8"),
+		])
+		return {
+			serialNumber: issued.serialNumber,
+			certificatePem: issued.certificatePem,
+			chains: anchors.verifyChain(issued.certificatePem, issued.chainPem),
+		}
+	} finally {
+		spy.mockRestore()
+	}
+}
