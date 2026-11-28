@@ -28,7 +28,7 @@ class AppSemanticColors {
   static const Color infoContainer = Color(0xFFE8F1FF);
   static const Color textPrimary = Color(0xFF0B2A68);
   static const Color textBody = Color(0xFF3A3F4B);
-  static const Color textSecondary = Color(0xFF4A5568);
+  static const Color textSecondary = Color(0xFF3F4A5A);
   static const Color disabledForeground = Color(0xFF667085);
   static const Color disabledSurface = Color(0xFFE4E7EC);
   static const Color borderStrong = Color(0xFF64748B);

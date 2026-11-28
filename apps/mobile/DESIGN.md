@@ -67,7 +67,7 @@ Supporting values below are the named accessible counterparts required to implem
 | Information container | `semantic.infoContainer` | `#E8F1FF` | Soft information background; information foreground |
 | Text primary | `text.primary` | `#0B2A68` | Headings and trust-leading text on light surfaces |
 | Text body | `text.body` | `#3A3F4B` | Body copy and control labels on light surfaces |
-| Text secondary | `text.secondary` | `#4A5568` | Hints and secondary metadata; not primary instructions |
+| Text secondary | `text.secondary` | `#3F4A5A` | Hints and secondary metadata; not primary instructions |
 | Disabled foreground | `semantic.disabledForeground` | `#667085` | Disabled labels and icons, always paired with a reason |
 | Disabled surface | `semantic.disabledSurface` | `#E4E7EC` | Disabled control fill |
 | Border strong | `semantic.borderStrong` | `#64748B` | Resting input boundaries and meaningful control outlines |

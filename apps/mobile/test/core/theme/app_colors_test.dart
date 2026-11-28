@@ -30,7 +30,7 @@ void main() {
       expect(AppSemanticColors.infoContainer, const Color(0xFFE8F1FF));
       expect(AppSemanticColors.textPrimary, const Color(0xFF0B2A68));
       expect(AppSemanticColors.textBody, const Color(0xFF3A3F4B));
-      expect(AppSemanticColors.textSecondary, const Color(0xFF4A5568));
+      expect(AppSemanticColors.textSecondary, const Color(0xFF3F4A5A));
       expect(AppSemanticColors.disabledForeground, const Color(0xFF667085));
       expect(AppSemanticColors.disabledSurface, const Color(0xFFE4E7EC));
       expect(AppSemanticColors.borderStrong, const Color(0xFF64748B));
