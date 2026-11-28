@@ -2,7 +2,13 @@ import type { DoconchainAdapterService } from "@/services/doconchain/doconchain-
 
 import { VerifyService } from "./verify.service"
 
-jest.mock("@/common/database/database.client", () => ({ db: {} }))
+const dbSelect = jest.fn()
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: (...args: unknown[]) => dbSelect(...args),
+	},
+}))
 
 jest.mock("@/config/env.config", () => ({
 	env: {},
@@ -68,9 +74,26 @@ function stubRegistry(service: VerifyService, ...answers: RegistryContext[]) {
 	return spy
 }
 
+/** Skip the local ledger so these cases exercise the live DocOnChain path. */
+function skipLocalLedger(service: VerifyService) {
+	return jest
+		.spyOn(
+			service as unknown as {
+				verifyFromLocalLedger: (input: unknown) => Promise<null>
+			},
+			"verifyFromLocalLedger"
+		)
+		.mockResolvedValue(null)
+}
+
+beforeEach(() => {
+	dbSelect.mockReset()
+})
+
 describe("VerifyService.verifyDocument register details", () => {
 	it("reads the register by the project DocOnChain names when a code alone found none", async () => {
 		const service = new VerifyService(doconchain("proj-1"))
+		skipLocalLedger(service)
 		const lookup = stubRegistry(service, empty, found)
 
 		const result = await service.verifyDocument({ code: "CODE-1" })
@@ -86,6 +109,7 @@ describe("VerifyService.verifyDocument register details", () => {
 
 	it("does not read the register twice when the act number already found it", async () => {
 		const service = new VerifyService(doconchain("proj-1"))
+		skipLocalLedger(service)
 		const lookup = stubRegistry(service, found)
 
 		const result = await service.verifyDocument({ code: "CODE-1", actNumber: "16-002-11-2026" })
@@ -96,6 +120,7 @@ describe("VerifyService.verifyDocument register details", () => {
 
 	it("leaves the details empty when DocOnChain names no project", async () => {
 		const service = new VerifyService(doconchain(null))
+		skipLocalLedger(service)
 		const lookup = stubRegistry(service, empty)
 
 		const result = await service.verifyDocument({ code: "CODE-1" })
@@ -104,5 +129,63 @@ describe("VerifyService.verifyDocument register details", () => {
 		expect(result.isValid).toBe(true)
 		expect(result.enpName).toBeNull()
 		expect(result.actNumber).toBeNull()
+	})
+})
+
+describe("VerifyService.verifyDocument local ledger", () => {
+	it("returns the local ledger hit without calling DocOnChain", async () => {
+		const dc = doconchain("proj-1")
+		const service = new VerifyService(dc)
+		const act = {
+			id: "act-local",
+			actNumber: "16-010-11-2026",
+			title: "Deed of Absolute Sale",
+			description: "qlegal-dc:proj-local|qlegal-file:file-1|qlegal-dc-code:VAULT-99",
+			enpUserId: "enp-1",
+			executedAt: new Date("2026-11-10T08:00:00.000Z"),
+		}
+		jest
+			.spyOn(
+				service as unknown as {
+					findActByDocumentCode: (code: string) => Promise<typeof act | null>
+				},
+				"findActByDocumentCode"
+			)
+			.mockResolvedValue(act)
+		jest
+			.spyOn(
+				service as unknown as { loadEnpDisplayName: (id: string) => Promise<string | null> },
+				"loadEnpDisplayName"
+			)
+			.mockResolvedValue("Atty. Local Ledger")
+		dbSelect.mockReturnValue({
+			from: () => ({
+				where: () => ({
+					limit: async () => [{ title: "Deed of Absolute Sale", notarizedFileObjectId: "file-archived" }],
+				}),
+			}),
+		})
+
+		const result = await service.verifyDocument({ code: "VAULT-99" })
+
+		expect(result.isValid).toBe(true)
+		expect(result.documentCode).toBe("VAULT-99")
+		expect(result.actNumber).toBe("16-010-11-2026")
+		expect(result.enpName).toBe("Atty. Local Ledger")
+		expect(result.message).toContain("local sealed document ledger")
+		expect(dc.getAccessToken).not.toHaveBeenCalled()
+		expect(dc.verifyDocumentAuthenticity).not.toHaveBeenCalled()
+	})
+
+	it("falls through to DocOnChain when the local ledger has no matching code", async () => {
+		const dc = doconchain("proj-1")
+		const service = new VerifyService(dc)
+		skipLocalLedger(service)
+		stubRegistry(service, found)
+
+		const result = await service.verifyDocument({ code: "CODE-1", actNumber: "16-002-11-2026" })
+
+		expect(result.isValid).toBe(true)
+		expect(dc.verifyDocumentAuthenticity).toHaveBeenCalled()
 	})
 })

@@ -43,10 +43,12 @@ const verifyUploadMulter = {
 }
 
 /**
- * Public document verification endpoints. `POST /verify/document` is the legacy DocOnChain
- * check for non-QS vault codes. `POST /verify/document/upload` no longer touches
- * DocOnChain: it hashes the uploaded bytes and looks them up in our sealed records, the
- * same lookup as `GET /document-verification/by-hash/{sha256}`.
+ * Public document verification endpoints. `POST /verify/document` checks non-QS vault codes
+ * against the local notarial ledger first (backfilled `qlegal-dc-code` + optional archived
+ * PDF), then falls back to live DocOnChain when the code is not on file.
+ * `POST /verify/document/upload` hashes the uploaded bytes and looks them up in our sealed
+ * records (QS access rows, pre-code qsign seals, and DocOnChain archives), the same lookup
+ * as `GET /document-verification/by-hash/{sha256}`.
  */
 @Controller({ path: "verify/document", version: "1" })
 @AllowAnonymous()

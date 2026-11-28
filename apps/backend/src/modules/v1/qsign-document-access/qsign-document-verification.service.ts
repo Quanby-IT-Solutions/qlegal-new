@@ -30,11 +30,13 @@ import {
 	scannedCodeForTrail,
 } from "./lib/public-verification-record"
 import {
+	findArchivedNotarizedProjectBySha256,
 	findQsignDocumentAccessByCode,
 	findQsignDocumentAccessBySha256,
 	findSealedQsignProjectBySha256,
 	normalizeSha256Hex,
 	projectIdsForQsignDocumentAccess,
+	type ArchivedNotarizedProjectRow,
 	type QsignDocumentAccessRow,
 } from "./lib/qsign-document-access.lookup"
 import { qsignDocumentRoleOf } from "./lib/qsign-document-party"
@@ -186,7 +188,9 @@ export class QsignDocumentVerificationService {
 
 		const checkedAt = new Date()
 		const sessionId = mintVerificationSessionId(checkedAt)
-		const legacy = await findSealedQsignProjectBySha256(sha256)
+		const legacy =
+			(await findSealedQsignProjectBySha256(sha256)) ??
+			(await findArchivedNotarizedProjectBySha256(sha256))
 		if (legacy) {
 			const result = await this.legacyRecord(legacy, sessionId, checkedAt)
 			await recordQsignVerificationEvent({
@@ -234,12 +238,14 @@ export class QsignDocumentVerificationService {
 	 * no parties and no document view), read from the same ENB entry key.
 	 */
 	private async legacyRecord(
-		project: NonNullable<Awaited<ReturnType<typeof findSealedQsignProjectBySha256>>>,
+		project: ArchivedNotarizedProjectRow,
 		sessionId: string,
 		checkedAt: Date
 	): Promise<DocumentHashLegacyVerified> {
 		const [act, notary] = await Promise.all([
-			this.enbAct(project.enpUserId, project.documentFileObjectId),
+			project.documentFileObjectId
+				? this.enbAct(project.enpUserId, project.documentFileObjectId)
+				: null,
 			this.notary(project.enpUserId),
 		])
 		const sealedAt = project.sealedAt ?? checkedAt
