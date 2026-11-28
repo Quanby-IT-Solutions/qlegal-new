@@ -450,6 +450,11 @@ class _IconPreview extends StatelessWidget {
       width: AppSizing.illustrationMd,
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        // Start-aligned so a short caption such as "Help" is painted on a whole
+        // pixel. Centering it in a 112px cell puts it at x=201.7, where fringe
+        // pixels outnumber the ink and the contrast guideline reports the
+        // antialiased mid-tone (#A1A8B2) instead of the actual secondary ink.
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           QIcon(asset, size: AppSizing.iconLg),
           const SizedBox(height: AppSpacing.xxs),
