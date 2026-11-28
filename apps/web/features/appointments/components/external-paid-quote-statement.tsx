@@ -29,6 +29,7 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
+import { isLockedRenotarizationFeeRemarks } from "@/features/registry/lib/renotarization-handoff"
 
 import {
 	downloadExternalPaidQuoteStatement,
@@ -83,7 +84,7 @@ export function quoteLineFeeRemarksForSubmit(input: {
 
 /** True when `value` is a stored preset, not an in-progress Other draft with leftover spaces. */
 function isExactNotarialFeePreset(value: string): boolean {
-	return value === value.trim() && matchNotarialFeeReasonPreset(value) != null
+	return value === value.trim() && matchNotarialFeeReasonPreset(value) !== null
 }
 
 export function FeeRemarksField({
@@ -119,7 +120,7 @@ export function FeeRemarksField({
 		}
 		if (
 			isBareOtherFeeRemarks(value) ||
-			(value.trim() !== "" && matchNotarialFeeReasonPreset(value) == null)
+			(value.trim() !== "" && matchNotarialFeeReasonPreset(value) === null)
 		) {
 			setChoseOther(true)
 		}
@@ -134,6 +135,8 @@ export function FeeRemarksField({
 	const selected = showRemarks ? NOTARIAL_FEE_REASON_OTHER : parsed.reason || null
 	const selectedOption = NOTARIAL_FEE_REASON_OPTIONS.find(option => option.value === selected)
 	const remarksValue = isBareOtherFeeRemarks(value) || value === "" ? "" : value
+	const lockedRenotarization = isLockedRenotarizationFeeRemarks(value)
+	const fieldDisabled = Boolean(disabled || lockedRenotarization)
 
 	return (
 		<div className="space-y-1.5">
@@ -141,7 +144,7 @@ export function FeeRemarksField({
 			<Select
 				value={selected}
 				onValueChange={next => {
-					if (typeof next !== "string") return
+					if (lockedRenotarization || typeof next !== "string") return
 					if (next === NOTARIAL_FEE_REASON_OTHER) {
 						setChoseOther(true)
 						onChange(
@@ -154,7 +157,7 @@ export function FeeRemarksField({
 					setChoseOther(false)
 					onChange(next)
 				}}
-				disabled={disabled}
+				disabled={fieldDisabled}
 			>
 				<SelectTrigger
 					id={`${id}-reason`}
@@ -182,6 +185,7 @@ export function FeeRemarksField({
 						id={id}
 						value={remarksValue}
 						onChange={event => {
+							if (lockedRenotarization) return
 							const next = event.target.value
 							onChange(next === "" ? NOTARIAL_FEE_REASON_OTHER : next)
 						}}
@@ -190,7 +194,8 @@ export function FeeRemarksField({
 						aria-invalid={ariaInvalid || undefined}
 						aria-describedby={ariaDescribedBy}
 						required={required}
-						disabled={disabled}
+						disabled={fieldDisabled}
+						readOnly={lockedRenotarization || undefined}
 						className="max-h-48 overflow-y-auto break-words whitespace-pre-wrap"
 						rows={3}
 					/>

@@ -279,6 +279,12 @@ export const adminNavItems: NavItem[] = [
 			]
 		: []),
 	{
+		label: "DocOnChain Backfill",
+		shortLabel: "Backfill",
+		href: "/admin/notarized-document-backfill" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Consultation Logs",
 		shortLabel: "Consult",
 		href: "/admin/consultation-logs" as Route,

@@ -427,7 +427,7 @@ export function EnpSidebarShell({
 				<SidebarProvider
 					defaultOpen
 					className={cn(
-						"enp-notarioph bg-background relative",
+						"enp-notarioph bg-background relative overflow-x-hidden",
 						fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 					)}
 					style={firmThemeStyle(profile?.firmBranding)}
@@ -464,16 +464,18 @@ export function EnpSidebarShell({
 					<SidebarInset
 						className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
 					>
-						<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
-							<div className="flex h-14 items-center gap-3 px-4">
-								<SidebarTrigger />
+						<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 min-w-0 shrink-0 overflow-x-hidden border-b backdrop-blur">
+							<div className="flex h-14 min-w-0 items-center gap-1.5 px-3 sm:gap-2 sm:px-4 md:gap-3">
+								<SidebarTrigger className="shrink-0" />
 								<div className="min-w-0 flex-1" />
-								<HeaderExpiryWarningIndicator />
-								<WhatsNewMenu />
-								<NavigationNoticeButton initiallyHidden={phNoticeHidden} />
-								<SiteNotificationsMenu />
-								<ThemeSwitcher />
-								{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}
+								<div className="flex min-w-0 shrink items-center justify-end gap-1 sm:gap-1.5 md:gap-2">
+									<HeaderExpiryWarningIndicator />
+									<WhatsNewMenu />
+									<NavigationNoticeButton initiallyHidden={phNoticeHidden} />
+									<SiteNotificationsMenu />
+									<ThemeSwitcher />
+									{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}
+								</div>
 							</div>
 							<HeaderExpiryWarningStrip />
 						</header>

@@ -84,6 +84,18 @@ describe("admin navigation", () => {
 		)
 	})
 
+	it("shows DocOnChain backfill only to super admins", () => {
+		expect(getNavItemsByRole("super_admin")).toContainEqual(
+			expect.objectContaining({
+				href: "/admin/notarized-document-backfill",
+				label: "DocOnChain Backfill",
+			})
+		)
+		expect(getNavItemsByRole("admin")).not.toContainEqual(
+			expect.objectContaining({ href: "/admin/notarized-document-backfill" })
+		)
+	})
+
 	it("shows Submit SCP Date only to super admins", () => {
 		expect(getNavItemsByRole("super_admin")).toContainEqual(
 			expect.objectContaining({ href: "/admin/submit-scp-date", label: "Submit SCP Date" })
