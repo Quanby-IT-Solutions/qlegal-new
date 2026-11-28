@@ -9,6 +9,7 @@ import { detectUnsupportedBrowser, type UnsupportedBrowser } from "@/core/lib/br
 import { renderUnsupportedBrowserHtml } from "@/core/lib/unsupported-browser-html"
 
 import { forwardAdminPathname } from "./proxy-admin-path"
+import { stripNativeClientHeadersFromApi } from "./proxy-api-headers"
 
 const NEXT_ROUTER_VARY_HEADERS = [
 	"RSC",
@@ -106,7 +107,10 @@ export async function proxy(req: NextRequest) {
 		// Lazy-load env-dependent gates so a validation/import failure cannot
 		// block the unsupported-browser short-circuit above.
 		const { runAppProxyGates } = await import("./proxy-app-gates")
-		return hardenNextRouteResponse(req, forwardAdminPathname(req, await runAppProxyGates(req)))
+		return hardenNextRouteResponse(
+			req,
+			stripNativeClientHeadersFromApi(req, forwardAdminPathname(req, await runAppProxyGates(req)))
+		)
 	} catch (error) {
 		console.error("[proxy] unhandled error", error)
 		// Caught errors never reach instrumentation's onRequestError, so report here.
@@ -119,7 +123,10 @@ export async function proxy(req: NextRequest) {
 		}
 		const unsupported = detectUnsupportedBrowser(ua)
 		if (unsupported) return unsupportedBrowserResponse(unsupported)
-		return hardenNextRouteResponse(req, forwardAdminPathname(req, NextResponse.next()))
+		return hardenNextRouteResponse(
+			req,
+			stripNativeClientHeadersFromApi(req, forwardAdminPathname(req, NextResponse.next()))
+		)
 	}
 }
 

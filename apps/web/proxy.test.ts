@@ -32,3 +32,16 @@ describe("proxy unsupported-browser short-circuit", () => {
 		expect(response.headers.get("x-middleware-next")).toBe("1")
 	})
 })
+
+describe("proxy strips the native-client header from /api requests", () => {
+	it("forwards /api/v1/auth/get-session without X-Qlegal-Client", async () => {
+		const req = new NextRequest("https://app.example.test/api/v1/auth/get-session", {
+			headers: { "x-qlegal-client": "mobile", "user-agent": "Mozilla/5.0 Chrome/130" },
+		})
+		const response = await proxy(req)
+		expect(response.headers.get("x-middleware-next")).toBe("1")
+		expect(response.headers.get("x-middleware-override-headers")?.split(",")).not.toContain(
+			"x-qlegal-client"
+		)
+	})
+})
