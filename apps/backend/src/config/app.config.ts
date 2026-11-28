@@ -31,7 +31,7 @@ export function isResumableChunkRequest(req: { method: string; path: string }): 
  * Response headers browsers may read. `set-auth-token` is deliberately not listed:
  * it is the Better Auth bearer token, and only the native mobile app should see it.
  * The auth plugin withholds the header unless the request sends
- * `X-Qlegal-Client: mobile` *and* has no `Origin`, and it also strips
+ * `X-Qlegal-Client: mobile` *and* has no `Origin` and no `Sec-Fetch-*`, and it also strips
  * `set-auth-token` from `Access-Control-Expose-Headers` on every path. Omitting
  * it here is defense in depth: even if a response were to include the token,
  * cross-origin JavaScript could not read it. Native HTTP clients are not bound

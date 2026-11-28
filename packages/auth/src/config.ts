@@ -1044,9 +1044,10 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			 * D1: `requireSignature: true` — a raw `session.token` from the database cannot
 			 * authenticate; only the HMAC-signed form is accepted.
 			 * D2: `set-auth-token` is emitted only when the request sends `X-Qlegal-Client:
-			 * mobile` and has no `Origin` (native Dio). A browser that spoofs the header
-			 * still sends `Origin`, so the token is stripped. The CORS expose entry is
-			 * removed on every path. See `mobile-bearer.ts`.
+			 * mobile` and has no `Origin` and no `Sec-Fetch-*` (native Dio). A browser that
+			 * spoofs the header carries `Origin` (CORS, non-GET) or `Sec-Fetch-*` (every
+			 * request, including a same-origin GET), so the token is stripped. The CORS
+			 * expose entry is removed on every path. See `mobile-bearer.ts`.
 			 * D3: a cookie for one user and a bearer for another is rejected with 401, before
 			 * the stock hook can overwrite the request cookie and silently switch identity.
 			 */

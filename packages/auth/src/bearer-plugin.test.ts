@@ -69,23 +69,41 @@ afterEach(() => {
 	resetMemory()
 })
 
-/** Native mobile: the Flutter client header and no Origin. */
-function nativeHeaders(init?: HeadersInit): Headers {
+type HeaderInit = Record<string, string>
+
+/** Native mobile: the Flutter client header, no Origin and no Sec-Fetch-*. */
+function nativeHeaders(init: HeaderInit = {}): Headers {
+	const headers = new Headers(init)
+	headers.delete("origin")
+	headers.delete("sec-fetch-site")
+	headers.delete("sec-fetch-mode")
+	headers.set("X-Qlegal-Client", "mobile")
+	return headers
+}
+
+/** A browser page on an allowed origin spoofing the mobile header: Origin is present. */
+function spoofedHeaders(init: HeaderInit = {}): Headers {
+	const headers = new Headers({ origin: ORIGIN, ...init })
+	headers.set("X-Qlegal-Client", "mobile")
+	return headers
+}
+
+/**
+ * A same-origin browser GET spoofing the mobile header. Browsers send no `Origin` on a
+ * same-origin GET, but always send `Sec-Fetch-Site` / `Sec-Fetch-Mode`, which page
+ * JavaScript cannot set or remove.
+ */
+function sameOriginFetchHeaders(init: HeaderInit = {}): Headers {
 	const headers = new Headers(init)
 	headers.delete("origin")
 	headers.set("X-Qlegal-Client", "mobile")
+	headers.set("Sec-Fetch-Site", "same-origin")
+	headers.set("Sec-Fetch-Mode", "cors")
 	return headers
 }
 
-/** A browser page spoofing the mobile header: Origin is always present. */
-function spoofedHeaders(init?: HeadersInit): Headers {
-	const headers = new Headers({ origin: ORIGIN, ...(init as Record<string, string> | undefined) })
-	headers.set("X-Qlegal-Client", "mobile")
-	return headers
-}
-
-function webHeaders(init?: HeadersInit): Headers {
-	return new Headers({ origin: ORIGIN, ...(init as Record<string, string> | undefined) })
+function webHeaders(init: HeaderInit = {}): Headers {
+	return new Headers({ origin: ORIGIN, ...init })
 }
 
 function expectNoBearerToken(response: Response): void {
@@ -259,6 +277,45 @@ describe("D2 — set-auth-token is only emitted to native mobile clients", () =>
 		)
 		expect(refreshed.status).toBe(200)
 		expectNativeBearerToken(refreshed)
+	})
+
+	it("does not emit or expose set-auth-token on a same-origin sign-in with Sec-Fetch-* and no Origin", async () => {
+		resetMemory()
+		const auth = createAuth()
+		await signUp(auth, "d2-fetch-signin@example.com", webHeaders())
+		const signedIn = await signIn(auth, "d2-fetch-signin@example.com", sameOriginFetchHeaders())
+		expect(signedIn.status).toBe(200)
+		expectNoBearerToken(signedIn)
+		expect(cookieHeaderFrom(signedIn).value).toBeTruthy()
+	})
+
+	it("does not emit set-auth-token when only Sec-Fetch-Site or only Sec-Fetch-Mode is present", async () => {
+		resetMemory()
+		const auth = createAuth()
+		await signUp(auth, "d2-fetch-partial@example.com", webHeaders())
+		for (const name of ["Sec-Fetch-Site", "Sec-Fetch-Mode"]) {
+			const headers = nativeHeaders()
+			headers.set(name, name === "Sec-Fetch-Site" ? "same-origin" : "cors")
+			const signedIn = await signIn(auth, "d2-fetch-partial@example.com", headers)
+			expect(signedIn.status).toBe(200)
+			expectNoBearerToken(signedIn)
+		}
+	})
+
+	it("does not emit or expose set-auth-token on a same-origin get-session past updateAge (R5-1)", async () => {
+		resetMemory()
+		const auth = createAuth()
+		await signUp(auth, "d2-fetch-refresh@example.com", nativeHeaders())
+		const signedIn = await signIn(auth, "d2-fetch-refresh@example.com", nativeHeaders())
+		const token = expectNativeBearerToken(signedIn)
+		const cookie = cookieHeaderFrom(signedIn)
+		ageSessionsForRefresh()
+		const refreshed = await getSessionHttp(auth, sameOriginFetchHeaders({ cookie: cookie.header }))
+		expect(refreshed.status).toBe(200)
+		expectNoBearerToken(refreshed)
+		// the refresh did happen: the cookie was re-issued, only the bearer copy is withheld
+		expect(refreshed.headers.getSetCookie().some(line => line.includes("session_token"))).toBe(true)
+		expect(token).toContain(".")
 	})
 
 	it("does not emit or expose set-auth-token on a spoofed get-session past updateAge", async () => {

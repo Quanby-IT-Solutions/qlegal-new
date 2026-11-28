@@ -10,19 +10,31 @@ import { bearer } from "better-auth/plugins"
  * (`notarioph`) and is not unique to the phone. `X-Qlegal-Client: mobile` is the app's
  * explicit "this is the phone" header; the web app does not send it.
  *
- * The header is accepted only when the request has **no `Origin`**. Browsers always
- * send `Origin` on a CORS request (and on same-origin scripted requests). Native
- * HTTP clients (Dio on Android/iOS) do not send `Origin` unless the app sets one.
+ * A request counts as native only when ALL of these hold:
+ * 1. `X-Qlegal-Client: mobile` is present;
+ * 2. there is no `Origin`;
+ * 3. there is no `Sec-Fetch-Site` and no `Sec-Fetch-Mode`.
  *
- * Limits: a non-browser client can omit `Origin` and spoof the header. A header can
- * also be spoofed; it is not a forbidden header. The real browser protection is:
- * 1. With an `Origin`, `set-auth-token` is stripped even if the mobile header is
- *    present, so a page on an allowed CORS origin cannot receive the bearer token.
- * 2. `set-auth-token` is removed from `Access-Control-Expose-Headers` on every
- *    path, including the native one. Cross-origin JavaScript cannot read it even
- *    if emission were to regress.
- * 3. CORS preflight does not allow `x-qlegal-client` (see `configureCors`), so a
- *    cross-origin page cannot send the spoofed header in the first place.
+ * Why (2) alone is not enough: browsers send `Origin` on CORS and on non-GET
+ * same-origin requests, but a **same-origin GET sends no `Origin`**. A page on the web
+ * host (the Next `/api` rewrite keeps `/api` same-origin in dev) could therefore call
+ * `get-session` with the spoofed header and read the refreshed token. Every modern
+ * browser also attaches `Sec-Fetch-Site` / `Sec-Fetch-Mode` to every request, and they
+ * are forbidden header names: page JavaScript cannot set, remove or forge them. The
+ * Flutter app (Dio on `dart:io` `HttpClient`) sends neither; it only sends the
+ * headers it is given.
+ *
+ * Limits: this is still a request-header heuristic. A non-browser client (curl, a
+ * script) can send the mobile header with no `Origin` and no `Sec-Fetch-*`, and gets a
+ * token, but it must already hold valid credentials to obtain one. An old browser
+ * that sends no `Sec-Fetch-*` and no `Origin` on a same-origin GET is not covered by
+ * (3); the CORS expose-header removal and the web proxy stripping the mobile header
+ * (`apps/web/proxy-api-headers.ts`) cover that residual case. A same-origin XSS can
+ * read the session cookie's effects anyway.
+ *
+ * Independent of the signal, `set-auth-token` is removed from
+ * `Access-Control-Expose-Headers` on every path, and is not in `CORS_EXPOSED_HEADERS`,
+ * so cross-origin JavaScript can never read it.
  */
 export const MOBILE_CLIENT_HEADER = "x-qlegal-client"
 export const MOBILE_CLIENT_VALUE = "mobile"
@@ -35,14 +47,27 @@ export function hasRequestOrigin(
 	return origin !== null && origin.trim() !== ""
 }
 
+/** True when a browser stamped the request with `Sec-Fetch-Site` or `Sec-Fetch-Mode`. */
+export function hasFetchMetadata(
+	headers: Headers | Record<string, unknown> | null | undefined
+): boolean {
+	return (
+		(requestHeader(headers, "sec-fetch-site")?.trim() ?? "") !== "" ||
+		(requestHeader(headers, "sec-fetch-mode")?.trim() ?? "") !== ""
+	)
+}
+
 /**
- * Native mobile client: `X-Qlegal-Client: mobile` and no `Origin`.
- * A browser request that spoofs the mobile header still has an `Origin` and is rejected.
+ * Native mobile client: `X-Qlegal-Client: mobile`, no `Origin`, and no `Sec-Fetch-*`.
+ * A browser request that spoofs the mobile header is rejected: cross-origin and
+ * non-GET requests carry `Origin`, and every browser request (including a same-origin
+ * GET, which has no `Origin`) carries the unforgeable `Sec-Fetch-*` headers.
  */
 export function isMobileAuthClient(
 	headers: Headers | Record<string, unknown> | null | undefined
 ): boolean {
 	if (hasRequestOrigin(headers)) return false
+	if (hasFetchMetadata(headers)) return false
 	return requestHeader(headers, MOBILE_CLIENT_HEADER)?.trim().toLowerCase() === MOBILE_CLIENT_VALUE
 }
 
@@ -124,7 +149,7 @@ function headersFrom(ctx: HookContext): Headers {
 			if (typeof value === "string") headers.set(key, value)
 		}
 	}
-	for (const name of [MOBILE_CLIENT_HEADER, "origin"]) {
+	for (const name of [MOBILE_CLIENT_HEADER, "origin", "sec-fetch-site", "sec-fetch-mode"]) {
 		const value = ctx.getHeader?.(name)
 		if (value !== undefined && value !== null && !headers.has(name)) headers.set(name, value)
 	}
@@ -139,7 +164,7 @@ function headersFrom(ctx: HookContext): Headers {
  *     is accepted.
  * D2. The stock after-hook always copies the session cookie into `set-auth-token`
  *     and exposes that header. We keep `set-auth-token` only for native mobile
- *     clients ({@link isMobileAuthClient}: header present, no `Origin`). The
+ *     clients ({@link isMobileAuthClient}: header, no `Origin`, no `Sec-Fetch-*`). The
  *     CORS expose entry is stripped on every path, including native.
  * D3. If a request presents both a session cookie and a Bearer token, and their
  *     unsigned session tokens differ, the request is rejected with 401. A match

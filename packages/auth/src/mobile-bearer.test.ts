@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	bearerTokenFromAuthorization,
 	cookieValue,
+	hasFetchMetadata,
 	hasRequestOrigin,
 	isMobileAuthClient,
 	MOBILE_CLIENT_HEADER,
@@ -37,6 +38,34 @@ describe("isMobileAuthClient", () => {
 		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Client": "mobile", "Origin": "null" }))).toBe(
 			false
 		)
+	})
+})
+
+describe("Sec-Fetch-* (same-origin GET sends no Origin)", () => {
+	it("rejects the mobile header when Sec-Fetch-Site or Sec-Fetch-Mode is present", () => {
+		expect(
+			isMobileAuthClient(
+				new Headers({ "X-Qlegal-Client": "mobile", "Sec-Fetch-Site": "same-origin" })
+			)
+		).toBe(false)
+		expect(
+			isMobileAuthClient(new Headers({ "X-Qlegal-Client": "mobile", "Sec-Fetch-Mode": "cors" }))
+		).toBe(false)
+		expect(
+			isMobileAuthClient({ "x-qlegal-client": "mobile", "sec-fetch-site": "same-origin" })
+		).toBe(false)
+	})
+
+	it("still accepts the native shape: header, no Origin, no Sec-Fetch-*", () => {
+		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Client": "mobile" }))).toBe(true)
+	})
+
+	it("hasFetchMetadata is true only for a non-empty Sec-Fetch-Site or Sec-Fetch-Mode", () => {
+		expect(hasFetchMetadata(new Headers({ "Sec-Fetch-Site": "none" }))).toBe(true)
+		expect(hasFetchMetadata(new Headers({ "Sec-Fetch-Mode": "navigate" }))).toBe(true)
+		expect(hasFetchMetadata(new Headers({ "Sec-Fetch-Dest": "empty" }))).toBe(false)
+		expect(hasFetchMetadata(new Headers())).toBe(false)
+		expect(hasFetchMetadata(undefined)).toBe(false)
 	})
 })
 
