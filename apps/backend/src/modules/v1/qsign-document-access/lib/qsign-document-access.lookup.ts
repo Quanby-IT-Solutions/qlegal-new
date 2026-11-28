@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNotNull, or } from "drizzle-orm"
 
-import { qsignDocumentAccess, quicksignProjects } from "@repo/db/schema"
+import { fileObjects, qsignDocumentAccess, quicksignProjects } from "@repo/db/schema"
 import { formatVerificationCode, normalizeVerificationCode } from "@repo/notarial-pdf"
 
 import { db } from "@/common/database/database.client"
@@ -175,6 +175,38 @@ export async function findSealedQsignProjectBySha256(sha256: string, reader: Rea
 			)
 		)
 		.orderBy(desc(quicksignProjects.sealedAt))
+		.limit(1)
+	return row ?? null
+}
+
+export type ArchivedNotarizedProjectRow = {
+	id: string
+	enpUserId: string
+	documentFileObjectId: string | null
+	title: string | null
+	sealedAt: Date | null
+}
+
+/**
+ * A project whose archived sealed PDF (`notarized_file_object_id` → `file_objects.sha256`)
+ * matches the uploaded bytes. Covers DocOnChain-era archives that never got a QS access row.
+ */
+export async function findArchivedNotarizedProjectBySha256(
+	sha256: string,
+	reader: Reader = db
+): Promise<ArchivedNotarizedProjectRow | null> {
+	const [row] = await reader
+		.select({
+			id: quicksignProjects.id,
+			enpUserId: quicksignProjects.enpUserId,
+			documentFileObjectId: quicksignProjects.documentFileObjectId,
+			title: quicksignProjects.title,
+			sealedAt: quicksignProjects.sealedAt,
+		})
+		.from(quicksignProjects)
+		.innerJoin(fileObjects, eq(fileObjects.id, quicksignProjects.notarizedFileObjectId))
+		.where(and(eq(fileObjects.sha256, sha256), isNotNull(quicksignProjects.notarizedFileObjectId)))
+		.orderBy(desc(quicksignProjects.updatedAt))
 		.limit(1)
 	return row ?? null
 }

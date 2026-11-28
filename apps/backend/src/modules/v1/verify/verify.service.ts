@@ -18,7 +18,23 @@ import {
 } from "@/utils/build-doconchain-document-stamp"
 
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
+const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
 const CERTIFICATE_ACCESS_TTL_MS = 15 * 60 * 1000
+
+function escapeLikePattern(value: string): string {
+	return value.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_")
+}
+
+function parseDocumentCodeFromActDescription(description: string | null | undefined): string | null {
+	if (!description?.trim()) return null
+	for (const segment of description.split("|")) {
+		const trimmed = segment.trim()
+		if (trimmed.startsWith(MEETING_DC_CODE_PREFIX)) {
+			return trimmed.slice(MEETING_DC_CODE_PREFIX.length).trim() || null
+		}
+	}
+	return null
+}
 
 type CertificateAccessEntry = {
 	token: string
@@ -93,6 +109,20 @@ export class VerifyService {
 			if (!mimeHint.endsWith(".pdf") && input.pdf.subarray(0, 5).toString("utf8") !== "%PDF-") {
 				throw new BadRequestException("Only PDF documents can be verified.")
 			}
+		}
+
+		// Prefer the local notarial ledger (backfilled vault code + optional archived PDF) so
+		// verification keeps working after DocOnChain is removed. Fall through to live DocOnChain
+		// only when this code is not on file yet.
+		if (code && !hasPdf) {
+			const local = await this.verifyFromLocalLedger({
+				code,
+				actNumber,
+				projectUuid: projectUuidInput,
+				now,
+				nowIso,
+			})
+			if (local) return local
 		}
 
 		let registryContext = await this.loadRegistryContext({
@@ -377,6 +407,101 @@ export class VerifyService {
 		}
 	}
 
+	/**
+	 * Local ledger path for DocOnChain-era vault codes stored as `qlegal-dc-code:…` on the
+	 * registry act (and optionally an archived sealed PDF on the QuickSign project). Returns
+	 * null when the code is not on file so callers can fall through to live DocOnChain.
+	 */
+	private async verifyFromLocalLedger(args: {
+		code: string
+		actNumber?: string
+		projectUuid?: string
+		now: Date
+		nowIso: string
+	}): Promise<VerifyDocumentResult | null> {
+		const act = await this.findActByDocumentCode(args.code)
+		if (!act) return null
+
+		if (args.actNumber && act.actNumber !== args.actNumber) {
+			this.log.warn(
+				`Verify local ledger: code ${args.code.slice(0, 12)}… matches act ${act.actNumber} but request sent ${args.actNumber}`
+			)
+			return null
+		}
+
+		const storedCode = parseDocumentCodeFromActDescription(act.description) ?? args.code
+		const doconchainProjectUuid =
+			parseProjectUuidFromActDescription(act.description) ??
+			(args.projectUuid?.trim() || null)
+
+		if (
+			args.projectUuid?.trim() &&
+			doconchainProjectUuid &&
+			args.projectUuid.trim() !== doconchainProjectUuid
+		) {
+			return null
+		}
+
+		let title = act.title
+		let hasArchive = false
+		if (doconchainProjectUuid) {
+			const [project] = await db
+				.select({
+					title: quicksignProjects.title,
+					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.doconchainProjectUuid, doconchainProjectUuid))
+				.limit(1)
+			if (project?.title?.trim()) title = project.title.trim()
+			hasArchive = Boolean(project?.notarizedFileObjectId)
+		}
+
+		const enpName = await this.loadEnpDisplayName(act.enpUserId)
+
+		return {
+			isValid: true,
+			verificationStatus: "verified",
+			documentId: act.id,
+			documentCode: storedCode,
+			actNumber: act.actNumber,
+			title,
+			enpName,
+			executedAt: act.executedAt.toISOString(),
+			verifiedAt: args.nowIso,
+			reason: null,
+			message: hasArchive
+				? "Verified against the local sealed document ledger."
+				: "Verified against the notarial register (document code on file).",
+			doconchainProjectUuid,
+			doconchainVerificationUuid: null,
+			certificateAccessKey: null,
+			hasCertificateOfCompletion: false,
+			doconchainDetails: null,
+			createdAt: args.now,
+			updatedAt: args.now,
+		}
+	}
+
+	private async findActByDocumentCode(
+		code: string
+	): Promise<typeof registryActs.$inferSelect | null> {
+		const trimmed = code.trim()
+		if (!trimmed) return null
+		const needle = `${MEETING_DC_CODE_PREFIX}${escapeLikePattern(trimmed)}`
+		const rows = await db
+			.select()
+			.from(registryActs)
+			.where(sql`${registryActs.description} LIKE ${`%${needle}%`} ESCAPE '\\'`)
+			.limit(25)
+		const lower = trimmed.toLowerCase()
+		return (
+			rows.find(
+				row => parseDocumentCodeFromActDescription(row.description)?.toLowerCase() === lower
+			) ?? null
+		)
+	}
+
 	private async loadRegistryContext(input: {
 		actNumber?: string
 		projectUuid?: string
@@ -417,6 +542,8 @@ export class VerifyService {
 				.where(sql`${registryActs.description} LIKE ${`%${needle}%`}`)
 				.limit(1)
 			actRow = row
+		} else if (input.code?.trim()) {
+			actRow = (await this.findActByDocumentCode(input.code.trim())) ?? undefined
 		}
 
 		if (!actRow && input.projectUuid) {
