@@ -69,7 +69,16 @@ afterEach(() => {
 	resetMemory()
 })
 
-function mobileHeaders(init?: HeadersInit): Headers {
+/** Native mobile: the Flutter client header and no Origin. */
+function nativeHeaders(init?: HeadersInit): Headers {
+	const headers = new Headers(init)
+	headers.delete("origin")
+	headers.set("X-Qlegal-Client", "mobile")
+	return headers
+}
+
+/** A browser page spoofing the mobile header: Origin is always present. */
+function spoofedHeaders(init?: HeadersInit): Headers {
 	const headers = new Headers({ origin: ORIGIN, ...(init as Record<string, string> | undefined) })
 	headers.set("X-Qlegal-Client", "mobile")
 	return headers
@@ -77,6 +86,31 @@ function mobileHeaders(init?: HeadersInit): Headers {
 
 function webHeaders(init?: HeadersInit): Headers {
 	return new Headers({ origin: ORIGIN, ...(init as Record<string, string> | undefined) })
+}
+
+function expectNoBearerToken(response: Response): void {
+	expect(response.headers.get("set-auth-token")).toBeNull()
+	const expose = response.headers.get("Access-Control-Expose-Headers") ?? ""
+	expect(expose.toLowerCase()).not.toContain("set-auth-token")
+}
+
+function expectNativeBearerToken(response: Response): string {
+	const token = response.headers.get("set-auth-token")
+	expect(token).toBeTruthy()
+	expect(token).toContain(".")
+	const expose = response.headers.get("Access-Control-Expose-Headers") ?? ""
+	expect(expose.toLowerCase()).not.toContain("set-auth-token")
+	return token!
+}
+
+/** Force get-session past `updateAge` so Better Auth re-issues the session cookie. */
+const EXPIRES_IN_MS = 60 * 60 * 24 * 7 * 1000
+const UPDATE_AGE_MS = 60 * 60 * 24 * 1000
+
+function ageSessionsForRefresh(): void {
+	for (const row of memoryState.session) {
+		row.expiresAt = new Date(Date.now() + EXPIRES_IN_MS - UPDATE_AGE_MS - 5_000)
+	}
 }
 
 function sessionCookieName(setCookie: string[]): string {
@@ -148,14 +182,14 @@ describe("D1 — unsigned raw session tokens do not authenticate", () => {
 	it("rejects a raw DB session.token and accepts the signed token", async () => {
 		resetMemory()
 		const auth = createAuth()
-		const issued = await signUp(auth, "d1@example.com", mobileHeaders())
+		const issued = await signUp(auth, "d1@example.com", nativeHeaders())
 		expect(issued.status).toBe(200)
 		const signed = issued.headers.get("set-auth-token")
 		expect(signed).toBeTruthy()
 		expect(signed).toContain(".")
 
 		const accepted = await auth.api.getSession({
-			headers: mobileHeaders({ authorization: `Bearer ${signed}` }),
+			headers: nativeHeaders({ authorization: `Bearer ${signed}` }),
 			asResponse: true,
 		})
 		expect(accepted.status).toBe(200)
@@ -167,7 +201,7 @@ describe("D1 — unsigned raw session tokens do not authenticate", () => {
 		expect(memoryState.session.some(row => row.token === raw)).toBe(true)
 
 		const rejected = await auth.api.getSession({
-			headers: mobileHeaders({ authorization: `Bearer ${raw}` }),
+			headers: nativeHeaders({ authorization: `Bearer ${raw}` }),
 			asResponse: true,
 		})
 		const rejectedBody = (await rejected.json().catch(() => null)) as { user?: unknown } | null
@@ -180,31 +214,66 @@ describe("D1 — unsigned raw session tokens do not authenticate", () => {
 	})
 })
 
-describe("D2 — set-auth-token is only emitted to mobile clients", () => {
-	it("does not expose set-auth-token on a web sign-in (no mobile header)", async () => {
+describe("D2 — set-auth-token is only emitted to native mobile clients", () => {
+	it("does not emit or expose set-auth-token on a web sign-in (no mobile header)", async () => {
 		resetMemory()
 		const auth = createAuth()
 		await signUp(auth, "d2-web@example.com", webHeaders())
-		// Sign out any session cookies the sign-up just set; sign-in is a fresh browser request.
 		const signedIn = await signIn(auth, "d2-web@example.com", webHeaders())
 		expect(signedIn.status).toBe(200)
-		expect(signedIn.headers.get("set-auth-token")).toBeNull()
-		const expose = signedIn.headers.get("Access-Control-Expose-Headers") ?? ""
-		expect(expose.toLowerCase()).not.toContain("set-auth-token")
+		expectNoBearerToken(signedIn)
 		expect(cookieHeaderFrom(signedIn).value).toBeTruthy()
 	})
 
-	it("emits a signed set-auth-token on a mobile sign-in (X-Qlegal-Client: mobile)", async () => {
+	it("does not emit or expose set-auth-token when the mobile header is spoofed with an Origin (sign-in)", async () => {
 		resetMemory()
 		const auth = createAuth()
-		await signUp(auth, "d2-mobile@example.com", mobileHeaders())
-		const signedIn = await signIn(auth, "d2-mobile@example.com", mobileHeaders())
+		await signUp(auth, "d2-spoof-signin@example.com", webHeaders())
+		const signedIn = await signIn(auth, "d2-spoof-signin@example.com", spoofedHeaders())
 		expect(signedIn.status).toBe(200)
-		const token = signedIn.headers.get("set-auth-token")
-		expect(token).toBeTruthy()
-		expect(token).toContain(".")
-		const raw = token!.split(".")[0]!
+		expectNoBearerToken(signedIn)
+		expect(cookieHeaderFrom(signedIn).value).toBeTruthy()
+	})
+
+	it("emits a signed set-auth-token on a native sign-in (header, no Origin) and does not expose it", async () => {
+		resetMemory()
+		const auth = createAuth()
+		await signUp(auth, "d2-mobile@example.com", nativeHeaders())
+		const signedIn = await signIn(auth, "d2-mobile@example.com", nativeHeaders())
+		expect(signedIn.status).toBe(200)
+		const token = expectNativeBearerToken(signedIn)
+		const raw = token.split(".")[0]!
 		expect(memoryState.session.some(row => row.token === raw)).toBe(true)
+	})
+
+	it("re-issues set-auth-token on a native get-session past updateAge, without exposing it", async () => {
+		resetMemory()
+		const auth = createAuth()
+		await signUp(auth, "d2-refresh-native@example.com", nativeHeaders())
+		const signedIn = await signIn(auth, "d2-refresh-native@example.com", nativeHeaders())
+		const token = expectNativeBearerToken(signedIn)
+		ageSessionsForRefresh()
+		const refreshed = await getSessionHttp(
+			auth,
+			nativeHeaders({ authorization: `Bearer ${token}` })
+		)
+		expect(refreshed.status).toBe(200)
+		expectNativeBearerToken(refreshed)
+	})
+
+	it("does not emit or expose set-auth-token on a spoofed get-session past updateAge", async () => {
+		resetMemory()
+		const auth = createAuth()
+		await signUp(auth, "d2-refresh-spoof@example.com", nativeHeaders())
+		const signedIn = await signIn(auth, "d2-refresh-spoof@example.com", nativeHeaders())
+		const token = expectNativeBearerToken(signedIn)
+		ageSessionsForRefresh()
+		const refreshed = await getSessionHttp(
+			auth,
+			spoofedHeaders({ authorization: `Bearer ${token}` })
+		)
+		expect(refreshed.status).toBe(200)
+		expectNoBearerToken(refreshed)
 	})
 })
 
@@ -212,11 +281,11 @@ describe("D3 — a cookie for user A plus a bearer for user B is rejected", () =
 	it("returns 401 when the cookie and bearer identify different users", async () => {
 		resetMemory()
 		const auth = createAuth()
-		const userA = await signUp(auth, "d3-a@example.com", mobileHeaders())
+		const userA = await signUp(auth, "d3-a@example.com", nativeHeaders())
 		const cookieA = cookieHeaderFrom(userA)
 		const bearerA = userA.headers.get("set-auth-token")
 		expect(bearerA).toBeTruthy()
-		const userB = await signUp(auth, "d3-b@example.com", mobileHeaders())
+		const userB = await signUp(auth, "d3-b@example.com", nativeHeaders())
 		const bearerB = userB.headers.get("set-auth-token")
 		expect(bearerB).toBeTruthy()
 		expect(unsignedOf(cookieA.value)).not.toBe(unsignedOf(bearerB!))
@@ -233,7 +302,7 @@ describe("D3 — a cookie for user A plus a bearer for user B is rejected", () =
 		// Same token on both credentials still authenticates (the mobile app may send both).
 		const matched = await getSessionHttp(
 			auth,
-			mobileHeaders({
+			nativeHeaders({
 				cookie: cookieA.header,
 				authorization: `Bearer ${bearerA}`,
 			})

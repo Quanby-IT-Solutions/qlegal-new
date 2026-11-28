@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
 	bearerTokenFromAuthorization,
 	cookieValue,
+	hasRequestOrigin,
 	isMobileAuthClient,
 	MOBILE_CLIENT_HEADER,
 	MOBILE_CLIENT_VALUE,
@@ -22,6 +23,29 @@ describe("isMobileAuthClient", () => {
 		expect(isMobileAuthClient(new Headers())).toBe(false)
 		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Client": "web" }))).toBe(false)
 		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Platform-Id": "notarioph" }))).toBe(false)
+	})
+
+	it("rejects the mobile header when an Origin is also present", () => {
+		expect(
+			isMobileAuthClient(
+				new Headers({ "X-Qlegal-Client": "mobile", "Origin": "http://localhost:3001" })
+			)
+		).toBe(false)
+		expect(
+			isMobileAuthClient({ "X-Qlegal-Client": "mobile", "origin": "http://localhost:3001" })
+		).toBe(false)
+		expect(isMobileAuthClient(new Headers({ "X-Qlegal-Client": "mobile", "Origin": "null" }))).toBe(
+			false
+		)
+	})
+})
+
+describe("hasRequestOrigin", () => {
+	it("is true for a non-empty Origin and false when the header is missing", () => {
+		expect(hasRequestOrigin(new Headers({ Origin: "http://localhost:3001" }))).toBe(true)
+		expect(hasRequestOrigin(new Headers({ Origin: "null" }))).toBe(true)
+		expect(hasRequestOrigin(new Headers())).toBe(false)
+		expect(hasRequestOrigin(new Headers({ Origin: "  " }))).toBe(false)
 	})
 })
 

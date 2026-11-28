@@ -1044,9 +1044,9 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			 * D1: `requireSignature: true` — a raw `session.token` from the database cannot
 			 * authenticate; only the HMAC-signed form is accepted.
 			 * D2: `set-auth-token` is emitted only when the request sends `X-Qlegal-Client:
-			 * mobile` (the Flutter app already does, on every request). See `mobile-bearer.ts`
-			 * for why this signal, its spoofability, and the real browser protection: strip
-			 * the header, and do not list it in `CORS_EXPOSED_HEADERS`.
+			 * mobile` and has no `Origin` (native Dio). A browser that spoofs the header
+			 * still sends `Origin`, so the token is stripped. The CORS expose entry is
+			 * removed on every path. See `mobile-bearer.ts`.
 			 * D3: a cookie for one user and a bearer for another is rejected with 401, before
 			 * the stock hook can overwrite the request cookie and silently switch identity.
 			 */

@@ -10,27 +10,39 @@ import { bearer } from "better-auth/plugins"
  * (`notarioph`) and is not unique to the phone. `X-Qlegal-Client: mobile` is the app's
  * explicit "this is the phone" header; the web app does not send it.
  *
- * Limits: this is a request header, so a client can spoof it. It is also not a
- * forbidden header — a browser page can set it after a CORS preflight (this API
- * reflects `Access-Control-Request-Headers`), and same-origin script can set it
- * without one.
+ * The header is accepted only when the request has **no `Origin`**. Browsers always
+ * send `Origin` on a CORS request (and on same-origin scripted requests). Native
+ * HTTP clients (Dio on Android/iOS) do not send `Origin` unless the app sets one.
  *
- * Real protection for browsers is therefore not "the header cannot be set". It is:
- * 1. `set-auth-token` is stripped from the response unless this header is present, so
- *    an ordinary web sign-in never receives the bearer token.
- * 2. `set-auth-token` is not in `CORS_EXPOSED_HEADERS`, so even if a cross-origin page
- *    spoofs the header and causes the token to be emitted, JavaScript in that page
- *    cannot read it.
- *
- * Same-origin XSS that spoofs the header and reads the response is still in scope;
- * that is already a full session compromise via the cookie.
+ * Limits: a non-browser client can omit `Origin` and spoof the header. A header can
+ * also be spoofed; it is not a forbidden header. The real browser protection is:
+ * 1. With an `Origin`, `set-auth-token` is stripped even if the mobile header is
+ *    present, so a page on an allowed CORS origin cannot receive the bearer token.
+ * 2. `set-auth-token` is removed from `Access-Control-Expose-Headers` on every
+ *    path, including the native one. Cross-origin JavaScript cannot read it even
+ *    if emission were to regress.
+ * 3. CORS preflight does not allow `x-qlegal-client` (see `configureCors`), so a
+ *    cross-origin page cannot send the spoofed header in the first place.
  */
 export const MOBILE_CLIENT_HEADER = "x-qlegal-client"
 export const MOBILE_CLIENT_VALUE = "mobile"
 
+/** True when the request carries a non-empty `Origin` (including the literal `null`). */
+export function hasRequestOrigin(
+	headers: Headers | Record<string, unknown> | null | undefined
+): boolean {
+	const origin = requestHeader(headers, "origin")
+	return origin !== null && origin.trim() !== ""
+}
+
+/**
+ * Native mobile client: `X-Qlegal-Client: mobile` and no `Origin`.
+ * A browser request that spoofs the mobile header still has an `Origin` and is rejected.
+ */
 export function isMobileAuthClient(
 	headers: Headers | Record<string, unknown> | null | undefined
 ): boolean {
+	if (hasRequestOrigin(headers)) return false
 	return requestHeader(headers, MOBILE_CLIENT_HEADER)?.trim().toLowerCase() === MOBILE_CLIENT_VALUE
 }
 
@@ -104,6 +116,21 @@ function headerFrom(ctx: HookContext, name: string): string | null {
 	return requestHeader(ctx.headers, name)
 }
 
+/** Request headers as a Headers object, including values only visible via getHeader. */
+function headersFrom(ctx: HookContext): Headers {
+	const headers = new Headers(ctx.headers instanceof Headers ? ctx.headers : undefined)
+	if (ctx.headers && !(ctx.headers instanceof Headers)) {
+		for (const [key, value] of Object.entries(ctx.headers)) {
+			if (typeof value === "string") headers.set(key, value)
+		}
+	}
+	for (const name of [MOBILE_CLIENT_HEADER, "origin"]) {
+		const value = ctx.getHeader?.(name)
+		if (value !== undefined && value !== null && !headers.has(name)) headers.set(name, value)
+	}
+	return headers
+}
+
 /**
  * Better Auth's stock `bearer()` plugin, with three product rules on top:
  *
@@ -111,8 +138,9 @@ function headerFrom(ctx: HookContext, name: string): string | null {
  *     authenticate. Only the HMAC-signed form (the value `set-auth-token` carries)
  *     is accepted.
  * D2. The stock after-hook always copies the session cookie into `set-auth-token`
- *     and exposes that header. We keep that only for mobile clients (see
- *     {@link isMobileAuthClient}); every other response is stripped.
+ *     and exposes that header. We keep `set-auth-token` only for native mobile
+ *     clients ({@link isMobileAuthClient}: header present, no `Origin`). The
+ *     CORS expose entry is stripped on every path, including native.
  * D3. If a request presents both a session cookie and a Bearer token, and their
  *     unsigned session tokens differ, the request is rejected with 401. A match
  *     (the Flutter client may send both, with the same token) proceeds. The
@@ -150,17 +178,9 @@ export function mobileBearerPlugin(): BetterAuthPlugin {
 				{
 					matcher: () => true,
 					handler: createAuthMiddleware(async (ctx: HookContext) => {
-						if (
-							isMobileAuthClient(ctx.headers) ||
-							headerFrom(ctx, MOBILE_CLIENT_HEADER)?.trim().toLowerCase() === MOBILE_CLIENT_VALUE
-						) {
-							return
-						}
 						// Mutate the dispatch accumulator. Hook-local `responseHeaders.delete`
 						// is not applied by mergeResponseHeaders, which only sets/appends.
 						const accumulated = ctx.context?.responseHeaders
-						accumulated?.delete("set-auth-token")
-						ctx.responseHeaders?.delete("set-auth-token")
 						const next = withoutExposedSetAuthToken(
 							accumulated?.get("Access-Control-Expose-Headers")
 						)
@@ -169,6 +189,10 @@ export function mobileBearerPlugin(): BetterAuthPlugin {
 						} else {
 							accumulated?.delete("Access-Control-Expose-Headers")
 						}
+						const requestHeaders = headersFrom(ctx)
+						if (isMobileAuthClient(requestHeaders)) return
+						accumulated?.delete("set-auth-token")
+						ctx.responseHeaders?.delete("set-auth-token")
 					}),
 				},
 			],
