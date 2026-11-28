@@ -31,6 +31,8 @@ describe("configureCors", () => {
 		expect(options).not.toHaveProperty("allowedHeaders")
 		expect(options.credentials).toBe(true)
 		expect(options.exposedHeaders).toBe(CORS_EXPOSED_HEADERS)
-		expect(CORS_EXPOSED_HEADERS).toContain("set-auth-token")
+		// Browsers must not be able to read the bearer token even if a page spoofs
+		// X-Qlegal-Client and causes the auth plugin to emit set-auth-token.
+		expect(CORS_EXPOSED_HEADERS).not.toContain("set-auth-token")
 	})
 })

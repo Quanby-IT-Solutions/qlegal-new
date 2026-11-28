@@ -28,10 +28,17 @@ export function isResumableChunkRequest(req: { method: string; path: string }): 
 }
 
 /**
- * Response headers browsers may read. `set-auth-token` is how Better Auth's bearer plugin
- * hands a native client its session token. Request headers are not listed on purpose: the
- * CORS middleware then reflects what a preflight asks for, which is what lets the mobile
- * app's `X-Qlegal-Platform-Id` and `Upload-Offset` through.
+ * Response headers browsers may read. `set-auth-token` is deliberately not listed:
+ * it is the Better Auth bearer token, and only the native mobile app should see it.
+ * The auth plugin already withholds the header unless the request sends
+ * `X-Qlegal-Client: mobile`. Omitting it here is the second half of that protection:
+ * even if a cross-origin page spoofs that header and the token is emitted, the
+ * browser will not let the page's JavaScript read it. Native HTTP clients are not
+ * bound by CORS expose lists, so the Flutter app can still read the header.
+ *
+ * Request headers are not listed on purpose: the CORS middleware then reflects
+ * what a preflight asks for, which is what lets the mobile app's
+ * `X-Qlegal-Platform-Id`, `X-Qlegal-Client`, and `Upload-Offset` through.
  */
 export const CORS_EXPOSED_HEADERS = [
 	"X-Qlegal-Document-Password",
@@ -39,7 +46,6 @@ export const CORS_EXPOSED_HEADERS = [
 	"Content-Range",
 	"Content-Length",
 	"Content-Type",
-	"set-auth-token",
 ]
 
 /**
