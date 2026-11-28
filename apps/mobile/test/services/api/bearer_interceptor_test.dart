@@ -131,9 +131,9 @@ void main() {
       },
     );
 
-    test('sign-in declares the mobile client and platform headers', () async {
-      // The server only emits set-auth-token when X-Qlegal-Client: mobile is present.
-      // These are Dio default headers, so they travel on sign-in as well as later calls.
+    test('sign-in declares the mobile client and sends no Origin', () async {
+      // The server emits set-auth-token only when X-Qlegal-Client: mobile is present
+      // and Origin is absent. These are Dio defaults, so they travel on sign-in.
       final (Dio dio, _Adapter adapter) = await client();
 
       await dio.post<Object?>(
@@ -147,6 +147,32 @@ void main() {
       final Map<String, dynamic> headers = adapter.sent.single.headers;
       expect(headers['X-Qlegal-Client'], 'mobile');
       expect(headers['X-Qlegal-Platform-Id'], ApiConstants.platformId);
+      expect(
+        headers.keys.map((String k) => k.toLowerCase()),
+        isNot(contains('origin')),
+      );
+    });
+
+    test('a cookie credential still gets the API origin for CSRF', () async {
+      // WN-108 / WN-301: cookie without Origin is 403; Origin is added only then.
+      await tokens.write(
+        Session(
+          accessToken: 'access-token',
+          refreshToken: 'refresh-token',
+          expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          accountReference: 'acct_1',
+          sessionCookie: 'better-auth.session_token=cookie-value',
+        ),
+      );
+      final (Dio dio, _Adapter adapter) = await client();
+
+      await dio.get<Object?>('/anything');
+
+      expect(adapter.sent.single.headers['Cookie'], isNotEmpty);
+      expect(
+        adapter.sent.single.headers['Origin'],
+        Uri.parse(ApiConstants.baseUrl).origin,
+      );
     });
 
     test('a signed session token is sent as issued, dots included', () async {

@@ -41,20 +41,16 @@ Future<Dio> createDio(
   /// SEC-02's audit is only meaningful while the doors to it stay few and declared.
   required TokenStore tokenStore,
 }) async {
-  // **The `Origin` header is required, and the API's own origin is the right value**
-  // (`WN-108`).
+  // **Origin is not a default header.** Dio on Android/iOS does not send `Origin`
+  // unless we set it. The auth plugin only emits `set-auth-token` when the request
+  // has `X-Qlegal-Client: mobile` and **no** `Origin` — a browser always sends
+  // `Origin`, which is how a spoofed mobile header is rejected.
   //
-  // Better Auth enforces its CSRF check on any request that carries a **cookie**, and this
-  // client attaches a cookie jar. Verified against the running server: sign-in with a
-  // cookie and no `Origin` answers `403 MISSING_OR_NULL_ORIGIN`; with this header it
-  // answers `200`. The same holds for sign-up and password reset.
-  //
-  // `WN-102` removed this header, reasoning that a native client has no page origin and
-  // that the API's address was not in `BETTER_AUTH_TRUSTED_ORIGINS`. The first half is true
-  // of browsers and irrelevant here; the second was a misreading — Better Auth accepts a
-  // request's **own** origin, which is why `:3200` works while the configured list names
-  // only the web app. The `INVALID_ORIGIN` in the report that prompted the removal came
-  // from a `redirectTo` built as an absolute URL, which `WN-101` had already fixed.
+  // When a cookie *is* attached (`WN-301`, a backend that does not speak bearer),
+  // Better Auth's CSRF check requires an Origin (`WN-108`: cookie and no Origin
+  // answers `403 MISSING_OR_NULL_ORIGIN`). The interceptor below adds the API's
+  // own origin only on those cookie requests. Bearer sign-in and session refresh
+  // send no cookie and therefore no Origin, so they still receive `set-auth-token`.
   final backendOrigin = Uri.parse(ApiConstants.baseUrl).origin;
 
   // D-02 keeps session material in its own namespace; this reads it, and writes nothing.
@@ -68,12 +64,12 @@ Future<Dio> createDio(
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'Origin': backendOrigin,
         'X-Qlegal-Platform-Id': ApiConstants.platformId,
         // PAL-111: tells the server this is the phone app. Sent on every request, read
         // by one: `POST /auth/sign-up/email`, where it makes the account start with its
         // email address unconfirmed (the user then enters a code, or defers it). Web
-        // sends nothing, so web sign-up is unchanged.
+        // sends nothing, so web sign-up is unchanged. Combined with the absence of
+        // `Origin`, this is also what makes sign-in return `set-auth-token`.
         'X-Qlegal-Client': 'mobile',
       },
     ),
@@ -108,6 +104,14 @@ Future<Dio> createDio(
                 options.headers.putIfAbsent(name, () => value),
           );
         }
+        // CSRF for a cookie credential only (`WN-108`). Must not run on the
+        // bearer path: an Origin would make the server strip `set-auth-token`.
+        final bool hasCookie =
+            options.headers.containsKey('Cookie') ||
+            options.headers.containsKey('cookie');
+        if (hasCookie) {
+          options.headers.putIfAbsent('Origin', () => backendOrigin);
+        }
         handler.next(options);
       },
     ),
@@ -119,13 +123,13 @@ Future<Dio> createDio(
   // `WN-102` removed a `CookieJar` and its `set-cookie` round-trip because Better Auth's
   // CSRF check fires on any request carrying a cookie and then rejected the origin a
   // native app offered. The first half holds; the second no longer does. Re-verified
-  // against stg-qlegal on 2026-10-22, with the `Origin` header this client already sends:
+  // against stg-qlegal on 2026-10-22:
   //
   //     cookie, no Origin                 ->  403 MISSING_OR_NULL_ORIGIN
   //     cookie + Origin (the API's own)   ->  200
   //
-  // `WN-108` had already restored that header for exactly this reason, which is what
-  // makes a cookie viable now and did not then.
+  // The interceptor adds Origin only when a cookie is present, which is what
+  // keeps the WN-301 cookie fallback viable without breaking bearer issuance.
   //
   // What stays retired is the **jar**: nothing is persisted to disk, nothing is replayed
   // automatically, and the one cookie the app holds lives in the Keychain/Keystore record

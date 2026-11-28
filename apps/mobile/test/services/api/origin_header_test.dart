@@ -2,16 +2,19 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// `WN-108` — the client must declare an origin, and `WN-102` removed it.
+/// `WN-108` — a cookie request must declare an origin, and a bearer request must not.
 ///
-/// Better Auth enforces its CSRF check on any request carrying a **cookie**, and this client
-/// attaches a cookie jar. Verified against the running server: with a cookie and no
-/// `Origin`, sign-in answers `403 MISSING_OR_NULL_ORIGIN`; with the API's own origin it
-/// answers `200`.
+/// Better Auth enforces its CSRF check on any request carrying a **cookie**. Verified
+/// against the running server: with a cookie and no `Origin`, sign-in answers
+/// `403 MISSING_OR_NULL_ORIGIN`; with the API's own origin it answers `200`.
+///
+/// The auth plugin only emits `set-auth-token` when there is **no** `Origin`. Dio on
+/// Android/iOS does not send `Origin` by itself; the client must not put it on
+/// default headers, and may add it only when a cookie is actually attached.
 ///
 /// A source contract, because whether a header is configured is a fact about the file.
 void main() {
-  group('WIR6-T12 — the client declares the API\'s own origin', () {
+  group('WIR6-T12 — Origin is only sent with a cookie', () {
     late String source;
 
     setUpAll(() {
@@ -22,16 +25,21 @@ void main() {
           .join('\n');
     });
 
-    test('an Origin header is sent', () {
-      // Removing it broke sign-in for every user with a cookie, which is every user who
-      // has signed in once (`WN-108`).
-      expect(source.contains("'Origin': backendOrigin"), isTrue);
+    test('Origin is not a default header', () {
+      // A default Origin would make the server strip set-auth-token on sign-in.
+      expect(source.contains("'Origin': backendOrigin"), isFalse);
     });
 
-    test('it is derived from the configured API, not hard-coded', () {
+    test('a cookie request gets the API\'s own origin, not a hard-coded host', () {
       // Each environment answers on its own host, and Better Auth accepts a request's own
       // origin — so the value has to follow `API_BASE_URL` rather than name one server.
       expect(source.contains('Uri.parse(ApiConstants.baseUrl).origin'), isTrue);
+      expect(
+        source.contains(
+          "options.headers.putIfAbsent('Origin', () => backendOrigin)",
+        ),
+        isTrue,
+      );
     });
 
     test('the headers the API needs are still sent', () {
