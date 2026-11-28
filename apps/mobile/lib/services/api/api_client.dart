@@ -41,10 +41,12 @@ Future<Dio> createDio(
   /// SEC-02's audit is only meaningful while the doors to it stay few and declared.
   required TokenStore tokenStore,
 }) async {
-  // **Origin is not a default header.** Dio on Android/iOS does not send `Origin`
-  // unless we set it. The auth plugin only emits `set-auth-token` when the request
-  // has `X-Qlegal-Client: mobile` and **no** `Origin` — a browser always sends
-  // `Origin`, which is how a spoofed mobile header is rejected.
+  // **Origin is not a default header.** Dio on Android/iOS (`dart:io` `HttpClient`) does
+  // not send `Origin`, nor `Sec-Fetch-Site`/`Sec-Fetch-Mode`, unless we set them. The auth
+  // plugin only emits `set-auth-token` when the request has `X-Qlegal-Client: mobile`,
+  // **no** `Origin` and **no** `Sec-Fetch-*`: a browser sends `Origin` on CORS and
+  // non-GET requests and `Sec-Fetch-*` on every request, which is how a spoofed
+  // mobile header (even on a same-origin GET) is rejected. Never add either here.
   //
   // When a cookie *is* attached (`WN-301`, a backend that does not speak bearer),
   // Better Auth's CSRF check requires an Origin (`WN-108`: cookie and no Origin
