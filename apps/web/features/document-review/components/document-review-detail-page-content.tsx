@@ -982,6 +982,20 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 									}}
 								/>
 							) : null}
+							{isAssignedEnp &&
+							request.status === "quote_sent" &&
+							request.quoteAppointmentId &&
+							quoteRequiresClientPayment({
+								quotePaymentChannel: request.quotePaymentChannel,
+								quoteExternalPaidFeePhp: request.quoteExternalPaidFeePhp,
+								quoteTotalPhp: request.quoteTotalPhp ?? 0,
+							}) ? (
+								<QuotePaymentDeadlineControl
+									inline
+									appointmentId={request.quoteAppointmentId}
+									quoteExpiresAt={request.quoteExpiresAt}
+								/>
+							) : null}
 							{showIenSigningLink && approvedMeetingHref ? (
 								<Link
 									href={
@@ -1111,28 +1125,13 @@ export function DocumentReviewDetailPageContent({ reviewRequestId }: { reviewReq
 				</div>
 			</header>
 
-			{request.status === "quote_sent" ? (
-				<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-					<QuotePaymentCountdown
-						className="min-w-0 flex-1"
-						quoteSentAt={request.quoteSentAt}
-						quoteExpiresAt={request.quoteExpiresAt}
-						paused={quotePaymentTimerPaused(quotePaymentStatus)}
-					/>
-					{isAssignedEnp &&
-					request.quoteAppointmentId &&
-					quoteRequiresClientPayment({
-						quotePaymentChannel: request.quotePaymentChannel,
-						quoteExternalPaidFeePhp: request.quoteExternalPaidFeePhp,
-						quoteTotalPhp: request.quoteTotalPhp ?? 0,
-					}) ? (
-						<QuotePaymentDeadlineControl
-							appointmentId={request.quoteAppointmentId}
-							quoteExpiresAt={request.quoteExpiresAt}
-							align="end"
-						/>
-					) : null}
-				</div>
+			{request.status === "quote_sent" && request.quoteExpiresAt ? (
+				<QuotePaymentCountdown
+					className="min-w-0"
+					quoteSentAt={request.quoteSentAt}
+					quoteExpiresAt={request.quoteExpiresAt}
+					paused={quotePaymentTimerPaused(quotePaymentStatus)}
+				/>
 			) : null}
 
 			{showClientIenSignActions && multipleIenDocuments ? (
