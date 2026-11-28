@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import type * as BetterAuth from "better-auth"
 import { memoryAdapter } from "better-auth/adapters/memory"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -15,8 +16,8 @@ const { memoryState } = vi.hoisted(() => ({
 	},
 }))
 
-vi.mock("better-auth", async () => {
-	const actual = await vi.importActual<typeof import("better-auth")>("better-auth")
+vi.mock("better-auth", async importOriginal => {
+	const actual = await importOriginal<typeof BetterAuth>()
 	return {
 		...actual,
 		betterAuth: (options: Record<string, unknown>) =>
@@ -170,7 +171,9 @@ describe("D1 — unsigned raw session tokens do not authenticate", () => {
 			asResponse: true,
 		})
 		const rejectedBody = (await rejected.json().catch(() => null)) as { user?: unknown } | null
-		expect(rejected.status === 401 || rejectedBody?.user == null).toBe(true)
+		expect(
+			rejected.status === 401 || rejectedBody?.user === undefined || rejectedBody?.user === null
+		).toBe(true)
 		if (rejected.status === 200) {
 			expect(rejectedBody?.user).toBeFalsy()
 		}

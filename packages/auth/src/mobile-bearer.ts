@@ -100,7 +100,7 @@ type HookContext = {
 
 function headerFrom(ctx: HookContext, name: string): string | null {
 	const fromGetter = ctx.getHeader?.(name)
-	if (fromGetter != null) return fromGetter
+	if (fromGetter !== undefined && fromGetter !== null) return fromGetter
 	return requestHeader(ctx.headers, name)
 }
 
